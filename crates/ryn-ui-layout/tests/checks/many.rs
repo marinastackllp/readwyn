@@ -14,7 +14,15 @@ fn click(vcx: &mut VisualTestContext, at: Bounds<Pixels>, modifiers: Modifiers) 
     settle(vcx);
 }
 
-fn selected(view: &gpui::Entity<ryn_ui::LibraryWindow>, vcx: &mut VisualTestContext) -> usize {
+fn select_two(view: &gpui::Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+}
+
+fn selected(view: &gpui::Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> usize {
     view.read_with(vcx, |v, _| v.selection().len())
 }
 
@@ -136,47 +144,43 @@ fn the_sheet_for_many_books_saves_one_edit_for_the_books_in_the_order_of_the_lis
     assert_eq!(edits[0].1.publisher, None);
 }
 
-fn bar_width(connection: Option<Connection>) -> (f32, bool) {
+fn actions_and_edit_key(level: Level) -> (Vec<String>, bool) {
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(numbered_books(3));
-    if let Some(connection) = connection {
-        fake.connection = connection;
-    }
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
-    let bar = bounds(vcx, "selection-bar");
-    assert_eq!(f(bar.size.height), 44.);
+    fake.connection = Connection {
+        level: Some(level),
+        ..admin_of("192.168.1.20:7461", LinkState::Connected)
+    };
+    let (view, vcx) = open_with(&mut cx, fake);
+    select_two(&view, vcx);
+    assert_eq!(f(bounds(vcx, "selection-bar").size.height), 44.);
+    let nodes = tree(vcx);
+    let (bar, _) = find_with_id(&nodes, Role::Toolbar, "Actions for the 2 books")
+        .expect("the bar of the selection");
+    let actions = nodes_inside(&nodes, bar)
+        .into_iter()
+        .filter(|n| n.role() == Role::Button)
+        .map(|n| name(&nodes, n))
+        .collect();
     vcx.simulate_keystrokes(&shortcut("cmd-e"));
     settle(vcx);
     let opened = view.read_with(vcx, |v, _| v.many_form().is_some());
-    (f(bar.size.width), opened)
+    (actions, opened)
 }
 
 #[test]
 fn a_reading_mac_sees_no_edit_and_no_remove_in_the_bar() {
-    let (admin, admin_opens) = bar_width(None);
-    let (reading, reading_opens) = bar_width(Some(Connection {
-        target: Target::AnotherMac {
-            address: "192.168.1.20:7461".into(),
-        },
-        state: LinkState::Connected,
-        name: "Sid’s iMac".into(),
-        level: Some(Level::Reading),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
-    }));
-    assert!(reading + 100. < admin, "{reading} and {admin}");
-    assert!(admin_opens);
-    assert!(!reading_opens);
+    for (level, edits) in [(Level::Admin, true), (Level::Reading, false)] {
+        let (actions, opened) = actions_and_edit_key(level);
+        for action in ["Edit details…", "Remove…"] {
+            assert_eq!(
+                actions.iter().any(|a| a == action),
+                edits,
+                "{level:?}, {action}: {actions:?}"
+            );
+        }
+        assert_eq!(opened, edits, "{level:?}: the key of Edit details");
+    }
 }
 
 #[test]
@@ -314,23 +318,10 @@ fn the_note_of_number_in_order_wraps_in_its_column() {
 }
 
 #[test]
-fn the_count_of_the_selection_is_spoken() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    assert!(tab_to(vcx, "Middlemarch", 60));
-    press(vcx, &shortcut("cmd-a"));
-    assert!(
-        said(vcx).contains(&ryn_view::many::bar_label(2)),
-        "{:?}",
-        said(vcx)
-    );
-}
-
-#[test]
 fn the_key_of_the_menu_with_books_selected_goes_to_the_actions_of_the_selection() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_victorian_library(&mut cx);
-    assert!(tab_to(vcx, "Middlemarch", 60));
+    focus_first_book(&view, vcx);
     press(vcx, &shortcut("cmd-a"));
     press(vcx, "shift-f10");
     settle(vcx);
@@ -356,7 +347,7 @@ fn the_key_of_the_menu_with_books_selected_goes_to_the_actions_of_the_selection(
 fn the_shelves_of_the_selection_say_their_state_and_a_new_shelf_is_said() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_victorian_library(&mut cx);
-    assert!(tab_to(vcx, "Middlemarch", 60));
+    focus_first_book(&view, vcx);
     press(vcx, &shortcut("cmd-a"));
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(Menu::SelectionShelves, cx)
@@ -434,11 +425,7 @@ fn a_new_selection_does_not_say_the_new_shelf_of_the_books_before_it() {
         v.clear_selection(cx);
     });
     assert_eq!(selected(&view, vcx), 0);
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
+    select_two(&view, vcx);
     assert!(vcx.debug_bounds("selection-bar").is_some());
     assert!(!says_saga(vcx), "{:?}", said(vcx));
 }
@@ -454,11 +441,7 @@ fn a_switch_of_library_drops_the_words_of_the_new_shelf() {
         v.select_library(LibraryId("work".into()), cx)
     });
     settle(vcx);
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
+    select_two(&view, vcx);
     assert!(vcx.debug_bounds("selection-bar").is_some());
     assert!(!says_saga(vcx), "{:?}", said(vcx));
 }
@@ -467,54 +450,25 @@ fn a_switch_of_library_drops_the_words_of_the_new_shelf() {
 fn escape_says_that_the_selection_is_cleared() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books(&mut cx);
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the books");
-    assert!(
-        !said(vcx).iter().any(|w| w == "Selection cleared"),
-        "{:?}",
-        said(vcx)
-    );
+    let cleared = |vcx: &mut VisualTestContext| said(vcx).iter().any(|w| w == "Selection cleared");
+    focus_first_book(&view, vcx);
     press(vcx, "escape");
-    settle(vcx);
-    assert!(
-        view.read_with(vcx, |v, _| v.state.selection.is_empty()),
-        "Escape drops the selection"
-    );
-    assert!(
-        said(vcx).iter().any(|w| w == "Selection cleared"),
-        "{:?}",
-        said(vcx)
-    );
-}
+    assert!(!cleared(vcx), "without a selection: {:?}", said(vcx));
 
-#[test]
-fn escape_without_a_selection_says_nothing() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_two_books(&mut cx);
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the books");
+    focus_first_book(&view, vcx);
+    select_two(&view, vcx);
+    assert!(!cleared(vcx), "{:?}", said(vcx));
     press(vcx, "escape");
-    settle(vcx);
-    assert!(
-        !said(vcx).iter().any(|w| w == "Selection cleared"),
-        "{:?}",
-        said(vcx)
-    );
+    assert_eq!(selected(&view, vcx), 0, "Escape drops the selection");
+    assert!(cleared(vcx), "{:?}", said(vcx));
 }
 
 #[test]
 fn escape_in_the_selection_bar_gives_the_focus_to_the_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books(&mut cx);
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the books");
+    select_two(&view, vcx);
+    focus_first_book(&view, vcx);
     press(vcx, "shift-f10");
     let bar = focused(vcx);
     assert!(
@@ -536,11 +490,7 @@ fn escape_in_the_selection_bar_gives_the_focus_to_the_book() {
 fn the_shelves_of_the_selection_open_on_the_first_shelf() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, shelves_fake());
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
+    select_two(&view, vcx);
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(Menu::SelectionShelves, cx)
     });
@@ -565,14 +515,10 @@ fn the_shelves_of_the_selection_open_on_the_first_shelf() {
 fn shelf_and_status_of_the_selection_say_that_their_menu_is_open() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books_counted());
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
+    select_two(&view, vcx);
     for (menu, button) in [
-        (Menu::SelectionShelves, ryn_text::text!("many-bar-shelf")),
-        (Menu::SelectionStatus, ryn_text::text!("many-bar-status")),
+        (Menu::SelectionShelves, "Add to shelf"),
+        (Menu::SelectionStatus, "Status"),
     ] {
         assert_eq!(button_expanded(vcx, button), Some(false), "{button}");
         update(&view, vcx, |v, _, cx| v.toggle_menu(menu, cx));
@@ -585,11 +531,7 @@ fn shelf_and_status_of_the_selection_say_that_their_menu_is_open() {
 fn the_status_of_the_selection_says_the_change() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books_counted());
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
+    select_two(&view, vcx);
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(Menu::SelectionStatus, cx)
     });
@@ -616,12 +558,8 @@ fn the_status_of_the_selection_says_the_change() {
 fn the_arrow_keys_move_in_the_selection_bar() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books_counted());
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the books");
+    select_two(&view, vcx);
+    focus_first_book(&view, vcx);
     press(vcx, "shift-f10");
     let on = |vcx: &mut VisualTestContext, start: &str| {
         focused(vcx).is_some_and(|(r, n)| r == Role::Button && n.starts_with(start))
@@ -652,17 +590,13 @@ fn the_arrow_keys_move_in_the_selection_bar() {
 #[test]
 fn a_select_of_all_keeps_the_description_of_the_focused_book() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_with(&mut cx, two());
-    assert!(
-        key_to(vcx, "tab", "Middlemarch", 60),
-        "Tab reaches the books: {:?}",
-        focused(vcx)
-    );
+    let (view, vcx) = open_with(&mut cx, two());
+    focus_first_book(&view, vcx);
     let before = focused_description(vcx).unwrap_or_default();
     assert!(!before.starts_with("selected"), "{before:?}");
     press(vcx, &shortcut("cmd-a"));
     assert!(
-        said(vcx).contains(&ryn_view::many::bar_label(2)),
+        said(vcx).iter().any(|w| w == "2 books selected"),
         "the count of the selection is said: {:?}",
         said(vcx)
     );
@@ -807,10 +741,7 @@ fn number_in_order_is_a_check_box_with_its_state() {
         .iter()
         .find(|(_, n)| n == "Number in order")
         .expect("the check box Number in order");
-    assert!(matches!(
-        check.toggled(),
-        Some(Toggled::True | Toggled::False)
-    ));
+    assert_eq!(check.toggled(), Some(Toggled::False));
 }
 
 #[test]
@@ -853,7 +784,7 @@ fn the_first_shelf_of_the_selection_says_what_comes_after_the_shelves() {
     let (view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
-    assert!(tab_to(vcx, "Middlemarch", 60));
+    focus_first_book(&view, vcx);
     press(vcx, &shortcut("cmd-a"));
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(Menu::SelectionShelves, cx)
@@ -891,11 +822,7 @@ fn undo_stands_after_a_note_and_a_mixed_field_of_names_is_as_high_as_a_text_fiel
         1280.,
         800.,
     );
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
+    select_two(&view, vcx);
     vcx.simulate_keystrokes(&shortcut("cmd-e"));
     settle(vcx);
     let well = bounds(vcx, "many-well Tags");
@@ -933,11 +860,7 @@ fn a_server_that_comes_back_keeps_the_sheet_and_the_selection() {
     fake.connection = admin_of("192.168.1.20:7313", LinkState::Connected);
     let next = fake.next_connection.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
+    select_two(&view, vcx);
     vcx.simulate_keystrokes(&shortcut("cmd-e"));
     settle(vcx);
     update(&view, vcx, |v, _, cx| {

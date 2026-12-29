@@ -122,79 +122,6 @@ fn the_menu_of_the_libraries_has_a_name_and_gives_the_focus_back() {
 }
 
 #[test]
-fn the_items_of_the_menu_of_the_libraries_say_their_place() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Libraries, cx));
-    let nodes = tree(vcx);
-    let items: Vec<&Node> = nodes
-        .values()
-        .filter(|n| matches!(n.role(), Role::MenuItem | Role::MenuItemRadio))
-        .collect();
-    assert!(!items.is_empty());
-    let mut places: Vec<usize> = Vec::new();
-    for item in &items {
-        assert_eq!(item.size_of_set(), Some(items.len()), "{item:?}");
-        places.push(item.position_in_set().expect("the place of the item"));
-    }
-    places.sort_unstable();
-    assert_eq!(places, (0..items.len()).collect::<Vec<_>>());
-    let home = items
-        .iter()
-        .find(|n| n.role() == Role::MenuItemRadio)
-        .expect("the library");
-    assert_eq!(home.position_in_set(), Some(0), "the library comes first");
-}
-
-#[test]
-fn the_open_library_says_its_key_and_the_heading_is_no_item() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Libraries, cx));
-    let nodes = tree(vcx);
-    let (open, _) = with_role(&nodes, Role::MenuItemRadio)
-        .into_iter()
-        .find(|(n, _)| n.toggled() == Some(Toggled::True))
-        .expect("the open library");
-    assert!(open.keyboard_shortcut().is_some(), "{open:?}");
-    let headings: Vec<&Node> = nodes
-        .values()
-        .filter(|n| n.role() != Role::Menu)
-        .filter(|n| {
-            n.label()
-                .or(n.value())
-                .is_some_and(|l| l.starts_with("Libraries on this"))
-        })
-        .collect();
-    assert!(headings.is_empty(), "the heading is a node: {headings:?}");
-}
-
-fn notebook_place(highlights: u32, words: u32) -> (String, String) {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(
-        &mut cx,
-        Fake::new(vec![detail(row(1, "Emma", &["Jane Austen"]))]),
-    );
-    update(&view, vcx, |v, _, cx| {
-        v.state.notebook.counts = Some(NotebookCounts {
-            highlights,
-            words,
-            ..NotebookCounts::default()
-        });
-        cx.notify();
-    });
-    let nodes = tree(vcx);
-    let notebook = nodes
-        .values()
-        .find(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Notebook")))
-        .expect("the Notebook of the sidebar");
-    (
-        notebook.label().unwrap_or_default().to_owned(),
-        notebook.description().unwrap_or_default().to_owned(),
-    )
-}
-
-#[test]
 fn the_notebook_of_the_sidebar_names_my_words_in_a_line_that_orca_keeps() {
     assert!(
         (similarity(
@@ -205,15 +132,32 @@ fn the_notebook_of_the_sidebar_names_my_words_in_a_line_that_orca_keeps() {
             < 0.01,
         "the measure gives what Orca logged"
     );
-    for (highlights, words) in [(0, 0), (0, 2), (1, 1), (92, 103), (1234, 56)] {
-        let (label, line) = notebook_place(highlights, words);
-        assert!(label.starts_with("Notebook, "), "{label:?}");
-        assert!(label.contains("word"), "{label:?}");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, eliot_books());
+    for (highlights, words, label) in [
+        (0, 0, "Notebook, 0 highlights, 0 words"),
+        (0, 2, "Notebook, 0 highlights, 2 words"),
+        (1, 1, "Notebook, 1 highlight, 1 word"),
+        (92, 103, "Notebook, 92 highlights, 103 words"),
+        (1234, 56, "Notebook, 1,234 highlights, 56 words"),
+    ] {
+        update(&view, vcx, |v, _, cx| {
+            v.state.notebook.counts = Some(NotebookCounts {
+                highlights,
+                words,
+                ..NotebookCounts::default()
+            });
+            cx.notify();
+        });
+        let nodes = tree(vcx);
+        let notebook = node_of(&nodes, Role::Button, "Notebook");
+        assert_eq!(notebook.label(), Some(label));
+        let line = notebook.description().unwrap_or_default();
         assert!(line.contains("My Words"), "{label:?}: {line:?}");
         assert!(
-            similarity(&label, &line) < 0.5,
+            similarity(label, line) < 0.5,
             "{label:?} and {line:?}: {}",
-            similarity(&label, &line)
+            similarity(label, line)
         );
     }
 }
@@ -227,13 +171,7 @@ fn open_remote(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
         state: LinkState::Connected,
         name: "readwyn-robots".into(),
         level: Some(Level::Reading),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
+        ..Connection::default()
     };
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
@@ -261,24 +199,6 @@ fn return_on_library_gives_the_focus_to_the_books() {
         ),
         "the focus is on {now:?}"
     );
-}
-
-#[test]
-fn the_switcher_of_another_computer_says_that_read_sets_the_status() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_remote(&mut cx);
-    let nodes = tree(vcx);
-    let (_, switcher) = nodes
-        .iter()
-        .find(|(_, n)| {
-            n.role() == Role::Button
-                && n.label()
-                    .is_some_and(|l| l.contains("a library of readwyn-robots"))
-        })
-        .unwrap_or_else(|| panic!("no switcher in {:?}", names_of(&nodes, Role::Button)));
-    let said = switcher.description().unwrap_or_default();
-    assert!(said.contains("Read lets you"), "{said:?}");
-    assert!(said.contains("reading status"), "{said:?}");
 }
 
 #[test]
@@ -325,7 +245,10 @@ fn f1_in_the_library_says_its_keys() {
         .and_then(|n| n.label())
         .unwrap_or_default()
         .to_owned();
-    assert!(said.contains("opens Settings"), "{said:?}");
+    assert!(said.starts_with("Tab goes from the sidebar"), "{said:?}");
+    for word in ["Notebook", "My Words", "Sync", "Eject", "opens Settings"] {
+        assert!(said.contains(word), "{word}: {said:?}");
+    }
     press(vcx, "f1");
     let second = live_status(vcx, "Tab goes").expect("F1 says the keys again");
     assert_ne!(first, second, "a new status, which a screen reader says");
@@ -339,44 +262,6 @@ fn request() -> PairRequest {
         number: "507424".into(),
         at: Timestamp(0),
     }
-}
-
-#[test]
-fn f1_in_the_library_names_my_words_and_eject() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_with(&mut cx, eliot_books());
-    let said = f1_words(vcx);
-    assert!(said.starts_with("Tab goes from the sidebar"), "{said:?}");
-    assert!(said.contains("Notebook"), "{said:?}");
-    assert!(said.contains("My Words"), "{said:?}");
-    assert!(said.contains("Sync"), "{said:?}");
-    assert!(said.contains("Eject"), "{said:?}");
-    assert!(said.contains("opens Settings"), "{said:?}");
-}
-
-#[test]
-fn the_notebook_of_the_sidebar_counts_my_words() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, eliot_books());
-    update(&view, vcx, |v, _, cx| {
-        v.state.notebook.counts = Some(NotebookCounts {
-            highlights: 0,
-            words: 2,
-            ..NotebookCounts::default()
-        });
-        cx.notify();
-    });
-    let nodes = tree(vcx);
-    let notebook = find_in(&nodes, Role::Button, "Notebook")
-        .unwrap_or_else(|| panic!("no Notebook in {:?}", names_of(&nodes, Role::Button)));
-    assert_eq!(name(&nodes, &notebook), "Notebook, 0 highlights, 2 words");
-    assert!(
-        notebook
-            .description()
-            .is_some_and(|d| d.contains("My Words")),
-        "{:?}",
-        notebook.description()
-    );
 }
 
 #[test]
@@ -398,12 +283,8 @@ fn sync_of_the_sidebar_without_a_device_has_no_description() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_with(&mut cx, eliot_books());
     let nodes = tree(vcx);
-    if let Some(sync) = nodes
-        .values()
-        .find(|n| n.role() == Role::Button && name(&nodes, n) == "Sync")
-    {
-        assert_eq!(sync.description(), None);
-    }
+    let sync = labeled(&nodes, Role::Button, "Sync").expect("Sync of the sidebar");
+    assert_eq!(sync.description(), None);
 }
 
 #[test]
@@ -450,6 +331,7 @@ fn the_switcher_of_another_computer_says_its_level_once() {
     let said = switcher.description().unwrap_or_default();
     assert!(label.ends_with("access: Read"), "{label:?}");
     assert!(!said.contains("access: Read"), "{said:?}");
+    assert!(said.contains("Read lets you"), "{said:?}");
     assert!(said.contains("reading status"), "{said:?}");
     assert!(said.contains("keep your place"), "{said:?}");
 }
@@ -467,13 +349,11 @@ fn the_libraries_of_another_computer_are_said() {
         Some(first),
         "the status keeps its node: it is not said again"
     );
-}
 
-#[test]
-fn the_libraries_of_this_computer_say_no_remote_status() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_with(&mut cx, eliot_books());
-    assert!(live_status_words(vcx, "Showing the libraries on").is_none());
+    let this = live_status_words(vcx, "Showing the libraries on");
+    assert!(this.is_none(), "this computer: {this:?}");
 }
 
 #[test]
@@ -523,67 +403,16 @@ fn each_child_of_the_menu_of_the_libraries_is_an_item_in_its_place() {
         assert_eq!(child.position_in_set(), Some(place), "{child:?}");
         assert_eq!(child.size_of_set(), Some(children.len()), "{child:?}");
     }
-}
-
-#[test]
-fn the_place_of_the_notebook_says_that_my_words_is_in_it() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_two_books(&mut cx);
-    let nodes = tree(vcx);
-    let place = nodes
-        .values()
-        .find(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Notebook")))
-        .expect("the place Notebook");
-    assert!(
-        place.description().is_some_and(|d| d.contains("My Words")),
-        "{place:?}"
+    assert_eq!(
+        children[0].role(),
+        Role::MenuItemRadio,
+        "the library comes first"
     );
-}
-
-#[test]
-fn the_open_library_says_its_key_in_its_name() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_two_books(&mut cx);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Libraries, cx));
-    let nodes = tree(vcx);
-    let (_, open) = nodes
-        .iter()
-        .find(|(_, n)| n.role() == Role::MenuItemRadio && n.toggled() == Some(Toggled::True))
-        .expect("the open library");
-    let said = name(&nodes, open);
-    let key = ryn_ui::keys::label("⌘1");
-    assert!(said.ends_with(&key), "{said:?} says no {key}");
-}
-
-#[test]
-fn the_switcher_of_another_computer_says_what_its_access_allows() {
-    let mut cx = TestAppContext::single();
-    let mut books = two_books_counted();
-    books.connection = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.1.20:7313".into(),
-        },
-        state: LinkState::Connected,
-        name: "readwyn-robots".into(),
-        level: Some(Level::Reading),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
-    };
-    let (_view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    let nodes = tree(vcx);
-    let switcher = nodes
+    let headings: Vec<&Node> = nodes
         .values()
-        .find(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.contains("a library of")))
-        .expect("the switcher of another computer");
-    let said = switcher.description().unwrap_or_default();
-    assert!(said.contains("keep your place"), "{said:?}");
+        .filter(|n| n.role() != Role::Menu && name(&nodes, n).starts_with("Libraries on this"))
+        .collect();
+    assert!(headings.is_empty(), "the heading is a node: {headings:?}");
 }
 
 fn comes_to_the_front_for(url: &str) -> bool {

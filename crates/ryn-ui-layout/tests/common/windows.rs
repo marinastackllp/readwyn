@@ -372,6 +372,17 @@ pub fn tab_into_middlemarch(vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
+pub fn focus_first_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, window, cx| v.focus_search(window, cx));
+    press(vcx, "down");
+    let book = focused(vcx);
+    assert!(
+        book.as_ref()
+            .is_some_and(|(_, name)| name.contains(", by ")),
+        "{book:?}"
+    );
+}
+
 pub fn wait_for_total(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     for _ in 0..20_000 {
         if read_reader(view, vcx, |r| r.model.page_total()).is_some() {
