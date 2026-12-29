@@ -8137,7 +8137,6 @@ dependencies = [
  "parking_lot",
  "rustls",
  "ryn-api",
- "ryn-test-rules",
  "serde",
  "serde_json",
  "sha2 0.10.9",

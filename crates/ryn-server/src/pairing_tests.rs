@@ -56,6 +56,10 @@ fn a_commitment_opens_with_its_value_only() {
     assert!(!opens(&c, &EXPORTER, &[6u8; VALUE_LEN]));
     assert!(!opens(&c, &[0; 32], &value));
     assert!(!opens(&c[..63], &EXPORTER, &value));
+    let mut swapped = c.clone();
+    let other = c.iter().position(|b| *b != c[0]).unwrap();
+    swapped.swap(0, other);
+    assert!(!opens(&swapped, &EXPORTER, &value));
 }
 
 #[test]

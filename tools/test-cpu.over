@@ -98,7 +98,6 @@ ryn-make-library::generate reading_time_fills_the_reading_stats
 ryn-make-library::generate reading_time_leaves_out_a_comic
 ryn-make-library::generate the_same_size_gives_the_same_library
 ryn-metadata::cover_decode_memory sec_a_cover_of_sixty_four_megapixels_decodes_at_a_reduced_size
-ryn-protocol tls::large_header_speed_tests::sec_a_header_of_tens_of_megabytes_reads_in_linear_time
 ryn-reader css::room_tests::a_sheet_is_read_only_up_to_the_room_that_is_left
 ryn-reader limits_tests::the_table_of_contents_keeps_at_most_its_limit_of_entries
 ryn-reader tree::tree_deep_nesting_time_tests::sec_many_readings_after_a_base_of_many_runs_build_in_bounded_time
@@ -112,7 +111,6 @@ ryn-scene3d::checks scene::the_books_of_a_change_of_status_update_in_place
 ryn-scene3d::checks scene::the_light_map_of_a_hall_keeps_its_detail
 ryn-scene3d::checks scene::what_glows_at_dusk_keeps_its_falloff
 ryn-search loose::tests::the_fold_of_a_folded_character_is_the_same
-ryn-server::checks protocol::a_paired_mac_sends_large_frames_after_the_hello
 ryn-store store::records_over_the_limit_tests::an_event_that_fits_is_never_refused
 ryn-store store::records_over_the_limit_tests::the_longest_line_that_the_reader_takes_is_written_and_one_byte_more_is_not
 ryn-store store::tests::a_filter_of_a_large_library_reads_each_value_once

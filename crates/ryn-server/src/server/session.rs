@@ -1,6 +1,10 @@
 use super::*;
 
 impl Server {
+    pub fn set_handshake_deadline(&self, limit: std::time::Duration) -> std::time::Duration {
+        std::mem::replace(&mut *self.handshake_deadline.lock(), limit)
+    }
+
     pub fn serve(
         self: &Arc<Self>,
         read: impl Read + Timeout,
@@ -28,7 +32,8 @@ impl Server {
             _ => None,
         };
         let write = WriteStall::new(write, limit);
-        let read = Deadline::new(read, std::time::Instant::now() + HANDSHAKE_DEADLINE);
+        let deadline = *self.handshake_deadline.lock();
+        let read = Deadline::new(read, std::time::Instant::now() + deadline);
         if let Peer::Local { .. } = peer {
             let mut read = BufReader::new(read);
             let mut write = BufWriter::new(write);
