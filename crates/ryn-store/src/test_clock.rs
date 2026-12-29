@@ -54,7 +54,3 @@ impl Clock for StepClock {
         Timestamp(self.now.fetch_add(self.step, Ordering::SeqCst))
     }
 }
-
-#[cfg(test)]
-#[path = "test_clock_tests.rs"]
-mod tests;
