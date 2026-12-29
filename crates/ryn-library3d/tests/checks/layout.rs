@@ -588,6 +588,16 @@ fn a_glide_to_another_floor_goes_by_the_stair() {
     assert!((down.waypoints.last().unwrap().y - EYE).abs() < 1e-9);
     assert!(by_stair(end, &down.waypoints), "{:?}", down.waypoints);
     check_glide(lib, end, &down, "down the stair");
+    let landing = Vec3::new(
+        (stair.min.x + stair.max.x) / 2.0,
+        2.4 + EYE,
+        stair.max.z + 1.1,
+    );
+    for (book, label) in [(top, "from the landing up"), (0, "from the landing down")] {
+        let route = lib.route_to_book(landing, book);
+        assert!(by_stair(landing, &route.waypoints), "{:?}", route.waypoints);
+        check_glide(lib, landing, &route, label);
+    }
     let board = lib
         .boards
         .iter()

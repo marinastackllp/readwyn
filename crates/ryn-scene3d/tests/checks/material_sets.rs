@@ -91,14 +91,16 @@ fn the_download_of_a_gallery_has_each_file_of_its_scene() {
 #[test]
 fn the_download_of_a_hall_has_each_file_of_its_scene() {
     ryn_test_rules::own_process!();
-    assert_the_download_has_each_file(Tier::Hall, support::libraries(Tier::Hall).take(2));
+    let full =
+        std::iter::once_with(|| Library3d::new(crate::library_books::books(5001), Tier::Hall));
+    assert_the_download_has_each_file(
+        Tier::Hall,
+        full.chain(support::libraries(Tier::Hall).take(2)),
+    );
 }
 
 #[test]
 fn the_download_of_a_larger_hall_has_each_file_of_its_scene() {
     ryn_test_rules::own_process!();
-    let full =
-        std::iter::once_with(|| Library3d::new(crate::library_books::books(5001), Tier::Hall));
-    let libraries = full.chain(support::libraries(Tier::Hall).skip(2));
-    assert_the_download_has_each_file(Tier::Hall, libraries);
+    assert_the_download_has_each_file(Tier::Hall, support::libraries(Tier::Hall).skip(2));
 }

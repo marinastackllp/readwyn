@@ -157,6 +157,10 @@ fn the_sun_lights_the_day_and_the_lamps_light_each_shelf_and_print_at_dusk() {
         assert!(dusk.sun.is_none(), "{n}");
         let blue = dusk.background[2] > dusk.background[0] * 3.0;
         assert!(blue, "{n}: the sky {:?}", dusk.background);
+        for lamp in &library.layout.architecture.lamps {
+            let lit = lamp_near(&dusk.lamps, lamp.position, 0.1);
+            assert!(lit, "{n}: the lamp at {:?} is off", lamp.position);
+        }
         for (i, bay) in library.layout.bays.iter().enumerate() {
             let shelf = bay.shelves.last().expect("a bay has shelves");
             let top = bay.point(BAY_WIDTH / 2.0, shelf.y + shelf.clear, 0.2);
@@ -355,6 +359,8 @@ fn the_exposure_follows_the_light_level() {
     assert_eq!(exposure(Light::Day, None), 1.0);
     assert_eq!(exposure(Light::Dusk, None), 1.0);
     assert!((exposure(Light::Day, Some(0.2)) - ryn_scene3d::DAY_KEY / 0.2).abs() < 1e-6);
+    let at_the_key = exposure(Light::Dusk, Some(ryn_scene3d::DUSK_KEY));
+    assert!(at_the_key > 2.0 && at_the_key < 4.0, "{at_the_key}");
     let ratio = exposure(Light::Dusk, Some(0.001)) / exposure(Light::Dusk, Some(0.01));
     assert!(ratio > 1.5 && ratio < 5.0, "{ratio}");
     assert_eq!(exposure(Light::Day, Some(1e-6)), ryn_scene3d::MAX_EXPOSURE);
