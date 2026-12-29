@@ -122,6 +122,7 @@ fn a_clone_with_the_name_of_the_image_volume_is_never_deleted() {
 fn a_removal_after_a_dropped_question_unplugs_the_disk_before_the_delete() {
     const FOLDER: &str = "FAKE_INCUS_FOLDER";
     if std::env::var_os(FOLDER).is_some() {
+        crate::skip_pauses();
         let incus = Incus::named("fake");
         assert_eq!(drive(&incus).remove(), Ok(()));
         return;

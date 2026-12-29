@@ -3,8 +3,6 @@ ryn-book-sources book_queue::file::tests::sec_a_large_hostile_file_takes_little_
 ryn-book-sources book_queue::tests::a_long_queue_writes_little_and_asks_for_one_book_at_a_time
 ryn-convert::checks mobi_out::every_source_epub_converts_to_mobi6_with_the_same_text
 ryn-dict::wordnet_element_memory sec_a_hostile_file_takes_the_memory_of_the_bounds
-ryn-journeys::bin/ryn-journeys text::tests::each_name_of_each_journey_resolves_in_each_language
-ryn-journeys::macos_batch a_macos_build_that_fails_is_a_fail_with_the_error_and_a_lost_vm_is_not_run
 ryn-library3d::checks capacity::sixty_thousand_books_need_two_floors
 ryn-library3d::checks furnishing::the_walls_of_the_hall_and_the_galleries_vary
 ryn-library3d::checks layout::a_glide_to_another_floor_goes_by_the_stair
@@ -14,7 +12,6 @@ ryn-library3d::checks layout::the_tiers_of_the_plan
 ryn-library3d::checks layout::the_views_of_the_prototype_and_the_spawn
 ryn-library3d::checks reading::the_seat_looks_down_at_the_book_on_the_top_of_its_furniture
 ryn-library3d::checks search::a_search_of_60000_books_takes_a_few_milliseconds
-ryn-linux-box::bin/ryn-linux-box speech::box_tests::a_check_of_only_forbidden_texts_fails_without_the_app_or_without_orca
 ryn-make-brand::bin/ryn-make-brand covers::tests::the_covers_are_the_committed_files
 ryn-make-brand::bin/ryn-make-brand tests::the_committed_assets_are_what_the_program_makes
 ryn-make-library::generate a_finished_book_has_a_read_that_ends_at_its_time

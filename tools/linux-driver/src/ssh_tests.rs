@@ -60,7 +60,7 @@ fn a_port_that_opens_after_the_first_try_needs_no_forward() {
         .unwrap()
         .port();
     let late = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(1));
+        std::thread::sleep(Duration::from_millis(50));
         TcpListener::bind(("127.0.0.1", port))
     });
     let route = VncRoute::open("no-such-remote", "127.0.0.1", port);

@@ -224,12 +224,12 @@ fn one_guest_command_checks_the_session() {
 
 #[test]
 fn a_black_screen_without_windows_is_a_failed_session() {
-    let mut black = RgbImage::from_pixel(1600, 1200, image::Rgb([0, 0, 0]));
+    let mut black = RgbImage::from_pixel(200, 150, image::Rgb([0, 0, 0]));
     for i in 0..20 {
-        black.put_pixel(1150 + i, 720, image::Rgb([255, 255, 255]));
+        black.put_pixel(100 + i, 72, image::Rgb([255, 255, 255]));
     }
     assert!(session_is_black(&black));
-    let desktop = RgbImage::from_pixel(1600, 1200, image::Rgb([44, 0, 30]));
+    let desktop = RgbImage::from_pixel(200, 150, image::Rgb([44, 0, 30]));
     assert!(!session_is_black(&desktop));
 }
 

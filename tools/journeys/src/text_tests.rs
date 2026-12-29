@@ -224,25 +224,13 @@ fn a_number_reads_as_its_language_writes_it() {
 }
 
 #[test]
-fn each_name_of_each_journey_resolves_in_each_language() {
-    for path in crate::journey_files().unwrap() {
-        let journey = crate::journey::Journey::read(&path).unwrap();
-        for language in ryn_text::languages() {
-            if let Err(e) = check_names(&journey, language) {
-                panic!("{}: {e}", path.display());
-            }
-        }
-    }
-}
-
-#[test]
 fn a_wrong_message_id_of_a_journey_fails_the_test_of_the_names() {
     let journey = crate::journey::Journey::parse(
         r#"{"id": "j", "about": "A test.", "steps": [{"name": "start", "start": {}},
         {"name": "x", "see": {"role": "button", "name": {"id": "reader-no-such-button"}}}]}"#,
     )
     .unwrap();
-    let error = check_names(&journey, "de").unwrap_err();
+    let error = check_names(&[journey], "de").unwrap_err();
     assert_eq!(error, "j: de: no message \"reader-no-such-button\"");
 }
 

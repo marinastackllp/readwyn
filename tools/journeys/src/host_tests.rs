@@ -866,7 +866,7 @@ fn a_build_that_the_machine_stopped_is_not_run_and_a_failed_build_is_a_fail() {
     let closed = "  closed since 2026-12-19 08:00:00 UTC (1 min) by user@machine: a test";
     let open = "  box-1  free";
     let long = Duration::from_secs(60);
-    let short = Duration::from_secs(1);
+    let short = Duration::from_millis(200);
     let ends = |status, claim, run, slot_wait, limit| {
         let dir = tempfile::tempdir().unwrap();
         let program = build_pool(dir.path(), status, claim, run);

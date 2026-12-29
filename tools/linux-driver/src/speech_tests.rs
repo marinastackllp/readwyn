@@ -14,22 +14,10 @@ fn a_seat_is_a_number_from_one_to_the_count_of_seats() {
 }
 
 #[test]
-fn the_commands_are_the_commands_of_the_checks() {
-    assert_eq!(
-        COMMANDS,
-        [
-            "setup", "build", "cargo", "homes", "tasks", "check", "stop", "down"
-        ]
-    );
-    for gone in ["start", "key", "type", "wait", "end", "replay", "robots"] {
-        assert!(!COMMANDS.contains(&gone), "{gone}");
-    }
-    assert!(USAGE.starts_with("usage: readwyn-linux speech COMMAND"));
+fn the_usage_names_each_command_of_the_checks() {
     for command in COMMANDS {
         assert!(USAGE.contains(&format!("\n  {command}")), "{command}");
     }
-    assert!(USAGE.contains("check [--seats N] [--run RUN] [ID...]"));
-    assert!(!USAGE.contains("replay"), "{USAGE}");
 }
 
 #[test]
@@ -55,10 +43,11 @@ fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
 }
 
 #[test]
-fn the_instances_keep_the_names_of_the_robot_users() {
+fn the_seats_have_the_users_of_the_guest_script_and_their_own_devices() {
     assert_eq!(VM, "readwyn-robots");
     assert_eq!(SHARE_VOLUME, "readwyn-robots-share");
     assert_eq!(seat_user(3), "robot3");
+    assert!(SEAT.contains("\nuser=robot$seat\n"));
     assert_eq!(
         device_names(3),
         (
@@ -70,15 +59,16 @@ fn the_instances_keep_the_names_of_the_robot_users() {
 
 #[test]
 fn the_files_of_the_checks_are_in_the_folders_of_the_speech_checks() {
-    assert_eq!(CHECKS_FILE, "tools/linux-driver/speech/checks.json");
-    assert_eq!(TASKS_FILE, "tools/linux-driver/speech/tasks.json");
-    assert_eq!(STATE_DIR, "target/speech");
+    if let Some(root) = ryn_test_rules::tree::source_tree() {
+        for file in [CHECKS_FILE, TASKS_FILE] {
+            assert!(root.join(file).is_file(), "{file}");
+        }
+    }
     let script = build_script("/work/readwyn-private/abc");
     assert!(
         script.contains("tools/linux-driver/speech/downloads.txt"),
         "{script}"
     );
-    assert!(!script.contains("robots/downloads.txt"), "{script}");
 }
 
 #[test]

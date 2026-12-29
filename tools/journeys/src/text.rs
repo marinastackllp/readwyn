@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ryn_text::{Arg, Texts};
 
-use crate::journey::{ArgValue, MessageName, Name, Result};
+use crate::journey::{ArgValue, Journey, MessageName, Name, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
@@ -167,8 +167,23 @@ fn saved_number<'a>(
     Some((n, value))
 }
 
-pub fn check_names(journey: &crate::journey::Journey, language: &str) -> Result<()> {
-    let saved: BTreeMap<String, String> = journey
+pub fn check_names(journeys: &[Journey], language: &str) -> Result<()> {
+    let texts = ryn_text::texts_of(language);
+    let mut checked = BTreeSet::new();
+    for journey in journeys {
+        let saved = saved_in(journey);
+        for name in journey.names() {
+            if checked.insert(format!("{name:?}")) {
+                resolve(texts, name, &saved)
+                    .map_err(|e| format!("{}: {language}: {e}", journey.id))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn saved_in(journey: &Journey) -> BTreeMap<String, String> {
+    journey
         .steps
         .iter()
         .chain(journey.faults.values().flat_map(|f| &f.recover))
@@ -180,12 +195,7 @@ pub fn check_names(journey: &crate::journey::Journey, language: &str) -> Result<
                 .flat_map(|h| h.values.iter().map(String::as_str)),
         )
         .map(|key| (key.to_owned(), "saved".to_owned()))
-        .collect();
-    let texts = ryn_text::texts_of(language);
-    for name in journey.names() {
-        resolve(texts, name, &saved).map_err(|e| format!("{}: {language}: {e}", journey.id))?;
-    }
-    Ok(())
+        .collect()
 }
 
 fn message_pattern(

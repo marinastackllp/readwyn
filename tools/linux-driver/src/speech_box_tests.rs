@@ -26,7 +26,7 @@ exec*)
     if [[ $script == *speech-kindle* && -e $root/dropped ]]; then
         rm "$root/dropped"
         bash -c "$script" >/dev/null 2>&1 &
-        until [[ -e $root/busy ]]; do sleep 0.05; done
+        until [[ -e $root/busy ]]; do sleep 0.01; done
         echo "Error: unexpected EOF" >&2
         exit 1
     fi
@@ -72,6 +72,7 @@ fn write_tool(root: &Path, name: &str, text: &str) {
 
 fn in_a_fake_box(name: &str, test: impl FnOnce(&Path, &Seats)) {
     if let Some(root) = std::env::var_os(ROOT).map(PathBuf::from) {
+        ryn_incus::skip_pauses();
         let seats = Seats {
             incus: Incus::named("fake"),
             vm: "vm".to_owned(),
@@ -101,6 +102,7 @@ fn in_a_fake_box(name: &str, test: impl FnOnce(&Path, &Seats)) {
         .env(ROOT, root)
         .env("PATH", format!("{}:{path}", root.join("bin").display()))
         .env("READWYN_KOBO_DIR", root.join("kobo"))
+        .env("BASH_ENV", root.join("functions"))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
@@ -255,17 +257,17 @@ fn a_dropped_kindle_copy_that_still_runs_comes_whole() {
             let cp = "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\nPATH=${PATH#*:}\n\
                       [[ $* == *.mobi* ]] || exec cp \"$@\"\n\
                       mkdir \"$root/first\" 2>/dev/null && exec cp \"$@\"\ntouch \"$root/busy\"\n\
-                      until [[ -e $root/again ]]; do sleep 0.05; done\nsleep 0.3\n\
+                      until [[ -e $root/again ]]; do sleep 0.01; done\nsleep 0.1\n\
                       cp \"$@\"\ncode=$?\nrm \"$root/busy\"\nexit $code\n";
             write_tool(root, "cp", cp);
             std::fs::write(root.join("dropped"), "").unwrap();
             let copied = kindle_books(seats);
             let copy = root.join("opt/robots/data/kindle");
-            for _ in 0..100 {
+            for _ in 0..1000 {
                 if copy.exists() {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                std::thread::sleep(Duration::from_millis(5));
             }
             assert_eq!(whole_books(&copy, "mobi"), BOOKS);
             assert_eq!(copied, Ok(()));
@@ -380,34 +382,37 @@ fn seat_one(root: &Path, seats: &Seats) {
         std::fs::create_dir_all(root.join(folder)).unwrap();
     }
     drop(std::os::unix::net::UnixListener::bind(bus).unwrap());
-    for name in ["sleep", "chown", "xset", "rsync", "pkill"] {
-        write_tool(root, name, "#!/bin/bash\n");
-    }
-    write_tool(root, "runuser", "#!/bin/bash\nshift 3\nexec \"$@\"\n");
+    std::os::unix::fs::symlink("/bin/true", root.join("bin/xset")).unwrap();
+    std::fs::write(
+        root.join("functions"),
+        "sleep() { :; }\nchown() { :; }\nrsync() { :; }\npkill() { :; }\n\
+         runuser() { shift 3; \"$@\"; }\n",
+    )
+    .unwrap();
     write_tool(
         root,
         "pgrep",
-        "#!/bin/bash\n[[ -e $RYN_SPEECH_BOX_TEST_ROOT/app ]]\n",
+        "#!/bin/sh\n[ -e \"$RYN_SPEECH_BOX_TEST_ROOT/app\" ]\n",
     );
     write_tool(
         root,
         "systemctl",
-        "#!/bin/bash\n[[ $* != *\"start robot-orca\"* ]] ||\n\
-         echo \"SPEECH OUTPUT: 'Screen reader on.'\" >>\"$HOME/orca-debug.txt\"\n",
+        "#!/bin/sh\ncase \"$*\" in *'start robot-orca'*)\n\
+         echo \"SPEECH OUTPUT: 'Screen reader on.'\" >>\"$HOME/orca-debug.txt\" ;;\nesac\n",
     );
     write_tool(
         root,
         "systemd-run",
-        "#!/bin/bash\ntouch \"$RYN_SPEECH_BOX_TEST_ROOT/app\"\n\
+        "#!/bin/sh\n: >\"$RYN_SPEECH_BOX_TEST_ROOT/app\"\n\
          echo \"SPEECH OUTPUT: 'Readwyn frame'\" >>\"$HOME/orca-debug.txt\"\n",
     );
     write_tool(
         root,
         "xdotool",
-        "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n\
-         [[ $1 == getwindowfocus ]] && echo 1\n[[ $1 == key || $1 == type ]] || exit 0\n\
-         echo \"${!#}\" >>\"$root/pressed\"\n[[ ! -e $root/crash ]] || rm -f \"$root/app\"\n\
-         [[ ${!#} != KP_Enter || -e $root/stall ]] ||\n\
+        "#!/bin/sh\nroot=$RYN_SPEECH_BOX_TEST_ROOT\nfor last; do :; done\n\
+         case $1 in getwindowfocus) echo 1; exit ;; key|type) ;; *) exit ;; esac\n\
+         echo \"$last\" >>\"$root/pressed\"\n[ ! -e \"$root/crash\" ] || rm -f \"$root/app\"\n\
+         [ \"$last\" != KP_Enter ] || [ -e \"$root/stall\" ] ||\n\
          echo \"SPEECH OUTPUT: 'Page 1 of 32'\" >>\"$HOME/orca-debug.txt\"\n",
     );
     std::fs::create_dir_all(root.join("var/lib/robots/bin")).unwrap();
@@ -418,6 +423,15 @@ fn seat_one(root: &Path, seats: &Seats) {
     push_text(seats, SEAT, SEAT_SCRIPT).unwrap();
 }
 
+fn started(root: &Path) -> Started {
+    Started {
+        token: "run/check".to_owned(),
+        steps: 0,
+        from: 0,
+        transcript: root.join("transcript.md"),
+    }
+}
+
 #[test]
 fn a_step_hears_orca_after_a_cut_answer_and_presses_its_keys_once() {
     in_a_fake_box(
@@ -426,12 +440,7 @@ fn a_step_hears_orca_after_a_cut_answer_and_presses_its_keys_once() {
             seat_one(root, seats);
             let debug = root.join("home/robot1/orca-debug.txt");
             let tab = || "Tab".to_owned();
-            let mut started = Started {
-                token: "run/check".to_owned(),
-                steps: 0,
-                from: 0,
-                transcript: root.join("transcript.md"),
-            };
+            let mut started = started(root);
             for action in [
                 checks::Action::Key(vec![tab()]),
                 checks::Action::Type(tab()),
@@ -478,15 +487,30 @@ fn a_check_of_only_forbidden_texts_fails_without_the_app_or_without_orca() {
               {"key": ["Menu"], "not": ["Selection:"]}
             ]}]"#;
             let check = checks::parse(json).unwrap().remove(0);
-            let faults = || run_check(seats, 1, &check, "run");
-            assert_eq!(faults(), Ok(Vec::new()));
             std::fs::write(root.join("crash"), "").unwrap();
-            let crashed = faults().unwrap().join("\n");
-            assert!(crashed.contains("the app does not run"), "{crashed}");
-            std::fs::remove_file(root.join("crash")).unwrap();
             std::fs::write(root.join("stall"), "").unwrap();
-            let stalled = faults().unwrap().join("\n");
-            assert!(stalled.contains("Orca does not answer"), "{stalled}");
+            const CRASHED: &str = "the app does not run after the last step";
+            const STALLED: &str = "Orca does not answer after the last step";
+            assert_eq!(
+                run_check(seats, 1, &check, "run"),
+                Ok(vec![CRASHED.to_owned(), STALLED.to_owned()])
+            );
+
+            let end = |app: bool, orca: bool| {
+                for (name, there) in [("app", app), ("stall", !orca)] {
+                    let _ = std::fs::remove_file(root.join(name));
+                    if there {
+                        std::fs::write(root.join(name), "").unwrap();
+                    }
+                }
+                std::fs::write(root.join("home/robot1/orca-debug.txt"), "").unwrap();
+                let mut started = started(root);
+                faults_at_the_end(seats, 1, &mut started).unwrap()
+            };
+            std::fs::remove_file(root.join("crash")).unwrap();
+            assert!(end(true, true).is_empty());
+            assert_eq!(end(false, true), [CRASHED]);
+            assert_eq!(end(true, false), [STALLED]);
         },
     );
 }

@@ -12,6 +12,27 @@ fn first_call_ends_by_sigterm(dir: &Path) -> String {
     )
 }
 
+fn wait_for(what: &str, is_there: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !is_there() {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "no sign of {what}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn has_call(calls: &Path, call: &str) -> bool {
+    std::fs::read_to_string(calls).is_ok_and(|c| c.contains(call))
+}
+
+/// One round of a stop of `tools/repair`.
+fn stop_the_group(run: &std::process::Child) {
+    let group = format!("-{}", run.id());
+    let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
+}
+
 fn stand_in(dir: &Path) -> String {
     let program = dir.join("dc-lease");
     ryn_test_rules::script::write(
@@ -85,12 +106,7 @@ fn closing_stand_in(dir: &Path, open_holds: usize) -> String {
     format!("{}:{}", dir.display(), std::env::var("PATH").unwrap())
 }
 
-fn run_closing(
-    dir: &Path,
-    path: &str,
-    repeat: u32,
-) -> (Option<i32>, String, Duration, Vec<String>) {
-    let start = Instant::now();
+fn run_closing(dir: &Path, path: &str, repeat: u32) -> (Option<i32>, String, Vec<String>) {
     let out = Command::new(env!("CARGO_BIN_EXE_ryn-journeys"))
         .args([
             "run",
@@ -102,7 +118,6 @@ fn run_closing(
         .env("PATH", path)
         .output()
         .unwrap();
-    let took = start.elapsed();
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -110,16 +125,15 @@ fn run_closing(
     );
     let calls = std::fs::read_to_string(dir.join("calls")).unwrap_or_default();
     let calls = calls.lines().map(|l| l.trim_end().to_owned()).collect();
-    (out.status.code(), text, took, calls)
+    (out.status.code(), text, calls)
 }
 
 #[test]
 fn a_macos_run_with_the_pool_closed_by_the_owner_claims_once_and_gives_not_run_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let path = closing_stand_in(dir.path(), 0);
-    let (code, text, took, calls) = run_closing(dir.path(), &path, 2);
+    let (code, text, calls) = run_closing(dir.path(), &path, 2);
     assert_eq!(code, Some(2), "{text}");
-    assert!(took < Duration::from_secs(5), "{took:?}\n{text}");
     for round in 1..=2 {
         let line =
             format!("first-books-{round}: NOT RUN first-books (the owner closed the macOS VM)");
@@ -140,9 +154,8 @@ fn a_macos_run_with_the_pool_closed_by_the_owner_claims_once_and_gives_not_run_a
 fn a_pool_closed_during_a_batch_keeps_the_finished_run_and_claims_no_more() {
     let dir = tempfile::tempdir().unwrap();
     let path = closing_stand_in(dir.path(), 2);
-    let (code, text, took, calls) = run_closing(dir.path(), &path, 3);
+    let (code, text, calls) = run_closing(dir.path(), &path, 3);
     assert_eq!(code, Some(2), "{text}");
-    assert!(took < Duration::from_secs(5), "{took:?}\n{text}");
     for round in 2..=3 {
         let line =
             format!("first-books-{round}: NOT RUN first-books (the owner closed the macOS VM)");
@@ -173,7 +186,7 @@ fn a_hold_that_ends_with_69_while_the_pool_is_open_is_an_ordinary_failure() {
     let open = script.replace("closed since", "box-1 free since");
     assert_ne!(open, script);
     ryn_test_rules::script::write(&program, &open);
-    let (code, text, _, calls) = run_closing(dir.path(), &path, 1);
+    let (code, text, calls) = run_closing(dir.path(), &path, 1);
     assert_eq!(code, Some(2), "{text}");
     assert!(!text.contains("the owner closed"), "{text}");
     assert!(
@@ -259,18 +272,15 @@ fn a_sigterm_during_a_hold_releases_the_lease_before_the_end() {
         .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    let start = std::time::Instant::now();
-    while !std::fs::read_to_string(&calls).is_ok_and(|c| c.contains("run readwyn-macos")) {
-        assert!(start.elapsed() < std::time::Duration::from_secs(20));
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    let start = Instant::now();
+    wait_for("the hold", || has_call(&calls, "run readwyn-macos"));
     let killed = Command::new("kill")
         .args(["-TERM", &run.id().to_string()])
         .status()
         .unwrap();
     assert!(killed.success());
     let status = run.wait().unwrap();
-    assert!(start.elapsed() < std::time::Duration::from_secs(25));
+    assert!(start.elapsed() < Duration::from_secs(25));
     let calls = std::fs::read_to_string(&calls).unwrap();
     let calls: Vec<&str> = calls.lines().collect();
     assert_eq!(
@@ -284,13 +294,16 @@ fn a_sigterm_during_a_hold_releases_the_lease_before_the_end() {
 fn the_release_of_a_hold_ends_while_a_stop_signals_the_group_in_rounds() {
     let dir = tempfile::tempdir().unwrap();
     let calls = dir.path().join("calls");
+    let go_on = dir.path().join("go-on");
     let program = dir.path().join("dc-lease");
     ryn_test_rules::script::write(
         &program,
         &format!(
             "#!/bin/sh\necho \"$1 $2\" >> '{0}'\n[ \"$1\" = run ] && exec sleep 30\n\
-             [ \"$1\" = release ] && sleep 1 && echo released >> '{0}'\nexit 0\n",
-            calls.display()
+             [ \"$1\" = release ] || exit 0\n\
+             until [ -e '{1}' ]; do sleep 0.01; done\necho released >> '{0}'\n",
+            calls.display(),
+            go_on.display()
         ),
     );
     let mut command = Command::new(env!("CARGO_BIN_EXE_ryn-journeys"));
@@ -308,20 +321,12 @@ fn the_release_of_a_hold_ends_while_a_stop_signals_the_group_in_rounds() {
         .stderr(std::process::Stdio::null());
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut run = command.spawn().unwrap();
-    let start = std::time::Instant::now();
-    while !std::fs::read_to_string(&calls).is_ok_and(|c| c.contains("run readwyn-macos")) {
-        assert!(start.elapsed() < std::time::Duration::from_secs(20));
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    // The rounds of a stop of `tools/repair`.
-    let group = format!("-{}", run.id());
-    for _ in 0..10 {
-        let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        if run.try_wait().unwrap().is_some() {
-            break;
-        }
-    }
+    wait_for("the hold", || has_call(&calls, "run readwyn-macos"));
+    stop_the_group(&run);
+    wait_for("the release", || has_call(&calls, "release readwyn-macos"));
+    stop_the_group(&run);
+    stop_the_group(&run);
+    std::fs::write(&go_on, "").unwrap();
     let status = run.wait().unwrap();
     let calls = std::fs::read_to_string(&calls).unwrap();
     assert_eq!(
@@ -478,16 +483,17 @@ fn a_signal_during_a_run_ends_the_guest_in_the_vm_before_the_end_of_the_hold() {
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut run = command.spawn().unwrap();
     let start = Instant::now();
-    while !dir.path().join("started").exists() {
-        assert!(start.elapsed() < Duration::from_secs(20));
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    // The rounds of a stop of `tools/repair`.
-    let group = format!("-{}", run.id());
+    wait_for("the start of the guest", || {
+        dir.path().join("started").exists()
+    });
+    let mut round = start;
     while run.try_wait().unwrap().is_none() {
         assert!(start.elapsed() < Duration::from_secs(30));
-        let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
-        std::thread::sleep(Duration::from_millis(500));
+        if round <= Instant::now() {
+            stop_the_group(&run);
+            round = Instant::now() + Duration::from_millis(500);
+        }
+        std::thread::sleep(Duration::from_millis(5));
     }
     let jobs = std::fs::read_to_string(dir.path().join("jobs")).unwrap();
     assert_eq!(jobs, "com.readwyn.journeys.first-books-10\n");

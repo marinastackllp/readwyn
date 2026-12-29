@@ -64,7 +64,7 @@ pub fn start_with_retries(
             Ok(code) => last = format!("the job did not start ({code})"),
             Err(e) => last = e,
         }
-        std::thread::sleep(wait);
+        ryn_incus::pause(wait);
         if started() {
             return Ok(());
         }
@@ -80,7 +80,7 @@ pub const SILENCE: Duration = Duration::from_secs(10 * 60);
 
 pub const RESTARTS: u32 = 5;
 
-pub const LOOK_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 15_000 });
+pub const LOOK_PAUSE: Duration = Duration::from_secs(15);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Silence {
@@ -165,7 +165,7 @@ fn run_job(incus: &Incus, vm: &str, command: &str, script: &str, resumable: bool
     let mut restarts = 0;
     let mut ended = false;
     let status = loop {
-        std::thread::sleep(LOOK_PAUSE);
+        ryn_incus::pause(LOOK_PAUSE);
         let pulled = incus.pull(vm, &guest(&format!("{id}.done")), &done);
         if pulled == Ok(true) {
             break std::fs::read_to_string(&done)
