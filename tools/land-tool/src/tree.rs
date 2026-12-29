@@ -25,36 +25,20 @@ impl Tree {
         let lock_path = land.join("landing.lock");
         let lock = File::create(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
         crate::signals::lock(&lock, &lock_path, "the tree of the landings")?;
-        let path = land.join("landing");
-        let tree = Git::at(&path);
-        let ours = path.is_dir()
-            && tree
-                .folder("--git-common-dir")
-                .is_ok_and(|c| same(&c, &git.folder("--git-common-dir").unwrap_or_default()));
-        if !ours {
-            if path.exists() {
-                return Err(format!(
-                    "{} is no worktree of this clone: remove it, and run tools/land again",
-                    path.display()
-                ));
-            }
-            let text = path.to_string_lossy().into_owned();
-            git.run(&[&ADD[..], &[&text, at]].concat())?;
-        }
-        let tree = Tree {
-            git: tree,
+        Ok(Tree {
+            git: worktree(git, "landing", at)?,
             _lock: lock,
-        };
-        tree.reset(at)?;
-        Ok(tree)
+        })
+    }
+
+    /// The release build of the journey gets a work container of its own: in the container of the
+    /// landing, the build of the tests took 40 % longer beside it. The lock of `self` covers it.
+    pub fn of_the_journey(&self, git: &Git, at: &str) -> Result<Git, String> {
+        worktree(git, "journey", at)
     }
 
     pub fn reset(&self, at: &str) -> Result<(), String> {
-        let _ = self.git.output(&["merge", "--abort"]);
-        self.git.run(&["checkout", "-q", "-f", "--detach", at])?;
-        self.git
-            .run(&["clean", "-q", "-f", "-f", "-d", "-x", "-e", "/target/"])?;
-        Ok(())
+        reset(&self.git, at)
     }
 
     pub fn head(&self) -> Result<String, String> {
@@ -75,6 +59,34 @@ impl Tree {
             .filter_map(|entry| entry.get(3..).map(str::to_owned))
             .collect())
     }
+}
+
+fn worktree(git: &Git, name: &str, at: &str) -> Result<Git, String> {
+    let path = folder(git)?.join(name);
+    let tree = Git::at(&path);
+    let ours = path.is_dir()
+        && tree
+            .folder("--git-common-dir")
+            .is_ok_and(|c| same(&c, &git.folder("--git-common-dir").unwrap_or_default()));
+    if !ours {
+        if path.exists() {
+            return Err(format!(
+                "{} is no worktree of this clone: remove it, and run tools/land again",
+                path.display()
+            ));
+        }
+        let text = path.to_string_lossy().into_owned();
+        git.run(&[&ADD[..], &[&text, at]].concat())?;
+    }
+    reset(&tree, at)?;
+    Ok(tree)
+}
+
+fn reset(tree: &Git, at: &str) -> Result<(), String> {
+    let _ = tree.output(&["merge", "--abort"]);
+    tree.run(&["checkout", "-q", "-f", "--detach", at])?;
+    tree.run(&["clean", "-q", "-f", "-f", "-d", "-x", "-e", "/target/"])?;
+    Ok(())
 }
 
 fn same(a: &std::path::Path, b: &std::path::Path) -> bool {

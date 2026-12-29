@@ -39,7 +39,7 @@ Before you use a VM or a work container, read `docs/information/vm-rules.md`. Fo
 
 - Start `tools/land` as a background task of your tool, never in the foreground, and read its output after it ends. If another branch lands, the command waits in a queue: the wait and the checks can last longer than a foreground command may run.
 - Never merge into `main` on the web page of GitHub. Nothing blocks the merge button there: `tools/agent-guard` and the `pre-push` hook do not see it, and only a later `tools/land check` shows such a commit.
-- The tree of the landings (`Tree::open` in `tools/land-tool/src/tree.rs`) is made with plain `git worktree add` on purpose. Do not change it to `git cow`, the tool for the worktrees of a person or an agent: this tree is internal to `tools/land`, and its work container keeps the warm build.
+- The trees of a landing and of its journey (`tools/land-tool/src/tree.rs`) are made with plain `git worktree add` on purpose. Do not change it to `git cow`, the tool for the worktrees of a person or an agent: these trees are internal to `tools/land`, and the work container of each keeps its warm build.
 
 ## Work with a plan
 
