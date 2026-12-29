@@ -326,6 +326,12 @@ impl WaitingNote {
             && self.text == other.text
     }
 
+    pub fn is_same_entry(&self, written: &WaitingNote) -> bool {
+        let mut replaces = self.replaces.iter();
+        let is_rest = replaces.all(|text| written.replaces.contains(text));
+        self.has_text_of(written) && (self.highlight.is_some() || is_rest)
+    }
+
     fn is_same(&self, one: Option<&str>, other: Option<&str>) -> bool {
         match self.highlight {
             Some(_) => one == other,

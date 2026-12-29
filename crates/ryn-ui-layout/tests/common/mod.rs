@@ -1779,8 +1779,8 @@ impl ryn_api::PartialBackend for Fake {
         let mut now = waiting.clone();
         for old in old {
             let equal = now.iter().rposition(|note| note == old);
-            let with_its_text = || now.iter().rposition(|note| note.has_text_of(old));
-            if let Some(at) = equal.or_else(with_its_text) {
+            let changed = || now.iter().rposition(|note| note.is_same_entry(old));
+            if let Some(at) = equal.or_else(changed) {
                 now.remove(at);
             }
         }

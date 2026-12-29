@@ -740,3 +740,29 @@ fn a_store_in_the_library_gives_the_end_of_each_review() {
         assert_eq!(app.review().as_deref(), Some(stored), "{review}");
     }
 }
+
+#[test]
+fn a_removal_takes_no_newer_review_with_the_same_text() {
+    let app = App::new();
+    let older = app.typed_review(Some(TYPED), &[Some("Old"), Some("New")]);
+    let newer = app.typed_review(Some(TYPED), &[Some("Newest"), Some(TYPED)]);
+    let client = &app.mac.client;
+    client.keep_waiting_notes(from_ref(&newer), &[]).unwrap();
+    client.keep_waiting_notes(&[], from_ref(&older)).unwrap();
+    assert_eq!(app.in_the_file(), from_ref(&newer));
+    client.keep_waiting_notes(&[], &[newer]).unwrap();
+    assert_eq!(app.in_the_file(), []);
+}
+
+#[test]
+fn a_removal_takes_a_review_that_a_later_save_changed() {
+    let app = App::new();
+    let typed = app.typed_review(Some(TYPED), &[Some("Old"), Some("New")]);
+    let client = &app.mac.client;
+    client.keep_waiting_notes(from_ref(&typed), &[]).unwrap();
+    app.set_review(Some("New"));
+    let changed = app.typed_review(Some(TYPED), &[Some("Old")]);
+    assert_eq!(app.in_the_file(), [changed]);
+    client.keep_waiting_notes(&[], &[typed]).unwrap();
+    assert_eq!(app.in_the_file(), []);
+}
