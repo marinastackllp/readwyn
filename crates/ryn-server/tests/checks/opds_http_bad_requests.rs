@@ -1,4 +1,3 @@
-use ryn_parse::percent;
 use ryn_server::opds::http::{ReadError, read_request};
 
 fn read(text: &[u8]) -> Result<ryn_server::opds::http::Request, ReadError> {
@@ -7,63 +6,22 @@ fn read(text: &[u8]) -> Result<ryn_server::opds::http::Request, ReadError> {
 }
 
 #[test]
-fn fuzz_percent_decode_refuses_a_sign_in_an_escape() {
-    assert_eq!(percent::decode_strict("%+A"), None);
-    assert_eq!(percent::decode_strict("AC%+2FDC"), None);
-}
-
-#[test]
 fn fuzz_a_request_target_with_a_broken_escape_or_bytes_that_are_not_utf_8_is_refused() {
-    for head in [
-        &b"GET /opds/%zz HTTP/1.1\r\n\r\n"[..],
-        b"GET /opds/a% HTTP/1.1\r\n\r\n",
-        b"GET /opds/%ff HTTP/1.1\r\n\r\n",
-        b"GET /opds?q=%4 HTTP/1.1\r\n\r\n",
-        b"GET /opds?q=%ff HTTP/1.1\r\n\r\n",
+    let get = |target: &str| read(format!("GET {target} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes());
+    for target in [
+        "/opds/%zz",
+        "/opds/a%",
+        "/opds/%ff",
+        "/opds/%+A",
+        "/opds?q=%4",
+        "/opds?q=%ff",
+        "/opds?q=%+4",
     ] {
-        assert!(matches!(read(head), Err(ReadError::Bad)), "{head:?}");
+        assert!(matches!(get(target), Err(ReadError::Bad)), "{target}");
     }
-    let request = read(b"GET /opds/a+b?q=c+d%2Be HTTP/1.1\r\nHost: x\r\n\r\n")
-        .ok()
-        .unwrap();
+    let request = get("/opds/a+b?q=c+d%2Be").ok().unwrap();
     assert_eq!(request.path, "/opds/a+b");
     assert_eq!(request.query, [("q".to_owned(), "c d+e".to_owned())]);
-}
-
-#[test]
-fn fuzz_a_request_target_with_a_sign_in_an_escape_is_refused() {
-    assert!(matches!(
-        read(b"GET /opds/%+A HTTP/1.1\r\n\r\n"),
-        Err(ReadError::Bad)
-    ));
-    assert!(matches!(
-        read(b"GET /opds?q=%+4 HTTP/1.1\r\n\r\n"),
-        Err(ReadError::Bad)
-    ));
-}
-
-#[test]
-fn fuzz_a_content_length_with_a_sign_is_refused() {
-    assert!(matches!(
-        read(b"POST / HTTP/1.1\r\nContent-Length: +3\r\n\r\nabc"),
-        Err(ReadError::Bad)
-    ));
-}
-
-#[test]
-fn fuzz_conflicting_content_lengths_are_refused() {
-    assert!(matches!(
-        read(b"POST / HTTP/1.1\r\nContent-Length: 0\r\nContent-Length: 5\r\n\r\nabcde"),
-        Err(ReadError::Bad)
-    ));
-}
-
-#[test]
-fn fuzz_transfer_encoding_with_content_length_is_refused() {
-    assert!(matches!(
-        read(b"POST / HTTP/1.1\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n"),
-        Err(ReadError::Bad)
-    ));
 }
 
 #[test]
@@ -75,28 +33,21 @@ fn fuzz_repeated_equal_content_lengths_frame_the_body() {
 }
 
 #[test]
-fn fuzz_a_content_length_that_is_not_digits_is_refused() {
-    for head in [
-        &b"POST / HTTP/1.1\r\nContent-Length: -0\r\n\r\n"[..],
-        b"POST / HTTP/1.1\r\nContent-Length: \r\n\r\n",
-        b"POST / HTTP/1.1\r\nContent-Length: 1 1\r\n\r\nab",
-        b"POST / HTTP/1.1\r\nContent-Length: 99999999999999999999999\r\n\r\n",
-        b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n",
+fn fuzz_a_request_without_one_certain_body_length_is_refused() {
+    let post = |lines: &str| {
+        read(format!("POST / HTTP/1.1\r\nHost: x\r\n{lines}\r\n\r\nabcde").as_bytes())
+    };
+    for lines in [
+        "Content-Length: -0",
+        "Content-Length: +3",
+        "Content-Length: ",
+        "Content-Length: 1 1",
+        "Content-Length: 99999999999999999999999",
+        "Content-Length: 0\r\nContent-Length: 5",
+        "Content-Length: 0\r\nTransfer-Encoding: chunked",
+        "Transfer-Encoding: chunked\r\nContent-Length: 0",
     ] {
-        assert!(matches!(read(head), Err(ReadError::Bad)), "{head:?}");
+        assert!(matches!(post(lines), Err(ReadError::Bad)), "{lines:?}");
     }
-}
-
-#[test]
-fn fuzz_percent_decode_takes_exactly_two_hexadecimal_digits() {
-    assert_eq!(percent::decode_strict("AC%2fDC").as_deref(), Some("AC/DC"));
-    assert_eq!(
-        percent::decode_strict("%e2%80%99").as_deref(),
-        Some("\u{2019}")
-    );
-    assert_eq!(percent::decode_strict("%-1"), None);
-    assert_eq!(percent::decode_strict("% A"), None);
-    assert_eq!(percent::decode_strict("%A"), None);
-    assert_eq!(percent::decode_strict("%"), None);
-    assert_eq!(percent::decode_strict("%é"), None);
+    assert!(post("Content-Length: 5").is_ok());
 }

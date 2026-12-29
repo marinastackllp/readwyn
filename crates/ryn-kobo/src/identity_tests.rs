@@ -39,10 +39,18 @@ fn the_id_is_written_once_and_reads_back() {
 #[test]
 fn only_a_uuid_is_an_id() {
     let (_root, device) = device();
-    assert!(device.write_device_id("../../etc").is_err());
     fs::create_dir_all(device.mount.join(".readwyn")).unwrap();
-    fs::write(device.mount.join(DEVICE_ID_FILE), "not an id\n").unwrap();
-    assert_eq!(device.device_id(), None);
+    for bad in [
+        "../../etc",
+        "not an id",
+        "6f1d2c3a8b4e",
+        "6f1d2c3a-8b4e-4f5a-9c7d",
+        "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz",
+    ] {
+        assert!(device.write_device_id(bad).is_err(), "{bad}");
+        fs::write(device.mount.join(DEVICE_ID_FILE), format!("{bad}\n")).unwrap();
+        assert_eq!(device.device_id(), None, "{bad}");
+    }
     fs::write(
         device.mount.join(DEVICE_ID_FILE),
         ID.to_ascii_uppercase() + "\r\n",
@@ -91,7 +99,9 @@ fn a_link_at_a_temporary_name_is_never_followed() {
     fs::create_dir_all(device.mount.join(".readwyn")).unwrap();
     let victim = root.path().join("victim");
     fs::write(&victim, b"keep").unwrap();
-    std::os::unix::fs::symlink(&victim, device.mount.join(".readwyn/.device-id.partial")).unwrap();
+    for name in [".device-id.partial", ".device-id.99999999-1a.tmp"] {
+        std::os::unix::fs::symlink(&victim, device.mount.join(".readwyn").join(name)).unwrap();
+    }
     device.write_device_id(ID).unwrap();
     assert_eq!(fs::read(&victim).unwrap(), b"keep");
     assert_eq!(device.device_id().as_deref(), Some(ID));

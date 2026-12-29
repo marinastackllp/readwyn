@@ -268,7 +268,7 @@ fn two_chapters_whose_paths_differ_only_in_case_stay_two_files() {
 
 #[test]
 fn many_images_whose_paths_differ_only_in_case_convert_in_linear_time() {
-    const IMAGES: usize = 20_000;
+    const IMAGES: usize = 2_000;
     let name = |n: usize| -> String {
         let upper = |(i, c): (usize, char)| match n >> i & 1 {
             0 => c,
@@ -283,8 +283,8 @@ fn many_images_whose_paths_differ_only_in_case_convert_in_linear_time() {
         .collect();
     let bytes = two_chapters(&images);
     let package = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(15),
-        "the conversion of 20,000 images",
+        std::time::Duration::from_millis(1_500),
+        "the conversion of 2,000 images",
         move || convert(&bytes, Kind::Oeb).unwrap(),
     );
     let paths: HashSet<String> = package
@@ -457,42 +457,6 @@ fn each_name_of_the_package_keeps_at_most_max_metadata_list_values() {
     assert_eq!(count, MAX_METADATA_LIST);
 }
 
-#[test]
-fn a_document_over_the_node_limit_is_cut_and_the_next_chapter_stays() {
-    let paragraphs: String = (0..MAX_DOCUMENT_NODES)
-        .map(|i| format!("<P>p{i}</P>"))
-        .collect();
-    let long = format!(
-        "<?xml version=\"1.0\"?>\n<HTML><HEAD><TITLE>Zoo</TITLE></HEAD>\n<BODY>{paragraphs}</BODY></HTML>\n"
-    );
-    let opf = package(
-        "<dc:Title>Zoo Book</dc:Title>",
-        &[
-            ("c0", "chap01.htm", DOCUMENT),
-            ("c1", "chap02.htm", DOCUMENT),
-        ],
-        &["c0", "c1"],
-        "",
-    );
-    let bytes = zip_of(&[
-        ("book.opf", &opf),
-        ("chap01.htm", long.as_bytes()),
-        ("chap02.htm", &chapter("Paragraph 1 of chapter 2.")),
-    ]);
-    let package = convert(&bytes, Kind::Oeb).unwrap();
-    assert_eq!(package.spine.len(), 2);
-    let first = package
-        .items
-        .iter()
-        .find(|i| i.href == "chap01.htm")
-        .unwrap();
-    let first = String::from_utf8_lossy(&first.data);
-    assert!(first.contains(">p0<"), "the start of the document stays");
-    let last = format!(">p{}<", MAX_DOCUMENT_NODES - 1);
-    assert!(!first.contains(&last), "the end of the document is cut");
-    assert!(spine_text(&package).contains("Paragraph 1 of chapter 2."));
-}
-
 fn book_with_a_long_chapter(long: &[u8]) -> Vec<u8> {
     let opf = package(
         "<dc:Title>Zoo Book</dc:Title>",
@@ -510,38 +474,95 @@ fn book_with_a_long_chapter(long: &[u8]) -> Vec<u8> {
     ])
 }
 
+fn converted_within(limits: &Limits, long: &[u8]) -> (Package, Vec<ConversionNote>) {
+    let mut notes = Vec::new();
+    let package = convert_within(
+        &book_with_a_long_chapter(long),
+        Kind::Oeb,
+        limits,
+        &mut notes,
+    )
+    .unwrap();
+    (package, notes)
+}
+
 #[test]
-fn a_document_cut_at_the_node_limit_writes_a_note() {
-    let paragraphs: String = (0..MAX_DOCUMENT_NODES)
-        .map(|i| format!("<P>p{i}</P>"))
-        .collect();
+fn a_document_over_the_node_limit_is_cut_with_a_note_and_the_next_chapter_stays() {
+    let paragraphs: String = (0..100).map(|i| format!("<P>p{i}</P>")).collect();
     let long = format!("<HTML><BODY>{paragraphs}</BODY></HTML>\n");
-    let conversion = crate::convert(&book_with_a_long_chapter(long.as_bytes())).unwrap();
-    assert!(
-        matches!(
-            conversion.notes.as_slice(),
-            [ryn_api::conversion::ConversionNote::DocumentTooComplex { document }]
-                if document.ends_with("chap01.htm")
-        ),
-        "{:?}",
-        conversion.notes
+    let limits = Limits {
+        document_nodes: 100,
+        ..LIMITS
+    };
+    let (package, notes) = converted_within(&limits, long.as_bytes());
+    let text = spine_text(&package);
+    assert!(text.contains(">p0<"), "the start stays: {text}");
+    assert!(!text.contains(">p99<"), "the end is cut: {text}");
+    assert!(text.contains("Paragraph 1 of chapter 2."), "{text}");
+    assert_eq!(
+        notes,
+        [ConversionNote::DocumentTooComplex {
+            document: "chap01.htm".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn a_chapter_after_the_node_limit_of_the_book_is_cut_with_a_note() {
+    let limits = Limits {
+        book_nodes: 10,
+        ..LIMITS
+    };
+    let (package, notes) = converted_within(&limits, &chapter("Zoo chapter one."));
+    let text = spine_text(&package);
+    assert!(text.contains("Zoo chapter one."), "{text}");
+    assert!(!text.contains("Paragraph 1 of chapter 2."), "{text}");
+    assert_eq!(
+        notes,
+        [ConversionNote::BookTooComplex {
+            document: "chap02.htm".to_owned()
+        }]
     );
 }
 
 #[test]
 fn a_document_cut_at_the_byte_limit_writes_a_note() {
-    let mut long = b"<HTML><BODY><P>Zoo.</P><!--".to_vec();
-    long.resize(MAX_DOCUMENT_BYTES + 1024, b'a');
-    long.extend_from_slice(b"--></BODY></HTML>\n");
-    let conversion = crate::convert(&book_with_a_long_chapter(&long)).unwrap();
+    let long = format!(
+        "<HTML><BODY><P>Zoo.</P><!--{}--></BODY></HTML>",
+        "a".repeat(500)
+    );
+    let limits = Limits {
+        document_bytes: 400,
+        ..LIMITS
+    };
+    let (package, notes) = converted_within(&limits, long.as_bytes());
+    assert!(spine_text(&package).contains("Zoo."));
+    assert_eq!(
+        notes,
+        [ConversionNote::DocumentTooLarge {
+            document: "chap01.htm".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn files_over_the_total_refuse_the_book_and_unlisted_pictures_over_it_are_left_out() {
+    let picture = [&b"\x89PNG\r\n\x1a\n"[..], &[7; 5_000]].concat();
+    let book = two_chapters(&[("extra.png", &picture)]);
+    let convert = |total: u64| {
+        let limits = Limits { total, ..LIMITS };
+        convert_within(&book, Kind::Oeb, &limits, &mut Vec::new())
+    };
+    let has_picture = |package: &Package| package.items.iter().any(|i| i.href == "extra.png");
+    assert!(has_picture(&convert(8_000).unwrap()));
+    let without = convert(4_000).unwrap();
+    assert!(!has_picture(&without));
+    assert_eq!(without.spine.len(), 2);
+    let refused = convert(600);
     assert!(
-        matches!(
-            conversion.notes.as_slice(),
-            [ryn_api::conversion::ConversionNote::DocumentTooLarge { document }]
-                if document.ends_with("chap01.htm")
-        ),
+        matches!(refused, Err(ConvertError::Unsupported(_))),
         "{:?}",
-        conversion.notes
+        refused.map(|package| package.spine.len())
     );
 }
 
@@ -593,12 +614,7 @@ fn a_document_links_at_most_max_document_sheets_style_sheets() {
 
 #[test]
 fn a_style_sheet_over_the_limit_keeps_its_first_part() {
-    let mut sheet = String::new();
-    let mut rules = 0;
-    while sheet.len() <= MAX_SHEET_BYTES + 1024 {
-        sheet.push_str(&format!(".r{rules}{{color:red}}\n"));
-        rules += 1;
-    }
+    let sheet: String = (0..100).map(|i| format!(".r{i}{{color:red}}\n")).collect();
     let opf = package(
         "<dc:Title>Zoo Book</dc:Title>",
         &[
@@ -613,35 +629,41 @@ fn a_style_sheet_over_the_limit_keeps_its_first_part() {
         ("chap01.htm", &chapter("Zoo chapter one.")),
         ("style.css", sheet.as_bytes()),
     ]);
-    let package = convert(&bytes, Kind::Oeb).unwrap();
+    let limits = Limits {
+        sheet_bytes: 1_000,
+        ..LIMITS
+    };
+    let package = convert_within(&bytes, Kind::Oeb, &limits, &mut Vec::new()).unwrap();
     let css = package
         .items
         .iter()
         .find(|i| i.href == "style.css")
         .unwrap();
     let css = String::from_utf8_lossy(&css.data);
-    assert!(css.contains(".r0 {"), "the first rule stays");
-    let last = format!(".r{} {{", rules - 1);
+    assert!(css.contains(".r0 {"), "the first rule stays: {css}");
     assert!(
-        !css.contains(&last),
-        "the rules after the limit are left out"
+        !css.contains(".r99 {"),
+        "the rules after the limit are left out: {css}"
     );
 }
 
 #[test]
-fn the_table_of_contents_page_gives_at_most_max_toc_entries_entries() {
-    let links: String = (0..MAX_TOC_ENTRIES + 5)
+fn the_table_of_contents_page_gives_at_most_the_entries_of_its_limit() {
+    let links: String = (0..15)
         .map(|i| format!("<p><a href=\"chap01.htm\">Entry {i}</a></p>"))
         .collect();
     let page = format!("<html><body>{links}</body></html>");
-    let entries = toc_page("toc.htm", page.as_bytes());
-    assert_eq!(entries.len(), MAX_TOC_ENTRIES);
+    let labels: Vec<String> = toc_page("toc.htm", page.as_bytes(), 3)
+        .into_iter()
+        .map(|entry| entry.label)
+        .collect();
+    assert_eq!(labels, ["Entry 0", "Entry 1", "Entry 2"]);
 }
 
 #[test]
 fn the_labels_of_the_table_of_contents_keep_the_clean_text_rule() {
     let page = "<html><body><p><a href=\"chap01.htm\">Chapter \u{202E}1\t\u{FEFF}\u{E0049}</a></p></body></html>";
-    let entries = toc_page("toc.htm", page.as_bytes());
+    let entries = toc_page("toc.htm", page.as_bytes(), MAX_TOC_ENTRIES);
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].label, "Chapter 1");
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_library::sealed;
 use ryn_api::BookId;
 
 fn title(book: u64, title: &str) -> Event {
@@ -37,23 +38,14 @@ fn a_whole_append_of_many_records_reads_whole() {
 }
 
 #[test]
-fn an_append_cut_after_a_whole_record_is_dropped() {
-    for kept in [1, 2] {
-        let (_dir, path) = segment_with_unfinished_append(kept, false);
+fn an_append_that_lost_its_end_is_dropped() {
+    for (kept, torn) in [(1, false), (2, false), (0, true), (1, true), (2, true)] {
+        let case = format!("{kept} whole records, a part of the next one: {torn}");
+        let (_dir, path) = segment_with_unfinished_append(kept, torn);
         let segment = read_segment(&path).unwrap();
-        assert_eq!(segment.records.len(), 1, "kept {kept}");
-        assert_eq!(segment.records[0].event, title(1, "A"));
-        assert!(segment.discarded_partial);
-    }
-}
-
-#[test]
-fn an_append_cut_inside_a_record_is_dropped() {
-    for kept in [0, 1, 2] {
-        let (_dir, path) = segment_with_unfinished_append(kept, true);
-        let segment = read_segment(&path).unwrap();
-        assert_eq!(segment.records.len(), 1, "kept {kept}");
-        assert!(segment.discarded_partial);
+        let events: Vec<_> = segment.records.into_iter().map(|r| r.event).collect();
+        assert_eq!(events, [title(1, "A")], "{case}");
+        assert!(segment.discarded_partial, "{case}");
     }
 }
 
@@ -69,12 +61,6 @@ fn the_next_launch_reuses_the_numbers_of_a_dropped_append() {
     assert_eq!(fs::read(&path).unwrap(), damaged);
 }
 
-#[test]
-fn a_record_of_one_event_has_no_count_of_more_records() {
-    let line = encode_line(7, Timestamp(1000), "owner-1", &title(1, "A"));
-    assert!(!line.contains("\"more\""), "{line}");
-}
-
 fn newer_line(seq: u64, more: u64) -> String {
     let more = if more > 0 {
         format!(r#","more":{more}"#)
@@ -84,10 +70,7 @@ fn newer_line(seq: u64, more: u64) -> String {
     let rec = format!(
         r#"{{"seq":{seq},"ts":2,"v":2,"by":"owner-1","event":{{"type":"title_set","book":1,"title":"N"}}{more}}}"#
     );
-    format!(
-        "{{\"rec\":{rec},\"sum\":\"{:08x}\"}}\n",
-        crc32fast::hash(rec.as_bytes())
-    )
+    sealed(&rec)
 }
 
 fn segment_with_newer_lines(newer: &[String]) -> (tempfile::TempDir, PathBuf) {

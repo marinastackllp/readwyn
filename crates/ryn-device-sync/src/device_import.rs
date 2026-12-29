@@ -167,7 +167,18 @@ impl DeviceSync<'_> {
         let calibre = CalibreIndex::new(&entries);
         let mut finder = FileFinder::new();
         let mut found = Vec::new();
-        for book in device.list_books()? {
+        let books = device.list_books()?;
+        // The file system of an e-reader compares names without case, so a file without a row can be
+        // the file of a row in other letters.
+        let with_a_row: HashSet<(bool, String)> = books
+            .iter()
+            .filter(|book| book.in_database)
+            .map(|book| (book.on_card, book.path.to_lowercase()))
+            .collect();
+        for book in books {
+            if !book.in_database && with_a_row.contains(&(book.on_card, book.path.to_lowercase())) {
+                continue;
+            }
             let key = book.key();
             let file = device.file_of_checked_with(&key, &mut finder)?;
             let size = file.and_then(|file| self.size_of(device.mount(), &key, &file));

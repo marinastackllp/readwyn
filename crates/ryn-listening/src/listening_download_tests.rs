@@ -142,3 +142,18 @@ fn a_stop_before_the_start_writes_no_marker() {
     assert!(matches!(end, End::Stopped));
     assert!(!dir.path().join(READY).exists());
 }
+
+#[test]
+fn the_sweep_of_the_voices_removes_only_the_files_that_a_stopped_process_left() {
+    let voices = tempfile::tempdir().unwrap();
+    let pack = voices.path().join("pack");
+    fs::create_dir(&pack).unwrap();
+    let running = ryn_api::fs_temp::temporary_name("ready");
+    for name in [".ready.999999999-1.tmp", &running, "a.bin"] {
+        fs::write(pack.join(name), b"x").unwrap();
+    }
+    sweep_packs(voices.path());
+    let mut kept = [running.as_str(), "a.bin"];
+    kept.sort();
+    assert_eq!(super::listening_audiobook_folder_tests::names(&pack), kept);
+}

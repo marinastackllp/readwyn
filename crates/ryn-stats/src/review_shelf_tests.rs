@@ -1,19 +1,8 @@
 use super::super::figures::tests::{at, book, finish, session};
 use super::super::figures::{FactHighlight, Facts};
 use super::super::zone::Fixed;
+use super::tests::book_of;
 use super::*;
-use ryn_api::{BookId, LibraryId};
-
-fn book_of(facts: &Facts) -> impl Fn(usize, Option<Day>) -> ReviewBook + '_ {
-    move |i, finished| ReviewBook {
-        library: LibraryId("home".into()),
-        book: BookId(i as u64),
-        title: facts.books[i].title.clone(),
-        authors: facts.books[i].authors.clone(),
-        cover: None,
-        finished,
-    }
-}
 
 fn highlight(book: usize, when: &str) -> FactHighlight {
     FactHighlight {

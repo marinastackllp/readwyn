@@ -37,19 +37,15 @@ fn sec_huff_text_output_is_bounded() {
     let section = Section::new(&small_pdb, 0, small_pdb.record_count()).unwrap();
     assert_eq!(section.text().unwrap(), b"abab");
 
-    const LIMIT: usize = 64 << 20;
     let p0 = vec![b'x'; 0x7FFF];
     let data = bomb(&p0, 4096, 0);
-    assert!(data.len() < 64 * 1024, "the bomb is {} bytes", data.len());
     let pdb = Pdb::parse(&data).unwrap();
     let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
-    match section.text() {
-        Err(_) => {}
-        Ok(text) => assert!(
-            text.len() <= LIMIT,
-            "a book of {} bytes with one text record of 1 byte decompressed to {} bytes",
-            data.len(),
-            text.len()
-        ),
-    }
+    let text = section.text();
+    assert!(
+        matches!(text, Err(ConvertError::Corrupt(_))),
+        "a book of {} bytes with a text record of 1 byte: {:?}",
+        data.len(),
+        text.map(|text| text.len())
+    );
 }

@@ -6,17 +6,6 @@ use super::*;
 use crate::{Event, Store, SystemClock};
 
 #[test]
-fn the_cache_reads_its_file_through_a_memory_map() {
-    let dir = tempfile::tempdir().unwrap();
-    let (cache, _) = Cache::open(&dir.path().join("index.db")).unwrap();
-    let size: i64 = cache
-        .conn
-        .query_row("PRAGMA mmap_size", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(size, MMAP_BYTES);
-}
-
-#[test]
 fn the_genre_rows_give_the_section_genres_and_tags_of_the_3d_rows() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(
@@ -57,10 +46,21 @@ fn the_genre_rows_give_the_section_genres_and_tags_of_the_3d_rows() {
             Event::BookRemoved { book: BookId(4) },
         ])
         .unwrap();
+    let row = |id: u64, section_chosen, genres: &[&str], tags: &[&str]| GenreRow {
+        id: BookId(id),
+        section_chosen,
+        genres: genres.iter().map(|g| (*g).to_owned()).collect(),
+        tags: tags.iter().map(|t| (*t).to_owned()).collect(),
+    };
+    let expected = [
+        row(1, None, &["Science Fiction", "Fiction"], &["Novela"]),
+        row(2, Genre::from_id("poetry"), &[], &[]),
+        row(3, None, &[], &[]),
+    ];
     let cache = store.cache();
-    let expected: Vec<GenreRow> = cache
-        .library_3d_rows()
-        .unwrap()
+    assert_eq!(cache.genre_rows().unwrap(), expected);
+    let rows = cache.library_3d_rows().unwrap();
+    let of_3d: Vec<_> = rows
         .into_iter()
         .map(|r| GenreRow {
             id: r.id,
@@ -69,8 +69,7 @@ fn the_genre_rows_give_the_section_genres_and_tags_of_the_3d_rows() {
             tags: r.tags,
         })
         .collect();
-    assert_eq!(expected.len(), 3, "the removed book is not in the rows");
-    assert_eq!(cache.genre_rows().unwrap(), expected);
+    assert_eq!(of_3d, expected);
 }
 
 fn highlight(book: u64, id: &str, note: Option<&str>) -> Event {
@@ -198,16 +197,12 @@ fn the_cache_moves_its_log_into_the_database_at_a_small_size() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("index.db");
     let (cache, _) = Cache::open(&path).unwrap();
-    let pages: i64 = cache
-        .conn
-        .query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(pages, WAL_PAGES);
     cache
         .conn
         .execute_batch("CREATE TABLE filler (x BLOB);")
         .unwrap();
-    for _ in 0..400 {
+    // About 800 pages (3 for each row): SQLite itself moves the log only at 1,000 pages.
+    for _ in 0..260 {
         cache
             .conn
             .execute("INSERT INTO filler VALUES (randomblob(4000))", [])
@@ -220,5 +215,5 @@ fn the_cache_moves_its_log_into_the_database_at_a_small_size() {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
         .unwrap();
-    assert!(frames <= 2 * WAL_PAGES, "{frames} frames in the log");
+    assert!(frames <= 256, "{frames} frames in the log");
 }

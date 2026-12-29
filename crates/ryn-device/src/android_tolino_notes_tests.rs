@@ -137,7 +137,7 @@ fn a_note_and_a_marked_text_of_several_lines_with_quotation_marks_and_parenthese
 }
 
 #[test]
-fn an_empty_marked_text_keeps_its_quotation_marks() {
+fn an_empty_marked_text_gives_no_highlight() {
     let entry = only(&write(&[
         "Title (Author)",
         "Highlight\u{a0}on page\u{a0}3: ",

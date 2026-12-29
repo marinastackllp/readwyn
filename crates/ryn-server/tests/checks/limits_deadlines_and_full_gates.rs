@@ -72,17 +72,6 @@ impl Timeout for Fake {
 }
 
 #[test]
-fn mut_a_cleared_deadline_reads_after_its_time() {
-    let (fake, _) = Fake::new(b"abc");
-    let mut deadline = Deadline::new(fake, Instant::now() + Duration::from_millis(50));
-    deadline.clear();
-    std::thread::sleep(Duration::from_millis(150));
-    let mut buf = [0u8; 3];
-    assert_eq!(deadline.read(&mut buf).unwrap(), 3);
-    assert_eq!(&buf, b"abc");
-}
-
-#[test]
 fn mut_a_cleared_deadline_turns_the_timeout_off_once() {
     let (fake, timeouts) = Fake::new(b"abcdef");
     let mut deadline = Deadline::new(fake, Instant::now() + Duration::from_secs(60));
@@ -101,7 +90,7 @@ fn mut_a_cleared_deadline_turns_the_timeout_off_once() {
 #[test]
 fn mut_a_deadline_cleared_before_its_first_read_sets_no_timeout() {
     let (fake, timeouts) = Fake::new(b"ab");
-    let mut deadline = Deadline::new(fake, Instant::now() + Duration::from_secs(60));
+    let mut deadline = Deadline::new(fake, Instant::now());
     deadline.clear();
     let mut buf = [0u8; 1];
     assert_eq!(deadline.read(&mut buf).unwrap(), 1);

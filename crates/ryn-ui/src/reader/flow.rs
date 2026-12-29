@@ -250,7 +250,3 @@ impl ReaderView {
         )
     }
 }
-
-#[cfg(test)]
-#[path = "flow_tests.rs"]
-mod tests;

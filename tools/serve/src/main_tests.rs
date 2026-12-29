@@ -17,8 +17,21 @@ fn a_request_gives_its_method_its_target_and_the_encodings_that_it_accepts() {
 
 #[test]
 fn a_response_is_never_cached_and_closes_the_connection() {
+    let head = head("200 OK", "Content-Type: text/css\r\n", 12);
+    let lines = head
+        .strip_suffix("\r\n\r\n")
+        .expect("a blank line at the end");
+    let mut lines = lines.split("\r\n");
+    assert_eq!(lines.next(), Some("HTTP/1.1 200 OK"));
+    let mut fields: Vec<_> = lines.map(|line| line.split_once(": ").unwrap()).collect();
+    fields.sort();
     assert_eq!(
-        head("200 OK", "Content-Type: text/css\r\n", 12),
-        "HTTP/1.1 200 OK\r\nContent-Type: text/css\r\nContent-Length: 12\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        fields,
+        [
+            ("Cache-Control", "no-store"),
+            ("Connection", "close"),
+            ("Content-Length", "12"),
+            ("Content-Type", "text/css"),
+        ]
     );
 }

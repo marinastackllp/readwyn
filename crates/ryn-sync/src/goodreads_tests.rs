@@ -78,3 +78,24 @@ fn the_dates_of_a_read_are_the_days_that_goodreads_writes() {
     assert_eq!(book.state.read_at, time("2024-01-03T00:00:00Z"));
     assert_eq!(book.updated_at, time("2024-01-05T04:00:00Z"));
 }
+
+#[test]
+fn a_review_of_300_characters_can_be_cut_and_line_breaks_do_not_count() {
+    let cut = |body: &str| {
+        let text = format!(
+            "<review><id>1</id><book><id>50</id><title>T</title></book>\
+             <body><![CDATA[{body}]]></body></review>"
+        );
+        parse_review(&xml::parse(&text).unwrap())
+            .unwrap()
+            .review_cut
+    };
+    assert!(cut(&"x".repeat(300)));
+    assert!(cut(&format!("{}{}", "x".repeat(150), " x".repeat(75))));
+    assert!(!cut(&"x".repeat(280)));
+    for line_break in ["<br />", "<br/>"] {
+        let lines = |n: usize| format!("x{line_break}").repeat(n);
+        assert!(cut(&lines(300)), "{line_break}");
+        assert!(!cut(&lines(280)), "{line_break}");
+    }
+}

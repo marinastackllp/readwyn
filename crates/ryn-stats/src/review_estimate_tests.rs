@@ -1,22 +1,12 @@
 use super::super::figures::tests::{book, finish, session};
 use super::super::zone::Fixed;
+use super::tests::book_of;
 use super::*;
-use ryn_api::{BookId, Genre, LibraryId};
-
-fn card_book(facts: &Facts) -> impl Fn(usize, Option<Day>) -> ReviewBook + '_ {
-    move |i, finished| ReviewBook {
-        library: LibraryId("home".into()),
-        book: BookId(i as u64),
-        title: facts.books[i].title.clone(),
-        authors: facts.books[i].authors.clone(),
-        cover: None,
-        finished,
-    }
-}
+use ryn_api::Genre;
 
 fn review_of(facts: &Facts) -> YearReview {
     let today = Day::new(2026, 12, 5);
-    review(&Fixed(0), facts, &[], &[], 2026, today, &card_book(facts)).unwrap()
+    review(&Fixed(0), facts, &[], &[], 2026, today, &book_of(facts)).unwrap()
 }
 
 fn totals_seconds(r: &YearReview) -> u64 {

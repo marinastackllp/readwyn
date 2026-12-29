@@ -1,14 +1,10 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
 
 use ryn_http::{HttpClient, HttpError, Request, Response};
-use ryn_sync::{Credentials, DeveloperKey, GoodreadsService, OAuthClock, SyncService};
-
-const REQUESTED_PAGE_SIZE: usize = 200;
-const PAGE_LIMIT: usize = 500;
-const HONEST_MAXIMUM: usize = REQUESTED_PAGE_SIZE * PAGE_LIMIT;
-const REVIEWS_PER_PAGE: usize = 400;
+use ryn_sync::{
+    Credentials, DeveloperKey, GoodreadsService, OAuthClock, RemoteBook, SyncError, SyncService,
+};
 
 struct FixedClock;
 
@@ -22,77 +18,73 @@ impl OAuthClock for FixedClock {
     }
 }
 
-struct HostileService {
-    page: Vec<u8>,
-    pages_sent: AtomicUsize,
+struct ReviewList<F> {
+    page: F,
+    sent: AtomicUsize,
 }
 
-impl HostileService {
-    fn new() -> HostileService {
-        let mut body = String::from(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-             <GoodreadsResponse><reviews start=\"1\" end=\"1\" total=\"2\">",
-        );
-        for i in 0..REVIEWS_PER_PAGE {
-            body.push_str(&format!("<review><book><id>{}</id></book></review>", i + 1));
-        }
-        body.push_str("</reviews></GoodreadsResponse>");
-        HostileService {
-            page: body.into_bytes(),
-            pages_sent: AtomicUsize::new(0),
-        }
-    }
-}
-
-impl HttpClient for HostileService {
+impl<F: Fn(usize) -> String + Send + Sync> HttpClient for ReviewList<F> {
     fn send(&self, request: &Request) -> Result<Response, HttpError> {
         if request.url.contains("/api/auth_user") {
             return Ok(Response::ok(
-                "<GoodreadsResponse><user id=\"4242\"><name>R</name></user></GoodreadsResponse>",
+                r#"<GoodreadsResponse><user id="4242"/></GoodreadsResponse>"#,
             ));
         }
-        if request.url.contains("/review/list/") {
-            self.pages_sent.fetch_add(1, Ordering::SeqCst);
-            return Ok(Response::ok(self.page.clone()));
-        }
-        Ok(Response::new(404, "not found"))
+        assert!(request.url.contains("/review/list/"), "{}", request.url);
+        let page = self.sent.fetch_add(1, Ordering::SeqCst) + 1;
+        Ok(Response::ok((self.page)(page)))
     }
 }
 
-#[test]
-fn sec_fetch_library_caps_the_total_number_of_reviews() {
-    let http = Arc::new(HostileService::new());
-    let service = GoodreadsService::with_clock(
-        http.clone(),
-        DeveloperKey {
-            key: "test-key".to_owned(),
-            secret: "test-secret".to_owned(),
-        },
-        Arc::new(FixedClock),
-    );
+fn fetch_and_count_pages(
+    page: impl Fn(usize) -> String + Send + Sync + 'static,
+) -> (Result<Vec<RemoteBook>, SyncError>, usize) {
+    let http = Arc::new(ReviewList {
+        page,
+        sent: AtomicUsize::new(0),
+    });
+    let key = DeveloperKey {
+        key: "test-key".to_owned(),
+        secret: "test-secret".to_owned(),
+    };
     let credentials = Credentials {
         token: "test-token".to_owned(),
         secret: "test-token-secret".to_owned(),
     };
+    let service = GoodreadsService::with_clock(http.clone(), key, Arc::new(FixedClock));
+    let books = service.fetch_library(&credentials);
+    (books, http.sent.load(Ordering::SeqCst))
+}
 
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let result = service.fetch_library(&credentials).map(|books| books.len());
-        let _ = tx.send(result);
-    });
-    let result = rx
-        .recv_timeout(Duration::from_secs(60))
-        .expect("fetch_library did not end within 60 s against a hostile service");
+fn page(reviews: usize, end: usize, total: usize) -> String {
+    let reviews: String = (1..=reviews)
+        .map(|id| format!("<review><book><id>{id}</id></book></review>"))
+        .collect();
+    format!(
+        "<GoodreadsResponse><reviews end=\"{end}\" total=\"{total}\">{reviews}</reviews>\
+         </GoodreadsResponse>"
+    )
+}
 
-    let pages = http.pages_sent.load(Ordering::SeqCst);
-    match result {
-        Err(_) => {}
-        Ok(count) => assert!(
-            count <= HONEST_MAXIMUM,
-            "fetch_library collected {count} books over {pages} pages, more than \
-             {HONEST_MAXIMUM} ({REQUESTED_PAGE_SIZE} per page x {PAGE_LIMIT} pages): \
-             the service controls the review count of a page and the end and total \
-             attributes, so the total has no bound"
-        ),
-    }
+#[test]
+fn a_page_of_the_review_list_has_at_most_200_reviews() {
+    let (books, _) = fetch_and_count_pages(|_| page(200, 200, 200));
+    assert_eq!(books.unwrap().len(), 200);
+    let (books, sent) = fetch_and_count_pages(|n| page(201, n * 201, 1_000_000));
+    assert!(matches!(books, Err(SyncError::Parse(_))), "{books:?}");
+    assert_eq!(sent, 1);
+}
+
+#[test]
+fn a_review_list_that_does_not_go_on_is_an_error() {
+    let (books, sent) = fetch_and_count_pages(|_| page(1, 1, 3));
+    assert!(matches!(books, Err(SyncError::Parse(_))), "{books:?}");
+    assert_eq!(sent, 2);
+}
+
+#[test]
+fn sec_a_review_list_without_an_end_stops_after_500_pages() {
+    let (books, sent) = fetch_and_count_pages(|n| page(1, n, n + 1));
+    assert!(matches!(books, Err(SyncError::Parse(_))), "{books:?}");
+    assert_eq!(sent, 500);
 }

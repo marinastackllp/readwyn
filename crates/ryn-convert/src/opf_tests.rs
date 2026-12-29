@@ -13,10 +13,18 @@ fn the_oeb_version_comes_from_the_doctype() {
 
 #[test]
 fn manifest_ids_become_valid_and_unique() {
-    let mut used = UsedIds::default();
-    assert_eq!(item_id("1", &mut used), "id-1");
-    assert_eq!(item_id("a b", &mut used), "a_b");
-    assert_eq!(item_id("a_b", &mut used), "a_b-1");
+    let cases: [&[(&str, &str)]; 4] = [
+        &[("a b", "a_b"), ("a_b", "a_b-1"), (" b ", "b")],
+        &[("1", "id-1"), ("1", "id-1-1"), ("id-1", "id-1-2")],
+        &[("a", "a"), ("a", "a-1"), ("a-2", "a-2"), ("a", "a-3")],
+        &[("a-1", "a-1"), ("a", "a"), ("a", "a-2"), ("a-1", "a-1-1")],
+    ];
+    for case in cases {
+        let mut used = UsedIds::default();
+        for &(id, expected) in case {
+            assert_eq!(item_id(id, &mut used), expected, "{id:?} in {case:?}");
+        }
+    }
 }
 
 #[test]

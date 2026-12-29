@@ -1,6 +1,5 @@
+use super::test_offline::{Plain, job};
 use super::*;
-
-use std::time::SystemTime;
 
 use ryn_http::{Download, HttpError, Response};
 
@@ -45,59 +44,6 @@ impl HttpClient for Host {
     }
 }
 
-struct Kept {
-    urls: Vec<String>,
-    partial: PathBuf,
-    installed: Arc<Mutex<Vec<u8>>>,
-}
-
-impl Offline for Kept {
-    fn urls(&self) -> Vec<String> {
-        self.urls.clone()
-    }
-
-    fn download_size(&self) -> u64 {
-        DATA.len() as u64
-    }
-
-    fn disk_size(&self) -> u64 {
-        DATA.len() as u64
-    }
-
-    fn partial_path(&self) -> PathBuf {
-        self.partial.clone()
-    }
-
-    fn installed_at(&self) -> Option<SystemTime> {
-        None
-    }
-
-    fn install(&self, data: &mut dyn Read) -> Result<(), String> {
-        let mut all = Vec::new();
-        data.read_to_end(&mut all).map_err(|e| e.to_string())?;
-        *self.installed.lock() = all;
-        Ok(())
-    }
-
-    fn remove(&self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-fn job() -> Job {
-    Job {
-        stop: Arc::new(AtomicBool::new(false)),
-        progress: Arc::new(Mutex::new(Progress {
-            phase: Phase::Downloading {
-                done: 0,
-                total: None,
-            },
-            started: Instant::now(),
-            from: 0,
-        })),
-    }
-}
-
 fn resume(status: u16, range: Option<&str>) -> (Vec<u8>, Vec<Option<String>>) {
     resume_from(KEPT, status, range)
 }
@@ -106,25 +52,19 @@ fn resume_from(kept: &[u8], status: u16, range: Option<&str>) -> (Vec<u8>, Vec<O
     let dir = tempfile::tempdir().expect("dir");
     let partial = dir.path().join("dictionary.partial");
     fs::write(&partial, kept).expect("kept");
-    let installed = Arc::new(Mutex::new(Vec::new()));
-    let offline = Kept {
-        urls: vec!["https://example.test/dictionary.bin".to_owned()],
-        partial,
-        installed: installed.clone(),
-    };
-    let job = job();
+    let offline = Plain::new(&partial);
     let host = Host {
         status,
         range: range.map(str::to_owned),
         calls: Mutex::new(Vec::new()),
     };
-    let end = run(&host, &offline, &job);
+    let end = run(&host, &offline, &job());
     assert!(
         matches!(end, Ok(End::Done)),
         "{status} {range:?}: {:?}",
         end.err()
     );
-    let installed = installed.lock().clone();
+    let installed = offline.installed.lock().take().expect("an installed file");
     (installed, host.calls.lock().clone())
 }
 
@@ -201,14 +141,12 @@ fn sec_the_second_address_starts_from_the_first_byte() {
         let dir = tempfile::tempdir().expect("dir");
         let partial = dir.path().join("dictionary.partial");
         fs::write(&partial, KEPT).expect("kept");
-        let installed = Arc::new(Mutex::new(Vec::new()));
-        let offline = Kept {
+        let offline = Plain {
             urls: vec![
                 "https://first.test/dictionary.bin".to_owned(),
                 "https://second.test/dictionary.bin".to_owned(),
             ],
-            partial,
-            installed: installed.clone(),
+            ..Plain::new(&partial)
         };
         let host = SecondHost {
             gone,
@@ -216,7 +154,11 @@ fn sec_the_second_address_starts_from_the_first_byte() {
         };
         let end = run(&host, &offline, &job());
         assert!(matches!(end, Ok(End::Done)), "gone {gone}: {:?}", end.err());
-        assert_eq!(*installed.lock(), DATA, "gone {gone}");
+        assert_eq!(
+            offline.installed.lock().as_deref(),
+            Some(DATA),
+            "gone {gone}"
+        );
         assert_eq!(
             *host.calls.lock(),
             [Some("bytes=4-".to_owned()), None],

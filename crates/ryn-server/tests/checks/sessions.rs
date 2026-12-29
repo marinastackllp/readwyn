@@ -111,11 +111,14 @@ fn handshake(
 }
 
 #[test]
-fn the_greeting_tells_the_version_and_the_system_of_the_server() {
+fn the_greeting_tells_the_id_the_version_and_the_system_of_the_server() {
     let (_dir, server) = server();
     let (greeting, _, _) = handshake(&server, Peer::Local { same_user: true }, Opening::Local);
     assert_eq!(greeting.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(greeting.platform, std::env::consts::OS);
+    assert!(!greeting.server_id.is_empty());
+    assert_eq!(greeting.server_id, server.core().device_id());
+    assert_eq!(server.id(), server.core().device_id());
 }
 
 #[test]

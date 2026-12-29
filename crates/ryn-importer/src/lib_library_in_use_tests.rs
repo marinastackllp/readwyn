@@ -1,25 +1,10 @@
 use super::*;
 
-use ryn_fixtures::{calibre, sqlite};
+use super::support::{change, events_of, library};
+use ryn_fixtures::sqlite;
 
-fn library() -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    (dir, source)
-}
-
-fn description_of(dir: &Path, library: &CalibreLibrary, id: u64) -> (Option<String>, Vec<String>) {
-    let index = library
-        .books()
-        .iter()
-        .position(|book| book.id == BookId(id))
-        .unwrap();
-    let blobs = BlobStore::new(dir.join("blobs"));
-    let mut warnings = Vec::new();
-    let events = library
-        .book_events(index, &blobs, Timestamp(0), &mut warnings)
-        .unwrap();
+fn description_of(dir: &Path, library: &CalibreLibrary) -> (Option<String>, Vec<String>) {
+    let (events, warnings) = events_of(dir, library, 1);
     let description = events.into_iter().find_map(|event| match event {
         Event::DescriptionSet { description, .. } => description,
         _ => None,
@@ -34,15 +19,15 @@ fn titles(library: &CalibreLibrary) -> Vec<String> {
 #[test]
 fn a_description_that_calibre_replaces_during_the_import_arrives() {
     let (dir, source) = library();
-    let (before, _) = description_of(dir.path(), &CalibreLibrary::open(&source).unwrap(), 1);
+    let (before, _) = description_of(dir.path(), &CalibreLibrary::open(&source).unwrap());
     assert!(before.is_some(), "Dune has a description");
 
     let library = CalibreLibrary::open(&source).unwrap();
-    sqlite::execute(
-        &source.join("metadata.db"),
+    change(
+        &source,
         "INSERT OR REPLACE INTO comments (book, text) VALUES (1, '<p>New</p>');",
     );
-    let (description, warnings) = description_of(dir.path(), &library, 1);
+    let (description, warnings) = description_of(dir.path(), &library);
     assert_eq!(
         description, before,
         "Dune lost its description, with the warnings {warnings:?}"
@@ -67,12 +52,12 @@ fn a_change_that_calibre_did_not_finish_is_not_imported() {
 fn a_description_that_does_not_read_gives_a_warning() {
     let (dir, source) = library();
     let size = MAX_VALUE_BYTES + 1;
-    sqlite::execute(
-        &source.join("metadata.db"),
+    change(
+        &source,
         &format!("UPDATE comments SET text = printf('%.*c', {size}, 'x') WHERE book = 1;"),
     );
     let library = CalibreLibrary::open(&source).unwrap();
-    let (description, warnings) = description_of(dir.path(), &library, 1);
+    let (description, warnings) = description_of(dir.path(), &library);
     assert_eq!(description, None);
     assert!(
         warnings.iter().any(|w| w.contains("description")),

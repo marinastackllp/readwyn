@@ -1,65 +1,45 @@
 use std::fs;
-use std::path::PathBuf;
 
 use ryn_api::Timestamp;
-use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
+use ryn_device::backups::KEEP_BACKUPS;
+use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_kobo::detect;
 use ryn_kobo::write::DeviceWrite;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-kobo-hardening-{}-{}",
-        std::process::id(),
-        name
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 #[test]
 fn sec_old_device_backups_are_pruned() {
-    let root = scratch("sec_old_device_backups_are_pruned");
-    let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
-    book.chapters = vec![("OEBPS/ch1.xhtml".into(), Some("One".into()))];
-    book.highlights = vec![KoboHighlight::new(
-        "kobo-1",
-        "OEBPS/ch1.xhtml",
-        "Made on the Kobo.",
-        None,
-    )];
-    write_device(&root.join("KOBOeReader"), &[book]);
-    let device = detect(&root).remove(0);
-    let backups = root.join("backups");
-
-    const SYNCS: i64 = 40;
-    const DAY_MS: i64 = 86_400_000;
-    let mut last = None;
-    for n in 0..SYNCS {
-        let write = DeviceWrite {
-            deletes: vec![format!("not-on-the-device-{n}")],
-            ..DeviceWrite::default()
-        };
-        let report = device
-            .write_annotations(&write, &backups, Timestamp(1_790_000_000_000 + n * DAY_MS))
-            .expect("the write succeeds");
-        last = Some(report.backup);
+    let root = tempfile::tempdir().unwrap();
+    write_device(
+        &root.path().join("KOBOeReader"),
+        &[KoboBook::new("Books/A - B.kepub.epub", "B", "A")],
+    );
+    let device = detect(root.path()).remove(0);
+    let backups = root.path().join("backups");
+    let old: Vec<String> = (1..=KEEP_BACKUPS + 3)
+        .map(|day| format!("2026-08-{day:02}T00-00-00Z"))
+        .collect();
+    for name in &old {
+        fs::create_dir_all(backups.join(name)).unwrap();
+        fs::write(backups.join(name).join("KoboReader.sqlite"), b"db").unwrap();
     }
 
-    let last = last.unwrap();
-    assert!(
-        last.is_file(),
-        "the backup of the last write is kept: {last:?}"
-    );
-    let folders = fs::read_dir(&backups)
+    let write = DeviceWrite {
+        deletes: vec!["not-on-the-device".into()],
+        ..DeviceWrite::default()
+    };
+    let september = Timestamp::parse_rfc3339("2026-09-21T10:00:00Z").unwrap();
+    let report = device
+        .write_annotations(&write, &backups, september)
+        .unwrap();
+
+    assert!(report.backup.is_file(), "{:?}", report.backup);
+    let new = report.backup.parent().unwrap().file_name().unwrap();
+    let mut names: Vec<String> = fs::read_dir(&backups)
         .unwrap()
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .count();
-    assert!(
-        folders < SYNCS as usize,
-        "{folders} backup folders after {SYNCS} writes: old backups of the device database \
-         are never removed, so each sync takes the size of the database (and its WAL) on the \
-         Mac for good"
-    );
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    let mut expected = old[4..].to_vec();
+    expected.push(new.to_str().unwrap().to_owned());
+    assert_eq!(names, expected);
 }

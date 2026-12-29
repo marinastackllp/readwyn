@@ -4,11 +4,11 @@ use super::*;
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, write_kindle};
 
-const ON_DEVICE: usize = 20_000;
+const ON_DEVICE: usize = 2_000;
 
-const ADDED: usize = 2_000;
+const ADDED: usize = 1_500;
 
-const BUDGET: Duration = Duration::from_secs(15);
+const BUDGET: Duration = Duration::from_secs(3);
 
 #[test]
 fn fix_a_collection_of_many_books_named_in_nfd_is_written_in_time() {

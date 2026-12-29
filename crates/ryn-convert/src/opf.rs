@@ -23,12 +23,32 @@ use crate::html::{self, Cleaner, Document, Node};
 use crate::mobi6::MAX_TOC_ENTRIES;
 use crate::xml::{self, XmlElement, XmlNode};
 
-/// The largest file of a package that the converter reads.
-const MAX_ENTRY: u64 = 256 * 1024 * 1024;
+struct Limits {
+    /// The largest file of a package that the converter reads.
+    entry: u64,
+    /// The bytes of all files of a package after inflation. It refuses a ZIP bomb, also one whose
+    /// entries share one compressed stream.
+    total: u64,
+    /// A longer document is cut here. The largest one of `corpus/` has about 1.1 MB.
+    document_bytes: usize,
+    /// The tokens that make a node of one document: a node takes some hundred bytes. The largest
+    /// document of `corpus/` has about 76,000.
+    document_nodes: usize,
+    /// The tokens that make a node over all documents of a book: after the limit, each further
+    /// document is empty. The largest book of `corpus/` has about 90,000.
+    book_nodes: usize,
+    /// A longer style sheet is cut here: the CSS cleaner keeps 4 bytes for each character.
+    sheet_bytes: usize,
+}
 
-/// The bytes of all files of a package after inflation. It refuses a ZIP bomb, also one whose
-/// entries share one compressed stream.
-const MAX_TOTAL: u64 = 1024 * 1024 * 1024;
+const LIMITS: Limits = Limits {
+    entry: 256 * 1024 * 1024,
+    total: 1024 * 1024 * 1024,
+    document_bytes: 32 * 1024 * 1024,
+    document_nodes: 200_000,
+    book_nodes: 1_000_000,
+    sheet_bytes: 16 * 1024 * 1024,
+};
 
 /// The entries of a package, and the elements that its manifest and spine read. The EPUBs of
 /// `corpus/` have at most a few hundred.
@@ -37,20 +57,6 @@ pub(crate) const MAX_FILES: usize = 100_000;
 /// The ID of a manifest item: each reference to the item copies it. The longest IDs are file names,
 /// which have at most 255 bytes.
 pub(crate) const MAX_ID_SIZE: usize = 512;
-
-/// A longer document is cut here. The largest one of `corpus/` has about 1.1 MB.
-const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
-
-/// The tokens that make a node of one document: a node takes some hundred bytes. The largest
-/// document of `corpus/` has about 76,000.
-const MAX_DOCUMENT_NODES: usize = 200_000;
-
-/// The tokens that make a node over all documents of a book: after the limit, each further document
-/// is empty. The largest book of `corpus/` has about 90,000.
-const MAX_BOOK_NODES: usize = 1_000_000;
-
-/// A longer style sheet is cut here: the CSS cleaner keeps 4 bytes for each character.
-const MAX_SHEET_BYTES: usize = 16 * 1024 * 1024;
 
 /// The further links of a document to style sheets are dropped. A real document has one to three.
 const MAX_DOCUMENT_SHEETS: usize = 64;
@@ -108,6 +114,10 @@ type Files = BTreeMap<String, Vec<u8>>;
 type Archive<'a> = zip::ZipArchive<ryn_formats::FirstEntries<std::io::Cursor<&'a [u8]>>>;
 
 pub fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError> {
+    read_zip_within(bytes, &LIMITS)
+}
+
+fn read_zip_within(bytes: &[u8], limits: &Limits) -> Result<Files, ConvertError> {
     let mut zip = ryn_formats::open_zip(std::io::Cursor::new(bytes))
         // Not UI text: a detail of the converter, for developers.
         .map_err(|e| ConvertError::corrupt(format!("ZIP: {e}")))?;
@@ -129,25 +139,30 @@ pub fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError>
             continue;
         }
         let name = file.name().to_owned();
-        let data = read_counted(&mut file, &name, &mut total)?;
+        let data = read_counted(&mut file, &name, limits, &mut total)?;
         files.insert(name, data);
     }
     Ok(files)
 }
 
-fn read_counted(file: impl Read, name: &str, total: &mut u64) -> Result<Vec<u8>, ConvertError> {
-    let room = MAX_ENTRY.min(MAX_TOTAL.saturating_sub(*total));
+fn read_counted(
+    file: impl Read,
+    name: &str,
+    limits: &Limits,
+    total: &mut u64,
+) -> Result<Vec<u8>, ConvertError> {
+    let room = limits.entry.min(limits.total.saturating_sub(*total));
     let mut data = Vec::new();
     file.take(room + 1)
         .read_to_end(&mut data)
         // Not UI text: a detail of the converter, for developers.
         .map_err(|e| ConvertError::corrupt(format!("ZIP entry {name}: {e}")))?;
-    if data.len() as u64 > MAX_ENTRY {
+    if data.len() as u64 > limits.entry {
         // Not UI text: a detail of the converter, for developers.
         return Err(ConvertError::Unsupported(format!("{name} is too large")));
     }
     *total += data.len() as u64;
-    if *total > MAX_TOTAL {
+    if *total > limits.total {
         return Err(ConvertError::Unsupported(
             // Not UI text: a detail of the converter, for developers.
             "the files of the package are too large".into(),
@@ -206,11 +221,14 @@ fn text_head(bytes: &[u8], limit: usize) -> &[u8] {
 /// An entry that the manifest does not list is not decompressed, so that it takes no memory. An
 /// image or a font is the exception: a chapter can show one that the manifest forgot.
 pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError> {
-    Ok(read_listed_and_unread(bytes)?.0)
+    Ok(read_listed_and_unread(bytes, &LIMITS)?.0)
 }
 
 /// The second value holds the paths of the entries that did not read, in ASCII lowercase.
-fn read_listed_and_unread(bytes: &[u8]) -> Result<(Files, HashSet<String>), ConvertError> {
+fn read_listed_and_unread(
+    bytes: &[u8],
+    limits: &Limits,
+) -> Result<(Files, HashSet<String>), ConvertError> {
     let mut zip = ryn_formats::open_zip(std::io::Cursor::new(bytes))
         // Not UI text: a detail of the converter, for developers.
         .map_err(|e| ConvertError::corrupt(format!("ZIP: {e}")))?;
@@ -226,7 +244,7 @@ fn read_listed_and_unread(bytes: &[u8]) -> Result<(Files, HashSet<String>), Conv
         .keys()
         .map(|path| (path.clone(), Vec::new()))
         .collect();
-    let mut reads = Reads::default();
+    let mut reads = Reads::new(limits);
     if let Some((container, _)) = lookup(&files, "META-INF/container.xml") {
         let container = container.clone();
         reads.part(&mut zip, &entries, &mut files, &container)?;
@@ -264,17 +282,17 @@ fn read_listed_and_unread(bytes: &[u8]) -> Result<(Files, HashSet<String>), Conv
         })
         .cloned()
         .collect();
-    // An entry over `MAX_ENTRY` is not read, so it does not count.
+    // An entry over `limits.entry` is not read, so it does not count.
     let mut declared: u64 = 0;
     for name in &names {
         let size = entries
             .get(name)
             .and_then(|&index| zip.by_index(index).ok().map(|file| file.size()));
-        if let Some(size) = size.filter(|&size| size <= MAX_ENTRY) {
+        if let Some(size) = size.filter(|&size| size <= limits.entry) {
             declared = declared.saturating_add(size);
         }
     }
-    if declared > MAX_TOTAL {
+    if declared > limits.total {
         return Err(ConvertError::Unsupported(
             // Not UI text: a detail of the converter, for developers.
             "the files of the package are too large".into(),
@@ -298,7 +316,7 @@ fn read_listed_and_unread(bytes: &[u8]) -> Result<(Files, HashSet<String>), Conv
         let size = entries
             .get(&name)
             .and_then(|&index| zip.by_index(index).ok().map(|file| file.size()));
-        if size.is_none_or(|size| size > MAX_TOTAL.saturating_sub(reads.total)) {
+        if size.is_none_or(|size| size > limits.total.saturating_sub(reads.total)) {
             continue;
         }
         reads.item(&mut zip, &entries, &mut files, &name)?;
@@ -312,8 +330,8 @@ fn read_listed_and_unread(bytes: &[u8]) -> Result<(Files, HashSet<String>), Conv
     Ok((files, unread))
 }
 
-#[derive(Default)]
-struct Reads {
+struct Reads<'a> {
+    limits: &'a Limits,
     read: HashSet<String>,
     tried: HashSet<String>,
     total: u64,
@@ -325,7 +343,16 @@ enum EntryRead {
     Broken(ConvertError),
 }
 
-impl Reads {
+impl<'a> Reads<'a> {
+    fn new(limits: &'a Limits) -> Self {
+        Self {
+            limits,
+            read: HashSet::new(),
+            tried: HashSet::new(),
+            total: 0,
+        }
+    }
+
     fn part(
         &mut self,
         archive: &mut Archive<'_>,
@@ -384,14 +411,15 @@ impl Reads {
             // Not UI text: a detail of the converter, for developers.
             return corrupt(format!("ZIP entry {name} is a symbolic link"));
         }
-        if file.size() > MAX_ENTRY {
+        if file.size() > self.limits.entry {
             return Ok(EntryRead::Broken(too_large()));
         }
-        let room = MAX_ENTRY.min(MAX_TOTAL.saturating_sub(self.total));
+        let limits = self.limits;
+        let room = limits.entry.min(limits.total.saturating_sub(self.total));
         let mut data = Vec::new();
         let read = file.take(room + 1).read_to_end(&mut data);
         self.total = self.total.saturating_add(data.len() as u64);
-        if self.total > MAX_TOTAL {
+        if self.total > limits.total {
             return Err(ConvertError::Unsupported(
                 // Not UI text: a detail of the converter, for developers.
                 "the files of the package are too large".into(),
@@ -401,7 +429,7 @@ impl Reads {
             // Not UI text: a detail of the converter, for developers.
             return corrupt(format!("ZIP entry {name}: {e}"));
         }
-        if data.len() as u64 > MAX_ENTRY {
+        if data.len() as u64 > limits.entry {
             return Ok(EntryRead::Broken(too_large()));
         }
         // The read grows its buffer by doubling: a file of 24 MiB holds 32 MiB until the book is
@@ -418,10 +446,10 @@ fn read_entry(zip: &mut Archive<'_>, index: usize) -> Option<Vec<u8>> {
     }
     let mut data = Vec::new();
     (&mut file)
-        .take(MAX_ENTRY + 1)
+        .take(LIMITS.entry + 1)
         .read_to_end(&mut data)
         .ok()?;
-    (data.len() as u64 <= MAX_ENTRY).then_some(data)
+    (data.len() as u64 <= LIMITS.entry).then_some(data)
 }
 
 const UNLISTED_EXTENSIONS: [&str; 10] = [
@@ -567,7 +595,7 @@ pub(crate) fn check_drm(files: &BTreeMap<String, Vec<u8>>) -> Result<(), Convert
 
 /// The tokens of `META-INF/encryption.xml` that are read. A real file has a few elements for each
 /// font.
-pub(crate) const MAX_ENCRYPTION_TOKENS: usize = 400_000;
+const MAX_ENCRYPTION_TOKENS: usize = 400_000;
 
 fn encryption_text(enc: &[u8]) -> std::borrow::Cow<'_, str> {
     match std::str::from_utf8(enc) {
@@ -587,9 +615,13 @@ fn tag_attr(attrs: Vec<(&str, String)>, name: &str) -> Option<String> {
 
 /// Stream the tokens and build no tree: the file can hold millions of empty elements.
 pub(crate) fn encryption_algorithms(enc: &[u8]) -> Vec<String> {
+    encryption_algorithms_within(enc, MAX_ENCRYPTION_TOKENS)
+}
+
+fn encryption_algorithms_within(enc: &[u8], max_tokens: usize) -> Vec<String> {
     let text = encryption_text(enc);
     Tokenizer::new(&text)
-        .take(MAX_ENCRYPTION_TOKENS)
+        .take(max_tokens)
         .filter_map(|token| match token {
             Token::Start { name, attrs, .. } if local_name(name) == "encryptionmethod" => {
                 tag_attr(attrs, "algorithm")
@@ -608,6 +640,10 @@ pub(crate) struct EncryptedFile {
 type OpenEncryptedData = (Option<String>, Option<String>);
 
 pub(crate) fn encrypted_files(enc: &[u8]) -> Vec<EncryptedFile> {
+    encrypted_files_within(enc, MAX_ENCRYPTION_TOKENS)
+}
+
+fn encrypted_files_within(enc: &[u8], max_tokens: usize) -> Vec<EncryptedFile> {
     fn close(data: OpenEncryptedData, files: &mut Vec<EncryptedFile>) {
         if let (Some(algorithm), Some(uri)) = data {
             files.push(EncryptedFile { algorithm, uri });
@@ -616,7 +652,7 @@ pub(crate) fn encrypted_files(enc: &[u8]) -> Vec<EncryptedFile> {
     let text = encryption_text(enc);
     let mut open: Vec<OpenEncryptedData> = Vec::new();
     let mut files = Vec::new();
-    for token in Tokenizer::new(&text).take(MAX_ENCRYPTION_TOKENS) {
+    for token in Tokenizer::new(&text).take(max_tokens) {
         match token {
             Token::Start {
                 name,
@@ -1032,9 +1068,18 @@ pub fn convert(bytes: &[u8], kind: Kind) -> Result<Package, ConvertError> {
 pub fn convert_noting(
     bytes: &[u8],
     kind: Kind,
-    notes: &mut Vec<ryn_api::conversion::ConversionNote>,
+    notes: &mut Vec<ConversionNote>,
 ) -> Result<Package, ConvertError> {
-    let (files, mut unread) = read_listed_and_unread(bytes)?;
+    convert_within(bytes, kind, &LIMITS, notes)
+}
+
+fn convert_within(
+    bytes: &[u8],
+    kind: Kind,
+    limits: &Limits,
+    notes: &mut Vec<ConversionNote>,
+) -> Result<Package, ConvertError> {
+    let (files, mut unread) = read_listed_and_unread(bytes, limits)?;
     check_drm(&files)?;
     // Not UI text: a detail of the converter, for developers.
     let opf_full = opf_path(&files).ok_or_else(|| ConvertError::corrupt("no package document"))?;
@@ -1184,20 +1229,20 @@ pub fn convert_noting(
         .map(|(path, _)| path);
 
     let mut converted: Vec<Converted> = Vec::new();
-    let mut node_budget = MAX_BOOK_NODES;
+    let mut node_budget = limits.book_nodes;
     for item in items
         .iter()
         .filter(|i| i.media_type == "application/xhtml+xml")
     {
         let bytes = files.get(&item.full).map_or(&[][..], Vec::as_slice);
-        let source = decode_text_file(text_head(bytes, MAX_DOCUMENT_BYTES));
-        let within = html::parse_within(&source, MAX_DOCUMENT_NODES.min(node_budget));
+        let source = decode_text_file(text_head(bytes, limits.document_bytes));
+        let within = html::parse_within(&source, limits.document_nodes.min(node_budget));
         drop(source);
-        if bytes.len() > MAX_DOCUMENT_BYTES {
+        if bytes.len() > limits.document_bytes {
             notes.push(ConversionNote::DocumentTooLarge {
                 document: item.full.clone(),
             });
-        } else if within.cut && node_budget < MAX_DOCUMENT_NODES {
+        } else if within.cut && node_budget < limits.document_nodes {
             notes.push(ConversionNote::BookTooComplex {
                 document: item.full.clone(),
             });
@@ -1415,7 +1460,7 @@ pub fn convert_noting(
                         || lower.contains("://")
                         || all_paths.contains(&href_path(&css_dir, u))
                 };
-                let sheet = text_head(&files[&item.full], MAX_SHEET_BYTES);
+                let sheet = text_head(&files[&item.full], limits.sheet_bytes);
                 let mut css = crate::css::clean_with(&decode_text_file(sheet), &keep);
                 if !out_of.is_empty() {
                     let mut moved = |path: &str, fragment: Option<&str>| match out_of.get(path) {
@@ -1600,7 +1645,7 @@ pub fn convert_noting(
             .zip(&package_items)
             .find(|(item, _)| item.full == page)
     {
-        let entries = toc_page(&item.out, &converted.data);
+        let entries = toc_page(&item.out, &converted.data, MAX_TOC_ENTRIES);
         let mut left = MAX_TOC_ENTRIES;
         toc = fix_entries(entries, &fix_entry, &mut left);
     }
@@ -1630,12 +1675,12 @@ pub fn convert_noting(
     })
 }
 
-fn toc_page(path: &str, data: &[u8]) -> Vec<TocEntry> {
+fn toc_page(path: &str, data: &[u8], max_entries: usize) -> Vec<TocEntry> {
     let src = decode_text_file(data);
     let mut out = Vec::new();
     let mut link: Option<(String, String)> = None;
     for token in ryn_formats::Tokenizer::new(&src) {
-        if out.len() >= MAX_TOC_ENTRIES {
+        if out.len() >= max_entries {
             break;
         }
         match token {

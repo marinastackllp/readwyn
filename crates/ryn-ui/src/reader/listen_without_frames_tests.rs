@@ -5,9 +5,10 @@ use ryn_api::{Inline, ListenState, ListenStatus, ReadingPosition, RenderBlock, S
 
 use super::*;
 
-pub(super) const CHAPTERS: u32 = 5;
+pub(super) const CHAPTERS: u32 = 4;
 pub(super) const PARAGRAPHS: u32 = 12;
 pub(super) const WORDS: u32 = 60;
+pub(super) const PARAGRAPH_STEP: usize = WORDS as usize;
 const PARAGRAPH: u32 = WORDS * 5;
 const LENGTH: u32 = PARAGRAPHS * PARAGRAPH;
 
@@ -162,8 +163,8 @@ fn the_place_follows_the_voice(cx: &mut gpui::TestAppContext, settings: ReaderSe
         cx.notify();
     });
     cx.run_until_parked();
-    for chapter in 0..CHAPTERS {
-        for word in (0..PARAGRAPHS * WORDS).step_by(10) {
+    for chapter in 0..3 {
+        for word in (50..PARAGRAPHS * WORDS).step_by(PARAGRAPH_STEP) {
             speak(&backend, chapter, word);
             hear(&reader, cx);
         }

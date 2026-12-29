@@ -76,11 +76,6 @@ fn encode_line_of_append(seq: u64, ts: Timestamp, by: &str, event: &Event, more:
     format!("{{\"rec\":{rec},\"sum\":\"{sum:08x}\"}}\n")
 }
 
-#[cfg(test)]
-fn decode_line(line: &str) -> Result<LogRecord, String> {
-    decode_line_of_append(line).map(|(record, _)| record)
-}
-
 fn decode_line_of_append(line: &str) -> Result<(LogRecord, u64), String> {
     let parsed: LineIn = serde_json::from_str(line).map_err(|e| e.to_string())?;
     let sum = crc32fast::hash(parsed.rec.get().as_bytes());
@@ -179,7 +174,11 @@ enum ReadLine {
 
 /// The reader leaves out a longer line, and the writer refuses it. The largest record of a real
 /// library has some hundred KB.
-pub const MAX_RECORD_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_RECORD_BYTES: usize = if cfg!(test) {
+    256 * 1024
+} else {
+    16 * 1024 * 1024
+};
 
 pub(crate) const EVENT_FRAME_BYTES: usize = 1024;
 
@@ -752,15 +751,6 @@ where
             .collect()
     });
     runs.into_iter().flatten().collect()
-}
-
-pub fn in_order(segments: &[Segment]) -> Vec<LogRecord> {
-    let mut records: Vec<LogRecord> = segments
-        .iter()
-        .flat_map(|s| s.records.iter().cloned())
-        .collect();
-    records.sort_by_key(|r| r.seq);
-    records
 }
 
 pub fn into_order(segments: Vec<Segment>) -> Vec<LogRecord> {
