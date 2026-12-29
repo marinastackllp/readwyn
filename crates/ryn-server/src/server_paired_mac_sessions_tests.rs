@@ -1,43 +1,11 @@
+use super::server_upload_space_and_cleanup_tests::server;
 use super::*;
 use std::time::Duration;
 
 use ryn_api::Timestamp;
-use ryn_core::config::Paths;
-use ryn_core::{MemorySecrets, Services};
 use ryn_protocol::keys::HybridKey;
-use ryn_store::StepClock;
 
 const T: Timestamp = Timestamp(1_800_000_000_000);
-
-fn server(home: &Path) -> Arc<Server> {
-    let paths = Paths::for_home(home);
-    ServerConfig {
-        enabled: true,
-        listen: ListenAddress::ThisMac,
-        port: 0,
-        ..ServerConfig::default()
-    }
-    .save(&paths.app_support)
-    .unwrap();
-    let clock = StepClock::at(T.0, 1000);
-    let core = Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: clock.clone(),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: Arc::new(ryn_http::FakeHttp::new()),
-                metadata_sources: Vec::new(),
-                sync_services: Vec::new(),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    );
-    let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-    Server::with_lock(core, clock, lock, "Mac A".into()).unwrap()
-}
 
 fn pair(server: &Server, id: &str, key: &HybridKey, level: Level) {
     let mut macs = server.macs.lock();
@@ -108,46 +76,32 @@ fn a_mac_keeps_at_most_its_number_of_connections() {
     let server = server(&dir.path().join("home"));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    let mut clients = Vec::new();
-    let mut places = Vec::new();
-    for _ in 0..=MAX_CONNECTIONS_PER_MAC {
+    let sign_in = |mac: &str| {
         let client = TcpStream::connect(address).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
         let (accepted, _) = listener.accept().unwrap();
-        places.push(server.sign_in("b", accepted));
-        clients.push(client);
-    }
-    let other = TcpStream::connect(address).unwrap();
-    let (accepted, _) = listener.accept().unwrap();
-    let other_place = server.sign_in("c", accepted);
+        let of_the_server = accepted.try_clone().unwrap();
+        (client, of_the_server, server.sign_in(mac, accepted))
+    };
+    let mut of_the_mac: Vec<_> = (0..=MAX_CONNECTIONS_PER_MAC)
+        .map(|_| sign_in("b"))
+        .collect();
+    let mut other = sign_in("c");
 
     let mut buf = [0u8; 1];
-    clients[0]
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    assert_eq!(
-        clients[0].read(&mut buf).unwrap(),
-        0,
-        "the oldest connection is closed"
-    );
-    for stream in [clients.last().unwrap(), &other] {
-        stream
-            .set_read_timeout(Some(Duration::from_millis(200)))
-            .unwrap();
-        let mut stream = stream;
-        let error = stream.read(&mut buf).unwrap_err();
-        assert!(
-            matches!(
-                error.kind(),
-                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-            ),
-            "the connection is open: {error}"
-        );
+    let oldest = &mut of_the_mac[0].0;
+    assert_eq!(oldest.read(&mut buf).unwrap(), 0, "the oldest is open");
+    for (client, of_the_server, _) in [&mut of_the_mac[1], &mut other] {
+        of_the_server.write_all(b"x").unwrap();
+        assert_eq!(client.read(&mut buf).unwrap(), 1, "the connection closed");
     }
 
-    for place in places {
+    for (_, _, place) in of_the_mac {
         server.sign_out("b", place);
     }
-    server.sign_out("c", other_place);
+    server.sign_out("c", other.2);
     assert!(server.signed_in.lock().macs.is_empty());
 }
 
@@ -229,6 +183,11 @@ fn a_local_call_of_a_paired_mac_names_the_computer_of_the_server() {
     let server = server(&dir.path().join("home"));
     let key = HybridKey::generate();
     pair(&server, "b", &key, Level::Admin);
+    let stopped = Arc::new(AtomicBool::new(false));
+    server.set_on_stop({
+        let stopped = stopped.clone();
+        move || stopped.store(true, Ordering::SeqCst)
+    });
     match server
         .answer(
             &session("b", &key),
@@ -241,13 +200,9 @@ fn a_local_call_of_a_paired_mac_names_the_computer_of_the_server() {
     {
         Reply::Err(error) => {
             assert_eq!(error.kind, ErrorKind::Forbidden);
-            assert_eq!(
-                error.message,
-                text!("server-only-the-app", name = "Mac A"),
-                "{error:?}"
-            );
-            assert!(error.message.contains("Mac A"), "{error:?}");
+            assert_eq!(error.message, "Only the app on Mac A can do this.");
         }
         other => panic!("a paired Mac stopped the server: {other:?}"),
     }
+    assert!(!stopped.load(Ordering::SeqCst));
 }

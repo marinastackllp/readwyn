@@ -1,4 +1,5 @@
 use super::*;
+use std::io::Write;
 use std::net::TcpListener;
 
 fn pair(listener: &TcpListener) -> (TcpStream, TcpStream) {
@@ -35,11 +36,17 @@ fn ip(n: u8) -> IpAddr {
     IpAddr::from([192, 168, 1, n])
 }
 
-fn closed(client: &mut TcpStream) -> bool {
+fn is_open(client: &mut TcpStream, server: &TcpStream) -> bool {
     client
-        .set_read_timeout(Some(Duration::from_millis(20)))
+        .set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
-    !matches!(client.read(&mut [0u8; 8]), Err(e) if ryn_protocol::local::is_read_timeout(&e))
+    // A closed connection refuses the byte, or gives the end before it.
+    let _ = (&*server).write_all(b"x");
+    match client.read(&mut [0u8; 8]) {
+        Ok(read) => read == 1,
+        Err(e) if ryn_protocol::local::is_read_timeout(&e) => panic!("no byte and no end came"),
+        Err(_) => false,
+    }
 }
 
 #[test]
@@ -51,12 +58,22 @@ fn a_flood_from_one_address_closes_only_its_own_connections() {
     let mut flood = Vec::new();
     for _ in 0..200 {
         let (client, server) = pair(&listener);
-        flood.push((client, gate.admit(&server, ip(66)).unwrap()));
+        let ticket = gate.admit(&server, ip(66)).unwrap();
+        flood.push((client, server, ticket));
     }
-    assert!(!closed(&mut app), "the flood closed the reader app");
+    assert!(
+        is_open(&mut app, &server),
+        "the flood closed the reader app"
+    );
     assert_eq!(gate.waiting(), 1 + 8);
-    assert!(!closed(&mut flood[199].0));
-    assert!(closed(&mut flood[0].0));
+    let mut open = |n: usize| {
+        let (client, server, _) = &mut flood[n];
+        is_open(client, server)
+    };
+    assert!(open(199));
+    assert!(open(192));
+    assert!(!open(191));
+    assert!(!open(0));
 }
 
 #[test]
@@ -66,18 +83,26 @@ fn a_full_gate_closes_a_connection_of_the_address_with_the_most() {
     let mut held = Vec::new();
     for n in [2, 9, 9, 9] {
         let (client, server) = pair(&listener);
-        held.push((client, gate.admit(&server, ip(n)).unwrap()));
+        let ticket = gate.admit(&server, ip(n)).unwrap();
+        held.push((client, server, ticket));
     }
-    let (mut third, server) = pair(&listener);
-    let _t = gate.admit(&server, ip(3)).unwrap();
+    let (client, server) = pair(&listener);
+    let ticket = gate.admit(&server, ip(3)).unwrap();
+    held.push((client, server, ticket));
     assert_eq!(gate.waiting(), 4);
-    assert!(
-        !closed(&mut held[0].0),
-        "the only connection of 192.168.1.2"
-    );
-    assert!(closed(&mut held[1].0));
-    assert!(!closed(&mut held[2].0));
-    assert!(!closed(&mut third));
+    for (n, open, what) in [
+        (0, true, "the only connection of 192.168.1.2"),
+        (
+            1,
+            false,
+            "the oldest connection of the address with the most",
+        ),
+        (2, true, "a newer connection of the address with the most"),
+        (4, true, "the new connection"),
+    ] {
+        let (client, server, _) = &mut held[n];
+        assert_eq!(is_open(client, server), open, "{what}");
+    }
 }
 
 #[test]

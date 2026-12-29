@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use ryn_api::health::{
-    AddAction, Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding, FixRequest,
-    MatchStrength,
+    AddAction, AddChoice, Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding,
+    FixRequest, MatchStrength,
 };
 use ryn_view::health::{
     self as view, AddReviewStep, FieldsSaved, FixSheet, HealthChanged, HealthSheet, HealthTab,
@@ -12,6 +12,8 @@ use ryn_view::health::{
 use crate::window::late::AskedAt;
 use ryn_view::book::BookTarget;
 use ryn_view::health::actions;
+use ryn_view::opened::RunningAdd;
+use ryn_view::opened::actions::AddedFile;
 
 use crate::window::prelude::*;
 
@@ -520,6 +522,35 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    fn apply_file_review(
+        &mut self,
+        library: LibraryId,
+        choices: Vec<AddChoice>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(RunningAdd { file, place, .. }) = self.begin_file_add(cx) else {
+            return;
+        };
+        let (file, target) = (file.id, library.clone());
+        let stores = open_stores(cx);
+        self.call(
+            None,
+            cx,
+            move |backend| {
+                ryn_view::health::actions::apply_file_review(
+                    backend, &target, &choices, &stores, &place,
+                )
+            },
+            move |view, added, cx| match added {
+                Ok(AddedFile { report, place }) => {
+                    view.reader_review_done(file, library, Some(&report), cx);
+                    view.say_place_not_stored(place, cx);
+                }
+                Err(message) => view.add_failed(file, &message, cx),
+            },
+        );
+    }
+
     pub fn apply_add_review(&mut self, cx: &mut Context<Self>) {
         let (library, choices) = match self.state.add_review_step() {
             AddReviewStep::Nothing => return,
@@ -533,21 +564,7 @@ impl LibraryWindow {
                 return;
             }
             AddReviewStep::File { library, choices } => {
-                let Some((file, _)) = self.begin_file_add(cx) else {
-                    return;
-                };
-                let target = library.clone();
-                self.call(
-                    None,
-                    cx,
-                    move |backend| {
-                        ryn_view::health::actions::apply_file_review(backend, &target, &choices)
-                    },
-                    move |view, report, cx| match report {
-                        Ok(report) => view.reader_review_done(file, library, Some(&report), cx),
-                        Err(message) => view.add_failed(file, &message, cx),
-                    },
-                );
+                self.apply_file_review(library, choices, cx);
                 return;
             }
             AddReviewStep::Books { library, choices } => (library, choices),

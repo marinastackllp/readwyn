@@ -1,97 +1,37 @@
-use std::sync::Arc;
-
 use ryn_api::calls::*;
-use ryn_api::{Backend, BookId, BookQuery, LibraryId, SavedWord, Timestamp};
+use ryn_api::{BookId, SavedWord, Timestamp};
 use ryn_client::offline::Offline;
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_store::StepClock;
+
+use crate::other_computer::OtherComputer;
+use crate::two_computers::small_book;
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
+const WORD: &str = "forlornness";
 
-struct Setup {
-    dir: tempfile::TempDir,
-    core: Arc<Core>,
-    clock: Arc<StepClock>,
-    library: LibraryId,
-    books: Vec<BookId>,
+fn send(other: &OtherComputer, offline: &Offline) -> SavedWord {
+    offline.flush(&*other.core).unwrap();
+    assert!(offline.queued().is_empty());
+    only_word(other)
 }
 
-impl Setup {
-    fn new() -> Setup {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = Paths::for_home(&dir.path().join("home"));
-        let clock = StepClock::at(Timestamp::now().0, 1);
-        let http = Arc::new(ryn_http::FakeHttp::new());
-        let core = Core::new(
-            paths.clone(),
-            Services {
-                clock: clock.clone(),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap();
-        ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-        let library = core.import_calibre(None).unwrap().library.id;
-        let rows = core.list_books(&library, &BookQuery::default()).unwrap();
-        Setup {
-            dir,
-            core: Arc::new(core),
-            clock,
-            library,
-            books: rows.iter().map(|row| row.id).collect(),
-        }
-    }
-
-    fn offline(&self) -> Offline {
-        let offline = Offline::new(self.dir.path().join("Offline"));
-        offline.set_server(Some("server"));
-        offline
-    }
-
-    fn flush(&self, offline: &Offline) {
-        let server: &dyn Backend = &*self.core;
-        offline.flush(server).unwrap();
-        assert!(offline.queued().is_empty());
-    }
-
-    fn only_word(&self) -> SavedWord {
-        let words = self.core.my_words(None).unwrap();
-        let mut terms: Vec<SavedWord> = words.groups.into_iter().flat_map(|g| g.terms).collect();
-        assert_eq!(terms.len(), 1, "{terms:?}");
-        terms.remove(0)
-    }
-
-    fn book_of(&self, word: &SavedWord) -> Option<BookId> {
-        word.book.as_ref().map(|book| book.book)
-    }
+fn only_word(other: &OtherComputer) -> SavedWord {
+    let words = other.core.my_words(None).unwrap();
+    let mut words: Vec<_> = words.groups.into_iter().flat_map(|g| g.terms).collect();
+    assert_eq!(words.len(), 1, "{words:?}");
+    words.remove(0)
 }
 
+/// The app takes the time of an offline save from the clock of the computer.
 #[test]
 fn a_word_saved_offline_keeps_the_date_of_its_save() {
-    let s = Setup::new();
-    let offline = s.offline();
+    let (other, book) = OtherComputer::with_a_book();
+    let offline = other.offline();
     let before = Timestamp::now();
-    offline
-        .queue_word("forlornness", &s.library, s.books[0])
-        .unwrap();
+    offline.queue_word(WORD, &other.library, book).unwrap();
     let after = Timestamp::now();
 
-    s.clock.set(after.0 + 4 * DAY);
-    s.flush(&offline);
-
-    let saved_at = s.only_word().saved_at;
+    other.clock.set(after.0 + 4 * DAY);
+    let saved_at = send(&other, &offline).saved_at;
     assert!(
         before <= saved_at && saved_at <= after,
         "saved between {before:?} and {after:?}, shown as {saved_at:?}"
@@ -99,41 +39,25 @@ fn a_word_saved_offline_keeps_the_date_of_its_save() {
 }
 
 #[test]
-fn an_earlier_save_offline_wins_over_a_later_save_on_the_other_computer() {
-    let s = Setup::new();
-    let offline = s.offline();
-    offline
-        .queue_word("forlornness", &s.library, s.books[0])
-        .unwrap();
-    let after = Timestamp::now();
+fn the_earlier_of_two_saves_of_a_word_stays_after_the_send_of_an_offline_save() {
+    for (days_after, offline_wins) in [(2, true), (-2, false)] {
+        let (other, there) = OtherComputer::with_a_book();
+        let here = other.add(&small_book("Another Road"));
+        let offline = other.offline();
+        offline.queue_word(WORD, &other.library, here).unwrap();
+        let now = Timestamp::now().0;
+        other.clock.set(now + days_after * DAY);
+        other.core.save_word(WORD, &other.library, there).unwrap();
+        let on_the_server = only_word(&other);
 
-    s.clock.set(after.0 + 2 * DAY);
-    s.core
-        .save_word("forlornness", &s.library, s.books[1])
-        .unwrap();
-    s.clock.set(after.0 + 4 * DAY);
-    s.flush(&offline);
-
-    let word = s.only_word();
-    assert_eq!(s.book_of(&word), Some(s.books[0]));
-    assert!(word.saved_at <= after, "{word:?}");
-}
-
-#[test]
-fn a_later_save_offline_changes_nothing_of_an_earlier_save_on_the_other_computer() {
-    let s = Setup::new();
-    let offline = s.offline();
-    let now = Timestamp::now();
-    s.clock.set(now.0 - 2 * DAY);
-    s.core
-        .save_word("forlornness", &s.library, s.books[1])
-        .unwrap();
-    let first = s.only_word();
-    offline
-        .queue_word("forlornness", &s.library, s.books[0])
-        .unwrap();
-    s.clock.set(now.0 + 4 * DAY);
-    s.flush(&offline);
-
-    assert_eq!(s.only_word(), first);
+        other.clock.set(now + 4 * DAY);
+        let word = send(&other, &offline);
+        let of_book = |word: &SavedWord| -> BookId { word.book.as_ref().unwrap().book };
+        if offline_wins {
+            assert_eq!(of_book(&word), here);
+            assert!(word.saved_at.0 <= now, "{word:?}");
+        } else {
+            assert_eq!(word, on_the_server);
+        }
+    }
 }

@@ -87,9 +87,21 @@ fn a_missing_or_unknown_folder_gives_the_private_folder_in_tmp() {
         Path::new("/tmp/readwyn-501")
     );
     assert_eq!(choose_user_folder(None, 501), Path::new("/tmp/readwyn-501"));
+
+    let dir = folder_with_mode(0o700);
+    let mut relative: PathBuf = std::env::current_dir()
+        .unwrap()
+        .components()
+        .skip(1)
+        .map(|_| "..")
+        .collect();
+    relative.push(dir.path().strip_prefix("/").unwrap());
+    assert!(relative.is_dir(), "{relative:?}");
+    // SAFETY: geteuid has no preconditions.
+    let uid = unsafe { libc::geteuid() };
     assert_eq!(
-        choose_user_folder(Some(Path::new("run")), 501),
-        Path::new("/tmp/readwyn-501")
+        choose_user_folder(Some(&relative), uid),
+        PathBuf::from(format!("/tmp/readwyn-{uid}"))
     );
 }
 

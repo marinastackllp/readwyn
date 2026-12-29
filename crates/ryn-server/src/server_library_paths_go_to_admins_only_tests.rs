@@ -41,28 +41,20 @@ fn assert_paths(server: &Arc<Server>, libraries: &[serde_json::Value]) {
 }
 
 #[test]
-fn sec_a_guest_mac_gets_no_data_folder() {
-    assert_no_path(Level::Guest);
+fn sec_a_mac_below_admin_gets_no_data_folder() {
+    for level in [Level::Guest, Level::Reading] {
+        assert_no_path(level);
+    }
 }
 
 #[test]
-fn sec_a_mac_of_the_level_read_gets_no_data_folder() {
-    assert_no_path(Level::Reading);
-}
-
-#[test]
-fn an_admin_mac_gets_the_data_folder() {
-    let (_dir, server) = with_a_library();
-    let mac = pair(&server, Level::Admin);
-    assert_paths(&server, &libraries(&server, &mac));
-}
-
-#[test]
-fn the_app_of_this_mac_gets_the_data_folder() {
+fn an_admin_mac_and_the_app_of_this_mac_get_the_data_folder() {
     let (_dir, server) = with_a_library();
     let app = Session {
         mac: None,
         key: None,
     };
-    assert_paths(&server, &libraries(&server, &app));
+    for session in [pair(&server, Level::Admin), app] {
+        assert_paths(&server, &libraries(&server, &session));
+    }
 }

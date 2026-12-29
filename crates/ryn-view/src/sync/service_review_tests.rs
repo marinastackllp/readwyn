@@ -414,7 +414,7 @@ fn a_sync_names_the_books_that_changed_after_the_review() {
     assert_eq!(
         view.notices.message.as_deref(),
         Some(
-            "Sent 1 books, received 0 books. 1 book changed after the review and stayed out: \
+            "Sent 1 book, received 0 books. 1 book changed after the review and stayed out: \
              sync again to see it."
         )
     );
@@ -619,7 +619,7 @@ fn without_the_sheet_the_end_of_the_sync_is_a_notice() {
     );
     assert_eq!(
         view.notices.message.as_deref(),
-        Some("Sent 1 books, received 0 books.")
+        Some("Sent 1 book, received 0 books.")
     );
 }
 

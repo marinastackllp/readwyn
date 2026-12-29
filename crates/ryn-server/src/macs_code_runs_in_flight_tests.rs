@@ -30,8 +30,25 @@ fn sec_runs_in_flight_of_one_address_count_against_its_wrong_codes() {
         macs.wrong_code(B, &code, T);
     }
     assert_eq!(macs.code_for(B, T), Err(PairError::Blocked));
+    let (earlier, _) = macs.new_code(Level::Reading, T);
+    for _ in 0..MAX_WRONG_CODES_PER_ADDRESS {
+        assert_eq!(macs.code_for(B, T), Ok(earlier.clone()));
+    }
+
     let (code, _) = macs.new_code(Level::Reading, T);
-    assert_eq!(macs.code_for(B, T), Ok(code));
+    assert_eq!(macs.code_for(B, T), Ok(code.clone()));
+    for _ in 0..MAX_WRONG_CODES_PER_ADDRESS {
+        macs.wrong_code(B, &earlier, T);
+        macs.release_code(B, &earlier, T);
+    }
+    for run in 1..MAX_WRONG_CODES_PER_ADDRESS {
+        assert_eq!(macs.code_for(B, T), Ok(code.clone()), "run {run}");
+    }
+    assert_eq!(
+        macs.code_for(B, T),
+        Err(PairError::Blocked),
+        "a run of the earlier code ended a run of the new one"
+    );
 }
 
 #[test]

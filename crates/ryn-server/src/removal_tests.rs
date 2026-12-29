@@ -1,30 +1,29 @@
 use super::*;
 use std::fs;
-use std::path::PathBuf;
-
-fn folder_of(files: usize) -> (tempfile::TempDir, PathBuf) {
-    let base = tempfile::tempdir().unwrap();
-    let folder = base.path().join("copy");
-    fs::create_dir_all(folder.join("documents")).unwrap();
-    for i in 0..files {
-        fs::write(folder.join("documents").join(format!("Book {i}.txt")), b"").unwrap();
-    }
-    (base, folder)
-}
+use std::sync::mpsc;
 
 #[test]
 fn sec_a_folder_leaves_its_path_at_once_and_its_files_go_later() {
-    let (base, folder) = folder_of(2_000);
-    remove_later(&folder);
+    let base = tempfile::tempdir().unwrap();
+    let folder = base.path().join("copy");
+    fs::create_dir_all(folder.join("documents")).unwrap();
+    fs::write(folder.join("documents").join("Book.txt"), b"text").unwrap();
+    let (go, wait) = mpsc::channel();
+
+    let removal = remove_after(&folder, move || wait.recv().unwrap()).unwrap();
+
     assert!(!folder.exists());
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while fs::read_dir(base.path()).unwrap().next().is_some() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the moved folder stayed"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    let moved: Vec<_> = fs::read_dir(base.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert!(moved[0].join("documents").join("Book.txt").exists());
+    assert!(is_moved(&moved[0].file_name().unwrap().to_string_lossy()));
+
+    go.send(()).unwrap();
+    removal.join().unwrap();
+    assert_eq!(fs::read_dir(base.path()).unwrap().count(), 0);
 }
 
 #[test]
@@ -32,20 +31,4 @@ fn a_missing_folder_is_no_error() {
     let base = tempfile::tempdir().unwrap();
     remove_later(&base.path().join("nothing"));
     assert_eq!(fs::read_dir(base.path()).unwrap().count(), 0);
-}
-
-#[test]
-fn sec_the_call_does_not_wait_for_the_files() {
-    let (_base, plain) = folder_of(20_000);
-    let start = std::time::Instant::now();
-    fs::remove_dir_all(&plain).unwrap();
-    let direct = start.elapsed();
-    let (_base, folder) = folder_of(20_000);
-    let start = std::time::Instant::now();
-    remove_later(&folder);
-    let later = start.elapsed();
-    assert!(
-        later * 10 < direct,
-        "remove_later took {later:?}, a direct removal {direct:?}"
-    );
 }

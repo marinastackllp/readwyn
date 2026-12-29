@@ -186,6 +186,8 @@ fn sec_the_volume_space_of_a_real_folder_is_known() {
     let space = volume_space(dir.path()).unwrap();
     assert!(space.total > 0);
     assert!(space.free <= space.total);
+    let not_made_yet = volume_space(&dir.path().join("caches").join("readwyn")).unwrap();
+    assert_eq!(not_made_yet.total, space.total);
 }
 
 #[test]
@@ -271,9 +273,12 @@ fn sec_an_import_job_removes_its_upload_folder_when_it_ends() {
         },
         &[],
     );
-    assert!(matches!(answer, Reply::Ok(_)), "{answer:?}");
+    let job: ryn_api::Job = match answer {
+        Reply::Ok(value) => serde_json::from_value(value).unwrap(),
+        other => panic!("the import did not start: {other:?}"),
+    };
     let folder = on_disk(&server, &folder);
-    std::thread::sleep(Duration::from_millis(300));
+    assert!(!server.clean_ended_import(job.id, &folder));
     assert!(folder.exists(), "the folder went while the import read it");
     let now = server.clock.now();
     server.macs.lock().connected(MAC, now);

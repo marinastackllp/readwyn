@@ -221,6 +221,11 @@ pub struct Fake {
     pub on_library_stats: OnCall,
     pub on_add_books: OnCall,
     pub on_open_reader: OnCall,
+    pub on_store_place: OnCall,
+    /// The library then answers with the last place that it stored.
+    pub keeps_places: bool,
+    /// Another reader stores the place before the read of a book with this number.
+    pub other_place: Arc<Mutex<Option<(usize, ReadingPosition)>>>,
     pub on_highlight_edit: OnHighlightEdit,
     pub on_rating: OnCall,
     pub device_files: Vec<DeviceFile>,
@@ -425,6 +430,9 @@ impl Fake {
             on_library_stats: Arc::default(),
             on_add_books: Arc::default(),
             on_open_reader: Arc::default(),
+            on_store_place: Arc::default(),
+            keeps_places: false,
+            other_place: Arc::default(),
             on_highlight_edit: Arc::default(),
             on_rating: Arc::default(),
             device_files: vec![],
@@ -625,6 +633,24 @@ impl Fake {
         if let Some(detail) = details.iter_mut().find(|d| d.row.id == book) {
             change(&mut detail.bookmarks);
         }
+    }
+}
+
+impl Fake {
+    fn before_read(&self) {
+        let mut other = self.other_place.lock().unwrap();
+        *other = match other.take() {
+            Some((0, place)) => {
+                self.positions.lock().unwrap().push(place);
+                None
+            }
+            later => later.map(|(reads, place)| (reads - 1, place)),
+        };
+    }
+
+    fn kept_place(&self) -> Option<ReadingPosition> {
+        let last = self.positions.lock().unwrap().last().cloned();
+        last.filter(|_| self.keeps_places)
     }
 }
 
@@ -1086,6 +1112,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.accessibility.clone())
     }
     fn book(&self, _: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.before_read();
         if *self.book_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -1095,6 +1122,12 @@ impl ryn_api::PartialBackend for Fake {
             .iter()
             .find(|d| d.row.id == book)
             .cloned()
+            .map(|mut detail| {
+                if self.kept_place().is_some() {
+                    detail.row.percent_read = Some(50.);
+                }
+                detail
+            })
             .ok_or_else(|| ApiError::not_found("no book"))
     }
     fn search_highlights(&self, _: &LibraryId, query: &str) -> ApiResult<Vec<HighlightHits>> {
@@ -1391,26 +1424,38 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("progress of {} to {service}", book.0))?;
         unsupported()
     }
-    fn open_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+    fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         call_back(&self.on_open_reader);
         *self.opens.lock().unwrap() += 1;
+        ryn_api::PartialBackend::reader_book(self, library, book)
+    }
+    fn reader_book(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.before_read();
         let (reader, _) = self
             .reader
             .as_ref()
             .ok_or_else(|| ApiError::other("no reader book"))?;
         Ok(ReaderBook {
             book,
+            position: self.kept_place().or(reader.position.clone()),
             ..reader.clone()
+        })
+    }
+    fn comic_book(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
+        self.before_read();
+        let comic = self.comic.clone();
+        let comic = comic.ok_or_else(|| ApiError::other("no comic"))?;
+        Ok(ComicBook {
+            position: self.kept_place().or(comic.position.clone()),
+            ..comic
         })
     }
     fn set_reader_page_starts(&self, _: &LibraryId, book: BookId, _: &PageStarts) -> ApiResult<()> {
         self.kept_page_starts.lock().unwrap().push(book);
         Ok(())
     }
-    fn open_comic(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
-        self.comic
-            .clone()
-            .ok_or_else(|| ApiError::other("no comic"))
+    fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ComicBook> {
+        ryn_api::PartialBackend::comic_book(self, library, book)
     }
     fn comic_page(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<PathBuf> {
         *self.page_calls.lock().unwrap().entry(index).or_default() += 1;
@@ -1570,6 +1615,7 @@ impl ryn_api::PartialBackend for Fake {
             return Err(ApiError::other("The drive is away."));
         }
         self.positions.lock().unwrap().push(position.clone());
+        call_back(&self.on_store_place);
         Ok(())
     }
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
