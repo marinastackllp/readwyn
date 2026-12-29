@@ -407,18 +407,23 @@ fn a_capture_build_takes_the_lease_of_the_work_container_only() {
 fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
     let words = cargo_words(&args(&["nextest", "run"]));
     let script = container_script(&words, "/work/readwyn-private/0123");
+    let folder = "export TMPDIR=/dev/shm/readwyn-tests/$$ && rm -rf $TMPDIR && \
+                  mkdir -m 1777 -p $TMPDIR && ";
     let run = format!(
-        "export TMPDIR=/dev/shm/readwyn-tests/$$ && rm -rf $TMPDIR && mkdir -m 1777 -p \
-         $TMPDIR && cd /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && {}; \
-         code=$?; rm -rf $TMPDIR; exit $code",
+        "cd /work/readwyn && export {NO_JITTER} READWYN_PRIVATE=/work/readwyn-private/0123 && {}; code=$?; ",
         shell::join(&words)
     );
-    assert!(script.ends_with(&run), "{script}");
+    let parts = [folder, run.as_str(), "rm -rf $TMPDIR; exit $code"];
+    let places = parts.map(|part| script.find(part));
+    assert!(places[0].is_some() && places.is_sorted(), "{script}");
+    assert!(script.ends_with(parts[2]), "{script}");
     let build = cargo_words(&args(&["build", "-p", "ryn-app"]));
     assert_eq!(
         container_script(&build, "/work/readwyn-private/0123"),
-        "cd /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && cargo build \
-         -p ryn-app"
+        format!(
+            "cd /work/readwyn && export {NO_JITTER} READWYN_PRIVATE=/work/readwyn-private/0123 && \
+             cargo build -p ryn-app"
+        )
     );
 }
 

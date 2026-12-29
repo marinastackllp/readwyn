@@ -68,3 +68,7 @@ pub fn book_time_left(detail: &BookDetail, wpm: f64) -> Option<u64> {
 #[cfg(test)]
 #[path = "reading_time_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "reading_time_left_tests.rs"]
+mod left_tests;

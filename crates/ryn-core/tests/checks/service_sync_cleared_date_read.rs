@@ -1,9 +1,10 @@
+use crate::support::goodreads::sync_all;
 use ryn_api::calls::*;
 use ryn_api::{ReadingStatus, ServiceDirection, ServiceField, Timestamp};
 use ryn_core::Core;
 use ryn_store::Clock;
 
-use super::service_sync_race::{Connected, PIRANESI, connected, sync_all};
+use super::service_sync_race::{Connected, PIRANESI, connected};
 
 const DAY_SECONDS: i64 = 86_400;
 
@@ -15,7 +16,7 @@ fn set_status(env: &Connected, status: ReadingStatus) {
 }
 
 fn sync(env: &Connected) {
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
 }
 
 fn clear_the_date_read_on_the_service(env: &Connected) {

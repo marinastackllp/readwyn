@@ -1,20 +1,14 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookDetail, BookEdit, BookId, Genre, LibraryId, SeriesRef};
-use ryn_fixtures::books::{self, BookSpec};
+use ryn_fixtures::books::{BookSpec, cover_jpeg};
 use ryn_fixtures::calibre::{FileFormat, standard_books, standard_columns, write_library};
-use support::Env;
 
-fn added(env: &Env, lib: &LibraryId, title: &str, author: &str, word: &str) -> BookId {
+fn added(env: &Env, lib: &LibraryId, title: &str, author: &str) -> BookId {
     let mut spec = BookSpec::new(title, author);
-    spec.chapters = vec![books::paragraphs(20, 25, word)];
-    let path = env.file(&format!("{word}.epub"), &books::epub(&spec));
-    let report = env.core.add_books(lib, &[path]).unwrap();
-    assert!(report.review.is_empty(), "{report:?}");
-    report.added[0]
+    spec.chapters = vec![vec!["The lamp burns until the boats are home.".to_owned()]];
+    env.add_new_book(lib, &format!("{title}.epub"), &spec)
 }
 
 fn merged(env: &Env, lib: &LibraryId, keep: BookId, others: &[BookId]) -> BookDetail {
@@ -31,6 +25,13 @@ fn merged(env: &Env, lib: &LibraryId, keep: BookId, others: &[BookId]) -> BookDe
     env.core.book(lib, keep).unwrap()
 }
 
+fn judged(env: &Env, lib: &LibraryId, book: BookId, rating: u8, review: &str) {
+    env.core.set_rating(lib, book, Some(rating)).unwrap();
+    env.core
+        .set_review(lib, book, Some(review.to_owned()))
+        .unwrap();
+}
+
 fn strings(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
@@ -43,6 +44,10 @@ fn series(name: &str, index: f64) -> Option<SeriesRef> {
 }
 
 fn typed(name: &str, tag: &str) -> BookEdit {
+    let isbn = match name {
+        "Kept" => "9780141439686",
+        _ => "9780141439587",
+    };
     BookEdit {
         series: Some(series(&format!("{name} Series"), 2.0)),
         publisher: Some(Some(format!("{name} Press"))),
@@ -54,6 +59,7 @@ fn typed(name: &str, tag: &str) -> BookEdit {
         description: Some(Some(format!("{name}: a study of provincial life."))),
         voice: Some(Some("en-GB".to_owned())),
         section: Some(Some(Genre::ScienceFiction)),
+        identifiers: [("isbn".to_owned(), Some(isbn.to_owned()))].into(),
         ..BookEdit::default()
     }
 }
@@ -61,9 +67,12 @@ fn typed(name: &str, tag: &str) -> BookEdit {
 #[test]
 fn a_merge_gives_the_kept_book_the_details_that_only_the_other_book_has() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
-    let kept = added(&env, &lib, "Middlemarch", "Unknown", "river");
-    let other = added(&env, &lib, "Middlemarch (1871)", "George Eliot", "lamp");
+    let lib = env.home_library();
+    let kept = added(&env, &lib, "Middlemarch", "Unknown");
+    let mut spec = BookSpec::new("Middlemarch (1871)", "George Eliot");
+    spec.chapters = vec![vec!["Miss Brooke had that kind of beauty.".to_owned()]];
+    spec.cover = Some(cover_jpeg([120, 40, 40], [30, 30, 60]));
+    let other = env.add_new_book(&lib, "other.epub", &spec);
     env.core
         .edit_details(
             &lib,
@@ -77,7 +86,10 @@ fn a_merge_gives_the_kept_book_the_details_that_only_the_other_book_has() {
     env.core
         .edit_details(&lib, other, &typed("Other", "Book club"))
         .unwrap();
+    judged(&env, &lib, other, 9, "Dorothea marries the wrong man.");
+    env.core.set_review_spoilers(&lib, other, true).unwrap();
     let before = env.core.book(&lib, other).unwrap();
+    assert!(before.row.cover_path.is_some());
 
     let after = merged(&env, &lib, kept, &[other]);
 
@@ -97,15 +109,22 @@ fn a_merge_gives_the_kept_book_the_details_that_only_the_other_book_has() {
         "the page count that the user typed takes the place of an estimate"
     );
     assert_eq!(after.row.title, "Middlemarch");
+    assert_eq!(after.row.rating, Some(9));
+    assert_eq!(
+        (after.review.as_deref(), after.review_spoilers),
+        (Some("Dorothea marries the wrong man."), true)
+    );
+    assert_eq!(after.row.cover_path, before.row.cover_path);
+    assert_eq!(after.identifiers, before.identifiers);
 }
 
 #[test]
 fn a_merge_keeps_the_details_of_the_kept_book_and_adds_the_tags_of_the_others() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
-    let kept = added(&env, &lib, "Persuasion", "Jane Austen", "stone");
-    let first = added(&env, &lib, "Emma", "J. Austen", "window");
-    let second = added(&env, &lib, "Sanditon", "Austen", "harbour");
+    let lib = env.home_library();
+    let kept = added(&env, &lib, "Persuasion", "Jane Austen");
+    let first = added(&env, &lib, "Emma", "J. Austen");
+    let second = added(&env, &lib, "Sanditon", "Austen");
     env.core
         .edit_details(&lib, kept, &typed("Kept", "To lend"))
         .unwrap();
@@ -127,6 +146,8 @@ fn a_merge_keeps_the_details_of_the_kept_book_and_adds_the_tags_of_the_others() 
     env.core
         .edit_details(&lib, second, &typed("Second", "Signed"))
         .unwrap();
+    judged(&env, &lib, kept, 8, "Anne waits eight years.");
+    judged(&env, &lib, first, 3, "Emma is wrong about everyone.");
     let before = env.core.book(&lib, kept).unwrap();
 
     let after = merged(&env, &lib, kept, &[first, second]);
@@ -143,18 +164,20 @@ fn a_merge_keeps_the_details_of_the_kept_book_and_adds_the_tags_of_the_others() 
     assert_eq!(after.word_count, before.word_count);
     assert_eq!(after.voice.chosen, before.voice.chosen);
     assert_eq!(after.section.chosen, before.section.chosen);
+    assert_eq!(after.identifiers, before.identifiers);
+    assert_eq!(after.row.rating, Some(8));
+    assert_eq!(after.review.as_deref(), Some("Anne waits eight years."));
 }
 
 #[test]
 fn a_language_from_the_other_book_detects_the_voice_again() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
+    let lib = env.home_library();
     let mut spec = BookSpec::new("Ponniyin Selvan", "Kalki");
     let british = "\u{2018}The colour of the harbour,\u{2019} she said, \u{2018}is a favourite of my neighbour.\u{2019}";
     spec.chapters = vec![vec![british.to_owned(); 10]];
-    let path = env.file("kept.epub", &books::epub(&spec));
-    let kept = env.core.add_books(&lib, &[path]).unwrap().added[0];
-    let other = added(&env, &lib, "Ponniyin Selvan 1", "Kalki K.", "lamp");
+    let kept = env.add_new_book(&lib, "kept.epub", &spec);
+    let other = added(&env, &lib, "Ponniyin Selvan 1", "Kalki K.");
     let language = |language: Option<&str>| BookEdit {
         language: Some(language.map(str::to_owned)),
         ..BookEdit::default()

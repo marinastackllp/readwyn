@@ -1,18 +1,21 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::support::goodreads::{GR, sync_all};
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, ErrorKind, ReadingStatus, ServiceDirection, ServiceField, ServiceLeftReason,
 };
 use ryn_http::{Method, Response};
 use ryn_store::StepClock;
-use support::{Env, START};
 
-const GR: &str = "https://www.goodreads.com";
+const DUNE: BookId = BookId(1);
+const PIRANESI: BookId = BookId(7);
+
+const OLD: &str = "Mon Jan 01 10:00:00 +0000 2024";
 
 /// In seconds, past the remote changes of 2031: a time of the service after now is no change.
 const LATER: i64 = 130_000_000;
@@ -40,75 +43,28 @@ fn review(
     )
 }
 
-fn review_list(reviews: &[String]) -> String {
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><GoodreadsResponse><reviews start=\"1\" end=\"{n}\" total=\"{n}\">{}</reviews></GoodreadsResponse>",
-        reviews.concat(),
-        n = reviews.len()
-    )
-}
-
 fn fake_goodreads(env: &Env) {
-    let http = &env.http;
-    http.on(
-        Method::Get,
-        &format!("{GR}/oauth/request_token"),
-        Response::ok("oauth_token=req-token&oauth_token_secret=req-secret"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/oauth/access_token"),
-        Response::ok("oauth_token=user-token&oauth_token_secret=user-secret"),
-    );
-    http.on(
-        Method::Get,
-        &format!("{GR}/api/auth_user"),
-        Response::ok(r#"<?xml version="1.0"?><GoodreadsResponse><user id="4242"><name>R</name></user></GoodreadsResponse>"#),
-    );
-    http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[
-            review(
-                501,
-                234225,
-                "9780441013593",
-                &["read"],
-                4,
-                "Remote review",
-                "Mon Jan 01 10:00:00 +0000 2024",
-            ),
-            review(
-                507,
-                50202953,
-                "9781635575637",
-                &["next-up"],
-                5,
-                "",
-                "Mon Jan 01 10:00:00 +0000 2024",
-            ),
-        ])),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/shelf/add_to_shelf.xml"),
-        Response::new(201, "<shelf/>"),
-    );
-    http.on(
-        Method::Put,
-        &format!("{GR}/review/"),
-        Response::ok("<review/>"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/review.xml"),
-        Response::new(201, "<review><id>901</id></review>"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/user_status.xml"),
-        Response::new(201, "<user_status/>"),
-    );
+    env.on_goodreads();
+    env.goodreads_has(&[
+        review(
+            501,
+            234225,
+            "9780441013593",
+            &["read"],
+            4,
+            "Remote review",
+            "Mon Jan 01 10:00:00 +0000 2024",
+        ),
+        review(
+            507,
+            50202953,
+            "9781635575637",
+            &["next-up"],
+            5,
+            "",
+            "Mon Jan 01 10:00:00 +0000 2024",
+        ),
+    ]);
 }
 
 fn connect(env: &Env) {
@@ -151,7 +107,7 @@ fn files_contain(dir: &Path, needle: &str) -> bool {
 #[test]
 fn connecting_stores_the_token_in_the_keychain_only() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     let services = env.core.services().unwrap();
     assert_eq!(services.len(), 1);
@@ -164,7 +120,7 @@ fn connecting_stores_the_token_in_the_keychain_only() {
         .unwrap()
         .unwrap();
     assert!(stored.contains("user-token"));
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     assert!(!files_contain(&data, "user-secret"));
     assert!(!files_contain(&env.paths.app_support, "user-secret"));
@@ -174,25 +130,25 @@ fn connecting_stores_the_token_in_the_keychain_only() {
 #[test]
 fn sync_without_an_account_is_refused() {
     let env = Env::new();
-    let lib = env.imported();
-    let error = sync_all(&env.core, &lib, "goodreads").unwrap_err();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
+    let error = sync_all(&env.core, &lib).unwrap_err();
     assert_eq!(error.kind, ErrorKind::NotConnected);
     assert!(env.http.requests().is_empty());
-    assert!(sync_all(&env.core, &lib, "storygraph").is_err());
+    assert!(env.core.preview_service_sync(&lib, "storygraph").is_err());
 }
 
 #[test]
 fn first_sync_pushes_local_data_and_fills_gaps_from_goodreads() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
+    let report = sync_all(&env.core, &lib).unwrap();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
-    assert!(report.pushed.contains(&BookId(1)));
-    assert_eq!(report.pulled, [BookId(7)]);
+    assert!(report.pushed.contains(&DUNE));
+    assert_eq!(report.pulled, [PIRANESI]);
 
-    let dune = env.core.book(&lib, BookId(1)).unwrap();
+    let dune = env.core.book(&lib, DUNE).unwrap();
     assert_eq!(dune.row.rating, Some(20));
     assert_eq!(dune.review.as_deref(), Some("A classic."));
     let put = env.http.requests_to(Method::Put, "/review/501.xml");
@@ -217,7 +173,7 @@ fn first_sync_pushes_local_data_and_fills_gaps_from_goodreads() {
     assert!(shelved.contains(&"favorites".to_owned()));
     assert!(shelved.contains(&"owned".to_owned()));
 
-    let piranesi = env.core.book(&lib, BookId(7)).unwrap();
+    let piranesi = env.core.book(&lib, PIRANESI).unwrap();
     assert_eq!(piranesi.row.rating, Some(20));
     assert_eq!(piranesi.row.status, Some(ReadingStatus::NextUp));
 }
@@ -225,11 +181,16 @@ fn first_sync_pushes_local_data_and_fills_gaps_from_goodreads() {
 #[test]
 fn each_sync_is_recorded_with_its_date() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
+    let on_zoo = |id, book, isbn| review(id, book, isbn, &["read", "zoo"], 4, "", OLD);
+    env.goodreads_has(&[
+        on_zoo(501, 234225, "9780441013593"),
+        on_zoo(507, 50202953, "9781635575637"),
+    ]);
     connect(&env);
     assert_eq!(env.core.services().unwrap()[0].last_synced, None);
-    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
+    let report = sync_all(&env.core, &lib).unwrap();
     let last = env.core.services().unwrap()[0].last_synced;
     assert!(last.is_some());
     let recent = env.core.recent_syncs(&lib, 5).unwrap();
@@ -237,11 +198,12 @@ fn each_sync_is_recorded_with_its_date() {
     assert_eq!(recent[0].title(), "Readwyn ⇄ Goodreads");
     assert_eq!(recent[0].peer, "service:goodreads");
     assert_eq!(recent[0].at, last.unwrap());
-    let mut books = report.pushed.clone();
-    books.extend(report.pulled.iter().copied());
-    books.sort();
-    books.dedup();
-    assert_eq!(recent[0].changes, books.len() as u32);
+    let both = [DUNE, PIRANESI];
+    assert_eq!((report.pushed, report.pulled), (both.into(), both.into()));
+    assert_eq!(
+        recent[0].changes, 2,
+        "a book that goes both ways is one change"
+    );
     env.core.disconnect_service("goodreads").unwrap();
     let services = env.core.services().unwrap();
     assert!(!services[0].connected);
@@ -249,25 +211,74 @@ fn each_sync_is_recorded_with_its_date() {
 }
 
 #[test]
+fn a_second_sync_reads_only_what_changed_on_goodreads() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    fake_goodreads(&env);
+    let on_shelves = |names: &[&str]| {
+        let shelf = |name: &&str| {
+            let exclusive = ["read", "to-read"].contains(name);
+            format!(
+                "<user_shelf><name>{name}</name><book_count>1</book_count>\
+                 <exclusive_flag>{exclusive}</exclusive_flag></user_shelf>"
+            )
+        };
+        let shelves: String = names.iter().map(shelf).collect();
+        env.http.on(
+            Method::Get,
+            &format!("{GR}/shelf/list.xml"),
+            Response::ok(format!(
+                "<GoodreadsResponse><shelves>{shelves}</shelves></GoodreadsResponse>"
+            )),
+        );
+    };
+    let newest = "Wed Jan 01 10:00:00 +0000 2025";
+    let newest = review(507, 50202953, "", &["to-read"], 0, "", newest);
+    on_shelves(&["read", "to-read"]);
+    env.goodreads_has(&[
+        newest.clone(),
+        review(501, 234225, "9780441013593", &["read"], 4, "", OLD),
+    ]);
+    connect(&env);
+    let report = sync_all(&env.core, &lib).unwrap();
+    assert_eq!(report.pushed, [DUNE]);
+    env.goodreads_has(&[
+        newest,
+        as_in_library(&env, &lib, DUNE, 501, 234225, "9780441013593"),
+    ]);
+    on_shelves(&["read", "to-read", "favorites", "owned"]);
+
+    let reads = || env.http.requests_to(Method::Get, "/review/list/");
+    let before = reads().len();
+    sync_all(&env.core, &lib).unwrap();
+    let urls: Vec<_> = reads()[before..].iter().map(|r| r.url.clone()).collect();
+    let of_the_changes = |url: &String| url.contains("sort=date_updated");
+    assert!(
+        !urls.is_empty() && urls.iter().all(of_the_changes),
+        "{urls:#?}"
+    );
+}
+
+#[test]
 fn later_syncs_send_only_new_local_changes() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     goodreads_took_all(&env, &lib);
     let after_first = writes(&env);
-    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
+    let report = sync_all(&env.core, &lib).unwrap();
     assert!(report.pushed.is_empty(), "{:?}", report.pushed);
     assert!(report.pulled.is_empty(), "{:?}", report.pulled);
     assert_eq!(writes(&env), after_first);
 
     env.core
-        .set_status(&lib, BookId(7), Some(ReadingStatus::CurrentlyReading))
+        .set_status(&lib, PIRANESI, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
-    env.core.record_progress(&lib, BookId(7), 30.0).unwrap();
-    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
-    assert_eq!(report.pushed, [BookId(7)]);
+    env.core.record_progress(&lib, PIRANESI, 30.0).unwrap();
+    let report = sync_all(&env.core, &lib).unwrap();
+    assert_eq!(report.pushed, [PIRANESI]);
     assert!(
         env.http
             .requests_to(Method::Post, "/user_status.xml")
@@ -279,30 +290,26 @@ fn later_syncs_send_only_new_local_changes() {
 fn a_newer_goodreads_change_is_pulled() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     clock.advance(LATER);
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[
-            as_in_library(&env, &lib, BookId(1), 501, 234225, "9780441013593"),
-            review(
-                507,
-                50202953,
-                "9781635575637",
-                &["read", "favorites"],
-                5,
-                "Wonderful",
-                "Sat Jan 04 10:00:00 +0000 2031",
-            ),
-        ])),
-    );
-    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
-    assert_eq!(report.pulled, [BookId(7)]);
-    let piranesi = env.core.book(&lib, BookId(7)).unwrap();
+    env.goodreads_has(&[
+        as_in_library(&env, &lib, DUNE, 501, 234225, "9780441013593"),
+        review(
+            507,
+            50202953,
+            "9781635575637",
+            &["read", "favorites"],
+            5,
+            "Wonderful",
+            "Sat Jan 04 10:00:00 +0000 2031",
+        ),
+    ]);
+    let report = sync_all(&env.core, &lib).unwrap();
+    assert_eq!(report.pulled, [PIRANESI]);
+    let piranesi = env.core.book(&lib, PIRANESI).unwrap();
     assert_eq!(piranesi.row.status, Some(ReadingStatus::Read));
     assert_eq!(piranesi.review.as_deref(), Some("Wonderful"));
 }
@@ -311,58 +318,54 @@ fn a_newer_goodreads_change_is_pulled() {
 fn the_review_date_and_the_spoiler_flag_follow_goodreads() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    sync_all(&env.core, &lib, "goodreads").unwrap();
-    let dune = env.core.book(&lib, BookId(1)).unwrap();
+    sync_all(&env.core, &lib).unwrap();
+    let dune = env.core.book(&lib, DUNE).unwrap();
     assert_eq!(dune.service_reviews.len(), 1);
     assert_eq!(dune.service_reviews[0].name, "Goodreads");
     assert!(dune.service_reviews[0].updated.0 >= support::START);
     assert!(
         env.core
-            .book(&lib, BookId(7))
+            .book(&lib, PIRANESI)
             .unwrap()
             .service_reviews
             .is_empty()
     );
 
     clock.advance(LATER);
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[
-            review(
-                501,
-                234225,
-                "9780441013593",
-                &["read", "favorites", "owned"],
-                5,
-                "A classic.",
-                "Mon Jan 01 10:00:00 +0000 2024",
-            ),
-            review(
-                507,
-                50202953,
-                "9781635575637",
-                &["read", "favorites"],
-                5,
-                "The house is the world.",
-                "Sat Jan 04 10:00:00 +0000 2031",
-            )
-            .replace("<body>", "<spoiler_flag>true</spoiler_flag><body>"),
-        ])),
-    );
-    sync_all(&env.core, &lib, "goodreads").unwrap();
-    let piranesi = env.core.book(&lib, BookId(7)).unwrap();
+    env.goodreads_has(&[
+        review(
+            501,
+            234225,
+            "9780441013593",
+            &["read", "favorites", "owned"],
+            5,
+            "A classic.",
+            "Mon Jan 01 10:00:00 +0000 2024",
+        ),
+        review(
+            507,
+            50202953,
+            "9781635575637",
+            &["read", "favorites"],
+            5,
+            "The house is the world.",
+            "Sat Jan 04 10:00:00 +0000 2031",
+        )
+        .replace("<body>", "<spoiler_flag>true</spoiler_flag><body>"),
+    ]);
+    sync_all(&env.core, &lib).unwrap();
+    let piranesi = env.core.book(&lib, PIRANESI).unwrap();
     assert!(piranesi.review_spoilers);
     assert_eq!(
         piranesi.service_reviews[0].updated,
         ryn_api::Timestamp::parse_rfc3339("2031-01-04T10:00:00Z").unwrap()
     );
 
-    env.core.set_review_spoilers(&lib, BookId(1), true).unwrap();
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    env.core.set_review_spoilers(&lib, DUNE, true).unwrap();
+    sync_all(&env.core, &lib).unwrap();
     let flagged = env
         .http
         .requests_to(Method::Put, "/review/501.xml")
@@ -372,33 +375,6 @@ fn the_review_date_and_the_spoiler_flag_follow_goodreads() {
                 .contains(&("review[spoiler_flag]".to_owned(), "1".to_owned()))
         });
     assert!(flagged);
-}
-
-#[test]
-fn a_placeholder_developer_key_sends_nothing() {
-    let env = Env::new();
-    let core = ryn_core::Core::new(
-        env.paths.clone(),
-        ryn_core::Services {
-            clock: std::sync::Arc::new(ryn_store::SystemClock),
-            secrets: env.secrets.clone(),
-            http: env.http.clone(),
-            metadata_sources: Vec::new(),
-            sync_services: ryn_core::default_sync_services(
-                env.http.clone(),
-                ryn_sync::DeveloperKey::placeholder(),
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: std::sync::Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
-    let error = core.begin_connect("goodreads").unwrap_err();
-    assert_eq!(
-        error.message,
-        "Add a developer key for Goodreads in Settings › Reading services first."
-    );
-    assert!(env.http.requests().is_empty());
 }
 
 fn saved_key() -> ryn_api::ServiceKey {
@@ -558,7 +534,7 @@ fn without_a_developer_key_connect_asks_for_one() {
     assert_eq!(error.kind, ErrorKind::Invalid);
     assert_eq!(
         error.message,
-        ryn_text::text!("core-service-needs-key", service = "Goodreads")
+        "Add a developer key for Goodreads in Settings › Reading services first."
     );
     assert!(env.http.requests().is_empty());
 }
@@ -639,7 +615,7 @@ fn live_sync_of_the_standard_library_then_nothing_to_send() {
     let root = paths.home.join("Calibre Library");
     ryn_fixtures::calibre::write_standard_library(&root);
     let lib = core.import_calibre(None).unwrap().library.id;
-    let first = sync_all(&core, &lib, "goodreads").unwrap();
+    let first = sync_all(&core, &lib).unwrap();
     println!("the first sync: {first:?}");
     assert!(first.errors.is_empty(), "{:?}", first.errors);
     let review = core.preview_service_sync(&lib, "goodreads").unwrap();
@@ -775,14 +751,14 @@ fn live_review_links_a_book_to_the_edition_of_its_work_on_a_shelf() {
         .into(),
         ..ryn_api::BookEdit::default()
     };
-    core.edit_details(&lib, BookId(7), &edit).unwrap();
+    core.edit_details(&lib, PIRANESI, &edit).unwrap();
 
     let review = core.preview_service_sync(&lib, "goodreads").unwrap();
     assert!(review.left_out.is_empty(), "{:?}", review.left_out);
     let piranesi = review
         .changes
         .iter()
-        .find(|c| c.book == BookId(7))
+        .find(|c| c.book == PIRANESI)
         .expect("Piranesi has changes: its shelves");
     println!("the change of Piranesi: {piranesi:?}");
     assert!(
@@ -802,7 +778,7 @@ fn live_review_links_a_book_to_the_edition_of_its_work_on_a_shelf() {
 #[test]
 fn a_review_reads_the_shelves_and_sends_and_writes_nothing() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     let before = writes(&env);
@@ -811,36 +787,36 @@ fn a_review_reads_the_shelves_and_sends_and_writes_nothing() {
     let dune = preview
         .changes
         .iter()
-        .find(|c| c.book == BookId(1))
+        .find(|c| c.book == DUNE)
         .expect("Dune goes to Goodreads");
     assert_eq!(dune.to_service.as_ref().unwrap().after.rating, Some(20));
     let piranesi = preview
         .changes
         .iter()
-        .find(|c| c.book == BookId(7))
+        .find(|c| c.book == PIRANESI)
         .expect("Piranesi comes from Goodreads");
     assert!(piranesi.from_service.is_some());
     assert!(env.core.recent_syncs(&lib, 5).unwrap().is_empty());
     assert_eq!(env.core.services().unwrap()[0].last_synced, None);
-    assert_ne!(env.core.book(&lib, BookId(7)).unwrap().row.rating, Some(20));
+    assert_ne!(env.core.book(&lib, PIRANESI).unwrap().row.rating, Some(20));
 }
 
 #[test]
 fn a_sync_sends_and_takes_only_the_ticked_books() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
     let ticked: Vec<_> = preview
         .changes
         .iter()
-        .filter(|c| c.book == BookId(1))
+        .filter(|c| c.book == DUNE)
         .filter_map(ryn_api::ServiceChange::picked)
         .collect();
     let report = env.core.sync_service(&lib, "goodreads", &ticked).unwrap();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
-    assert_eq!(report.pushed, [BookId(1)]);
+    assert_eq!(report.pushed, [DUNE]);
     assert!(report.pulled.is_empty(), "{:?}", report.pulled);
     assert!(report.left_out.is_empty(), "{:?}", report.left_out);
     assert_eq!(report.unticked as usize, preview.changes.len() - 1);
@@ -848,42 +824,34 @@ fn a_sync_sends_and_takes_only_the_ticked_books() {
         env.http.requests_to(Method::Put, "/review/501.xml").len(),
         1
     );
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[
-            as_in_library(&env, &lib, BookId(1), 501, 234225, "9780441013593"),
-            review(
-                507,
-                50202953,
-                "9781635575637",
-                &["next-up"],
-                5,
-                "",
-                "Mon Jan 01 10:00:00 +0000 2024",
-            ),
-        ])),
-    );
-    assert_ne!(env.core.book(&lib, BookId(7)).unwrap().row.rating, Some(20));
+    env.goodreads_has(&[
+        as_in_library(&env, &lib, DUNE, 501, 234225, "9780441013593"),
+        review(
+            507,
+            50202953,
+            "9781635575637",
+            &["next-up"],
+            5,
+            "",
+            "Mon Jan 01 10:00:00 +0000 2024",
+        ),
+    ]);
+    assert_ne!(env.core.book(&lib, PIRANESI).unwrap().row.rating, Some(20));
     let again = env.core.preview_service_sync(&lib, "goodreads").unwrap();
-    assert!(again.changes.iter().any(|c| c.book == BookId(7)));
-    assert!(!again.changes.iter().any(|c| c.book == BookId(1)));
+    assert!(again.changes.iter().any(|c| c.book == PIRANESI));
+    assert!(!again.changes.iter().any(|c| c.book == DUNE));
 }
 
 #[test]
 fn a_ticked_change_that_changed_after_the_review_stays_out_and_the_others_go() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
-    let dune = preview
-        .changes
-        .iter()
-        .find(|c| c.book == BookId(1))
-        .unwrap();
+    let dune = preview.changes.iter().find(|c| c.book == DUNE).unwrap();
     assert_eq!(dune.to_service.as_ref().unwrap().after.rating, Some(20));
-    env.core.set_rating(&lib, BookId(1), Some(12)).unwrap();
+    env.core.set_rating(&lib, DUNE, Some(12)).unwrap();
     let report = env
         .core
         .sync_service(&lib, "goodreads", &preview.picked())
@@ -906,9 +874,9 @@ fn a_ticked_change_that_changed_after_the_review_stays_out_and_the_others_go() {
         !fields.iter().any(|(k, _)| k == "review[rating]"),
         "{fields:?}"
     );
-    assert_eq!(report.pulled, [BookId(7)]);
+    assert_eq!(report.pulled, [PIRANESI]);
     let again = env.core.preview_service_sync(&lib, "goodreads").unwrap();
-    let dune = again.changes.iter().find(|c| c.book == BookId(1)).unwrap();
+    let dune = again.changes.iter().find(|c| c.book == DUNE).unwrap();
     let picked = dune.picked().unwrap();
     assert_eq!(
         picked.fields(ServiceDirection::ToService),
@@ -917,32 +885,19 @@ fn a_ticked_change_that_changed_after_the_review_stays_out_and_the_others_go() {
     assert_eq!(picked.to_service.as_ref().unwrap().after.rating, Some(12));
 }
 
-fn sync_all(
-    core: &ryn_core::Core,
-    library: &ryn_api::LibraryId,
-    service: &str,
-) -> ryn_api::ApiResult<ryn_api::ServiceSyncReport> {
-    let preview = core.preview_service_sync(library, service)?;
-    core.sync_service(library, service, &preview.picked())
-}
-
 fn piranesi_on(env: &Env, lib: &ryn_api::LibraryId, shelves: &[&str]) {
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[
-            as_in_library(env, lib, BookId(1), 501, 234225, "9780441013593"),
-            review(
-                507,
-                50202953,
-                "9781635575637",
-                shelves,
-                5,
-                "",
-                "Mon Jan 01 10:00:00 +0000 2024",
-            ),
-        ])),
-    );
+    env.goodreads_has(&[
+        as_in_library(env, lib, DUNE, 501, 234225, "9780441013593"),
+        review(
+            507,
+            50202953,
+            "9781635575637",
+            shelves,
+            5,
+            "",
+            "Mon Jan 01 10:00:00 +0000 2024",
+        ),
+    ]);
 }
 
 fn progress_posts(env: &Env) -> Vec<Vec<(String, String)>> {
@@ -956,32 +911,28 @@ fn progress_posts(env: &Env) -> Vec<Vec<(String, String)>> {
 #[test]
 fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     goodreads_took_all(&env, &lib);
     env.core
-        .set_status(&lib, BookId(7), Some(ReadingStatus::CurrentlyReading))
+        .set_status(&lib, PIRANESI, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     piranesi_on(&env, &lib, &["currently-reading", "favorites"]);
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
     assert!(
-        !preview.changes.iter().any(|c| c.book == BookId(7)),
+        !preview.changes.iter().any(|c| c.book == PIRANESI),
         "{:?}",
         preview.changes
     );
 
-    env.core.set_shelf(&lib, BookId(7), "owned", true).unwrap();
-    env.core.set_rating(&lib, BookId(7), Some(16)).unwrap();
-    env.core.record_progress(&lib, BookId(7), 43.0).unwrap();
+    env.core.set_shelf(&lib, PIRANESI, "owned", true).unwrap();
+    env.core.set_rating(&lib, PIRANESI, Some(16)).unwrap();
+    env.core.record_progress(&lib, PIRANESI, 43.0).unwrap();
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
-    let piranesi = preview
-        .changes
-        .iter()
-        .find(|c| c.book == BookId(7))
-        .unwrap();
+    let piranesi = preview.changes.iter().find(|c| c.book == PIRANESI).unwrap();
     let owned = ServiceField::Shelf("owned".to_owned());
     assert_eq!(
         piranesi.fields(ServiceDirection::ToService),
@@ -991,7 +942,7 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
     let note = preview
         .progress
         .iter()
-        .find(|p| p.book == BookId(7))
+        .find(|p| p.book == PIRANESI)
         .unwrap();
     assert_eq!(note.percent, 43);
     assert_eq!(note.last_sent, None);
@@ -1003,7 +954,7 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
     let ticked = piranesi.only(std::slice::from_ref(&owned), &[]).unwrap();
     let report = env.core.sync_service(&lib, "goodreads", &[ticked]).unwrap();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
-    assert_eq!(report.pushed, [BookId(7)]);
+    assert_eq!(report.pushed, [PIRANESI]);
     let shelved: Vec<Vec<(String, String)>> = env
         .http
         .requests_to(Method::Post, "/shelf/add_to_shelf.xml")
@@ -1024,11 +975,7 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
 
     piranesi_on(&env, &lib, &["currently-reading", "favorites", "owned"]);
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
-    let piranesi = preview
-        .changes
-        .iter()
-        .find(|c| c.book == BookId(7))
-        .unwrap();
+    let piranesi = preview.changes.iter().find(|c| c.book == PIRANESI).unwrap();
     assert_eq!(
         piranesi.fields(ServiceDirection::ToService),
         [ServiceField::Rating]
@@ -1041,42 +988,42 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
         !piranesi.is_picked(ServiceDirection::FromService, &ServiceField::Rating),
         "{piranesi:?}"
     );
-    assert!(preview.progress.iter().any(|p| p.book == BookId(7)));
+    assert!(preview.progress.iter().any(|p| p.book == PIRANESI));
 
-    let detail = env.core.book(&lib, BookId(7)).unwrap();
+    let detail = env.core.book(&lib, PIRANESI).unwrap();
     assert_eq!(detail.service_progress.len(), 1);
     assert!(detail.service_progress[0].currently_reading);
     assert_eq!(detail.service_progress[0].last_sent, None);
     let sent = env
         .core
-        .send_service_progress(&lib, "goodreads", BookId(7))
+        .send_service_progress(&lib, "goodreads", PIRANESI)
         .unwrap();
     assert_eq!(sent.percent, 43);
     let posts = progress_posts(&env);
     assert_eq!(posts.len(), 1);
     assert!(posts[0].contains(&("user_status[book_id]".to_owned(), "50202953".to_owned())));
     assert!(posts[0].contains(&("user_status[percent]".to_owned(), "43".to_owned())));
-    let detail = env.core.book(&lib, BookId(7)).unwrap();
+    let detail = env.core.book(&lib, PIRANESI).unwrap();
     assert_eq!(detail.service_progress[0].last_sent, Some(sent));
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
-    assert!(!preview.progress.iter().any(|p| p.book == BookId(7)));
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(!preview.progress.iter().any(|p| p.book == PIRANESI));
+    sync_all(&env.core, &lib).unwrap();
     assert_eq!(progress_posts(&env).len(), 1);
 }
 
 #[test]
 fn a_book_off_currently_reading_on_the_service_sends_no_progress() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    sync_all(&env.core, &lib, "goodreads").unwrap();
-    env.core.record_progress(&lib, BookId(1), 50.0).unwrap();
-    let detail = env.core.book(&lib, BookId(1)).unwrap();
+    sync_all(&env.core, &lib).unwrap();
+    env.core.record_progress(&lib, DUNE, 50.0).unwrap();
+    let detail = env.core.book(&lib, DUNE).unwrap();
     assert!(!detail.service_progress.iter().any(|p| p.currently_reading));
     let error = env
         .core
-        .send_service_progress(&lib, "goodreads", BookId(1))
+        .send_service_progress(&lib, "goodreads", DUNE)
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);
     assert!(progress_posts(&env).is_empty());
@@ -1143,15 +1090,10 @@ fn as_in_library(
 }
 
 fn goodreads_took_all(env: &Env, lib: &ryn_api::LibraryId) {
-    let list = review_list(&[
-        as_in_library(env, lib, BookId(1), 501, 234225, "9780441013593"),
-        as_in_library(env, lib, BookId(7), 507, 50202953, "9781635575637"),
+    env.goodreads_has(&[
+        as_in_library(env, lib, DUNE, 501, 234225, "9780441013593"),
+        as_in_library(env, lib, PIRANESI, 507, 50202953, "9781635575637"),
     ]);
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(list),
-    );
 }
 
 fn only_piranesi(env: &Env, shelf: &str, read_at: &str, updated: &str) {
@@ -1169,11 +1111,7 @@ fn only_piranesi(env: &Env, shelf: &str, read_at: &str, updated: &str) {
         "<read_at></read_at>",
         &format!("<read_at>{read_at}</read_at>"),
     );
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[piranesi])),
-    );
+    env.goodreads_has(&[piranesi]);
 }
 
 fn picked_of_piranesi(
@@ -1185,14 +1123,14 @@ fn picked_of_piranesi(
     preview
         .changes
         .iter()
-        .find(|c| c.book == BookId(7))
+        .find(|c| c.book == PIRANESI)
         .and_then(|c| c.picked())
         .map(|c| c.fields(direction))
         .unwrap_or_default()
 }
 
 fn finishes_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Vec<Option<String>> {
-    let reads = env.core.book(lib, BookId(7)).unwrap().reads;
+    let reads = env.core.book(lib, PIRANESI).unwrap().reads;
     reads
         .iter()
         .map(|r| r.finished.map(|at| at.date_string()))
@@ -1203,20 +1141,20 @@ fn finishes_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Vec<Option<Strin
 fn a_date_read_of_a_book_that_is_not_read_stays_on_goodreads() {
     const UPDATED: &str = "Mon Jan 08 10:00:00 +0000 2024";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     let date = "Wed Jan 03 00:00:00 +0000 2024";
-    env.core.set_status(&lib, BookId(7), None).unwrap();
+    env.core.set_status(&lib, PIRANESI, None).unwrap();
     only_piranesi(&env, "did-not-finish", date, UPDATED);
-    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
-    let done = report.done.iter().find(|c| c.book == BookId(7)).unwrap();
+    let report = sync_all(&env.core, &lib).unwrap();
+    let done = report.done.iter().find(|c| c.book == PIRANESI).unwrap();
     assert_eq!(
         done.fields(ServiceDirection::FromService),
         [ServiceField::Status]
     );
     assert_eq!(
-        env.core.book(&lib, BookId(7)).unwrap().row.status,
+        env.core.book(&lib, PIRANESI).unwrap().row.status,
         Some(ReadingStatus::DidNotFinish)
     );
 
@@ -1224,7 +1162,7 @@ fn a_date_read_of_a_book_that_is_not_read_stays_on_goodreads() {
         picked_of_piranesi(&env, &lib, ServiceDirection::ToService),
         []
     );
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     let cleared = env
         .http
         .requests_to(Method::Put, "/review/507.xml")
@@ -1234,26 +1172,26 @@ fn a_date_read_of_a_book_that_is_not_read_stays_on_goodreads() {
     assert!(!cleared, "the sync changed the date read on Goodreads");
 
     only_piranesi(&env, "read", date, "Tue Jan 09 10:00:00 +0000 2024");
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     assert!(finishes_of_piranesi(&env, &lib).contains(&Some("2024-01-03".to_owned())));
 }
 
 #[test]
 fn a_read_book_without_a_date_read_on_goodreads_gets_a_finish_without_a_day() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    env.core.set_status(&lib, BookId(7), None).unwrap();
+    env.core.set_status(&lib, PIRANESI, None).unwrap();
     only_piranesi(&env, "read", "", "Mon Jan 08 10:00:00 +0000 2024");
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     assert_eq!(
-        env.core.book(&lib, BookId(7)).unwrap().row.status,
+        env.core.book(&lib, PIRANESI).unwrap().row.status,
         Some(ReadingStatus::Read)
     );
     assert_eq!(finishes_of_piranesi(&env, &lib), [None]);
     assert_eq!(
-        env.core.book(&lib, BookId(7)).unwrap().row.last_read,
+        env.core.book(&lib, PIRANESI).unwrap().row.last_read,
         None,
         "no one knows the day of the read"
     );
@@ -1266,8 +1204,8 @@ fn a_read_book_without_a_date_read_on_goodreads_gets_a_finish_without_a_day() {
 #[test]
 fn an_import_of_a_read_book_without_a_date_read_leaves_its_last_read_empty() {
     let env = Env::new();
-    let lib = env.imported();
-    env.core.set_status(&lib, BookId(7), None).unwrap();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
+    env.core.set_status(&lib, PIRANESI, None).unwrap();
     let export = "Book Id,Title,Author,Additional Authors,ISBN,ISBN13,My Rating,Date Read,\
                   Bookshelves,Exclusive Shelf,My Review,Spoiler\n\
                   50202953,Piranesi,Susanna Clarke,,,,5.0,,,read,,\n";
@@ -1276,16 +1214,38 @@ fn an_import_of_a_read_book_without_a_date_read_leaves_its_last_read_empty() {
         .core
         .import_goodreads(&lib, export, &preview.changes)
         .unwrap();
-    assert_eq!(report.pulled, [BookId(7)]);
-    let book = env.core.book(&lib, BookId(7)).unwrap();
+    assert_eq!(report.pulled, [PIRANESI]);
+    let book = env.core.book(&lib, PIRANESI).unwrap();
     assert_eq!(book.row.status, Some(ReadingStatus::Read));
     assert_eq!(book.row.last_read, None);
 }
 
 #[test]
+fn an_import_brings_the_shelves_and_the_review_with_its_spoiler_mark() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let export = "Book Id,Title,Author,Additional Authors,ISBN,ISBN13,My Rating,Date Read,\
+                  Bookshelves,Exclusive Shelf,My Review,Spoiler\n\
+                  50202953,Piranesi,Susanna Clarke,,,,5.0,,\"read, labyrinths\",read,\
+                  The house is kind.,true\n";
+    let preview = env.core.preview_goodreads_import(&lib, export).unwrap();
+    env.core
+        .import_goodreads(&lib, export, &preview.changes)
+        .unwrap();
+    let book = env.core.book(&lib, PIRANESI).unwrap();
+    assert!(
+        book.row.shelves.contains(&"labyrinths".to_owned()),
+        "{:?}",
+        book.row.shelves
+    );
+    assert_eq!(book.review.as_deref(), Some("The house is kind."));
+    assert!(book.review_spoilers);
+}
+
+#[test]
 fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     let edit = ryn_api::BookEdit {
@@ -1296,7 +1256,7 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
         .into(),
         ..ryn_api::BookEdit::default()
     };
-    env.core.edit_details(&lib, BookId(1), &edit).unwrap();
+    env.core.edit_details(&lib, DUNE, &edit).unwrap();
     let edition_a = review(
         501,
         234225,
@@ -1307,11 +1267,7 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
         "Mon Jan 01 10:00:00 +0000 2024",
     )
     .replace("</book>", "<work>  <id>3634639</id>\n</work></book>");
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[edition_a])),
-    );
+    env.goodreads_has(&[edition_a]);
     env.http.on(
         Method::Get,
         &format!("{GR}/book/isbn_to_id/9780593099322"),
@@ -1330,7 +1286,7 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     let dune = preview
         .changes
         .iter()
-        .find(|c| c.book == BookId(1))
+        .find(|c| c.book == DUNE)
         .expect("Dune goes to Goodreads");
     assert_eq!(dune.remote_id, "234225");
     let to_service = dune.to_service.as_ref().expect("the rating goes");
@@ -1368,7 +1324,7 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     );
     assert_eq!(
         env.core
-            .book(&lib, BookId(1))
+            .book(&lib, DUNE)
             .unwrap()
             .identifiers
             .get("goodreads")
@@ -1378,7 +1334,7 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
 }
 
 fn status_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Option<ReadingStatus> {
-    env.core.book(lib, BookId(7)).unwrap().row.status
+    env.core.book(lib, PIRANESI).unwrap().row.status
 }
 
 fn sent_values(env: &Env, field: &str) -> Vec<String> {
@@ -1395,7 +1351,7 @@ fn sent_values(env: &Env, field: &str) -> Vec<String> {
 #[test]
 fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     let shelves: String = [
@@ -1421,7 +1377,7 @@ fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
         )),
     );
     env.core
-        .set_status(&lib, BookId(7), Some(ReadingStatus::CurrentlyReading))
+        .set_status(&lib, PIRANESI, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
     only_piranesi(
         &env,
@@ -1429,13 +1385,13 @@ fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
         "",
         "Mon Jan 08 10:00:00 +0000 2024",
     );
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
 
     env.core
-        .set_status(&lib, BookId(7), Some(ReadingStatus::DidNotFinish))
+        .set_status(&lib, PIRANESI, Some(ReadingStatus::DidNotFinish))
         .unwrap();
     for _ in 0..2 {
-        sync_all(&env.core, &lib, "goodreads").unwrap();
+        sync_all(&env.core, &lib).unwrap();
         assert_eq!(
             status_of_piranesi(&env, &lib),
             Some(ReadingStatus::DidNotFinish)
@@ -1444,44 +1400,36 @@ fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
     assert!(!sent_values(&env, "name").contains(&"did-not-finish".to_owned()));
 
     env.core
-        .set_status(&lib, BookId(7), Some(ReadingStatus::ToRead))
+        .set_status(&lib, PIRANESI, Some(ReadingStatus::ToRead))
         .unwrap();
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     assert!(sent_values(&env, "name").contains(&"to-read".to_owned()));
 }
 
 fn piranesi_reviewed(env: &Env, body: &str) {
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[review(
-            507,
-            50202953,
-            "9781635575637",
-            &["read"],
-            0,
-            &format!("<![CDATA[{body}]]>"),
-            "Mon Jan 08 10:00:00 +0000 2024",
-        )])),
-    );
+    env.goodreads_has(&[review(
+        507,
+        50202953,
+        "9781635575637",
+        &["read"],
+        0,
+        &format!("<![CDATA[{body}]]>"),
+        "Mon Jan 08 10:00:00 +0000 2024",
+    )]);
 }
 
 fn an_edit_waits_for_a_tick(env: &Env, lib: &ryn_api::LibraryId, edit: &str) {
     env.core
-        .set_review(lib, BookId(7), Some(edit.to_owned()))
+        .set_review(lib, PIRANESI, Some(edit.to_owned()))
         .unwrap();
     let preview = env.core.preview_service_sync(lib, "goodreads").unwrap();
-    let change = preview
-        .changes
-        .iter()
-        .find(|c| c.book == BookId(7))
-        .unwrap();
+    let change = preview.changes.iter().find(|c| c.book == PIRANESI).unwrap();
     assert!(
         change
             .fields(ServiceDirection::ToService)
             .contains(&ServiceField::Review)
     );
-    let report = sync_all(&env.core, lib, "goodreads").unwrap();
+    let report = sync_all(&env.core, lib).unwrap();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     assert!(
         !sent_values(env, "review[review]")
@@ -1489,7 +1437,7 @@ fn an_edit_waits_for_a_tick(env: &Env, lib: &ryn_api::LibraryId, edit: &str) {
             .any(|r| r.contains("hall")),
         "the sync replaced the whole review on Goodreads"
     );
-    let kept = env.core.book(lib, BookId(7)).unwrap().review;
+    let kept = env.core.book(lib, PIRANESI).unwrap().review;
     assert_eq!(kept.as_deref(), Some(edit));
 }
 
@@ -1503,12 +1451,12 @@ fn an_edit_of_the_start_of_a_long_goodreads_review_starts_without_a_tick() {
     );
     for body in [lines, pasted] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE, PIRANESI]);
         fake_goodreads(&env);
         connect(&env);
         piranesi_reviewed(&env, &body);
-        sync_all(&env.core, &lib, "goodreads").unwrap();
-        let pulled = env.core.book(&lib, BookId(7)).unwrap().review.unwrap();
+        sync_all(&env.core, &lib).unwrap();
+        let pulled = env.core.book(&lib, PIRANESI).unwrap().review.unwrap();
         assert!(pulled.starts_with("A long hall."), "{pulled}");
         an_edit_waits_for_a_tick(&env, &lib, &pulled.replacen("long", "wide", 1));
         an_edit_waits_for_a_tick(&env, &lib, &format!("{pulled} And a new end."));
@@ -1519,16 +1467,16 @@ fn an_edit_of_the_start_of_a_long_goodreads_review_starts_without_a_tick() {
 fn a_long_goodreads_review_that_the_library_never_had_goes_only_with_a_tick() {
     let long = "A long hall. ".repeat(23) + "x";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     piranesi_reviewed(&env, "A long hall.");
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     piranesi_reviewed(&env, &long);
     an_edit_waits_for_a_tick(&env, &lib, "A wide hall.");
 
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     piranesi_reviewed(&env, &long);
@@ -1538,53 +1486,45 @@ fn a_long_goodreads_review_that_the_library_never_had_goes_only_with_a_tick() {
 #[test]
 fn an_edit_of_a_long_review_that_the_library_has_whole_goes_to_goodreads() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
     let whole = "A long hall. ".repeat(40).trim().to_owned();
     env.core
-        .set_review(&lib, BookId(7), Some(whole.clone()))
+        .set_review(&lib, PIRANESI, Some(whole.clone()))
         .unwrap();
     piranesi_reviewed(&env, &whole[..300]);
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     let edit = whole.replacen("long", "wide", 1);
     env.core
-        .set_review(&lib, BookId(7), Some(edit.clone()))
+        .set_review(&lib, PIRANESI, Some(edit.clone()))
         .unwrap();
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    sync_all(&env.core, &lib).unwrap();
     assert!(sent_values(&env, "review[review]").contains(&edit));
 }
 
 #[test]
 fn a_rating_sent_without_a_status_brings_no_status_back() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, PIRANESI]);
     fake_goodreads(&env);
     connect(&env);
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[])),
-    );
-    env.core.set_rating(&lib, BookId(7), Some(16)).unwrap();
-    env.core.set_status(&lib, BookId(7), None).unwrap();
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    env.goodreads_has(&[]);
+    env.core.set_rating(&lib, PIRANESI, Some(16)).unwrap();
+    env.core.set_status(&lib, PIRANESI, None).unwrap();
+    sync_all(&env.core, &lib).unwrap();
     assert!(sent_values(&env, "review[rating]").contains(&"4".to_owned()));
 
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(review_list(&[review(
-            507,
-            50202953,
-            "9781635575637",
-            &["read", "favorites"],
-            4,
-            "",
-            "Mon Jan 18 10:00:00 +0000 2027",
-        )])),
-    );
-    sync_all(&env.core, &lib, "goodreads").unwrap();
+    env.goodreads_has(&[review(
+        507,
+        50202953,
+        "9781635575637",
+        &["read", "favorites"],
+        4,
+        "",
+        "Mon Jan 18 10:00:00 +0000 2027",
+    )]);
+    sync_all(&env.core, &lib).unwrap();
     assert_eq!(status_of_piranesi(&env, &lib), None);
     assert_eq!(finishes_of_piranesi(&env, &lib), []);
 }

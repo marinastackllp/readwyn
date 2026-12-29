@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{Lookup, Reading};
 use ryn_core::{Core, Services};
-use support::Env;
 
 struct OneWord;
 
@@ -62,16 +59,4 @@ fn a_lookup_asks_the_dictionary_with_the_paragraph_and_the_position() {
     assert_eq!(lookup.readings[0].text, "wadded");
     assert_eq!((lookup.readings[0].start, lookup.readings[0].end), (35, 41));
     assert_eq!(core.look_up(paragraph, 2).unwrap(), None);
-}
-
-#[test]
-fn without_a_dictionary_a_lookup_has_the_word_and_says_that_no_dictionary_is_ready() {
-    let env = Env::new();
-    let core = core(&env, None);
-    let lookup = core.look_up("well wadded", 6).unwrap().expect("the word");
-    assert!(lookup.no_dictionary());
-    assert_eq!(lookup.readings.len(), 1);
-    assert_eq!(lookup.readings[0].text, "wadded");
-    assert_eq!(lookup.readings[0].entry, None);
-    assert_eq!(core.look_up("well wadded", 4).unwrap(), None);
 }

@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, MergeRequest};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn library(env: &Env) -> (LibraryId, BookId, BookId) {
     let lib = env.core.create_library("Main").unwrap().id;

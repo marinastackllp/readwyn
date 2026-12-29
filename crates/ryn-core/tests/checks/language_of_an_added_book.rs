@@ -1,9 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::Path;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, FileContent, FileOpening, Filter, Format, LibraryId, ReaderSettings, Script,
@@ -13,7 +11,6 @@ use ryn_view::languages::script_of_book;
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::pages;
 use ryn_view::reader::source::Source;
-use support::Env;
 
 fn book_in(env: &Env, library: &LibraryId, language: &str) -> BookId {
     let mut spec = BookSpec::new("Harbour Sketches", "A. Writer");

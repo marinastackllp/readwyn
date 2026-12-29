@@ -1,6 +1,4 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{
@@ -8,11 +6,11 @@ use ryn_api::{
 };
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, add_word, write_device};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const CHILDREN: BookId = BookId(2);
 const EMMA: BookId = BookId(3);
+const PIRANESI: BookId = BookId(7);
 const ARAM: BookId = BookId(9);
 const PONNIYIN: BookId = BookId(10);
 
@@ -169,7 +167,7 @@ fn save_at(env: &Env, lib: &LibraryId, term: &str, book: BookId) {
 #[test]
 fn device_words_of_library_books_come_to_my_words_and_the_others_are_named() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     kobo(
         &env,
         &[
@@ -238,7 +236,7 @@ fn device_words_of_library_books_come_to_my_words_and_the_others_are_named() {
 #[test]
 fn a_word_in_another_case_is_one_word_and_the_earlier_date_wins() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     save_at(&env, &lib, "perfunctory", EMMA);
     kobo(
         &env,
@@ -281,7 +279,7 @@ fn a_word_in_another_case_is_one_word_and_the_earlier_date_wins() {
 #[test]
 fn app_words_go_to_the_device_without_a_second_case_and_only_for_books_on_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, CHILDREN, EMMA]);
     kobo(
         &env,
         &[(DUNE_PATH, &[("Perfunctory", "2026-01-09T20:47:22Z")])],
@@ -323,7 +321,7 @@ fn app_words_go_to_the_device_without_a_second_case_and_only_for_books_on_it() {
 #[test]
 fn the_words_of_a_merged_book_go_to_the_device_with_the_kept_book() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, CHILDREN]);
     kobo(&env, &[]);
     save_at(&env, &lib, "solace", CHILDREN);
     env.core
@@ -350,7 +348,7 @@ fn the_words_of_a_merged_book_go_to_the_device_with_the_kept_book() {
 #[test]
 fn replacing_deletes_the_target_words_of_synced_books_and_merging_keeps_them() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, CHILDREN, EMMA]);
     kobo(
         &env,
         &[
@@ -411,7 +409,7 @@ fn replacing_deletes_the_target_words_of_synced_books_and_merging_keeps_them() {
 #[test]
 fn a_word_of_a_book_in_another_language_gets_its_dictionary_if_the_device_has_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA, ARAM, PONNIYIN]);
     kobo(&env, &[]);
     let dict = env.kobo().join(".kobo/dict");
     std::fs::create_dir_all(&dict).unwrap();
@@ -436,7 +434,7 @@ fn a_word_of_a_book_in_another_language_gets_its_dictionary_if_the_device_has_it
 #[test]
 fn unchecked_word_rows_change_nothing() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kobo(
         &env,
         &[(DUNE_PATH, &[("Perfunctory", "2026-01-09T20:47:22Z")])],
@@ -467,7 +465,7 @@ fn unchecked_word_rows_change_nothing() {
 #[test]
 fn a_word_that_went_to_the_device_does_not_come_back_as_a_change() {
     let env = Env::with_clock(StepClock::at(START + 500, 1000));
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kobo(&env, &[]);
     save_at(&env, &lib, "forlornness", DUNE);
     env.sync(&lib, SyncDirection::ToDevice);
@@ -480,7 +478,7 @@ fn a_word_that_went_to_the_device_does_not_come_back_as_a_change() {
 fn a_word_of_a_store_book_does_not_say_that_the_book_is_gone_from_the_device() {
     const STORE_ID: &str = "3f6c1a52-8a0e-4d0b-9b61-5a0c7e1d2f34";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     kobo(&env, &[]);
     rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite"))
         .unwrap()

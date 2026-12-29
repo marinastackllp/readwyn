@@ -1,14 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{BookId, DeviceFeature, DeviceKind, SyncDirection, SyncItem};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Books/Frank Herbert - Dune.epub";
@@ -29,12 +25,6 @@ fn tolino_with(env: &Env, firmware: Option<&str>) -> PathBuf {
         .unwrap();
     }
     mount
-}
-
-fn without_shelves(env: &Env, lib: &ryn_api::LibraryId) {
-    for old in env.core.book(lib, DUNE).unwrap().row.shelves {
-        env.core.set_shelf(lib, DUNE, &old, false).unwrap();
-    }
 }
 
 fn tolino(env: &Env) -> PathBuf {
@@ -77,7 +67,7 @@ fn added_texts(preview: &ryn_api::SyncPreview) -> Vec<&str> {
 #[test]
 fn an_android_tolino_is_an_e_reader_with_its_own_key() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mount = tolino(&env);
     let device = env.core.detect_device().unwrap().unwrap();
     assert_eq!(device.kind, DeviceKind::AndroidTolino);
@@ -130,8 +120,8 @@ fn an_android_tolino_is_an_e_reader_with_its_own_key() {
 #[test]
 fn a_book_goes_into_books_and_a_second_send_writes_nothing() {
     let env = Env::new();
-    let lib = env.imported();
-    without_shelves(&env, &lib);
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, &[]);
     let mount = tolino(&env);
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
@@ -149,9 +139,8 @@ fn a_book_goes_into_books_and_a_second_send_writes_nothing() {
 #[test]
 fn a_book_of_a_shelf_goes_into_the_folder_of_the_shelf() {
     let env = Env::new();
-    let lib = env.imported();
-    without_shelves(&env, &lib);
-    env.core.set_shelf(&lib, DUNE, "Sci-Fi", true).unwrap();
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, &["Sci-Fi"]);
     let mount = tolino(&env);
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
@@ -160,10 +149,13 @@ fn a_book_of_a_shelf_goes_into_the_folder_of_the_shelf() {
             .join("Books/Sci-Fi/Frank Herbert - Dune.epub")
             .is_file()
     );
+}
 
+#[test]
+fn a_tolino_that_does_not_tell_its_firmware_gets_no_folder_of_a_shelf() {
     let env = Env::new();
-    let lib = env.imported();
-    env.core.set_shelf(&lib, DUNE, "Sci-Fi", true).unwrap();
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, &["Sci-Fi"]);
     let mount = tolino_with(&env, None);
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
@@ -180,8 +172,8 @@ fn a_book_of_a_shelf_goes_into_the_folder_of_the_shelf() {
 #[test]
 fn a_removal_deletes_the_book_file() {
     let env = Env::new();
-    let lib = env.imported();
-    without_shelves(&env, &lib);
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, &[]);
     let mount = tolino(&env);
     env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert!(mount.join(DUNE_PATH).is_file());
@@ -193,7 +185,7 @@ fn a_removal_deletes_the_book_file() {
 #[test]
 fn highlights_and_notes_come_from_notes_txt_once() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let mount = tolino(&env);
     let book = red_rising(
         &env,
@@ -259,7 +251,7 @@ fn highlights_and_notes_come_from_notes_txt_once() {
 fn a_highlight_of_a_book_without_an_author_goes_to_the_title_with_its_brackets() {
     for with_faust in [false, true] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.core.create_library("Home").unwrap().id;
         let mount = tolino(&env);
         fs::create_dir_all(mount.join("Books")).unwrap();
         let add = |title: &str| {
@@ -304,7 +296,7 @@ fn a_highlight_of_a_book_without_an_author_goes_to_the_title_with_its_brackets()
 #[test]
 fn an_entry_of_an_unknown_form_stays_out_and_the_review_counts_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let mount = tolino(&env);
     red_rising(&env, &lib, &mount, vec![vec!["Break the chains.".into()]]);
     let title = "Red Rising (Brown, Pierce)";
@@ -340,7 +332,7 @@ fn an_entry_of_an_unknown_form_stays_out_and_the_review_counts_it() {
 #[test]
 fn a_highlight_whose_text_is_in_the_book_twice_comes_without_a_place() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let mount = tolino(&env);
     let book = red_rising(
         &env,
@@ -378,8 +370,8 @@ fn a_highlight_whose_text_is_in_the_book_twice_comes_without_a_place() {
 #[test]
 fn the_highlights_of_a_book_that_is_no_file_on_the_tolino_go_to_no_other_book() {
     let env = Env::new();
-    let lib = env.imported();
-    without_shelves(&env, &lib);
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, &[]);
     let mount = tolino(&env);
     env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert!(mount.join(DUNE_PATH).is_file());
@@ -396,14 +388,18 @@ fn the_highlights_of_a_book_that_is_no_file_on_the_tolino_go_to_no_other_book() 
         .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
         .unwrap();
     assert_eq!(added_texts(&preview), ["Of the book itself."]);
-    let note = ryn_text::text!("core-sync-tolino-no-book", count = 3);
-    assert!(preview.notes.contains(&note), "{:?}", preview.notes);
+    assert!(
+        preview.notes.iter().any(|n| n
+            == "3 highlights in notes.txt are of books that Readwyn does not find on the Tolino, so this sync leaves them out."),
+        "{:?}",
+        preview.notes
+    );
 }
 
 #[test]
 fn the_highlights_of_a_book_with_two_files_on_the_tolino_come_into_the_library() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let mount = tolino(&env);
     let book = red_rising(&env, &lib, &mount, vec![vec!["Break the chains.".into()]]);
     let download = mount.join("Downloads/Red Rising.epub");
@@ -439,23 +435,12 @@ fn the_highlights_of_a_book_with_two_files_on_the_tolino_come_into_the_library()
 fn a_highlight_of_one_of_two_sent_books_of_one_title_goes_to_neither_and_the_review_names_both() {
     for author in ["Pierce Brown", ""] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.core.create_library("Home").unwrap().id;
         let mount = tolino(&env);
         let books = ["Break the chains.", "Then rise."].map(|text| {
             let mut spec = ryn_fixtures::books::BookSpec::new("Skript", author);
             spec.chapters = vec![vec![text.into()]];
-            let file = env.file(&format!("{text}epub"), &ryn_fixtures::books::epub(&spec));
-            let report = env.core.add_books(&lib, &[file]).unwrap();
-            let choices: Vec<AddChoice> = report
-                .review
-                .iter()
-                .map(|review| AddChoice {
-                    path: review.path.clone(),
-                    action: AddAction::NewBook,
-                })
-                .collect();
-            let reviewed = env.core.add_reviewed(&lib, &choices).unwrap();
-            *report.added.iter().chain(&reviewed.added).next().unwrap()
+            env.add_new_book(&lib, &format!("{text}epub"), &spec)
         });
         let sent = env.core.send_to_device(&lib, &books).unwrap();
         assert_eq!(sent.copied, books, "{sent:?}");

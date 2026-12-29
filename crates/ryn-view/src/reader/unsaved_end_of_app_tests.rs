@@ -209,20 +209,27 @@ fn a_quit_that_stops_keeps_the_list_and_knows_the_text_that_the_library_took() {
         assert_eq!(unsaved.kept(&target(), id).is_some(), kept, "{id}");
     }
 
-    unsaved.notes.lock().kept.clear();
     let _ = begin(&unsaved, "h", Some("old"), "one and more");
     let waiting = unsaved.stop_at_end(&Takes);
+    let of_h = |note: &&WaitingNote| note.highlight.as_deref() == Some("h");
+    let newer = waiting.iter().find(of_h).expect("the newer text");
     let change = HighlightChange::note(Some("one and more".into()));
-    assert_eq!(waiting[0].gives(Some("one")), Some(change));
+    assert_eq!(newer.gives(Some("one")), Some(change));
 }
 
 struct Acts<'a> {
     before: &'a (dyn Fn() + Sync),
     during: &'a (dyn Fn() + Sync),
     asked: Mutex<Vec<WaitingNote>>,
+    reviews: Mutex<Vec<Option<String>>>,
 }
 
 impl PartialBackend for Acts<'_> {
+    fn set_review(&self, _: &LibraryId, _: BookId, review: Option<String>) -> ApiResult<()> {
+        self.reviews.lock().push(review);
+        Ok(())
+    }
+
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         (self.before)();
         Err(ApiError::other("The disk is full."))
@@ -246,6 +253,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
         before: &|| (),
         during: &|| drop(begin(&unsaved, "h", Some("old"), "one and more")),
         asked: Mutex::default(),
+        reviews: Mutex::default(),
     };
     unsaved.check_at_end(&library, typed);
     let waiting = unsaved.stop_at_end(&Takes);
@@ -268,6 +276,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
         before: &|| (),
         during: &|| drop(unsaved.review(review("one and more"))),
         asked: Mutex::default(),
+        reviews: Mutex::default(),
     };
     unsaved.check_at_end(&library, typed);
     let waiting = unsaved.stop_at_end(&Takes);
@@ -288,15 +297,84 @@ fn a_text_that_the_user_discards_during_the_check_does_not_go_to_the_library() {
         before: &|| drop(unsaved.typed_texts(|_| Vec::new())),
         during: &|| (),
         asked: Mutex::default(),
+        reviews: Mutex::default(),
     };
     let checked = unsaved.check_at_end(&library, typed);
     assert_eq!(texts(&library.asked.lock()), []);
+    assert_eq!(*library.reviews.lock(), []);
     assert_eq!(checked.lost(&checked.asked), Some(Vec::new()));
-    let _ = unsaved.typed_texts(|texts| {
-        let _ = begin(texts, "h", None, "discarded");
-        Vec::new()
-    });
-    assert_eq!(checked.lost(&unsaved.typed()), None, "ask again");
+}
+
+#[test]
+fn a_text_that_the_user_types_after_the_check_needs_a_new_check() {
+    let unsaved = UnsavedNotes::default();
+    let look = |text| {
+        unsaved.typed_texts(|texts| {
+            let _ = begin(texts, "h", None, text);
+            Vec::new()
+        })
+    };
+    let checked = unsaved.check_at_end(&TakesOne, look("one"));
+    assert_eq!(checked.lost(&unsaved.typed()), Some(Vec::new()));
+    look("one and more");
+    assert_eq!(checked.lost(&unsaved.typed()), None);
+}
+
+#[derive(Default)]
+struct FullDisk {
+    is_away: bool,
+    stored: Mutex<Vec<Option<String>>>,
+}
+
+impl PartialBackend for FullDisk {
+    fn set_review(&self, _: &LibraryId, _: BookId, review: Option<String>) -> ApiResult<()> {
+        if self.is_away {
+            return Err(ApiError::new(ErrorKind::Network, "no answer"));
+        }
+        self.stored.lock().push(review);
+        Ok(())
+    }
+
+    fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
+        Err(ApiError::other("The disk is full."))
+    }
+
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let mut left = notes.to_vec();
+        left.retain(|_| self.is_away);
+        left
+    }
+}
+
+#[test]
+fn a_check_with_a_full_disk_gives_the_typed_review_to_the_library_or_says_that_it_is_lost() {
+    let typed = Some("typed".to_owned());
+    for is_away in [false, true] {
+        let library = FullDisk {
+            is_away,
+            ..FullDisk::default()
+        };
+        let unsaved = UnsavedNotes::default();
+        let review = ReviewSave::new(target(), Some("old".into()), "typed".into());
+        let look = unsaved.typed_texts(|texts| {
+            texts.review(review.clone());
+            vec![review]
+        });
+        let checked = unsaved.check_at_end(&library, look);
+        let in_library = checked.reviews_in_library.iter();
+        let in_library: Vec<_> = in_library.map(|save| save.review.clone()).collect();
+        let lost = checked.lost(&checked.asked).expect("an answer");
+        let lost: Vec<_> = lost.into_iter().map(|note| note.text).collect();
+        let (has, has_not) = (vec![typed.clone()], vec![]);
+        let (wanted, wanted_lost) = if is_away {
+            (has_not, has)
+        } else {
+            (has, has_not)
+        };
+        assert_eq!(*library.stored.lock(), wanted, "away: {is_away}");
+        assert_eq!(in_library, wanted, "away: {is_away}");
+        assert_eq!(lost, wanted_lost, "away: {is_away}");
+    }
 }
 
 #[derive(Default)]
@@ -354,7 +432,10 @@ fn the_end_takes_a_text_off_the_disk_whose_store_ended_after_the_question_of_the
     assert_eq!(disk.notes.lock().len(), 1);
     store.run(&disk).unwrap();
     assert_eq!(unsaved.stop_at_end(&disk), []);
+    assert!(unsaved.disk_can_have_old_texts());
+    unsaved.keep_typed_on_disk(&disk);
     assert_eq!(*disk.notes.lock(), []);
+    assert!(!unsaved.disk_can_have_old_texts());
 }
 
 #[test]
@@ -421,6 +502,7 @@ fn a_check_takes_the_old_text_off_a_full_disk_after_the_library_took_the_new_one
     let more = [("h", "one and more"), ("other", "two and more")];
     assert_eq!(check(&unsaved, &disk, &more), []);
     assert_eq!(texts(&disk.notes.lock()), []);
+    assert!(!unsaved.has_texts_on_disk());
 }
 
 #[test]

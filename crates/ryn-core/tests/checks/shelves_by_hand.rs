@@ -1,6 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, ErrorKind, Filter, LibraryId, SmartCondition, SmartField, SmartMatch,
@@ -11,7 +11,6 @@ use ryn_view::library::LibraryState;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::smart::{SmartForm, actions};
 use ryn_view::state::FacetKind;
-use support::{Env, START};
 
 fn events() -> Vec<Event> {
     let mut events = Vec::new();
@@ -255,7 +254,7 @@ fn a_shelf_stored_with_decomposed_accents_goes_off_its_books() {
 #[test]
 fn a_shelf_of_calibre_with_decomposed_accents_is_the_shelf_that_i_add_a_book_to() {
     let env = Env::new();
-    let root = env.calibre_library();
+    let root = env.calibre_books(&[BookId(1), BookId(3)]);
     let db = rusqlite::Connection::open(root.join("metadata.db")).unwrap();
     let column: i64 = db
         .query_row(

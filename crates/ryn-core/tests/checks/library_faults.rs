@@ -1,12 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Format, LibraryId, Timestamp};
 use ryn_fixtures::books::{BookSpec, MobiCompression};
-use support::Env;
 
 fn spec(title: &str) -> BookSpec {
     let mut spec = BookSpec::new(title, "Ada Brook");

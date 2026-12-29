@@ -1,14 +1,14 @@
 //! The core lives for the rest of the test process: the speech that a failed test leaves never
 //! ends.
 
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, WordBook};
 use ryn_core::{Core, Services};
@@ -17,7 +17,6 @@ use ryn_store::{Clock, StepClock};
 use ryn_tts::TtsError;
 use ryn_tts::engine::Synth;
 use ryn_tts::output::{Manual, Output};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 const ARAM: BookId = BookId(9);
@@ -118,7 +117,7 @@ fn speech_core_with(
         },
     )
     .unwrap();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI, ARAM]);
     env.core.set_listening_parts(output, maker);
     let folder = env.paths.voices_folder().join("natural");
     std::fs::create_dir_all(&folder).unwrap();

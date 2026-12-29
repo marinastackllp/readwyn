@@ -1,15 +1,12 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use crate::support::{Env, START};
 use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_core::{Core, MemorySecrets, SecretStore, Services};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const KEY: &str = "goodreads.developer-key";
 const LONG: Duration = Duration::from_secs(10);

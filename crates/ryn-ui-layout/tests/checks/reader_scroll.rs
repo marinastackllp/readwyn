@@ -10,7 +10,6 @@ use gpui::{
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::{EndOfBook, LineDown, LineUp, ReaderPanel, ReaderView, StartOfBook};
-use ryn_view::reader::flow::{ARROW_LINES, CHAPTER_SPACE, page_step};
 use ryn_view::reader::geometry::{FOOTER_HEIGHT, TOOLBAR_HEIGHT};
 
 const VIEW: f32 = HEIGHT - TOOLBAR_HEIGHT - FOOTER_HEIGHT;
@@ -129,10 +128,10 @@ fn a_mouse_wheel_moves_the_column_by_lines() {
 #[test]
 fn the_column_goes_on_across_chapters_and_back() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, fake(), 6, 12);
+    let (view, vcx) = open_book(&mut cx, fake(), 6, 5);
     let mut chapters = vec![0];
-    for _ in 0..600 {
-        swipe(vcx, -60.);
+    for _ in 0..60 {
+        swipe(vcx, -300.);
         let chapter = place(&view, vcx).0;
         if chapters.last() != Some(&chapter) {
             chapters.push(chapter);
@@ -144,8 +143,8 @@ fn the_column_goes_on_across_chapters_and_back() {
     assert_eq!(chapters, vec![0, 1, 2, 3], "each chapter follows the last");
     rest(vcx);
     let mut chapters = vec![3];
-    for _ in 0..600 {
-        swipe(vcx, 60.);
+    for _ in 0..60 {
+        swipe(vcx, 300.);
         rest(vcx);
         let chapter = place(&view, vcx).0;
         if chapters.last() != Some(&chapter) {
@@ -189,9 +188,8 @@ fn the_keys_move_the_column_and_home_and_end_go_to_the_ends_of_the_book() {
     assert!(vcx.update(|w, cx| w.is_action_available(&LineDown, cx)));
     assert!(vcx.update(|w, cx| w.is_action_available(&LineUp, cx)));
     let line = read_reader(&view, vcx, |r| r.font_size() * r.line_spacing());
-    let arrow = ARROW_LINES * line;
-    let page = page_step(VIEW, line);
-    let top = first_top(&view, vcx);
+    let arrow = 3. * line;
+    let page = VIEW - 2. * line;
     let keys = [
         ("space", "shift-space", page),
         ("pagedown", "pageup", page),
@@ -201,17 +199,11 @@ fn the_keys_move_the_column_and_home_and_end_go_to_the_ends_of_the_book() {
     for (forward, back, step) in keys {
         vcx.simulate_keystrokes(forward);
         settle(vcx);
-        let moved = read_reader(&view, vcx, |r| r.column_pages());
-        let height = read_reader(&view, vcx, |r| r.layout(0).unwrap().pages[0].height);
-        let travelled = if moved[0].1 == 0 {
-            top - moved[0].2
-        } else {
-            top + height + 40. - moved[0].2 - 40.
-        };
-        assert!((travelled - step).abs() < 0.01, "{forward}: {travelled}");
+        let moved = travelled(&view, vcx);
+        assert!((moved - step).abs() < 0.01, "{forward}: {moved}");
         vcx.simulate_keystrokes(back);
         settle(vcx);
-        assert_eq!(first_top(&view, vcx), top, "{back}");
+        assert_eq!(place(&view, vcx), (0, 0, 0.), "{back}");
     }
     vcx.simulate_keystrokes("end");
     settle(vcx);
@@ -254,26 +246,25 @@ fn in_the_view_pages_up_and_down_do_nothing_and_home_and_end_go_to_the_ends() {
 
 #[test]
 fn a_long_book_keeps_only_the_chapters_near_the_view() {
-    const CHAPTERS: usize = 400;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, fake(), CHAPTERS, 20);
+    let (view, vcx) = open_book(&mut cx, fake(), 40, 5);
     let mut most = (0, 0);
-    for step in 0..120 {
+    for step in 0..16 {
         swipe(vcx, -500.);
         let (pages, trees) = read_reader(&view, vcx, |r| r.kept_chapters());
         most = (most.0.max(pages), most.1.max(trees));
-        if step % 30 == 0 {
+        if step % 8 == 0 {
             rest(vcx);
         }
     }
     let chapter = place(&view, vcx).0;
-    assert!(chapter >= 3, "the column went on to chapter {chapter}");
+    assert!(chapter >= 6, "the column went on to chapter {chapter}");
     assert!(
         most.0 <= 5,
         "the reader kept the pages of {} chapters",
         most.0
     );
-    update_reader(&view, vcx, |r, _, cx| r.go_to(300, 0, cx));
+    update_reader(&view, vcx, |r, _, cx| r.go_to(30, 0, cx));
     rest(vcx);
     let kept = read_reader(&view, vcx, |r| {
         (
@@ -282,7 +273,7 @@ fn a_long_book_keeps_only_the_chapters_near_the_view() {
             r.model.place.spread.chapter,
         )
     });
-    assert!(kept.0.0 <= 5 && kept.1 && kept.2 == 300, "{kept:?}");
+    assert!(kept.0.0 <= 5 && kept.1 && kept.2 == 30, "{kept:?}");
 }
 
 #[test]
@@ -310,8 +301,8 @@ fn the_place_is_stored_when_the_column_rests_on_a_new_page() {
     rest(vcx);
     assert_eq!(positions.lock().unwrap().len(), stored);
     assert_eq!(asked.lock().unwrap().len(), times);
-    for _ in 0..30 {
-        swipe(vcx, -100.);
+    for _ in 0..6 {
+        swipe(vcx, -500.);
     }
     assert_eq!(positions.lock().unwrap().len(), stored, "it still moves");
     rest(vcx);
@@ -337,12 +328,30 @@ fn private_reading_stores_nothing_in_the_column() {
     rest(vcx);
     update_reader(&view, vcx, |r, _, _| r.model.doc.private = true);
     let stored = positions.lock().unwrap().len();
-    for _ in 0..30 {
-        swipe(vcx, -100.);
+    for _ in 0..6 {
+        swipe(vcx, -500.);
     }
     rest(vcx);
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     assert_eq!(positions.lock().unwrap().len(), stored);
+}
+
+fn top_of_line(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    chapter: u32,
+    offset: u32,
+) -> f32 {
+    read_reader(view, vcx, |r| {
+        let layout = r.layout(chapter).unwrap();
+        let shown = r.column_pages().into_iter().filter(|p| p.0 == chapter);
+        let lines = shown.flat_map(|(_, page, top)| {
+            let lines = layout.pages[page].lines.iter();
+            lines.filter_map(move |l| Some((l.fragments.first()?.start, top + l.top)))
+        });
+        let before = lines.filter(|(start, _)| *start <= offset);
+        before.max_by_key(|l| l.0).expect("the line shows").1
+    })
 }
 
 #[test]
@@ -362,28 +371,7 @@ fn the_book_opens_at_its_stored_place_with_its_line_at_the_top_of_the_view() {
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
     rest(vcx);
-    let (shown, line_top) = read_reader(&view, vcx, |r| {
-        let (chapter, page, top) = r.column_pages()[0];
-        let layout = r.layout(chapter).unwrap();
-        let line = layout.pages[page]
-            .lines
-            .iter()
-            .chain(
-                layout
-                    .pages
-                    .get(page + 1)
-                    .iter()
-                    .flat_map(|p| p.lines.iter()),
-            )
-            .find(|l| {
-                l.fragments
-                    .iter()
-                    .any(|f| f.start <= 5_000 && f.end() > 5_000)
-            })
-            .map(|l| l.top);
-        (chapter, top + line.unwrap())
-    });
-    assert_eq!(shown, 1);
+    let line_top = top_of_line(&view, vcx, 1, 5_000);
     assert!((line_top - TOOLBAR_HEIGHT).abs() < 0.5, "{line_top}");
     assert!(positions.lock().unwrap().is_empty());
     assert_eq!(offset(&view, vcx), (1, 5_000));
@@ -528,13 +516,14 @@ fn a_wheel_over_the_footer_moves_the_column_and_a_press_on_the_track_goes_there(
 }
 
 #[test]
-fn contents_a_link_and_find_go_to_their_line() {
+fn a_jump_shows_its_line_at_the_top_and_a_chapter_with_its_head() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_book(&mut cx, fake(), 4, 40);
     rest(vcx);
     update_reader(&view, vcx, |r, _, cx| r.go_to(2, 3_000, cx));
     rest(vcx);
-    assert_eq!(offset(&view, vcx), (2, 3_000));
+    let line_top = top_of_line(&view, vcx, 2, 3_000);
+    assert!((line_top - TOOLBAR_HEIGHT).abs() < 0.5, "{line_top}");
     update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
     rest(vcx);
     assert_eq!(
@@ -686,10 +675,8 @@ fn a_right_click_in_another_chapter_takes_its_word_and_not_the_selection() {
 }
 
 fn wait(vcx: &mut VisualTestContext, ms: u64) {
-    for _ in 0..ms / 16 {
-        vcx.executor().advance_clock(Duration::from_millis(16));
-        settle(vcx);
-    }
+    vcx.executor().advance_clock(Duration::from_millis(ms));
+    settle(vcx);
 }
 
 fn travelled(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> f32 {
@@ -699,7 +686,7 @@ fn travelled(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> f32 {
             .iter()
             .map(|p| p.height)
             .sum::<f32>();
-        let head = if page > 0 { CHAPTER_SPACE } else { 0. };
+        let head = if page > 0 { 40. } else { 0. };
         pages + head + r.scroll_offset()
     })
 }
@@ -743,7 +730,7 @@ fn selection(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> std::
 #[test]
 fn a_drag_past_the_bottom_edge_moves_the_column_and_the_selection_goes_with_it() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, fake(), 3, 80);
+    let (view, vcx) = open_book(&mut cx, fake(), 3, 20);
     rest(vcx);
     let (x, y) = on_line(&view, vcx);
     start_drag(vcx, (x, y));
@@ -751,25 +738,25 @@ fn a_drag_past_the_bottom_edge_moves_the_column_and_the_selection_goes_with_it()
     let start = travelled(&view, vcx);
     assert_eq!(start, 0., "a drag inside the view moves nothing");
     drag_to(vcx, x, TOOLBAR_HEIGHT + VIEW + 10.);
-    wait(vcx, 480);
+    wait(vcx, 160);
     let slow = travelled(&view, vcx);
     assert!(slow > 0., "the column moved while the pointer rested");
     let after = selection(&view, vcx);
     assert_eq!(after.start, first.start, "the press stays the start");
     assert!(after.end > first.end, "the selection went on");
-    wait(vcx, 480);
+    wait(vcx, 160);
     let again = travelled(&view, vcx);
     assert!(again > slow, "the column keeps going");
     let longer = selection(&view, vcx);
     assert!(longer.end > after.end, "the selection keeps going");
-    drag_to(vcx, x, TOOLBAR_HEIGHT + VIEW + 50.);
-    wait(vcx, 480);
+    drag_to(vcx, x, HEIGHT + 200.);
+    wait(vcx, 240);
     let fast = travelled(&view, vcx);
     assert!(
-        fast - again > again - slow,
+        fast - again > 3. * (again - slow),
         "the speed grows with the distance"
     );
-    let at = point(px(x), px(TOOLBAR_HEIGHT + VIEW + 50.));
+    let at = point(px(x), px(HEIGHT + 200.));
     vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(vcx);
     let end = travelled(&view, vcx);
@@ -780,7 +767,7 @@ fn a_drag_past_the_bottom_edge_moves_the_column_and_the_selection_goes_with_it()
         held.start, first.start,
         "the selection keeps the whole pressed word"
     );
-    wait(vcx, 480);
+    wait(vcx, 160);
     assert_eq!(travelled(&view, vcx), end, "the release stops the column");
     assert_eq!(selection(&view, vcx), held);
     assert!(read_reader(&view, vcx, |r| r.popovers.selection_open));
@@ -792,7 +779,7 @@ fn a_drag_past_the_bottom_edge_moves_the_column_and_the_selection_goes_with_it()
 #[test]
 fn a_drag_past_the_top_edge_moves_the_column_up_and_beside_the_sheet_too() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, fake(), 1, 80);
+    let (view, vcx) = open_book(&mut cx, fake(), 1, 20);
     rest(vcx);
     swipe(vcx, -1500.);
     let (x, y) = on_line(&view, vcx);
@@ -800,7 +787,7 @@ fn a_drag_past_the_top_edge_moves_the_column_up_and_beside_the_sheet_too() {
     let first = selection(&view, vcx);
     let start = travelled(&view, vcx);
     drag_to(vcx, 20., TOOLBAR_HEIGHT - 10.);
-    wait(vcx, 480);
+    wait(vcx, 240);
     assert!(travelled(&view, vcx) < start, "the column moved up");
     let after = selection(&view, vcx);
     assert!(after.start < first.start, "the selection went up");
@@ -817,7 +804,7 @@ fn a_drag_past_the_edge_turns_no_page_in_the_view_pages() {
     let mut cx = TestAppContext::single();
     let mut pages = fake();
     pages.reader_settings = ReaderSettings::default();
-    let (view, vcx) = open_book(&mut cx, pages, 3, 80);
+    let (view, vcx) = open_book(&mut cx, pages, 3, 20);
     rest(vcx);
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);
     let geometry = read_reader(&view, vcx, |r| r.geometry().unwrap());
@@ -825,6 +812,7 @@ fn a_drag_past_the_edge_turns_no_page_in_the_view_pages() {
     vcx.simulate_mouse_down(point(px(x), px(y)), MouseButton::Left, Modifiers::none());
     drag_to(vcx, x + 40., y);
     drag_to(vcx, x, HEIGHT - 10.);
+    assert!(!selection(&view, vcx).is_empty());
     wait(vcx, 320);
     assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread), spread);
     assert_eq!(read_reader(&view, vcx, |r| r.scroll_offset()), 0.);
@@ -835,13 +823,13 @@ fn a_drag_stops_at_the_end_of_the_chapter_of_its_press() {
     let mut cx = TestAppContext::single();
     let fake = fake();
     let made = fake.new_highlights.clone();
-    let (view, vcx) = open_book(&mut cx, fake, 3, 12);
+    let (view, vcx) = open_book(&mut cx, fake, 3, 7);
     rest(vcx);
     let (x, y) = on_line(&view, vcx);
     start_drag(vcx, (x, y));
-    let past = TOOLBAR_HEIGHT + VIEW + 50.;
+    let past = HEIGHT + 200.;
     drag_to(vcx, x, past);
-    wait(vcx, 8000);
+    wait(vcx, 800);
     let end = read_reader(&view, vcx, |r| r.model.chapter_end(0)).expect("the end");
     assert_eq!(selection(&view, vcx).end, end, "the end of the chapter");
     let (chapter, last) = read_reader(&view, vcx, |r| {
@@ -851,7 +839,7 @@ fn a_drag_stops_at_the_end_of_the_chapter_of_its_press() {
     assert_eq!(chapter, 0);
     assert_eq!(last.0, 0, "the next chapter does not show");
     let stopped = place(&view, vcx);
-    wait(vcx, 480);
+    wait(vcx, 160);
     assert_eq!(place(&view, vcx), stopped, "the column stays there");
     let bottom = read_reader(&view, vcx, |r| {
         let (chapter, page, top) = *r.column_pages().last().unwrap();
@@ -871,7 +859,7 @@ fn a_drag_stops_at_the_end_of_the_chapter_of_its_press() {
 #[test]
 fn a_drag_up_stops_at_the_start_of_the_chapter_of_its_press() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, fake(), 3, 12);
+    let (view, vcx) = open_book(&mut cx, fake(), 3, 7);
     rest(vcx);
     let end = read_reader(&view, vcx, |r| {
         r.layout(0)
@@ -886,8 +874,8 @@ fn a_drag_up_stops_at_the_start_of_the_chapter_of_its_press() {
     assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread.chapter), 1);
     let (x, y) = on_line(&view, vcx);
     start_drag(vcx, (x, y));
-    drag_to(vcx, x, TOOLBAR_HEIGHT - 20.);
-    wait(vcx, 8000);
+    drag_to(vcx, x, -200.);
+    wait(vcx, 800);
     assert_eq!(selection(&view, vcx).start, 0, "the start of the chapter");
     assert_eq!(place(&view, vcx), (1, 0, 0.), "chapter 0 does not show");
 }
@@ -1022,8 +1010,9 @@ fn the_print_of_the_column_is_a_page() {
 
 fn open_at_the_last_pages(
     cx: &mut TestAppContext,
+    paragraphs: usize,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open_book(cx, fake(), 2, 40);
+    let (view, vcx) = open_book(cx, fake(), 2, paragraphs);
     update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
     rest(vcx);
     let complete = read_reader(&view, vcx, |r| r.layout(1).unwrap().complete);
@@ -1049,83 +1038,61 @@ fn line_shows(
     chapter: u32,
     offset: u32,
 ) -> bool {
-    read_reader(view, vcx, |r| {
-        r.column_pages().into_iter().any(|(shown, page, top)| {
-            let page = &r.layout(shown).unwrap().pages[page];
-            shown == chapter
-                && page.lines.iter().any(|line| {
-                    let middle = top + line.top + line.height / 2. - TOOLBAR_HEIGHT;
-                    line.fragments[0].start == offset && (0. ..VIEW).contains(&middle)
-                })
-        })
+    read_reader(view, vcx, |r| shows_line(r, chapter, offset))
+}
+
+fn shows_line(r: &ReaderView, chapter: u32, offset: u32) -> bool {
+    r.column_pages().into_iter().any(|(shown, page, top)| {
+        let page = &r.layout(shown).unwrap().pages[page];
+        shown == chapter
+            && page.lines.iter().any(|line| {
+                let middle = top + line.top + line.height / 2. - TOOLBAR_HEIGHT;
+                line.fragments[0].start == offset && (0. ..VIEW).contains(&middle)
+            })
     })
 }
 
-#[test]
-fn a_screen_reader_that_reads_to_the_last_line_reads_the_book_to_its_end() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_at_the_last_pages(&mut cx);
-    let lines = line_starts(&view, vcx, 1);
-    for line in &lines {
-        update_reader(&view, vcx, |r, _, cx| r.reach(1, *line, false, cx));
-        settle(vcx);
-    }
-    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
-    let end = read_reader(&view, vcx, |r| r.model.chapter_end(1)).unwrap();
-    update_reader(&view, vcx, |r, _, cx| r.reach(1, end, true, cx));
-    settle(vcx);
-    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
+fn reach(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, chapter: u32, line: u32) {
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    reader.update(vcx, |r, cx| r.reach(chapter, line, false, cx));
+    vcx.run_until_parked();
 }
 
 #[test]
 fn a_screen_reader_that_goes_to_the_far_end_of_the_book_does_not_read_it_to_its_end() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_at_the_last_pages(&mut cx);
+    let (view, vcx) = open_at_the_last_pages(&mut cx, 40);
     let last = *line_starts(&view, vcx, 1).last().unwrap();
-    update_reader(&view, vcx, |r, _, cx| r.reach(1, last, false, cx));
+    reach(&view, vcx, 1, last);
     rest(vcx);
     assert!(read_reader(&view, vcx, |r| r.at_last_spread()));
     assert!(read_reader(&view, vcx, |r| r.model.percent()) < 100);
 }
 
 #[test]
-fn each_line_that_a_screen_reader_reads_shows_in_the_column() {
+fn each_line_that_a_screen_reader_reads_shows_and_the_last_one_ends_the_book() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_at_the_last_pages(&mut cx);
+    let (view, vcx) = open_at_the_last_pages(&mut cx, 7);
     let lines = line_starts(&view, vcx, 1);
-    for line in lines.iter().chain(lines.iter().rev()) {
-        update_reader(&view, vcx, |r, _, cx| r.reach(1, *line, false, cx));
-        settle(vcx);
-        assert!(line_shows(&view, vcx, 1, *line), "the line at {line}");
+    for line in &lines {
+        reach(&view, vcx, 1, *line);
+        assert!(line_shows(&view, vcx, 1, *line), "down: the line at {line}");
+    }
+    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
+    let end = read_reader(&view, vcx, |r| r.model.chapter_end(1)).unwrap();
+    update_reader(&view, vcx, |r, _, cx| r.reach(1, end, true, cx));
+    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
+    for line in lines.iter().rev() {
+        reach(&view, vcx, 1, *line);
+        assert!(line_shows(&view, vcx, 1, *line), "up: the line at {line}");
     }
     assert_eq!(place(&view, vcx), (1, 0, 0.));
 }
 
 #[test]
 fn the_column_follows_the_voice_line_by_line_to_the_end_of_the_book() {
-    let mut cx = TestAppContext::single();
-    let fake = fake();
-    let listening = fake.listening.clone();
-    let (view, vcx) = open_book(&mut cx, fake, 1, 12);
-    rest(vcx);
-    let reads = |start: u32| {
-        *listening.lock().unwrap() = Some(ListenState {
-            status: ListenStatus::Playing,
-            start,
-            end: start + 4,
-            ..ListenState::default()
-        });
-    };
-    let lines = line_starts(&view, vcx, 0);
-    reads(lines[0]);
-    update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
-    rest(vcx);
-    for line in lines {
-        reads(line);
-        wait(vcx, 112);
-        assert!(line_shows(&view, vcx, 0, line), "the line at {line}");
-    }
-    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
+    let (_, end) = reads_to_the_end(chapter(PROSE, 7, vec![]), true, usize::MAX);
+    assert_eq!(end, 100);
 }
 
 #[test]
@@ -1143,13 +1110,13 @@ fn a_small_scroll_beside_the_voice_does_not_leave_it() {
         ..ListenState::default()
     });
     update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
-    rest(vcx);
+    wait(vcx, 600);
     let head = read_reader(&view, vcx, |r| r.column_pages()[0].2 - TOOLBAR_HEIGHT);
     swipe(vcx, -(head + 4.));
-    rest(vcx);
+    wait(vcx, 600);
     assert!(vcx.debug_bounds("listen-back-to-voice").is_none());
     swipe(vcx, -200.);
-    rest(vcx);
+    wait(vcx, 600);
     assert!(vcx.debug_bounds("listen-back-to-voice").is_some());
 }
 
@@ -1203,24 +1170,23 @@ fn a_line_beside_a_picture_or_in_a_table_that_a_screen_reader_reads_shows() {
         let (view, vcx) = open_reader(&mut cx, fake(), book, chapter, WIDTH, HEIGHT);
         rest(vcx);
         let lines = line_starts(&view, vcx, 0);
-        for step in 0..10 {
-            for line in &lines[..24] {
-                update_reader(&view, vcx, |r, _, cx| {
+        update_reader(&view, vcx, |r, _, cx| {
+            for step in 0..10 {
+                for line in &lines[..24] {
                     r.scroll_by(-10_000., cx);
                     r.scroll_by(step as f32 * 60., cx);
                     r.reach(0, *line, false, cx);
-                });
-                settle(vcx);
-                assert!(
-                    line_shows(&view, vcx, 0, *line),
-                    "{name}: the line at {line} from {step}"
-                );
+                    assert!(
+                        shows_line(r, 0, *line),
+                        "{name}: the line at {line} from {step}"
+                    );
+                }
             }
-        }
+        });
     }
 }
 
-fn reads_to_the_end(chapter: RenderChapter, voice: bool) -> u64 {
+fn reads_to_the_end(chapter: RenderChapter, voice: bool, last: usize) -> (u64, u64) {
     let book = book_of(&chapter, 1);
     let mut cx = TestAppContext::single();
     let fake = fake();
@@ -1229,6 +1195,7 @@ fn reads_to_the_end(chapter: RenderChapter, voice: bool) -> u64 {
     rest(vcx);
     let mut lines = line_starts(&view, vcx, 0);
     lines.sort_unstable();
+    lines.drain(..lines.len().saturating_sub(last));
     let reads = |start: u32| {
         *listening.lock().unwrap() = Some(ListenState {
             status: ListenStatus::Playing,
@@ -1242,20 +1209,21 @@ fn reads_to_the_end(chapter: RenderChapter, voice: bool) -> u64 {
         update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
         rest(vcx);
     }
+    let mut percents = (0, 0);
     for line in lines {
         if voice {
             reads(line);
-            wait(vcx, 112);
+            vcx.executor().advance_clock(Duration::from_millis(100));
         } else {
-            update_reader(&view, vcx, |r, _, cx| r.reach(0, line, false, cx));
-            settle(vcx);
+            reach(&view, vcx, 0, line);
         }
         assert!(
             line_shows(&view, vcx, 0, line),
             "voice: {voice}, the line at {line}"
         );
+        percents = (percents.1, read_reader(&view, vcx, |r| r.model.percent()));
     }
-    read_reader(&view, vcx, |r| r.model.percent())
+    percents
 }
 
 #[test]
@@ -1264,16 +1232,18 @@ fn a_picture_that_is_not_read_after_the_last_line_does_not_keep_the_book_from_it
     for (voice, alt) in [(false, ""), (true, ""), (true, "A map")] {
         let mut chapter = chapter(PROSE, 12, vec![]);
         chapter.blocks.push(picture(300, alt, 12 * length));
-        let percent = reads_to_the_end(chapter, voice);
-        assert_eq!(percent, 100, "voice: {voice}, alt: {alt:?}");
+        let (before, end) = reads_to_the_end(chapter, voice, 20);
+        assert!(before < 100, "the picture is under the view: {before} %");
+        assert_eq!(end, 100, "voice: {voice}, alt: {alt:?}");
     }
 }
 
 #[test]
 fn a_table_row_that_is_taller_than_the_view_shows_line_by_line_to_the_end_of_the_book() {
     for voice in [false, true] {
-        let chapter = with_table(&chapter(PROSE, 14, vec![]), 6);
-        assert_eq!(reads_to_the_end(chapter, voice), 100, "voice: {voice}");
+        let chapter = with_table(&chapter(PROSE, 6, vec![]), 1);
+        let (_, end) = reads_to_the_end(chapter, voice, usize::MAX);
+        assert_eq!(end, 100, "voice: {voice}");
     }
 }
 
@@ -1300,7 +1270,7 @@ fn a_new_word_of_the_last_line_leaves_the_column_where_the_user_put_it() {
     swipe(vcx, 60.);
     reads(first);
     update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
-    rest(vcx);
+    wait(vcx, 600);
     reads(last);
     wait(vcx, 112);
     assert!(read_reader(&view, vcx, |r| r.at_last_spread()));

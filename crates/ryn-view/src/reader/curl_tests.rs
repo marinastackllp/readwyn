@@ -17,10 +17,23 @@ fn close(a: f32, b: f32) -> bool {
 }
 
 #[test]
-fn the_curl_and_the_flip_have_a_style() {
-    assert_eq!(CurlStyle::of(PageTurn::Curl), Some(CurlStyle::Roll));
-    assert_eq!(CurlStyle::of(PageTurn::Flip), Some(CurlStyle::Flip));
-    assert_eq!(CurlStyle::of(PageTurn::Slide), None);
+fn the_curl_rolls_the_sheet_the_flip_keeps_it_straight_and_no_other_turn_has_a_sheet() {
+    let backs = |kind: PageTurn| -> Option<Vec<bool>> {
+        let sheet = frame(CurlStyle::of(kind)?, 0.4, view());
+        Some(sheet.pieces.iter().map(|piece| piece.back).collect())
+    };
+    let curl = backs(PageTurn::Curl).expect("a sheet");
+    assert!(curl.contains(&true) && curl.contains(&false), "{curl:?}");
+    let flip = backs(PageTurn::Flip).expect("a sheet");
+    assert!(!flip.contains(&true), "{flip:?}");
+    for kind in [
+        PageTurn::None,
+        PageTurn::Slide,
+        PageTurn::Cover,
+        PageTurn::Fade,
+    ] {
+        assert_eq!(backs(kind), None, "{kind:?}");
+    }
 }
 
 #[test]
@@ -67,7 +80,7 @@ fn the_sheet_keeps_its_length_and_stays_on_its_hinge() {
         let r = roll_radius(W, p);
         let edge = free_edge(W, p);
         let samples = roll_profile(W, roll_fold(W, edge, r), r);
-        let flip = turn_profile(W, |u| (PI * p + 0.5 * u / W).min(PI));
+        let flip = turn_profile(W, |_| PI * p);
         for samples in [samples, flip] {
             assert_eq!((samples[0].x, samples[0].z), (0.0, 0.0));
             assert!(close(samples.last().unwrap().u, W));
@@ -82,16 +95,14 @@ fn the_sheet_keeps_its_length_and_stays_on_its_hinge() {
 
 #[test]
 fn the_free_edge_moves_from_right_to_left() {
-    for style in [CurlStyle::Roll] {
-        let mut last = f32::MAX;
-        for i in 0..=10 {
-            let frame = frame(style, i as f32 / 10.0, view());
-            let edge = frame.pieces.iter().find(|p| close(p.u1, W)).unwrap().x1;
-            assert!(edge < last + 0.01, "{style:?} at {i}: {edge} after {last}");
-            last = edge;
-        }
-        assert!(close(last, -W));
+    let mut last = f32::MAX;
+    for i in 0..=10 {
+        let frame = frame(CurlStyle::Roll, i as f32 / 10.0, view());
+        let edge = frame.pieces.iter().find(|p| close(p.u1, W)).unwrap().x1;
+        assert!(edge < last + 0.01, "at {i}: {edge} after {last}");
+        last = edge;
     }
+    assert!(close(last, -W));
 }
 
 #[test]
@@ -104,6 +115,28 @@ fn a_rolled_sheet_shows_its_back_over_the_roll_and_casts_a_shadow() {
     assert!(back.fold(f32::MAX, f32::min) >= front.fold(0.0, f32::max) - 1.0);
     assert!(frame.pieces.iter().any(|p| p.shade > 0.3));
     assert!(!frame.shadows.is_empty());
+}
+
+#[test]
+fn the_shadow_of_a_sheet_starts_at_its_free_edge_and_falls_away_from_the_sheet() {
+    let reach = W * (0.3 * PI).cos();
+    for (style, p, edge, falls_right) in [
+        (CurlStyle::Roll, 0.3, (1.0 - 2.0 * 0.3) * W, false),
+        (CurlStyle::Flip, 0.3, reach, true),
+        (CurlStyle::Flip, 0.7, -reach, false),
+    ] {
+        let shadows = frame(style, p, view()).shadows;
+        let shadow = shadows.iter().find(|shadow| close(shadow.x, edge));
+        let shadow = shadow.unwrap_or_else(|| panic!("{style:?} at {p}: {shadows:?}"));
+        assert_eq!(shadow.width > 0.0, falls_right, "{style:?} at {p}");
+        assert!(shadow.width.abs() > 10.0, "{style:?} at {p}: {shadow:?}");
+        assert!(shadow.alpha > 0.1, "{style:?} at {p}: {shadow:?}");
+    }
+    for p in [0.0, 1.0] {
+        for shadow in frame(CurlStyle::Flip, p, view()).shadows {
+            assert!(shadow.alpha < 0.001, "a flat sheet at {p}: {shadow:?}");
+        }
+    }
 }
 
 #[test]

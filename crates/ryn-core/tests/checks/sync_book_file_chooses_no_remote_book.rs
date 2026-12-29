@@ -1,63 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
-use ryn_api::ReadingStatus;
+use crate::support::Env;
 use ryn_api::calls::*;
+use ryn_api::{BookEdit, ReadingStatus};
 use ryn_fixtures::books::{self, BookSpec};
-use ryn_http::{Method, Response};
-use support::Env;
-
-const GR: &str = "https://www.goodreads.com";
+use ryn_http::Method;
 
 const FORGED_ID: &str = "12345";
-
-fn fake_goodreads(env: &Env) {
-    let http = &env.http;
-    http.on(
-        Method::Get,
-        &format!("{GR}/oauth/request_token"),
-        Response::ok("oauth_token=req-token&oauth_token_secret=req-secret"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/oauth/access_token"),
-        Response::ok("oauth_token=user-token&oauth_token_secret=user-secret"),
-    );
-    http.on(
-        Method::Get,
-        &format!("{GR}/api/auth_user"),
-        Response::ok(
-            r#"<?xml version="1.0"?><GoodreadsResponse><user id="4242"><name>R</name></user></GoodreadsResponse>"#,
-        ),
-    );
-    http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><GoodreadsResponse><reviews start=\"0\" end=\"0\" total=\"0\"></reviews></GoodreadsResponse>",
-        ),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/shelf/add_to_shelf.xml"),
-        Response::new(201, "<shelf/>"),
-    );
-    http.on(
-        Method::Put,
-        &format!("{GR}/review/"),
-        Response::ok("<review/>"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/review.xml"),
-        Response::new(201, "<review><id>901</id></review>"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/user_status.xml"),
-        Response::new(201, "<user_status/>"),
-    );
-}
 
 #[test]
 fn sec_an_identifier_from_a_book_file_does_not_choose_the_goodreads_book() {
@@ -81,36 +28,37 @@ fn sec_an_identifier_from_a_book_file_does_not_choose_the_goodreads_book() {
         .set_review(&lib, book, Some("Private thoughts on Book A.".to_owned()))
         .unwrap();
 
-    fake_goodreads(&env);
-    env.core.begin_connect("goodreads").unwrap();
-    env.core.finish_connect("goodreads").unwrap();
-    let _ = sync_all(&env.core, &lib, "goodreads");
+    let sent = env.add_new_book(&lib, "b.epub", &BookSpec::new("Book B", "Other Author"));
+    let edit = BookEdit {
+        identifiers: [("goodreads".to_owned(), Some("678".to_owned()))].into(),
+        ..BookEdit::default()
+    };
+    env.core.edit_details(&lib, sent, &edit).unwrap();
+    env.core.set_rating(&lib, sent, Some(6)).unwrap();
 
-    let forged: Vec<String> = env
-        .http
-        .requests()
-        .iter()
-        .filter(|r| matches!(r.method, Method::Post | Method::Put) && !r.url.contains("/oauth/"))
-        .filter(|r| {
-            r.url.contains(&format!("/{FORGED_ID}"))
+    env.on_goodreads();
+    env.connect_goodreads();
+    env.sync_goodreads(&lib);
+
+    let writes = |id: &str| -> Vec<String> {
+        let requests = env.http.requests();
+        let written = requests
+            .iter()
+            .filter(|r| matches!(r.method, Method::Post | Method::Put));
+        let of_the_book = written.filter(|r| {
+            r.url.contains(&format!("/{id}"))
                 || r.form_fields()
                     .iter()
-                    .any(|(k, v)| (k == "book_id" || k == "user_status[book_id]") && v == FORGED_ID)
-        })
-        .map(|r| format!("{:?} {} {:?}", r.method, r.url, r.form_fields()))
-        .collect();
+                    .any(|(k, v)| (k == "book_id" || k == "user_status[book_id]") && v == id)
+        });
+        of_the_book
+            .map(|r| format!("{:?} {} {:?}", r.method, r.url, r.form_fields()))
+            .collect()
+    };
+    assert!(!writes("678").is_empty(), "the sync sends Book B");
+    let forged = writes(FORGED_ID);
     assert!(
         forged.is_empty(),
-        "the sync wrote the user's reading data to Goodreads book {FORGED_ID}, which only \
-         the imported file named: {forged:#?}"
+        "only the file named Goodreads book {FORGED_ID}: {forged:#?}"
     );
-}
-
-fn sync_all(
-    core: &ryn_core::Core,
-    library: &ryn_api::LibraryId,
-    service: &str,
-) -> ryn_api::ApiResult<ryn_api::ServiceSyncReport> {
-    let preview = core.preview_service_sync(library, service)?;
-    core.sync_service(library, service, &preview.picked())
 }

@@ -55,13 +55,10 @@ fn an_added_font_has_the_name_of_its_family() {
     let fonts = list();
     assert_eq!(fonts.label_of(ReaderFont::Added(3)), "beta Mono");
     assert_eq!(fonts.family_of(ReaderFont::Added(3)), "beta Mono");
-    assert_eq!(
-        fonts.label_of(ReaderFont::Atkinson),
-        ReaderFont::Atkinson.label()
-    );
+    assert_eq!(fonts.label_of(ReaderFont::Atkinson), "Atkinson");
     assert_eq!(
         fonts.family_of(ReaderFont::Atkinson),
-        ReaderFont::Atkinson.family()
+        "Atkinson Hyperlegible"
     );
 }
 

@@ -1,21 +1,18 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, SyncDirection, SyncItem};
 use ryn_fixtures::books::{BookSpec, epub};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, write_calibre_device_files};
-use support::Env;
 
 const EMMA: BookId = BookId(3);
 const OTHER_EMMA: &str = "Books/Emma.epub";
 const MARKED: &str = "Emma Woodhouse drove a Mini Cooper to the village.";
 
-fn the_other_emma_stays(authors: &[&str]) {
+fn the_other_emma_stays(authors_in_calibre_list: &[&str]) {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     let mount = env.paths.mount_roots[0].join("tolino");
     fs::create_dir_all(mount.join(".tolino/cover_images")).unwrap();
     fs::create_dir_all(mount.join("Books")).unwrap();
@@ -31,7 +28,10 @@ fn the_other_emma_stays(authors: &[&str]) {
             uuid: Some("7d0c2f51-2f6e-4f0e-9a51-6f1f0f7f2b11".into()),
             application_id: None,
             title: "Emma".into(),
-            authors: authors.iter().map(|a| (*a).to_owned()).collect(),
+            authors: authors_in_calibre_list
+                .iter()
+                .map(|a| (*a).to_owned())
+                .collect(),
         }],
     );
     fs::write(
@@ -59,7 +59,10 @@ fn the_other_emma_stays(authors: &[&str]) {
         fs::read(mount.join(OTHER_EMMA)).unwrap() == other,
         "the send of the library book wrote over the book of the other author"
     );
-    assert!(added.is_empty(), "highlights of another book: {added:?}");
+    assert!(
+        added.is_empty(),
+        "highlights of another book ({authors_in_calibre_list:?}): {added:?}"
+    );
     let contents = env.core.device_books(&lib).unwrap();
     assert_eq!(contents.in_library, [EMMA], "{contents:?}");
     assert_eq!(contents.not_in_library.len(), 1, "{contents:?}");
@@ -70,12 +73,8 @@ fn the_other_emma_stays(authors: &[&str]) {
 }
 
 #[test]
-fn the_list_of_calibre_names_the_other_author() {
+fn a_book_of_the_same_title_by_another_author_stays_and_gives_no_highlight() {
     the_other_emma_stays(&["Alexander McCall Smith"]);
-}
-
-#[test]
-fn the_list_of_calibre_has_no_author_and_the_epub_names_the_other_author() {
     the_other_emma_stays(&[]);
     the_other_emma_stays(&[""]);
 }

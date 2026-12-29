@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
-use ryn_api::ImportInto;
+use crate::support::Env;
 use ryn_api::calls::*;
-use support::Env;
+use ryn_api::{BookId, ImportInto};
 
 #[test]
 fn an_import_job_whose_new_library_does_not_open_leaves_no_library() {
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[BookId(3)]);
     let caches = env.paths.cache_root.clone();
     let _ = std::fs::remove_dir_all(&caches);
     std::fs::create_dir_all(caches.parent().unwrap()).unwrap();
@@ -39,7 +36,7 @@ fn an_import_job_whose_new_library_does_not_open_leaves_no_library() {
 #[test]
 fn an_import_job_that_does_not_start_keeps_a_library_of_the_user() {
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[BookId(3)]);
     let mine = env.core.ensure_a_library().unwrap().unwrap();
     let into = ImportInto::Library(mine.id.clone());
     env.core.hold_jobs(true);

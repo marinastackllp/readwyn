@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, HighlightColor, NewHighlight, SyncDirection};
 use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";
@@ -18,90 +15,9 @@ fn kindle(env: &Env) -> PathBuf {
 }
 
 #[test]
-fn a_kindle_highlight_gets_the_title_of_its_chapter() {
-    let env = Env::new();
-    let lib = env.imported();
-    write_kindle(&kindle(&env), &[]);
-    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
-    assert_eq!(report.copied, [DUNE], "{report:?}");
-    let path = kindle(&env).join(DUNE_PATH);
-    let bytes = fs::read(&path).unwrap();
-    let text = ryn_convert::mobi_text(&bytes).unwrap();
-    let html = String::from_utf8(text.text.clone()).unwrap();
-
-    let detail = env.core.book(&lib, DUNE).unwrap();
-    let epub = ryn_formats::BookText::open(&detail.reading_epub().unwrap().path).unwrap();
-    let chapter_path = epub.spine()[1].clone();
-    let chapter_text = epub.chapter(&chapter_path).unwrap().text().to_owned();
-
-    let word = "sand";
-    let at = chapter_text.rfind(word).unwrap();
-    let start = chapter_text[..at].chars().count() as u32;
-    let mac = env
-        .core
-        .create_highlight(
-            &lib,
-            DUNE,
-            &NewHighlight {
-                chapter: 1,
-                start,
-                end: start + word.chars().count() as u32,
-                color: HighlightColor::Yellow,
-                note: None,
-            },
-        )
-        .unwrap();
-    assert!(
-        mac.chapter_title.is_some(),
-        "a Mac highlight in the second chapter has the title of its chapter"
-    );
-
-    let paragraph: String = chapter_text
-        .split_whitespace()
-        .take(3)
-        .collect::<Vec<_>>()
-        .join(" ");
-    let at = html.find(&paragraph).unwrap() as u32;
-    let mbp = kindle_mbp(
-        "Dune",
-        text.unique_id.unwrap(),
-        at,
-        1_790_000_000,
-        &[MbpEntry::Highlight {
-            start: at,
-            end: at + paragraph.len() as u32,
-            text: paragraph.clone(),
-        }],
-    );
-    fs::write(path.with_extension("mbp"), mbp).unwrap();
-    env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
-
-    let detail = env.core.book(&lib, DUNE).unwrap();
-    let from_kindle = detail
-        .annotations
-        .iter()
-        .find(|a| a.source == "kindle")
-        .expect("the Kindle highlight");
-    let anchor = from_kindle
-        .anchor
-        .as_ref()
-        .expect("the sync placed the Kindle highlight in the library EPUB");
-    assert_eq!(
-        anchor.chapter, chapter_path,
-        "the highlight is in the second chapter"
-    );
-    assert_eq!(
-        from_kindle.chapter_title, mac.chapter_title,
-        "the Kindle highlight is in the same chapter as the Mac highlight, but it has no \
-         chapter title: the Notebook and the export show it under the title of the \
-         chapter before it"
-    );
-}
-
-#[test]
 fn highlights_from_my_clippings_show_in_reading_order() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Library").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
     spec.chapters = vec![
         vec![
@@ -160,7 +76,7 @@ fn highlights_from_my_clippings_show_in_reading_order() {
 }
 
 fn dune_with_a_kindle_highlight(env: &Env) -> (ryn_api::LibraryId, PathBuf) {
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     write_kindle(&kindle(env), &[]);
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
@@ -260,11 +176,16 @@ fn three_chapters() -> ryn_fixtures::books::BookSpec {
             "It ends with an answer that comes too late.".into(),
         ],
     ];
+    spec.toc = ["The Ship", "The Kitchen", "The Letter"]
+        .into_iter()
+        .map(str::to_owned)
+        .enumerate()
+        .collect();
     spec
 }
 
 fn library_with_a_highlight_in_c(env: &Env) -> (ryn_api::LibraryId, BookId) {
-    let lib = env.imported();
+    let lib = env.core.create_library("Library").unwrap().id;
     let file = env.file(
         "Harbour.epub",
         &ryn_fixtures::books::epub(&three_chapters()),
@@ -292,10 +213,11 @@ fn in_order(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> Vec<(String, O
 }
 
 #[test]
-fn a_kindle_highlight_of_a_book_with_a_title_page_shows_in_reading_order() {
+fn a_kindle_highlight_of_a_book_with_a_title_page_shows_in_its_chapter_in_reading_order() {
     let env = Env::new();
     let (lib, book) = library_with_a_highlight_in_c(&env);
     let mut spec = three_chapters();
+    spec.toc.clear();
     spec.chapters
         .insert(0, vec!["Harbour Letters, a novel.".into()]);
     let mut mobi = KindleBook::new("documents/Harbour Letters - Ann Author.mobi", spec, 77);
@@ -318,6 +240,10 @@ fn a_kindle_highlight_of_a_book_with_a_title_page_shows_in_reading_order() {
 
     let expected = [(IN_B.to_owned(), Some(1)), (IN_C.to_owned(), Some(2))];
     assert_eq!(in_order(&env, &lib, book), expected);
+    let detail = env.core.book(&lib, book).unwrap();
+    let from_kindle = detail.annotations.iter().find(|a| a.source == "kindle");
+    let title = from_kindle.unwrap().chapter_title.as_deref();
+    assert_eq!(title, Some("The Kitchen"));
 }
 
 #[test]

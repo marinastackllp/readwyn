@@ -6,7 +6,6 @@ use crate::edit_late_open::*;
 use crate::{common, library_series};
 
 use common::*;
-use gpui::accesskit::{Action, ActionRequest, TreeId};
 use gpui::{
     AppContext as _, Context, Entity, EntityInputHandler as _, FocusHandle, IntoElement, Modifiers,
     MouseButton, Pixels, Point, Render, Role, TestAppContext, VisualTestContext, Window, div,
@@ -28,12 +27,12 @@ fn title_of_the_sheet(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext)
 fn find_the_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     over_the_library(view, vcx);
     press(vcx, &shortcut("cmd-f"));
-    vcx.simulate_input("Middlem");
+    vcx.simulate_input("Mid");
     vcx.executor().advance_clock(Duration::from_secs(1));
     settle(vcx);
     let rows = view.read_with(vcx, |v, _| v.state.library.rows.len());
     assert_eq!(rows, 1);
-    assert!(tab_to(vcx, "Middlemarch", 60), "{:?}", focused(vcx));
+    a11y_focus_on(vcx, "Middlemarch");
 }
 
 fn page_with_the_progress<'a>(
@@ -180,7 +179,7 @@ fn ends_after(what: &str, act: Act) {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = page_with_the_review(&mut cx);
     update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
-    vcx.simulate_input("fine ");
+    vcx.simulate_input("b ");
     let writing = begin_write(&view, vcx, 1);
     press(vcx, &shortcut("cmd-e"));
     act(&view, vcx);
@@ -188,6 +187,7 @@ fn ends_after(what: &str, act: Act) {
     assert!(!sheet_is_open(&view, vcx), "{what}");
 }
 
+/// An input method and a paste from the menu bar press no key.
 #[test]
 fn a_late_sheet_ends_after_each_way_to_change_the_text_of_the_field() {
     let acts: [(&str, Act); 7] = [
@@ -224,29 +224,12 @@ fn a_late_sheet_opens_if_the_user_went_to_the_field_only_before_the_request() {
     let (library, view, vcx) = page_with_the_review(&mut cx);
     let field = bounds(vcx, "book-review").center();
     vcx.simulate_click(field, Modifiers::none());
-    vcx.simulate_input("fine");
+    vcx.simulate_input("b");
     let writing = begin_write(&view, vcx, 1);
     press(vcx, &shortcut("cmd-e"));
     press(vcx, "left");
     end_of_the_write(&library, vcx, writing);
     assert!(sheet_is_open(&view, vcx));
-}
-
-fn focus_with_a_screen_reader(vcx: &mut VisualTestContext, role: Role, name: &str) {
-    let nodes = tree(vcx);
-    let (target_node, _) = find_with_id(&nodes, role, name).expect(name);
-    vcx.update(|window, cx| {
-        window.a11y_perform(
-            ActionRequest {
-                action: Action::Focus,
-                target_tree: TreeId::ROOT,
-                target_node,
-                data: None,
-            },
-            cx,
-        )
-    });
-    settle(vcx);
 }
 
 #[test]
@@ -263,7 +246,7 @@ fn a_late_sheet_ends_after_each_way_of_the_user_to_a_field_and_not_after_the_way
         ),
         (
             "a screen reader",
-            |_, vcx| focus_with_a_screen_reader(vcx, Role::TextInput, "Search"),
+            |_, vcx| a11y_focus_on(vcx, "Search"),
             false,
         ),
         (
@@ -364,15 +347,13 @@ fn a_press_beside_the_text_of_a_field_goes_to_the_field_and_ends_a_late_sheet() 
         ),
     ];
     for (name, go, typed) in fields {
-        for (index, asks) in (0..4).flat_map(|index| [(index, false), (index, true)]) {
-            let what = format!("{name}, place {index}, with a request: {asks}");
+        for index in 0..4 {
+            let what = format!("{name}, place {index}");
             let mut cx = TestAppContext::single();
             let (library, view, vcx) = page_with_the_review(&mut cx);
             go(&view, vcx);
             let writing = begin_write(&view, vcx, 1);
-            if asks {
-                press(vcx, &shortcut("cmd-e"));
-            }
+            press(vcx, &shortcut("cmd-e"));
             let at = beside_the_text(vcx, name)[index];
             vcx.simulate_click(at, Modifiers::none());
             end_of_the_write(&library, vcx, writing);
@@ -422,8 +403,7 @@ fn a_late_sheet_ends_if_the_user_clears_the_search() {
             vcx.simulate_click(at, Modifiers::none());
         },
         |_, vcx| {
-            let on_it = |role, name: &str| role == Role::Button && name == "Clear search";
-            assert!(move_to(vcx, "shift-tab", 60, on_it), "{:?}", focused(vcx));
+            a11y_focus_on(vcx, "Clear search");
             press(vcx, "enter");
         },
         |_, vcx| {

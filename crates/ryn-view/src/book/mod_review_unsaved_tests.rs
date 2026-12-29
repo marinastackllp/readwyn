@@ -183,6 +183,7 @@ fn a_text_taken_back_during_its_save_is_saved_again() {
     let mut closed = window.state.book.review.clone();
     let at_end = closed.take_unsaved("Old.");
     assert_eq!(at_end.len(), 1, "the end of the app stores the text");
+    assert_eq!(closed.take_unsaved("Old."), [], "the text goes one time");
     let next = window.state.book.review.save_request("Old.");
     let next = next.expect("the library can hold the other text");
     assert!(!window.state.book.review.begin_save(&next), "it waits");

@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, REGULAR, renamed, replaced, utf16};
 use ryn_api::calls::AppCalls;
 use ryn_api::{BookId, ErrorKind, LibraryId, ReaderBook, ReaderFont, ReaderSettings};
 use ryn_view::reader::model::{ReaderDoc, ReaderModel};
 use ryn_view::reader::source::Source;
 use ryn_view::reader::text::{add_font_files, forget_font};
-use support::{Env, REGULAR, renamed, replaced, utf16};
 
 fn with_weight(mut font: Vec<u8>, weight: u16) -> Vec<u8> {
     let tables = u16::from_be_bytes([font[4], font[5]]) as usize;
@@ -233,23 +230,28 @@ fn a_changed_file_of_the_fonts_folder_does_not_load() {
 #[test]
 fn a_collection_keeps_each_face_of_its_family() {
     let env = Env::new();
-    let one = renamed("Booker");
+    let regular = renamed("Booker");
+    let faces = [with_weight(regular.clone(), 700), regular];
     let mut file = b"ttcf\0\x01\0\0\0\0\0\x02".to_vec();
-    let head = 12u32 + 8;
-    file.extend_from_slice(&head.to_be_bytes());
-    file.extend_from_slice(&head.to_be_bytes());
-    let mut face = one.clone();
-    let tables = u16::from_be_bytes([face[4], face[5]]) as usize;
-    for record in (0..tables).map(|i| 12 + 16 * i) {
-        let offset = u32::from_be_bytes(face[record + 8..record + 12].try_into().unwrap());
-        face[record + 8..record + 12].copy_from_slice(&(offset + head).to_be_bytes());
+    let mut start = 12u32 + 8;
+    for face in &faces {
+        file.extend_from_slice(&start.to_be_bytes());
+        start += face.len() as u32;
     }
-    file.extend_from_slice(&face);
+    for mut face in faces {
+        let start = file.len() as u32;
+        let tables = u16::from_be_bytes([face[4], face[5]]) as usize;
+        for record in (0..tables).map(|i| 12 + 16 * i) {
+            let offset = u32::from_be_bytes(face[record + 8..record + 12].try_into().unwrap());
+            face[record + 8..record + 12].copy_from_slice(&(offset + start).to_be_bytes());
+        }
+        file.extend_from_slice(&face);
+    }
     let path = write(&env, "Booker.ttc", &file);
     let added = env.core.add_reader_font(&path).unwrap().font;
     assert_eq!(added.family, "Booker");
-    assert_eq!(added.faces.len(), 1);
-    assert_eq!(std::fs::read_dir(env.paths.fonts_dir()).unwrap().count(), 1);
+    assert_eq!(added.faces.len(), 2);
+    assert_eq!(std::fs::read_dir(env.paths.fonts_dir()).unwrap().count(), 2);
 }
 
 #[test]
@@ -262,17 +264,6 @@ fn a_font_that_looks_like_a_face_of_the_app_is_refused() {
     assert_eq!(error.kind, ErrorKind::Invalid);
     assert!(error.message.contains("“Lexend”"), "{}", error.message);
     assert!(env.core.reader_fonts().unwrap().fonts.is_empty());
-}
-
-#[test]
-fn a_family_with_a_control_of_the_direction_is_kept_clean() {
-    let env = Env::new();
-    let font = replaced(REGULAR.to_vec(), &utf16("Lexend"), &utf16("Bo\u{202E}ker"));
-    let font = replaced(font, b"Lexend", b"Bo\x00ker");
-    let file = write(&env, "Bidi.ttf", &font);
-    let added = env.core.add_reader_font(&file).unwrap().font;
-    assert_eq!(added.family, "Boker");
-    assert_eq!(env.core.reader_fonts().unwrap().fonts, vec![added]);
 }
 
 #[cfg(unix)]

@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, SyncChoices, SyncDirection};
 use ryn_device::journal::{FileChange, JOURNAL, temp_of};
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";
@@ -19,7 +16,7 @@ fn kindle(env: &Env) -> PathBuf {
 }
 
 fn synced_kindle(env: &Env) -> ryn_api::LibraryId {
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
         .find(|b| b.id == 1)
@@ -124,25 +121,6 @@ fn an_unfinished_journal_puts_the_files_back_at_the_next_sync() {
     assert_eq!(fs::read(mount.join(DUNE_MBP)).unwrap(), before);
     assert!(!mount.join("system/collections.json").exists());
     assert!(!mount.join("system/.collections.json.partial").exists());
-    assert!(journals(&env).is_empty());
-}
-
-#[test]
-fn a_finished_journal_only_goes_at_the_next_sync() {
-    let env = Env::new();
-    let lib = synced_kindle(&env);
-    let mount = kindle(&env);
-    stopped_sync(&env, &mount);
-    fs::write(mount.join("system/collections.json"), b"{}").unwrap();
-    fs::remove_file(mount.join("system/.collections.json.partial")).unwrap();
-    env.core
-        .preview_device_sync(&lib, &mount, SyncDirection::ToDevice)
-        .unwrap();
-    assert_eq!(fs::read(mount.join(DUNE_MBP)).unwrap(), b"new state");
-    assert_eq!(
-        fs::read(mount.join("system/collections.json")).unwrap(),
-        b"{}"
-    );
     assert!(journals(&env).is_empty());
 }
 

@@ -42,6 +42,7 @@ fn maps_glyph_names() {
     assert_eq!(glyph_text(b"Omega").as_deref(), Some("Ω"));
     assert_eq!(glyph_text(b"oe").as_deref(), Some("œ"));
     assert_eq!(standard_text(0x27), "\u{2019}");
+    assert_eq!(standard_text(0x60), "\u{2018}");
     assert_eq!(standard_text(0xAE), "fi");
     assert_eq!(standard_text(0xFB), "ß");
     assert_eq!(standard_text(0xE8), "\u{141}");

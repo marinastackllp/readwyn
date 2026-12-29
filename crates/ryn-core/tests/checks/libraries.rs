@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::support::{Env, write_calibre_books};
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, ErrorKind, LibraryId};
-use support::Env;
 
 fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
     let mut map = BTreeMap::new();
@@ -25,12 +22,6 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
         }
     }
     map
-}
-
-#[test]
-fn the_app_starts_without_libraries() {
-    let env = Env::new();
-    assert!(env.core.libraries().unwrap().is_empty());
 }
 
 #[test]
@@ -95,6 +86,7 @@ fn two_libraries_never_have_the_same_name_in_any_case() {
 #[test]
 fn the_server_starts_with_one_empty_library_named_my_library() {
     let mut env = Env::new();
+    assert!(env.core.libraries().unwrap().is_empty());
     let first = env.core.ensure_a_library().unwrap();
     let libraries = env.core.libraries().unwrap();
     assert_eq!(libraries.len(), 1);
@@ -154,11 +146,11 @@ fn size_of(dir: &Path) -> u64 {
 #[test]
 fn the_stats_of_a_library_give_its_books_its_size_and_what_compaction_frees() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(3)]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let books = env.core.list_books(&lib, &BookQuery::default()).unwrap();
     let stats = env.core.library_stats(&lib).unwrap();
-    assert_eq!(stats.books as usize, books.len());
+    assert_eq!((stats.books, books.len()), (2, 2));
     assert_eq!(stats.size_bytes, size_of(&data));
     assert_eq!(stats.removed_books, 0);
     assert_eq!(stats.reclaimable_bytes, 0);
@@ -174,7 +166,7 @@ fn the_stats_of_a_library_give_its_books_its_size_and_what_compaction_frees() {
     assert!(files > 0);
     env.core.remove_book(&lib, BookId(3)).unwrap();
     let stats = env.core.library_stats(&lib).unwrap();
-    assert_eq!(stats.books as usize, books.len() - 1);
+    assert_eq!(stats.books, 1);
     assert_eq!(stats.removed_books, 1);
     assert_eq!(stats.reclaimable_bytes, files);
     env.core.compact(&lib).unwrap();
@@ -189,33 +181,42 @@ fn the_stats_of_a_library_give_its_books_its_size_and_what_compaction_frees() {
 #[test]
 fn import_uses_the_default_calibre_location_if_no_folder_is_selected() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3)]);
     assert_eq!(
         env.core.default_calibre_library(),
         env.home().join("Calibre Library")
     );
     let report = env.core.import_calibre(None).unwrap();
-    assert_eq!(report.books_imported, 8);
+    assert_eq!(report.books_imported, 2);
     assert_eq!(report.library.name, "Calibre Library");
     assert_eq!(report.source, env.home().join("Calibre Library"));
     let books = env
         .core
         .list_books(&report.library.id, &BookQuery::default())
         .unwrap();
-    assert_eq!(books.len(), 8);
+    assert_eq!(books.len(), 2);
 }
 
 #[test]
-fn import_uses_the_selected_folder() {
+fn an_import_reads_the_selected_folder_and_names_its_library_after_it() {
     let env = Env::new();
-    let source = env
-        .dir
-        .path()
-        .join("elsewhere/Calibre Library - Tamil Books");
-    ryn_fixtures::calibre::write_standard_library(&source);
-    let report = env.core.import_calibre(Some(source.clone())).unwrap();
-    assert_eq!(report.library.name, "Calibre Library - Tamil Books");
-    assert_eq!(report.source, source);
+    for (folder, name) in [
+        (
+            "Calibre Library - Tamil Books",
+            "Calibre Library - Tamil Books",
+        ),
+        (
+            "Calibre \u{200B}Library \u{2066}\u{202E}exe.yrarbil",
+            "Calibre Library exe.yrarbil",
+        ),
+    ] {
+        let source = env.dir.path().join("elsewhere").join(folder);
+        write_calibre_books(&source, &[BookId(3)]);
+        let report = env.core.import_calibre(Some(source.clone())).unwrap();
+        assert_eq!(report.library.name, name, "{folder:?}");
+        assert_eq!(report.source, source);
+        assert_eq!(report.books_imported, 1, "{folder:?}");
+    }
 }
 
 #[test]
@@ -229,29 +230,9 @@ fn a_failed_import_leaves_no_library() {
 }
 
 #[test]
-fn libraries_do_not_share_books() {
-    let env = Env::new();
-    let imported = env.imported();
-    let other = env.core.create_library("Other").unwrap();
-    assert_eq!(
-        env.core
-            .list_books(&imported, &BookQuery::default())
-            .unwrap()
-            .len(),
-        8
-    );
-    assert!(
-        env.core
-            .list_books(&other.id, &BookQuery::default())
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
 fn the_cache_is_outside_the_data_folder() {
     let env = Env::new();
-    let id = env.imported();
+    let id = env.imported_books(&[BookId(3)]);
     let info = env.core.libraries().unwrap().remove(0);
     let cache = env.paths.cache_file(&id);
     assert!(cache.is_file());
@@ -268,7 +249,7 @@ fn the_cache_is_outside_the_data_folder() {
 #[test]
 fn a_deleted_cache_is_rebuilt_at_the_next_start() {
     let mut env = Env::new();
-    let id = env.imported();
+    let id = env.imported_books(&[BookId(1), BookId(3)]);
     let before = env.core.list_books(&id, &BookQuery::default()).unwrap();
     env.restart();
     fs::remove_dir_all(&env.paths.cache_root).unwrap();
@@ -278,15 +259,24 @@ fn a_deleted_cache_is_rebuilt_at_the_next_start() {
     );
 }
 
+/// A file that the app writes again gets another time, also within one tick of the clock.
+fn make_old(dir: &Path) {
+    let long_ago = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    for path in snapshot(dir).into_keys() {
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(long_ago).unwrap();
+    }
+}
+
 #[test]
 fn a_restart_without_changes_writes_no_data_file() {
     let mut env = Env::new();
-    let id = env.imported();
+    let id = env.imported_books(&[BookId(3)]);
     let info = env.core.libraries().unwrap().remove(0);
     env.restart();
+    make_old(&info.data_folder);
     let before = snapshot(&info.data_folder);
     let registry = fs::read(env.paths.registry_file()).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(20));
     env.restart();
     env.core.list_books(&id, &BookQuery::default()).unwrap();
     env.core.facets(&id).unwrap();
@@ -300,7 +290,7 @@ fn the_stats_say_whether_a_library_ever_had_a_book() {
     let env = Env::new();
     let fresh = env.core.create_library("Fresh").unwrap();
     assert!(!env.core.library_stats(&fresh.id).unwrap().had_books);
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(3)]);
     assert!(env.core.library_stats(&lib).unwrap().had_books);
     for row in env.core.list_books(&lib, &BookQuery::default()).unwrap() {
         env.core.remove_book(&lib, row.id).unwrap();
@@ -316,36 +306,25 @@ fn an_import_from_a_folder_with_the_name_of_a_library_takes_a_free_name() {
     let env = Env::new();
     let first = env.core.create_library("My library").unwrap();
     let source = env.dir.path().join("elsewhere/my LIBRARY");
-    ryn_fixtures::calibre::write_standard_library(&source);
+    write_calibre_books(&source, &[BookId(3)]);
     let report = env.core.import_calibre(Some(source)).unwrap();
     assert_eq!(report.library.name, "my LIBRARY 2");
     assert_ne!(report.library.id, first.id);
-    assert_eq!(report.books_imported, 8);
-    assert!(
+    assert_eq!(report.books_imported, 1);
+    let books = |id| {
         env.core
-            .list_books(&first.id, &BookQuery::default())
+            .list_books(id, &BookQuery::default())
             .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
-fn an_import_names_its_library_without_the_hidden_characters_of_the_folder() {
-    let env = Env::new();
-    let source = env
-        .dir
-        .path()
-        .join("elsewhere/Calibre \u{200B}Library \u{2066}\u{202E}exe.yrarbil");
-    ryn_fixtures::calibre::write_standard_library(&source);
-    let report = env.core.import_calibre(Some(source)).unwrap();
-    assert_eq!(report.library.name, "Calibre Library exe.yrarbil");
+            .len()
+    };
+    assert_eq!((books(&report.library.id), books(&first.id)), (1, 0));
 }
 
 #[test]
 fn imports_of_one_folder_at_once_each_take_a_free_name() {
     let env = Env::new();
     let source = env.dir.path().join("elsewhere/Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&source);
+    write_calibre_books(&source, &[BookId(3)]);
     let start = std::sync::Barrier::new(6);
     let names: Vec<String> = std::thread::scope(|scope| {
         let imports: Vec<_> = (0..6)
@@ -381,7 +360,7 @@ fn names(env: &Env) -> Vec<String> {
 #[test]
 fn a_deleted_library_leaves_the_list_and_its_files_go() {
     let mut env = Env::new();
-    let id = env.imported();
+    let id = env.imported_books(&[BookId(3)]);
     let other = env.core.create_library("Other").unwrap();
     env.core.compact(&id).unwrap();
     let info = env.core.libraries().unwrap().remove(0);
@@ -416,7 +395,7 @@ fn a_deleted_library_leaves_the_list_and_its_files_go() {
 #[test]
 fn the_last_library_and_a_library_with_a_running_job_stay() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(3)]);
     assert_eq!(
         env.core.delete_library(&lib).unwrap_err().kind,
         ErrorKind::Invalid
@@ -487,7 +466,7 @@ fn moved_to_a_disk(env: &Env, folder: &Path) -> PathBuf {
 #[test]
 fn a_deleted_library_on_another_disk_leaves_no_books_there() {
     let mut env = Env::new();
-    let id = env.imported();
+    let id = env.imported_books(&[BookId(3)]);
     env.core.create_library("Other").unwrap();
     let folder = env.core.libraries().unwrap().remove(0).data_folder;
     env.core.close_all();
@@ -500,7 +479,7 @@ fn a_deleted_library_on_another_disk_leaves_no_books_there() {
             .list_books(&id, &BookQuery::default())
             .unwrap()
             .len(),
-        8
+        1
     );
 
     env.core.delete_library(&id).unwrap();

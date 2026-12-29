@@ -1,20 +1,19 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{BookQuery, ErrorKind};
-use support::Env;
+use ryn_api::{BookId, BookQuery, ErrorKind};
+
+const PIRANESI: BookId = BookId(7);
 
 #[test]
 fn a_library_whose_folder_is_gone_says_so() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let books = env
         .core
         .list_books(&lib, &BookQuery::default())
         .unwrap()
         .len();
-    assert!(books > 0);
+    assert_eq!(books, 1);
     let folder = env
         .core
         .libraries()
@@ -46,7 +45,7 @@ fn a_library_whose_folder_is_gone_says_so() {
 #[test]
 fn a_book_added_after_the_folder_went_does_not_make_it_again() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let folder = env
         .core
         .libraries()
@@ -75,7 +74,7 @@ fn a_book_added_after_the_folder_went_does_not_make_it_again() {
 #[test]
 fn a_start_removes_the_temporary_files_of_a_stopped_process() {
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let folder = env
         .core
         .libraries()
@@ -89,6 +88,7 @@ fn a_start_removes_the_temporary_files_of_a_stopped_process() {
     let stopped = app.join(".settings.json.99999999-1a.tmp");
     let blob = folder.join("blobs/.tmp-99999999-0");
     let running = app.join(ryn_api::fs_temp::temporary_name("settings.json"));
+    std::fs::create_dir_all(folder.join("blobs")).unwrap();
     for file in [&stopped, &blob, &running] {
         std::fs::write(file, b"part").unwrap();
     }
@@ -106,7 +106,7 @@ fn a_start_removes_the_temporary_files_of_a_stopped_process() {
 #[test]
 fn a_start_undoes_an_import_that_did_not_end() {
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let info = env
         .core
         .libraries()

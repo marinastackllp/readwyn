@@ -25,17 +25,23 @@ fn main() -> LibraryId {
 fn the_sheet_of_a_shelf_by_hand_has_only_its_name() {
     let sheet = SmartForm::of_hand_shelf("Victorian");
     assert!(sheet.is_by_hand());
-    assert!(!SmartForm::default().is_by_hand());
     assert_eq!(sheet.name, "Victorian");
     assert_eq!(sheet.title(), "Edit shelf");
     assert_eq!(
         sheet.sheet_line(),
         "You put the books on this shelf by hand."
     );
-    assert_eq!(SmartForm::default().sheet_line(), text!("smart-sheet-line"));
     assert_eq!(sheet.save_label(), "Save");
     assert!(sheet.rules.rules.is_empty());
     assert!(sheet.can_save(&facets()));
+
+    let new = SmartForm::default();
+    assert!(!new.is_by_hand());
+    assert_eq!(
+        new.sheet_line(),
+        "Books join and leave this shelf by themselves."
+    );
+    assert_eq!(new.save_label(), "Create shelf");
 }
 
 #[test]

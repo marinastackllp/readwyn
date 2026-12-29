@@ -1,33 +1,7 @@
-use std::path::Path;
-use std::sync::Arc;
-
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 
-use crate::Core;
-
-fn core(home: &Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: http.clone(),
-            metadata_sources: crate::default_metadata_sources(http.clone(), None),
-            sync_services: crate::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
+use crate::test_support::core;
 
 #[test]
 fn a_cache_folder_that_is_not_made_yet_is_no_folder_that_is_gone() {

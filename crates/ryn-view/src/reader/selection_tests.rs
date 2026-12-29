@@ -77,7 +77,7 @@ fn the_menu_of_a_highlight_ends_with_delete() {
 
 #[test]
 fn private_reading_menus_change_nothing() {
-    let selection = without_changes(menu_items(&MenuTarget::Selection(0..4), 1));
+    let selection = shown_menu_items(&MenuTarget::Selection(0..4), 1, true);
     assert_eq!(
         selection,
         [
@@ -92,8 +92,18 @@ fn private_reading_menus_change_nothing() {
         range: 0..4,
         has_note: true,
     };
-    let items = without_changes(menu_items(&highlight, 0));
+    let items = shown_menu_items(&highlight, 0, true);
     assert_eq!(items, [Some(MenuItem::Copy), Some(MenuItem::Find)]);
+    assert_eq!(
+        shown_menu_items(&highlight, 0, false),
+        [
+            Some(MenuItem::EditNote),
+            Some(MenuItem::Copy),
+            Some(MenuItem::Find),
+            None,
+            Some(MenuItem::DeleteHighlight),
+        ]
+    );
 }
 
 mod whole_words {
@@ -401,16 +411,6 @@ fn each_menu_item_acts_on_its_target() {
 }
 
 #[test]
-fn a_private_menu_drops_the_items_that_change_a_highlight() {
-    let target = MenuTarget::Selection(0..4);
-    assert_eq!(shown_menu_items(&target, 1, false), menu_items(&target, 1));
-    assert_eq!(
-        shown_menu_items(&target, 1, true),
-        without_changes(menu_items(&target, 1))
-    );
-}
-
-#[test]
 fn the_menu_of_a_highlight_marks_the_last_reading() {
     let ranges = [2..9, 5..9];
     let highlight = MenuTarget::Highlight {
@@ -430,114 +430,80 @@ fn the_menu_labels_quote_the_text() {
 }
 
 #[test]
-fn the_menu_says_the_words_that_it_acts_on() {
-    let selection = MenuTarget::Selection(0..40);
-    assert_eq!(
-        spoken_menu(
-            &selection,
-            "It is a truth universally acknowledged",
-            None,
-            None
-        ),
-        "Selection: “It is a truth universally acknowledged”"
-    );
-    let highlight = MenuTarget::Highlight {
-        id: "h".into(),
-        range: 0..12,
-        has_note: false,
-    };
-    assert_eq!(
-        spoken_menu(&highlight, "06:58", None, None),
-        "Highlight, no note: “06:58”"
-    );
-}
-
-#[test]
-fn the_menu_says_the_colour_of_a_highlight_and_both_ends_of_a_long_text() {
-    let highlight = MenuTarget::Highlight {
-        id: "h".into(),
-        range: 0..12,
-        has_note: false,
-    };
-    assert_eq!(
-        spoken_menu(&highlight, "06:58", Some(HighlightColor::Pink), None),
-        "Pink highlight, no note: “06:58”"
-    );
-    let sentence = "I went to the woods because I wished to live deliberately, to front only \
-                    the essential facts of life, and see if I could not learn what it had to \
-                    teach, and not, when I came to die, discover that I had not lived.";
+fn the_name_of_a_menu_says_what_it_acts_on() {
     let selection = MenuTarget::Selection(0..200);
-    assert_eq!(
-        spoken_menu(&selection, sentence, None, None),
-        "Selection from “I went to the woods because I…” to “…discover that I had not lived.”"
-    );
-}
-
-#[test]
-fn the_menu_of_a_highlight_says_its_note_or_that_it_has_none() {
-    let highlight = MenuTarget::Highlight {
-        id: "h".into(),
-        range: 0..18,
-        has_note: true,
-    };
-    assert_eq!(
-        spoken_menu(
-            &highlight,
-            "My dear Mr. Bennet",
-            Some(HighlightColor::Green),
-            Some("Mrs. Bennet starts the plot."),
-        ),
-        "Green highlight: “My dear Mr. Bennet”, with the note “Mrs. Bennet starts the plot.”"
-    );
-    let long = "word ".repeat(60);
-    let said = spoken_menu(
-        &highlight,
-        "My dear Mr. Bennet",
-        Some(HighlightColor::Green),
-        Some(&long),
-    );
-    assert!(said.ends_with("…”"), "a long note is cut: {said}");
-    assert_eq!(
-        spoken_menu(
-            &highlight,
-            "My dear Mr. Bennet",
-            Some(HighlightColor::Green),
-            Some("  ")
-        ),
-        "Green highlight, no note: “My dear Mr. Bennet”"
-    );
-    let selection = MenuTarget::Selection(0..18);
-    assert_eq!(
-        spoken_menu(&selection, "My dear Mr. Bennet", None, Some("A note")),
-        "Selection: “My dear Mr. Bennet”"
-    );
-}
-
-#[test]
-fn the_name_of_a_highlight_without_a_note_does_not_end_with_it() {
     let highlight = MenuTarget::Highlight {
         id: "h".into(),
         range: 0..200,
         has_note: false,
     };
+    let (green, pink) = (Some(HighlightColor::Green), Some(HighlightColor::Pink));
     let sentence = "I went to the woods because I wished to live deliberately, to front only \
                     the essential facts of life, and see if I could not learn what it had to \
                     teach, and not, when I came to die, discover that I had not lived.";
-    let said = spoken_menu(&highlight, sentence, Some(HighlightColor::Yellow), None);
-    assert_eq!(
-        said,
-        "Yellow highlight, no note, from “I went to the woods because I…” to “…discover that I \
-         had not lived.”"
-    );
-    let short = spoken_menu(
-        &highlight,
-        "Gulls settled on the gallery rail",
-        Some(HighlightColor::Yellow),
-        None,
-    );
-    assert_eq!(
-        short,
-        "Yellow highlight, no note: “Gulls settled on the gallery rail”"
-    );
-    assert!(!short.ends_with("no note"));
+    let note = Some("Mrs. Bennet starts the plot.");
+    for (target, text, colour, note, words) in [
+        (
+            &selection,
+            "It is a truth universally acknowledged",
+            None,
+            None,
+            "Selection: “It is a truth universally acknowledged”",
+        ),
+        (
+            &selection,
+            "My dear Mr. Bennet",
+            None,
+            note,
+            "Selection: “My dear Mr. Bennet”",
+        ),
+        (
+            &selection,
+            sentence,
+            None,
+            None,
+            "Selection from “I went to the woods because I…” to “…discover that I had not lived.”",
+        ),
+        (
+            &highlight,
+            "06:58",
+            None,
+            None,
+            "Highlight, no note: “06:58”",
+        ),
+        (
+            &highlight,
+            "06:58",
+            pink,
+            None,
+            "Pink highlight, no note: “06:58”",
+        ),
+        (
+            &highlight,
+            sentence,
+            pink,
+            None,
+            "Pink highlight, no note, from “I went to the woods because I…” to “…discover that \
+             I had not lived.”",
+        ),
+        (
+            &highlight,
+            "My dear Mr. Bennet",
+            green,
+            Some("  "),
+            "Green highlight, no note: “My dear Mr. Bennet”",
+        ),
+        (
+            &highlight,
+            "My dear Mr. Bennet",
+            green,
+            note,
+            "Green highlight: “My dear Mr. Bennet”, with the note “Mrs. Bennet starts the plot.”",
+        ),
+    ] {
+        assert_eq!(spoken_menu(target, text, colour, note), words);
+    }
+    let long = "word ".repeat(60);
+    let said = spoken_menu(&highlight, "My dear Mr. Bennet", green, Some(&long));
+    assert!(said.ends_with("…”"), "a long note is cut: {said}");
 }

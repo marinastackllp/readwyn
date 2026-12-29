@@ -1,17 +1,14 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::{Arc, Mutex};
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, DeviceFileFormat, LeftOutKind, LibraryId, OnDeviceConnect, SyncChoices, SyncDirection,
     SyncField, SyncItem, Timestamp,
 };
 use ryn_core::SecretStore;
-use ryn_fixtures::kobo::{KoboBook, write_calibre_device_files, write_device};
+use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);
@@ -26,42 +23,8 @@ fn dune_on_kobo() -> KoboBook {
     book
 }
 
-fn kobo_with(env: &Env, books: &[KoboBook]) {
-    write_device(&env.kobo(), books);
-    write_calibre_device_files(
-        &env.kobo(),
-        "main",
-        &[ryn_fixtures::kobo::CalibreDeviceEntry {
-            lpath: DUNE_PATH.into(),
-            uuid: Some("00000000-0000-4000-8000-000000000001".into()),
-            application_id: Some(1),
-            title: "Dune".into(),
-            authors: vec![],
-        }],
-    );
-}
-
-fn only_shelf(env: &Env, lib: &LibraryId, shelf: Option<&str>) {
-    for old in env.core.book(lib, DUNE).unwrap().row.shelves {
-        env.core.set_shelf(lib, DUNE, &old, false).unwrap();
-    }
-    if let Some(shelf) = shelf {
-        env.core.set_shelf(lib, DUNE, shelf, true).unwrap();
-    }
-}
-
 fn apply_all(env: &Env, lib: &LibraryId, direction: SyncDirection, merge: bool) {
-    let preview = env.preview(lib, direction);
-    env.core
-        .apply_device_sync(
-            lib,
-            preview.id,
-            &SyncChoices {
-                merge,
-                unchecked: Vec::new(),
-            },
-        )
-        .unwrap();
+    env.sync_with(lib, &env.kobo(), direction, merge);
 }
 
 fn collections(env: &Env) -> Vec<(String, String)> {
@@ -78,34 +41,17 @@ fn collections(env: &Env) -> Vec<(String, String)> {
 #[test]
 fn counts_give_both_directions_without_a_review_and_write_nothing() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[dune_on_kobo()]);
-    only_shelf(&env, &lib, Some("Favourites"));
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
+    env.only_shelves(&lib, DUNE, &["Favourites"]);
     let database = std::fs::read(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
     let counts = env.core.sync_counts(&lib, &env.kobo()).unwrap();
-    let rows = |direction| {
-        let preview = env.preview(&lib, direction);
-        let changes: Vec<_> = preview
-            .rows
-            .iter()
-            .filter(|r| r.action(true) != ryn_api::SyncAction::Keep)
-            .collect();
-        let books: std::collections::HashSet<BookId> = changes.iter().map(|r| r.book).collect();
-        (changes.len() as u32, books.len() as u32)
-    };
-    assert_eq!(
-        (counts.from_device.changes, counts.from_device.books),
-        rows(SyncDirection::FromDevice)
-    );
-    assert_eq!(
-        (counts.to_device.changes, counts.to_device.books),
-        rows(SyncDirection::ToDevice)
-    );
-    assert!(counts.from_device.changes > 0 && counts.to_device.changes > 0);
-    assert_eq!(
-        counts.total(),
-        counts.from_device.changes + counts.to_device.changes
-    );
+    let of = |count: ryn_api::ChangeCount| (count.changes, count.books);
+    // The status and the progress. The shelf stays: a sync that merges removes none.
+    assert_eq!(of(counts.from_device), (2, 1), "{counts:?}");
+    // The status, the progress, the rating, and the shelf. The time read stays off the Kobo.
+    assert_eq!(of(counts.to_device), (4, 1), "{counts:?}");
+    assert_eq!(counts.total(), 6);
     assert!(!env.kobo().join(".readwyn/device-id").exists());
     assert_eq!(
         std::fs::read(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap(),
@@ -119,8 +65,8 @@ fn counts_give_both_directions_without_a_review_and_write_nothing() {
 #[test]
 fn a_smart_shelf_goes_to_no_kobo() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[dune_on_kobo()]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
     let rules = ryn_api::SmartRules {
         matching: ryn_api::SmartMatch::All,
         rules: vec![ryn_api::SmartRule {
@@ -162,11 +108,11 @@ fn a_smart_shelf_goes_to_no_kobo() {
 #[test]
 fn shelves_go_to_kobo_collections_and_come_back() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = dune_on_kobo();
     dune.collections = vec!["Sci-fi".into()];
-    kobo_with(&env, &[dune]);
-    only_shelf(&env, &lib, Some("Favourites"));
+    env.kobo_with_dune(DUNE_PATH, &[dune]);
+    env.only_shelves(&lib, DUNE, &["Favourites"]);
     let preview = env.preview(&lib, SyncDirection::ToDevice);
     let shelves: Vec<&SyncItem> = preview
         .rows
@@ -220,6 +166,14 @@ fn shelves_go_to_kobo_collections_and_come_back() {
         collections(&env),
         [("Favourites".to_owned(), DUNE_ID.to_owned())]
     );
+}
+
+#[test]
+fn a_shelf_does_not_go_to_a_kobo_whose_database_has_no_collections() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
+    env.only_shelves(&lib, DUNE, &["Favourites"]);
     ryn_fixtures::kobo::drop_collections(&env.kobo());
     let preview = env.preview(&lib, SyncDirection::ToDevice);
     assert!(
@@ -233,8 +187,8 @@ fn shelves_go_to_kobo_collections_and_come_back() {
 #[test]
 fn each_applied_sync_is_recorded_for_recent_syncs() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[dune_on_kobo()]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
     assert_eq!(env.core.recent_syncs(&lib, 10).unwrap(), []);
     let preview = env.preview(&lib, SyncDirection::FromDevice);
     let changes: Vec<u32> = preview
@@ -270,11 +224,16 @@ fn each_applied_sync_is_recorded_for_recent_syncs() {
 #[test]
 fn every_device_of_every_library_is_known_until_it_is_forgotten() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let other = env.core.create_library("Second").unwrap().id;
-    kobo_with(&env, &[dune_on_kobo()]);
+    let red_rising = ryn_fixtures::BookSpec::new("Red Rising", "Pierce Brown");
+    env.add_new_book(&other, "red-rising.epub", &red_rising);
+    let on_kobo = KoboBook::new("Books/Red Rising.epub", "Red Rising", "Pierce Brown");
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo(), on_kobo]);
     assert_eq!(env.core.known_devices().unwrap(), []);
     apply_all(&env, &lib, SyncDirection::FromDevice, true);
+    let before = env.core.known_devices().unwrap().remove(0);
+    assert_eq!(before.books, 1);
     apply_all(&env, &other, SyncDirection::FromDevice, true);
     let devices = env.core.known_devices().unwrap();
     assert_eq!(devices.len(), 1, "one device in two libraries is one entry");
@@ -282,9 +241,9 @@ fn every_device_of_every_library_is_known_until_it_is_forgotten() {
     assert!(kobo.key.starts_with("kobo:"));
     assert_eq!(kobo.name, "Kobo Elipsa");
     assert_eq!(kobo.art.as_deref(), Some("kobo-387"));
-    assert_eq!(kobo.books, 1);
-    assert!(kobo.last_synced.is_some());
-    assert!(kobo.first_synced <= kobo.last_synced.unwrap());
+    assert_eq!(kobo.books, 2, "one book in each library");
+    assert_eq!(kobo.first_synced, before.first_synced);
+    assert!(kobo.last_synced > before.last_synced, "{kobo:?} {before:?}");
     assert_eq!(kobo.connected.as_deref(), Some(env.kobo().as_path()));
     env.core
         .rename_device(&kobo.key, Some("Bedside Kobo"))
@@ -321,9 +280,9 @@ fn every_device_of_every_library_is_known_until_it_is_forgotten() {
 #[test]
 fn a_forget_and_a_rename_change_no_library_while_the_folder_of_one_is_away() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let away = env.core.create_library("On a disk").unwrap();
-    kobo_with(&env, &[dune_on_kobo()]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
     apply_all(&env, &lib, SyncDirection::FromDevice, true);
     apply_all(&env, &away.id, SyncDirection::FromDevice, true);
     let key = env.core.known_devices().unwrap()[0].key.clone();
@@ -368,10 +327,10 @@ fn a_forget_and_a_rename_change_no_library_while_the_folder_of_one_is_away() {
 #[test]
 fn the_e_readers_show_while_the_folder_of_another_library_is_away() {
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let away = env.core.create_library("On a disk").unwrap();
     let newer = env.core.create_library("Of a newer version").unwrap();
-    kobo_with(&env, &[dune_on_kobo()]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
     apply_all(&env, &lib, SyncDirection::FromDevice, true);
     let before = env.core.known_devices().unwrap();
     assert_eq!(before.len(), 1);
@@ -389,8 +348,8 @@ fn the_e_readers_show_while_the_folder_of_another_library_is_away() {
 #[test]
 fn the_e_readers_are_no_empty_list_while_another_process_holds_the_libraries() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[dune_on_kobo()]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
     apply_all(&env, &lib, SyncDirection::FromDevice, true);
     env.core.release_libraries();
     assert_eq!(
@@ -402,9 +361,9 @@ fn the_e_readers_are_no_empty_list_while_another_process_holds_the_libraries() {
 #[test]
 fn a_connected_device_tells_its_key_space_books_and_writes() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(
-        &env,
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(
+        DUNE_PATH,
         &[
             dune_on_kobo(),
             KoboBook::new("Books/Other.epub", "Other", "X"),
@@ -429,8 +388,8 @@ fn a_connected_device_tells_its_key_space_books_and_writes() {
 #[test]
 fn each_device_has_its_options_and_the_mac_has_a_connect_action() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[dune_on_kobo()]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
     let defaults = env.core.device_options().unwrap();
     assert!(defaults.merge && defaults.convert_to_kepub);
     apply_all(&env, &lib, SyncDirection::FromDevice, true);
@@ -493,8 +452,8 @@ fn each_device_has_its_options_and_the_mac_has_a_connect_action() {
 #[test]
 fn a_read_book_without_progress_that_is_opened_again_on_the_device_stays_finished() {
     let env = Env::new();
-    let lib = env.imported();
     let piranesi = BookId(7);
+    let lib = env.imported_books(&[piranesi]);
     env.core.set_status(&lib, piranesi, None).unwrap();
     let export = "Book Id,Title,Author,Additional Authors,ISBN,ISBN13,My Rating,Date Read,\
                   Bookshelves,Exclusive Shelf,My Review,Spoiler\n\
@@ -543,8 +502,8 @@ fn a_read_book_without_progress_that_is_opened_again_on_the_device_stays_finishe
 #[test]
 fn the_book_file_on_the_device_can_be_removed() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[]);
     assert_eq!(env.core.device_files(&lib, DUNE).unwrap(), []);
     env.core.send_to_device(&lib, &[DUNE]).unwrap();
     let files = env.core.device_files(&lib, DUNE).unwrap();
@@ -591,10 +550,6 @@ fn emma_on_kobo(seconds: i64) -> KoboBook {
     emma
 }
 
-fn kobo_db(env: &Env) -> rusqlite::Connection {
-    rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap()
-}
-
 fn read_in_the_reader(env: &Env, clock: &StepClock, lib: &LibraryId, book: BookId) {
     let reader = env.core.open_reader(lib, book).unwrap();
     clock.advance(60);
@@ -611,7 +566,7 @@ fn read_in_the_reader(env: &Env, clock: &StepClock, lib: &LibraryId, book: BookI
 fn the_time_read_adds_the_time_of_the_kobo_to_the_time_of_the_reader() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     let time = || env.core.book(&lib, EMMA).unwrap().time_spent_seconds;
     read_in_the_reader(&env, &clock, &lib, EMMA);
     assert_eq!(time(), Some(180));
@@ -627,7 +582,8 @@ fn the_time_read_adds_the_time_of_the_kobo_to_the_time_of_the_reader() {
         env.sync(&lib, SyncDirection::ToDevice);
         assert_eq!(time(), Some(7380));
     }
-    let on_kobo: i64 = kobo_db(&env)
+    let on_kobo: i64 = env
+        .kobo_db()
         .query_row(
             "SELECT CAST(TimeSpentReading AS INTEGER) FROM content WHERE ContentType = 6",
             [],
@@ -640,7 +596,7 @@ fn the_time_read_adds_the_time_of_the_kobo_to_the_time_of_the_reader() {
     for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
         assert_eq!(time_row(&env.preview(&lib, direction)), None);
     }
-    kobo_db(&env)
+    env.kobo_db()
         .execute(
             "UPDATE content SET TimeSpentReading = 10800, DateLastRead = '2026-01-02T10:00:00Z'
              WHERE ContentType = 6",
@@ -656,12 +612,12 @@ fn the_time_read_adds_the_time_of_the_kobo_to_the_time_of_the_reader() {
 #[test]
 fn the_time_of_the_kobo_that_calibre_kept_counts_once() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let time = || env.core.book(&lib, DUNE).unwrap().time_spent_seconds;
     let imported = time().expect("calibre kept the time of the Kobo");
     let mut dune = dune_on_kobo();
     dune.time_spent_reading = imported as i64;
-    kobo_with(&env, std::slice::from_ref(&dune));
+    env.kobo_with_dune(DUNE_PATH, std::slice::from_ref(&dune));
     assert_eq!(
         time_row(&env.preview(&lib, SyncDirection::FromDevice)),
         None
@@ -671,7 +627,7 @@ fn the_time_of_the_kobo_that_calibre_kept_counts_once() {
 
     std::fs::remove_dir_all(env.kobo()).unwrap();
     dune.time_spent_reading = 600;
-    kobo_with(&env, &[dune]);
+    env.kobo_with_dune(DUNE_PATH, &[dune]);
     env.sync(&lib, SyncDirection::FromDevice);
     assert_eq!(
         time(),
@@ -683,13 +639,13 @@ fn the_time_of_the_kobo_that_calibre_kept_counts_once() {
 #[test]
 fn the_review_names_what_it_leaves_out_and_what_starts_unticked() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = dune_on_kobo();
     dune.percent_read = 60;
     let mut stranger = KoboBook::new("Books/Stranger.epub", "A Stranger", "Nobody");
     stranger.read_status = 1;
     stranger.percent_read = 10;
-    kobo_with(&env, &[dune, stranger]);
+    env.kobo_with_dune(DUNE_PATH, &[dune, stranger]);
     let preview = env.preview(&lib, SyncDirection::FromDevice);
     let left: Vec<_> = preview
         .left_out_rows
@@ -758,10 +714,10 @@ fn the_review_names_what_it_leaves_out_and_what_starts_unticked() {
 #[test]
 fn a_newer_rating_on_the_target_has_its_date() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = dune_on_kobo();
     dune.rating = Some((3, "2026-01-01T10:00:00Z".into()));
-    kobo_with(&env, &[dune]);
+    env.kobo_with_dune(DUNE_PATH, &[dune]);
     env.core.set_rating(&lib, DUNE, Some(8)).unwrap();
     let preview = env.preview(&lib, SyncDirection::FromDevice);
     let rating = preview
@@ -783,42 +739,40 @@ fn a_newer_rating_on_the_target_has_its_date() {
 }
 
 #[test]
-fn eject_waits_for_a_write_and_ejects() {
+fn eject_takes_only_the_mount_of_a_connected_e_reader() {
     let env = Env::new();
-    kobo_with(&env, &[]);
+    write_device(&env.kobo(), &[]);
     let ejected = Arc::new(Mutex::new(Vec::new()));
     let seen = ejected.clone();
     env.core.set_ejector(Box::new(move |mount, _| {
         seen.lock().unwrap().push(mount.to_owned());
         Ok(())
     }));
-    let write = ryn_device::facts::begin_write(&env.kobo());
-    let releaser = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        drop(write);
-    });
     env.core.eject_device(&env.kobo()).unwrap();
-    releaser.join().unwrap();
+    let nothing = env.paths.mount_roots[0].join("Nothing");
+    let error = env.core.eject_device(&nothing).unwrap_err();
+    assert_eq!(error.kind, ryn_api::ErrorKind::NotConnected);
     assert_eq!(*ejected.lock().unwrap(), [env.kobo()]);
-    assert!(
-        env.core
-            .eject_device(&env.paths.mount_roots[0].join("Nothing"))
-            .is_err()
-    );
 }
 
 #[test]
-fn backups_have_a_folder_and_a_service_can_disconnect() {
+fn the_folder_of_the_backups_is_there_before_the_first_backup() {
     let env = Env::new();
     let folder = env.core.device_backups_folder().unwrap();
+    assert_eq!(folder, env.paths.app_support.join("kobo-backups"));
     assert!(folder.is_dir());
-    assert!(folder.ends_with("kobo-backups"));
+}
+
+#[test]
+fn a_disconnected_service_has_no_credentials() {
+    let env = Env::new();
     env.secrets
         .set(
             "goodreads.credentials",
             "{\"token\":\"t\",\"secret\":\"s\",\"user_id\":\"1\"}",
         )
         .unwrap();
+    assert!(env.core.services().unwrap()[0].connected);
     env.core.disconnect_service("goodreads").unwrap();
     assert_eq!(env.secrets.get("goodreads.credentials").unwrap(), None);
     let services = env.core.services().unwrap();
@@ -837,19 +791,19 @@ fn ratings(env: &Env, lib: &LibraryId) -> (Option<u8>, Vec<Option<u8>>) {
 #[test]
 fn a_rating_from_the_kobo_reaches_the_finished_read() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_rating(&lib, DUNE, None).unwrap();
     let mut dune = dune_on_kobo();
     dune.read_status = 2;
     dune.percent_read = 100;
     dune.rating = Some((2, "2026-01-01T10:00:00Z".into()));
-    kobo_with(&env, &[dune]);
+    env.kobo_with_dune(DUNE_PATH, &[dune]);
     apply_all(&env, &lib, SyncDirection::FromDevice, true);
     let (book, reads) = ratings(&env, &lib);
     assert_eq!(book, Some(8));
     assert_eq!(reads.last(), Some(&Some(8)));
     let earlier = reads.len();
-    let db = rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
+    let db = env.kobo_db();
     db.execute(
         "UPDATE ratings SET Rating = 5, DateModified = '2026-02-01T10:00:00Z'",
         [],
@@ -864,12 +818,41 @@ fn a_rating_from_the_kobo_reaches_the_finished_read() {
 }
 
 #[test]
+fn a_rating_that_is_the_same_in_whole_stars_keeps_its_quarter_stars() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    let mut dune = dune_on_kobo();
+    dune.rating = Some((4, "2030-01-01T10:00:00Z".into()));
+    env.kobo_with_dune(DUNE_PATH, &[dune]);
+    let has_rating_row = |direction| {
+        env.preview(&lib, direction).rows.iter().any(|row| {
+            matches!(
+                row.item,
+                SyncItem::Field {
+                    field: SyncField::Rating,
+                    ..
+                }
+            )
+        })
+    };
+    let both = [SyncDirection::FromDevice, SyncDirection::ToDevice];
+    for (quarters, differs) in [(12, true), (15, false), (16, false), (17, true)] {
+        env.core.set_rating(&lib, DUNE, Some(quarters)).unwrap();
+        let rows = both.map(has_rating_row);
+        assert_eq!(rows, [differs; 2], "{quarters} quarter stars");
+    }
+    env.core.set_rating(&lib, DUNE, Some(15)).unwrap();
+    env.sync_replacing(&lib);
+    assert_eq!(env.core.book(&lib, DUNE).unwrap().row.rating, Some(15));
+}
+
+#[test]
 fn an_older_time_of_the_same_kobo_has_the_date_of_the_newer_one() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     write_device(&env.kobo(), &[emma_on_kobo(7200)]);
     env.sync(&lib, SyncDirection::FromDevice);
-    kobo_db(&env)
+    env.kobo_db()
         .execute(
             "UPDATE content SET TimeSpentReading = 60, DateLastRead = '2025-06-01T10:00:00Z'
              WHERE ContentType = 6",
@@ -906,7 +889,7 @@ fn books_whose_paths_look_the_same_get_their_own_files() {
     }
     let report = env.core.add_books(&lib, &files).unwrap();
     assert!(report.failed.is_empty(), "{:?}", report.failed);
-    kobo_with(&env, &[]);
+    env.kobo_with_dune(DUNE_PATH, &[]);
     let books: Vec<BookId> = env
         .core
         .list_books(&lib, &ryn_api::BookQuery::default())
@@ -929,8 +912,8 @@ fn books_whose_paths_look_the_same_get_their_own_files() {
 #[test]
 fn a_removal_that_stopped_after_the_file_went_finishes() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[]);
     env.core.send_to_device(&lib, &[DUNE]).unwrap();
     let files = env.core.device_files(&lib, DUNE).unwrap();
     let path = env.kobo().join(&files[0].path);
@@ -975,8 +958,8 @@ fn a_folder_with_the_signs_of_a_kindle_and_an_android_tolino_is_a_tolino() {
 #[test]
 fn a_kobo_beside_an_android_tolino_still_syncs() {
     let env = Env::new();
-    let lib = env.imported();
-    kobo_with(&env, &[dune_on_kobo()]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
     android_tolino(&env);
     let kinds: Vec<_> = env
         .core
@@ -996,6 +979,9 @@ fn a_kobo_beside_an_android_tolino_still_syncs() {
         env.core.detect_device().unwrap().map(|d| d.kind),
         Some(ryn_api::DeviceKind::Kobo)
     );
-    assert!(env.core.device_books(&lib).is_ok());
-    assert!(env.core.sync_counts(&lib, &env.kobo()).is_ok());
+    let contents = env.core.device_books(&lib).unwrap();
+    assert_eq!(contents.in_library, [DUNE], "the books of the Kobo");
+    env.sync(&lib, SyncDirection::FromDevice);
+    let row = env.core.book(&lib, DUNE).unwrap().row;
+    assert_eq!(row.percent_read, Some(40.0));
 }

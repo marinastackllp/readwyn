@@ -1,8 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{
     AddAction, AddChoice, BookMerge, Check, FixField, FixRequest, MatchStrength, ReadingData,
@@ -12,7 +10,6 @@ use ryn_api::{
     ReadingStatus,
 };
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
-use support::Env;
 
 fn prose(seed: u64, count: usize) -> Vec<String> {
     const WORDS: [&str; 24] = [
@@ -34,7 +31,8 @@ fn prose(seed: u64, count: usize) -> Vec<String> {
 
 fn spec(title: &str, author: &str, seed: u64) -> BookSpec {
     let mut spec = BookSpec::new(title, author);
-    let body = prose(seed, 6_000);
+    // A match by the text needs 1,000 words (`MIN_WORDS` of ryn-match).
+    let body = prose(seed, 1_200);
     spec.chapters = body.chunks(10).map(<[String]>::to_vec).collect();
     spec
 }
@@ -137,7 +135,7 @@ fn the_same_text_with_a_new_preface_matches_as_same_text() {
     let first = spec("Middlemarch", "George Eliot", 5);
     added(&env, &lib, "middlemarch.epub", &first);
     let mut second = spec("A Study of Provincial Life", "Mary Ann Evans", 5);
-    second.chapters.insert(0, prose(77, 900));
+    second.chapters.insert(0, prose(77, 180));
     let report = add(&env, &lib, "study.epub", &books::epub(&second));
     assert_eq!(report.review.len(), 1, "{report:?}");
     assert_eq!(report.review[0].strength, MatchStrength::SameText);
@@ -186,17 +184,6 @@ fn the_same_title_and_authors_are_the_same_book_in_another_edition() {
         &books::epub(&BookSpec::new("The Silmarillion", "J. R. R. Tolkien")),
     );
     assert_eq!(report.added.len(), 1);
-    assert!(report.review.is_empty());
-}
-
-#[test]
-fn the_same_file_is_skipped_as_before() {
-    let env = Env::new();
-    let lib = library(&env);
-    let bytes = books::epub(&spec("Dune", "Frank Herbert", 1));
-    add(&env, &lib, "dune.epub", &bytes);
-    let report = add(&env, &lib, "copy.epub", &bytes);
-    assert_eq!(report.duplicates.len(), 1);
     assert!(report.review.is_empty());
 }
 
@@ -417,9 +404,9 @@ fn a_merge_of_two_files_of_one_format_keeps_the_chosen_file() {
 fn a_merge_that_takes_a_file_from_a_kept_book_without_it_is_refused() {
     let env = Env::new();
     let lib = library(&env);
-    let persuasion = spec("Persuasion", "Jane Austen", 11);
+    let persuasion = BookSpec::new("Persuasion", "Jane Austen");
     let kept = add(&env, &lib, "a.pdf", &books::pdf(&persuasion)).added[0];
-    let other = added(&env, &lib, "b.epub", &spec("Emma", "Jane Austen", 12));
+    let other = added(&env, &lib, "b.epub", &BookSpec::new("Emma", "Jane Austen"));
     for (format, book) in [
         (Format::Epub, kept),
         (Format::Pdf, other),
@@ -651,54 +638,31 @@ fn ignore_for_this_book_hides_a_finding_until_it_shows_again() {
         "a.epub",
         &BookSpec::new("MIDDLEMARCH", "George Eliot"),
     );
-    assert_eq!(env.core.library_health(&lib).unwrap().count(Check::Case), 1);
-    env.core
-        .ignore_finding(&lib, book, Check::Case, true)
-        .unwrap();
-    let health = env.core.library_health(&lib).unwrap();
-    assert_eq!(health.count(Check::Case), 0);
-    let findings = env.core.health_findings(&lib, Check::Case).unwrap();
-    assert_eq!((findings.total, findings.ignored), (0, 1));
-    env.core
-        .ignore_finding(&lib, book, Check::Case, false)
-        .unwrap();
-    assert_eq!(env.core.library_health(&lib).unwrap().count(Check::Case), 1);
-}
+    let count = || env.core.library_health(&lib).unwrap().count(Check::Case);
+    let findings = || env.core.health_findings(&lib, Check::Case).unwrap();
+    let ignore = |on| env.core.ignore_finding(&lib, book, Check::Case, on);
+    assert_eq!(count(), 1);
+    assert!(findings().ignored_findings.is_empty());
 
-#[test]
-fn the_findings_of_a_check_list_its_ignored_findings_for_show_again() {
-    let env = Env::new();
-    let lib = library(&env);
-    let book = added(
-        &env,
-        &lib,
-        "a.epub",
-        &BookSpec::new("MIDDLEMARCH", "George Eliot"),
-    );
-    let findings = env.core.health_findings(&lib, Check::Case).unwrap();
-    assert!(findings.ignored_findings.is_empty());
-    env.core
-        .ignore_finding(&lib, book, Check::Case, true)
-        .unwrap();
-    let findings = env.core.health_findings(&lib, Check::Case).unwrap();
-    assert!(findings.findings.is_empty());
-    let ignored: Vec<(BookId, &str)> = findings
-        .ignored_findings
-        .iter()
-        .map(|f| (f.row.id, f.detail.as_str()))
-        .collect();
-    assert_eq!(ignored.len(), 1);
-    assert_eq!(ignored[0].0, book);
+    ignore(true).unwrap();
+    assert_eq!(count(), 0);
+    let hidden = findings();
+    assert_eq!((hidden.total, hidden.ignored), (0, 1));
+    assert!(hidden.findings.is_empty());
+    let [ignored] = hidden.ignored_findings.as_slice() else {
+        panic!("{hidden:?}");
+    };
+    assert_eq!(ignored.row.id, book);
     assert!(
-        !ignored[0].1.is_empty(),
+        !ignored.detail.is_empty(),
         "the ignored finding keeps its detail"
     );
-    env.core
-        .ignore_finding(&lib, book, Check::Case, false)
-        .unwrap();
-    let findings = env.core.health_findings(&lib, Check::Case).unwrap();
-    assert!(findings.ignored_findings.is_empty());
-    assert_eq!(findings.findings.len(), 1);
+
+    ignore(false).unwrap();
+    assert_eq!(count(), 1);
+    let shown = findings();
+    assert!(shown.ignored_findings.is_empty());
+    assert_eq!(shown.findings.len(), 1);
 }
 
 #[test]

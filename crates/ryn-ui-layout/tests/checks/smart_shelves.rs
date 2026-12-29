@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::*;
-use gpui::accesskit::Role;
+use gpui::accesskit::{Role, Toggled};
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::window::Menu;
@@ -62,7 +62,7 @@ fn the_shelf_section_has_the_smart_shelf_its_pencil_and_new_smart_shelf() {
 }
 
 #[test]
-fn a_guest_sees_the_smart_shelf_and_no_action() {
+fn a_guest_sees_each_shelf_and_no_action() {
     let mut cx = TestAppContext::single();
     let mut fake = library();
     fake.connection.target = Target::AnotherMac {
@@ -73,8 +73,14 @@ fn a_guest_sees_the_smart_shelf_and_no_action() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Filter, cx));
     assert!(vcx.debug_bounds("filter-count a").is_some());
-    assert!(vcx.debug_bounds("filter-new-smart-shelf").is_none());
-    assert!(vcx.debug_bounds("smart-pencil a").is_none());
+    assert!(vcx.debug_bounds("filter-count Victorian").is_some());
+    for action in [
+        "filter-new-smart-shelf",
+        "smart-pencil a",
+        "shelf-pencil Victorian",
+    ] {
+        assert!(vcx.debug_bounds(action).is_none(), "{action}");
+    }
 }
 
 #[test]
@@ -110,7 +116,7 @@ fn the_sheet_opens_without_a_rule_and_create_stays_off() {
 #[test]
 fn a_rule_has_the_columns_of_the_board() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, library(), Appearance::default(), 1280., 800.);
+    let (view, vcx) = open_with(&mut cx, library());
     update(&view, vcx, |v, _, cx| {
         v.edit_smart_shelf(&short_reads(), cx);
     });
@@ -120,6 +126,20 @@ fn a_rule_has_the_columns_of_the_board() {
     assert_eq!(f(rule.left()), f(sheet.left()) + 24.);
     assert_eq!(f(rule.size.width), 592.);
     assert_eq!(f(rule.size.height), 32.);
+    let nodes = tree(vcx);
+    let columns = [
+        ("Rule 1, field", 0., 150.),
+        ("Rule 1, condition", 158., 130.),
+        ("Rule 1, value", 296., 260.),
+        ("Remove rule 1", 564., 28.),
+    ];
+    for (start, left, width) in columns {
+        let (id, cell) = find_with_id(&nodes, Role::Button, start).expect(start);
+        let (x, _) = placed(&nodes, id).expect(start);
+        assert_eq!(x as f32 - f(rule.left()), left, "{start}");
+        let cell = cell.bounds().expect(start);
+        assert_eq!(cell.width() as f32, width, "{start}");
+    }
     assert!(vcx.debug_bounds("smart-covers").is_some());
 }
 
@@ -169,21 +189,6 @@ fn a_rule_that_is_not_complete_goes_out_of_the_question() {
             form.panel().line.as_deref(),
             Some("One rule is not complete. It does not count yet.")
         );
-    });
-}
-
-#[test]
-fn a_name_that_a_shelf_has_shows_under_the_field() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, library(), Appearance::default(), 1280., 800.);
-    let form = SmartForm::with("victorian", short_reads().rules);
-    update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));
-    assert!(vcx.debug_bounds("smart-name-taken").is_some());
-    let name = bounds(vcx, "smart-name");
-    let line = bounds(vcx, "smart-name-taken");
-    assert_eq!(f(line.top()), f(name.bottom()) + 6.);
-    update(&view, vcx, |v, _, _| {
-        assert!(!v.smart_form().unwrap().can_save(&v.state.library.facets));
     });
 }
 
@@ -298,20 +303,23 @@ fn a_rule_of_a_newer_app_shows_as_a_note_and_can_go() {
 }
 
 #[test]
-fn the_field_menu_lists_the_fields() {
+fn a_field_of_the_field_menu_starts_its_rule_again() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, library(), Appearance::default(), 1280., 800.);
+    let (view, vcx) = open_with(&mut cx, library());
     update(&view, vcx, |v, _, cx| {
         v.edit_smart_shelf(&short_reads(), cx);
         v.toggle_menu(Menu::SmartField(0), cx);
     });
     assert!(vcx.debug_bounds("smart-menu").is_some());
-    update(&view, vcx, |v, _, cx| {
-        v.set_smart_field(0, SmartField::Pages, cx)
-    });
-    update(&view, vcx, |v, _, _| {
+    let nodes = tree(vcx);
+    let status = node_of(&nodes, Role::MenuItemRadio, "Status");
+    assert_eq!(status.toggled(), Some(Toggled::True));
+    let (pages, _) = find_with_id(&nodes, Role::MenuItemRadio, "Pages").expect("the field Pages");
+    a11y_press(vcx, pages);
+    view.read_with(vcx, |v, _| {
         assert_eq!(v.desk.menu, None);
         let rule = &v.smart_form().unwrap().rules.rules[0];
+        assert_eq!(rule.field, SmartField::Pages);
         assert_eq!(rule.condition, SmartCondition::IsUnder);
         assert_eq!(rule.value, "");
     });

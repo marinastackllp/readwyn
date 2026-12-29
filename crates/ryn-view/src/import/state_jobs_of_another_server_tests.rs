@@ -11,6 +11,7 @@ use crate::import::actions;
 struct Server {
     connection: Connection,
     jobs: Mutex<Vec<Job>>,
+    unseen: Mutex<UnseenImports>,
 }
 
 impl PartialBackend for Server {
@@ -23,7 +24,7 @@ impl PartialBackend for Server {
     }
 
     fn unseen_imports(&self) -> ApiResult<UnseenImports> {
-        Ok([(LibraryId("home".into()), JobId(1))].into())
+        Ok(self.unseen.lock().unwrap().clone())
     }
 }
 
@@ -41,10 +42,15 @@ fn first_job(kind: JobKind, library: &str) -> Mutex<Vec<Job>> {
     Mutex::new(vec![Job::running(JobId(1), kind, &library, 10)])
 }
 
+fn unseen() -> UnseenImports {
+    [(LibraryId("home".into()), JobId(1))].into()
+}
+
 fn this_mac(kind: JobKind) -> Server {
     Server {
         connection: Connection::this_mac("This Mac"),
         jobs: first_job(kind, "home"),
+        unseen: Mutex::new(unseen()),
     }
 }
 
@@ -59,6 +65,7 @@ fn another_mac(kind: JobKind) -> Server {
             ..Connection::default()
         },
         jobs: first_job(kind, "kids"),
+        unseen: Mutex::new(unseen()),
     }
 }
 
@@ -120,21 +127,37 @@ fn a_look_at_the_jobs_during_the_switch_says_nothing() {
 
 #[test]
 fn an_import_that_ended_while_another_server_showed_says_its_end_after_the_switch_back() {
-    let (here, there) = (this_mac(JobKind::Import), another_mac(JobKind::Import));
-    let mut state = window(&here);
-    look(&mut state, &here);
-    state.apply_new_connection(there.connection.clone());
-    look(&mut state, &there);
-    here.end(JobState::Done);
-    state.library.libraries = vec![info("kids", "Kids")];
-    state.apply_new_connection(here.connection.clone());
-    look(&mut state, &here);
-    assert_eq!(state.import_done(), None, "the name is not known");
+    for began_before_the_switch in [true, false] {
+        let (here, there) = (this_mac(JobKind::Import), another_mac(JobKind::Import));
+        let import = std::mem::take(&mut *here.jobs.lock().unwrap());
+        here.unseen.lock().unwrap().clear();
+        let begin = || {
+            *here.jobs.lock().unwrap() = import.clone();
+            *here.unseen.lock().unwrap() = unseen();
+        };
+        if began_before_the_switch {
+            begin();
+        }
+        let mut state = window(&here);
+        look(&mut state, &here);
+        state.apply_new_connection(there.connection.clone());
+        look(&mut state, &there);
+        begin();
+        here.end(JobState::Done);
+        state.library.libraries = vec![info("kids", "Kids")];
+        state.apply_new_connection(here.connection.clone());
+        look(&mut state, &here);
+        assert_eq!(state.import_done(), None, "the name is not known");
 
-    state.library.libraries = vec![info("home", "Home")];
-    look(&mut state, &here);
-    let done = state.import_done().map(|done| done.headline.as_str());
-    assert_eq!(done, Some("Imported 7 books into Home."));
+        state.library.libraries = vec![info("home", "Home")];
+        look(&mut state, &here);
+        let done = state.import_done().map(|done| done.headline.as_str());
+        assert_eq!(
+            done,
+            Some("Imported 7 books into Home."),
+            "began before the switch: {began_before_the_switch}"
+        );
+    }
 }
 
 #[test]

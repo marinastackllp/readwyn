@@ -1,8 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::Path;
 
+use crate::support::Env;
 use rusqlite::Connection;
 use ryn_api::calls::*;
 use ryn_api::{
@@ -10,8 +10,8 @@ use ryn_api::{
     SyncDirection, SyncItem,
 };
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
-use support::Env;
 
+const EMMA: BookId = BookId(3);
 const PIRANESI: BookId = BookId(7);
 
 fn spec() -> ryn_fixtures::books::BookSpec {
@@ -117,7 +117,7 @@ fn library_note(env: &Env, lib: &LibraryId, id: &str) -> Option<ryn_api::Annotat
 #[test]
 fn a_mac_highlight_on_a_kepub_shows_on_the_kobo_at_the_same_text() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_on_kobo(&env, true);
     env.sync(&lib, SyncDirection::FromDevice);
     let quote = "I keep a list of the statues that I like best, and why.";
@@ -163,7 +163,7 @@ fn a_mac_highlight_on_a_kepub_shows_on_the_kobo_at_the_same_text() {
 #[test]
 fn a_mac_highlight_on_an_epub_shows_on_the_kobo_at_the_same_text() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_on_kobo(&env, false);
     env.sync(&lib, SyncDirection::FromDevice);
     let quote = "Water moved in the lower halls with a sound like slow breathing.";
@@ -197,7 +197,7 @@ fn a_mac_highlight_on_an_epub_shows_on_the_kobo_at_the_same_text() {
 #[test]
 fn a_kobo_highlight_on_an_epub_comes_with_its_anchor_and_context() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_on_kobo(&env, false);
     env.sync(&lib, SyncDirection::FromDevice);
     let quote = "Water moved in the lower halls with a sound like slow breathing.";
@@ -323,7 +323,7 @@ fn apply(
 #[test]
 fn highlights_of_one_device_survive_a_second_device_and_reach_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let a = env.paths.mount_roots[0].join("KoboA");
     let b = env.paths.mount_roots[0].join("KoboB");
     let text_a = piranesi_at(&a, "from-a", (0, 1), 1);
@@ -389,9 +389,9 @@ fn highlights_of_one_device_survive_a_second_device_and_reach_it() {
 }
 
 #[test]
-fn each_sync_shows_a_preview_first_and_changes_nothing_before_it_applies() {
+fn a_preview_changes_nothing_and_stays_until_an_apply_of_one_of_the_two_directions() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let kobo_text = piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     let quote = "I keep a list of the statues that I like best, and why.";
     let mac = mac_highlight(
@@ -405,8 +405,8 @@ fn each_sync_shows_a_preview_first_and_changes_nothing_before_it_applies() {
     let records = support::record_count(&data);
     let database = std::fs::read(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
 
-    let to_device = env.preview(&lib, SyncDirection::ToDevice);
     let from_device = env.preview(&lib, SyncDirection::FromDevice);
+    let to_device = env.preview(&lib, SyncDirection::ToDevice);
     assert_eq!(support::record_count(&data), records);
     assert_eq!(
         std::fs::read(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap(),
@@ -425,64 +425,32 @@ fn each_sync_shows_a_preview_first_and_changes_nothing_before_it_applies() {
     assert_eq!(report.highlights_added, 1);
     assert!(library_ids(&env, &lib).contains(&"kobo-1".to_owned()));
     assert!(row(&env, &mac).is_none());
-    assert!(
-        env.core
-            .apply_device_sync(&lib, to_device.id, &SyncChoices::default())
-            .is_err()
-    );
-    assert!(
-        env.core
-            .apply_device_sync(&lib, from_device.id, &SyncChoices::default())
-            .is_err()
-    );
-}
-
-#[test]
-fn the_preview_of_the_other_direction_stays_until_an_apply() {
-    let env = Env::new();
-    let lib = env.imported();
-    piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
-    let quote = "I keep a list of the statues that I like best, and why.";
-    let mac = mac_highlight(&env, &lib, quote, HighlightColor::Green, None);
-
-    let from_device = env.preview(&lib, SyncDirection::FromDevice);
-    let to_device = env.preview(&lib, SyncDirection::ToDevice);
-    let report = apply(&env, &lib, from_device.id, true, vec![]);
-    assert_eq!(report.highlights_added, 1);
-    assert!(library_ids(&env, &lib).contains(&"kobo-1".to_owned()));
-    assert!(row(&env, &mac).is_none());
-
-    let error = env
-        .core
-        .apply_device_sync(&lib, to_device.id, &SyncChoices::default())
-        .unwrap_err();
-    assert!(error.message.contains("out of date"), "{error}");
-    assert!(row(&env, &mac).is_none());
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
+    for used in [to_device.id, from_device.id] {
+        let again = env
+            .core
+            .apply_device_sync(&lib, used, &SyncChoices::default());
+        let error = again.unwrap_err();
+        assert!(error.message.contains("out of date"), "{error}");
     }
+    assert!(row(&env, &mac).is_none());
+
+    env.preview(&lib, SyncDirection::FromDevice);
+    let newer = env.preview(&lib, SyncDirection::ToDevice);
+    let report = apply(&env, &lib, newer.id, true, vec![]);
+    assert_eq!(report.highlights_added, 1);
+    assert!(row(&env, &mac).is_some());
 }
 
 #[test]
 fn the_preview_of_the_other_direction_stays_for_a_copy_of_the_same_device() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let first = env.paths.mount_roots[0].join("CopyA");
     piranesi_at(&first, "kobo-1", (0, 1), 1);
     env.sync_at(&lib, &first, SyncDirection::FromDevice);
     assert!(first.join(".readwyn/device-id").exists());
     let second = env.paths.mount_roots[0].join("CopyB");
-    copy_tree(&first, &second);
+    support::copy_folder(&first, &second);
     let other = env.paths.mount_roots[0].join("OtherKobo");
     piranesi_at(&other, "kobo-2", (0, 1), 1);
 
@@ -512,7 +480,7 @@ fn the_preview_of_the_other_direction_stays_for_a_copy_of_the_same_device() {
 #[test]
 fn a_new_preview_of_one_direction_puts_the_earlier_one_out_of_date() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     let first = env.preview(&lib, SyncDirection::FromDevice);
     let second = env.preview(&lib, SyncDirection::FromDevice);
@@ -528,7 +496,7 @@ fn a_new_preview_of_one_direction_puts_the_earlier_one_out_of_date() {
 #[test]
 fn an_unchecked_row_is_left_out() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     let first = "I keep a list of the statues that I like best, and why.";
     let second = "Water moved in the lower halls with a sound like slow breathing.";
@@ -559,7 +527,7 @@ fn an_unchecked_row_is_left_out() {
 #[test]
 fn replacing_lists_and_applies_the_deletions() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     let quote = "I keep a list of the statues that I like best, and why.";
     let mac = mac_highlight(&env, &lib, quote, HighlightColor::Yellow, None);
@@ -599,7 +567,7 @@ fn replacing_lists_and_applies_the_deletions() {
 #[test]
 fn the_target_takes_the_source_version_and_a_newer_target_is_a_hint() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     env.sync(&lib, SyncDirection::FromDevice);
     env.core
@@ -647,7 +615,7 @@ fn the_target_takes_the_source_version_and_a_newer_target_is_a_hint() {
 #[test]
 fn a_highlight_that_changed_later_on_the_kobo_shows_the_date_of_that_change() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     env.sync(&lib, SyncDirection::FromDevice);
     db_at(&env.kobo())
@@ -672,7 +640,7 @@ fn a_highlight_that_changed_later_on_the_kobo_shows_the_date_of_that_change() {
 #[test]
 fn reading_values_follow_the_direction_and_progress_can_move_back() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     db_at(&env.kobo())
         .execute(
@@ -728,7 +696,7 @@ fn reading_values_follow_the_direction_and_progress_can_move_back() {
 #[test]
 fn nothing_goes_to_the_device_while_it_adds_books() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     let quote = "I keep a list of the statues that I like best, and why.";
     let id = mac_highlight(&env, &lib, quote, HighlightColor::Yellow, None);
@@ -754,7 +722,7 @@ fn nothing_goes_to_the_device_while_it_adds_books() {
 }
 
 fn kobo_1_on_both_sides(env: &Env) -> LibraryId {
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     env.sync(&lib, SyncDirection::FromDevice);
     lib
@@ -850,7 +818,7 @@ fn a_note_with_a_joined_emoji_is_the_same_on_both_sides_and_stays_whole() {
 fn highlight_in_the_older_copy_on_the_kobo(env: &Env) -> (LibraryId, String) {
     const EPUB: &str = "Books/Susanna Clarke - Piranesi.epub";
     const KEPUB: &str = "Books/Susanna Clarke - Piranesi.kepub.epub";
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA, PIRANESI]);
     let copy = |path: &str| {
         let mut book = KoboBook::new(path, "Piranesi", "Susanna Clarke");
         book.read_status = 1;
@@ -883,7 +851,6 @@ fn highlight_in_the_older_copy_on_the_kobo(env: &Env) -> (LibraryId, String) {
 
 #[test]
 fn a_highlight_in_another_copy_on_the_kobo_is_left_out_and_the_rest_syncs() {
-    const EMMA: BookId = BookId(3);
     let env = Env::new();
     let (lib, id) = highlight_in_the_older_copy_on_the_kobo(&env);
     env.core

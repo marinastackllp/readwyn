@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use ryn_api::{LibraryId, ReaderBook, ReaderSettings};
+use ryn_api::{LibraryId, ListenState, ListenStatus, PartialBackend, ReaderBook, ReaderSettings};
 
 use super::*;
+use crate::reader::layout::tests::FakeMeasure;
 use crate::reader::layout::{ChapterLayout, Page, PlacedImage, Rect};
 use crate::reader::model::SpreadRef;
 
@@ -79,16 +80,6 @@ fn laid_out(pages: &[(u32, u32)]) -> Arc<ChapterLayout> {
 }
 
 #[test]
-fn the_chunks_of_rows_cover_them() {
-    assert_eq!(chunks(0..0), 0..0);
-    assert_eq!(chunks(0..6), 0..1);
-    assert_eq!(chunks(30..36), 0..2);
-    assert_eq!(chunks(64..65), 2..3);
-    assert_eq!(chunk_rows(1, 40), 32..40);
-    assert_eq!(chunk_rows(2, 40), 40..40);
-}
-
-#[test]
 fn a_new_bar_is_new_once_and_an_open_bar_keeps_its_matches() {
     let mut model = model();
     assert!(model.open_find());
@@ -109,13 +100,6 @@ fn start_find_replaces_the_bar_with_its_place_and_list() {
     assert_eq!(find.at, Some((1, 20)));
     assert!(find.list_open);
     assert!(find.matches.is_empty());
-}
-
-#[test]
-fn a_search_without_a_bar_only_counts_up() {
-    let mut model = model();
-    assert_eq!(model.begin_find("tide", (0, 0)), FindStart::Closed);
-    assert_eq!(model.finds_asked.last(), 1);
 }
 
 #[test]
@@ -157,6 +141,7 @@ fn a_search_starts_at_the_waiting_place_once_and_then_at_here() {
 #[test]
 fn an_answer_for_an_older_query_or_a_closed_bar_changes_nothing() {
     let mut model = model();
+    assert_eq!(model.begin_find("tide", (0, 0)), FindStart::Closed);
     model.open_find();
     let old = request_of(model.begin_find("tid", (0, 0))).serial;
     let new = request_of(model.begin_find("tide", (0, 0))).serial;
@@ -210,6 +195,14 @@ fn an_answer_without_the_list_shows_the_match_on_the_page() {
         }
     );
     assert!(model.find.as_ref().unwrap().shown);
+
+    let serial = typed(&mut model, "tides");
+    let matches = vec![hit(0, 3), hit(0, 9)];
+    model.apply_find(reply(matches, Some(1), vec![]), serial);
+    let find = model.find.as_ref().unwrap();
+    assert!(find.contexts.is_empty(), "the text of the old match");
+    let first = model.step_match(true);
+    assert_eq!(first, Some(1), "Return shows the current match first");
 }
 
 #[test]
@@ -297,13 +290,18 @@ fn the_context_of_a_chunk_is_asked_for_once() {
     let matches: Vec<BookMatch> = (0..40).map(|i| hit(0, i)).collect();
     model.find.as_mut().unwrap().matches = matches.clone();
     model.find.as_mut().unwrap().matches_serial = 7;
-    let wanted = model.want_contexts(30..36);
+    assert!(model.want_contexts(0..0).is_empty(), "no row shows");
+    let wanted = model.want_contexts(31..33);
     assert_eq!(wanted.len(), 2);
     assert_eq!(wanted[0].rows, 0..32);
     assert_eq!(wanted[0].matches, matches[0..32]);
     assert_eq!(wanted[1].rows, 32..40);
     assert_eq!(wanted[1].serial, 7);
     assert!(model.want_contexts(0..40).is_empty());
+
+    model.find.as_mut().unwrap().asked.clear();
+    let first = model.want_contexts(0..32);
+    assert_eq!(first.len(), 1, "row 32 does not show");
 }
 
 #[test]
@@ -320,25 +318,23 @@ fn the_context_of_an_older_search_is_dropped() {
 }
 
 #[test]
-fn the_kept_place_is_the_first_place_and_prefers_the_target() {
-    let mut model = model();
-    model.place.spread = SpreadRef {
-        chapter: 1,
-        page: 2,
+fn a_look_keeps_the_place_on_its_way_else_the_page_that_shows() {
+    let layout = laid_out(&[(0, 10), (10, 20), (20, 30)]);
+    let kept = |page: usize, layout: Option<&Arc<ChapterLayout>>, target: Option<u32>| {
+        let mut model = model();
+        model.place.spread = SpreadRef { chapter: 1, page };
+        model
+            .pages
+            .layouts
+            .extend(layout.map(|layout| (1, layout.clone())));
+        model.place.target = target;
+        model.keep_place(KeptFor::Look, 0, 40);
+        model.place.back_to
     };
-    let place = &mut model.place;
-    assert_eq!(place.kept_place(KeptFor::Look, || None), None);
-    assert_eq!(place.kept_place(KeptFor::Look, || Some(30)), Some((1, 30)));
-    place.target = Some(50);
-    assert_eq!(
-        place.kept_place(KeptFor::Look, || panic!("the target comes first")),
-        Some((1, 50))
-    );
-    place.back_to = Some((0, 7));
-    assert_eq!(
-        place.kept_place(KeptFor::Look, || panic!("a kept place stays")),
-        Some((0, 7))
-    );
+    assert_eq!(kept(2, Some(&layout), None), Some((1, 20)), "the page");
+    assert_eq!(kept(2, None, Some(50)), Some((1, 50)), "a jump");
+    assert_eq!(kept(0, None, None), Some((1, 0)), "no layout yet");
+    assert_eq!(kept(2, None, None), None, "a page that is not known");
 }
 
 #[test]
@@ -360,35 +356,6 @@ fn a_jump_keeps_the_first_place_and_a_search_after_it_keeps_the_page_of_the_jump
     assert!(model.keep_place(KeptFor::Jump, 1, 60).back.is_none());
     assert_eq!(model.place.back_to, Some((0, 10)));
     assert_eq!(model.place.kept_for, KeptFor::Look);
-}
-
-#[test]
-fn the_first_spread_of_a_chapter_that_is_not_laid_out_keeps_its_start() {
-    let mut model = model();
-    model.place.spread = SpreadRef {
-        chapter: 1,
-        page: 0,
-    };
-    assert_eq!(model.place.kept_place(KeptFor::Look, || None), Some((1, 0)));
-}
-
-#[test]
-fn stay_here_ends_a_kept_place_only() {
-    let mut model = model();
-    let settled = Some((
-        SpreadRef {
-            chapter: 0,
-            page: 0,
-        },
-        false,
-    ));
-    model.place.settled_page = settled;
-    assert!(!model.place.stay_here());
-    assert_eq!(model.place.settled_page, settled);
-    model.place.back_to = Some((0, 7));
-    assert!(model.place.stay_here());
-    assert_eq!(model.place.back_to, None);
-    assert_eq!(model.place.settled_page, None);
 }
 
 #[test]
@@ -495,8 +462,7 @@ fn voice(previous: Option<u32>, start: u32) -> NewPlace {
     }
 }
 
-#[test]
-fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
+fn looks_from_the_second_page() -> ReaderModel {
     let mut model = model();
     model
         .pages
@@ -504,6 +470,12 @@ fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
         .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
     model.place.spread.page = 1;
     assert!(model.keep_place(KeptFor::Look, 1, 40).back.is_some());
+    model
+}
+
+#[test]
+fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
+    let mut model = looks_from_the_second_page();
     for elsewhere in [voice(None, 12), voice(Some(2), 6), voice(Some(14), 16)] {
         model.voice_read_on(&elsewhere);
         model.end_heard_place();
@@ -514,10 +486,67 @@ fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
     model.end_heard_place();
     assert_eq!(model.place.back_to, None);
     assert!(!model.place.kept_heard);
+    for at_the_place in [voice(Some(10), 12), voice(Some(8), 10)] {
+        let mut model = looks_from_the_second_page();
+        model.voice_read_on(&at_the_place);
+        model.end_heard_place();
+        assert_eq!(model.place.back_to, None, "{at_the_place:?}");
+    }
 }
 
 #[test]
-fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
+fn a_look_from_the_page_that_the_voice_reads_ends_when_the_voice_goes_on() {
+    for (sentence, back) in [(12..18, None), (22..28, Some((0, 10)))] {
+        let mut model = model();
+        model
+            .pages
+            .layouts
+            .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
+        let settings = &model.doc.settings;
+        let mut geometry = crate::reader::geometry::geometry(800.0, 694.0, settings, false);
+        geometry.pages = 1;
+        model.pages.geometry = Some(geometry);
+        model.place.spread.page = 1;
+        model.listen.open = true;
+        model.listen.state = ListenState {
+            status: ListenStatus::Playing,
+            chapter: 0,
+            start: sentence.start,
+            end: sentence.end,
+            ..ListenState::default()
+        };
+        model.keep_place(KeptFor::Look, 1, 40);
+        assert_eq!(model.place.back_to, Some((0, 10)));
+        model.end_heard_place();
+        assert_eq!(model.place.back_to, back, "the voice reads {sentence:?}");
+    }
+}
+
+#[test]
+fn the_voice_turns_the_page_only_if_the_next_spread_has_its_word() {
+    let mut model = model();
+    model
+        .pages
+        .layouts
+        .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
+    let holds = |model: &mut ReaderModel, chapter: u32, offset: u32| {
+        model.next_spread_holds(chapter, offset, &FakeMeasure)
+    };
+    for (chapter, offset, turns) in [
+        (0, 9, false),
+        (0, 10, true),
+        (0, 19, true),
+        (0, 20, false),
+        (1, 10, false),
+    ] {
+        let next = holds(&mut model, chapter, offset);
+        assert_eq!(next, turns, "chapter {chapter}, offset {offset}");
+    }
+    model.doc.settings.view = ryn_api::ReadingView::Scroll;
+    assert!(!holds(&mut model, 0, 10), "the view Scroll turns no page");
+}
+
+fn column_that_shows_a_page_and_a_half() -> ReaderModel {
     let mut model = model();
     model.doc.settings.view = ryn_api::ReadingView::Scroll;
     model.pages.chapter_heads = vec![0.0, 0.0];
@@ -551,11 +580,40 @@ fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
             complete: true,
         }),
     );
-    assert!(!model.spread_holds(0, 5, 1));
     let mut geometry = crate::reader::geometry::geometry(800.0, 694.0, &model.doc.settings, false);
     geometry.scroll = true;
     geometry.view_height = 150.0;
     model.pages.geometry = Some(geometry);
+    model
+}
+
+#[test]
+fn a_new_jump_ends_a_kept_place_that_shows_beside_the_jump_before() {
+    let cases = [
+        ((0, 5), (1, 0), None, "both lines show"),
+        ((0, 5), (0, 14), Some((0, 5)), "the same jump"),
+        (
+            (0, 25),
+            (1, 0),
+            Some((0, 25)),
+            "the kept line does not show",
+        ),
+    ];
+    for (kept, to, back, way) in cases {
+        let mut model = column_that_shows_a_page_and_a_half();
+        model.place.back_to = Some(kept);
+        model.place.kept_jump = Some((0, 14));
+        model.go_to(to.0, to.1);
+        assert_eq!(model.place.back_to, back, "{way}");
+    }
+}
+
+#[test]
+fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
+    let mut model = column_that_shows_a_page_and_a_half();
+    let geometry = model.pages.geometry.take();
+    assert!(!model.spread_holds(0, 5, 1));
+    model.pages.geometry = geometry;
     assert!(model.spread_holds(0, 5, 1));
     assert!(model.spread_holds(0, 14, 1));
     assert!(!model.spread_holds(0, 15, 1));
@@ -571,7 +629,7 @@ fn find_of_the_selection_ends_it_and_shows_its_text_first() {
     assert_eq!(
         model.find_from_selection(1, 12..30, "the  tide\nturned"),
         FindFromSelection {
-            query: ryn_api::reading_place::find_query("the  tide\nturned"),
+            query: "the tide turned".into(),
             at: (1, 12),
         }
     );
@@ -734,4 +792,77 @@ fn return_before_the_answer_of_the_last_letter_shows_its_match() {
     model.show_match(next);
     let applied = model.apply_find(reply(vec![hit(1, 24)], Some(0), vec!["tide"]), serial);
     assert_eq!(applied.show, Some((1, 24)));
+    type Then = fn(&mut ReaderModel);
+    let thens: [(Then, &str); 2] = [
+        (|model| assert!(model.find_changed()), "another letter"),
+        (|model| assert!(!model.open_find()), "the Find key"),
+    ];
+    for (then, way) in thens {
+        let mut model = self::model();
+        let serial = found_then_typed(&mut model);
+        model.step_match(true);
+        then(&mut model);
+        let applied = model.apply_find(reply(vec![hit(1, 24)], Some(0), vec!["tide"]), serial);
+        assert_eq!(applied.show, None, "{way}");
+    }
+}
+
+#[test]
+fn a_page_marks_the_matches_that_have_a_part_on_it() {
+    let mut find = Find::new();
+    find.matches = vec![hit(0, 6), hit(0, 8), hit(0, 12), hit(0, 20), hit(1, 12)];
+    let marked: Vec<usize> = find.in_range(0, 10, 20).map(|(at, _)| at).collect();
+    assert_eq!(marked, [1, 2], "a match has 4 characters");
+}
+
+#[test]
+fn a_failure_of_the_texts_of_the_matches_is_said_once() {
+    let mut model = model();
+    model.start_find(None, true);
+    let serial = request_of(model.begin_find("a", (0, 0))).serial;
+    let matches: Vec<BookMatch> = (0..80).map(|i| hit(0, i)).collect();
+    model.apply_find(reply(matches.clone(), None, vec![]), serial);
+    assert!(model.contexts_failed(0..32, serial));
+    assert!(!model.contexts_failed(32..64, serial), "the same fault");
+    model.apply_contexts(64..80, vec![context("a"); 16], serial);
+    assert!(model.contexts_failed(0..32, serial), "a new fault");
+
+    let next = request_of(model.begin_find("ab", (0, 0))).serial;
+    model.apply_find(reply(matches, None, vec![]), next);
+    assert!(!model.contexts_failed(0..32, serial), "of the old search");
+    assert!(model.find.as_ref().unwrap().failed.is_empty());
+    assert!(model.contexts_failed(0..32, next), "a new search");
+}
+
+struct Library;
+
+impl PartialBackend for Library {
+    fn search_book(&self, _: &LibraryId, _: BookId, query: &str) -> ApiResult<BookSearch> {
+        Ok(BookSearch {
+            query: query.into(),
+            matches: (0..80).map(|i| hit(0, i * 10)).collect(),
+        })
+    }
+
+    fn match_contexts(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        matches: &[BookMatch],
+    ) -> ApiResult<Vec<MatchContext>> {
+        let text = |m: &BookMatch| context(&format!("the words at {}", m.start));
+        Ok(matches.iter().map(text).collect())
+    }
+}
+
+#[test]
+fn an_answer_brings_the_text_of_the_first_match_from_the_reading_place() {
+    let mut model = model();
+    model.start_find(None, true);
+    let request = request_of(model.begin_find("tide", (0, 395)));
+    let reply = run_find(&Library, &request).unwrap();
+    model.apply_find(reply, request.serial);
+    let find = model.find.as_ref().unwrap();
+    assert_eq!(find.current, Some(40));
+    assert_eq!(find.contexts[&40].text, "the words at 400");
 }

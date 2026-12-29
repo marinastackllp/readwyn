@@ -280,7 +280,6 @@ pub fn open_page_of(
     let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
     vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
     vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     (library, view, vcx)
 }
@@ -357,9 +356,9 @@ fn a_sheet_that_opens_directly_after_a_save_keeps_the_saved_values() {
             r#"Middlemarch, again, Some("Penguin")"#,
         ),
     ];
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
     for (what, first, second, stored, wanted) in cases {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_page_of(&mut cx);
         open_edit(&view, vcx);
         change(&view, vcx, first);
         save(&view, vcx);
@@ -486,8 +485,10 @@ fn library_health_opens_no_sheet_with_the_offline_copy_from_before_a_save() {
             v.edit_from_health(BookId(1), EditFrom::Plain, window, cx)
         });
         let shown = tags_of_the_sheet(&view, vcx);
-        assert_eq!(shown.as_deref(), (!saved).then_some("sea"));
-        assert_eq!(said(&view, vcx).as_deref() == Some(AWAY), saved);
+        let wanted = (!saved).then_some("sea");
+        assert_eq!(shown.as_deref(), wanted, "after a save: {saved}");
+        let away = said(&view, vcx).as_deref() == Some(AWAY);
+        assert_eq!(away, saved, "after a save: {saved}");
     }
 }
 
@@ -503,15 +504,18 @@ fn a_sheet_with_no_save_before_it_opens_with_the_offline_copy() {
 
 #[test]
 fn a_sheet_after_a_save_that_failed_shows_what_the_library_holds() {
-    for (answer, wanted) in [(Save::LosesItsAnswer, "sea, tea"), (Save::Refused, "sea")] {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_page_of(&mut cx);
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    open_edit(&view, vcx);
+    for (answer, tag, typed, wanted) in [
+        (Save::LosesItsAnswer, "tea", "sea, tea", "sea, tea"),
+        (Save::Refused, "gulls", "sea, tea, gulls", "sea, tea"),
+    ] {
         *library.save.lock().unwrap() = answer;
-        open_edit(&view, vcx);
-        add_tag(&view, vcx, "tea");
+        add_tag(&view, vcx, tag);
         update(&view, vcx, |v, window, cx| v.save_edit(window, cx));
         let kept = tags_of_the_sheet(&view, vcx);
-        assert_eq!(kept.as_deref(), Some("sea, tea"), "the sheet stays");
+        assert_eq!(kept.as_deref(), Some(typed), "{answer:?}: the sheet stays");
         update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
         open_edit(&view, vcx);
         let shown = tags_of_the_sheet(&view, vcx);
@@ -588,11 +592,7 @@ fn the_edit_key_on_a_book_of_the_library_after_a_save_shows_the_saved_values() {
     let (library, view, vcx) = open_page_of(&mut cx);
     save_and_keep_the_old_page(&library, &view, vcx, "tea");
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-    assert!(
-        tab_to(vcx, "Middlemarch", 60),
-        "Tab reaches the book: {:?}",
-        focused(vcx)
-    );
+    a11y_focus_on(vcx, "Middlemarch");
     press(vcx, &shortcut("cmd-e"));
     assert_eq!(tags_of_the_sheet(&view, vcx).as_deref(), Some("sea, tea"));
     update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
@@ -602,26 +602,26 @@ fn the_edit_key_on_a_book_of_the_library_after_a_save_shows_the_saved_values() {
 
 #[test]
 fn the_menu_of_a_book_of_the_library_after_a_save_opens_a_sheet_with_the_saved_values() {
-    for (item, lookups) in [("Edit details", 0), ("Fetch details", 1)] {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_page_of(&mut cx);
-        save_and_keep_the_old_page(&library, &view, vcx, "tea");
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    for (item, tag, wanted, lookups) in [
+        ("Edit details", "tea", "sea, tea", 0),
+        ("Fetch details", "gulls", "sea, tea, gulls", 1),
+    ] {
+        save_and_keep_the_old_page(&library, &view, vcx, tag);
         update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-        assert!(
-            tab_to(vcx, "Middlemarch", 60),
-            "Tab reaches the book: {:?}",
-            focused(vcx)
-        );
+        a11y_focus_on(vcx, "Middlemarch");
         library.loads(Load::Fails);
         press(vcx, "shift-f10");
         library.loads(Load::Answers);
         press_menu_item(vcx, item);
         let shown = tags_of_the_sheet(&view, vcx);
-        assert_eq!(shown.as_deref(), Some("sea, tea"), "{item}");
+        assert_eq!(shown.as_deref(), Some(wanted), "{item}");
         assert_eq!(*library.lookups.lock().unwrap(), lookups, "{item}");
         update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
         let screen = view.read_with(vcx, |v, _| v.state.screen);
         assert_eq!(screen, Screen::Library, "{item}");
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     }
 }
 
@@ -643,7 +643,7 @@ fn the_menu_of_a_series_after_a_save_opens_a_sheet_with_the_saved_values() {
     }
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
     update(&view, vcx, |v, _, cx| v.refresh(cx));
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the series");
+    a11y_focus_on(vcx, "Middlemarch");
     library.loads(Load::Fails);
     press(vcx, "shift-f10");
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);

@@ -124,7 +124,7 @@ fn insert(conn: &Connection, table: &str, values: &[(&str, &dyn ToSql)]) {
 }
 
 pub fn add_word(mount: &Path, text: &str, volume_id: &str, dict_suffix: &str, created: &str) {
-    let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
+    let conn = crate::sqlite::open(&mount.join(".kobo/KoboReader.sqlite"));
     insert(
         &conn,
         "WordList",
@@ -165,12 +165,12 @@ fn add_collection(conn: &Connection, name: &str) {
 }
 
 pub fn add_empty_collection(mount: &Path, name: &str) {
-    let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
+    let conn = crate::sqlite::open(&mount.join(".kobo/KoboReader.sqlite"));
     add_collection(&conn, name);
 }
 
 pub fn drop_collections(mount: &Path) {
-    let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
+    let conn = crate::sqlite::open(&mount.join(".kobo/KoboReader.sqlite"));
     conn.execute_batch("DROP TABLE Shelf; DROP TABLE ShelfContent;")
         .unwrap();
 }
@@ -195,7 +195,8 @@ pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
         "N0000000000000,4.1.15,4.38.21908,4.1.15,4.1.15,00000000-0000-0000-0000-000000000387\n",
     )
     .unwrap();
-    let conn = Connection::open(kobo.join("KoboReader.sqlite")).unwrap();
+    let conn = crate::sqlite::open(&kobo.join("KoboReader.sqlite"));
+    conn.execute_batch("BEGIN").unwrap();
     layout.create_tables(&conn);
     for book in books {
         let content_id = book.content_id();
@@ -342,6 +343,7 @@ pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
             None => {}
         }
     }
+    conn.execute_batch("COMMIT").unwrap();
 }
 
 #[derive(Debug, Clone)]
@@ -372,7 +374,7 @@ impl KoboStoreBook {
 }
 
 pub fn add_store_books(mount: &Path, books: &[KoboStoreBook]) {
-    let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
+    let conn = crate::sqlite::open(&mount.join(".kobo/KoboReader.sqlite"));
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS content_keys (
            volumeId TEXT NOT NULL, elementId TEXT NOT NULL, elementKey TEXT,

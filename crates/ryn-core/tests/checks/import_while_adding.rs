@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{BookQuery, ImportInto, Job, JobId, JobState};
+use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobState};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn finished(env: &Env, id: JobId) -> Job {
     let deadline = Instant::now() + Duration::from_secs(50);
@@ -29,7 +26,7 @@ fn finished(env: &Env, id: JobId) -> Job {
 #[test]
 fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3)]);
     env.core.hold_jobs(true);
     let job = env
         .core
@@ -56,7 +53,7 @@ fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
          its calibre book the same book ID ({}) and replaced it. Titles now: {titles:?}",
         added.0
     );
-    assert_eq!(rows.len(), 9, "titles: {titles:?}");
+    assert_eq!(rows.len(), 3, "titles: {titles:?}");
     assert_eq!(
         env.core.book(&lib, added).unwrap().row.title,
         "Middlemarch",

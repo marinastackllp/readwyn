@@ -1,27 +1,21 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, SyncDirection, SyncItem};
 use ryn_fixtures::kindle::{KindleBook, write_kindle};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";
+const FORM_NOTE: &str =
+    "A collection of the Kindle's file has a form that Readwyn does not change.";
 
 fn library_and_kindle(shelves: &[&str], json: &str) -> (Env, LibraryId, PathBuf) {
     let env = Env::new();
-    let lib = env.imported();
-    for old in shelves_of_dune(&env, &lib) {
-        env.core.set_shelf(&lib, DUNE, &old, false).unwrap();
-    }
-    for shelf in shelves {
-        env.core.set_shelf(&lib, DUNE, shelf, true).unwrap();
-    }
-    let kindle = env.paths.mount_roots[0].join("Kindle");
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, shelves);
+    let kindle = env.kindle();
     let spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
         .find(|book| book.id == 1)
@@ -57,29 +51,22 @@ fn only_classics_goes(shelf: &str, json: &str) {
         (
             vec!["Classics".to_owned()],
             vec![shelf.to_owned()],
-            vec![ryn_kindle::collections::form_note().to_owned()]
+            vec![FORM_NOTE.to_owned()]
         ),
         "the shelves that the review removes, the shelves of the book after the sync, and \
-         the notes of the review"
+         the notes of the review of {json}"
     );
 }
 
 #[test]
-fn a_book_stays_on_the_shelf_of_a_collection_that_is_a_list() {
+fn a_book_stays_on_the_shelf_of_a_collection_that_does_not_read() {
     let item = ryn_kindle::collections::path_item(DUNE_PATH);
-    let json = format!(r#"{{"Favourites@en-US":["{item}"]}}"#);
-    only_classics_goes("Favourites", &json);
-}
-
-#[test]
-fn a_book_stays_on_the_shelf_of_a_collection_with_damaged_items() {
-    let json = r#"{"Favourites@en-US":{"items":"damaged","lastAccess":1}}"#;
-    only_classics_goes("Favourites", json);
-}
-
-#[test]
-fn a_book_stays_on_the_shelf_of_such_a_collection_in_another_unicode_form() {
-    only_classics_goes("Caf\u{e9}", "{\"Cafe\u{301}@en-US\":[]}");
+    let list = format!(r#"{{"Favourites@en-US":["{item}"]}}"#);
+    only_classics_goes("Favourites", &list);
+    let damaged_items = r#"{"Favourites@en-US":{"items":"damaged","lastAccess":1}}"#;
+    only_classics_goes("Favourites", damaged_items);
+    let other_unicode_form = "{\"Cafe\u{301}@en-US\":[]}";
+    only_classics_goes("Caf\u{e9}", other_unicode_form);
 }
 
 #[test]

@@ -1,28 +1,27 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, ErrorKind, ImportInto, Job, JobId, JobKind, JobState, LibraryId};
-use support::Env;
 
-fn finished(env: &Env, id: JobId) -> Job {
+fn when(env: &Env, id: JobId, what: &str, ready: impl Fn(&Job) -> bool) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
+        let jobs = env.core.jobs().unwrap();
+        let job = jobs.into_iter().find(|j| j.id == id);
+        let job = job.expect("the job is listed");
+        if ready(&job) {
             return job;
         }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
+        assert!(Instant::now() < deadline, "{what}: {job:?}");
+        std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+fn finished(env: &Env, id: JobId) -> Job {
+    when(env, id, "the job did not finish", |j| {
+        j.state != JobState::Running
+    })
 }
 
 fn books(env: &Env, library: &LibraryId) -> usize {
@@ -32,6 +31,18 @@ fn books(env: &Env, library: &LibraryId) -> usize {
         .len()
 }
 
+fn bytes_of_the_files_and_covers(folder: &std::path::Path) -> u64 {
+    std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| !path.ends_with("metadata.db"))
+        .map(|path| match path.is_dir() {
+            true => bytes_of_the_files_and_covers(&path),
+            false => path.metadata().unwrap().len(),
+        })
+        .sum()
+}
+
 #[test]
 fn a_scan_counts_the_books_and_the_bytes_and_estimates_the_time() {
     let env = Env::new();
@@ -39,7 +50,7 @@ fn a_scan_counts_the_books_and_the_bytes_and_estimates_the_time() {
     let scan = env.core.scan_calibre(None).unwrap();
     assert_eq!(scan.source, source);
     assert_eq!(scan.books, 8);
-    assert!(scan.bytes > 0);
+    assert_eq!(scan.bytes, bytes_of_the_files_and_covers(&source));
     assert!(scan.seconds > 0);
     let empty = env.dir.path().join("not-a-library");
     std::fs::create_dir_all(&empty).unwrap();
@@ -78,25 +89,26 @@ fn a_metadata_db_that_does_not_read_gives_a_message_without_the_words_of_sqlite(
 
 #[test]
 fn an_import_runs_as_a_job_into_a_new_library_with_its_name() {
+    let books_to_import = [BookId(1), BookId(2), BookId(9)];
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&books_to_import);
     let job = env
         .core
         .start_import(None, &ImportInto::NewLibrary("Fiction archive".into()), &[])
         .unwrap();
     assert_eq!(job.kind, JobKind::Import);
-    assert_eq!(job.total, 8);
+    assert_eq!(job.total, 3);
     let library = env.core.libraries().unwrap();
     assert_eq!(library.len(), 1);
     assert_eq!(library[0].name, "Fiction archive");
     assert_eq!(job.library, library[0].id);
     let done = finished(&env, job.id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
-    assert_eq!((done.done, done.total, done.percent), (8, 8, 100));
+    assert_eq!((done.done, done.total, done.percent), (3, 3, 100));
     assert_eq!(done.seconds_left, Some(0));
-    assert_eq!(books(&env, &job.library), 8);
+    assert_eq!(books(&env, &job.library), 3);
     let other = Env::new();
-    let whole = other.imported();
+    let whole = other.imported_books(&books_to_import);
     let files = |env: &Env, library: &LibraryId| {
         env.core
             .list_books(library, &BookQuery::default())
@@ -121,7 +133,7 @@ fn an_import_runs_as_a_job_into_a_new_library_with_its_name() {
 #[test]
 fn an_import_goes_into_a_library_that_never_had_a_book() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(7)]);
     let mine = env.core.ensure_a_library().unwrap().unwrap();
     let job = env
         .core
@@ -129,18 +141,20 @@ fn an_import_goes_into_a_library_that_never_had_a_book() {
         .unwrap();
     assert_eq!(job.library, mine.id);
     assert_eq!(finished(&env, job.id).state, JobState::Done);
-    assert_eq!(books(&env, &mine.id), 8);
+    assert_eq!(books(&env, &mine.id), 2);
     assert_eq!(env.core.libraries().unwrap().len(), 1);
     let dune = env.core.book(&mine.id, BookId(1)).unwrap();
     assert_eq!(dune.row.title, "Dune");
     assert_eq!(dune.origin, ryn_api::BookOrigin::Calibre { book: 1 });
-    assert_eq!(
-        env.core
-            .start_import(None, &ImportInto::Library(LibraryId("nope".into())), &[])
-            .unwrap_err()
-            .kind,
-        ErrorKind::NotFound
-    );
+}
+
+#[test]
+fn an_import_into_a_library_that_is_not_there_is_refused() {
+    let env = Env::new();
+    env.calibre_books(&[BookId(7)]);
+    let into = ImportInto::Library(LibraryId("nope".into()));
+    let error = env.core.start_import(None, &into, &[]).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::NotFound);
 }
 
 #[test]
@@ -159,16 +173,17 @@ fn an_import_of_a_folder_that_is_not_a_calibre_library_makes_no_library() {
 #[test]
 fn a_stopped_import_keeps_the_books_that_arrived() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3), BookId(7)]);
     env.core.hold_jobs(true);
+    env.core.let_jobs_take(1);
     let job = env
         .core
         .start_import(None, &ImportInto::NewLibrary("Calibre".into()), &[])
         .unwrap();
-    std::thread::sleep(Duration::from_millis(50));
-    let running = env.core.jobs().unwrap();
-    assert_eq!(running[0].state, JobState::Running);
-    assert_eq!(running[0].done, 0);
+    let running = when(&env, job.id, "the first book did not arrive", |j| {
+        j.done == 1
+    });
+    assert_eq!(running.state, JobState::Running);
     assert_eq!(
         env.core.start_compact(&job.library).unwrap_err().kind,
         ErrorKind::Invalid
@@ -177,8 +192,8 @@ fn a_stopped_import_keeps_the_books_that_arrived() {
     env.core.hold_jobs(false);
     let stopped = finished(&env, job.id);
     assert_eq!(stopped.state, JobState::Stopped);
-    assert_eq!(books(&env, &job.library), stopped.done as usize);
-    assert!(stopped.done < 8);
+    assert_eq!(stopped.done, 1);
+    assert_eq!(books(&env, &job.library), 1);
     assert_eq!(
         env.core.stop_job(JobId(9_999)).unwrap_err().kind,
         ErrorKind::NotFound
@@ -188,7 +203,7 @@ fn a_stopped_import_keeps_the_books_that_arrived() {
 #[test]
 fn a_compaction_runs_as_a_job_and_a_stopped_one_changes_nothing() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(3), BookId(7)]);
     env.core.remove_book(&lib, BookId(3)).unwrap();
     env.core.hold_jobs(true);
     let job = env.core.start_compact(&lib).unwrap();
@@ -223,7 +238,7 @@ fn a_compaction_runs_as_a_job_and_a_stopped_one_changes_nothing() {
 fn the_next_process_gives_no_id_that_an_earlier_one_gave() {
     let mut env = Env::new();
     let next = Env::core_with(&env.paths, &env.http, &env.secrets);
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let first = env.core.start_compact(&lib).unwrap();
     finished(&env, first.id);
     env.core.close_all();
@@ -238,8 +253,9 @@ fn the_next_process_gives_no_id_that_an_earlier_one_gave() {
 #[test]
 fn a_compaction_job_whose_commit_file_does_not_go_warns() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    env.core.library_stats(&lib).unwrap();
     std::fs::create_dir_all(data.join("log/compaction.commit/held")).unwrap();
     let job = env.core.start_compact(&lib).unwrap();
     let done = finished(&env, job.id);

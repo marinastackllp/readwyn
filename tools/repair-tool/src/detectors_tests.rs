@@ -417,7 +417,7 @@ fn failed_quiet_test_run(rules: &[(&str, &str)]) -> Vec<String> {
         .map(|(rule, faults)| {
             format!(
                 "---- {rule} stdout ----\n\nthread '{rule}' (1) panicked at \
-                 tools/repo-rules/tests/sources.rs:9:5:\nFaults:\n{faults}\n\n"
+                 tools/repo-rules/tests/checks/sources.rs:9:5:\nFaults:\n{faults}\n\n"
             )
         })
         .collect();
@@ -442,7 +442,7 @@ fn a_failed_quiet_test_run_shows_each_failed_test_and_another_one_is_another_fau
     let many = many.join("\n");
     let saw = failed_quiet_test_run(&[("a_rule", "src/a.rs is long")]);
     for line in [
-        "thread 'a_rule' (1) panicked at tools/repo-rules/tests/sources.rs:9:5:",
+        "thread 'a_rule' (1) panicked at tools/repo-rules/tests/checks/sources.rs:9:5:",
         "Faults:",
         "src/a.rs is long",
     ] {

@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, ReadingStatus, ReviewCard, StatsQuery, StatsRange, StatsScope, Timestamp,
 };
 use ryn_store::StepClock;
-use support::Env;
 
 const CHILDREN: BookId = BookId(2);
 const EMMA: BookId = BookId(3);
@@ -16,7 +13,7 @@ const PIRANESI: BookId = BookId(7);
 fn a_book_without_an_author_gives_no_top_author() {
     let now = Timestamp::parse_rfc3339("2026-10-22T09:00:00Z").unwrap().0;
     let env = Env::with_clock(StepClock::at(now, 1));
-    let lib = env.imported();
+    let lib = env.imported_books(&[CHILDREN, EMMA, PIRANESI]);
 
     for book in [CHILDREN, EMMA] {
         env.core

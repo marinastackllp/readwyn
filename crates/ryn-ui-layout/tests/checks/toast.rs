@@ -50,8 +50,8 @@ fn a_long_message_keeps_a_margin_at_each_side_of_a_narrow_window() {
         640.,
         400.,
     );
-    let rail = ryn_ui::window::sidebar_width(640.);
-    assert!(f(toast.left()) >= rail + 16., "{toast:?} beside {rail}");
+    const RAIL: f32 = 56.;
+    assert!(f(toast.left()) >= RAIL + 16., "{toast:?} beside the rail");
     assert!(f(toast.right()) <= 640. - 16., "{toast:?}");
     assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
 }
@@ -236,29 +236,26 @@ fn toast_after_send(
 }
 
 #[test]
-fn the_toast_of_a_send_that_copied_the_book_has_the_check_before_its_text() {
-    let (check, text) = toast_after_send(SendReport {
+fn the_toast_of_a_send_has_the_check_before_its_text_if_each_book_was_copied() {
+    let copied = SendReport {
         copied: vec![BookId(1)],
         ..Default::default()
-    });
+    };
+    let (check, text) = toast_after_send(copied.clone());
     let check = check.expect("the toast of a copied book draws the check");
     assert!(check.right() <= text.left(), "{check:?} before {text:?}");
     assert!(
-        check.top() >= text.top() - gpui::px(4.) && check.bottom() <= text.bottom() + gpui::px(4.),
+        check.top() >= text.top() - px(4.) && check.bottom() <= text.bottom() + px(4.),
         "{check:?} on the line of {text:?}"
     );
-}
 
-#[test]
-fn the_toast_of_a_send_that_copied_nothing_has_no_check() {
-    let (check, _) = toast_after_send(SendReport::default());
-    assert!(check.is_none(), "{check:?}");
-    let (check, _) = toast_after_send(SendReport {
-        copied: vec![BookId(1)],
+    let (nothing, _) = toast_after_send(SendReport::default());
+    assert!(nothing.is_none(), "no book was copied: {nothing:?}");
+    let (part, _) = toast_after_send(SendReport {
         skipped: vec![(BookId(2), "not an EPUB".into())],
-        ..Default::default()
+        ..copied
     });
-    assert!(check.is_none(), "{check:?}");
+    assert!(part.is_none(), "a book was skipped: {part:?}");
 }
 
 fn a_library_that_takes_books() -> Fake {
@@ -325,23 +322,26 @@ fn a_toast_goes_by_itself_after_a_click_dismissed_the_one_before() {
 
 #[test]
 fn a_click_on_the_toast_leaves_the_focus_where_it_was() {
-    for part in ["toast-dismiss", "toast-text"] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
-        add_a_book(&view, vcx);
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    for (part, typed) in [("toast-dismiss", "calm"), ("toast-text", "clear")] {
+        update(&view, vcx, |v, _, cx| {
+            v.state.notices.info("Added 1 book to Home library.");
+            cx.notify();
+        });
         click_on(vcx, part);
         assert_eq!(message(&view, vcx), None, "{part}");
-        vcx.simulate_input("calm");
-        assert_eq!(text_of_the_field(vcx).as_deref(), Some("calm"), "{part}");
-        press(vcx, &shortcut("cmd-f"));
-        assert_eq!(
-            view.read_with(vcx, |v, _| v.state.screen),
-            Screen::Library,
-            "{part}: the keys of the window work"
-        );
+        vcx.simulate_input(typed);
+        assert_eq!(text_of_the_field(vcx).as_deref(), Some(typed), "{part}");
     }
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.screen),
+        Screen::Library,
+        "the keys of the window work"
+    );
 }
 
 #[test]

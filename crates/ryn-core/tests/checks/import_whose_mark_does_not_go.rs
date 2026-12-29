@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{BookQuery, ImportInto, Job, JobState, LibraryId};
+use ryn_api::{BookId, BookQuery, ImportInto, Job, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn job_when(env: &Env, ready: impl Fn(&Job) -> bool) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -45,7 +42,7 @@ fn titles(core: &ryn_core::Core, library: &LibraryId) -> Vec<String> {
 }
 
 fn import_with_its_mark(env: &Env) -> (LibraryId, PathBuf) {
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3)]);
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
     let into = ImportInto::NewLibrary("Calibre".into());
@@ -79,7 +76,7 @@ fn next_start(env: &Env, folder: &Path) -> ryn_core::Core {
 #[test]
 fn a_new_library_in_the_folder_of_a_deleted_one_keeps_its_identity() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3)]);
     env.core.create_library("Other").unwrap();
     env.core.hold_jobs(true);
     let into = ImportInto::NewLibrary("Calibre".into());

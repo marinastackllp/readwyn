@@ -59,7 +59,7 @@ fn load_again(
 }
 
 fn open_menu(vcx: &mut VisualTestContext, button: &str) {
-    assert!(tab_to_role_named(vcx, Role::Button, button), "{button}");
+    a11y_focus_on(vcx, button);
     press(vcx, "enter");
     assert!(menu_shows(vcx), "the menu of {button}");
 }
@@ -162,7 +162,7 @@ fn the_focused_allow_button_stays_with_its_request_when_another_device_asks() {
     let backend = server_with(vec![], vec![request("macbook", "Sid’s MacBook", 1)]);
     let (macs, answered) = (backend.macs.clone(), backend.requests_answered.clone());
     let (view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
-    assert!(tab_to_role_named(vcx, Role::Button, "Allow Sid’s MacBook"));
+    a11y_focus_on(vcx, "Allow Sid’s MacBook");
     load_again(&view, vcx, &macs, |m| {
         m.requests.insert(0, request("other", "Other device", 2));
     });

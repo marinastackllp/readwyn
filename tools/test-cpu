@@ -1,0 +1,56 @@
+#!/bin/bash
+# Runs one test for nextest (`.config/nextest.toml`) and measures its CPU time, child processes
+# included. The load of the machine changes the clock time of a test much more than its CPU time.
+# RYN_TEST_CPU: the folder that gets one line for each test. RYN_TEST_CPU_LIMIT: the limit in ms.
+[[ -n "${RYN_TEST_CPU:-}" ]] || exec "$@"
+
+# No two tests that run at one time have the same slot.
+times="$RYN_TEST_CPU/times-$NEXTEST_TEST_GLOBAL_SLOT"
+over="${BASH_SOURCE[0]%/*}/test-cpu.over"
+total=0
+
+measure() {
+    local before=$total start=$EPOCHREALTIME end user system
+    "$@"
+    status=$?
+    end=$EPOCHREALTIME
+    times >"$times"
+    { read -r _ && read -r user system; } <"$times"
+    ms "$user" && total=$ms
+    ms "$system" && total=$((total + ms))
+    cpu=$((total - before))
+    clock=$(((${end/./} - ${start/./}) / 1000))
+}
+
+# "1m2.345s" gives 62345.
+ms() {
+    local seconds="${1#*m}"
+    seconds="${seconds%s}"
+    ms=$((${1%%m*} * 60000 + 10#${seconds/./}))
+}
+
+# One run of the gate on a quiet server loads 1/4 of its threads. Under 5 times that load, a test
+# used up to 3.9 times its CPU time of a quiet run.
+raise_limit_by_load() {
+    local load quiet=$((($(nproc) + 3) / 4))
+    read -r load _ <"${RYN_TEST_LOAD:-/proc/loadavg}"
+    load=${load%.*}
+    ((load <= quiet)) || limit=$((limit * load / quiet))
+}
+
+measure "$@"
+limit="${RYN_TEST_CPU_LIMIT:-}"
+if [[ -n "$limit" && $status == 0 ]] && ((cpu > limit)) &&
+    ! grep -qxF "$NEXTEST_BINARY_ID $NEXTEST_TEST_NAME" "$over"; then
+    first=$cpu
+    measure "$@"
+    raise_limit_by_load
+    if [[ $status == 0 ]] && ((cpu > limit)); then
+        echo "the test used $first ms and then $cpu ms of CPU, and the limit is $limit ms: make it" \
+            "smaller (docs/information/build-and-test.md, \"The CPU limit of a test\")" >&2
+        status=1
+    fi
+fi
+printf '%s\t%s\t%s\t%s\t%s\n' "$NEXTEST_BINARY_ID" "$NEXTEST_TEST_NAME" "$cpu" "$clock" "$status" \
+    >>"$RYN_TEST_CPU/tests-$NEXTEST_TEST_GLOBAL_SLOT"
+exit $status

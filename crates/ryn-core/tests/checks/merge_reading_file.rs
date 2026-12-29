@@ -1,13 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::io::{Cursor, Write};
 
+use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::health::{AddAction, AddChoice, BookMerge};
-use ryn_api::{BookId, ReadingPosition};
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
-use support::Env;
 use zip::write::SimpleFileOptions;
 
 const ISBN: &str = "9780441013593";
@@ -71,20 +66,14 @@ fn epub3(paragraphs: &[String]) -> Vec<u8> {
 #[test]
 fn a_merge_into_a_book_with_an_older_mobi_keeps_the_place_of_the_epub_that_was_read() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
+    let lib = env.home_library();
     let text = paragraphs();
 
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.isbn = Some(ISBN.to_owned());
     spec.chapters = vec![text.clone()];
-    let report = env
-        .core
-        .add_books(
-            &lib,
-            &[env.file("dune.mobi", &books::mobi(&spec, MobiCompression::PalmDoc))],
-        )
-        .unwrap();
-    let kept: BookId = report.added[0];
+    let mobi = books::mobi(&spec, MobiCompression::PalmDoc);
+    let kept = env.add_new_file(&lib, "dune.mobi", &mobi);
     let _ = env.core.convert_library(&lib).unwrap();
     assert!(
         env.core
@@ -96,53 +85,22 @@ fn a_merge_into_a_book_with_an_older_mobi_keeps_the_place_of_the_epub_that_was_r
         "setup: the MOBI has its converted EPUB 3"
     );
 
-    let report = env
-        .core
-        .add_books(&lib, &[env.file("dune.epub", &epub3(&text))])
-        .unwrap();
-    let other: BookId = match report.review.first() {
-        Some(review) => {
-            let added = env
-                .core
-                .add_reviewed(
-                    &lib,
-                    &[AddChoice {
-                        path: review.path.clone(),
-                        action: AddAction::NewBook,
-                    }],
-                )
-                .unwrap();
-            added.added[0]
-        }
-        None => report.added[0],
-    };
+    let other = env.add_new_file(&lib, "dune.epub", &epub3(&text));
     assert_ne!(other, kept, "setup: two books");
     let _ = env.core.convert_library(&lib).unwrap();
 
-    let reader = env.core.open_reader(&lib, other).unwrap();
-    let place = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 3_000,
-    };
-    env.core.set_reading_position(&lib, other, &place).unwrap();
-    env.core.close_reader(&lib, other).unwrap();
+    let place = env.read_to(&lib, other, 0, 3_000);
+    env.core.add_bookmark(&lib, other, &place).unwrap();
 
-    env.core
-        .merge_duplicates(
-            &lib,
-            &BookMerge {
-                keep: kept,
-                others: vec![other],
-                files: vec![],
-            },
-        )
-        .unwrap();
+    env.merge(&lib, kept, other, None);
     let detail = env.core.book(&lib, kept).unwrap();
     assert!(
         detail.publisher_epub().is_some(),
         "setup: the kept book has the EPUB 3 that the user read: {:?}",
         detail.files
     );
+
+    assert_eq!(detail.bookmarks[0].position, place);
 
     let opened = env.core.open_reader(&lib, kept).unwrap();
     env.core.close_reader(&lib, kept).unwrap();

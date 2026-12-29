@@ -66,7 +66,7 @@ To measure the frame rate or the GPU time, read `docs/information/performance.md
 
 - If you change a number or a formula in a Metal shader of `crates/ryn-render3d/shaders/`, make the same change in its translation in `shaders/wgsl/`, and the reverse. The test `the_shaders_of_metal_and_of_wgsl_agree_on_their_numbers` compares only the named constants that both languages have and the numbers of `book_shape`. It does not see other literals or changed logic.
 - In the shaders of `crates/ryn-render3d/shaders/wgsl`, never assign to a component of a local vector or array through a computed index. FXC, the DirectX 12 shader compiler of Windows, rejects it with error X3500. Build the value with `select`. Storage and workgroup buffers accept such an assignment.
-- `crates/ryn-render3d/tests/wgsl.rs` checks the shaders only with naga, so it does not find an error of FXC. A bake kernel compiles at its first use in a bake, and the FXC message appears only in `LightStatus::Failed`. If you change `bake.wgsl`, only a run of `crates/ryn-render3d/tests/light.rs` in the Windows VM shows such an error. The owner decides about that run (`docs/information/process.md`, "Decisions of the owner"): name it in your report.
+- `crates/ryn-render3d/tests/checks/wgsl.rs` checks the shaders only with naga, so it does not find an error of FXC. A bake kernel compiles at its first use in a bake, and the FXC message appears only in `LightStatus::Failed`. If you change `bake.wgsl`, only a run of `crates/ryn-render3d/tests/checks/light.rs` in the Windows VM shows such an error. The owner decides about that run (`docs/information/process.md`, "Decisions of the owner"): name it in your report.
 
 ### Check the Metal backend
 

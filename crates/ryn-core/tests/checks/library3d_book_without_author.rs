@@ -1,19 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{BookEdit, Genre, LibraryId};
-use support::Env;
-
-fn library(env: &Env) -> LibraryId {
-    ryn_fixtures::calibre::write_standard_library(&env.paths.home.join("Calibre Library"));
-    env.core.import_calibre(None).unwrap().library.id
-}
+use ryn_api::{BookEdit, BookId, Genre};
 
 #[test]
 fn a_book_without_an_author_stands_after_the_authors_of_its_genre() {
     let env = Env::new();
-    let lib = library(&env);
+    let lib = env.imported_books(&[BookId(1), BookId(3)]);
     let books = env.core.library_3d_books(&lib).unwrap();
     let id_of = |title: &str| {
         books

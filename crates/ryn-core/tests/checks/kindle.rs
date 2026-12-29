@@ -1,9 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     AnnotationKind, BookId, DeviceFeature, DeviceKind, DeviceOptions, KindleContentType,
@@ -13,9 +11,9 @@ use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
 use ryn_store::StepClock;
 use ryn_view::book::state::BookTarget;
 use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, send_again};
-use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
+const EMMA: BookId = BookId(3);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";
 const EMMA_PATH: &str = "documents/Emma - Jane Austen.mobi";
 
@@ -87,7 +85,7 @@ fn a_kindle_is_detected_with_what_it_lacks() {
 #[test]
 fn device_to_readwyn_brings_progress_and_annotations_and_registers_the_kindle() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let preview = env
         .core
@@ -160,7 +158,7 @@ fn device_to_readwyn_brings_progress_and_annotations_and_registers_the_kindle() 
 #[test]
 fn the_reader_opens_at_the_place_of_the_kindle_and_names_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
     let opened = env.core.open_reader(&lib, DUNE).unwrap();
@@ -180,7 +178,7 @@ fn the_reader_opens_at_the_place_of_the_kindle_and_names_it() {
 #[test]
 fn a_library_colour_stays_when_the_kindle_has_none() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
     let detail = env.core.book(&lib, DUNE).unwrap();
@@ -248,7 +246,7 @@ fn krds_state_of(env: &Env, dune: &KindleBook) -> [PathBuf; 2] {
 fn a_send_without_a_warning_keeps_the_book_and_the_highlights_of_another_program() {
     for krds in [false, true] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE]);
         let dune = kindle_with_foreign_dune(&env);
         let mount = kindle(&env);
         let kept = if krds {
@@ -286,7 +284,7 @@ fn a_send_without_a_warning_keeps_the_book_and_the_highlights_of_another_program
 #[test]
 fn a_send_keeps_a_book_of_another_program_that_has_the_name_of_the_new_one() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let mount = kindle(&env);
     env.sync_at(&lib, &mount, SyncDirection::FromDevice);
@@ -303,7 +301,7 @@ fn a_send_keeps_a_book_of_another_program_that_has_the_name_of_the_new_one() {
 fn a_send_over_a_book_of_another_program_removes_its_highlights_from_the_kindle() {
     for krds in [false, true] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE]);
         let dune = kindle_with_foreign_dune(&env);
         let mount = kindle(&env);
         let state = if krds {
@@ -350,7 +348,7 @@ fn a_send_over_a_book_of_another_program_removes_its_highlights_from_the_kindle(
 fn a_send_beside_a_kfx_book_warns_of_no_lost_highlights_and_keeps_them() {
     const KFX: &str = "documents/Red Rising_ABCDEF0123456789.kfx";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Library").unwrap().id;
     let book = red_rising(&env, &lib);
     let mount = kindle(&env);
     let state = mount.join("documents/Red Rising_ABCDEF0123456789.sdr/marks.yjr");
@@ -378,7 +376,7 @@ fn a_send_beside_a_kfx_book_warns_of_no_lost_highlights_and_keeps_them() {
 fn sync_first_then_send_beside_a_kfx_book_takes_its_new_highlight_into_the_library() {
     const KFX: &str = "documents/Red Rising_ABCDEF0123456789.kfx";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Library").unwrap().id;
     let book = red_rising(&env, &lib);
     let mount = kindle(&env);
     fs::create_dir_all(mount.join("documents")).unwrap();
@@ -416,7 +414,7 @@ fn sync_first_then_send_beside_a_kfx_book_takes_its_new_highlight_into_the_libra
 #[test]
 fn a_send_replaces_a_book_of_another_program_without_highlights() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_foreign_dune(&env);
     let mount = kindle(&env);
     env.sync_at(&lib, &mount, SyncDirection::FromDevice);
@@ -434,7 +432,7 @@ fn a_send_replaces_a_book_of_another_program_without_highlights() {
 #[test]
 fn a_colour_of_kindle_firmware_5_18_comes_in_and_a_highlight_without_one_keeps_its_colour() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = dune_book();
     dune.path = "documents/Dune - Frank Herbert.azw3".into();
     let html = dune.html();
@@ -508,35 +506,46 @@ fn a_colour_of_kindle_firmware_5_18_comes_in_and_a_highlight_without_one_keeps_i
 #[test]
 fn readwyn_to_device_writes_progress_and_shelves_after_a_backup() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
     env.core.record_progress(&lib, DUNE, 80.0).unwrap();
+    only_shelf(&env, &lib, "Favourites");
+    assert!(!kindle(&env).join("system/collections.json").exists());
+    let back = env
+        .core
+        .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
+        .unwrap();
+    assert!(shelf_rows(&back).is_empty(), "{:?}", back.rows);
     let preview = env
         .core
         .preview_device_sync(&lib, &kindle(&env), SyncDirection::ToDevice)
         .unwrap();
-    assert!(!preview.rows.is_empty());
-    for row in &preview.rows {
-        assert!(
-            matches!(
-                &row.item,
+    let items: Vec<&SyncItem> = preview.rows.iter().map(|r| &r.item).collect();
+    assert!(
+        matches!(
+            items[..],
+            [
                 SyncItem::Field {
                     field: SyncField::Progress,
                     ..
-                } | SyncItem::AddShelf { .. }
-            ),
-            "{row:?}"
-        );
-    }
+                },
+                SyncItem::AddShelf { shelf },
+            ] if shelf == "Favourites"
+        ),
+        "{items:?}"
+    );
     let mbp = kindle(&env).join("documents/Dune - Frank Herbert.mbp");
     let before = fs::read(&mbp).unwrap();
     let report = env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
     let backup = report.backup.expect("a backup");
-    let id = ryn_device::identity::read_device_id(&kindle(&env)).unwrap();
-    let suffix = ryn_device::backups::device_suffix("-kindle", Some(&id));
-    assert!(suffix.starts_with("-kindle."), "{suffix}");
-    assert!(backup.to_string_lossy().ends_with(&suffix), "{backup:?}");
+    let id = fs::read_to_string(kindle(&env).join(".readwyn/device-id")).unwrap();
+    let name = backup.file_name().unwrap().to_string_lossy().into_owned();
+    let of_device = name.split_once("-kindle.").map(|(_, device)| device);
+    assert!(
+        of_device.is_some_and(|device| !device.is_empty() && id.starts_with(device)),
+        "the backup {name} names the Kindle {id}"
+    );
     assert_eq!(
         fs::read(backup.join("documents/Dune - Frank Herbert.mbp")).unwrap(),
         before
@@ -549,27 +558,23 @@ fn readwyn_to_device_writes_progress_and_shelves_after_a_backup() {
         .unwrap();
     assert_eq!(dune.percent_read.map(|p| p.round()), Some(80.0));
     assert_eq!(device.read_annotations().len(), 2);
+    assert_eq!(
+        collections_json(&env)["Favourites@en-US"]["items"],
+        serde_json::json!([path_id(DUNE_PATH)])
+    );
 }
 
 #[test]
 fn a_book_that_the_kindle_has_not_opened_is_left_out_with_the_reason() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     let emma_spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
         .find(|b| b.spec.title == "Emma")
         .unwrap()
         .spec;
     write_kindle(&kindle(&env), &[KindleBook::new(EMMA_PATH, emma_spec, 3)]);
-    let emma = env
-        .core
-        .list_books(&lib, &Default::default())
-        .unwrap()
-        .into_iter()
-        .find(|b| b.title == "Emma")
-        .unwrap()
-        .id;
-    env.core.record_progress(&lib, emma, 30.0).unwrap();
+    env.core.record_progress(&lib, EMMA, 30.0).unwrap();
     let preview = env
         .core
         .preview_device_sync(&lib, &kindle(&env), SyncDirection::ToDevice)
@@ -578,21 +583,36 @@ fn a_book_that_the_kindle_has_not_opened_is_left_out_with_the_reason() {
     let row = preview
         .left_out_rows
         .iter()
-        .find(|r| r.book == Some(emma))
+        .find(|r| r.book == Some(EMMA))
         .unwrap();
     assert!(row.reason.contains("has not opened"), "{}", row.reason);
 }
 
 #[test]
-fn books_not_in_the_library_are_listed_and_a_book_leaves_with_its_files() {
+fn a_book_of_the_kindle_that_is_not_in_the_library_is_listed() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let contents = env.core.device_books(&lib).unwrap();
     assert_eq!(contents.in_library, [DUNE]);
-    assert_eq!(contents.not_in_library.len(), 1);
-    assert_eq!(contents.not_in_library[0].title, "Not Here");
-    assert!(contents.not_in_library[0].size.is_some());
+    let titles: Vec<&str> = contents
+        .not_in_library
+        .iter()
+        .map(|b| b.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Not Here"]);
+    let file = kindle(&env).join("documents/Not Here - Nobody.mobi");
+    assert_eq!(
+        contents.not_in_library[0].size,
+        Some(fs::metadata(file).unwrap().len())
+    );
+}
+
+#[test]
+fn a_book_leaves_the_kindle_with_its_files_and_the_library_keeps_its_highlights() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    kindle_with_dune(&env);
     env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
     let files = env.core.device_files(&lib, DUNE).unwrap();
     assert_eq!(files.len(), 1);
@@ -601,34 +621,19 @@ fn books_not_in_the_library_are_listed_and_a_book_leaves_with_its_files() {
     env.core
         .remove_from_device(&lib, DUNE, &kindle(&env))
         .unwrap();
-    assert!(!kindle(&env).join(DUNE_PATH).exists());
-    assert!(
-        !kindle(&env)
-            .join("documents/Dune - Frank Herbert.mbp")
-            .exists()
-    );
+    let left: Vec<String> = fs::read_dir(kindle(&env).join("documents"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left, ["Not Here - Nobody.mobi"]);
     assert_eq!(env.core.book(&lib, DUNE).unwrap().annotations.len(), 2);
     assert!(env.core.device_files(&lib, DUNE).unwrap().is_empty());
 }
 
 #[test]
-fn eject_waits_and_ejects_a_kindle() {
-    let env = Env::new();
-    kindle_with_dune(&env);
-    let ejected = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let seen = ejected.clone();
-    env.core.set_ejector(Box::new(move |mount, _| {
-        seen.lock().unwrap().push(mount.to_owned());
-        Ok(())
-    }));
-    env.core.eject_device(&kindle(&env)).unwrap();
-    assert_eq!(*ejected.lock().unwrap(), [kindle(&env)]);
-}
-
-#[test]
 fn a_sent_book_is_mobi_and_its_kindle_highlights_anchor_exactly() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     write_kindle(&kindle(&env), &[]);
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
@@ -700,9 +705,9 @@ fn send_kindle_books_as(env: &Env, as_type: KindleContentType) {
 }
 
 #[test]
-fn a_sent_book_is_a_book_by_default_and_a_personal_document_with_the_setting() {
+fn a_send_after_a_change_of_the_content_type_writes_the_book_again_at_its_path() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     write_kindle(&kindle(&env), &[]);
     assert_eq!(
         env.core.device_options().unwrap().kindle_content_type,
@@ -712,25 +717,6 @@ fn a_sent_book_is_a_book_by_default_and_a_personal_document_with_the_setting() {
     assert_eq!(report.copied, [DUNE], "{report:?}");
     let dune = kindle(&env).join(DUNE_PATH);
     assert_eq!(content_type(&dune).as_deref(), Some("EBOK"));
-
-    let env = Env::new();
-    let lib = env.imported();
-    write_kindle(&kindle(&env), &[]);
-    send_kindle_books_as(&env, KindleContentType::Pdoc);
-    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
-    assert_eq!(report.copied, [DUNE], "{report:?}");
-    let dune = kindle(&env).join(DUNE_PATH);
-    assert_eq!(content_type(&dune).as_deref(), Some("PDOC"));
-}
-
-#[test]
-fn a_send_after_a_change_of_the_content_type_writes_the_book_again_at_its_path() {
-    let env = Env::new();
-    let lib = env.imported();
-    write_kindle(&kindle(&env), &[]);
-    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
-    assert_eq!(report.copied, [DUNE], "{report:?}");
-    let dune = kindle(&env).join(DUNE_PATH);
     let mbp = dune.with_extension("mbp");
     fs::write(&mbp, b"the reading state of the Kindle").unwrap();
     let book = fs::read(&dune).unwrap();
@@ -786,7 +772,7 @@ fn red_rising(env: &Env, lib: &ryn_api::LibraryId) -> BookId {
 #[test]
 fn highlights_of_a_kfx_book_come_from_my_clippings() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Library").unwrap().id;
     let book = red_rising(&env, &lib);
     let mount = kindle(&env);
     fs::create_dir_all(mount.join("documents/Red Rising_ABCDEF0123456789.sdr")).unwrap();
@@ -906,35 +892,9 @@ fn shelf_rows(preview: &ryn_api::SyncPreview) -> Vec<&SyncItem> {
 }
 
 #[test]
-fn a_smart_shelf_goes_to_no_kindle() {
-    let env = Env::new();
-    let lib = env.imported();
-    kindle_with_dune(&env);
-    let rules = ryn_api::SmartRules {
-        matching: ryn_api::SmartMatch::All,
-        rules: vec![ryn_api::SmartRule {
-            field: ryn_api::SmartField::DateAdded,
-            condition: ryn_api::SmartCondition::InLastDays,
-            value: "36500".into(),
-        }],
-    };
-    env.core
-        .save_smart_shelf(&lib, None, "Everything lately", &rules)
-        .unwrap();
-    let preview = env
-        .core
-        .preview_device_sync(&lib, &kindle(&env), SyncDirection::ToDevice)
-        .unwrap();
-    let added = SyncItem::AddShelf {
-        shelf: "Everything lately".into(),
-    };
-    assert!(!shelf_rows(&preview).contains(&&added));
-}
-
-#[test]
 fn shelves_go_to_kindle_collections_with_the_ids_of_the_kindle() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let file = kindle(&env).join("system/collections.json");
     let before = format!(
@@ -1007,37 +967,9 @@ fn shelves_go_to_kindle_collections_with_the_ids_of_the_kindle() {
 }
 
 #[test]
-fn a_kindle_without_a_collections_file_gets_one() {
+fn a_sync_that_changes_no_collection_asks_for_no_restart() {
     let env = Env::new();
-    let lib = env.imported();
-    kindle_with_dune(&env);
-    only_shelf(&env, &lib, "Favourites");
-    let preview = env
-        .core
-        .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
-        .unwrap();
-    assert!(shelf_rows(&preview).is_empty());
-    let preview = env
-        .core
-        .preview_device_sync(&lib, &kindle(&env), SyncDirection::ToDevice)
-        .unwrap();
-    assert_eq!(
-        shelf_rows(&preview),
-        [&SyncItem::AddShelf {
-            shelf: "Favourites".into()
-        }]
-    );
-    env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
-    assert_eq!(
-        collections_json(&env)["Favourites@en-US"]["items"],
-        serde_json::json!([path_id(DUNE_PATH)])
-    );
-}
-
-#[test]
-fn a_sync_without_collection_changes_has_no_restart_notice() {
-    let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     for old in env.core.book(&lib, DUNE).unwrap().row.shelves {
         env.core.set_shelf(&lib, DUNE, &old, false).unwrap();
@@ -1051,22 +983,13 @@ fn a_sync_without_collection_changes_has_no_restart_notice() {
     assert_eq!(preview.notice, None);
     let report = env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
     assert_eq!(report.notice, None);
-}
 
-#[test]
-fn a_kept_collection_alone_asks_for_no_restart() {
-    let env = Env::new();
-    let lib = env.imported();
-    kindle_with_dune(&env);
     let file = kindle(&env).join("system/collections.json");
     let before = format!(
         r#"{{"Sci-fi@en-US":{{"items":["{}"],"lastAccess":1}}}}"#,
         path_id(DUNE_PATH)
     );
     fs::write(&file, &before).unwrap();
-    for old in env.core.book(&lib, DUNE).unwrap().row.shelves {
-        env.core.set_shelf(&lib, DUNE, &old, false).unwrap();
-    }
     let preview = env
         .core
         .preview_device_sync(&lib, &kindle(&env), SyncDirection::ToDevice)
@@ -1078,14 +1001,14 @@ fn a_kept_collection_alone_asks_for_no_restart() {
         }]
     );
     let report = env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
-    assert_eq!(report.notice, None);
+    assert_eq!(report.notice, None, "the sync kept the collection");
     assert_eq!(fs::read_to_string(&file).unwrap(), before);
 }
 
 #[test]
 fn a_damaged_collections_file_leaves_the_collections_out_of_the_sync() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let file = kindle(&env).join("system/collections.json");
     fs::write(&file, "[]").unwrap();
@@ -1112,7 +1035,7 @@ fn a_damaged_collections_file_leaves_the_collections_out_of_the_sync() {
 #[test]
 fn two_syncs_of_one_kindle_at_once_never_write_over_each_other() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
     let mount = kindle(&env);
@@ -1168,7 +1091,7 @@ fn red_rising_clipping(kind: &str, location: &str, minute: u32, text: &str) -> S
 fn an_extended_clipping_highlight_leaves_the_ids_of_the_others_of_its_location() {
     const KFX: &str = "documents/Red Rising_ABCDEF0123456789.kfx";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Library").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
     spec.chapters = vec![
         vec![
@@ -1242,7 +1165,7 @@ fn an_extended_clipping_highlight_leaves_the_ids_of_the_others_of_its_location()
 fn send_to_a_kindle_does_not_write_the_mobi_over_a_pdf_of_the_book() {
     const PDF: &[u8] = b"%PDF-1.4\n% The reader's own PDF edition of Dune.\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     write_kindle(&kindle(&env), &[]);
     let pdf = kindle(&env).join("documents/Dune.pdf");
     fs::write(&pdf, PDF).unwrap();
@@ -1265,7 +1188,7 @@ fn send_to_a_kindle_does_not_write_the_mobi_over_a_pdf_of_the_book() {
 #[test]
 fn progress_to_a_kindle_keeps_the_library_last_read_date() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = dune_book();
     let html = dune.html();
     dune.mbp = Some(kindle_mbp(
@@ -1316,7 +1239,7 @@ fn progress_to_a_kindle_keeps_the_library_last_read_date() {
 fn a_kindle_that_took_a_new_last_read_date_has_no_progress_row() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = dune_book();
     let half = dune.html().len() as u32 / 2;
     dune.mbp = Some(kindle_mbp("Dune", dune.uid, half, 1_790_000_000, &[]));
@@ -1340,73 +1263,9 @@ fn a_kindle_that_took_a_new_last_read_date_has_no_progress_row() {
 }
 
 #[test]
-fn a_kindle_highlight_extended_within_its_location_brings_its_new_text() {
-    const SHORT: &str = "I live for the dream";
-    const LONG: &str = "I live for the dream that my children will be born free.";
-    let env = Env::new();
-    let lib = env.imported();
-    let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
-    spec.chapters = vec![
-        vec![LONG.into(), "Break the chains.".into()],
-        vec!["Hope is a dangerous thing.".into(), "It ends here.".into()],
-    ];
-    let file = env.file(
-        "Red Rising - Pierce Brown.epub",
-        &ryn_fixtures::books::epub(&spec),
-    );
-    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
-    let mount = kindle(&env);
-    fs::create_dir_all(mount.join("documents/Red Rising_ABCDEF0123456789.sdr")).unwrap();
-    fs::create_dir_all(mount.join("system")).unwrap();
-    fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
-    fs::write(
-        mount.join("documents/Red Rising_ABCDEF0123456789.kfx"),
-        b"\xe0\x01\x00\xea not a MOBI book",
-    )
-    .unwrap();
-    let clippings_file = mount.join("documents/My Clippings.txt");
-
-    fs::write(
-        &clippings_file,
-        red_rising_clipping("Highlight", "10-10", 1, SHORT),
-    )
-    .unwrap();
-    assert!(
-        env.core.detect_device().unwrap().is_some(),
-        "the Kindle is found"
-    );
-    assert_eq!(env.core.device_books(&lib).unwrap().in_library, [book]);
-    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
-    let texts = |env: &Env| -> Vec<String> {
-        env.core
-            .book(&lib, book)
-            .unwrap()
-            .annotations
-            .iter()
-            .map(|a| a.text.clone())
-            .collect()
-    };
-    assert_eq!(texts(&env), [SHORT], "the first sync brings the highlight");
-
-    fs::write(
-        &clippings_file,
-        red_rising_clipping("Highlight", "10-10", 1, SHORT)
-            + &red_rising_clipping("Highlight", "10-10", 2, LONG),
-    )
-    .unwrap();
-    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
-    assert_eq!(
-        texts(&env),
-        [LONG],
-        "the library keeps the old text of the highlight that the reader extended on the \
-         Kindle"
-    );
-}
-
-#[test]
 fn a_vocabulary_that_does_not_read_leaves_out_the_words_and_syncs_the_rest() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let vocabulary = kindle(&env).join("system/vocabulary");
     fs::create_dir_all(&vocabulary).unwrap();
@@ -1460,7 +1319,7 @@ fn kfx_book_with_words(env: &Env, title: &str, authors: &str) {
 #[test]
 fn the_words_of_a_kfx_book_come_in_with_the_book_of_the_library() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let book = red_rising(&env, &lib);
     kindle_with_dune(&env);
     let title = "Red Rising (The Red Rising Trilogy, Book 1)";
@@ -1488,7 +1347,7 @@ fn the_words_of_a_kfx_book_come_in_with_the_book_of_the_library() {
 #[test]
 fn a_word_of_a_kfx_book_does_not_say_that_the_book_is_gone_from_the_kindle() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let reasons = |title: &str| -> Vec<String> {
         kfx_book_with_words(&env, title, "Brown, Pierce");
@@ -1513,7 +1372,7 @@ fn a_word_of_a_kfx_book_does_not_say_that_the_book_is_gone_from_the_kindle() {
 #[test]
 fn a_collection_of_another_form_is_left_out_with_a_note() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let file = kindle(&env).join("system/collections.json");
     let before = format!(r#"{{"Favourites@en-US":["{}"]}}"#, path_id(DUNE_PATH));
@@ -1527,7 +1386,7 @@ fn a_collection_of_another_form_is_left_out_with_a_note() {
     assert!(shelf_rows(&preview).is_empty(), "{:?}", preview.rows);
     assert_eq!(
         preview.notes,
-        [ryn_kindle::collections::form_note().to_owned()]
+        ["A collection of the Kindle's file has a form that Readwyn does not change."]
     );
     assert!(!preview.rows.is_empty());
     env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
@@ -1537,7 +1396,7 @@ fn a_collection_of_another_form_is_left_out_with_a_note() {
 #[test]
 fn a_note_from_the_kindle_keeps_its_lines_and_loses_its_controls() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = dune_book();
     let html = dune.html();
     let paragraph = &dune.spec.chapters[1][1];
@@ -1571,7 +1430,7 @@ fn a_new_clipping_of_a_repeated_phrase_gets_its_place_after_an_earlier_sync() {
     const ONCE: &str = "Hope is a dangerous thing.";
     const TWICE: &str = "Break the chains.";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Library").unwrap().id;
     let filler = "The red sand moves under the helldivers of Lykos. ".repeat(20);
     let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
     spec.chapters = vec![

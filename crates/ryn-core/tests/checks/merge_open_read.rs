@@ -1,60 +1,19 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
+use crate::support::copies::paragraphs;
 use ryn_api::calls::*;
-use ryn_api::health::BookMerge;
 use ryn_api::{BookId, LibraryId, ReadOutcome, ReadRecord, ReadingStatus};
-use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
-fn prose(seed: u64, count: usize) -> Vec<String> {
-    const WORDS: [&str; 24] = [
-        "river", "lamp", "stone", "quiet", "window", "harbour", "letter", "winter", "garden",
-        "violin", "orchard", "silver", "candle", "meadow", "anchor", "thread", "mirror", "lantern",
-        "valley", "feather", "copper", "willow", "ember", "compass",
-    ];
-    let mut state = seed;
-    let words: Vec<&str> = (0..count)
-        .map(|_| {
-            state = state
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            WORDS[(state >> 33) as usize % WORDS.len()]
-        })
-        .collect();
-    words.chunks(100).map(|c| c.join(" ")).collect()
-}
-
-fn spec(title: &str, author: &str, seed: u64) -> BookSpec {
-    let mut spec = BookSpec::new(title, author);
-    let body = prose(seed, 6_000);
-    spec.chapters = body.chunks(10).map(<[String]>::to_vec).collect();
-    spec
-}
-
-fn added(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
-    let path = env.file(name, &books::epub(spec));
-    let report = env.core.add_books(lib, &[path]).unwrap();
-    assert!(report.review.is_empty(), "{report:?}");
-    report.added[0]
+fn two_books(env: &Env) -> (LibraryId, BookId, BookId) {
+    let lib = env.home_library();
+    let kept = env.added_text(&lib, "Persuasion", &paragraphs("lighthouse", 1), 1);
+    let other = env.added_text(&lib, "Emma", &paragraphs("mountain hut", 1), 1);
+    (lib, kept, other)
 }
 
 #[test]
 fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
-    let kept = added(
-        &env,
-        &lib,
-        "kept.epub",
-        &spec("Persuasion", "Jane Austen", 21),
-    );
-    let other = added(
-        &env,
-        &lib,
-        "other.epub",
-        &spec("Northanger Abbey", "Catherine Morland", 22),
-    );
+    let (lib, kept, other) = two_books(&env);
 
     env.core
         .set_status(&lib, other, Some(ReadingStatus::Read))
@@ -70,16 +29,7 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
     assert_eq!(open.outcome, ReadOutcome::InProgress);
     assert!(open.started.is_some());
 
-    env.core
-        .merge_duplicates(
-            &lib,
-            &BookMerge {
-                keep: kept,
-                others: vec![other],
-                files: Vec::new(),
-            },
-        )
-        .unwrap();
+    env.merge(&lib, kept, other, None);
 
     env.core.set_rating(&lib, kept, Some(4)).unwrap();
     let reads = env.core.book(&lib, kept).unwrap().reads;
@@ -90,8 +40,7 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
     assert_eq!(
         earlier.rating,
         Some(8),
-        "bug: a rating given during the current read overwrites the rating of the earlier \
-         read that the merge copied, because that read now has the highest number"
+        "the earlier read keeps its rating, and the new one goes to the current read: {reads:?}"
     );
 
     env.core
@@ -101,7 +50,7 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
     assert_eq!(
         reads.len(),
         2,
-        "bug: \"Read\" records a third read without a start date: {reads:?}"
+        "\"Read\" finishes the open read and makes no third one: {reads:?}"
     );
     let current = reads
         .iter()
@@ -110,17 +59,8 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
     assert_eq!(
         current.outcome,
         ReadOutcome::Finished,
-        "bug: the read that was open at the merge stays in progress for ever: {reads:?}"
+        "the read that was open at the merge is finished: {reads:?}"
     );
-}
-
-fn two_books(env: &Env) -> (LibraryId, BookId, BookId) {
-    let lib = env.core.create_library("Home").unwrap().id;
-    let kept = spec("Persuasion", "Jane Austen", 21);
-    let kept = added(env, &lib, "kept.epub", &kept);
-    let other = spec("Northanger Abbey", "Catherine Morland", 22);
-    let other = added(env, &lib, "other.epub", &other);
-    (lib, kept, other)
 }
 
 fn open_reads(reads: &[ReadRecord]) -> usize {
@@ -134,16 +74,11 @@ fn combine_rate_and_read_again(
     kept: BookId,
     other: BookId,
 ) -> Vec<ReadRecord> {
-    let merge = BookMerge {
-        keep: kept,
-        others: vec![other],
-        files: Vec::new(),
-    };
     let set = |status| env.core.set_status(lib, kept, Some(status)).unwrap();
     let reads = || env.core.book(lib, kept).unwrap().reads;
     let had = reads().len();
-    let plan = env.core.merge_plan(lib, kept, &merge.others).unwrap();
-    env.core.merge_duplicates(lib, &merge).unwrap();
+    let plan = env.core.merge_plan(lib, kept, &[other]).unwrap();
+    env.merge(lib, kept, other, None);
     let merged = reads();
     assert_eq!(merged.len(), had + plan.reads as usize, "the sheet says it");
 

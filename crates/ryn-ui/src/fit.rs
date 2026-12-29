@@ -3,10 +3,13 @@
 //! Do not use `.truncate()` or `text_ellipsis` for a text that a translation makes longer: they
 //! also keep the width of the first layout.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::panic::Location;
+use std::rc::Rc;
 
 use gpui::{
-    App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
+    App, AvailableSpace, Bounds, Element, ElementId, FontId, GlobalElementId, InspectorElementId,
     IntoElement, LayoutId, Pixels, ShapedLine, SharedString, Style, TextStyle, Window, point, px,
     size,
 };
@@ -153,19 +156,11 @@ pub fn wrap_end(text: &str, fits: &mut dyn FnMut(usize) -> bool) -> usize {
 /// The layout rounds both edges of the box to whole pixels, so the box can be up to 1 px narrower
 /// than its widest line.
 /// A text that then fits on fewer lines than the layout gave it keeps the lines of the exact width.
-pub fn paint_lines(
-    text: &str,
-    width: f32,
-    indent: f32,
-    max_lines: usize,
-    layout_lines: usize,
-    measure: &mut dyn FnMut(&str) -> f32,
-) -> Vec<String> {
-    let lines = fit_lines_indented(text, width + 1.0, indent, max_lines, measure);
-    if lines.len() < layout_lines {
-        fit_lines_indented(text, width, indent, max_lines, measure)
+pub fn width_of_paint(width: f32, layout_lines: usize, count: &mut dyn FnMut(f32) -> usize) -> f32 {
+    if count(width + 1.0) < layout_lines {
+        width
     } else {
-        lines
+        width + 1.0
     }
 }
 
@@ -250,9 +245,7 @@ fn style_in(
     let Some(least) = least_size else {
         return style.clone();
     };
-    let widest = widest_word(text, &mut |word| {
-        f32::from(shape(window, style, word).width)
-    });
+    let widest = widest_word(text, &mut |word| width_of(window, style, word));
     let size = f32::from(style.font_size.to_pixels(window.rem_size()));
     let mut style = style.clone();
     style.font_size = px(size_for_words(size, widest, room, least)).into();
@@ -287,27 +280,100 @@ impl IntoElement for FitText {
     }
 }
 
-fn shape(window: &Window, style: &TextStyle, text: &str) -> ShapedLine {
+fn shape(window: &Window, style: &TextStyle, text: &SharedString) -> ShapedLine {
     let font_size = style.font_size.to_pixels(window.rem_size());
-    window.text_system().shape_line(
-        SharedString::from(text.to_owned()),
-        font_size,
-        &[style.to_run(text.len())],
-        None,
-    )
+    window
+        .text_system()
+        .shape_line(text.clone(), font_size, &[style.to_run(text.len())], None)
 }
 
+fn width_of(window: &Window, style: &TextStyle, text: &str) -> f32 {
+    f32::from(shape(window, style, &text.to_owned().into()).width)
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct LinesKey {
+    text: SharedString,
+    font: FontId,
+    size: u32,
+    width: Option<u32>,
+    indent: u32,
+    max: usize,
+}
+
+struct Lines {
+    texts: Vec<SharedString>,
+    widest: Pixels,
+}
+
+/// A frame measures each text several times, and most texts stay from frame to frame.
+#[derive(Default)]
+struct LinesCache {
+    new: HashMap<LinesKey, Rc<Lines>>,
+    old: HashMap<LinesKey, Rc<Lines>>,
+}
+
+impl LinesCache {
+    const LIMIT: usize = 2_000;
+
+    fn get(&mut self, key: &LinesKey) -> Option<Rc<Lines>> {
+        if let Some(lines) = self.new.get(key) {
+            return Some(lines.clone());
+        }
+        let (key, lines) = self.old.remove_entry(key)?;
+        self.keep(key, lines.clone());
+        Some(lines)
+    }
+
+    fn keep(&mut self, key: LinesKey, lines: Rc<Lines>) {
+        if self.new.len() >= Self::LIMIT {
+            self.old = std::mem::take(&mut self.new);
+        }
+        self.new.insert(key, lines);
+    }
+}
+
+thread_local! {
+    static LINES: RefCell<LinesCache> = RefCell::default();
+}
+
+/// `width` is `None`: the width of the widest word.
 fn lines_in(
     window: &Window,
     style: &TextStyle,
-    text: &str,
-    width: f32,
+    text: &SharedString,
+    width: Option<f32>,
     indent: f32,
     max: usize,
-) -> Vec<String> {
-    fit_lines_indented(text, width, indent, max, &mut |line| {
-        f32::from(shape(window, style, line).width)
-    })
+) -> Rc<Lines> {
+    let key = LinesKey {
+        text: text.clone(),
+        font: window.text_system().resolve_font(&style.font()),
+        size: f32::from(style.font_size.to_pixels(window.rem_size())).to_bits(),
+        width: width.map(f32::to_bits),
+        indent: indent.to_bits(),
+        max,
+    };
+    if let Some(lines) = LINES.with_borrow_mut(|cache| cache.get(&key)) {
+        return lines;
+    }
+    let mut measure = |part: &str| width_of(window, style, part);
+    let widest_word = width
+        .is_none()
+        .then(|| widest_word(text, &mut measure).ceil());
+    let room = width.or(widest_word).unwrap_or_default();
+    let lines = fit_lines_indented(text, room, indent, max, &mut measure);
+    let widths = lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| measure(line) + if i == 0 { indent } else { 0. });
+    let widest_line = widths.fold(0., f32::max);
+    let lines = Rc::new(Lines {
+        widest: px(widest_word.unwrap_or(widest_line)),
+        texts: lines.into_iter().map(SharedString::from).collect(),
+    });
+    LINES.with_borrow_mut(|cache| cache.keep(key, lines.clone()));
+    lines
 }
 
 impl Element for FitText {
@@ -343,12 +409,8 @@ impl Element for FitText {
                     && known.width.is_none()
                     && available.width == AvailableSpace::MinContent
                 {
-                    let widest = px(widest_word(&text, &mut |word| {
-                        f32::from(shape(window, &style, word).width)
-                    }))
-                    .ceil();
-                    let lines = lines_in(window, &style, &text, f32::from(widest), 0., max);
-                    return size(widest, line_height * lines.len().max(1) as f32);
+                    let lines = lines_in(window, &style, &text, None, 0., max);
+                    return size(lines.widest, line_height * lines.texts.len().max(1) as f32);
                 }
                 let room = known.width.or(match available.width {
                     AvailableSpace::Definite(width) => Some(width),
@@ -357,28 +419,17 @@ impl Element for FitText {
                 });
                 // GPUI also rounds the width of a text up to a whole pixel.
                 let Some(room) = room else {
-                    let width = shape(
-                        window,
-                        &style,
-                        &text.replace(line_break::separates_paragraphs, " "),
-                    )
-                    .width
-                        + px(indent);
+                    let line = text.replace(line_break::separates_paragraphs, " ");
+                    let width = px(width_of(window, &style, &line) + indent);
                     return size(width.ceil(), line_height);
                 };
                 let style = style_in(window, &style, &text, f32::from(room), least_size);
-                let lines = lines_in(window, &style, &text, f32::from(room), indent, max);
-                let widest = lines
-                    .iter()
-                    .enumerate()
-                    .map(|(i, line)| {
-                        shape(window, &style, line).width + px(if i == 0 { indent } else { 0. })
-                    })
-                    .fold(px(0.), Pixels::max);
-                let width = known
-                    .width
-                    .unwrap_or(box_width(widest, room, lines.len(), fills));
-                size(width, line_height * lines.len().max(1) as f32)
+                let lines = lines_in(window, &style, &text, Some(f32::from(room)), indent, max);
+                let width =
+                    known
+                        .width
+                        .unwrap_or(box_width(lines.widest, room, lines.texts.len(), fills));
+                size(width, line_height * lines.texts.len().max(1) as f32)
             });
         (layout, ())
     }
@@ -401,17 +452,18 @@ impl Element for FitText {
         );
         // A box that a flex row centres has edges at fractions of a pixel.
         let layout_lines = (bounds.size.height / window.line_height()).round() as usize;
-        paint_lines(
-            &self.text,
-            f32::from(bounds.size.width),
-            self.indent,
-            self.max_lines,
-            layout_lines,
-            &mut |line| f32::from(shape(window, &style, line).width),
-        )
-        .iter()
-        .map(|line| shape(window, &style, line))
-        .collect()
+        let lines = |width| {
+            let max = self.max_lines;
+            lines_in(window, &style, &self.text, Some(width), self.indent, max)
+        };
+        let width = f32::from(bounds.size.width);
+        let width = width_of_paint(width, layout_lines, &mut |width| lines(width).texts.len());
+        let lines = lines(width);
+        lines
+            .texts
+            .iter()
+            .map(|line| shape(window, &style, line))
+            .collect()
     }
 
     fn paint(

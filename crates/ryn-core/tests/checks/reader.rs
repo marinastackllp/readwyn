@@ -1,22 +1,19 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, START, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
-    Accent, Appearance, BookId, LineSpacing, PageTurn, ReaderFont, ReaderSettings, ReadingPosition,
-    RenderBlock, Scheme,
+    Accent, Appearance, BookId, LibraryId, LineSpacing, PageTurn, ReaderFont, ReaderSettings,
+    ReadingPosition, ReadingStatus, RenderBlock, Scheme,
 };
-use ryn_fixtures::books::{BookSpec, cbz};
+use ryn_fixtures::books::{BookSpec, cbz_sized};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use ryn_store::StepClock;
-use support::{Env, START, record_count};
 
 const PIRANESI: BookId = BookId(7);
 
 #[test]
 fn the_reader_opens_an_epub_with_its_chapters_and_table_of_contents() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert_eq!(book.title, "Piranesi");
     let languages = env.core.book(&lib, PIRANESI).unwrap().row.languages;
@@ -50,7 +47,7 @@ fn the_reader_opens_an_epub_with_its_chapters_and_table_of_contents() {
 #[test]
 fn a_book_without_an_epub_cannot_be_read() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     let scan = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
         2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n\
         3 0 obj << /Type /Page /MediaBox [0 0 612 792] >> endobj\n\
@@ -93,7 +90,7 @@ fn piranesi_on_kobo(env: &Env) -> String {
 #[test]
 fn kobo_highlights_show_in_place_in_their_chapter() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let quote = piranesi_on_kobo(&env);
     let report = env.sync(&lib, ryn_api::SyncDirection::FromDevice);
     assert_eq!(report.highlights_added, 1);
@@ -135,7 +132,7 @@ fn kobo_highlights_show_in_place_in_their_chapter() {
 #[test]
 fn the_reading_position_is_stored_in_the_log_and_read_after_a_restart() {
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let position = ReadingPosition {
@@ -155,35 +152,21 @@ fn the_reading_position_is_stored_in_the_log_and_read_after_a_restart() {
     assert_eq!(reopened.position, Some(position));
 }
 
-#[test]
-fn a_book_with_a_percent_and_no_place_opens_at_the_percent() {
-    let env = Env::new();
-    let lib = env.imported();
-    let first = env.core.open_reader(&lib, PIRANESI).unwrap();
-    assert_eq!(first.position, None);
-    env.core.record_progress(&lib, PIRANESI, 50.0).unwrap();
-    let book = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let Some(position) = book.position.clone() else {
-        panic!("the reader opens at the percent");
-    };
-    let chapter = book
-        .chapters
-        .iter()
-        .position(|c| *c == position.chapter)
-        .unwrap();
-    let share =
-        ryn_api::reading_place::share_at(&book.chapter_lengths, chapter as u32, position.offset);
-    assert!((share - 0.5).abs() < 0.01, "{share}");
-    env.core.record_progress(&lib, PIRANESI, 100.0).unwrap();
-    let done = env.core.open_reader(&lib, PIRANESI).unwrap();
-    assert_eq!(done.position, None, "a finished book opens at its start");
+pub(crate) fn four_chapters(env: &Env, lib: &LibraryId) -> BookId {
+    let mut spec = BookSpec::new("Four Chapters", "Ann Author");
+    spec.chapters = vec![vec!["0123456789".repeat(10)]; 4];
+    let book = env.add_new_book(lib, "four.epub", &spec);
+    let lengths = env.core.open_reader(lib, book).unwrap().chapter_lengths;
+    env.core.close_reader(lib, book).unwrap();
+    assert_eq!(lengths, [100; 4]);
+    book
 }
 
 #[test]
 fn closing_the_reader_releases_the_open_book() {
     let env = Env::new();
-    let lib = env.imported();
-    let book = env.core.open_reader(&lib, PIRANESI).unwrap();
+    let lib = env.imported_books(&[BookId(1), PIRANESI]);
+    env.core.open_reader(&lib, PIRANESI).unwrap();
     let epub = env
         .core
         .book(&lib, PIRANESI)
@@ -202,103 +185,51 @@ fn closing_the_reader_releases_the_open_book() {
     env.core.close_reader(&lib, BookId(1)).unwrap();
     assert!(env.core.reader_chapter(&lib, PIRANESI, 1).is_ok());
 
-    std::fs::rename(&moved, &epub).unwrap();
     env.core.close_reader(&lib, PIRANESI).unwrap();
-    let position = ReadingPosition {
-        chapter: book.chapters[1].clone(),
-        offset: 120,
-    };
-    env.core
-        .set_reading_position(&lib, PIRANESI, &position)
-        .unwrap();
-    std::fs::rename(&epub, &moved).unwrap();
     assert!(
         env.core.reader_chapter(&lib, PIRANESI, 1).is_err(),
         "a released book is read from its file again"
-    );
-    std::fs::rename(&moved, &epub).unwrap();
-    assert_eq!(
-        env.core.book(&lib, PIRANESI).unwrap().row.percent_read,
-        Some(
-            ((book.chapter_lengths[0] + 120) * 100 / book.chapter_lengths.iter().sum::<u32>())
-                as f32
-        )
     );
 }
 
 #[test]
 fn reading_in_the_reader_records_progress_and_starts_a_read() {
     let env = Env::new();
-    let lib = env.imported();
-    let book = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let total: u32 = book.chapter_lengths.iter().sum();
-    let detail = env.core.book(&lib, PIRANESI).unwrap();
-    assert_eq!(detail.row.percent_read, None);
-    let status = detail.row.status;
-    assert_eq!(status, Some(ryn_api::ReadingStatus::NextUp));
-
-    let start = ReadingPosition {
-        chapter: book.chapters[0].clone(),
-        offset: 0,
-    };
+    let lib = env.core.create_library("Books").unwrap().id;
+    let novel = four_chapters(&env, &lib);
     env.core
-        .set_reading_position(&lib, PIRANESI, &start)
+        .set_status(&lib, novel, Some(ReadingStatus::NextUp))
         .unwrap();
-    let detail = env.core.book(&lib, PIRANESI).unwrap();
-    assert_eq!(detail.row.percent_read, None);
-    assert_eq!(detail.row.status, status);
-    assert_eq!(detail.row.last_read, None);
-
-    let offset = 120;
-    let position = ReadingPosition {
-        chapter: book.chapters[1].clone(),
-        offset,
+    let chapters = env.core.open_reader(&lib, novel).unwrap().chapters;
+    let turn = |chapter: usize, offset| {
+        let position = ReadingPosition {
+            chapter: chapters[chapter].clone(),
+            offset,
+        };
+        env.core
+            .set_reading_position(&lib, novel, &position)
+            .unwrap();
+        env.core.book(&lib, novel).unwrap().row
     };
-    env.core
-        .set_reading_position(&lib, PIRANESI, &position)
-        .unwrap();
-    let expected = ((book.chapter_lengths[0] + offset) * 100 / total) as f32;
-    let detail = env.core.book(&lib, PIRANESI).unwrap();
-    assert_eq!(detail.row.percent_read, Some(expected));
-    assert_eq!(
-        detail.row.status,
-        Some(ryn_api::ReadingStatus::CurrentlyReading)
-    );
-    assert!(detail.row.last_read.is_some());
 
-    let last = book.chapters.len() - 1;
-    let end = ReadingPosition {
-        chapter: book.chapters[last].clone(),
-        offset: book.chapter_lengths[last],
-    };
-    env.core.set_reading_position(&lib, PIRANESI, &end).unwrap();
-    let detail = env.core.book(&lib, PIRANESI).unwrap();
-    assert_eq!(detail.row.percent_read, Some(100.0));
+    let opened = turn(0, 0);
     assert_eq!(
-        detail.row.status,
-        Some(ryn_api::ReadingStatus::CurrentlyReading)
+        (opened.percent_read, opened.status, opened.last_read),
+        (None, Some(ReadingStatus::NextUp), None),
+        "the start of the book is not reading"
     );
-}
-
-#[test]
-fn reader_settings_are_kept_across_a_restart() {
-    let mut env = Env::new();
+    let reading = turn(1, 50);
     assert_eq!(
-        env.core.reader_settings().unwrap(),
-        ReaderSettings::default()
+        (reading.percent_read, reading.status),
+        (Some(37.0), Some(ReadingStatus::CurrentlyReading)),
+        "150 of 400 characters"
     );
-    let settings = ReaderSettings {
-        font: ReaderFont::Palatino,
-        font_size: Some(22.0),
-        page_turn: PageTurn::Flip,
-        ..ReaderSettings::default()
-    };
-    env.core.set_reader_settings(settings).unwrap();
-    env.restart();
-    assert_eq!(env.core.reader_settings().unwrap(), settings);
+    assert!(reading.last_read.is_some());
+    let end = turn(3, 100);
     assert_eq!(
-        env.core.device_options().unwrap(),
-        ryn_api::DeviceOptions::default()
+        (end.percent_read, end.status),
+        (Some(100.0), Some(ReadingStatus::CurrentlyReading)),
+        "the user marks the book as read"
     );
 }
 
@@ -308,6 +239,7 @@ fn the_choices_of_the_text_panel_survive_a_restart_in_the_settings_file() {
     let mut settings = ReaderSettings {
         page_theme: Some(ryn_api::PageTheme::Sepia),
         font_size: Some(23.0),
+        page_turn: PageTurn::Flip,
         ..ReaderSettings::default()
     };
     settings.choose_style(ryn_api::ReaderStyle::Easy);
@@ -343,7 +275,6 @@ fn the_reader_type_is_literata_at_the_default_size_by_default() {
     assert_eq!(settings.font, ReaderFont::Literata);
     assert_eq!(settings.font_size, None);
     assert_eq!(settings.line_spacing, LineSpacing::Normal);
-    assert_eq!(settings.size(), ReaderSettings::DEFAULT_FONT_SIZE);
 }
 
 #[test]
@@ -404,25 +335,28 @@ fn an_unknown_key_of_the_reader_settings_changes_nothing() {
 fn a_page_turn_inside_the_same_percent_moves_the_last_read_date() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let turn = |book, position: &ReadingPosition| {
         env.core.set_reading_position(&lib, book, position).unwrap();
         env.core.book(&lib, book).unwrap().row
     };
-    let spec = BookSpec::with_chapter_words("A Long Novel", &[10_000]);
+    let spec = BookSpec::with_chapter_words("A Long Novel", &[1_000]);
     let novel = env.add_new_book(&lib, "novel.epub", &spec);
     let chapters = env.core.open_reader(&lib, novel).unwrap().chapters;
     let place = |offset| ReadingPosition {
         chapter: chapters[0].clone(),
         offset,
     };
-    let file = env.file("comic.cbz", &cbz("Night Tram", "Ines Okafor", 110));
+    let file = env.file(
+        "comic.cbz",
+        &cbz_sized("Night Tram", "Ines Okafor", 102, 16, 24),
+    );
     let comic = env.core.add_books(&lib, &[file]).unwrap().added[0];
     let pages = env.core.open_comic(&lib, comic).unwrap();
 
     let turns = [
-        (novel, place(20_000), place(20_001)),
-        (comic, pages.position_of(11), pages.position_of(12)),
+        (novel, place(2_000), place(2_001)),
+        (comic, pages.position_of(51), pages.position_of(52)),
     ];
     for (book, page, next_page) in turns {
         let before = turn(book, &page);

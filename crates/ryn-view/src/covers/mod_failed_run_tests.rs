@@ -39,9 +39,12 @@ fn found() -> FoundCovers {
 
 #[test]
 fn a_failed_run_shows_what_it_found_for_the_review() {
+    let [home, work] = ["home", "work"].map(|id| LibraryId(id.into()));
     let mut run = run();
+    assert!(!run.shows_found(Some(&home)), "nothing is found");
     assert_eq!(run.apply_found_of_failed(RUN, Ok(found())), LOADS);
-    assert!(run.shows_found(Some(&LibraryId("home".into()))));
+    assert!(run.shows_found(Some(&home)));
+    assert!(!run.shows_found(Some(&work)));
     let request = run.apply_covers_request().expect("a review to save");
     assert_eq!((request.job, request.books), (RUN, vec![BookId(1)]));
 }

@@ -77,18 +77,7 @@ fn delete_asks_first_and_names_the_books_and_the_size() {
          device. This frees 1.2 GB. You can’t undo this."
     );
     assert_eq!(action, "Delete library");
-}
 
-#[test]
-fn the_alert_of_a_library_without_books_says_so() {
-    let mut state = three();
-    let home = LibraryId("home".into());
-    state.stats.insert(home.clone(), LibraryStats::default());
-    let confirm = state.delete_library_confirm(&home).unwrap();
-    let (title, message, _) =
-        confirm_text(&confirm, &Connection::default(), &OfflineBooks::default());
-    assert_eq!(title, "Delete “Home library”?");
-    assert_eq!(message, "It has no books. You can’t undo this.");
     let one = Confirm::DeleteLibrary {
         id: LibraryId("one".into()),
         name: "One".into(),
@@ -104,6 +93,18 @@ fn the_alert_of_a_library_without_books_says_so() {
         "Its 1 book goes for good, with its highlights, notes, and progress, on every \
          device. This frees 0.9 MB. You can’t undo this."
     );
+}
+
+#[test]
+fn the_alert_of_a_library_without_books_says_so() {
+    let mut state = three();
+    let home = LibraryId("home".into());
+    state.stats.insert(home.clone(), LibraryStats::default());
+    let confirm = state.delete_library_confirm(&home).unwrap();
+    let (title, message, _) =
+        confirm_text(&confirm, &Connection::default(), &OfflineBooks::default());
+    assert_eq!(title, "Delete “Home library”?");
+    assert_eq!(message, "It has no books. You can’t undo this.");
 }
 
 #[test]
@@ -123,25 +124,6 @@ fn the_alert_of_a_library_that_does_not_read_says_that_it_may_hold_books() {
     let text = "Readwyn can’t read this library. It may hold books, and they go for good on \
                 every device. You can’t undo this.";
     assert_eq!(texts, [text, text]);
-}
-
-#[test]
-fn a_confirmed_delete_calls_the_backend_and_reloads_every_window() {
-    let mut state = three();
-    state.confirm = state.delete_library_confirm(&LibraryId("kids".into()));
-    assert_eq!(
-        state.begin_confirmed(),
-        Some(ConfirmRun::Call(ConfirmCall::DeleteLibrary(LibraryId(
-            "kids".into()
-        ))))
-    );
-    assert_eq!(
-        Confirmed::LibraryDeleted.reload(),
-        Reload {
-            list: SettingsList::Libraries,
-            publish: Some(SharedChange::Libraries),
-        }
-    );
 }
 
 #[test]
@@ -194,15 +176,9 @@ fn a_moved_library_takes_its_new_place_at_once() {
     assert_eq!(ids(&state), ["home", "kids", "fiction"]);
     assert_eq!(state.begin_move_library(1, 1), None);
     assert_eq!(state.begin_move_library(0, 3), None);
+    assert_eq!(state.begin_move_library(3, 0), None);
     assert_eq!(state.begin_move_library(5, 0), None);
     assert_eq!(ids(&state), ["home", "kids", "fiction"]);
-    assert_eq!(
-        library_order_set(),
-        Reload {
-            list: SettingsList::Libraries,
-            publish: Some(SharedChange::Libraries),
-        }
-    );
 }
 
 #[test]

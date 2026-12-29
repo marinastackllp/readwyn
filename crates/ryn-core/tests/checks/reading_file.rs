@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::io::{Cursor, Write};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{Format, HighlightColor, NewHighlight, ReadingPosition};
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
-use support::Env;
 use zip::write::SimpleFileOptions;
 
 const ISBN: &str = "9780441013593";
@@ -157,27 +154,15 @@ fn adding_a_mobi_to_a_book_that_i_read_in_epub_3_keeps_my_place_and_my_highlight
     );
 
     let reader = env.core.open_reader(&lib, book).unwrap();
-    let position = reader.position.clone().expect("my place is stored");
-    assert!(
-        reader.chapters.contains(&position.chapter),
-        "after \"Add to that book\" of a MOBI, the reader opens another file of the book \
-         (chapters {:?}), which does not have the chapter of my saved place {:?}: the reader \
-         opens at the start, and my next page turn writes over my place",
-        reader.chapters,
-        position
+    assert_eq!(
+        reader.position,
+        Some(place),
+        "\"Add to that book\" of a MOBI keeps my place"
     );
-    let shown = (0..reader.chapters.len() as u32).any(|i| {
-        env.core
-            .reader_chapter(&lib, book, i)
-            .unwrap()
-            .highlights
-            .iter()
-            .any(|h| h.id == made.id)
-    });
-    assert!(
-        shown,
-        "after \"Add to that book\" of a MOBI, my highlight (with its note) shows on no page \
-         of the book"
+    let shown = env.core.reader_chapter(&lib, book, 0).unwrap().highlights;
+    assert_eq!(
+        shown, placed,
+        "\"Add to that book\" of a MOBI keeps my highlight"
     );
 }
 

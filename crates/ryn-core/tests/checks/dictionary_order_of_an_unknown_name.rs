@@ -1,10 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::support::START;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use ryn_api::DictionaryState;
@@ -14,7 +12,6 @@ use ryn_dict::Dictionaries;
 use ryn_dict::wordnet::{NAME, URLS, WordNet};
 use ryn_http::{FakeHttp, Method, Response};
 use ryn_store::StepClock;
-use support::START;
 
 const UNKNOWN: &str = "Wiktionary";
 

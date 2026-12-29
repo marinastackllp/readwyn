@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{AddAction, AddChoice, BookMerge};
 use ryn_api::{BookId, HighlightColor, LibraryId, NewHighlight};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 const P1: &str =
     "The harbour lay quiet under a grey sky, and the boats waited for the tide to turn.";

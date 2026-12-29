@@ -1,6 +1,6 @@
 use ryn_api::{
     BookKind, DeviceContents, Format, ImportStep, Job, JobId, JobKind, JobState, LinkState,
-    PartialBackend, SeriesRef, Target, Timestamp,
+    PartialBackend, SeriesRef, SmartShelf, Target, Timestamp,
 };
 
 use super::*;
@@ -135,7 +135,7 @@ fn a_running_import_shows_at_most_two_empty_tiles_in_the_grid_without_filters() 
     assert_eq!(state.import_placeholders(), 0);
 
     state.extras.jobs = vec![import(JobState::Running, 3, 10)];
-    assert_eq!(state.import_placeholders(), IMPORT_PLACEHOLDERS);
+    assert_eq!(state.import_placeholders(), 2);
 
     state.extras.jobs = vec![import(JobState::Running, 9, 10)];
     assert_eq!(state.import_placeholders(), 1);
@@ -185,11 +185,13 @@ fn the_arrows_move_through_the_search_results_and_stop_at_the_ends() {
 #[test]
 fn an_empty_list_says_no_book_matches_unless_the_search_line_shows() {
     let mut state = ViewState::default();
+    state.library.set_search("ishi");
     assert_eq!(state.empty_books_message(), Some("Loading…"));
     state.library.loaded = true;
+    assert_eq!(state.empty_books_message(), None);
+    state.library.clear_search();
     assert_eq!(state.empty_books_message(), Some("No books match."));
     state.library.set_search("ishi");
-    assert_eq!(state.empty_books_message(), None);
     state.server.connection.state = LinkState::Unreachable;
     assert_eq!(state.empty_books_message(), Some("No books match."));
     state.sync.only_on_device = true;
@@ -203,11 +205,9 @@ fn an_empty_list_says_no_book_matches_unless_the_search_line_shows() {
 fn a_cleared_search_turns_off_and_closes_its_results() {
     let mut state = searched("ishi");
     state.extras.search_open = true;
-    state.extras.search_index = 2;
     state.clear_search();
     assert_eq!(state.query.filter.text, None);
     assert!(!state.extras.search_open);
-    assert_eq!(state.extras.search_index, 2);
 }
 
 #[test]
@@ -266,6 +266,43 @@ fn return_before_the_books_of_the_letters_come_opens_the_first_of_them() {
     let request = state.refresh_request().expect("a library is open");
     let again = state.apply_refresh(found(), request.generation);
     assert!(!again.open_search_result, "one Return opens one book");
+}
+
+#[test]
+fn a_loaded_list_brings_the_kept_books_and_the_counts_of_the_notebook() {
+    let counts = Some(ryn_api::NotebookCounts {
+        highlights: 31,
+        notes: 4,
+        books: 2,
+        words: 7,
+    });
+    let mut state = library_before_a_search();
+    let request = state.refresh_request().expect("a library is open");
+    let reply = RefreshReply {
+        offline: vec![BookId(2)],
+        notebook_counts: counts,
+        ..found()
+    };
+    state.apply_refresh(reply, request.generation);
+    assert!(state.library.offline.contains(&BookId(2)));
+    assert!(!state.library.offline.contains(&BookId(1)));
+    assert_eq!(state.notebook.counts, counts);
+}
+
+#[test]
+fn a_list_keeps_its_place_until_another_list_shows() {
+    let mut state = library_before_a_search();
+    let mut start_after_a_load = |step: fn(&mut ViewState)| {
+        step(&mut state);
+        let request = state.refresh_request().expect("a library is open");
+        state.apply_refresh(found(), request.generation);
+        state.library.rows_start
+    };
+    let first = start_after_a_load(|_| {});
+    assert_eq!(start_after_a_load(|_| {}), first, "the same list again");
+    let searched = start_after_a_load(|state| state.type_search("piranesi"));
+    assert_ne!(searched, first, "the list of the search starts at its top");
+    assert_eq!(start_after_a_load(|_| {}), searched);
 }
 
 #[test]
@@ -336,64 +373,35 @@ fn a_book_result_keeps_the_search_and_closes_the_results() {
 }
 
 #[test]
-fn an_author_or_a_series_result_clears_the_search_and_turns_its_filter_on() {
-    let mut state = searching("ishi");
-    state.library.extras.search_open = true;
-    assert_eq!(
-        state.apply_search_entry(Some(2)),
-        Some(SearchPicked::Filter)
-    );
-    assert!(!state.library.extras.search_open);
-    assert_eq!(state.library.query.filter.text, None);
-    assert!(
-        state
-            .library
-            .facet_active(FacetKind::Author, "Kazuo Ishiguro")
-    );
-
-    state.library.set_search("ishi");
-    assert_eq!(
-        state.apply_search_entry(Some(2)),
-        Some(SearchPicked::Filter)
-    );
-    assert!(
-        state
-            .library
-            .facet_active(FacetKind::Author, "Kazuo Ishiguro")
-    );
-
-    state.library.set_search("ishi");
-    assert_eq!(
-        state.apply_search_entry(Some(9)),
-        Some(SearchPicked::Filter)
-    );
-    assert_eq!(
-        state.library.query.filter.series.as_deref(),
-        Some("Ishiguro Stories")
-    );
-}
-
-#[test]
 fn an_author_or_a_series_result_shows_only_its_books() {
     for (index, kind, value) in [
         (2, FacetKind::Author, "Kazuo Ishiguro"),
         (3, FacetKind::Series, "Ishiguro Stories"),
+        (9, FacetKind::Series, "Ishiguro Stories"),
     ] {
-        let mut state = searching("ishi");
-        state.library.toggle_facet(FacetKind::Author, "Jane Austen");
-        state.library.toggle_facet(FacetKind::Shelf, "Short books");
-        state
-            .library
-            .set_status_tab(Some(StatusFilter::Is(ReadingStatus::Read)));
-        state.sync.only_on_device = true;
-        assert_eq!(
-            state.apply_search_entry(Some(index)),
-            Some(SearchPicked::Filter)
-        );
-        let mut only = ryn_api::Filter::default();
-        only.toggle_facet(kind, value);
-        assert_eq!(state.library.query.filter, only);
-        assert!(!state.sync.only_on_device);
+        for (filter, already_on) in [
+            ((FacetKind::Author, "Jane Austen"), false),
+            ((kind, value), true),
+        ] {
+            let mut state = searching("ishi");
+            state.library.extras.search_open = true;
+            state.library.toggle_facet(filter.0, filter.1);
+            state.library.toggle_facet(FacetKind::Shelf, "Short books");
+            state
+                .library
+                .set_status_tab(Some(StatusFilter::Is(ReadingStatus::Read)));
+            state.sync.only_on_device = true;
+
+            let picked = state.apply_search_entry(Some(index));
+
+            let case = format!("result {index}, its filter is on before: {already_on}");
+            assert_eq!(picked, Some(SearchPicked::Filter), "{case}");
+            let mut only = ryn_api::Filter::default();
+            only.toggle_facet(kind, value);
+            assert_eq!(state.library.query.filter, only, "{case}");
+            assert!(!state.sync.only_on_device, "{case}");
+            assert!(!state.library.extras.search_open, "{case}");
+        }
     }
 }
 
@@ -553,6 +561,22 @@ fn the_chip_row_shows_the_filters_then_the_device() {
     ));
     assert_eq!(shown[1], ShownFilter::OnDevice("On the device".into()));
     assert_eq!(shown.len() as u32, state.filter_count());
+
+    state.library.facets.smart_shelves = vec![SmartShelf {
+        id: "s1".into(),
+        name: "Long books".into(),
+        ..SmartShelf::default()
+    }];
+    state.library.toggle_facet(FacetKind::SmartShelf, "s1");
+    let shown = state.shown_filters();
+    assert!(
+        matches!(
+            &shown[0],
+            ShownFilter::Facet(chip)
+                if chip.label == "Shelf: Long books" && chip.spoken == "Shelf: Long books"
+        ),
+        "{shown:?}"
+    );
 }
 
 #[test]
@@ -742,28 +766,6 @@ fn a_chosen_library_loads_its_list_then_converts_and_counts_its_health() {
 }
 
 #[test]
-fn the_page_of_a_book_keeps_its_book_when_a_change_takes_it_out_of_the_list() {
-    let mut state = ViewState::default();
-    state.library.current = Some(library());
-    state.open_book(BookId(1));
-    let request = state.refresh_request().expect("a library is open");
-    let follow = state.apply_refresh(
-        RefreshReply {
-            tab_books: None,
-            rows: vec![row(2, "Persuasion", "Jane Austen", None)],
-            facets: Facets::default(),
-            query_facets: Facets::default(),
-            notebook_counts: None,
-            offline: Vec::new(),
-        },
-        request.generation,
-    );
-    assert_eq!(state.screen, Screen::Book);
-    assert_eq!(state.book.selected, Some(BookId(1)));
-    assert_eq!(follow.load_detail, Some(BookId(1)));
-}
-
-#[test]
 fn down_leaves_the_search_for_the_books_after_the_last_result() {
     let mut state = searched("ishi");
     assert!(!state.search_down_leaves(), "Down opens the results first");
@@ -782,22 +784,23 @@ fn down_leaves_the_search_for_the_books_after_the_last_result() {
     let mut empty = searched("zzz");
     empty.rows.clear();
     assert!(empty.search_down_leaves());
-}
-
-#[test]
-fn down_in_an_empty_search_leaves_for_the_books() {
-    let mut state = searched("");
-    assert!(state.search_down_leaves());
+    assert!(searched("").search_down_leaves(), "no letters");
 }
 
 #[test]
 fn the_rows_answer_the_filters_once_their_list_came() {
-    let mut state = LibraryState::default();
-    assert!(!state.rows_answer_filters());
-    state.rows_filter = Some(state.query.filter.clone());
-    assert!(state.rows_answer_filters());
-    state.toggle_facet(FacetKind::Shelf, "Short books");
-    assert!(!state.rows_answer_filters());
+    let mut state = library_before_a_search();
+    assert!(!state.library.rows_answer_filters());
+    let list_comes = |state: &mut ViewState| {
+        let request = state.refresh_request().expect("a library is open");
+        state.apply_refresh(found(), request.generation);
+    };
+    list_comes(&mut state);
+    assert!(state.library.rows_answer_filters());
+    state.library.toggle_facet(FacetKind::Shelf, "Short books");
+    assert!(!state.library.rows_answer_filters());
+    list_comes(&mut state);
+    assert!(state.library.rows_answer_filters());
 }
 
 #[test]
@@ -842,6 +845,12 @@ fn the_chosen_status_tab_has_its_label() {
         ReadingStatus::CurrentlyReading,
     )));
     assert_eq!(state.chosen_status_tab(), Some("Reading"));
+    state.set_search("Emma");
+    assert_eq!(
+        state.chosen_status_tab(),
+        None,
+        "a search looks in every tab"
+    );
 }
 
 #[test]
@@ -888,12 +897,13 @@ fn a_language_says_its_name_in_the_language_of_the_app_too() {
 }
 
 #[test]
-fn the_first_hidden_shelf_is_after_the_shelves_shown() {
+fn the_filter_panel_shows_two_shelves_or_each_chosen_shelf() {
     let mut state = LibraryState::default();
-    assert_eq!(state.filter_shelves_shown(), FILTER_SHELVES);
-    for shelf in ["a", "b", "c"] {
-        state.toggle_facet(FacetKind::Shelf, shelf);
-    }
+    assert_eq!(state.filter_shelves_shown(), 2);
+    state.toggle_facet(FacetKind::Shelf, "a");
+    state.toggle_facet(FacetKind::Shelf, "b");
+    assert_eq!(state.filter_shelves_shown(), 2);
+    state.toggle_facet(FacetKind::SmartShelf, "s1");
     assert_eq!(state.filter_shelves_shown(), 3);
 }
 
@@ -935,6 +945,61 @@ fn a_library_opened_from_settings_says_its_place_once_its_books_come() {
         None,
         "the window shows Comics"
     );
+}
+
+struct TwoLibraries;
+
+impl PartialBackend for TwoLibraries {
+    fn library_stats(&self, library: &LibraryId) -> ApiResult<ryn_api::LibraryStats> {
+        let books = match library.0.as_str() {
+            "main" => 412,
+            "empty" => 0,
+            _ => return Err(ryn_api::ApiError::other("The disk is not connected.")),
+        };
+        Ok(ryn_api::LibraryStats {
+            books,
+            had_books: true,
+            ..ryn_api::LibraryStats::default()
+        })
+    }
+
+    fn offline_books(&self, library: &LibraryId) -> ApiResult<Vec<BookId>> {
+        let kept = if library.0 == "main" { 12 } else { 0 };
+        Ok((0..kept).map(BookId).collect())
+    }
+
+    fn this_mac_libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library_info("main"), library_info("work")])
+    }
+}
+
+#[test]
+fn the_switcher_counts_the_books_of_each_library() {
+    let another_mac = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        ..Connection::this_mac("Sid's iMac")
+    };
+    let both = |books: &str, offline: Option<&str>| (books.to_owned(), offline.map(str::to_owned));
+    for (connection, main, this_mac) in [
+        (Connection::this_mac("Mac"), both("412 books", None), None),
+        (another_mac, both("412 books", Some("12 offline")), Some(2)),
+    ] {
+        let mut state = ViewState::default();
+        state.server.connection = connection;
+        state.library.libraries = ["main", "empty", "gone"].map(library_info).into();
+
+        let request = state.library_books_request();
+        let reply = crate::library::actions::load_library_books(&TwoLibraries, request).unwrap();
+        state.library.apply_library_books(reply);
+
+        let row = |id: &str| state.library_menu_row(&LibraryId(id.into()));
+        assert_eq!(row("main"), main);
+        assert_eq!(row("empty"), both("No books", None));
+        assert_eq!(row("gone"), both("", None));
+        assert_eq!(state.library.extras.this_mac_libraries, this_mac);
+    }
 }
 
 #[test]

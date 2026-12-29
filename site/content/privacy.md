@@ -28,7 +28,7 @@ Readwyn connects to the internet to:
 
 Each request carries only what its feature needs, for example the title or the ISBN of a book to look up its details. A service that you connect to handles that data under its own privacy policy.
 
-When you open the page Readwyn Classics, Readwyn asks our server downloads.readwyn.com for the list of the books and for the covers that the page shows. When you download a book there, Readwyn asks for the file of that book. If a download was interrupted and you did not stop it, it goes on by itself: the next time that you open Readwyn, or when the other computer that gets the books is connected again. These requests have no account, no name, and no list of your books. Like each web server, ours sees which file a request asks for, and the internet address that the request comes from.
+When you open the page Readwyn Classics, Readwyn gets the list of the books and their covers from our server, downloads.readwyn.com. When you download a book, its file comes from the same server. Like every web server, ours sees which file is asked for, and the internet address that asks for it.
 
 ## This website
 

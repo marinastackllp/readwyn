@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookOrigin, BookQuery, ImportInto, Job, JobId, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn finished(env: &Env, id: JobId) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -66,7 +63,7 @@ fn a_scan_lists_each_book_with_its_details_and_its_estimate() {
 #[test]
 fn a_library_has_the_books_of_an_earlier_import_and_the_books_that_match() {
     let env = Env::new();
-    let imported = env.imported();
+    let imported = env.imported_books(&[BookId(1), BookId(3)]);
     let scan = env.core.scan_calibre(None).unwrap();
     let matches = env.core.calibre_matches(&imported, &scan.list).unwrap();
     assert_eq!(matches, vec![true; scan.list.len()]);
@@ -96,7 +93,7 @@ fn a_library_has_the_books_of_an_earlier_import_and_the_books_that_match() {
 #[test]
 fn an_import_into_a_library_with_books_gives_new_ids_and_leaves_out_the_skipped_books() {
     let env = Env::new();
-    let library = env.imported();
+    let library = env.imported_books(&[BookId(1), BookId(3)]);
     let before = ids(&env, &library);
     let highest = before.iter().max().copied().unwrap();
     let scan = env.core.scan_calibre(None).unwrap();

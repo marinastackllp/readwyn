@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Job, JobId, JobState};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 
@@ -30,7 +27,7 @@ fn finished(env: &Env, id: JobId) -> Job {
 #[test]
 fn mut_the_found_covers_name_the_job_of_their_run() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_cover_pace(Duration::ZERO);
 
     let first = env.core.start_find_covers(&lib, &[DUNE]).unwrap();

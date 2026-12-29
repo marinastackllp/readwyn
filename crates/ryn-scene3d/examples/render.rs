@@ -7,6 +7,8 @@ use ryn_library3d::rng::Rng;
 use ryn_render3d::{Camera, Frame, Renderer, Settings};
 use ryn_scene3d::{Library3d, Light};
 
+#[path = "../tests/support/books.rs"]
+mod library_books;
 #[path = "../tests/support/material_libraries.rs"]
 mod material_libraries;
 

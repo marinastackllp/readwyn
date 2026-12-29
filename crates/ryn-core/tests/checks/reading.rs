@@ -1,18 +1,15 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookKind, BookQuery, Filter, ReadOutcome, ReadingStatus, StatusFilter};
-use support::{Env, record_count};
 
 const PIRANESI: BookId = BookId(7);
 
 #[test]
 fn a_book_has_one_status_and_a_history_of_reads() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core
         .set_status(&lib, PIRANESI, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
@@ -57,7 +54,7 @@ fn a_book_has_one_status_and_a_history_of_reads() {
 #[test]
 fn shelves_rating_and_review() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core.set_shelf(&lib, PIRANESI, "owned", true).unwrap();
     env.core
         .set_shelf(&lib, PIRANESI, "favorites", false)
@@ -78,7 +75,7 @@ fn shelves_rating_and_review() {
 #[test]
 fn a_rating_of_a_book_without_a_status_marks_the_book_as_read_without_a_date() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core.set_status(&lib, PIRANESI, None).unwrap();
     let reads_before = env.core.book(&lib, PIRANESI).unwrap().reads.len();
     env.core.set_rating(&lib, PIRANESI, None).unwrap();
@@ -101,7 +98,7 @@ fn a_rating_of_a_book_without_a_status_marks_the_book_as_read_without_a_date() {
 #[test]
 fn a_rating_of_a_book_with_a_status_keeps_the_status() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     for status in [
         ReadingStatus::ToRead,
         ReadingStatus::NextUp,
@@ -119,7 +116,7 @@ fn a_rating_of_a_book_with_a_status_keeps_the_status() {
 #[test]
 fn a_rating_after_no_status_goes_to_the_finished_read_and_adds_no_read() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core
         .set_status(&lib, PIRANESI, Some(ReadingStatus::Read))
         .unwrap();
@@ -138,7 +135,7 @@ fn a_rating_after_no_status_goes_to_the_finished_read_and_adds_no_read() {
 #[test]
 fn progress_is_written_only_if_it_changed() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let before = record_count(&data);
     env.core.record_progress(&lib, PIRANESI, 12.5).unwrap();
@@ -156,7 +153,7 @@ fn progress_is_written_only_if_it_changed() {
 #[test]
 fn unchanged_values_write_no_record() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1)]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let before = record_count(&data);
     env.core
@@ -173,7 +170,7 @@ fn unchanged_values_write_no_record() {
 #[test]
 fn metadata_changes_never_touch_the_book_file() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1)]);
     let original = fs::read(
         env.home()
             .join("Calibre Library/Frank Herbert/Dune (1)/Dune - Frank Herbert.epub"),
@@ -194,7 +191,7 @@ fn metadata_changes_never_touch_the_book_file() {
 #[test]
 fn removal_hides_and_compaction_deletes() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(3)]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let file = env.core.book_file(&lib, BookId(3)).unwrap();
     env.core.remove_book(&lib, BookId(3)).unwrap();
@@ -204,7 +201,7 @@ fn removal_hides_and_compaction_deletes() {
             .list_books(&lib, &BookQuery::default())
             .unwrap()
             .len(),
-        7
+        1
     );
     assert!(file.is_file());
     let report = env.core.compact(&lib).unwrap();
@@ -219,14 +216,14 @@ fn removal_hides_and_compaction_deletes() {
             .list_books(&lib, &BookQuery::default())
             .unwrap()
             .len(),
-        7
+        1
     );
 }
 
 #[test]
 fn last_read_lists_the_books_in_progress_first() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(2), PIRANESI]);
     env.core
         .set_status(&lib, PIRANESI, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
@@ -246,22 +243,18 @@ fn last_read_lists_the_books_in_progress_first() {
             },
         )
         .unwrap();
-    let dune = rows.iter().position(|r| r.id == BookId(1)).unwrap();
-    let reading: Vec<usize> = rows
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.status == Some(ReadingStatus::CurrentlyReading))
-        .map(|(i, _)| i)
-        .collect();
-    assert!(reading.iter().any(|&i| rows[i].id == PIRANESI));
-    assert_eq!(reading, (0..reading.len()).collect::<Vec<_>>());
-    assert!(dune >= reading.len());
+    let books: Vec<_> = rows.iter().map(|r| r.id).collect();
+    assert_eq!(
+        books,
+        [PIRANESI, BookId(2), BookId(1)],
+        "Dune was read last, but it is not in progress"
+    );
 }
 
 #[test]
 fn the_facets_follow_each_change_of_the_library() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(2), PIRANESI]);
     let from_store = || {
         Env::core_with(&env.paths, &env.http, &env.secrets)
             .facets(&lib)
@@ -321,46 +314,22 @@ fn the_facets_follow_each_change_of_the_library() {
 }
 
 #[test]
-fn the_facets_count_every_book() {
-    let env = Env::new();
-    let lib = env.imported();
-    let all = env.core.list_books(&lib, &BookQuery::default()).unwrap();
-    assert_eq!(env.core.facets(&lib).unwrap().total as usize, all.len());
-}
-
-#[test]
 fn the_status_counts_of_a_query_follow_the_other_filters() {
     let env = Env::new();
-    let lib = env.imported();
-    let all = env.core.list_books(&lib, &BookQuery::default()).unwrap();
-    let shelf = all
-        .iter()
-        .flat_map(|row| row.shelves.iter())
-        .next()
-        .expect("a book of the standard library is on a shelf")
-        .clone();
-    let status = all
-        .iter()
-        .find(|row| row.shelves.contains(&shelf))
-        .and_then(|row| row.status)
-        .expect("a book on the shelf has a status");
-    let filter = Filter {
-        shelves: vec![shelf.clone()],
-        status: Some(StatusFilter::Is(status)),
+    let lib = env.imported_books(&[BookId(1), BookId(3), PIRANESI]);
+    let on_favorites = Filter {
+        shelves: vec!["favorites".to_owned()],
+        status: Some(StatusFilter::Is(ReadingStatus::Read)),
         ..Filter::default()
     };
-    let facets = env.core.facets_for(&lib, &filter).unwrap();
-    let on_shelf: Vec<_> = all.iter().filter(|r| r.shelves.contains(&shelf)).collect();
-    assert_eq!(facets.total as usize, on_shelf.len());
-    let mut statuses = std::collections::BTreeMap::new();
-    for row in &on_shelf {
-        if let Some(status) = row.status {
-            *statuses.entry(status).or_insert(0u32) += 1;
-        }
-    }
-    assert_eq!(facets.statuses, statuses.into_iter().collect::<Vec<_>>());
-    assert_eq!(
-        env.core.facets_for(&lib, &Filter::default()).unwrap(),
-        env.core.facets(&lib).unwrap()
-    );
+    let facets = env.core.facets_for(&lib, &on_favorites).unwrap();
+    assert_eq!(facets.total, 2, "Dune and Piranesi");
+    let mut statuses = facets.statuses;
+    statuses.sort();
+    let mut expected = [(ReadingStatus::Read, 1), (ReadingStatus::NextUp, 1)];
+    expected.sort();
+    assert_eq!(statuses, expected);
+    let all = env.core.facets(&lib).unwrap();
+    assert_eq!(all.total, 3);
+    assert_eq!(env.core.facets_for(&lib, &Filter::default()).unwrap(), all);
 }

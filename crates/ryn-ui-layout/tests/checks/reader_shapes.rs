@@ -73,31 +73,30 @@ fn the_preparation_lays_out_the_pages_that_a_turn_to_the_next_spread_needs() {
     );
 }
 
-/// The counting of the pages starts at chapter 0 and reaches chapter 301 much later, so only the
-/// preparation lays it out here.
+/// The counting of the pages also lays out a chapter. The counts are known here, as in a book that
+/// was open before, so only the preparation lays the next chapter out.
 #[test]
 fn the_preparation_lays_out_the_next_chapter_at_the_end_of_a_chapter() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 1, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 3);
-    book.chapters = (0..400).map(|c| format!("c{c}.xhtml")).collect();
-    book.chapter_lengths = vec![chapter.length; 400];
-    book.position = Some(ryn_api::ReadingPosition {
-        chapter: "c300.xhtml".into(),
-        offset: 0,
-    });
+    book.chapters = (0..2).map(|c| format!("c{c}.xhtml")).collect();
+    book.chapter_lengths = vec![chapter.length; 2];
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.reader = Some((book, chapter));
     let (view, vcx) = open(&mut cx, fake, ryn_api::Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(ryn_api::BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
     settle(vcx);
+    update_reader(&view, vcx, |r, _, _| {
+        r.model.pages.counts = [(0, 1), (1, 1)].into();
+    });
     let next_ready = |vcx: &mut gpui::VisualTestContext| {
         read_reader(&view, vcx, |r| {
             let per = r.model.pages.pages_per_spread();
             let next = r.model.next_spread().expect("a next spread");
-            assert_eq!(next.chapter, 301, "the next spread is in the next chapter");
-            r.layout(301).is_some_and(|l| l.has(spread_need(next, per)))
+            assert_eq!(next.chapter, 1, "the next spread is in the next chapter");
+            r.layout(1).is_some_and(|l| l.has(spread_need(next, per)))
         })
     };
     assert!(

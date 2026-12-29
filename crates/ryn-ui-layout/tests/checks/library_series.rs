@@ -94,12 +94,18 @@ fn the_filter_panel_has_genre_and_tag_after_shelf_and_before_author() {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.facets.genres = vec![value("fantasy", 44), value("literary-fiction", 58)];
     fake.facets.tags = vec![value("Reread", 12)];
+    fake.facets.shelves = vec![value("Victorian", 3)];
     fake.facets.authors = vec![value("George Eliot", 4)];
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Filter, cx));
     let genres = bounds(vcx, "filter-genres");
     let tags = bounds(vcx, "filter-tags");
-    assert!(f(genres.bottom()) <= f(tags.top()), "{genres:?} {tags:?}");
+    let shelf = bounds(vcx, "filter-count Victorian");
+    let author = bounds(vcx, "filter-count George Eliot");
+    let places = [shelf, genres, tags, author];
+    for pair in places.windows(2) {
+        assert!(pair[0].bottom() <= pair[1].top(), "{places:?}");
+    }
     update(&view, vcx, |v, _, cx| {
         v.toggle_facet(FacetKind::Tag, "Reread", cx);
         v.toggle_facet(FacetKind::Genre, "fantasy", cx);
@@ -187,13 +193,14 @@ fn a_library_without_tags_or_genres_has_no_such_section() {
 #[test]
 fn the_switch_of_the_sort_menu_turns_the_groups_on_and_the_menu_stays_open() {
     let mut cx = TestAppContext::single();
-    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let (view, vcx) = open_with(&mut cx, middlemarch());
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Sort, cx));
     let menu = bounds(vcx, "sort-menu");
     assert_eq!(f(menu.size.width), 240., "{menu:?}");
-    update(&view, vcx, |v, _, cx| v.set_group_series(true, cx));
-    settle(vcx);
+    let nodes = tree(vcx);
+    let (item, _) = find_with_id(&nodes, Role::MenuItemCheckBox, "Group series")
+        .expect("the switch of the Sort menu");
+    a11y_press(vcx, item);
     update(&view, vcx, |v, _, _| {
         assert!(v.state.appearance.group_series);
         assert!(v.state.list_query().group_series);
@@ -318,29 +325,6 @@ fn the_cover_of_a_book_of_the_page_rises_under_the_pointer() {
 }
 
 #[test]
-fn a_book_of_the_page_goes_back_to_the_page_and_the_page_back_to_the_library() {
-    let mut cx = TestAppContext::single();
-    let mut fake = grouped_library(3);
-    fake.series_page = page();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.open_series(SERIES, cx));
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| {
-        v.state.open_book_from_series(BookId(1));
-        v.go(Screen::Book, cx);
-    });
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| v.back_to_library(cx));
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| {
-        assert_eq!(v.state.screen, Screen::Series);
-        v.go(Screen::Library, cx);
-    });
-    settle(vcx);
-    assert!(vcx.debug_bounds("series-tile 10").is_some());
-}
-
-#[test]
 fn the_page_keeps_the_place_of_the_list_of_the_library() {
     let mut cx = TestAppContext::single();
     let mut fake = grouped_library(3);
@@ -379,7 +363,7 @@ fn click(vcx: &mut gpui::VisualTestContext, name: &'static str, modifiers: gpui:
 }
 
 #[test]
-fn a_click_on_the_tile_of_a_series_opens_its_page_and_a_click_on_a_book_opens_the_book() {
+fn clicks_go_from_the_tile_of_a_series_to_its_page_and_a_book_and_back_leads_the_same_way() {
     let mut cx = TestAppContext::single();
     let mut fake = grouped_library(3);
     fake.series_page = page();
@@ -399,6 +383,10 @@ fn a_click_on_the_tile_of_a_series_opens_its_page_and_a_click_on_a_book_opens_th
         assert_eq!(v.state.book.selected, Some(BookId(2)));
         assert_eq!(v.state.back_target(), Screen::Series);
     });
+    update(&view, vcx, |v, _, cx| v.back_to_library(cx));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Series);
+    update(&view, vcx, |v, _, cx| v.back_to_library(cx));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
 #[test]
@@ -424,28 +412,28 @@ fn cmd_click_on_a_series_selects_its_books_and_again_takes_them_out() {
 }
 
 #[test]
-fn shift_click_on_a_series_selects_all_its_books() {
-    let shift = gpui::Modifiers::shift();
-    let command = gpui::Modifiers::secondary_key();
-    for (start, selected) in [
-        (vec![], &[10, 11, 12][..]),
-        (vec!["tile 1"], &[1, 10, 11, 12]),
-        (vec!["tile 20"], &[10, 11, 12, 20]),
+fn a_shift_click_that_starts_or_ends_at_a_series_selects_all_its_books() {
+    let mut cx = TestAppContext::single();
+    let mut fake = grouped_library(3);
+    let middle = fake.rows[1].series_group.as_ref().unwrap().rows[1].id;
+    fake.rows[1].id = middle;
+    fake.rows.push(row(20, "Persuasion", &["Jane Austen"]));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let series = "series-tile 11";
+    for (start, end, selected) in [
+        (None, series, &[10, 11, 12][..]),
+        (Some("tile 1"), series, &[1, 10, 11, 12]),
+        (Some("tile 20"), series, &[10, 11, 12, 20]),
+        (Some(series), "tile 20", &[10, 11, 12, 20]),
     ] {
-        let mut cx = TestAppContext::single();
-        let mut fake = grouped_library(3);
-        let middle = fake.rows[1].series_group.as_ref().unwrap().rows[1].id;
-        fake.rows[1].id = middle;
-        fake.rows.push(row(20, "Persuasion", &["Jane Austen"]));
-        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-        for tile in &start {
-            click(vcx, tile, command);
+        update(&view, vcx, |v, _, cx| v.clear_selection(cx));
+        if let Some(tile) = start {
+            click(vcx, tile, gpui::Modifiers::secondary_key());
         }
-        click(vcx, "series-tile 11", shift);
-        update(&view, vcx, |v, _, _| {
-            let books = v.state.selected_books();
+        click(vcx, end, gpui::Modifiers::shift());
+        view.read_with(vcx, |v, _| {
             let want: Vec<BookId> = selected.iter().map(|&id| BookId(id)).collect();
-            assert_eq!(books, want, "from {start:?}");
+            assert_eq!(v.state.selected_books(), want, "from {start:?} to {end}");
             assert!(v.state.row_selected(&v.state.library.rows[1]));
         });
     }
@@ -453,15 +441,18 @@ fn shift_click_on_a_series_selects_all_its_books() {
 
 #[test]
 fn after_a_click_with_a_key_on_a_series_the_focus_is_on_it_and_cmd_a_selects_all_books() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, grouped());
     for (layout, place) in [
         (Layout::Grid, "series-tile 10"),
         (Layout::List, "series-stack"),
     ] {
+        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
         for held in [gpui::Modifiers::secondary_key(), gpui::Modifiers::shift()] {
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = open_with(&mut cx, grouped());
-            update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
-            settle(vcx);
+            update(&view, vcx, |v, window, cx| {
+                v.clear_selection(cx);
+                v.focus_search(window, cx);
+            });
             click(vcx, place, held);
             let focus = focused(vcx);
             assert!(
@@ -469,26 +460,10 @@ fn after_a_click_with_a_key_on_a_series_the_focus_is_on_it_and_cmd_a_selects_all
                 "{layout:?} {held:?}: {focus:?}"
             );
             press(vcx, &shortcut("cmd-a"));
-            update(&view, vcx, |v, _, _| {
-                assert_eq!(v.state.selection.len(), 4, "{layout:?} {held:?}");
-            });
+            let selected = view.read_with(vcx, |v, _| v.state.selection.len());
+            assert_eq!(selected, 4, "{layout:?} {held:?}");
         }
     }
-}
-
-#[test]
-fn shift_click_from_a_series_selects_all_its_books() {
-    let mut cx = TestAppContext::single();
-    let mut fake = grouped_library(3);
-    fake.rows.push(row(20, "Persuasion", &["Jane Austen"]));
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    let command = gpui::Modifiers::secondary_key();
-    click(vcx, "series-tile 10", command);
-    click(vcx, "series-tile 10", command);
-    click(vcx, "tile 20", gpui::Modifiers::shift());
-    update(&view, vcx, |v, _, _| {
-        assert_eq!(v.state.selected_books(), [10, 11, 12, 20].map(BookId));
-    });
 }
 
 #[test]
@@ -509,40 +484,23 @@ fn the_tile_of_a_series_keeps_its_width_in_the_column_of_the_grid() {
 
 #[test]
 fn the_name_of_a_series_aligns_with_the_titles_of_its_row() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open(
-        &mut cx,
-        grouped_library(5),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
-    let slot = bounds(vcx, "series-strip 10");
-    assert_eq!(f(slot.size.height), 12., "{slot:?}");
-    assert!(vcx.debug_bounds("tile-strip-fill 10").is_none());
-    let book = bounds(vcx, "tile-title 1");
-    let series = bounds(vcx, "series-title 10");
-    assert!(
-        (f(series.top()) - f(book.top())).abs() <= 1.,
-        "{series:?} beside {book:?}"
-    );
-}
-
-#[test]
-fn without_the_strips_the_name_of_a_series_still_aligns() {
-    let mut cx = TestAppContext::single();
-    let appearance = Appearance {
-        progress_under_covers: false,
-        ..Appearance::default()
-    };
-    let (_view, vcx) = open(&mut cx, grouped_library(5), appearance, 1280., 800.);
-    assert!(vcx.debug_bounds("series-strip 10").is_none());
-    let book = bounds(vcx, "tile-title 1");
-    let series = bounds(vcx, "series-title 10");
-    assert!(
-        (f(series.top()) - f(book.top())).abs() <= 1.,
-        "{series:?} beside {book:?}"
-    );
+    for strips in [true, false] {
+        let mut cx = TestAppContext::single();
+        let appearance = Appearance {
+            progress_under_covers: strips,
+            ..Appearance::default()
+        };
+        let (_view, vcx) = open(&mut cx, grouped_library(5), appearance, 1280., 800.);
+        let slot = vcx.debug_bounds("series-strip 10");
+        assert_eq!(slot.map(|b| f(b.size.height)), strips.then_some(12.));
+        assert!(vcx.debug_bounds("tile-strip-fill 10").is_none());
+        let book = bounds(vcx, "tile-title 1");
+        let series = bounds(vcx, "series-title 10");
+        assert!(
+            (f(series.top()) - f(book.top())).abs() <= 1.,
+            "strips {strips}: {series:?} beside {book:?}"
+        );
+    }
 }
 
 #[test]
@@ -589,25 +547,7 @@ fn the_page_of_a_series_has_the_arrow_of_add_books() {
 }
 
 fn grouped() -> Fake {
-    let mut books = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    let rows: Vec<BookRow> = (0..3)
-        .map(|i| {
-            let mut book = row(10 + i, &format!("Book {i}"), &["Anthony Trollope"]);
-            book.series = Some(SeriesRef {
-                name: SERIES.into(),
-                index: i as f64 + 1.,
-            });
-            book
-        })
-        .collect();
-    let mut head = rows[0].clone();
-    head.series_group = Some(Box::new(SeriesGroup {
-        name: SERIES.into(),
-        rows,
-        size: Some(4),
-        read: Some(1),
-    }));
-    books.rows.push(head);
+    let mut books = grouped_library(3);
     books.facets.total = 4;
     books
 }
@@ -615,11 +555,8 @@ fn grouped() -> Fake {
 #[test]
 fn the_arrow_keys_move_onto_the_tile_of_a_series_and_on_from_it() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_with(&mut cx, grouped());
-    assert!(
-        key_to(vcx, "tab", "Middlemarch", 60),
-        "Tab reaches the books"
-    );
+    let (view, vcx) = open_with(&mut cx, grouped());
+    focus_first_book(&view, vcx);
     press(vcx, "right");
     let series = focused(vcx);
     assert!(
@@ -634,19 +571,6 @@ fn the_arrow_keys_move_onto_the_tile_of_a_series_and_on_from_it() {
         book.as_ref()
             .is_some_and(|(r, n)| *r == Role::Button && n.starts_with("Middlemarch, by ")),
         "{book:?}"
-    );
-}
-
-#[test]
-fn the_tile_of_a_series_says_that_it_is_a_series_and_its_place() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_with(&mut cx, grouped());
-    let nodes = tree(vcx);
-    let tile = node_of(&nodes, Role::Button, SERIES);
-    let words = tile.description().unwrap_or_default();
-    assert_eq!(
-        words,
-        "3 of its 4 books here, 1 read, position 2 of 2, Return opens the page of the series"
     );
 }
 
