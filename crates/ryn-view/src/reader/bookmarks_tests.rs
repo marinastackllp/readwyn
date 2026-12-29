@@ -156,7 +156,7 @@ fn the_view_scroll_marks_the_anchor() {
 #[test]
 fn a_place_on_its_way_has_no_bookmark() {
     let mut model = laid_out();
-    model.place.held.wait_for(Some(7));
+    model.go_to(0, 7);
     assert_eq!(model.begin_toggle_bookmark(), None);
     assert!(!model.marks.bookmark_busy);
 

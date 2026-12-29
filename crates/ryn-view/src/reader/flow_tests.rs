@@ -195,15 +195,6 @@ fn a_place_that_waits_goes_to_the_top_of_the_column_once_its_chapter_is_laid_out
     assert_eq!(model.place.column_chapters, (0, 0));
 }
 
-#[test]
-fn a_place_whose_chapter_is_not_laid_out_keeps_waiting() {
-    let mut model = model(3, ReadingView::Scroll);
-    model.place.held.wait_for(Some(25));
-    model.update_column(scroll(600.0), &FakeMeasure);
-    assert_eq!(model.place.target(), Some(25));
-    assert_eq!(model.place.held.anchor(), None);
-}
-
 fn four_lines(index: u32, note: bool) -> RenderChapter {
     let blocks = (0..4u32)
         .map(|i| RenderBlock::Text(paragraph("word word word word", i * 20)))

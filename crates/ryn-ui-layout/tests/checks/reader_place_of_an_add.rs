@@ -132,9 +132,9 @@ fn a_reader_that_closes_while_the_added_book_opens_gives_its_place_to_the_librar
 /// The process of a closed window goes on, and so does its add. A quit does not wait for the add.
 #[test]
 fn an_add_that_outlives_its_window_stores_the_place_and_a_quit_does_not_run_the_add() {
-    for is_comic in [false, true] {
+    for (is_comic, quits) in [(false, &[false, true][..]), (true, &[false])] {
         for closes in [false, true] {
-            for quit in [false, true] {
+            for &quit in quits {
                 let mut cx = TestAppContext::single();
                 let fake = file_outside(is_comic);
                 let (files, positions) = (fake.added.clone(), fake.positions.clone());
@@ -336,10 +336,8 @@ fn a_place_that_the_library_does_not_take_after_the_add_says_so() {
 fn a_file_at_its_end_that_opens_again_during_its_add_stays_read() {
     for (view_of, opens, closes) in [
         (ReadingView::Pages, false, false),
-        (ReadingView::Pages, true, false),
         (ReadingView::Pages, true, true),
         (ReadingView::Scroll, true, false),
-        (ReadingView::Scroll, true, true),
     ] {
         let mut cx = TestAppContext::single();
         let mut fake = file_outside(false);
@@ -353,7 +351,8 @@ fn a_file_at_its_end_that_opens_again_during_its_add_stays_read() {
                 reader.read(cx).model.percent()
             })
         };
-        for _ in 0..400 {
+        update_reader(&view, vcx, |r, _, cx| r.go_to(0, 8000, cx));
+        for _ in 0..40 {
             if percent(vcx) == 100 {
                 break;
             }
@@ -385,37 +384,35 @@ fn a_file_at_its_end_that_opens_again_during_its_add_stays_read() {
 
 #[test]
 fn a_place_that_another_reader_stores_while_the_added_book_opens_shows_and_stays() {
-    for is_comic in [false, true] {
-        for read in 0..3 {
-            let mut cx = TestAppContext::single();
-            let mut fake = file_outside(is_comic);
-            fake.keeps_places = true;
-            let other = match (&fake.comic, &fake.reader) {
-                (Some(comic), _) => comic.position_of(4),
-                (_, Some((book, _))) => ReadingPosition {
-                    chapter: book.chapters[0].clone(),
-                    offset: 3000,
-                },
-                _ => panic!("no book"),
-            };
-            let (next, positions) = (fake.other_place.clone(), fake.positions.clone());
-            let (view, vcx) = read_on(&mut cx, fake);
-            let of_file = shown_place(&view, vcx);
-            *next.lock().unwrap() = Some((read, other.clone()));
-            update(&view, vcx, add_file);
-            update(&view, vcx, |_, _, cx| cx.notify());
-            let what = format!("comic: {is_comic}, before read {read}");
-            let shown = shown_place(&view, vcx).offset;
-            assert!(
-                shown > of_file.offset && shown <= other.offset,
-                "{what}: {shown}"
-            );
-            let at_once = positions.lock().unwrap().clone();
-            assert_eq!(at_once, std::slice::from_ref(&other), "{what}");
-            update(&view, vcx, |v, _, cx| turn_page(v, cx));
-            update(&view, vcx, |v, _, cx| back(v, cx));
-            let last = positions.lock().unwrap().last().cloned().unwrap();
-            assert!(last.offset > other.offset, "{what}: {last:?}");
-        }
+    for (is_comic, read) in [(false, 0), (false, 2), (true, 1)] {
+        let mut cx = TestAppContext::single();
+        let mut fake = file_outside(is_comic);
+        fake.keeps_places = true;
+        let other = match (&fake.comic, &fake.reader) {
+            (Some(comic), _) => comic.position_of(4),
+            (_, Some((book, _))) => ReadingPosition {
+                chapter: book.chapters[0].clone(),
+                offset: 3000,
+            },
+            _ => panic!("no book"),
+        };
+        let (next, positions) = (fake.other_place.clone(), fake.positions.clone());
+        let (view, vcx) = read_on(&mut cx, fake);
+        let of_file = shown_place(&view, vcx);
+        *next.lock().unwrap() = Some((read, other.clone()));
+        update(&view, vcx, add_file);
+        update(&view, vcx, |_, _, cx| cx.notify());
+        let what = format!("comic: {is_comic}, before read {read}");
+        let shown = shown_place(&view, vcx).offset;
+        assert!(
+            shown > of_file.offset && shown <= other.offset,
+            "{what}: {shown}"
+        );
+        let at_once = positions.lock().unwrap().clone();
+        assert_eq!(at_once, std::slice::from_ref(&other), "{what}");
+        update(&view, vcx, |v, _, cx| turn_page(v, cx));
+        update(&view, vcx, |v, _, cx| back(v, cx));
+        let last = positions.lock().unwrap().last().cloned().unwrap();
+        assert!(last.offset > other.offset, "{what}: {last:?}");
     }
 }

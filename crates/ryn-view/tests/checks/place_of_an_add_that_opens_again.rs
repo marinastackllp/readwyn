@@ -3,14 +3,16 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
 
 use ryn_api::*;
+use ryn_test_rules::waits::until_the_other_threads_wait;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::opened::actions::{add_reader_file, attach_reader};
 use ryn_view::opened::place::PlaceOfAdd;
 use ryn_view::opened::{AttachAnswer, AttachRequest, Attached};
 use ryn_view::reader::place::{PositionRequest, save_position};
+
+use crate::waits::signal;
 
 const BOOK: BookId = BookId(4);
 const LAST: u32 = 9;
@@ -325,23 +327,17 @@ impl PartialBackend for Library {
 }
 
 /// Runs `work` up to the pause, then `act` until it ends or waits for `work`, then both to their
-/// ends.
-fn act_during(pause: Pause, work: impl FnOnce() + Send, act: impl FnOnce() + Send) {
-    act_for(Duration::from_millis(20), pause, work, act);
-}
-
-fn act_for(limit: Duration, pause: Pause, work: impl FnOnce() + Send, act: impl FnOnce() + Send) {
+/// ends. The answer is true if `act` waited for nothing.
+fn act_during(pause: Pause, work: impl FnOnce() + Send, act: impl FnOnce() + Send) -> bool {
     std::thread::scope(|scope| {
         scope.spawn(work);
-        pause.reached.recv().expect("the work reaches the step");
-        let (ended, ends) = channel();
-        scope.spawn(move || {
-            act();
-            let _ = ended.send(());
-        });
-        let _ = ends.recv_timeout(limit);
+        signal(&pause.reached);
+        let act = scope.spawn(act);
+        until_the_other_threads_wait();
+        let waited_for_nothing = act.is_finished();
         pause.go_on.send(()).unwrap();
-    });
+        waited_for_nothing
+    })
 }
 
 fn started() -> PlaceOfAdd {
@@ -358,6 +354,17 @@ fn close_at(library: &Library, add: &PlaceOfAdd, page: u32) {
     if let Some(place) = add.leave(file_at(library, page)) {
         place.store(library).expect("the library stores the place");
     }
+}
+
+/// The reader has the added book, and its page is `page`.
+fn turn_to(library: &Library, add: &PlaceOfAdd, page: u32) {
+    let turned = PositionRequest {
+        library: home(),
+        book: BOOK,
+        position: at(page),
+    };
+    let turn = add.attached().next();
+    assert_eq!(turn.store(|| save_position(library, &turned)), Ok(()));
 }
 
 fn run_add(library: &Library, stores: &OpenStores, add: &PlaceOfAdd) {
@@ -408,6 +415,7 @@ fn each_case(check: impl Fn(&Library, u32, u32, &str)) {
 
 #[test]
 fn the_last_place_wins_if_the_file_opens_and_closes_again_at_any_step_of_the_add() {
+    ryn_test_rules::own_process!();
     for step in STEPS {
         each_case(|library, first, last, what| {
             let add = started();
@@ -427,6 +435,7 @@ fn the_last_place_wins_if_the_file_opens_and_closes_again_at_any_step_of_the_add
 
 #[test]
 fn the_last_place_wins_if_the_file_closes_again_at_any_step_of_the_store_of_a_close() {
+    ryn_test_rules::own_process!();
     for step in &STEPS[1..] {
         each_case(|library, first, last, what| {
             let add = started();
@@ -459,6 +468,7 @@ fn the_last_place_wins_if_the_store_of_the_first_close_begins_last() {
 
 #[test]
 fn a_reader_that_opens_again_stays_in_place_and_its_page_wins_at_any_step_of_the_store() {
+    ryn_test_rules::own_process!();
     for step in &STEPS[1..] {
         each_case(|library, first, last, what| {
             let add = started();
@@ -468,13 +478,7 @@ fn a_reader_that_opens_again_stays_in_place_and_its_page_wins_at_any_step_of_the
                 || close_at(library, &add, first),
                 || {
                     assert!(is_in_place(&attach(library, &add)), "{what}, {step:?}");
-                    let turned = PositionRequest {
-                        library: home(),
-                        book: BOOK,
-                        position: at(last),
-                    };
-                    let turn = add.attached().next();
-                    assert_eq!(turn.store(|| save_position(library, &turned)), Ok(()));
+                    turn_to(library, &add, last);
                 },
             );
             assert_eq!(library.place(), Some(last), "{what}, {step:?}");
@@ -484,7 +488,8 @@ fn a_reader_that_opens_again_stays_in_place_and_its_page_wins_at_any_step_of_the
 
 #[test]
 fn a_store_that_begins_after_the_reader_reads_from_the_library_does_nothing() {
-    each_case(|library, first, _, what| {
+    ryn_test_rules::own_process!();
+    each_case(|library, first, last, what| {
         let add = started();
         run_add(library, &OpenStores::default(), &add);
         let late = add.leave(file_at(library, first)).expect("a place");
@@ -492,6 +497,21 @@ fn a_store_that_begins_after_the_reader_reads_from_the_library_does_nothing() {
         add.attached();
         assert_eq!(late.store(library), Ok(()));
         assert_eq!(library.place(), None, "{what}");
+
+        let add = started();
+        run_add(library, &OpenStores::default(), &add);
+        let late = add.leave(file_at(library, first)).expect("a place");
+        assert!(is_in_place(&attach(library, &add)), "{what}");
+        act_during(
+            library.pause_at(Step::BeginWrite),
+            || assert_eq!(late.store(library), Ok(())),
+            || turn_to(library, &add, last),
+        );
+        assert_eq!(
+            library.place(),
+            Some(last),
+            "{what}: just before the reader"
+        );
     });
 }
 
@@ -520,10 +540,11 @@ fn the_end_of_the_app_waits_for_the_store_of_the_place_but_not_for_the_add() {
             let (add, library) = (started(), Library::new(is_comic));
             let stores = OpenStores::default();
             add.leave(file_at(&library, 4));
-            let pause = library.pause_at(step);
             std::thread::scope(|scope| {
+                // A failed check drops it, and then the add goes on.
+                let pause = library.pause_at(step);
                 scope.spawn(|| run_add(&library, &stores, &add));
-                pause.reached.recv().unwrap();
+                signal(&pause.reached);
                 assert_eq!(stores.is_empty(), !waits, "{step:?}");
                 let quit = scope.spawn(|| {
                     assert!(stores.wait_until_each_ended());
@@ -557,6 +578,8 @@ fn a_lost_connection_after_the_add_blocks_only_the_place_of_a_book_that_can_have
             let place = added.unwrap().unwrap().place;
             assert_eq!(place.is_err(), is_duplicate);
             assert_eq!(library.place(), (!is_duplicate).then_some(4));
+            let has_progress = attach(&library, &add).has_progress;
+            assert_eq!(has_progress, is_duplicate, "the page of the file waits");
             if is_duplicate {
                 let again = add.leave(file_at(&library, 4));
                 assert!(again.is_some(), "a place that failed goes again");
@@ -624,6 +647,7 @@ fn a_book_that_another_reader_finished_does_not_take_the_place_of_the_open_file(
 
 #[test]
 fn a_change_of_the_library_while_the_book_opens_decides_which_place_wins() {
+    ryn_test_rules::own_process!();
     for is_comic in [false, true] {
         for stored in [&[4][..], &[LAST, 4], &[]] {
             for (what, stays) in [("another reader", false), ("the add", true)] {
@@ -633,19 +657,19 @@ fn a_change_of_the_library_while_the_book_opens_decides_which_place_wins() {
                     close_at(&library, &add, *page);
                 }
                 let what = format!("comic: {is_comic}, {stored:?}, then {what}");
-                act_for(
-                    Duration::from_secs(20),
+                let waited_for_nothing = act_during(
                     library.pause_at(Step::ReadPlace),
                     || assert_eq!(is_in_place(&attach(&library, &add)), stays, "{what}"),
                     || {
                         if stays {
                             close_at(&library, &add, 2);
-                            assert_eq!(library.place(), Some(2), "a close waits for no open");
+                            assert_eq!(library.place(), Some(2), "{what}");
                         } else {
                             library.write(&at(LAST));
                         }
                     },
                 );
+                assert!(waited_for_nothing, "{what}: a close waits for no open");
             }
         }
     }

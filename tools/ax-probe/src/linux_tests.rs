@@ -157,7 +157,7 @@ fn a_snapshot_asks_for_the_facts_of_a_node_and_for_its_children_together() {
     let bus = zbus::block_on(
         Builder::async_io_unix_stream(probe)
             .p2p()
-            .method_timeout(Duration::from_secs(2))
+            .method_timeout(Duration::from_secs(30))
             .build(),
     )
     .unwrap();

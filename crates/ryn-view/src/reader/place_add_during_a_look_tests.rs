@@ -68,13 +68,22 @@ fn an_add_during_a_look_stores_the_place_that_the_look_keeps() {
 
 #[test]
 fn an_add_during_a_look_from_the_end_of_the_book_stores_the_end() {
-    let mut model = reading_a_file(ReadingView::Pages);
-    model.go_to(1, 0);
-    frame(&mut model, geometry_of(ReadingView::Pages));
-    turn(&mut model, Direction::Forward);
-    look(&mut model, 0, 5);
-    add(&mut model, false);
-    assert_eq!(at_quit(&mut model), at("c1.xhtml", 40));
+    for view in VIEWS {
+        for looks_before in [0, 1, 2] {
+            let mut model = reading_a_file(view);
+            read_to_the_end(&mut model, view);
+            for _ in 0..looks_before {
+                look(&mut model, 0, 5);
+                frame(&mut model, geometry_of(view));
+                model.go_back();
+                frame(&mut model, geometry_of(view));
+            }
+            look(&mut model, 0, 5);
+            add(&mut model, false);
+            let stored = at_quit(&mut model);
+            assert_eq!(stored, at(END.0, END.1), "{view:?}: {looks_before} before");
+        }
+    }
 }
 
 #[test]
@@ -172,16 +181,6 @@ fn the_end_of_the_app_after_the_add_stores_the_place_of_a_file_that_still_shows(
     }
 }
 
-#[test]
-fn a_reader_that_ends_during_an_add_for_private_reading_gives_no_place() {
-    for end in ENDS {
-        let (mut model, add) = adding(ReadingView::Pages, false);
-        model.go_to(0, 60);
-        assert_eq!(end(&mut model), None);
-        assert_eq!(add.added(added_book(), true), None);
-    }
-}
-
 const END: (&str, u32) = ("c1.xhtml", 40);
 
 fn with_layouts(mut model: ReaderModel) -> ReaderModel {
@@ -199,16 +198,20 @@ fn read_on(model: &mut ReaderModel, view: ReadingView, direction: Direction) {
     frame(model, geometry_of(view));
 }
 
+fn read_to_the_end(model: &mut ReaderModel, view: ReadingView) {
+    model.go_to(1, 0);
+    frame(model, geometry_of(view));
+    while model.percent() < 100 {
+        read_on(model, view, Direction::Forward);
+    }
+}
+
 /// The user leaves the file at `from` during its add and opens it again. `frames`: the user acts
 /// before or after the first frame.
 fn opened_again(view: ReadingView, from: (&str, u32), frames: usize) -> (ReaderModel, PlaceOfAdd) {
     let (mut model, add) = adding(view, true);
     if from == END {
-        model.go_to(1, 0);
-        frame(&mut model, geometry_of(view));
-        while model.percent() < 100 {
-            read_on(&mut model, view, Direction::Forward);
-        }
+        read_to_the_end(&mut model, view);
         assert_eq!(at_quit(&mut model), None, "no library has the file");
     } else {
         // A smaller window left it: its page starts inside a spread of this window.

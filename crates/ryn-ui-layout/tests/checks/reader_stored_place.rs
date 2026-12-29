@@ -181,7 +181,7 @@ fn a_short_last_chapter_keeps_its_stored_place_in_a_higher_window_and_a_smaller_
     for (what, (font_size, height), change, undo) in changes {
         let mut cx = TestAppContext::single();
         let shape = (ReadingView::Scroll, font_size, height);
-        let mut reading = Reading::open(&mut cx, shape, SHORT, 2, None);
+        let mut reading = Reading::open(&mut cx, shape, SHORT, 2, Some((0, 700)));
         scrolled_into_the_last_chapter(&mut reading);
         let (before, top) = (reading.keep(), reading.top());
         change(&mut reading);
@@ -226,16 +226,7 @@ fn a_page_of_a_short_last_chapter_keeps_its_stored_place_in_the_view_scroll() {
 }
 
 #[test]
-fn a_book_that_opens_inside_a_page_stores_no_place_before_a_move() {
-    opens_store_nothing(ReadingView::Pages);
-}
-
-#[test]
-fn a_book_that_opens_in_its_last_screen_of_the_view_scroll_stores_no_place_before_a_move() {
-    opens_store_nothing(ReadingView::Scroll);
-}
-
-fn opens_store_nothing(view: ReadingView) {
+fn a_book_that_opens_stores_no_place_before_a_move() {
     let changes: [(&str, Act); 5] = [
         ("the open", |_| {}),
         ("a larger text", |r| r.text(26.)),
@@ -250,7 +241,8 @@ fn opens_store_nothing(view: ReadingView) {
             })
         }),
     ];
-    for at in [4000, 12600] {
+    // Inside a page, and in the last screen.
+    for (view, at) in [(ReadingView::Pages, 4000), (ReadingView::Scroll, 12600)] {
         let mut cx = TestAppContext::single();
         let shape = (view, 19., 800.);
         let mut reading = Reading::open(&mut cx, shape, 40, 1, Some((0, at)));
