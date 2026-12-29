@@ -4,7 +4,11 @@ use std::collections::BinaryHeap;
 use crate::movement::{EYE, Vec3, World};
 
 const CELL: f64 = 0.1;
-const MARGINS: [f64; 2] = [0.1, 0.02];
+/// The room of the glides.
+const MARGIN: f64 = 0.1;
+/// The margin and the cell of each search. The last one finds the way between the ladder and the
+/// side table of a home, which is 4 cm wider than the walker.
+const SEARCHES: [(f64, f64); 3] = [(MARGIN, CELL), (0.02, CELL), (0.01, 0.02)];
 
 pub(crate) fn clear(world: &World, x: f64, z: f64, floor_y: f64, margin: f64) -> bool {
     world.is_free(x, z, floor_y)
@@ -31,11 +35,11 @@ pub(crate) fn walk(
 ) -> Vec<Vec3> {
     let at_eye = |p: Vec3| Vec3::new(p.x, floor_y + EYE, p.z);
     let (a, b) = (at_eye(from), at_eye(to));
-    for margin in MARGINS {
+    for (margin, cell) in SEARCHES {
         if leg_clear(world, a, b, floor_y, margin) {
             return vec![b];
         }
-        if let Some(way) = search(world, a, b, floor_y, lo, hi, margin) {
+        if let Some(way) = search(world, (a, b), floor_y, (lo, hi), margin, cell) {
             return way;
         }
     }
@@ -44,34 +48,34 @@ pub(crate) fn walk(
 
 fn search(
     world: &World,
-    a: Vec3,
-    b: Vec3,
+    (a, b): (Vec3, Vec3),
     floor_y: f64,
-    lo: Vec3,
-    hi: Vec3,
+    (lo, hi): (Vec3, Vec3),
     margin: f64,
+    cell: f64,
 ) -> Option<Vec<Vec3>> {
-    let nx = ((hi.x - lo.x) / CELL).ceil() as usize + 1;
-    let nz = ((hi.z - lo.z) / CELL).ceil() as usize + 1;
+    let nx = ((hi.x - lo.x) / cell).ceil() as usize + 1;
+    let nz = ((hi.z - lo.z) / cell).ceil() as usize + 1;
     let centre = |i: usize, k: usize| {
         Vec3::new(
-            lo.x + i as f64 * CELL,
+            lo.x + i as f64 * cell,
             floor_y + EYE,
-            lo.z + k as f64 * CELL,
+            lo.z + k as f64 * cell,
         )
     };
-    let free: Vec<bool> = (0..nx * nz)
-        .map(|c| {
+    let mut known: Vec<Option<bool>> = vec![None; nx * nz];
+    let mut free = |c: usize| {
+        *known[c].get_or_insert_with(|| {
             let p = centre(c % nx, c / nx);
             clear(world, p.x, p.z, floor_y, margin)
         })
-        .collect();
+    };
     let cell_of = |p: Vec3| {
-        let i = ((p.x - lo.x) / CELL).round().clamp(0.0, (nx - 1) as f64) as usize;
-        let k = ((p.z - lo.z) / CELL).round().clamp(0.0, (nz - 1) as f64) as usize;
+        let i = ((p.x - lo.x) / cell).round().clamp(0.0, (nx - 1) as f64) as usize;
+        let k = ((p.z - lo.z) / cell).round().clamp(0.0, (nz - 1) as f64) as usize;
         (i, k)
     };
-    let nearest_free = |p: Vec3| -> Option<usize> {
+    let mut nearest_free = |p: Vec3| -> Option<usize> {
         let (i0, k0) = cell_of(p);
         for r in 0..30i64 {
             let mut best: Option<(f64, usize)> = None;
@@ -85,7 +89,7 @@ fn search(
                         continue;
                     }
                     let c = k as usize * nx + i as usize;
-                    if free[c] {
+                    if free(c) {
                         let d = (centre(i as usize, k as usize) - p).flat_length();
                         if best.is_none_or(|(bd, _)| d < bd) {
                             best = Some((d, c));
@@ -132,11 +136,8 @@ fn search(
                 continue;
             }
             let n = nk as usize * nx + ni as usize;
-            if !free[n] {
-                continue;
-            }
             let c2 = cost[c] + step;
-            if c2 < cost[n] {
+            if c2 < cost[n] && free(n) {
                 cost[n] = c2;
                 came[n] = c;
                 open.push(Reverse((c2 + h(n), n)));
@@ -174,11 +175,12 @@ fn search(
         k = far;
     }
     out.push(b);
-    // So that the curve of the glide keeps to the legs at the corners.
+    // So that the curve of the glide keeps to the legs at the corners: nearer in a narrow way.
+    let spacing = 5.0 * cell;
     let mut dense = Vec::new();
     let mut prev = a;
     for p in out {
-        let n = ((p - prev).flat_length() / 0.5).ceil().max(1.0) as usize;
+        let n = ((p - prev).flat_length() / spacing).ceil().max(1.0) as usize;
         for k in 1..n {
             dense.push(prev.lerp(p, k as f64 / n as f64));
         }
@@ -202,7 +204,7 @@ impl Reach {
         let nx = ((hi.x - lo.x) / CELL).ceil() as usize + 1;
         let nz = ((hi.z - lo.z) / CELL).ceil() as usize + 1;
         let mut levels = vec![0u8; nx * nz];
-        for (level, margin) in [(1u8, 0.0), (2u8, MARGINS[0])] {
+        for (level, margin) in [(1u8, 0.0), (2u8, MARGIN)] {
             let free: Vec<bool> = (0..nx * nz)
                 .map(|c| {
                     let (x, z) = (lo.x + (c % nx) as f64 * CELL, lo.z + (c / nx) as f64 * CELL);

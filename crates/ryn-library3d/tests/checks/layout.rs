@@ -530,6 +530,23 @@ fn glides_pass_through_no_solid() {
     assert!(glides > 100, "{glides}");
 }
 
+/// It is 4 cm wider than the walker, and the armchair stands on the straight line.
+#[test]
+fn a_glide_in_a_home_finds_the_way_between_the_ladder_and_the_side_table() {
+    let lib = &built(1_200);
+    let from = lib.spawn.eye;
+    let right_of_the_ladder = (0..lib.books.len())
+        .filter(|&pos| lib.view_of_book(pos).eye.x > 2.0)
+        .step_by(29);
+    let mut glides = 0;
+    for pos in right_of_the_ladder {
+        let label = format!("to book {pos}");
+        check_glide(lib, from, &lib.route_to_book(from, pos), &label);
+        glides += 1;
+    }
+    assert!(glides > 3, "{glides}");
+}
+
 #[test]
 fn a_glide_to_another_floor_goes_by_the_stair() {
     let lib = &hall_of_two_floors();
