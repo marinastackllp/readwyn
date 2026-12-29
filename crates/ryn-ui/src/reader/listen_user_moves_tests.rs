@@ -4,7 +4,6 @@ use super::page_follows_tests::{
 use super::without_frames_tests::{Reads, WORDS, hear};
 use super::*;
 
-/// The first word of the second screen, which the page of the voice shows first.
 fn read_to_the_next_page(listening: &mut Listening<'_>) -> u32 {
     let first = listening.reader.read_with(listening.cx, |reader, _| {
         let shown = reader.shown_ranges();

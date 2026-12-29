@@ -2,13 +2,13 @@ use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, l
 use super::without_frames_tests::{Reads, WORDS, hear, path_of};
 use super::*;
 
-fn use_lower_window(listening: &mut Listening<'_>) {
+pub(super) fn use_lower_window(listening: &mut Listening<'_>) {
     let window = gpui::size(px(1024.0), px(420.0));
     listening.cx.simulate_resize(window);
     hear(&listening.reader, listening.cx);
 }
 
-fn use_larger_text(listening: &mut Listening<'_>) {
+pub(super) fn use_larger_text(listening: &mut Listening<'_>) {
     listening.set(|settings| settings.font_size = Some(30.0));
 }
 
@@ -20,8 +20,7 @@ fn turn_to_the_end(listening: &mut Listening<'_>) {
     listening.act(ReaderView::next_page);
 }
 
-/// The place that the app stores as it quits.
-fn quits_with(listening: &mut Listening<'_>) -> Option<(String, u32)> {
+pub(super) fn place_stored_at_quit(listening: &mut Listening<'_>) -> Option<(String, u32)> {
     let place = |reader: &mut ReaderView, _: &mut Context<ReaderView>| reader.model.place_at_end();
     if let Some(last) = listening.reader.update(listening.cx, place) {
         last.store(&*listening.backend).unwrap();
@@ -32,7 +31,7 @@ fn quits_with(listening: &mut Listening<'_>) -> Option<(String, u32)> {
 fn assert_read(listening: &mut Listening<'_>, end: u32, what: &str) {
     assert_eq!(listening.percent(), 100, "{what}");
     let stored = Some((path_of(LAST_CHAPTER), end));
-    assert_eq!(quits_with(listening), stored, "{what}: the quit");
+    assert_eq!(place_stored_at_quit(listening), stored, "{what}: the quit");
 }
 
 #[gpui::test]
@@ -257,7 +256,7 @@ fn only_the_word_that_finishes_the_book_settles_the_page_again(cx: &mut gpui::Te
             listening.hear_from_to(LAST_CHAPTER, 360, LAST - 1);
             assert_eq!(listening.percent(), 100, "{view:?}");
             let settles = listening.reader.update(listening.cx, |reader, _| {
-                reader.model.hear(LAST_CHAPTER, LAST * 5);
+                reader.model.hear(LAST_CHAPTER, Some(LAST * 5));
                 reader.model.place.settled_page.is_none()
             });
             assert!(!settles, "{view:?}");

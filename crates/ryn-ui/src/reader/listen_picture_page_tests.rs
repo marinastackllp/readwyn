@@ -94,7 +94,6 @@ fn a_chapter_of_a_picture_that_the_user_turned_to_stays(cx: &mut gpui::TestAppCo
     }
 }
 
-/// Where the voice reads over pictures in the view Scroll.
 struct Over {
     pictures: (u32, u32, usize),
     /// Of the view against one picture.
@@ -119,8 +118,7 @@ impl Over {
         format!("{:?}, a view of {} pictures", self.pictures, self.height)
     }
 
-    /// The first word after the pictures.
-    fn after(&self) -> (u32, u32) {
+    fn first_word_after(&self) -> (u32, u32) {
         let (chapter, before, _) = self.pictures;
         if before == PARAGRAPHS {
             (chapter + 1, 0)
@@ -129,8 +127,8 @@ impl Over {
         }
     }
 
-    fn before(&self) -> (u32, u32) {
-        match self.after() {
+    fn last_word_before(&self) -> (u32, u32) {
+        match self.first_word_after() {
             (chapter, 0) => (chapter - 1, LAST),
             (chapter, word) => (chapter, word - 1),
         }
@@ -141,7 +139,7 @@ impl Over {
             pictures: Some(self.pictures),
             ..Reads::default()
         };
-        let (chapter, word) = self.before();
+        let (chapter, word) = self.last_word_before();
         let settings = in_view(ReadingView::Scroll);
         listening_to(cx, book, settings, (chapter, word - 12), |listening| {
             use_height(listening, self.height);
@@ -151,7 +149,7 @@ impl Over {
     }
 
     fn reads_on(&self, listening: &mut Listening<'_>, what: &str) {
-        let (chapter, first) = self.after();
+        let (chapter, first) = self.first_word_after();
         for word in [first, first + 1, first + 12, first + WORDS] {
             listening.hear(chapter, word);
             let what = format!("{}, {what}, word {word}", self.what());
@@ -169,8 +167,7 @@ fn picture_height(listening: &mut Listening<'_>) -> f32 {
     })
 }
 
-/// Returns the height of the view.
-fn use_window(listening: &mut Listening<'_>, height: f32) -> f32 {
+fn view_height_in_window(listening: &mut Listening<'_>, height: f32) -> f32 {
     let window = gpui::size(px(1024.0), px(height));
     listening.cx.simulate_resize(window);
     for _ in 0..3 {
@@ -182,9 +179,9 @@ fn use_window(listening: &mut Listening<'_>, height: f32) -> f32 {
 }
 
 fn use_height(listening: &mut Listening<'_>, of_picture: f32) {
-    let around = 800.0 - use_window(listening, 800.0);
+    let around = 800.0 - view_height_in_window(listening, 800.0);
     let wanted = picture_height(listening) * of_picture;
-    let view = use_window(listening, around + wanted);
+    let view = view_height_in_window(listening, around + wanted);
     assert!((view - wanted).abs() < 1.0, "{view}, not {wanted}");
 }
 
@@ -196,7 +193,7 @@ fn the_column_follows_the_voice_over_pictures_of_each_height() {
     for over in Over::each() {
         for scrolled in [0.0, 20.0, 40.0, 80.0] {
             over.listening(cx, |listening| {
-                let (chapter, last) = over.before();
+                let (chapter, last) = over.last_word_before();
                 listening.act(|reader, cx| reader.scroll_by(scrolled, cx));
                 listening.hear(chapter, last);
                 if listening.shows(chapter, last) {
@@ -219,10 +216,10 @@ fn the_column_shows_the_first_word_of_listen_on_a_picture() {
                 listening.reader.update(listening.cx, |reader, _| {
                     reader.model.listen.restart_follow();
                 });
-                let (chapter, word) = over.after();
+                let (chapter, word) = over.first_word_after();
                 listening.hear(chapter, word);
                 assert!(listening.shows(chapter, word), "{}", over.what());
-                listening.hear(over.before().0, over.before().1);
+                listening.hear(over.last_word_before().0, over.last_word_before().1);
             }
             over.reads_on(listening, "after Listen");
         });

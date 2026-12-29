@@ -33,6 +33,22 @@ impl Listening<'_> {
         hear(&self.reader, self.cx);
     }
 
+    /// A recording gives no word times. The words are of the passage.
+    pub(super) fn hear_passage(&mut self, chapter: u32, words: std::ops::Range<u32>) {
+        speak(&self.backend, chapter, words.start);
+        let mut voice = self.backend.voice.lock().unwrap();
+        voice.end = words.end * 5 - 1;
+        voice.word = Some(voice.start..voice.end);
+        voice.passage = true;
+        drop(voice);
+        hear(&self.reader, self.cx);
+    }
+
+    pub(super) fn voice_is(&mut self, status: ListenStatus) {
+        self.backend.voice.lock().unwrap().status = status;
+        hear(&self.reader, self.cx);
+    }
+
     pub(super) fn scroll_place(&mut self) -> (u32, usize, f32) {
         self.reader.read_with(self.cx, |reader, _| {
             let place = reader.model.column_place();

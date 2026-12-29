@@ -475,9 +475,9 @@ impl ReaderModel {
         }
     }
 
-    pub fn hear(&mut self, chapter: u32, offset: u32) {
+    pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
         let was_end = self.at_end_of_book();
-        self.place.held.hear(chapter, offset);
+        self.place.held.hear(chapter, read_to);
         if self.at_end_of_book() && !was_end {
             self.place.settled_page = None;
         }

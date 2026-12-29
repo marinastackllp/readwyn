@@ -951,6 +951,7 @@ impl Listening {
             start,
             end,
             word: state.word,
+            passage: state.passage,
             narration: voice.is_none(),
             narrated,
             automatic: voice

@@ -43,6 +43,8 @@ pub struct ReaderListen {
     pub read_only: bool,
     pub next_start_voice: Option<String>,
     pub followed: Option<(u32, Range<u32>)>,
+    /// `followed` is a passage without word times, and the voice is somewhere in it.
+    in_passage: bool,
     /// `followed`, as the page last went to it or stayed for it.
     answered: Option<(u32, Range<u32>)>,
     /// Only a move of the user sets it: a new layout, a load, or a page turn that runs also changes
@@ -190,7 +192,7 @@ impl ReaderListen {
     }
 
     pub fn apply_state(&mut self, state: ListenState) -> Option<NewPlace> {
-        let sentence = (
+        let mut sentence = (
             state.chapter,
             state
                 .word
@@ -198,7 +200,14 @@ impl ReaderListen {
                 .filter(|w| w.end > w.start)
                 .unwrap_or(state.start..state.end),
         );
-        let new = matches!(state.status, ListenStatus::Playing)
+        let plays = matches!(state.status, ListenStatus::Playing);
+        // Without `followed`, it can be the end of the narrator before this one.
+        let ends_passage =
+            state.passage && matches!(state.status, ListenStatus::Ended) && self.followed.is_some();
+        if ends_passage {
+            sentence.1.start = sentence.1.end.saturating_sub(1);
+        }
+        let new = (plays || ends_passage)
             && state.end > state.start
             && self.followed.as_ref() != Some(&sentence);
         if matches!(state.status, ListenStatus::Off) && self.offer.is_none() {
@@ -206,6 +215,7 @@ impl ReaderListen {
         }
         self.state = state;
         if new {
+            self.in_passage = plays && self.state.passage;
             let previous = self.followed.replace(sentence.clone());
             return Some(NewPlace {
                 place: sentence,
@@ -249,6 +259,12 @@ impl ReaderListen {
             place: self.followed.clone()?,
             previous: self.answered.clone(),
         })
+    }
+
+    /// The last place of `followed` that the voice surely read.
+    pub fn read_to(&self) -> Option<u32> {
+        let (_, range) = self.followed.as_ref().filter(|_| !self.in_passage)?;
+        Some(range.end.saturating_sub(1).max(range.start))
     }
 
     pub fn answer(&mut self) {

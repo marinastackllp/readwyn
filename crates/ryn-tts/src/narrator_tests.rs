@@ -816,6 +816,7 @@ fn a_narration_marks_the_whole_text_of_the_part_that_plays() {
     run.output.advance(500);
     let state = wait(&run, "the next part", |s| text(s) == Some("Two."));
     assert_eq!(state.word, Some(5..9));
+    assert!(state.passage);
 }
 
 #[test]

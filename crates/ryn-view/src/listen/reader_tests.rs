@@ -581,3 +581,35 @@ fn only_the_reply_of_the_last_seek_moves_the_page() {
     listen.seek_failed(failed);
     assert!(listen.poll_mark().is_some());
 }
+
+#[test]
+fn the_voice_read_a_passage_without_word_times_only_when_the_narration_ends() {
+    let passage = |status, start, end| ListenState {
+        status,
+        word: Some(start..end),
+        passage: true,
+        ..playing(3, start, end)
+    };
+    let mut listen = ReaderListen::default();
+    listen.begin_open();
+    let old = passage(ListenStatus::Ended, 40, 80);
+    assert_eq!(listen.apply_state(old), None, "the narrator before");
+    listen.apply_state(passage(ListenStatus::Playing, 40, 80));
+    assert_eq!(listen.read_to(), None);
+    listen.answer();
+    for status in [ListenStatus::Paused, ListenStatus::Failed(String::new())] {
+        assert_eq!(listen.apply_state(passage(status, 40, 80)), None);
+        assert_eq!(listen.read_to(), None);
+    }
+    let end = listen.apply_state(passage(ListenStatus::Ended, 40, 80));
+    assert_eq!(end.map(|new| new.place), Some((3, 79..80)));
+    assert_eq!(listen.read_to(), Some(79));
+    let again = passage(ListenStatus::Ended, 40, 80);
+    assert_eq!(listen.apply_state(again), None);
+    let mut word = playing(3, 0, 40);
+    word.word = Some(4..9);
+    listen.apply_state(word.clone());
+    assert_eq!(listen.read_to(), Some(8), "a voice with word times");
+    word.status = ListenStatus::Ended;
+    assert_eq!(listen.apply_state(word), None, "it read its last word");
+}

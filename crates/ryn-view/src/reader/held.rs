@@ -6,8 +6,8 @@ pub enum Arrival {
     Moved,
     /// Also each jump: it never reads the book to its end.
     Shown,
-    /// The voice read to this place, on a page that a jump can show. Only the last line of the book
-    /// reads the book to its end.
+    /// The voice read to this place, on a page that a jump can show. A recording gives no word times:
+    /// `offset` is then the end of a passage that it read to its end.
     Heard {
         chapter: u32,
         offset: u32,
@@ -138,9 +138,10 @@ impl HeldPlace {
     }
 
     /// No move: the voice read to a place that the page shows or goes to.
-    pub fn hear(&mut self, chapter: u32, offset: u32) {
+    pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
         if matches!(self.arrival, Arrival::Shown | Arrival::Heard { .. }) {
-            self.arrival = Arrival::Heard { chapter, offset };
+            self.arrival =
+                read_to.map_or(Arrival::Shown, |offset| Arrival::Heard { chapter, offset });
         }
     }
 

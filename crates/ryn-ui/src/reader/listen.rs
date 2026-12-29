@@ -372,20 +372,21 @@ impl ReaderView {
             return;
         }
         let (chapter, range) = heard.place;
-        let last_word = |range: &std::ops::Range<u32>| range.end.saturating_sub(1).max(range.start);
+        let read_to = self.model.listen.read_to();
         let last_line = |(chapter, range): &(u32, std::ops::Range<u32>)| {
-            let last = last_word(range);
+            let last = range.end.saturating_sub(1).max(range.start);
             let reads = self.model.reads_last_line(*chapter, last, ReadBy::Voice);
             reads.then_some(last)
         };
         let to_end = last_line(&(chapter, range.clone()))
+            .filter(|_| read_to.is_some())
             .filter(|_| heard.previous.as_ref().and_then(last_line).is_none())
             .and_then(|last| self.model.scroll_to_end(chapter, last, ReadBy::Voice));
         self.go_with_voice(chapter, &range, to_end, cx);
         if let Some(end) = end {
             self.model.keep_end(end);
         }
-        self.model.hear(chapter, last_word(&range));
+        self.model.hear(chapter, read_to);
         self.model.listen.page_follows();
         self.model.listen.answer();
     }
@@ -1334,6 +1335,10 @@ mod page_follows_tests;
 #[cfg(test)]
 #[path = "listen_user_moves_tests.rs"]
 mod user_moves_tests;
+
+#[cfg(test)]
+#[path = "listen_narration_tests.rs"]
+mod narration_tests;
 
 #[cfg(test)]
 #[path = "listen_finished_book_tests.rs"]
