@@ -117,7 +117,7 @@ fn speech_core_with(
         },
     )
     .unwrap();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI, ARAM]);
     env.core.set_listening_parts(output, maker);
     let folder = env.paths.voices_folder().join("natural");
     std::fs::create_dir_all(&folder).unwrap();

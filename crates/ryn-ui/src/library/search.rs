@@ -109,9 +109,9 @@ impl LibraryWindow {
             .flex_shrink()
             .min_w_0()
             .on_action(cx.listener(|this, _: &crate::input::Up, _, cx| this.move_search(-1, cx)))
-            .on_action(cx.listener(|this, _: &crate::input::Down, _, cx| {
+            .on_action(cx.listener(|this, _: &crate::input::Down, window, cx| {
                 if this.state.library.search_down_leaves() {
-                    this.search_to_books(cx);
+                    this.search_to_books(window, cx);
                 } else {
                     this.move_search(1, cx);
                 }
@@ -299,7 +299,7 @@ impl LibraryWindow {
             }))
     }
 
-    fn search_to_books(&mut self, cx: &mut Context<Self>) {
+    fn search_to_books(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.visible_rows().is_empty() {
             cx.notify();
             return;
@@ -308,6 +308,7 @@ impl LibraryWindow {
         self.desk.book_cursor =
             chosen.filter(|book| self.state.visible_rows().iter().any(|row| row.id == *book));
         self.book.focus_books = true;
+        window.set_focus_visible(true);
         cx.notify();
     }
 

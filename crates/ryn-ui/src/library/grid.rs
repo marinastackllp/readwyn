@@ -357,6 +357,8 @@ impl LibraryWindow {
         let asked = std::mem::take(&mut self.book.focus_books);
         if asked && books > 0 {
             window.focus(&self.focus.books);
+            // The toolbar is drawn already, and the window ignores a refresh while it draws.
+            window.on_next_frame(|window, _| window.refresh());
         } else if books == 0 && (asked || self.focus.books.is_focused(window)) {
             self.focus_without_books(asked, window, cx);
         }

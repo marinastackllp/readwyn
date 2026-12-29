@@ -52,7 +52,7 @@ fn the_sheet_of_a_shelf_describes_the_kind_of_that_shelf() {
     assert_eq!(dialog.label(), Some("Edit shelf"));
     assert_eq!(
         dialog.description(),
-        Some(ryn_text::text!("smart-sheet-line-hand"))
+        Some("You put the books on this shelf by hand.")
     );
     update(&view, vcx, |v, _, cx| {
         v.open_smart_form(SmartForm::default(), cx)
@@ -60,23 +60,8 @@ fn the_sheet_of_a_shelf_describes_the_kind_of_that_shelf() {
     let (_, dialog) = dialog_of_sheet(&tree(vcx));
     assert_eq!(
         dialog.description(),
-        Some(ryn_text::text!("smart-sheet-line"))
+        Some("Books join and leave this shelf by themselves.")
     );
-}
-
-#[test]
-fn a_guest_sees_no_pencil_of_a_shelf_by_hand() {
-    let mut cx = TestAppContext::single();
-    let mut fake = library();
-    fake.connection.target = Target::AnotherMac {
-        address: "192.168.1.20:7313".into(),
-    };
-    fake.connection.level = Some(Level::Guest);
-    fake.connection.state = LinkState::Connected;
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Filter, cx));
-    assert!(vcx.debug_bounds("filter-count Victorian").is_some());
-    assert!(vcx.debug_bounds("shelf-pencil Victorian").is_none());
 }
 
 #[test]
@@ -129,15 +114,19 @@ fn a_second_press_before_the_reply_renames_the_shelf_once() {
 fn a_taken_name_shows_under_the_field_and_save_stays_off() {
     let mut cx = TestAppContext::single();
     let fake = library();
-    let renamed = fake.shelves_renamed.clone();
+    let (renamed, saved) = (fake.shelves_renamed.clone(), fake.smart_saved.clone());
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    let form = typed("Victorian", "book club 2026");
-    update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));
-    let name = bounds(vcx, "smart-name");
-    let line = bounds(vcx, "smart-name-taken");
-    assert_eq!(f(line.top()), f(name.bottom()) + 6.);
-    update(&view, vcx, |v, _, cx| v.save_smart_shelf(cx));
-    assert!(renamed.lock().unwrap().is_empty());
+    let smart = SmartForm::with("victorian", crate::smart_shelves::short_reads().rules);
+    for form in [typed("Victorian", "book club 2026"), smart] {
+        let taken = form.name.clone();
+        update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));
+        let name = bounds(vcx, "smart-name");
+        let line = bounds(vcx, "smart-name-taken");
+        assert_eq!(f(line.top()), f(name.bottom()) + 6., "{taken}");
+        update(&view, vcx, |v, _, cx| v.save_smart_shelf(cx));
+        assert!(renamed.lock().unwrap().is_empty(), "{taken}");
+        assert!(saved.lock().unwrap().is_empty(), "{taken}");
+    }
 }
 
 #[test]

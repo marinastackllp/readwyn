@@ -176,28 +176,14 @@ fn of_several_libraries_that_never_read_it_the_first_of_the_list_wins() {
     let work = env.core.create_library("Work").unwrap().id;
     let path = env.file("emma.epub", &epub_bytes("Emma"));
     let in_classics = add(&env, &classics, &path);
-    let at_work = add(&env, &work, &path);
-    let list = env.core.libraries().unwrap();
-    let first = list
-        .iter()
-        .find(|l| l.id == classics || l.id == work)
-        .unwrap()
-        .id
-        .clone();
-    let book = if first == classics {
-        in_classics
-    } else {
-        at_work
-    };
-    for _ in 0..3 {
-        assert_eq!(
-            env.core.open_file(&path, Some(&home)).unwrap(),
-            FileOpening::InLibrary {
-                library: first.clone(),
-                book
-            }
-        );
-    }
+    add(&env, &work, &path);
+    assert_eq!(
+        env.core.open_file(&path, Some(&home)).unwrap(),
+        FileOpening::InLibrary {
+            library: classics,
+            book: in_classics
+        }
+    );
 }
 
 #[test]

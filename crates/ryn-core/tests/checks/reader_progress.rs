@@ -1,3 +1,4 @@
+use crate::reader::four_chapters;
 use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReadOutcome, ReaderBook, ReadingPosition, ReadingStatus};
@@ -23,7 +24,7 @@ fn percent_of(book: &ReaderBook, position: &ReadingPosition) -> u64 {
 #[test]
 fn set_progress_moves_the_place_where_the_reader_opens() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let early = ReadingPosition {
@@ -79,7 +80,7 @@ fn set_progress_moves_the_place_where_the_reader_opens() {
 #[test]
 fn a_book_closed_on_its_first_page_opens_on_its_first_page() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(
@@ -120,7 +121,7 @@ fn a_book_closed_on_its_first_page_opens_on_its_first_page() {
 #[test]
 fn after_set_a_return_to_the_stored_place_sticks() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let start = ReadingPosition {
@@ -156,7 +157,7 @@ fn after_set_a_return_to_the_stored_place_sticks() {
 #[test]
 fn set_of_the_shown_percent_moves_the_place_from_the_start_of_the_book() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let turn = |chapter: &String| {
         let position = ReadingPosition {
@@ -188,7 +189,7 @@ fn set_of_the_shown_percent_moves_the_place_from_the_start_of_the_book() {
 #[test]
 fn a_book_read_to_its_end_opens_at_its_start() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let late = ReadingPosition {
@@ -217,7 +218,7 @@ fn a_book_read_to_its_end_opens_at_its_start() {
 #[test]
 fn reading_again_from_the_status_menu_starts_at_zero() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let late = ReadingPosition {
@@ -282,14 +283,21 @@ fn picture_book(env: &Env) -> (LibraryId, BookId) {
 }
 
 #[test]
-fn a_book_of_pictures_opens_near_its_progress() {
+fn a_book_with_a_percent_and_no_place_opens_at_the_percent() {
     let env = Env::new();
     let (lib, book) = picture_book(&env);
     env.core.record_progress(&lib, book, 20.0).unwrap();
     let reader = env.core.open_reader(&lib, book).unwrap();
     assert_eq!(reader.chapter_lengths, [0; 5]);
-    let place = reader.position.expect("the book has a place to open at");
-    assert_eq!(place.chapter, reader.chapters[1]);
+    let place = reader.position.expect("the pictures open at the percent");
+    assert_eq!(place.chapter, reader.chapters[1], "the pictures");
+
+    let novel = four_chapters(&env, &lib);
+    env.core.record_progress(&lib, novel, 40.0).unwrap();
+    let reader = env.core.open_reader(&lib, novel).unwrap();
+    let place = reader.position.expect("the text opens at the percent");
+    assert_eq!(place.chapter, reader.chapters[1], "the text");
+    assert!((58..=62).contains(&place.offset), "the text: {place:?}");
 }
 
 #[test]

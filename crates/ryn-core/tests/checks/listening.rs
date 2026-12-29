@@ -75,6 +75,20 @@ fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenReques
     }
 }
 
+fn small_book(env: &Env) -> (LibraryId, BookId) {
+    let lib = env.core.create_library("Books").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.chapters = (0..3)
+        .map(|c| {
+            (0..2)
+                .map(|p| format!("Boat {c}{p} came in. Its lamp {c}{p} was lit."))
+                .collect()
+        })
+        .collect();
+    let book = env.add_new_book(&lib, "harbour.epub", &spec);
+    (lib, book)
+}
+
 fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
     let start = Instant::now();
     loop {
@@ -89,7 +103,7 @@ fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
 #[test]
 fn without_a_voice_the_row_and_the_reader_offer_the_natural_download() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     let row = english(&env);
     assert_eq!(row.voice, None);
@@ -114,35 +128,27 @@ fn without_a_voice_the_row_and_the_reader_offer_the_natural_download() {
 }
 
 #[test]
-fn a_book_whose_file_does_not_know_its_language_reads_aloud_as_a_book_without_one() {
+fn a_book_whose_file_has_no_code_of_its_language_reads_aloud() {
     let env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
-    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
-    spec.language = "und".to_owned();
-    let file = env.file("harbour.epub", &ryn_fixtures::books::epub(&spec));
-    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
-    let row = env.core.book(&lib, book).unwrap().row;
-    let started = env.core.listen(&request_of(&env, &lib, book)).unwrap();
-    env.core.listen_control(&ListenControl::Stop).unwrap();
-    assert!(matches!(started, ListenStart::Started(_)), "{started:?}");
-    assert_eq!(row.languages, Vec::<String>::new());
-}
-
-#[test]
-fn a_book_that_names_its_language_in_words_reads_aloud() {
-    let env = Env::new();
-    let lib = env.core.create_library("Main").unwrap().id;
-    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
-    ready(&env, "natural");
-    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
-    spec.language = "English".to_owned();
-    let file = env.file("harbour.epub", &ryn_fixtures::books::epub(&spec));
-    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
-    let started = env.core.listen(&request_of(&env, &lib, book)).unwrap();
-    env.core.listen_control(&ListenControl::Stop).unwrap();
-    assert!(matches!(started, ListenStart::Started(_)), "{started:?}");
+    for (named, title, languages) in [
+        ("und", "Harbour Sketches", &[][..]),
+        ("English", "Night Tram", &["eng"][..]),
+    ] {
+        let mut spec = ryn_fixtures::books::BookSpec::new(title, "A. Writer");
+        spec.language = named.to_owned();
+        let book = env.add_new_book(&lib, &format!("{title}.epub"), &spec);
+        let row = env.core.book(&lib, book).unwrap().row;
+        assert_eq!(row.languages, languages, "{named}");
+        let started = env.core.listen(&request_of(&env, &lib, book)).unwrap();
+        env.core.listen_control(&ListenControl::Stop).unwrap();
+        assert!(
+            matches!(started, ListenStart::Started(_)),
+            "{named}: {started:?}"
+        );
+    }
 }
 
 #[test]
@@ -175,7 +181,7 @@ fn automatic_picks_the_nearest_natural_accent_and_a_standard_voice_on_a_slow_com
 #[test]
 fn the_voice_of_the_book_wins_over_the_language_and_automatic() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     env.core
@@ -223,7 +229,7 @@ fn the_voice_of_the_book_wins_over_the_language_and_automatic() {
 #[test]
 fn the_states_say_whether_the_voice_is_automatic_or_chosen_for_the_book() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     let automatic = |state: AudiobookState| match state {
@@ -265,7 +271,7 @@ fn the_states_say_whether_the_voice_is_automatic_or_chosen_for_the_book() {
 #[test]
 fn listening_moves_through_the_book_and_follows_the_player_bar() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let output = Arc::new(Manual::new(24_000));
     fake_parts(&env.core, output.clone());
     ready(&env, "natural");
@@ -312,54 +318,62 @@ fn listening_moves_through_the_book_and_follows_the_player_bar() {
 #[test]
 fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let (lib, book) = small_book(&env);
     let output = Arc::new(Manual::new(24_000));
-    let calls = fake_parts(&env.core, output);
-    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+    let calls = fake_parts(&env.core, output.clone());
+    match env.core.audiobook(&lib, book).unwrap() {
         AudiobookState::None { voice, voices, .. } => {
             assert_eq!(voice, None);
             assert!(voices.is_empty());
         }
         other => panic!("{other:?}"),
     }
-    assert!(env.core.create_audiobook(&lib, PIRANESI).is_err());
+    assert!(env.core.create_audiobook(&lib, book).is_err());
     ready(&env, "natural");
-    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+    match env.core.audiobook(&lib, book).unwrap() {
         AudiobookState::None { voice, .. } => {
             assert_eq!(voice.map(|v| v.name).as_deref(), Some("Heart"))
         }
         other => panic!("{other:?}"),
     }
-    env.core.create_audiobook(&lib, PIRANESI).unwrap();
-    let bytes = wait("ready", || {
-        match env.core.audiobook(&lib, PIRANESI).unwrap() {
-            AudiobookState::Ready { bytes, voice, .. } => {
-                assert_eq!(voice, "Heart");
-                Some(bytes)
-            }
-            AudiobookState::Failed { message, .. } => panic!("{message}"),
-            _ => None,
+    env.core.create_audiobook(&lib, book).unwrap();
+    let bytes = wait("ready", || match env.core.audiobook(&lib, book).unwrap() {
+        AudiobookState::Ready { bytes, voice, .. } => {
+            assert_eq!(voice, "Heart");
+            Some(bytes)
         }
+        AudiobookState::Failed { message, .. } => panic!("{message}"),
+        _ => None,
     });
     assert!(bytes > 0);
     let spoken = calls.load(Ordering::SeqCst);
-    assert!(spoken > 10, "{spoken}");
-    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    assert!(spoken >= 6, "each paragraph is spoken: {spoken}");
+    let folder = env
+        .paths
+        .audiobooks_folder()
+        .join(&lib.0)
+        .join(book.0.to_string());
     let marked = walk(&folder)
         .into_iter()
         .filter(|p| p.extension().is_some_and(|e| e == "opus"))
         .all(|p| ryn_tts::audio::is_marked(&std::fs::read(p).unwrap()));
     assert!(marked);
-    env.core.listen(&request(&env, &lib)).unwrap();
+    env.core.listen(&request_of(&env, &lib, book)).unwrap();
     wait("playing", || {
         (env.core.listen_state().unwrap().status == ListenStatus::Playing).then_some(())
     });
-    std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(calls.load(Ordering::SeqCst), spoken);
+    wait("the next sentences", || {
+        (output.queued().len() > 1).then_some(())
+    });
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        spoken,
+        "listening reads the audiobook, not the voice"
+    );
     env.core.listen_control(&ListenControl::Stop).unwrap();
-    env.core.remove_audiobook(&lib, PIRANESI).unwrap();
+    env.core.remove_audiobook(&lib, book).unwrap();
     assert!(matches!(
-        env.core.audiobook(&lib, PIRANESI).unwrap(),
+        env.core.audiobook(&lib, book).unwrap(),
         AudiobookState::None { .. }
     ));
     assert!(!folder.exists());
@@ -368,7 +382,7 @@ fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
 #[test]
 fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
     let env = Env::new();
-    let lib = env.imported();
+    let (lib, book) = small_book(&env);
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     let outside = tempfile::tempdir().unwrap();
@@ -379,23 +393,23 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
         ("../above", above.as_path()),
     ] {
         let library = ryn_api::LibraryId(id.to_owned());
-        let book_folder = folder.join("7");
+        let book_folder = folder.join(book.0.to_string());
         let file = book_folder.join("letter.txt");
         std::fs::create_dir_all(&book_folder).unwrap();
         std::fs::write(&file, b"mine").unwrap();
         let state = || {
             let listening = env.core.listening();
-            listening.audiobook_state_with(&env.core, &library, PIRANESI, Some("en"), None)
+            listening.audiobook_state_with(&env.core, &library, book, Some("en"), None)
         };
         let fetch = env
             .core
             .local_fetch(&ListenSource::Book {
                 library: lib.clone(),
-                book: PIRANESI,
+                book,
             })
             .unwrap();
         env.core
-            .create_audiobook_with(&library, PIRANESI, fetch, Some("en"), None)
+            .create_audiobook_with(&library, book, fetch, Some("en"), None)
             .unwrap();
         wait("ready", || match state() {
             AudiobookState::Ready { .. } => Some(()),
@@ -403,7 +417,7 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
             _ => None,
         });
         let written = walk(folder);
-        env.core.remove_audiobook(&library, PIRANESI).unwrap();
+        env.core.remove_audiobook(&library, book).unwrap();
         assert!(file.exists(), "{id}: the file of the user is gone");
         assert_eq!(written, [file], "{id}");
         assert!(matches!(state(), AudiobookState::None { .. }));
@@ -413,7 +427,7 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
 #[test]
 fn create_audiobook_offers_the_ready_voices_of_the_book_language() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     ready(&env, "natural");
     ready(&env, "standard-cori");
     match env.core.audiobook(&lib, PIRANESI).unwrap() {
@@ -435,7 +449,7 @@ fn create_audiobook_offers_the_ready_voices_of_the_book_language() {
 #[test]
 fn a_looked_up_term_speaks_in_the_downloaded_voice_of_its_book() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let calls = fake_parts(&env.core, Arc::new(Clock::new()));
     let book = WordBook {
         library: lib.clone(),
@@ -590,7 +604,12 @@ fn removing_a_pack_takes_its_voices_away() {
     assert!(english(&env).voice.is_some());
     env.core.remove_voice_pack("natural").unwrap();
     assert!(english(&env).voice.is_none());
-    assert!(!env.paths.voices_folder().join("natural").exists());
+    let left: Vec<_> = std::fs::read_dir(env.paths.voices_folder())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert!(left.is_empty(), "the folder of the voices has {left:?}");
 }
 
 struct TiresOut {
@@ -611,7 +630,7 @@ impl Synth for TiresOut {
 #[test]
 fn a_run_that_the_voice_failed_keeps_its_part_of_the_audiobook() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core.set_listening_parts(
         Arc::new(Manual::new(24_000)),
         Arc::new(|_folder: &Path, _spec| {
@@ -657,24 +676,28 @@ fn a_run_that_the_voice_failed_keeps_its_part_of_the_audiobook() {
 #[test]
 fn the_part_of_an_audiobook_from_before_a_new_audio_stamp_is_not_kept() {
     let env = Env::new();
-    let lib = env.imported();
+    let (lib, book) = small_book(&env);
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
-    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    let folder = env
+        .paths
+        .audiobooks_folder()
+        .join(&lib.0)
+        .join(book.0.to_string());
     let old = folder.join("cb").join("cb00.opus");
     std::fs::create_dir_all(folder.join("cb")).unwrap();
     std::fs::write(&old, b"OggS").unwrap();
     let progress = r#"{"voice":"natural-heart","revision":"1","percent":90}"#;
     std::fs::write(folder.join(ryn_tts::audiobook::PROGRESS), progress).unwrap();
-    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+    match env.core.audiobook(&lib, book).unwrap() {
         AudiobookState::None { voice, kept, .. } => {
             assert_eq!(voice.map(|v| v.id).as_deref(), Some("natural-heart"));
             assert_eq!(kept, None);
         }
         other => panic!("{other:?}"),
     }
-    env.core.create_audiobook(&lib, PIRANESI).unwrap();
-    wait_for_the_audiobook(&env.core, &lib, PIRANESI);
+    env.core.create_audiobook(&lib, book).unwrap();
+    wait_for_the_audiobook(&env.core, &lib, book);
     assert!(!old.exists(), "the audio of the old stamp stays");
 }
 
@@ -747,7 +770,7 @@ fn spoken(env: &Env, lib: &LibraryId, book: BookId) -> PathBuf {
 #[test]
 fn a_deleted_library_takes_its_audiobooks_and_stops_the_one_that_is_made() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let other = env.core.create_library("Other").unwrap().id;
     spoken(&env, &lib, BookId(3));
     let kept = spoken(&env, &other, BookId(3));
@@ -766,7 +789,7 @@ fn a_deleted_library_takes_its_audiobooks_and_stops_the_one_that_is_made() {
 #[test]
 fn an_audiobook_that_is_removed_while_it_is_made_does_not_come_back() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
     let run = HeldRun::start(&env, &lib, PIRANESI);
     assert!(folder.is_dir());
@@ -779,7 +802,7 @@ fn an_audiobook_that_is_removed_while_it_is_made_does_not_come_back() {
 #[test]
 fn another_process_shows_an_audiobook_that_is_made_and_its_stop_ends_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let other = Env::core_with(&env.paths, &env.http, &env.secrets);
     let run = HeldRun::start(&env, &lib, PIRANESI);
     let creating = |core: &Core| {
@@ -802,7 +825,7 @@ fn another_process_shows_an_audiobook_that_is_made_and_its_stop_ends_it() {
 #[test]
 fn an_audiobook_that_another_process_removes_while_it_is_made_does_not_come_back() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let other = Env::core_with(&env.paths, &env.http, &env.secrets);
     let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
     let run = HeldRun::start(&env, &lib, PIRANESI);
@@ -821,7 +844,7 @@ fn an_audiobook_that_another_process_removes_while_it_is_made_does_not_come_back
 #[test]
 fn free_space_deletes_the_audiobooks_of_the_removed_books() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(3), PIRANESI]);
     let removed = spoken(&env, &lib, PIRANESI);
     let kept = spoken(&env, &lib, BookId(3));
     env.core.remove_book(&lib, PIRANESI).unwrap();
@@ -931,7 +954,7 @@ fn a_full_book_audiobook_plays_after_a_restart() {
     let packs = std::path::PathBuf::from(std::env::var_os("RYN_TTS_PACKS").unwrap());
     let book_file = std::path::PathBuf::from(std::env::var_os("RYN_BOOK").unwrap());
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     let pack = "standard-cori";
     let folder = env.paths.voices_folder().join(pack);
     std::fs::create_dir_all(env.paths.voices_folder()).unwrap();
@@ -1009,7 +1032,7 @@ impl Synth for WordVoice {
 #[test]
 fn a_new_voice_goes_on_from_the_word_that_plays() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let output = Arc::new(Manual::new(24_000));
     let texts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let t = texts.clone();
@@ -1075,7 +1098,7 @@ fn a_new_voice_goes_on_from_the_word_that_plays() {
 #[test]
 fn a_stop_while_listening_starts_cancels_only_that_start() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let output = Arc::new(Manual::new(24_000));
     fake_parts(&env.core, output.clone());
     ready(&env, "natural");
@@ -1108,7 +1131,7 @@ fn a_stop_while_listening_starts_cancels_only_that_start() {
 #[test]
 fn a_seek_to_a_chapter_that_does_not_load_says_why_and_the_voice_reads_on() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     let mut request = request(&env, &lib);
@@ -1145,10 +1168,10 @@ fn a_seek_to_a_chapter_that_does_not_load_says_why_and_the_voice_reads_on() {
 }
 
 fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest) {
-    use ryn_fixtures::narration::{self, Voice};
+    use ryn_fixtures::narration::{self, Audio, Voice};
     let file = env.file(
         "night-crossing.epub",
-        &narration::epub(&Voice::Tone).unwrap(),
+        &narration::epub_in(&Voice::Tone, Audio::Aac).unwrap(),
     );
     let book = env.core.add_books(lib, &[file]).unwrap().added[0];
     let opened = env.core.open_reader(lib, book).unwrap();
@@ -1188,7 +1211,7 @@ fn part_ranges(chapter: usize) -> Vec<std::ops::Range<u32>> {
 #[test]
 fn a_narrated_book_plays_its_narration_with_no_voice_and_the_mark_follows_its_parts() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     let output = Arc::new(Manual::new(24_000));
     let calls = fake_parts(&env.core, output.clone());
     let (_, request) = narrated_book(&env, &lib);
@@ -1224,7 +1247,7 @@ fn a_narrated_book_plays_its_narration_with_no_voice_and_the_mark_follows_its_pa
 #[test]
 fn a_seek_in_a_narrated_book_goes_to_the_part_of_the_place() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     let output = Arc::new(Manual::new(24_000));
     fake_parts(&env.core, output.clone());
     let (_, request) = narrated_book(&env, &lib);
@@ -1247,7 +1270,7 @@ fn a_seek_in_a_narrated_book_goes_to_the_part_of_the_place() {
 #[test]
 fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narration() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     let output = Arc::new(Manual::new(24_000));
     let calls = fake_parts(&env.core, output.clone());
     ready(&env, "natural");
@@ -1321,7 +1344,7 @@ fn wait_for_the_audiobook(core: &Core, lib: &LibraryId, book: BookId) {
 fn the_line_of_listen_names_the_voice_that_reads_a_narrated_book_with_an_audiobook() {
     use ryn_view::listen::model::{listen_item_line, voice_label};
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     ready(&env, "natural");
     let (book, request) = narrated_book(&env, &lib);
     let chosen = BookEdit {
@@ -1358,7 +1381,7 @@ fn page_of(env: &Env, lib: &LibraryId, book: BookId) -> ryn_view::state::ViewSta
 fn an_audiobook_of_a_narrated_book_in_its_automatic_voice_plays_in_the_reader() {
     use ryn_view::listen::actions::{begin_voice_of_book, create_audiobook_in};
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     let (book, request) = narrated_book(&env, &lib);
@@ -1375,7 +1398,7 @@ fn an_audiobook_of_a_narrated_book_in_its_automatic_voice_plays_in_the_reader() 
 #[test]
 fn listen_in_the_reader_plays_the_audiobook_after_the_user_went_back_to_the_narration() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     let calls = fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     let (book, request) = narrated_book(&env, &lib);
@@ -1412,7 +1435,7 @@ fn listen_in_the_reader_plays_the_audiobook_after_the_user_went_back_to_the_narr
 #[test]
 fn a_book_without_media_overlays_is_not_narrated() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     assert!(matches!(
@@ -1430,12 +1453,12 @@ fn a_book_without_media_overlays_is_not_narrated() {
 #[test]
 fn a_narrated_book_file_outside_the_libraries_plays_its_narration() {
     use ryn_api::{FileContent, FileOpening};
-    use ryn_fixtures::narration::{self, Voice};
+    use ryn_fixtures::narration::{self, Audio, Voice};
     let env = Env::new();
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     let path = env.file(
         "night-crossing.epub",
-        &narration::epub(&Voice::Tone).unwrap(),
+        &narration::epub_in(&Voice::Tone, Audio::Aac).unwrap(),
     );
     let FileOpening::Outside(file) = env.core.open_file(&path, None).unwrap() else {
         panic!("not opened outside the libraries");
@@ -1462,19 +1485,6 @@ fn a_narrated_book_file_outside_the_libraries_plays_its_narration() {
     assert_eq!(s.chapter, 1);
     assert_eq!(s.word, Some(part_ranges(1)[0].clone()));
     env.core.listen_control(&ListenControl::Stop).unwrap();
-}
-
-#[test]
-fn a_removed_pack_leaves_no_renamed_folder() {
-    let env = Env::new();
-    ready(&env, "natural");
-    env.core.remove_voice_pack("natural").unwrap();
-    let left: Vec<_> = std::fs::read_dir(env.paths.voices_folder())
-        .unwrap()
-        .flatten()
-        .map(|e| e.file_name())
-        .collect();
-    assert!(left.is_empty(), "{left:?}");
 }
 
 #[test]
