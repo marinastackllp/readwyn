@@ -26,7 +26,6 @@ pub enum CaretKeep {
     /// It showed since the last move. Also outside the pages of a new layout, it is the point of
     /// the reading.
     Showed,
-    /// The next pages must hold it.
     MustShow,
 }
 

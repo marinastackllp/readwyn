@@ -2,15 +2,12 @@ use super::end_of_book_rule_tests::{BOOK, COLUMN, ONE, Reading, TWO};
 use super::jump_before_a_frame_tests::at;
 use super::*;
 
-/// The document that shows takes no caret of another chapter: it starts at the start of the spread.
 fn caret_shows(model: &ReaderModel) -> bool {
-    let caret = model.place.a11y_caret;
-    let Some((_, caret)) = caret.filter(|(of, _)| *of == model.place.spread.chapter) else {
-        return true;
-    };
+    let (chapter, caret) = model.place.a11y_caret.expect("a caret");
     let pages = model.spread_layout_pages();
     let mut pages = pages.iter();
-    pages.any(|(_, page)| page.start <= caret && caret < page.end)
+    chapter == model.place.spread.chapter
+        && pages.any(|(_, page)| page.start <= caret && caret < page.end)
 }
 
 type Step = (&'static str, fn(&mut Reading));
@@ -54,17 +51,51 @@ fn the_pages_after_a_scroll_hold_the_caret_of_the_screen_reader() {
 }
 
 #[test]
-fn a_new_layout_keeps_the_caret_of_a_jump_at_its_place() {
+fn an_old_caret_does_not_come_back_with_a_turn_to_its_chapter() {
+    for shape in [TWO, ONE] {
+        for (open, caret, scroll, back) in [
+            (at("c0.xhtml", 77), (0, 77), 4100.0, Direction::Backward),
+            (at("c1.xhtml", 25), (1, 25), -900.0, Direction::Forward),
+        ] {
+            let what = format!("{shape:?}, a turn {back:?}");
+            let mut reading = Reading::open(&BOOK, open, shape);
+            reading.model.place.a11y_caret = Some(caret);
+            reading.frame();
+            reading.use_shape(COLUMN);
+            assert!(reading.model.scroll_by(scroll), "{what}");
+            reading.frame();
+            assert_ne!(reading.model.place.spread.chapter, caret.0, "{what}");
+            reading.use_shape(shape);
+            assert!(caret_shows(&reading.model), "{what}");
+            for _ in 0..40 {
+                if reading.model.place.spread.chapter == caret.0 {
+                    break;
+                }
+                reading.turn(back);
+            }
+            assert_eq!(reading.model.place.spread.chapter, caret.0, "{what}");
+            // `None`: the start of the spread.
+            let caret = reading.model.place.a11y_caret;
+            assert!(caret.is_none() || caret_shows(&reading.model), "{what}");
+        }
+    }
+}
+
+/// The page of the jump starts before its place.
+#[test]
+fn a_new_layout_after_a_jump_has_the_caret_at_its_place() {
     for shape in [TWO, ONE, COLUMN] {
         for new in [TWO, ONE, (2, 5), (1, 20)] {
-            let mut reading = Reading::open(&BOOK, None, shape);
-            reading.go((0, 137));
-            reading.model.place.a11y_caret = Some((0, 137));
-            reading.use_shape(COLUMN);
-            reading.use_shape(new);
-            let caret = reading.model.place.a11y_caret;
-            assert_eq!(caret, Some((0, 137)), "{shape:?}, {new:?}");
-            assert!(caret_shows(&reading.model), "{shape:?}, {new:?}");
+            for caret in [137, 37] {
+                let what = format!("{shape:?}, {new:?}, a caret at {caret}");
+                let mut reading = Reading::open(&BOOK, None, shape);
+                reading.model.go_to(0, 137);
+                reading.model.place.a11y_caret = Some((0, caret));
+                reading.frame();
+                reading.use_shape(COLUMN);
+                reading.use_shape(new);
+                assert_eq!(reading.model.place.a11y_caret, Some((0, 137)), "{what}");
+            }
         }
     }
 }
@@ -160,4 +191,77 @@ fn a_page_on_the_right_shows_again_after_the_contents_panel() {
     assert_eq!(reading.model.current_offset(), Some(20), "the left page");
     reading.use_shape(ONE);
     assert_eq!(reading.model.current_offset(), Some(30));
+}
+
+#[test]
+fn a_caret_that_showed_in_the_next_chapter_stays_there() {
+    let mut reading = Reading::open(&BOOK, at("c0.xhtml", 190), COLUMN);
+    let caret = (1, 5);
+    assert!(reading.model.spread_holds(caret.0, caret.1, 1));
+    reading.model.place.a11y_caret = Some(caret);
+    reading.frame();
+    reading.use_shape(TWO);
+    reading.resize(9);
+    assert_eq!(reading.model.place.a11y_caret, Some(caret), "a window size");
+    reading.use_shape((2, 9));
+    reading.use_shape((1, 9));
+    assert_eq!(reading.model.place.a11y_caret, Some(caret), "one page");
+    assert_eq!(reading.model.place.spread.chapter, 0);
+}
+
+#[test]
+fn a_window_size_in_the_view_scroll_moves_no_caret() {
+    let mut reading = Reading::open(&BOOK, at("c0.xhtml", 20), COLUMN);
+    reading.model.place.a11y_caret = Some((0, 25));
+    reading.frame();
+    assert!(reading.model.scroll_by(2400.0));
+    reading.frame();
+    reading.resize(9);
+    assert_eq!(reading.model.place.a11y_caret, Some((0, 25)));
+}
+
+#[test]
+fn a_text_size_in_the_view_scroll_brings_an_old_caret_to_the_place() {
+    for (scroll, chapter) in [(2400.0, 0), (4100.0, 1)] {
+        let mut reading = Reading::open(&BOOK, at("c0.xhtml", 77), COLUMN);
+        reading.model.place.a11y_caret = Some((0, 77));
+        reading.frame();
+        assert!(reading.model.scroll_by(scroll));
+        reading.frame();
+        let (_, stored) = reading.library.clone().expect("the place of the scroll");
+        reading.use_shape((0, 9));
+        assert_eq!(reading.model.place.a11y_caret, Some((chapter, stored)));
+    }
+}
+
+fn turn_that_runs(moves_caret: bool) -> Reading {
+    let mut reading = Reading::open(&BOOK, at("c0.xhtml", 100), ONE);
+    reading.model.doc.settings.page_turn = PageTurn::Slide;
+    reading.model.place.a11y_caret = Some((0, 104));
+    reading.resize(9);
+    assert!(reading.model.place.relaid());
+    let back = Direction::Backward;
+    let to = reading.model.turn_destination(back, None);
+    let to = to.expect("a page before");
+    let now = Instant::now();
+    reading.model.begin_turn_with(to, back, now, moves_caret);
+    reading.frame();
+    reading
+}
+
+#[test]
+fn a_turn_that_runs_ends_the_silence_of_the_new_layout() {
+    assert!(!turn_that_runs(true).model.place.relaid());
+}
+
+/// The new text size ends the turn, and the page before never comes.
+#[test]
+fn a_text_size_in_a_turn_keeps_the_caret_at_the_page_that_stays() {
+    for (moves_caret, caret) in [(true, 100), (false, 104)] {
+        let mut reading = turn_that_runs(moves_caret);
+        reading.use_shape((1, 20));
+        let what = format!("a turn that moves the caret: {moves_caret}");
+        assert_eq!(reading.library, at("c0.xhtml", 100), "{what}");
+        assert_eq!(reading.model.place.a11y_caret, Some((0, caret)), "{what}");
+    }
 }

@@ -254,15 +254,13 @@ impl ReaderModel {
             if let (Some(old), None) = (self.pages.layout_key, self.place.target()) {
                 let place = self.place_to_show();
                 // A font that loads is no change of the user: it moves no caret.
-                if (LayoutKey {
+                let by_user = LayoutKey {
                     fonts: key.fonts,
                     ..old
-                }) != key
-                {
+                } != key;
+                if by_user && !self.scrolls() {
                     self.leave_old_caret();
-                    if !self.scrolls() {
-                        self.place.held.keep_caret(CaretKeep::MustShow);
-                    }
+                    self.place.held.keep_caret(CaretKeep::MustShow);
                 }
                 self.show_again(place);
                 if let Some((chapter, offset)) = place.filter(|_| !self.scrolls()) {
@@ -365,10 +363,7 @@ impl ReaderModel {
 
     /// Each frame calls it.
     pub(super) fn follow_caret(&mut self, per: usize) {
-        if self.place.held.caret() != CaretKeep::CanBeOld
-            || self.place.target().is_some()
-            || self.place.turn.is_some()
-        {
+        if self.place.held.caret() != CaretKeep::CanBeOld || self.place.target().is_some() {
             return;
         }
         let caret = self.place.a11y_caret;
@@ -377,12 +372,11 @@ impl ReaderModel {
         }
     }
 
-    /// The user changes the layout. A caret of another chapter is none for the document that shows.
+    /// Call it while the old layout still gives the place.
     pub(super) fn leave_old_caret(&mut self) {
         if self.place.held.caret() == CaretKeep::CanBeOld
-            && let Some((chapter, _)) = self.place.a11y_caret
+            && self.place.a11y_caret.is_some()
             && let Some(place) = self.place_to_show()
-            && place.0 == chapter
         {
             self.place.a11y_caret = Some(place);
             self.place.held.keep_caret(CaretKeep::Showed);
