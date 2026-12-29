@@ -102,9 +102,9 @@ struct Over {
 const HEIGHTS: [f32; 5] = [0.6, 0.9, 1.0, 1.1, 1.5];
 
 impl Over {
-    fn each(before: u32, test: impl Fn(&Over, &mut Listening<'_>)) {
+    fn each(before: u32, counts: &[usize], test: impl Fn(&Over, &mut Listening<'_>)) {
         let cx = &mut gpui::TestAppContext::single();
-        for count in [1, 2] {
+        for &count in counts {
             let pictures = (1, before, count);
             let book = Reads {
                 pictures: Some(pictures),
@@ -182,20 +182,20 @@ fn picture_height(listening: &mut Listening<'_>) -> f32 {
 fn view_height_in_window(listening: &mut Listening<'_>, height: f32) -> f32 {
     let window = gpui::size(px(1024.0), px(height));
     listening.cx.simulate_resize(window);
-    for _ in 0..3 {
-        hear(&listening.reader, listening.cx);
-    }
+    hear(&listening.reader, listening.cx);
     listening.reader.read_with(listening.cx, |reader, _| {
         reader.model.pages.geometry.unwrap().view_height
     })
 }
 
-fn the_column_follows_the_voice_over(before: u32) {
-    Over::each(before, |over, listening| {
+fn the_column_follows_the_voice_over(before: u32, counts: &[usize]) {
+    Over::each(before, counts, |over, listening| {
         for scrolled in [0.0, 20.0, 40.0, 80.0] {
             over.start_again(listening);
             let (chapter, last) = over.last_word_before();
-            listening.act(|reader, cx| reader.scroll_by(scrolled, cx));
+            listening
+                .reader
+                .update(listening.cx, |reader, cx| reader.scroll_by(scrolled, cx));
             listening.hear(chapter, last);
             if listening.shows(chapter, last) {
                 over.reads_on(listening, &format!("scrolled {scrolled}"));
@@ -204,13 +204,13 @@ fn the_column_follows_the_voice_over(before: u32) {
     });
 }
 
-fn the_column_shows_the_first_word_of_listen_on(before: u32) {
-    Over::each(before, |over, listening| {
+fn the_column_shows_the_first_word_of_listen_on(before: u32, counts: &[usize]) {
+    Over::each(before, counts, |over, listening| {
         over.start_again(listening);
         let step = picture_height(listening) / 4.0;
         for _ in 0..6 {
-            listening.act(|reader, cx| reader.scroll_by(step, cx));
-            listening.reader.update(listening.cx, |reader, _| {
+            listening.reader.update(listening.cx, |reader, cx| {
+                reader.scroll_by(step, cx);
                 reader.model.listen.restart_follow();
             });
             let (chapter, word) = over.first_word_after();
@@ -226,37 +226,49 @@ fn the_column_shows_the_first_word_of_listen_on(before: u32) {
 fn the_column_follows_the_voice_over_pictures_of_each_height_before_the_text() {
     // Another test that loads a font starts a new layout of each open book.
     ryn_test_rules::own_process!();
-    the_column_follows_the_voice_over(0);
+    the_column_follows_the_voice_over(0, &[1, 2]);
 }
 
 #[test]
-fn the_column_follows_the_voice_over_pictures_of_each_height_in_the_text() {
+fn the_column_follows_the_voice_over_a_picture_of_each_height_in_the_text() {
     ryn_test_rules::own_process!();
-    the_column_follows_the_voice_over(PARAGRAPHS / 2);
+    the_column_follows_the_voice_over(PARAGRAPHS / 2, &[1]);
+}
+
+#[test]
+fn the_column_follows_the_voice_over_two_pictures_of_each_height_in_the_text() {
+    ryn_test_rules::own_process!();
+    the_column_follows_the_voice_over(PARAGRAPHS / 2, &[2]);
 }
 
 #[test]
 fn the_column_follows_the_voice_over_pictures_of_each_height_after_the_text() {
     ryn_test_rules::own_process!();
-    the_column_follows_the_voice_over(PARAGRAPHS);
+    the_column_follows_the_voice_over(PARAGRAPHS, &[1, 2]);
 }
 
 #[test]
 fn the_column_shows_the_first_word_of_listen_on_a_picture_before_the_text() {
     ryn_test_rules::own_process!();
-    the_column_shows_the_first_word_of_listen_on(0);
+    the_column_shows_the_first_word_of_listen_on(0, &[1, 2]);
 }
 
 #[test]
 fn the_column_shows_the_first_word_of_listen_on_a_picture_in_the_text() {
     ryn_test_rules::own_process!();
-    the_column_shows_the_first_word_of_listen_on(PARAGRAPHS / 2);
+    the_column_shows_the_first_word_of_listen_on(PARAGRAPHS / 2, &[1]);
+}
+
+#[test]
+fn the_column_shows_the_first_word_of_listen_on_two_pictures_in_the_text() {
+    ryn_test_rules::own_process!();
+    the_column_shows_the_first_word_of_listen_on(PARAGRAPHS / 2, &[2]);
 }
 
 #[test]
 fn the_column_shows_the_first_word_of_listen_on_a_picture_after_the_text() {
     ryn_test_rules::own_process!();
-    the_column_shows_the_first_word_of_listen_on(PARAGRAPHS);
+    the_column_shows_the_first_word_of_listen_on(PARAGRAPHS, &[1, 2]);
 }
 
 #[gpui::test]
