@@ -68,12 +68,13 @@ impl Window {
         &mut self,
         key: usize,
         delta: Point<Pixels>,
+        cx: &App,
         apply: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
     ) {
         if delta.x.0 == 0.0 && delta.y.0 == 0.0 {
             return;
         }
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let apply: ApplyScroll = Rc::new(apply);
         self.wheel_scrolls
             .entry(key)
@@ -93,7 +94,7 @@ impl Window {
     }
 
     fn step_wheel_scrolls(&mut self, cx: &mut App) {
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let mut steps = Vec::new();
         for scroll in self.wheel_scrolls.values_mut() {
             let (delta, rest) = step(scroll.remaining, now.saturating_duration_since(scroll.last));

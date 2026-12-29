@@ -155,6 +155,7 @@ fn a_reply_from_before_a_bookmark_of_the_user_does_not_remove_it() {
     let followed = update_reader(&view, vcx, |r, _, _| {
         r.model.apply_follow(&asked, Ok(before))
     });
+    redraw(vcx);
     assert_eq!(followed, None);
     assert_eq!(read_reader(&view, vcx, |r| r.shown_bookmarks()), marked);
 }

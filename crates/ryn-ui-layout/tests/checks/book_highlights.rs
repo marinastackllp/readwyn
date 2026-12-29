@@ -612,6 +612,7 @@ fn the_undo_of_a_delete_shows_while_add_books_runs() {
         v.state.begin_call(adding);
         v.state.begin_add(&home);
     });
+    redraw(vcx);
     update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
     assert_eq!(toast(vcx), "Highlight deleted.");
     update(&view, vcx, |v, _, cx| {

@@ -114,7 +114,7 @@ fn the_separator_dot_of_a_note_of_the_details_stays_on_the_line_of_the_value() {
     for width in [960., 1100., 1280., 1600.] {
         vcx.simulate_resize(size(px(width), px(800.)));
         update(&view, vcx, |v, _, _| v.scroll_book_to_end());
-        settle(vcx);
+        redraw(vcx);
         let value = bounds(vcx, "book-in-library-value");
         let dot = bounds(vcx, "book-in-library-dot");
         let note = bounds(vcx, "book-in-library-note");

@@ -1,8 +1,8 @@
+use ryn_api::test_book_rows::numbered_row as row;
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
-    ApiError, BookRow, Format, JobId, JobKind, JobState, LinkState, PairRequest, PendingChanges,
-    Timestamp,
+    ApiError, Format, JobId, JobKind, JobState, LinkState, PairRequest, PendingChanges, Timestamp,
 };
 
 use super::*;
@@ -52,30 +52,6 @@ pub(super) fn info(id: &str, name: &str) -> LibraryInfo {
         id: LibraryId(id.into()),
         name: name.into(),
         data_folder: PathBuf::from("/data"),
-    }
-}
-
-fn row(id: u64) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: format!("Book {id}"),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
     }
 }
 

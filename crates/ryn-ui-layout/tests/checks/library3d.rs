@@ -675,6 +675,7 @@ fn a_movement_key_stops_a_glide_where_the_glide_is() {
 
 #[test]
 fn read_prepares_the_reader_and_the_open_book_shows_its_first_spread() {
+    ryn_test_rules::own_process!();
     let fake = fake();
     let (opens, closes) = (fake.opens.clone(), fake.closes.clone());
     let full_size = PRINT_HEIGHT.load(Ordering::Relaxed);

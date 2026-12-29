@@ -242,12 +242,7 @@ library-time-hours-minutes = { $hours } h { $minutes } min
 library-stack-left = { $progress } · tiempo restante: { $time }
 library-stack-left-short = { $progress } · tiempo restante: menos de un minuto
 library-importing = Importando · { $progress }
-library-job-failed = { $kind ->
-    [import] La importación de calibre se detuvo.
-    [compact] La liberación de espacio se detuvo.
-    [covers] La búsqueda de portadas se detuvo.
-   *[details] La búsqueda de detalles se detuvo.
-} { $reason }
+library-import-failed = La importación de calibre se detuvo. { $reason }
 library-import-stopped = Importación detenida. En { $library }: { $done } de { $books }.
 library-imported = Importado en { $library }: { $books }.
 library-import-problems = { $count ->
@@ -260,12 +255,6 @@ library-import-more-warnings = { $count ->
     [many] { $count } de problemas más.
    *[other] { $count } problemas más.
 }
-library-compact-stopped = Liberación de espacio detenida. No se cambió nada.
-library-compacted = Se liberó el espacio de { $library }.
-library-covers-stopped = La búsqueda de portadas se detuvo.
-library-covers-ended = La búsqueda de portadas terminó.
-library-details-stopped = La búsqueda de detalles se detuvo.
-library-details-ended = La búsqueda de detalles terminó.
 
 library-unreachable = No se puede contactar con { $name }.
 library-unreachable-text = Los libros disponibles sin conexión se siguen abriendo. Tu progreso y tus resaltados se envían a { $name } cuando vuelva a estar disponible. { -brand-name } lo vuelve a intentar cada 30 segundos.

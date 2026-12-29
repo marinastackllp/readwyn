@@ -1,6 +1,7 @@
 use ryn_api::{ApiError, PairedMac, PairingCode, ServerStatus};
 
 use super::*;
+use crate::settings::state::Tab;
 
 #[test]
 fn a_request_has_the_level_of_its_menu_or_of_a_request() {
@@ -158,15 +159,23 @@ fn a_pairing_needs_six_digits_and_waits_for_the_one_that_runs() {
 fn the_devices_tab_shows_its_mark_while_a_request_waits_on_this_mac() {
     let mut state = SettingsState::default();
     assert!(!state.devices_waiting());
-    state.server = Some(ServerStatus {
+    let one_waits = Some(ServerStatus {
         access_requests: 1,
         ..ServerStatus::default()
     });
+    state.apply_server_status(Tab::Reading, one_waits);
     assert!(state.devices_waiting());
+    state.apply_server_status(Tab::Devices, Some(ServerStatus::default()));
+    assert!(
+        state.devices_waiting(),
+        "a late status goes over the newer one that the tab loads"
+    );
     state.connection = another(ryn_api::LinkState::Connected);
     assert!(!state.devices_waiting());
     state.connection = another(ryn_api::LinkState::Waiting);
     assert!(state.devices_waiting());
+    state.apply_server_status(Tab::Reading, Some(ServerStatus::default()));
+    assert!(!state.devices_waiting(), "the request has its answer");
 }
 
 #[test]

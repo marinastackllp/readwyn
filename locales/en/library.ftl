@@ -396,15 +396,9 @@ library-stack-left = { $progress } · { $time } left
 library-stack-left-short = { $progress } · less than a minute left
 # The line of the switcher of the libraries during an import.
 library-importing = Importing · { $progress }
-# The toast of a step of the background that failed: the step, then $reason, the message of
-# the error ("The disk is full. Make space on the disk, then try again.") or
-# core-job-stopped-unexpectedly.
-library-job-failed = { $kind ->
-    [import] The import from calibre stopped.
-    [compact] Freeing space stopped.
-    [covers] The search for covers stopped.
-   *[details] The search for details stopped.
-} { $reason }
+# The toast of an import that failed. $reason is the message of the error ("The disk is full.
+# Make space on the disk, then try again.") or core-job-stopped-unexpectedly.
+library-import-failed = The import from calibre stopped. { $reason }
 library-import-stopped = Import stopped. { $done } of { $books } are in { $library }.
 library-imported = Imported { $books } into { $library }.
 library-import-problems = { $count ->
@@ -417,12 +411,6 @@ library-import-more-warnings = { $count ->
     [one] 1 more problem.
    *[other] { $count } more problems.
 }
-library-compact-stopped = Freeing space stopped. Nothing changed.
-library-compacted = Freed the space of { $library }.
-library-covers-stopped = The search for covers stopped.
-library-covers-ended = The search for covers ended.
-library-details-stopped = The search for details stopped.
-library-details-ended = The search for details ended.
 
 ### The library of another device and the status card.
 

@@ -344,6 +344,7 @@ fn a_click_in_the_section_menu_chooses_the_genre_and_automatic_clears_it() {
     let (view, vcx) = edit_sheet(&mut cx, Fake::new(vec![detail]));
     open_more(&view, vcx);
     update(&view, vcx, |v, _, _| v.scroll_edit_to_end());
+    redraw(vcx);
     click_on(vcx, "edit-section-choice");
     assert_eq!(
         view.read_with(vcx, |v, _| v.desk.menu),
@@ -385,6 +386,7 @@ fn spine_preview(origin: SpineOrigin) -> SpinePreview {
 
 fn open_spine_menu(view: &gpui::Entity<ryn_ui::LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, _| v.scroll_edit_to_end());
+    redraw(vcx);
     click_on(vcx, "change-spine");
 }
 

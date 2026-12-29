@@ -2,12 +2,12 @@ use crate::support;
 
 use std::time::{Duration, Instant};
 
-use crate::support::{DUNE_ISBN, Env, OpenLibraryBook};
+use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, data_folder, ended_job, job_when, log_text};
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::{
-    BookEdit, BookId, CoverKept, CoverOrigin, CoverSize, CoverSource, ErrorKind, Job, JobId,
-    JobKind, JobState, LibraryId,
+    BookEdit, BookId, CoverKept, CoverOrigin, CoverSize, CoverSource, ErrorKind, JobId, JobKind,
+    JobState, LibraryId,
 };
 use ryn_fixtures::books;
 use ryn_http::{Method, Response};
@@ -202,7 +202,7 @@ fn a_book_file_that_does_not_read_gives_the_fault_and_not_a_missing_cover() {
     let cover = || env.core.cover_image(&lib, book, &CoverSource::BookFile);
     assert_eq!(cover().unwrap().origin, CoverOrigin::BookFile);
 
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env.core, &lib);
     let away = folder.with_extension("away");
     env.move_folder(&folder, &away);
     assert_eq!(cover().unwrap_err().message, Fault::FolderGone.message());
@@ -332,28 +332,6 @@ fn fetch_a_cover_names_the_source_that_fails_beside_a_source_without_a_cover() {
     );
 }
 
-fn wait_for(env: &Env, id: JobId, ready: impl Fn(&Job) -> bool) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if ready(&job) {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not get on: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-fn finished(env: &Env, id: JobId) -> Job {
-    wait_for(env, id, |job| job.state != JobState::Running)
-}
-
 fn library_with_covers(env: &Env) -> LibraryId {
     let lib = env.imported_books(&[DUNE, EMMA]);
     env.core.set_cover_pace(Duration::ZERO);
@@ -371,7 +349,7 @@ fn find_better_covers_lists_taller_covers_and_stores_nothing() {
     let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
     assert_eq!(job.kind, JobKind::FindCovers);
     assert_eq!(job.total, 2);
-    let done = finished(&env, job.id);
+    let done = ended_job(&env.core, job.id);
     assert_eq!(done.state, JobState::Done);
     assert_eq!(done.done, 2);
 
@@ -419,7 +397,7 @@ fn applying_the_review_replaces_only_the_ticked_covers() {
     let emma_before = env.core.book(&lib, EMMA).unwrap().row.cover_path;
 
     let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let found = env.core.found_covers(job.id).unwrap();
     assert_eq!(found.changes.len(), 2);
 
@@ -445,7 +423,7 @@ fn applying_the_review_records_the_source_of_each_cover() {
     let env = Env::new();
     let lib = library_with_covers(&env);
     let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     assert_eq!(details_from(&env, &lib, DUNE), None);
 
     assert_eq!(env.core.apply_found_covers(job.id, &[DUNE]).unwrap(), 1);
@@ -482,7 +460,7 @@ fn a_cover_that_changed_since_the_run_stays() {
     let env = Env::new();
     let lib = library_with_covers(&env);
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     choose_cover(&env, &lib, DUNE, 90, 135);
 
     assert_eq!(env.core.apply_found_covers(job.id, &[DUNE]).unwrap(), 0);
@@ -505,7 +483,7 @@ fn applying_the_review_saves_the_covers_that_it_has_when_one_cover_file_is_gone(
         .on(Method::Get, dune_cover, Response::ok(jpeg(500, 750)));
     let dune_before = env.core.book(&lib, DUNE).unwrap().row.cover_path;
     let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let found = env.core.found_covers(job.id).unwrap();
     assert_eq!(found.changes.len(), 2);
     let dune = found.changes.iter().find(|c| c.book == DUNE).unwrap();
@@ -533,7 +511,7 @@ fn a_book_without_a_taller_cover_or_unknown_to_the_sources_stays() {
     every_book_on_google(&env, &lib, 120, 180);
 
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let found = env.core.found_covers(job.id).unwrap();
     assert!(found.changes.is_empty());
     assert_eq!(found.kept[0].reason, CoverKept::NoTaller);
@@ -542,7 +520,7 @@ fn a_book_without_a_taller_cover_or_unknown_to_the_sources_stays() {
     let lib = env.imported_books(&[DUNE]);
     env.core.set_cover_pace(Duration::ZERO);
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let found = env.core.found_covers(job.id).unwrap();
     assert_eq!(found.kept[0].reason, CoverKept::NotFound);
 }
@@ -556,7 +534,7 @@ fn the_run_waits_between_the_requests_to_open_library_and_names_the_app() {
 
     let start = Instant::now();
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
 
     let open_library: Vec<_> = env
         .http
@@ -581,10 +559,12 @@ fn a_stopped_run_keeps_what_it_found() {
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
     let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
-    wait_for(&env, job.id, |job| job.done == 1);
+    job_when(&env.core, job.id, "the first book did not arrive", |job| {
+        job.done == 1
+    });
     env.core.stop_job(job.id).unwrap();
 
-    assert_eq!(finished(&env, job.id).state, JobState::Stopped);
+    assert_eq!(ended_job(&env.core, job.id).state, JobState::Stopped);
     let found = env.core.found_covers(job.id).unwrap();
     let books: Vec<BookId> = found.changes.iter().map(|change| change.book).collect();
     assert_eq!(books, [DUNE]);
@@ -596,7 +576,7 @@ fn a_book_removed_since_the_run_is_left_out_of_the_review() {
     let env = Env::new();
     let lib = library_with_covers(&env);
     let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     env.core.remove_book(&lib, EMMA).unwrap();
 
     assert_eq!(
@@ -604,32 +584,6 @@ fn a_book_removed_since_the_run_is_left_out_of_the_review() {
         1
     );
     assert_eq!(cover_size(&env, &lib, DUNE), (400, 600));
-}
-
-fn data_folder(env: &Env, lib: &LibraryId) -> std::path::PathBuf {
-    env.core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == lib)
-        .unwrap()
-        .data_folder
-}
-
-fn log_text(env: &Env, lib: &LibraryId) -> String {
-    let mut text = String::new();
-    let mut stack = vec![data_folder(env, lib).join("log")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                text.push_str(&std::fs::read_to_string(&path).unwrap());
-            }
-        }
-    }
-    text
 }
 
 fn small_covers(env: &Env, lib: &LibraryId) -> ryn_api::health::Findings {
@@ -666,7 +620,7 @@ fn fetch_taller_cover_gives_the_tallest_cover_and_records_nothing() {
     let lib = env.imported_books(&[DUNE]);
     dune_on_open_library(&env, 300, 450);
     every_book_on_google(&env, &lib, 400, 600);
-    let records = support::record_count(&data_folder(&env, &lib));
+    let records = support::record_count(&data_folder(&env.core, &lib));
 
     let image = env.core.fetch_taller_cover(&lib, DUNE).unwrap().unwrap();
 
@@ -679,7 +633,10 @@ fn fetch_taller_cover_gives_the_tallest_cover_and_records_nothing() {
             height: 180
         })
     );
-    assert_eq!(support::record_count(&data_folder(&env, &lib)), records);
+    assert_eq!(
+        support::record_count(&data_folder(&env.core, &lib)),
+        records
+    );
     assert!(small(&env, &lib, DUNE));
 }
 
@@ -695,7 +652,7 @@ fn no_taller_cover_settles_the_finding_until_the_cover_changes() {
     let findings = small_covers(&env, &lib);
     assert!(findings.findings.iter().all(|f| f.row.id != DUNE));
     assert_eq!(findings.settled, 1);
-    let log = log_text(&env, &lib);
+    let log = log_text(&env.core, &lib);
     assert!(
         log.contains(r#""type":"taller_cover_not_found","book":1,"#),
         "{log}"
@@ -774,15 +731,15 @@ fn a_source_that_fails_settles_nothing() {
         let env = Env::new();
         let lib = env.imported_books(&[DUNE]);
         set_up(&env, &lib);
-        let records = support::record_count(&data_folder(&env, &lib));
+        let records = support::record_count(&data_folder(&env.core, &lib));
 
         let result = env.core.fetch_taller_cover(&lib, DUNE);
 
         assert_eq!(
-            support::record_count(&data_folder(&env, &lib)),
+            support::record_count(&data_folder(&env.core, &lib)),
             records,
             "case {case}, {source}: {}",
-            log_text(&env, &lib)
+            log_text(&env.core, &lib)
         );
         assert!(small(&env, &lib, DUNE), "case {case}, {source}");
         let error = result.unwrap_err();
@@ -814,7 +771,7 @@ fn find_better_covers_settles_a_small_cover_that_no_source_beats() {
 
         assert!(!small(&env, &lib, DUNE), "{answer}");
         assert_eq!(small_covers(&env, &lib).settled, 1, "{answer}");
-        let log = log_text(&env, &lib);
+        let log = log_text(&env.core, &lib);
         assert!(
             log.contains(r#""sources":["openlibrary","google"]"#),
             "{answer}: {log}"
@@ -825,7 +782,7 @@ fn find_better_covers_settles_a_small_cover_that_no_source_beats() {
 fn kept_by_find_better_covers(env: &Env, lib: &LibraryId) -> CoverKept {
     env.core.set_cover_pace(Duration::ZERO);
     let job = env.core.start_find_covers(lib, &[DUNE]).unwrap();
-    finished(env, job.id);
+    ended_job(&env.core, job.id);
     env.core.found_covers(job.id).unwrap().kept[0]
         .reason
         .clone()
@@ -836,7 +793,7 @@ fn find_better_covers_settles_nothing_for_a_taller_cover() {
     let env = Env::new();
     let lib = library_with_covers(&env);
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     assert_eq!(env.core.found_covers(job.id).unwrap().changes.len(), 1);
     assert!(small(&env, &lib, DUNE));
 }
@@ -858,7 +815,7 @@ fn find_better_covers_settles_nothing_if_a_source_fails() {
             "{case}"
         );
 
-        let log = log_text(&env, &lib);
+        let log = log_text(&env.core, &lib);
         assert!(!log.contains("taller_cover_not_found"), "{case}: {log}");
         assert!(small(&env, &lib, DUNE), "{case}");
     }

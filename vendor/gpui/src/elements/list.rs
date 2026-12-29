@@ -1118,6 +1118,7 @@ impl Element for List {
                     window.scroll_by_wheel(
                         key,
                         event.delta.pixel_delta(px(20.)),
+                        cx,
                         move |step, window, cx| {
                             let mut state = list_state.0.borrow_mut();
                             let top = state.logical_scroll_top.unwrap_or(scroll_top);

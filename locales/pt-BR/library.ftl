@@ -242,12 +242,7 @@ library-time-hours-minutes = { $hours } h { $minutes } min
 library-stack-left = { $progress } · tempo restante: { $time }
 library-stack-left-short = { $progress } · tempo restante: menos de um minuto
 library-importing = Importando · { $progress }
-library-job-failed = { $kind ->
-    [import] A importação do calibre foi interrompida.
-    [compact] A liberação de espaço foi interrompida.
-    [covers] A pesquisa de capas foi interrompida.
-   *[details] A pesquisa de detalhes foi interrompida.
-} { $reason }
+library-import-failed = A importação do calibre foi interrompida. { $reason }
 library-import-stopped = Importação interrompida. Em { $library }: { $done } de { $books }.
 library-imported = Importado para { $library }: { $books }.
 library-import-problems = { $count ->
@@ -260,12 +255,6 @@ library-import-more-warnings = { $count ->
     [many] Mais { $count } de problemas.
    *[other] Mais { $count } problemas.
 }
-library-compact-stopped = A liberação de espaço foi interrompida. Nada foi alterado.
-library-compacted = Espaço de { $library } liberado.
-library-covers-stopped = A pesquisa de capas foi interrompida.
-library-covers-ended = A pesquisa de capas terminou.
-library-details-stopped = A pesquisa de detalhes foi interrompida.
-library-details-ended = A pesquisa de detalhes terminou.
 
 library-unreachable = Não é possível contatar { $name }.
 library-unreachable-text = Os livros disponíveis offline ainda podem ser abertos. Seu progresso e seus destaques serão enviados para { $name } quando a conexão voltar. O { -brand-name } tenta novamente a cada 30 segundos.

@@ -245,7 +245,8 @@ fn new_library(stores: &OpenStores, name: &'static str) -> OpenStore<ApiResult<L
     })
 }
 
-/// A change waits for an older one from before `then` until after it.
+/// A change waits for an older one from before `then` until after it. The test needs
+/// `own_process!`.
 fn change_that_waits(client: &Client, then: impl FnOnce(&OpenStores)) -> ApiError {
     let stores = OpenStores::default();
     let (ends, end) = std::sync::mpsc::channel::<()>();
@@ -258,7 +259,8 @@ fn change_that_waits(client: &Client, then: impl FnOnce(&OpenStores)) -> ApiErro
         scope.spawn(|| older.run(client));
         begins.recv().unwrap();
         let waits = new_library(&stores, "Kids");
-        let changed = crate::waits::spawn_until_it_waits(scope, move || waits.run(client));
+        let changed = scope.spawn(move || waits.run(client));
+        ryn_test_rules::waits::until_the_other_threads_wait();
         then(&stores);
         drop(ends);
         changed.join().unwrap().unwrap().unwrap_err()
@@ -302,6 +304,7 @@ fn a_change_that_starts_when_the_key_reads_again_goes_to_the_other_mac() {
 
 #[test]
 fn a_change_that_waits_while_the_key_reads_again_goes_to_the_other_mac() {
+    ryn_test_rules::own_process!();
     for switches in [false, true] {
         each_unread_key(|mac, client, fault| {
             let error = change_that_waits(client, |stores| {
@@ -319,6 +322,7 @@ fn a_change_that_waits_while_the_key_reads_again_goes_to_the_other_mac() {
 
 #[test]
 fn a_change_of_a_connection_that_never_read_does_not_go_to_this_mac() {
+    ryn_test_rules::own_process!();
     each_unread_key(|mac, client, _| {
         let unread = client.connection().unwrap_err().message;
         let error = change_that_waits(client, |stores| use_this_mac(stores, client));

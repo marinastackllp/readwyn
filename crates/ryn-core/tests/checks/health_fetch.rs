@@ -1,11 +1,11 @@
 use crate::support;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::support::{Env, OpenLibraryBook};
+use crate::support::{Env, OpenLibraryBook, data_folder, ended_job, log_text};
 use ryn_api::calls::*;
 use ryn_api::health::{Check, DetailField, DetailsKept, FieldPick, FoundValue};
-use ryn_api::{BookEdit, BookId, ErrorKind, Job, JobId, JobKind, JobState, LibraryId};
+use ryn_api::{BookEdit, BookId, ErrorKind, JobId, JobKind, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
 
@@ -24,24 +24,6 @@ fn added(env: &Env, lib: &LibraryId, spec: &BookSpec) -> BookId {
     let report = env.core.add_books(lib, &[path]).unwrap();
     assert!(report.review.is_empty(), "{report:?}");
     report.added[0]
-}
-
-fn finished(env: &Env, id: JobId) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
 }
 
 struct Library {
@@ -140,7 +122,7 @@ fn fetch_missing_details_proposes_only_the_missing_fields_that_count() {
         .unwrap();
     assert_eq!(job.kind, JobKind::FetchDetails);
     assert_eq!(job.total, 3);
-    assert_eq!(finished(&env, job.id).state, JobState::Done);
+    assert_eq!(ended_job(&env.core, job.id).state, JobState::Done);
 
     let found = env.core.found_details(job.id).unwrap();
     assert_eq!(found.books, 3);
@@ -184,15 +166,8 @@ fn applying_the_review_stores_only_the_ticked_fields_in_one_write() {
         .core
         .start_health_fetch(&l.lib, Check::MissingDetails)
         .unwrap();
-    finished(&env, job.id);
-    let folder = env
-        .core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|x| x.id == l.lib)
-        .unwrap()
-        .data_folder;
+    ended_job(&env.core, job.id);
+    let folder = data_folder(&env.core, &l.lib);
     let records = support::record_count(&folder);
 
     let stored = env
@@ -234,7 +209,7 @@ fn a_field_that_got_a_value_since_the_run_keeps_it() {
         .core
         .start_health_fetch(&l.lib, Check::MissingDetails)
         .unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let typed = BookEdit {
         description: Some(Some("Typed by hand.".into())),
         ..BookEdit::default()
@@ -252,7 +227,7 @@ fn a_field_that_got_a_value_since_the_run_keeps_it() {
     assert_eq!(emma.description.as_deref(), Some("Typed by hand."));
     let cover = emma.row.cover_path.expect("the found cover");
     assert_eq!(image::image_dimensions(&cover).unwrap(), (400, 600));
-    let log = log_text(&env, &l.lib);
+    let log = log_text(&env.core, &l.lib);
     assert!(
         log.contains(r#""origin":{"fetched":"openlibrary"}"#),
         "{log}"
@@ -282,7 +257,7 @@ fn applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_g
         .core
         .start_health_fetch(&l.lib, Check::MissingDetails)
         .unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let found = env.core.found_details(job.id).unwrap();
     let cover_of = |book: BookId| {
         let change = found.changes.iter().find(|c| c.book == book).unwrap();
@@ -346,7 +321,7 @@ fn the_bulk_fetch_of_small_cover_takes_the_books_of_its_findings_that_are_not_ig
 
     assert_eq!(job.kind, JobKind::FindCovers);
     assert_eq!(job.total as usize, shown.len());
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let found = env.core.found_covers(job.id).unwrap();
     let mut looked: Vec<BookId> = found
         .changes
@@ -397,7 +372,7 @@ fn fetch_missing_details_of_a_selection_runs_on_the_selected_books_that_miss_a_f
 
     assert_eq!(job.kind, JobKind::FetchDetails);
     assert_eq!(job.total, 1);
-    assert_eq!(finished(&env, job.id).state, JobState::Done);
+    assert_eq!(ended_job(&env.core, job.id).state, JobState::Done);
     let found = env.core.found_details(job.id).unwrap();
     assert_eq!(found.books, 1);
     assert_eq!(
@@ -428,30 +403,6 @@ fn a_selection_without_a_missing_field_starts_no_fetch() {
     assert!(env.core.jobs().unwrap().is_empty());
 }
 
-fn log_text(env: &Env, lib: &LibraryId) -> String {
-    let folder = env
-        .core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == lib)
-        .unwrap()
-        .data_folder;
-    let mut text = String::new();
-    let mut stack = vec![folder.join("log")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                text.push_str(&std::fs::read_to_string(&path).unwrap());
-            }
-        }
-    }
-    text
-}
-
 #[test]
 fn a_book_without_an_author_is_searched_by_its_title_alone() {
     let env = Env::new();
@@ -475,9 +426,9 @@ fn a_book_without_an_author_is_searched_by_its_title_alone() {
     );
 
     let job = env.core.start_fetch_details(&lib, &[book]).unwrap();
-    finished(&env, job.id);
+    ended_job(&env.core, job.id);
     let covers = env.core.start_find_covers(&lib, &[book]).unwrap();
-    finished(&env, covers.id);
+    ended_job(&env.core, covers.id);
     let stored = ryn_api::FetchQuery {
         title: "Beowulf".into(),
         authors: vec![ryn_api::details::UNKNOWN_AUTHOR.into()],

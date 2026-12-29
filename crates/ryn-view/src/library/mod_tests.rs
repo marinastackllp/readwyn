@@ -1,6 +1,7 @@
 #![allow(clippy::single_range_in_vec_init)]
 
 use super::*;
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{FacetValue, Format, GuestSees, Level, SeriesRef, Timestamp};
 
 fn group(books: u64, size: Option<u32>, read: Option<u32>) -> SeriesGroup {
@@ -129,28 +130,12 @@ fn each_word_of_the_search_marks_its_field() {
 
 fn row(id: u64, title: &str, author: &str, series: Option<&str>) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
         authors: vec![author.into()],
         series: series.map(|s| SeriesRef {
             name: s.into(),
             index: 1.0,
         }),
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 
@@ -359,11 +344,8 @@ fn a_failed_import_says_why_it_stopped() {
         ..job(JobState::Failed, 0, 0)
     };
     assert_eq!(
-        job_message(&failed, "Calibre Library"),
-        (
-            "The import from calibre stopped. The folder is not a calibre library.".to_owned(),
-            true
-        )
+        failed_import(&failed),
+        "The import from calibre stopped. The folder is not a calibre library."
     );
 }
 

@@ -4,9 +4,9 @@ use std::sync::mpsc;
 use std::thread;
 
 use super::*;
-use crate::waits::spawn_until_it_waits;
 use ryn_api::HighlightColor;
 use ryn_api::fs_retry::test_holds::hold;
+use ryn_test_rules::waits::until_the_other_threads_wait;
 
 pub(super) fn offline(dir: &Path) -> Offline {
     let offline = Offline::new(dir.to_owned());
@@ -289,6 +289,7 @@ fn a_change_queued_while_a_flush_runs_is_not_lost() {
 
 #[test]
 fn two_flushes_at_once_send_each_change_once() {
+    ryn_test_rules::own_process!();
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
     offline.push(&highlight("local-1")).unwrap();
@@ -310,7 +311,8 @@ fn two_flushes_at_once_send_each_change_once() {
     thread::scope(|s| {
         let first = s.spawn(|| offline.flush_with(&send));
         first_entered.recv().unwrap();
-        let second = spawn_until_it_waits(s, || offline.flush_with(&send));
+        let second = s.spawn(|| offline.flush_with(&send));
+        until_the_other_threads_wait();
         go.send(()).unwrap();
         first.join().unwrap().unwrap();
         second.join().unwrap().unwrap();
@@ -1003,13 +1005,13 @@ fn a_page_turn_that_waits_at_the_question_makes_the_answer_old() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_question_during_a_page_turn_waits_until_the_turn_is_in_the_queue() {
+    ryn_test_rules::own_process!();
     let dir = tempfile::tempdir().unwrap();
     let (app, ..) = settled_at_a_place(dir.path());
     thread::scope(|scope| {
         let queue = app.queue.lock();
-        let turns = spawn_until_it_waits(scope, || {
-            app.queue_position(&library(), BookId(1), &place(63))
-        });
+        let turns = scope.spawn(|| app.queue_position(&library(), BookId(1), &place(63)));
+        until_the_other_threads_wait();
         assert_eq!(place_of_the_copy(&app), Some(63), "the page turn");
         let holds_the_place = app.details.try_lock().is_none();
         drop(queue);
@@ -1090,18 +1092,21 @@ fn the_answers_of_two_processes_at_the_same_time_leave_the_last_place() {
 #[cfg(target_os = "linux")]
 #[test]
 fn an_older_answer_that_waits_for_the_open_of_a_book_does_not_replace_its_place() {
+    ryn_test_rules::own_process!();
     let dir = tempfile::tempdir().unwrap();
     let (app, ..) = settled_at_a_place(dir.path());
     let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
     thread::scope(|scope| {
         // The open stops at its first read of a file of the copy, when it holds the state.
         let files = app.unwritten.lock();
-        spawn_until_it_waits(scope, || opened(&app, Some((&place(80), seen))));
+        scope.spawn(|| opened(&app, Some((&place(80), seen))));
+        until_the_other_threads_wait();
         assert!(app.details.try_lock().is_none(), "the open");
-        spawn_until_it_waits(scope, || {
+        scope.spawn(|| {
             let answer = (Some(&place(2)), seen);
             app.remember_server_position(&library(), BookId(1), answer);
         });
+        until_the_other_threads_wait();
         drop(files);
     });
     assert_eq!(place_of_the_copy(&app), Some(80));
@@ -1110,6 +1115,7 @@ fn an_older_answer_that_waits_for_the_open_of_a_book_does_not_replace_its_place(
 #[cfg(target_os = "linux")]
 #[test]
 fn a_change_that_waits_for_the_removal_of_a_copy_does_not_make_its_folder_again() {
+    ryn_test_rules::own_process!();
     let changes: [fn(&Offline, PlaceChanges); 2] = [
         |app, _| app.remember_position(&library(), BookId(1), &place(63)),
         |app, seen| {
@@ -1123,7 +1129,8 @@ fn a_change_that_waits_for_the_removal_of_a_copy_does_not_make_its_folder_again(
         let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
         thread::scope(|scope| {
             let removal = app.details.lock();
-            let changed = spawn_until_it_waits(scope, || change(&app, seen));
+            let changed = scope.spawn(|| change(&app, seen));
+            until_the_other_threads_wait();
             fs::remove_dir_all(&folder).unwrap();
             drop(removal);
             changed.join().unwrap();
@@ -1135,15 +1142,17 @@ fn a_change_that_waits_for_the_removal_of_a_copy_does_not_make_its_folder_again(
 #[cfg(target_os = "linux")]
 #[test]
 fn a_book_that_the_user_keeps_while_its_reader_closes_stays() {
+    ryn_test_rules::own_process!();
     let dir = tempfile::tempdir().unwrap();
     let (app, folder, _) = settled_at_a_place(dir.path());
     let marker = folder.join("for-reader");
     fs::write(&marker, b"").unwrap();
     thread::scope(|scope| {
         let keeps = app.details.lock();
-        let closes = spawn_until_it_waits(scope, || {
+        let closes = scope.spawn(|| {
             app.forget_reader_copy(&library(), BookId(1));
         });
+        until_the_other_threads_wait();
         fs::remove_file(&marker).unwrap();
         drop(keeps);
         closes.join().unwrap();

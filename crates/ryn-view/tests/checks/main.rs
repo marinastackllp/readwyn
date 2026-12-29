@@ -12,7 +12,6 @@ mod ereader_change_other_windows;
 mod fastest_finish_across_years;
 mod fetch_metadata_after_switch;
 mod footer_percent_at_a_whole_percent;
-mod import_problems_count_books;
 mod library_switch_closes_sheets;
 mod library_switch_sync_screen;
 mod merge_after_library_switch;
