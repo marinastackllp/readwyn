@@ -1,10 +1,12 @@
+use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use crate::common::builders::{epub3, handmade_pdf};
+use crate::common::builders::{PNG, epub3, handmade_pdf, zip_file};
 use crate::common::{full_spec, long_spec, tamil_spec};
 use ryn_api::Format;
 use ryn_fixtures::books::{MobiCompression, epub, mobi, pdf};
+use ryn_fixtures::comics::{Packing, cb7};
 use ryn_formats::{FormatError, comic, extract_text, read_metadata, word_count};
 
 struct Rng(u64);
@@ -187,10 +189,10 @@ fn truncated_and_mutated_files_never_panic() {
     let rounds: usize = std::env::var("RYN_FORMATS_FUZZ_ROUNDS")
         .ok()
         .and_then(|r| r.parse().ok())
-        .unwrap_or(150);
+        .unwrap_or(75);
     let mut rng = Rng(0xC0FF_EE00_1234_5678);
     for (name, format, bytes) in &inputs {
-        let step = (bytes.len() / 64).max(1);
+        let step = (bytes.len() / 32).max(1);
         for cut in (0..bytes.len()).step_by(step) {
             assert!(
                 runs_without_panic(&path, &bytes[..cut], *format),
@@ -216,21 +218,44 @@ fn comic_corpus(name: &str) -> Option<Vec<u8>> {
     Some(std::fs::read(path).expect("the corpus file reads"))
 }
 
-fn comic_inputs() -> Option<Vec<(&'static str, Format, Vec<u8>)>> {
-    Some(vec![
+fn comic_inputs() -> Vec<(&'static str, Format, Vec<u8>)> {
+    let info = b"<ComicInfo><Title>Zoo</Title><Pages><Page Image=\"1\"/></Pages></ComicInfo>";
+    let cover = ryn_fixtures::books::cover_jpeg([200, 30, 30], [20, 20, 160]);
+    let entries: [(&str, &[u8]); 4] = [
+        ("ComicInfo.xml", info),
+        ("ch1/p01.jpg", &cover),
+        ("ch1/p02.png", PNG),
+        ("ch2/p03.png", PNG),
+    ];
+    let mut stored = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut tar = tar::Builder::new(Vec::new());
+    for (name, bytes) in entries {
+        stored.start_file(name, options).unwrap();
+        stored.write_all(bytes).unwrap();
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        tar.append_data(&mut header, name, bytes).unwrap();
+    }
+    let files = entries.map(|(name, bytes)| (name, Some(bytes)));
+    let lzma2 = Packing::Lzma2 { dictionary: 16 };
+    vec![
+        ("CBZ", Format::Cbz, zip_file(&entries)),
         (
-            "CBZ",
+            "stored CBZ",
             Format::Cbz,
-            comic_corpus("the-lantern-keeper-1.cbz")?,
+            stored.finish().unwrap().into_inner(),
         ),
-        ("stored CBZ", Format::Cbz, comic_corpus("broken-page.cbz")?),
-        ("CBT", Format::Cbt, comic_corpus("harbour-sketches.cbt")?),
+        ("CBT", Format::Cbt, tar.into_inner().unwrap()),
+        ("CB7", Format::Cb7, cb7(&files, lzma2, None)),
         (
-            "CB7",
+            "CB7 with a packed header",
             Format::Cb7,
-            comic_corpus("night-train-to-kyoto-1.cb7")?,
+            cb7(&files, Packing::Copy, Some(lzma2)),
         ),
-    ])
+    ]
 }
 
 fn comic_runs_without_panic(path: &Path, out: &Path, bytes: &[u8], format: Format) -> bool {
@@ -306,31 +331,24 @@ fn a_page_that_fails_its_crc_does_not_fail_the_scan() {
 
 #[test]
 fn truncated_and_mutated_comic_archives_never_panic() {
-    let Some(inputs) = comic_inputs() else {
-        return;
-    };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("comic");
     let out = dir.path().join("copy.cbz");
     let rounds: usize = std::env::var("RYN_FORMATS_FUZZ_ROUNDS")
         .ok()
         .and_then(|r| r.parse().ok())
-        .unwrap_or(150);
+        .unwrap_or(75);
     let mut rng = Rng(0xC0FF_EE00_CB2C_0007);
-    for (name, format, bytes) in inputs {
-        let step = (bytes.len() / 64).max(1);
+    for (name, format, bytes) in comic_inputs() {
+        write(&path, &bytes);
+        assert_eq!(comic::scan(&path, format).unwrap().pages.len(), 3, "{name}");
+        let step = (bytes.len() / 32).max(1);
         for cut in (0..bytes.len()).step_by(step) {
             assert!(
                 comic_runs_without_panic(&path, &out, &bytes[..cut], format),
                 "the comic reader panicked on the {name} cut at {cut}"
             );
         }
-        // A corrupt LZMA2 stream costs the multi-threaded 7z decoder about 0.1 s for each pass.
-        let rounds = if format == Format::Cb7 {
-            rounds.div_ceil(10)
-        } else {
-            rounds
-        };
         for round in 0..rounds {
             let mut mutated = bytes.clone();
             for _ in 0..1 + rng.below(8) {

@@ -2,11 +2,8 @@ use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, ErrorKind, LibraryId, ReadingStatus, ServiceChange, ServiceDirection,
-    ServiceField, ServiceProgress, ServiceSyncReport,
+    ServiceField, ServiceProgress,
 };
-use ryn_http::{Method, Response};
-
-const GR: &str = "https://www.goodreads.com";
 
 const DUNE: BookId = BookId(1);
 const DUNE_ID: u64 = 234225;
@@ -24,66 +21,12 @@ fn on_goodreads(book: u64, shelf: &str, rating: u8, review: &str) -> String {
     )
 }
 
-fn account_has(env: &Env, books: &[String]) {
-    let n = books.len();
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><GoodreadsResponse><reviews start=\"1\" end=\"{n}\" total=\"{n}\">{}</reviews></GoodreadsResponse>",
-            books.concat()
-        )),
-    );
-}
-
 fn connected() -> (Env, LibraryId) {
     let env = Env::new();
-    let library = env.imported();
-    let ok = "<?xml version=\"1.0\"?><GoodreadsResponse><user id=\"4242\"><name>R</name></user></GoodreadsResponse>";
-    for (method, path, response) in [
-        (
-            Method::Get,
-            "/oauth/request_token",
-            Response::ok("oauth_token=req-token&oauth_token_secret=req-secret"),
-        ),
-        (
-            Method::Post,
-            "/oauth/access_token",
-            Response::ok("oauth_token=user-token&oauth_token_secret=user-secret"),
-        ),
-        (Method::Get, "/api/auth_user", Response::ok(ok)),
-        (
-            Method::Post,
-            "/shelf/add_to_shelf.xml",
-            Response::new(201, "<shelf/>"),
-        ),
-        (Method::Put, "/review/", Response::ok("<review/>")),
-        (
-            Method::Post,
-            "/review.xml",
-            Response::new(201, "<review><id>901</id></review>"),
-        ),
-        (
-            Method::Post,
-            "/user_status.xml",
-            Response::new(201, "<user_status/>"),
-        ),
-    ] {
-        env.http.on(method, &format!("{GR}{path}"), response);
-    }
-    env.core.begin_connect("goodreads").unwrap();
-    env.core.finish_connect("goodreads").unwrap();
+    let library = env.imported_books(&[DUNE]);
+    env.on_goodreads();
+    env.connect_goodreads();
     (env, library)
-}
-
-fn sync_all(env: &Env, library: &LibraryId) -> ServiceSyncReport {
-    let preview = env.core.preview_service_sync(library, "goodreads").unwrap();
-    let report = env
-        .core
-        .sync_service(library, "goodreads", &preview.picked())
-        .unwrap();
-    assert!(report.errors.is_empty(), "{:?}", report.errors);
-    report
 }
 
 fn correct_the_identifier(env: &Env, library: &LibraryId) {
@@ -129,18 +72,18 @@ fn assert_dune_keeps_its_reading_data(env: &Env, library: &LibraryId) {
 #[test]
 fn the_library_keeps_its_values_after_the_identifier_changes() {
     let (env, library) = connected();
-    account_has(&env, &[on_goodreads(DUNE_ID, "read", 5, "A classic.")]);
-    sync_all(&env, &library);
+    env.goodreads_has(&[on_goodreads(DUNE_ID, "read", 5, "A classic.")]);
+    env.sync_goodreads(&library);
     assert_dune_keeps_its_reading_data(&env, &library);
 
     correct_the_identifier(&env, &library);
-    account_has(&env, &[on_goodreads(RIGHT_ID, "to-read", 0, "")]);
+    env.goodreads_has(&[on_goodreads(RIGHT_ID, "to-read", 0, "")]);
     let change = change_of_dune(&env, &library);
-    sync_all(&env, &library);
+    env.sync_goodreads(&library);
     assert_dune_keeps_its_reading_data(&env, &library);
     assert_the_library_wins(&change);
 
-    account_has(&env, &[on_goodreads(RIGHT_ID, "read", 3, "A classic.")]);
+    env.goodreads_has(&[on_goodreads(RIGHT_ID, "read", 3, "A classic.")]);
     let change = change_of_dune(&env, &library);
     let picked = change.picked().unwrap();
     assert!(
@@ -154,8 +97,8 @@ fn the_library_keeps_its_values_after_the_identifier_changes() {
 #[test]
 fn a_book_that_was_never_on_goodreads_is_not_removed_from_it() {
     let (env, library) = connected();
-    account_has(&env, &[on_goodreads(DUNE_ID, "read", 5, "A classic.")]);
-    sync_all(&env, &library);
+    env.goodreads_has(&[on_goodreads(DUNE_ID, "read", 5, "A classic.")]);
+    env.sync_goodreads(&library);
 
     correct_the_identifier(&env, &library);
     let change = change_of_dune(&env, &library);
@@ -170,18 +113,13 @@ fn the_progress_of_the_old_goodreads_book_is_not_the_progress_of_the_new_one() {
         let detail = env.core.book(&library, DUNE).unwrap();
         detail.service_progress.into_iter().next().unwrap()
     };
-    let reading = |id| {
-        account_has(
-            &env,
-            &[on_goodreads(id, "currently-reading", 5, "A classic.")],
-        )
-    };
+    let reading = |id| env.goodreads_has(&[on_goodreads(id, "currently-reading", 5, "A classic.")]);
     env.core
         .set_status(&library, DUNE, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
     env.core.record_progress(&library, DUNE, 43.0).unwrap();
     reading(DUNE_ID);
-    sync_all(&env, &library);
+    env.sync_goodreads(&library);
     let sent = env
         .core
         .send_service_progress(&library, "goodreads", DUNE)
@@ -199,7 +137,7 @@ fn the_progress_of_the_old_goodreads_book_is_not_the_progress_of_the_new_one() {
     assert_eq!(error.kind, ErrorKind::Invalid);
 
     reading(RIGHT_ID);
-    sync_all(&env, &library);
+    env.sync_goodreads(&library);
     assert!(progress().currently_reading);
     assert_eq!(progress().last_sent, None);
     let preview = env

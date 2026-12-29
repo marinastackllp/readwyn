@@ -205,16 +205,41 @@ fn the_details_of_another_book_go_when_a_book_is_picked() {
 }
 
 #[test]
-fn the_menu_starts_with_open_and_the_main_action_then_the_items_of_the_more_menu() {
+fn the_menu_has_the_items_and_the_rules_of_the_board() {
     let state = library();
     let reading = detail(1, true, Some(22.0));
-    let mut expected = vec![
-        BookMenuItem::Open,
-        BookMenuItem::Primary(PrimaryAction::ContinueReading),
-    ];
-    expected.extend(more(state.book_more_actions(&reading)));
-    assert_eq!(state.book_menu_items(&reading), expected);
-    assert_eq!(expected[2], BookMenuItem::More(MoreAction::ReadPrivately));
+    assert_eq!(
+        state.book_menu_items(&reading),
+        [
+            vec![
+                BookMenuItem::Open,
+                BookMenuItem::Primary(PrimaryAction::ContinueReading),
+            ],
+            more(vec![
+                MoreAction::ReadPrivately,
+                MoreAction::Listen,
+                MoreAction::Rule,
+                MoreAction::Status,
+                MoreAction::Shelves,
+                MoreAction::Rating,
+                MoreAction::SetProgress,
+                MoreAction::Highlights,
+                MoreAction::Rule,
+                MoreAction::EditDetails,
+                MoreAction::FetchMetadata,
+                MoreAction::CountWords,
+                MoreAction::Split,
+                MoreAction::MergeWithOthers,
+                MoreAction::CreateAudiobook,
+                MoreAction::Rule,
+                MoreAction::ShowInFinder,
+                MoreAction::OpenFile,
+                MoreAction::Rule,
+                MoreAction::Remove,
+            ]),
+        ]
+        .concat()
+    );
 
     let new = detail(1, true, None);
     assert_eq!(
@@ -229,14 +254,43 @@ fn the_menu_starts_with_open_and_the_main_action_then_the_items_of_the_more_menu
 }
 
 #[test]
-fn a_book_without_an_epub_has_no_second_open_and_a_rule_before_the_more_items() {
-    let state = library();
-    let pdf = detail(1, false, None);
-    let items = state.book_menu_items(&pdf);
-    let mut expected = vec![BookMenuItem::Open, BookMenuItem::More(MoreAction::Rule)];
-    expected.extend(more(state.book_more_actions(&pdf)));
-    assert_eq!(items, expected);
-    assert!(items.contains(&BookMenuItem::More(MoreAction::OpenFile)));
+fn a_book_without_an_epub_has_no_second_open_and_no_item_that_needs_the_text() {
+    let items = library().book_menu_items(&detail(1, false, None));
+    assert_eq!(
+        items,
+        [
+            vec![BookMenuItem::Open],
+            more(vec![
+                MoreAction::Rule,
+                MoreAction::Status,
+                MoreAction::Shelves,
+                MoreAction::Rating,
+                MoreAction::SetProgress,
+                MoreAction::Highlights,
+                MoreAction::Rule,
+                MoreAction::EditDetails,
+                MoreAction::FetchMetadata,
+                MoreAction::CountWords,
+                MoreAction::Rule,
+                MoreAction::ShowInFinder,
+                MoreAction::OpenFile,
+                MoreAction::Rule,
+                MoreAction::Remove,
+            ]),
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn read_privately_takes_only_a_book_that_the_reader_opens() {
+    let mut state = library();
+    state.library.rows[1] = detail(2, false, None).row;
+    for (book, taken) in [(1, Some(BookId(1))), (2, None)] {
+        state.selection.clear();
+        state.selection.toggle(BookId(book));
+        assert_eq!(state.read_privately_book(None), taken, "book {book}");
+    }
 }
 
 #[test]

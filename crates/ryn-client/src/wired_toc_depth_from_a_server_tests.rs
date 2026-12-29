@@ -1,12 +1,8 @@
-use std::net::{TcpListener, TcpStream};
-use std::sync::mpsc;
-use std::time::Duration;
-
 use ryn_api::toc::MAX_TOC_DEPTH;
-use ryn_protocol::wire::{Admission, Hello, Opening, Reply, read_frame, write_frame};
+use ryn_protocol::wire::Reply;
 
 use super::*;
-use crate::conn::{Endpoint, Identity, fake};
+use crate::conn::fake;
 
 fn reader_book() -> serde_json::Value {
     serde_json::json!({
@@ -24,60 +20,16 @@ fn reader_book() -> serde_json::Value {
     })
 }
 
-fn serve(stream: TcpStream) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
-    let (mut read, mut write) = fake::tls(stream, "a")?;
-    let _ = read_frame::<Hello>(&mut read)?;
-    let greeting = fake::greeting("a", "Mac A");
-    write_frame(&mut write, &greeting, &[])?;
-    let _ = read_frame::<Opening>(&mut read)?;
-    write_frame(
-        &mut write,
-        &Admission::Welcome {
-            level: Level::Admin,
-        },
-        &[],
-    )?;
-    loop {
-        let (call, _) = read_frame::<Call>(&mut read)?;
-        let reply = match call {
-            Call::OpenReader { .. } => Reply::Ok(reader_book()),
-            _ => Reply::Ok(serde_json::Value::Null),
-        };
-        write_frame(&mut write, &reply, &[])?;
-    }
-}
-
 #[test]
 fn sec_the_contents_of_a_server_stay_within_the_levels_of_the_reader() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            std::thread::spawn(move || {
-                let _ = serve(stream);
-            });
-        }
+    let pool = fake::serve(|call, _| {
+        assert!(matches!(call, Call::OpenReader { .. }), "{call:?}");
+        (Reply::Ok(reader_book()), Vec::new())
     });
     let cache = tempfile::tempdir().unwrap();
-    let files = cache.path().to_owned();
-    let (send, receive) = mpsc::channel();
-    std::thread::spawn(move || {
-        let pool = Pool::new(
-            Endpoint::Tcp(address),
-            Identity {
-                mac_id: "b".into(),
-                mac_name: "Mac B".into(),
-            },
-            Some(fake::paired("a")),
-        );
-        let wired = Wired::remote(pool, files);
-        let _ = send.send(wired.open_reader(&LibraryId("l".into()), BookId(1)));
-    });
-    let reader = receive
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the call returns within 10 s")
+    let wired = Wired::remote(pool, cache.path().to_owned());
+    let reader = wired
+        .open_reader(&LibraryId("l".into()), BookId(1))
         .expect("the book opens");
     let depths: Vec<u32> = reader.toc.iter().map(|entry| entry.depth).collect();
     assert_eq!(depths, vec![0, MAX_TOC_DEPTH - 1, MAX_TOC_DEPTH - 1, 1]);

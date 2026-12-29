@@ -33,12 +33,7 @@ fn passes_jpeg_data_through() {
 }
 
 #[test]
-fn unpacks_indexed_and_gray_images() {
-    let image = decode(
-        "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 3 /Height 1 /BitsPerComponent 2 \
-             /ColorSpace [/Indexed /DeviceRGB 2 <FF000000FF000000FF>] /Length 1 >>\nstream\n\u{0}\nendstream endobj",
-    );
-    assert!(image.is_ok());
+fn the_decode_array_of_a_gray_image_inverts_it() {
     let image = decode(
         "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 4 /Height 1 /BitsPerComponent 1 \
              /ColorSpace /DeviceGray /Decode [1 0] /Length 1 >>\nstream\n\u{50}\nendstream endobj",
@@ -114,11 +109,15 @@ fn pads_a_small_short_image() {
              /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\u{7f}\nendstream endobj",
     )
     .unwrap();
-    let PdfImage::Pixels { data, .. } = image else {
-        panic!("pixels: {image:?}");
-    };
-    assert_eq!(data.len(), 4);
-    assert_eq!(data[0], 127);
+    assert_eq!(
+        image,
+        PdfImage::Pixels {
+            width: 2,
+            height: 2,
+            channels: 1,
+            data: vec![127, 0, 0, 0],
+        }
+    );
 }
 
 #[test]
@@ -133,11 +132,11 @@ fn writes_indexed_colors() {
     assert_eq!(out, [255, 0, 0]);
 }
 
-fn lzw_of_noise(data: &[u8]) -> Vec<u8> {
+pub(super) fn lzw_of_noise(data: &[u8], early_change: bool) -> Vec<u8> {
     let (mut out, mut buffer, mut count) = (Vec::new(), 0u32, 0);
     let mut table = 258;
     for (i, &byte) in data.iter().enumerate() {
-        let width = match table + 1 {
+        let width = match table + usize::from(early_change) {
             2048.. => 12,
             1024.. => 11,
             512.. => 10,
@@ -172,34 +171,52 @@ fn ascii85(data: &[u8]) -> Vec<u8> {
     out
 }
 
+fn noise(len: usize) -> Vec<u8> {
+    let mut state = 7u32;
+    std::iter::repeat_with(|| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 24) as u8
+    })
+    .take(len)
+    .collect()
+}
+
 #[test]
 fn a_photo_whose_lzw_data_is_larger_than_its_pixels_decodes() {
-    const SIDE: usize = 1600;
-    let mut state = 7u32;
-    let pixels: Vec<u8> = (0..SIDE * SIDE)
-        .map(|_| {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (state >> 24) as u8
-        })
-        .collect();
-    let data = ascii85(&lzw_of_noise(&pixels));
-    let mut file = format!(
-        "%PDF-1.4\n1 0 obj << /Subtype /Image /Width {SIDE} /Height {SIDE} \
-         /BitsPerComponent 8 /ColorSpace /DeviceGray \
-         /Filter [/ASCII85Decode /LZWDecode] /Length {} >>\nstream\n",
-        data.len()
-    )
-    .into_bytes();
-    file.extend_from_slice(&data);
-    file.extend_from_slice(b"\nendstream endobj\n");
-    let doc = Document::load(&file).unwrap();
-    let Object::Stream(stream) = doc.resolve(&Object::Ref(1, 0)) else {
-        panic!("object 1 must load as a stream");
-    };
-    let Ok(PdfImage::Pixels { data, .. }) = doc.image(stream, &mut 0) else {
-        panic!("the image must decode");
-    };
-    assert!(data == pixels, "the pixels differ");
+    const WIDTH: usize = 101;
+    let pixels = noise(WIDTH * WIDTH);
+    for early_change in [true, false] {
+        let data = ascii85(&lzw_of_noise(&pixels, early_change));
+        let mut file = format!(
+            "%PDF-1.4\n1 0 obj << /Subtype /Image /Width {WIDTH} /Height {WIDTH} \
+             /BitsPerComponent 8 /ColorSpace /DeviceGray \
+             /Filter [/ASCII85Decode /LZWDecode] \
+             /DecodeParms [null << /EarlyChange {} >>] /Length {} >>\nstream\n",
+            u8::from(early_change),
+            data.len()
+        )
+        .into_bytes();
+        file.extend_from_slice(&data);
+        file.extend_from_slice(b"\nendstream endobj\n");
+        let doc = Document::load(&file).unwrap();
+        let Object::Stream(stream) = doc.object(1) else {
+            panic!("object 1 must load as a stream");
+        };
+        let within_the_limit_of_a_large_photo = doc
+            .pixel_data(stream, pixels.len() as u64, 0, &mut 0)
+            .unwrap();
+        assert!(
+            within_the_limit_of_a_large_photo == pixels,
+            "/EarlyChange {early_change}: the data differs"
+        );
+        let Ok(PdfImage::Pixels { data, .. }) = doc.image(stream, &mut 0) else {
+            panic!("/EarlyChange {early_change}: the image must decode");
+        };
+        assert!(
+            data == pixels,
+            "/EarlyChange {early_change}: the pixels differ"
+        );
+    }
 }
 
 #[test]

@@ -154,7 +154,7 @@ fn a_genre_under_an_hour_shows_its_minutes() {
 }
 
 #[test]
-fn the_longest_book_and_the_quote_name_their_author() {
+fn the_longest_book_names_its_author_and_its_day() {
     let longest = ReviewCard::LongestBook {
         book: book(1, Some("Ann Leckie"), Some(Day::new(2026, 5, 20))),
         pages: 900,
@@ -172,6 +172,10 @@ fn the_longest_book_and_the_quote_name_their_author() {
         panic!("the card shows the book");
     };
     assert_eq!((shown.title.as_str(), shown.line.as_str()), ("", ""));
+}
+
+#[test]
+fn the_quote_names_its_book_and_its_author() {
     let quote = ReviewCard::MostHighlighted {
         book: book(2, Some("Ursula K. Le Guin"), None),
         highlights: 12,

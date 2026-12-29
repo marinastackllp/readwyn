@@ -158,6 +158,23 @@ fn the_rows_of_an_interlaced_gif_fill_the_frame_in_four_passes() {
     let rows: Vec<u32> = (0..10).map(|index| interlaced_row(index, 10)).collect();
     assert_eq!(rows, [0, 8, 4, 2, 6, 1, 3, 5, 7, 9]);
     assert_eq!(interlaced_row(0, 1), 0);
+
+    let greys: Vec<u8> = (0..10u8).flat_map(|row| [row * 20; 3]).collect();
+    let mut gif = Vec::new();
+    let mut encoder = gif::Encoder::new(&mut gif, 1, 10, &greys).unwrap();
+    encoder
+        .write_frame(&gif::Frame {
+            width: 1,
+            height: 10,
+            interlaced: true,
+            buffer: std::borrow::Cow::Borrowed(&[0, 8, 4, 2, 6, 1, 3, 5, 7, 9]),
+            ..gif::Frame::default()
+        })
+        .unwrap();
+    drop(encoder);
+    let picture = decode(&gif, MAX_DECODED_IMAGE_BYTES).unwrap().into_luma8();
+    let rows: Vec<u8> = picture.pixels().map(|pixel| pixel.0[0]).collect();
+    assert_eq!(rows, [0, 20, 40, 60, 80, 100, 120, 140, 160, 180]);
 }
 
 fn cmyk_jpeg(side: u16) -> Vec<u8> {
@@ -190,7 +207,9 @@ fn a_cmyk_jpeg_decodes_at_a_scale() {
     let jpeg = cmyk_jpeg(512);
     let image = decode_scaled(&jpeg, 64, 64).unwrap();
     assert_eq!((image.width(), image.height()), (64, 64));
-    assert_eq!(image.color(), image::ColorType::Rgb8);
+    // Half of each ink: (1 - C) x (1 - K) is a quarter of the light.
+    let pixel = image.as_rgb8().unwrap().get_pixel(32, 32).0;
+    assert!(pixel.iter().all(|v| v.abs_diff(64) <= 2), "{pixel:?}");
     assert!(decodes(&jpeg));
 }
 
@@ -226,27 +245,38 @@ fn a_jpeg_of_too_many_scans_is_refused_before_its_decode() {
 
 #[test]
 fn a_png_over_the_limit_decodes_scaled_down_row_by_row() {
-    let png = grey_png(300, 200, 200, &[]);
+    let colour = |even: bool| {
+        if even { [200, 100, 0] } else { [0, 50, 250] }
+    };
+    let blocks = RgbImage::from_fn(301, 200, |x, y| {
+        image::Rgb(colour((x / 3 + y / 3).is_multiple_of(2)))
+    });
+    let png = encoded(&DynamicImage::ImageRgb8(blocks), ImageFormat::Png);
     let picture = decode_within(&png, 10_000, MAX_DECODED_IMAGE_BYTES).unwrap();
-    assert_eq!((picture.width(), picture.height()), (100, 67));
-    let grey = picture.into_luma8();
-    assert!(grey.pixels().all(|p| p.0 == [200]));
-    let picture = decode_within(&png, 60_000, MAX_DECODED_IMAGE_BYTES).unwrap();
-    assert_eq!((picture.width(), picture.height()), (300, 200));
-    assert_eq!(scale_step(300, 200, 10_000), Some(3));
-    assert_eq!(scale_step(12_000, 12_000, 16 << 20), Some(3));
+    assert_eq!((picture.width(), picture.height()), (101, 67));
+    for (x, y, pixel) in picture.into_rgb8().enumerate_pixels() {
+        assert_eq!(pixel.0, colour((x + y).is_multiple_of(2)), "{x}, {y}");
+    }
+    let picture = decode_within(&png, 301 * 200, MAX_DECODED_IMAGE_BYTES).unwrap();
+    assert_eq!((picture.width(), picture.height()), (301, 200));
 }
 
 #[test]
 fn the_format_of_a_name_is_its_extension() {
-    assert_eq!(
-        format_of_name("OEBPS/images/chart.png"),
-        Some(ImageFormat::Png)
-    );
-    assert_eq!(format_of_name("a/b/Scan.GIF"), Some(ImageFormat::Gif));
-    assert_eq!(format_of_name("cover.jpeg"), Some(ImageFormat::Jpeg));
-    assert_eq!(format_of_name("images.png/picture"), None);
-    assert_eq!(format_of_name("art.svg"), None);
+    for (name, format) in [
+        ("OEBPS/images/chart.png", Some(ImageFormat::Png)),
+        ("a/b/Scan.GIF", Some(ImageFormat::Gif)),
+        ("cover.jpeg", Some(ImageFormat::Jpeg)),
+        ("cover.jpg", Some(ImageFormat::Jpeg)),
+        ("cover.webp", Some(ImageFormat::WebP)),
+        ("cover.bmp", Some(ImageFormat::Bmp)),
+        ("scan.tif", Some(ImageFormat::Tiff)),
+        ("scan.tiff", Some(ImageFormat::Tiff)),
+        ("images.png/picture", None),
+        ("art.svg", None),
+    ] {
+        assert_eq!(format_of_name(name), format, "{name}");
+    }
 }
 
 fn gif_of_frames(frames: usize) -> Vec<u8> {

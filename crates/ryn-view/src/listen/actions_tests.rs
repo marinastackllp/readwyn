@@ -37,23 +37,25 @@ impl PartialBackend for Recorded {
 #[test]
 fn a_picked_voice_becomes_the_voice_of_the_book_before_the_audiobook_starts() {
     let library = LibraryId("home".into());
-    let backend = Recorded::default();
-    let voice = Some("standard-cori".to_owned());
-    let voice = begin_voice_of_book(&OpenStores::default(), library.clone(), BookId(7), voice);
-    let state = create_audiobook_in(&backend, &library, BookId(7), Some(voice));
-    assert!(matches!(
-        state,
-        Ok(AudiobookState::Creating { percent: 0, .. })
-    ));
-    assert_eq!(*backend.0.lock(), ["voice standard-cori", "create"]);
-}
-
-#[test]
-fn without_a_picked_voice_the_audiobook_starts_in_the_voice_of_the_book() {
-    let library = LibraryId("home".into());
-    let backend = Recorded::default();
-    create_audiobook_in(&backend, &library, BookId(7), None).unwrap();
-    assert_eq!(*backend.0.lock(), ["create"]);
+    for (picked, calls) in [
+        (
+            Some("standard-cori"),
+            &["voice standard-cori", "create"][..],
+        ),
+        (None, &["create"]),
+    ] {
+        let backend = Recorded::default();
+        let voice = picked.map(|voice| {
+            let voice = Some(voice.to_owned());
+            begin_voice_of_book(&OpenStores::default(), library.clone(), BookId(7), voice)
+        });
+        let state = create_audiobook_in(&backend, &library, BookId(7), voice);
+        assert!(
+            matches!(state, Ok(AudiobookState::Creating { percent: 0, .. })),
+            "{picked:?}: {state:?}"
+        );
+        assert_eq!(*backend.0.lock(), calls, "{picked:?}");
+    }
 }
 
 #[derive(Default)]
@@ -175,4 +177,97 @@ fn the_reader_knows_the_voice_of_the_book_and_of_its_audiobook() {
         BookVoices::default()
     );
     assert_eq!(book_voices(&backend, None).unwrap(), BookVoices::default());
+}
+
+struct Shelves(Mutex<Vec<Vec<String>>>);
+
+impl PartialBackend for Shelves {
+    fn libraries(&self) -> ApiResult<Vec<ryn_api::LibraryInfo>> {
+        Ok(vec![ryn_api::LibraryInfo {
+            id: LibraryId("home".into()),
+            name: "Home".into(),
+            data_folder: std::path::PathBuf::new(),
+        }])
+    }
+
+    fn facets(&self, _library: &LibraryId) -> ApiResult<ryn_api::Facets> {
+        let language = |value: &str, count| ryn_api::FacetValue {
+            value: value.into(),
+            count,
+        };
+        Ok(ryn_api::Facets {
+            languages: vec![language("fr", 1), language("en", 40)],
+            ..ryn_api::Facets::default()
+        })
+    }
+
+    fn speak_settings(&self, languages: &[String]) -> ApiResult<SpeakSettings> {
+        self.0.lock().push(languages.to_vec());
+        Ok(SpeakSettings::default())
+    }
+}
+
+#[test]
+fn the_picker_gets_its_language_also_when_no_book_has_it() {
+    for (picker, asked) in [
+        (None, &["en", "fr"][..]),
+        (Some("fr"), &["en", "fr"]),
+        (Some("de"), &["en", "fr", "de"]),
+    ] {
+        let backend = Shelves(Mutex::default());
+        load_speak(&backend, picker).unwrap();
+        assert_eq!(*backend.0.lock(), [asked], "{picker:?}");
+    }
+}
+
+struct ClosesDuringTheStart {
+    start: ListenStart,
+    stopped: AtomicBool,
+    controls: Controls,
+}
+
+impl PartialBackend for ClosesDuringTheStart {
+    fn listen(&self, _request: &ListenRequest) -> ApiResult<ListenStart> {
+        self.stopped.store(true, Ordering::SeqCst);
+        Ok(self.start.clone())
+    }
+
+    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+        self.controls.listen_control(control)
+    }
+}
+
+#[test]
+fn a_voice_that_starts_after_the_user_closed_the_player_stops() {
+    let request = ListenRequest {
+        source: ryn_api::ListenSource::Book {
+            library: LibraryId("home".into()),
+            book: BookId(7),
+        },
+        from: ReadingPosition {
+            chapter: "c.xhtml".into(),
+            offset: 0,
+        },
+        chapters: vec!["c.xhtml".into()],
+        language: None,
+        word: false,
+        voice: None,
+    };
+    let no_voice = ListenStart::NoVoice {
+        language: "ja".into(),
+        offer: None,
+    };
+    for (start, controls) in [
+        (ListenStart::Narration, &[ListenControl::Stop][..]),
+        (no_voice, &[]),
+    ] {
+        let backend = ClosesDuringTheStart {
+            start,
+            stopped: AtomicBool::new(false),
+            controls: Controls::default(),
+        };
+        let end = listen(&backend, &request, &backend.stopped);
+        assert_eq!(end, Ok(ListenStart::Stopped));
+        assert_eq!(*backend.controls.0.lock(), controls);
+    }
 }

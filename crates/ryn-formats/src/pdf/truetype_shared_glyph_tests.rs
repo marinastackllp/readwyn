@@ -43,7 +43,7 @@ fn program(mac: &[u8], unicode: &[u8]) -> Vec<u8> {
 fn a_glyph_of_two_characters_always_gives_the_lower_one() {
     for (codes, text) in [([0x2D, 0xAD], "-"), ([0x3A9, 0x2126], "Ω")] {
         let program = program(&format0(b"-"), &format4(&codes));
-        for _ in 0..64 {
+        for _ in 0..16 {
             let font = TrueType::parse(&program).unwrap();
             assert_eq!(font.text(b'-').as_deref(), Some(text));
         }

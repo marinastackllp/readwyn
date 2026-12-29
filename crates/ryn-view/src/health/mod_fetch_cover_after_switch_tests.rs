@@ -19,20 +19,16 @@ fn a_cover_fetched_for_one_library_does_not_open_edit_in_another() {
     state.library.current = Some(fiction.clone());
     state.screen = Screen::Health;
 
-    let asked = fiction;
-
     let _ = state.choose_library(classics.clone());
     assert_eq!(state.library.current, Some(classics));
     assert_eq!(state.screen, Screen::Health);
 
-    let taller = state.apply_taller_cover(&asked, Some(fetched_cover()));
-    let opens_edit =
-        matches!(taller, TallerCover::Edit { .. }) && state.apply_edit_for(&asked, false);
-
+    assert_eq!(
+        state.apply_taller_cover(&fiction, Some(fetched_cover())),
+        TallerCover::Stale
+    );
     assert!(
-        !opens_edit,
-        "the cover fetched for book 5 of \"Fiction\" came after the switch to \"Classics\", \
-         and Edit details opens anyway, for book 5 of \"Classics\", with that cover as its new \
-         cover: Save stores the cover of another book on an unrelated book ({taller:?})"
+        !state.apply_edit_for(&fiction, false),
+        "Save stores the cover of a book of Fiction on the book of Classics with the same number"
     );
 }

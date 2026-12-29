@@ -138,6 +138,8 @@ fn a_held_story_does_not_move_and_a_short_press_turns_the_card() {
         !story.release(Duration::from_millis(800)),
         "a long press only holds: the card stays"
     );
+    assert!(!story.release(Duration::from_millis(300)));
+    assert!(story.release(Duration::from_millis(299)));
     assert_eq!(story.index, 0);
     assert!(!story.play.held);
 
@@ -166,14 +168,15 @@ fn on_the_last_card_the_story_does_not_move_by_itself() {
 }
 
 #[test]
-fn a_key_or_a_click_starts_the_ten_seconds_of_the_new_card() {
+fn a_key_or_a_click_starts_the_time_of_the_new_card() {
     let mut story = story(3);
-    story.advance(7 * SECOND);
-    story.forward();
-    assert_eq!(story.play.shown, Duration::ZERO);
-    story.advance(7 * SECOND);
-    story.back();
-    assert_eq!(story.play.shown, Duration::ZERO);
+    assert!(!story.advance(5 * SECOND));
+    assert!(story.forward());
+    assert_eq!((story.index, story.play.shown), (1, Duration::ZERO));
+    assert!(!story.advance(5 * SECOND));
+    assert!(story.back());
+    assert_eq!((story.index, story.play.shown), (0, Duration::ZERO));
+    assert!(!story.back(), "the first card stays");
 }
 
 #[test]

@@ -22,7 +22,11 @@ fn load(objects: &str) -> Document {
         "%PDF-1.5\n1 0 obj << /Type /Catalog >> endobj\n{objects}\
         trailer << /Root 1 0 R >>\n%%EOF"
     );
-    Document::load_within(file.as_bytes(), MAX_OBJECT_STREAM_DECODED, LIMIT).unwrap()
+    let limits = LoadLimits {
+        object_memory: LIMIT,
+        ..LoadLimits::of_file(file.len())
+    };
+    Document::load_within(file.as_bytes(), limits).unwrap()
 }
 
 fn memory(object: &Object) -> usize {

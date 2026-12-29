@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use ryn_fixtures::comics::{Packing, cb7};
+
 use super::*;
 
 use crate::test_zip::FailingRange;
@@ -37,14 +39,24 @@ fn make_cb7_with(
     Some(out)
 }
 
-pub(crate) fn reversed_pages() -> Option<Vec<(&'static str, Vec<u8>)>> {
-    let mut lantern = ZipPages::open(&corpus("the-lantern-keeper-1.cbz")?).unwrap();
-    let pages = ["9.jpg", "80.jpg", "700.jpg", "6000.jpg", "50000.jpg"]
+fn reversed_cb7(dir: &Path) -> (std::path::PathBuf, Vec<(&'static str, Vec<u8>)>) {
+    let pages: Vec<(&str, Vec<u8>)> = ["9.jpg", "80.jpg", "700.jpg", "6000.jpg", "50000.jpg"]
         .into_iter()
-        .enumerate()
-        .map(|(i, name)| (name, lantern.read(&format!("p0{}.jpg", i + 1)).unwrap()))
+        .zip(41..)
+        .map(|(name, width)| {
+            let mut bytes = super::super::image::tests::jpeg_header(width, 60, 0xC0, 0);
+            bytes.resize(3_000, width as u8);
+            (name, bytes)
+        })
         .collect();
-    Some(pages)
+    let entries: Vec<(&str, Option<&[u8]>)> = pages
+        .iter()
+        .rev()
+        .map(|(name, bytes)| (*name, Some(bytes.as_slice())))
+        .collect();
+    let path = dir.join("reversed.cb7");
+    std::fs::write(&path, cb7(&entries, Packing::Copy, None)).unwrap();
+    (path, pages)
 }
 
 fn sevenz(archive: &mut Archive) -> &mut SevenZ {
@@ -80,29 +92,13 @@ fn a_read_of_one_7z_entry_decodes_no_later_entry() {
 #[test]
 fn a_7z_in_reverse_order_spills_the_waiting_pages_to_files() {
     let dir = tempfile::tempdir().unwrap();
-    let Some(files) = reversed_pages() else {
-        return;
-    };
-    let Some(path) = make_cb7(dir.path(), &files) else {
-        ryn_test_rules::skip("7zz is missing: the test does not run");
-        return;
-    };
+    let (path, files) = reversed_cb7(dir.path());
     let (mut archive, listing) =
         Archive::open(&path, Format::Cb7, Probe::List, &Limits::DEFAULT).unwrap();
-    let stored: Vec<&str> = sevenz(&mut archive)
-        .archive
-        .files
-        .iter()
-        .map(|f| f.name())
-        .collect();
-    assert_eq!(
-        stored,
-        ["50000.jpg", "6000.jpg", "700.jpg", "80.jpg", "9.jpg"]
-    );
     let mut pages = listing.pages;
     pages.sort_by(|a, b| super::super::natural_cmp(&a.name, &b.name));
     let limits = Limits {
-        waiting: 50_000,
+        waiting: 5_000,
         ..Limits::DEFAULT
     };
     let mut seen: Vec<(usize, Vec<u8>)> = Vec::new();
@@ -121,8 +117,7 @@ fn a_7z_in_reverse_order_spills_the_waiting_pages_to_files() {
         .collect();
     assert!(seen == expected, "the pages differ or come out of order");
     let stats = &sevenz(&mut archive).stats;
-    assert!(stats.spilled >= 3, "{stats:?}");
-    assert!(stats.most_waiting <= 50_000, "{stats:?}");
+    assert_eq!((stats.spilled, stats.most_waiting), (3, 3_000));
 }
 
 #[test]

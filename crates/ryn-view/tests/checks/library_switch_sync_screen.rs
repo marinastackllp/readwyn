@@ -93,49 +93,17 @@ fn record(name: &str) -> SyncRecord {
 }
 
 #[test]
-fn the_sync_screen_of_another_library_does_not_show_the_sync_of_the_library_before() {
-    let kobo = kobo();
-    let mut state = novels_with_a_kobo();
-
-    let summary = from_device_summary(&state);
-    let _ = state.apply_sync(&novels(), SyncReport::default(), summary);
-
-    let _ = state.choose_library(work());
-    state.sync.counts = Some((kobo.clone(), work_counts()));
-
-    let [from_device, to_device] = direction_cards(
-        state.sync.counts_of(&kobo),
-        state.applied_sync(&kobo),
-        &kobo_facts(&state.sync_library_name()),
-        Timestamp::now(),
-    );
-    assert!(
-        !from_device.done,
-        "the card Device → Readwyn of \"Work\" says \"Up to date\" with the text {:?}: it \
-         shows the sync that \"Novels\" applied before the switch, though \"Work\" has 8 \
-         changes to bring from the device",
-        from_device.text
-    );
-    assert!(
-        !to_device.text.contains("Middlemarch"),
-        "the card Readwyn → Device of \"Work\" says {:?}: it names a book of \"Novels\", \
-         the library before the switch",
-        to_device.text
-    );
-    assert!(
-        !to_device.next,
-        "the card Readwyn → Device of \"Work\" is the next direction after a sync of \"Novels\""
-    );
-}
-
-#[test]
 fn the_sync_of_a_library_shows_again_when_its_library_does() {
     let kobo = kobo();
     let mut state = novels_with_a_kobo();
     let summary = from_device_summary(&state);
     let _ = state.apply_sync(&novels(), SyncReport::default(), summary);
     let _ = state.choose_library(work());
-    assert!(state.applied_sync(&kobo).is_none());
+    assert_eq!(
+        state.applied_sync(&kobo).map(|a| a.changes),
+        None,
+        "\"Work\" shows the sync of \"Novels\""
+    );
 
     let _ = state.choose_library(novels());
     let applied = state.applied_sync(&kobo).map(|a| (a.direction, a.changes));

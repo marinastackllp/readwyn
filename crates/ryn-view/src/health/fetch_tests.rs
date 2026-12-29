@@ -145,34 +145,59 @@ fn the_review_ticks_every_field_and_saves_the_ticked_ones() {
         found: Some(found()),
         ..FetchDetails::default()
     };
-    assert_eq!(run.ticked().len(), 7);
-    let isbn = FieldPick {
-        book: BookId(1),
-        field: DetailField::Isbn,
+    let pick = |book, field| FieldPick {
+        book: BookId(book),
+        field,
     };
+    let isbn = pick(1, DetailField::Isbn);
+    assert!(run.is_ticked(isbn));
     run.toggle(isbn);
     assert!(!run.is_ticked(isbn));
-    assert_eq!(run.ticked().len(), 6);
+    assert_eq!(
+        run.ticked(),
+        [
+            pick(1, DetailField::Description),
+            pick(2, DetailField::Cover),
+            pick(3, DetailField::Description),
+            pick(3, DetailField::Pages),
+            pick(4, DetailField::Isbn),
+            pick(4, DetailField::Genre),
+        ]
+    );
+    run.toggle(isbn);
+    assert!(run.is_ticked(isbn));
+    assert_eq!(run.ticked().len(), 7);
+}
+
+#[test]
+fn the_review_says_what_it_saves() {
     assert_eq!(ticked_summary(6, 7), "6 of 7 details ticked");
     assert_eq!(apply_label(6), "Save 6 details");
     assert_eq!(apply_label(1), "Save 1 detail");
     assert_eq!(apply_label(0), "Save details");
     assert_eq!(
-        review_subtitle(run.found.as_ref().unwrap()),
+        review_subtitle(&found()),
         "7 missing details for 4 books · only the fields that the books have no value in. Nothing changes until you save."
-    );
-    assert_eq!(applied_message(6, 6), "Saved 6 details.");
-    assert_eq!(
-        applied_message(5, 6),
-        "Saved 5 details. 1 detail was not saved: the field already has a value, or the book is no longer in the library."
     );
 }
 
 #[test]
-fn the_toast_does_not_say_that_the_field_of_a_removed_book_got_a_value() {
-    let said = applied_message(4, 6);
-    assert!(said.starts_with("Saved 4 details. 2 details were not saved: "));
-    assert!(said.contains("or the books are no longer in the library"));
+fn the_toast_says_how_many_details_were_not_saved_and_why() {
+    for (stored, ticked, toast) in [
+        (6, 6, "Saved 6 details."),
+        (
+            5,
+            6,
+            "Saved 5 details. 1 detail was not saved: the field already has a value, or the book is no longer in the library.",
+        ),
+        (
+            4,
+            6,
+            "Saved 4 details. 2 details were not saved: the fields already have a value, or the books are no longer in the library.",
+        ),
+    ] {
+        assert_eq!(applied_message(stored, ticked), toast);
+    }
 }
 
 #[test]
@@ -197,6 +222,8 @@ fn a_found_value_reads_as_the_review_shows_it() {
     );
     assert_eq!(field_label(DetailField::Pages), "Page count");
     assert_eq!(field_label(DetailField::Isbn), "ISBN");
+    assert_eq!(field_label(DetailField::Genre), "Genres");
+    assert_eq!(field_label(DetailField::Published), "Published date");
     assert_eq!(
         kept_reason(&DetailsKept::NoValues),
         "No source has the missing fields."
@@ -375,6 +402,11 @@ fn a_run_that_found_nothing_says_why() {
     assert_eq!(
         none_detail(&failed),
         format!("{BUSY} Nothing in the library changed.")
+    );
+    assert_eq!(
+        none_message(&FoundDetails::default()),
+        "No source has the missing details of these 0 books.",
+        "no source failed"
     );
 }
 

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 
 const DOC: &str = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R /Outlines 10 0 R \
@@ -13,7 +15,7 @@ const DOC: &str = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R /Outlines 10
         13 0 obj << /Title (One.1) /Dest [4 0 R /FitH 650] >> endobj\n";
 
 #[test]
-fn reads_the_outline_and_links() {
+fn reads_the_outline() {
     let doc = Document::load(DOC.as_bytes()).unwrap();
     let pages = doc.pages();
     let nav = Navigator::new(&doc, &pages);
@@ -48,7 +50,13 @@ fn reads_the_outline_and_links() {
             lower_right: None
         })
     );
-    let links = nav.links(&pages[0]);
+}
+
+#[test]
+fn reads_the_links_of_a_page() {
+    let doc = Document::load(DOC.as_bytes()).unwrap();
+    let pages = doc.pages();
+    let links = Navigator::new(&doc, &pages).links(&pages[0]);
     assert_eq!(links.len(), 2);
     let area = links[0].areas[0];
     assert_eq!((area.y0, area.y1), (80.0, 100.0));
@@ -71,7 +79,8 @@ fn reads_a_name_tree_whose_nodes_share_arrays_once() {
             2 0 obj << /Type /Pages /Kids [3 0 R 4 0 R] /MediaBox [0 0 600 800] >> endobj\n\
             3 0 obj << /Type /Page /Annots [7 0 R] >> endobj\n\
             4 0 obj << /Type /Page >> endobj\n\
-            5 0 obj [<< /Names 6 0 R >> << /Names 6 0 R >> << /Kids 5 0 R >>] endobj\n\
+            5 0 obj [<< /Names 6 0 R >> << /Names 6 0 R >> << /Kids 5 0 R >> \
+            << /Kids 5 0 R >>] endobj\n\
             6 0 obj [(a) [3 0 R /Fit] (b) [4 0 R /XYZ 0 500 0]] endobj\n\
             7 0 obj << /Subtype /Link /Rect [0 0 1 1] /Dest [1 /Fit] >> endobj\n";
     let doc = Document::load(doc.as_bytes()).unwrap();
@@ -243,22 +252,101 @@ fn a_link_has_one_area_for_each_quadrilateral_inside_its_rectangle() {
     );
 }
 
+const PAGES_OF_LINKS: &str = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+     2 0 obj << /Type /Pages /Kids [3 0 R 4 0 R] /MediaBox [0 0 600 800] >> endobj\n\
+     3 0 obj << /Type /Page /Annots 5 0 R >> endobj\n\
+     4 0 obj << /Type /Page /Annots 5 0 R >> endobj\n\
+     5 0 obj [6 0 R 6 0 R 6 0 R] endobj\n\
+     6 0 obj << /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI (https://a.org) >> \
+     /QuadPoints [1 1 4 1 1 4 4 4 5 5 8 5 5 8 8 8] >> endobj\n";
+
 #[test]
-fn many_links_that_share_one_quadrilateral_array_keep_their_rectangle() {
+fn sec_the_pages_of_a_document_share_each_limit_of_the_links() {
+    const LINKS: [usize; 2] = [3, 3];
+    const AREAS: [usize; 2] = [6, 6];
+    let doc = Document::load(PAGES_OF_LINKS.as_bytes()).unwrap();
+    let pages = doc.pages();
+    let read = |spend: &dyn Fn(&Navigator)| {
+        let nav = Navigator::new(&doc, &pages);
+        spend(&nav);
+        let links: Vec<_> = pages.iter().map(|page| nav.links(page)).collect();
+        let areas = |page: &Vec<PageLink>| page.iter().map(|link| link.areas.len()).sum::<usize>();
+        (
+            [links[0].len(), links[1].len()],
+            [areas(&links[0]), areas(&links[1])],
+        )
+    };
+    assert_eq!(read(&|_| ()), (LINKS, AREAS));
+    assert_eq!(
+        read(&|nav| nav
+            .annotations
+            .store(MAX_ANNOTATIONS - 4, Ordering::Relaxed)),
+        ([3, 1], [6, 2]),
+        "the limit of the annotations"
+    );
+    assert_eq!(
+        read(&|nav| nav
+            .quadrilaterals
+            .store(MAX_QUADRILATERALS - 8, Ordering::Relaxed)),
+        (LINKS, [6, 4]),
+        "over the limit of the quadrilaterals, a link has its rectangle"
+    );
+    let four_addresses = 4 * "https://a.org".len();
+    assert_eq!(
+        read(&|nav| nav
+            .uri_bytes
+            .store(MAX_URI_BYTES - four_addresses, Ordering::Relaxed)),
+        ([3, 1], [6, 2]),
+        "the limit of the addresses"
+    );
+}
+
+#[test]
+fn a_link_of_a_turned_page_covers_its_words() {
+    for (rotate, area) in [
+        (0, [10.0, 700.0, 100.0, 780.0]),
+        (90, [20.0, 10.0, 100.0, 100.0]),
+        (180, [500.0, 20.0, 590.0, 100.0]),
+        (270, [700.0, 500.0, 780.0, 590.0]),
+    ] {
+        let doc = format!(
+            "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+             2 0 obj << /Type /Pages /Kids [3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
+             3 0 obj << /Type /Page /Rotate {rotate} /Annots [5 0 R] >> endobj\n\
+             5 0 obj << /Subtype /Link /Rect [10 20 100 100] /Dest [0 /Fit] >> endobj\n"
+        );
+        let doc = Document::load(doc.as_bytes()).unwrap();
+        let pages = doc.pages();
+        let links = Navigator::new(&doc, &pages).links(&pages[0]);
+        let a = links[0].areas[0];
+        assert_eq!([a.x0, a.y0, a.x1, a.y1], area, "/Rotate {rotate}");
+    }
+}
+
+#[test]
+fn a_destination_by_page_number_does_not_search_the_pages() {
+    const PAGES: usize = 5_000;
+    const LINKS: usize = 50_000;
+    let kids = "<< /Type /Page >> ".repeat(PAGES - 1);
     let doc = format!(
         "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
-            2 0 obj << /Type /Pages /Kids [3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
-            3 0 obj << /Type /Page /Annots [{}] >> endobj\n\
-            5 0 obj << /Subtype /Link /Rect [0 0 9 9] /Dest [0 /Fit] /QuadPoints 6 0 R >> endobj\n\
-            6 0 obj [{}] endobj\n",
-        "5 0 R ".repeat(1_000),
-        "1 1 1 1 1 1 1 1 ".repeat(1_000)
+         2 0 obj << /Type /Pages /Kids [{kids} 3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
+         3 0 obj << /Type /Page >> endobj\n"
     );
     let doc = Document::load(doc.as_bytes()).unwrap();
-    let pages = doc.pages();
-    let links = Navigator::new(&doc, &pages).links(&pages[0]);
-    assert_eq!(links.len(), 1_000);
-    assert_eq!(links.last().unwrap().areas.len(), 1);
-    let areas: usize = links.iter().map(|link| link.areas.len()).sum();
-    assert!(areas <= MAX_QUADRILATERALS + links.len(), "{areas}");
+    let page = ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        &format!("{LINKS} destinations in a document of {PAGES} pages"),
+        move || {
+            let pages = doc.pages();
+            let nav = Navigator::new(&doc, &pages);
+            let last = Object::Array(vec![Object::Int(PAGES as i64 - 1)]);
+            let mut page = None;
+            for _ in 0..LINKS {
+                page = nav.destination(&last).map(|destination| destination.page);
+            }
+            page
+        },
+    );
+    assert_eq!(page, Some(PAGES - 1));
 }

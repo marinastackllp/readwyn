@@ -1,7 +1,7 @@
 use super::*;
 use crate::health::AddReviewStep;
 use crate::import::{DeviceImportRequest, ImportSource};
-use ryn_api::health::{AddAction, AddMatch, MatchStrength};
+use ryn_api::health::{AddMatch, MatchStrength};
 use ryn_api::{BookRow, DeviceImportReport, Format, Timestamp};
 
 fn row(id: u64, title: &str, formats: Vec<Format>) -> BookRow {
@@ -66,11 +66,10 @@ fn the_toast_of_an_add_to_another_library_counts_the_files_that_were_not_added()
     assert!(!state.notices.is_error);
 }
 
-#[test]
-fn the_notice_of_an_e_reader_import_to_another_library_counts_the_files_that_were_not_added() {
+fn end_of_an_e_reader_import(shown: &str) -> ViewState {
     let mut state = ViewState::default();
     let home = LibraryId("home".into());
-    state.select_library(LibraryId("work".into()));
+    state.select_library(LibraryId(shown.into()));
     let asked = DeviceImportRequest {
         library: home.clone(),
         source: ImportSource {
@@ -88,42 +87,50 @@ fn the_notice_of_an_e_reader_import_to_another_library_counts_the_files_that_wer
         total: 2,
         ..DeviceImportReport::default()
     };
-
     state.apply_device_import(&asked, &report);
-
     state.select_library(home);
+    state
+}
+
+#[test]
+fn an_e_reader_import_to_the_shown_library_opens_the_review_of_its_files() {
+    let mut state = end_of_an_e_reader_import("home");
+
+    assert_eq!(state.import_done().unwrap().problems, None);
+    let AddReviewStep::Books { library, choices } = state.add_review_step() else {
+        panic!("the review shows");
+    };
+    assert_eq!(library, LibraryId("home".into()));
+    assert_eq!(choices.len(), 1);
+}
+
+#[test]
+fn the_notice_of_an_e_reader_import_to_another_library_counts_the_files_that_were_not_added() {
+    let mut state = end_of_an_e_reader_import("work");
+
     assert_eq!(
         state.import_done().unwrap().problems.as_deref(),
         Some("1 file looks like a book you have, so it was not added.")
     );
+    assert_eq!(state.add_review_step(), AddReviewStep::Nothing);
 }
 
 #[test]
-fn the_review_of_an_add_goes_to_the_library_of_the_add() {
+fn an_add_to_another_library_opens_no_review_in_the_shown_library() {
     let home = LibraryId("home".into());
-    let work = LibraryId("work".into());
-    let mut state = ViewState::default();
-    state.select_library(home.clone());
-
-    state.select_library(work.clone());
-
     let report = AddReport {
         review: vec![a_match("Persuasion")],
         ..AddReport::default()
     };
-    state.apply_add_report(&report, &home, 0, false);
+    let mut state = ViewState::default();
+    state.select_library(home.clone());
+    state.select_library(LibraryId("work".into()));
 
+    state.apply_add_report(&report, &home, 0, false);
+    assert_eq!(state.add_review_step(), AddReviewStep::Nothing);
+
+    state.select_library(home.clone());
+    state.apply_add_report(&report, &home, 0, false);
     let step = state.add_review_step();
-    if let AddReviewStep::Books { library, choices } = &step {
-        assert_eq!(
-            choices.first().map(|c| c.action),
-            Some(AddAction::AddTo { book: BookId(7) })
-        );
-        assert_ne!(
-            library, &work,
-            "bug: the review of the files added to Home sends \"Add to that book\" with book 7 \
-             of Home to the library Work: the EPUB of \"Persuasion\" joins book 7 of Work, \
-             another book"
-        );
-    }
+    assert!(matches!(step, AddReviewStep::Books { library, .. } if library == home));
 }

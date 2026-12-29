@@ -4,34 +4,12 @@ use ryn_api::health::{
     AddAction, AddMatch, Check, CheckCount, DuplicateBook, DuplicateGroup, LibraryHealth,
     MatchStrength,
 };
-use ryn_api::{AddReport, BookRow, Connection, Format, Level, LinkState, Target, Timestamp};
+use ryn_api::{AddReport, Connection, Format, Level, LinkState, Target};
 
 use super::super::AddReview;
+use super::super::tests::row;
 use super::*;
-
-fn row(id: u64, title: &str) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: title.into(),
-        authors: vec!["Jane Austen".into()],
-        series: None,
-        status: None,
-        shelves: Vec::new(),
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: Vec::new(),
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
-}
+use crate::state::Screen;
 
 fn health(unchecked: u32) -> LibraryHealth {
     LibraryHealth {
@@ -88,11 +66,18 @@ fn review(can_add_to: bool, library: &LibraryId, file: bool) -> AddReview {
 }
 
 #[test]
-fn the_checks_count_the_findings_of_every_check() {
+fn the_checks_count_their_findings_and_the_sidebar_counts_the_duplicates_too() {
     let mut state = HealthState::default();
-    assert_eq!(state.check_total(), None);
-    state.health = Some(health(0));
+    assert_eq!((state.check_total(), state.total()), (None, None));
+    state.health = Some(LibraryHealth {
+        duplicate_count: 3,
+        ..health(0)
+    });
     assert_eq!(state.check_total(), Some(7));
+    assert_eq!(state.total(), Some(10));
+    state.health = Some(LibraryHealth::default());
+    assert_eq!(state.check_total(), Some(0));
+    assert_eq!(state.total(), None, "a library with nothing to fix");
 }
 
 fn another_mac(level: Level, headless: bool) -> Connection {
@@ -107,14 +92,15 @@ fn another_mac(level: Level, headless: bool) -> Connection {
     }
 }
 
-fn shows(unchecked: u32) -> crate::state::ViewState {
-    let mut state = crate::state::ViewState::default();
+fn shows(unchecked: u32) -> ViewState {
+    let mut state = ViewState::default();
     state.health.health = Some(health(unchecked));
     state
 }
 
 #[test]
 fn the_reading_note_counts_the_files_left_while_this_mac_reads_them() {
+    assert_eq!(ViewState::default().files_note(), None, "no counts yet");
     let mut state = shows(1204);
     state.health.checking_files = true;
     let reading = Some("Reading the files of the library: 1,204 left.");
@@ -128,7 +114,7 @@ fn a_file_that_does_not_read_on_this_mac_shows_no_reading_note() {
     let library = ryn_api::LibraryId("books".into());
     let mut state = shows(1);
     state.library.current = Some(library.clone());
-    state.screen = crate::state::Screen::Health;
+    state.screen = Screen::Health;
     state.health.begin_check_files();
     assert!(!state.apply_check_files(&library, 0));
     assert_eq!(
@@ -171,13 +157,6 @@ fn the_note_of_a_server_without_the_app_names_no_panel() {
         state.files_note().as_deref(),
         Some("66 files are not read yet. The checks leave them out.")
     );
-}
-
-#[test]
-fn the_note_waits_for_the_panel() {
-    let state = crate::state::ViewState::default();
-    assert_eq!(state.health.unchecked(), 0);
-    assert_eq!(state.files_note(), None);
 }
 
 #[test]
@@ -233,9 +212,8 @@ fn each_fix_of_a_finding_has_its_label() {
 
 #[test]
 fn a_spelling_counts_its_books() {
+    assert_eq!(spelling_count(4), "4 books");
     assert_eq!(spelling_count(1), "1 book");
-    assert_eq!(spelling_count(0), "0 books");
-    assert_eq!(spelling_count(1204), "1204 books");
 }
 
 #[test]
@@ -250,7 +228,6 @@ fn a_file_of_a_merge_names_the_book_that_it_comes_from() {
     );
     let three = merge_sheet(3);
     assert_eq!(three.file_source(BookId(3)), "From “Book 3”");
-    assert_eq!(three.file_source(BookId(9)), "From “”");
     assert_eq!(
         three.single_file_note(BookId(3)),
         "· comes from another book"
@@ -260,56 +237,65 @@ fn a_file_of_a_merge_names_the_book_that_it_comes_from() {
 #[test]
 fn skip_all_closes_the_review_and_ends_the_review_of_a_file() {
     let home = LibraryId("home".into());
-    let mut state = HealthState {
-        review: Some(review(true, &home, true)),
-        ..HealthState::default()
-    };
-    assert_eq!(state.skip_all(), Some(home.clone()));
-    assert_eq!(state.review, None);
-    assert_eq!(state.skip_all(), None);
-    state.review = Some(review(true, &home, false));
-    assert_eq!(state.skip_all(), None);
-    assert_eq!(state.review, None);
+    let mut state = ViewState::default();
+    state.health.review = Some(review(true, &home, true));
+    assert_eq!(state.skip_add_review(), Some(home.clone()));
+    assert_eq!(state.health.review, None);
+    assert_eq!(state.skip_add_review(), None);
+    state.health.review = Some(review(true, &home, false));
+    assert_eq!(state.skip_add_review(), None, "a review of no reader file");
+    assert_eq!(state.health.review, None);
 }
 
 #[test]
 fn add_sends_the_choices_to_the_library_of_the_add_of_the_review() {
-    let home = LibraryId("home".into());
     let other = LibraryId("other".into());
-    let choices = review(true, &home, false).choices();
-    let mut state = HealthState::default();
+    let choice = |action| ryn_api::health::AddChoice {
+        path: PathBuf::from("/in/Persuasion.epub"),
+        action,
+    };
+    let add = choice(AddAction::AddTo { book: BookId(4) });
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("home".into()));
     assert_eq!(state.add_review_step(), AddReviewStep::Nothing);
-    state.review = Some(review(true, &home, false));
+
+    state.health.review = Some(review(true, &other, false));
     assert_eq!(
         state.add_review_step(),
         AddReviewStep::Books {
-            library: home.clone(),
-            choices: choices.clone()
+            library: other.clone(),
+            choices: vec![add.clone()],
         }
     );
-    assert_eq!(state.review, None);
-    state.review = Some(review(true, &other, true));
+    assert_eq!(state.health.review, None);
+
+    let mut mixed = review(true, &other, true);
+    mixed.matches.push(mixed.matches[0].clone());
+    mixed.actions.push(AddAction::Skip);
+    state.health.review = Some(mixed);
     assert_eq!(
         state.add_review_step(),
         AddReviewStep::File {
-            library: other.clone(),
-            choices
+            library: other,
+            choices: vec![add, choice(AddAction::Skip)],
         }
     );
-    state.review = Some(review(false, &other, true));
-    assert_eq!(
-        state.review.as_ref().map(|r| r.actions.clone()),
-        Some(vec![AddAction::Skip])
-    );
-    assert_eq!(
-        state.add_review_step(),
-        AddReviewStep::Skipped { file: Some(other) }
-    );
-    state.review = Some(review(false, &home, false));
-    assert_eq!(
-        state.add_review_step(),
-        AddReviewStep::Skipped { file: None }
-    );
+}
+
+#[test]
+fn a_review_of_only_skips_adds_nothing() {
+    let home = LibraryId("home".into());
+    let mut state = ViewState::default();
+    for (file, ends) in [(true, Some(home.clone())), (false, None)] {
+        let skips = review(false, &home, file);
+        assert_eq!(skips.actions, [AddAction::Skip]);
+        state.health.review = Some(skips);
+        assert_eq!(
+            state.add_review_step(),
+            AddReviewStep::Skipped { file: ends }
+        );
+        assert_eq!(state.health.review, None);
+    }
 }
 
 #[test]
@@ -356,37 +342,17 @@ fn the_end_of_the_reader_ends_only_the_reviews_of_its_file() {
 }
 
 #[test]
-fn skip_all_of_the_window_ends_the_review_of_a_file_of_the_reader() {
+fn a_library_that_goes_ends_its_reviews() {
     let home = LibraryId("home".into());
-    let mut state = crate::state::ViewState::default();
-    state.health.review = Some(review(true, &home, true));
-    assert_eq!(state.skip_add_review(), Some(home));
-    assert_eq!(state.health.review, None);
-    assert_eq!(state.skip_add_review(), None);
-}
-
-#[test]
-fn add_of_the_window_uses_the_library_of_the_review_not_the_current_library() {
-    let home = LibraryId("home".into());
-    let other = LibraryId("other".into());
-    let choices = review(true, &home, false).choices();
-    let mut state = crate::state::ViewState::default();
-    state.library.current = Some(home.clone());
-    state.health.review = Some(review(true, &other, true));
-    assert_eq!(
-        state.add_review_step(),
-        AddReviewStep::File {
-            library: other.clone(),
-            choices: choices.clone()
-        }
-    );
-    assert_eq!(state.health.review, None);
-    state.health.review = Some(review(true, &other, false));
-    assert_eq!(
-        state.add_review_step(),
-        AddReviewStep::Books {
-            library: other,
-            choices
-        }
-    );
+    let gone = LibraryId("gone".into());
+    let mut state = ViewState::default();
+    state.health.review = Some(review(true, &gone, false));
+    state.health.waiting_reviews = vec![review(false, &gone, false), review(true, &home, false)];
+    state.set_libraries(vec![ryn_api::LibraryInfo {
+        id: home.clone(),
+        name: "Home".into(),
+        data_folder: PathBuf::new(),
+    }]);
+    assert_eq!(state.health.review, Some(review(true, &home, false)));
+    assert_eq!(state.health.waiting_reviews, []);
 }

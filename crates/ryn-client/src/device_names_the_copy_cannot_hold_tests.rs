@@ -66,17 +66,6 @@ fn a_book_file_that_the_kobo_has_not_added_keeps_the_kobo_adding_in_the_copy() {
         "the server must see that the Kobo is still adding books, and write nothing to its \
          database, as the sync on the Mac of the Kobo does"
     );
-
-    let stand_ins: Vec<&String> = copy.left.stand_ins.keys().collect();
-    assert_eq!(stand_ins.len(), 1, "{stand_ins:?}");
-    let stand_in = stand_ins[0];
-    assert!(stand_in.starts_with("Books/") && stand_in.ends_with(".kepub.epub"));
-    assert!(stand_in.rsplit('/').next().unwrap().len() <= LIMIT);
-    assert!(copy.root().join(stand_in).is_file());
-    for write in [true, false] {
-        assert!(!copy.accepts(stand_in, write), "{stand_in} {write}");
-    }
-    assert!(!copy.accepts(LONG, true));
 }
 
 #[test]

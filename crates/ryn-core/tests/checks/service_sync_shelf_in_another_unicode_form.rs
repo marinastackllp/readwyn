@@ -1,9 +1,10 @@
+use crate::support::goodreads::sync_all;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Timestamp};
 use ryn_store::Clock;
 use ryn_sync::RemoteBook;
 
-use super::service_sync_race::{Connected, PIRANESI, START, connected, remote_piranesi, sync_all};
+use super::service_sync_race::{Connected, PIRANESI, START, connected_with, remote_piranesi};
 
 const DUNE: BookId = BookId(1);
 const DUNE_ID: &str = "234225";
@@ -24,11 +25,11 @@ fn in_the_library(env: &Connected, book: BookId) -> Vec<String> {
 
 fn sync(env: &Connected) {
     env.clock.advance(3600);
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
 }
 
 fn synced_with_a_decomposed_shelf() -> Connected {
-    let env = connected();
+    let env = connected_with(&[DUNE, PIRANESI]);
     let mut piranesi = remote_piranesi(None, START - 86_400_000);
     piranesi.state.shelves = vec![DECOMPOSED.to_owned()];
     let mut dune = RemoteBook {

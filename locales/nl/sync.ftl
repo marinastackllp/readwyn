@@ -393,6 +393,7 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = Nog niet op { $service }
 sync-service-review-removed-on-service = Van { $service } weggehaald
+sync-service-review-other-edition = Op { $service } staat een andere editie
 sync-service-review-changed-on = op { $date } gewijzigd op { $service }
 sync-service-review-ticked-changes = { $on } van { $all ->
     [one] 1 wijziging
@@ -410,6 +411,7 @@ sync-service-review-progress-line = { $percent }% · laatst verstuurd: { $last }
 sync-service-review-progress-never = { $percent }% · nooit verstuurd
 sync-service-review-review-date = { $service } geeft een nieuwe of gewijzigde recensie de datum van de dag waarop de recensie binnenkomt.
 sync-service-review-long-review = { $service } heeft meer tekst van deze recensie dan { -brand-name }. Als je deze wijziging verstuurt, gaat de rest van de recensie op { $service } verloren. ‘Importeer uit Goodreads’ haalt de volledige tekst op.
+sync-service-review-leaves-reads = { $service } houdt eerdere leesbeurten en voortgangsupdates bij de oude editie. Alleen de laatste leesbeurt gaat mee naar de nieuwe.
 sync-service-review-fetching = Je planken op { $service } worden gelezen…
 sync-service-review-fetching-note = { $service } verwerkt één verzoek per seconde, dus een grote bibliotheek duurt even.
 sync-service-review-nothing = Niets te synchroniseren
@@ -420,12 +422,15 @@ sync-service-review-no-match = { $count ->
    *[other] { $count } boeken konden
 } niet aan een boek op { $service } worden gekoppeld.
 sync-service-review-done = Gereed
+sync-service-field-edition = Editie
 sync-service-field-status = Status
 sync-service-field-shelf = Plank
 sync-service-field-rating = Beoordeling
 sync-service-field-review = Recensie
 sync-service-field-spoilers = Spoilers
 sync-service-field-date-read = Leesdatum
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = Bevat spoilers
 sync-service-spoilers-no = Geen spoilers
 sync-state-changed-after-review = { $count ->

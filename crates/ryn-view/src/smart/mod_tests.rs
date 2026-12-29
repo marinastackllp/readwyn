@@ -49,10 +49,18 @@ fn facets() -> Facets {
 #[test]
 fn an_empty_name_or_no_rule_keeps_the_button_off() {
     let facets = facets();
-    assert!(!form("", vec![to_read()]).can_save(&facets));
-    assert!(!form("   ", vec![to_read()]).can_save(&facets));
-    assert!(!form("Soon", vec![]).can_save(&facets));
-    assert!(form("Soon", vec![to_read()]).can_save(&facets));
+    for (name, rules, saves) in [
+        ("", vec![to_read()], false),
+        ("   ", vec![to_read()], false),
+        ("Soon", vec![], false),
+        ("Soon", vec![to_read()], true),
+    ] {
+        let mut sheet = form(name, rules);
+        let case = format!("{name:?}, {} rules", sheet.rules.rules.len());
+        assert_eq!(sheet.can_save(&facets), saves, "{case}");
+        let request = sheet.save_request(LibraryId("main".into()), &facets);
+        assert_eq!(request.is_some(), saves, "{case}");
+    }
 }
 
 #[test]
@@ -67,7 +75,7 @@ fn a_rule_that_is_not_complete_keeps_the_button_off() {
 
 #[test]
 fn a_name_that_a_shelf_has_shows_and_keeps_the_button_off() {
-    let facets = facets();
+    let mut facets = facets();
     let taken = form("victorian", vec![to_read()]);
     assert!(taken.name_taken(&facets));
     assert!(!taken.can_save(&facets));
@@ -75,17 +83,10 @@ fn a_name_that_a_shelf_has_shows_and_keeps_the_button_off() {
     assert!(!form("", vec![]).name_taken(&facets));
     let own = SmartForm::of_shelf(&facets.smart_shelves[0]);
     assert!(!own.name_taken(&facets));
-}
 
-#[test]
-fn a_smart_shelf_with_loose_accents_or_a_joiner_keeps_its_name_taken() {
-    let mut facets = facets();
     for stored in ["Cafe\u{301}", "\u{1f469}\u{200d}\u{1f4bb} Work"] {
         facets.smart_shelves[0].name = stored.into();
-        assert!(
-            form(stored, vec![to_read()]).name_taken(&facets),
-            "{stored:?}"
-        );
+        assert!(form(stored, vec![]).name_taken(&facets), "{stored:?}");
     }
 }
 
@@ -125,6 +126,12 @@ fn the_panel_keeps_the_last_count_while_a_new_one_is_on_the_way() {
     assert_eq!(sheet.panel().title, "1 book matches");
     sheet.ask();
     assert_eq!(sheet.panel().title, "1 book matches");
+
+    sheet.set_value(0, "");
+    assert!(sheet.ask().is_none());
+    sheet.set_value(0, "read");
+    sheet.ask();
+    assert_eq!(sheet.panel().title, "Counting…", "no rule counted before");
 }
 
 #[test]
@@ -253,6 +260,7 @@ fn the_value_menus_name_their_choices() {
     );
     assert_eq!(of(SmartField::Language, "fra").as_deref(), Some("Français"));
     assert_eq!(of(SmartField::Rating, "14").as_deref(), Some("3½ stars"));
+    assert_eq!(of(SmartField::Rating, "15").as_deref(), Some("3¾ stars"));
     assert_eq!(of(SmartField::Format, "epub").as_deref(), Some("EPUB"));
     assert_eq!(of(SmartField::Shelf, "Gone").as_deref(), Some("Gone"));
     assert_eq!(of(SmartField::Status, ""), None);
@@ -262,13 +270,55 @@ fn the_value_menus_name_their_choices() {
 }
 
 #[test]
-fn a_form_that_cannot_be_saved_makes_no_save_request() {
-    let library = LibraryId("main".into());
+fn the_menu_of_a_rating_has_each_half_star() {
+    let rating = rule(SmartField::Rating, SmartCondition::Is, "");
+    let stars: Vec<String> = choices(&rating, &facets())
+        .into_iter()
+        .map(|(_, label)| label)
+        .collect();
     assert_eq!(
-        form("", vec![to_read()]).save_request(library.clone(), &facets()),
-        None
+        stars,
+        [
+            "½ star",
+            "1 star",
+            "1½ stars",
+            "2 stars",
+            "2½ stars",
+            "3 stars",
+            "3½ stars",
+            "4 stars",
+            "4½ stars",
+            "5 stars",
+        ]
     );
-    assert_eq!(form("Soon", vec![]).save_request(library, &facets()), None);
+}
+
+#[test]
+fn a_rule_without_a_value_says_what_to_give() {
+    for (field, condition, words) in [
+        (SmartField::Status, SmartCondition::Is, "Choose a status"),
+        (
+            SmartField::Language,
+            SmartCondition::Is,
+            "Choose a language",
+        ),
+        (SmartField::Genre, SmartCondition::Is, "Choose a genre"),
+        (SmartField::Rating, SmartCondition::Is, "Choose a rating"),
+        (SmartField::Shelf, SmartCondition::Is, "Choose a shelf"),
+        (SmartField::Format, SmartCondition::Is, "Choose a format"),
+        (SmartField::Author, SmartCondition::Contains, "A name"),
+        (SmartField::Tag, SmartCondition::Is, "A tag"),
+        (SmartField::Series, SmartCondition::Is, "A series"),
+        (
+            SmartField::Pages,
+            SmartCondition::IsUnder,
+            "Number of pages",
+        ),
+        (SmartField::LastRead, SmartCondition::InLastDays, "Number"),
+    ] {
+        let empty = rule(field, condition, "");
+        assert_eq!(placeholder(&empty), words, "{:?}", empty.field);
+    }
 }
 
 #[test]
@@ -311,18 +361,12 @@ fn saved(id: &str) -> SmartShelf {
 }
 
 #[test]
-fn a_new_shelf_shows_at_once() {
-    let mut library = LibraryState::default();
-    library.apply_save_smart_shelf(&saved("new"), true);
-    assert!(library.facet_active(FacetKind::SmartShelf, "new"));
-}
-
-#[test]
 fn a_new_shelf_shows_its_books_of_every_status() {
     let mut library = LibraryState::default();
     let to_read = Some(ryn_api::StatusFilter::Is(ryn_api::ReadingStatus::ToRead));
     library.set_status_tab(to_read);
     library.apply_save_smart_shelf(&saved("new"), true);
+    assert!(library.facet_active(FacetKind::SmartShelf, "new"));
     assert!(library.status_tab_on(None));
 
     library.set_status_tab(to_read);
@@ -348,26 +392,20 @@ fn a_deleted_shelf_leaves_the_filter() {
     library.toggle_facet(FacetKind::SmartShelf, "stays");
     library.apply_delete_smart_shelf("gone");
     assert!(!library.facet_active(FacetKind::SmartShelf, "gone"));
-    assert!(library.facet_active(FacetKind::SmartShelf, "stays"));
+    library.apply_delete_smart_shelf("not chosen");
+    assert_eq!(library.query.filter.smart_shelves, ["stays"]);
 }
 
 #[test]
-fn a_deleted_shelf_that_the_filter_does_not_choose_stays_out_of_it() {
-    let mut library = LibraryState::default();
-    library.apply_delete_smart_shelf("gone");
-    assert!(!library.facet_active(FacetKind::SmartShelf, "gone"));
-}
-
-#[test]
-fn a_form_takes_rules_up_to_the_limit() {
+fn a_form_takes_32_rules() {
     let mut sheet = form("Soon", Vec::new());
-    for _ in 0..MAX_SMART_RULES {
+    for _ in 0..32 {
         assert!(sheet.can_add_rule());
         assert!(sheet.add_rule());
     }
     assert!(!sheet.can_add_rule());
     assert!(!sheet.add_rule());
-    assert_eq!(sheet.rules.rules.len(), MAX_SMART_RULES);
+    assert_eq!(sheet.rules.rules.len(), 32);
 }
 
 #[test]
@@ -471,12 +509,4 @@ fn the_panel_waits_from_a_question_until_its_answer() {
     open.add_rule();
     assert!(open.ask().is_none());
     assert!(!open.waits());
-}
-
-#[test]
-fn a_rating_rule_of_a_quarter_shows_its_stars() {
-    let one = rule(SmartField::Rating, SmartCondition::Is, "15");
-    assert_eq!(chosen_label(&one, &facets()).as_deref(), Some("3¾ stars"));
-    let half = rule(SmartField::Rating, SmartCondition::Is, "14");
-    assert_eq!(chosen_label(&half, &facets()).as_deref(), Some("3½ stars"));
 }

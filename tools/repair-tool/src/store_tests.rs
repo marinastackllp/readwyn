@@ -521,6 +521,43 @@ fn a_finding_that_a_stop_left_in_two_folders_goes_to_one_folder_at_its_pass() {
 }
 
 #[test]
+fn a_reader_finds_a_record_that_another_process_moves_during_the_read() {
+    for (from, to) in [("open", "closed"), ("escalated", "open")] {
+        let (_dir, store) = store();
+        store
+            .record(&run("c0", vec![journey_fault()], vec![]), &never)
+            .expect("found");
+        let home = store.path("open", ID);
+        let (old, new) = (store.path(from, ID), store.path(to, ID));
+        std::fs::rename(&home, &old).unwrap_or_else(|e| panic!("{from}: {e}"));
+
+        for reads_before in [0, 1] {
+            let mover = || {
+                let mut reads = 0;
+                let (old, new) = (old.clone(), new.clone());
+                move |path: &Path| {
+                    if reads == reads_before && old.exists() {
+                        std::fs::rename(&old, &new).expect("move");
+                    }
+                    reads += 1;
+                    read(path)
+                }
+            };
+            let one = store.get_by(ID, &mut mover()).expect("get");
+            assert_eq!(one.expect("a record").id, ID, "{from}, {reads_before}");
+            if new.exists() {
+                std::fs::rename(&new, &old).expect("back");
+            }
+            let all = store.all_by(&mut mover()).expect("all");
+            assert_eq!(all.len(), 1, "{from}, {reads_before}");
+            if new.exists() {
+                std::fs::rename(&new, &old).expect("back");
+            }
+        }
+    }
+}
+
+#[test]
 fn an_escalated_finding_with_another_output_counts_one_time_after_refused_saves() {
     let seen = |name: &str, output: &str| {
         Observation::new("journeys", Kind::Fault, "macos", name, "x")

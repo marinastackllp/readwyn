@@ -38,6 +38,21 @@ fn the_row_shows_the_kept_bytes_the_progress_or_none() {
         )),
         MaterialsLine::Progress(0.4, "34 of 84 MB · about 1 min left".to_owned())
     );
+    let finishing = DictionaryState::Finishing {
+        done: 42_000_000,
+        total: 84_000_000,
+    };
+    assert_eq!(
+        materials_line(&materials(84_000_000, finishing)),
+        MaterialsLine::Progress(0.5, "Getting it ready · 50%".to_owned())
+    );
+    let failed = DictionaryState::Failed {
+        message: "The disk is full.".to_owned(),
+    };
+    assert_eq!(
+        materials_line(&materials(34_000_000, failed)),
+        MaterialsLine::Error("The disk is full.".to_owned())
+    );
 }
 
 #[test]
@@ -50,10 +65,11 @@ fn a_download_that_stopped_before_its_first_file_goes_on_without_a_question() {
     };
     let mut screen = Library3dScreen::new(LibraryId("home".into()), Level::Admin, 640);
     assert!(screen.apply_materials(&stopped).download);
-    let line = format!("{:?}", materials_line(&stopped));
-    assert!(
-        line.contains("Not downloaded. The 3D library downloads the materials when you open it."),
-        "{line}"
+    assert_eq!(
+        materials_line(&stopped),
+        MaterialsLine::Agreed(
+            "Not downloaded. The 3D library downloads the materials when you open it.".to_owned()
+        )
     );
 }
 
@@ -70,20 +86,4 @@ fn the_tab_polls_while_the_materials_download() {
         },
     ));
     assert_eq!(state.tick(Tab::Library3d), TickLoad::Materials);
-}
-
-#[test]
-fn remove_asks_first_and_calls_the_backend() {
-    let mut state = SettingsState {
-        confirm: Some(Confirm::RemoveMaterials { size: 84_000_000 }),
-        ..SettingsState::default()
-    };
-    assert_eq!(
-        state.begin_confirmed(),
-        Some(ConfirmRun::Call(ConfirmCall::RemoveMaterials))
-    );
-    assert_eq!(
-        Confirmed::MaterialsRemoved.reload(),
-        Reload::only(SettingsList::Materials)
-    );
 }

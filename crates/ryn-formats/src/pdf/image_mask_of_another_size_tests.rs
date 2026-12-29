@@ -1,4 +1,3 @@
-use std::sync::mpsc;
 use std::time::Duration;
 
 use super::tests::jpeg_of_full_samples;
@@ -125,26 +124,26 @@ fn a_photo_and_a_mask_that_are_jpegs_of_undeclared_sizes_fit_together() {
 
 #[test]
 fn sec_a_long_photo_with_a_tall_mask_takes_linear_time() {
-    const LONG: usize = 1 << 20;
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let photo = object(
-            1,
-            &format!("/Width {LONG} /Height 1 {GRAY} /SMask 2 0 R"),
-            "",
-            &vec![255; LONG],
-        );
-        let mask = object(
-            2,
-            &format!("/Width 1 /Height {LONG} {GRAY}"),
-            "",
-            &[0, 100].repeat(LONG / 2),
-        );
-        let _ = sender.send(image(&[photo, mask]));
-    });
-    let image = receiver
-        .recv_timeout(Duration::from_secs(20))
-        .expect("the mask of a million pixels did not fit the photo in 20 s");
+    const LONG: usize = 1 << 15;
+    let image = ryn_test_rules::cpu::within(
+        Duration::from_secs(2),
+        &format!("a photo {LONG} pixels wide with a mask {LONG} pixels tall"),
+        || {
+            let photo = object(
+                1,
+                &format!("/Width {LONG} /Height 1 {GRAY} /SMask 2 0 R"),
+                "",
+                &vec![255; LONG],
+            );
+            let mask = object(
+                2,
+                &format!("/Width 1 /Height {LONG} {GRAY}"),
+                "",
+                &[0, 100].repeat(LONG / 2),
+            );
+            image(&[photo, mask])
+        },
+    );
     let PdfImage::Pixels { data, .. } = image else {
         panic!("pixels");
     };

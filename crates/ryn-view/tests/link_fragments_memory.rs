@@ -63,7 +63,7 @@ impl Measure for FakeMeasure {
     }
 }
 
-const WORDS: usize = 10_000;
+const WORDS: usize = 2_000;
 const NOTE_CHARS: usize = 8_000;
 
 #[test]
@@ -123,7 +123,7 @@ fn sec_the_fragments_of_a_link_share_its_target() {
         "each word of the link has the text of the note"
     );
     assert!(
-        held < 16 * 1024 * 1024,
+        held < 4 * 1024 * 1024,
         "the layout holds {held} bytes: each word of the link holds a copy of the note"
     );
 }
