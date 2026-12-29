@@ -117,7 +117,8 @@ fn a_book_only_on_the_device_says_its_title_author_and_facts() {
         "Silas Marner, by George Eliot. EPUB, 2.0 MB, not opened"
     );
     assert_eq!(device_book_facts(&book), "EPUB · 2.0 MB · not opened");
-    book.author = None;
+    book.author = Some(" ".into());
+    book.percent_read = Some(0.);
     assert_eq!(
         device_book_spoken(&book),
         "Silas Marner. EPUB, 2.0 MB, not opened"

@@ -3,25 +3,20 @@
 
 #![cfg(target_os = "linux")]
 
-use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReaderBook, ReadingPosition};
-use ryn_client::{Client, Host, Identity, NoAgent};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_fixtures::books::{BookSpec, epub};
-use ryn_server::{LibraryLock, Server, ServerConfig};
+use ryn_fixtures::BookSpec;
 use ryn_store::StepClock;
 use serde_json::Value;
 
+use crate::two_computers::{Computer, NOW};
+
 struct App {
-    _dir: tempfile::TempDir,
-    home: PathBuf,
+    mac: Computer,
     clock: Arc<StepClock>,
-    client: Client,
     library: LibraryId,
     book: BookId,
     reader: ReaderBook,
@@ -29,65 +24,18 @@ struct App {
 
 impl App {
     fn with_an_open_book() -> App {
-        let dir = tempfile::tempdir().unwrap();
-        let home = dir.path().join("home");
-        let mut paths = Paths::for_home(&home);
-        paths.mount_roots = vec![dir.path().join("Volumes")];
-        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        let config = ServerConfig {
-            port: 0,
-            ..ServerConfig::default()
-        };
-        config.save(&paths.app_support).unwrap();
-        let clock = StepClock::at(1_800_000_000_000, 1);
-        let secrets = Arc::new(MemorySecrets::default());
-        let http = Arc::new(ryn_http::FakeHttp::new());
-        let services = Services {
-            clock: clock.clone(),
-            secrets: secrets.clone(),
-            http: http.clone(),
-            metadata_sources: Vec::new(),
-            sync_services: ryn_core::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        };
-        let core = Arc::new(Core::new(paths.clone(), services).unwrap());
-        let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(core.clone(), clock.clone(), lock, "Mac".into()).unwrap();
-        server.start().unwrap();
-        let identity = Identity {
-            mac_id: core.device_id().to_owned(),
-            mac_name: "Mac".into(),
-        };
-        let client = Client::new(
-            core,
-            Host::InProcess(server),
-            identity,
-            secrets,
-            Arc::new(NoAgent),
-        );
-
+        let clock = StepClock::at(NOW, 1);
+        let mac = Computer::with_clock(&clock);
         let mut spec = BookSpec::new("Moby-Dick", "Herman Melville");
         spec.chapters = vec![
             vec!["Call me Ishmael. Some years ago I went to sea.".to_owned()],
             vec!["The Carpet-Bag rested on the floor of the inn.".to_owned()],
         ];
-        let file = dir.path().join("moby.epub");
-        std::fs::write(&file, epub(&spec)).unwrap();
-        let library = client.libraries().unwrap()[0].id.clone();
-        let book = client.add_books(&library, &[file]).unwrap().added[0];
-        let reader = client.open_reader(&library, book).unwrap();
+        let (library, book) = mac.library_with(&spec);
+        let reader = mac.client.open_reader(&library, book).unwrap();
         App {
-            _dir: dir,
-            home,
+            mac,
             clock,
-            client,
             library,
             book,
             reader,
@@ -100,22 +48,26 @@ impl App {
             chapter: self.reader.chapters[1].clone(),
             offset,
         };
-        self.client
+        self.mac
+            .client
             .set_reading_position(&self.library, self.book, &position)
             .unwrap();
     }
 
     fn close(&self) -> Option<u64> {
         self.clock.advance(60);
-        self.client.close_reader(&self.library, self.book).unwrap();
-        let detail = self.client.book(&self.library, self.book).unwrap();
+        self.mac
+            .client
+            .close_reader(&self.library, self.book)
+            .unwrap();
+        let detail = self.mac.client.book(&self.library, self.book).unwrap();
         detail.time_spent_seconds
     }
 
     fn check(&self, args: &[&str]) -> Value {
         let output = Command::new(env!("CARGO_BIN_EXE_ryn-check"))
             .args(args)
-            .env("HOME", &self.home)
+            .env("HOME", &self.mac.paths().home)
             .env_remove("XDG_DATA_HOME")
             .env_remove("XDG_CACHE_HOME")
             .env_remove("XDG_CONFIG_HOME")
@@ -136,7 +88,11 @@ fn the_state_gives_the_place_of_the_open_book_and_its_reading_time_goes_on() {
     let app = App::with_an_open_book();
     app.read_a_minute(4);
     let state = app.check(&["state"]);
-    let position = &state["libraries"][0]["books"][0]["position"];
+    let libraries = state["libraries"].as_array().unwrap();
+    let mut books = libraries
+        .iter()
+        .flat_map(|library| library["books"].as_array().unwrap());
+    let position = &books.next().expect("the open book")["position"];
     assert_eq!(position["chapter"], app.reader.chapters[1].as_str());
     assert_eq!(position["offset"], 4);
     assert_eq!(position["chapter_index"], 1);

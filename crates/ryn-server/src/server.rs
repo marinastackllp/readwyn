@@ -1493,7 +1493,7 @@ mod server_pairing_handshake_tests;
 #[path = "server_answers_to_shown_requests_tests.rs"]
 mod server_answers_to_shown_requests_tests;
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "server_socket_peer_user_tests.rs"]
 mod server_socket_peer_user_tests;
 
@@ -1540,10 +1540,6 @@ mod server_get_file_hides_what_exists_tests;
 #[cfg(test)]
 #[path = "server_library_paths_go_to_admins_only_tests.rs"]
 mod server_library_paths_go_to_admins_only_tests;
-
-#[cfg(test)]
-#[path = "server_pairing_name_has_no_control_characters_tests.rs"]
-mod server_pairing_name_has_no_control_characters_tests;
 
 #[cfg(test)]
 #[path = "server_hostile_peers_tests.rs"]

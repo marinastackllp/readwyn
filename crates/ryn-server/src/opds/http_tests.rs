@@ -41,9 +41,13 @@ fn http_1_0_closes_unless_it_keeps_the_connection_alive() {
 
 #[test]
 fn a_broken_request_is_refused() {
-    assert!(matches!(read("GET /\r\n\r\n"), Err(ReadError::Bad)));
     assert!(matches!(
-        read("GET /%zz HTTP/1.1\r\n\r\n"),
+        read("GET /\r\nHost: x\r\n\r\n"),
+        Err(ReadError::Bad)
+    ));
+    assert!(read("GET / HTTP/1.1\r\nHost: x\r\n\r\n").is_ok());
+    assert!(matches!(
+        read("GET /%zz HTTP/1.1\r\nHost: x\r\n\r\n"),
         Err(ReadError::Bad)
     ));
     assert!(matches!(
@@ -51,7 +55,7 @@ fn a_broken_request_is_refused() {
         Err(ReadError::Bad)
     ));
     assert!(matches!(read(""), Err(ReadError::Closed)));
-    let long = format!("GET /{} HTTP/1.1\r\n\r\n", "a".repeat(MAX_HEAD));
+    let long = format!("GET /{} HTTP/1.1\r\nHost: x\r\n\r\n", "a".repeat(MAX_HEAD));
     assert!(matches!(read(&long), Err(ReadError::Bad)));
 }
 
@@ -68,7 +72,7 @@ fn two_requests_follow_each_other_on_one_connection() {
 #[test]
 fn a_large_body_is_refused_before_it_is_read() {
     let big = format!(
-        "POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+        "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n",
         MAX_BODY + 1
     );
     assert!(matches!(read(&big), Err(ReadError::Bad)));
@@ -81,41 +85,22 @@ fn a_large_body_is_refused_before_it_is_read() {
 
 #[test]
 fn a_request_head_that_comes_too_slowly_ends_at_its_deadline() {
-    use std::io::Write;
     use std::net::{TcpListener, TcpStream};
-    use std::time::{Duration, Instant};
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    let sender = std::thread::spawn(move || {
-        let mut client = TcpStream::connect(address).unwrap();
-        for _ in 0..40 {
-            if client.write_all(b"G").is_err() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-    });
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (stream, _) = listener.accept().unwrap();
-    let started = Instant::now();
-    let reader = Deadline::new(stream);
-    reader.set(started + Duration::from_millis(500));
-    let mut buffered = io::BufReader::new(reader);
-    assert!(matches!(
-        read_request(&mut buffered),
-        Err(ReadError::Closed | ReadError::Io(_))
-    ));
-    let took = started.elapsed();
-    assert!(took < Duration::from_millis(900), "{took:?}");
-    drop(buffered);
-    sender.join().unwrap();
-}
+    client.write_all(b"GE").unwrap();
+    let mut reader = Deadline::new(stream);
+    let mut byte = [0u8];
 
-#[test]
-fn percent_encoding_round_trips() {
-    let text = "Sid’s library / 2";
-    assert_eq!(
-        percent::decode_strict(&percent::encode(text)).as_deref(),
-        Some(text)
-    );
-    assert_eq!(percent::encode("a b"), "a%20b");
+    reader.set(Instant::now() + Duration::from_secs(60));
+    assert_eq!(reader.read(&mut byte).unwrap(), 1);
+    reader.set(Instant::now());
+    let late = reader.read(&mut byte).unwrap_err();
+    assert_eq!(late.kind(), io::ErrorKind::TimedOut);
+
+    reader.set(Instant::now() + Duration::from_secs(60));
+    assert_eq!(reader.read(&mut byte).unwrap(), 1);
+    reader.set(Instant::now() + Duration::from_millis(1));
+    assert!(reader.read(&mut byte).is_err(), "no byte came, and no end");
 }

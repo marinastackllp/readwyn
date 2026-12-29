@@ -53,6 +53,10 @@ fn the_card_says_how_many_books_the_eject_adds() {
     assert_eq!(state.card_hints(), ["Eject to add 1 book"]);
     let state = sync(Some(contents(&[1], 0)), 0);
     assert_eq!(state.card_line(&kobo()), "Connected · up to date");
+    assert_eq!(
+        state.menu_sync_line(),
+        "Choose what to sync\u{a0}\u{2060}· up to date"
+    );
     assert!(state.card_hints().is_empty());
     assert!(sync(None, 0).card_hints().is_empty());
 }
@@ -77,6 +81,20 @@ fn the_card_says_that_more_e_readers_are_connected() {
     );
     state.devices.push(kindle);
     assert_eq!(state.card_hints()[1], "2 more e-readers are connected");
+}
+
+#[test]
+fn the_menu_counts_the_changes_and_is_not_up_to_date_with_places_to_review() {
+    let with_places = |changes| {
+        let mut state = sync(Some(contents(&[1], 0)), changes);
+        state.placed_highlights = Some((kobo().mount_point, 2));
+        state
+    };
+    assert_eq!(with_places(0).menu_sync_line(), "Choose what to sync");
+    assert_eq!(
+        with_places(8).menu_sync_line(),
+        "Choose what to sync\u{a0}\u{2060}· 8 changes"
+    );
 }
 
 #[test]

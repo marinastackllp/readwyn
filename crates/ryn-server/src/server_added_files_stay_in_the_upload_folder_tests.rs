@@ -1,4 +1,4 @@
-use super::server_upload_space_and_cleanup_tests::{MAC, call, pair, put, server};
+use super::server_upload_space_and_cleanup_tests::{MAC, call, pair, put, server, uploaded};
 use super::*;
 
 use ryn_api::health::{AddAction, AddChoice};
@@ -39,17 +39,29 @@ fn assert_refused(answer: &Reply) {
     }
 }
 
+fn add_books(library: &LibraryId, path: PathBuf) -> Call {
+    Call::AddBooks {
+        library: library.clone(),
+        files: vec![path],
+    }
+}
+
 #[test]
-fn sec_add_reviewed_of_a_paired_mac_refuses_a_file_outside_its_upload_folder() {
+fn sec_a_paired_mac_adds_no_file_outside_its_upload_folder() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Admin);
     let library = first_library(&server);
-    let outside = dir.path().join("private.epub");
+    put(&server, &session, "a.epub", "one", &book("Sent"));
+    let outside = server.uploads_of(MAC).with_file_name("private.epub");
     fs::write(&outside, book("Private")).unwrap();
-    let answer = call(&server, &session, add_reviewed(&library, outside), &[]);
-    assert_refused(&answer);
-    assert_eq!(books(&server, &library), 0, "the server added the file");
+    for path in [outside, uploaded("one/../../private.epub")] {
+        for add in [add_reviewed, add_books] {
+            let answer = call(&server, &session, add(&library, path.clone()), &[]);
+            assert_refused(&answer);
+            assert_eq!(books(&server, &library), 0, "the server added the file");
+        }
+    }
 }
 
 #[test]
@@ -72,96 +84,28 @@ fn sec_add_reviewed_of_a_paired_mac_adds_a_file_in_its_upload_folder() {
     );
 }
 
-#[test]
-fn sec_add_reviewed_of_a_paired_mac_refuses_a_path_with_dot_dot() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = server(&dir.path().join("home"));
-    let session = pair(&server, Level::Admin);
-    let library = first_library(&server);
-    put(&server, &session, "a.epub", "one", &book("Sent"));
-    let outside = dir.path().join("private.epub");
-    fs::write(&outside, book("Private")).unwrap();
-    let mut path = server.uploads_of(MAC).join("one");
-    let depth = server
-        .uploads_of(MAC)
-        .join("one")
-        .strip_prefix(dir.path())
-        .unwrap()
-        .components()
-        .count();
-    for _ in 0..depth {
-        path.push("..");
-    }
-    path.push("private.epub");
-    assert!(path.exists(), "the path leads to the file of the test");
-    let answer = call(&server, &session, add_reviewed(&library, path), &[]);
-    assert_refused(&answer);
-    assert_eq!(books(&server, &library), 0, "the server added the file");
-}
-
 #[cfg(unix)]
 #[test]
-fn sec_add_reviewed_of_a_paired_mac_refuses_a_link_out_of_its_upload_folder() {
+fn sec_a_paired_mac_adds_no_file_through_a_link_out_of_its_upload_folder() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Admin);
     let library = first_library(&server);
-    put(&server, &session, "a.epub", "one", &book("Sent"));
-    let outside = dir.path().join("private.epub");
-    fs::write(&outside, book("Private")).unwrap();
-    let link = server.uploads_of(MAC).join("one").join("link.epub");
-    std::os::unix::fs::symlink(&outside, &link).unwrap();
-    let answer = call(&server, &session, add_reviewed(&library, link), &[]);
-    assert_refused(&answer);
-    assert_eq!(books(&server, &library), 0, "the server added the file");
-}
-
-#[cfg(unix)]
-#[test]
-fn sec_add_books_of_a_paired_mac_refuses_a_link_out_of_its_upload_folder() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = server(&dir.path().join("home"));
-    let session = pair(&server, Level::Admin);
-    let library = first_library(&server);
-    put(&server, &session, "a.epub", "one", &book("Sent"));
-    let outside = dir.path().join("private.epub");
-    fs::write(&outside, book("Private")).unwrap();
-    let link = server.uploads_of(MAC).join("one").join("link.epub");
-    std::os::unix::fs::symlink(&outside, &link).unwrap();
-    let answer = call(
-        &server,
-        &session,
-        Call::AddBooks {
-            library: library.clone(),
-            files: vec![link],
-        },
-        &[],
-    );
-    assert_refused(&answer);
-    assert_eq!(books(&server, &library), 0, "the server added the file");
-}
-
-#[cfg(unix)]
-#[test]
-fn sec_a_link_of_a_folder_out_of_the_upload_folder_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = server(&dir.path().join("home"));
-    let session = pair(&server, Level::Admin);
-    let library = first_library(&server);
-    put(&server, &session, "a.epub", "one", &book("Sent"));
     let outside = dir.path().join("private");
     fs::create_dir_all(&outside).unwrap();
     fs::write(outside.join("b.epub"), book("Private")).unwrap();
-    let link = server.uploads_of(MAC).join("one").join("folder");
-    std::os::unix::fs::symlink(&outside, &link).unwrap();
-    let answer = call(
-        &server,
-        &session,
-        add_reviewed(&library, link.join("b.epub")),
-        &[],
-    );
-    assert_refused(&answer);
-    assert_eq!(books(&server, &library), 0, "the server added the file");
+    for (link, target, path) in [
+        ("link.epub", outside.join("b.epub"), "one/link.epub"),
+        ("folder", outside, "one/folder/b.epub"),
+    ] {
+        put(&server, &session, "a.epub", "one", &book("Sent"));
+        std::os::unix::fs::symlink(&target, server.uploads_of(MAC).join("one").join(link)).unwrap();
+        for add in [add_reviewed, add_books] {
+            let answer = call(&server, &session, add(&library, uploaded(path)), &[]);
+            assert_refused(&answer);
+            assert_eq!(books(&server, &library), 0, "the server added {path}");
+        }
+    }
 }
 
 #[test]

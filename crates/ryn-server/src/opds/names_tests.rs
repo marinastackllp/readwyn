@@ -49,6 +49,8 @@ fn a_host_with_other_characters_is_not_this_mac() {
         "mac local",
         "[fe80::1",
         "mac.local:port",
+        "[evil.example]",
+        "[::1]x",
     ] {
         assert!(!host_allowed(Some(host), &[]), "{host:?}");
     }

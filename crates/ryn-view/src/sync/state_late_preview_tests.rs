@@ -134,7 +134,24 @@ fn the_last_direction_that_the_user_asked_for_on_the_sync_screen_opens() {
     state.library.current = Some(library());
     let from = ask(&mut state, SyncDirection::FromDevice);
     let to = ask(&mut state, SyncDirection::ToDevice);
+    state.apply_sync_preview(&from, reply(1, SyncDirection::FromDevice));
+    assert_eq!(
+        shown(&state),
+        None,
+        "the user asked for the other direction"
+    );
     state.apply_sync_preview(&to, reply(2, SyncDirection::ToDevice));
     state.apply_sync_preview(&from, reply(1, SyncDirection::FromDevice));
     assert_eq!(shown(&state), Some((2, SyncDirection::ToDevice)));
+}
+
+#[test]
+fn a_reply_after_a_switch_to_another_library_and_back_opens_no_review() {
+    let mut state = ViewState::default();
+    state.library.current = Some(library());
+    let asked = ask(&mut state, SyncDirection::ToDevice);
+    state.select_library(LibraryId("work".to_owned()));
+    state.select_library(library());
+    state.apply_sync_preview(&asked, reply(1, SyncDirection::ToDevice));
+    assert_eq!(shown(&state), None);
 }

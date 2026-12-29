@@ -53,7 +53,14 @@ impl Home {
     }
 
     pub fn with_clock(config: &ServerConfig, clock: &Arc<StepClock>) -> Arc<Home> {
-        let dir = tempfile::tempdir().unwrap();
+        Home::in_dir(tempfile::tempdir().unwrap(), config, clock)
+    }
+
+    pub fn in_dir(
+        dir: tempfile::TempDir,
+        config: &ServerConfig,
+        clock: &Arc<StepClock>,
+    ) -> Arc<Home> {
         let mut paths = Paths::for_home(&dir.path().join("home"));
         paths.mount_roots = vec![dir.path().join("Volumes")];
         std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();

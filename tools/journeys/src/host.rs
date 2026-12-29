@@ -1708,13 +1708,18 @@ exit 1
     )
 }
 
-/// In its own process group, so that a signal to the group of the run does not end it.
+/// In its own process group, so that a signal to the group of the run does not end it. The signal
+/// can still end a new child before the child changes its group, so a second call follows.
 fn mac_end_jobs(vm: &str, label: &str, limit: Duration) -> Result<()> {
-    let mut command = Command::new("orchard");
-    command.args(["ssh", "vm", vm, &mac_end_jobs_script(label)]);
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let what = format!("orchard ssh vm {vm} (the end of the journeys)");
-    call(&mut command, None, limit, &what).map(|_| ())
+    let deadline = crate::batch::Deadline::after(limit);
+    let end = || {
+        let mut command = Command::new("orchard");
+        command.args(["ssh", "vm", vm, &mac_end_jobs_script(label)]);
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let what = format!("orchard ssh vm {vm} (the end of the journeys)");
+        call(&mut command, None, deadline.left(limit), &what).map(|_| ())
+    };
+    end().or_else(|_| end())
 }
 
 /// `orchard ssh` also ends with 1 if the connection fails: only the last line of the script gives

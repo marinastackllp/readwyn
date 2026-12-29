@@ -31,7 +31,9 @@ fn a_running_review_refuses_the_file() {
     state.health.review = Some(AddReview::new(Vec::new(), 0, LibraryId("a".into()), false));
     assert_eq!(
         state.open_file_start(&[PathBuf::from("/a.epub")]),
-        Some(OpenFileStart::Refused(finish_review().to_owned()))
+        Some(OpenFileStart::Refused(
+            "Finish the review first, then open the file again.".to_owned()
+        ))
     );
 }
 
@@ -48,119 +50,101 @@ fn the_first_file_opens_and_the_others_are_counted() {
     };
     assert_eq!(request.path, PathBuf::from("/a.epub"));
     assert_eq!(request.current, Some(LibraryId("a".into())));
-    assert_eq!(request.can_add, state.is_admin() && !state.unreachable());
     assert!(more.is_some_and(|text| text.contains("other 2 files")));
 }
 
 #[test]
-fn a_book_of_another_library_says_where_it_came_from() {
-    let state = state_with_two_libraries();
-    let found = state.found_book(&LibraryId("b".into()));
-    assert!(found.other);
-    assert_eq!(
-        found.notice(None),
-        Some("Opened from your Classics library.".to_owned())
-    );
-}
-
-#[test]
-fn the_notice_of_another_library_comes_before_the_other_files() {
-    let state = state_with_two_libraries();
-    let found = state.found_book(&LibraryId("b".into()));
-    assert_eq!(
-        found.notice(Some("One more.".to_owned())),
-        Some("Opened from your Classics library. One more.".to_owned())
-    );
-}
-
-#[test]
-fn a_book_of_the_current_library_says_only_the_other_files() {
-    let state = state_with_two_libraries();
-    let found = state.found_book(&LibraryId("a".into()));
-    assert!(!found.other);
-    assert_eq!(found.clone().notice(None), None);
-    assert_eq!(
-        found.notice(Some("One more.".to_owned())),
-        Some("One more.".to_owned())
-    );
-}
-
-#[test]
-fn the_book_of_an_add_is_the_added_one_first() {
-    let report = AddReport {
-        added: vec![BookId(1)],
-        duplicates: vec![(PathBuf::from("/a"), BookId(2))],
-        added_to: vec![(PathBuf::from("/a"), BookId(3))],
-        ..AddReport::default()
+fn a_file_can_be_added_only_on_a_server_that_answers_and_lets_this_device_change_it() {
+    use ryn_api::{Connection, Level, LinkState, Target};
+    let can_add = |connection: Connection| {
+        let mut state = state_with_two_libraries();
+        state.server.connection = connection;
+        match state.open_file_start(&[PathBuf::from("/a.epub")]) {
+            Some(OpenFileStart::Open { request, .. }) => request.can_add,
+            other => panic!("the file opens: {other:?}"),
+        }
     };
-    assert_eq!(file_added(&report), FileAdded::Attach(BookId(1)));
+    let there = |level, state| Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        level: Some(level),
+        state,
+        ..Connection::this_mac("Sid's iMac")
+    };
+    assert!(can_add(Connection::this_mac("Mac")));
+    assert!(can_add(there(Level::Admin, LinkState::Connected)));
+    assert!(!can_add(there(Level::Admin, LinkState::Unreachable)));
+    assert!(!can_add(there(Level::Reading, LinkState::Connected)));
+    assert!(!can_add(there(Level::Guest, LinkState::Connected)));
+}
+
+fn failed(reasons: &[&str]) -> Vec<(PathBuf, String)> {
+    let of = |reason: &&str| (PathBuf::from("/a"), (*reason).to_owned());
+    reasons.iter().map(of).collect()
 }
 
 #[test]
-fn the_book_of_an_add_is_the_duplicate_then_the_book_that_took_the_format() {
-    let duplicate = AddReport {
-        duplicates: vec![(PathBuf::from("/a"), BookId(2))],
-        added_to: vec![(PathBuf::from("/a"), BookId(3))],
-        ..AddReport::default()
-    };
-    assert_eq!(file_added(&duplicate), FileAdded::Attach(BookId(2)));
+fn an_added_file_opens_the_book_that_took_it_if_nothing_failed_and_no_review_waits() {
+    let none = AddReport::default();
     let added_to = AddReport {
         added_to: vec![(PathBuf::from("/a"), BookId(3))],
         ..AddReport::default()
     };
-    assert_eq!(file_added(&added_to), FileAdded::Attach(BookId(3)));
-}
-
-#[test]
-fn a_failed_file_comes_before_the_book() {
-    let report = AddReport {
+    let duplicate = AddReport {
+        duplicates: vec![(PathBuf::from("/a"), BookId(2))],
+        ..added_to.clone()
+    };
+    let added = AddReport {
         added: vec![BookId(1)],
-        failed: vec![(PathBuf::from("/a"), "broken".to_owned())],
-        ..AddReport::default()
+        ..duplicate.clone()
     };
-    assert_eq!(file_added(&report), FileAdded::Failed("broken".to_owned()));
-}
-
-#[test]
-fn an_add_without_a_book_has_no_pages() {
-    assert_eq!(
-        file_added(&AddReport::default()),
-        FileAdded::Failed("The file has no pages.".to_owned())
-    );
-}
-
-#[test]
-fn a_cancelled_review_stops_the_add() {
-    assert_eq!(review_done(None), ReviewDone::Stop);
-}
-
-#[test]
-fn a_review_without_a_book_stops_the_add() {
-    assert_eq!(review_done(Some(&AddReport::default())), ReviewDone::Stop);
-}
-
-#[test]
-fn a_review_that_failed_says_the_first_reason() {
-    let report = AddReport {
-        failed: vec![
-            (PathBuf::from("/a"), "first".to_owned()),
-            (PathBuf::from("/b"), "second".to_owned()),
-        ],
-        ..AddReport::default()
+    let review = AddReport {
+        review: vec![a_match()],
+        ..added.clone()
     };
-    assert_eq!(
-        review_done(Some(&report)),
-        ReviewDone::Failed("first".to_owned())
-    );
+    let broken = AddReport {
+        failed: failed(&["broken"]),
+        ..review.clone()
+    };
+    for (what, report, next) in [
+        (
+            "no book",
+            none,
+            FileAdded::Failed("The file has no pages.".into()),
+        ),
+        ("a new format", added_to, FileAdded::Attach(BookId(3))),
+        ("a duplicate", duplicate, FileAdded::Attach(BookId(2))),
+        ("a new book", added, FileAdded::Attach(BookId(1))),
+        ("a review", review, FileAdded::Review),
+        ("a failure", broken, FileAdded::Failed("broken".into())),
+    ] {
+        assert_eq!(file_added(&report), next, "{what}");
+    }
 }
 
 #[test]
-fn a_review_with_a_book_attaches_the_reader() {
-    let report = AddReport {
+fn the_end_of_a_review_gives_its_book_or_its_first_failure_or_stops_the_add() {
+    let book = AddReport {
         added_to: vec![(PathBuf::from("/a"), BookId(3))],
         ..AddReport::default()
     };
-    assert_eq!(review_done(Some(&report)), ReviewDone::Attach(BookId(3)));
+    let broken = AddReport {
+        failed: failed(&["first", "second"]),
+        ..book.clone()
+    };
+    for (what, report, next) in [
+        ("cancelled", None, ReviewDone::Stop),
+        ("no book", Some(AddReport::default()), ReviewDone::Stop),
+        ("a book", Some(book), ReviewDone::Attach(BookId(3))),
+        (
+            "a failure",
+            Some(broken),
+            ReviewDone::Failed("first".into()),
+        ),
+    ] {
+        assert_eq!(review_done(report.as_ref()), next, "{what}");
+    }
 }
 
 #[test]
@@ -175,7 +159,6 @@ fn the_attached_notice_names_the_library() {
         state.attached_notice(&LibraryId("b".into())),
         "Added to Classics."
     );
-    assert_eq!(state.attached_notice(&LibraryId("z".into())), "Added to .");
 }
 
 #[test]
@@ -190,6 +173,21 @@ fn file_urls_leave_the_list_and_other_urls_stay() {
     ];
     assert_eq!(take_file_urls(&mut urls), vec![a, b]);
     assert_eq!(urls, vec!["readwyn://share".to_owned()]);
+}
+
+#[test]
+fn links_to_books_leave_the_list_and_other_urls_stay() {
+    let mut urls = vec![
+        "readwyn://share".to_owned(),
+        "readwyn://book/main/12".to_owned(),
+        "readwyn://book/main/Emma".to_owned(),
+    ];
+    let link = ryn_api::BookLink {
+        library: LibraryId("main".into()),
+        book: BookId(12),
+    };
+    assert_eq!(take_book_links(&mut urls), vec![link]);
+    assert_eq!(urls, vec!["readwyn://share", "readwyn://book/main/Emma"]);
 }
 
 #[test]
@@ -211,13 +209,6 @@ fn a_found_book_shows_its_book_screen_also_from_the_3d_library() {
     assert_eq!(state.screen, Screen::Book);
     assert_eq!(state.book.selected, Some(BookId(5)));
     assert!(!state.from_3d);
-}
-
-#[test]
-fn a_book_of_another_library_is_in_another_library() {
-    let state = state_with_two_libraries();
-    assert!(!state.is_other_library(&LibraryId("a".into())));
-    assert!(state.is_other_library(&LibraryId("b".into())));
 }
 
 #[test]
@@ -285,33 +276,32 @@ fn an_open_file_releases_its_copy_only_if_no_reader_shows_it() {
 }
 
 #[test]
-fn a_found_book_that_shows_says_only_the_other_files() {
-    let state = state_with_two_libraries();
-    assert_eq!(
-        state.found_book_step(LibraryId("b".into()), Some("One more.".to_owned()), true),
-        FoundBookStep::Shown(Some("One more.".to_owned()))
-    );
-}
-
-#[test]
 fn a_found_book_of_another_library_selects_it_and_says_where_it_came_from() {
     let state = state_with_two_libraries();
-    let other = LibraryId("b".into());
-    let step = state.found_book_step(other.clone(), None, false);
-    assert_eq!(
-        step,
-        FoundBookStep::Open {
-            select: Some(other),
-            notice: Some("Opened from your Classics library.".to_owned()),
-        }
-    );
-    assert_eq!(
-        state.found_book_step(LibraryId("a".into()), None, false),
-        FoundBookStep::Open {
-            select: None,
-            notice: None,
-        }
-    );
+    let more = "One more.";
+    let from = "Opened from your Classics library.";
+    for (library, more, notice) in [
+        ("b", None, Some(from.to_owned())),
+        ("b", Some(more), Some(format!("{from} {more}"))),
+        ("a", None, None),
+        ("a", Some(more), Some(more.to_owned())),
+    ] {
+        let id = LibraryId(library.into());
+        let more = more.map(str::to_owned);
+        assert_eq!(
+            state.found_book_step(id.clone(), more.clone(), true),
+            FoundBookStep::Shown(more.clone()),
+            "{library}, {more:?}: a book that shows"
+        );
+        assert_eq!(
+            state.found_book_step(id.clone(), more.clone(), false),
+            FoundBookStep::Open {
+                select: (library == "b").then_some(id),
+                notice,
+            },
+            "{library}, {more:?}"
+        );
+    }
 }
 
 #[test]
@@ -389,11 +379,18 @@ fn only_the_review_of_an_added_file_opens_with_its_library() {
         state.apply_file_added(LibraryId("b".into()), &attach, true),
         FileAdded::Attach(BookId(1))
     );
-    assert_eq!(state.health.review, None);
     let review = AddReport {
         review: vec![a_match()],
         ..AddReport::default()
     };
+    let gone = "The library already has a similar book. To choose what to do, open the file and \
+                add it again.";
+    assert_eq!(
+        state.apply_file_added(LibraryId("b".into()), &review, false),
+        FileAdded::Failed(gone.to_owned()),
+        "the reader of the file is closed"
+    );
+    assert_eq!(state.health.review, None);
     assert_eq!(
         state.apply_file_added(LibraryId("b".into()), &review, true),
         FileAdded::Review

@@ -1,162 +1,46 @@
-use std::path::PathBuf;
-use std::sync::Arc;
-
+use ryn_api::HighlightColor::Blue;
 use ryn_api::calls::*;
-use ryn_api::{BookQuery, HighlightChange, HighlightColor, Level, LinkState, NewHighlight};
-use ryn_client::{Client, Host, Identity, NoAgent};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_server::{LibraryLock, Server, ServerConfig};
-use ryn_store::StepClock;
+use ryn_api::{BookQuery, HighlightChange, Level, ReadingPosition};
 
-struct Mac {
-    _dir: tempfile::TempDir,
-    paths: Paths,
-    server: Arc<Server>,
-    client: Client,
-}
-
-fn core(paths: &Paths, http: &Arc<ryn_http::FakeHttp>) -> Arc<Core> {
-    let http = http.clone();
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: StepClock::at(1_800_000_000_000, 1000),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
-}
-
-impl Mac {
-    fn new(name: &str) -> Mac {
-        let dir = tempfile::tempdir().unwrap();
-        let mut paths = Paths::for_home(&dir.path().join("home"));
-        paths.mount_roots = vec![dir.path().join("Volumes")];
-        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        ServerConfig {
-            enabled: true,
-            port: 0,
-            ..ServerConfig::default()
-        }
-        .save(&paths.app_support)
-        .unwrap();
-        let http = Arc::new(ryn_http::FakeHttp::new());
-        let core = core(&paths, &http);
-        let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(
-            core.clone(),
-            StepClock::at(1_800_000_000_000, 1000),
-            lock,
-            name.to_owned(),
-        )
-        .unwrap();
-        server.start().unwrap();
-        let client = Client::new(
-            core.clone(),
-            Host::InProcess(server.clone()),
-            Identity {
-                mac_id: core.device_id().to_owned(),
-                mac_name: name.to_owned(),
-            },
-            Arc::new(MemorySecrets::default()),
-            Arc::new(NoAgent),
-        );
-        Mac {
-            _dir: dir,
-            paths,
-            server,
-            client,
-        }
-    }
-
-    fn address(&self) -> String {
-        self.server.tcp_address().unwrap().to_string()
-    }
-
-    fn pair_with(&self, other: &Mac, level: Level) {
-        let code = other.client.new_pairing_code(level).unwrap();
-        self.client.connect_to(&other.address()).unwrap();
-        let connection = self.client.pair_with_code(&code.code).unwrap();
-        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
-    }
-}
+use crate::other_computer::highlight_with;
+use crate::two_computers::{Computer, small_book};
 
 #[test]
-fn the_kept_details_show_a_queued_note() {
-    let a = Mac::new("Sid's iMac");
-    let b = Mac::new("Sid's MacBook");
-    let root: PathBuf = a.paths.home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&root);
-    let library = a.client.import_calibre(None).unwrap().library.id;
-    let book = a
-        .client
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable)
-        .expect("the standard library has a readable book")
-        .id;
+fn each_page_of_a_kept_book_shows_the_changes_that_wait() {
+    let (a, b) = (Computer::new(), Computer::new());
+    let (library, book) = a.library_with(&small_book("The Long Road"));
     b.pair_with(&a, Level::Reading);
-
-    let made = (0..64)
-        .find_map(|chapter| {
-            b.client
-                .create_highlight(
-                    &library,
-                    book,
-                    &NewHighlight {
-                        chapter,
-                        start: 0,
-                        end: 20,
-                        color: HighlightColor::Yellow,
-                        note: Some("First thoughts.".into()),
-                    },
-                )
-                .ok()
-        })
-        .expect("a chapter with text");
-    let shown = b.client.book(&library, book).unwrap();
-    assert!(shown.annotations.iter().any(|h| h.id == made.id));
+    let client = &b.client;
+    client.set_available_offline(&library, book, true).unwrap();
+    let made = client.create_highlight(&library, book, &highlight_with(None));
+    let made = made.unwrap().id;
+    let rows = || client.list_books(&library, &BookQuery::default()).unwrap();
+    assert_eq!((rows()[0].highlights, rows()[0].notes), (1, 0));
+    assert_eq!(client.book(&library, book).unwrap().bookmarks, []);
 
     a.server.release();
-    b.client
-        .update_highlight(
-            &library,
-            book,
-            &made.id,
-            &HighlightChange::note(Some("Second thoughts, much longer.".into()))
-                .over(Some("First thoughts.")),
-        )
-        .expect("the change waits in the queue");
-    assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
+    let reader = client.open_reader(&library, book).unwrap();
+    let mut change = HighlightChange::note(Some("Second thoughts.".into())).over(None);
+    change.color = Some(Blue);
+    client
+        .update_highlight(&library, book, &made, &change)
+        .unwrap();
+    let place = ReadingPosition {
+        chapter: reader.chapters[1].clone(),
+        offset: 4,
+    };
+    let bookmark = client.add_bookmark(&library, book, &place).unwrap();
+    assert_eq!(client.pending_changes().unwrap().highlights, 1);
 
-    let reloaded = b.client.book(&library, book).unwrap();
-    let note = reloaded
-        .annotations
-        .iter()
-        .find(|h| h.id == made.id)
-        .expect("the highlight")
-        .note
-        .clone();
-    assert_eq!(
-        note.as_deref(),
-        Some("Second thoughts, much longer."),
-        "while the other Mac is away, the book screen shows the old note right after \
-         the user saved a new one: the kept details of the book do not take the queued \
-         change, so the next edit starts from the old note and writes it over the new one"
-    );
+    let detail = client.book(&library, book).unwrap();
+    let marks: Vec<&str> = detail.bookmarks.iter().map(|b| b.id.as_str()).collect();
+    assert_eq!(marks, [bookmark.id], "the book page");
+    let changed = (Some("Second thoughts.".to_owned()), Blue);
+    let shown = detail.into_highlight(&made).unwrap();
+    assert_eq!((shown.note, shown.color), changed, "the book page");
+    let chapter = client.reader_chapter(&library, book, 0).unwrap();
+    let shown = &chapter.highlights[0];
+    assert_eq!((shown.note.clone(), shown.color), changed, "the reader");
+    let row = &rows()[0];
+    assert_eq!((row.highlights, row.notes), (1, 1), "the library");
 }
