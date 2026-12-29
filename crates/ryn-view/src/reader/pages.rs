@@ -250,20 +250,13 @@ impl ReaderModel {
             if self.pages.layout_key.is_some() {
                 self.finish_turn_in_old_layout();
             }
-            if let (Some(_), None) = (self.pages.layout_key, self.place.target) {
+            if let (Some(_), None) = (self.pages.layout_key, self.place.target()) {
                 // The start of the spread of a narrower layout is before the kept offset: without
                 // `relaid`, each new layout moves the place back.
-                if self.scrolls() {
-                    self.place.target = self.kept_offset();
-                } else {
-                    let opening = self
-                        .place
-                        .opening
-                        .filter(|(chapter, _)| *chapter == self.place.spread.chapter)
-                        .map(|(_, offset)| offset);
-                    self.place.target =
-                        self.place.relaid.or(opening).or_else(|| self.kept_offset());
-                    self.place.relaid = self.place.target;
+                self.show_again(self.place_to_show());
+                if !self.scrolls() {
+                    self.place.relaid = self.place.relaid.or(self.place.target());
+                    self.place.held.wait_for(self.place.relaid);
                 }
             }
             self.pages.layouts.clear();
@@ -314,7 +307,7 @@ impl ReaderModel {
     pub fn update_spread_layouts(&mut self, geometry: Geometry, measure: &dyn Measure) {
         let per = geometry.pages;
         let need = |spread: SpreadRef| spread_need(spread, per);
-        if let Some(offset) = self.place.target {
+        if let Some(offset) = self.place.target() {
             self.lay_out(
                 self.place.spread.chapter,
                 Need::Offset(offset),
@@ -323,7 +316,7 @@ impl ReaderModel {
             );
             self.reach_in_spread(per);
         }
-        if self.place.target.is_none() {
+        if self.place.target().is_none() {
             self.lay_out(
                 self.place.spread.chapter,
                 need(self.place.spread),
@@ -353,6 +346,7 @@ impl ReaderModel {
             self.place.spread.page -= self.place.spread.page % geometry.pages;
         }
         self.follow_spread_pages(per);
+        self.keep_reading_position();
     }
 
     /// Until the next frame, the spread of a jump is the first page of its chapter. An action that
@@ -360,10 +354,10 @@ impl ReaderModel {
     pub(super) fn reach_target(&mut self) {
         if !self.scrolls() {
             self.reach_in_spread(self.pages.pages_per_spread());
-        } else if self.place.target.is_some() {
+        } else if self.place.target().is_some() {
             self.reach_in_column();
             if let Some(geometry) = self.pages.geometry
-                && self.place.target.is_none()
+                && self.place.target().is_none()
             {
                 self.fill_view(geometry.view_height);
             }
@@ -371,7 +365,7 @@ impl ReaderModel {
     }
 
     fn reach_in_spread(&mut self, per: usize) {
-        let Some(offset) = self.place.target else {
+        let Some(offset) = self.place.target() else {
             return;
         };
         let chapter = self.place.spread.chapter;
@@ -384,7 +378,7 @@ impl ReaderModel {
         let page = layout.page_for_offset(offset);
         let spread = page - page % per;
         self.place.spread.page = spread;
-        self.place.target = None;
+        self.place.held.reach(chapter, offset);
         // A new layout can leave the caret outside the pages that show. After a jump the caret
         // stays: Say All reads on from there.
         if self.place.relaid.is_some()
@@ -394,25 +388,13 @@ impl ReaderModel {
         {
             self.place.a11y_caret = layout.pages.get(spread).map(|first| (chapter, first.start));
         }
-        self.place.anchor = Some(offset);
-        // The start of the spread of the stored place counts as stored, so the reader stores no new
-        // place before a move.
-        let path = self.doc.book.chapters.get(chapter as usize);
-        let stored = self
-            .place
-            .saved
-            .as_ref()
-            .is_some_and(|s| Some(&s.chapter) == path && s.offset == offset);
-        if stored {
-            self.place.saved = self.spread_position();
-        }
     }
 
     /// The contents panel can make one page of a spread of two and keep the layout key.
     fn follow_spread_pages(&mut self, per: usize) {
         let before = self.pages.spread_pages.replace(per);
         if before.is_none_or(|before| before == per)
-            || self.place.target.is_some()
+            || self.place.target().is_some()
             || self.place.turn.is_some()
         {
             return;
@@ -421,10 +403,14 @@ impl ReaderModel {
         let Some(layout) = self.pages.layouts.get(&chapter).cloned() else {
             return;
         };
-        let spread = self.place.spread.page;
         if self.place.relaid.is_none() {
-            self.place.relaid = self.kept_offset();
+            self.place.relaid = self.place_to_show().map(|(_, offset)| offset);
         }
+        if let Some(offset) = self.place.relaid {
+            let page = layout.page_for_offset(offset);
+            self.place.spread.page = page - page % per;
+        }
+        let spread = self.place.spread.page;
         if let Some((caret_chapter, caret)) = self.place.a11y_caret
             && caret_chapter == chapter
             && !(spread..spread.saturating_add(per)).contains(&layout.page_for_offset(caret))
@@ -686,9 +672,11 @@ impl ReaderModel {
         self.check_count(index, &ends);
         if marks_moved {
             // The view Scroll keeps its page and its distance: the note moves a few words.
-            if index == self.place.spread.chapter && self.place.target.is_none() && !self.scrolls()
+            if index == self.place.spread.chapter
+                && self.place.target().is_none()
+                && !self.scrolls()
             {
-                self.place.target = self.current_offset();
+                self.show_again(self.place_to_show());
             }
             self.pages.layouts.remove(&index);
             self.pages.paginators.remove(&index);

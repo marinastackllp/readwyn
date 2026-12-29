@@ -73,7 +73,7 @@ impl ReaderView {
     fn shown_spread(&self) -> Option<SpreadRef> {
         self.model
             .place
-            .target
+            .target()
             .is_none()
             .then_some(self.model.place.spread)
     }

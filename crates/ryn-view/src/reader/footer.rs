@@ -69,7 +69,10 @@ impl ReaderModel {
     }
 
     pub fn back_item(&self) -> Option<BackItem> {
-        let (chapter, offset) = self.place.back_to.filter(|_| self.place.target.is_none())?;
+        let (chapter, offset) = self
+            .place
+            .back_to
+            .filter(|_| self.place.target().is_none())?;
         let counts = self.page_counts();
         // A chapter is laid out from its start, so a layout that is not complete still gives the
         // exact page of an offset before its end.
