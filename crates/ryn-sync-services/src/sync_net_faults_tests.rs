@@ -177,7 +177,7 @@ impl SecretStore for HeldSecrets<'_> {
     }
 }
 
-/// Each step holds the lock, so a second finish at the same time comes after the first one.
+/// Two threads would show a lock that ends early only by chance, so each step checks the lock.
 #[test]
 fn two_finishes_of_one_connection_both_end_with_the_account_connected() {
     let service = AuthService::default();

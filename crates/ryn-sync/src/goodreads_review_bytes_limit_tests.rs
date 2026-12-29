@@ -2,19 +2,18 @@ use ryn_http::FakeHttp;
 
 use super::*;
 
-/// Page 1 gives the user the reviews 1 to `count`, page 2 the next `count`, and so on.
-fn library(pages: usize, count: usize, review: usize) -> Arc<FakeHttp> {
+fn library(pages: usize, reviews_per_page: usize, review_bytes: usize) -> Arc<FakeHttp> {
     let http = Arc::new(FakeHttp::new());
     http.on(
         Method::Get,
         &format!("{BASE}/api/auth_user"),
         Response::ok(r#"<GoodreadsResponse><user id="4242"/></GoodreadsResponse>"#),
     );
-    let review = "r".repeat(review);
-    let total = pages * count;
+    let review = "r".repeat(review_bytes);
+    let total = pages * reviews_per_page;
     for page in 1..=pages {
-        let end = page * count;
-        let reviews: String = (end - count + 1..=end)
+        let end = page * reviews_per_page;
+        let reviews: String = (end - reviews_per_page + 1..=end)
             .map(|id| {
                 format!(
                     "<review><id>{id}</id><book><id>{id}</id><title>T</title></book>\

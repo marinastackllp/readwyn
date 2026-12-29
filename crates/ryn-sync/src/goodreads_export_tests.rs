@@ -151,9 +151,8 @@ fn start_of(review: &str) -> Option<usize> {
     read_export(&text).unwrap().remove(0).review_start
 }
 
-/// The API gives the first 300 characters of a review and counts its markup, but no line break. A
-/// start with more characters than the API gives would take a cut review for a whole one. A start
-/// with far fewer would take a short review for a cut one.
+/// The API counts the markup of a review in its first 300 characters, but no line break. A start
+/// with more characters than the API gives would take a cut review for a whole one.
 #[test]
 fn the_start_of_a_review_has_no_more_characters_than_the_api_gives() {
     assert_eq!(start_of(&"x".repeat(200)), None, "the API gives it whole");
@@ -163,14 +162,14 @@ fn the_start_of_a_review_has_no_more_characters_than_the_api_gives() {
         "u".repeat(50),
         "x".repeat(400)
     );
+    let markup_of_link = "<a href=\"\"></a>".len() + 50;
     let cut_link = format!("{}<a href=\"{}\">it</a>", "x".repeat(240), "u".repeat(90));
     let heart = format!("I <3 it.{}", "x".repeat(400));
     for (review, given) in [
         ("x".repeat(301), 300),
         ("x<br/>".repeat(301), 300),
         ("x ".repeat(200), 150),
-        // The link has 65 characters of markup, and two spaces are beside it.
-        (link, 300 - 65 - 2),
+        (link, 300 - markup_of_link - 2),
         (cut_link, 240),
         (heart, 300 - 2),
     ] {

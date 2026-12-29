@@ -36,9 +36,7 @@ impl<F: Fn(usize) -> String + Send + Sync> HttpClient for ReviewList<F> {
     }
 }
 
-/// `page` gives the body of page `n`, from 1. The result has the number of pages that the read asked
-/// for.
-fn fetch(
+fn fetch_and_count_pages(
     page: impl Fn(usize) -> String + Send + Sync + 'static,
 ) -> (Result<Vec<RemoteBook>, SyncError>, usize) {
     let http = Arc::new(ReviewList {
@@ -70,23 +68,23 @@ fn page(reviews: usize, end: usize, total: usize) -> String {
 
 #[test]
 fn a_page_of_the_review_list_has_at_most_200_reviews() {
-    let (books, _) = fetch(|_| page(200, 200, 200));
+    let (books, _) = fetch_and_count_pages(|_| page(200, 200, 200));
     assert_eq!(books.unwrap().len(), 200);
-    let (books, sent) = fetch(|n| page(201, n * 201, 1_000_000));
+    let (books, sent) = fetch_and_count_pages(|n| page(201, n * 201, 1_000_000));
     assert!(matches!(books, Err(SyncError::Parse(_))), "{books:?}");
     assert_eq!(sent, 1);
 }
 
 #[test]
 fn a_review_list_that_does_not_go_on_is_an_error() {
-    let (books, sent) = fetch(|_| page(1, 1, 3));
+    let (books, sent) = fetch_and_count_pages(|_| page(1, 1, 3));
     assert!(matches!(books, Err(SyncError::Parse(_))), "{books:?}");
     assert_eq!(sent, 2);
 }
 
 #[test]
 fn sec_a_review_list_without_an_end_stops_after_500_pages() {
-    let (books, sent) = fetch(|n| page(1, n, n + 1));
+    let (books, sent) = fetch_and_count_pages(|n| page(1, n, n + 1));
     assert!(matches!(books, Err(SyncError::Parse(_))), "{books:?}");
     assert_eq!(sent, 500);
 }

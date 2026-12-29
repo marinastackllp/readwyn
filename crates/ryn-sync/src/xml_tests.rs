@@ -20,7 +20,6 @@ fn an_attribute_value_keeps_its_white_space() {
     assert_eq!(root.attr("x"), Some("one\ttwo\r\nthree \t four"));
 }
 
-/// The stack of a thread has 2 MiB, and the callers of the parser need a part of it.
 #[test]
 fn sec_a_document_at_the_depth_limit_fits_a_small_stack_and_a_deeper_one_is_an_error() {
     let work = || {

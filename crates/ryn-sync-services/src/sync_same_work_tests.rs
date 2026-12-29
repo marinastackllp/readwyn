@@ -5,8 +5,7 @@ pub(super) struct FakeService {
     found: Option<String>,
     works: HashMap<String, String>,
     search_fails: bool,
-    /// The question of the works that fails, from 0.
-    works_fail: Option<usize>,
+    index_of_failing_works_request: Option<usize>,
     asked: Mutex<Vec<Vec<String>>>,
     pub(super) pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
     switched: Mutex<Vec<(String, String)>>,
@@ -22,7 +21,7 @@ impl FakeService {
                 .map(|(book, work)| ((*book).to_owned(), (*work).to_owned()))
                 .collect(),
             search_fails: false,
-            works_fail: None,
+            index_of_failing_works_request: None,
             asked: Mutex::new(Vec::new()),
             pushed: Mutex::new(Vec::new()),
             switched: Mutex::new(Vec::new()),
@@ -79,7 +78,7 @@ impl SyncService for FakeService {
     ) -> Result<HashMap<String, String>, SyncError> {
         let mut asked = self.asked.lock().unwrap();
         asked.push(book_ids.to_vec());
-        if self.works_fail == Some(asked.len() - 1) {
+        if self.index_of_failing_works_request == Some(asked.len() - 1) {
             return Err(SyncError::Status(500, "down".to_owned()));
         }
         Ok(book_ids
@@ -648,7 +647,7 @@ fn a_fault_of_a_search_leaves_the_book_out_with_the_message_of_the_fault() {
         (
             "the work of the book of the ISBN",
             FakeService {
-                works_fail: Some(0),
+                index_of_failing_works_request: Some(0),
                 ..found()
             },
             by_isbn(),
@@ -658,7 +657,7 @@ fn a_fault_of_a_search_leaves_the_book_out_with_the_message_of_the_fault() {
         (
             "the works of the books on the shelves",
             FakeService {
-                works_fail: Some(1),
+                index_of_failing_works_request: Some(1),
                 ..found()
             },
             by_isbn(),
@@ -668,7 +667,7 @@ fn a_fault_of_a_search_leaves_the_book_out_with_the_message_of_the_fault() {
         (
             "the work of the stored id",
             FakeService {
-                works_fail: Some(0),
+                index_of_failing_works_request: Some(0),
                 ..found()
             },
             by_id(),

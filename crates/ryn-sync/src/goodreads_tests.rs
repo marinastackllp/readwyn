@@ -79,7 +79,6 @@ fn the_dates_of_a_read_are_the_days_that_goodreads_writes() {
     assert_eq!(book.updated_at, time("2024-01-05T04:00:00Z"));
 }
 
-/// The API gives the first 300 characters of a review and does not count its line breaks.
 #[test]
 fn a_review_of_300_characters_can_be_cut_and_line_breaks_do_not_count() {
     let cut = |body: &str| {
