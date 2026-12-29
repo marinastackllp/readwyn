@@ -25,7 +25,7 @@ fn clipping(title: &str, text: &str, location: u32) -> String {
 }
 
 fn kindle_with_the_kfx_book(env: &Env, clippings: &[String]) -> PathBuf {
-    let mount = env.paths.mount_roots[0].join("Kindle");
+    let mount = env.kindle();
     fs::create_dir_all(mount.join("documents")).unwrap();
     fs::create_dir_all(mount.join("system")).unwrap();
     fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
@@ -48,7 +48,8 @@ fn names_the_book(review: &SyncPreview, book: BookId) {
     assert_eq!(named[0].kind, LeftOutKind::Book);
     assert_eq!(
         named[0].reason,
-        ryn_text::text!("core-sync-highlights-of-another-book")
+        "Some highlights on the device can be of this book or of another one, so this sync \
+         leaves them out. The rest of the sync goes on."
     );
 }
 
@@ -56,7 +57,7 @@ fn names_the_book(review: &SyncPreview, book: BookId) {
 fn a_second_book_of_the_title_on_a_kindle_deletes_no_highlight_of_the_library() {
     for merge in [false, true] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.core.create_library("Home").unwrap().id;
         let file = env.file("Red Rising - Pierce Brown.epub", &epub(&red_rising()));
         let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
         let clippings = [(FREE, 10), (HOPE, 30)]
@@ -95,7 +96,7 @@ fn a_second_book_of_the_title_on_a_kindle_deletes_no_highlight_of_the_library() 
 fn a_clipping_of_a_removed_book_with_a_longer_title_changes_no_highlight_of_the_library() {
     for merge in [false, true] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.core.create_library("Home").unwrap().id;
         let file = env.file("Red Rising - Pierce Brown.epub", &epub(&red_rising()));
         let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
         let own = clipping("Red Rising (Brown, Pierce)", FREE, 10);
@@ -135,7 +136,7 @@ fn a_clipping_of_a_removed_book_with_a_longer_title_changes_no_highlight_of_the_
 #[test]
 fn the_review_of_an_android_tolino_names_a_book_whose_title_is_there_twice() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let file = env.file("Red Rising - Pierce Brown.epub", &epub(&red_rising()));
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
     let mount = env.paths.mount_roots[0].join("tolino");
