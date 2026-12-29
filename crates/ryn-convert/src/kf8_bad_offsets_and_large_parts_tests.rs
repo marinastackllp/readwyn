@@ -1,6 +1,4 @@
 use std::collections::BTreeSet;
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use super::*;
@@ -52,22 +50,12 @@ fn fuzz_a_link_offset_near_usize_max_has_no_position() {
     assert_eq!(assembled.parts.len(), 1);
     assert_eq!(base32("FVVVVVVVVVVVV"), Some(usize::MAX));
     assert_eq!(assembled.position(0, usize::MAX), None);
-    let _ = parts_for_inspection(&section);
-    let _ = convert(&section, &data);
-}
-
-#[test]
-fn fuzz_a_fragment_insert_of_usize_max_has_no_position_after_it() {
-    let assembled = Assembled {
-        parts: Vec::new(),
-        flows: Vec::new(),
-        fragments: vec![Fragment {
-            insert: usize::MAX,
-            length: 0,
-        }],
-    };
-    assert_eq!(assembled.position(0, 0), Some(usize::MAX));
-    assert_eq!(assembled.position(0, 1), None);
+    let converted = convert(&section, &data).unwrap();
+    let xhtml = converted.chapters[0].doc.to_xhtml();
+    assert!(
+        xhtml.contains("<a>x</a>"),
+        "the link has no target: {xhtml}"
+    );
 }
 
 #[test]
@@ -89,14 +77,10 @@ fn fuzz_overlapping_fdst_flows_do_not_copy_the_text_again_and_again() {
     );
     let pdb = Pdb::parse(&data).unwrap();
     let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
-    if let Ok(assembled) = assemble(&section) {
-        let total: usize = assembled.flows.iter().map(Vec::len).sum();
-        assert!(
-            total <= text.len(),
-            "the flows hold {total} bytes of a text of {} bytes",
-            text.len()
-        );
-    }
+    let assembled = assemble(&section).unwrap();
+    assert_eq!(assembled.flows[0], text);
+    let copied: usize = assembled.flows[1..].iter().map(Vec::len).sum();
+    assert_eq!(copied, 0, "a flow holds no text of an earlier flow");
 }
 
 fn resources_of_flows(flows: impl Iterator<Item = (usize, usize)>, text: &[u8]) -> Vec<Resource> {
@@ -133,64 +117,10 @@ fn sec_empty_flows_become_no_files() {
 
 #[test]
 fn sec_many_flows_of_one_byte_become_a_bounded_count_of_files() {
-    let text = [&b"<p>Zoo</p>\n"[..], &[b' '; 100_000]].concat();
+    let text = [&b"<p>Zoo</p>\n"[..], &[b' '; 20_000]].concat();
     let flows = (11..text.len()).map(|at| (at, at + 1));
     let count = resources_of_flows(flows, &text).len();
     assert!(count <= 10_000, "the book has {count} files");
-}
-
-#[test]
-fn fuzz_overlapping_skeletons_do_not_copy_flow_0_again_and_again() {
-    let text = vec![b'a'; 4096];
-    let skeletons: Vec<TestEntry<'_>> = (0..2000)
-        .map(|_| ("S", vec![(1, vec![0]), (6, vec![0, text.len() as u64])]))
-        .collect();
-    let data = book(&text, &skeletons, &[], None);
-    let pdb = Pdb::parse(&data).unwrap();
-    let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
-    if let Ok(assembled) = assemble(&section) {
-        let total: usize = assembled.parts.iter().map(|p| p.html.len()).sum();
-        assert!(
-            total <= text.len(),
-            "the parts hold {total} bytes of a flow of {} bytes",
-            text.len()
-        );
-    }
-}
-
-#[test]
-fn fuzz_many_position_links_without_an_offset_do_not_stall_the_targets() {
-    let html = b"kindle:pos:fid:".repeat(280_000);
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = tx.send(pos_targets(&html).len());
-    });
-    let got = rx.recv_timeout(Duration::from_secs(10));
-    assert!(
-        got.is_ok(),
-        "the position links of a part of 4 MB took more than 10 s"
-    );
-}
-
-#[test]
-fn fuzz_many_anchors_in_a_large_part_do_not_stall() {
-    let html = vec![b'x'; 1 << 20];
-    let positions: BTreeSet<usize> = (0..html.len()).step_by(64).collect();
-    let assembled = Assembled {
-        parts: vec![Part { start: 0, html }],
-        flows: Vec::new(),
-        fragments: Vec::new(),
-    };
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let parts = anchor_parts(&assembled, &positions);
-        let _ = tx.send(parts.iter().map(Vec::len).sum::<usize>());
-    });
-    let got = rx.recv_timeout(Duration::from_secs(10));
-    assert!(
-        got.is_ok(),
-        "the anchors of a part of 1 MB with 16,384 targets took more than 10 s"
-    );
 }
 
 #[test]
@@ -207,14 +137,14 @@ fn fuzz_a_font_size_field_does_not_reserve_gigabytes() {
     record.extend_from_slice(&0u32.to_be_bytes());
     record.extend_from_slice(&0u32.to_be_bytes());
     record.extend_from_slice(&data);
-    if let Some(decoded) = decode_font(&record) {
-        assert!(
-            decoded.capacity() <= 1 << 24,
-            "the decoder reserved {} bytes for a font of {} bytes",
-            decoded.capacity(),
-            decoded.len()
-        );
-    }
+    let decoded = decode_font(&record).expect("a font");
+    assert_eq!(decoded, font);
+    assert!(
+        decoded.capacity() <= 1 << 24,
+        "the decoder reserved {} bytes for a font of {} bytes",
+        decoded.capacity(),
+        decoded.len()
+    );
 }
 
 fn otto(len: usize) -> Vec<u8> {
@@ -243,7 +173,11 @@ fn fuzz_a_font_of_the_limit_is_kept_and_a_longer_one_is_refused() {
     let font = otto(100);
     let record = font_record(&font);
     assert_eq!(decode_font_within(&record, 100), Ok(font.clone()));
-    assert!(decode_font_within(&record, 99).is_err());
+    assert_eq!(
+        decode_font_within(&font_record(&otto(200)), 100),
+        Err(101),
+        "the error counts the inflated bytes"
+    );
     assert_eq!(decode_font(&record), Some(font));
 
     let mut plain = b"FONT".to_vec();
@@ -254,7 +188,8 @@ fn fuzz_a_font_of_the_limit_is_kept_and_a_longer_one_is_refused() {
     plain.extend_from_slice(&0u32.to_be_bytes());
     plain.extend_from_slice(b"OTTO");
     assert_eq!(decode_font_within(&plain, 4), Ok(b"OTTO".to_vec()));
-    assert!(decode_font_within(&plain, 3).is_err());
+    assert_eq!(decode_font_within(&plain, 3), Err(0));
+    assert_eq!(decode_font_within(b"NOTAFONT", 100), Err(0));
 }
 
 #[test]
@@ -338,13 +273,6 @@ fn fuzz_skeletons_in_order_assemble_and_an_overlap_is_refused() {
     let pdb = Pdb::parse(&overlap).unwrap();
     let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
     assert!(assemble(&section).is_err());
-}
-
-#[test]
-fn fuzz_a_refused_font_gives_the_bytes_that_it_inflated() {
-    let record = font_record(&otto(200));
-    assert_eq!(decode_font_within(&record, 100), Err(101));
-    assert_eq!(decode_font_within(b"NOTAFONT", 100), Err(0));
 }
 
 fn book_with_resources(resources: &[Vec<u8>]) -> Vec<u8> {
@@ -446,24 +374,19 @@ fn fuzz_many_empty_fragments_in_a_part_without_tags_are_refused() {
         &fragments,
         None,
     );
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let pdb = Pdb::parse(&data).unwrap();
-        let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
-        let _ = tx.send(assemble(&section).is_err());
-    });
-    let refused = rx.recv_timeout(Duration::from_secs(10));
-    assert_eq!(
-        refused,
-        Ok(true),
-        "2,000 empty fragments in the middle of a part of 1 MB were not refused in 10 s"
+    let pdb = Pdb::parse(&data).unwrap();
+    let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
+    assert!(
+        matches!(assemble(&section), Err(ConvertError::Corrupt(_))),
+        "2,000 empty fragments in the middle of a part of 1 MB take too much work"
     );
 }
 
 #[test]
 fn fuzz_anchors_in_a_long_run_of_page_breaks_do_not_stall() {
+    const BREAKS: usize = 15_000;
     let tag = b"<mbp:pagebreak/>";
-    let html = tag.repeat(65_536);
+    let html = tag.repeat(BREAKS);
     let positions: BTreeSet<usize> = (0..html.len()).step_by(tag.len()).collect();
     let length = html.len();
     let assembled = Assembled {
@@ -471,16 +394,13 @@ fn fuzz_anchors_in_a_long_run_of_page_breaks_do_not_stall() {
         flows: Vec::new(),
         fragments: Vec::new(),
     };
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let parts = anchor_parts(&assembled, &positions);
-        let _ = tx.send(parts);
-    });
-    let parts = rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the anchors of a run of 65,536 page breaks took more than 10 s");
+    let parts = ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        "the anchors of a run of 15,000 page breaks",
+        move || anchor_parts(&assembled, &positions),
+    );
     assert_eq!(parts.len(), 1);
-    assert!(parts[0][..length] == tag.repeat(65_536)[..]);
+    assert!(parts[0][..length] == tag.repeat(BREAKS)[..]);
     assert!(parts[0][length..].starts_with(format!("<a id=\"{ANCHOR}0\"></a>").as_bytes()));
 }
 

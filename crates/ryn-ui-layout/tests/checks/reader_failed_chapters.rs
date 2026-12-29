@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::*;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::PageTurn;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderView;
@@ -111,4 +111,67 @@ fn a_chapter_that_never_loads_is_asked_for_rarely_and_says_its_error_once() {
     assert!(!wait_until(&view, vcx, 60, shows_error));
     let asked = asked(&calls, 1) - before;
     assert!((1..=20).contains(&asked), "{asked} loads in a minute");
+}
+
+type Act = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+
+const BEFORE_THE_LOAD: [(&str, Act); 4] = [
+    ("nothing", |_, _| {}),
+    ("a narrower window", |_, vcx| {
+        vcx.simulate_resize(size(px(1200.), px(800.)))
+    }),
+    ("the contents", |view, vcx| {
+        update_reader(view, vcx, |r, _, cx| r.toggle_contents(cx))
+    }),
+    ("a larger text", |view, vcx| {
+        update_reader(view, vcx, |r, _, cx| {
+            let settings = ryn_api::ReaderSettings {
+                font_size: Some(19.),
+                ..r.model.doc.settings
+            };
+            r.set_settings(settings, cx)
+        })
+    }),
+];
+
+#[test]
+fn the_last_page_that_loads_late_reads_the_book_also_after_a_new_layout() {
+    for chapters in [1, 2] {
+        for (what, act) in BEFORE_THE_LOAD {
+            let what = format!("{chapters} chapters, {what}");
+            let last = chapters - 1;
+            let mut fake = middlemarch();
+            fake.reader_settings.page_turn = ryn_api::PageTurn::None;
+            fake.chapter_failures.lock().unwrap().insert(last, 3);
+            let positions = fake.positions.clone();
+            let chapter = chapter(PROSE, 2, vec![]);
+            let mut book = reader_book("Middlemarch", &chapter, 0);
+            book.chapters = (0..chapters).map(|i| format!("c{i}.xhtml")).collect();
+            book.chapter_lengths = vec![chapter.length - 1; chapters as usize];
+            let mut cx = TestAppContext::single();
+            fake.reader = Some((book, chapter));
+            let (view, vcx) = open(&mut cx, fake, ryn_api::Appearance::default(), 1280., 800.);
+            update(&view, vcx, |v, _, cx| v.select_book(ryn_api::BookId(1), cx));
+            update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+            settle(vcx);
+            if last > 0 {
+                update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+                settle(vcx);
+            }
+            let loaded = |r: &ReaderView| r.layout(last).is_some();
+            assert!(!read_reader(&view, vcx, loaded), "{what}: loads late");
+            act(&view, vcx);
+            settle(vcx);
+            assert!(wait_until(&view, vcx, 60, loaded), "{what}: loads");
+            settle(vcx);
+            assert_eq!(read_reader(&view, vcx, |r| r.percent()), 100, "{what}");
+            let stored = positions.lock().unwrap().last().cloned();
+            let stored = stored.expect("a stored place");
+            assert_eq!(stored.chapter, format!("c{last}.xhtml"), "{what}");
+            let end = read_reader(&view, vcx, |r| {
+                r.layout(last).unwrap().pages.last().unwrap().end
+            });
+            assert_eq!(stored.offset, end, "{what}");
+        }
+    }
 }

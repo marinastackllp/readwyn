@@ -1,4 +1,4 @@
-use std::io::{ErrorKind as IoErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,7 +7,7 @@ use ryn_api::{Level, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_protocol::keys::HybridKey;
-use ryn_protocol::wire::{Admission, Call, Greeting};
+use ryn_protocol::wire::{Admission, Call, Greeting, Reply, read_frame};
 use ryn_server::client_side;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
@@ -72,7 +72,6 @@ fn sec_guest_connections_refuse_a_huge_ping_body_before_it_arrives() {
 
     let code = server.new_pairing_code(Level::Guest).unwrap().code;
     let key = HybridKey::generate();
-    let mut streams = Vec::new();
     let mut first = open(address);
     hello(&mut first);
     let admission = client_side::pair_after_hello(&mut first, MAC_ID, &key, &code).unwrap();
@@ -82,50 +81,32 @@ fn sec_guest_connections_refuse_a_huge_ping_body_before_it_arrives() {
             level: Level::Guest
         }
     );
-    streams.push(first);
 
-    for _ in 0..3 {
-        let mut stream = open(address);
-        hello(&mut stream);
-        let opening = client_side::prove(&stream, MAC_ID, &key);
-        let admission = client_side::step(&mut stream, &opening).unwrap();
-        assert_eq!(
-            admission,
-            Admission::Welcome {
-                level: Level::Guest
-            }
-        );
-        streams.push(stream);
-    }
+    let mut second = open(address);
+    hello(&mut second);
+    let opening = client_side::prove(&second, MAC_ID, &key);
+    let admission = client_side::step(&mut second, &opening).unwrap();
+    assert_eq!(
+        admission,
+        Admission::Welcome {
+            level: Level::Guest
+        }
+    );
 
     let header = serde_json::to_vec(&Call::Ping).unwrap();
     let mut head = Vec::new();
     head.extend_from_slice(&(header.len() as u32).to_be_bytes());
     head.extend_from_slice(&header);
     head.extend_from_slice(&0xFFFF_FFFFu64.to_be_bytes());
-    for stream in &mut streams {
+    for (name, stream) in [("paired", &mut first), ("signed-in", &mut second)] {
         let _ = stream.write_all(&head);
         let _ = stream.write_all(&vec![0u8; 64 << 10]);
         let _ = stream.flush();
-    }
-
-    for (n, stream) in streams.iter_mut().enumerate() {
-        let mut buf = [0u8; 256];
-        match stream.read(&mut buf) {
-            Ok(_) => {}
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    IoErrorKind::ConnectionReset
-                        | IoErrorKind::ConnectionAborted
-                        | IoErrorKind::BrokenPipe
-                        | IoErrorKind::UnexpectedEof
-                ) => {}
-            Err(error) => panic!(
-                "connection {n} of a Guest Mac announced a body of 4 GiB for a Ping (a call \
-                 without a body), and the server neither answered nor closed the connection \
-                 within 10 s ({error}): it waits to buffer the whole body on every signed-in \
-                 connection before it checks the call and its level"
+        match read_frame::<Reply>(stream) {
+            Ok((reply, _)) => assert!(matches!(reply, Reply::Err(_)), "{name}: {reply:?}"),
+            Err(error) => assert!(
+                !matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+                "the server waits for a body of 4 GiB of a Ping on a {name} connection"
             ),
         }
     }

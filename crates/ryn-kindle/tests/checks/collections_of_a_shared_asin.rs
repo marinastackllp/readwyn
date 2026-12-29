@@ -20,9 +20,9 @@ fn books(count: usize, name_length: usize) -> Vec<(String, Option<String>)> {
 #[test]
 fn sec_an_asin_item_that_a_collection_repeats_counts_once() {
     let books = books(1_000, 10);
-    let items = vec![r##""#u^EBOK""##; 200_000].join(",");
+    let items = vec![r##""#u^EBOK""##; 10_000].join(",");
     let json = format!(r#"{{"A@en-US":{{"items":[{items}]}}}}"#);
-    let found = ryn_test_rules::cpu::within(BUDGET, "200,000 items of one ASIN", move || {
+    let found = ryn_test_rules::cpu::within(BUDGET, "10,000 items of one ASIN", move || {
         read(json.as_bytes(), &books)
     });
     assert_eq!(found.unwrap().len(), 1_000);

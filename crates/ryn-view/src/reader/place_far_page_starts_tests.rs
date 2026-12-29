@@ -120,7 +120,7 @@ fn go_to_page_of_a_far_chapter_shows_the_page_that_the_user_typed() {
     model.update_spread_layouts(one_page(), &NoMeasure);
 
     assert!(
-        model.place.target.is_none(),
+        model.place.target().is_none(),
         "the place of the jump is found"
     );
     assert_eq!(

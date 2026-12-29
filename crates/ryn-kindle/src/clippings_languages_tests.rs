@@ -187,6 +187,11 @@ fn the_kind_comes_from_the_words_of_every_language_and_version() {
             Highlight,
         ),
         (
+            "- Ihr Lesezeichen bei Position 1234 | Hinzugefügt am x",
+            "",
+            Bookmark,
+        ),
+        (
             "- Deine Markierung bei Position 1234 | Hinzugefügt am x",
             "Text",
             Highlight,
@@ -399,6 +404,11 @@ fn a_page_word_of_any_language_gives_the_page() {
             "{facts}"
         );
     }
+    let ranged = one(
+        "- Ihre Markierung auf Seite 5 | bei Position 10-12 | Hinzugefügt am x",
+        "Text",
+    );
+    assert_eq!((ranged.page, ranged.location), (Some(5), Some((10, 12))));
     let unnumbered = one(
         "- Your Highlight on Unnumbered Page | Location 1234 | Added on x",
         "Text",
@@ -482,6 +492,14 @@ fn the_date_forms_of_every_language_and_version_give_the_time() {
         ("已添加至 2014年3月5日 星期三 22:43:05", evening),
         ("Added on Wednesday, March 5, 2014 10:43:05 PM", evening),
         ("Added on Monday, December 1, 2014 9:05:07 AM", morning),
+        (
+            "Added on Monday, December 1, 2014 1:30:00 PM",
+            local(2014, 12, 1, 13, 30, 0),
+        ),
+        (
+            "Added on Monday, December 1, 2014 12:15:00 AM",
+            local(2014, 12, 1, 0, 15, 0),
+        ),
         ("Added on Wednesday, 5 March 2014 22:43:05", evening),
         ("Hinzugefügt am Mittwoch, 5. März 2014 22:43:05", evening),
         ("Hinzugefügt am Montag, 1. Dezember 2014 09:05:07", morning),

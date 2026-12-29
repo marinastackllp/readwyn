@@ -8,7 +8,7 @@ use gpui::{App, Application};
 
 const CASE: &str = "RYN_UI_SIGNALLED_APP";
 const READY: &str = "the app runs";
-const ASKED: &str = "the app stays";
+const ASKED: &str = "the app is asked, time";
 const STORED: &str = "the quit stores";
 
 fn say(line: &str) {
@@ -26,9 +26,7 @@ fn app_in_a_child() {
             let mut asked = 0;
             cx.on_should_quit(move |_| {
                 asked += 1;
-                if asked == 1 {
-                    say(ASKED);
-                }
+                say(&format!("{ASKED} {asked}"));
                 asked > 1
             });
         }
@@ -101,7 +99,8 @@ fn a_signal_of_the_end_of_the_session_quits_the_app_with_its_stores() {
 fn an_app_that_refuses_the_quit_runs_on_and_the_next_signal_asks_again() {
     let mut app = Signalled::start("refuses once");
     app.send(libc::SIGTERM);
-    assert!(app.says(ASKED), "the signal did not ask the app");
+    assert!(app.says(&format!("{ASKED} 1")), "the signal did not ask");
     app.send(libc::SIGTERM);
+    assert!(app.says(&format!("{ASKED} 2")), "the app did not run on");
     app.ends_after_its_stores();
 }

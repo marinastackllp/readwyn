@@ -931,6 +931,8 @@ struct Writer<'p> {
     sheets: HashMap<String, Vec<Rule>>,
     styles_by_sources: HashMap<Vec<StyleSource>, Rc<Styles>>,
     style_rules: usize,
+    max_style_rules: usize,
+    max_open_elements: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -956,6 +958,8 @@ impl<'p> Writer<'p> {
             sheets: HashMap::new(),
             styles_by_sources: HashMap::new(),
             style_rules: 0,
+            max_style_rules: MAX_STYLE_RULES,
+            max_open_elements: MAX_OPEN_ELEMENTS,
         }
     }
 
@@ -1073,7 +1077,7 @@ impl<'p> Writer<'p> {
         if let Some(styles) = self.styles_by_sources.get(&sources) {
             return Ok(Rc::clone(styles));
         }
-        let room = MAX_STYLE_RULES.saturating_sub(self.style_rules);
+        let room = self.max_style_rules.saturating_sub(self.style_rules);
         let package = self.package;
         let mut rules: Vec<Rule> = Vec::new();
         for source in &sources {
@@ -1125,7 +1129,7 @@ impl<'p> Writer<'p> {
                         skip -= close_named("head", &mut stack, &mut open, &mut self.out);
                     }
                     let void = self_closing || VOID.contains(&name.as_str());
-                    if !void && stack.len() >= MAX_OPEN_ELEMENTS {
+                    if !void && stack.len() >= self.max_open_elements {
                         return Err(too_long());
                     }
                     let skips = matches!(name.as_str(), "head" | "title")
@@ -1334,7 +1338,7 @@ fn prepare_image(name: &str, bytes: &[u8]) -> Option<Vec<u8>> {
         return Some(bytes.to_vec());
     }
     let image = ryn_formats::raster::decode_scaled(bytes, LONGEST_SIDE, LONGEST_SIDE)?;
-    Some(fitting_jpeg(&image))
+    Some(fitting_jpeg(&image, MAX_IMAGE))
 }
 
 fn flatten(image: &DynamicImage) -> RgbImage {
@@ -1355,7 +1359,7 @@ fn jpeg(image: &RgbImage, quality: u8) -> Vec<u8> {
     out
 }
 
-fn fitting_jpeg(image: &DynamicImage) -> Vec<u8> {
+fn fitting_jpeg(image: &DynamicImage, limit: usize) -> Vec<u8> {
     let image = if image.width().max(image.height()) > LONGEST_SIDE {
         image.resize(LONGEST_SIDE, LONGEST_SIDE, FilterType::Triangle)
     } else {
@@ -1365,7 +1369,7 @@ fn fitting_jpeg(image: &DynamicImage) -> Vec<u8> {
     loop {
         for quality in [90, 80, 70, 60] {
             let out = jpeg(&rgb, quality);
-            if out.len() <= MAX_IMAGE {
+            if out.len() <= limit {
                 return out;
             }
         }

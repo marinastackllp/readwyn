@@ -1,5 +1,6 @@
 use super::*;
-use crate::write::{BookChange, BookmarkChange, DeviceWrite, NewWord, NoteChange};
+use crate::send::DetailsChange;
+use crate::write::{BookChange, BookmarkChange, DeviceWrite, NewWord, NoteChange, WordChange};
 use crate::{KoboDevice, detect};
 use ryn_api::{HighlightColor, Timestamp};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
@@ -35,6 +36,13 @@ fn count(device: &KoboDevice, query: &str) -> i64 {
         .unwrap()
 }
 
+fn text_of(device: &KoboDevice, query: &str) -> String {
+    Connection::open(device.mount.join(".kobo/KoboReader.sqlite"))
+        .unwrap()
+        .query_row(query, [], |r| r.get(0))
+        .unwrap()
+}
+
 #[test]
 fn an_error_of_sqlite_shows_a_message_of_the_locale_and_no_text_of_sqlite() {
     let error = KoboError::from(rusqlite::Error::InvalidQuery);
@@ -44,6 +52,9 @@ fn an_error_of_sqlite_shows_a_message_of_the_locale_and_no_text_of_sqlite() {
     let error = device.read_books().unwrap_err();
     assert!(!error.to_string().contains(['\n', '\r']), "{error}");
     assert!(!error.to_string().contains("SELECT"), "{error}");
+    std::fs::write(device.database(), "This is not a database. ".repeat(100)).unwrap();
+    let error = device.read_books().unwrap_err();
+    assert_eq!(error.to_string(), text!("kobo-database-unreadable"));
 }
 
 #[test]
@@ -158,37 +169,106 @@ fn triggers_leave_out_the_writes_of_their_tables() {
             unwritten: vec![Part::ReadingValues, Part::Words],
         }
     );
-    let write = DeviceWrite {
-        word_inserts: vec![NewWord {
-            text: "ephemeral".into(),
-            volume_id: BOOK.into(),
-            dict_suffix: "-en".into(),
-            created: Timestamp(1_790_000_000_000),
-        }],
+    let columns = "ReadStatus || ',' || ___PercentRead || ',' || Title";
+    let book = format!("SELECT {columns} FROM content WHERE ContentType = 6");
+    let before = text_of(&device, &book);
+    let change = |change: BookChange| DeviceWrite {
         books: vec![BookChange {
             content_id: BOOK.into(),
-            read_status: Some(1),
-            ..BookChange::default()
+            ..change
         }],
         ..DeviceWrite::default()
     };
-    let report = device
-        .write_annotations(
-            &write,
-            &root.path().join("backups"),
-            Timestamp(1_790_000_100_000),
-        )
-        .unwrap();
-    assert_eq!(report.left_out, [Part::ReadingValues, Part::Words]);
-    assert_eq!((report.words_inserted, report.books), (0, 0));
-    assert_eq!(count(&device, "SELECT COUNT(*) FROM zoo_fill"), 0);
-    assert_eq!(
-        count(
-            &device,
-            "SELECT COUNT(*) FROM WordList WHERE Text = 'ephemeral'"
+    let writes = [
+        (
+            Part::Words,
+            DeviceWrite {
+                word_inserts: vec![NewWord {
+                    text: "ephemeral".into(),
+                    volume_id: BOOK.into(),
+                    dict_suffix: "-en".into(),
+                    created: Timestamp(1_790_000_000_000),
+                }],
+                ..DeviceWrite::default()
+            },
         ),
-        0
-    );
+        (
+            Part::Words,
+            DeviceWrite {
+                word_updates: vec![WordChange {
+                    text: "harbor".into(),
+                    volume_id: "file:///mnt/onboard/Books/Other.epub".into(),
+                    created: Timestamp(1_790_000_000_000),
+                }],
+                ..DeviceWrite::default()
+            },
+        ),
+        (
+            Part::Words,
+            DeviceWrite {
+                word_deletes: vec!["harbor".into()],
+                ..DeviceWrite::default()
+            },
+        ),
+        (
+            Part::ReadingValues,
+            change(BookChange {
+                read_status: Some(1),
+                ..BookChange::default()
+            }),
+        ),
+        (
+            Part::ReadingValues,
+            change(BookChange {
+                progress: Some((50, None)),
+                ..BookChange::default()
+            }),
+        ),
+        (
+            Part::ReadingValues,
+            DeviceWrite {
+                details: vec![DetailsChange {
+                    content_id: BOOK.into(),
+                    details: ryn_formats::PackageDetails {
+                        title: "A new title".into(),
+                        ..Default::default()
+                    },
+                    file_size: 1,
+                }],
+                ..DeviceWrite::default()
+            },
+        ),
+    ];
+    for (n, (part, write)) in writes.iter().enumerate() {
+        let report = device
+            .write_annotations(
+                write,
+                &root.path().join("backups"),
+                Timestamp(1_790_000_100_000),
+            )
+            .unwrap();
+        assert_eq!(report.left_out, [*part], "write {n}");
+        assert_eq!(
+            (
+                report.words_inserted,
+                report.words_updated,
+                report.words_deleted,
+                report.books
+            ),
+            (0, 0, 0, 0),
+            "write {n}"
+        );
+        assert_eq!(text_of(&device, &book), before, "write {n}");
+        assert_eq!(
+            text_of(
+                &device,
+                "SELECT group_concat(Text || VolumeId) FROM WordList"
+            ),
+            format!("harbor{BOOK}"),
+            "write {n}"
+        );
+    }
+    assert_eq!(count(&device, "SELECT COUNT(*) FROM zoo_fill"), 0);
 }
 
 #[test]
@@ -292,6 +372,42 @@ fn chapter_indexes_past_32_bits_keep_their_order() {
         Some("A heading past 4294967295")
     );
     assert_eq!(found[0].chapter_index, Some(u32::MAX));
+}
+
+#[test]
+fn a_highlight_has_the_last_heading_at_or_before_its_chapter() {
+    let (_root, device) = device();
+    let heading = |index: i64| {
+        format!(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex,
+                 ___UserID)
+             VALUES ('{CHAPTERS}!part{index}.xhtml-1', '899', 'application/x-kobo-epub+zip',
+                 '{BOOK}', 'Part {index}', {index}, '');"
+        )
+    };
+    sql(&device, &[70, 30, 90, 10, 50].map(heading).concat());
+    for (chapter, title) in [
+        (9, None),
+        (10, Some("Part 10")),
+        (49, Some("Part 30")),
+        (50, Some("Part 50")),
+        (89, Some("Part 70")),
+        (1000, Some("Part 90")),
+    ] {
+        sql(
+            &device,
+            &format!(
+                "DELETE FROM content WHERE ContentType = 899 AND VolumeIndex < 10;
+                 UPDATE content SET VolumeIndex = {chapter} WHERE ContentType = 9;"
+            ),
+        );
+        let found = device.read_annotations().unwrap();
+        assert_eq!(
+            found[0].chapter_title.as_deref(),
+            title,
+            "chapter {chapter}"
+        );
+    }
 }
 
 #[test]

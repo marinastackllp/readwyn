@@ -262,8 +262,11 @@ impl ReaderView {
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
-        if let Some((chapter, offset)) = self.model.place.back_to.take() {
-            self.go_to(chapter, offset, cx);
+        if self.model.place.back_to.is_some() {
+            self.leave_pages(cx);
+            if let Some(chapter) = self.model.go_back() {
+                self.visit_chapter(chapter, cx);
+            }
         }
     }
 

@@ -177,7 +177,7 @@ fn a_jump_to_the_end_of_the_column_is_not_the_end_of_the_book() {
     model.go_to(chapter, offset);
     model.update_column(geometry, &NoMeasure);
     assert!(
-        model.place.target.is_none(),
+        model.place.target().is_none(),
         "the place of the jump is found"
     );
     assert!(model.at_last_spread(), "⌘↓ shows the end of the column");
@@ -206,7 +206,7 @@ pub(super) fn frame(model: &mut ReaderModel, geometry: Geometry) -> Option<Readi
         model.update_spread_layouts(geometry, &NoMeasure);
     }
     assert!(
-        model.place.target.is_none(),
+        model.place.target().is_none(),
         "the place of the frame is found"
     );
     if !model.settle(geometry.scroll) {
@@ -315,7 +315,7 @@ fn a_larger_font_at_the_end_of_the_column_keeps_the_book_read() {
     assert!(model.percent() < 100);
 }
 
-fn key(font_size: f32) -> LayoutKey {
+pub(super) fn key(font_size: f32) -> LayoutKey {
     LayoutKey {
         width: 464.0,
         height: 600.0,

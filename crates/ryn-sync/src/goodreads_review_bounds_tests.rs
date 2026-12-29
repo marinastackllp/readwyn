@@ -72,7 +72,7 @@ fn sec_a_large_field_that_the_sync_does_not_read_does_not_stop_the_fetch() {
             r#"<GoodreadsResponse><user id="42"><name>R</name></user></GoodreadsResponse>"#,
         ),
     );
-    let description = "d".repeat(4 << 20);
+    let description = "d".repeat(MAX_LIBRARY_BYTES + 1);
     let list = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><GoodreadsResponse>\
          <reviews start=\"1\" end=\"1\" total=\"1\"><review><id>9001</id><book><id>2002</id>\

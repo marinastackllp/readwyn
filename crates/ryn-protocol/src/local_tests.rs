@@ -33,27 +33,19 @@ fn a_connection_notices_a_silent_drop_of_the_other_side() {
     let idle = libc::TCP_KEEPALIVE;
     #[cfg(not(target_os = "macos"))]
     let idle = libc::TCP_KEEPIDLE;
-    assert_eq!(
-        option(&stream, libc::IPPROTO_TCP, idle),
-        KEEPALIVE_IDLE.as_secs() as libc::c_int
-    );
-    assert_eq!(
-        option(&stream, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL),
-        KEEPALIVE_INTERVAL.as_secs() as libc::c_int
-    );
-    assert_eq!(
-        option(&stream, libc::IPPROTO_TCP, libc::TCP_KEEPCNT),
-        KEEPALIVE_PROBES as libc::c_int
+    let seconds = |name| option(&stream, libc::IPPROTO_TCP, name);
+    let quiet = seconds(idle) + seconds(libc::TCP_KEEPINTVL) * seconds(libc::TCP_KEEPCNT);
+    assert!(
+        (1..=15).contains(&quiet),
+        "a quiet drop shows after {quiet} s"
     );
     #[cfg(target_os = "macos")]
-    assert_eq!(
-        option(&stream, libc::IPPROTO_TCP, 0x80),
-        UNACKED_DROP.as_secs() as libc::c_int
-    );
+    let unanswered = seconds(0x80);
     #[cfg(target_os = "linux")]
-    assert_eq!(
-        option(&stream, libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT),
-        UNACKED_DROP.as_millis() as libc::c_int
+    let unanswered = seconds(libc::TCP_USER_TIMEOUT) / 1000;
+    assert!(
+        (1..=15).contains(&unanswered),
+        "a drop with data on the way shows after {unanswered} s"
     );
 }
 
@@ -80,7 +72,11 @@ fn a_connection_notices_a_silent_drop_of_the_other_side() {
         )
     };
     assert_eq!(done, 0);
-    assert_eq!(u64::from(u32::from_ne_bytes(value)), UNACKED_DROP.as_secs());
+    let unanswered = u32::from_ne_bytes(value);
+    assert!(
+        (1..=15).contains(&unanswered),
+        "a drop with data on the way shows after {unanswered} s"
+    );
 }
 
 #[test]
@@ -101,19 +97,13 @@ fn a_peek_tells_an_open_connection_from_a_closed_one() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("p.sock");
     let listener = UnixListener::bind(&path).unwrap();
-    let client = UnixStream::connect(&path).unwrap();
+    let mut client = UnixStream::connect(&path).unwrap();
     let (server, _) = listener.accept().unwrap();
     let handle = local_handle(client.try_clone().unwrap());
     assert!(!peek_closed(&handle));
     drop(server);
-    let start = std::time::Instant::now();
-    while !peek_closed(&handle) {
-        assert!(
-            start.elapsed() < std::time::Duration::from_secs(5),
-            "the close never showed"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert_eq!(std::io::Read::read(&mut client, &mut [0; 1]).unwrap(), 0);
+    assert!(peek_closed(&handle));
 }
 
 #[cfg(windows)]

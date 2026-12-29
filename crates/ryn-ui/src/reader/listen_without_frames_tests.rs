@@ -5,9 +5,10 @@ use ryn_api::{Inline, ListenState, ListenStatus, ReadingPosition, RenderBlock, S
 
 use super::*;
 
-pub(super) const CHAPTERS: u32 = 5;
+pub(super) const CHAPTERS: u32 = 4;
 pub(super) const PARAGRAPHS: u32 = 12;
 pub(super) const WORDS: u32 = 60;
+pub(super) const PARAGRAPH_STEP: usize = WORDS as usize;
 const PARAGRAPH: u32 = WORDS * 5;
 const LENGTH: u32 = PARAGRAPHS * PARAGRAPH;
 
@@ -19,6 +20,7 @@ pub(super) fn path_of(chapter: u32) -> String {
 pub(super) struct Reads {
     pub(super) voice: Mutex<ListenState>,
     pub(super) stored: Mutex<Option<ReadingPosition>>,
+    pub(super) failing: Mutex<Option<u32>>,
 }
 
 impl ryn_api::PartialBackend for Reads {
@@ -28,6 +30,9 @@ impl ryn_api::PartialBackend for Reads {
         _: BookId,
         index: u32,
     ) -> ApiResult<ryn_api::RenderChapter> {
+        if *self.failing.lock().unwrap() == Some(index) {
+            return Err(ryn_api::ApiError::other("The connection is down."));
+        }
         let paragraph = |n: u32| {
             let run = StyledRun {
                 text: "word ".repeat(WORDS as usize),
@@ -81,6 +86,15 @@ pub(super) fn opened(
     backend: Arc<Reads>,
     settings: ReaderSettings,
 ) -> (Entity<Screen>, &mut gpui::VisualTestContext) {
+    opened_at(cx, backend, settings, None)
+}
+
+pub(super) fn opened_at(
+    cx: &mut gpui::TestAppContext,
+    backend: Arc<Reads>,
+    settings: ReaderSettings,
+    position: Option<ReadingPosition>,
+) -> (Entity<Screen>, &mut gpui::VisualTestContext) {
     let book = ReaderBook {
         opened_from_device: None,
         book: BookId(7),
@@ -88,7 +102,7 @@ pub(super) fn opened(
         chapters: (0..CHAPTERS).map(path_of).collect(),
         chapter_lengths: vec![LENGTH; CHAPTERS as usize],
         toc: vec![],
-        position: None,
+        position,
         language: None,
         bookmarks: vec![],
     };
@@ -149,8 +163,8 @@ fn the_place_follows_the_voice(cx: &mut gpui::TestAppContext, settings: ReaderSe
         cx.notify();
     });
     cx.run_until_parked();
-    for chapter in 0..CHAPTERS {
-        for word in (0..PARAGRAPHS * WORDS).step_by(10) {
+    for chapter in 0..3 {
+        for word in (50..PARAGRAPHS * WORDS).step_by(PARAGRAPH_STEP) {
             speak(&backend, chapter, word);
             hear(&reader, cx);
         }

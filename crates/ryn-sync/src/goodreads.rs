@@ -1102,3 +1102,7 @@ mod hostile_answers_tests;
 #[cfg(test)]
 #[path = "goodreads_review_bounds_tests.rs"]
 mod review_bounds_tests;
+
+#[cfg(test)]
+#[path = "goodreads_review_bytes_limit_tests.rs"]
+mod review_bytes_limit_tests;

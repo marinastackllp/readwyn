@@ -327,7 +327,7 @@ fn a_look_keeps_the_place_on_its_way_else_the_page_that_shows() {
             .pages
             .layouts
             .extend(layout.map(|layout| (1, layout.clone())));
-        model.place.target = target;
+        model.place.held.wait_for(target);
         model.keep_place(KeptFor::Look, 0, 40);
         model.place.back_to
     };

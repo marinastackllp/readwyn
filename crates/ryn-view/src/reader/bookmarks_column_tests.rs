@@ -87,7 +87,7 @@ fn column_of(chapters: Vec<Vec<RenderBlock>>, height: f32) -> ReaderModel {
 }
 
 fn go(model: &mut ReaderModel, chapter: u32, offset: u32, down: f32) {
-    model.place.go_to(chapter, offset);
+    model.place.go_to(chapter, offset, None);
     let geometry = model.pages.geometry.unwrap();
     model.update_column(geometry, &FakeMeasure);
     assert!(down == 0.0 || model.scroll_by(down));

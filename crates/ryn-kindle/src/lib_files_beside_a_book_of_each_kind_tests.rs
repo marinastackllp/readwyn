@@ -1,5 +1,4 @@
 use std::fs;
-use std::path::Path;
 
 use super::{KindleDevice, sidecar};
 
@@ -24,68 +23,71 @@ fn of_the_kind(book: &str, kinds: Option<&[&str]>) -> bool {
     kinds.is_none_or(|kinds| kinds.contains(&book))
 }
 
-fn kindle(root: &Path, books: &[&str], name: &str) -> (KindleDevice, std::path::PathBuf) {
-    let mount = root.join("Kindle");
-    let documents = mount.join("documents");
-    fs::create_dir_all(&documents).unwrap();
-    fs::create_dir_all(mount.join("system")).unwrap();
-    fs::write(mount.join("system/version.txt"), b"Kindle 4.1.0\n").unwrap();
-    for book in books {
-        fs::write(documents.join(format!("Dune.{book}")), b"a book").unwrap();
+struct Kindle {
+    _root: tempfile::TempDir,
+    device: KindleDevice,
+}
+
+impl Kindle {
+    fn new() -> Kindle {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("documents")).unwrap();
+        fs::create_dir_all(root.path().join("system")).unwrap();
+        fs::write(root.path().join("system/version.txt"), b"Kindle 4.1.0\n").unwrap();
+        let device = KindleDevice::at(root.path()).expect("a Kindle");
+        Kindle {
+            _root: root,
+            device,
+        }
     }
-    let side = documents.join(name);
-    if name.ends_with(".sdr") {
-        fs::create_dir(&side).unwrap();
-    } else {
-        fs::write(&side, b"the reading state").unwrap();
+
+    fn check(&self, books: &[&str], extension: &str, name: &str, reads: bool, removes: bool) {
+        let case = format!("the book Dune.{} of {books:?}, {name}", books[0]);
+        let documents = self.device.mount.join("documents");
+        for book in books {
+            fs::write(documents.join(format!("Dune.{book}")), b"a book").unwrap();
+        }
+        let side = documents.join(name);
+        if name.ends_with(".sdr") {
+            fs::create_dir(&side).unwrap();
+        } else {
+            fs::write(&side, b"the reading state").unwrap();
+        }
+        let file = documents.join(format!("Dune.{}", books[0]));
+        assert_eq!(
+            sidecar(&file, extension),
+            reads.then(|| side.clone()),
+            "{case}: the read"
+        );
+        self.device
+            .remove_book(&format!("documents/Dune.{}", books[0]))
+            .unwrap();
+        assert_eq!(!side.exists(), removes, "{case}: the removal");
+        fs::remove_dir_all(&documents).unwrap();
+        fs::create_dir(&documents).unwrap();
     }
-    (KindleDevice::at(&mount).expect("a Kindle"), side)
 }
 
 #[test]
 fn each_kind_of_book_reads_and_removes_only_the_files_beside_a_book_of_its_kind() {
-    let mut checked = 0;
+    let kindle = Kindle::new();
     for (extension, kinds) in OWNERS {
+        let name = format!("Dune.{extension}");
         for book in BOOKS {
             let owns = of_the_kind(book, kinds);
-            for name in [
-                format!("Dune.{extension}"),
-                format!("Dune.{book}.{extension}"),
-            ] {
-                let case = format!("Dune.{book} alone, {name}");
-                let root = tempfile::tempdir().unwrap();
-                let (device, side) = kindle(root.path(), &[book], &name);
-                let file = device.mount.join(format!("documents/Dune.{book}"));
-                assert_eq!(
-                    sidecar(&file, extension),
-                    owns.then(|| side.clone()),
-                    "{case}: the read"
-                );
-                device
-                    .remove_book(&format!("documents/Dune.{book}"))
-                    .unwrap();
-                assert_eq!(!side.exists(), owns, "{case}: the removal");
-                checked += 1;
-            }
-            for other in BOOKS.iter().filter(|other| **other != book) {
-                let name = format!("Dune.{extension}");
-                let case = format!("Dune.{book} beside Dune.{other}, {name}");
-                let root = tempfile::tempdir().unwrap();
-                let (device, side) = kindle(root.path(), &[book, other], &name);
-                let file = device.mount.join(format!("documents/Dune.{book}"));
-                assert_eq!(
-                    sidecar(&file, extension),
-                    owns.then(|| side.clone()),
-                    "{case}: the read"
-                );
+            let long = format!("Dune.{book}.{extension}");
+            kindle.check(&[book], extension, &name, owns, owns);
+            kindle.check(&[book], extension, &long, owns, owns);
+        }
+        for other in BOOKS {
+            for owns in [true, false] {
+                let mut books = BOOKS.into_iter().filter(|book| *book != other);
+                let Some(book) = books.find(|book| of_the_kind(book, kinds) == owns) else {
+                    continue;
+                };
                 let alone = owns && !of_the_kind(other, kinds);
-                device
-                    .remove_book(&format!("documents/Dune.{book}"))
-                    .unwrap();
-                assert_eq!(!side.exists(), alone, "{case}: the removal");
-                checked += 1;
+                kindle.check(&[book, other], extension, &name, owns, alone);
             }
         }
     }
-    eprintln!("{checked} combinations checked");
 }

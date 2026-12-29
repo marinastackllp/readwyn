@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 
 fn journey(steps: &str, extra: &str) -> Result<Journey> {
@@ -23,6 +25,44 @@ fn each_journey_file_reads() {
             path.display()
         );
     }
+}
+
+/// On a host with a load of 100, 738 steps of `book-source` took 600 s.
+const BUSY_STEP: Duration = Duration::from_millis(813);
+
+#[test]
+fn the_steps_of_each_journey_fit_its_limit_on_a_busy_host() {
+    for path in crate::journey_files().unwrap() {
+        let journey = Journey::read(&path).unwrap();
+        let steps = u32::try_from(journey.steps.len()).unwrap();
+        let time = BUSY_STEP * steps;
+        assert!(
+            time <= crate::guest::JOURNEY_LIMIT,
+            "{}: {steps} steps take {} s on a busy host",
+            journey.id,
+            time.as_secs()
+        );
+    }
+}
+
+#[test]
+fn the_two_journeys_of_a_book_source_open_each_book_in_the_reader_once() {
+    let mut read = Vec::new();
+    for path in crate::journey_files().unwrap() {
+        let journey = Journey::read(&path).unwrap();
+        if !journey.id.starts_with("book-source") {
+            continue;
+        }
+        let books = journey.steps.iter().filter_map(|step| {
+            let title = step.name.strip_prefix("see the text (")?;
+            assert!(matches!(step.verb, Verb::Select(_)), "{}", step.name);
+            title.strip_suffix(')').map(str::to_owned)
+        });
+        read.extend(books);
+    }
+    read.sort_unstable();
+    let books: Vec<String> = (1..=104).map(crate::book_source::title).collect();
+    assert_eq!(read, books);
 }
 
 #[test]

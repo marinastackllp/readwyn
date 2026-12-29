@@ -1,30 +1,27 @@
+use gpui::AssetSource;
+
 use super::*;
+use crate::assets::Assets;
 
 #[test]
 fn each_tab_has_the_name_and_the_icon_of_the_design() {
-    assert_eq!(
-        Tab::ALL.map(Tab::label),
-        [
-            "Appearance",
-            "Language",
-            "Reading",
-            "Accessibility",
-            "Libraries",
-            "3D library",
-            "E-readers",
-            "Reading services",
-            "Other devices"
-        ]
-    );
-    assert_eq!(tab_icon(Tab::Library3d), Icon::Hall);
-    assert_eq!(tab_icon(Tab::Appearance), Icon::Appearance);
-    assert_eq!(tab_icon(Tab::Language), Icon::Language);
-    assert_eq!(tab_icon(Tab::Reading), Icon::Reading);
-    assert_eq!(tab_icon(Tab::Accessibility), Icon::Accessibility);
-    assert_eq!(tab_icon(Tab::Libraries), Icon::Library);
-    assert_eq!(tab_icon(Tab::Ereaders), Icon::Ereader);
-    assert_eq!(tab_icon(Tab::Services), Icon::Sync);
-    assert_eq!(tab_icon(Tab::Devices), Icon::Display);
+    let board = include_str!("../../../../design/quire/LinuxSettings.dc.html");
+    let mut rest = &board[board.find("class=\"pt").expect("the board has tabs")..];
+    for tab in Tab::ALL {
+        let name = tab.label();
+        let (before, after) = rest
+            .split_once(&format!("</svg>{name}<"))
+            .unwrap_or_else(|| panic!("the board has no {name} after the tab before it"));
+        let drawing = |svg: &str| {
+            let (_, inside) = svg.rsplit_once("<svg").unwrap().1.split_once('>').unwrap();
+            inside.replace("currentColor", "#000").replace("</svg>", "")
+        };
+        let icon = Assets.load(tab_icon(tab).path()).unwrap().unwrap();
+        let icon = std::str::from_utf8(&icon).unwrap();
+        assert_eq!(drawing(icon).trim(), drawing(before).trim(), "{name}");
+        rest = after;
+    }
+    assert_eq!(rest.matches("class=\"pt").count(), 0, "a tab is missing");
 }
 
 #[test]

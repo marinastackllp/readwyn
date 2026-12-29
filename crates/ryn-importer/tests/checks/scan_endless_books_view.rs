@@ -1,53 +1,29 @@
-use std::fs;
-use std::path::PathBuf;
-use std::sync::mpsc;
 use std::time::Duration;
 
-use ryn_importer::CalibreLibrary;
-
-fn scratch(test: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-importer-{test}-{}-{nanos}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
+use ryn_importer::{CalibreLibrary, ImportError};
 
 #[test]
 fn sec_scan_of_endless_books_view_returns() {
-    let dir = scratch("sec_s00_2");
-    let source = dir.join("Calibre Library");
-    fs::create_dir_all(&source).unwrap();
-    {
-        let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
-        // The filter lets no row through, so the query uses no growing memory and only runs for
-        // ever.
-        conn.execute_batch(
-            "CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER, format TEXT, name TEXT);
-             CREATE VIEW books AS
-               WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c)
-               SELECT x AS id, 't' AS title, NULL AS timestamp, NULL AS pubdate,
-                      1.0 AS series_index, '' AS path, 0 AS has_cover,
-                      NULL AS last_modified, NULL AS uuid
-               FROM c WHERE x < 0;",
-        )
-        .unwrap();
-    }
-
-    let (tx, rx) = mpsc::channel();
-    let path = source.clone();
-    std::thread::spawn(move || {
-        let result = CalibreLibrary::open(&path).map(|library| library.books().len());
-        let _ = tx.send(result.map_err(|e| e.to_string()));
-    });
-    let outcome = rx.recv_timeout(Duration::from_secs(10));
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().to_owned();
+    // The filter lets no row through, so the query uses no growing memory and only runs for ever.
+    ryn_fixtures::sqlite::execute(
+        &source.join("metadata.db"),
+        "CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER, format TEXT, name TEXT);
+         CREATE VIEW books AS
+           WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c)
+           SELECT x AS id, 't' AS title, NULL AS timestamp, NULL AS pubdate,
+                  1.0 AS series_index, '' AS path, 0 AS has_cover,
+                  NULL AS last_modified, NULL AS uuid
+           FROM c WHERE x < 0;",
+    );
+    let opened = ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        "the scan of a library whose list of books is an endless view",
+        move || CalibreLibrary::open(&source).map(|library| library.books().len()),
+    );
     assert!(
-        outcome.is_ok(),
-        "the scan of a metadata.db whose `books` is an endless view did not return in 10 s"
+        matches!(opened, Err(ImportError::Database(_))),
+        "{opened:?}"
     );
 }

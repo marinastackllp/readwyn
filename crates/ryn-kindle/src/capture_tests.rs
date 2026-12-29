@@ -89,12 +89,17 @@ fn the_byte_range_decides_which_occurrence_it_is() {
 fn without_an_end_the_nearest_occurrence_counts() {
     let book = text(BOOK);
     let quote = "Fear is the mind-killer.";
-    let first = BOOK.find(quote).unwrap();
     let (chapter, range) = book.section(1).unwrap();
-    let found = book
-        .locate(chapter, &range, first as u64 - 3, None, quote)
-        .unwrap();
-    assert_eq!(found.start, chapter.text().find(quote).unwrap());
+    let just_before = BOOK.find(quote).unwrap() - 3;
+    let section_start = BOOK.find("I must").unwrap();
+    for start in [just_before, section_start] {
+        let found = book.locate(chapter, &range, start as u64, None, quote);
+        assert_eq!(
+            found.map(|r| r.start),
+            chapter.text().find(quote),
+            "from {start}"
+        );
+    }
 }
 
 #[test]

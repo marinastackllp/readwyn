@@ -707,6 +707,13 @@ fn stores(changes: &[(Kind, Option<u64>, Option<u64>)]) -> Vec<Store> {
 }
 
 #[test]
+fn the_limit_begins_again_when_a_store_ends() {
+    let slow = stores(&[(Place, Some(20_000), None); 4]);
+    let kept = kept(&slow, 0, false);
+    assert_eq!((kept.stored, kept.ended), (vec![0, 1, 2, 3], Some(80_000)));
+}
+
+#[test]
 fn a_change_that_waits_goes_to_the_server_that_the_switch_leaves() {
     for kind in KINDS
         .into_iter()

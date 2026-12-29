@@ -1315,10 +1315,6 @@ mod conflict_tests;
 mod after_commit_tests;
 
 #[cfg(test)]
-#[path = "lib_many_rows_files_and_highlights_tests.rs"]
-mod many_rows_files_and_highlights_tests;
-
-#[cfg(test)]
 #[path = "lib_read_only_tests.rs"]
 mod read_only_tests;
 

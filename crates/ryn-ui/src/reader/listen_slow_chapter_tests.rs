@@ -1,7 +1,7 @@
 use gpui::Entity;
 
 use super::without_frames_tests::{
-    CHAPTERS, PARAGRAPHS, Reads, WORDS, hear, opened, path_of, speak,
+    CHAPTERS, PARAGRAPH_STEP, PARAGRAPHS, Reads, WORDS, hear, opened, path_of, speak,
 };
 use super::*;
 
@@ -87,7 +87,7 @@ fn listening(
         reader,
         cx,
     };
-    for word in (0..CHAPTER_WORDS).step_by(10) {
+    for word in (0..CHAPTER_WORDS).step_by(PARAGRAPH_STEP) {
         listening.hear(0, word);
     }
     listening.hear(0, LAST);
@@ -99,7 +99,7 @@ fn the_page_follows_after_a_slow_load(cx: &mut gpui::TestAppContext, view: Readi
     listening(cx, view, |listening| {
         listening.start_load(1);
         let heard = CHAPTER_WORDS * 3 / 4;
-        for word in (0..=heard).step_by(10) {
+        for word in (0..=heard).step_by(PARAGRAPH_STEP) {
             listening.hear(1, word);
         }
         listening.end_load(1);
@@ -107,7 +107,7 @@ fn the_page_follows_after_a_slow_load(cx: &mut gpui::TestAppContext, view: Readi
         assert!(!listening.shows(1, 0), "{view:?}: more than one page");
         assert!(listening.stored_place_shows(), "{view:?}: the stored place");
         for (chapter, from) in [(1, heard), (2, 0)] {
-            for word in (from..CHAPTER_WORDS).step_by(10) {
+            for word in (from..CHAPTER_WORDS).step_by(PARAGRAPH_STEP) {
                 listening.hear(chapter, word);
                 assert!(
                     listening.shows(chapter, word),
@@ -133,10 +133,10 @@ fn the_column_follows_the_voice_after_a_chapter_that_loads_slowly(cx: &mut gpui:
 fn the_page_follows_the_voice_through_a_chapter_that_never_loads(cx: &mut gpui::TestAppContext) {
     listening(cx, ReadingView::Pages, |listening| {
         listening.start_load(1);
-        for word in (0..CHAPTER_WORDS).step_by(10) {
+        for word in (0..CHAPTER_WORDS).step_by(PARAGRAPH_STEP) {
             listening.hear(1, word);
         }
-        for word in (0..CHAPTER_WORDS).step_by(10) {
+        for word in (0..CHAPTER_WORDS).step_by(PARAGRAPH_STEP) {
             listening.hear(2, word);
             assert!(listening.shows(2, word), "word {word}");
         }
@@ -167,7 +167,7 @@ fn the_page_stays(
         listening.hear(1, 0);
         listening.hear(1, 10);
         turn_away(listening);
-        for word in (CHAPTER_WORDS / 2..CHAPTER_WORDS).step_by(10) {
+        for word in (CHAPTER_WORDS / 2..CHAPTER_WORDS).step_by(PARAGRAPH_STEP) {
             listening.hear(1, word);
         }
         listening.end_load(1);
@@ -206,7 +206,7 @@ fn the_page_stays_at_a_slow_chapter_that_the_user_opened(cx: &mut gpui::TestAppC
         listening.hear(1, 0);
         listening.start_load(3);
         listening.act(|reader, cx| reader.go_to(3, 0, cx));
-        for word in (10..CHAPTER_WORDS).step_by(10) {
+        for word in (10..CHAPTER_WORDS).step_by(PARAGRAPH_STEP) {
             listening.hear(1, word);
         }
         listening.end_load(3);
