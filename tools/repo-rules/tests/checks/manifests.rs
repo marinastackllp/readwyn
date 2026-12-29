@@ -352,8 +352,8 @@ fn the_tls_library_is_at_least_the_version_without_the_known_faults() {
         .collect();
     let old: Vec<&Vec<u64>> = versions.iter().filter(|v| **v < vec![0, 38, 0]).collect();
     assert!(
-        old.is_empty(),
-        "aws-lc-sys is 0.38.0 or newer: Cargo.lock has {old:?}"
+        !versions.is_empty() && old.is_empty(),
+        "aws-lc-sys is 0.38.0 or newer: Cargo.lock has {versions:?}"
     );
 }
 
@@ -402,8 +402,15 @@ fn the_linux_packages_recommend_a_program_that_shows_the_file_chooser() {
 fn only_a_dev_dependency_turns_on_the_test_support() {
     let Some(root) = root() else { return };
     let mut wrong = Vec::new();
+    let mut with_test_support = Vec::new();
     for member in members(&root) {
         let manifest = toml_of(&root, &format!("{member}/Cargo.toml"));
+        if manifest
+            .get("features")
+            .is_some_and(|f| f.get("test-support").is_some())
+        {
+            with_test_support.push(manifest["package"]["name"].as_str().unwrap().to_owned());
+        }
         for (kind, table) in dependency_tables(&manifest) {
             if kind.ends_with("dev-dependencies") {
                 continue;
@@ -432,6 +439,12 @@ fn only_a_dev_dependency_turns_on_the_test_support() {
             }
         }
     }
+    with_test_support.sort();
+    assert_eq!(
+        with_test_support, TEST_SUPPORT,
+        "TEST_SUPPORT of tools/repo-rules/src/crates.rs names each crate with the feature \
+         `test-support` (left: the crates, right: the list)"
+    );
     assert!(
         wrong.is_empty(),
         "only a [dev-dependencies] table turns on the feature `test-support` of {TEST_SUPPORT:?}: \

@@ -60,6 +60,8 @@ fn only_a_line_with_text_is_an_addition() {
     let head = "diff --git a/docs/x.md b/docs/x.md\n--- a/docs/x.md\n+++ b/docs/x.md\n";
     assert!(!adds_a_line(&format!("{head}@@ -3,2 +2,0 @@\n-Old.\n-\n")));
     assert!(!adds_a_line(&format!("{head}@@ -3 +3 @@\n-Old.\n+\n")));
+    let deletion = format!("{head}@@ -3 +2,0 @@\n-Old.\n");
+    assert!(!adds_a_line(&deletion.repeat(2)));
     assert!(adds_a_line(&format!("{head}@@ -3 +3 @@\n-Old.\n+New.\n")));
     assert!(adds_a_line(&format!("{head}@@ -3,0 +4 @@\n+++ b\n")));
 }
@@ -99,11 +101,16 @@ fn the_comment_lines_of_a_diff_keep_their_file() {
                 --- a/crates/a/src/x.rs\n+++ b/crates/a/src/x.rs\n\
                 @@ -1,2 +1,2 @@\n-// Old.\n+    // New.\n+fn a() {}\n\
                 diff --git a/crates/a/src/y.rs b/crates/a/src/y.rs\n\
-                --- a/crates/a/src/y.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-/// Gone.\n";
+                --- a/crates/a/src/y.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-/// Gone.\n\
+                diff --git a/tools/start b/tools/start\n\
+                --- a/tools/start\n+++ b/tools/start\n@@ -1,0 +2 @@\n+# Starts.\n";
     assert_eq!(
         comment_changes(diff),
         CommentChanges {
-            added: vec![("crates/a/src/x.rs".to_owned(), "// New.".to_owned())],
+            added: vec![
+                ("crates/a/src/x.rs".to_owned(), "// New.".to_owned()),
+                ("tools/start".to_owned(), "# Starts.".to_owned()),
+            ],
             removed: 2,
         }
     );

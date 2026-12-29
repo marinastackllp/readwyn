@@ -49,6 +49,9 @@ fn tests_in(source: &str) -> Vec<usize> {
     let mut found = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let t = line.trim();
+        if !t.starts_with('#') {
+            continue;
+        }
         let attributes = syn::Attribute::parse_outer.parse_str(t);
         if attributes.is_ok_and(|a| a.iter().any(is_test)) {
             found.push(i + 1);
@@ -195,15 +198,11 @@ fn a_tool_is_a_rust_program() {
 const BYTE_ORDER_MARKS: [&str; 3] = [r"\xef\xbb\xbf", "0xef, 0xbb, 0xbf", r"\u{feff}"];
 
 fn byte_order_marks_in(source: &str) -> Vec<usize> {
-    source
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| !line.trim_start().starts_with("//"))
-        .filter(|(_, line)| {
-            let line = line.to_lowercase().replace(r"..='\u{feff}'", "");
-            BYTE_ORDER_MARKS.iter().any(|mark| line.contains(mark))
-        })
-        .map(|(i, _)| i + 1)
+    let lower = source.to_lowercase();
+    code_lines_with(&lower, &BYTE_ORDER_MARKS)
+        .into_iter()
+        .filter(|(_, line)| holds(&line.replace(r"..='\u{feff}'", ""), &BYTE_ORDER_MARKS))
+        .map(|(n, _)| n)
         .collect()
 }
 
@@ -241,21 +240,13 @@ fn the_invisible_characters_of_a_word_have_one_home() {
         .filter(|p| !p.starts_with("crates/ryn-parse/") && !is_test_file(p))
         .filter(|p| !NOT_PRODUCTION.iter().any(|n| p.starts_with(n)))
         .flat_map(|p| {
-            let allowed: &[&str] = match p.as_str() {
-                LINE_BREAK_RULE => &[r"'\u{2060}'"],
-                _ => &[],
+            let private: &[&str] = match p.as_str() {
+                LINE_BREAK_RULE => &INVISIBLE_IN_A_WORD[..1],
+                _ => &INVISIBLE_IN_A_WORD,
             };
-            read(&root, &p)
-                .lines()
-                .enumerate()
-                .filter(|(_, line)| !line.trim_start().starts_with("//"))
-                .filter(|(_, line)| {
-                    let line = line.to_lowercase();
-                    INVISIBLE_IN_A_WORD
-                        .iter()
-                        .any(|c| line.contains(c) && !allowed.contains(c))
-                })
-                .map(|(i, _)| format!("{p}:{}", i + 1))
+            code_lines_with(&read(&root, &p).to_lowercase(), private)
+                .into_iter()
+                .map(|(n, _)| format!("{p}:{n}"))
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -363,10 +354,10 @@ const SPAWNS: [(&str, usize); 7] = [
 ];
 
 fn spawns_in(source: &str) -> usize {
-    source
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .map(|line| line.matches("thread::spawn(").count())
+    let call = "thread::spawn(";
+    code_lines_with(source, &[call])
+        .into_iter()
+        .map(|(_, line)| line.matches(call).count())
         .sum()
 }
 
@@ -418,6 +409,20 @@ fn code_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
         .enumerate()
         .filter(|(_, line)| !line.trim_start().starts_with("//"))
         .map(|(i, line)| (i + 1, line))
+}
+
+/// The code lines that hold one of `texts`. A search of the whole source first leaves out most files.
+fn code_lines_with<'a>(source: &'a str, texts: &[&str]) -> Vec<(usize, &'a str)> {
+    if !holds(source, texts) {
+        return Vec::new();
+    }
+    code_lines(source)
+        .filter(|(_, line)| holds(line, texts))
+        .collect()
+}
+
+fn holds(text: &str, texts: &[&str]) -> bool {
+    texts.iter().any(|t| text.contains(t))
 }
 
 fn is_test_code(path: &str) -> bool {
@@ -472,7 +477,13 @@ fn first_arguments(text: &str, call: &str) -> Vec<String> {
 }
 
 fn own_stand_in(source: &str) -> Option<usize> {
-    let scripts = code_lines(source).any(|(_, line)| line.contains("\"#!/"));
+    if !holds(
+        source,
+        &["set_permissions(", "read_to_string(", "fs::copy("],
+    ) {
+        return None;
+    }
+    let scripts = !code_lines_with(source, &["\"#!/"]).is_empty();
     functions(source)
         .into_iter()
         .find(|(_, text)| {
@@ -580,18 +591,13 @@ fn each_tls_config_names_its_provider() {
         if !path.starts_with("crates/") || !path.ends_with(".rs") {
             continue;
         }
-        let source = read(&root, &path);
-        for (n, line) in code_lines(&source) {
-            if [
-                "install_default(",
-                "ClientConfig::builder()",
-                "ServerConfig::builder()",
-            ]
-            .iter()
-            .any(|call| line.contains(call))
-            {
-                faults.push(format!("{path}:{n}"));
-            }
+        let calls = [
+            "install_default(",
+            "ClientConfig::builder()",
+            "ServerConfig::builder()",
+        ];
+        for (n, _) in code_lines_with(&read(&root, &path), &calls) {
+            faults.push(format!("{path}:{n}"));
         }
     }
     assert!(
@@ -612,7 +618,7 @@ fn crate_of(path: &str) -> Option<String> {
 
 fn fuzz_apis_named(source: &str) -> Vec<String> {
     let mut named = Vec::new();
-    for (_, line) in code_lines(source) {
+    for (_, line) in code_lines_with(source, &["::fuzz_api"]) {
         for (at, _) in line.match_indices("::fuzz_api") {
             let before = &line[..at];
             let start = before
@@ -685,7 +691,7 @@ fn each_shadow_comes_from_the_theme() {
                 && p.ends_with(".rs")
                 && !p.starts_with("crates/ryn-ui/src/theme/")
         })
-        .filter(|p| code_lines(&read(&root, p)).any(|(_, line)| line.contains("BoxShadow {")))
+        .filter(|p| !code_lines_with(&read(&root, p), &["BoxShadow {"]).is_empty())
         .collect();
     assert!(
         faults.is_empty(),
@@ -703,8 +709,10 @@ fn each_path_prompt_has_a_start_folder() {
         {
             continue;
         }
-        let count = code_lines(&read(&root, &path))
-            .filter(|(_, line)| line.trim() == "directory: None,")
+        let none = "directory: None,";
+        let count = code_lines_with(&read(&root, &path), &[none])
+            .iter()
+            .filter(|(_, line)| line.trim() == none)
             .count();
         if count > 0 {
             faults.push(format!("{path}: {count} prompts without a start folder"));
@@ -735,7 +743,8 @@ const TRUNCATIONS: [(&str, usize); 14] = [
 ];
 
 fn truncations_in(source: &str) -> usize {
-    code_lines(source)
+    code_lines_with(source, &[".truncate()", "text_ellipsis"])
+        .into_iter()
         .map(|(_, line)| {
             line.matches(".truncate()").count() + line.matches("text_ellipsis").count()
         })
@@ -774,7 +783,7 @@ fn a_long_text_of_the_ui_fits_with_fit_text() {
 
 fn app_folder_names(source: &str) -> Vec<String> {
     let mut names = Vec::new();
-    for (_, line) in code_lines(source) {
+    for (_, line) in code_lines_with(source, &["app_support.join(\""]) {
         for (at, _) in line.match_indices("app_support.join(\"") {
             let rest = &line[at + "app_support.join(\"".len()..];
             if let Some(end) = rest.find('"') {
@@ -1002,7 +1011,8 @@ const CASE_CHANGES: [(&str, usize); 17] = [
 ];
 
 fn case_changes_in(source: &str) -> usize {
-    code_lines(source)
+    code_lines_with(source, &[".to_lowercase()", ".to_uppercase()"])
+        .into_iter()
         .map(|(_, line)| {
             line.matches(".to_lowercase()").count() + line.matches(".to_uppercase()").count()
         })
@@ -1050,10 +1060,8 @@ fn only_the_run_of_the_app_turns_on_the_native_input_of_the_3d_library() {
         if !path.starts_with("crates/") || !path.ends_with(".rs") {
             continue;
         }
-        for (n, line) in code_lines(&read(&root, &path)) {
-            if line.contains("native::enable()") {
-                callers.push(format!("{path}:{n}"));
-            }
+        for (n, _) in code_lines_with(&read(&root, &path), &["native::enable()"]) {
+            callers.push(format!("{path}:{n}"));
         }
     }
     let lib = read(&root, "crates/ryn-ui/src/lib.rs");
@@ -1128,7 +1136,7 @@ fn a_test_beside_the_glob_of_gpui_names_the_test_of_rust() {
         if !source.contains("use gpui::*;") {
             continue;
         }
-        for (n, line) in code_lines(&source) {
+        for (n, line) in code_lines_with(&source, &["#[test]"]) {
             if line.trim() == "#[test]" {
                 faults.push(format!("{path}:{n}"));
             }
@@ -1389,10 +1397,8 @@ fn no_buffer_of_the_gpu_is_made_with_its_contents() {
         if !path.starts_with("crates/") || !path.contains("/src/") || !path.ends_with(".rs") {
             continue;
         }
-        for (n, line) in code_lines(&read(&root, &path)) {
-            if line.contains("create_buffer_init(") {
-                faults.push(format!("{path}:{n}"));
-            }
+        for (n, _) in code_lines_with(&read(&root, &path), &["create_buffer_init("]) {
+            faults.push(format!("{path}:{n}"));
         }
     }
     assert!(
@@ -1466,7 +1472,16 @@ fn the_protocol_reads_no_frame_with_read_to_end() {
     );
 }
 
-const BIDI_CONTROLS: [&str; 9] = [
+const BIDI_CONTROLS: [&str; 18] = [
+    "\u{202a}",
+    "\u{202b}",
+    "\u{202c}",
+    "\u{202d}",
+    "\u{202e}",
+    "\u{2066}",
+    "\u{2067}",
+    "\u{2068}",
+    "\u{2069}",
     r"\u{202a}",
     r"\u{202b}",
     r"\u{202c}",
@@ -1489,11 +1504,12 @@ fn the_bidi_controls_have_one_home() {
         {
             continue;
         }
-        for (n, line) in code_outside_tests(&read(&root, &path)) {
-            let lower = line.to_lowercase();
-            let raw = line.contains(['\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}'])
-                || line.contains(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}']);
-            if raw || BIDI_CONTROLS.iter().any(|c| lower.contains(c)) {
+        let source = read(&root, &path).to_lowercase();
+        if !holds(&source, &BIDI_CONTROLS) {
+            continue;
+        }
+        for (n, line) in code_outside_tests(&source) {
+            if holds(line, &BIDI_CONTROLS) {
                 copies.push(format!("{path}:{n}"));
             }
         }
@@ -1536,8 +1552,8 @@ fn the_prototypes_stay_out_of_the_rust_code() {
         }
         let source = || read(&root, &path);
         let named: Vec<usize> = if path.ends_with(".rs") {
-            code_lines(&source())
-                .filter(|(_, l)| l.contains("prototypes/"))
+            code_lines_with(&source(), &["prototypes/"])
+                .into_iter()
                 .map(|(n, _)| n)
                 .collect()
         } else if path.ends_with(".toml") {
@@ -1593,6 +1609,9 @@ fn each_limit_has_its_comment() {
             continue;
         }
         let source = read(&root, &path);
+        if !source.contains("const MAX_") {
+            continue;
+        }
         let lines: Vec<&str> = source.lines().collect();
         for (n, line) in code_outside_tests(&source) {
             let item = line.trim_start();
@@ -1628,7 +1647,8 @@ fn error_texts_in(source: &str) -> Vec<usize> {
             && lines[number - 2].trim_start().starts_with("//")
             && lines[number - 2].contains("Not UI text")
     };
-    code_lines(source)
+    code_lines_with(source, &[".to_string()", "format!("])
+        .into_iter()
         .filter(|(number, _)| !marked(*number))
         .filter(|(_, line)| {
             ERROR_NAMES.iter().any(|e| {
@@ -1788,7 +1808,8 @@ const ENVIRONMENT_READS: [(&str, usize, &str); 20] = [
 ];
 
 fn environment_reads_in(source: &str) -> usize {
-    code_lines(source)
+    code_lines_with(source, &["env::var"])
+        .into_iter()
         .map(|(_, line)| line.matches("env::var").count())
         .sum()
 }
@@ -1796,6 +1817,9 @@ fn environment_reads_in(source: &str) -> usize {
 const ENVIRONMENT_FUNCTIONS: [&str; 4] = ["var", "var_os", "vars", "vars_os"];
 
 fn environment_imports_in(source: &str) -> Vec<String> {
+    if !source.contains("env::") {
+        return Vec::new();
+    }
     let code: Vec<&str> = code_lines(source).map(|(_, line)| line).collect();
     let code = code.join("\n");
     let mut imports = Vec::new();
@@ -1875,13 +1899,18 @@ fn a_shipping_build_reads_only_the_listed_environment_variables() {
 }
 
 #[test]
-fn a_read_of_the_environment_by_its_name_is_a_read() {
-    assert_eq!(
-        environment_reads_in(
-            "let home = name.and_then(std::env::var_os);\nlet all = names.map(env::var);\n"
+fn a_read_of_the_environment_counts_with_and_without_its_call_and_not_in_a_comment() {
+    for (source, reads) in [
+        (
+            "let a = std::env::var_os(\"B\");\nlet c = env::var(\"C\");\n",
+            2,
         ),
-        2
-    );
+        ("let home = name.and_then(std::env::var_os);\n", 1),
+        ("let all = names.map(env::var);\n", 1),
+        ("// std::env::var(\"A\")\n", 0),
+    ] {
+        assert_eq!(environment_reads_in(source), reads, "{source}");
+    }
 }
 
 #[test]
@@ -1903,16 +1932,6 @@ fn an_import_of_a_read_of_the_environment_is_found() {
             "use std::env;\nuse std::env::{args, current_dir};\n// use std::env::var;\n"
         )
         .is_empty()
-    );
-}
-
-#[test]
-fn a_read_of_the_environment_in_a_comment_is_no_read() {
-    assert_eq!(
-        environment_reads_in(
-            "// std::env::var(\"A\")\nlet a = std::env::var_os(\"B\");\nlet c = env::var(\"C\");\n"
-        ),
-        2
     );
 }
 
@@ -1966,6 +1985,9 @@ fn is_kebab_case(value: &str) -> bool {
 }
 
 fn enum_values_not_in_kebab_case(source: &str) -> Vec<String> {
+    if !holds(source, &["Serialize", "Deserialize", "open_enum! {"]) {
+        return Vec::new();
+    }
     let lines: Vec<&str> = source.lines().collect();
     let mut faults = Vec::new();
     for (i, line) in lines.iter().enumerate() {
@@ -2078,7 +2100,11 @@ fn build_path() -> String {
 }
 
 fn build_path_lines(source: &str) -> Vec<usize> {
-    let name: Vec<char> = ["CARGO_", "MANIFEST_DIR"].concat().chars().collect();
+    let name = ["CARGO_", "MANIFEST_DIR"].concat();
+    if !source.contains(&name) {
+        return Vec::new();
+    }
+    let name: Vec<char> = name.chars().collect();
     let code: Vec<(char, usize)> = source
         .lines()
         .enumerate()
@@ -2292,6 +2318,9 @@ const OTHER_CLOCKS: [(&str, &str, &str); 2] = [
 ];
 
 fn clock_impls(source: &str) -> Vec<(usize, String)> {
+    if !source.contains("Clock") {
+        return Vec::new();
+    }
     let words: Vec<(usize, &str)> = source
         .lines()
         .enumerate()
@@ -2445,6 +2474,9 @@ fn vm_words_in_a_test(path: &str, source: &str) -> Vec<String> {
     } else {
         &NOT_IN_A_TEST_OF_THE_CLEANUP[..3]
     };
+    if !holds(source, words) {
+        return Vec::new();
+    }
     source
         .lines()
         .enumerate()
@@ -2507,7 +2539,8 @@ fn the_rule_of_the_cleanup_finds_the_place_of_the_vm_and_its_temporary_folders()
 const HOST_ROOT_CALLS: [&str; 3] = ["user_roots", "with_host", "at_landing"];
 
 fn host_root_calls_in(source: &str) -> Vec<String> {
-    code_lines(source)
+    code_lines_with(source, &HOST_ROOT_CALLS)
+        .into_iter()
         .flat_map(|(_, line)| {
             HOST_ROOT_CALLS
                 .iter()

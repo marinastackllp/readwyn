@@ -13,15 +13,7 @@ links: 512 s
         note(log).as_deref(),
         Some("compile 257 s, links 512 s, 16041 tests 123 s, load 12.52")
     );
-}
-
-#[test]
-fn a_build_without_a_test_run_gives_its_compile_only() {
-    let log = "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1h 02m 03s\n";
-    assert_eq!(note(log).as_deref(), Some("compile 3723 s"));
-}
-
-#[test]
-fn a_log_without_times_gives_no_note() {
+    let build = "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1h 02m 03s\n";
+    assert_eq!(note(build).as_deref(), Some("compile 3723 s"));
     assert_eq!(note("sent 12 bytes\n"), None);
 }

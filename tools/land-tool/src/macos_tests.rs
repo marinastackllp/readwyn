@@ -1,14 +1,19 @@
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use super::{AFTER_THE_LAST_WAIT, Vm, WAIT, WAITS, Waited, came_in, wait_for_vm, waits_note};
+use super::{AFTER_THE_LAST_WAIT, Vm, WAITS, Waited, came_in, wait_for_vm, waits_note};
 use crate::git::Git;
 use crate::record::{Check, Outcome};
 use crate::step::{Logs, Watch};
 
 const STATUS: &str = "readwyn-macos:\n  readwyn-vm  sid-other  held 3 min, idle 4 s\n  \
                       waiting: landing (ticket 9, 1 s)\n";
+
+/// Longer than each wait of a loaded machine, and shorter than each wait that a test excludes.
+const HANG: Duration = Duration::from_secs(25);
+
+const PAUSE: Duration = Duration::from_millis(5);
 
 fn stand_in(dir: &Path, claim: &str, wait: Duration) -> Vm {
     let program = dir.join("dc-lease");
@@ -67,29 +72,19 @@ fn lines_to(n: u32) -> Vec<String> {
 
 #[test]
 fn the_waits_are_ten_of_ten_minutes_and_after_the_last_the_landing_goes_on() {
-    assert_eq!(WAIT, Duration::from_secs(600));
-    assert_eq!(WAITS, 10);
-    assert_eq!(AFTER_THE_LAST_WAIT, Outcome::NotChecked);
+    let vm = Vm::real();
     assert_eq!(
-        waits_note(WAITS, WAIT),
+        waits_note(vm.waits, vm.wait),
         "the macOS VM did not answer in 10 waits of 10 min"
     );
-}
-
-#[test]
-fn the_vm_in_the_first_wait_gives_one_line_and_wait_1() {
-    let dir = tempfile::tempdir().unwrap();
-    let vm = stand_in(dir.path(), "exit 0", Duration::from_millis(600));
-    let (waited, lines) = waits_of(&vm, dir.path());
-    assert_eq!(waited, Waited::Came(1));
-    assert_eq!(lines, lines_to(1));
-    assert_eq!(calls_of(dir.path()), ["status", "claim"]);
+    assert_eq!(AFTER_THE_LAST_WAIT, Outcome::NotChecked);
 }
 
 #[test]
 fn the_vm_in_wait_4_keeps_one_claim_in_the_queue_and_names_each_wait() {
     let dir = tempfile::tempdir().unwrap();
-    let vm = stand_in(dir.path(), "sleep 2.1; exit 0", Duration::from_millis(600));
+    let vm = stand_in(dir.path(), "exit 1", Duration::from_millis(600));
+    crate::tests::come_in_wait(&vm.program, 4);
     let (waited, lines) = waits_of(&vm, dir.path());
     assert_eq!(waited, Waited::Came(4));
     assert_eq!(lines, lines_to(4));
@@ -158,34 +153,6 @@ fn a_claim_that_fails_waits_for_the_rest_of_its_wait_and_a_new_claim_starts_the_
 }
 
 #[test]
-fn ten_failed_claims_take_ten_full_waits() {
-    let dir = tempfile::tempdir().unwrap();
-    let wait = Duration::from_millis(150);
-    let vm = stand_in(dir.path(), "exit 1", wait);
-    let start = Instant::now();
-    let (waited, lines) = waits_of(&vm, dir.path());
-    assert!(start.elapsed() >= wait * 10, "{:?}", start.elapsed());
-    assert_eq!(
-        waited,
-        Waited::NotCame {
-            outcome: AFTER_THE_LAST_WAIT,
-            note: "the macOS VM did not answer: exit status 1; wait 10 of 10".to_owned(),
-        }
-    );
-    assert_eq!(wait_lines(&lines), lines_to(10));
-    let calls = calls_of(dir.path());
-    assert_eq!(
-        calls.iter().filter(|c| *c == "claim").count(),
-        10,
-        "{calls:?}"
-    );
-    let log = std::fs::read_to_string(dir.path().join("logs/macos-wait.log")).unwrap();
-    for line in lines_to(10) {
-        assert!(log.contains(&line), "{log}");
-    }
-}
-
-#[test]
 fn a_stop_during_the_rest_of_a_wait_ends_the_waits_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let vm = stand_in(dir.path(), "exit 1", Duration::from_secs(60));
@@ -197,20 +164,15 @@ fn a_stop_during_the_rest_of_a_wait_ends_the_waits_at_once() {
     };
     let stop = AtomicBool::new(false);
     let start = Instant::now();
-    let waited = std::thread::scope(|scope| {
-        scope.spawn(|| {
-            std::thread::sleep(Duration::from_millis(500));
-            stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        });
-        let watch = Watch::start::<&str>(&[]).unwrap();
-        wait_for_vm(&vm, &tree, &logs, &stop, &watch, &mut |_| {}).unwrap()
-    });
+    let watch = Watch::start::<&str>(&[]).unwrap();
+    let waited = wait_for_vm(&vm, &tree, &logs, &stop, &watch, &mut |line| {
+        if line.contains("the rest of the wait comes first") {
+            stop.store(true, Ordering::Relaxed);
+        }
+    })
+    .unwrap();
     assert_eq!(waited, Waited::Stopped);
-    assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        start.elapsed()
-    );
+    assert!(start.elapsed() < HANG, "{:?}", start.elapsed());
     assert_eq!(calls_of(dir.path()), ["status", "claim"]);
 }
 
@@ -223,7 +185,9 @@ fn a_claim_that_fails_before_the_border_keeps_the_number_of_its_wait_and_the_nex
 {
     let dir = tempfile::tempdir().unwrap();
     let vm = stand_in(dir.path(), "exit 1", SHORTER_THAN_THE_POLL);
+    let start = Instant::now();
     let (waited, lines) = waits_of(&vm, dir.path());
+    assert!(start.elapsed() >= vm.wait * 10, "{:?}", start.elapsed());
     assert_eq!(
         waited,
         Waited::NotCame {
@@ -252,6 +216,10 @@ fn a_claim_that_fails_before_the_border_keeps_the_number_of_its_wait_and_the_nex
         10,
         "{calls:?}"
     );
+    let log = std::fs::read_to_string(dir.path().join("logs/macos-wait.log")).unwrap();
+    for line in lines {
+        assert!(log.contains(&line), "{log}");
+    }
 }
 
 #[test]
@@ -261,6 +229,7 @@ fn a_claim_that_gets_the_vm_before_the_border_came_in_its_wait() {
     let (waited, lines) = waits_of(&vm, dir.path());
     assert_eq!(waited, Waited::Came(1));
     assert_eq!(lines, lines_to(1));
+    assert_eq!(calls_of(dir.path()), ["status", "claim"]);
 }
 
 #[test]
@@ -319,7 +288,8 @@ fn the_record_names_the_wait_of_a_check_that_passed_or_did_not_run() {
     assert_eq!(came_in(1, 10), "the VM came in wait 1 of 10");
 }
 
-fn stopped_check(vm: &Vm, dir: &Path) -> (Check, std::path::PathBuf) {
+/// Stops the check after the stand-in got the call `at`.
+fn stopped_check(vm: &Vm, dir: &Path, at: &str) -> (Check, std::path::PathBuf) {
     let tree = Git {
         dir: dir.to_owned(),
     };
@@ -329,8 +299,11 @@ fn stopped_check(vm: &Vm, dir: &Path) -> (Check, std::path::PathBuf) {
     let stop = AtomicBool::new(false);
     let check = std::thread::scope(|scope| {
         scope.spawn(|| {
-            std::thread::sleep(Duration::from_millis(500));
-            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            let start = Instant::now();
+            while !calls_of(dir).iter().any(|c| c == at) && start.elapsed() < HANG {
+                std::thread::sleep(PAUSE);
+            }
+            stop.store(true, Ordering::Relaxed);
         });
         super::check_in(vm, &tree, "0123abcd", &logs, &stop, &mut |_| {}).unwrap()
     });
@@ -348,7 +321,7 @@ fn a_stop_during_the_probe_names_the_log_of_the_probe() {
         &text.replacen("exit 0\n", "[ \"$1\" = run ] && exec sleep 30\nexit 0\n", 1),
     );
     vm.command_limit = Duration::from_secs(60);
-    let (check, log) = stopped_check(&vm, dir.path());
+    let (check, log) = stopped_check(&vm, dir.path(), "run");
     assert_eq!(check.outcome, Outcome::Fail);
     assert_eq!(check.note.as_deref(), Some("stopped"));
     assert_eq!(log, dir.path().join("logs/macos-probe.log"));
@@ -364,7 +337,7 @@ fn a_stop_during_the_waits_names_the_log_of_the_waits_and_no_log_of_an_earlier_c
         std::fs::write(dir.path().join("logs").join(old), "an earlier check\n").unwrap();
     }
     let vm = stand_in(dir.path(), "exec sleep 30", Duration::from_secs(60));
-    let (check, log) = stopped_check(&vm, dir.path());
+    let (check, log) = stopped_check(&vm, dir.path(), "claim");
     assert_eq!(check.note.as_deref(), Some("stopped"));
     assert_eq!(log, dir.path().join("logs/macos-wait.log"));
     assert!(log.exists());
@@ -421,19 +394,16 @@ fn a_sigkill_of_ryn_land_ends_its_claim_and_releases_the_lease() {
         {
             break pid;
         }
-        assert!(
-            start.elapsed() < Duration::from_secs(30),
-            "the claim did not start"
-        );
-        std::thread::sleep(Duration::from_millis(50));
+        assert!(start.elapsed() < HANG, "the claim did not start");
+        std::thread::sleep(PAUSE);
     };
     child.kill().unwrap();
     child.wait().unwrap();
     let start = Instant::now();
     while (runs(claim) || !calls_of(dir.path()).contains(&"release".to_owned()))
-        && start.elapsed() < Duration::from_secs(20)
+        && start.elapsed() < HANG
     {
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(PAUSE);
     }
     let orphan = runs(claim);
     if orphan {

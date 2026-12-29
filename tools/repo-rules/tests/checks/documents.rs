@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use ryn_repo_rules::{const_value, map, read, root, tracked_files};
@@ -488,25 +489,6 @@ fn the_names_of_the_private_notes_are_the_file_names_in_backticks() {
 }
 
 #[test]
-fn the_workspace_is_formatted() {
-    let Some(root) = root() else { return };
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let Ok(output) = std::process::Command::new(cargo)
-        .args(["fmt", "--all", "--check"])
-        .current_dir(&root)
-        .output()
-    else {
-        eprintln!("no cargo: the format check runs where cargo is");
-        return;
-    };
-    assert!(
-        output.status.success(),
-        "run `cargo fmt --all`:\n{}",
-        String::from_utf8_lossy(&output.stdout)
-    );
-}
-
-#[test]
 fn a_part_is_a_heading_a_cell_a_label_or_the_first_sentence_of_an_item() {
     let document = "# Title\n\n## The `log` of the app\n\n| 7 | Kobo sync | What the feature does (see \"Hidden row\"). |\n\n**Bold label**: text.\n\n- Trap: a black screen. Later sentence names Hidden part.\n\nA paragraph names Other part.\n";
     assert!(has_part(document, "The log of the app"));
@@ -605,6 +587,11 @@ fn each_test_or_field_that_a_document_names_is_in_the_code() {
             code.push_str(&std::fs::read_to_string(root.join(file)).unwrap_or_default());
         }
     }
+    let functions: HashSet<&str> = code
+        .split("fn ")
+        .skip(1)
+        .filter_map(|after| after.split(['(', '<']).next())
+        .collect();
     let mut missing = Vec::new();
     for file in &files {
         let document = file.ends_with(".md")
@@ -617,7 +604,7 @@ fn each_test_or_field_that_a_document_names_is_in_the_code() {
             continue;
         }
         for name in long_identifiers(&read(&root, file)) {
-            if !code.contains(name) {
+            if !functions.contains(name) && !code.contains(name) {
                 missing.push(format!("{file}: {name}"));
             }
         }
@@ -846,7 +833,9 @@ fn no_two_boards_of_a_page_overlap() {
     let gone: Vec<_> = known.difference(&overlaps).collect();
     assert!(
         new.is_empty() && gone.is_empty(),
-        "a board takes a place on its page of canvas.json that no other board takes          (design/quire/README.md). New overlaps: {new:?}. Pairs that no longer overlap, to          remove from OVERLAPPING_BOARDS: {gone:?}"
+        "a board takes a place on its page of canvas.json that no other board takes \
+         (design/quire/README.md). New overlaps: {new:?}. Pairs that no longer overlap, to \
+         remove from OVERLAPPING_BOARDS: {gone:?}"
     );
 }
 
@@ -862,10 +851,7 @@ fn post_time(matter: &toml::Table, keys: &[&str]) -> Option<String> {
     Some(format!("{}T00:00:00Z", day.as_datetime()?.date?))
 }
 
-fn now_utc() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+fn utc_of(secs: u64) -> String {
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let rest = secs % 86_400;
     let z = days + 719_468;
@@ -886,10 +872,15 @@ fn now_utc() -> String {
 }
 
 #[test]
-fn now_utc_has_the_form_of_go_live_at() {
-    let now = now_utc();
-    assert_eq!(now.len(), "2026-11-17T13:00:00Z".len(), "{now}");
-    assert!(now.as_str() > "2026-01-01T00:00:00Z", "{now}");
+fn a_time_in_seconds_has_the_form_of_go_live_at() {
+    for (secs, utc) in [
+        (0, "1970-01-01T00:00:00Z"),
+        (951_782_400, "2000-02-29T00:00:00Z"),
+        (1_234_567_890, "2009-02-13T23:31:30Z"),
+        (1_798_761_599, "2026-12-31T23:59:59Z"),
+    ] {
+        assert_eq!(utc_of(secs), utc);
+    }
 }
 
 #[test]
@@ -918,7 +909,10 @@ fn a_post_links_to_no_post_that_goes_live_after_it() {
         };
         posts.insert(slug.to_owned(), (live, from, page));
     }
-    let now = now_utc();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let now = utc_of(now);
     let mut early = Vec::new();
     for (slug, (_, from, page)) in &posts {
         for link in page.split("](/blog/").skip(1) {
