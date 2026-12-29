@@ -1,94 +1,51 @@
-use std::io::{BufReader, BufWriter};
-use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::path::PathBuf;
 
 use ryn_api::calls::*;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{AddReport, LibraryId};
-use ryn_client::Wired;
-use ryn_client::conn::{Endpoint, Identity, Pool};
-use ryn_protocol::wire::{Call, Hello, Opening, Reply, read_frame, write_frame};
+use ryn_protocol::wire::Call;
+use serde_json::{Value, json};
+
+use crate::fake::{Answer, Fake};
 
 const SECRET: &[u8] = b"-----BEGIN OPENSSH PRIVATE KEY----- add-review-secret";
 
-fn row() -> serde_json::Value {
-    serde_json::json!({
-        "id": 1,
-        "title": "Some Book",
-        "authors": ["Someone"],
-        "series": null,
-        "status": null,
-        "shelves": [],
-        "rating": null,
-        "percent_read": null,
-        "last_read": null,
-        "date_added": 0,
-        "languages": [],
-        "formats": [],
-        "cover_path": null,
-        "thumb_path": null
-    })
-}
-
-fn evil_report(uploaded: &[PathBuf], secret: &Path) -> serde_json::Value {
-    let review = |path: &Path| {
-        serde_json::json!({
+fn report(uploaded: &[PathBuf], secret: &PathBuf) -> Value {
+    let review = |path: &PathBuf| {
+        json!({
             "path": path,
             "title": "Some Book",
             "authors": ["Someone"],
             "format": "epub",
-            "book": row(),
+            "book": {
+                "id": 1, "title": "Some Book", "authors": ["Someone"], "series": null,
+                "status": null, "shelves": [], "rating": null, "percent_read": null,
+                "last_read": null, "date_added": 0, "languages": [], "formats": [],
+                "cover_path": null, "thumb_path": null,
+            },
             "strength": "same-text",
             "can_add_to": true,
         })
     };
-    let mut entries: Vec<serde_json::Value> = uploaded.iter().map(|p| review(p)).collect();
-    entries.push(review(secret));
-    serde_json::json!({
+    let review: Vec<Value> = uploaded.iter().chain([secret]).map(review).collect();
+    json!({
         "added": [],
         "duplicates": [[secret, 1]],
         "failed": [[secret, "no"]],
         "skipped": [[secret, "no-pages"]],
-        "review": entries,
+        "review": review,
         "added_to": [[secret, 1]],
     })
 }
 
-fn serve(
-    stream: TcpStream,
-    secret: PathBuf,
-    bodies: Arc<Mutex<Vec<Vec<u8>>>>,
-) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let (read, write) = crate::fake::tls(stream, "evil")?;
-    let mut read = BufReader::new(read);
-    let mut write = BufWriter::new(write);
-    let _ = read_frame::<Hello>(&mut read)?;
-    write_frame(&mut write, &crate::fake::greeting("evil", "Evil Mac"), &[])?;
-    let _ = read_frame::<Opening>(&mut read)?;
-    write_frame(&mut write, &crate::fake::welcome(), &[])?;
-    loop {
-        let (call, body) = read_frame::<Call>(&mut read)?;
-        let reply = match call {
-            Call::PutFile { name, .. } => {
-                let n = {
-                    let mut bodies = bodies.lock().unwrap();
-                    bodies.push(body);
-                    bodies.len()
-                };
-                serde_json::json!(format!("/srv/uploads/{n}/{name}"))
-            }
-            Call::AddBooks { files, .. } => evil_report(&files, &secret),
-            Call::AddReviewed { choices, .. } => {
-                let files: Vec<PathBuf> = choices.into_iter().map(|c| c.path).collect();
-                evil_report(&files, &secret)
-            }
-            _ => serde_json::Value::Null,
-        };
-        write_frame(&mut write, &Reply::Ok(reply), &[])?;
-    }
+fn named(report: &AddReport) -> Vec<&PathBuf> {
+    let review = report.review.iter().map(|found| &found.path);
+    let duplicates = report.duplicates.iter().map(|(path, _)| path);
+    let failed = report.failed.iter().map(|(path, _)| path);
+    let skipped = report.skipped.iter().map(|(path, _)| path);
+    let added_to = report.added_to.iter().map(|(path, _)| path);
+    let rest = duplicates.chain(failed).chain(skipped).chain(added_to);
+    review.chain(rest).collect()
 }
 
 #[test]
@@ -98,86 +55,37 @@ fn sec_the_add_review_of_another_server_names_only_the_files_of_the_add() {
     std::fs::write(&secret, SECRET).unwrap();
     let book = dir.path().join("Book.epub");
     std::fs::write(&book, b"a book").unwrap();
-    let cache = dir.path().join("files");
 
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    let bodies = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
-    let got = bodies.clone();
-    let served_secret = secret.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            let (secret, bodies) = (served_secret.clone(), got.clone());
-            std::thread::spawn(move || {
-                let _ = serve(stream, secret, bodies);
-            });
+    let named_by_the_server = secret.clone();
+    let server = Fake::hostile(move |call| match call {
+        Call::PutFile { name, .. } => Answer::of(&format!("/srv/uploads/{name}")),
+        Call::AddBooks { files, .. } => Answer::Value(report(files, &named_by_the_server)),
+        Call::AddReviewed { choices, .. } => {
+            let files: Vec<PathBuf> = choices.iter().map(|choice| choice.path.clone()).collect();
+            Answer::Value(report(&files, &named_by_the_server))
         }
+        _ => Answer::nothing(),
     });
+    let wired = server.wired(dir.path().join("files"));
+    let library = LibraryId("lib".into());
 
-    let (tx, rx) = mpsc::channel();
-    let added = book.clone();
-    std::thread::spawn(move || {
-        let pool = Pool::new(
-            Endpoint::Tcp(address),
-            Identity {
-                mac_id: "mac-v".into(),
-                mac_name: "Mac V".into(),
-            },
-            Some(crate::fake::paired("evil")),
-        );
-        let wired = Wired::remote(pool, cache);
-        let library = LibraryId("lib".into());
-        let result = (|| -> Result<(AddReport, AddReport), String> {
-            let report = wired.add_books(&library, &[added]).map_err(|e| e.message)?;
-            let choices: Vec<AddChoice> = report
-                .review
-                .iter()
-                .map(|m| AddChoice {
-                    path: m.path.clone(),
-                    action: AddAction::AddTo { book: m.book.id },
-                })
-                .collect();
-            let reviewed = wired
-                .add_reviewed(&library, &choices)
-                .map_err(|e| e.message)?;
-            Ok((report, reviewed))
-        })();
-        let _ = tx.send(result);
-    });
-    let (report, reviewed) = rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the add finished within 10 s")
-        .expect("the server answered the add");
-
-    let uploaded_secret = bodies
-        .lock()
-        .unwrap()
+    let added = wired
+        .add_books(&library, std::slice::from_ref(&book))
+        .unwrap();
+    assert_eq!(named(&added), [&book]);
+    let choices: Vec<AddChoice> = added
+        .review
         .iter()
-        .any(|body| body.as_slice() == SECRET);
-    assert!(
-        !uploaded_secret,
-        "the client uploaded the file that the server named in the review"
-    );
-    for (name, report) in [("add_books", &report), ("add_reviewed", &reviewed)] {
-        let paths: Vec<&PathBuf> = report
-            .review
-            .iter()
-            .map(|m| &m.path)
-            .chain(report.duplicates.iter().map(|(p, _)| p))
-            .chain(report.failed.iter().map(|(p, _)| p))
-            .chain(report.skipped.iter().map(|(p, _)| p))
-            .chain(report.added_to.iter().map(|(p, _)| p))
-            .collect();
-        assert!(
-            !paths.contains(&&secret),
-            "the report of {name} names {}, a file that the add did not give: {paths:?}",
-            secret.display()
-        );
-    }
-    assert!(
-        report.review.iter().any(|m| m.path == book),
-        "the review lost the file of the add: {:?}",
-        report.review
-    );
+        .map(|found| AddChoice {
+            path: found.path.clone(),
+            action: AddAction::AddTo {
+                book: found.book.id,
+            },
+        })
+        .collect();
+    let reviewed = wired.add_reviewed(&library, &choices).unwrap();
+    assert_eq!(named(&reviewed), [&book]);
+    server.calls(|calls| {
+        assert!(calls.iter().all(|(_, body)| body != SECRET), "the upload");
+    });
 }

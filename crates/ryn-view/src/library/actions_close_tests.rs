@@ -58,6 +58,7 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
             book: BookId(7),
             adding: false,
             spent: None,
+            added: None,
             position: Some(position(80)),
         },
         turn: StoreOrder::default().next(),

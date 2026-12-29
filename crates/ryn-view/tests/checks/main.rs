@@ -18,6 +18,7 @@ mod library_switch_sync_screen;
 mod merge_after_library_switch;
 mod notebook_books_late_reply;
 mod notebook_late_selection;
+mod place_of_an_add_that_opens_again;
 mod quit_while_a_field_change_runs;
 mod quit_while_a_note_store_runs;
 mod quit_while_a_store_runs;

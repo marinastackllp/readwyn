@@ -10,6 +10,7 @@ use ryn_api::{
 use super::bookmarks::ComicMarks;
 use super::layout::{self, Fit, Spread};
 use crate::opened::RunningAdd;
+use crate::opened::place::{PlaceInAddedBook, comic_takes_place_of};
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
 use crate::reader::place::{CloseRequest, LastPlace};
@@ -330,7 +331,16 @@ impl ComicState {
             adding: self.file.as_ref().is_some_and(|file| file.adding),
             position: self.unsaved_position().or_else(|| self.unstored.clone()),
             spent: self.spent_file,
+            added: self.leave_add(),
         }
+    }
+
+    fn leave_add(&self) -> Option<PlaceInAddedBook> {
+        let file = self.file.as_ref().filter(|file| file.adding)?;
+        let mut comic = self.comic.clone();
+        let has_moved = self.page > 0 || self.saved.is_some() || file.place.left().is_some();
+        comic.position = has_moved.then(|| comic.position_of(self.page));
+        file.place.leave(FileContent::Comic(comic))
     }
 
     pub fn place_at_end(&mut self) -> Option<LastPlace> {
@@ -456,11 +466,18 @@ impl ComicState {
     /// False if the book has a stored place: the page of the file must not overwrite it. The front
     /// end then opens the comic anew.
     pub fn attach(&mut self, library: LibraryId, comic: ComicBook, private: bool) -> bool {
-        if comic.pages != self.comic.pages || comic.position.is_some() {
+        if !comic_takes_place_of(&comic, &self.comic) {
             return false;
         }
         self.source = Source::Library(library);
-        self.spent_file = self.file.take().map(|file| file.id);
+        if let Some(file) = self.file.take() {
+            self.spent_file = Some(file.id);
+            self.order = file.place.attached();
+            // The library can have the place where an earlier reader left the file: the first page
+            // replaces it too.
+            let is_back = self.page == 0 && file.place.left().is_some() && !private;
+            self.unstored = is_back.then(|| comic.position_of(self.page));
+        }
         self.private = private;
         self.saved = comic.position.clone();
         self.comic = comic;

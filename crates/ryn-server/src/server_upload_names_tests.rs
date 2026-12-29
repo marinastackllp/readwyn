@@ -88,14 +88,13 @@ fn a_name_in_a_folder_that_is_too_long_is_refused_as_too_long() {
     let whole = ["a"; 600].join("/");
     for (name, shown) in [
         (format!("Author/{long}.epub"), format!("{long}.epub")),
-        (whole.clone(), whole),
+        (whole, format!("{}\u{2026}", "a/".repeat(50))),
     ] {
         let error = upload_path(Path::new("uploads"), &name, Some("f1")).unwrap_err();
         assert_eq!(
             error.message,
-            text!(
-                "server-file-name-too-long",
-                name = shown_upload_name(&shown)
+            format!(
+                "The file name “{shown}” is too long. Give the file a shorter name, then try again."
             )
         );
     }

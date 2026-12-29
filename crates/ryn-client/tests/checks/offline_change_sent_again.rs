@@ -1,222 +1,79 @@
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-
 use ryn_api::calls::*;
-use ryn_api::*;
+use ryn_api::{BookId, ErrorKind, HighlightChange, ReadingPosition};
 use ryn_client::offline::{Offline, OpenReading, Queued};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_store::StepClock;
 
-fn core(paths: &Paths) -> Arc<Core> {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: StepClock::at(1_800_000_000_000, 1000),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
+use crate::other_computer::{Calls, Fault, OtherComputer, highlight_with};
+
+fn lose_the_answer(other: &OtherComputer, offline: &Offline) {
+    let calls = Calls::with(&other.core, 0, Fault::AnswerLost);
+    assert_eq!(offline.flush(&calls).unwrap_err().kind, ErrorKind::Network);
+    assert_eq!(offline.queued().len(), 1, "the change waits");
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Mode {
-    None,
-    LoseAnswerOf(usize),
-}
-
-struct Stopper {
-    core: Arc<Core>,
-    calls: AtomicUsize,
-    mode: Mutex<Mode>,
-}
-
-impl Stopper {
-    fn new(core: Arc<Core>, mode: Mode) -> Stopper {
-        Stopper {
-            core,
-            calls: AtomicUsize::new(0),
-            mode: Mutex::new(mode),
-        }
-    }
-
-    fn hook<T>(&self, f: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
-        let k = self.calls.fetch_add(1, Ordering::SeqCst);
-        let mode = *self.mode.lock().unwrap();
-        let result = f();
-        match mode {
-            Mode::LoseAnswerOf(n) if n == k => {
-                Err(ApiError::new(ErrorKind::Network, "the answer is lost"))
-            }
-            _ => result,
-        }
-    }
-}
-
-fn logged<T>(_name: &str, f: impl FnOnce() -> T) -> T {
-    f()
-}
-
-include!("../common/forward.rs");
-
-fn offline_at(dir: &Path) -> Offline {
-    let offline = Offline::new(dir.to_owned());
-    offline.set_server(Some("server"));
-    offline
-}
-
-fn note_on_server(core: &Core, library: &LibraryId, book: BookId, id: &str) -> Option<String> {
-    core.book(library, book)
-        .unwrap()
-        .annotations
-        .into_iter()
-        .find(|a| a.id == id)
-        .expect("the highlight is on the server")
-        .note
+fn send_again(other: &OtherComputer, offline: &Offline) {
+    offline.flush(&Calls::to(&other.core)).unwrap();
+    assert!(offline.queued().is_empty());
 }
 
 #[test]
 fn a_note_change_that_goes_again_keeps_a_newer_note() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    let library = core.import_calibre(None).unwrap().library.id;
-    let book = core
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable)
-        .unwrap()
-        .id;
-    let made = (0..64)
-        .find_map(|chapter| {
-            core.create_highlight(
-                &library,
-                book,
-                &NewHighlight {
-                    chapter,
-                    start: 0,
-                    end: 20,
-                    color: HighlightColor::Yellow,
-                    note: Some("First thoughts.".into()),
-                },
-            )
-            .ok()
-        })
-        .expect("a chapter with text");
+    let (other, book) = OtherComputer::with_a_book();
+    let new = highlight_with(Some("First thoughts."));
+    let made = other.core.create_highlight(&other.library, book, &new);
+    let id = made.unwrap().id;
+    let note = || {
+        let detail = other.core.book(&other.library, book).unwrap();
+        detail.into_highlight(&id).unwrap().note.unwrap()
+    };
+    let change = |old: &str, new: &str| HighlightChange::note(Some(new.into())).over(Some(old));
+    let on_the_train = "Written on the train.";
+    let at_home = "Written on the train. Finished at home.";
 
-    let offline_dir: PathBuf = dir.path().join("Offline");
-    let offline = offline_at(&offline_dir);
+    let offline = other.offline();
     offline
         .queue_update(
-            &library,
+            &other.library,
             book,
-            &made.id,
-            &HighlightChange::note(Some("Written on the train.".into()))
-                .over(Some("First thoughts.")),
+            &id,
+            &change("First thoughts.", on_the_train),
         )
         .unwrap();
-
-    let call = offline
-        .queued()
-        .iter()
-        .position(|change| matches!(change, Queued::Update { .. }))
-        .expect("the change waits in the queue");
-    let first = Stopper::new(core.clone(), Mode::LoseAnswerOf(call));
-    assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
-    assert_eq!(
-        note_on_server(&core, &library, book, &made.id).as_deref(),
-        Some("Written on the train."),
-        "the server stored the change before the answer was lost"
-    );
-
-    core.update_highlight(
-        &library,
-        book,
-        &made.id,
-        &HighlightChange::note(Some("Written on the train. Finished on the iMac.".into()))
-            .over(Some("Written on the train.")),
-    )
-    .unwrap();
-
-    offline
-        .flush(&Stopper::new(core.clone(), Mode::None))
+    lose_the_answer(&other, &offline);
+    assert_eq!(note(), on_the_train);
+    other
+        .core
+        .update_highlight(&other.library, book, &id, &change(on_the_train, at_home))
         .unwrap();
-    assert!(offline.queued().is_empty());
 
-    assert_eq!(
-        note_on_server(&core, &library, book, &made.id).as_deref(),
-        Some("Written on the train. Finished on the iMac."),
-        "the flush sent the queued change of the note again after its answer was lost, and \
-         it wrote the old note from the train over the note that the user wrote on the \
-         other Mac after the server had stored the first send"
-    );
+    send_again(&other, &offline);
+    assert_eq!(note(), at_home);
 }
 
 #[test]
 fn a_progress_that_goes_again_keeps_the_progress_of_the_other_mac() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    let library = core.import_calibre(None).unwrap().library.id;
-    let book = core
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable)
-        .unwrap()
-        .id;
-
-    let offline = offline_at(&dir.path().join("Offline"));
-    offline.queue_progress(&library, book, 20.0).unwrap();
-    let first = Stopper::new(core.clone(), Mode::LoseAnswerOf(0));
-    assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
-
-    core.record_progress(&library, book, 70.0).unwrap();
-
-    offline
-        .flush(&Stopper::new(core.clone(), Mode::None))
+    let (other, book) = OtherComputer::with_a_book();
+    let percent = || {
+        let detail = other.core.book(&other.library, book).unwrap();
+        detail.row.percent_read
+    };
+    let offline = other.offline();
+    offline.queue_progress(&other.library, book, 20.0).unwrap();
+    lose_the_answer(&other, &offline);
+    assert_eq!(percent(), Some(20.0));
+    other
+        .core
+        .record_progress(&other.library, book, 70.0)
         .unwrap();
-    assert!(offline.queued().is_empty());
-    assert_eq!(
-        core.book(&library, book).unwrap().row.percent_read,
-        Some(70.0),
-        "the progress of the MacBook went again and moved the progress of the iMac back"
-    );
+
+    send_again(&other, &offline);
+    assert_eq!(percent(), Some(70.0));
 }
 
 #[test]
 fn a_word_saved_online_whose_answer_was_lost_is_not_saved_again_after_its_removal() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    let library = core.import_calibre(None).unwrap().library.id;
-    let book = core
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable)
-        .unwrap()
-        .id;
-    let offline = offline_at(&dir.path().join("Offline"));
+    let other = OtherComputer::new();
+    let (library, book) = (&other.library, BookId(1));
+    let offline = other.offline();
     let term = "forlornness";
     let change = Queued::Word {
         term: term.to_owned(),
@@ -224,105 +81,63 @@ fn a_word_saved_online_whose_answer_was_lost_is_not_saved_again_after_its_remova
         book,
         at: None,
     };
+    let is_saved = || other.core.words_saved(&[term.to_owned()]).unwrap() == [true];
 
     let mark = Offline::new_mark();
-    core.send_queued(&mark, &change).unwrap();
+    other.core.send_queued(&mark, &change).unwrap();
+    assert!(is_saved());
     offline
-        .queue_lost(&change, &mark, || offline.queue_word(term, &library, book))
+        .queue_lost(&change, &mark, || offline.queue_word(term, library, book))
         .unwrap();
+    assert_eq!(offline.pending().words, 1);
+    other.core.remove_words(&[term.to_owned()]).unwrap();
 
-    core.remove_words(&[term.to_owned()]).unwrap();
-
-    offline
-        .flush(&Stopper::new(core.clone(), Mode::None))
-        .unwrap();
-    assert!(offline.queued().is_empty());
-    assert_eq!(
-        core.words_saved(&[term.to_owned()]).unwrap(),
-        [false],
-        "the word that the reader removed on the iMac came back"
-    );
+    send_again(&other, &offline);
+    assert!(!is_saved(), "the removed word came back");
 }
 
 #[test]
 fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    let library = core.import_calibre(None).unwrap().library.id;
-    let book = core
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable)
-        .unwrap()
-        .id;
-    let reader = core.open_reader(&library, book).unwrap();
-    core.close_reader(&library, book).unwrap();
-    assert!(reader.chapters.len() >= 2, "the book has two chapters");
-    let on_the_macbook = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 10,
+    let (other, book) = OtherComputer::with_a_book();
+    let (library, core) = (&other.library, &other.core);
+    let chapters = core.reader_book(library, book).unwrap().chapters;
+    let place = |chapter: usize, offset| ReadingPosition {
+        chapter: chapters[chapter].clone(),
+        offset,
     };
-    let on_the_imac = ReadingPosition {
-        chapter: reader.chapters.last().unwrap().clone(),
-        offset: 1,
-    };
-
-    let offline_dir: PathBuf = dir.path().join("Offline");
-    let offline = offline_at(&offline_dir);
+    let (here, there) = (place(0, 10), place(1, 1));
+    let offline = other.offline();
     let ebook = OpenReading {
         comic: false,
         private: false,
         chapter_lengths: Vec::new(),
     };
-    offline.opened_on_server(&library, book, ebook, None);
+    offline.opened_on_server(library, book, ebook, None);
 
     let change = Queued::Position {
         library: library.clone(),
         book,
-        position: on_the_macbook.clone(),
+        position: here.clone(),
         at: None,
     };
     let mark = Offline::new_mark();
     core.send_queued(&mark, &change).unwrap();
     offline
         .queue_lost(&change, &mark, || {
-            offline.queue_position(&library, book, &on_the_macbook)
+            offline.queue_position(library, book, &here)
         })
         .unwrap();
-    assert!(
-        offline
-            .queued()
-            .iter()
-            .any(|queued| matches!(queued, Queued::Position { .. })),
-        "the page turn waits in the queue"
-    );
+    let is_page_turn = |change: &Queued| matches!(change, Queued::Position { .. });
+    assert!(offline.queued().iter().any(is_page_turn));
 
-    core.set_reading_position(&library, book, &on_the_imac)
-        .unwrap();
-    let percent_on_the_imac = core.book(&library, book).unwrap().row.percent_read;
-    assert_eq!(
-        core.open_position(&library, book).unwrap(),
-        Some(on_the_imac.clone())
-    );
+    core.set_reading_position(library, book, &there).unwrap();
+    let state = || {
+        let percent = core.book(library, book).unwrap().row.percent_read;
+        (core.open_position(library, book).unwrap(), percent)
+    };
+    let before = state();
+    assert_eq!(before.0, Some(there));
 
-    offline
-        .flush(&Stopper::new(core.clone(), Mode::None))
-        .unwrap();
-    assert!(offline.queued().is_empty());
-
-    assert_eq!(
-        core.open_position(&library, book).unwrap(),
-        Some(on_the_imac),
-        "the page turn of the MacBook, which the iMac had already stored, was applied a \
-         second time after the queued close of the reading, over the place where the \
-         reader stopped on the iMac since"
-    );
-    assert_eq!(
-        core.book(&library, book).unwrap().row.percent_read,
-        percent_on_the_imac,
-        "the progress of the iMac went back to the progress of the old place"
-    );
+    send_again(&other, &offline);
+    assert_eq!(state(), before);
 }

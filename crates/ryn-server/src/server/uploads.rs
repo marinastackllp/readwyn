@@ -179,13 +179,7 @@ impl Server {
                     let Some(server) = server.upgrade() else {
                         return;
                     };
-                    let running = server.core.jobs().is_ok_and(|jobs| {
-                        jobs.iter()
-                            .any(|j| j.id == job && j.state == ryn_api::JobState::Running)
-                    });
-                    if !running {
-                        server.importing.lock().remove(&folder);
-                        server.remove_upload(&folder);
+                    if server.clean_ended_import(job, &folder) {
                         return;
                     }
                 }
@@ -194,6 +188,18 @@ impl Server {
             // No thread: the folder goes with the last connection of the Mac.
             self.importing.lock().remove(&kept);
         }
+    }
+
+    pub(super) fn clean_ended_import(&self, job: ryn_api::JobId, folder: &Path) -> bool {
+        let running = self.core.jobs().is_ok_and(|jobs| {
+            jobs.iter()
+                .any(|j| j.id == job && j.state == ryn_api::JobState::Running)
+        });
+        if !running {
+            self.importing.lock().remove(folder);
+            self.remove_upload(folder);
+        }
+        !running
     }
 
     /// The check and the reservation happen under one lock: uploads at once cannot fill the reserve

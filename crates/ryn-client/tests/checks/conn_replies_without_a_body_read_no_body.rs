@@ -1,85 +1,21 @@
-use std::io::{BufReader, BufWriter, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::mpsc;
-use std::time::Duration;
-
-use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::files;
-use ryn_protocol::wire::{Call, Hello, Opening, Reply, read_frame, write_frame};
+use ryn_protocol::wire::Call;
 
-fn announce(write: &mut impl Write, header: &Reply, body_len: u64) -> std::io::Result<()> {
-    let json = serde_json::to_vec(header).map_err(std::io::Error::other)?;
-    write.write_all(&(json.len() as u32).to_be_bytes())?;
-    write.write_all(&json)?;
-    write.write_all(&body_len.to_be_bytes())?;
-    write.flush()
-}
-
-fn serve(stream: TcpStream) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(20)))?;
-    let (read, write) = crate::fake::tls(stream, "big")?;
-    let mut read = BufReader::new(read);
-    let mut write = BufWriter::new(write);
-    let _ = read_frame::<Hello>(&mut read)?;
-    write_frame(&mut write, &crate::fake::greeting("big", "Big Mac"), &[])?;
-    let _ = read_frame::<Opening>(&mut read)?;
-    write_frame(&mut write, &crate::fake::welcome(), &[])?;
-    loop {
-        let (call, _) = read_frame::<Call>(&mut read)?;
-        let value = match call {
-            Call::PutFile { .. } => serde_json::json!("/srv/uploads/1/x"),
-            _ => serde_json::Value::Null,
-        };
-        announce(&mut write, &Reply::Ok(value), 1 << 30)?;
-    }
-}
-
-fn pool() -> Pool {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            std::thread::spawn(move || {
-                let _ = serve(stream);
-            });
-        }
-    });
-    Pool::new(
-        Endpoint::Tcp(address),
-        Identity {
-            mac_id: "mac-v".into(),
-            mac_name: "Mac V".into(),
-        },
-        Some(crate::fake::paired("big")),
-    )
-}
-
-/// Less than the stall time of a connection (4 s), so a call that waits for the body does not end.
-fn within_3_s<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(call());
-    });
-    rx.recv_timeout(Duration::from_secs(3)).ok()
-}
+use crate::fake::{Answer, Fake, before_the_client_gives_up};
 
 #[test]
-fn sec_a_typed_call_reads_no_body() {
-    let result = within_3_s(|| pool().call::<serde_json::Value>(Call::Ping))
-        .expect("a typed call fails at once on an answer that announces a body");
-    assert!(
-        result.is_err(),
-        "a typed call took an answer with a body of 1 GiB"
-    );
-}
-
-#[test]
-fn sec_the_answer_of_an_upload_reads_no_body() {
-    let result = within_3_s(|| files::upload_bytes(&pool(), "x", None, b"some bytes"))
-        .expect("an upload fails at once on an answer that announces a body");
-    assert!(
-        result.is_err(),
-        "an upload took an answer with a body of 1 GiB"
-    );
+fn sec_an_answer_that_has_no_body_in_the_protocol_reads_none() {
+    let server = Fake::hostile(|_| Answer::HeaderOfBody(1 << 30));
+    let pool = server.pool();
+    let is_refused =
+        before_the_client_gives_up(move || pool.call::<serde_json::Value>(Call::Ping).is_err());
+    assert_eq!(is_refused, Some(true), "a typed call");
+    let pool = server.pool();
+    let is_refused = before_the_client_gives_up(move || {
+        files::upload_bytes(&pool, "x", None, b"some bytes").is_err()
+    });
+    assert_eq!(is_refused, Some(true), "an upload");
+    assert_eq!(server.count(|call| matches!(call, Call::Ping)), 1);
+    let is_upload = |call: &Call| matches!(call, Call::PutFile { .. });
+    assert_eq!(server.count(is_upload), 1);
 }

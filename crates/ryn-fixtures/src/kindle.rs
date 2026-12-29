@@ -294,16 +294,29 @@ fn krds_object(out: &mut Vec<u8>, name: &str, values: impl FnOnce(&mut Vec<u8>))
 
 /// `time` is in milliseconds.
 pub fn krds_reading_state(position: u32, time: i64) -> Vec<u8> {
+    reading_state(position, Some(time))
+}
+
+/// An older Kindle writes no time: the time of the file is the time of the reading.
+pub fn krds_reading_state_without_time(position: u32) -> Vec<u8> {
+    reading_state(position, None)
+}
+
+fn reading_state(position: u32, time: Option<i64>) -> Vec<u8> {
     let mut out = vec![0, 0, 0, 0, 0, 0x1A, 0xB1, 0x26];
     out.push(0x02);
     out.extend(1i64.to_be_bytes());
     out.push(0x01);
     out.extend(1i32.to_be_bytes());
     krds_object(&mut out, "lpr", |out| {
-        out.extend([0x07, 0x02]);
+        if time.is_some() {
+            out.extend([0x07, 0x02]);
+        }
         krds_string(out, &position.to_string());
-        out.push(0x02);
-        out.extend(time.to_be_bytes());
+        if let Some(time) = time {
+            out.push(0x02);
+            out.extend(time.to_be_bytes());
+        }
     });
     out
 }

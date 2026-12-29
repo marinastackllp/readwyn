@@ -1,205 +1,107 @@
-use std::io::{BufReader, BufWriter, Write};
-use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
-use std::time::Duration;
 
 use ryn_api::calls::*;
 use ryn_api::health::{DetailField, DetailsChange, FoundDetails, FoundField, FoundValue};
 use ryn_api::{ApiError, BookId, CoverChange, CoverSize, FoundCovers, JobId};
-use ryn_client::Wired;
-use ryn_client::conn::{Endpoint, Identity, Pool};
-use ryn_client::files::MAX_IMAGE_BYTES;
-use ryn_protocol::wire::{Call, Hello, Opening, Reply, read_frame, write_frame};
+use ryn_protocol::wire::Call;
 
+use crate::fake::{Answer, Fake};
+
+const FOUND: &str = "/srv/cache/covers/found.jpg";
+const CURRENT: &str = "/dev/zero";
 const FAILS: &str = "/srv/cache/covers/fails.jpg";
-const HUGE: &str = "/srv/cache/covers/huge.jpg";
 
-fn size() -> CoverSize {
-    CoverSize {
-        width: 600,
-        height: 900,
-    }
-}
+const SIZE: CoverSize = CoverSize {
+    width: 600,
+    height: 900,
+};
 
 fn found_covers() -> FoundCovers {
-    let change = |book: u64, found: &str| CoverChange {
-        book: BookId(book as _),
+    let change = |found: &str| CoverChange {
+        book: BookId(1),
         title: "A Book".into(),
         authors: Vec::new(),
-        current: None,
+        current: Some(CURRENT.into()),
         current_size: None,
-        found: PathBuf::from(found),
-        found_size: size(),
+        found: found.into(),
+        found_size: SIZE,
         source: "evil".into(),
         source_name: "Evil".into(),
     };
     FoundCovers {
         job: None,
         books: 2,
-        changes: vec![change(1, FAILS), change(2, HUGE)],
+        changes: vec![change(FOUND), change(FAILS)],
         kept: Vec::new(),
     }
 }
 
 fn found_details() -> FoundDetails {
-    let field = |file: &str| FoundField {
-        field: DetailField::Cover,
-        value: FoundValue::Cover {
-            file: PathBuf::from(file),
-            size: size(),
-        },
-        source: "evil".into(),
-        source_name: "Evil".into(),
-    };
-    let change = |book: u64, file: &str| DetailsChange {
-        book: BookId(book as _),
+    let change = |file: &str| DetailsChange {
+        book: BookId(1),
         title: "A Book".into(),
         authors: Vec::new(),
-        thumb: None,
-        fields: vec![field(file)],
+        thumb: Some(CURRENT.into()),
+        fields: vec![FoundField {
+            field: DetailField::Cover,
+            value: FoundValue::Cover {
+                file: file.into(),
+                size: SIZE,
+            },
+            source: "evil".into(),
+            source_name: "Evil".into(),
+        }],
     };
     FoundDetails {
         job: None,
         books: 2,
-        changes: vec![change(1, FAILS), change(2, HUGE)],
+        changes: vec![change(FOUND), change(FAILS)],
         kept: Vec::new(),
     }
 }
 
-fn announce(write: &mut impl Write, header: &Reply, body_len: u64) -> std::io::Result<()> {
-    let json = serde_json::to_vec(header).map_err(std::io::Error::other)?;
-    write.write_all(&(json.len() as u32).to_be_bytes())?;
-    write.write_all(&json)?;
-    write.write_all(&body_len.to_be_bytes())?;
-    write.flush()
+fn server() -> Fake {
+    Fake::hostile(|call| match call {
+        Call::FoundCovers { .. } => Answer::of(&found_covers()),
+        Call::FoundDetails { .. } => Answer::of(&found_details()),
+        Call::GetFile { path } if path == Path::new(FOUND) => Answer::File(b"cover"),
+        _ => Answer::Fault(ApiError::not_found("no such file")),
+    })
 }
 
-fn serve(stream: TcpStream) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let (read, write) = crate::fake::tls(stream, "evil")?;
-    let mut read = BufReader::new(read);
-    let mut write = BufWriter::new(write);
-    let _ = read_frame::<Hello>(&mut read)?;
-    write_frame(&mut write, &crate::fake::greeting("evil", "Evil Mac"), &[])?;
-    let _ = read_frame::<Opening>(&mut read)?;
-    write_frame(&mut write, &crate::fake::welcome(), &[])?;
-    loop {
-        let (call, _) = read_frame::<Call>(&mut read)?;
-        let value = |v: serde_json::Result<serde_json::Value>| {
-            Reply::Ok(v.unwrap_or(serde_json::Value::Null))
-        };
-        match call {
-            Call::FoundCovers { .. } => write_frame(
-                &mut write,
-                &value(serde_json::to_value(found_covers())),
-                &[],
-            )?,
-            Call::FoundDetails { .. } => write_frame(
-                &mut write,
-                &value(serde_json::to_value(found_details())),
-                &[],
-            )?,
-            Call::GetFile { path } if path == Path::new(HUGE) => {
-                announce(
-                    &mut write,
-                    &Reply::Ok(serde_json::Value::Null),
-                    MAX_IMAGE_BYTES + 1,
-                )?;
-                return Ok(());
-            }
-            Call::GetFile { .. } => write_frame(
-                &mut write,
-                &Reply::Err(ApiError::not_found("no such file")),
-                &[],
-            )?,
-            _ => write_frame(&mut write, &Reply::Ok(serde_json::Value::Null), &[])?,
-        }
-    }
-}
-
-fn wired(cache: PathBuf) -> Wired {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            std::thread::spawn(move || {
-                let _ = serve(stream);
-            });
-        }
-    });
-    let pool = Pool::new(
-        Endpoint::Tcp(address),
-        Identity {
-            mac_id: "mac-v".into(),
-            mac_name: "Mac V".into(),
-        },
-        Some(crate::fake::paired("evil")),
-    );
-    Wired::remote(pool, cache)
-}
-
-fn in_cache(name: &str, path: &Path, cache: &Path) {
-    assert!(
-        path.starts_with(cache),
-        "{name} gave the found cover {} for the UI to read: a path that the server of \
-         another Mac chose, not a path in {}",
-        path.display(),
-        cache.display(),
-    );
+fn assert_only_copies(covers: Vec<PathBuf>, shown: Vec<Option<PathBuf>>, cache: &Path) {
+    let in_cache = |path: &PathBuf| path.starts_with(cache);
+    assert!(covers.iter().all(in_cache), "{covers:?}");
+    let read: Vec<_> = covers.iter().map(|path| std::fs::read(path).ok()).collect();
+    assert_eq!(read, [Some(b"cover".to_vec()), None]);
+    assert_eq!(shown, [None, None]);
 }
 
 #[test]
 fn sec_found_covers_of_another_server_give_no_server_path() {
     let dir = tempfile::tempdir().unwrap();
-    let cache = dir.path().join("files");
-    let (tx, rx) = mpsc::channel();
-    let for_call = cache.clone();
-    std::thread::spawn(move || {
-        let _ = tx.send(
-            wired(for_call)
-                .found_covers(JobId(1))
-                .map_err(|e| e.message),
-        );
-    });
-    let found = rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("found_covers finished within 10 s")
-        .expect("the server answered FoundCovers");
-    for change in &found.changes {
-        in_cache("found_covers", &change.found, &cache);
-        if let Some(current) = &change.current {
-            in_cache("found_covers", current, &cache);
-        }
-    }
+    let found = server().wired(dir.path().into()).found_covers(JobId(1));
+    let (covers, shown) = found
+        .unwrap()
+        .changes
+        .into_iter()
+        .map(|change| (change.found, change.current))
+        .unzip();
+    assert_only_copies(covers, shown, dir.path());
 }
 
 #[test]
 fn sec_found_details_of_another_server_give_no_server_path() {
     let dir = tempfile::tempdir().unwrap();
-    let cache = dir.path().join("files");
-    let (tx, rx) = mpsc::channel();
-    let for_call = cache.clone();
-    std::thread::spawn(move || {
-        let _ = tx.send(
-            wired(for_call)
-                .found_details(JobId(1))
-                .map_err(|e| e.message),
-        );
-    });
-    let found = rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("found_details finished within 10 s")
-        .expect("the server answered FoundDetails");
-    for change in &found.changes {
-        if let Some(thumb) = &change.thumb {
-            in_cache("found_details", thumb, &cache);
-        }
-        for field in &change.fields {
-            if let FoundValue::Cover { file, .. } = &field.value {
-                in_cache("found_details", file, &cache);
-            }
-        }
-    }
+    let found = server().wired(dir.path().into()).found_details(JobId(1));
+    let (covers, shown) = found
+        .unwrap()
+        .changes
+        .into_iter()
+        .map(|change| match &change.fields[0].value {
+            FoundValue::Cover { file, .. } => (file.clone(), change.thumb),
+            other => panic!("{other:?}"),
+        })
+        .unzip();
+    assert_only_copies(covers, shown, dir.path());
 }
