@@ -1,27 +1,7 @@
-use std::time::{Duration, Instant};
-
-use crate::support::Env;
+use crate::support::{Env, ended_job};
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobState};
+use ryn_api::{BookId, BookQuery, ImportInto, JobState};
 use ryn_fixtures::books::{self, BookSpec};
-
-fn finished(env: &Env, id: JobId) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(50);
-    loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
 
 #[test]
 fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
@@ -42,7 +22,7 @@ fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
     assert_eq!(env.core.book(&lib, added).unwrap().row.title, "Middlemarch");
 
     env.core.hold_jobs(false);
-    let done = finished(&env, job.id);
+    let done = ended_job(&env.core, job.id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
 
     let rows = env.core.list_books(&lib, &BookQuery::default()).unwrap();

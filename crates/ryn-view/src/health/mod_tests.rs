@@ -1,3 +1,4 @@
+use ryn_api::test_book_rows::book_row;
 use std::path::PathBuf;
 
 use ryn_api::health::MatchStrength;
@@ -30,25 +31,9 @@ fn a_small_cover_has_fetch_a_cover_and_missing_details_has_fetch_metadata() {
 
 pub(super) fn row(id: u64, title: &str) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
         authors: vec!["Jane Austen".into()],
-        series: None,
-        status: None,
-        shelves: Vec::new(),
-        rating: None,
-        percent_read: None,
-        last_read: None,
         date_added: Timestamp::parse_rfc3339("2025-06-14T10:00:00Z").unwrap(),
-        languages: Vec::new(),
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 

@@ -42,7 +42,7 @@ fn a_tab_opens_at_the_top_of_its_page() {
     });
     settle(vcx);
     view.update_in(vcx, |view, _, _| view.scroll_to_end());
-    settle(vcx);
+    redraw(vcx);
     view.update_in(vcx, |view, window, cx| {
         view.show_tab(Tab::Accessibility, window, cx)
     });

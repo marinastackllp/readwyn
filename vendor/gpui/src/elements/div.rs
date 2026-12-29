@@ -2871,6 +2871,7 @@ impl Interactivity {
                         window.scroll_by_wheel(
                             key,
                             point(delta_x, delta_y),
+                            cx,
                             move |step, _, cx| {
                                 let mut scroll_offset = target.borrow_mut();
                                 scroll_offset.x += step.x;

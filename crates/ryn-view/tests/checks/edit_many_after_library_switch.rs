@@ -1,30 +1,7 @@
-use ryn_api::{BookId, BookRow, BooksDetails, Format, LibraryId, Shared, Timestamp};
+use ryn_api::test_book_rows::book_row as row;
+use ryn_api::{BookId, BooksDetails, LibraryId, Shared};
 use ryn_view::many::ManyText;
 use ryn_view::state::ViewState;
-
-fn row(id: u64, title: &str) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: title.into(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
-}
 
 fn shared() -> BooksDetails {
     BooksDetails {

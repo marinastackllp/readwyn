@@ -91,6 +91,7 @@ fn the_preparation_lays_out_the_next_chapter_at_the_end_of_a_chapter() {
     update_reader(&view, vcx, |r, _, _| {
         r.model.pages.counts = [(0, 1), (1, 1)].into();
     });
+    redraw(vcx);
     let next_ready = |vcx: &mut gpui::VisualTestContext| {
         read_reader(&view, vcx, |r| {
             let per = r.model.pages.pages_per_spread();

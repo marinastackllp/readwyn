@@ -1,28 +1,6 @@
-use std::time::{Duration, Instant};
-
-use crate::support::Env;
+use crate::support::{Env, ended_job, job_when};
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, ErrorKind, ImportInto, Job, JobId, JobKind, JobState, LibraryId};
-
-fn when(env: &Env, id: JobId, what: &str, ready: impl Fn(&Job) -> bool) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let jobs = env.core.jobs().unwrap();
-        let job = jobs.into_iter().find(|j| j.id == id);
-        let job = job.expect("the job is listed");
-        if ready(&job) {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "{what}: {job:?}");
-        std::thread::sleep(Duration::from_millis(1));
-    }
-}
-
-fn finished(env: &Env, id: JobId) -> Job {
-    when(env, id, "the job did not finish", |j| {
-        j.state != JobState::Running
-    })
-}
 
 fn books(env: &Env, library: &LibraryId) -> usize {
     env.core
@@ -102,7 +80,7 @@ fn an_import_runs_as_a_job_into_a_new_library_with_its_name() {
     assert_eq!(library.len(), 1);
     assert_eq!(library[0].name, "Fiction archive");
     assert_eq!(job.library, library[0].id);
-    let done = finished(&env, job.id);
+    let done = ended_job(&env.core, job.id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
     assert_eq!((done.done, done.total, done.percent), (3, 3, 100));
     assert_eq!(done.seconds_left, Some(0));
@@ -140,7 +118,7 @@ fn an_import_goes_into_a_library_that_never_had_a_book() {
         .start_import(None, &ImportInto::Library(mine.id.clone()), &[])
         .unwrap();
     assert_eq!(job.library, mine.id);
-    assert_eq!(finished(&env, job.id).state, JobState::Done);
+    assert_eq!(ended_job(&env.core, job.id).state, JobState::Done);
     assert_eq!(books(&env, &mine.id), 2);
     assert_eq!(env.core.libraries().unwrap().len(), 1);
     let dune = env.core.book(&mine.id, BookId(1)).unwrap();
@@ -180,7 +158,7 @@ fn a_stopped_import_keeps_the_books_that_arrived() {
         .core
         .start_import(None, &ImportInto::NewLibrary("Calibre".into()), &[])
         .unwrap();
-    let running = when(&env, job.id, "the first book did not arrive", |j| {
+    let running = job_when(&env.core, job.id, "the first book did not arrive", |j| {
         j.done == 1
     });
     assert_eq!(running.state, JobState::Running);
@@ -190,7 +168,7 @@ fn a_stopped_import_keeps_the_books_that_arrived() {
     );
     env.core.stop_job(job.id).unwrap();
     env.core.hold_jobs(false);
-    let stopped = finished(&env, job.id);
+    let stopped = ended_job(&env.core, job.id);
     assert_eq!(stopped.state, JobState::Stopped);
     assert_eq!(stopped.done, 1);
     assert_eq!(books(&env, &job.library), 1);
@@ -210,13 +188,13 @@ fn a_compaction_runs_as_a_job_and_a_stopped_one_changes_nothing() {
     assert_eq!(job.kind, JobKind::Compact);
     env.core.stop_job(job.id).unwrap();
     env.core.hold_jobs(false);
-    assert_eq!(finished(&env, job.id).state, JobState::Stopped);
+    assert_eq!(ended_job(&env.core, job.id).state, JobState::Stopped);
     let stats = env.core.library_stats(&lib).unwrap();
     assert_eq!(stats.removed_books, 1);
     assert_eq!(stats.compacted_at, None);
 
     let job = env.core.start_compact(&lib).unwrap();
-    let done = finished(&env, job.id);
+    let done = ended_job(&env.core, job.id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
     assert_eq!(done.percent, 100);
     let stats = env.core.library_stats(&lib).unwrap();
@@ -240,7 +218,7 @@ fn the_next_process_gives_no_id_that_an_earlier_one_gave() {
     let next = Env::core_with(&env.paths, &env.http, &env.secrets);
     let lib = env.core.create_library("Home").unwrap().id;
     let first = env.core.start_compact(&lib).unwrap();
-    finished(&env, first.id);
+    ended_job(&env.core, first.id);
     env.core.close_all();
     env.core = next;
     env.core.hold_libraries();
@@ -258,7 +236,7 @@ fn a_compaction_job_whose_commit_file_does_not_go_warns() {
     env.core.library_stats(&lib).unwrap();
     std::fs::create_dir_all(data.join("log/compaction.commit/held")).unwrap();
     let job = env.core.start_compact(&lib).unwrap();
-    let done = finished(&env, job.id);
+    let done = ended_job(&env.core, job.id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
     assert_eq!(done.warnings.len(), 1, "{done:?}");
     assert!(env.core.library_stats(&lib).unwrap().compacted_at.is_some());

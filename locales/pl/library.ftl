@@ -252,12 +252,7 @@ library-time-hours-minutes = { $hours } godz. { $minutes } min
 library-stack-left = { $progress } · pozostało: { $time }
 library-stack-left-short = { $progress } · pozostało mniej niż minuta
 library-importing = Importowanie · { $progress }
-library-job-failed = { $kind ->
-    [import] Import z calibre zatrzymał się.
-    [compact] Zwalnianie miejsca zatrzymało się.
-    [covers] Wyszukiwanie okładek zatrzymało się.
-   *[details] Wyszukiwanie szczegółów zatrzymało się.
-} { $reason }
+library-import-failed = Import z calibre zatrzymał się. { $reason }
 library-import-stopped = Zatrzymano import. Do biblioteki „{ $library }” zaimportowano { $done } (wszystkich: { $books }).
 library-imported = Zaimportowano do biblioteki „{ $library }”: { $books }.
 library-import-problems = { $count ->
@@ -272,12 +267,6 @@ library-import-more-warnings = { $count ->
     [many] Jeszcze { $count } problemów.
    *[other] Jeszcze { $count } problemu.
 }
-library-compact-stopped = Zatrzymano zwalnianie miejsca. Nic się nie zmieniło.
-library-compacted = Zwolniono miejsce w bibliotece „{ $library }”.
-library-covers-stopped = Zatrzymano wyszukiwanie okładek.
-library-covers-ended = Zakończono wyszukiwanie okładek.
-library-details-stopped = Zatrzymano wyszukiwanie szczegółów.
-library-details-ended = Zakończono wyszukiwanie szczegółów.
 
 library-unreachable = Nie można połączyć się z urządzeniem { $name }.
 library-unreachable-text = Książki dostępne offline nadal się otwierają. Twój postęp i zakreślenia trafią na urządzenie { $name }, gdy znów będzie dostępne. { -brand-name } ponawia próbę co 30 sekund.

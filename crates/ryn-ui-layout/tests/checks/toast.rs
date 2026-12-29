@@ -460,6 +460,7 @@ fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
             .begin_call(Some(ryn_text::text!("import-adding-books")));
         v.state.begin_add(&LibraryId("home".into()));
     });
+    redraw(vcx);
     for another_send in [false, true] {
         update(&view, vcx, |v, _, _| {
             if another_send {
@@ -468,6 +469,7 @@ fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
             v.state.begin_call(copying);
             let _ = v.state.finish_call(copying, full());
         });
+        redraw(vcx);
         assert_eq!(shown(&view, vcx), "The device is full.");
         let during = update(&view, vcx, |v, _, cx| {
             v.send_to_device(cx);
@@ -479,6 +481,7 @@ fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
         update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
     }
     update(&view, vcx, |v, _, _| v.state.end_call(copying));
+    redraw(vcx);
     assert_eq!(shown(&view, vcx), "Adding books…");
 }
 
@@ -494,6 +497,7 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
         v.state.begin_call(adding);
         v.state.begin_add(&LibraryId("home".into()));
     });
+    redraw(vcx);
     update(&view, vcx, |v, _, cx| v.send_to_device(cx));
     assert!(shown(&view, vcx).starts_with("Copied to the device."));
     let during = update(&view, vcx, |v, window, cx| {

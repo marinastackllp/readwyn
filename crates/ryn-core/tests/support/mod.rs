@@ -243,27 +243,62 @@ pub fn write_calibre_books(root: &Path, books: &[BookId]) {
     ryn_fixtures::calibre::write_standard_books(root, &ids);
 }
 
-pub fn ended_job(core: &dyn Backend, id: JobId) -> Job {
+pub fn job_when(core: &dyn Backend, id: JobId, what: &str, ready: impl Fn(&Job) -> bool) -> Job {
     let began = Instant::now();
     loop {
         let jobs = core.jobs().unwrap();
         let job = jobs.into_iter().find(|job| job.id == id);
         let job = job.expect("the job is listed");
-        if job.state != JobState::Running {
+        if ready(&job) {
             return job;
         }
-        assert!(began.elapsed() < Duration::from_secs(60), "{job:?}");
+        assert!(began.elapsed() < Duration::from_secs(60), "{what}: {job:?}");
         std::thread::sleep(Duration::from_millis(1));
     }
 }
 
+pub fn ended_job(core: &dyn Backend, id: JobId) -> Job {
+    job_when(core, id, "the job did not finish", |job| {
+        job.state != JobState::Running
+    })
+}
+
+pub fn data_folder(core: &dyn Backend, library: &LibraryId) -> PathBuf {
+    let libraries = core.libraries().unwrap();
+    let library = libraries.into_iter().find(|one| one.id == *library);
+    library.expect("the library is listed").data_folder
+}
+
+pub fn log_text(core: &dyn Backend, library: &LibraryId) -> String {
+    let mut text = String::new();
+    let mut stack = vec![data_folder(core, library).join("log")];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                text.push_str(&std::fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
+    text
+}
+
 pub fn copy_folder(from: &Path, to: &Path) {
+    copy_folder_without(from, to, &|_| false);
+}
+
+pub fn copy_folder_without(from: &Path, to: &Path, is_left_out: &dyn Fn(&str) -> bool) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
+        if is_left_out(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
         let to = to.join(entry.file_name());
         if entry.file_type().unwrap().is_dir() {
-            copy_folder(&entry.path(), &to);
+            copy_folder_without(&entry.path(), &to, is_left_out);
         } else {
             std::fs::copy(entry.path(), to).unwrap();
         }

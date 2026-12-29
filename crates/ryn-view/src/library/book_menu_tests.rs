@@ -1,8 +1,7 @@
+use ryn_api::test_book_rows::book_row;
 use std::collections::BTreeMap;
 
-use ryn_api::{
-    BookDetail, BookRow, Connection, Format, Level, LibraryId, LinkState, Target, Timestamp,
-};
+use ryn_api::{BookDetail, BookRow, Connection, Format, Level, LibraryId, LinkState, Target};
 
 use super::*;
 use crate::library::actions::RefreshReply;
@@ -11,25 +10,11 @@ use crate::state::Screen;
 fn detail(id: u64, readable: bool, percent: Option<f32>) -> BookDetail {
     BookDetail {
         row: BookRow {
-            id: BookId(id),
-            title: "Middlemarch".into(),
             authors: vec!["George Eliot".into()],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
             percent_read: percent,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec![],
             formats: vec![if readable { Format::Epub } else { Format::Pdf }],
             readable,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
+            ..book_row(id, "Middlemarch")
         },
         description: None,
         publisher: None,

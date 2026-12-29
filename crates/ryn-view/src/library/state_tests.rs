@@ -1,6 +1,7 @@
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{
-    BookKind, DeviceContents, Format, ImportStep, Job, JobId, JobKind, JobState, LinkState,
-    PartialBackend, SeriesRef, SmartShelf, Target, Timestamp,
+    BookKind, DeviceContents, ImportStep, Job, JobId, JobKind, JobState, LinkState, PartialBackend,
+    SeriesRef, SmartShelf, Target,
 };
 
 use super::*;
@@ -11,28 +12,12 @@ fn library() -> LibraryId {
 
 fn row(id: u64, title: &str, author: &str, series: Option<&str>) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
         authors: vec![author.into()],
         series: series.map(|s| SeriesRef {
             name: s.into(),
             index: 1.0,
         }),
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 

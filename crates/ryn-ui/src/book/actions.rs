@@ -95,10 +95,6 @@ impl LibraryWindow {
 
     /// With the keyboard, the focus goes to the first highlight: the list has no name, and Orca
     /// says only "Readwyn frame" for it.
-    pub fn open_annotations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_annotations(true, window, cx);
-    }
-
     fn show_annotations(&mut self, opened: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(detail) = self.state.book.detail.clone() else {
             return;
@@ -588,23 +584,6 @@ impl LibraryWindow {
             });
         }
         cx.notify();
-    }
-
-    pub fn context_input(&self, index: usize) -> Option<Entity<TextInput>> {
-        Some(self.context_view(index)?.lead.clone())
-    }
-
-    pub fn context_rest_input(&self, index: usize) -> Option<Entity<TextInput>> {
-        self.context_view(index)?.rest.clone()
-    }
-
-    fn context_view(&self, index: usize) -> Option<&ContextView> {
-        self.annotations
-            .as_ref()?
-            .items
-            .get(index)?
-            .context
-            .as_ref()
     }
 
     pub(crate) fn copy_text(&mut self, text: String, cx: &mut Context<Self>) {

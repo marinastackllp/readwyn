@@ -1,4 +1,4 @@
-use crate::support::{Env, record_count};
+use crate::support::{Env, data_folder, record_count};
 use ryn_api::calls::*;
 use ryn_api::{BookId, Bookmark, ErrorKind, LibraryId, ReaderBook, ReadingPosition, Timestamp};
 
@@ -11,10 +11,6 @@ fn place(reader: &ReaderBook, chapter: usize, offset: u32) -> ReadingPosition {
     }
 }
 
-fn data_folder(env: &Env) -> std::path::PathBuf {
-    env.core.libraries().unwrap()[0].data_folder.clone()
-}
-
 fn marks(env: &Env, lib: &LibraryId) -> Vec<Bookmark> {
     env.core.open_reader(lib, PIRANESI).unwrap().bookmarks
 }
@@ -25,7 +21,7 @@ fn a_bookmark_keeps_its_place_its_chapter_and_the_start_of_its_text() {
     let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(reader.bookmarks.is_empty());
-    let before = record_count(&data_folder(&env));
+    let before = record_count(&data_folder(&env.core, &lib));
     let file = env.core.book_file(&lib, PIRANESI).unwrap();
     let book = ryn_formats::BookText::open(&file).unwrap();
     let text = book.chapter(&reader.chapters[0]).unwrap().text();
@@ -33,7 +29,7 @@ fn a_bookmark_keeps_its_place_its_chapter_and_the_start_of_its_text() {
     let position = place(&reader, 0, text[..at].chars().count() as u32);
     let made = env.core.add_bookmark(&lib, PIRANESI, &position).unwrap();
     assert_eq!(
-        record_count(&data_folder(&env)),
+        record_count(&data_folder(&env.core, &lib)),
         before + 1,
         "one log record"
     );
@@ -101,9 +97,9 @@ fn a_bookmark_goes_and_a_second_removal_writes_nothing() {
         .unwrap();
     env.core.remove_bookmark(&lib, PIRANESI, &made.id).unwrap();
     assert!(marks(&env, &lib).is_empty());
-    let before = record_count(&data_folder(&env));
+    let before = record_count(&data_folder(&env.core, &lib));
     env.core.remove_bookmark(&lib, PIRANESI, &made.id).unwrap();
-    assert_eq!(record_count(&data_folder(&env)), before);
+    assert_eq!(record_count(&data_folder(&env.core, &lib)), before);
 }
 
 #[test]
@@ -180,7 +176,7 @@ fn a_book_that_is_removed_takes_its_bookmarks_with_it() {
     env.core.close_reader(&lib, PIRANESI).unwrap();
     env.core.remove_book(&lib, PIRANESI).unwrap();
     env.core.compact(&lib).unwrap();
-    let log = data_folder(&env).join("log");
+    let log = data_folder(&env.core, &lib).join("log");
     let mut text = String::new();
     for entry in std::fs::read_dir(log).unwrap() {
         text.push_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap());

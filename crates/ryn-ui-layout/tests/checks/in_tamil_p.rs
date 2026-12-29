@@ -99,7 +99,7 @@ fn the_first_ignored_finding_scrolls_into_view() {
         "the test needs the finding under the end: {first:?} {findings:?}"
     );
     assert!(update(&view, vcx, |v, _, _| v.reveal_ignored_findings()));
-    settle(vcx);
+    redraw(vcx);
     let first = bounds(vcx, "health-ignored-finding 9");
     assert!(
         f(first.bottom()) <= f(findings.bottom()) + 0.5 && f(first.top()) >= f(findings.top()),

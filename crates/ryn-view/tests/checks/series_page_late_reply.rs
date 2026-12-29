@@ -1,6 +1,7 @@
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{
-    ApiResult, BookId, BookRow, Format, LibraryId, PartialBackend, SeriesNext, SeriesPage,
-    SeriesPlace, SeriesStep, Timestamp,
+    ApiResult, BookId, BookRow, LibraryId, PartialBackend, SeriesNext, SeriesPage, SeriesPlace,
+    SeriesStep,
 };
 use ryn_view::series::actions::load_series;
 use ryn_view::state::{Screen, ViewState};
@@ -13,25 +14,8 @@ fn library(name: &str) -> LibraryId {
 
 fn row(id: u64, title: &str) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
         authors: vec!["Terry Pratchett".into()],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 
