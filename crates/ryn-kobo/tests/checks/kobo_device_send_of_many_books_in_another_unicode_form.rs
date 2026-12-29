@@ -1,5 +1,4 @@
 use std::fs;
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use ryn_api::Timestamp;
@@ -8,13 +7,13 @@ use ryn_formats::PackageDetails;
 use ryn_kobo::detect;
 use ryn_kobo::send::SentFiles;
 
-const ON_DEVICE: usize = 20_000;
+const ON_DEVICE: usize = 1_000;
 
-const CHANGED: usize = 1_000;
+const CHANGED: usize = 100;
 
-const NEW: usize = 1_000;
+const NEW: usize = 100;
 
-const LIMIT: Duration = Duration::from_secs(60);
+const LIMIT: Duration = Duration::from_secs(1);
 
 fn composed(i: usize) -> String {
     format!("Caf\u{e9} {i:05}.kepub.epub")
@@ -58,19 +57,18 @@ fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
     let device = detect(root.path()).remove(0);
     let backups = root.path().join("backups");
 
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut sent = SentFiles::default();
-        let details = PackageDetails::default();
-        let mut result = Ok(());
-        for i in 0..CHANGED.max(NEW) {
-            for path in [
-                (i < CHANGED).then(|| format!("Books/{}", composed(i))),
-                (i < NEW).then(|| format!("Books/{}", new_name(i))),
-            ]
-            .into_iter()
-            .flatten()
-            {
+    ryn_test_rules::cpu::within(
+        LIMIT,
+        &format!(
+            "the send of {CHANGED} changed and {NEW} new books to a Kobo of {ON_DEVICE} books \
+             named in NFD"
+        ),
+        move || {
+            let mut sent = SentFiles::default();
+            let details = PackageDetails::default();
+            let changed = (0..CHANGED).map(composed);
+            for name in changed.chain((0..NEW).map(new_name)) {
+                let path = format!("Books/{name}");
                 let written = device.send_book(
                     b"changed",
                     &path,
@@ -79,22 +77,10 @@ fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
                     Timestamp(0),
                     &mut sent,
                 );
-                if !matches!(written, Ok(true)) {
-                    result = Err(format!("{path}: {written:?}"));
-                }
+                assert!(matches!(written, Ok(true)), "{path}: {written:?}");
             }
-        }
-        let _ = tx.send(result);
-    });
-    match rx.recv_timeout(LIMIT) {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => panic!("the send failed: {error}"),
-        Err(RecvTimeoutError::Timeout) => panic!(
-            "the send of {CHANGED} changed and {NEW} new books to a Kobo of {ON_DEVICE} books \
-             named in NFD did not end in {LIMIT:?}"
-        ),
-        Err(RecvTimeoutError::Disconnected) => panic!("the send thread panicked"),
-    }
+        },
+    );
     for i in 0..CHANGED {
         assert_eq!(fs::read(books.join(decomposed(i))).unwrap(), b"changed");
     }

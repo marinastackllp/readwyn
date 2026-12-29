@@ -41,28 +41,18 @@ fn device_and_outside_book(root: &Path) -> (KoboDevice, PathBuf) {
 }
 
 #[test]
-fn fuzz_placer_refuses_a_device_path_with_parent_folders() {
+fn fuzz_placer_refuses_a_device_path_that_leaves_the_device() {
     let root = tempfile::tempdir().unwrap();
     let (device, outside) = device_and_outside_book(root.path());
-    let book = device_book("../outside/Secret.epub");
     let hashes = ["hash"];
-    let opened = Placer::open(&device, &book, (outside.as_path(), &hashes[..]));
-    assert!(
-        opened.is_err(),
-        "a device path with `..` opened a file outside the device"
-    );
-}
-
-#[test]
-fn fuzz_placer_refuses_an_absolute_device_path() {
-    let root = tempfile::tempdir().unwrap();
-    let (device, outside) = device_and_outside_book(root.path());
-    let absolute = outside.to_string_lossy().into_owned();
-    let book = device_book(&absolute);
-    let hashes = ["hash"];
-    let opened = Placer::open(&device, &book, (outside.as_path(), &hashes[..]));
-    assert!(
-        opened.is_err(),
-        "an absolute device path opened a file outside the device"
-    );
+    let library = (outside.as_path(), &hashes[..]);
+    for path in [
+        "../outside/Secret.epub",
+        "Books/../../outside/Secret.epub",
+        outside.to_str().unwrap(),
+    ] {
+        let book = device_book(path);
+        let opened = Placer::open(&device, &book, library);
+        assert!(opened.is_err(), "{path} opened a file outside the device");
+    }
 }

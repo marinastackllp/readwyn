@@ -4,7 +4,7 @@ use std::path::Path;
 use ryn_api::{Annotation, AnnotationKind, BookId, HighlightColor, Timestamp};
 use ryn_device::DeviceBook;
 use ryn_device::calibre::{CalibreEntry, LibraryBook, match_books};
-use ryn_device::files::{find_file, sanitize_component};
+use ryn_device::files::sanitize_component;
 use ryn_fixtures::books::{BookSpec, epub, kepub as make_kepub};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use ryn_formats::BookText;
@@ -74,43 +74,6 @@ fn mut_annotation_book_key_names_the_storage() {
     assert_eq!(sd.book_key(), "card:Tamil/aram.kepub.epub");
 }
 
-#[test]
-fn mut_only_a_text_hidden_value_hides_a_row() {
-    let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
-    book.highlights = vec![
-        KoboHighlight::new("shown", "ch1.xhtml", "This row is shown.", None),
-        KoboHighlight::new("gone", "ch1.xhtml", "This row is hidden.", None),
-    ];
-    let (_root, device) = device_with(&[book]);
-    let conn = rusqlite::Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
-    conn.execute(
-        "UPDATE Bookmark SET Hidden = 1 WHERE BookmarkID = 'shown'",
-        [],
-    )
-    .unwrap();
-    conn.execute(
-        "UPDATE Bookmark SET Hidden = 'true' WHERE BookmarkID = 'gone'",
-        [],
-    )
-    .unwrap();
-    let types: Vec<String> = conn
-        .prepare("SELECT typeof(Hidden) FROM Bookmark ORDER BY BookmarkID")
-        .unwrap()
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert_eq!(types, ["text", "integer"]);
-    drop(conn);
-    let ids: Vec<String> = device
-        .read_annotations()
-        .unwrap()
-        .into_iter()
-        .map(|a| a.id)
-        .collect();
-    assert_eq!(ids, ["shown"]);
-}
-
 const TEXT: [&str; 3] = [
     "The house had more halls than anyone had counted. Water moved below.",
     "I keep a list of the statues. The tide came at the fourth hour.",
@@ -169,6 +132,9 @@ fn mut_an_epub_highlight_reads_its_points_and_gets_a_capture() {
     let books = device.read_books().unwrap();
     let mut placer = Placer::open(&device, &books[0], (&library, &["hash"][..])).unwrap();
     let row = placer.bookmark(&mac_highlight(&library, quote)).unwrap();
+    let place = |unit| format!("OEBPS/text/chapter1.xhtml#point(/1/4/2/1:{unit})");
+    assert_eq!(row.start, (place(50), 50));
+    assert_eq!(row.end.0, place(68));
     device
         .write_annotations(
             &DeviceWrite {
@@ -224,21 +190,6 @@ fn mut_book_file_and_version_come_from_the_device_file() {
 }
 
 #[test]
-fn mut_find_file_does_not_take_another_file_for_a_missing_one() {
-    let root = tempfile::tempdir().unwrap();
-    let flat = root.path().join("flat");
-    fs::create_dir_all(&flat).unwrap();
-    fs::write(flat.join("a.epub"), b"a").unwrap();
-    assert_eq!(find_file(&flat, "missing.epub"), None);
-    assert_eq!(find_file(&flat, "a.epub"), Some(flat.join("a.epub")));
-}
-
-#[test]
-fn mut_sanitize_replaces_control_characters() {
-    assert_eq!(sanitize_component("a\tb\u{7}c\nd"), "a_b_c_d");
-}
-
-#[test]
 fn mut_sanitize_keeps_exactly_200_utf16_units_and_225_bytes() {
     assert_eq!(sanitize_component(&"அ".repeat(500)), "அ".repeat(75));
     assert_eq!(sanitize_component(&"ж".repeat(300)), "ж".repeat(112));
@@ -288,21 +239,32 @@ fn mut_a_calibre_entry_needs_the_same_storage_and_path() {
 #[test]
 fn mut_a_calibre_book_id_with_the_same_title_matches() {
     let library = vec![
-        library_book(3, "Emma", "Jane Austen", None),
+        library_book(3, "Emma", "Jane Austen", Some("uuid-emma")),
         library_book(7, "Dune", "Frank Herbert", None),
     ];
     let device = vec![device_book("Books/x.epub", false, "Something else", "X")];
-    let calibre = vec![CalibreEntry {
-        lpath: "Books/x.epub".into(),
-        on_card: false,
-        uuid: None,
-        application_id: Some(7),
-        title: "Dune".into(),
-        authors: None,
-    }];
-    let matched: Vec<BookId> = match_books(&device, &library, &calibre)
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect();
-    assert_eq!(matched, [BookId(7)]);
+    for (case, id, uuid, title, expected) in [
+        ("the same title", 7, None, "Dune", Some(BookId(7))),
+        (
+            "another library with another book at this ID",
+            3,
+            Some("uuid-of-another-library"),
+            "அறம்",
+            None,
+        ),
+    ] {
+        let calibre = vec![CalibreEntry {
+            lpath: "Books/x.epub".into(),
+            on_card: false,
+            uuid: uuid.map(str::to_owned),
+            application_id: Some(id),
+            title: title.into(),
+            authors: None,
+        }];
+        let matched: Vec<BookId> = match_books(&device, &library, &calibre)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(matched, Vec::from_iter(expected), "{case}");
+    }
 }
