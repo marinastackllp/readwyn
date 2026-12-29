@@ -1,4 +1,4 @@
-use ryn_api::test_support::book_row as row;
+use ryn_api::test_book_rows::book_row as row;
 use ryn_api::{BookId, BooksDetails, LibraryId, Shared};
 use ryn_view::many::ManyText;
 use ryn_view::state::ViewState;

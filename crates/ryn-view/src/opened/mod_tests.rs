@@ -1,4 +1,4 @@
-use ryn_api::test_support::book_row;
+use ryn_api::test_book_rows::book_row;
 use std::path::{Path, PathBuf};
 
 use ryn_api::{AddReport, BookId, LibraryId, LibraryInfo};

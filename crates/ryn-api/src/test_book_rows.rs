@@ -1,4 +1,4 @@
-//! Shared values for the tests of the crates.
+//! The rows of books that the tests of the crates share.
 
 use crate::{BookId, BookRow, Format, Timestamp};
 

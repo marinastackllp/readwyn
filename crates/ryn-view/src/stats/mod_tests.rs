@@ -1,5 +1,5 @@
 use super::*;
-use ryn_api::test_support::numbered_row;
+use ryn_api::test_book_rows::numbered_row;
 use ryn_api::{BookId, FinishedBook, LibraryId, ReviewBook, Streak, Timestamp};
 
 #[test]

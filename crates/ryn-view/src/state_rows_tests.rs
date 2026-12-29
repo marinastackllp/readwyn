@@ -1,4 +1,4 @@
-use ryn_api::test_support::numbered_row as row;
+use ryn_api::test_book_rows::numbered_row as row;
 use ryn_api::{
     Connection, DeviceBlockReason, DeviceBlocked, DeviceContents, DeviceInfo, LinkState,
     SeriesGroup, Target,

@@ -1,4 +1,4 @@
-use ryn_api::test_support::book_row;
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{
     ApiResult, BookQuery, BookRow, DeviceOptions, LibraryId, LibraryInfo, PartialBackend,
 };

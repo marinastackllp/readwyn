@@ -1,6 +1,6 @@
 use super::*;
 use crate::library::actions::RefreshReply;
-use ryn_api::test_support::numbered_row;
+use ryn_api::test_book_rows::numbered_row;
 use ryn_api::{ReadingStatus, StatusFilter};
 
 fn row(id: u64, status: Option<ReadingStatus>) -> BookRow {

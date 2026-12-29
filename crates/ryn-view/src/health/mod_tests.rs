@@ -1,4 +1,4 @@
-use ryn_api::test_support::book_row;
+use ryn_api::test_book_rows::book_row;
 use std::path::PathBuf;
 
 use ryn_api::health::MatchStrength;

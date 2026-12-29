@@ -1,4 +1,4 @@
-use ryn_api::test_support::book_row;
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{
     BookKind, DeviceContents, ImportStep, Job, JobId, JobKind, JobState, LinkState, PartialBackend,
     SeriesRef, SmartShelf, Target,

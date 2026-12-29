@@ -1,7 +1,7 @@
 #![allow(clippy::single_range_in_vec_init)]
 
 use super::*;
-use ryn_api::test_support::book_row;
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{FacetValue, Format, GuestSees, Level, SeriesRef, Timestamp};
 
 fn group(books: u64, size: Option<u32>, read: Option<u32>) -> SeriesGroup {

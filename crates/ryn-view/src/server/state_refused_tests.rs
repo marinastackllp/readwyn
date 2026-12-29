@@ -1,4 +1,4 @@
-use ryn_api::test_support::book_row as row;
+use ryn_api::test_book_rows::book_row as row;
 use std::collections::BTreeMap;
 
 use parking_lot::Mutex;

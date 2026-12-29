@@ -63,7 +63,7 @@ pub mod stats;
 pub mod sync_notice;
 pub mod system;
 #[cfg(feature = "test-support")]
-pub mod test_support;
+pub mod test_book_rows;
 pub mod text_units;
 mod time_fmt;
 pub mod toc;

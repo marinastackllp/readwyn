@@ -2,7 +2,7 @@ use super::*;
 use crate::health::AddReviewStep;
 use crate::import::{DeviceImportRequest, ImportSource};
 use ryn_api::health::{AddMatch, MatchStrength};
-use ryn_api::test_support::book_row;
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{BookRow, DeviceImportReport, Format};
 
 fn row(id: u64, title: &str, formats: Vec<Format>) -> BookRow {

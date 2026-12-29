@@ -1,5 +1,5 @@
 use super::*;
-use ryn_api::test_support::book_row;
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{
     BookRow, BookSection, BookVoice, DeviceFileFormat, FileInfo, Format, Genre, MetadataFetch,
     ServiceReview, VoiceSource,

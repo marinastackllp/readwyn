@@ -1,5 +1,5 @@
 use super::*;
-use ryn_api::test_support::numbered_row as row;
+use ryn_api::test_book_rows::numbered_row as row;
 use ryn_api::{Format, Shared};
 
 fn state_with_books() -> ViewState {
