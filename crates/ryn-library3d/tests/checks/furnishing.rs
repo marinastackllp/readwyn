@@ -213,3 +213,37 @@ fn the_walls_of_the_hall_and_the_galleries_vary() {
         }
     }
 }
+
+#[test]
+fn no_furniture_hides_a_print() {
+    let mut prints = 0;
+    for common::Space { name, lib, .. } in common::each_space() {
+        for o in lib.objects.iter().filter(|o| o.kind == ObjectKind::Print) {
+            prints += 1;
+            let out = facing_vector(o.facing);
+            let along = facing_right(o.facing);
+            for f in &lib.architecture.furniture {
+                let (front, side) = (facing_vector(f.facing), facing_right(f.facing));
+                for (a, up) in [
+                    (-0.4, -0.4),
+                    (0.4, -0.4),
+                    (0.0, 0.0),
+                    (-0.4, 0.4),
+                    (0.4, 0.4),
+                ] {
+                    let mut p = o.position + along * (a * o.size.x) + out * 0.1 - f.position;
+                    p.y += up * o.size.y;
+                    let hidden = p.dot(side).abs() < f.size.x / 2.0
+                        && p.dot(front).abs() < f.size.z / 2.0
+                        && (0.0..f.size.y).contains(&p.y);
+                    assert!(
+                        !hidden,
+                        "{name}: the {:?} at {:?} stands before the print at {:?}",
+                        f.kind, f.position, o.position
+                    );
+                }
+            }
+        }
+    }
+    assert!(prints > 50, "{prints}");
+}
