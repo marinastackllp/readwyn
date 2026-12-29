@@ -85,105 +85,257 @@ fn times_read_read_as_hours_and_minutes() {
     assert_eq!(hours_minutes(46 * 60 + 59), "46 min");
     assert_eq!(hours_minutes(21 * 3600 + 46 * 60), "21 h 46 min");
     assert_eq!(hours_minutes(22 * 3600), "22 h");
+    assert_eq!(hours_minutes(99 * 3600 + 59 * 60), "99 h 59 min");
+    assert_eq!(hours_minutes(100 * 3600 + 29 * 60), "100 h");
     assert_eq!(hours_minutes(1168 * 3600 + 44 * 60), "1,169 h");
 }
 
 #[test]
 fn ranges_have_titles() {
-    let week = stats(
+    use StatsRange::{AllTime, Month, Week, Year};
+    for (range, first, last, title, sub) in [
+        (
+            Week,
+            (2026, 10, 19),
+            (2026, 10, 25),
+            "19\u{2060}–25\u{a0}October\u{a0}2026",
+            "This week",
+        ),
+        (
+            Week,
+            (2026, 10, 12),
+            (2026, 10, 18),
+            "12\u{2060}–18\u{a0}October\u{a0}2026",
+            "Last week",
+        ),
+        (
+            Week,
+            (2026, 9, 28),
+            (2026, 10, 4),
+            "28\u{a0}September – 4\u{a0}October\u{a0}2026",
+            "Monday to Sunday",
+        ),
+        (
+            Week,
+            (2024, 12, 30),
+            (2025, 1, 5),
+            "30\u{a0}December\u{a0}2024 – 5\u{a0}January\u{a0}2025",
+            "Monday to Sunday",
+        ),
+        (
+            Month,
+            (2026, 10, 1),
+            (2026, 10, 31),
+            "October 2026",
+            "1\u{2060}–31\u{a0}October",
+        ),
+        (
+            Year,
+            (2026, 1, 1),
+            (2026, 12, 31),
+            "2026",
+            "January to December",
+        ),
+        (
+            AllTime,
+            (2022, 3, 4),
+            (2026, 10, 22),
+            "All time",
+            "Since March 2022",
+        ),
+    ] {
+        let day = |(year, month, day)| Day::new(year, month, day);
+        let shown = stats(range, day(first), day(last));
+        assert_eq!(range_title(&shown), title);
+        assert_eq!(range_sub(&shown), sub, "{title}");
+    }
+}
+
+#[test]
+fn a_date_in_words_names_each_month() {
+    let months = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    for (month, name) in (1..).zip(months) {
+        let first = Day::new(2025, month, 1);
+        let title = range_title(&stats(StatsRange::Month, first, first.plus(27)));
+        assert_eq!(title, format!("{name} 2025"));
+        assert_eq!(
+            day_month_year_long(Day::new(2025, month, 3)),
+            format!("3\u{a0}{name}\u{a0}2025")
+        );
+    }
+}
+
+fn week() -> ReadingStats {
+    stats(
         StatsRange::Week,
         Day::new(2026, 10, 19),
         Day::new(2026, 10, 25),
-    );
-    assert_eq!(range_title(&week), "19\u{2060}–25\u{a0}October\u{a0}2026");
-    assert_eq!(range_sub(&week), "This week");
-    let last = stats(
-        StatsRange::Week,
-        Day::new(2026, 10, 12),
-        Day::new(2026, 10, 18),
-    );
-    assert_eq!(range_sub(&last), "Last week");
-    let split = stats(
-        StatsRange::Week,
-        Day::new(2026, 9, 28),
-        Day::new(2026, 10, 4),
-    );
-    assert_eq!(
-        range_title(&split),
-        "28\u{a0}September – 4\u{a0}October\u{a0}2026"
-    );
-    let month = stats(
-        StatsRange::Month,
-        Day::new(2026, 10, 1),
-        Day::new(2026, 10, 31),
-    );
-    assert_eq!(range_title(&month), "October 2026");
-    assert_eq!(range_sub(&month), "1\u{2060}–31\u{a0}October");
-    let all = stats(
-        StatsRange::AllTime,
-        Day::new(2022, 3, 4),
-        Day::new(2026, 10, 22),
-    );
-    assert_eq!(range_title(&all), "All time");
-    assert_eq!(range_sub(&all), "Since March 2022");
+    )
 }
 
-#[test]
-fn the_figures_say_what_they_count() {
-    let mut s = stats(
-        StatsRange::Month,
-        Day::new(2026, 10, 1),
-        Day::new(2026, 10, 31),
-    );
-    s.finished_count = 4;
-    s.finished_before = Some(2);
-    s.pages = 1286;
-    s.paged_books = 4;
-    s.words = 391_200;
-    s.counted_books = 3;
-    s.current_streak = 7;
-    s.longest_streak = Some(Streak {
-        days: 11,
-        first: Day::new(2026, 10, 1),
-        last: Day::new(2026, 10, 11),
-    });
-    s.words_per_minute = Some(284);
-    s.average_rating = Some(4.375);
-    s.rated_books = 4;
-    let f = figures(&s);
-    assert_eq!(f[0].line, "Up from 2 in September");
-    assert_eq!(
-        (f[1].value.as_str(), f[1].line.as_str()),
-        ("1,286", "391,000 words in 3 of 4 books")
-    );
-    assert_eq!(
-        (f[2].value.as_str(), f[2].line.as_str()),
-        ("7 days", "Longest 11 days · 1\u{2060}–11\u{a0}Oct")
-    );
-    assert_eq!(f[3].value, "284");
-    assert_eq!((f[4].value.as_str(), f[4].star), ("4.4", true));
-    let empty = figures(&stats(
-        StatsRange::Week,
-        Day::new(2026, 10, 12),
-        Day::new(2026, 10, 18),
-    ));
-    assert_eq!(empty[0].line, "None this week");
-    assert_eq!(empty[2].line, "Read 5 minutes to start one");
-    assert_eq!(empty[3].line, "Not enough reading this week");
-    assert_eq!(words(3_640_000), "3.6 million");
-}
-
-#[test]
-fn the_pages_and_the_button_of_books_finished_name_what_they_count_and_open() {
-    let mut s = stats(
+fn year() -> ReadingStats {
+    stats(
         StatsRange::Year,
         Day::new(2026, 1, 1),
         Day::new(2026, 12, 31),
+    )
+}
+
+fn all_time() -> ReadingStats {
+    stats(
+        StatsRange::AllTime,
+        Day::new(2022, 3, 4),
+        Day::new(2026, 10, 22),
+    )
+}
+
+#[test]
+fn books_finished_compares_with_the_range_before() {
+    for (range, count, before, line) in [
+        (october(), 4, Some(2), "Up from 2 in September"),
+        (october(), 1, Some(3), "Down from 3 in September"),
+        (year(), 38, Some(31), "Up from 31 in 2025"),
+        (week(), 1, Some(0), "Up from 0 the week before"),
+        (week(), 2, Some(2), "As many as the week before"),
+        (week(), 0, Some(0), "None this week"),
+        (all_time(), 38, None, "Since 2022"),
+        (all_time(), 0, None, "None yet"),
+    ] {
+        let figure = &figures(&ReadingStats {
+            finished_count: count,
+            finished_before: before,
+            ..range
+        })[0];
+        assert_eq!(figure.label, "Books finished");
+        assert_eq!(
+            (figure.value.as_str(), figure.line.as_str()),
+            (count.to_string().as_str(), line)
+        );
+    }
+}
+
+#[test]
+fn the_pages_say_how_many_words_or_books_they_count() {
+    for (finished, paged, counted, words, line) in [
+        (0, 0, 0, 0, "No books finished"),
+        (1, 1, 1, 93_000, "93,000 words"),
+        (4, 4, 3, 391_200, "391,000 words in 3 of 4 books"),
+        (38, 38, 33, 3_640_000, "3.6 million words in 33 of 38 books"),
+        (4, 4, 0, 0, "In 4 books"),
+        (4, 3, 0, 0, "In 3 of 4 books"),
+    ] {
+        let figure = &figures(&ReadingStats {
+            finished_count: finished,
+            pages: 1286,
+            paged_books: paged,
+            counted_books: counted,
+            words,
+            ..october()
+        })[1];
+        assert_eq!(figure.label, "Pages of finished books");
+        assert_eq!(
+            (figure.value.as_str(), figure.line.as_str()),
+            ("1,286", line)
+        );
+    }
+    assert_eq!(words(999), "999");
+    assert_eq!(words(1000), "1,000");
+    assert_eq!(words(1_000_000), "1 million");
+}
+
+#[test]
+fn the_streak_names_the_longest_streak_and_its_days() {
+    let longest = |days, first: (i32, u8, u8), last: (i32, u8, u8)| {
+        Some(Streak {
+            days,
+            first: Day::new(first.0, first.1, first.2),
+            last: Day::new(last.0, last.1, last.2),
+        })
+    };
+    for (range, streak, line) in [
+        (
+            october(),
+            longest(11, (2026, 10, 1), (2026, 10, 11)),
+            "Longest 11 days · 1\u{2060}–11\u{a0}Oct",
+        ),
+        (
+            year(),
+            longest(7, (2026, 9, 28), (2026, 10, 4)),
+            "Longest 7 days · 28\u{a0}Sep – 4\u{a0}Oct",
+        ),
+        (
+            all_time(),
+            longest(23, (2026, 8, 3), (2026, 8, 25)),
+            "Longest 23 days · 3\u{2060}–25\u{a0}Aug\u{a0}2026",
+        ),
+        (
+            week(),
+            longest(1, (2026, 10, 20), (2026, 10, 20)),
+            "Longest 1 day",
+        ),
+    ] {
+        let figure = &figures(&ReadingStats {
+            current_streak: 7,
+            longest_streak: streak,
+            ..range
+        })[2];
+        assert_eq!(
+            (figure.value.as_str(), figure.line.as_str()),
+            ("7 days", line)
+        );
+    }
+    assert_eq!(figures(&week())[2].line, "Read 5 minutes to start one");
+}
+
+#[test]
+fn the_speed_and_the_rating_say_when_they_have_no_value() {
+    let shown = figures(&ReadingStats {
+        words_per_minute: Some(284),
+        average_rating: Some(4.375),
+        rated_books: 4,
+        ..week()
+    });
+    let text = |figure: &Figure| (figure.value.clone(), figure.star, figure.line.clone());
+    assert_eq!(
+        shown[3..].iter().map(text).collect::<Vec<_>>(),
+        [
+            ("284".into(), false, "words per minute".into()),
+            ("4.4".into(), true, "4 books rated".into()),
+        ]
     );
-    assert_eq!(figures(&s)[1].label, "Pages of finished books");
-    assert_eq!(all_finished(&s, 7), None);
-    s.finished_count = 38;
-    assert_eq!(all_finished(&s, 7).as_deref(), Some("All finished books"));
+    assert_eq!(
+        figures(&week())[3..].iter().map(text).collect::<Vec<_>>(),
+        [
+            ("—".into(), false, "Not enough reading this week".into()),
+            ("—".into(), false, "No books rated".into()),
+        ]
+    );
+}
+
+#[test]
+fn the_date_under_a_finished_cover_fits_the_range() {
+    let day = Day::new(2026, 10, 20);
+    for (range, date) in [
+        (StatsRange::Week, "Finished 20\u{a0}Oct"),
+        (StatsRange::Month, "Finished 20\u{a0}Oct"),
+        (StatsRange::Year, "20\u{a0}Oct"),
+        (StatsRange::AllTime, "20\u{a0}Oct\u{a0}2026"),
+    ] {
+        assert_eq!(finished_date(range, day), date, "{range:?}");
+    }
 }
 
 fn finished_book(id: u64) -> FinishedBook {
@@ -218,70 +370,177 @@ fn finished_book(id: u64) -> FinishedBook {
 
 #[test]
 fn all_finished_shows_whenever_the_pane_shows_fewer_covers_than_the_range_has() {
-    let mut s = stats(
-        StatsRange::Year,
-        Day::new(2026, 1, 1),
-        Day::new(2026, 12, 31),
-    );
-    s.finished = (1..=12).map(finished_book).collect();
-    s.finished_count = 12;
-    assert_eq!(finished_shown(&s, 7), 12);
-    assert_eq!(all_finished(&s, 7), None);
-    assert_eq!(finished_shown(&s, 5), 10);
-    assert_eq!(all_finished(&s, 5).as_deref(), Some("All finished books"));
-    assert_eq!(finished_shown(&s, 0), 2);
-    s.finished = (1..=20).map(finished_book).collect();
-    s.finished_count = 20;
-    assert_eq!(finished_shown(&s, 10), FINISHED_TILES);
-    assert_eq!(all_finished(&s, 10).as_deref(), Some("All finished books"));
+    for (finished, columns, shown, button) in [
+        (0, 7, 0, false),
+        (12, 7, 12, false),
+        (12, 5, 10, true),
+        (12, 0, 2, true),
+        (14, 10, 14, false),
+        (38, 10, 14, true),
+    ] {
+        let s = ReadingStats {
+            finished: (1..=finished).map(finished_book).collect(),
+            finished_count: u32::try_from(finished).unwrap(),
+            ..year()
+        };
+        let case = format!("{finished} books in {columns} columns");
+        assert_eq!(finished_shown(&s, columns), shown, "{case}");
+        assert_eq!(
+            all_finished(&s, columns).as_deref(),
+            button.then_some("All finished books"),
+            "{case}"
+        );
+    }
+}
+
+fn bars(firsts: impl IntoIterator<Item = (i32, u8, u8)>) -> Vec<StatsBar> {
+    firsts
+        .into_iter()
+        .map(|(year, month, day)| StatsBar {
+            first: Day::new(year, month, day),
+            seconds: 60,
+        })
+        .collect()
 }
 
 #[test]
 fn bars_have_labels() {
-    let bars: Vec<StatsBar> = (0..7)
-        .map(|i| StatsBar {
-            first: Day::new(2026, 10, 19).plus(i),
-            seconds: 0,
-        })
-        .collect();
-    assert_eq!(bar_labels(StatsRange::Week, &bars)[0], "Mon\u{a0}19");
-    let months: Vec<StatsBar> = [(2022, 3), (2022, 4), (2023, 1)]
+    assert_eq!(
+        bar_labels(StatsRange::Week, &bars((19..=25).map(|d| (2026, 10, d)))),
+        [
+            "Mon\u{a0}19",
+            "Tue\u{a0}20",
+            "Wed\u{a0}21",
+            "Thu\u{a0}22",
+            "Fri\u{a0}23",
+            "Sat\u{a0}24",
+            "Sun\u{a0}25"
+        ]
+    );
+    let month = bar_labels(StatsRange::Month, &bars((1..=31).map(|d| (2026, 10, d))));
+    let labelled: Vec<(usize, &str)> = month
         .iter()
-        .map(|(y, m)| StatsBar {
-            first: Day::new(*y, *m, 1),
-            seconds: 0,
-        })
+        .enumerate()
+        .filter(|(_, label)| !label.is_empty())
+        .map(|(i, label)| (i + 1, label.as_str()))
         .collect();
     assert_eq!(
-        bar_labels(StatsRange::AllTime, &months),
+        labelled,
+        [
+            (1, "1"),
+            (5, "5"),
+            (10, "10"),
+            (15, "15"),
+            (20, "20"),
+            (25, "25"),
+            (30, "30")
+        ]
+    );
+    assert_eq!(
+        bar_labels(StatsRange::Year, &bars((1..=12).map(|m| (2026, m, 1)))),
+        [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+        ]
+    );
+    assert_eq!(
+        bar_labels(
+            StatsRange::AllTime,
+            &bars([(2022, 3, 1), (2022, 4, 1), (2023, 1, 1)])
+        ),
         ["Mar\u{a0}2022", "", "2023"]
     );
-    let mut s = stats(
-        StatsRange::Week,
-        Day::new(2026, 10, 19),
-        Day::new(2026, 10, 25),
-    );
+}
+
+#[test]
+fn a_short_all_time_keeps_the_place_of_a_year_of_bars() {
+    let chart = |months: u8, range| {
+        time_chart(&ReadingStats {
+            range,
+            bars: bars((1..=months).map(|m| (2026, m, 1))),
+            ..all_time()
+        })
+    };
+    let (values, labels) = chart(2, StatsRange::AllTime);
+    assert_eq!(values, [60, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(labels[0], "2026");
+    assert_eq!(labels[1..], [""; 11]);
+    assert_eq!(chart(12, StatsRange::AllTime).0.len(), 12);
+    assert_eq!(chart(2, StatsRange::Year).0.len(), 2, "only All time");
+}
+
+#[test]
+fn the_charts_of_the_hours_and_the_weekdays_name_the_busiest() {
+    let mut s = week();
     assert_eq!((hour_caption(&s), weekday_caption(&s)), (None, None));
     s.busiest_hour = Some(2);
     s.busiest_weekday = Some(4);
     assert_eq!(hour_caption(&s).unwrap(), "Most at 2 am");
     assert_eq!(weekday_caption(&s).unwrap(), "Most on Fridays");
-    assert_eq!(average(&s), None);
-    s.average_seconds = Some(59 * 60);
-    assert_eq!(average(&s).unwrap(), "Daily average 59 min");
-    s.range = StatsRange::Year;
-    s.average_seconds = Some(19 * 3600);
-    assert_eq!(average(&s).unwrap(), "Monthly average 19 h");
-    s.average_seconds = Some(20);
-    assert_eq!(average(&s).unwrap(), "Monthly average under 1 min");
-    s.range = StatsRange::Month;
-    assert_eq!(average(&s).unwrap(), "Daily average under 1 min");
-    s.average_seconds = Some(0);
-    assert_eq!(average(&s).unwrap(), "Daily average 0 min");
+    assert_eq!(hour_name(22), "10 pm");
+
+    let hours = hour_labels();
+    assert_eq!(hours.len(), 24);
+    let labelled: Vec<(usize, &str)> = hours
+        .iter()
+        .enumerate()
+        .filter(|(_, label)| !label.is_empty())
+        .map(|(hour, label)| (hour, label.as_str()))
+        .collect();
+    assert_eq!(
+        labelled,
+        [(0, "12 am"), (6, "6 am"), (12, "12 pm"), (18, "6 pm")]
+    );
+    assert_eq!(
+        weekday_labels(),
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    );
 }
 
 #[test]
-fn the_card_of_the_library_and_the_cards_of_the_story() {
+fn the_average_is_of_a_day_or_of_a_month() {
+    let average = |range, seconds| {
+        average(&ReadingStats {
+            average_seconds: seconds,
+            range,
+            ..week()
+        })
+    };
+    assert_eq!(average(StatsRange::Week, None), None);
+    for (range, seconds, text) in [
+        (StatsRange::Week, 59 * 60, "Daily average 59 min"),
+        (StatsRange::Month, 0, "Daily average 0 min"),
+        (StatsRange::Month, 1, "Daily average under 1 min"),
+        (StatsRange::Month, 59, "Daily average under 1 min"),
+        (StatsRange::Month, 60, "Daily average 1 min"),
+        (StatsRange::Year, 19 * 3600, "Monthly average 19 h"),
+        (StatsRange::AllTime, 20, "Monthly average under 1 min"),
+    ] {
+        assert_eq!(average(range, Some(seconds)).as_deref(), Some(text));
+    }
+}
+
+fn piranesi() -> ReviewBook {
+    ReviewBook {
+        library: LibraryId("home".into()),
+        book: BookId(1),
+        title: "Piranesi".into(),
+        authors: vec!["Susanna Clarke".into()],
+        cover: None,
+        finished: Some(Day::new(2026, 9, 14)),
+    }
+}
+
+fn totals(seconds: u64, finished: u32, pages: u64) -> ReviewCard {
+    ReviewCard::Totals {
+        seconds,
+        finished,
+        pages,
+        covers: Vec::new(),
+    }
+}
+
+#[test]
+fn the_card_of_the_library_names_the_figures_of_the_year() {
     let card = ReviewTeaser {
         year: 2026,
         seconds: 214 * 3600 + 100,
@@ -295,87 +554,93 @@ fn the_card_of_the_library_and_the_cards_of_the_story() {
         "38 books, 214 hours for an average reader, and your top author. A short story of \
          your year."
     );
-    let totals = ReviewCard::Totals {
-        seconds: 214 * 3600,
-        finished: 38,
-        pages: 12_904,
-        covers: Vec::new(),
-    };
-    let text = card_text(2026, &totals);
+}
+
+#[test]
+fn the_totals_say_that_the_time_is_of_an_average_reader() {
+    let text = card_text(2026, &totals(214 * 3600, 38, 12_904));
     assert_eq!(text.big.as_deref(), Some("214"));
     assert_eq!(text.headline, "hours of reading");
     assert_eq!(
         text.line.as_deref(),
         Some("That is how long an average reader takes for your 38 books and their 12,904 pages.")
     );
-    let unpaged = ReviewCard::Totals {
-        seconds: 64 * 3600,
-        finished: 8,
-        pages: 0,
-        covers: Vec::new(),
-    };
+    let unpaged = card_text(2026, &totals(64 * 3600, 8, 0));
     assert_eq!(
-        card_text(2026, &unpaged).line.as_deref(),
+        unpaged.line.as_deref(),
         Some("That is how long an average reader takes for your 8 books.")
     );
-    let book = ReviewBook {
-        library: ryn_api::LibraryId("l".into()),
-        book: ryn_api::BookId(1),
-        title: "Project Hail Mary".into(),
-        authors: Vec::new(),
-        cover: None,
-        finished: Some(Day::new(2026, 9, 14)),
-    };
+}
+
+#[test]
+fn the_fastest_finish_names_its_days_and_its_pages() {
     let fastest = ReviewCard::FastestFinish {
-        book,
+        book: piranesi(),
         days: 4,
         started: Day::new(2026, 9, 11),
         pages: Some(476),
     };
     let text = card_text(2026, &fastest);
-    assert_eq!(text.headline, "days for Project Hail Mary");
+    assert_eq!(text.big.as_deref(), Some("4"));
+    assert_eq!(text.headline, "days for Piranesi");
     assert_eq!(
         text.line.as_deref(),
         Some("476 pages, from 11 to 14\u{a0}September")
     );
+}
+
+#[test]
+fn a_rating_in_quarters_shows_its_last_star_in_part() {
     assert_eq!(stars_text(18), "★★★★½");
     assert_eq!(stars_text(17), "★★★★¼");
-    assert_eq!(hour_name(22), "10 pm");
+}
+
+#[test]
+fn the_saved_image_has_the_year_in_its_name() {
     assert_eq!(image_name(2026), "Readwyn 2026 in books.png");
-    assert!(on_accent(0, &StoryCard::Review(&totals)));
-    assert!(!on_accent(1, &StoryCard::Review(&totals)));
-    assert!(on_accent(2, &StoryCard::Framing(Framing::Rain)));
-    assert!(!on_accent(3, &StoryCard::Framing(Framing::Rain)));
-    let summary = ReviewCard::Summary {
-        seconds: 0,
-        finished: 1,
-        pages: 0,
-        longest_streak: None,
-        top_author: None,
-        top_genre: None,
-        covers: Vec::new(),
-    };
-    assert!(
-        !on_accent(8, &StoryCard::Review(&summary)),
-        "the summary is on the panel"
-    );
+}
+
+#[test]
+fn every_second_card_is_on_the_accent_but_the_words_that_stayed_always_and_the_summary_never() {
+    let totals = totals(3600, 1, 0);
+    let summary = summary_of(0, None);
     let words = ReviewCard::MostHighlighted {
-        book: ReviewBook {
-            library: ryn_api::LibraryId("home".into()),
-            book: ryn_api::BookId(1),
-            title: "Piranesi".into(),
-            authors: vec!["Susanna Clarke".into()],
-            cover: None,
-            finished: None,
-        },
+        book: piranesi(),
         highlights: 3,
         quote: "The beauty of the house is immeasurable".into(),
-        made: ryn_api::Day::new(2026, 3, 1),
+        made: Day::new(2026, 3, 1),
     };
-    assert!(
-        on_accent(1, &StoryCard::Review(&words)),
-        "the words that stayed are always on the accent"
+    for (index, card, accent) in [
+        (0, StoryCard::Review(&totals), true),
+        (1, StoryCard::Review(&totals), false),
+        (2, StoryCard::Framing(Framing::Rain), true),
+        (3, StoryCard::Framing(Framing::Rain), false),
+        (8, StoryCard::Review(&summary), false),
+        (1, StoryCard::Review(&words), true),
+    ] {
+        assert_eq!(on_accent(index, &card), accent, "{index}: {card:?}");
+    }
+}
+
+#[test]
+fn my_words_names_the_first_word_and_its_book() {
+    let words = |count, first_book: Option<&str>| ReviewCard::WordsSaved {
+        count,
+        first: "liminal".into(),
+        first_book: first_book.map(str::to_owned),
+        sample: ["liminal", "perfunctory", "forlorn", "vellichor"]
+            .map(str::to_owned)
+            .to_vec(),
+    };
+    assert_eq!(
+        card_spoken(2026, &words(57, Some("Piranesi")), 17, 20),
+        "My Words. 57 words you saved. Your first was “liminal”, in Piranesi. \
+         liminal, perfunctory, forlorn, vellichor. 18 of 20."
     );
+    let one = card_text(2026, &words(1, None));
+    assert_eq!(one.big.as_deref(), Some("1"));
+    assert_eq!(one.headline, "word you saved");
+    assert_eq!(one.line.as_deref(), Some("Your first was “liminal”"));
 }
 
 #[test]
@@ -458,6 +723,29 @@ fn a_count_shows_the_kept_figures_of_its_query_at_once() {
     assert!(state.stale);
 }
 
+#[test]
+fn a_failed_count_leaves_the_kept_figures_of_its_library() {
+    let home = LibraryId("home".into());
+    let kids = LibraryId("kids".into());
+    let mut state = counted(&home, october());
+    let of_kids = state.load_request(Some(&kids)).unwrap();
+    state.apply_stats(september(), of_kids);
+    let of_home = state.load_request(Some(&home)).unwrap();
+    state.fail_count(&of_home);
+    assert_eq!(state.stats, Some(october()));
+}
+
+#[test]
+fn a_new_count_replaces_the_kept_figures_of_its_query() {
+    let id = LibraryId("l".into());
+    let mut state = counted(&id, september());
+    let again = state.load_request(Some(&id)).unwrap();
+    let query = again.query.clone();
+    state.apply_stats(october(), again);
+    assert_eq!(state.kept(&query), Some(&october()));
+    assert_eq!(state.kept.len(), 1);
+}
+
 fn counted(library: &LibraryId, figures: ReadingStats) -> StatsState {
     let mut state = StatsState::default();
     let request = state.load_request(Some(library)).unwrap();
@@ -531,15 +819,6 @@ fn an_older_count_is_kept_and_does_not_show() {
     assert_eq!(state.apply_stats(october(), newer), StatsApplied::Shown);
     assert_eq!(state.stats, Some(october()));
     assert!(!state.stale);
-}
-
-#[test]
-fn a_story_is_of_one_library() {
-    let id = ryn_api::LibraryId("l".into());
-    let one = StoryRequest::new(2025, &id);
-    assert_eq!(one.year, 2025);
-    assert_eq!(one.query.scope, StatsScope::Library(id));
-    assert_eq!(one.query.range, StatsRange::Year);
 }
 
 #[test]
@@ -833,28 +1112,24 @@ fn the_period_has_words_for_a_screen_reader() {
 }
 
 #[test]
-fn the_books_and_the_top_lists_have_words_for_a_screen_reader() {
+fn a_screen_reader_hears_a_time_in_words() {
     assert_eq!(time_spoken(45 * 60), "45 minutes");
     assert_eq!(time_spoken(2 * 3600), "2 hours");
     assert_eq!(time_spoken(69 * 3600 + 23 * 60), "69 hours 23 minutes");
     assert_eq!(time_spoken(3600 + 60), "1 hour 1 minute");
+}
+
+#[test]
+fn a_screen_reader_hears_a_rating_in_words() {
     assert_eq!(rating_spoken(20), "5 stars");
     assert_eq!(rating_spoken(18), "4 and a half stars");
     assert_eq!(rating_spoken(4), "1 star");
     assert_eq!(rating_spoken(2), "half a star");
     assert_eq!(rating_spoken(15), "3.75 of 5 stars");
-    assert_eq!(
-        finished_spoken("Dune", Day::new(2024, 3, 1), None, Some(20)),
-        "Dune, finished 1\u{a0}March\u{a0}2024, 5 stars"
-    );
-    assert_eq!(
-        finished_spoken("Walden", Day::new(2026, 10, 3), None, None),
-        "Walden, finished 3\u{a0}October\u{a0}2026"
-    );
-    assert_eq!(
-        finished_spoken("Walden", Day::new(2025, 3, 14), Some(0), Some(0)),
-        "Walden, finished 14\u{a0}March\u{a0}2025"
-    );
+}
+
+#[test]
+fn a_screen_reader_hears_the_figures_of_a_top_list() {
     let entry = TopEntry {
         key: "Frank Herbert".into(),
         name: "Frank Herbert".into(),
@@ -920,12 +1195,7 @@ fn the_status_of_all_time_says_the_time_of_the_headline() {
 
 #[test]
 fn a_card_of_the_story_has_one_text_with_the_right_plural() {
-    let one = ReviewCard::Totals {
-        seconds: 0,
-        finished: 1,
-        pages: 1,
-        covers: Vec::new(),
-    };
+    let one = totals(0, 1, 1);
     assert_eq!(
         card_text(2022, &one).line.as_deref(),
         Some("That is 1 page.")
@@ -934,12 +1204,7 @@ fn a_card_of_the_story_has_one_text_with_the_right_plural() {
         card_spoken(2022, &one, 0, 4),
         "2022 in books. 1 book finished. That is 1 page. 1 of 4."
     );
-    let totals = ReviewCard::Totals {
-        seconds: 214 * 3600,
-        finished: 1,
-        pages: 1,
-        covers: Vec::new(),
-    };
+    let totals = totals(214 * 3600, 1, 1);
     assert_eq!(
         card_text(2026, &totals).line.as_deref(),
         Some("That is how long an average reader takes for your book and its 1 page.")
@@ -964,19 +1229,110 @@ fn a_card_of_the_story_has_one_text_with_the_right_plural() {
 }
 
 #[test]
-fn a_finished_book_says_its_length() {
+fn a_card_with_no_figures_says_its_lines_and_its_place() {
     assert_eq!(
-        finished_spoken("Walden", Day::new(2025, 11, 30), Some(352), None),
-        "Walden, finished 30\u{a0}November\u{a0}2025, 352 pages"
+        story_card_spoken(2026, &StoryCard::Framing(Framing::Opening), 0, 20),
+        "Let’s look back at your year in books. Every page you turned is in here somewhere. \
+         1 of 20."
+    );
+}
+
+#[test]
+fn a_screen_reader_hears_what_the_pictures_of_the_cards_show() {
+    let genre = |name: &str, hours: u64| TopEntry {
+        key: name.into(),
+        name: name.into(),
+        seconds: hours * 3600,
+        books: 2,
+        libraries: Vec::new(),
+    };
+    let longest = ReviewCard::LongestBook {
+        book: piranesi(),
+        pages: 1024,
+    };
+    let genres = ReviewCard::TopGenre {
+        name: "Fantasy".into(),
+        seconds: 40 * 3600,
+        books: 14,
+        share: 41,
+        top: vec![genre("Fantasy", 40), genre("Poetry", 3)],
+    };
+    let authors = ryn_api::ReviewAuthors {
+        count: 2,
+        names: vec!["Ann Leckie".into(), "Ted Chiang".into()],
+    };
+    let shelf = [ryn_api::ShelfMonth {
+        month: 9,
+        books: vec![piranesi()],
+        more: 0,
+    }];
+    let spoken = |card| story_card_spoken(2026, &card, 4, 20);
+    assert_eq!(
+        spoken(StoryCard::Review(&longest)),
+        "Your longest book. 1,024 pages of Piranesi. \
+         Susanna Clarke, Finished 14\u{a0}September. 5 of 20."
     );
     assert_eq!(
-        finished_spoken("Middlemarch", Day::new(2025, 6, 21), Some(1024), Some(18)),
-        "Middlemarch, finished 21\u{a0}June\u{a0}2025, 1,024 pages, 4 and a half stars"
+        spoken(StoryCard::Review(&genres)),
+        "Your top genre. Fantasy. 41% of your time for an average reader, in 14 books. \
+         Fantasy 40 h. Poetry 3 h. 5 of 20."
     );
     assert_eq!(
-        finished_spoken("A Leaflet", Day::new(2025, 2, 9), Some(1), None),
-        "A Leaflet, finished 9\u{a0}February\u{a0}2025, 1 page"
+        spoken(StoryCard::Authors(&authors)),
+        "Voices this year. 2 authors you read. Ann Leckie and Ted Chiang. 5 of 20."
     );
+    let shelf = spoken(StoryCard::Shelf(&shelf));
+    assert!(shelf.contains("September"), "{shelf}");
+    assert!(shelf.contains(" That was September. "), "{shelf}");
+    assert!(shelf.ends_with(" 5 of 20."), "{shelf}");
+}
+
+#[test]
+fn the_highest_rated_counts_the_other_books_of_its_rating() {
+    let line = |rating, others| {
+        let card = ReviewCard::HighestRated {
+            book: piranesi(),
+            rating,
+            others,
+            covers: Vec::new(),
+        };
+        card_text(2026, &card).line.unwrap()
+    };
+    assert_eq!(line(20, 0), "★★★★★");
+    assert_eq!(line(20, 1), "★★★★★ · and 1 more book with 5 stars");
+    assert_eq!(line(17, 2), "★★★★¼ · and 2 more books with 4¼ stars");
+    assert_eq!(line(18, 2), "★★★★½ · and 2 more books with 4½ stars");
+}
+
+#[test]
+fn a_finished_book_says_its_date_its_length_and_its_rating() {
+    let march = Day::new(2025, 3, 14);
+    for (pages, rating, spoken) in [
+        (None, None, "Walden, finished 14\u{a0}March\u{a0}2025"),
+        (Some(0), Some(0), "Walden, finished 14\u{a0}March\u{a0}2025"),
+        (
+            None,
+            Some(20),
+            "Walden, finished 14\u{a0}March\u{a0}2025, 5 stars",
+        ),
+        (
+            Some(1),
+            None,
+            "Walden, finished 14\u{a0}March\u{a0}2025, 1 page",
+        ),
+        (
+            Some(352),
+            None,
+            "Walden, finished 14\u{a0}March\u{a0}2025, 352 pages",
+        ),
+        (
+            Some(1024),
+            Some(18),
+            "Walden, finished 14\u{a0}March\u{a0}2025, 1,024 pages, 4 and a half stars",
+        ),
+    ] {
+        assert_eq!(finished_spoken("Walden", march, pages, rating), spoken);
+    }
 }
 
 #[test]
@@ -1007,6 +1363,16 @@ fn today_shows_away_from_today_and_goes_back_to_it() {
     assert!(!state.today_shows(), "All time always holds today");
     state.stats = None;
     assert!(!state.today_shows());
+}
+
+#[test]
+fn stats_that_stay_open_over_midnight_are_of_another_day() {
+    let midnight = |day: &str| Timestamp::parse_rfc3339(&format!("{day}T00:00:00Z")).unwrap();
+    let mut state = StatsState::default();
+    assert!(!state.is_of_another_day(midnight("2026-10-23")), "no count");
+    state.stats = Some(week());
+    assert!(!state.is_of_another_day(midnight("2026-10-22")));
+    assert!(state.is_of_another_day(midnight("2026-10-23")));
 }
 
 #[test]
@@ -1085,30 +1451,78 @@ fn the_time_without_a_date_is_named_in_every_range() {
     );
     assert_eq!(empty_chart_text(&empty), "No reading in Readwyn yet");
     assert!(reader_label_shows(&empty));
+    for (undated, text, only_from_the_reader) in [
+        (59, "No reading in Readwyn yet", true),
+        (
+            60,
+            "1 min from the e-reader without a date. The bars show only the time from the \
+             Readwyn reader.",
+            false,
+        ),
+    ] {
+        let all = ReadingStats {
+            undated_seconds: undated,
+            total_seconds: undated,
+            ..all_time()
+        };
+        assert_eq!(empty_chart_text(&all), text);
+        assert_eq!(reader_label_shows(&all), only_from_the_reader);
+        let dated = ReadingStats {
+            seconds: 3600,
+            ..all
+        };
+        assert_eq!(undated_note(&dated).is_none(), only_from_the_reader);
+    }
+}
+
+fn summary_of(seconds: u64, longest_streak: Option<u32>) -> ReviewCard {
+    ReviewCard::Summary {
+        seconds,
+        finished: 38,
+        pages: 12_904,
+        longest_streak,
+        top_author: Some("Kazuo Ishiguro".into()),
+        top_genre: Some("Historical fiction".into()),
+        covers: Vec::new(),
+    }
+}
+
+#[test]
+fn the_summary_says_each_figure_of_the_year() {
+    assert_eq!(
+        card_spoken(2026, &summary_of(214 * 3600, Some(23)), 19, 20),
+        "2026 in books. Your year, in one card. 214 h for an average reader. 38 books finished. \
+         12,904 pages. 23 days longest streak. Kazuo Ishiguro top author. \
+         Historical fiction top genre. 20 of 20."
+    );
+    let streak = |days| {
+        summary_figures(&summary_of(0, days))
+            .into_iter()
+            .find(|(_, label)| *label == "longest streak")
+            .map(|(value, _)| value)
+    };
+    assert_eq!(streak(None), None);
+    assert_eq!(streak(Some(1)), None);
+    assert_eq!(streak(Some(2)).as_deref(), Some("2 days"));
 }
 
 #[test]
 fn the_summary_shows_a_time_under_an_hour_in_minutes() {
-    let summary = |seconds: u64| ReviewCard::Summary {
-        seconds,
-        finished: 8,
+    let first = |seconds| summary_figures(&summary_of(seconds, None)).remove(0).0;
+    assert_eq!(first(3600), "1 h");
+    assert_eq!(first(1800), "30 min");
+    assert_eq!(first(60), "1 min");
+    assert_eq!(first(59), "38", "the time does not show");
+    let bare = ReviewCard::Summary {
+        seconds: 0,
+        finished: 1,
         pages: 0,
         longest_streak: None,
-        top_author: Some("Isaac Asimov".into()),
+        top_author: None,
         top_genre: None,
         covers: Vec::new(),
     };
-    let values = |seconds: u64| -> Vec<String> {
-        summary_figures(&summary(seconds))
-            .into_iter()
-            .map(|(value, _)| value)
-            .collect()
-    };
-    assert_eq!(values(1800), ["30 min", "8", "Isaac Asimov"]);
-    assert_eq!(values(30), ["8", "Isaac Asimov"]);
-    let some = summary_figures(&summary(214 * 3600));
-    assert_eq!(some[0], ("214 h".to_owned(), "for an average reader"));
-    assert_eq!(some.len(), 3);
+    assert_eq!(summary_figures(&bare).len(), 1, "only the books finished");
 }
 
 #[test]
@@ -1162,16 +1576,10 @@ fn a_top_genre_without_a_finished_book_names_no_count() {
 
 #[test]
 fn the_totals_of_a_time_under_a_minute_show_the_books() {
-    let totals = |seconds: u64| ReviewCard::Totals {
-        seconds,
-        finished: 2,
-        pages: 0,
-        covers: Vec::new(),
-    };
-    let text = card_text(2026, &totals(30));
+    let text = card_text(2026, &totals(30, 2, 0));
     assert_eq!(text.big.as_deref(), Some("2"));
     assert_eq!(text.headline, "books finished");
-    let text = card_text(2026, &totals(45 * 60));
+    let text = card_text(2026, &totals(45 * 60, 2, 0));
     assert_eq!(text.big.as_deref(), Some("45"));
     assert_eq!(text.headline, "minutes of reading");
 }

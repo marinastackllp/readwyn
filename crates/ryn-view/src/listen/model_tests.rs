@@ -26,6 +26,28 @@ fn voice(
     }
 }
 
+fn heart() -> VoiceOption {
+    voice(
+        "natural-heart",
+        "Heart",
+        "American",
+        VoiceQuality::Natural,
+        "natural",
+        true,
+    )
+}
+
+fn emma() -> VoiceOption {
+    voice(
+        "natural-emma",
+        "Emma",
+        "British",
+        VoiceQuality::Natural,
+        "natural",
+        true,
+    )
+}
+
 fn pack(id: &str, quality: VoiceQuality, size: u64, state: DictionaryState) -> VoicePack {
     VoicePack {
         id: id.to_owned(),
@@ -240,6 +262,7 @@ fn a_credit_names_its_voices_and_links_its_licence() {
         "Cori and Alba: Hi-Fi TTS by Cori Samuel and others, under "
     );
     assert_eq!(line.licence, "CC BY 4.0");
+    assert_eq!(line.url, "https://creativecommons.org/licenses/by/4.0/");
     assert_eq!(line.end, ".");
     assert_eq!(and_list(&["A", "B", "C"]), "A, B and C");
 }
@@ -353,27 +376,20 @@ fn a_group_of_the_picker_says_its_voices_and_its_download() {
 
 #[test]
 fn the_player_bar_says_the_time_left_and_the_speed() {
-    assert_eq!(
-        chapter_left(Some(14 * 60 + 20)),
-        Some("14 min left in chapter".into())
-    );
-    assert_eq!(
-        chapter_left(Some(20)),
-        Some("Under 1 min left in chapter".into())
-    );
-    assert_eq!(chapter_left(None), None);
+    for (seconds, left) in [
+        (Some(59), Some("Under 1 min left in chapter")),
+        (Some(60), Some("1 min left in chapter")),
+        (Some(14 * 60 + 20), Some("14 min left in chapter")),
+        (Some(3599), Some("59 min left in chapter")),
+        (Some(3600), Some("1 h 0 min left in chapter")),
+        (Some(9 * 3600 + 5 * 60), Some("9 h 5 min left in chapter")),
+        (None, None),
+    ] {
+        assert_eq!(chapter_left(seconds).as_deref(), left, "{seconds:?}");
+    }
     assert_eq!(speed_label(1.0), "1×");
     assert_eq!(speed_label(0.75), "0.75×");
     assert_eq!(speed_label(1.5), "1.5×");
-    let heart = voice(
-        "natural-heart",
-        "Heart",
-        "American",
-        VoiceQuality::Natural,
-        "natural",
-        true,
-    );
-    assert_eq!(voice_label(&heart), "Heart · Natural");
 }
 
 #[test]
@@ -438,19 +454,20 @@ fn the_audiobook_line_follows_its_state() {
         }),
         None
     );
-    let heart = voice(
-        "natural-heart",
-        "Heart",
-        "American",
-        VoiceQuality::Natural,
-        "natural",
-        true,
+    assert_eq!(
+        audiobook_line(&AudiobookState::Failed {
+            message: "The disk is full.".into(),
+            voice: None,
+            voices: Vec::new(),
+            automatic: false,
+            kept: None,
+        }),
+        Some(("The disk is full.".into(), None))
     );
-    assert_eq!(read_by(&heart), "Read by Heart · Natural");
 }
 
 #[test]
-fn the_removal_of_an_audiobook_asks_first_and_a_book_without_a_voice_says_why() {
+fn the_removal_of_an_audiobook_says_what_leaves_this_computer() {
     assert_eq!(
         audiobook_remove_alert("Middlemarch", 290_000_000, "mac"),
         (
@@ -465,10 +482,6 @@ fn the_removal_of_an_audiobook_asks_first_and_a_book_without_a_voice_says_why() 
     assert_eq!(
         audiobook_remove_alert("Middlemarch", 290_000_000, "windows").1,
         "Its 290 MB leave this computer. You can create it again."
-    );
-    assert_eq!(
-        create_audiobook_line(None),
-        "First download a voice in Settings"
     );
 }
 
@@ -488,27 +501,59 @@ fn the_languages_of_speak_come_by_their_number_of_books() {
 
 #[test]
 fn the_standard_note_gives_the_range_of_the_sizes() {
-    let row = english(true);
-    let packs = vec![
-        pack(
-            "standard-joe",
-            VoiceQuality::Standard,
-            63_221_984,
-            DictionaryState::NotDownloaded,
-        ),
-        pack(
-            "standard-norman",
-            VoiceQuality::Standard,
-            63_536_875,
-            DictionaryState::NotDownloaded,
-        ),
-    ];
-    let groups = picker_groups(&row, &packs, "mac");
-    let standard = groups
-        .iter()
-        .find(|g| g.title == "Standard")
-        .expect("standard");
-    assert_eq!(standard.note, "63–64 MB for each voice");
+    for (joe, norman, note) in [
+        (63_221_984, 63_536_875, "63–64 MB for each voice"),
+        (63_536_875, 63_221_984, "63–64 MB for each voice"),
+        (63_221_984, 1_100_000_000, "63 MB–1.1 GB for each voice"),
+    ] {
+        let voice = |id, size| {
+            pack(
+                id,
+                VoiceQuality::Standard,
+                size,
+                DictionaryState::NotDownloaded,
+            )
+        };
+        let packs = [voice("standard-joe", joe), voice("standard-norman", norman)];
+        let groups = picker_groups(&english(true), &packs, "mac");
+        let standard = groups.iter().find(|g| g.title == "Standard");
+        assert_eq!(standard.expect("standard").note, note);
+    }
+}
+
+#[test]
+fn the_offer_is_the_voice_that_is_ready_then_the_one_that_downloads_then_the_offered_one() {
+    let downloads = DictionaryState::Downloading {
+        done: 1,
+        total: None,
+        seconds_left: None,
+    };
+    let offer = |states: [(&str, &str, DictionaryState); 3]| {
+        let packs = states.map(|(id, language, state)| VoicePack {
+            languages: vec![language.into()],
+            ..pack(id, VoiceQuality::Standard, 1, state)
+        });
+        let settings = SpeakSettings {
+            packs: packs.to_vec(),
+            ..SpeakSettings::default()
+        };
+        offer_pack(settings, "en", "offered").map(|pack| pack.id)
+    };
+    let not = DictionaryState::NotDownloaded;
+    let ready = DictionaryState::Ready;
+    for (joe, cori, chosen) in [
+        (("en", not.clone()), ("en", not.clone()), "offered"),
+        (("en", downloads.clone()), ("en", not.clone()), "joe"),
+        (("en", downloads.clone()), ("en", ready.clone()), "cori"),
+        (("fr", ready), ("fr", downloads), "offered"),
+    ] {
+        let states = [
+            ("joe", joe.0, joe.1),
+            ("cori", cori.0, cori.1),
+            ("offered", "en", not.clone()),
+        ];
+        assert_eq!(offer(states.clone()).as_deref(), Some(chosen), "{states:?}");
+    }
 }
 
 #[test]
@@ -539,14 +584,6 @@ fn another_language_offers_each_language_of_a_download_that_has_no_row() {
 
 #[test]
 fn create_audiobook_has_an_ellipsis_only_when_it_asks_for_the_voice() {
-    let heart = voice(
-        "natural-heart",
-        "Heart",
-        "American",
-        VoiceQuality::Natural,
-        "natural",
-        true,
-    );
     let cori = voice(
         "standard-cori",
         "Cori",
@@ -556,15 +593,15 @@ fn create_audiobook_has_an_ellipsis_only_when_it_asks_for_the_voice() {
         true,
     );
     let one = AudiobookState::None {
-        voice: Some(heart.clone()),
-        voices: vec![heart.clone()],
+        voice: Some(heart()),
+        voices: vec![heart()],
         automatic: false,
         kept: None,
     };
     assert_eq!(create_audiobook_label(&one, true), "Create audiobook");
     let two = AudiobookState::None {
-        voice: Some(heart.clone()),
-        voices: vec![heart, cori],
+        voice: Some(heart()),
+        voices: vec![heart(), cori],
         automatic: false,
         kept: None,
     };
@@ -586,85 +623,54 @@ fn create_audiobook_has_an_ellipsis_only_when_it_asks_for_the_voice() {
 
 #[test]
 fn the_voice_chip_names_the_voice_or_the_narration_of_the_book() {
-    let heart = voice(
-        "natural-heart",
-        "Heart",
-        "American",
-        VoiceQuality::Natural,
-        "natural",
-        true,
-    );
     let mut state = ryn_api::ListenState {
-        voice: Some(heart),
+        voice: Some(heart()),
         ..ryn_api::ListenState::default()
     };
     assert_eq!(chip_label(&state), "Heart · Natural");
-    state.voice = None;
     state.narration = true;
-    assert_eq!(chip_label(&state), ryn_text::text!("listen-narration"));
+    assert_eq!(chip_label(&state), "Narration", "a voice of the book waits");
+    state.voice = None;
     assert_eq!(chip_label(&state), "Narration");
 }
 
 #[test]
 fn a_screen_reader_hears_that_the_voice_is_only_the_automatic_one() {
-    let emma = voice(
-        "natural-emma",
-        "Emma",
-        "British",
-        VoiceQuality::Natural,
-        "natural",
-        true,
-    );
-    assert_eq!(
-        spoken_create_audiobook_line(Some(&emma), true),
-        "voice: Emma, British, Natural (Automatic)"
-    );
-    assert_eq!(
-        spoken_create_audiobook_line(Some(&emma), false),
-        "voice: Emma, British, Natural"
-    );
-    assert_eq!(
-        spoken_create_audiobook_line(None, true),
-        "First download a voice in Settings"
-    );
-    assert_eq!(create_audiobook_line(Some(&emma)), "Read by Emma · Natural");
-    let mut state = ryn_api::ListenState {
-        voice: Some(emma),
-        automatic: true,
-        ..ryn_api::ListenState::default()
-    };
-    assert_eq!(
-        spoken_chip_label(&state),
-        "Emma, British, Natural (Automatic)"
-    );
-    assert_eq!(chip_label(&state), "Emma · Natural");
-    state.automatic = false;
-    assert_eq!(spoken_chip_label(&state), "Emma, British, Natural");
-    state.automatic = true;
-    state.voice = None;
-    state.narration = true;
-    assert_eq!(spoken_chip_label(&state), "Narration");
+    for (automatic, spoken) in [
+        (true, "Emma, British, Natural (Automatic)"),
+        (false, "Emma, British, Natural"),
+    ] {
+        assert_eq!(spoken_voice_choice(&emma(), automatic), spoken);
+        assert_eq!(
+            spoken_create_audiobook_line(Some(&emma()), automatic),
+            format!("voice: {spoken}")
+        );
+        let mut state = ryn_api::ListenState {
+            voice: Some(emma()),
+            automatic,
+            ..ryn_api::ListenState::default()
+        };
+        assert_eq!(spoken_chip_label(&state), spoken);
+        assert_eq!(
+            spoken_voice_of(&state),
+            "Emma, British, Natural",
+            "the start of listening does not say Automatic"
+        );
+        state.narration = true;
+        assert_eq!(spoken_chip_label(&state), "Narration");
+        assert_eq!(spoken_voice_of(&state), "Narration");
+    }
 }
 
 #[test]
-fn the_listen_item_says_that_the_voice_is_only_the_automatic_one() {
-    let heart = voice(
-        "natural-heart",
-        "Heart",
-        "American",
-        VoiceQuality::Natural,
-        "natural",
-        true,
-    );
+fn create_audiobook_says_its_voice_or_the_missing_step() {
     assert_eq!(
-        spoken_listen_item(&heart, true),
-        "Listen, voice: Heart, American, Natural (Automatic)"
+        create_audiobook_line(Some(&emma())),
+        "Read by Emma · Natural"
     );
-    assert_eq!(
-        spoken_listen_item(&heart, false),
-        "Listen, voice: Heart, American, Natural"
-    );
-    assert_eq!(voice_label(&heart), "Heart · Natural");
+    let missing = "First download a voice in Settings";
+    assert_eq!(create_audiobook_line(None), missing);
+    assert_eq!(spoken_create_audiobook_line(None, true), missing);
 }
 
 #[test]
@@ -701,33 +707,6 @@ fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
              reader plays it."
         )
     );
-}
-
-#[test]
-fn a_voice_has_one_spoken_name_with_its_accent() {
-    let emma = voice(
-        "natural-emma",
-        "Emma",
-        "British",
-        VoiceQuality::Natural,
-        "natural",
-        true,
-    );
-    assert_eq!(spoken_voice(&emma), "Emma, British, Natural");
-    assert_eq!(
-        spoken_voice_choice(&emma, true),
-        "Emma, British, Natural (Automatic)"
-    );
-    assert_eq!(spoken_voice_choice(&emma, false), "Emma, British, Natural");
-    let mut state = ryn_api::ListenState {
-        voice: Some(emma),
-        automatic: true,
-        ..ryn_api::ListenState::default()
-    };
-    assert_eq!(spoken_voice_of(&state), "Emma, British, Natural");
-    assert_eq!(chip_label(&state), "Emma · Natural");
-    state.narration = true;
-    assert_eq!(spoken_voice_of(&state), "Narration");
 }
 
 #[test]
@@ -793,6 +772,10 @@ fn creating_an_audiobook_says_that_it_starts_then_the_time_left() {
     assert_eq!(
         audiobook_detail(&creating(0, Some(6 * 3600 + 12 * 60))).as_deref(),
         Some("About 6 h left")
+    );
+    assert_eq!(
+        audiobook_detail(&creating(0, Some(3600))).as_deref(),
+        Some("About 1 h left")
     );
     assert_eq!(
         audiobook_detail(&creating(34, Some(12 * 60 + 5))).as_deref(),

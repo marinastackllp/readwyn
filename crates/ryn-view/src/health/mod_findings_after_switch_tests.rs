@@ -1,30 +1,6 @@
+use super::tests::row;
 use super::*;
 use ryn_api::health::{CheckCount, Finding};
-use ryn_api::{BookRow, Timestamp};
-
-fn row(id: u64, title: &str) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: title.into(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
-}
 
 fn health_with_small_covers() -> LibraryHealth {
     LibraryHealth {
@@ -82,23 +58,10 @@ fn findings_of_the_library_before_do_not_show_after_a_switch() {
 
     state.apply_findings(&fiction_findings, small_cover(5, "Piranesi"));
 
-    let shown: Vec<(BookId, String)> = state
-        .health
-        .findings_of(Check::SmallCover)
-        .map(|f| {
-            f.findings
-                .iter()
-                .map(|f| (f.row.id, f.row.title.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    assert!(
-        !shown.contains(&(BookId(5), "Piranesi".to_owned())),
-        "the panel of \"Classics\" shows the finding \"Piranesi\" (book 5 of \"Fiction\"): \
-         the late findings of the library before the switch filled it. \"Fetch a cover\" on that finding asks \
-         with the library \"Classics\" and book 5, so the check of the library in \
-         `apply_taller_cover` passes, and Edit details opens for book 5 of \"Classics\" with \
-         the cover found for \"Piranesi\"; \"Ignore\" hides book 5 of \"Classics\" from the \
-         check. Shown: {shown:?}"
+    assert_eq!(
+        state.health.findings_of(Check::SmallCover),
+        Some(&small_cover(3, "The Warden")),
+        "a finding of Fiction in the panel of Classics acts on another book: \"Ignore\" and \
+         \"Fetch a cover\" send only the number of the book"
     );
 }
