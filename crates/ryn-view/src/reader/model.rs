@@ -11,6 +11,7 @@ use super::find::Find;
 use super::flow;
 use super::folio;
 use super::geometry::Geometry;
+use super::held::HeldPlace;
 use super::layout::{ChapterLayout, Paginator, Spacing};
 use super::lookup::LookupPopover;
 use super::source::{Notices, OutsideFile, Source};
@@ -98,14 +99,10 @@ pub struct ReaderPlace {
     pub spread: SpreadRef,
     /// From the top of the page `spread` to the top of the view.
     pub scroll_y: f32,
-    pub anchor: Option<u32>,
     pub column_chapters: (u32, u32),
     pub settled_page: Option<(SpreadRef, bool)>,
     pub pressed_chapter: Option<u32>,
-    pub target: Option<u32>,
-    /// Until the chapter loads, `target` is the place of the anchor, which can be of another file
-    /// of the book.
-    pub awaited_highlight: Option<(u32, String)>,
+    pub(super) held: HeldPlace,
     pub turn: Option<Turn>,
     pub frozen_turn: Option<f32>,
     pub saved: Option<ReadingPosition>,
@@ -130,17 +127,6 @@ pub struct ReaderPlace {
     pub spoken: folio::SpokenPlace,
     pub note_wash: Option<(u32, std::ops::Range<u32>)>,
     pub relaid: Option<u32>,
-    /// Not the start of its spread, which can give another percent than the book page says.
-    pub opening: Option<(u32, u32)>,
-    /// Where an earlier reader left the file. It stays the place until the user moves.
-    pub left: Option<ReadingPosition>,
-    /// A jump to the last spread does not read the book to its end; a turn or a scroll does.
-    pub jumped: bool,
-    /// It stays after a new layout that shows an earlier spread, so the book stays read.
-    pub end: Option<u32>,
-    /// Only in this layout can the last spread become [`Self::end`]: a smaller text or a wider
-    /// window can show the last spread too.
-    pub moved_in: Option<(Option<Geometry>, Option<LayoutKey>)>,
 }
 
 pub struct ReaderMarks {
@@ -180,9 +166,7 @@ impl ReaderModel {
     }
 
     pub fn for_file(file: OutsideFile, book: ReaderBook, settings: ReaderSettings) -> ReaderModel {
-        let left = book.position.clone();
         let mut model = ReaderModel::open(Source::File(file.id), book, settings, true);
-        model.place.left = left;
         model.doc.file = Some(file);
         model
     }
@@ -206,6 +190,11 @@ impl ReaderModel {
         let start = at.or_else(|| book.position.clone());
         let chapter = start_chapter(&book, start.as_ref());
         let target = start.as_ref().map(|position| position.offset);
+        // The chapter of a stored place can be gone from the book. The open stores no other place.
+        let saved = target.and_then(|offset| {
+            let chapter = book.chapters.get(chapter as usize)?.clone();
+            Some(ReadingPosition { chapter, offset })
+        });
         let part_labels: Vec<Option<String>> = (0..book.chapters.len() as u32)
             .map(|chapter| folio::part_label(&book.toc, chapter))
             .collect();
@@ -263,15 +252,13 @@ impl ReaderModel {
             place: ReaderPlace {
                 spread: SpreadRef { chapter, page: 0 },
                 scroll_y: 0.0,
-                anchor: None,
                 column_chapters: (chapter, chapter),
                 settled_page: None,
                 pressed_chapter: None,
-                target,
-                awaited_highlight: None,
+                held: HeldPlace::open(target.map(|offset| (chapter, offset))),
                 turn: None,
                 frozen_turn: None,
-                saved: start,
+                saved,
                 unstored: None,
                 order: StoreOrder::default(),
                 back_to: None,
@@ -289,11 +276,6 @@ impl ReaderModel {
                 spoken: folio::SpokenPlace::default(),
                 note_wash: None,
                 relaid: None,
-                opening: target.map(|offset| (chapter, offset)),
-                left: None,
-                jumped: target.is_some(),
-                end: None,
-                moved_in: None,
             },
             marks: ReaderMarks {
                 selection: None,

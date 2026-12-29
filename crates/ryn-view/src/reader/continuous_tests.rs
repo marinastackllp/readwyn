@@ -122,6 +122,10 @@ fn near_the_end_of_the_book(has_picture_after_the_text: bool) -> ReaderModel {
             ..ImageBlock::default()
         }));
     }
+    column_of(blocks)
+}
+
+fn column_of(blocks: Vec<RenderBlock>) -> ReaderModel {
     let config = LayoutConfig {
         width: 100.0,
         height: 1000.0,
@@ -144,6 +148,28 @@ fn near_the_end_of_the_book(has_picture_after_the_text: bool) -> ReaderModel {
     };
     model.place.scroll_y = 40.0;
     model
+}
+
+#[test]
+fn a_picture_that_the_screen_reader_goes_to_is_the_reading_position() {
+    let text = |i: u32| RenderBlock::Text(paragraph("word word", i * 10));
+    let mut blocks: Vec<RenderBlock> = (0..40).map(text).collect();
+    let picture = ImageBlock {
+        path: "map.png".into(),
+        width: Some(20),
+        height: Some(20),
+        offset: 200,
+        ..ImageBlock::default()
+    };
+    blocks.insert(20, RenderBlock::Image(picture));
+    let mut model = column_of(blocks);
+    model.place.scroll_y = 0.0;
+    let place = |model: &ReaderModel| model.spread_position().map(|p| p.offset);
+    model.keep_reading_position();
+    assert_eq!(place(&model), Some(0));
+    model.go_to(1, 0);
+    model.show_picture(1, PicturePlace { page: 0, number: 0 });
+    assert_eq!(place(&model), Some(200));
 }
 
 #[test]
@@ -222,7 +248,7 @@ fn the_view_scroll_moves_to_a_near_line_that_does_not_show_and_jumps_to_a_far_on
     assert_eq!(model.reach(0, 85, &shown(&model)), Reach::Scroll(600.0));
     assert_eq!(model.reach(0, 5, &shown(&model)), Reach::Scroll(-200.0));
     assert_eq!(model.reach(1, 5, &shown(&model)), Reach::Go);
-    model.place.target = Some(25);
+    model.place.held.wait_for(Some(25));
     assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Go);
 }
 

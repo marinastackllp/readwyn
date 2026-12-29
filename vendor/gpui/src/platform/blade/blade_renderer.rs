@@ -621,6 +621,13 @@ impl BladeRenderer {
         }
     }
 
+    /// Readwyn: in place of `destroy` after the end of the display. The surface stays, so its device
+    /// must stay too.
+    #[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "x11"))]
+    pub fn abandon(&self) {
+        std::mem::forget(Arc::clone(&self.gpu));
+    }
+
     pub fn destroy(&mut self) {
         self.wait_for_gpu();
         self.atlas.destroy();

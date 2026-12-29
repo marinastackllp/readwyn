@@ -168,11 +168,11 @@ fn a_new_layout_key_drops_the_layouts_and_keeps_the_place() {
     model.place.spread.page = 1;
     model.use_layout_key(key(400.0));
     assert_eq!(model.pages.kept_chapters().0, 1);
-    assert_eq!(model.place.target, None);
+    assert_eq!(model.place.target(), None);
     model.use_layout_key(key(500.0));
     assert_eq!(model.pages.kept_chapters().0, 0);
     assert_eq!(model.pages.layout_key, Some(key(500.0)));
-    assert_eq!(model.place.target, Some(10));
+    assert_eq!(model.place.target(), Some(10));
 }
 
 #[test]
@@ -284,13 +284,13 @@ fn a_layout_that_comes_back_keeps_the_place_of_the_first() {
     model.pages.layouts.insert(0, layout(3, true));
     model.place.spread.page = 1;
     model.use_layout_key(key(400.0));
-    assert_eq!(model.place.target, Some(10));
-    model.place.target = None;
+    assert_eq!(model.place.target(), Some(10));
+    model.place.held.wait_for(None);
     model.pages.layouts.insert(0, narrow_layout(4));
     model.place.spread.page = 1;
     model.use_layout_key(key(500.0));
-    assert_eq!(model.place.target, Some(10));
-    model.place.target = None;
+    assert_eq!(model.place.target(), Some(10));
+    model.place.held.wait_for(None);
     model.pages.layouts.insert(0, layout(3, true));
     model.place.spread.page = 1;
     let to = SpreadRef {
@@ -305,5 +305,5 @@ fn a_layout_that_comes_back_keeps_the_place_of_the_first() {
     model.place.turn = None;
     model.place.spread = to;
     model.use_layout_key(key(400.0));
-    assert_eq!(model.place.target, Some(20));
+    assert_eq!(model.place.target(), Some(20));
 }

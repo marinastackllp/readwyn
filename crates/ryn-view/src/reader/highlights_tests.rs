@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::reader::layout::{ChapterLayout, Page};
 use crate::reader::source::Source;
-use ryn_api::{AnnotationKind, BookId, LibraryId, ReaderBook, ReaderSettings};
+use ryn_api::{AnnotationKind, BookId, LibraryId, ReaderBook, ReaderSettings, ReadingPosition};
 
 fn book() -> ReaderBook {
     ReaderBook {
@@ -480,12 +481,66 @@ fn a_jump_to_a_highlight_goes_to_its_place_in_the_chapter_that_loads() {
     found.go_to(1, 2);
     found.await_highlight(1, "h".into());
     found.keep_chapter(1, 1, of("h"));
-    assert_eq!(found.place.target, Some(7));
+    assert_eq!(found.place.target(), Some(7));
 
     let mut left = model();
     left.go_to(1, 2);
     left.await_highlight(1, "h".into());
     left.go_to(1, 4);
     left.keep_chapter(1, 1, of("h"));
-    assert_eq!(left.place.target, Some(4), "the user went elsewhere");
+    assert_eq!(left.place.target(), Some(4), "the user went elsewhere");
+
+    let mut heard = model();
+    heard.go_to(1, 2);
+    heard.await_highlight(1, "h".into());
+    heard.move_before_layout(4);
+    heard.keep_chapter(1, 1, of("h"));
+    assert_eq!(heard.place.target(), Some(4), "the voice read on");
+}
+
+#[test]
+fn a_jump_from_the_old_place_of_a_highlight_stores_its_place_in_the_chapter_that_loads() {
+    let jumped = |offset| {
+        let position = ReadingPosition {
+            chapter: "b".into(),
+            offset,
+        };
+        let book = ReaderBook {
+            position: Some(position),
+            ..book()
+        };
+        let settings = ReaderSettings::default();
+        let mut model = ReaderModel::new(Source::Library(library()), book, settings);
+        model.go_to(1, 2);
+        model.await_highlight(1, "h".into());
+        let loaded = chapter(vec![placed("h", 7, 9)]);
+        model.keep_chapter(1, 1, RenderChapter::clone(&loaded));
+        model
+    };
+    let stored =
+        |mut model: ReaderModel| model.place_at_end().map(|last| last.place.position.offset);
+    assert_eq!(stored(jumped(2)), Some(7), "a quit before the layout");
+
+    let page = |(start, end)| {
+        Arc::new(Page {
+            start,
+            end,
+            ..Page::default()
+        })
+    };
+    let layout = Arc::new(ChapterLayout {
+        pages: [(0, 5), (5, 8), (8, 10)].map(page).to_vec(),
+        complete: true,
+    });
+    let laid_out = |offset| {
+        let mut model = jumped(offset);
+        model.pages.layouts.insert(1, layout.clone());
+        model
+    };
+    assert_eq!(stored(laid_out(2)), Some(5), "the page of the highlight");
+    assert_eq!(
+        stored(laid_out(7)),
+        None,
+        "the highlight is the stored place"
+    );
 }
