@@ -3,11 +3,6 @@ use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, CoverImage, Genre, LibraryId, ReadingStatus, Rgb};
 use ryn_fixtures::books;
 
-fn library(env: &Env) -> LibraryId {
-    ryn_fixtures::calibre::write_standard_library(&env.paths.home.join("Calibre Library"));
-    env.core.import_calibre(None).unwrap().library.id
-}
-
 fn data_folder(env: &Env, lib: &LibraryId) -> std::path::PathBuf {
     env.core
         .libraries()
@@ -18,20 +13,10 @@ fn data_folder(env: &Env, lib: &LibraryId) -> std::path::PathBuf {
         .data_folder
 }
 
-fn book_titled(env: &Env, lib: &LibraryId, title: &str) -> BookId {
-    env.core
-        .library_3d_books(lib)
-        .unwrap()
-        .into_iter()
-        .find(|b| b.title == title)
-        .unwrap_or_else(|| panic!("no book {title}"))
-        .id
-}
-
 #[test]
 fn the_details_give_the_section_of_the_book() {
     let env = Env::new();
-    let lib = library(&env);
+    let lib = env.imported_books(&[BookId(1), BookId(3), BookId(4)]);
     let dune = env.core.book(&lib, BookId(1)).unwrap();
     assert_eq!(dune.section.automatic, Genre::ScienceFiction);
     assert_eq!(dune.section.chosen, None);
@@ -54,7 +39,7 @@ fn the_details_give_the_section_of_the_book() {
 #[test]
 fn the_owner_chooses_a_section_in_edit_details_and_automatic_goes_back() {
     let env = Env::new();
-    let lib = library(&env);
+    let lib = env.imported_books(&[BookId(1)]);
     let folder = data_folder(&env, &lib);
     let records = record_count(&folder);
     let choose = |section: Option<Genre>| BookEdit {
@@ -102,17 +87,10 @@ fn the_owner_chooses_a_section_in_edit_details_and_automatic_goes_back() {
 #[test]
 fn the_3d_library_gives_every_book_in_one_call() {
     let env = Env::new();
-    let lib = library(&env);
+    let lib = env.imported_books(&[BookId(1), BookId(2), BookId(4), BookId(7)]);
     let shelf = env.core.library_3d_books(&lib).unwrap();
-    let rows = env
-        .core
-        .list_books(&lib, &ryn_api::BookQuery::default())
-        .unwrap();
-    assert_eq!(shelf.len(), rows.len());
     let ids: Vec<u64> = shelf.iter().map(|b| b.id.0).collect();
-    let mut sorted = ids.clone();
-    sorted.sort();
-    assert_eq!(ids, sorted);
+    assert_eq!(ids, [1, 2, 4, 7]);
     let dune = &shelf[0];
     assert_eq!(dune.title, "Dune");
     assert_eq!(dune.authors, ["Frank Herbert"]);
@@ -148,21 +126,22 @@ fn the_3d_library_gives_every_book_in_one_call() {
 #[test]
 fn the_page_count_falls_back_to_the_estimate_from_the_word_count() {
     let env = Env::new();
-    let lib = library(&env);
+    let lib = env.imported_books(&[BookId(1)]);
     let edit = BookEdit {
         page_count: Some(None),
         ..BookEdit::default()
     };
     env.core.edit_details(&lib, BookId(1), &edit).unwrap();
+    // Calibre counted 186,000 words, and a page has 250 words.
     let dune = env.core.library_3d_books(&lib).unwrap().remove(0);
-    assert_eq!(dune.pages, Some(ryn_formats::estimate_pages(186_000)));
+    assert_eq!(dune.pages, Some(744));
 }
 
 #[test]
 fn the_spine_colour_is_sampled_from_the_cover_once_and_kept() {
     let env = Env::new();
-    let lib = library(&env);
-    let book = book_titled(&env, &lib, "Emma");
+    let lib = env.imported_books(&[BookId(3)]);
+    let book = BookId(3);
     let navy = books::cover_jpeg_sized([20, 30, 80], [20, 30, 80], 400, 600);
     let edit = BookEdit {
         cover: Some(Some(CoverImage {
@@ -241,6 +220,7 @@ fn the_settings_of_the_3d_library_are_kept_across_a_restart() {
     );
     let appearance = ryn_api::Appearance {
         accent: ryn_api::Accent::Mint,
+        group_series: true,
         ..ryn_api::Appearance::default()
     };
     env.core.set_appearance(appearance).unwrap();

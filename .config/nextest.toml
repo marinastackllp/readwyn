@@ -62,6 +62,7 @@ filter = """
 | (binary_id(ryn-client::checks) & test(=two_macs::a_place_that_the_offline_copy_did_not_take_on_a_full_disk_replaces_no_newer_one))
 | (binary_id(ryn-client::checks) & test(=two_macs::an_import_on_the_other_mac_passes_over_a_folder_that_does_not_open))
 | (binary_id(ryn-client::checks) & test(=two_macs::an_import_on_the_other_mac_stops_at_a_book_folder_that_does_not_open))
+| (binary_id(ryn-core::checks) & test(=books::a_new_core_trusts_the_known_thumbnails_while_their_folder_is_unchanged))
 | (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_book_file_without_permission_gives_its_message))
 | (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_call_whose_library_does_not_open_leaves_no_library))
 | (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done))

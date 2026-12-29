@@ -219,7 +219,7 @@ fn a_filter_of_one_series_lists_its_books() {
 #[test]
 fn the_stack_has_the_thumbnails_of_its_books() {
     let (env, lib) = library();
-    let jpeg = ryn_fixtures::books::cover_jpeg_sized([10, 20, 30], [40, 50, 60], 800, 1200);
+    let jpeg = ryn_fixtures::books::cover_jpeg_sized([10, 20, 30], [40, 50, 60], 490, 735);
     let file = env.file("cover.jpg", &jpeg);
     let image = env
         .core
