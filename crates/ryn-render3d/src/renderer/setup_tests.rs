@@ -35,8 +35,15 @@ fn a_compressed_texture_without_levels_is_an_error() {
 
 #[test]
 fn pixels_of_a_wrong_size_are_an_error() {
-    let mut t = Texture::rgba(2, 2, vec![0; 16], ColorSpace::Linear);
-    assert!(check_rgba(&t).is_ok());
-    t.rgba.pop();
-    assert!(check_rgba(&t).is_err());
+    for (width, height, bytes, fault) in [
+        (2, 2, 16, None),
+        (2, 2, 15, Some("15 bytes for 2 × 2 pixels")),
+        (2, 2, 17, Some("17 bytes for 2 × 2 pixels")),
+        (0, 2, 0, Some("0 bytes for 0 × 2 pixels")),
+        (2, 0, 0, Some("0 bytes for 2 × 0 pixels")),
+    ] {
+        let t = Texture::rgba(width, height, vec![0; bytes], ColorSpace::Linear);
+        let found = check_rgba(&t).err().map(|e| e.0);
+        assert_eq!(found.as_deref(), fault);
+    }
 }

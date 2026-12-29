@@ -36,14 +36,14 @@ fn a_light_from_the_cache_that_the_gpu_cannot_hold_fails() {
     let dir = folder("failed-uploads");
     let large = Device::without_gpu(|_| {});
     let few = cube(&dir, 1.0);
-    let many = cube(&dir, 0.05);
+    let many = cube(&dir, 0.1);
     for input in [&few, &many] {
         assert!(!light(&large, input).unwrap().from_cache);
         assert!(light(&large, input).unwrap().from_cache);
     }
     let no_atlas = Device::without_gpu(|l| l.max_texture_dimension_2d = 4);
     let no_vertices = Device::without_gpu(|l| l.max_buffer_size = 1400);
-    let no_probes = Device::without_gpu(|l| l.max_buffer_size = 200_000);
+    let no_probes = Device::without_gpu(|l| l.max_buffer_size = 40_000);
     let failed = [
         light(&no_atlas, &few).is_err(),
         light(&no_vertices, &few).is_err(),
@@ -56,10 +56,10 @@ fn a_light_from_the_cache_that_the_gpu_cannot_hold_fails() {
 #[test]
 fn a_failed_upload_does_not_fail_the_next_bake() {
     let dir = folder("next-bake");
-    let many = cube(&dir, 0.05);
+    let many = cube(&dir, 0.1);
     light(&Device::without_gpu(|_| {}), &many).unwrap();
-    let small = Device::without_gpu(|l| l.max_buffer_size = 200_000);
-    let _ = light(&small, &many);
+    let small = Device::without_gpu(|l| l.max_buffer_size = 60_000);
+    assert!(light(&small, &many).is_err());
     let next = light(&small, &cube(&dir, 1.0)).map(|l| l.from_cache);
     let _ = std::fs::remove_dir_all(dir);
     assert!(matches!(next, Ok(false)), "{next:?}");

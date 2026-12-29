@@ -403,7 +403,54 @@ fn an_open_book_shows_its_first_leaf_and_its_board_beside_the_spine() {
 }
 
 #[test]
-fn an_open_book_shows_its_title_page_and_its_endpaper() {
+fn an_open_book_shows_its_title_page() {
+    let (image, camera) = open_books(&[0], 2 * W, 2 * H).remove(0);
+    let lums: Vec<f32> = (1..100)
+        .flat_map(|i| (1..100).map(move |j| (i, j)))
+        .map(|(i, j)| {
+            let x = 0.004 + 0.148 * i as f32 / 100.0;
+            let z = -3.0 - 0.115 + 0.23 * j as f32 / 100.0;
+            luminance(at(&image, &camera, [x, 1.0155, z]))
+        })
+        .collect();
+    let paper = lums.iter().copied().fold(0.0, f32::max);
+    let ink = lums.iter().copied().fold(f32::INFINITY, f32::min);
+    assert!(paper > 60.0, "the paper of the leaf: {paper}");
+    assert!(
+        ink < 0.5 * paper,
+        "no print on the leaf: {ink} on paper {paper}"
+    );
+    for j in 1..10 {
+        let z = -3.0 - 0.1 + 0.2 * j as f32 / 10.0;
+        let c = luminance(at(&image, &camera, [0.15, 1.0155, z]));
+        assert!(c > 0.8 * paper, "ink in the margin at {z}: {c}");
+    }
+}
+
+#[test]
+fn some_open_books_have_a_cream_endpaper_and_some_a_coloured_one() {
+    let seeds: Vec<u8> = (0..16).map(|i| i * 16 + 3).collect();
+    let images = open_books(&seeds, W / 2, H / 2);
+    let (mut cream, mut coloured) = (0, 0);
+    for (image, camera) in &images {
+        let c = at(image, camera, [-0.08, 1.0, -3.0]);
+        let (hi, lo) = (
+            *c.iter().max().unwrap() as i32,
+            *c.iter().min().unwrap() as i32,
+        );
+        if hi > 60 && hi - lo < hi / 3 {
+            cream += 1;
+        } else {
+            coloured += 1;
+        }
+    }
+    assert!(
+        cream >= 3 && coloured >= 3,
+        "{cream} cream and {coloured} coloured endpapers of 16"
+    );
+}
+
+fn open_books(seeds: &[u8], width: u32, height: u32) -> Vec<(Image, Camera)> {
     let scene = Scene {
         books: colored_books(),
         sun: sun_from([0.2, 1.0, 0.3], None),
@@ -448,52 +495,14 @@ fn an_open_book_shows_its_title_page_and_its_endpaper() {
                     camera,
                     moved_books: &moved,
                 },
-                2 * W,
-                2 * H,
+                width,
+                height,
             )
             .expect("render");
         save(&image, &format!("book-title-page-{seed}"));
-        image
+        (image, camera)
     };
-    let image = shot(0);
-    let lums: Vec<f32> = (1..100)
-        .flat_map(|i| (1..100).map(move |j| (i, j)))
-        .map(|(i, j)| {
-            let x = 0.004 + 0.148 * i as f32 / 100.0;
-            let z = -3.0 - 0.115 + 0.23 * j as f32 / 100.0;
-            luminance(at(&image, &camera, [x, 1.0155, z]))
-        })
-        .collect();
-    let paper = lums.iter().copied().fold(0.0, f32::max);
-    let ink = lums.iter().copied().fold(f32::INFINITY, f32::min);
-    assert!(paper > 60.0, "the paper of the leaf: {paper}");
-    assert!(
-        ink < 0.5 * paper,
-        "no print on the leaf: {ink} on paper {paper}"
-    );
-    for j in 1..10 {
-        let z = -3.0 - 0.1 + 0.2 * j as f32 / 10.0;
-        let c = luminance(at(&image, &camera, [0.15, 1.0155, z]));
-        assert!(c > 0.8 * paper, "ink in the margin at {z}: {c}");
-    }
-    let (mut cream, mut coloured) = (0, 0);
-    for seed in 0..16u8 {
-        let image = shot(seed * 16 + 3);
-        let c = at(&image, &camera, [-0.08, 1.0, -3.0]);
-        let (hi, lo) = (
-            *c.iter().max().unwrap() as i32,
-            *c.iter().min().unwrap() as i32,
-        );
-        if hi > 60 && hi - lo < hi / 3 {
-            cream += 1;
-        } else {
-            coloured += 1;
-        }
-    }
-    assert!(
-        cream >= 3 && coloured >= 3,
-        "{cream} cream and {coloured} coloured endpapers of 16"
-    );
+    seeds.iter().map(|&seed| shot(seed)).collect()
 }
 
 #[test]

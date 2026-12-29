@@ -1,4 +1,5 @@
 use std::os::unix::net::UnixStream;
+use std::sync::mpsc::{Sender, channel};
 
 use zbus::connection::Builder;
 use zbus::fdo;
@@ -64,7 +65,7 @@ fn read_field(
     let bus = zbus::block_on(Builder::async_io_unix_stream(probe).p2p().build()).unwrap();
     let _app = app.join().unwrap();
     let field = (":1.1".to_owned(), OwnedObjectPath::try_from(FIELD).unwrap());
-    zbus::block_on(read_node(&bus, &field, 0, &mut Vec::new()))
+    zbus::block_on(read_tree(&bus, field, 0, &mut Vec::new()))
 }
 
 fn no_reply() -> fdo::Result<String> {
@@ -91,6 +92,96 @@ fn an_empty_field_of_accesskit_stays_in_the_tree() {
 
     let gone = read_field(unknown(), Ok(String::new()));
     assert!(gone.as_ref().is_err_and(|e| e.gone), "{gone:?}");
+}
+
+/// An app that holds its answers until so many questions of a round wait, and then gives the last
+/// answer first.
+async fn answer_in_rounds(app: Connection, rounds: &[usize], listens: Sender<()>) {
+    let mut questions = zbus::MessageStream::from(&app);
+    listens.send(()).unwrap();
+    for round in rounds {
+        let mut waiting = Vec::new();
+        while waiting.len() < *round {
+            waiting.push(questions.next().await.unwrap().unwrap());
+        }
+        for question in waiting.iter().rev() {
+            let header = question.header();
+            let path = header.path().unwrap().as_str();
+            let node = path.rsplit('/').next().unwrap();
+            let member = header.member().unwrap().as_str();
+            let sent = match member {
+                "GetRole" => app.reply(&header, &0u32).await,
+                "GetState" => app.reply(&header, &vec![0u32, 0]).await,
+                "GetExtents" => app.reply(&header, &(1i32, 2i32, 3i32, 4i32)).await,
+                "Get" => {
+                    let (_, name): (String, String) = question.body().deserialize().unwrap();
+                    let text = format!("{name} {node}");
+                    app.reply(&header, &zbus::zvariant::Value::from(text)).await
+                }
+                "GetChildren" => {
+                    let children: Vec<Handle> = if node == "0" {
+                        ["1", "2", "3"].map(handle_of).to_vec()
+                    } else {
+                        Vec::new()
+                    };
+                    app.reply(&header, &children).await
+                }
+                other => panic!("the snapshot asks for {other}"),
+            };
+            sent.unwrap();
+        }
+    }
+}
+
+fn handle_of(node: &str) -> Handle {
+    let path = format!("/org/a11y/atspi/accessible/{node}");
+    (":1.1".to_owned(), OwnedObjectPath::try_from(path).unwrap())
+}
+
+#[test]
+fn a_snapshot_asks_for_the_facts_of_a_node_and_for_its_children_together() {
+    let (app, probe) = UnixStream::pair().unwrap();
+    let (listens, app_listens) = channel();
+    let app = std::thread::spawn(move || {
+        zbus::block_on(async {
+            let app = Builder::async_io_unix_stream(app)
+                .server(zbus::Guid::generate())
+                .unwrap()
+                .p2p()
+                .build()
+                .await
+                .unwrap();
+            answer_in_rounds(app, &[5, 1, 15, 3], listens).await;
+        });
+    });
+    let bus = zbus::block_on(
+        Builder::async_io_unix_stream(probe)
+            .p2p()
+            .method_timeout(Duration::from_secs(2))
+            .build(),
+    )
+    .unwrap();
+    // zbus drops a question that comes before the app has its stream.
+    app_listens.recv().unwrap();
+    let mut handles = Vec::new();
+    let tree = zbus::block_on(read_tree(&bus, handle_of("0"), 0, &mut handles)).unwrap();
+    app.join().unwrap();
+
+    let nodes = tree.each();
+    let facts: Vec<(usize, &str, &str)> = nodes
+        .iter()
+        .map(|n| (n.id, &*n.name, &*n.description))
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            (0, "Name 0", "Description 0"),
+            (1, "Name 1", "Description 1"),
+            (2, "Name 2", "Description 2"),
+            (3, "Name 3", "Description 3"),
+        ]
+    );
+    assert_eq!(handles, ["0", "1", "2", "3"].map(handle_of));
 }
 
 #[test]

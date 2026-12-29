@@ -28,7 +28,6 @@ ryn-reader limits_tests::the_table_of_contents_keeps_at_most_its_limit_of_entrie
 ryn-reader tree::tree_deep_nesting_time_tests::sec_many_readings_after_a_base_of_many_runs_build_in_bounded_time
 ryn-reader::checks css_style_rule_matching_limit::sec_style_rule_matching_is_bounded
 ryn-reader::checks lib_long_spine_of_missing_files_time::sec_a_long_spine_of_missing_files_opens_in_bounded_time
-ryn-render3d spine_layout::tests::a_surname_of_each_length_has_a_layout_on_each_spine
 ryn-scene3d art::tests::the_atlas_has_a_slot_for_each_artwork
 ryn-scene3d::checks dressing::no_radiator_stands_in_a_bookcase
 ryn-scene3d::checks material_sets::the_download_of_a_nook_has_each_file_of_its_scene
