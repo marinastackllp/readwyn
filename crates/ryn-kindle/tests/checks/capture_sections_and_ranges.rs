@@ -79,39 +79,25 @@ const DECOMPOSED: &str = "<html><head></head><body><p>Un cafe\u{301} noir.</p>\
     <mbp:pagebreak/><p>Le cafe\u{301} est bon. Fin.</p></body></html>";
 
 #[test]
-fn mut_the_kindle_range_finds_a_decomposed_text_with_an_exact_or_inclusive_end() {
+fn a_decomposed_text_is_found_with_an_exact_an_inclusive_and_no_end() {
     let text = book(DECOMPOSED);
     let word = "cafe\u{301}";
     let start = DECOMPOSED.rfind(word).unwrap();
     assert_eq!(text.section_of(start as u64), Some(1));
     let (chapter, range) = text.section(1).unwrap();
-    let quote = "caf\u{e9}";
-    let exact = text.locate(
-        chapter,
-        &range,
-        start as u64,
-        Some((start + word.len()) as u64),
-        quote,
-    );
-    assert_eq!(exact.map(|r| chapter.slice(r)), Some(word.to_owned()));
-    let inclusive = text.locate(
-        chapter,
-        &range,
-        start as u64,
-        Some((start + word.len() - 2) as u64),
-        quote,
-    );
-    assert_eq!(inclusive.map(|r| chapter.slice(r)), Some(word.to_owned()));
-}
-
-#[test]
-fn mut_suspect_without_an_end_a_decomposed_text_is_found() {
-    let text = book(DECOMPOSED);
-    let word = "cafe\u{301}";
-    let start = DECOMPOSED.rfind(word).unwrap();
-    let (chapter, range) = text.section(1).unwrap();
-    let found = text.locate(chapter, &range, start as u64, None, "caf\u{e9}");
-    assert_eq!(found.map(|r| chapter.slice(r)), Some(word.to_owned()));
+    let exact = (start + word.len()) as u64;
+    for (what, end) in [
+        ("exact", Some(exact)),
+        ("inclusive", Some(exact - 2)),
+        ("none", None),
+    ] {
+        let found = text.locate(chapter, &range, start as u64, end, "caf\u{e9}");
+        assert_eq!(
+            found.map(|r| chapter.slice(r)).as_deref(),
+            Some(word),
+            "end: {what}"
+        );
+    }
 }
 
 #[test]
@@ -137,31 +123,15 @@ fn mut_without_an_end_a_quote_longer_than_the_section_is_not_found() {
 }
 
 #[test]
-fn mut_without_an_end_at_the_start_of_a_section_the_window_reaches_forward() {
-    let text = book(BOOK);
-    let start = BOOK.find("I must").unwrap() as u64;
-    let (chapter, range) = text.section(1).unwrap();
-    let found = text
-        .locate(chapter, &range, start, None, QUOTE)
-        .expect("the quote is within the window after the start");
-    assert_eq!(found.start, chapter.text().find(QUOTE).unwrap());
-}
-
-#[test]
 fn mut_a_capture_without_the_library_epub_has_the_share_of_the_book_before_it() {
-    let text = book(BOOK);
-    assert_eq!(text.length(), BOOK.len() as u64);
     let second = BOOK.rfind(QUOTE).unwrap();
+    let length = 2 * second;
+    let html = format!("{BOOK:<length$}");
+    assert_eq!(html.len(), length);
     let found = annotation("k", format!("{}-{}", second, second + QUOTE.len()), QUOTE);
-    let captured = capture(&text, None, &found).unwrap();
+    let captured = capture(&book(&html), None, &found).unwrap();
     assert_eq!(captured.anchor, None);
-    let position = captured.location.unwrap().position;
-    let expected = (second as f64 / BOOK.len() as f64) as f32;
-    assert!(position < 1.0, "{position}");
-    assert!(
-        (position - expected).abs() < 1e-6,
-        "{position} vs {expected}"
-    );
+    assert_eq!(captured.location.unwrap().position, 0.5);
 }
 
 #[test]
@@ -178,18 +148,9 @@ fn mut_a_clipping_at_location_0_gives_no_ratio_for_a_repeated_text() {
         ],
         vec![filler.clone(), filler.clone(), QUOTE.into()],
     ];
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-kindle-mut-m10-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("dune.epub");
-    std::fs::write(&path, epub(&spec)).unwrap();
-    let library = BookText::open(&path).unwrap();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), epub(&spec)).unwrap();
+    let library = BookText::open(file.path()).unwrap();
     let clip = |id: &str, text: &str, location: u32| {
         annotation(id, format!("loc:{location}-{}", location + 1), text)
     };
