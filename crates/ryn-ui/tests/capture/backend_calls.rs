@@ -1135,7 +1135,10 @@ impl ryn_api::PartialBackend for DesignBackend {
                 volume: "KOBOeReader".into(),
                 first_seen: Timestamp::parse_rfc3339("2024-03-14T10:00:00Z").unwrap(),
             }),
-            not_yet_added: 0,
+            not_yet_added: u32::from(matches!(
+                self.screen.as_str(),
+                "sync-adding" | "review-to-adding"
+            )),
         })
     }
     fn device_options(&self) -> ApiResult<DeviceOptions> {

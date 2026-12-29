@@ -177,6 +177,7 @@ pub(crate) fn set_up_screen(
         "sync"
         | "sync-no-key"
         | "sync-none-shared"
+        | "sync-adding"
         | "sync-access"
         | "sync-none"
         | "sync-eject"
@@ -237,7 +238,7 @@ pub(crate) fn set_up_screen(
                 cx,
             );
         }
-        "review-to" | "review-to-shelf" => {
+        "review-to" | "review-to-adding" | "review-to-shelf" => {
             view.go(Screen::Sync, cx);
             view.preview_sync(
                 PathBuf::from("/Volumes/KOBOeReader"),

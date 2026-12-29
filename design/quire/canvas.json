@@ -676,6 +676,16 @@
    "is_interactive": true,
    "page": "sync"
   },
+  "SyncReviewAdding.dc.html": {
+   "x": 2720,
+   "y": 5800,
+   "w": 1280,
+   "h": 1000,
+   "title": "Review · the device adds books",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SyncReviewPlaces.dc.html": {
    "x": 0,
    "y": 5800,
@@ -3597,7 +3607,7 @@
    "x": 1360,
    "y": 2340,
    "w": 1280,
-   "h": 1300,
+   "h": 1440,
    "title": "Sync · the device adds books",
    "expand": "fill",
    "is_interactive": true,
@@ -5441,6 +5451,7 @@
   "SyncAccess.dc.html",
   "SyncUpToDate.dc.html",
   "SyncAdding.dc.html",
+  "SyncReviewAdding.dc.html",
   "SyncReviewToast.dc.html",
   "SyncCounting.dc.html",
   "SyncCountFailed.dc.html",
