@@ -411,7 +411,7 @@ fn code_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
         .map(|(i, line)| (i + 1, line))
 }
 
-/// The code lines that hold one of `texts`. A search of the whole source first leaves out most files.
+/// The search of the whole source first leaves out most files.
 fn code_lines_with<'a>(source: &'a str, texts: &[&str]) -> Vec<(usize, &'a str)> {
     if !holds(source, texts) {
         return Vec::new();

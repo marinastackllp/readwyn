@@ -288,8 +288,7 @@ fn the_record_names_the_wait_of_a_check_that_passed_or_did_not_run() {
     assert_eq!(came_in(1, 10), "the VM came in wait 1 of 10");
 }
 
-/// Stops the check after the stand-in got the call `at`.
-fn stopped_check(vm: &Vm, dir: &Path, at: &str) -> (Check, std::path::PathBuf) {
+fn stopped_check(vm: &Vm, dir: &Path, after_call: &str) -> (Check, std::path::PathBuf) {
     let tree = Git {
         dir: dir.to_owned(),
     };
@@ -300,7 +299,7 @@ fn stopped_check(vm: &Vm, dir: &Path, at: &str) -> (Check, std::path::PathBuf) {
     let check = std::thread::scope(|scope| {
         scope.spawn(|| {
             let start = Instant::now();
-            while !calls_of(dir).iter().any(|c| c == at) && start.elapsed() < HANG {
+            while !calls_of(dir).iter().any(|c| c == after_call) && start.elapsed() < HANG {
                 std::thread::sleep(PAUSE);
             }
             stop.store(true, Ordering::Relaxed);

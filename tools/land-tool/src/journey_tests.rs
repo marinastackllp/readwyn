@@ -22,7 +22,6 @@ navigate-1: NOT RUN navigate at step \"start\" in 1.0 s: the app did not start
     assert_eq!(lines[2].id, "navigate");
     assert_eq!(lines[2].verdict, Verdict::NotRun);
     assert!(lines.iter().all(|l| l.error.is_empty()));
-    // A run without an answer has its reason in place of its step and its time.
     for reason in [
         "another holder replaced the app in the VM 3 times",
         "incus: exit 1; no such instance",

@@ -150,7 +150,6 @@ impl Fixture {
         ));
     }
 
-    /// The shell command of a check that moves `main` with one more commit at each run.
     fn moves_main(&self) -> String {
         let stream = self.root().join("other.stream");
         std::fs::write(
@@ -257,7 +256,6 @@ fn wait_for(path: &Path) {
     wait_until(&path.display().to_string(), || path.exists());
 }
 
-/// Reads the output of a command up to the line that contains `text`.
 fn read_to(output: &mut BufReader<ChildStdout>, text: &str) {
     let mut line = String::new();
     while !line.contains(text) {

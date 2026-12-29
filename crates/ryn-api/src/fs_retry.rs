@@ -193,7 +193,6 @@ pub mod test_holds {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    /// The number of tries of a hold that no wait can end.
     const FOR_EVER: u32 = u32::MAX;
 
     static HELD: parking_lot::Mutex<Vec<(PathBuf, u32)>> = parking_lot::const_mutex(Vec::new());
