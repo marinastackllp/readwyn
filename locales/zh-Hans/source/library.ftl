@@ -232,12 +232,7 @@ library-time-hours-minutes = { $hours } h { $minutes } min
 library-stack-left = { $progress } · { $time } left
 library-stack-left-short = { $progress } · less than a minute left
 library-importing = Importing · { $progress }
-library-job-failed = { $kind ->
-    [import] The import from calibre stopped.
-    [compact] Freeing space stopped.
-    [covers] The search for covers stopped.
-   *[details] The search for details stopped.
-} { $reason }
+library-import-failed = The import from calibre stopped. { $reason }
 library-import-stopped = Import stopped. { $done } of { $books } are in { $library }.
 library-imported = Imported { $books } into { $library }.
 library-import-problems = { $count ->
@@ -248,12 +243,6 @@ library-import-more-warnings = { $count ->
     [one] 1 more problem.
    *[other] { $count } more problems.
 }
-library-compact-stopped = Freeing space stopped. Nothing changed.
-library-compacted = Freed the space of { $library }.
-library-covers-stopped = The search for covers stopped.
-library-covers-ended = The search for covers ended.
-library-details-stopped = The search for details stopped.
-library-details-ended = The search for details ended.
 
 library-unreachable = Can’t reach { $name }.
 library-unreachable-text = The books available offline still open. Your progress and highlights go to { $name } when it is back. { -brand-name } tries again every 30 seconds.

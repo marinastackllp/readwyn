@@ -344,11 +344,8 @@ fn a_failed_import_says_why_it_stopped() {
         ..job(JobState::Failed, 0, 0)
     };
     assert_eq!(
-        job_message(&failed, "Calibre Library"),
-        (
-            "The import from calibre stopped. The folder is not a calibre library.".to_owned(),
-            true
-        )
+        failed_import(&failed),
+        "The import from calibre stopped. The folder is not a calibre library."
     );
 }
 

@@ -616,14 +616,13 @@ impl ViewState {
                 .iter()
                 .filter(|j| !j.device.as_ref().is_some_and(|d| d.here))
             {
-                let name = self
-                    .name_of_library(&job.library)
-                    .unwrap_or_else(|| ryn_text::text!("import-the-library").to_owned());
                 if job.state == ryn_api::JobState::Failed {
-                    let (message, _) = library::job_message(job, &name);
-                    self.notices.error(message);
+                    self.notices.error(library::failed_import(job));
                     applied.toast = true;
                 } else {
+                    let name = self
+                        .name_of_library(&job.library)
+                        .unwrap_or_else(|| ryn_text::text!("import-the-library").to_owned());
                     let done = library::import_done(job, &name);
                     let imports_done = &mut self.library.extras.imports_done;
                     imports_done.insert(job.library.clone(), done);
