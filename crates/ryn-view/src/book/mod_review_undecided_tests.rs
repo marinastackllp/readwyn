@@ -833,3 +833,25 @@ fn a_step_back_during_a_check_of_a_quit_is_no_text_that_has_a_place() {
         assert_eq!(waiting_texts(&page), [typed], "{is_on_disk}");
     }
 }
+
+#[test]
+fn a_page_learns_that_a_check_stored_its_review_also_if_another_text_of_the_book_waits() {
+    let mut page = page_with_a_refused_save_on_a_full_disk();
+    refuse_a_text_of_a_second_field(&page, "Second.");
+    let shown = page.field.clone();
+    let typed = format!("{shown}x");
+    page.change(&typed);
+    let texts = typed_texts(&page);
+    let checked = page.unsaved.check_at_end(&page.computer, texts);
+    assert_eq!(page.review(), Some(typed.clone()));
+    let lost = checked.lost(&checked.asked).unwrap();
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    for save in &checked.reviews_in_library {
+        let book = &mut page.state.book;
+        book.apply_review_saved(&save.target, &save.text, &page.field);
+    }
+    assert_eq!(page.line(), ReviewLine::Saved);
+    page.change(&shown);
+    page.save();
+    assert_eq!(page.review(), Some(shown));
+}

@@ -262,7 +262,8 @@ impl UnsavedNotes {
         let mut reviews_in_library = std::mem::take(&mut texts.reviews);
         reviews_in_library.retain(|save| {
             let (library, book) = (&save.target.library, save.target.book);
-            !(left.iter()).any(|note| note.is_of(library, book, None))
+            let mut taken = in_library.iter().map(|kept| &kept.note);
+            taken.any(|note| note.is_of(library, book, None) && note.text == save.review)
         });
         // An earlier check wrote these ones, and they are still there.
         let on_disk = self.notes.lock().on_disk.clone();
