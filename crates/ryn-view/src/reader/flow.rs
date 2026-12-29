@@ -566,7 +566,6 @@ impl ReaderModel {
         }
         self.leave_kept_jump();
         self.set_column_place(moved);
-        self.place.anchor = None;
         self.place.held.turn();
         self.keep_reading_position();
         true
@@ -652,31 +651,27 @@ impl ReaderModel {
             && let Some(place) = self.column().place_of(chapter, offset)
         {
             self.set_column_place(place);
-            self.place.anchor = Some(offset);
-            self.place.held.wait_for(None);
+            self.place.held.reach(chapter, offset);
         }
     }
 
     pub(super) fn fill_view(&mut self, height: f32) {
         let place = self.place_below_top().unwrap_or(self.column_place());
         let filled = self.column().filled(place, height);
-        if filled.chapter != self.place.spread.chapter {
-            self.place.anchor = None;
-        }
         self.set_column_place(filled);
     }
 
-    /// A higher view can move its top to a line before the reading position: a lower view then
-    /// shows that position again.
+    /// A higher view can move its top to a line before the place to show: a lower view then shows
+    /// that place again.
     fn place_below_top(&self) -> Option<Place> {
-        let read = self.place.held.read().filter(|read| !read.end)?;
+        let to_show = self.place_to_show()?;
         let (column, here) = (self.column(), self.column_place());
         let top = column.offset(here)?;
-        if (here.chapter, top) >= (read.chapter, read.offset) {
+        if (here.chapter, top) >= to_show {
             return None;
         }
         // A note that goes can move the start of the line, and the view stays.
-        let place = column.place_of(read.chapter, read.offset)?;
+        let place = column.place_of(to_show.0, to_show.1)?;
         (column.place_of(here.chapter, top) != Some(place)).then_some(place)
     }
 

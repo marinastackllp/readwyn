@@ -30,6 +30,9 @@ pub struct HeldPlace {
     /// stored position and the percent stay. `None` until a layout shows the place.
     read: Option<ReadPlace>,
     arrival: Arrival,
+    /// The place that each new layout shows again. It is not `read`: the page of a jump can start
+    /// far before the place of the jump.
+    anchor: Option<(u32, u32)>,
     /// `read` at `ReaderPlace::back_to`.
     kept: Option<ReadPlace>,
 }
@@ -49,6 +52,7 @@ impl HeldPlace {
             } else {
                 Arrival::Opened
             },
+            anchor: None,
             kept: None,
         }
     }
@@ -67,6 +71,10 @@ impl HeldPlace {
 
     pub fn arrival(&self) -> Arrival {
         self.arrival
+    }
+
+    pub fn anchor(&self) -> Option<(u32, u32)> {
+        self.anchor
     }
 
     pub fn kept(&self) -> Option<ReadPlace> {
@@ -90,11 +98,18 @@ impl HeldPlace {
         self.target = target;
         self.awaited_highlight = None;
         self.read = read;
+        self.anchor = None;
     }
 
-    /// No move: a layout must show `target`, or it shows the place already (`None`).
+    /// No move: a layout must show `target`.
     pub fn wait_for(&mut self, target: Option<u32>) {
         self.target = target;
+    }
+
+    /// No move: a layout shows the target.
+    pub fn reach(&mut self, chapter: u32, offset: u32) {
+        self.target = None;
+        self.anchor = Some((chapter, offset));
     }
 
     /// No move: a layout shows the place.

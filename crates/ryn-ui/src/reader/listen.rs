@@ -1256,3 +1256,7 @@ mod slow_chapter_tests;
 #[cfg(test)]
 #[path = "listen_failed_chapter_tests.rs"]
 mod failed_chapter_tests;
+
+#[cfg(test)]
+#[path = "listen_new_layout_tests.rs"]
+mod new_layout_tests;

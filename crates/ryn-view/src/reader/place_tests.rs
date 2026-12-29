@@ -346,7 +346,7 @@ fn a_jump_waits_for_its_place_and_starts_the_column_again() {
     let mut model = model(3);
     model.place.spread = spread(0, 4);
     model.place.scroll_y = 30.0;
-    model.place.anchor = Some(5);
+    model.place.held.reach(0, 5);
     model.place.pressed_chapter = Some(0);
     model.place.column_chapters = (0, 1);
     model.place.settled_page = Some((spread(0, 4), false));
@@ -354,7 +354,7 @@ fn a_jump_waits_for_its_place_and_starts_the_column_again() {
     assert_eq!(model.place.spread, spread(2, 0));
     assert_eq!(model.place.target(), Some(70));
     assert_eq!(model.place.scroll_y, 0.0);
-    assert_eq!(model.place.anchor, None);
+    assert_eq!(model.place.held.anchor(), None);
     assert_eq!(model.place.pressed_chapter, None);
     assert_eq!(model.place.column_chapters, (2, 2));
     assert_eq!(model.place.settled_page, None);

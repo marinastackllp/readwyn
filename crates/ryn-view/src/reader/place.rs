@@ -298,7 +298,6 @@ impl ReaderPlace {
         self.spread = SpreadRef { chapter, page: 0 };
         self.held.jump(offset, read);
         self.scroll_y = 0.0;
-        self.anchor = None;
         self.pressed_chapter = None;
         self.column_chapters = (chapter, chapter);
         self.settled_page = None;
@@ -348,22 +347,19 @@ impl ReaderModel {
                 .is_some_and(|l| self.place.spread.page < l.pages.len())
     }
 
-    /// The place that a new layout shows. Without `anchor`, each new layout moves the place back to
-    /// the start of its page.
+    /// The place that a new layout shows. Without the anchor, each new layout moves the place back
+    /// to the start of its page.
     pub fn place_to_show(&self) -> Option<(u32, u32)> {
-        match self.place.anchor {
-            Some(anchor) if !self.scrolls() => Some((self.place.spread.chapter, anchor)),
-            _ => self.place_shown(),
-        }
-    }
-
-    /// In the view Scroll, a short last chapter can leave the top of the view in the chapter before
-    /// the reading position.
-    pub(super) fn place_shown(&self) -> Option<(u32, u32)> {
-        match self.place.held.read() {
+        let held = &self.place.held;
+        held.anchor().or_else(|| match held.read() {
             Some(read) if self.scrolls() && !read.end => Some((read.chapter, read.offset)),
             _ => Some((self.place.spread.chapter, self.current_offset()?)),
-        }
+        })
+    }
+
+    pub(super) fn anchor_in(&self, chapter: u32) -> Option<u32> {
+        let (of, offset) = self.place.held.anchor()?;
+        (of == chapter).then_some(offset)
     }
 
     pub(super) fn show_again(&mut self, place: Option<(u32, u32)>) {
@@ -380,8 +376,10 @@ impl ReaderModel {
             if last && self.at_end_of_book() {
                 return layout.pages.last().map(|p| p.end);
             }
-            let anchor = self.place.anchor.filter(|_| !last);
-            return anchor.or_else(|| self.column().offset(self.column_place()));
+            let anchor = self.anchor_in(self.place.spread.chapter);
+            return anchor
+                .filter(|_| !last)
+                .or_else(|| self.column().offset(self.column_place()));
         }
         layout.pages.get(self.place.spread.page).map(|p| p.start)
     }
@@ -512,7 +510,6 @@ impl ReaderModel {
         };
         self.place.spread = turn.to;
         self.place.held.turn();
-        self.place.anchor = None;
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
@@ -710,7 +707,6 @@ impl ReaderModel {
                 self.show_again(self.place_to_show());
             }
             self.place.scroll_y = 0.0;
-            self.place.anchor = None;
             self.place.pressed_chapter = None;
             self.place.column_chapters = (self.place.spread.chapter, self.place.spread.chapter);
             self.pages.layouts.clear();

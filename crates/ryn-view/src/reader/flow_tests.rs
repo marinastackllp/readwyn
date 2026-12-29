@@ -103,7 +103,7 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
     model.pages.layouts.insert(1, layout(2, true));
     assert!(!model.scroll_by(50.0));
     model.pages.geometry = Some(scroll(200.0));
-    model.place.anchor = Some(4);
+    model.place.held.reach(0, 4);
     assert!(model.scroll_by(50.0));
     assert_eq!(
         model.column_place(),
@@ -113,7 +113,7 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
             y: 50.0
         }
     );
-    assert_eq!(model.place.anchor, None);
+    assert_eq!(model.place.held.anchor(), None);
     assert!(model.scroll_by(100.0));
     assert_eq!(
         model.column_place(),
@@ -190,7 +190,7 @@ fn a_place_that_waits_goes_to_the_top_of_the_column_once_its_chapter_is_laid_out
         }
     );
     assert_eq!(model.place.scroll_y, 0.0);
-    assert_eq!(model.place.anchor, Some(25));
+    assert_eq!(model.place.held.anchor(), Some((0, 25)));
     assert_eq!(model.place.target(), None);
     assert_eq!(model.place.column_chapters, (0, 0));
 }
@@ -201,7 +201,7 @@ fn a_place_whose_chapter_is_not_laid_out_keeps_waiting() {
     model.place.held.wait_for(Some(25));
     model.update_column(scroll(600.0), &FakeMeasure);
     assert_eq!(model.place.target(), Some(25));
-    assert_eq!(model.place.anchor, None);
+    assert_eq!(model.place.held.anchor(), None);
 }
 
 fn four_lines(index: u32, note: bool) -> RenderChapter {

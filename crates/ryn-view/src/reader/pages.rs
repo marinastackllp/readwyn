@@ -378,7 +378,7 @@ impl ReaderModel {
         let page = layout.page_for_offset(offset);
         let spread = page - page % per;
         self.place.spread.page = spread;
-        self.place.held.wait_for(None);
+        self.place.held.reach(chapter, offset);
         // A new layout can leave the caret outside the pages that show. After a jump the caret
         // stays: Say All reads on from there.
         if self.place.relaid.is_some()
@@ -388,7 +388,6 @@ impl ReaderModel {
         {
             self.place.a11y_caret = layout.pages.get(spread).map(|first| (chapter, first.start));
         }
-        self.place.anchor = Some(offset);
     }
 
     /// The contents panel can make one page of a spread of two and keep the layout key.

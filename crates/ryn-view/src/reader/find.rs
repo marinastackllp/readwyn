@@ -690,7 +690,7 @@ impl ReaderModel {
         }
         let here = self.place.kept_place(why, || {
             let chapter = self.place.spread.chapter;
-            self.place_shown().or_else(|| {
+            self.place_to_show().or_else(|| {
                 let end = self.end_of_chapter_without_layout()?;
                 Some((chapter, end))
             })

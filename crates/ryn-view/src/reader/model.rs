@@ -99,7 +99,6 @@ pub struct ReaderPlace {
     pub spread: SpreadRef,
     /// From the top of the page `spread` to the top of the view.
     pub scroll_y: f32,
-    pub anchor: Option<u32>,
     pub column_chapters: (u32, u32),
     pub settled_page: Option<(SpreadRef, bool)>,
     pub pressed_chapter: Option<u32>,
@@ -253,7 +252,6 @@ impl ReaderModel {
             place: ReaderPlace {
                 spread: SpreadRef { chapter, page: 0 },
                 scroll_y: 0.0,
-                anchor: None,
                 column_chapters: (chapter, chapter),
                 settled_page: None,
                 pressed_chapter: None,

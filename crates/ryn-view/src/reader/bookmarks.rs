@@ -293,7 +293,7 @@ impl ReaderModel {
         let here = self.place.spread.chapter;
         let (chapter, offset) = if self.doc.settings.view == ReadingView::Scroll {
             let start = |g: Geometry| column(self).first_start(place(self), g.view_height);
-            match self.place.anchor {
+            match self.anchor_in(here) {
                 Some(anchor) => (here, anchor),
                 None => match self.pages.geometry.and_then(start) {
                     Some(start) => start,
