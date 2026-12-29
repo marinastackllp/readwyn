@@ -241,20 +241,21 @@ fn a_full_host_disk_gives_not_run_findings_of_each_build_detector() {
 
 #[test]
 fn each_step_of_the_gate_requires_all_tests_as_tools_land_does() {
+    // The container of the tests sets the variable too, so the stand-in reads the arguments of its
+    // parent: `timeout -k 30 LIMIT sh -c SCRIPT sh env VARIABLE=1 tools/readwyn-linux ...`.
     let (dir, context) = gate_tree(
-        &format!(
-            "echo \"${}\" >> \"$0-required\"\n\
-             case \"$*\" in *nextest*) echo '        FAIL [   1.000s] (1/9) ryn-core a::fails'; \
-             exit 100;; esac",
-            ryn_test_rules::REQUIRE_ALL
-        ),
+        "ps -ww -o args= -p $PPID >> \"$0-parents\"\n\
+         case \"$*\" in *nextest*) echo '        FAIL [   1.000s] (1/9) ryn-core a::fails'; \
+         exit 100;; esac",
         false,
     );
     gate_of(&context, None, &steps(&["sync", "nextest", "daily"]));
-    let required = std::fs::read_to_string(dir.path().join("tools/readwyn-linux-required"))
-        .expect("the calls");
+    let parents = std::fs::read_to_string(dir.path().join("tools/readwyn-linux-parents"));
+    let parents = parents.expect("the parents");
+    let required = format!(" {}=1 tools/readwyn-linux ", ryn_test_rules::REQUIRE_ALL);
+    assert!(parents.lines().all(|p| p.contains(&required)), "{parents}");
     let each_step_and_the_runs_alone = 3 + 2 * RUNS_ALONE;
-    assert_eq!(required, "1\n".repeat(each_step_and_the_runs_alone));
+    assert_eq!(parents.lines().count(), each_step_and_the_runs_alone);
 }
 
 #[test]

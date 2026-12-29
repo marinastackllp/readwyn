@@ -116,6 +116,8 @@ fn a_command_with_a_limit_under_a_second_ends() {
             scope.spawn(move || {
                 let dir = tempfile::tempdir().expect("temp");
                 let ended = start(dir.path(), &words);
+                // Without a limit of `timeout`, the command ends 60 s later, with no status.
+                assert_eq!(ended.status, Some(124), "{form}: {ended:?}");
                 assert!(ended.timed_out, "{form}: {ended:?}");
                 assert!(!ended.completed(), "{form}: {ended:?}");
                 let why = ended.why_not_run(Duration::from_secs(180));
