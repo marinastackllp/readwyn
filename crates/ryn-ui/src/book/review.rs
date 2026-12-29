@@ -354,7 +354,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The library has another review than the one that the user typed over.
     fn review_refused(
         &mut self,
         target: BookTarget,
@@ -388,7 +387,6 @@ impl LibraryWindow {
         match self.state.book.apply_review_saved(saved, text, &current) {
             ReviewSaved::Edited => self.review_changed(cx),
             ReviewSaved::Next(next) => self.send_review(next, false, cx),
-            // The typed texts that the field shows still wait.
             ReviewSaved::Done if self.state.book.review.waits_for_decision() => {}
             ReviewSaved::Done if self.state.book.selected == Some(saved.book) => {
                 self.say_on_page(text!("book-review-saved").to_owned());
@@ -398,7 +396,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The store comes from `UnsavedNotes::store_at_end`.
     pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) {
         let unsaved = crate::shared::unsaved_notes(cx);
         self.add_typed_reviews(&unsaved, cx);

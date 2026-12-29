@@ -268,13 +268,10 @@ pub enum ReviewStep {
     KeepBoth,
 }
 
-/// The library stores `review` only if it has a review of `replaces` or this one already. It keeps
-/// each other one: the user did not see it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ReviewChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
-    /// As in [`WaitingNote`].
     #[serde(default)]
     pub replaces: Vec<Option<String>>,
 }
@@ -283,7 +280,6 @@ pub struct ReviewChange {
 #[serde(rename_all = "kebab-case")]
 pub enum ReviewAnswer {
     Stored,
-    /// The library changed nothing. It has this review.
     Other(Option<String>),
 }
 
@@ -332,8 +328,6 @@ impl WaitingNote {
         }
     }
 
-    /// A call has a limit of bytes, and each save without an answer adds a review to `replaces`. The
-    /// first one and the newest ones stay. If the library has another one, the user decides.
     pub fn limit_replaces(&mut self) {
         let mut room = crate::MAX_REVIEW;
         let mut later = self.replaces.iter().skip(1).rev();
@@ -356,7 +350,6 @@ impl WaitingNote {
         }
     }
 
-    /// The user wrote this review over the older typed one `older`.
     pub fn is_over(&self, older: &WaitingNote) -> bool {
         self.highlight.is_none()
             && older.text.is_some()

@@ -171,6 +171,21 @@ fn a_review_typed_after_a_quit_that_stored_nothing_replaces_the_one_before() {
     }
 }
 
+#[test]
+fn a_review_of_a_new_field_replaces_none_that_a_quit_stored_nowhere() {
+    let unsaved = UnsavedNotes::default();
+    let review =
+        |draft, text: &str| ReviewSave::new(target(), draft, Some("Old".into()), text.into());
+    unsaved.review(review(1, "older"));
+    let waiting = unsaved.stop_at_end(&Takes);
+    unsaved.store_at_end(&Nowhere, &waiting);
+    unsaved.review(review(2, "newer"));
+    let waiting = unsaved.stop_at_end(&Takes);
+    let texts: Vec<_> = waiting.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(texts, [Some("older"), Some("newer")]);
+    assert_eq!(waiting[1].review_step(Some("older")), ReviewStep::KeepBoth);
+}
+
 struct TakesOne;
 
 impl PartialBackend for TakesOne {

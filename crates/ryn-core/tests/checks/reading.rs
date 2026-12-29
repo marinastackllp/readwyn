@@ -362,11 +362,9 @@ fn a_changed_review_replaces_only_one_that_its_user_saw() {
     let seen = [Some("Old."), Some(" New.\n")];
     assert_eq!(change(Some(" Typed. "), &seen), ReviewAnswer::Stored);
     assert_eq!(review().as_deref(), Some("Typed."));
-    // Only the reply of the first save was lost.
     assert_eq!(change(Some("Typed."), &seen), ReviewAnswer::Stored);
     assert_eq!(change(None, &[Some("Typed.")]), ReviewAnswer::Stored);
     assert_eq!(review(), None);
-    // The other computer removed the review that the user saw.
     assert_eq!(change(Some("Mine."), &[Some("Typed.")]), other(None));
     assert_eq!(change(Some("Mine."), &[Some("")]), ReviewAnswer::Stored);
     let long = Some("r".repeat(ryn_api::MAX_REVIEW + 1));

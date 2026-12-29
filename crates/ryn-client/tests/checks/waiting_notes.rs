@@ -79,7 +79,6 @@ impl App {
         detail.unwrap().review
     }
 
-    /// The typed reviews that the page of the book shows beside the one of the library.
     fn undecided(&self) -> Vec<WaitingNote> {
         let review = self.review();
         let client = &self.mac.client;
@@ -463,7 +462,6 @@ fn a_quit_puts_no_typed_review_over_another_one_and_each_page_gives_it() {
 fn a_typed_review_shows_also_if_the_library_was_away_at_the_quit_and_at_the_start() {
     let mut app = App::new();
     app.set_review(None);
-    // The page tried the same text before the quit.
     let typed = app.typed_review(Some(TYPED), &[None, Some(TYPED)]);
     app.quit_with(&typed);
     app.start_process();
@@ -684,8 +682,6 @@ fn an_undecided_review_goes_to_the_disk_in_place_of_the_ones_that_it_is_over() {
     assert_eq!(app.undecided(), [typed], "the page shows it at once");
 }
 
-/// The older text can replace the review of the library, but the newer one waits, so no store takes
-/// the older one.
 #[test]
 fn an_older_review_shows_beside_a_newer_one_that_waits() {
     for is_over in [false, true] {
@@ -711,7 +707,6 @@ fn an_older_review_shows_beside_a_newer_one_that_waits() {
     }
 }
 
-/// The older one can replace the review of the library, but its user did not see the newer one.
 #[test]
 fn of_two_waiting_reviews_with_one_text_the_newer_one_stays() {
     let mut app = App::new();

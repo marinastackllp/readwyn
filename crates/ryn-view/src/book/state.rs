@@ -130,17 +130,12 @@ pub struct DeviceFilesRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewSave {
     pub target: BookTarget,
-    /// The number of the [`super::ReviewDraft`].
     pub draft: u64,
     /// The text that the library had. `None`: only an earlier save of the book knows it.
     pub saved: Option<String>,
     pub text: String,
     pub review: Option<String>,
-    /// The waiting reviews that the field showed: the user wrote this text over them.
     pub over: Vec<WaitingNote>,
-    /// Not empty: the user took back a text whose save can have reached the library, and this save
-    /// gives the library its own review again. The user did not decide about these typed reviews. The
-    /// save of that text can have taken them off the disk, so the quit writes them there again.
     pub beside: Vec<WaitingNote>,
 }
 
@@ -317,11 +312,9 @@ impl BookState {
         }
     }
 
-    /// Call it before `apply_detail_fields`, with the reviews that wait beside the loaded book.
     pub fn apply_waiting_reviews(&mut self, asked: &DetailRequest, waiting: Vec<WaitingNote>) {
         let is_old = asked.seq < self.review_fresh_from
             && (self.review).is_for(Some(&asked.target.library), asked.target.book);
-        // The save after such a load can have changed them.
         self.review.waiting = if is_old {
             self.review.waiting_in_field()
         } else {

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_api::{Backend, ErrorKind, WaitingNote};
 
-use super::{Field, Kept, Notes, Page, UnsavedNotes, drop_decided};
+use super::{Field, Kept, NO_REVIEW_FIELD, Notes, Page, UnsavedNotes, drop_decided};
 use crate::book::ReviewSave;
 
 #[derive(Debug, Clone)]
@@ -121,9 +121,21 @@ impl Notes {
         for (at, text) in taken.iter().enumerate() {
             let place = text.place();
             let is_newer = |number| number > texts.listed;
-            self.kept
-                .retain(|kept| is_newer(kept.number) || kept.place() != place);
-            for newer in self.kept.iter_mut().filter(|kept| kept.place() == place) {
+            let is_decided = |kept: &Kept| {
+                let mut over = text.over.iter();
+                text.note.text.is_some() && over.any(|note| note.has_text_of(&kept.note))
+            };
+            self.kept.retain(|kept| {
+                let has_ended = if kept.page == NO_REVIEW_FIELD {
+                    kept.number == text.number || is_decided(kept)
+                } else {
+                    kept.place() == place
+                };
+                is_newer(kept.number) || !has_ended
+            });
+            let has_field = text.page != NO_REVIEW_FIELD;
+            let newer = self.kept.iter_mut().filter(|kept| kept.place() == place);
+            for newer in newer.filter(|_| has_field) {
                 newer.note.replaces.push(text.note.text.clone());
             }
             if !text.is_review() {
@@ -230,7 +242,6 @@ impl UnsavedNotes {
             ..Notes::default()
         };
         let now = stored.in_libraries(backend);
-        // A library with another review did not take the decision to remove the review.
         for kept in in_library.iter().filter(|kept| kept.note.text.is_some()) {
             drop_decided(backend, &kept.over);
         }
@@ -276,7 +287,7 @@ impl UnsavedNotes {
             notes.old_on_disk()
         };
         notes.typed.clear();
-        notes.kept.clear();
+        notes.kept_at_end = std::mem::take(&mut notes.kept);
         notes.stored.clear();
         waiting
     }

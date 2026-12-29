@@ -105,7 +105,6 @@ pub(crate) fn mark_text(
     (new_content, marked, selected)
 }
 
-/// If the app put a text above the one of the user, the range stays on the text of the user.
 pub(crate) fn range_below(old: &str, new: &str, range: Range<usize>) -> Range<usize> {
     let typed = old.trim();
     let above = new.strip_suffix(typed).unwrap_or_default();

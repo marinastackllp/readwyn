@@ -1150,7 +1150,6 @@ pub fn fetch_label(detail: &BookDetail) -> &'static str {
 /// Book IDs repeat across libraries, so a save that waits needs the library too.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewDraft {
-    /// Of this field in this run, from its first load on.
     number: u64,
     pub library: Option<LibraryId>,
     pub book: Option<BookId>,
@@ -1164,13 +1163,10 @@ pub struct ReviewDraft {
     sent: HashMap<(LibraryId, BookId), SentSave>,
     /// The books whose text the late check of a quit has. Not in `sent`: a save can run beside it.
     in_check: HashSet<(LibraryId, BookId)>,
-    /// The typed reviews that the library did not take, as the last load gave them.
     pub(crate) waiting: Vec<WaitingNote>,
     undecided: Option<Undecided>,
 }
 
-/// A text that the user typed over `saved`. The library can have another review since, which the
-/// field did not show.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Left {
     text: String,
@@ -1194,15 +1190,11 @@ impl Left {
         save
     }
 
-    /// The user went back to the texts without a decision, after a save that can have changed the
-    /// library.
     fn is_taken_back(&self) -> bool {
         self.undecided.is_some() && self.text == self.saved
     }
 }
 
-/// The field shows the review of the library and the ones that wait below it, and `saved` is that
-/// text. Only a change by the user is a decision, so nothing saves it before.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Undecided {
     stored: String,
@@ -1243,12 +1235,8 @@ pub enum ReviewSaved {
     Next(ReviewSave),
 }
 
-/// What comes after a save that the library did not take, because it has another review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OtherReview {
-    /// Nothing more goes to the library before the user changes the text. `field` is the new text of
-    /// the field, if it still shows the book. The reviews of `waiting` wait on, and the user took any
-    /// other one back.
     Waits {
         field: Option<String>,
         waiting: Vec<WaitingNote>,
@@ -1260,6 +1248,14 @@ pub enum OtherReview {
 impl ReviewDraft {
     pub fn is_for(&self, library: Option<&LibraryId>, book: BookId) -> bool {
         self.book == Some(book) && self.library.as_ref() == library
+    }
+
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+
+    pub(crate) fn shows_loaded_text(&self, target: &BookTarget) -> bool {
+        self.is_for(Some(&target.library), target.book) && !self.dirty
     }
 
     pub fn load(
@@ -1352,8 +1348,6 @@ impl ReviewDraft {
         self.dirty
     }
 
-    /// `true`: the field shows texts that the user did not decide about, and the user changed
-    /// nothing.
     pub fn waits_for_decision(&self) -> bool {
         self.undecided.is_some() && !self.dirty
     }
@@ -1365,7 +1359,6 @@ impl ReviewDraft {
     }
 
     pub fn to_save(&self, text: &str) -> Option<String> {
-        // The field can have other line ends than `saved`.
         let is_changed = !self.waits_for_decision() && self.differs(text);
         (self.book.is_some() && is_changed).then(|| text.to_owned())
     }
@@ -1445,7 +1438,6 @@ impl ReviewDraft {
         }
     }
 
-    /// The library did not take `sent`: it has `review`, and the reviews of `waiting` wait.
     pub(crate) fn other_review(
         &mut self,
         target: &BookTarget,
@@ -1466,14 +1458,12 @@ impl ReviewDraft {
             return OtherReview::Waits { field, waiting };
         };
         let is_taken_back = left.text == left.saved;
-        // The review of the library has the sent text, so the reviews below it left the disk.
         let has_sent = waiting.is_empty()
             && left.undecided.is_some()
             && !(sent.trim().is_empty() || sent == left.saved);
         let waiting = if left.text == sent {
             waiting
         } else if is_taken_back && !has_failed && !has_sent {
-            // No save changed the library, so the other computer replaced the review of the field.
             left.undecided.map_or_else(Vec::new, |shown| shown.waiting)
         } else {
             if has_sent {
@@ -1501,8 +1491,6 @@ impl ReviewDraft {
         }
     }
 
-    /// The text of the user is newer than the one that the library did not take. As after a
-    /// save that failed, each text of the field is a change, also the earlier one.
     fn after_other_review(
         &mut self,
         target: &BookTarget,

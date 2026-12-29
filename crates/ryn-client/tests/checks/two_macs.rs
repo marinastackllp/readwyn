@@ -6647,7 +6647,6 @@ fn an_admin_device_learns_which_files_are_books_of_the_library() {
     assert!(books.is_empty(), "{books:?}");
 }
 
-/// The tab "Review" of a book on a computer that reads the library of another one.
 struct ReviewPage<'a> {
     mac: &'a Mac,
     state: ryn_view::state::ViewState,
@@ -6679,11 +6678,12 @@ impl<'a> ReviewPage<'a> {
         self.state.apply_book_detail(&asked, Some(detail.clone()));
         let state = &mut self.state.book;
         state.apply_waiting_reviews(&asked, waiting);
-        let library = Some(asked.target.library);
+        let library = Some(asked.target.library.clone());
         let fields = state.apply_detail_fields(library, &detail, &self.field);
         if let Some(ReviewField::Sync(text) | ReviewField::Set(text)) = fields.review {
             self.field = text;
         }
+        (self.unsaved).open_review(&asked.target, &self.state.book.review);
     }
 
     fn type_only(&mut self, text: &str) {
@@ -6691,7 +6691,6 @@ impl<'a> ReviewPage<'a> {
         self.state.book.review.edited(text);
     }
 
-    /// As the window does after the pause of the user.
     fn change(&mut self, text: &str) {
         self.type_only(text);
         let save = self.begin_save();
@@ -6780,7 +6779,6 @@ fn a_step_back_after_a_lost_reply_leaves_no_text_that_the_user_took_back() {
     }
 }
 
-/// The copy of the library has the review from before the lost reply.
 #[test]
 fn a_review_of_a_quit_without_the_library_waits_also_if_the_offline_copy_has_it() {
     let (a, b, relay, library, book, _) = behind_a_relay();
@@ -6800,7 +6798,6 @@ fn a_review_of_a_quit_without_the_library_waits_also_if_the_offline_copy_has_it(
     assert_eq!(a.client.book(&library, book).unwrap().review, old);
 }
 
-/// The library has "New.", the typed review waits, and the field shows both.
 fn page_with_two_reviews<'a>(
     a: &Mac,
     b: &'a Mac,
@@ -6817,8 +6814,6 @@ fn page_with_two_reviews<'a>(
     page
 }
 
-/// The user types a letter, takes it back while its save runs or before the page has the reply, and
-/// quits. The save took the typed review off the disk.
 #[test]
 fn a_quit_beside_a_save_loses_no_typed_review_that_the_user_put_back() {
     for runs in [true, false] {
@@ -6831,7 +6826,6 @@ fn a_quit_beside_a_save_loses_no_typed_review_that_the_user_put_back() {
         let client = &b.client;
         if runs {
             std::thread::scope(|scope| {
-                // In the scope: a panic drops it, and the store ends.
                 let (go, goes) = std::sync::mpsc::channel();
                 *relay.late.lock().unwrap() = Some(goes);
                 let run = scope.spawn(move || store.run(client));
@@ -6859,7 +6853,6 @@ fn a_quit_beside_a_save_loses_no_typed_review_that_the_user_put_back() {
     }
 }
 
-/// The user types while the library is away, and another computer writes a review meanwhile.
 #[test]
 fn a_repeated_save_replaces_no_review_of_another_computer() {
     let (a, b, relay, library, book, _) = behind_a_relay();
@@ -6877,7 +6870,6 @@ fn a_repeated_save_replaces_no_review_of_another_computer() {
     assert_eq!(page.field, "New.\n\nTyped.");
     let line = page.state.book.review.line();
     assert_eq!(line, ryn_view::book::ReviewLine::NotSaved);
-    // Without a change by the user, the next start shows both again.
     page.quit();
     let mut page = ReviewPage::open(&b, &library, book);
     assert_eq!(page.field, "New.\n\nTyped.");
@@ -6886,7 +6878,6 @@ fn a_repeated_save_replaces_no_review_of_another_computer() {
     assert_eq!(b.client.waiting_reviews(&library, book, Some("-")), []);
 }
 
-/// A read of the book can give the offline copy, which has no review of the other computer.
 #[test]
 fn a_step_back_after_a_failed_read_replaces_no_review_of_another_computer() {
     struct WithoutReads<'a>(&'a Mac, &'a Relay);
@@ -6937,7 +6928,6 @@ fn a_step_back_after_a_failed_read_replaces_no_review_of_another_computer() {
     assert_eq!(waiting.len(), 2);
 }
 
-/// Two fields of one app share the list of unsaved texts, and neither shows the text of the other.
 #[test]
 fn a_step_back_replaces_no_review_of_another_field_of_the_app() {
     let (a, b, relay, library, book, _) = behind_a_relay();
@@ -6957,4 +6947,37 @@ fn a_step_back_replaces_no_review_of_another_field_of_the_app() {
         "{:?}",
         one.field
     );
+}
+
+#[test]
+fn a_save_over_the_offline_copy_replaces_no_saved_review_that_the_field_did_not_show() {
+    let (a, b) = (Mac::new("Mac A"), Mac::new("Mac B"));
+    let library = a.library_with(&[1, 3]);
+    let (book, other) = (BookId(1), BookId(3));
+    let relay = Relay::before(&a);
+    b.pair_at(&relay.address, &a, Level::Reading);
+    let on_a = || a.client.book(&library, book).unwrap().review;
+    for leaves in [true, false] {
+        a.client
+            .set_review(&library, book, Some("Old.".into()))
+            .unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        let long = "Old. My long review.";
+        page.change(long);
+        assert_eq!(on_a().as_deref(), Some(long));
+        if leaves {
+            page.show(other);
+        }
+        relay.cut_open_connections();
+        page.show(book);
+        assert_eq!(page.field, "Old.", "leaves: {leaves}");
+        relay.open();
+        b.client.check_connection().unwrap();
+        page.change("Old. One more word.");
+        assert_eq!(on_a().as_deref(), Some(long), "leaves: {leaves}");
+        let both = format!("{long}\n\nOld. One more word.");
+        assert_eq!(page.field, both, "leaves: {leaves}");
+        page.change(&format!("{both}!"));
+        assert_eq!(on_a(), Some(format!("{both}!")), "leaves: {leaves}");
+    }
 }

@@ -9,7 +9,7 @@ use ryn_api::{
 
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
-use crate::book::{BookTarget, NoteEdit, ReviewSave};
+use crate::book::{BookTarget, NoteEdit, ReviewDraft, ReviewSave};
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 mod quit_check;
@@ -20,14 +20,14 @@ pub use quit_check::{Checked, TypedTexts};
 /// page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Page {
-    /// A review field, with the number of its `ReviewDraft`: its user did not see the text of another
-    /// one. The number 0: the page has ended.
     Review(u64),
     /// Also the Notebook.
     Book,
     #[default]
     Reader,
 }
+
+const NO_REVIEW_FIELD: Page = Page::Review(0);
 
 /// The highlight, or `None` for the review of the book.
 type Field = (LibraryId, BookId, Option<String>);
@@ -42,26 +42,20 @@ struct Kept {
     /// The note that the editor opened with.
     seen: Vec<Option<String>>,
     failure: Option<String>,
-    /// As in [`ReviewSave`].
     over: Vec<WaitingNote>,
-    /// As in [`ReviewSave`].
     beside: Vec<WaitingNote>,
-    /// The library has another review, and the disk does not have this one yet.
     is_undecided: bool,
 }
 
 enum Took {
     Text,
-    /// The text needs no store any more, and it is not the review of the library.
     Nothing,
-    /// The user decides about the text.
     Undecided,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReviewOutcome {
     Stored,
-    /// The library changed nothing. It has `review`, and the ones of `waiting` wait for the user.
     Other {
         review: Option<String>,
         waiting: Vec<WaitingNote>,
@@ -81,14 +75,11 @@ impl Kept {
         (self.page, field(&self.note))
     }
 
-    /// An older review can have the same text. If the field shows a review that this one is over, the
-    /// user took this one back.
     fn is_shown_in(&self, shown: &[WaitingNote]) -> bool {
         shown.iter().any(|note| note.has_text_of(&self.note))
             && !shown.iter().any(|note| self.over.contains(note))
     }
 
-    /// For the disk: a note there takes each review that it replaces off the disk.
     fn without_beside(&self, mut note: WaitingNote) -> WaitingNote {
         (note.replaces).retain(|text| !self.beside.iter().any(|other| other.text == *text));
         note
@@ -178,6 +169,7 @@ struct Notes {
     typed: Vec<WaitingNote>,
     /// The texts that a check of a quit wrote.
     on_disk: Vec<WaitingNote>,
+    kept_at_end: Vec<Kept>,
 }
 
 impl Notes {
@@ -204,9 +196,8 @@ impl Notes {
 
     fn in_order(&self) -> Vec<&Kept> {
         let mut kept: Vec<&Kept> = self.kept.iter().collect();
-        // The newest review comes last, also of two fields.
         kept.sort_by_key(|kept| match kept.page {
-            Page::Review(_) => Page::Review(0),
+            Page::Review(_) => NO_REVIEW_FIELD,
             page => page,
         });
         kept
@@ -215,7 +206,6 @@ impl Notes {
     fn waiting(&self) -> Vec<WaitingNote> {
         let mut waiting: Vec<WaitingNote> = Vec::new();
         for kept in self.in_order() {
-            // A running save can take them off the disk before its reply comes.
             for note in &kept.beside {
                 if !waiting.iter().any(|other| other.has_text_of(note)) {
                     waiting.push(note.clone());
@@ -224,6 +214,17 @@ impl Notes {
             waiting.push(kept.without_beside(self.with_joined(kept)));
         }
         waiting
+    }
+
+    fn page_at_end(&self, review: &WaitingNote) -> Page {
+        let mut kept = self.kept_at_end.iter().rev();
+        let kept = kept.find(|kept| kept.note.has_text_of(review));
+        kept.map_or(NO_REVIEW_FIELD, |kept| kept.page)
+    }
+
+    fn forget_stored(&mut self, target: &BookTarget, draft: u64) {
+        let field = (target.library.clone(), target.book, None);
+        self.stored.remove(&(Page::Review(draft), field));
     }
 
     fn in_library(&self, note: &WaitingNote) -> WaitingNote {
@@ -338,14 +339,12 @@ impl UnsavedNotes {
         notes.kept.iter().filter(is_of).cloned().collect()
     }
 
-    /// The reviews that wait below the review `stored` of the library, the oldest one first.
     pub fn waiting_reviews(
         &self,
         backend: &dyn Backend,
         target: &BookTarget,
         stored: Option<&str>,
     ) -> Vec<WaitingNote> {
-        // Before the read of the disk: a review leaves this list only after the disk has it.
         let mut newer: Vec<_> = (self.undecided(target).into_iter())
             .map(|kept| kept.note)
             .collect();
@@ -358,20 +357,27 @@ impl UnsavedNotes {
         waiting
     }
 
-    /// The page shows the reviews of `shown` after a refused save. The user took each other undecided
-    /// review of the field back, so it ends now: a quit can come before the write to the disk. Gives
-    /// the numbers of the ones that stay, for [`Self::keep_undecided`].
     pub fn take_back(&self, target: &BookTarget, draft: u64, shown: &[WaitingNote]) -> Vec<u64> {
-        let undecided = self.undecided(target).into_iter();
-        let of_field = undecided.filter(|kept| kept.page == Page::Review(draft));
-        let (stay, taken_back): (Vec<_>, Vec<_>) =
-            of_field.partition(|kept| kept.is_shown_in(shown));
-        let is_taken_back = |kept: &Kept| taken_back.iter().any(|old| old.number == kept.number);
-        (self.notes.lock().kept).retain(|kept| !is_taken_back(kept));
-        stay.into_iter().map(|kept| kept.number).collect()
+        let mut notes = self.notes.lock();
+        notes.forget_stored(target, draft);
+        let is_of =
+            |kept: &Kept| kept.is_undecided && kept.note.is_of(&target.library, target.book, None);
+        let is_taken_back = |kept: &Kept| {
+            is_of(kept) && kept.page == Page::Review(draft) && !kept.is_shown_in(shown)
+        };
+        notes.kept.retain(|kept| !is_taken_back(kept));
+        let mut numbers = Vec::new();
+        for kept in notes.kept.iter_mut().filter(|kept| is_of(kept)) {
+            if kept.page == Page::Review(draft) {
+                kept.page = NO_REVIEW_FIELD;
+            }
+            if kept.page == NO_REVIEW_FIELD {
+                numbers.push(kept.number);
+            }
+        }
+        numbers
     }
 
-    /// Each undecided review of `numbers` goes to the disk, in place of the ones that it is over.
     pub fn keep_undecided(&self, backend: &dyn Backend, numbers: &[u64]) {
         let _turn = self.turn.lock();
         for number in numbers {
@@ -408,8 +414,7 @@ impl UnsavedNotes {
         let more: Vec<_> = still_undecided.flat_map(|kept| kept.over.clone()).collect();
         let older: Vec<_> = (notes.kept)
             .extract_if(.., |kept| {
-                let is_of_page = kept.page == self.page || kept.page == Page::Review(0);
-                is_of_page && is_of_note(kept) && !is_shown(kept)
+                kept.page == self.page && is_of_note(kept) && !is_shown(kept)
             })
             .collect();
         over.extend(more);
@@ -509,6 +514,12 @@ impl UnsavedNotes {
         }
     }
 
+    pub fn open_review(&self, target: &BookTarget, draft: &ReviewDraft) {
+        if draft.shows_loaded_text(target) {
+            self.notes.lock().forget_stored(target, draft.number());
+        }
+    }
+
     /// The note as the library has it now, after it took the text of `note`.
     pub fn in_library(&self, note: &WaitingNote) -> WaitingNote {
         self.notes.lock().in_library(note)
@@ -551,7 +562,7 @@ impl UnsavedNotes {
             // A quit ends the window two times, and the second end tries again.
             let page = match note.highlight {
                 Some(_) => self.page,
-                None => Page::Review(0),
+                None => notes.page_at_end(&note),
             };
             notes.keep(page, note, Vec::new(), Some(String::new()));
         }
@@ -590,7 +601,6 @@ impl UnsavedNotes {
     }
 }
 
-/// The library has the text that the user wrote over the ones of `over`.
 fn drop_decided(backend: &dyn Backend, over: &[WaitingNote]) {
     if !over.is_empty()
         && let Err(error) = backend.keep_waiting_notes(&[], over)
@@ -623,10 +633,8 @@ impl ReviewStore {
             };
             let mut waiting = kept.beside.clone();
             if kept.note.text.is_none() {
-                // The library did not take the decision, so the older reviews still wait.
                 waiting.extend(kept.over);
             } else if waits(&kept.note) {
-                // An earlier save can have replaced the review that a step back gives again.
                 waiting.push(kept.without_beside(kept.note.clone()));
             } else {
                 self.end_decided(backend, &kept.over);
@@ -638,7 +646,6 @@ impl ReviewStore {
         Ok(outcome)
     }
 
-    /// The library has the text that the user wrote over the ones of `over`.
     fn end_decided(&self, backend: &dyn Backend, over: &[WaitingNote]) {
         drop_decided(backend, over);
         let mut notes = self.notes.notes.lock();

@@ -1,7 +1,7 @@
 use ryn_api::{BookRow, DeviceFile, ReadOutcome};
 use ryn_text::text;
 use ryn_view::book as view;
-use ryn_view::book::ReviewField;
+use ryn_view::book::{BookTarget, ReviewField};
 use ryn_view::state::{PrimaryAction, Star};
 
 use super::loading;
@@ -1521,6 +1521,10 @@ impl LibraryWindow {
                 ReviewField::Sync(text) => input.sync_text(&text, cx),
                 ReviewField::Set(text) => input.set_text(&text, cx),
             });
+        }
+        if let Some(library) = library.clone() {
+            let target = BookTarget { library, book };
+            crate::shared::unsaved_notes(cx).open_review(&target, &self.state.book.review);
         }
         self.fill_progress(library, &detail.row, cx);
         self.load_device_files(book, cx);

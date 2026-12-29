@@ -17,19 +17,14 @@ use ryn_core::config::{set_aside, write_if_changed};
 use crate::client::Client;
 
 enum Took {
-    /// The library has the text of the note.
     Text,
-    /// The user emptied a review, and the library has another one: the note has no text for it.
     Nothing,
 }
 
 #[derive(Default)]
 struct StoredNotes {
-    /// The notes that still wait.
     left: Vec<WaitingNote>,
-    /// The ones that need no store any more.
     ended: Vec<WaitingNote>,
-    /// The ended ones of [`Took::Nothing`]. The reviews that such a note is over still wait.
     without_text: Vec<WaitingNote>,
 }
 
@@ -38,12 +33,9 @@ pub(crate) struct WaitingNotes {
     /// The libraries of which the UI has a page. Held while notes go to a library.
     pub(crate) shown: Mutex<HashSet<LibraryId>>,
     pub(crate) come_first: AtomicBool,
-    /// The texts of the file that are also in an open field of this run. Held while they change.
     typed_now: Mutex<Vec<WaitingNote>>,
 }
 
-/// One text for each of `old`. An earlier session can have the same text: if no note is equal to the
-/// old one, the newest one with its text goes, because a later save can have changed `replaces`.
 fn remove_each(notes: &mut Vec<WaitingNote>, old: &[WaitingNote]) {
     for old in old {
         let equal = notes.iter().rposition(|note| note == old);
@@ -123,7 +115,6 @@ impl WaitingNotes {
         })
     }
 
-    /// The texts are still in the open fields: the user can take them back.
     pub(crate) fn keep_typed(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
         let mut typed = self.typed_now.lock();
         self.change(add, remove)?;
@@ -132,7 +123,6 @@ impl WaitingNotes {
         Ok(())
     }
 
-    /// The fields of `typed` are closed.
     fn end_typed(&self, typed: &[WaitingNote], stored: &StoredNotes) -> ApiResult<()> {
         let mut typed_now = self.typed_now.lock();
         typed_now.clear();
@@ -141,7 +131,6 @@ impl WaitingNotes {
             let mut decided = typed.to_vec();
             remove_each(&mut decided, &stored.without_text);
             notes.retain(|older| !decided.iter().any(|note| note.is_over(older)));
-            // A review that still waited can be there already. The newest one is last.
             notes.retain(|note| note.highlight.is_some() || !stored.left.contains(note));
             notes.extend_from_slice(&stored.left);
         })
@@ -160,7 +149,6 @@ impl WaitingNotes {
         let is_undecided = |(at, note): &(usize, &WaitingNote)| match note.review_step(stored) {
             ReviewStep::Done => false,
             ReviewStep::KeepBoth => true,
-            // An older review does not go into the library while a newer one waits.
             ReviewStep::Store => {
                 let newer = &notes[at + 1..];
                 newer
@@ -249,7 +237,6 @@ impl Client {
         left
     }
 
-    /// Gives the notes that still wait.
     pub(crate) fn store_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         self.store_in_libraries(notes).left
     }
@@ -286,7 +273,6 @@ impl Client {
             }
             match took {
                 Ok(Took::Nothing) => without_text.push(note),
-                // The user decided about the older reviews that this one is over: it goes on alone.
                 _ => {
                     for (older, has_ended) in notes[..at].iter().zip(&mut has_ended) {
                         *has_ended |= note.is_over(older);

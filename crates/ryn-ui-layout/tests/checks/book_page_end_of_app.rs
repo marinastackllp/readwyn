@@ -57,6 +57,14 @@ impl Computer {
         }
     }
 
+    fn copy(&self) -> Computer {
+        Computer {
+            details: Arc::new(Mutex::new(self.details.lock().unwrap().clone())),
+            waiting: Arc::new(Mutex::new(self.waiting.lock().unwrap().clone())),
+            ..Computer::new()
+        }
+    }
+
     pub fn start<'a>(&self, cx: &'a mut TestAppContext) -> Window<'a> {
         let details = self.details.lock().unwrap().clone();
         let mut backend = Fake::new(details);
@@ -392,7 +400,6 @@ fn an_untouched_editor_keeps_an_earlier_text_whose_store_fails_while_it_is_open(
 const OTHER_REVIEW: &str = "From another computer";
 const BOTH_REVIEWS: &str = "From another computer\n\nRead this again";
 
-/// The user typed a review, and at the quit the library has another one.
 fn quit_with_two_reviews() -> Computer {
     let computer = Computer::new();
     let mut cx = TestAppContext::single();
@@ -510,7 +517,6 @@ fn the_choice_of_the_other_review_replaces_a_text_whose_reply_was_lost() {
         computer.fail(true);
         vcx.simulate_input("x");
         wait_for_the_save(vcx);
-        // The library took the text, and only the reply was lost.
         computer.set_review(&format!("{BOTH_REVIEWS}x"));
         press(vcx, "backspace");
         computer.fail(false);
@@ -527,8 +533,6 @@ fn the_choice_of_the_other_review_replaces_a_text_whose_reply_was_lost() {
     }
 }
 
-/// The review of the other computer came while another book was open, and the field shows only the
-/// typed text after the user comes back.
 fn quit_after_a_review_that_the_field_did_not_show(fails: bool) -> Computer {
     let computer = Computer::new();
     computer.set_review("Old");
@@ -570,7 +574,6 @@ fn the_next_start_replaces_no_review_that_came_while_another_book_was_open() {
     start_shows_both_reviews(&computer);
 }
 
-/// The disk takes nothing, so the check of the quit asks the library.
 #[test]
 fn a_quit_with_a_full_disk_says_that_a_review_beside_another_one_is_lost() {
     let computer = Computer::new();
@@ -694,7 +697,6 @@ fn the_end_waits_for_the_store_of_a_review_that_runs() {
     assert_eq!(*library.reviews.lock().unwrap(), [Some("one".to_owned())]);
 }
 
-/// The library was away while the user typed, and it has a review of another computer now.
 #[test]
 fn a_repeated_save_replaces_no_review_that_the_field_did_not_show() {
     let computer = Computer::new();
@@ -728,13 +730,12 @@ fn a_repeated_save_replaces_no_review_that_the_field_did_not_show() {
     assert_eq!(computer.waiting(), []);
 }
 
-/// The user takes a letter back while its save runs, and quits after each count of the tasks of the
-/// app.
 #[test]
 fn a_quit_during_a_save_loses_no_typed_review() {
+    let after_the_first_quit = quit_with_two_reviews();
     let mut with_reply = 0;
     for tasks in 0..12 {
-        let computer = quit_with_two_reviews();
+        let computer = after_the_first_quit.copy();
         let mut cx = TestAppContext::single();
         let (view, vcx) = computer.start(&mut cx);
         show_review(&view, vcx);
@@ -747,7 +748,6 @@ fn a_quit_during_a_save_loses_no_typed_review() {
         for _ in 0..tasks {
             vcx.executor().tick();
         }
-        // With the reply, the text with the letter is the decision of the user.
         let is_saved = view.read_with(vcx, |v, _| v.state.book.review.line() == ReviewLine::Saved);
         with_reply += usize::from(is_saved);
         press_at_once(vcx, "backspace");
@@ -761,4 +761,27 @@ fn a_quit_during_a_save_loses_no_typed_review() {
         assert_eq!(computer.waiting(), waiting, "{tasks}");
     }
     assert!((1..12).contains(&with_reply), "{with_reply}");
+}
+
+#[test]
+fn a_save_over_an_older_load_replaces_no_saved_review() {
+    let (old, long) = ("Old", "Old. My long review.");
+    let computer = Computer::new();
+    computer.set_review(old);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    replace_review(vcx, long);
+    wait_for_the_save(vcx);
+    assert_eq!(computer.review().as_deref(), Some(long));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    computer.set_review(old);
+    show_review(&view, vcx);
+    assert_eq!(review_field(&view, vcx), old);
+    computer.set_review(long);
+    replace_review(vcx, "Old. One more word.");
+    wait_for_the_save(vcx);
+    assert_eq!(computer.review().as_deref(), Some(long));
+    let both = format!("{long}\n\nOld. One more word.");
+    assert_eq!(review_field(&view, vcx), both);
 }
