@@ -726,7 +726,7 @@ impl ReaderModel {
         Some(chapter)
     }
 
-    pub(super) fn shows_place(&self, chapter: u32, offset: u32) -> bool {
+    pub fn shows_place(&self, chapter: u32, offset: u32) -> bool {
         if self.scrolls() {
             return self.column_stays(chapter, offset);
         }

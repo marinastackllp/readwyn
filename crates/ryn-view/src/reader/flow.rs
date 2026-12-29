@@ -565,6 +565,7 @@ impl ReaderModel {
             return false;
         }
         self.leave_kept_jump();
+        self.listen.page_moved();
         self.set_column_place(moved);
         self.place.held.turn();
         self.keep_reading_position();

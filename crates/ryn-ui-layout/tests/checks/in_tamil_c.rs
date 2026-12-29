@@ -69,6 +69,7 @@ fn back_to_voice_and_listen_here_stand_in_the_player_bar() {
             ..ListenState::default()
         };
         listen.followed = Some((5, 0..4));
+        listen.page_moved();
         cx.notify();
     });
     settle(vcx);

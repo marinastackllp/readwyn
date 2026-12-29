@@ -6,6 +6,12 @@ pub enum Arrival {
     Moved,
     /// Also each jump: it never reads the book to its end.
     Shown,
+    /// The voice read to this place, on a page that a jump can show. Only the last line of the book
+    /// reads the book to its end.
+    Heard {
+        chapter: u32,
+        offset: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +123,13 @@ impl HeldPlace {
         self.read = read;
         if knows_last_spread {
             self.arrival = Arrival::Shown;
+        }
+    }
+
+    /// No move: the voice read to a place that the page shows or goes to.
+    pub fn hear(&mut self, chapter: u32, offset: u32) {
+        if matches!(self.arrival, Arrival::Shown | Arrival::Heard { .. }) {
+            self.arrival = Arrival::Heard { chapter, offset };
         }
     }
 

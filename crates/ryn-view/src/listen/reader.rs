@@ -43,6 +43,11 @@ pub struct ReaderListen {
     pub read_only: bool,
     pub next_start_voice: Option<String>,
     pub followed: Option<(u32, Range<u32>)>,
+    /// `followed`, as the page last went to it or stayed for it.
+    answered: Option<(u32, Range<u32>)>,
+    /// Only a move of the user sets it: a new layout, a load, or a page turn that runs also changes
+    /// what shows.
+    user_moved: bool,
     polls: Asks,
     choosing: bool,
     stopped: Arc<AtomicBool>,
@@ -91,10 +96,37 @@ pub struct NewPlace {
     pub previous: Option<(u32, Range<u32>)>,
 }
 
-/// The page stays where the reader turned away from the voice.
-/// `previous_shown` is `None` at the start of listening and after a jump.
-pub fn follows(new_shown: bool, previous_shown: Option<bool>) -> bool {
-    !new_shown && previous_shown != Some(false)
+impl NewPlace {
+    fn read(&self) -> ((u32, u32), (u32, u32)) {
+        let (chapter, range) = &self.place;
+        let (of, before) = self.previous.as_ref().unwrap_or(&self.place);
+        (
+            (*of, before.start).min((*chapter, range.start)),
+            (*of, before.end).max((*chapter, range.end)),
+        )
+    }
+
+    pub fn comes_to(&self, shown: &[(u32, Range<u32>)]) -> bool {
+        let (chapter, range) = &self.place;
+        let went_on = self
+            .previous
+            .as_ref()
+            .is_some_and(|(of, before)| (*of, before.start) <= (*chapter, range.start));
+        let first = shown.iter().map(|(of, range)| (*of, range.start)).min();
+        went_on && first.is_some_and(|first| (*chapter, range.end) <= first)
+    }
+
+    pub fn read_past(&self, place: (u32, u32)) -> bool {
+        let (from, to) = self.read();
+        from <= place && place <= to
+    }
+
+    pub fn read_some_of(&self, shown: &[(u32, Range<u32>)]) -> bool {
+        let (from, to) = self.read();
+        shown
+            .iter()
+            .any(|(chapter, range)| (*chapter, range.start) < to && from < (*chapter, range.end))
+    }
 }
 
 /// Listening starts at the start of the top sentence of the spread, which can be on the page
@@ -111,7 +143,7 @@ impl ReaderListen {
         }
         self.open = true;
         self.offer = None;
-        self.followed = None;
+        self.restart_follow();
         true
     }
 
@@ -180,6 +212,37 @@ impl ReaderListen {
 
     pub fn restart_follow(&mut self) {
         self.followed = None;
+        self.answered = None;
+        self.user_moved = false;
+    }
+
+    /// Each move of the page calls it. After a move for the voice, the caller calls [`Self::page_follows`].
+    pub fn page_moved(&mut self) {
+        self.user_moved = true;
+        self.answered = self.followed.clone();
+    }
+
+    pub fn page_follows(&mut self) {
+        self.user_moved = false;
+    }
+
+    pub fn user_moved(&self) -> bool {
+        self.user_moved
+    }
+
+    pub fn heard(&self) -> Option<NewPlace> {
+        Some(NewPlace {
+            place: self.followed.clone()?,
+            previous: self.answered.clone(),
+        })
+    }
+
+    pub fn answer(&mut self) {
+        self.answered = self.followed.clone();
+    }
+
+    pub fn is_answered(&self) -> bool {
+        self.answered == self.followed
     }
 
     pub fn spoken(&self) -> Option<(u32, Range<u32>)> {
@@ -287,7 +350,7 @@ impl ReaderListen {
     pub fn close(&mut self) {
         self.open = false;
         self.offer = None;
-        self.followed = None;
+        self.restart_follow();
         self.state = ListenState::default();
         self.choosing = false;
         self.stopped.store(true, Ordering::SeqCst);

@@ -8,6 +8,7 @@ use ryn_api::{
 
 use ryn_text::text;
 
+use super::continuous::ReadBy;
 use super::flow::{Column, Place};
 use super::folio;
 use super::held::{Arrival, ReadPlace};
@@ -384,6 +385,16 @@ impl ReaderModel {
         layout.pages.get(self.place.spread.page).map(|p| p.start)
     }
 
+    pub fn start_before_layout(&self) -> Option<(u32, u32)> {
+        let SpreadRef { chapter, page } = self.place.spread;
+        let start = match page {
+            0 => Some(0),
+            usize::MAX => Some(self.doc.chapter_length(chapter)),
+            _ => None,
+        };
+        Some((chapter, self.place.target().or(start)?))
+    }
+
     pub fn reading_place(&self) -> (u32, u32) {
         let offset = self.place.target().or_else(|| self.current_offset());
         (self.place.spread.chapter, offset.unwrap_or(0))
@@ -460,7 +471,24 @@ impl ReaderModel {
     }
 
     fn arrives_at_end(&self) -> bool {
-        self.place.held.arrival() != Arrival::Shown && self.at_last_spread()
+        let reads_end = match self.place.held.arrival() {
+            Arrival::Opened | Arrival::Moved => true,
+            Arrival::Shown => false,
+            Arrival::Heard { chapter, offset } => self.on_last_line(chapter, offset, ReadBy::Voice),
+        };
+        reads_end && self.at_last_spread()
+    }
+
+    /// The voice read to `offset`, and the page shows it or goes to it.
+    pub fn hear(&mut self, chapter: u32, offset: u32) {
+        let was_end = self.at_end_of_book();
+        self.place.held.hear(chapter, offset);
+        if self.place.target().is_none() {
+            self.keep_reading_position();
+        }
+        if self.at_end_of_book() && !was_end {
+            self.place.settled_page = None;
+        }
     }
 
     /// `None`: no layout shows the place of the last move yet.
@@ -621,6 +649,7 @@ impl ReaderModel {
         self.place.quiet_place = None;
         self.place.relaid = None;
         self.place.note_wash = None;
+        self.listen.page_moved();
         self.place.turn = Some(Turn {
             from: self.place.spread,
             to,
@@ -873,6 +902,7 @@ impl ReaderModel {
     pub(super) fn jump(&mut self, chapter: u32, offset: u32, read: Option<ReadPlace>) {
         self.place.turn = None;
         self.marks.end_selection();
+        self.listen.page_moved();
         self.place.go_to(chapter, offset, read);
     }
 
