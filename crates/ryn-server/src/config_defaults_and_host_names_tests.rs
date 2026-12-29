@@ -26,14 +26,18 @@ fn default_route_ip() -> Option<Ipv4Addr> {
 #[test]
 fn mut_a_settings_file_without_fields_gives_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(ServerConfig::file(dir.path()), b"{}").unwrap();
-    let loaded = ServerConfig::load(dir.path());
-    assert_eq!(loaded.port, 7313);
-    assert_eq!(loaded.port, ryn_api::server::DEFAULT_PORT);
-    assert!(loaded.menu_bar_icon, "the menu bar icon is on by default");
-    assert_eq!(loaded.opds_port, ryn_api::DEFAULT_OPDS_PORT);
-    assert_eq!(loaded, ServerConfig::default());
-    assert_eq!(ServerConfig::default().port, 7313);
+    for file in ["no file", "{}"] {
+        if file != "no file" {
+            fs::write(ServerConfig::file(dir.path()), file).unwrap();
+        }
+        let loaded = ServerConfig::load(dir.path());
+        assert!(!loaded.enabled, "{file}");
+        assert_eq!(loaded.listen, ListenAddress::ThisMac, "{file}");
+        assert_eq!(loaded.port, 7313, "{file}");
+        assert!(loaded.menu_bar_icon, "{file}");
+        assert!(!loaded.opds, "{file}");
+        assert_eq!(loaded.opds_port, 7314, "{file}");
+    }
 }
 
 #[test]

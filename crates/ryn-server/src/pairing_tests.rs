@@ -70,4 +70,9 @@ fn a_pairing_number_has_six_digits_and_follows_every_input() {
         pairing_number(&EXPORTER, &[1; 32], &[3; 32]),
     ];
     assert!(others.iter().all(|o| *o != n), "{n} {others:?}");
+    let many: Vec<String> = (0..100)
+        .map(|n| pairing_number(&EXPORTER, &[n; 32], &[2; 32]))
+        .collect();
+    assert!(many.iter().all(|n| n.len() == 6), "{many:?}");
+    assert!(many.iter().any(|n| n.starts_with('0')), "{many:?}");
 }

@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 const PREFIX: &str = ".removing-";
 
@@ -24,24 +24,30 @@ pub fn removal_process(name: &str) -> Option<u32> {
 }
 
 pub fn remove_later(path: &Path) {
+    remove_after(path, || ());
+}
+
+fn remove_after(path: &Path, wait: impl FnOnce() + Send + 'static) -> Option<JoinHandle<()>> {
     let (Some(parent), Some(name)) = (path.parent(), removal_name(path)) else {
         let _ = ryn_api::fs_retry::remove_dir_all(path);
-        return;
+        return None;
     };
     let moved = parent.join(name);
     if ryn_api::fs_retry::rename(path, &moved).is_err() {
         let _ = ryn_api::fs_retry::remove_dir_all(path);
-        return;
+        return None;
     }
     let removing = moved.clone();
     let started = thread::Builder::new()
         .name("ryn-remove".into())
         .spawn(move || {
+            wait();
             let _ = ryn_api::fs_retry::remove_dir_all(&removing);
         });
     if started.is_err() {
         let _ = ryn_api::fs_retry::remove_dir_all(&moved);
     }
+    started.ok()
 }
 
 #[cfg(test)]

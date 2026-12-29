@@ -189,11 +189,20 @@ fn an_upload_that_is_cut_off_keeps_the_file_that_its_repeat_still_writes() {
 
     let (mut repeat, second) = put_in_lib(&server, &session, 5);
     repeat.write_all(b"PKz").unwrap();
+    let parts = server.uploads.join(".parts");
+    let written = || {
+        let mut lengths: Vec<u64> = fs::read_dir(&parts)
+            .unwrap()
+            .map(|part| part.unwrap().metadata().unwrap().len())
+            .collect();
+        lengths.sort();
+        lengths
+    };
     assert!(
-        wait_for(|| *server.uploads_in_flight.lock() == 10),
-        "the repeat did not start"
+        wait_for(|| written() == [2, 3]),
+        "the repeat did not write: {:?}",
+        written()
     );
-    std::thread::sleep(std::time::Duration::from_millis(100));
     drop(cut_off);
     let first = first.join().unwrap();
     assert!(matches!(first, Reply::Err(_)), "{first:?}");
