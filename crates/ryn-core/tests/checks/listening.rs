@@ -1221,7 +1221,7 @@ fn a_narrated_book_plays_its_narration_with_no_voice_and_the_mark_follows_its_pa
         let s = state();
         (s.status == ListenStatus::Playing).then_some(s)
     });
-    assert!(first.narration && first.narrated);
+    assert!(first.narration && first.narrated && first.passage);
     assert_eq!(first.voice, None);
     let ranges = part_ranges(0);
     let marked = |s: &ryn_api::ListenState| s.word.clone().expect("a mark");
@@ -1288,6 +1288,7 @@ fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narr
         (s.status == ListenStatus::Playing && !s.narration).then_some(s)
     });
     assert!(voiced.narrated, "the chip still offers the narration");
+    assert!(!voiced.passage, "a voice gives word times");
     assert_eq!(
         voiced.voice.map(|v| v.id).as_deref(),
         Some("natural-george")

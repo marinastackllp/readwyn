@@ -355,6 +355,9 @@ pub fn set_reader(
                 ..ListenState::default()
             };
             listen.followed = listen.state.word.clone().map(|word| (at, word));
+            if screen == "reader-listening-away" {
+                listen.page_moved();
+            }
             r.popovers.listen_menu = match screen {
                 "reader-listening-voice" => Some(ryn_ui::reader::ListenMenu::Voice),
                 "reader-listening-speed" => Some(ryn_ui::reader::ListenMenu::Speed),

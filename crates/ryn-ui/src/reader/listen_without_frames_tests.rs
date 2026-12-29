@@ -21,6 +21,30 @@ pub(super) struct Reads {
     pub(super) voice: Mutex<ListenState>,
     pub(super) stored: Mutex<Option<ReadingPosition>>,
     pub(super) failing: Mutex<Option<u32>>,
+    pub(super) asked: Mutex<Option<ReadingPosition>>,
+    /// A chapter with this number of paragraphs. Without one, it is only a picture.
+    pub(super) short: Option<(u32, u32)>,
+    /// A number of pictures of a full page, before this paragraph of the chapter.
+    pub(super) pictures: Option<(u32, u32, usize)>,
+    /// The last paragraph of this chapter is on no page.
+    pub(super) hides_last: Option<u32>,
+}
+
+impl Reads {
+    fn paragraphs(&self, chapter: u32) -> u32 {
+        let short = self.short.filter(|(of, _)| *of == chapter);
+        short.map_or(PARAGRAPHS, |(_, paragraphs)| paragraphs)
+    }
+}
+
+fn picture(offset: u32) -> RenderBlock {
+    RenderBlock::Image(ryn_api::ImageBlock {
+        path: "picture.jpg".into(),
+        width: Some(600),
+        height: Some(1400),
+        offset,
+        ..Default::default()
+    })
 }
 
 impl ryn_api::PartialBackend for Reads {
@@ -45,13 +69,31 @@ impl ryn_api::PartialBackend for Reads {
                 ..Default::default()
             })
         };
+        let paragraphs = self.paragraphs(index);
+        let mut blocks: Vec<_> = (0..paragraphs).map(paragraph).collect();
+        if paragraphs == 0 {
+            blocks.push(picture(0));
+        }
+        if self.hides_last == Some(index) {
+            blocks.pop();
+        }
+        if let Some((_, before, count)) = self.pictures.filter(|(of, ..)| *of == index) {
+            let at = before as usize;
+            let pictures = (0..count).map(|_| picture(before * PARAGRAPH));
+            blocks.splice(at..at, pictures);
+        }
         Ok(ryn_api::RenderChapter {
             index,
             path: path_of(index),
-            blocks: (0..PARAGRAPHS).map(paragraph).collect(),
-            length: LENGTH,
+            blocks,
+            length: paragraphs * PARAGRAPH,
             ..Default::default()
         })
+    }
+
+    fn listen(&self, request: &ryn_api::ListenRequest) -> ApiResult<ryn_api::ListenStart> {
+        *self.asked.lock().unwrap() = Some(request.from.clone());
+        Ok(ryn_api::ListenStart::Narration)
     }
 
     fn listen_state(&self) -> ApiResult<ListenState> {
@@ -100,7 +142,9 @@ pub(super) fn opened_at(
         book: BookId(7),
         title: "A book".into(),
         chapters: (0..CHAPTERS).map(path_of).collect(),
-        chapter_lengths: vec![LENGTH; CHAPTERS as usize],
+        chapter_lengths: (0..CHAPTERS)
+            .map(|chapter| backend.paragraphs(chapter) * PARAGRAPH)
+            .collect(),
         toc: vec![],
         position,
         language: None,

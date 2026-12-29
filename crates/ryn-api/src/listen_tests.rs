@@ -12,6 +12,7 @@ fn a_state_goes_over_the_wire_and_back() {
         start: 10,
         end: 42,
         word: Some(14..18),
+        passage: true,
         voice: None,
         speed: 1.25,
         chapter_seconds_left: Some(840),
@@ -57,7 +58,7 @@ fn an_older_peer_has_the_defaults_of_the_new_fields() {
     }
     let mut json = serde_json::to_value(ListenState::default()).expect("json");
     let fields = json.as_object_mut().expect("object");
-    for field in ["word", "narration", "narrated", "automatic"] {
+    for field in ["word", "passage", "narration", "narrated", "automatic"] {
         fields.remove(field);
     }
     assert_eq!(
