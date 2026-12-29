@@ -1,6 +1,8 @@
 //! The app keeps an added font for the process, and its tile would move the rows of the other tests
 //! of the panel: each test has a process of its own.
 
+use std::sync::Arc;
+
 use crate::common::*;
 use gpui::accesskit::Role;
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
@@ -154,14 +156,25 @@ fn a_second_face_of_the_font_of_the_open_book_lays_its_pages_out_again() {
             cx,
         )
     });
-    let key = |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.model.pages.layout_key);
-    let regular = key(vcx);
+    let first_page = |vcx: &mut VisualTestContext| {
+        read_reader(&view, vcx, |r| {
+            r.layout(0).expect("the layout").pages[0].clone()
+        })
+    };
+    let regular = first_page(vcx);
     add(vcx, 0);
-    assert_eq!(key(vcx), regular, "the same face changes no layout");
+    let same_face = first_page(vcx);
     add(vcx, 1);
-    let with_bold = key(vcx);
+    let with_bold = first_page(vcx);
     ryn_ui::fonts::hide_added(84);
-    assert_ne!(with_bold, regular);
+    assert!(
+        Arc::ptr_eq(&regular, &same_face),
+        "the same face lays nothing out"
+    );
+    assert!(
+        !Arc::ptr_eq(&regular, &with_bold),
+        "a new face lays the pages out"
+    );
 }
 
 struct Stored(ApiResult<StoredFonts>);

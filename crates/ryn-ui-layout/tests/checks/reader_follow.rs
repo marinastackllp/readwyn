@@ -222,6 +222,23 @@ fn a_text_that_the_user_types_stays() {
 }
 
 #[test]
+fn a_text_that_no_store_took_comes_back_after_its_highlight_went_elsewhere() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, elsewhere) = Elsewhere::open(&mut cx, vec![left()]);
+    *elsewhere.updates_fail.lock().unwrap() = true;
+    type_note(&view, vcx, TYPED);
+    elsewhere.change(vcx, |book| book.annotations.clear());
+    update_reader(&view, vcx, |r, _, cx| {
+        r.toggle_panel(ReaderPanel::Settings, cx)
+    });
+    assert_eq!(editor(&view, vcx), None);
+    assert_eq!(drawn_ids(&view, vcx), ["left"], "the way to the text");
+    open_card(&view, vcx);
+    update_reader(&view, vcx, |r, window, cx| r.edit_note(window, cx));
+    assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED));
+}
+
+#[test]
 fn an_editor_without_a_change_does_not_replace_a_newer_note() {
     let mut cx = TestAppContext::single();
     let mut old = left();
