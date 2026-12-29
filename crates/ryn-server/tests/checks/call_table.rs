@@ -18,5 +18,13 @@ fn every_call_keeps_its_wire_form_and_its_level() {
         assert_eq!(format!("{:?}", call.level()), level, "{json}");
         assert_eq!(call.local_only().to_string(), local, "{json}");
     }
-    assert!(table.lines().count() >= 123);
+    let error = serde_json::from_str::<Call>(r#"{"call":""}"#).unwrap_err();
+    let error = error.to_string();
+    let (_, calls) = error.split_once("expected one of ").unwrap();
+    let calls: Vec<&str> = calls.split('`').skip(1).step_by(2).collect();
+    assert!(calls.contains(&"ping"), "{calls:?}");
+    for call in calls {
+        let start = format!(r#"{{"call":"{call}""#);
+        assert!(table.contains(&start), "no line has the call {call}");
+    }
 }

@@ -119,7 +119,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-pdf-eval` | `ryn-convert`, `ryn-formats`, `ryn-test-rules` | `ryn-api`, `ryn-fixtures`, `ryn-hash`, `ryn-kobo`, `ryn-reader` |
 | `ryn-perf-table` | `ryn-test-rules` | – |
 | `ryn-platform` | `ryn-api`, `ryn-host`, `ryn-http`, `ryn-knobs`, `ryn-text` | – |
-| `ryn-protocol` | `ryn-api` | `ryn-test-rules` |
+| `ryn-protocol` | `ryn-api` | – |
 | `ryn-publish-books` | `ryn-api`, `ryn-book-sources`, `ryn-covers`, `ryn-formats`, `ryn-hash`, `ryn-http`, `ryn-knobs`, `ryn-parse`, `ryn-test-rules` | `ryn-fixtures` |
 | `ryn-quicklook` | `ryn-api`, `ryn-formats`, `ryn-knobs`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-reader` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |

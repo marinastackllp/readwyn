@@ -28,6 +28,20 @@ fn sec_a_redirect_into_the_local_network_is_refused_in_each_form_of_the_address(
         "https://[2002:c0a8:1::1]/",
         "https://[fd00::1]:8443/Assets.car",
         "https://[fe80::1]/",
+        "https://[fec0::1]/",
+        "https://[ff02::1]/",
+        "https://[2001:db8::1]/",
+        "https://[::7f00:1]/",
+        "https://0.1.2.3/",
+        "https://100.127.255.255/",
+        "https://172.31.255.255/",
+        "https://192.0.0.1/",
+        "https://192.0.2.1/",
+        "https://198.18.0.1/",
+        "https://198.19.255.255/",
+        "https://224.0.0.1/",
+        "https://240.0.0.1/",
+        "https://255.255.255.255/",
         "https://localhost/",
         "https://LOCALHOST./",
         "https://router.localhost/",
@@ -62,7 +76,26 @@ fn a_redirect_to_a_public_host_is_followed_up_to_the_limit() {
         1,
         "https://openlibrary.org/books/OL1M.json"
     ));
-    assert!(allowed(&request, 1, "https://93.184.216.34/a"));
+    for host in [
+        "93.184.216.34",
+        "100.63.255.255",
+        "100.128.0.1",
+        "172.15.0.1",
+        "172.32.0.1",
+        "192.0.1.1",
+        "192.1.0.1",
+        "198.17.0.1",
+        "198.20.0.1",
+        "223.255.255.255",
+        "[2606:2800:220:1::1]",
+        "[2001:db9::1]",
+        "[64:ff9b::5db8:d822]",
+        "[2002:5db8:d822::1]",
+        "[::ffff:93.184.216.34]",
+    ] {
+        let url = format!("https://{host}/a");
+        assert!(allowed(&request, 1, &url), "{url}");
+    }
     assert!(allowed(&request, MAX_REDIRECTS, "https://example.org/"));
     assert!(!allowed(
         &request,

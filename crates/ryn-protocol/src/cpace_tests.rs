@@ -111,22 +111,6 @@ fn the_messages_are_the_ones_of_the_draft() {
 }
 
 #[test]
-fn the_shared_point_is_the_one_of_the_draft() {
-    let k = h("80b69a8a76457ab6a4d7f887a4bf6b55a2f80ac19c333f917a05fc98
-                   87c8b40f");
-    let ya = Scalar::from_bytes_mod_order(scalar(YA_SCALAR));
-    let yb = Scalar::from_bytes_mod_order(scalar(YB_SCALAR));
-    assert_eq!(
-        scalar_mult_vfy(&ya, &h(YB)).unwrap().compress().as_bytes()[..],
-        k[..]
-    );
-    assert_eq!(
-        scalar_mult_vfy(&yb, &h(YA)).unwrap().compress().as_bytes()[..],
-        k[..]
-    );
-}
-
-#[test]
 fn both_parties_get_the_isk_of_the_draft() {
     let (a, _) = initiator();
     let (b, _) = responder();
@@ -137,15 +121,22 @@ fn both_parties_get_the_isk_of_the_draft() {
 }
 
 #[test]
-fn scalar_mult_vfy_gives_the_valid_vector_of_the_draft() {
-    let s = Scalar::from_bytes_mod_order(scalar(
-        "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
-    ));
-    let x = h("2c3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c");
-    assert_eq!(
-        scalar_mult_vfy(&s, &x).unwrap().compress().as_bytes()[..],
-        h("7c13645fe790a468f62c39beb7388e541d8405d1ade69d1778c5fe3e7f6b600e")[..]
-    );
+fn scalar_mult_vfy_gives_the_valid_vectors_of_the_draft() {
+    let k = "80b69a8a76457ab6a4d7f887a4bf6b55a2f80ac19c333f917a05fc9887c8b40f";
+    for (what, s, x, product) in [
+        (
+            "the valid vector",
+            "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+            "2c3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c",
+            "7c13645fe790a468f62c39beb7388e541d8405d1ade69d1778c5fe3e7f6b600e",
+        ),
+        ("the point K of the initiator", YA_SCALAR, YB, k),
+        ("the point K of the responder", YB_SCALAR, YA, k),
+    ] {
+        let s = Scalar::from_bytes_mod_order(scalar(s));
+        let point = scalar_mult_vfy(&s, &h(x)).unwrap().compress();
+        assert_eq!(point.as_bytes()[..], h(product)[..], "{what}");
+    }
 }
 
 #[test]
