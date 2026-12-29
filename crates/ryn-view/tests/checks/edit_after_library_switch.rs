@@ -1,6 +1,7 @@
+use ryn_api::test_support::book_row;
 use std::collections::BTreeMap;
 
-use ryn_api::{BookDetail, BookId, BookRow, BookVoice, LibraryId, Timestamp, VoiceSource};
+use ryn_api::{BookDetail, BookId, BookRow, BookVoice, LibraryId, VoiceSource};
 use ryn_view::edit::{EditSave, EditTarget};
 use ryn_view::state::{Screen, ViewState};
 
@@ -11,25 +12,10 @@ fn middlemarch() -> BookDetail {
         narrated: false,
         guest_sees: None,
         row: BookRow {
-            id: BookId(1),
-            title: "Middlemarch (Penguin Classics)".into(),
             authors: vec!["George Eliot".into()],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
             languages: vec!["eng".into()],
             formats: vec![],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
+            ..book_row(1, "Middlemarch (Penguin Classics)")
         },
         description: Some("<p>A provincial town.</p>".into()),
         publisher: Some("Penguin Classics".into()),

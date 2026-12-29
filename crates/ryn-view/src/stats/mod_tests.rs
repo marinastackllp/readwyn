@@ -1,5 +1,6 @@
 use super::*;
-use ryn_api::{BookId, BookRow, FinishedBook, Format, LibraryId, ReviewBook, Streak, Timestamp};
+use ryn_api::test_support::numbered_row;
+use ryn_api::{BookId, FinishedBook, LibraryId, ReviewBook, Streak, Timestamp};
 
 #[test]
 fn a_year_in_review_names_its_year_and_the_place_of_each_card() {
@@ -341,27 +342,7 @@ fn the_date_under_a_finished_cover_fits_the_range() {
 fn finished_book(id: u64) -> FinishedBook {
     FinishedBook {
         library: LibraryId("home".into()),
-        row: BookRow {
-            id: BookId(id),
-            title: format!("Book {id}"),
-            authors: vec![],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec![],
-            formats: vec![Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
-        },
+        row: numbered_row(id),
         finished: Day::new(2026, 3, 1),
         rating: None,
         pages: None,

@@ -2,29 +2,15 @@ use super::*;
 use crate::health::AddReviewStep;
 use crate::import::{DeviceImportRequest, ImportSource};
 use ryn_api::health::{AddMatch, MatchStrength};
-use ryn_api::{BookRow, DeviceImportReport, Format, Timestamp};
+use ryn_api::test_support::book_row;
+use ryn_api::{BookRow, DeviceImportReport, Format};
 
 fn row(id: u64, title: &str, formats: Vec<Format>) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
         authors: vec!["Jane Austen".into()],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
         formats,
         readable: false,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 

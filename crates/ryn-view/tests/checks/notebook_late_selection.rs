@@ -1,9 +1,10 @@
+use ryn_api::test_support::book_row;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use ryn_api::{
-    Annotation, AnnotationKind, ApiResult, BookDetail, BookId, BookRow, Format, HighlightChange,
-    HighlightColor, LibraryId, PartialBackend, Timestamp,
+    Annotation, AnnotationKind, ApiResult, BookDetail, BookId, BookRow, HighlightChange,
+    HighlightColor, LibraryId, PartialBackend,
 };
 use ryn_view::book::NoteEdit;
 use ryn_view::book::actions::{reload_annotations, save_annotation};
@@ -41,25 +42,10 @@ fn annotation(note: Option<String>) -> Annotation {
 fn detail(note: Option<String>) -> BookDetail {
     BookDetail {
         row: BookRow {
-            id: BOOK,
-            title: "Pride and Prejudice".into(),
             authors: vec!["Jane Austen".into()],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec![],
-            formats: vec![Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
             highlights: 1,
             notes: 1,
-            reviewed: false,
-            series_group: None,
+            ..book_row(BOOK.0, "Pride and Prejudice")
         },
         description: None,
         publisher: None,

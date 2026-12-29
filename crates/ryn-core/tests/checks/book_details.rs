@@ -1,6 +1,6 @@
 use crate::support;
 
-use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, record_count};
+use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, data_folder, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, BookOrigin, CoverSource, ExportFormat, FetchQuery, Format, HighlightColor,
@@ -11,16 +11,6 @@ use ryn_http::{Method, Response};
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);
-
-fn data_folder(env: &Env, lib: &LibraryId) -> std::path::PathBuf {
-    env.core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == lib)
-        .unwrap()
-        .data_folder
-}
 
 #[test]
 fn each_finished_read_has_its_rating() {
@@ -60,7 +50,7 @@ fn each_finished_read_has_its_rating() {
 fn the_review_can_be_marked_as_containing_spoilers() {
     let env = Env::new();
     let lib = env.imported_books(&[DUNE]);
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env.core, &lib);
     assert!(!env.core.book(&lib, DUNE).unwrap().review_spoilers);
     env.core.set_review_spoilers(&lib, DUNE, true).unwrap();
     assert!(env.core.book(&lib, DUNE).unwrap().review_spoilers);
@@ -144,7 +134,7 @@ fn a_fetch_records_its_sources_and_its_date() {
     env.core.fetch_metadata(&lib, DUNE).unwrap();
     let fetched = env.core.book(&lib, DUNE).unwrap().metadata_fetched.unwrap();
     assert_eq!(fetched.sources, ["Open Library"]);
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env.core, &lib);
     let records = record_count(&folder);
     env.core.fetch_metadata(&lib, DUNE).unwrap();
     assert_eq!(record_count(&folder), records);
@@ -454,7 +444,7 @@ fn the_accessibility_of_a_book_comes_from_the_publishers_epub_file() {
 fn open_in_opens_the_file_that_it_names_for_a_comic_that_is_also_a_pdf() {
     let mut env = Env::new();
     let lib = env.core.create_library("Home").unwrap().id;
-    let data = data_folder(&env, &lib);
+    let data = data_folder(&env.core, &lib);
     let at = Timestamp(support::START);
     let book = BookId(1);
     let mut events = vec![ryn_store::Event::BookAdded {

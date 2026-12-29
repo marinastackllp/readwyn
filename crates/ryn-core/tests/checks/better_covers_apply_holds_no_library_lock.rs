@@ -5,11 +5,11 @@ use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::support::Env;
+use crate::support::{Env, ended_job};
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, Job, JobId, JobState};
+use ryn_api::{BookId, BookQuery, JobState};
 use ryn_core::Core;
 use ryn_fixtures::books;
 use ryn_http::{Method, Response};
@@ -35,23 +35,6 @@ fn open_writer(path: PathBuf) -> mpsc::Receiver<std::fs::File> {
     rx
 }
 
-fn finished(core: &Core, id: JobId) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
 #[test]
 fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_cover() {
     let env = Env::new();
@@ -69,7 +52,7 @@ fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_
         .on(Method::Get, GOOGLE_COVER, Response::ok(cover.clone()));
 
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    assert_eq!(finished(&env.core, job.id).state, JobState::Done);
+    assert_eq!(ended_job(&env.core, job.id).state, JobState::Done);
     let found = env.core.found_covers(job.id).unwrap();
     assert_eq!(found.changes.len(), 1, "{found:?}");
     let file = found.changes[0].found.clone();

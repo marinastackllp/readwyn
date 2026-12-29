@@ -1,3 +1,4 @@
+use ryn_api::test_support::book_row;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -81,25 +82,10 @@ fn middlemarch() -> BookDetail {
         narrated: false,
         guest_sees: None,
         row: BookRow {
-            id: BookId(1),
-            title: "Middlemarch".into(),
             authors: vec!["George Eliot".into()],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
             languages: vec!["eng".into()],
             formats: vec![],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
+            ..book_row(1, "Middlemarch")
         },
         description: None,
         publisher: None,

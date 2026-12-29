@@ -1,4 +1,4 @@
-use crate::support::Env;
+use crate::support::{Env, data_folder};
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, ErrorKind};
 
@@ -14,14 +14,7 @@ fn a_library_whose_folder_is_gone_says_so() {
         .unwrap()
         .len();
     assert_eq!(books, 1);
-    let folder = env
-        .core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.id == lib)
-        .unwrap()
-        .data_folder;
+    let folder = data_folder(&env.core, &lib);
     env.core.close_all();
     let away = folder.with_extension("away");
     std::fs::rename(&folder, &away).unwrap();
@@ -46,14 +39,7 @@ fn a_library_whose_folder_is_gone_says_so() {
 fn a_book_added_after_the_folder_went_does_not_make_it_again() {
     let env = Env::new();
     let lib = env.core.create_library("Home").unwrap().id;
-    let folder = env
-        .core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.id == lib)
-        .unwrap()
-        .data_folder;
+    let folder = data_folder(&env.core, &lib);
     let spec = ryn_fixtures::books::BookSpec::new("Late Book", "Ann Lee");
     let file = env.file("late.epub", &ryn_fixtures::books::epub(&spec));
     let away = folder.with_extension("away");
@@ -75,14 +61,7 @@ fn a_book_added_after_the_folder_went_does_not_make_it_again() {
 fn a_start_removes_the_temporary_files_of_a_stopped_process() {
     let mut env = Env::new();
     let lib = env.core.create_library("Home").unwrap().id;
-    let folder = env
-        .core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.id == lib)
-        .unwrap()
-        .data_folder;
+    let folder = data_folder(&env.core, &lib);
     let app = env.paths.app_support.clone();
     // The process ID is above the limit of Linux and macOS, so no process has it.
     let stopped = app.join(".settings.json.99999999-1a.tmp");

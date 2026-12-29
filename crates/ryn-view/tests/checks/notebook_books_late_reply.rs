@@ -1,6 +1,6 @@
+use ryn_api::test_support::book_row;
 use ryn_api::{
-    ApiResult, BookId, BookQuery, BookRow, DeviceOptions, Format, LibraryId, LibraryInfo,
-    PartialBackend, Timestamp,
+    ApiResult, BookQuery, BookRow, DeviceOptions, LibraryId, LibraryInfo, PartialBackend,
 };
 use ryn_view::notebook::actions::load_notebook_books;
 use ryn_view::state::{Screen, ViewState};
@@ -11,25 +11,8 @@ fn library(name: &str) -> LibraryId {
 
 fn row(id: u64, title: &str, highlights: u32) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
         highlights,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 

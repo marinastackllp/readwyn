@@ -1,3 +1,4 @@
+use ryn_api::test_support::book_row;
 use std::path::{Path, PathBuf};
 
 use ryn_api::{AddReport, BookId, LibraryId, LibraryInfo};
@@ -343,25 +344,8 @@ fn a_match() -> ryn_api::health::AddMatch {
         authors: vec!["Jane Austen".into()],
         format: ryn_api::Format::Epub,
         book: ryn_api::BookRow {
-            id: BookId(4),
-            title: "Persuasion".into(),
             authors: vec!["Jane Austen".into()],
-            series: None,
-            status: None,
-            shelves: Vec::new(),
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: ryn_api::Timestamp(0),
-            languages: Vec::new(),
-            formats: vec![ryn_api::Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
+            ..book_row(4, "Persuasion")
         },
         strength: ryn_api::health::MatchStrength::SameEdition,
         can_add_to: false,

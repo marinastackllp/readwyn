@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::support::{Env, START, record_count, write_records};
+use crate::support::{Env, START, data_folder, record_count, write_records};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, BooksEdit, ErrorKind, Filter, LibraryId, NamesChange, ReadingStatus, Shared,
@@ -36,16 +36,6 @@ fn titles(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-fn data_folder(env: &Env, lib: &LibraryId) -> PathBuf {
-    env.core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == lib)
-        .unwrap()
-        .data_folder
-}
-
 fn records(data_folder: &Path) -> Vec<LogRecord> {
     let segments = ryn_store::log::read_all(&data_folder.join("log")).unwrap();
     segments.into_iter().flat_map(|s| s.records).collect()
@@ -64,7 +54,7 @@ fn tag(name: &str) -> Option<NamesChange> {
 fn adding_a_tag_keeps_the_other_tags_of_each_book() {
     let env = Env::new();
     let (lib, ids) = library(&env, &titles(&["A", "B", "C"]));
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env.core, &lib);
     let records = record_count(&folder);
     let edit = BooksEdit {
         tags: tag("To sort"),
@@ -179,7 +169,7 @@ fn number_in_order_numbers_a_series_in_title_order() {
 fn if_one_book_fails_no_book_changes() {
     let env = Env::new();
     let (lib, mut ids) = library(&env, &titles(&["A", "B"]));
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env.core, &lib);
     let records = record_count(&folder);
     ids.push(BookId(999_999));
     let edit = BooksEdit {
@@ -227,7 +217,7 @@ fn the_shared_values_of_the_books_show_mixed_values_where_they_differ() {
 fn status_shelf_and_remove_change_every_selected_book_in_one_write() {
     let env = Env::new();
     let (lib, ids) = library(&env, &titles(&["A", "B", "C"]));
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env.core, &lib);
     let before = records(&folder).len();
     env.core
         .set_books_status(&lib, &ids, Some(ReadingStatus::ToRead))
@@ -302,7 +292,7 @@ fn a_save_of_many_books_is_quick_and_changes_the_library_once() {
 fn a_language_change_writes_the_voices_in_the_same_write() {
     let env = Env::new();
     let (lib, ids) = library(&env, &titles(&["A", "B", "C"]));
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env.core, &lib);
     let before = records(&folder).len();
     let version = env.core.version(Some(&lib)).unwrap();
     let edit = BooksEdit {

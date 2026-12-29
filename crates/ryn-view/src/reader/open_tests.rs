@@ -1,7 +1,6 @@
 use super::*;
-use ryn_api::{
-    BookDetail, BookId, BookRow, Format, Level, LibraryId, LinkState, Target, Timestamp,
-};
+use ryn_api::test_support::book_row;
+use ryn_api::{BookDetail, BookId, Format, Level, LibraryId, LinkState, Target};
 use std::collections::BTreeMap;
 
 fn library() -> LibraryId {
@@ -24,27 +23,7 @@ fn selected() -> ViewState {
 
 fn detail(title: &str) -> BookDetail {
     BookDetail {
-        row: BookRow {
-            id: BookId(1),
-            title: title.into(),
-            authors: vec![],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec![],
-            formats: vec![Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
-        },
+        row: book_row(1, title),
         description: None,
         publisher: None,
         pubdate: None,

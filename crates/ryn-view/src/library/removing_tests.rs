@@ -1,6 +1,7 @@
+use ryn_api::test_support::numbered_row as row;
 use ryn_api::{
-    Day, FinishedBook, Format, ReadingStatus, SeriesGroup, SeriesNext, SeriesStep, StatsQuery,
-    StatsRange, StatsScope, Timestamp,
+    Day, FinishedBook, ReadingStatus, SeriesGroup, SeriesNext, SeriesStep, StatsQuery, StatsRange,
+    StatsScope,
 };
 
 use super::*;
@@ -13,30 +14,6 @@ fn home() -> LibraryId {
 
 fn work() -> LibraryId {
     LibraryId("work".into())
-}
-
-fn row(id: u64) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: format!("Book {id}"),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
 }
 
 fn series_row(books: &[u64]) -> BookRow {

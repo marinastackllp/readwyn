@@ -1,6 +1,7 @@
+use ryn_api::test_support::book_row;
 use ryn_api::{
-    BookId, BookRow, Day, Format, LibraryId, ReadingStats, ReviewAuthors, ReviewBook, ShelfMonth,
-    StatsRange, Timestamp, TopLists,
+    BookId, BookRow, Day, LibraryId, ReadingStats, ReviewAuthors, ReviewBook, ShelfMonth,
+    StatsRange, TopLists,
 };
 use ryn_view::stats::{StoryCard, authors_text, range_title, story_card_spoken};
 
@@ -25,25 +26,8 @@ fn each_list_joins_its_items_with_the_chinese_separator() {
         names: names(&["Kazuo Ishiguro", "Susanna Clarke", "Ted Chiang"]),
     };
     let tile = BookRow {
-        id: BookId(1),
-        title: "Good Omens".into(),
         authors: names(&["Neil Gaiman", "Terry Pratchett"]),
-        series: None,
-        status: None,
-        shelves: Vec::new(),
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: Vec::new(),
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(1, "Good Omens")
     };
     let month = |month: u8, id: u64| ShelfMonth {
         month,

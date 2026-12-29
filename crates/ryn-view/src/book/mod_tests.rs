@@ -1,4 +1,5 @@
 use super::*;
+use ryn_api::test_support::book_row;
 use ryn_api::{
     BookRow, BookSection, BookVoice, DeviceFileFormat, FileInfo, Format, Genre, MetadataFetch,
     ServiceReview, VoiceSource,
@@ -104,25 +105,16 @@ pub(crate) fn middlemarch() -> BookDetail {
         narrated: false,
         guest_sees: None,
         row: BookRow {
-            id: BookId(1),
-            title: "Middlemarch".into(),
             authors: vec!["George Eliot".into()],
-            series: None,
             status: Some(ReadingStatus::CurrentlyReading),
-            shelves: vec![],
             rating: Some(8),
             percent_read: Some(22.3),
-            last_read: None,
             date_added: at("2019-03-12"),
             languages: vec!["eng".into()],
             formats: vec![Format::Mobi, Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
             highlights: 14,
             notes: 3,
-            reviewed: false,
-            series_group: None,
+            ..book_row(1, "Middlemarch")
         },
         description: None,
         publisher: Some("W. W. Norton".into()),
