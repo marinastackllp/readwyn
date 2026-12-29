@@ -152,7 +152,6 @@ fn the_reading_position_is_stored_in_the_log_and_read_after_a_restart() {
     assert_eq!(reopened.position, Some(position));
 }
 
-/// Each chapter has 100 characters, so 1 % of the book is 4 characters.
 pub(crate) fn four_chapters(env: &Env, lib: &LibraryId) -> BookId {
     let mut spec = BookSpec::new("Four Chapters", "Ann Author");
     spec.chapters = vec![vec!["0123456789".repeat(10)]; 4];

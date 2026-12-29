@@ -75,7 +75,6 @@ fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenReques
     }
 }
 
-/// 3 chapters of 2 paragraphs: an audiobook of it takes much less time than one of a whole book.
 fn small_book(env: &Env) -> (LibraryId, BookId) {
     let lib = env.core.create_library("Books").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");

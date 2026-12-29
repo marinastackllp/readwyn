@@ -82,7 +82,8 @@ fn a_long_session_is_recorded_while_it_goes_on() {
     assert_eq!(time_read(&env, &lib), before + 660);
 }
 
-/// Chapters of 500, 100, and 900 words of 5 letters.
+const WORD: u32 = "alpha ".len() as u32;
+
 fn novel(env: &Env, lib: &LibraryId) -> BookId {
     let mut spec = BookSpec::with_chapter_words("A Long Novel", &[500, 100, 900]);
     spec.toc = vec![
@@ -112,7 +113,7 @@ fn the_time_left_follows_the_reading_speed() {
     );
 
     clock.advance(120);
-    let after_260_words = 260 * 6;
+    let after_260_words = 260 * WORD;
     env.core
         .set_reading_position(&lib, novel, &at(&chapters, 0, after_260_words))
         .unwrap();
@@ -126,7 +127,7 @@ fn the_time_left_follows_the_reading_speed() {
     );
 
     clock.advance(180);
-    let after_200_words = at(&chapters, 2, 200 * 6);
+    let after_200_words = at(&chapters, 2, 200 * WORD);
     env.core
         .set_reading_position(&lib, novel, &after_200_words)
         .unwrap();
