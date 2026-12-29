@@ -1,10 +1,10 @@
-use super::super::figures::tests::{at, finish, october, session};
+use super::super::figures::tests::{at, book, finish, october};
 use super::super::figures::{FactHighlight, FactWord};
 use super::super::zone::Fixed;
 use super::*;
-use ryn_api::{BookId, LibraryId};
+use ryn_api::{BookId, LibraryId, Timestamp};
 
-fn book_of(facts: &Facts) -> impl Fn(usize, Option<Day>) -> ReviewBook + '_ {
+pub(super) fn book_of(facts: &Facts) -> impl Fn(usize, Option<Day>) -> ReviewBook + '_ {
     move |i, finished| ReviewBook {
         library: LibraryId("home".into()),
         book: BookId(i as u64),
@@ -261,15 +261,13 @@ fn a_year_without_reading_has_no_review() {
         kinds(&r),
         ["totals", "author", "genre", "longest", "rated", "summary"]
     );
-    let _ = session(0, "2026-01-01T00:00:00Z", 1);
 }
 
 #[test]
 fn long_quotes_are_cut_at_a_word() {
-    let long = "word ".repeat(100);
-    let q = quote(&long);
-    assert!(q.chars().count() <= QUOTE_MAX);
-    assert!(q.ends_with("word…"));
+    // 56 words with their spaces have 279 characters, and the ellipsis is the last of the 280.
+    let words = ["word"; 56].join(" ");
+    assert_eq!(quote(&"word ".repeat(100)), format!("{words}…"));
 }
 
 #[test]
@@ -282,10 +280,7 @@ fn a_long_quote_without_word_spaces_keeps_its_length() {
 fn the_top_author_card_shows_up_to_12_of_their_books() {
     let mut facts = Facts::default();
     for i in 0..15 {
-        facts.books.push(super::super::figures::tests::book(
-            &format!("Book {i}"),
-            "An Author",
-        ));
+        facts.books.push(book(&format!("Book {i}"), "An Author"));
         facts
             .reads
             .push(finish(i, &format!("2026-04-{:02}T12:00:00Z", i + 1), None));
@@ -309,10 +304,7 @@ fn the_top_author_card_shows_up_to_12_of_their_books() {
 fn a_year_of_30_finished_books_gives_27_covers_on_the_summary_card() {
     let mut facts = Facts::default();
     for i in 0..30 {
-        facts.books.push(super::super::figures::tests::book(
-            &format!("Book {i}"),
-            "An Author",
-        ));
+        facts.books.push(book(&format!("Book {i}"), "An Author"));
         let day = Day::new(2026, 1, 1).plus(i as i64 * 7);
         facts.reads.push(finish(
             i,
@@ -320,7 +312,9 @@ fn a_year_of_30_finished_books_gives_27_covers_on_the_summary_card() {
             None,
         ));
     }
-    facts.reads.push(finish(0, "2026-12-01T12:00:00Z", None));
+    for again in ["2026-11-20T12:00:00Z", "2026-12-01T12:00:00Z"] {
+        facts.reads.push(finish(0, again, None));
+    }
     let today = Day::new(2026, 12, 2);
     let r = review(&Fixed(0), &facts, &[], &[], 2026, today, &book_of(&facts)).unwrap();
     let Some(ReviewCard::Summary { covers, .. }) = r.cards.last() else {
@@ -331,4 +325,32 @@ fn a_year_of_30_finished_books_gives_27_covers_on_the_summary_card() {
     want.extend((4..30).rev().map(|i| format!("Book {i}")));
     assert_eq!(want.len(), 27);
     assert_eq!(titles, want);
+}
+
+#[test]
+fn a_start_date_that_is_no_real_time_is_not_the_fastest_finish() {
+    let mut facts = Facts {
+        books: vec![book("Long ago", "An Author"), book("Two days", "An Author")],
+        ..Facts::default()
+    };
+    // The days since the first start do not fit in the 32 bits of the card.
+    for (i, started) in [Timestamp(i64::MIN), at("2026-05-09T12:00:00Z")]
+        .into_iter()
+        .enumerate()
+    {
+        let mut read = finish(i, "2026-05-10T12:00:00Z", None);
+        read.started = Some(started);
+        facts.reads.push(read);
+    }
+    let fastest = |facts: &Facts| {
+        let today = Day::new(2026, 12, 2);
+        let r = review(&Fixed(0), facts, &[], &[], 2026, today, &book_of(facts)).unwrap();
+        r.cards.iter().find_map(|c| match c {
+            ReviewCard::FastestFinish { days, book, .. } => Some((*days, book.title.clone())),
+            _ => None,
+        })
+    };
+    assert_eq!(fastest(&facts), Some((2, "Two days".into())));
+    facts.reads.pop();
+    assert_eq!(fastest(&facts), Some((u32::MAX, "Long ago".into())));
 }

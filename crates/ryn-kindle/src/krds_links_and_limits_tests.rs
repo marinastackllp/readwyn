@@ -14,10 +14,9 @@ fn dune() -> KindleBook {
 
 #[test]
 fn a_file_of_more_values_than_the_limit_gives_nothing() {
-    let bools = vec![vec![0x00, 0x01]; MAX_VALUES];
-    assert_eq!(parse(&file(&[object("lpr", &bools)])), None);
-    let fewer = vec![vec![0x00, 0x01]; 1_000];
-    assert!(parse(&file(&[object("lpr", &fewer)])).is_some());
+    let bools = |count: usize| parse(&file(&[object("lpr", &[[0x00, 0x01].repeat(count)])]));
+    assert!(bools(MAX_VALUES).is_none());
+    assert!(bools(1_000).is_some());
 }
 
 #[test]

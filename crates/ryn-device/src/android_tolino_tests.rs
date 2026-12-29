@@ -168,6 +168,13 @@ fn a_book_goes_into_books_through_a_temporary_name_and_the_same_bytes_write_noth
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names.len(), 1, "no temporary file stays: {names:?}");
+}
+
+#[test]
+fn a_book_goes_to_no_path_outside_books() {
+    let dir = tempfile::tempdir().unwrap();
+    let tolino = tolino_at(dir.path(), Some("16.2.2"));
+    let mut finder = FileFinder::new();
     for outside in [
         "Loose.epub",
         "Downloads/A.epub",
@@ -184,13 +191,17 @@ fn a_book_goes_into_books_through_a_temporary_name_and_the_same_bytes_write_noth
 #[test]
 fn a_removal_deletes_the_book_file() {
     let dir = tempfile::tempdir().unwrap();
-    let tolino = tolino_at(dir.path(), None);
-    std::fs::create_dir_all(dir.path().join("Books")).unwrap();
-    std::fs::write(dir.path().join("Books/A.epub"), b"x").unwrap();
+    let outside = dir.path().join("A.epub");
+    std::fs::write(&outside, b"x").unwrap();
+    let mount = dir.path().join("tolino");
+    let tolino = tolino_at(&mount, None);
+    std::fs::create_dir_all(mount.join("Books")).unwrap();
+    std::fs::write(mount.join("Books/A.epub"), b"x").unwrap();
     assert!(tolino.remove_book("Books/A.epub").unwrap());
-    assert!(!dir.path().join("Books/A.epub").exists());
+    assert!(!mount.join("Books/A.epub").exists());
     assert!(!tolino.remove_book("Books/A.epub").unwrap());
     assert!(!tolino.remove_book("../A.epub").unwrap());
+    assert!(outside.is_file());
 }
 
 #[test]
@@ -230,35 +241,12 @@ fn notes_txt_is_read_and_a_missing_file_gives_no_entries() {
     assert_eq!(tolino.notes_checked().unwrap().entries.len(), 1);
 }
 
-const MOUNT_OF_THE_CHILD: &str = "RYN_DEVICE_NESTED_XML";
-
-#[test]
-fn nested_device_description_in_a_child() {
-    if let Some(mount) = std::env::var_os(MOUNT_OF_THE_CHILD) {
-        assert!(!is_android_tolino(Path::new(&mount)));
-    }
-}
-
 #[test]
 fn sec_a_device_description_of_21000_nested_elements_is_no_tolino() {
+    ryn_test_rules::own_process!();
     let dir = tempfile::tempdir().unwrap();
     write_device_xml(dir.path(), &"<a>".repeat(21_000));
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "android_tolino::tests::nested_device_description_in_a_child",
-            "--nocapture",
-        ])
-        .env(MOUNT_OF_THE_CHILD, dir.path())
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success() && stdout.contains("1 passed"),
-        "{}: {stdout}{}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(!is_android_tolino(dir.path()));
 }
 
 #[test]

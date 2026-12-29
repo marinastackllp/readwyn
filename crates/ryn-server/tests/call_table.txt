@@ -128,6 +128,7 @@ Guest false {"call":"standing"}
 Guest false {"call":"ask_for_level","level":"reading"}
 Admin false {"call":"answer_access_request","id":"s","allow":true,"level":"reading","at":11}
 Admin true {"call":"stop_server"}
+Admin true {"call":"stop_command_host","pid":7}
 Admin true {"call":"show_urls","urls":["s"]}
 Admin false {"call":"reader_apps"}
 Admin false {"call":"set_reader_app_sharing","on":true}

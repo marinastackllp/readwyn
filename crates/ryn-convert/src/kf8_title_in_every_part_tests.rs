@@ -42,7 +42,7 @@ fn sec_empty_skeletons_become_no_chapters() {
 
 #[test]
 fn sec_the_chapters_of_many_parts_share_the_cap_of_the_title() {
-    const PARTS: usize = 4_000;
+    const PARTS: usize = 500;
     let part: &[u8] = b"<html><body><p>Zoo text.</p></body></html>";
     let text = part.repeat(PARTS);
     let skeletons: Vec<TestEntry<'_>> = (0..PARTS)

@@ -1,11 +1,13 @@
 use std::net::TcpStream;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, CoverSource, Level, ListenAddress};
+use ryn_api::{CoverSource, ErrorKind, Level, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
+use ryn_fixtures::books::{self, BookSpec};
 use ryn_protocol::keys::HybridKey;
 use ryn_protocol::wire::{Admission, Call, Reply, read_frame, write_frame};
 use ryn_server::client_side;
@@ -54,8 +56,15 @@ fn sec_cover_image_of_a_paired_mac_reads_no_file_outside_the_server_roots() {
 
     let secret = dir.path().join("outside").join("passport.jpg");
     std::fs::create_dir_all(secret.parent().unwrap()).unwrap();
-    let secret_bytes = ryn_fixtures::books::cover_jpeg([200, 10, 10], [10, 10, 200]);
-    std::fs::write(&secret, &secret_bytes).unwrap();
+    let picture = books::cover_jpeg([200, 10, 10], [10, 10, 200]);
+    std::fs::write(&secret, &picture).unwrap();
+    let file = dir.path().join("Piranesi.epub");
+    std::fs::write(
+        &file,
+        books::epub(&BookSpec::new("Piranesi", "Susanna Clarke")),
+    )
+    .unwrap();
+    let book = server.core().add_books(&library, &[file]).unwrap().added[0];
 
     let code = server.new_pairing_code(Level::Admin).unwrap().code;
     let key = HybridKey::generate();
@@ -80,29 +89,34 @@ fn sec_cover_image_of_a_paired_mac_reads_no_file_outside_the_server_roots() {
         }
     );
 
-    let call = Call::CoverImage {
-        library,
-        book: BookId(1),
-        source: CoverSource::File(secret.clone()),
+    let mut answer = |call: Call, body: &[u8]| {
+        write_frame(&mut stream, &call, body).unwrap();
+        read_frame::<Reply>(&mut stream).unwrap()
     };
-    write_frame(&mut stream, &call, &[]).unwrap();
-    let (reply, body) = read_frame::<Reply>(&mut stream).unwrap();
-    match reply {
-        Reply::Ok(value) => panic!(
-            "the server read {} outside its roots and sent it back to a paired Mac: {} \
-             bytes in the reply ({} bytes in the file), reply starts {}",
-            secret.display(),
-            value.to_string().len() + body.len(),
-            secret_bytes.len(),
-            value.to_string().chars().take(80).collect::<String>()
-        ),
-        Reply::Err(error) => {
-            assert!(
-                !error.message.contains(&*secret.to_string_lossy())
-                    || error.kind == ryn_api::ErrorKind::Forbidden,
-                "the server tried to read {}: {error:?}",
-                secret.display()
-            );
-        }
-    }
+    let cover = |path: PathBuf| Call::CoverImage {
+        library: library.clone(),
+        book,
+        source: CoverSource::File(path),
+    };
+    let (reply, body) = answer(cover(secret.clone()), &[]);
+    let Reply::Err(error) = reply else {
+        panic!("the server sent back a file outside its roots: {reply:?}");
+    };
+    assert_eq!(error.kind, ErrorKind::Forbidden, "{error:?}");
+    assert_eq!(body.len(), 0);
+
+    let put = Call::PutFile {
+        name: "passport.jpg".into(),
+        dir: None,
+        modified: None,
+        folder: false,
+    };
+    let (Reply::Ok(sent), _) = answer(put, &picture) else {
+        panic!("the Mac cannot send a picture");
+    };
+    let (reply, _) = answer(cover(serde_json::from_value(sent).unwrap()), &[]);
+    assert!(
+        matches!(reply, Reply::Ok(_)),
+        "the same picture as an upload: {reply:?}"
+    );
 }

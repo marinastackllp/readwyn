@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::{DeviceFeature, Timestamp};
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
-use ryn_kindle::{Generation, KindleDevice, capture, is_kindle};
+use ryn_kindle::{Generation, KindleDevice, is_kindle};
 
 const QUOTE: &str = "Fear is the mind-killer.";
 
@@ -223,27 +223,32 @@ fn mut_book_state_time_falls_back_to_the_mbp_file_time() {
 
 #[test]
 fn mut_chapter_progress_is_the_share_of_the_section() {
-    let (_root, device, book) = dune_device(1_790_000_000);
-    let start = u64::from(book.position_of(QUOTE, 1));
-    let text = capture::KindleText::open(&device.mount.join(&book.path)).unwrap();
-    let index = text.section_of(start).unwrap();
-    assert_eq!(index, 1);
-    let (_, range) = text.section(index).unwrap();
-    let expected =
-        ((start as f64 - range.start as f64) / range.len().max(1) as f64).clamp(0.0, 1.0) as f32;
-    assert!(expected > 0.1 && expected < 0.9, "{expected}");
-    let highlight = device
-        .book_state(&book.path)
-        .annotations
-        .into_iter()
-        .find(|a| a.note.is_none())
-        .unwrap();
-    assert_eq!(highlight.chapter_index, Some(1));
-    assert!(
-        (highlight.chapter_progress - expected).abs() < 1e-6,
-        "{} != {expected}",
-        highlight.chapter_progress
-    );
+    let mut spec = BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = vec![
+        vec!["The first paragraph.".into()],
+        vec![format!("He said: {QUOTE}")],
+        vec!["The end.".into()],
+    ];
+    let mut book = KindleBook::new("documents/Dune.mobi", spec, 0x0000_ABCD);
+    let before = "<mbp:pagebreak/><p>He said: ";
+    let from_the_quote = format!("{QUOTE}</p>");
+    assert_eq!(before.len(), from_the_quote.len());
+    let section = format!("{before}{from_the_quote}<mbp:pagebreak/>");
+    assert!(book.html().contains(&section));
+    let start = book.position_of(QUOTE, 0);
+    let highlight = MbpEntry::Highlight {
+        start,
+        end: start + QUOTE.len() as u32,
+        text: QUOTE.into(),
+    };
+    book.mbp = Some(kindle_mbp("Dune", book.uid, 0, 1_790_000_000, &[highlight]));
+    let root = tempfile::tempdir().unwrap();
+    write_kindle(root.path(), std::slice::from_ref(&book));
+    let device = KindleDevice::at(root.path()).unwrap();
+    let found = device.book_state(&book.path).annotations;
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].chapter_index, Some(1));
+    assert_eq!(found[0].chapter_progress, 0.5);
 }
 
 #[test]

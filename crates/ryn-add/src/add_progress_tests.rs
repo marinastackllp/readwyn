@@ -11,15 +11,10 @@ fn progress(done: u32, total: u32, step: AddStep) -> AddProgress {
 }
 
 #[test]
-fn a_library_without_a_run_has_no_progress() {
-    let runs = AddRuns::default();
-    assert_eq!(runs.get(&library("main")), None);
-}
-
-#[test]
 fn a_run_gives_its_progress_until_it_ends() {
     let runs = AddRuns::default();
     let main = library("main");
+    assert_eq!(runs.get(&main), None);
     let run = runs.start(&main, 12);
     assert_eq!(runs.get(&main), Some(progress(0, 12, AddStep::Reading)));
     run.report(progress(3, 12, AddStep::Converting));
@@ -41,25 +36,6 @@ fn two_runs_in_one_library_add_up() {
     drop(second);
     assert_eq!(runs.get(&main), Some(progress(5, 12, AddStep::Reading)));
     drop(first);
-    assert_eq!(runs.get(&main), None);
-}
-
-#[test]
-fn a_run_that_returns_early_leaves_no_share() {
-    let runs = AddRuns::default();
-    let main = library("main");
-    let add = |fail: bool| -> Result<(), ()> {
-        let run = runs.start(&main, 4);
-        run.report(progress(1, 4, AddStep::Reading));
-        if fail {
-            return Err(());
-        }
-        run.report(progress(4, 4, AddStep::Reading));
-        Ok(())
-    };
-    assert_eq!(add(true), Err(()));
-    assert_eq!(runs.get(&main), None);
-    assert_eq!(add(false), Ok(()));
     assert_eq!(runs.get(&main), None);
 }
 

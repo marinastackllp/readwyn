@@ -159,6 +159,10 @@ fn streaks_need_five_minutes_a_day() {
         TODAY,
     );
     assert_eq!(f.longest_streak.map(|s| s.days), Some(7), "5 to 11 October");
+    let mut facts = october();
+    facts.sessions.push(session(1, "2026-10-15T09:00:00Z", 2));
+    let f = figures(&Fixed(0), &facts, StatsRange::Month, TODAY, TODAY);
+    assert_eq!(f.current_streak, 8, "15 October has 5 minutes now");
 }
 
 #[test]
@@ -388,13 +392,38 @@ fn the_speed_counts_the_samples_of_the_range() {
     facts.sessions[0].sample_seconds = 600;
     let f = figures(&Fixed(0), &facts, StatsRange::Month, TODAY, TODAY);
     assert_eq!(f.words_per_minute, Some(300));
+    let mut september = session(2, "2026-09-30T20:00:00Z", 10);
+    september.sample_words = 100;
+    september.sample_seconds = 600;
+    facts.sessions.push(september);
+    let f = figures(&Fixed(0), &facts, StatsRange::Month, TODAY, TODAY);
+    assert_eq!(f.words_per_minute, Some(300), "without September");
+}
+
+#[test]
+fn a_comic_adds_time_and_does_not_change_the_speed() {
+    let mut facts = october();
+    facts.sessions[0].sample_words = 3500;
+    facts.sessions[0].sample_seconds = 600;
+    let before = figures(&Fixed(0), &facts, StatsRange::Month, TODAY, TODAY);
     let mut comic = session(1, "2026-10-12T21:00:00Z", 20);
     comic.sample_pages = 60;
     comic.sample_seconds = 1200;
     facts.sessions.push(comic);
-    let g = figures(&Fixed(0), &facts, StatsRange::Month, TODAY, TODAY);
-    assert_eq!(g.words_per_minute, Some(300));
-    assert_eq!(g.seconds, f.seconds + 1200);
+    let f = figures(&Fixed(0), &facts, StatsRange::Month, TODAY, TODAY);
+    assert_eq!(f.words_per_minute, before.words_per_minute);
+    assert_eq!(f.seconds, before.seconds + 1200);
+}
+
+#[test]
+fn a_range_after_today_has_no_elapsed_day() {
+    let next_week = Day::new(2026, 10, 28);
+    let mut facts = october();
+    // The clock of another device was ahead.
+    facts.sessions.push(session(0, "2026-10-27T10:00:00Z", 30));
+    let f = figures(&Fixed(0), &facts, StatsRange::Week, next_week, TODAY);
+    assert_eq!((f.elapsed_days, f.seconds), (0, 1800));
+    assert_eq!(f.average_seconds, Some(1800));
 }
 
 #[test]

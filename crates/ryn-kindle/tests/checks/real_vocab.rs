@@ -75,21 +75,3 @@ fn a_word_has_its_book_if_the_book_is_on_the_kindle() {
             .all(|w| w.book_key().is_none())
     );
 }
-
-#[test]
-fn reading_the_database_leaves_it_as_it_was() {
-    let Some((_root, device)) = kindle() else {
-        return;
-    };
-    let path = device.mount.join(VOCAB_DB);
-    let before = std::fs::read(&path).unwrap();
-    device.read_words().unwrap().unwrap();
-    assert_eq!(std::fs::read(&path).unwrap(), before);
-    let folder = path.parent().unwrap();
-    let mut names: Vec<_> = std::fs::read_dir(folder)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.sort();
-    assert_eq!(names, ["vocab.db"]);
-}

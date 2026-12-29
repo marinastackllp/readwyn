@@ -36,7 +36,13 @@ fn a_message_names_at_most_some_files_and_counts_them_all() {
     let text = still_adding("Kobo", &files, false).to_string();
     assert!(text.contains("Books/01.epub"), "{text}");
     assert!(!text.contains("Books/12.epub"), "{text}");
+    assert!(text.contains(", …"), "{text}");
     assert!(text.contains("12"), "{text}");
+    let text = still_adding("Kobo", &files[..5], false).to_string();
+    assert!(
+        text.contains("Books/05.epub") && !text.contains('…'),
+        "{text}"
+    );
 }
 
 #[test]
@@ -125,4 +131,31 @@ fn a_journal_that_names_a_super_journal_at_the_check_after_the_commit_is_refused
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// Some seconds of work, so that the test ends also if the limit does not work.
+const LONG_QUERY: &str = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n
+    WHERE i < 20000000) SELECT count(*) FROM n";
+
+fn assert_the_limit_stops(conn: &Connection) {
+    let result = conn.query_row(LONG_QUERY, [], |r| r.get::<_, i64>(0));
+    assert_eq!(
+        result.unwrap_err().sqlite_error_code(),
+        Some(rusqlite::ErrorCode::OperationInterrupted)
+    );
+}
+
+#[test]
+fn sec_a_statement_past_the_time_limit_of_a_write_stops() {
+    let conn = Connection::open_in_memory().unwrap();
+    let _deadline = Deadline::start(&conn, Duration::from_millis(1));
+    assert_the_limit_stops(&conn);
+}
+
+#[test]
+fn sec_a_statement_past_the_time_limit_of_a_read_stops() {
+    let (_root, device, _file) = device_and_file();
+    TEST_TIME_LIMIT.set(Some(Duration::from_millis(1)));
+    let conn = device.open_for_reading().unwrap();
+    assert_the_limit_stops(&conn);
 }

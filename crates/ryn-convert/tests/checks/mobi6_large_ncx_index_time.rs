@@ -1,4 +1,3 @@
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 const NO_INDEX: u32 = u32::MAX;
@@ -78,31 +77,13 @@ fn ncx_index_one_parent(per_record: usize, data_records: usize) -> Vec<Vec<u8>> 
 fn fuzz_a_large_flat_ncx_index_does_not_stall_the_mobi6_converter() {
     let text = b"<p>Hello</p><p>World</p>".to_vec();
     let mut records = vec![mobi6_record0(text.len() as u32, 2), text];
-    records.extend(ncx_index_one_parent(15_000, 20));
+    records.extend(ncx_index_one_parent(15_000, 3));
     let file = mobi_database(&records);
-    assert!(file.len() < 2 * 1024 * 1024);
-    assert!(matches!(
-        ryn_convert::classify(&file),
-        Ok(ryn_convert::SourceKind::Mobi(6))
-    ));
-
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(
-            ryn_convert::convert(&file)
-                .map(|_| ())
-                .map_err(|e| e.to_string()),
-        );
-    });
-    match rx.recv_timeout(Duration::from_secs(10)) {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => assert!(
-            !error.contains("the converter failed on this file"),
-            "the converter panicked: {error}"
-        ),
-        Err(RecvTimeoutError::Timeout) => {
-            panic!("the conversion of a file of 1.8 MB took more than 10 s")
-        }
-        Err(RecvTimeoutError::Disconnected) => panic!("the conversion thread panicked"),
-    }
+    let conversion = ryn_test_rules::cpu::within(
+        Duration::from_secs(2),
+        "the conversion of a MOBI 6 book with 45,000 entries under one parent",
+        move || ryn_convert::convert(&file).expect("a book"),
+    );
+    assert_eq!(conversion.kind, ryn_convert::SourceKind::Mobi(6));
+    assert_eq!(crate::support::text_of(&conversion.epub), "Hello World");
 }

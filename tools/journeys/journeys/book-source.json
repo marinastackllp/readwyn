@@ -1,6 +1,6 @@
 {
   "id": "book-source",
-  "about": "Open the page of a source of books from the welcome page and from the menu of Add books: an empty list, then a list of 3 books, then one of 104, with the same start of the app. Download one book, a selection, and all books, read while they arrive, and open each of the 104 books in the reader. The library has each book once, with the file of the list.",
+  "about": "Open the page of a source of books from the welcome page and from the menu of Add books: an empty list, then a list of 3 books, then one of 104, with the same start of the app. Download one book, a selection, and all books, read while they arrive, and open books 1 to 52 in the reader (book-source-stops opens the others). The library has each book once, with the file of the list.",
   "book_source": {
     "books": 104
   },
@@ -528,8 +528,19 @@
       "press": {
         "role": "button",
         "name": {
-          "text": "The Amber Clockmaker",
-          "part": true
+          "id": "format-book-spoken-status",
+          "args": {
+            "book": {
+              "id": "format-book-spoken-by",
+              "args": {
+                "title": "The Amber Clockmaker",
+                "authors": "Ada Sample"
+              }
+            },
+            "status": {
+              "id": "library-book-no-status"
+            }
+          }
         }
       }
     },
@@ -705,7 +716,7 @@
     {
       "for_each_book": {
         "from": 1,
-        "to": 104,
+        "to": 52,
         "steps": [
           {
             "name": "open the page",

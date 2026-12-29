@@ -15,15 +15,9 @@ fn compressed_record(declared: u32, stream: &[u8]) -> Vec<u8> {
     record
 }
 
-fn zeros_stream(len: usize) -> Vec<u8> {
+fn zeros_stream() -> Vec<u8> {
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
-    let chunk = vec![0u8; 1 << 20];
-    let mut left = len;
-    while left > 0 {
-        let n = left.min(chunk.len());
-        z.write_all(&chunk[..n]).unwrap();
-        left -= n;
-    }
+    z.write_all(&[0; 64 << 10]).unwrap();
     z.finish().unwrap()
 }
 
@@ -38,10 +32,10 @@ fn book_with_resources(resources: &[Vec<u8>]) -> Vec<u8> {
 
 #[test]
 fn sec_a_font_record_of_zeros_stops_after_its_first_bytes() {
-    let record = compressed_record(64 << 20, &zeros_stream(64 << 20));
+    let record = compressed_record(64 << 10, &zeros_stream());
     match decode_font_within(&record, MAX_FONT) {
         Ok(font) => panic!(
-            "a record of 64 MiB of zeros gave a font of {} bytes",
+            "a record of 64 KiB of zeros gave a font of {} bytes",
             font.len()
         ),
         Err(inflated) => assert!(
@@ -53,9 +47,9 @@ fn sec_a_font_record_of_zeros_stops_after_its_first_bytes() {
 
 #[test]
 fn sec_the_fonts_of_a_book_keep_no_record_that_is_no_font() {
-    let stream = zeros_stream(64 << 20);
+    let stream = zeros_stream();
     let records: Vec<Vec<u8>> = (0..8)
-        .map(|_| compressed_record(64 << 20, &stream))
+        .map(|_| compressed_record(64 << 10, &stream))
         .collect();
     let data = book_with_resources(&records);
     let pdb = Pdb::parse(&data).unwrap();

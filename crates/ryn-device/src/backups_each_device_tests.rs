@@ -87,6 +87,7 @@ fn the_prune_keeps_the_newest_backups_of_each_device() {
     assert_eq!(names.iter().filter(|n| n.len() == 20).count(), 3);
     assert!(!names.contains(&"2026-10-01T10-00-00Z.1a2b3c4d".to_owned()));
     assert!(keep.is_dir());
+    prune_backups(&root.path().join("missing"), "", &keep).unwrap();
 }
 
 #[test]

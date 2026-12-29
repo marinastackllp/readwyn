@@ -7114,10 +7114,8 @@ dependencies = [
  "ryn-match",
  "ryn-parse",
  "ryn-store",
- "ryn-test-rules",
  "ryn-text",
  "serde",
- "serde_json",
  "tempfile",
 ]
 
@@ -7213,6 +7211,7 @@ name = "ryn-ax-probe"
 version = "0.1.0"
 dependencies = [
  "core-foundation 0.10.1",
+ "futures",
  "ryn-api",
  "serde",
  "x11rb",
@@ -7447,7 +7446,6 @@ dependencies = [
 name = "ryn-covers"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "image",
  "jpeg-decoder",
  "libc",
@@ -8138,7 +8136,6 @@ dependencies = [
  "parking_lot",
  "rustls",
  "ryn-api",
- "ryn-test-rules",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -8219,7 +8216,6 @@ dependencies = [
  "ryn-reader",
  "ryn-search",
  "ryn-store",
- "ryn-test-rules",
  "ryn-text",
  "serde",
  "serde_json",

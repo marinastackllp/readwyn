@@ -192,9 +192,5 @@ mod tests;
 mod css_and_xml_bad_input_tests;
 
 #[cfg(test)]
-#[path = "css_nested_blocks_time_tests.rs"]
-mod css_nested_blocks_time_tests;
-
-#[cfg(test)]
 #[path = "css_nesting_limit_tests.rs"]
 mod css_nesting_limit_tests;

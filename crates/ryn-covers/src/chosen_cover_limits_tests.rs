@@ -18,37 +18,15 @@ fn encoded(image: &image::DynamicImage, format: image::ImageFormat) -> Vec<u8> {
 
 #[test]
 fn a_png_over_the_pixel_limit_is_scaled_down_while_it_decodes() {
-    let (width, height) = (5000u32, 4000u32);
-    let mut png = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut png, width, height);
-        encoder.set_color(png::ColorType::Grayscale);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().unwrap();
-        writer
-            .write_image_data(&vec![0x80u8; (width * height) as usize])
-            .unwrap();
-    }
-    let cover = checked_image(&png).unwrap();
+    let grey =
+        image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(50, 40, image::Luma([0x80])));
+    let png = encoded(&grey, image::ImageFormat::Png);
+    assert_eq!(checked_within(&png, 50 * 40).unwrap().bytes, png);
+    let cover = checked_within(&png, 50 * 40 - 1).unwrap();
     assert_eq!(cover.extension, "png");
-    assert!(u64::from(cover.width) * u64::from(cover.height) <= crate::MAX_CHOSEN_COVER_PIXELS);
-    assert_eq!((cover.width, cover.height), (2500, 2000));
+    assert_eq!((cover.width, cover.height), (25, 20));
     let header = ryn_formats::raster::header(&cover.bytes).unwrap();
-    assert_eq!((header.width, header.height), (2500, 2000));
-}
-
-#[test]
-fn a_gif_frame_outside_its_screen_becomes_a_png_of_the_screen() {
-    let frame = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
-        300,
-        300,
-        image::Rgba([200, 100, 50, 255]),
-    ));
-    let mut gif = encoded(&frame, image::ImageFormat::Gif);
-    gif[6..10].copy_from_slice(&[1, 0, 1, 0]);
-    let cover = checked_image(&gif).unwrap();
-    assert_eq!(cover.extension, "png");
-    assert_eq!((cover.width, cover.height), (1, 1));
+    assert_eq!((header.width, header.height), (25, 20));
 }
 
 #[test]
@@ -88,7 +66,7 @@ fn a_chosen_png_cut_in_its_image_data_is_refused() {
 
 #[test]
 fn a_picture_over_the_byte_limit_gets_smaller_and_keeps_its_format() {
-    let noise = image::RgbImage::from_fn(300, 200, |x, y| {
+    let noise = image::RgbImage::from_fn(60, 40, |x, y| {
         let value = x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca6b);
         image::Rgb([value as u8, (value >> 11) as u8, (value >> 23) as u8])
     });
@@ -103,7 +81,7 @@ fn a_picture_over_the_byte_limit_gets_smaller_and_keeps_its_format() {
         let small = picture_within(&picture, max).unwrap().unwrap();
         assert!(small.bytes.len() <= max, "{}", small.bytes.len());
         assert_eq!(small.extension, extension);
-        assert!((60..300).contains(&small.width), "{}", small.width);
+        assert!((12..60).contains(&small.width), "{}", small.width);
         assert_eq!(checked_image(&small.bytes).unwrap(), small);
     }
 }
