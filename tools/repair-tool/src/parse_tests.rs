@@ -138,27 +138,39 @@ fn not_compiled_names_each_package_of_cargo_once() {
 }
 
 #[test]
-fn a_fault_of_the_machine_is_a_line_that_is_not_a_warning() {
-    let log = "warning: spurious network error (2 tries remaining): [6] Could not resolve host\n\
-               error: failed to write x: No space left on device (os error 28)\n";
-    assert_eq!(
-        machine_fault(log),
-        Some("error: failed to write x: No space left on device (os error 28)")
-    );
-    assert_eq!(
-        machine_fault("warning: spurious network error: Could not resolve host"),
-        None
-    );
-    assert_eq!(
-        machine_fault(
+fn a_fault_of_the_machine_is_no_warning_and_no_shown_code() {
+    let full = "error: failed to write x: No space left on device (os error 28)";
+    let dated = "2026-12-24 08:00:00 write: No space left on device";
+    for (case, log, fault) in [
+        (
+            "a warning before the fault",
+            format!(
+                "warning: spurious network error (2 tries remaining): [6] Could not resolve \
+                 host\n{full}\n"
+            ),
+            Some(full),
+        ),
+        (
+            "only a warning",
+            "warning: spurious network error: Could not resolve host".to_owned(),
+            None,
+        ),
+        (
+            "code that rustc shows",
             "error: this literal is not used\n   --> tools/a/src/b.rs:189:5\n    |\n\
              189 |     \"failed to download\",\n    |     ^^^^^^\n\
              189 -     \"failed to download\",\n189 +     \"No space left on device\",\n"
+                .to_owned(),
+            None,
         ),
-        None
-    );
-    let dated = "2026-12-24 08:00:00 write: No space left on device";
-    assert_eq!(machine_fault(dated), Some(dated));
+        (
+            "a fault that starts with a number",
+            dated.to_owned(),
+            Some(dated),
+        ),
+    ] {
+        assert_eq!(machine_fault(&log), fault, "{case}");
+    }
 }
 
 #[test]
@@ -202,4 +214,22 @@ fn the_diagnostics_of_a_member_come_first() {
         ]
     );
     assert_eq!(diagnostics(log).len(), 5);
+}
+
+#[test]
+fn nextest_ran_each_test_only_if_its_summary_names_one_number() {
+    for (log, whole) in [
+        (
+            "     Summary [   2.000s] 9 tests run: 8 passed, 1 failed, 0 skipped",
+            true,
+        ),
+        (
+            "     Summary [   2.000s] 3/9 tests run: 2 passed, 1 failed, 0 skipped",
+            false,
+        ),
+        ("        FAIL [   1.000s] (1/9) ryn-core b::fails", false),
+        ("readwyn-linux box: rsync failed: exit status: 12", false),
+    ] {
+        assert_eq!(nextest_ran_all(log), whole, "{log}");
+    }
 }
