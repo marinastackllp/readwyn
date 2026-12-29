@@ -19,7 +19,6 @@ fn inside_an_image(body: &str) -> String {
 
 const RECT: &str = "<rect width=\"9\" height=\"9\"";
 
-/// An image that ends for another reason than the time ends long before it.
 const LONG: Duration = Duration::from_secs(60);
 
 fn convert_within(time: Duration) {
