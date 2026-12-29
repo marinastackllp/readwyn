@@ -303,9 +303,12 @@ fn a_step_back_replaces_no_review_of_another_computer() {
     *page.computer.review.lock() = Some("Newest.".into());
     page.save();
     assert_eq!(page.review().as_deref(), Some("Newest."));
+    // The save of the letter took "New." out of the library before the other computer wrote.
+    let all = "Newest.\n\nTyped.\n\nNew.";
+    assert_eq!(page.field, all);
     page.load(BOOK);
-    assert_eq!(page.field, "Newest.\n\nTyped.");
-    assert_eq!(page.waiting(), 1);
+    assert_eq!(page.field, all);
+    assert_eq!(page.waiting(), 2);
 }
 
 /// The lost save had the typed text alone, and the user then put both texts back.
@@ -399,6 +402,40 @@ fn the_user_types_on_while_the_library_refuses_a_text() {
 }
 
 #[test]
+fn a_text_that_the_user_puts_back_after_a_newer_one_replaces_the_refused_text() {
+    let mut page = Page::open(Some("New."), &["Typed."]);
+    page.change("New.\n\nTyped.x");
+    let save = page.begin_save();
+    *page.computer.review.lock() = Some("Newest.".into());
+    let result = page.unsaved.review(save.clone()).run(&page.computer);
+    page.change("Mine.");
+    page.answer(&save, result);
+    page.change("New.\n\nTyped.");
+    page.save();
+    assert_eq!(page.field, "Newest.\n\nTyped.\n\nNew.");
+    assert_eq!(page.waiting(), 2);
+    page.load(BOOK);
+    assert_eq!(page.field, "Newest.\n\nTyped.\n\nNew.");
+}
+
+/// The first text comes back after two refused ones.
+#[test]
+fn a_refused_text_that_the_user_types_again_waits() {
+    let mut page = Page::open(Some("Old."), &[]);
+    *page.computer.review.lock() = Some("New.".into());
+    for (sent, next) in [("Typed.", "Mine."), ("Mine.", "Typed.")] {
+        page.change(sent);
+        let save = page.begin_save();
+        let result = page.unsaved.review(save.clone()).run(&page.computer);
+        page.change(next);
+        page.answer(&save, result);
+    }
+    page.save();
+    assert_eq!(page.field, "New.\n\nTyped.");
+    assert_eq!(page.waiting(), 1);
+}
+
+#[test]
 fn a_refused_text_that_the_user_took_back_does_not_wait() {
     let mut page = page_with_a_refused_save("Old.");
     assert_eq!(page.field, "New.");
@@ -406,6 +443,36 @@ fn a_refused_text_that_the_user_took_back_does_not_wait() {
     assert_eq!(page.waiting(), 0);
     page.load(BOOK);
     assert_eq!(page.field, "New.");
+}
+
+/// An earlier save can have replaced "Old." in the library, and only its reply was lost.
+#[test]
+fn a_text_that_the_user_puts_back_after_a_failed_save_waits() {
+    for leaves in [false, true] {
+        let mut page = Page::open(Some("Old."), &[]);
+        page.change("Typed.");
+        *page.computer.is_away.lock() = true;
+        page.save();
+        *page.computer.is_away.lock() = false;
+        *page.computer.review.lock() = Some("New.".into());
+        let save = page.begin_save();
+        let result = page.unsaved.review(save.clone()).run(&page.computer);
+        page.change("Old.");
+        if leaves {
+            page.state.book.review.leave("Old.");
+            let field = page.state.book.review.load(Some(library()), BookId(2), "");
+            page.field = field.expect("another book");
+        }
+        page.answer(&save, result);
+        for save in page.state.book.review.take_unsaved(&page.field) {
+            page.unsaved.review(save);
+        }
+        let waiting = page.unsaved.stop_at_end(&page.computer);
+        let texts: Vec<_> = waiting.iter().map(|note| note.text.as_deref()).collect();
+        assert_eq!(texts, [Some("Old.")], "leaves: {leaves}");
+        let step = waiting[0].review_step(Some("New."));
+        assert_eq!(step, ReviewStep::KeepBoth, "leaves: {leaves}");
+    }
 }
 
 #[test]
@@ -419,6 +486,35 @@ fn an_emptied_field_removes_no_review_that_it_did_not_show() {
         let shown = [&["Newest."][..], texts].concat().join("\n\n");
         assert_eq!(page.field, shown);
         assert_eq!(page.waiting(), texts.len(), "{texts:?}");
+    }
+}
+
+/// The library has the sent text in a longer review, so the typed review left the disk.
+#[test]
+fn a_text_that_the_user_takes_back_after_the_library_has_it_loses_no_typed_review() {
+    const LONGER: &str = "New.\n\nTyped.x\n\nTheirs.";
+    for leaves in [false, true] {
+        let mut page = Page::open(Some("New."), &["Typed."]);
+        page.change("New.\n\nTyped.x");
+        let save = page.begin_save();
+        *page.computer.review.lock() = Some(LONGER.into());
+        let result = page.unsaved.review(save.clone()).run(&page.computer);
+        assert_eq!(page.waiting(), 0, "leaves: {leaves}");
+        page.change("New.\n\nTyped.");
+        if leaves {
+            page.state.book.review.leave("New.\n\nTyped.");
+            let field = page.state.book.review.load(Some(library()), BookId(2), "");
+            page.field = field.expect("another book");
+        }
+        page.answer(&save, result);
+        for save in page.state.book.review.take_unsaved(&page.field) {
+            page.unsaved.review(save);
+        }
+        let waiting = page.unsaved.stop_at_end(&page.computer);
+        assert_eq!(waiting.len(), 1, "leaves: {leaves}");
+        assert_eq!(waiting[0].text.as_deref(), Some("New.\n\nTyped."));
+        let step = waiting[0].review_step(Some(LONGER));
+        assert_eq!(step, ReviewStep::KeepBoth, "leaves: {leaves}");
     }
 }
 

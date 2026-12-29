@@ -1,4 +1,5 @@
 use crate::*;
+use ryn_api::WaitingNote;
 
 impl NotebookCalls for Core {
     fn create_highlight(
@@ -97,23 +98,16 @@ impl NotebookCalls for Core {
         Ok(self.my_words(book)?.matching(query))
     }
 
-    fn keep_waiting_notes(
-        &self,
-        _notes: &[ryn_api::WaitingNote],
-        _old: &[ryn_api::WaitingNote],
-    ) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, _notes: &[WaitingNote], _old: &[WaitingNote]) -> ApiResult<()> {
         // Not UI text: an error for developers: the app does not make this call on the core.
         Err(ApiError::other("waiting notes are not supported"))
     }
 
-    fn store_waiting_notes(&self, notes: &[ryn_api::WaitingNote]) -> Vec<ryn_api::WaitingNote> {
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         notes.to_vec()
     }
 
-    fn store_notes_in_libraries(
-        &self,
-        notes: &[ryn_api::WaitingNote],
-    ) -> Vec<ryn_api::WaitingNote> {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         notes.to_vec()
     }
 
@@ -121,13 +115,8 @@ impl NotebookCalls for Core {
         Ok(())
     }
 
-    fn keep_undecided_review(
-        &self,
-        _review: &ryn_api::WaitingNote,
-        _over: &[ryn_api::WaitingNote],
-    ) -> ApiResult<()> {
-        // Not UI text: an error for developers: the app does not make this call on the core.
-        Err(ApiError::other("waiting notes are not supported"))
+    fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> {
+        self.keep_waiting_notes(std::slice::from_ref(review), over)
     }
 
     fn waiting_reviews(
@@ -135,7 +124,7 @@ impl NotebookCalls for Core {
         _library: &LibraryId,
         _book: BookId,
         _stored: Option<&str>,
-    ) -> Vec<ryn_api::WaitingNote> {
+    ) -> Vec<WaitingNote> {
         Vec::new()
     }
 

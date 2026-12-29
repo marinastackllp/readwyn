@@ -90,9 +90,8 @@ use ryn_reading::reader;
 pub mod reading {
     pub use ryn_host::reading::{MAX_REVIEW, MAX_SHELF_NAME, page_number};
     pub(crate) use ryn_host::reading::{
-        app_rating_events, app_status_events, check_review, check_shelf_name, review_events,
-        set_app_status, set_progress, shelf_change, shelf_events, shelf_events_with,
-        spoiler_events,
+        app_status_events, change_review, check_shelf_name, set_app_rating, set_app_status,
+        set_progress, set_review, set_spoilers, shelf_change, shelf_events, shelf_events_with,
     };
 }
 pub mod reading_time {

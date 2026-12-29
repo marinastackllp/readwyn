@@ -1455,9 +1455,9 @@ impl ReviewDraft {
         current: &str,
     ) -> OtherReview {
         let key = (target.library.clone(), target.book);
-        self.sent.remove(&key);
+        let has_failed = self.sent.remove(&key) == Some(SentSave::RunsAgain);
         let is_open = self.is_for(Some(&target.library), target.book);
-        let left = if is_open {
+        let mut left = if is_open {
             self.left(current)
         } else if let Some(left) = self.unsaved.get(&key) {
             left.clone()
@@ -1465,16 +1465,22 @@ impl ReviewDraft {
             let field = None;
             return OtherReview::Waits { field, waiting };
         };
+        let is_taken_back = left.text == left.saved;
+        // The review of the library has the sent text, so the reviews below it left the disk.
+        let has_sent = waiting.is_empty()
+            && left.undecided.is_some()
+            && !(sent.trim().is_empty() || sent == left.saved);
         let waiting = if left.text == sent {
             waiting
-        } else if left.text == left.saved {
-            // The user took the sent text back.
+        } else if is_taken_back && !has_failed && !has_sent {
+            // No save changed the library, so the other computer replaced the review of the field.
             left.undecided.map_or_else(Vec::new, |shown| shown.waiting)
-        } else if is_open {
-            self.dirty = true;
-            return OtherReview::Edited;
         } else {
-            return OtherReview::Next(left.save(target.clone(), self.number));
+            if has_sent {
+                left.saved = sent.to_owned();
+                left.undecided = None;
+            }
+            return self.after_other_review(target, left, is_open);
         };
         if !is_open {
             self.unsaved.remove(&key);
@@ -1493,6 +1499,27 @@ impl ReviewDraft {
             field: Some(self.saved.clone()),
             waiting,
         }
+    }
+
+    /// The text of the user is newer than the one that the library did not take. As after a
+    /// save that failed, each text of the field is a change, also the earlier one.
+    fn after_other_review(
+        &mut self,
+        target: &BookTarget,
+        left: Left,
+        is_open: bool,
+    ) -> OtherReview {
+        let key = (target.library.clone(), target.book);
+        self.sent.insert(key.clone(), SentSave::Failed);
+        if is_open {
+            self.saved = left.saved;
+            self.undecided = left.undecided;
+            self.dirty = true;
+            return OtherReview::Edited;
+        }
+        let save = left.save(target.clone(), self.number);
+        self.unsaved.insert(key, left);
+        OtherReview::Next(save)
     }
 
     pub(crate) fn of_library(&self) -> &str {

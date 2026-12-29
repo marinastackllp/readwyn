@@ -80,6 +80,12 @@ impl Kept {
     fn place(&self) -> Place {
         (self.page, field(&self.note))
     }
+
+    /// For the disk: a note there takes each review that it replaces off the disk.
+    fn without_beside(&self, mut note: WaitingNote) -> WaitingNote {
+        (note.replaces).retain(|text| !self.beside.iter().any(|other| other.text == *text));
+        note
+    }
 }
 
 fn field(note: &WaitingNote) -> Field {
@@ -208,10 +214,7 @@ impl Notes {
                     waiting.push(note.clone());
                 }
             }
-            let mut note = self.with_joined(kept);
-            // A note takes each review that it replaces off the disk.
-            (note.replaces).retain(|text| !kept.beside.iter().any(|other| other.text == *text));
-            waiting.push(note);
+            waiting.push(kept.without_beside(self.with_joined(kept)));
         }
         waiting
     }
@@ -562,7 +565,11 @@ impl UnsavedNotes {
                 notes.stored.insert(kept.place(), kept.note.text);
             }
             Ok(Took::Nothing) => drop(notes.kept.remove(at)),
-            Ok(Took::Undecided) => notes.kept[at].is_undecided = true,
+            Ok(Took::Undecided) => {
+                let kept = &mut notes.kept[at];
+                kept.note = kept.without_beside(kept.note.clone());
+                kept.is_undecided = true;
+            }
             // A review that the user emptied stays: the page tries again.
             Err(_) if notes.kept[at].note.text.is_none() && !notes.kept[at].is_review() => {
                 notes.kept.remove(at);
@@ -599,17 +606,21 @@ impl ReviewStore {
             };
             let waits =
                 |note: &WaitingNote| note.review_step(review.as_deref()) == ReviewStep::KeepBoth;
-            let (mut waiting, took) = if !kept.beside.is_empty() {
-                (kept.beside.clone(), Took::Nothing)
-            } else if kept.note.text.is_none() {
+            let took = if waits(&kept.note) {
+                Took::Undecided
+            } else {
+                Took::Nothing
+            };
+            let mut waiting = kept.beside.clone();
+            if kept.note.text.is_none() {
                 // The library did not take the decision, so the older reviews still wait.
-                (kept.over.clone(), Took::Nothing)
+                waiting.extend(kept.over);
             } else if waits(&kept.note) {
-                (vec![kept.note], Took::Undecided)
+                // An earlier save can have replaced the review that a step back gives again.
+                waiting.push(kept.without_beside(kept.note.clone()));
             } else {
                 self.end_decided(backend, &kept.over);
-                (Vec::new(), Took::Nothing)
-            };
+            }
             waiting.retain(waits);
             outcome = ReviewOutcome::Other { review, waiting };
             Ok(took)

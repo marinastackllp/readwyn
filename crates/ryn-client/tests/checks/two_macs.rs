@@ -6931,9 +6931,9 @@ fn a_step_back_after_a_failed_read_replaces_no_review_of_another_computer() {
     page.answer(&save, result);
     let review = a.client.book(&library, book).unwrap().review;
     assert_eq!(review.as_deref(), Some("Newest."));
-    assert_eq!(page.field, "Newest.\n\nTyped.");
+    assert_eq!(page.field, "Newest.\n\nTyped.\n\nNew.");
     let waiting = b.client.waiting_reviews(&library, book, Some("Newest."));
-    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting.len(), 2);
 }
 
 /// Two fields of one app share the list of unsaved texts, and neither shows the text of the other.

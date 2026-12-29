@@ -240,7 +240,7 @@ const CORE_JOIN_LINES: usize = 1_555;
 
 const LONG_FUNCTION_LINES: usize = 12;
 
-const CALLS_LONG_BODIES: usize = 13;
+const CALLS_LONG_BODIES: usize = 12;
 const HOSTS_LONG_BODIES: usize = 3;
 const LIB_LONG_BODIES: usize = 11;
 

@@ -272,6 +272,7 @@ pub enum ReviewStep {
 /// each other one: the user did not see it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ReviewChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
     /// As in [`WaitingNote`].
     #[serde(default)]
@@ -279,7 +280,7 @@ pub struct ReviewChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "kebab-case")]
 pub enum ReviewAnswer {
     Stored,
     /// The library changed nothing. It has this review.

@@ -153,10 +153,21 @@ impl WaitingNotes {
         let typed = self.typed_now.lock();
         let mut notes = self.read();
         remove_each(&mut notes, &typed);
-        notes.retain(|note| {
-            note.is_of(library, book, None) && note.review_step(stored) == ReviewStep::KeepBoth
-        });
-        notes
+        notes.retain(|note| note.is_of(library, book, None));
+        let is_undecided = |(at, note): &(usize, &WaitingNote)| match note.review_step(stored) {
+            ReviewStep::Done => false,
+            ReviewStep::KeepBoth => true,
+            // An older review does not go into the library while a newer one waits.
+            ReviewStep::Store => {
+                let newer = &notes[at + 1..];
+                newer
+                    .iter()
+                    .any(|newer| newer.review_step(stored) == ReviewStep::KeepBoth)
+                    && !newer.iter().any(|newer| newer.is_over(note))
+            }
+        };
+        let undecided = notes.iter().enumerate().filter(is_undecided);
+        undecided.map(|(_, note)| note.clone()).collect()
     }
 
     /// Call it before the save: the process can end between the two.

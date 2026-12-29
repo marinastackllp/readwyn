@@ -682,3 +682,30 @@ fn an_undecided_review_goes_to_the_disk_in_place_of_the_ones_that_it_is_over() {
     assert_eq!(app.in_the_file(), [typed.clone()]);
     assert_eq!(app.undecided(), [typed], "the page shows it at once");
 }
+
+/// The older text can replace the review of the library, but the newer one waits, so no store takes
+/// the older one.
+#[test]
+fn an_older_review_shows_beside_a_newer_one_that_waits() {
+    for is_over in [false, true] {
+        let mut app = App::new();
+        app.set_review(Some("New"));
+        app.quit_with(&app.typed_review(Some("one"), &[Some("New")]));
+        let seen = [Some("Old"), Some("one")];
+        let seen = if is_over { &seen[..] } else { &seen[..1] };
+        app.quit_with(&app.typed_review(Some("two"), seen));
+        let texts = |app: &App| {
+            let notes = app.undecided().into_iter();
+            notes.map(|note| note.text.unwrap()).collect::<Vec<_>>()
+        };
+        let wanted = if is_over {
+            &["two"][..]
+        } else {
+            &["one", "two"]
+        };
+        assert_eq!(texts(&app), wanted, "before the store, is_over: {is_over}");
+        app.start_again();
+        assert_eq!(app.review().as_deref(), Some("New"));
+        assert_eq!(texts(&app), wanted, "is_over: {is_over}");
+    }
+}

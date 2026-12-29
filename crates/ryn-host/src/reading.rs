@@ -1,8 +1,10 @@
 use ryn_api::{
     AnnotationLocation, ApiError, ApiResult, BookId, PageNumber, ReadOutcome, ReadRecord,
-    ReadingStatus, Timestamp,
+    ReadingStatus, ReviewAnswer, ReviewChange, Timestamp,
 };
-use ryn_store::{Event, ReadingState};
+use ryn_store::{Event, ReadingState, Store};
+
+use crate::store::{append, reading_state};
 
 pub use ryn_api::{MAX_REVIEW, MAX_SHELF_NAME};
 
@@ -476,3 +478,35 @@ mod panic_tests;
 #[cfg(test)]
 #[path = "reading_shelf_names_tests.rs"]
 mod shelf_names_tests;
+
+pub fn set_app_rating(store: &mut Store, book: BookId, rating: Option<u8>) -> ApiResult<()> {
+    let state = reading_state(store, book)?;
+    let events = app_rating_events(book, &state, rating, store.now())?;
+    append(store, events)
+}
+
+pub fn set_review(store: &mut Store, book: BookId, review: Option<String>) -> ApiResult<()> {
+    check_review(review.as_deref())?;
+    let state = reading_state(store, book)?;
+    let events = review_events(book, &state, review, store.now());
+    append(store, events)
+}
+
+pub fn change_review(
+    store: &mut Store,
+    book: BookId,
+    change: &ReviewChange,
+) -> ApiResult<ReviewAnswer> {
+    let stored = reading_state(store, book)?.review;
+    if !change.may_replace(stored.as_deref()) {
+        return Ok(ReviewAnswer::Other(stored));
+    }
+    set_review(store, book, change.review.clone())?;
+    Ok(ReviewAnswer::Stored)
+}
+
+pub fn set_spoilers(store: &mut Store, book: BookId, spoilers: bool) -> ApiResult<()> {
+    let state = reading_state(store, book)?;
+    let events = spoiler_events(book, &state, spoilers, store.now());
+    append(store, events)
+}
