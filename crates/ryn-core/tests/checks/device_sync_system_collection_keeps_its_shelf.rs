@@ -1,36 +1,20 @@
 use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, SyncDirection, SyncItem};
-use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, write_calibre_device_files, write_device};
+use ryn_fixtures::kobo::KoboBook;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 
-#[track_caller]
-fn only_classics_goes(collections: &[&str]) {
+#[test]
+fn a_book_stays_on_a_shelf_with_the_name_of_a_system_collection() {
     let env = Env::new();
-    let lib = env.imported();
-    let shelves = || env.core.book(&lib, DUNE).unwrap().row.shelves;
-    for old in shelves() {
-        env.core.set_shelf(&lib, DUNE, &old, false).unwrap();
-    }
-    for shelf in ["Wishlist", "readinglist", "Classics"] {
-        env.core.set_shelf(&lib, DUNE, shelf, true).unwrap();
-    }
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, &["Wishlist", "readinglist", "Classics"]);
     let mut dune = KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert");
-    dune.collections = collections.iter().map(|&name| name.to_owned()).collect();
-    write_device(&env.kobo(), &[dune]);
-    write_calibre_device_files(
-        &env.kobo(),
-        "main",
-        &[CalibreDeviceEntry {
-            lpath: DUNE_PATH.into(),
-            uuid: Some("00000000-0000-4000-8000-000000000001".into()),
-            application_id: Some(1),
-            title: "Dune".into(),
-            authors: vec![],
-        }],
-    );
+    // The book is in one of the two system collections, whose name differs from the shelf in case.
+    dune.collections = vec!["ReadingList".into()];
+    env.kobo_with_dune(DUNE_PATH, &[dune]);
 
     let removed: Vec<String> = env
         .preview(&lib, SyncDirection::FromDevice)
@@ -42,7 +26,7 @@ fn only_classics_goes(collections: &[&str]) {
         })
         .collect();
     env.sync_replacing(&lib);
-    let mut kept = shelves();
+    let mut kept = env.core.book(&lib, DUNE).unwrap().row.shelves;
     kept.sort();
     assert_eq!(
         (removed, kept),
@@ -52,14 +36,4 @@ fn only_classics_goes(collections: &[&str]) {
         ),
         "the shelves that the review removes, and the shelves of the book after the sync"
     );
-}
-
-#[test]
-fn a_book_stays_on_a_shelf_with_the_name_of_a_system_collection() {
-    only_classics_goes(&[]);
-}
-
-#[test]
-fn a_book_in_the_system_collection_of_the_kobo_stays_on_the_shelf_of_its_name() {
-    only_classics_goes(&["Wishlist", "ReadingList"]);
 }

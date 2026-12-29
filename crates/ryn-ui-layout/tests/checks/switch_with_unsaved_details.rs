@@ -44,7 +44,6 @@ fn the_key_of_another_library_asks_first() {
         "the key of the library that shows does nothing"
     );
     press(vcx, &shortcut("cmd-2"));
-    settle(vcx);
     asks_and_stays(&view, vcx);
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
@@ -53,11 +52,9 @@ fn the_key_of_another_library_asks_first() {
         assert_eq!(form.values.description, TYPED);
     });
     press(vcx, &shortcut("cmd-2"));
-    settle(vcx);
     asks_and_stays(&view, vcx);
     click(vcx, "discard-changes");
     press(vcx, &shortcut("cmd-2"));
-    settle(vcx);
     assert_eq!(shown(&view, vcx), "work");
 }
 
@@ -66,7 +63,6 @@ fn the_key_of_another_library_closes_an_unchanged_sheet() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = sheet_over(&mut cx, two_libraries());
     press(vcx, &shortcut("cmd-2"));
-    settle(vcx);
     assert_eq!(shown(&view, vcx), "work");
     assert!(!view.read_with(vcx, |v, _| v.edit_open()));
 }
@@ -88,16 +84,15 @@ fn the_key_of_another_library_asks_for_many_books_too() {
     });
     press(vcx, &shortcut("cmd-e"));
     click(vcx, "many-well Tags");
-    vcx.simulate_input("Victorian");
+    vcx.simulate_input("Tea");
     settle(vcx);
     press(vcx, &shortcut("cmd-2"));
-    settle(vcx);
     assert_eq!(shown(&view, vcx), "home", "the library switched");
     bounds(vcx, "many-discard-alert");
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
         let form = v.many_form().expect("the sheet stays");
-        assert_eq!(form.tags.names, ["Victorian"]);
+        assert_eq!(form.tags.names, ["Tea"]);
     });
 }
 
@@ -131,7 +126,7 @@ fn a_change_of_the_server_asks_first(
     });
     press(vcx, &shortcut("cmd-e"));
     click(vcx, "many-well Tags");
-    vcx.simulate_input("Victorian");
+    vcx.simulate_input("Tea");
     settle(vcx);
     let mut fake = two_libraries();
     fake.connection = connection;
@@ -153,7 +148,7 @@ fn a_change_of_the_server_asks_first(
         |vcx: &mut VisualTestContext| view.read_with(vcx, |v, _| v.state.server.connection.clone());
     view.read_with(vcx, |v, _| {
         let form = v.many_form().expect("the sheet stays");
-        assert_eq!(form.tags.names, ["Victorian"]);
+        assert_eq!(form.tags.names, ["Tea"]);
     });
     assert_ne!(shown(vcx), next, "the server changed");
     bounds(vcx, "many-discard-alert");
@@ -176,7 +171,6 @@ fn a_connection_to_another_device_asks_first() {
             settings.update(vcx, |v, cx| v.type_address("127.0.0.1:7410", cx));
             settle(vcx);
             press_button(vcx, "Connect");
-            settle(vcx);
         },
     );
 }
@@ -192,7 +186,6 @@ fn a_pairing_with_a_code_asks_first() {
             }
             settle(vcx);
             press_button(vcx, "Pair");
-            settle(vcx);
         },
     );
 }
@@ -205,7 +198,6 @@ fn a_disconnect_from_another_device_asks_first() {
     };
     a_change_of_the_server_asks_first(connected, Connection::this_mac("This Mac"), |_, vcx| {
         press_button(vcx, "Disconnect");
-        settle(vcx);
         click(vcx, "confirm-go");
         settle(vcx);
     });
@@ -271,7 +263,6 @@ fn the_add_of_a_book_file_to_another_library_asks_first() {
             && name(&nodes, node).starts_with("Work library")
     });
     a11y_press(vcx, *work.expect("Work library in the menu").0);
-    settle(vcx);
     asks_and_stays(&view, vcx);
     assert!(added.lock().unwrap().is_empty(), "the add waits");
 }
@@ -280,5 +271,4 @@ fn open_the_file(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.open_book_files(vec![PathBuf::from("/Downloads/Frankenstein.epub")], cx)
     });
-    settle(vcx);
 }
