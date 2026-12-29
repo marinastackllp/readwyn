@@ -256,7 +256,7 @@ sync-last = Last: { $name }, { $when }
 sync-word-stays = “{ $word }” stays { $place }; merging deletes nothing.
 sync-on-maker = on the { $maker }
 sync-shelf-stays = The book stays in “{ $shelf }” { $place }; merging deletes nothing.
-sync-book-leaves = the book leaves this { $place }
+sync-book-leaves = the book leaves { $place }
 sync-collection-on = a collection on the { $maker }
 sync-moves-back = The { $maker } is ahead. This moves it back to { $to }. Run Device → { -brand-name } first to keep { $keep }.
 sync-here = here
@@ -285,7 +285,13 @@ sync-backed-up-kindle = The Kindle’s files are backed up.
 sync-review-subtitle = { $device } · tick what to change. Nothing is written until you apply.
 sync-quote-note = Note: “{ $note }”
 sync-still-writing = { -brand-name } is still writing to the { $maker }
-sync-state-sent-received = Sent { $sent } books, received { $received } books.
+sync-state-sent-received = Sent { $sent ->
+    [one] 1 book
+   *[other] { $sent } books
+}, received { $received ->
+    [one] 1 book
+   *[other] { $received } books
+}.
 sync-state-errors = { $count ->
     [one] 1 book was not synced. { $first }
    *[other] { $count } books were not synced. The first: { $first }
@@ -387,6 +393,7 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = Not on { $service } yet
 sync-service-review-removed-on-service = Removed from { $service }
+sync-service-review-other-edition = Another edition is on { $service }
 sync-service-review-changed-on = changed on { $service } on { $date }
 sync-service-review-ticked-changes = { $on } of { $all ->
     [one] 1 change
@@ -404,6 +411,7 @@ sync-service-review-progress-line = { $percent }% · last sent { $last }% on { $
 sync-service-review-progress-never = { $percent }% · never sent
 sync-service-review-review-date = { $service } dates a new or changed review with the day that it gets the review.
 sync-service-review-long-review = { $service } has more of this review than { -brand-name }. If you send this change, the rest of the review on { $service } will be lost. “Import from Goodreads” brings the full text.
+sync-service-review-leaves-reads = { $service } keeps earlier reads and progress updates with the old edition. Only the last read moves to the new one.
 sync-service-review-fetching = Reading your { $service } shelves…
 sync-service-review-fetching-note = { $service } takes one request a second, so a large library takes some time.
 sync-service-review-nothing = Nothing to sync
@@ -414,12 +422,15 @@ sync-service-review-no-match = { $count ->
    *[other] { $count } books
 } could not be matched on { $service }.
 sync-service-review-done = Done
+sync-service-field-edition = Edition
 sync-service-field-status = Status
 sync-service-field-shelf = Shelf
 sync-service-field-rating = Rating
 sync-service-field-review = Review
 sync-service-field-spoilers = Spoilers
 sync-service-field-date-read = Date read
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = Contains spoilers
 sync-service-spoilers-no = No spoilers
 sync-state-changed-after-review = { $count ->

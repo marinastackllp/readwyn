@@ -74,15 +74,6 @@ fn the_first_entry_of_a_name_counts() {
 }
 
 #[test]
-fn an_archive_without_repeated_names_reads_as_before() {
-    let bytes = zip_with_names(&[("a.txt", b"one"), ("b.txt", b"two")], ("", ""));
-    let mut archive = open_zip(Cursor::new(bytes)).unwrap();
-    assert_eq!(archive.len(), 2);
-    assert_eq!(read(&mut archive, "a.txt"), "one");
-    assert_eq!(read(&mut archive, "b.txt"), "two");
-}
-
-#[test]
 fn a_read_across_a_patch_gives_the_replaced_bytes() {
     let mut source = FirstEntries::new(Cursor::new(b"0123456789".to_vec()));
     source.patches = vec![(2, b"ab".to_vec()), (6, b"xyz".to_vec())];

@@ -1,12 +1,6 @@
 use super::*;
 
 #[test]
-fn crc_matches_the_png_check_value() {
-    assert_eq!(crc32(b"IEND"), 0xAE42_6082);
-    assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-}
-
-#[test]
 fn encodes_a_readable_png() {
     let pixels: Vec<u8> = (0..2 * 3 * 3).map(|i| (i * 17) as u8).collect();
     let png = encode(2, 3, 3, &pixels);

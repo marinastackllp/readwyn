@@ -38,9 +38,9 @@ fn a_bad_clock_value_gives_none() {
 
 #[test]
 fn a_clock_value_past_the_limit_gives_none() {
-    let hours = MAX_CLOCK_MS / 3_600_000;
-    assert_eq!(clock_value(&format!("{hours}h")), Some(hours * 3_600_000));
-    assert_eq!(clock_value(&format!("{}h", hours + 1)), None);
+    assert_eq!(clock_value("100h"), Some(360_000_000));
+    assert_eq!(clock_value("360000001ms"), None);
+    assert_eq!(clock_value("101:00:00"), None);
 }
 
 const SMIL: &str = r##"<?xml version="1.0" encoding="UTF-8"?>
@@ -190,23 +190,21 @@ fn the_media_overlays_of_a_book_come_from_the_smil_of_each_spine_document() {
 }
 
 #[test]
-fn a_book_without_media_overlays_gives_none() {
-    let manifest = r#"
-      <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
-      <item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>"#;
-    let (_dir, path) = epub_with(manifest, &[]);
-    assert_eq!(read_media_overlays(&path).unwrap(), Vec::new());
-}
-
-#[test]
-fn a_media_overlay_that_names_a_missing_item_or_another_type_or_a_missing_file_is_skipped() {
-    let manifest = r#"
-      <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml" media-overlay="nothing"/>
-      <item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml" media-overlay="c1"/>
-      <item id="m2" href="smil/gone.smil" media-type="application/smil+xml"/>
-      <item id="c3" href="text/ch3.xhtml" media-type="application/xhtml+xml" media-overlay="m2"/>"#;
-    let (_dir, path) = epub_with(manifest, &[("OPS/text/ch1.xhtml", "<p>x</p>")]);
-    assert_eq!(read_media_overlays(&path).unwrap(), Vec::new());
+fn a_document_without_a_smil_file_that_reads_gives_no_clips() {
+    let smil = r#"<item id="m1" href="smil/gone.smil" media-type="application/smil+xml"/>"#;
+    for (case, overlay) in [
+        ("no overlay", ""),
+        ("a missing item", r#"media-overlay="nothing""#),
+        ("an item of another type", r#"media-overlay="c2""#),
+        ("a missing file", r#"media-overlay="m1""#),
+    ] {
+        let manifest = format!(
+            r#"<item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml" {overlay}/>
+               <item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>{smil}"#
+        );
+        let (_dir, path) = epub_with(&manifest, &[("OPS/text/ch2.xhtml", SMIL)]);
+        assert_eq!(read_media_overlays(&path).unwrap(), Vec::new(), "{case}");
+    }
 }
 
 #[test]

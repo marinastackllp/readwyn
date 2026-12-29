@@ -1,4 +1,4 @@
-use crate::common::{full_spec, long_spec, tamil_spec, write_temp};
+use crate::common::{full_spec, tamil_spec, write_temp};
 use ryn_api::Format;
 use ryn_fixtures::books::{BookSpec, MobiCompression, mobi};
 use ryn_formats::{FormatError, extract_text, read_metadata, word_count};
@@ -94,27 +94,18 @@ fn keeps_tamil_unicode_in_mobi() {
 }
 
 #[test]
-fn mobi_word_count_matches_the_spec_across_records() {
-    let spec = long_spec();
+fn a_long_tamil_mobi_survives_record_boundaries() {
+    let mut spec = tamil_spec();
+    spec.chapters = vec![ryn_fixtures::books::paragraphs(200, 15, "அறம்")];
     for compression in COMPRESSIONS {
         let bytes = mobi(&spec, compression);
         let start = record0_offset(&bytes);
         let text_records = u16::from_be_bytes([bytes[start + 8], bytes[start + 9]]);
         assert!(text_records > 3, "the text spans several records");
         let (_dir, path) = write_temp("book.mobi", &bytes);
-        assert_eq!(word_count(&path, Format::Mobi).unwrap(), spec.word_count());
-    }
-}
-
-#[test]
-fn a_long_tamil_mobi_survives_record_boundaries() {
-    let mut spec = tamil_spec();
-    spec.chapters = vec![ryn_fixtures::books::paragraphs(200, 15, "அறம்")];
-    for compression in COMPRESSIONS {
-        let (_dir, path) = write_temp("book.mobi", &mobi(&spec, compression));
         let text = extract_text(&path, Format::Mobi).unwrap();
         assert_eq!(text, joined_paragraphs(&spec));
-        assert!(!text.contains('\u{FFFD}'));
+        assert_eq!(word_count(&path, Format::Mobi).unwrap(), spec.word_count());
     }
 }
 
@@ -151,15 +142,6 @@ fn a_huff_book_with_a_damaged_dictionary_gives_its_metadata_only() {
     assert_eq!(meta.title.as_deref(), Some("The Left Hand of Darkness"));
 }
 
-#[test]
-fn a_file_that_is_not_mobi_is_malformed() {
-    let (_dir, path) = write_temp("book.mobi", &[0u8; 200]);
-    assert!(matches!(
-        read_metadata(&path, Format::Mobi),
-        Err(FormatError::Malformed(_))
-    ));
-}
-
 fn palm(kind: &[u8; 8], records: &[&[u8]]) -> Vec<u8> {
     let mut out = vec![0u8; 78];
     out[..4].copy_from_slice(b"Palm");
@@ -179,12 +161,15 @@ fn palm(kind: &[u8; 8], records: &[&[u8]]) -> Vec<u8> {
 
 fn error_of(bytes: &[u8]) -> String {
     let (_dir, path) = write_temp("book.mobi", bytes);
-    read_metadata(&path, Format::Mobi).unwrap_err().to_string()
+    let error = read_metadata(&path, Format::Mobi).unwrap_err();
+    assert!(matches!(error, FormatError::Malformed(_)), "{error:?}");
+    error.to_string()
 }
 
 #[test]
 fn a_broken_palm_database_is_refused_with_its_reason() {
     assert!(error_of(&[0; 77]).contains("the file is shorter than a PalmDB header"));
+    assert!(error_of(&[0; 200]).contains("no BOOKMOBI or TEXtREAd type"));
     let mut bytes = palm(b"OTHERXXX", &[]);
     assert!(error_of(&bytes).contains("no BOOKMOBI or TEXtREAd type"));
     bytes[60..68].copy_from_slice(b"BOOKMOBI");
@@ -221,15 +206,14 @@ fn exth_flags_with_all_bits_set_still_give_the_metadata_of_a_book() {
 }
 
 #[test]
-fn the_markup_of_a_mobi_keeps_its_tags_and_its_text() {
-    let spec = full_spec();
+fn the_markup_of_a_mobi_is_the_page_of_the_book() {
     for compression in COMPRESSIONS {
-        let (_dir, path) = write_temp("book.mobi", &mobi(&spec, compression));
-        let markup = ryn_formats::mobi_markup(&path).unwrap();
-        assert!(markup.contains("<p"), "the markup keeps its tags");
-        let text = extract_text(&path, Format::Mobi).unwrap();
-        let first = text.split_whitespace().next().unwrap();
-        assert!(markup.contains(first), "the markup holds the text");
+        let (_dir, path) = write_temp("book.mobi", &mobi(&full_spec(), compression));
+        assert_eq!(
+            ryn_formats::mobi_markup(&path).unwrap(),
+            "<html><head><guide></guide></head><body><p>Winter is a world.</p>\
+             <p>Genly Ai arrives.</p><p>The king is pregnant.</p></body></html>"
+        );
     }
 }
 

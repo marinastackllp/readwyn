@@ -499,7 +499,7 @@ ReaderCalls {
             library: by_ref LibraryId,
             book: copy BookId,
         ) -> ApiResult<Option<ReadingPosition>> = Ok(None);
-        Guest lib ComicBook
+        Guest with_queued_place ComicBook
         fn comic_book(&self, library: by_ref LibraryId, book: copy BookId) -> ApiResult<ComicBook>;
         Reading after_queue PutBookmark
         fn put_bookmark(

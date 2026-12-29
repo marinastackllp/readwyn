@@ -4,19 +4,22 @@ use super::*;
 
 #[test]
 fn the_language_of_a_source_book_stays_inside_its_attribute() {
-    let page = cover_page("T", "cover-1.jpg", Some("en\" onload=\"alert(1)"));
-    assert!(
-        page.contains(" xml:lang=\"en&quot; onload=&quot;alert(1)\""),
-        "{page}"
-    );
-    assert!(!page.contains("\" onload=\""), "{page}");
-}
-
-#[test]
-fn a_cover_page_holds_no_control_character() {
-    let page = cover_page("T\u{1}", "cover-1.jpg", Some("en\0"));
-    assert!(page.chars().all(escape::is_xml_char), "{page:?}");
-    assert!(page.contains(" xml:lang=\"en\" lang=\"en\""), "{page}");
+    for (title, language, attributes) in [
+        (
+            "T",
+            "en\" onload=\"alert(1)",
+            " xml:lang=\"en&quot; onload=&quot;alert(1)\"",
+        ),
+        ("T\u{1}", "en\0", " xml:lang=\"en\" lang=\"en\""),
+    ] {
+        let page = cover_page(title, "cover-1.jpg", Some(language));
+        assert!(page.contains(attributes), "{language:?}: {page}");
+        assert!(page.contains("<title>T</title>"), "{language:?}: {page}");
+        assert!(
+            page.chars().all(escape::is_xml_char),
+            "{language:?}: {page:?}"
+        );
+    }
 }
 
 fn entries(bytes: &[u8]) -> Vec<(String, String)> {

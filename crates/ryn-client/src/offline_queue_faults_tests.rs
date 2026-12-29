@@ -1,22 +1,12 @@
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use super::tests::{offline, word};
 use super::*;
-
-fn word(term: &str) -> Queued {
-    Queued::Word {
-        term: term.into(),
-        library: LibraryId("library".into()),
-        book: BookId(1),
-        at: None,
-    }
-}
 
 fn offline_in(app: &Path) -> Offline {
     fs::create_dir_all(app).unwrap();
-    let offline = Offline::new(app.join("Offline"));
-    offline.set_server(Some("server"));
-    offline
+    offline(&app.join("Offline"))
 }
 
 fn queue_file(app: &Path) -> PathBuf {
@@ -76,27 +66,6 @@ fn a_queue_that_does_not_read_gives_the_fault() {
 }
 
 #[test]
-fn a_part_of_a_line_that_a_stop_left_hides_no_change() {
-    let base = tempfile::tempdir().unwrap();
-    let app = base.path().join("app");
-    let offline = offline_in(&app);
-    offline.push(&word("harbour")).unwrap();
-    let mut file = fs::OpenOptions::new()
-        .append(true)
-        .open(queue_file(&app))
-        .unwrap();
-    file.write_all(b"{\"kind\":\"word\",\"term\":\"caf\xc3")
-        .unwrap();
-    drop(file);
-
-    assert_eq!(offline.read_pending().unwrap().words, 1);
-    offline.push(&word("lighthouse")).unwrap();
-
-    assert_eq!(offline.read_pending().unwrap().words, 2);
-    assert_eq!(offline.queued(), [word("harbour"), word("lighthouse")]);
-}
-
-#[test]
 fn a_change_of_a_newer_version_stays_and_the_flush_stops_at_it() {
     let base = tempfile::tempdir().unwrap();
     let app = base.path().join("app");
@@ -138,7 +107,7 @@ fn a_change_of_a_newer_version_stays_and_the_flush_stops_at_it() {
 }
 
 #[test]
-fn a_part_of_a_line_that_a_stop_left_does_not_stop_the_flush() {
+fn a_part_of_a_line_that_a_stop_left_hides_no_change_and_stops_no_flush() {
     let base = tempfile::tempdir().unwrap();
     let app = base.path().join("app");
     let offline = offline_in(&app);
@@ -150,7 +119,9 @@ fn a_part_of_a_line_that_a_stop_left_does_not_stop_the_flush() {
     file.write_all(b"{\"kind\":\"word\",\"term\":\"caf\xc3")
         .unwrap();
     drop(file);
+    assert_eq!(offline.read_pending().unwrap().words, 1);
     offline.push(&word("lighthouse")).unwrap();
+    assert_eq!(offline.read_pending().unwrap().words, 2);
 
     let sent = std::sync::Mutex::new(Vec::new());
     offline
@@ -220,6 +191,7 @@ fn a_queue_that_does_not_read_keeps_the_place_of_the_copy() {
         })
         .unwrap();
     offline.remember_position(&library, book, &here);
+    let asked = offline.details.lock()[&(library.clone(), book)].place_changes;
     let file = queue_file(&app);
     fs::rename(&file, file.with_extension("kept")).unwrap();
     let memory = PathBuf::from(format!("/proc/{}/mem", std::process::id()));
@@ -230,8 +202,7 @@ fn a_queue_that_does_not_read_keeps_the_place_of_the_copy() {
         offset: 10,
     };
     assert_eq!(offline.place_changes_of(&library, book), None);
-    let now = offline.details.lock()[&(library.clone(), book)].place_changes;
-    offline.remember_server_position(&library, book, (Some(&server), now));
+    offline.remember_server_position(&library, book, (Some(&server), asked));
 
     let kept: ReadingPosition =
         serde_json::from_slice(&fs::read(dir.join("position.json")).unwrap()).unwrap();

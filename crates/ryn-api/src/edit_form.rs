@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use ryn_parse::clean::clean_value;
+
 use crate::details::{
     parse_estimate, parse_page_count, parse_pubdate, parse_series_index, stored_description,
 };
@@ -208,10 +210,15 @@ impl EditValues {
         if changed(EditField::Series) || changed(EditField::Number) {
             let series = |of: &EditValues| -> Result<Option<SeriesRef>, String> {
                 let index = parse_series_index(&of.number)?.unwrap_or(1.0);
-                Ok(text(&of.series).map(|name| SeriesRef { name, index }))
+                Ok(clean_value(&of.series).map(|name| SeriesRef { name, index }))
             };
-            edit.series = Some(series(v)?);
-            edit.seen.series = series(stored).ok().flatten();
+            let wanted = series(v)?;
+            // A number without a name is no series, and it removes none: another computer can have
+            // added one.
+            if wanted.is_some() || clean_value(&stored.series).is_some() {
+                edit.series = Some(wanted);
+                edit.seen.series = series(stored).ok().flatten();
+            }
         }
         if changed(EditField::Publisher) {
             edit.publisher = Some(text(&v.publisher));

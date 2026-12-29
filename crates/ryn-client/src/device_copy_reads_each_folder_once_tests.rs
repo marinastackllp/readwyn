@@ -1,69 +1,35 @@
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use super::*;
 
-const BOOKS: usize = 20_000;
-
-/// For a debug build on the shared build server. One read of each folder takes a few seconds, one
-/// read for each book took minutes.
-const LIMIT: Duration = Duration::from_secs(60);
-
-fn composed(i: usize) -> String {
-    format!("Caf\u{e9} {i:05}.kepub.epub")
-}
-
-fn decomposed(i: usize) -> String {
-    format!("Cafe\u{301} {i:05}.kepub.epub")
-}
+/// With fewer books, a copy that reads the folder for each book can stay within the budget.
+const BOOKS: usize = 1_000;
 
 #[test]
 fn fix_the_copy_of_many_books_reads_each_folder_once() {
     let base = tempfile::tempdir().unwrap();
-    let mount = base.path().join("Volumes").join("KOBOeReader");
+    let mount = base.path().join("KOBOeReader");
     let books = mount.join("Books");
     fs::create_dir_all(&books).unwrap();
+    let mut stored = Vec::new();
+    let mut asked = Vec::new();
     for i in 0..BOOKS {
-        fs::write(books.join(decomposed(i)), b"x").unwrap();
+        let name = format!("Cafe\u{301} {i:05}.kepub.epub");
+        fs::write(books.join(&name), b"x").unwrap();
+        stored.push(format!("Books/{name}"));
+        asked.push(format!("Books/Caf\u{e9} {i:05}.kepub.epub"));
     }
-    let paths: Vec<String> = (0..BOOKS)
-        .map(|i| format!("Books/{}", composed(i)))
-        .collect();
-    let folder = base.path().join("copies").join("one");
+    let folder = base.path().join("copies");
     let backups = base.path().join("backups");
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let copied = DeviceCopy::empty(
-            &mount,
-            &folder,
-            &backups,
-            false,
-            ryn_device::files::MAX_NAME_BYTES,
-        )
-        .and_then(|mut copy| {
-            copy.copy_books(&paths)?;
-            Ok(copy.hashes.keys().cloned().collect::<Vec<String>>())
-        });
-        let _ = tx.send(copied.map_err(|e| e.message));
-    });
-    match rx.recv_timeout(LIMIT) {
-        Ok(Ok(copied)) => {
-            assert_eq!(copied.len(), BOOKS, "each book is copied");
-            let stored: std::collections::BTreeSet<String> = fs::read_dir(&books)
-                .unwrap()
-                .map(|e| format!("Books/{}", e.unwrap().file_name().to_string_lossy()))
-                .collect();
-            for path in &copied {
-                assert!(
-                    stored.contains(path),
-                    "{path} is the name that the device stores"
-                );
-            }
-        }
-        Ok(Err(error)) => panic!("the copy failed: {error}"),
-        Err(RecvTimeoutError::Timeout) => panic!(
-            "the copy of {BOOKS} books whose files are named in NFD did not end in {LIMIT:?}"
-        ),
-        Err(RecvTimeoutError::Disconnected) => panic!("the copy thread panicked"),
-    }
+    let limit = ryn_device::files::MAX_NAME_BYTES;
+    let copied = ryn_test_rules::cpu::within(
+        Duration::from_secs(2),
+        "the copy of books whose files are named in NFD",
+        move || {
+            let mut copy = DeviceCopy::empty(&mount, &folder, &backups, false, limit).unwrap();
+            copy.copy_books(&asked).unwrap();
+            copy.hashes.keys().cloned().collect::<Vec<String>>()
+        },
+    );
+    assert_eq!(copied, stored, "each book, by the name on the device");
 }

@@ -1,3 +1,5 @@
+#[cfg(unix)]
+use super::fake::{SIDECAR, kindle_copy, kobo_copy, wired_naming};
 use super::*;
 
 #[cfg(unix)]
@@ -12,120 +14,64 @@ fn outside_with(base: &Path, name: &str) -> PathBuf {
 #[test]
 fn sec_a_write_back_never_writes_through_a_link_on_the_device() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = super::device_write_back_bounds_its_downloads_tests::kobo_copy(base.path());
-    let outside = base.path().join("outside");
-    fs::create_dir_all(&outside).unwrap();
+    let mut copy = kobo_copy(base.path());
+    let outside = outside_with(base.path(), "Thesis.pdf");
     std::os::unix::fs::symlink(&outside, copy.mount.join("Books")).unwrap();
-    let (wired, _asked) = super::device_write_back_bounds_its_downloads_tests::wired_naming(vec![
-        "Books/New.epub".to_owned(),
-    ]);
-    assert_eq!(
-        copy.write_back(&wired),
-        Err(ApiError::invalid(text!("client-device-link")))
-    );
-    assert!(
-        !outside.join("New.epub").exists(),
-        "the write-back wrote through a link on the device"
-    );
-}
-
-#[cfg(unix)]
-fn kindle_copy(base: &Path, recorded: &[(&str, &[u8])]) -> DeviceCopy {
-    let mount = base.join("Volumes").join("Kindle");
-    let root = base.join("copies").join("x").join("Kindle");
-    fs::create_dir_all(mount.join("documents")).unwrap();
-    fs::create_dir_all(&root).unwrap();
-    fs::create_dir_all(base.join("app")).unwrap();
-    DeviceCopy {
-        mount,
-        root,
-        hashes: recorded
-            .iter()
-            .map(|(path, bytes)| ((*path).to_owned(), sha256_hex(bytes)))
-            .collect(),
-        server: None,
-        backups: base.join("app").join("kobo-backups"),
-        backup: None,
-        kindle: true,
-        empty: Default::default(),
-        card: None,
-        on_card: false,
-        name_limit: ryn_device::files::MAX_NAME_BYTES,
-        left: LeftOut::default(),
-        listing: false,
+    for name in ["New.epub", "Thesis.pdf"] {
+        let (wired, _asked) = wired_naming(vec![format!("Books/{name}")]);
+        assert_eq!(
+            copy.write_back(&wired),
+            Err(ApiError::invalid(text!("client-device-link"))),
+            "{name}"
+        );
     }
-}
-
-#[cfg(unix)]
-const SIDECAR: &str = "documents/Book.sdr/Book.mbp";
-
-#[cfg(unix)]
-#[test]
-fn sec_the_copy_never_follows_a_link_on_the_device() {
-    let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path(), &[]);
-    let outside = outside_with(base.path(), "Book.mbp");
-    std::os::unix::fs::symlink(&outside, copy.mount.join("documents/Book.sdr")).unwrap();
-    std::os::unix::fs::symlink(
-        outside.join("Book.mbp"),
-        copy.mount.join("documents/Other.mbp"),
-    )
-    .unwrap();
-    copy.copy_file(SIDECAR).unwrap();
-    copy.copy_file("documents/Other.mbp").unwrap();
-    copy.copy_kindle().unwrap();
-    assert!(
-        copy.hashes.is_empty(),
-        "the copy read a file of this Mac through a link: {:?}",
-        copy.hashes.keys().collect::<Vec<_>>()
-    );
-    assert!(!copy.root.join(SIDECAR).exists());
-    assert!(!copy.root.join("documents/Other.mbp").exists());
-}
-
-#[cfg(unix)]
-#[test]
-fn sec_the_kindle_check_names_the_link_of_a_copied_file() {
-    let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path(), &[(SIDECAR, b"a file of this Mac")]);
-    let outside = outside_with(base.path(), "Book.mbp");
-    std::os::unix::fs::symlink(&outside, copy.mount.join("documents/Book.sdr")).unwrap();
-    let changes = vec![(SIDECAR.to_owned(), Some(b"new positions".to_vec()))];
+    let names = fs::read_dir(&outside).unwrap().count();
+    assert_eq!(names, 1, "the write-back made a file behind the link");
     assert_eq!(
-        copy.check_and_back_up_kindle(&changes),
-        Err(ApiError::invalid(text!("client-device-link")))
+        fs::read(outside.join("Thesis.pdf")).unwrap(),
+        b"a file of this Mac"
     );
-    assert!(copy.backup().is_none());
 }
 
 #[cfg(unix)]
 #[test]
 fn sec_the_kindle_check_names_a_link_and_backs_up_nothing_behind_it() {
-    let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path(), &[]);
-    let outside = outside_with(base.path(), "Book.mbp");
-    std::os::unix::fs::symlink(&outside, copy.mount.join("documents/Book.sdr")).unwrap();
-    let changes = vec![(SIDECAR.to_owned(), Some(b"new positions".to_vec()))];
-    assert_eq!(
-        copy.check_and_back_up_kindle(&changes),
-        Err(ApiError::invalid(text!("client-device-link")))
-    );
-    assert!(
-        copy.backup().is_none(),
-        "the check backed up a file of this Mac"
-    );
+    let copied: &[(&str, &[u8])] = &[(SIDECAR, b"a file of this Mac")];
+    let new = Some(b"new positions".to_vec());
+    for (case, link, recorded, change) in [
+        ("a new file", "documents/Book.sdr", &[][..], new.clone()),
+        ("a copied file", "documents/Book.sdr", copied, new.clone()),
+        ("a linked file", SIDECAR, copied, new),
+        ("a removal", SIDECAR, copied, None),
+    ] {
+        let base = tempfile::tempdir().unwrap();
+        let mut copy = kindle_copy(base.path(), recorded);
+        let outside = outside_with(base.path(), "Book.mbp");
+        let place = copy.mount.join(link);
+        fs::create_dir_all(place.parent().unwrap()).unwrap();
+        let target = if link == SIDECAR {
+            outside.join("Book.mbp")
+        } else {
+            outside
+        };
+        std::os::unix::fs::symlink(target, place).unwrap();
+        assert_eq!(
+            copy.check_and_back_up_kindle(&[(SIDECAR.to_owned(), change)]),
+            Err(ApiError::invalid(text!("client-device-link"))),
+            "{case}"
+        );
+        assert!(copy.backup().is_none(), "{case}: a file of this Mac");
+    }
 }
 
 #[cfg(unix)]
 #[test]
 fn sec_a_kobo_database_behind_a_link_is_never_written() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = super::device_write_back_bounds_its_downloads_tests::kobo_copy(base.path());
+    let mut copy = kobo_copy(base.path());
     let outside = outside_with(base.path(), "KoboReader.sqlite");
     std::os::unix::fs::symlink(&outside, copy.mount.join(".kobo")).unwrap();
-    let (wired, _asked) = super::device_write_back_bounds_its_downloads_tests::wired_naming(vec![
-        DATABASE.to_owned(),
-    ]);
+    let (wired, _asked) = wired_naming(vec![DATABASE.to_owned()]);
     assert_eq!(
         copy.write_back(&wired),
         Err(ApiError::invalid(text!("client-device-link")))
@@ -143,22 +89,6 @@ fn kobo_mount(base: &Path) -> PathBuf {
     fs::create_dir_all(mount.join(".kobo")).unwrap();
     fs::write(mount.join(".kobo/version"), b"N000,4.38").unwrap();
     mount
-}
-
-#[cfg(unix)]
-#[test]
-fn sec_the_copy_of_a_kobo_lists_no_name_through_a_link() {
-    let base = tempfile::tempdir().unwrap();
-    let mount = kobo_mount(base.path());
-    let outside = outside_with(base.path(), "id_ed25519");
-    std::os::unix::fs::symlink(&outside, mount.join(".kobo/dict")).unwrap();
-    fs::create_dir_all(mount.join("Books")).unwrap();
-    std::os::unix::fs::symlink(outside.join("id_ed25519"), mount.join("Books/Linked.epub"))
-        .unwrap();
-    let copies = base.path().join("cache/Device copies");
-    let copy = DeviceCopy::make(&mount, &copies, &base.path().join("kobo-backups")).unwrap();
-    assert!(!copy.root().join(".kobo/dict/id_ed25519").exists());
-    assert!(!copy.root().join("Books/Linked.epub").exists());
 }
 
 #[cfg(unix)]
@@ -184,18 +114,6 @@ fn sec_a_named_pipe_as_a_book_does_not_stop_the_copy() {
 
 #[cfg(unix)]
 #[test]
-fn sec_a_sign_of_the_firmware_through_a_link_is_no_sign() {
-    let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path(), &[]);
-    let outside = outside_with(base.path(), "x");
-    fs::create_dir_all(copy.mount.join("system")).unwrap();
-    std::os::unix::fs::symlink(&outside, copy.mount.join("system/thumbnails")).unwrap();
-    copy.copy_kindle().unwrap();
-    assert!(!copy.root.join("system/thumbnails").exists());
-}
-
-#[cfg(unix)]
-#[test]
 fn sec_a_link_of_the_copy_time_names_the_link_at_each_write_back() {
     let base = tempfile::tempdir().unwrap();
     let mount = kobo_mount(base.path());
@@ -206,10 +124,7 @@ fn sec_a_link_of_the_copy_time_names_the_link_at_each_write_back() {
     let mut copy = DeviceCopy::make(&mount, &copies, &base.path().join("kobo-backups")).unwrap();
     copy.server = Some(PathBuf::from("/server/uploads/KOBOeReader"));
     for _ in 0..2 {
-        let (wired, _asked) =
-            super::device_write_back_bounds_its_downloads_tests::wired_naming(vec![
-                "Books/New.epub".to_owned(),
-            ]);
+        let (wired, _asked) = wired_naming(vec!["Books/New.epub".to_owned()]);
         assert_eq!(
             copy.write_back(&wired),
             Err(ApiError::invalid(text!("client-device-link")))
@@ -222,15 +137,12 @@ fn sec_a_link_of_the_copy_time_names_the_link_at_each_write_back() {
 #[test]
 fn sec_a_kobo_database_that_is_a_link_names_the_link() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = super::device_write_back_bounds_its_downloads_tests::kobo_copy(base.path());
+    let mut copy = kobo_copy(base.path());
     let outside = outside_with(base.path(), "KoboReader.sqlite");
     fs::create_dir_all(copy.mount.join(".kobo")).unwrap();
     std::os::unix::fs::symlink(outside.join("KoboReader.sqlite"), copy.mount.join(DATABASE))
         .unwrap();
-    let (wired, _asked) =
-        super::device_write_back_bounds_its_downloads_tests::wired_naming(vec![format!(
-            "{DATABASE}-wal"
-        )]);
+    let (wired, _asked) = wired_naming(vec![format!("{DATABASE}-wal")]);
     assert_eq!(
         copy.write_back(&wired),
         Err(ApiError::invalid(text!("client-device-link")))

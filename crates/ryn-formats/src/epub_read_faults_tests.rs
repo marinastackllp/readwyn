@@ -90,7 +90,7 @@ fn the_text_of_a_book_needs_each_chapter_that_the_disk_does_not_read() {
     let bytes = book();
     for place in [header_of, data_of] {
         let failing = failing_at(&bytes, place(&bytes, "OPS/b.xhtml"));
-        let text = text_of(failing, MAX_SPINE_SIZE);
+        let text = text_of(failing, MAX_SPINE_SIZE, MAX_TEXT_SIZE);
         assert!(matches!(text, Err(FormatError::Io(_))), "{text:?}");
     }
 }

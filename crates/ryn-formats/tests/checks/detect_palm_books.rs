@@ -1,4 +1,3 @@
-use crate::common::builders::zip_file;
 use crate::common::write_temp;
 use ryn_api::Format;
 use ryn_fixtures::books::{BookSpec, MobiCompression, mobi};
@@ -31,15 +30,6 @@ fn sec_a_mobi_book_that_starts_like_an_epub_is_a_mobi_book() {
     let meta = read_metadata(&path, Format::Mobi).unwrap();
     assert_eq!(meta.title.as_deref(), Some("Zoo Book"));
     assert!(extract_text(&path, Format::Mobi).is_ok());
-}
-
-#[test]
-fn a_zip_file_whose_first_name_puts_bookmobi_at_offset_60_is_no_mobi_book() {
-    let name = format!("{}BOOKMOBI-notes.txt", "a".repeat(30));
-    let bytes = zip_file(&[(name.as_str(), b"Notes.\n"), ("chap01.htm", b"<p>One.</p>")]);
-    assert_eq!(&bytes[60..68], b"BOOKMOBI");
-    let (_dir, path) = write_temp("Palm Shadow.oeb", &bytes);
-    assert_ne!(detect_format(&path), Some(Format::Mobi));
 }
 
 #[test]

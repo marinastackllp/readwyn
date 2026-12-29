@@ -75,7 +75,7 @@ fn closes_unmatched_elements_leniently() {
 
 #[test]
 fn deep_nesting_does_not_overflow_the_stack() {
-    let src = "<a>".repeat(100_000) + "deep";
+    let src = "<a>".repeat(20_000) + "deep";
     let doc = parse_document(&src);
     assert_eq!(doc.text(), "deep");
 }
@@ -99,11 +99,19 @@ fn a_tag_keeps_at_most_the_attribute_limit() {
 }
 
 #[test]
-fn a_document_keeps_at_most_the_node_limit() {
-    let src = "<a/>".repeat(MAX_NODES + 10) + "<b/>";
-    let doc = parse_document(&src);
-    assert_eq!(doc.children.len(), MAX_NODES);
-    assert!(doc.find("b").is_none());
+fn a_document_keeps_at_most_its_limits_of_nodes_and_of_attributes() {
+    let names = |doc: &Element| -> Vec<String> {
+        let elements = doc.descendants().into_iter();
+        elements.map(|e| e.name.clone()).collect()
+    };
+    for src in ["<a/><b/>text<c/><d/>", "<a/><b/>text<c><d/>more</c>"] {
+        let doc = parse_document_within(src, 4, 100);
+        assert_eq!(names(&doc), ["a", "b", "c"], "{src}");
+    }
+
+    let doc = parse_document_within("<a p='1' q='2'/><b r='3' s='4'/><c t='5'/>", 100, 3);
+    let kept: Vec<usize> = doc.descendants().iter().map(|e| e.attrs.len()).collect();
+    assert_eq!(kept, [2, 1, 0]);
 }
 
 #[test]

@@ -210,3 +210,31 @@ fn a_work_over_its_budget_fails_before_it_ends_under_nextest() {
         started.elapsed()
     );
 }
+
+fn pairs(numbers: &[u64], all: bool) -> u64 {
+    let second = if all { numbers } else { &numbers[..1] };
+    let one = |a: &u64| {
+        second
+            .iter()
+            .map(|b| std::hint::black_box(a ^ b))
+            .sum::<u64>()
+    };
+    numbers.iter().map(one).sum()
+}
+
+#[test]
+fn a_work_that_grows_with_its_input_is_linear() {
+    let numbers = |size: usize| vec![1u64; size];
+    assert_linear("one pair of each number", 2_000, numbers, |n| {
+        pairs(&n, false)
+    });
+}
+
+#[test]
+#[should_panic(expected = "each pair of the numbers grows with the square of its input")]
+fn a_work_that_grows_with_the_square_of_its_input_is_not_linear() {
+    let numbers = |size: usize| vec![1u64; size];
+    assert_linear("each pair of the numbers", 200, numbers, |n| {
+        pairs(&n, true)
+    });
+}

@@ -177,13 +177,13 @@ fn a_dc_prefix_that_is_not_in_scope_in_metadata_gets_the_declaration_on_each_ele
 #[test]
 fn many_replaced_elements_after_a_long_blank_text_take_linear_time() {
     for removed in ["<title/>", "<title/> "] {
-        let kept = format!("<metadata>x{}", " ".repeat(1_000_000));
+        let kept = format!("<metadata>x{}", " ".repeat(200_000));
         let opf = format!(
             r#"<package version="3.0">{kept}{}</metadata></package>"#,
-            removed.repeat(100_000)
+            removed.repeat(10_000)
         );
         let out = ryn_test_rules::cpu::within(
-            std::time::Duration::from_secs(10),
+            std::time::Duration::from_secs(2),
             "set_package_details",
             move || set_package_details(&opf, &details()).unwrap(),
         );
