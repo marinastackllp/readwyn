@@ -1,4 +1,5 @@
 use std::os::unix::net::UnixStream;
+use std::sync::mpsc::{Sender, channel};
 
 use zbus::connection::Builder;
 use zbus::fdo;
@@ -95,8 +96,9 @@ fn an_empty_field_of_accesskit_stays_in_the_tree() {
 
 /// An app that holds its answers until so many questions of a round wait, and then gives the last
 /// answer first.
-async fn answer_in_rounds(app: Connection, rounds: &[usize]) {
+async fn answer_in_rounds(app: Connection, rounds: &[usize], listens: Sender<()>) {
     let mut questions = zbus::MessageStream::from(&app);
+    listens.send(()).unwrap();
     for round in rounds {
         let mut waiting = Vec::new();
         while waiting.len() < *round {
@@ -139,6 +141,7 @@ fn handle_of(node: &str) -> Handle {
 #[test]
 fn a_snapshot_asks_for_the_facts_of_a_node_and_for_its_children_together() {
     let (app, probe) = UnixStream::pair().unwrap();
+    let (listens, app_listens) = channel();
     let app = std::thread::spawn(move || {
         zbus::block_on(async {
             let app = Builder::async_io_unix_stream(app)
@@ -148,20 +151,20 @@ fn a_snapshot_asks_for_the_facts_of_a_node_and_for_its_children_together() {
                 .build()
                 .await
                 .unwrap();
-            answer_in_rounds(app, &[5, 1, 15, 3]).await;
+            answer_in_rounds(app, &[5, 1, 15, 3], listens).await;
         });
     });
-    let mut handles = Vec::new();
-    let tree = zbus::block_on(async {
-        let bus = Builder::async_io_unix_stream(probe)
+    let bus = zbus::block_on(
+        Builder::async_io_unix_stream(probe)
             .p2p()
             .method_timeout(Duration::from_secs(2))
-            .build()
-            .await
-            .unwrap();
-        read_tree(&bus, handle_of("0"), 0, &mut handles).await
-    })
+            .build(),
+    )
     .unwrap();
+    // zbus drops a question that comes before the app has its stream.
+    app_listens.recv().unwrap();
+    let mut handles = Vec::new();
+    let tree = zbus::block_on(read_tree(&bus, handle_of("0"), 0, &mut handles)).unwrap();
     app.join().unwrap();
 
     let nodes = tree.each();

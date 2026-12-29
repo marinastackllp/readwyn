@@ -27,7 +27,7 @@ fn each_journey_file_reads() {
     }
 }
 
-/// On a host with a load of 100, 738 steps of `book-source` took 600 s on 2026-12-29.
+/// On a host with a load of 100, 738 steps of `book-source` took 600 s.
 const BUSY_STEP: Duration = Duration::from_millis(813);
 
 #[test]

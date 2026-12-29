@@ -34,7 +34,7 @@ const KEY_STRING: u32 = 4;
 
 const MAX_DEPTH: usize = 64;
 
-/// For each parent. The accessibility bus limits the waiting questions of a client.
+/// For each parent, not for the snapshot: the subtrees of the children multiply it.
 const CHILDREN_AT_ONCE: usize = 8;
 
 const ACTIVATE_LIMIT: Duration = Duration::from_secs(3);
