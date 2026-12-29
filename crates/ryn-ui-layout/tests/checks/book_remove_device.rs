@@ -10,9 +10,9 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::window::{Menu, MenuSpot};
 use ryn_view::state::Screen;
 
-const MOUNT: &str = "/Volumes/KOBOeReader";
+pub const MOUNT: &str = "/Volumes/KOBOeReader";
 
-fn on_the_kobo(mut books: Fake) -> Fake {
+pub fn on_the_kobo(mut books: Fake) -> Fake {
     books.devices = vec![DeviceInfo {
         name: "KOBOeReader".into(),
         mount_point: PathBuf::from(MOUNT),
@@ -50,25 +50,44 @@ fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool
 
 fn ask_from_the_page_menu(
     cx: &mut TestAppContext,
+    sync: Option<SyncPreview>,
 ) -> (
     Entity<LibraryWindow>,
     &mut VisualTestContext,
     common::Shared<(BookId, PathBuf)>,
 ) {
-    let books = on_the_kobo(middlemarch_on_shelves());
+    ask(cx, a_kobo_with(sync))
+}
+
+fn a_kobo_with(sync: Option<SyncPreview>) -> Fake {
+    let mut books = on_the_kobo(middlemarch_on_shelves());
+    books.sync = sync;
+    books
+}
+
+fn ask(
+    cx: &mut TestAppContext,
+    books: Fake,
+) -> (
+    Entity<LibraryWindow>,
+    &mut VisualTestContext,
+    common::Shared<(BookId, PathBuf)>,
+) {
     let removed = removals(&books);
     let (view, vcx) = open_page(cx, books);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    let item = bounds(vcx, "remove-from-device-item");
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
+    choose_remove(&view, vcx);
     (view, vcx, removed)
+}
+
+fn choose_remove(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
+    click_on(vcx, "remove-from-device-item");
 }
 
 #[test]
 fn the_menu_item_asks_first_and_removes_nothing() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, removed) = ask_from_the_page_menu(&mut cx);
+    let (view, vcx, removed) = ask_from_the_page_menu(&mut cx, None);
     assert!(alert_open(&view, vcx), "the alert opens");
     assert!(removed.lock().unwrap().is_empty(), "nothing goes yet");
     assert_eq!(view.read_with(vcx, |v, _| v.desk.menu), None);
@@ -97,27 +116,20 @@ fn the_menu_item_asks_first_and_removes_nothing() {
 }
 
 #[test]
-fn cancel_closes_the_alert_and_removes_nothing() {
+fn cancel_and_escape_close_the_alert_and_remove_nothing() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, removed) = ask_from_the_page_menu(&mut cx);
+    let (view, vcx, removed) = ask_from_the_page_menu(&mut cx, None);
     assert!(
         press_to(vcx, "tab", 4, Role::Button, "Cancel"),
         "Tab reaches Cancel: {:?}",
         focused(vcx)
     );
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "Cancel closes the alert");
-    assert!(removed.lock().unwrap().is_empty());
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
-}
 
-#[test]
-fn escape_closes_the_alert_and_removes_nothing() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx, removed) = ask_from_the_page_menu(&mut cx);
+    choose_remove(&view, vcx);
+    assert!(alert_open(&view, vcx), "the alert opens again");
     press(vcx, "escape");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "Escape closes the alert");
     assert!(removed.lock().unwrap().is_empty());
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
@@ -126,15 +138,17 @@ fn escape_closes_the_alert_and_removes_nothing() {
 #[test]
 fn the_danger_button_removes_the_copy_once() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, removed) = ask_from_the_page_menu(&mut cx);
+    let books = a_kobo_with(Some(nothing_of_middlemarch()));
+    let syncs = books.syncs_read.clone();
+    let (view, vcx, removed) = ask(&mut cx, books);
     assert!(
         press_to(vcx, "tab", 4, Role::Button, "Remove without syncing"),
         "Tab reaches the danger button: {:?}",
         focused(vcx)
     );
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "the alert closes");
+    assert!(syncs.lock().unwrap().is_empty(), "no sync");
     assert_eq!(
         *removed.lock().unwrap(),
         vec![(BookId(1), PathBuf::from(MOUNT))]
@@ -152,15 +166,12 @@ fn the_menu_over_the_library_asks_first_and_the_library_stays() {
     vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
     vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
     settle(vcx);
-    let item = bounds(vcx, "remove-from-device-item");
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
+    click_on(vcx, "remove-from-device-item");
     assert!(alert_open(&view, vcx), "the alert shows over the library");
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     assert!(removed.lock().unwrap().is_empty(), "nothing goes yet");
 
     press(vcx, "escape");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "Escape closes the alert");
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     assert!(removed.lock().unwrap().is_empty());
@@ -174,9 +185,7 @@ fn ask_from_a_right_click(
 ) {
     let at = MenuSpot::Pointer(400, 300);
     update(view, vcx, |v, _, cx| v.open_book_menu(book, at, cx));
-    let item = bounds(vcx, item);
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
+    click_on(vcx, item);
 }
 
 const ALERTS: [(&str, &str); 2] = [
@@ -224,31 +233,7 @@ fn an_alert_of_a_book_that_is_gone_does_not_open_for_the_next_book() {
     }
 }
 
-fn ask_with_the_sync(
-    cx: &mut TestAppContext,
-    sync: Option<SyncPreview>,
-) -> (
-    Entity<LibraryWindow>,
-    &mut VisualTestContext,
-    common::Shared<(BookId, PathBuf)>,
-) {
-    let mut books = on_the_kobo(middlemarch_on_shelves());
-    books.sync = sync;
-    let removed = removals(&books);
-    let (view, vcx) = open_page(cx, books);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    let item = bounds(vcx, "remove-from-device-item");
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
-    assert!(
-        press_to(vcx, "tab", 4, Role::Button, "Sync first, then remove"),
-        "Tab reaches the default button: {:?}",
-        focused(vcx)
-    );
-    (view, vcx, removed)
-}
-
-fn nothing_of_middlemarch() -> SyncPreview {
+pub fn nothing_of_middlemarch() -> SyncPreview {
     SyncPreview {
         id: 1,
         direction: SyncDirection::FromDevice,
@@ -266,10 +251,19 @@ fn nothing_of_middlemarch() -> SyncPreview {
 #[test]
 fn the_default_button_syncs_first_and_then_removes_the_copy() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, removed) = ask_with_the_sync(&mut cx, Some(nothing_of_middlemarch()));
+    let books = a_kobo_with(Some(nothing_of_middlemarch()));
+    let syncs = books.syncs_read.clone();
+    let (view, vcx, removed) = ask(&mut cx, books);
+    assert!(press_to(
+        vcx,
+        "tab",
+        1,
+        Role::Button,
+        "Sync first, then remove"
+    ));
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "the alert closes");
+    assert_eq!(*syncs.lock().unwrap(), [PathBuf::from(MOUNT)]);
     assert_eq!(
         *removed.lock().unwrap(),
         vec![(BookId(1), PathBuf::from(MOUNT))]
@@ -279,9 +273,15 @@ fn the_default_button_syncs_first_and_then_removes_the_copy() {
 #[test]
 fn a_sync_first_that_fails_removes_nothing_and_says_so() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, removed) = ask_with_the_sync(&mut cx, None);
+    let (view, vcx, removed) = ask_from_the_page_menu(&mut cx, None);
+    assert!(press_to(
+        vcx,
+        "tab",
+        1,
+        Role::Button,
+        "Sync first, then remove"
+    ));
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "the alert closes");
     assert!(removed.lock().unwrap().is_empty(), "the copy stays");
     let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());

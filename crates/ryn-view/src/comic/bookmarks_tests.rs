@@ -108,7 +108,7 @@ fn a_failed_change_keeps_the_bookmarks_and_shows_the_error() {
     state.comic.set_bookmarks(vec![mark("m4", 4)]);
     assert!(state.begin_remove_bookmark("m4".into()).is_some());
     state.apply_remove_bookmarks(RemovedBookmarks {
-        ids: vec!["m4".into()],
+        ids: vec![],
         gone: Err(ApiError::invalid("The Mac of the library is away.")),
     });
     assert!(!state.marks.busy);

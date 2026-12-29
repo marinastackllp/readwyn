@@ -660,18 +660,6 @@ pub fn estimate_line(seconds: u64) -> String {
     }
 }
 
-pub fn import_label(scan: Option<&CalibreScan>) -> String {
-    match scan {
-        Some(scan) if scan.books > 0 => {
-            text!(
-                "library-import-books",
-                books = books_text(scan.books.into())
-            )
-        }
-        _ => text!("library-import").to_owned(),
-    }
-}
-
 pub fn running_import<'a>(jobs: &'a [Job], library: Option<&LibraryId>) -> Option<&'a Job> {
     jobs.iter()
         .find(|j| j.runs(JobKind::Import) && library.is_none_or(|l| &j.library == l))

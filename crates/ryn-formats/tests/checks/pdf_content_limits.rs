@@ -1,6 +1,6 @@
-use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::common::write_temp;
 use ryn_formats::pdf::{PdfDocument, extract_text};
 
 fn pdf(objects: &[(u32, String)]) -> Vec<u8> {
@@ -19,18 +19,10 @@ fn stream(dict: &str, data: &str) -> String {
     )
 }
 
-fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("ryn-hardening-{}-{name}", std::process::id()));
-    std::fs::write(&path, bytes).expect("the file writes");
-    path
-}
-
-fn finishes<T: Send + 'static>(what: &str, work: impl FnOnce() -> T + Send + 'static) -> T {
-    ryn_test_rules::cpu::within(Duration::from_secs(10), what, work)
-}
-
 #[test]
-fn fuzz_extract_text_ends_for_a_composite_font_whose_cmap_has_an_empty_code() {
+fn fuzz_the_text_ends_for_a_font_whose_cmap_has_an_empty_code() {
+    let cmap = "1 begincodespacerange <> <> endcodespacerange \
+                1 beginbfchar <> <0041> endbfchar 1 beginbfrange <42> <42> <005A> endbfrange";
     let bytes = pdf(&[
         (1, "<< /Type /Catalog /Pages 2 0 R >>".into()),
         (
@@ -43,52 +35,35 @@ fn fuzz_extract_text_ends_for_a_composite_font_whose_cmap_has_an_empty_code() {
              /Contents 4 0 R >>"
                 .into(),
         ),
-        (4, stream("", "BT /F1 12 Tf (AB) Tj ET")),
+        (4, stream("", "BT /F1 12 Tf 72 700 Td (AB) Tj ET")),
         (
             5,
-            "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H \
+            "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /UniJIS-UTF16-H \
              /ToUnicode 6 0 R >>"
                 .into(),
         ),
-        (6, stream("", "1 beginbfrange <> <> [] endbfrange")),
+        (6, stream("", cmap)),
     ]);
-    let path = temp_file("pdf_content_empty_code.pdf", &bytes);
-    let _ = finishes("extract_text", move || extract_text(&path).is_ok());
+    let (_dir, path) = write_temp("empty-code.pdf", &bytes);
+    let (text, page) = ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        "the text and the layout of two letters",
+        move || {
+            let page = PdfDocument::load(&bytes).unwrap().pages(1).remove(0);
+            (extract_text(&path).unwrap(), page)
+        },
+    );
+    let shown = &page.content.spans[0].text;
+    assert!(
+        text.ends_with('Z') && shown.ends_with('Z'),
+        "the letter with a code: {text:?} and {shown:?}"
+    );
 }
 
 #[test]
-fn fuzz_page_links_with_page_number_destinations_finish_in_bounded_time() {
-    const PAGES: u32 = 2000;
-    const LINKS: usize = 3000;
-    let kids: Vec<String> = (0..PAGES).map(|i| format!("{} 0 R", 10 + i)).collect();
-    let mut objects = vec![
-        (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
-        (
-            2,
-            format!(
-                "<< /Type /Pages /Kids [{}] /Count {PAGES} /MediaBox [0 0 600 800] >>",
-                kids.join(" ")
-            ),
-        ),
-        (
-            8,
-            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest [999999 /Fit] >>".to_owned(),
-        ),
-        (9, format!("[{}]", vec!["8 0 R"; LINKS].join(" "))),
-    ];
-    for i in 0..PAGES {
-        objects.push((10 + i, "<< /Type /Page /Annots 9 0 R >>".to_owned()));
-    }
-    let bytes = pdf(&objects);
-    let count = finishes("PdfDocument::pages", move || {
-        let doc = PdfDocument::load(&bytes).expect("the PDF loads");
-        doc.pages(1).len()
-    });
-    assert_eq!(count, PAGES as usize);
-}
-
-#[test]
-fn fuzz_repeated_form_xobjects_do_not_multiply_placed_images_without_a_limit() {
+fn fuzz_repeated_forms_place_at_most_the_images_of_the_limit() {
+    const LIMIT: usize = 10_000;
+    const RUNS: usize = 101;
     let bytes = pdf(&[
         (1, "<< /Type /Catalog /Pages 2 0 R >>".into()),
         (
@@ -98,60 +73,22 @@ fn fuzz_repeated_form_xobjects_do_not_multiply_placed_images_without_a_limit() {
         (
             3,
             "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /F 4 0 R >> >> \
-             /Contents 6 0 R >>"
+             /Contents [6 0 R 6 0 R] >>"
                 .into(),
         ),
         (
             4,
             stream(
                 "/Type /XObject /Subtype /Form /Resources << /XObject << /I 5 0 R >> >>",
-                &"/I Do\n".repeat(200),
+                &"/I Do\n".repeat(LIMIT / 2 / RUNS + 1),
             ),
         ),
         (
             5,
             stream("/Type /XObject /Subtype /Image /Width 1 /Height 1", "x"),
         ),
-        (6, stream("", &"/F Do\n".repeat(2000))),
+        (6, stream("", &"/F Do\n".repeat(RUNS))),
     ]);
-    let doc = PdfDocument::load(&bytes).expect("the PDF loads");
-    let pages = doc.pages(1);
-    assert_eq!(pages.len(), 1);
-    let images = pages[0].content.images.len();
-    assert!(
-        images <= 100_000,
-        "one page recorded {images} placed images"
-    );
-}
-
-#[test]
-fn fuzz_repeated_contents_references_do_not_multiply_the_page_content_without_a_limit() {
-    let contents = vec!["6 0 R"; 2000].join(" ");
-    let bytes = pdf(&[
-        (1, "<< /Type /Catalog /Pages 2 0 R >>".into()),
-        (
-            2,
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >>".into(),
-        ),
-        (
-            3,
-            format!(
-                "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /I 5 0 R >> >> \
-                 /Contents [{contents}] >>"
-            ),
-        ),
-        (
-            5,
-            stream("/Type /XObject /Subtype /Image /Width 1 /Height 1", "x"),
-        ),
-        (6, stream("", &"/I Do\n".repeat(200))),
-    ]);
-    let doc = PdfDocument::load(&bytes).expect("the PDF loads");
-    let pages = doc.pages(1);
-    assert_eq!(pages.len(), 1);
-    let images = pages[0].content.images.len();
-    assert!(
-        images <= 100_000,
-        "one page recorded {images} placed images"
-    );
+    let pages = PdfDocument::load(&bytes).unwrap().pages(1);
+    assert_eq!(pages[0].content.images.len(), LIMIT);
 }

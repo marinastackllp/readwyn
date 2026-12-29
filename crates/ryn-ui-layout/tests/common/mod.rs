@@ -196,6 +196,8 @@ pub struct Fake {
     pub details: Shared<BookDetail>,
     pub facets: Facets,
     pub sync: Option<SyncPreview>,
+    pub syncs_read: Shared<PathBuf>,
+    pub shelved: Shared<(BookId, String, bool)>,
     pub words: MyWords,
     pub removed_words: Shared<String>,
     pub voice: BookVoice,
@@ -398,6 +400,8 @@ impl Fake {
             details: Arc::new(Mutex::new(details)),
             facets: Facets::default(),
             sync: None,
+            syncs_read: Arc::default(),
+            shelved: Arc::default(),
             words: MyWords::default(),
             removed_words: Arc::default(),
             voice: BookVoice::default(),
@@ -1196,11 +1200,18 @@ impl ryn_api::PartialBackend for Fake {
     fn set_status(&self, _: &LibraryId, _: BookId, _: Option<ReadingStatus>) -> ApiResult<()> {
         Ok(())
     }
-    fn set_shelf(&self, _: &LibraryId, _: BookId, _: &str, _: bool) -> ApiResult<()> {
-        self.saves()
+    fn set_shelf(&self, _: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
+        self.saves()?;
+        let change = (book, shelf.to_owned(), on);
+        self.shelved.lock().unwrap().push(change);
+        Ok(())
     }
-    fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
+    fn set_rating(&self, _: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
         call_back(&self.on_rating);
+        let mut details = self.details.lock().unwrap();
+        for detail in details.iter_mut().filter(|d| d.row.id == book) {
+            detail.row.rating = rating;
+        }
         Ok(())
     }
     fn set_books_status(
@@ -1304,9 +1315,10 @@ impl ryn_api::PartialBackend for Fake {
     fn preview_device_sync(
         &self,
         _: &LibraryId,
-        _: &std::path::Path,
+        device: &std::path::Path,
         _: SyncDirection,
     ) -> ApiResult<SyncPreview> {
+        self.syncs_read.lock().unwrap().push(device.to_owned());
         self.sync.clone().ok_or_else(|| ApiError::other("no sync"))
     }
     fn apply_device_sync(&self, _: &LibraryId, _: u64, _: &SyncChoices) -> ApiResult<SyncReport> {
@@ -1368,6 +1380,15 @@ impl ryn_api::PartialBackend for Fake {
         _: &str,
         _: &[ServiceChange],
     ) -> ApiResult<ServiceSyncReport> {
+        unsupported()
+    }
+    fn send_service_progress(
+        &self,
+        _: &LibraryId,
+        service: &str,
+        book: BookId,
+    ) -> ApiResult<ServiceProgressSent> {
+        self.stores(format!("progress of {} to {service}", book.0))?;
         unsupported()
     }
     fn open_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {

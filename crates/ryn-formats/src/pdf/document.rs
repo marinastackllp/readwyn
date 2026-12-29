@@ -326,20 +326,31 @@ fn parse_trailer(
     }
 }
 
+#[derive(Clone, Copy)]
+struct LoadLimits {
+    object_streams_decoded: u64,
+    object_memory: usize,
+    retry_scan: usize,
+}
+
+impl LoadLimits {
+    fn of_file(file_len: usize) -> LoadLimits {
+        LoadLimits {
+            object_streams_decoded: MAX_OBJECT_STREAM_DECODED,
+            object_memory: object_memory_limit(file_len),
+            retry_scan: file_len
+                .saturating_mul(RETRY_SCAN_FACTOR)
+                .max(MIN_RETRY_SCAN),
+        }
+    }
+}
+
 impl Document {
     pub fn load(data: &[u8]) -> Result<Document, FormatError> {
-        Document::load_within(
-            data,
-            MAX_OBJECT_STREAM_DECODED,
-            object_memory_limit(data.len()),
-        )
+        Document::load_within(data, LoadLimits::of_file(data.len()))
     }
 
-    fn load_within(
-        data: &[u8],
-        object_stream_budget: u64,
-        max_memory: usize,
-    ) -> Result<Document, FormatError> {
+    fn load_within(data: &[u8], limits: LoadLimits) -> Result<Document, FormatError> {
         if !super::has_header(data) {
             // Not UI text: an error of the reader of the file format, for developers.
             return Err(malformed("no %PDF header"));
@@ -352,11 +363,8 @@ impl Document {
         let mut next_obj = find(data, b"obj", 0);
         let mut next_trailer = find(data, b"trailer", 0);
         let mut boundaries = Boundaries::new(data);
-        let mut retry_budget = data
-            .len()
-            .saturating_mul(RETRY_SCAN_FACTOR)
-            .max(MIN_RETRY_SCAN);
-        let memory_left = Cell::new(max_memory);
+        let mut retry_budget = limits.retry_scan;
+        let memory_left = Cell::new(limits.object_memory);
         loop {
             if next_obj.is_some_and(|p| p < pos) {
                 next_obj = find(data, b"obj", pos);
@@ -449,7 +457,7 @@ impl Document {
         // first entry wins.
         let mut compressed: HashMap<u32, (usize, Object)> = HashMap::new();
         let mut left = MAX_OBJECT_STREAM_BYTES;
-        let mut decode_left = object_stream_budget;
+        let mut decode_left = limits.object_streams_decoded;
         let mut read = HashSet::new();
         for id in object_streams {
             if left == 0 || decode_left == 0 {
@@ -1375,14 +1383,6 @@ mod document_stream_limits_tests;
 #[cfg(test)]
 #[path = "document_object_stream_offsets_tests.rs"]
 mod document_object_stream_offsets_tests;
-
-#[cfg(test)]
-#[path = "document_lzw_output_limit_tests.rs"]
-mod document_lzw_output_limit_tests;
-
-#[cfg(test)]
-#[path = "document_png_predictor_limit_tests.rs"]
-mod document_png_predictor_limit_tests;
 
 #[cfg(test)]
 #[path = "document_object_stream_budget_tests.rs"]

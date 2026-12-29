@@ -9,9 +9,9 @@ use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, remove_copy, sen
 use ryn_view::settings::backups::{RestoreRequest, RestoreTarget, restore};
 
 const DUNE: BookId = BookId(1);
-const PIRANESI: BookId = BookId(2);
+const CHILDREN: BookId = BookId(2);
 const DUNE_KEPUB: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
-const PIRANESI_KEPUB: &str = "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub";
+const CHILDREN_KEPUB: &str = "Frank Herbert/Children of Dune - Frank Herbert.kepub.epub";
 
 const STOPPED: &str = "The sync Device → Readwyn did not complete, so the e-reader did not \
      change. Some highlights or notes on the device cannot be read, are too long to sync, \
@@ -43,10 +43,10 @@ fn on_the_kobo(book: BookId, path: &str) -> (KoboBook, CalibreDeviceEntry) {
     (on_device, entry)
 }
 
-fn synced_kobo(change: &str) -> (Env, LibraryId) {
+fn synced_kobo() -> (Env, LibraryId) {
     let env = Env::new();
-    let lib = env.imported();
-    let (books, entries): (Vec<_>, Vec<_>) = [(DUNE, DUNE_KEPUB), (PIRANESI, PIRANESI_KEPUB)]
+    let lib = env.imported_books(&[DUNE, CHILDREN]);
+    let (books, entries): (Vec<_>, Vec<_>) = [(DUNE, DUNE_KEPUB), (CHILDREN, CHILDREN_KEPUB)]
         .map(|(book, path)| on_the_kobo(book, path))
         .into_iter()
         .unzip();
@@ -54,11 +54,14 @@ fn synced_kobo(change: &str) -> (Env, LibraryId) {
     ryn_fixtures::kobo::write_calibre_device_files(&env.kobo(), "main", &entries);
     let report = env.sync(&lib, SyncDirection::FromDevice);
     assert_eq!(report.highlights_added, 2, "{report:?}");
+    (env, lib)
+}
+
+fn change_the_database(env: &Env, change: &str) {
     rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite"))
         .unwrap()
         .execute_batch(change)
         .unwrap();
-    (env, lib)
 }
 
 fn request(lib: &LibraryId, book: BookId, mount: &Path, sync_first: bool) -> DeviceCopyRequest {
@@ -78,23 +81,25 @@ fn request(lib: &LibraryId, book: BookId, mount: &Path, sync_first: bool) -> Dev
     }
 }
 
-fn the_actions_stop(env: &Env, lib: &LibraryId, book: BookId, mount: &Path, file: &Path) {
+fn the_actions_stop(env: &Env, lib: &LibraryId, mount: &Path, file: &Path) {
     let before = std::fs::read(file).unwrap();
-    let removed = remove_copy(&env.core, &request(lib, book, mount, true));
+    let removed = remove_copy(&env.core, &request(lib, DUNE, mount, true));
     assert!(
         file.is_file(),
         "the book went from the device with a highlight that the library does not have: \
          {removed:?}"
     );
     assert_eq!(removed.map_err(|e| e.message), Err(STOPPED.to_owned()));
-    let sent = send_again(&env.core, &request(lib, book, mount, true));
+    let sent = send_again(&env.core, &request(lib, DUNE, mount, true));
     assert_eq!(
         sent.map(|_| ()).map_err(|e| e.message),
         Err(STOPPED.to_owned())
     );
     assert!(std::fs::read(file).unwrap() == before, "the copy changed");
+}
 
-    remove_copy(&env.core, &request(lib, book, mount, false)).unwrap();
+fn the_book_goes_without_a_sync(env: &Env, lib: &LibraryId, mount: &Path, file: &Path) {
+    remove_copy(&env.core, &request(lib, DUNE, mount, false)).unwrap();
     assert!(!file.exists());
 }
 
@@ -102,31 +107,37 @@ const ANOTHER_BOOKMARK_TABLE: &str = "ALTER TABLE Bookmark RENAME COLUMN Annotat
 
 #[test]
 fn the_action_stops_if_the_highlights_of_a_kobo_do_not_read() {
-    let (env, lib) = synced_kobo(ANOTHER_BOOKMARK_TABLE);
+    let (env, lib) = synced_kobo();
+    change_the_database(&env, ANOTHER_BOOKMARK_TABLE);
     let file = env.kobo().join(DUNE_KEPUB);
-    the_actions_stop(&env, &lib, DUNE, &env.kobo(), &file);
+    the_actions_stop(&env, &lib, &env.kobo(), &file);
+    the_book_goes_without_a_sync(&env, &lib, &env.kobo(), &file);
 }
 
 /// 70,000 bytes are over the limit of a sync, 1,100,000 bytes also over the limit of the read of
 /// the device database.
 #[test]
 fn the_action_stops_for_the_book_with_a_note_that_is_too_long_to_sync() {
+    let (env, lib) = synced_kobo();
+    let file = env.kobo().join(DUNE_KEPUB);
     for bytes in [70_000, 1_100_000] {
-        let (env, lib) = synced_kobo(&format!(
+        let long_note = format!(
             "UPDATE Bookmark SET Type = 'note', Annotation = printf('%.{bytes}c', 'n')
              WHERE BookmarkID = 'first-1';"
-        ));
-        let file = env.kobo().join(DUNE_KEPUB);
-        the_actions_stop(&env, &lib, DUNE, &env.kobo(), &file);
-
-        remove_copy(&env.core, &request(&lib, PIRANESI, &env.kobo(), true)).unwrap();
-        assert!(!env.kobo().join(PIRANESI_KEPUB).exists());
+        );
+        change_the_database(&env, &long_note);
+        the_actions_stop(&env, &lib, &env.kobo(), &file);
     }
+    the_book_goes_without_a_sync(&env, &lib, &env.kobo(), &file);
+
+    remove_copy(&env.core, &request(&lib, CHILDREN, &env.kobo(), true)).unwrap();
+    assert!(!env.kobo().join(CHILDREN_KEPUB).exists());
 }
 
 #[test]
 fn the_restore_of_a_backup_stops_if_the_highlights_do_not_read() {
-    let (env, lib) = synced_kobo(ANOTHER_BOOKMARK_TABLE);
+    let (env, lib) = synced_kobo();
+    change_the_database(&env, ANOTHER_BOOKMARK_TABLE);
     let restore = RestoreRequest {
         backup: "2026-12-03T20-19-47Z.1a2b3c4d".into(),
         time: "3 Dec, 20:19".into(),
@@ -144,7 +155,7 @@ fn the_restore_of_a_backup_stops_if_the_highlights_do_not_read() {
 #[test]
 fn the_action_stops_if_the_highlights_of_a_kindle_book_do_not_read() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mount: PathBuf = env.paths.mount_roots[0].join("Kindle");
     let spec = ryn_fixtures::calibre::standard_books().remove(0).spec;
     let book = KindleBook::new("documents/Dune - Frank Herbert.azw3", spec, 0x00D0_0E01);
@@ -168,5 +179,6 @@ fn the_action_stops_if_the_highlights_of_a_kindle_book_do_not_read() {
     assert_eq!(report.highlights_added, 1, "{report:?}");
 
     std::fs::write(&highlights, &data[..data.len() - 1]).unwrap();
-    the_actions_stop(&env, &lib, DUNE, &mount, &file);
+    the_actions_stop(&env, &lib, &mount, &file);
+    the_book_goes_without_a_sync(&env, &lib, &mount, &file);
 }

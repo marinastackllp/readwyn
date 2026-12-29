@@ -1,8 +1,6 @@
-use std::path::PathBuf;
 use std::process::Command;
 
-use ryn_api::FolderUse;
-use ryn_core::access::{Bookmarks, SystemBookmarks, sandboxed};
+use ryn_core::access::sandboxed;
 
 const CHILD: &str = "RYN_ACCESS_SANDBOX_AND_BOOKMARKS_CHILD";
 
@@ -11,19 +9,6 @@ fn test_name(function: &str) -> String {
         Some((_, module)) => format!("{module}::{function}"),
         None => function.to_owned(),
     }
-}
-
-fn unique_folder(tag: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-hardening-m28-{tag}-{}-{nanos}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 #[test]
@@ -56,36 +41,34 @@ fn mut_sandboxed_follows_the_container_variable() {
     );
 }
 
-#[test]
-fn mut_a_bookmark_that_does_not_resolve_opens_nothing() {
-    assert_eq!(SystemBookmarks.open(b"not a bookmark"), None);
-    assert_eq!(SystemBookmarks.open(&[]), None);
-}
-
 #[cfg(target_os = "macos")]
-#[test]
-fn mut_a_system_bookmark_opens_its_folder() {
-    for with in [FolderUse::Read, FolderUse::ReadWrite] {
-        let dir = unique_folder("bookmark");
-        let bookmark = SystemBookmarks.create(&dir, with).unwrap();
-        assert!(bookmark.len() > 1, "a bookmark has content ({with:?})");
-        let opened = SystemBookmarks
-            .open(&bookmark)
-            .expect("the bookmark of a folder that exists opens");
-        assert_eq!(
-            std::fs::canonicalize(&opened.folder).unwrap(),
-            std::fs::canonicalize(&dir).unwrap()
-        );
-        assert!(
-            !opened.stale,
-            "a new bookmark of a folder that did not move is not stale ({with:?})"
-        );
-    }
-}
+mod bookmarks {
+    use ryn_api::FolderUse;
+    use ryn_core::access::{Bookmarks, SystemBookmarks};
 
-#[cfg(not(target_os = "macos"))]
-#[test]
-fn mut_this_system_makes_no_bookmark() {
-    let dir = unique_folder("bookmark");
-    assert!(SystemBookmarks.create(&dir, FolderUse::Read).is_err());
+    #[test]
+    fn mut_a_bookmark_that_does_not_resolve_opens_nothing() {
+        assert_eq!(SystemBookmarks.open(b"not a bookmark"), None);
+        assert_eq!(SystemBookmarks.open(&[]), None);
+    }
+
+    #[test]
+    fn mut_a_system_bookmark_opens_its_folder() {
+        for with in [FolderUse::Read, FolderUse::ReadWrite] {
+            let dir = tempfile::tempdir().unwrap();
+            let bookmark = SystemBookmarks.create(dir.path(), with).unwrap();
+            assert!(bookmark.len() > 1, "a bookmark has content ({with:?})");
+            let opened = SystemBookmarks
+                .open(&bookmark)
+                .expect("the bookmark of a folder that exists opens");
+            assert_eq!(
+                std::fs::canonicalize(&opened.folder).unwrap(),
+                std::fs::canonicalize(dir.path()).unwrap()
+            );
+            assert!(
+                !opened.stale,
+                "a new bookmark of a folder that did not move is not stale ({with:?})"
+            );
+        }
+    }
 }

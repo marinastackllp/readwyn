@@ -1,27 +1,14 @@
 use crate::support::{Env, START};
 use ryn_api::ServiceKey;
 use ryn_api::calls::*;
-use ryn_http::{Method, Response};
 use ryn_store::StepClock;
 use ryn_text::text;
 
-const GR: &str = "https://www.goodreads.com";
 const HOUR: i64 = 3_600_000;
 
 fn started() -> Env {
     let env = Env::new();
-    for (method, path, token) in [
-        (Method::Get, "request_token", "req"),
-        (Method::Post, "access_token", "user"),
-    ] {
-        env.http.on(
-            method,
-            &format!("{GR}/oauth/{path}"),
-            Response::ok(format!(
-                "oauth_token={token}-token&oauth_token_secret={token}-secret"
-            )),
-        );
-    }
+    env.on_goodreads();
     env.core.begin_connect("goodreads").unwrap();
     env
 }

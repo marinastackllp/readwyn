@@ -1,38 +1,13 @@
 use std::io::{Cursor, Write};
-use std::sync::Arc;
 use std::time::Duration;
 
 use ryn_api::calls::*;
 use ryn_api::health::Check;
 use ryn_api::{BookId, Format, SeriesRef, Timestamp};
-use ryn_store::StepClock;
 use ryn_store::{BlobRef, Event, Store};
 use zip::write::SimpleFileOptions;
 
-use crate::Core;
-
-fn core(home: &std::path::Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: StepClock::at(1_800_000_000_000, 1),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: http.clone(),
-            metadata_sources: crate::default_metadata_sources(http.clone(), None),
-            sync_services: crate::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
+use crate::test_support::core;
 
 fn isbn(n: u64) -> String {
     let body = format!("978{:09}", n);

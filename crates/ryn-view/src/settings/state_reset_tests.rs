@@ -30,11 +30,8 @@ fn the_server_group_offers_a_reset_beside_the_message_of_a_damaged_file() {
     );
     state.begin_server_switch(true);
     assert_eq!(state.server_parts().reset, None);
-}
 
-#[test]
-fn another_failure_offers_no_reset() {
-    let state = SettingsState {
+    let another_fault = SettingsState {
         server: Some(ServerStatus {
             running: true,
             listen_error: Some("The port 7313 is in use.".into()),
@@ -42,7 +39,7 @@ fn another_failure_offers_no_reset() {
         }),
         ..SettingsState::default()
     };
-    assert_eq!(state.server_parts().reset, None);
+    assert_eq!(another_fault.server_parts().reset, None);
 }
 
 #[test]
@@ -79,40 +76,4 @@ fn each_alert_of_a_reset_says_what_goes() {
     assert_eq!(title, "Reset the access to your folders?");
     assert!(message.contains("forgets the folders"), "{message}");
     assert!(message.contains("keeps the old file"), "{message}");
-}
-
-#[test]
-fn a_confirmed_reset_calls_the_backend_and_loads_its_list_again() {
-    let mut state = SettingsState {
-        confirm: Some(Confirm::ResetFile {
-            file: DamagedFile::ServerKey,
-        }),
-        ..SettingsState::default()
-    };
-    assert_eq!(
-        state.begin_confirmed(),
-        Some(ConfirmRun::Call(ConfirmCall::ResetDamagedFile(
-            DamagedFile::ServerKey
-        )))
-    );
-    assert_eq!(
-        Confirmed::FileReset(DamagedFile::ServerSettings).reload(),
-        Reload::shared(SettingsList::Devices, SharedChange::Server)
-    );
-    assert_eq!(
-        Confirmed::FileReset(DamagedFile::ServerKey).reload(),
-        Reload::shared(SettingsList::Devices, SharedChange::Server)
-    );
-    assert_eq!(
-        Confirmed::FileReset(DamagedFile::PairedDevices).reload(),
-        Reload::shared(SettingsList::Devices, SharedChange::Server)
-    );
-    assert_eq!(
-        Confirmed::FileReset(DamagedFile::ReaderApps).reload(),
-        Reload::only(SettingsList::ReaderApps)
-    );
-    assert_eq!(
-        Confirmed::FileReset(DamagedFile::FolderAccess).reload(),
-        Reload::only(SettingsList::Libraries)
-    );
 }

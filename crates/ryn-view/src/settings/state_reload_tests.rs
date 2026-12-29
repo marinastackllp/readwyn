@@ -1,45 +1,85 @@
+use ryn_api::DamagedFile;
+
 use super::*;
 
-fn reload(list: SettingsList, publish: Option<SharedChange>) -> Reload {
-    Reload { list, publish }
-}
-
 #[test]
-fn a_saved_name_loads_its_list_again_and_tells_the_other_windows() {
-    assert_eq!(
-        NameSaved::Library.reload(),
-        reload(SettingsList::Libraries, Some(SharedChange::Libraries))
-    );
-    assert_eq!(
-        NameSaved::Ereader.reload(),
-        reload(SettingsList::Ereaders, Some(SharedChange::Ereaders))
-    );
-}
-
-#[test]
-fn a_confirmed_call_loads_the_list_that_it_changed() {
-    assert_eq!(
-        Confirmed::DeviceRemoved.reload(),
-        reload(SettingsList::Devices, Some(SharedChange::Server))
-    );
-    assert_eq!(
-        Confirmed::ReaderAppRemoved.reload(),
-        reload(SettingsList::ReaderApps, None)
-    );
-    assert_eq!(
-        Confirmed::EreaderForgotten.reload(),
-        reload(SettingsList::Ereaders, Some(SharedChange::Ereaders))
-    );
-    assert_eq!(
-        Confirmed::DictionaryRemoved.reload(),
-        reload(SettingsList::Dictionaries, None)
-    );
-    assert_eq!(
-        Confirmed::ServiceDisconnected.reload(),
-        reload(SettingsList::Services, Some(SharedChange::Services))
-    );
-    assert_eq!(
-        Confirmed::OfflineRemoved.reload(),
-        reload(SettingsList::Devices, Some(SharedChange::Libraries))
-    );
+fn a_change_loads_its_list_again_and_tells_the_windows_that_show_it() {
+    let libraries = Some(SharedChange::Libraries);
+    let ereaders = Some(SharedChange::Ereaders);
+    let server = Some(SharedChange::Server);
+    let services = Some(SharedChange::Services);
+    for (change, reload, list, publish) in [
+        (
+            "the name of a library",
+            NameSaved::Library.reload(),
+            SettingsList::Libraries,
+            libraries,
+        ),
+        (
+            "the name of an e-reader",
+            NameSaved::Ereader.reload(),
+            SettingsList::Ereaders,
+            ereaders,
+        ),
+        (
+            "the order of the libraries",
+            library_order_set(),
+            SettingsList::Libraries,
+            libraries,
+        ),
+    ] {
+        assert_eq!(reload, Reload { list, publish }, "{change}");
+    }
+    let reset = Confirmed::FileReset;
+    for (change, list, publish) in [
+        (Confirmed::DeviceRemoved, SettingsList::Devices, server),
+        (Confirmed::ReaderAppRemoved, SettingsList::ReaderApps, None),
+        (
+            Confirmed::EreaderForgotten,
+            SettingsList::Ereaders,
+            ereaders,
+        ),
+        (
+            Confirmed::DictionaryRemoved,
+            SettingsList::Dictionaries,
+            None,
+        ),
+        (Confirmed::VoicesRemoved, SettingsList::Speak, None),
+        (
+            Confirmed::ServiceDisconnected,
+            SettingsList::Services,
+            services,
+        ),
+        (Confirmed::OfflineRemoved, SettingsList::Devices, libraries),
+        (Confirmed::MaterialsRemoved, SettingsList::Materials, None),
+        (Confirmed::ScriptFontRemoved, SettingsList::Languages, None),
+        (
+            Confirmed::LibraryDeleted,
+            SettingsList::Libraries,
+            libraries,
+        ),
+        (
+            reset(DamagedFile::ServerSettings),
+            SettingsList::Devices,
+            server,
+        ),
+        (reset(DamagedFile::ServerKey), SettingsList::Devices, server),
+        (
+            reset(DamagedFile::PairedDevices),
+            SettingsList::Devices,
+            server,
+        ),
+        (
+            reset(DamagedFile::ReaderApps),
+            SettingsList::ReaderApps,
+            None,
+        ),
+        (
+            reset(DamagedFile::FolderAccess),
+            SettingsList::Libraries,
+            None,
+        ),
+    ] {
+        assert_eq!(change.reload(), Reload { list, publish }, "{change:?}");
+    }
 }

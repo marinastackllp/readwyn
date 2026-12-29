@@ -1,13 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
 
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, LibraryId};
 
 use crate::Core;
-
-const WAIT: Duration = Duration::from_secs(10);
+use crate::test_support::{WAIT, core_at, write_calibre_books};
 
 const PIRANESI: BookId = BookId(7);
 
@@ -27,20 +25,8 @@ fn fixture() -> Fixture {
     paths.mount_roots = vec![dir.path().join("Volumes")];
     let kobo = paths.mount_roots[0].join("KOBOeReader");
     ryn_fixtures::kobo::write_device(&kobo, &[]);
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    let core = Core::new(
-        paths,
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
+    write_calibre_books(&paths.home.join("Calibre Library"), &[PIRANESI]);
+    let core = core_at(paths, Arc::new(ryn_store::SystemClock));
     let lib = core.import_calibre(None).unwrap().library.id;
     Fixture {
         dir,

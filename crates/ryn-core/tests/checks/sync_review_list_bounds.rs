@@ -1,98 +1,36 @@
 use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{BookId, MAX_BOOK_SHELVES, Timestamp};
-use ryn_http::{Method, Response};
-
-const GR: &str = "https://www.goodreads.com";
+use ryn_api::{BookId, MAX_SHELF_NAME, Timestamp};
+use ryn_http::Method;
 
 const DUNE: BookId = BookId(1);
 
-fn list_of_dune(inner: &str) -> String {
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><GoodreadsResponse>\
-         <reviews start=\"1\" end=\"1\" total=\"1\"><review><id>9001</id>\
-         <book><id>234225</id><title>Dune</title></book><rating>4</rating>{inner}\
-         <body>A good book.</body></review></reviews></GoodreadsResponse>"
-    )
-}
-
-fn connect_goodreads(env: &Env, list: String) {
-    let http = &env.http;
-    http.on(
-        Method::Get,
-        &format!("{GR}/oauth/request_token"),
-        Response::ok("oauth_token=req-token&oauth_token_secret=req-secret"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/oauth/access_token"),
-        Response::ok("oauth_token=user-token&oauth_token_secret=user-secret"),
-    );
-    http.on(
-        Method::Get,
-        &format!("{GR}/api/auth_user"),
-        Response::ok(
-            r#"<?xml version="1.0"?><GoodreadsResponse><user id="4242"><name>R</name></user></GoodreadsResponse>"#,
-        ),
-    );
-    http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(list),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/shelf/add_to_shelf.xml"),
-        Response::new(201, "<shelf><review-id>9001</review-id></shelf>"),
-    );
-    http.on(
-        Method::Put,
-        &format!("{GR}/review/"),
-        Response::ok("<review/>"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/review.xml"),
-        Response::new(201, "<review><id>901</id></review>"),
-    );
-    http.on(
-        Method::Post,
-        &format!("{GR}/user_status.xml"),
-        Response::new(201, "<user_status/>"),
-    );
-    env.core.begin_connect("goodreads").unwrap();
-    env.core.finish_connect("goodreads").unwrap();
+fn goodreads_has_dune(env: &Env, inner: &str) {
+    env.goodreads_has(&[format!(
+        "<review><id>9001</id><book><id>234225</id><title>Dune</title></book><rating>4</rating>\
+         {inner}<body>A good book.</body></review>"
+    )]);
 }
 
 #[test]
 fn sec_a_goodreads_time_after_now_is_no_change_and_no_time_of_a_read() {
+    const TIMES: &str = "<started_at>Fri Dec 31 00:00:00 +0000 9999</started_at>\
+                         <read_at>Fri Dec 31 23:59:59 -2359 9999</read_at>\
+                         <date_updated>Fri Dec 31 23:59:59 -2359 9999</date_updated>";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_shelf(&lib, DUNE, "zoo-shelf", true).unwrap();
-    connect_goodreads(
+    env.on_goodreads();
+    let read = "<shelf name=\"read\" exclusive=\"true\"/>";
+    goodreads_has_dune(&env, &format!("<shelves>{read}</shelves>{TIMES}"));
+    env.connect_goodreads();
+    env.sync_goodreads(&lib);
+    goodreads_has_dune(
         &env,
-        list_of_dune(
-            "<shelves><shelf name=\"read\" exclusive=\"true\"/></shelves>\
-             <started_at>Fri Dec 31 00:00:00 +0000 9999</started_at>\
-             <read_at>Fri Dec 31 23:59:59 -2359 9999</read_at>\
-             <date_updated>Fri Dec 31 23:59:59 -2359 9999</date_updated>",
-        ),
-    );
-    let first = sync_all(&env.core, &lib, "goodreads").unwrap();
-    assert!(first.errors.is_empty(), "{:?}", first.errors);
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(list_of_dune(
-            "<shelves><shelf name=\"read\" exclusive=\"true\"/><shelf name=\"zoo-shelf\"/></shelves>\
-             <started_at>Fri Dec 31 00:00:00 +0000 9999</started_at>\
-             <read_at>Fri Dec 31 23:59:59 -2359 9999</read_at>\
-             <date_updated>Fri Dec 31 23:59:59 -2359 9999</date_updated>",
-        )),
+        &format!("<shelves>{read}<shelf name=\"zoo-shelf\"/></shelves>{TIMES}"),
     );
     env.core.set_rating(&lib, DUNE, Some(6)).unwrap();
-    let second = sync_all(&env.core, &lib, "goodreads").unwrap();
-    assert!(second.errors.is_empty(), "{:?}", second.errors);
+    env.sync_goodreads(&lib);
     let dune = env.core.book(&lib, DUNE).unwrap();
     assert_eq!(dune.row.rating, Some(6));
     assert!(
@@ -115,50 +53,33 @@ fn sec_a_goodreads_time_after_now_is_no_change_and_no_time_of_a_read() {
 }
 
 #[test]
-fn sec_a_pull_takes_at_most_max_book_shelves_shelves_of_a_book() {
+fn sec_a_goodreads_shelf_that_the_library_does_not_take_stays_on_goodreads() {
     let env = Env::new();
-    let lib = env.imported();
-    let shelves: String = (0..MAX_BOOK_SHELVES + 500)
-        .map(|i| format!("<shelf name=\"zoo{i:05}\" exclusive=\"false\"/>"))
-        .collect();
-    connect_goodreads(
+    let lib = env.imported_books(&[DUNE]);
+    let too_long = "l".repeat(MAX_SHELF_NAME + 1);
+    env.on_goodreads();
+    goodreads_has_dune(
         &env,
-        list_of_dune(&format!(
-            "<shelves><shelf name=\"read\" exclusive=\"true\"/>{shelves}</shelves>"
-        )),
+        &format!(
+            "<shelves><shelf name=\"read\" exclusive=\"true\"/><shelf name=\"zoo\"/>\
+             <shelf name=\"{too_long}\"/></shelves>"
+        ),
     );
-    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
-    assert!(report.errors.is_empty(), "{:?}", report.errors);
-    let pulled: Vec<String> = env
-        .core
-        .book(&lib, DUNE)
-        .unwrap()
-        .row
-        .shelves
-        .into_iter()
-        .filter(|s| s.starts_with("zoo"))
-        .collect();
-    assert_eq!(pulled.len(), MAX_BOOK_SHELVES);
-    assert!(pulled.iter().any(|s| s == "zoo00000"));
-    let last = format!("zoo{:05}", MAX_BOOK_SHELVES - 1);
-    assert!(pulled.contains(&last));
-    let removed = env
+    env.connect_goodreads();
+    env.sync_goodreads(&lib);
+    let shelves = env.core.book(&lib, DUNE).unwrap().row.shelves;
+    assert_eq!(shelves, ["favorites", "owned", "zoo"]);
+    let sent: Vec<_> = env
         .http
         .requests_to(Method::Post, "/shelf/add_to_shelf.xml")
         .iter()
-        .filter(|r| {
-            r.form_fields()
-                .contains(&("a".to_owned(), "remove".to_owned()))
-        })
-        .count();
-    assert_eq!(removed, 0);
-}
-
-fn sync_all(
-    core: &ryn_core::Core,
-    library: &ryn_api::LibraryId,
-    service: &str,
-) -> ryn_api::ApiResult<ryn_api::ServiceSyncReport> {
-    let preview = core.preview_service_sync(library, service)?;
-    core.sync_service(library, service, &preview.picked())
+        .map(|request| request.form_fields())
+        .collect();
+    let field = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+    assert!(
+        sent.iter().any(|f| f.contains(&field("name", "favorites"))),
+        "{sent:?}"
+    );
+    let removes = field("a", "remove");
+    assert!(sent.iter().all(|f| !f.contains(&removes)), "{sent:?}");
 }

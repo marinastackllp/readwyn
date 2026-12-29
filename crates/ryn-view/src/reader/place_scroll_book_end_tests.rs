@@ -99,12 +99,11 @@ fn the_end_of_the_column_stores_the_end_of_the_book() {
     let progress = percent_at(&model.doc.book.chapter_lengths, chapter, stored.offset);
     assert_eq!(
         progress, 100,
-        "bug: at the end of the book in the view Scroll the reader stores {stored:?}, \
-         which is {progress} %, not the end of the book"
+        "a book read to its end in the view Scroll is not read: the reader stores {stored:?}"
     );
     assert_eq!(
         model.current_page(),
         Some(4),
-        "bug: at the end of the column the footer does not show the last page (4 of 4)"
+        "the footer shows the last page"
     );
 }

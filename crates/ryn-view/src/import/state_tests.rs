@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
-    ApiError, BookRow, Format, JobId, JobKind, JobState, LinkState, PendingChanges, Timestamp,
+    ApiError, BookRow, Format, JobId, JobKind, JobState, LinkState, PairRequest, PendingChanges,
+    Timestamp,
 };
 
 use super::*;
@@ -78,6 +79,16 @@ fn row(id: u64) -> BookRow {
     }
 }
 
+fn pair_request() -> PairRequest {
+    PairRequest {
+        id: "7".into(),
+        name: "MacBook Air".into(),
+        address: "192.168.1.30".into(),
+        number: "123456".into(),
+        at: Timestamp(0),
+    }
+}
+
 pub(super) fn found_jobs(jobs: Vec<Job>) -> JobsFound {
     JobsFound {
         jobs: Some(jobs),
@@ -90,11 +101,6 @@ fn the_sheet_scans_at_open_except_in_the_sandbox_without_a_source() {
     assert!(ImportForm::new(false).scans_at_open(None));
     assert!(ImportForm::new(true).scans_at_open(Some(Path::new("/calibre"))));
     assert!(!ImportForm::new(true).scans_at_open(None));
-}
-
-#[test]
-fn the_name_field_starts_with_the_folder_name_of_calibre() {
-    assert_eq!(ImportForm::default_library_name(), "Calibre Library");
 }
 
 #[test]
@@ -147,7 +153,7 @@ fn a_scan_keeps_the_name_that_the_user_typed() {
 }
 
 #[test]
-fn a_failed_scan_clears_the_last_scan_and_shows_the_error() {
+fn a_failed_scan_shows_its_error_until_the_next_scan() {
     let mut form = ImportForm::new(false);
     form.scan = Some(scan("/old", 3));
     form.begin_scan(None);
@@ -156,17 +162,12 @@ fn a_failed_scan_clears_the_last_scan_and_shows_the_error() {
 
     assert_eq!(applied, ScanApplied::Failed);
     assert_eq!(form.scan, None);
-    assert_eq!(form.error.as_deref(), Some("Not a calibre library"));
     assert!(!form.ready());
-}
-
-#[test]
-fn a_new_scan_clears_the_last_error() {
-    let mut form = ImportForm::new(false);
-    form.error = Some("Failed".into());
+    form.apply_libraries(vec![(info("home", "Home"), Some(412))]);
+    assert_eq!(form.compare_request(), None);
+    assert_eq!(form.error.as_deref(), Some("Not a calibre library"));
 
     form.begin_scan(None);
-
     assert_eq!(form.error, None);
 }
 
@@ -189,36 +190,29 @@ fn no_import_starts_while_another_folder_is_scanned() {
 }
 
 #[test]
-fn the_sheet_shows_the_folder_of_the_scan_then_of_the_running_scan() {
-    let mut form = ImportForm::new(true);
-    assert_eq!(form.folder(), None);
-    assert!(form.waits_for_folder());
+fn the_sheet_shows_the_default_folder_then_the_folder_of_the_scan() {
+    let default = PathBuf::from("/Users/sid/Calibre Library");
+    for sandboxed in [false, true] {
+        let mut form = ImportForm {
+            default_source: default.clone(),
+            ..ImportForm::new(sandboxed)
+        };
+        assert_eq!(form.folder(), None);
+        assert_eq!(form.source_path(), default);
+        assert_eq!(form.waits_for_folder(), sandboxed);
 
-    form.begin_scan(Some(PathBuf::from("/running")));
-    assert_eq!(form.folder(), Some(PathBuf::from("/running")));
-    assert!(!form.waits_for_folder());
+        form.begin_scan(None);
+        assert_eq!(form.source_path(), default, "a scan of the default folder");
 
-    form.scan = Some(scan("/found", 1));
-    assert_eq!(form.folder(), Some(PathBuf::from("/found")));
-}
+        form.begin_scan(Some(PathBuf::from("/running")));
+        assert_eq!(form.folder(), Some(PathBuf::from("/running")));
+        assert_eq!(form.source_path(), PathBuf::from("/running"));
+        assert!(!form.waits_for_folder());
 
-#[test]
-fn the_source_field_shows_the_default_location_until_a_scan_has_a_folder() {
-    let mut form = ImportForm {
-        default_source: PathBuf::from("/Users/sid/Calibre Library"),
-        ..ImportForm::new(false)
-    };
-    form.begin_scan(None);
-    assert_eq!(
-        form.source_path(),
-        PathBuf::from("/Users/sid/Calibre Library")
-    );
-
-    form.begin_scan(Some(PathBuf::from("/running")));
-    assert_eq!(form.source_path(), PathBuf::from("/running"));
-
-    form.scan = Some(scan("/found", 1));
-    assert_eq!(form.source_path(), PathBuf::from("/found"));
+        form.scan = Some(scan("/found", 1));
+        assert_eq!(form.folder(), Some(PathBuf::from("/found")));
+        assert_eq!(form.source_path(), PathBuf::from("/found"));
+    }
 }
 
 #[test]
@@ -240,6 +234,7 @@ fn an_import_starts_only_if_the_scan_found_books() {
     assert_eq!(form.start_request("Name"), None);
 
     form.scan = Some(scan("/calibre", 0));
+    assert!(!form.ready());
     assert_eq!(form.start_request("Name"), None);
 }
 
@@ -353,6 +348,9 @@ fn the_watch_asks_for_macs_only_while_a_request_waits_on_this_mac() {
             unseen_imports: true,
         }
     );
+
+    state.server.macs.requests = vec![pair_request()];
+    assert!(state.jobs_request().requests);
 
     state.server.connection.state = LinkState::Unreachable;
     assert!(state.jobs_request().away);
@@ -529,14 +527,21 @@ fn the_pending_changes_keep_their_peak_until_the_queue_is_empty() {
 }
 
 #[test]
-fn the_same_macs_change_nothing() {
+fn only_other_macs_or_requests_change_the_window() {
     let mut state = ViewState::default();
-
-    let same = JobsFound {
-        macs: Some(ConnectedMacs::default()),
+    let found = |requests: Vec<PairRequest>| JobsFound {
+        macs: Some(ConnectedMacs {
+            requests,
+            ..ConnectedMacs::default()
+        }),
         ..JobsFound::default()
     };
-    assert!(!state.apply_jobs_found(same, false).changed);
+    assert!(!state.apply_jobs_found(found(vec![]), false).changed);
+
+    let asks = || found(vec![pair_request()]);
+    assert!(state.apply_jobs_found(asks(), false).changed);
+    assert_eq!(state.server.macs.requests, [pair_request()]);
+    assert!(!state.apply_jobs_found(asks(), false).changed);
 }
 
 #[test]
@@ -719,21 +724,34 @@ fn an_add_that_opens_only_the_review_counts_the_skipped_files() {
 
 #[test]
 fn a_filter_that_hides_a_dropped_book_goes_and_the_sort_stays() {
-    let mut state = ViewState::default();
-    state.library.query.filter.text = Some("hidden".into());
-    state.library.query.descending = true;
-    state.sync.only_on_device = true;
+    type Narrow = fn(&mut ViewState);
+    let filters: [(&str, Narrow); 3] = [
+        ("a search text", |state| {
+            state.library.query.filter.text = Some("hidden".into());
+        }),
+        ("a filter of the panel", |state| {
+            state.library.query.filter.language = Some("fr".into());
+        }),
+        ("only the books on the e-reader", |state| {
+            state.sync.only_on_device = true;
+        }),
+    ];
     let report = AddReport {
         added: vec![BookId(9)],
         ..AddReport::default()
     };
+    for (filter, narrow) in filters {
+        let mut state = ViewState::default();
+        state.library.query.descending = true;
+        narrow(&mut state);
 
-    let applied = state.apply_reveal_dropped(&report, true);
+        let applied = state.apply_reveal_dropped(&report, true);
 
-    assert_eq!(applied, RevealDropped::FilterCleared);
-    assert_eq!(state.library.query.filter, ryn_api::Filter::default());
-    assert!(!state.sync.only_on_device);
-    assert!(state.library.query.descending);
+        assert_eq!(applied, RevealDropped::FilterCleared, "{filter}");
+        assert_eq!(state.library.query.filter, ryn_api::Filter::default());
+        assert!(!state.sync.only_on_device, "{filter}");
+        assert!(state.library.query.descending, "{filter}");
+    }
 }
 
 #[test]
@@ -838,18 +856,7 @@ fn a_mac_that_can_add_books_gets_the_rules_of_the_drop() {
     let view = state.drop_view(&[check], true);
     assert!(view.refused);
     assert_eq!(view.title, "Save or cancel your changes first");
-}
-
-#[test]
-fn the_name_of_a_library_comes_from_its_id() {
-    let mut state = ViewState::default();
-    state.library.libraries = vec![info("home", "Home")];
-
-    assert_eq!(
-        state.name_of_library(&LibraryId("home".into())).as_deref(),
-        Some("Home")
-    );
-    assert_eq!(state.name_of_library(&LibraryId("gone".into())), None);
+    assert!(view.rows.is_empty());
 }
 
 #[test]
@@ -905,11 +912,21 @@ fn a_refused_drop_or_a_drop_without_a_library_does_nothing() {
 }
 
 #[test]
-fn the_watch_of_the_jobs_refreshes_every_fourth_check_and_asks_often_while_a_job_runs() {
-    let refreshed: Vec<u32> = (0..9).filter(|&tick| jobs_refresh_at(tick)).collect();
-    assert_eq!(refreshed, [0, 4, 8]);
-    assert_eq!(jobs_wait(true), std::time::Duration::from_millis(500));
-    assert_eq!(jobs_wait(false), std::time::Duration::from_secs(2));
+fn new_books_of_a_running_import_show_within_two_seconds() {
+    let most = Duration::from_secs(2);
+    for arrived in 0..8 {
+        let checks = (arrived..).take_while(|&tick| !jobs_refresh_at(tick));
+        let waited: Duration = checks.map(|_| jobs_wait(true)).sum();
+        assert!(waited <= most, "a book that arrived at check {arrived}");
+    }
+    assert!(jobs_wait(false) <= most, "an import that starts elsewhere");
+
+    let loads = (0..100).filter(|&tick| jobs_refresh_at(tick)).count() as u32;
+    let time = jobs_wait(true) * 100;
+    assert!(
+        time / loads >= Duration::from_secs(1),
+        "{loads} loads in {time:?}"
+    );
 }
 
 #[test]

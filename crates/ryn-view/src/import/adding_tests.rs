@@ -25,26 +25,22 @@ fn shown(state: &ViewState) -> Option<(String, f32)> {
 
 #[test]
 fn the_line_counts_the_file_in_work_and_the_meter_the_done_files() {
-    let state = adding(progress(0, 12, AddStep::Reading));
-    assert_eq!(shown(&state), Some(("Adding book 1 of 12".into(), 0.0)));
-    let state = adding(progress(3, 12, AddStep::Reading));
-    assert_eq!(shown(&state), Some(("Adding book 4 of 12".into(), 25.0)));
-    let state = adding(progress(12, 12, AddStep::Reading));
-    assert_eq!(shown(&state), Some(("Adding book 12 of 12".into(), 100.0)));
-}
-
-#[test]
-fn the_step_chooses_the_line() {
-    let state = adding(progress(2, 12, AddStep::Converting));
-    assert_eq!(
-        state.busy_progress().map(|p| p.line),
-        Some("Converting book 3 of 12 to EPUB\u{a0}3".into())
-    );
-    let state = adding(progress(2, 12, AddStep::Uploading));
-    assert_eq!(
-        state.busy_progress().map(|p| p.line),
-        Some("Uploading book 3 of 12".into())
-    );
+    let cases = [
+        (0, AddStep::Reading, "Adding book 1 of 12", 0.0),
+        (3, AddStep::Reading, "Adding book 4 of 12", 25.0),
+        (12, AddStep::Reading, "Adding book 12 of 12", 100.0),
+        (
+            6,
+            AddStep::Converting,
+            "Converting book 7 of 12 to EPUB\u{a0}3",
+            50.0,
+        ),
+        (9, AddStep::Uploading, "Uploading book 10 of 12", 75.0),
+    ];
+    for (done, step, line, percent) in cases {
+        let state = adding(progress(done, 12, step));
+        assert_eq!(shown(&state), Some((line.into(), percent)));
+    }
 }
 
 #[test]
@@ -95,16 +91,6 @@ fn a_reply_asked_before_a_second_run_began_changes_nothing() {
 }
 
 #[test]
-fn the_end_of_the_last_run_clears_the_progress() {
-    let mut state = adding(progress(3, 12, AddStep::Reading));
-    state.end_add();
-    assert_eq!(state.busy_progress(), None);
-    assert_eq!(state.add_poll(), None);
-    state.begin_add(&library());
-    assert_eq!(state.busy_progress(), None);
-}
-
-#[test]
 fn the_end_of_one_of_two_runs_keeps_the_poll() {
     let mut state = adding(progress(3, 12, AddStep::Reading));
     state.begin_add(&library());
@@ -116,6 +102,12 @@ fn the_end_of_one_of_two_runs_keeps_the_poll() {
     state.end_add();
     assert_eq!(state.add_poll(), None);
     assert_eq!(state.busy_progress(), None);
+    state.begin_add(&library());
+    assert_eq!(
+        state.busy_progress(),
+        None,
+        "a new run starts without a line"
+    );
 }
 
 #[test]

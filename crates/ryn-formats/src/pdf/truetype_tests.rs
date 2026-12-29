@@ -53,6 +53,17 @@ fn maps_codes_through_the_font_program() {
 }
 
 #[test]
+fn a_trimmed_table_gives_the_glyphs_of_its_codes() {
+    let words = [6u16, 16, 0, 0x41, 3, 7, 0, 9];
+    let table: Vec<u8> = words.into_iter().flat_map(u16::to_be_bytes).collect();
+    let map = subtable(&table, 0, &mut 10);
+    assert_eq!(map.get(&0x41), Some(&7));
+    assert_eq!(map.get(&0x43), Some(&9));
+    assert_eq!(map.get(&0x44), None);
+    assert_eq!(subtable(&table, 0, &mut 1).len(), 1);
+}
+
+#[test]
 fn each_name_of_the_mac_order_gives_a_text() {
     let nameless: Vec<&str> = MAC_NAMES
         .into_iter()

@@ -1,35 +1,10 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::{ApiResult, ErrorKind, JobState, LibraryId};
 
 use crate::Core;
-
-fn core(home: &Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: http.clone(),
-            metadata_sources: crate::default_metadata_sources(http.clone(), None),
-            sync_services: crate::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
+use crate::test_support::{core, wait_until};
 
 fn poison(core: &Core, library: &LibraryId) {
     let panicked = catch_unwind(AssertUnwindSafe(|| {
@@ -81,16 +56,12 @@ fn the_compaction_of_a_poisoned_library_fails_with_the_error() {
     poison(&core, &library);
 
     let job = core.start_compact(&library).unwrap();
-    let started = Instant::now();
-    let finished = loop {
-        let found = core.jobs().unwrap();
-        let now = found.iter().find(|j| j.id == job.id).unwrap().clone();
-        if now.state != JobState::Running {
-            break now;
-        }
-        assert!(started.elapsed() < Duration::from_secs(30), "the job ended");
-        std::thread::yield_now();
+    let now = || {
+        let jobs = core.jobs().unwrap();
+        jobs.into_iter().find(|j| j.id == job.id).unwrap()
     };
+    wait_until("the job ends", || now().state != JobState::Running);
+    let finished = now();
     assert_eq!(finished.state, JobState::Failed);
     assert!(finished.message.is_some());
 }

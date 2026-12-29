@@ -25,20 +25,16 @@ fn reads_pdf_info_metadata() {
 }
 
 #[test]
-fn a_pdf_author_in_the_form_last_first_is_one_author() {
-    let spec = BookSpec::new("Pride and Prejudice", "Austen, Jane");
-    let (_dir, path) = write_temp("pride-and-prejudice.pdf", &pdf(&spec));
-    let meta = read_metadata(&path, Format::Pdf).unwrap();
-    assert_eq!(meta.title.as_deref(), Some("Pride and Prejudice"));
-    assert_eq!(meta.authors, ["Jane Austen"]);
-}
-
-#[test]
-fn a_pdf_of_a_company_or_an_author_with_a_degree_has_one_author() {
-    for author in ["Merriam-Webster, Inc.", "Jane Doe, MBA"] {
-        let spec = BookSpec::new("A Dictionary", author);
-        let (_dir, path) = write_temp("dictionary.pdf", &pdf(&spec));
-        assert_eq!(read_metadata(&path, Format::Pdf).unwrap().authors, [author]);
+fn the_author_field_of_a_pdf_can_give_one_author_with_a_comma() {
+    for (field, author) in [
+        ("Austen, Jane", "Jane Austen"),
+        ("Merriam-Webster, Inc.", "Merriam-Webster, Inc."),
+        ("Jane Doe, MBA", "Jane Doe, MBA"),
+    ] {
+        let spec = BookSpec::new("A Book", field);
+        let (_dir, path) = write_temp("book.pdf", &pdf(&spec));
+        let meta = read_metadata(&path, Format::Pdf).unwrap();
+        assert_eq!(meta.authors, [author], "{field}");
     }
 }
 
@@ -204,7 +200,12 @@ fn sec_a_damaged_encrypt_dictionary_is_an_error_and_no_panic() {
             "{dictionary}"
         );
     }
-    for cipher in Cipher::ALL {
+    let mut panics = Vec::new();
+    for cipher in [
+        Cipher::Rc4Revision3,
+        Cipher::Aes128,
+        Cipher::Aes256Revision5,
+    ] {
         let lock = Lock {
             object_stream: true,
             ..Lock::new(cipher)
@@ -216,14 +217,20 @@ fn sec_a_damaged_encrypt_dictionary_is_an_error_and_no_panic() {
                 .windows(6)
                 .position(|w| w == b"endobj")
                 .unwrap();
-        for at in (start..end).step_by(7) {
-            for byte in [b'9', b'>', 0xFF] {
-                let mut bytes = bytes.clone();
-                bytes[at] = byte;
-                let _ = read_metadata_bytes(&bytes);
+        let hex = |byte: u8| byte.is_ascii_hexdigit();
+        let places = (start..end).filter(|&at| !(hex(bytes[at - 1]) && hex(bytes[at])));
+        for (at, byte) in places.zip([b'9', b'>', 0xFF].into_iter().cycle()) {
+            let mut damaged = bytes.clone();
+            damaged[at] = byte;
+            if std::panic::catch_unwind(|| read_metadata_bytes(&damaged)).is_err() {
+                panics.push(format!(
+                    "{cipher:?}: the byte {byte:#04x} at {}",
+                    at - start
+                ));
             }
         }
     }
+    assert!(panics.is_empty(), "{panics:#?}");
 }
 
 fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {

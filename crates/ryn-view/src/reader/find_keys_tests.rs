@@ -31,48 +31,37 @@ fn three() -> Find {
 }
 
 #[test]
-fn a_match_that_the_page_does_not_show_yet_names_return_and_the_next_key() {
-    let find = three();
-    assert_eq!(
-        find.spoken_position().as_deref(),
-        Some(
+fn the_words_of_a_match_name_the_keys_until_it_shows() {
+    type Change = fn(&mut Find);
+    let cases: [(Change, &str); 5] = [
+        (
+            |_| (),
             "Match 1 of 3: Light and Distance. Return shows it on the page, and Return again \
-             or Ctrl+G goes to the next match."
-        )
-    );
-}
-
-#[test]
-fn a_shown_match_names_no_keys() {
-    let mut find = three();
-    find.shown = true;
-    assert_eq!(
-        find.spoken_position().as_deref(),
-        Some("Match 1 of 3: Light and Distance")
-    );
-}
-
-#[test]
-fn a_match_without_its_text_names_the_keys_too() {
-    let mut find = three();
-    find.contexts.clear();
-    assert_eq!(
-        find.spoken_position().as_deref(),
-        Some(
+             or Ctrl+G goes to the next match.",
+        ),
+        (
+            |find| find.contexts.clear(),
             "Match 1 of 3. Return shows it on the page, and Return again or Ctrl+G goes to \
-             the next match."
-        )
-    );
-}
-
-#[test]
-fn a_single_match_names_only_return() {
-    let mut find = three();
-    find.matches.truncate(1);
-    assert_eq!(
-        find.spoken_position().as_deref(),
-        Some("Match 1 of 1: Light and Distance. Return shows it on the page.")
-    );
+             the next match.",
+        ),
+        (
+            |find| find.matches.truncate(1),
+            "Match 1 of 1: Light and Distance. Return shows it on the page.",
+        ),
+        (|find| find.shown = true, "Match 1 of 3: Light and Distance"),
+        (
+            |find| {
+                find.shown = true;
+                find.contexts.clear();
+            },
+            "Match 1 of 3",
+        ),
+    ];
+    for (change, words) in cases {
+        let mut find = three();
+        change(&mut find);
+        assert_eq!(find.spoken_position().as_deref(), Some(words));
+    }
 }
 
 #[test]

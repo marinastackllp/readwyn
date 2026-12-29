@@ -1,15 +1,16 @@
+use crate::support::goodreads::sync_all;
 use ryn_api::Timestamp;
 use ryn_api::calls::*;
 use ryn_store::Clock;
 use ryn_sync::RemoteBook;
 
-use super::service_sync_race::{Connected, PIRANESI, START, connected, remote_piranesi, sync_all};
+use super::service_sync_race::{Connected, PIRANESI, START, connected, remote_piranesi};
 
 const WRITTEN: i64 = START - 86_400_000;
 
 fn sync(env: &Connected) {
     env.clock.advance(3600);
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
 }
 
 fn synced_with_a_review() -> Connected {

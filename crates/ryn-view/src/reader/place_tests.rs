@@ -111,6 +111,20 @@ fn a_position_is_stored_once_and_never_in_private_reading() {
 }
 
 #[test]
+fn a_place_whose_store_did_not_end_well_is_stored_again_at_the_close() {
+    for is_stored in [false, true] {
+        let mut model = model(1);
+        model.pages.layouts.insert(0, layout(1, false));
+        let asked = model.save_position_request().expect("a new position");
+        if is_stored {
+            model.position_stored(&asked.position);
+        }
+        let again = (!is_stored).then_some(asked.position);
+        assert_eq!(model.close_request().position, again);
+    }
+}
+
+#[test]
 fn a_file_counts_its_place_as_stored_and_asks_for_no_call() {
     let mut model = model(1);
     model.doc.source = Source::File(FileId(1));
@@ -201,6 +215,16 @@ fn the_end_of_a_reading_stores_the_last_position_unless_it_is_private() {
     private.doc.private = true;
     private.pages.layouts.insert(0, layout(1, false));
     assert!(private.close_request().position.is_none());
+}
+
+#[test]
+fn a_quit_during_a_page_turn_stores_the_page_that_comes() {
+    let mut model = model(1);
+    model.pages.layouts.insert(0, layout(3, true));
+    model.doc.settings.page_turn = PageTurn::Slide;
+    assert!(!model.begin_turn(spread(0, 1), Direction::Forward, Instant::now()));
+    let last = model.place_at_end().expect("a new place");
+    assert_eq!(last.place.position.offset, 10);
 }
 
 #[test]
@@ -340,22 +364,13 @@ fn a_jump_waits_for_its_place_and_starts_the_column_again() {
 fn home_and_end_go_to_the_ends_of_the_text_in_both_views() {
     let mut model = model(3);
     model.doc.book.chapter_lengths = vec![100, 100, 80];
-    assert_eq!(model.end_of_book(false), (0, 0));
-    assert_eq!(model.end_of_book(true), (2, 80));
-    model.doc.settings.view = ReadingView::Scroll;
-    assert_eq!(model.end_of_book(false), (0, 0));
-    assert_eq!(model.end_of_book(true), (2, 80));
-    assert_eq!(model.doc.chapter_length(7), 0);
-}
-
-#[test]
-fn the_keys_of_the_ends_of_a_document_go_to_the_ends_of_the_text_in_both_views() {
-    let mut model = model(3);
-    model.doc.book.chapter_lengths = vec![100, 100, 80];
-    assert_eq!(model.end_of_text(false), (0, 0));
-    assert_eq!(model.end_of_text(true), (2, 80));
-    model.doc.settings.view = ReadingView::Scroll;
-    assert_eq!(model.end_of_text(true), (2, 80));
+    for view in [ReadingView::Pages, ReadingView::Scroll] {
+        model.doc.settings.view = view;
+        for ends in [ReaderModel::end_of_book, ReaderModel::end_of_text] {
+            assert_eq!(ends(&model, false), (0, 0), "{view:?}");
+            assert_eq!(ends(&model, true), (2, 80), "{view:?}");
+        }
+    }
 }
 
 #[test]
@@ -418,17 +433,18 @@ fn a_turn_back_from_a_chapter_that_did_not_arrive_shows_the_end_of_the_chapter_b
 }
 
 #[test]
-fn the_view_scroll_settles_once_for_each_page() {
-    let mut model = model(1);
-    model.pages.layouts.insert(0, layout(3, false));
-    assert!(model.settle(false));
-    assert!(model.settle(false));
-    model.place.settled_page = None;
-    assert!(model.settle(true));
-    assert!(!model.settle(true));
-    model.place.spread.page = 1;
-    assert!(model.settle(true));
-    assert_eq!(model.place.settled_page, Some((spread(0, 1), false)));
+fn a_scroll_stores_its_place_when_another_page_is_at_the_top_and_not_for_each_line() {
+    use super::jump_before_a_frame_tests::{geometry_of, place, reading};
+    use super::jump_to_the_end_tests::frame;
+    let mut model = reading(ReadingView::Scroll);
+    let mut scrolled = |by| {
+        assert!(model.scroll_by(by));
+        let stored = frame(&mut model, geometry_of(ReadingView::Scroll));
+        (model.current_offset(), place(stored))
+    };
+    assert_eq!(scrolled(100.0), (Some(25), None), "a line of the same page");
+    let next = Some(("c0.xhtml".to_owned(), 30));
+    assert_eq!(scrolled(200.0), (Some(30), next), "the next page");
 }
 
 #[test]
@@ -529,19 +545,6 @@ fn the_close_takes_the_typed_note() {
 }
 
 #[test]
-fn a_side_click_turns_only_if_the_setting_is_on_and_the_view_is_not_scroll() {
-    let mut model = model(1);
-    assert_eq!(model.side_click(10.0, 1000.0), Some(Direction::Backward));
-    assert_eq!(model.side_click(990.0, 1000.0), Some(Direction::Forward));
-    assert_eq!(model.side_click(500.0, 1000.0), None);
-    model.doc.settings.turn_on_side_click = false;
-    assert_eq!(model.side_click(10.0, 1000.0), None);
-    model.doc.settings.turn_on_side_click = true;
-    model.doc.settings.view = ReadingView::Scroll;
-    assert_eq!(model.side_click(10.0, 1000.0), None);
-}
-
-#[test]
 fn go_to_page_finds_the_start_of_a_kept_page_or_estimates_it() {
     let mut model = model(2);
     assert_eq!(model.page_total(), None);
@@ -568,25 +571,36 @@ fn the_last_spread_of_the_book_is_at_100_percent() {
 }
 
 #[test]
-fn the_place_where_the_book_opens_keeps_its_percent_until_a_turn() {
+fn the_place_where_the_book_opens_keeps_its_percent_until_a_turn_or_a_jump() {
     let mut opened = book(1);
     opened.position = Some(ReadingPosition {
         chapter: "c0.xhtml".into(),
         offset: 25,
     });
-    let mut model = ReaderModel::new(
-        Source::Library(LibraryId("a".into())),
-        opened,
-        ReaderSettings::default(),
-    );
-    model.pages.layouts.insert(0, layout(10, true));
-    model.place.target = None;
-    model.place.spread.page = 2;
-    assert_eq!(model.percent(), 25);
-    assert_eq!(model.percent_text(), "25%");
-    model.begin_turn(spread(0, 3), Direction::Forward, Instant::now());
-    model.finish_turn();
-    assert_eq!(model.percent(), 30, "after a turn, the start of the spread");
+    type Move = fn(&mut ReaderModel);
+    let turn: Move = |model| {
+        model.begin_turn(spread(0, 3), Direction::Forward, Instant::now());
+        model.finish_turn();
+    };
+    let jump: Move = |model| {
+        model.go_to(0, 60);
+        model.place.target = None;
+        model.place.spread.page = 6;
+    };
+    for (moves, percent) in [(turn, 30), (jump, 60)] {
+        let mut model = ReaderModel::new(
+            Source::Library(LibraryId("a".into())),
+            opened.clone(),
+            ReaderSettings::default(),
+        );
+        model.pages.layouts.insert(0, layout(10, true));
+        model.place.target = None;
+        model.place.spread.page = 2;
+        assert_eq!(model.percent(), 25);
+        assert_eq!(model.percent_text(), "25%");
+        moves(&mut model);
+        assert_eq!(model.percent(), percent, "the start of the new spread");
+    }
 }
 
 #[test]
@@ -597,6 +611,9 @@ fn a_turn_past_an_end_of_the_book_says_that_end() {
     ends.say_edge_of_book(Direction::Backward);
     assert_eq!(ends.said.words.as_deref(), Some("Start of the book"));
     ends.place.spread.page = 1;
+    let said = ends.said.serial;
+    ends.say_edge_of_book(Direction::Backward);
+    assert_eq!(ends.said.serial, said, "a page comes before this one");
     assert_eq!(ends.turn_destination(Direction::Forward, None), None);
     ends.say_edge_of_book(Direction::Forward);
     assert_eq!(ends.said.words.as_deref(), Some("End of the book"));

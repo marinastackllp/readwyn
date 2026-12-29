@@ -81,6 +81,13 @@ fn the_list_offers_each_book_with_a_tick_and_says_why_a_book_cannot_come_in() {
         ]
     );
     assert_eq!(form.start_label(), "Import 3 books");
+
+    let mut form = empty_form();
+    form.apply_list(Ok(DeviceImportBooks {
+        books: vec![book("Lady Susan", Some(0.), None)],
+        in_library: 0,
+    }));
+    assert_eq!(rows(&form)[0].1, "1.1 MB · not opened", "opened at 0%");
 }
 
 #[test]
@@ -151,8 +158,8 @@ fn only_the_shown_books_are_looked_at() {
         in_library: 0,
     }));
     let keys = form.looks_request(1000..1020);
-    assert_eq!(keys.len(), LOOKS);
-    assert_eq!(keys[0], "Books/1000.epub");
+    let first_six = (1000..1006).map(|n| format!("Books/{n}.epub"));
+    assert_eq!(keys, first_six.collect::<Vec<_>>());
     form.apply_looks(&keys, Err(ApiError::other("gone")));
     assert_eq!(form.looks_request(1000..1020)[0], "Books/1006.epub");
 }
@@ -175,6 +182,10 @@ fn the_keys_move_the_cursor_over_the_heading() {
         assert_eq!(form.cursor(), at, "after {key}");
     }
     assert!(!form.cursor_key("a", 3));
+
+    form.press(2);
+    form.cursor_key("up", 3);
+    assert_eq!(form.cursor(), 1, "the keys go on from the pressed book");
 }
 
 #[test]
@@ -283,7 +294,9 @@ fn the_end_says_what_came_in_what_did_not_and_leads_to_the_books_and_the_sync() 
     assert_eq!(state.import_sync_offer(), None);
     state.sync.devices = devices;
 
+    state.library.extras.search_open = true;
     state.show_imported();
+    assert!(!state.library.extras.search_open);
     assert_eq!(state.just_added(), Some(&[BookId(7), BookId(8)][..]));
     assert_eq!(state.import_done(), None);
 }
@@ -312,6 +325,23 @@ fn a_pulled_cable_and_a_full_disk_say_what_is_in_and_what_to_do() {
         notice.headline,
         "The import stopped. The disk is full. Make space on the disk, then try again."
     );
+    assert_eq!(
+        notice.problems.as_deref(),
+        Some("2 of 12 books are in Home. Import again to bring the rest.")
+    );
+}
+
+#[test]
+fn a_new_import_shows_the_library_without_the_notice_of_the_last_import() {
+    let mut state = state();
+    state.apply_device_import(&request(), &report(&[7], 3));
+    assert!(state.import_done().is_some());
+    state.go(Screen::Stats);
+
+    state.begin_device_import(&request().library);
+
+    assert_eq!(state.screen, Screen::Library);
+    assert_eq!(state.import_done(), None);
 }
 
 fn job(state: JobState, here: bool) -> Job {

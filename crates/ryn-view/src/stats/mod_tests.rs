@@ -41,7 +41,7 @@ fn a_new_range_holds_the_first_day_unless_the_range_holds_today() {
     assert_eq!(state.day, None);
 }
 
-fn stats(range: StatsRange, first: Day, last: Day) -> ReadingStats {
+pub(crate) fn stats(range: StatsRange, first: Day, last: Day) -> ReadingStats {
     ReadingStats {
         range,
         first,
