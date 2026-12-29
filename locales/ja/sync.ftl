@@ -362,6 +362,7 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = まだ{ $service }にありません
 sync-service-review-removed-on-service = { $service }から削除済み
+sync-service-review-other-edition = { $service }には別の版があります
 sync-service-review-changed-on = { $date }に{ $service }で変更
 sync-service-review-ticked-changes = { $all ->
    *[other] { $all }件の変更
@@ -377,6 +378,7 @@ sync-service-review-progress-line = { $percent }% · 最終送信：{ $last }%�
 sync-service-review-progress-never = { $percent }% · 未送信
 sync-service-review-review-date = { $service }は、新しいレビューや変更されたレビューに、受け取った日の日付を付けます。
 sync-service-review-long-review = このレビューの文章は、{ -brand-name }より{ $service }のほうが長くなっています。この変更を送信すると、{ $service }にあるレビューの残りの部分は失われます。「Goodreadsからインポート」を使うと、全文を取り込めます。
+sync-service-review-leaves-reads = { $service }では、以前の読書記録と進捗の更新は古い版に残ります。新しい版に移るのは最後の読書記録だけです。
 sync-service-review-fetching = { $service }の本棚を読み込み中…
 sync-service-review-fetching-note = { $service }へのリクエストは1秒に1件までのため、大きなライブラリでは時間がかかります。
 sync-service-review-nothing = 同期するものはありません
@@ -386,12 +388,15 @@ sync-service-review-no-match = { $count ->
    *[other] { $count }冊の本
 }は、{ $service }で一致する本が見つかりませんでした。
 sync-service-review-done = 完了
+sync-service-field-edition = 版
 sync-service-field-status = ステータス
 sync-service-field-shelf = 本棚
 sync-service-field-rating = 評価
 sync-service-field-review = レビュー
 sync-service-field-spoilers = ネタバレ
 sync-service-field-date-read = 読んだ日付
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = ネタバレを含む
 sync-service-spoilers-no = ネタバレなし
 sync-state-changed-after-review = { $count ->

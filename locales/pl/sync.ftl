@@ -449,6 +449,7 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = Jeszcze nie ma w usłudze { $service }
 sync-service-review-removed-on-service = Usunięto z usługi { $service }
+sync-service-review-other-edition = W usłudze { $service } jest inne wydanie
 sync-service-review-changed-on = zmieniono w usłudze { $service }, { $date }
 sync-service-review-ticked-changes = Zaznaczone: { $on } z { $all ->
     [one] 1 zmiany
@@ -470,6 +471,7 @@ sync-service-review-progress-line = { $percent }% · ostatnio wysłano { $last }
 sync-service-review-progress-never = { $percent }% · nigdy nie wysłano
 sync-service-review-review-date = Usługa { $service } oznacza nową lub zmienioną recenzję datą dnia, w którym ją otrzymuje.
 sync-service-review-long-review = W usłudze { $service } jest więcej tekstu tej recenzji niż w aplikacji { -brand-name }. Jeśli wyślesz tę zmianę, reszta recenzji w usłudze { $service } przepadnie. Polecenie „Importuj z Goodreads” pobiera pełny tekst.
+sync-service-review-leaves-reads = W usłudze { $service } wcześniejsze lektury i aktualizacje postępu zostają przy starym wydaniu. Do nowego przechodzi tylko ostatnia lektura.
 sync-service-review-fetching = Odczytywanie Twoich półek z usługi { $service }…
 sync-service-review-fetching-note = Usługa { $service } przyjmuje jedno zapytanie na sekundę, więc duża biblioteka wymaga trochę czasu.
 sync-service-review-nothing = Nic do synchronizacji
@@ -482,12 +484,15 @@ sync-service-review-no-match = Nie udało się dopasować { $count ->
    *[other] { $count } książki
 } do książek w usłudze { $service }.
 sync-service-review-done = Gotowe
+sync-service-field-edition = Wydanie
 sync-service-field-status = Status
 sync-service-field-shelf = Półka
 sync-service-field-rating = Ocena
 sync-service-field-review = Recenzja
 sync-service-field-spoilers = Spoilery
 sync-service-field-date-read = Data lektury
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = Zawiera spoilery
 sync-service-spoilers-no = Bez spoilerów
 sync-state-changed-after-review = { $count ->
