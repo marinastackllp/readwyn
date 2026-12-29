@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::jump_before_a_frame_tests::{Stored, at, at_quit, geometry_of, place};
+use super::jump_before_a_frame_tests::{ENDS, Stored, at, at_quit, geometry_of, place};
 use super::jump_to_the_end_tests::{NoMeasure, key, layout, model, turn};
 use super::*;
 use crate::reader::geometry::{self, Geometry};
@@ -15,6 +15,8 @@ pub(super) const TWO: Shape = (2, 10);
 pub(super) const ONE: Shape = (1, 10);
 pub(super) const COLUMN: Shape = (0, 10);
 pub(super) const LAYOUTS: [Shape; 3] = [TWO, ONE, COLUMN];
+/// The last screen shows the last two chapters.
+pub(super) const LOW_COLUMN: Shape = (0, 40);
 
 /// Of `key`: a page of this height holds as many characters as the size of the text.
 const PAGE_HEIGHT: f32 = 600.0;
@@ -93,7 +95,12 @@ impl Reading {
         }
     }
 
-    pub(super) fn use_shape(&mut self, (shown, characters): Shape) {
+    pub(super) fn use_shape(&mut self, shape: Shape) {
+        self.use_shape_before_a_frame(shape);
+        self.frame();
+    }
+
+    fn use_shape_before_a_frame(&mut self, (shown, characters): Shape) {
         let settings = ReaderSettings {
             view: if shown == 0 {
                 ReadingView::Scroll
@@ -113,7 +120,6 @@ impl Reading {
             ..key(characters as f32)
         });
         self.lay_out();
-        self.frame();
     }
 
     pub(super) fn resize(&mut self, characters: u32) {
@@ -155,9 +161,14 @@ impl Reading {
     }
 
     fn jump(&mut self, why: KeptFor, to: (u32, u32)) {
+        self.jump_before_a_frame(why, to);
+        self.frame();
+    }
+
+    fn jump_before_a_frame(&mut self, why: KeptFor, to: (u32, u32)) {
         let kept = self.model.keep_place(why, to.0, to.1);
         self.store(kept.save);
-        self.go(to);
+        self.model.go_to(to.0, to.1);
     }
 
     pub(super) fn look(&mut self, to: (u32, u32)) {
@@ -198,6 +209,10 @@ impl Reading {
         panic!("the pages end");
     }
 
+    pub(super) fn shown(&self) -> (SpreadRef, f32) {
+        (self.model.place.spread, self.model.place.scroll_y)
+    }
+
     fn end(&self) -> Stored {
         let book = &self.model.doc.book;
         at(book.chapters.last()?, *book.chapter_lengths.last()?)
@@ -221,13 +236,21 @@ pub(super) const BOOK: [u32; 2] = [200, 40];
 
 fn finished(shape: Shape) -> Reading {
     let mut reading = Reading::open(&BOOK, None, shape);
-    reading.go((1, 0));
+    reading.go((0, 150));
     reading.turn_to(|model| model.at_end_of_book());
     reading
 }
 
 fn opened_again(shape: Shape) -> Reading {
     Reading::open(&BOOK, at("c1.xhtml", 40), shape)
+}
+
+fn opened_again_before_a_frame(shape: Shape) -> Reading {
+    let mut reading = opened_again(shape);
+    let doc = &reading.model.doc;
+    reading.model = ReaderModel::new(doc.source.clone(), doc.book.clone(), doc.settings);
+    reading.use_shape_before_a_frame(shape);
+    reading
 }
 
 fn shown_by_a_layout(shape: Shape) -> Reading {
@@ -248,15 +271,20 @@ fn jumped_to_the_last_page(shape: Shape) -> Reading {
 
 fn before_the_end(shape: Shape) -> Reading {
     let mut reading = Reading::open(&BOOK, None, shape);
-    reading.go((0, 95));
+    reading.go((0, 125));
     reading
 }
 
 type Start = (&'static str, fn(Shape) -> Reading, bool);
 
-const STARTS: [Start; 5] = [
+const STARTS: [Start; 6] = [
     ("the end", finished, true),
     ("a finished book opens", opened_again, true),
+    (
+        "a finished book opens, no frame",
+        opened_again_before_a_frame,
+        true,
+    ),
     ("a layout shows the last page", shown_by_a_layout, false),
     ("a jump to the last page", jumped_to_the_last_page, false),
     ("before the end", before_the_end, false),
@@ -264,11 +292,11 @@ const STARTS: [Start; 5] = [
 
 const FAR: (u32, u32) = (0, 5);
 
-type Act = fn(&mut Reading);
+pub(super) type Act = fn(&mut Reading);
 
 type Way = (&'static str, Act, bool);
 
-const WAYS: [Way; 12] = [
+const WAYS: [Way; 20] = [
     ("nothing", |_| {}, true),
     (
         "a look, Back",
@@ -279,10 +307,61 @@ const WAYS: [Way; 12] = [
         true,
     ),
     (
-        "two looks, Back",
+        "two looks, Back, two times",
         |r| {
+            for _ in 0..2 {
+                r.look(FAR);
+                r.look((0, 25));
+                r.back();
+            }
+        },
+        true,
+    ),
+    (
+        "a look, Back before a frame",
+        |r| {
+            r.jump_before_a_frame(KeptFor::Look, FAR);
+            r.back();
+        },
+        true,
+    ),
+    (
+        "a jump, Back before a frame",
+        |r| {
+            r.jump_before_a_frame(KeptFor::Jump, FAR);
+            r.back();
+        },
+        true,
+    ),
+    (
+        "a look, the slider to the last page before a frame",
+        |r| {
+            r.jump_before_a_frame(KeptFor::Look, FAR);
+            r.go((1, 35));
+        },
+        true,
+    ),
+    (
+        "a jump, the End key before a frame",
+        |r| {
+            r.jump_before_a_frame(KeptFor::Jump, FAR);
+            r.go((1, 40));
+        },
+        true,
+    ),
+    (
+        "a jump, the slider to the last page before a frame",
+        |r| {
+            r.jump_before_a_frame(KeptFor::Jump, FAR);
+            r.go((1, 35));
+        },
+        false,
+    ),
+    (
+        "a new layout, a look, Back",
+        |r| {
+            r.use_shape((1, 5));
             r.look(FAR);
-            r.look((0, 25));
             r.back();
         },
         true,
@@ -292,6 +371,15 @@ const WAYS: [Way; 12] = [
         |r| {
             r.look(FAR);
             r.use_shape((1, 20));
+            r.back();
+        },
+        true,
+    ),
+    (
+        "a look, the view Scroll, Back",
+        |r| {
+            r.look(FAR);
+            r.use_shape(LOW_COLUMN);
             r.back();
         },
         true,
@@ -328,6 +416,18 @@ const WAYS: [Way; 12] = [
             r.look(FAR);
             assert!(r.model.place.stay_here());
             r.frame();
+            assert_eq!(r.library, place(r.model.spread_position()), "the page");
+        },
+        false,
+    ),
+    (
+        "a look, Stay here, a look, Back",
+        |r| {
+            r.look(FAR);
+            assert!(r.model.place.stay_here());
+            r.frame();
+            r.look((1, 5));
+            r.back();
         },
         false,
     ),
@@ -342,12 +442,19 @@ const WAYS: [Way; 12] = [
         false,
     ),
     ("the slider", |r| r.go(FAR), false),
-    ("a page turn back", |r| r.turn(Direction::Backward), false),
+    (
+        "a page turn back",
+        |r| {
+            r.frame();
+            r.turn(Direction::Backward);
+        },
+        false,
+    ),
 ];
 
 #[test]
 fn each_way_keeps_or_ends_a_book_that_was_read() {
-    for shape in LAYOUTS {
+    for shape in [TWO, ONE, COLUMN, LOW_COLUMN] {
         for (start, open, was_read) in STARTS {
             for (way, act, keeps) in WAYS {
                 let what = format!("{shape:?}, {start}, {way}");
@@ -358,6 +465,39 @@ fn each_way_keeps_or_ends_a_book_that_was_read() {
                 let quit = at_quit(&mut reading.model);
                 reading.library = quit.or(reading.library);
                 reading.assert_read(was_read && keeps, &format!("{what}: the quit"));
+            }
+        }
+    }
+}
+
+#[test]
+fn back_to_the_end_before_the_next_frame_stores_no_lower_place() {
+    for shape in [TWO, ONE, COLUMN, LOW_COLUMN] {
+        for why in [KeptFor::Look, KeptFor::Jump] {
+            for end in ENDS {
+                let mut reading = finished(shape);
+                reading.jump(why, FAR);
+                assert!(reading.model.go_back().is_some());
+                let last = end(&mut reading.model).or(reading.library);
+                assert_eq!(last, at("c1.xhtml", 40), "{shape:?}, {why:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn back_to_the_end_shows_the_last_page_again() {
+    for shape in [TWO, ONE, COLUMN, LOW_COLUMN] {
+        for why in [KeptFor::Look, KeptFor::Jump] {
+            for has_frame in [true, false] {
+                let mut reading = finished(shape);
+                let last = reading.shown();
+                reading.jump_before_a_frame(why, FAR);
+                if has_frame {
+                    reading.frame();
+                }
+                reading.back();
+                assert_eq!(reading.shown(), last, "{shape:?}, {why:?}, {has_frame}");
             }
         }
     }
@@ -378,18 +518,13 @@ fn a_new_text_size_window_size_or_view_neither_reads_nor_unreads_a_book() {
     ];
     for shape in LAYOUTS {
         for (start, open, was_read) in STARTS {
-            for first in new {
-                for second in new {
-                    let mut reading = open(shape);
-                    for layout in [first, second] {
-                        reading.use_shape(layout);
-                        let what = format!("{shape:?}, {start}, {first:?}, {second:?}");
-                        reading.assert_read(was_read, &what);
-                    }
-                    let (stored, layout) = (reading.library.clone(), second);
-                    let mut again = Reading::open(&BOOK, stored, layout);
-                    again.assert_read(was_read, "the book opens again");
-                }
+            let mut reading = open(shape);
+            for layout in new.into_iter().chain(new.into_iter().rev()) {
+                let what = format!("{shape:?}, {start}, then {layout:?}");
+                reading.use_shape(layout);
+                reading.assert_read(was_read, &what);
+                let mut again = Reading::open(&BOOK, reading.library.clone(), layout);
+                again.assert_read(was_read, &format!("{what}: opens again"));
             }
         }
     }
@@ -397,15 +532,25 @@ fn a_new_text_size_window_size_or_view_neither_reads_nor_unreads_a_book() {
 
 #[test]
 fn a_jump_on_the_page_that_shows_changes_nothing() {
-    for shape in LAYOUTS {
+    for shape in [TWO, ONE, COLUMN, LOW_COLUMN] {
         for (start, open, was_read) in STARTS {
             for why in [KeptFor::Look, KeptFor::Jump] {
-                let mut reading = open(shape);
-                let offset = reading.model.current_offset().expect("a page");
-                let shown = (reading.model.place.spread.chapter, offset);
-                reading.jump(why, shown);
-                assert_eq!(reading.model.place.back_to, None, "{shape:?}, {start}");
-                reading.assert_read(was_read, &format!("{shape:?}, {start}, {why:?}"));
+                for in_the_last_page in [false, true] {
+                    let what = format!("{shape:?}, {start}, {why:?}, {in_the_last_page}");
+                    let mut reading = open(shape);
+                    reading.frame();
+                    if in_the_last_page && !reading.model.at_last_spread() {
+                        continue;
+                    }
+                    let offset = reading.model.current_offset().expect("a page");
+                    let top = (reading.model.place.spread.chapter, offset);
+                    let (page, library) = (reading.shown(), reading.library.clone());
+                    reading.jump(why, if in_the_last_page { (1, 35) } else { top });
+                    assert_eq!(reading.model.place.back_to, None, "{what}");
+                    assert_eq!(reading.shown(), page, "{what}");
+                    assert_eq!(reading.library, library, "{what}");
+                    reading.assert_read(was_read, &what);
+                }
             }
         }
     }
@@ -444,34 +589,56 @@ fn a_new_layout_that_shows_the_kept_page_ends_a_look_at_the_end_and_a_jump_below
     }
 }
 
-const MOVES_TO_THE_KEPT_PAGE: [(&str, Act); 5] = [
-    ("a look", |r| r.look((1, 35))),
-    ("the slider", |r| r.go((1, 35))),
-    ("the End key", |r| r.go((1, 40))),
-    ("the contents", |r| r.contents((1, 35))),
-    ("a larger text", |r| r.use_shape((1, 400))),
+type MoveBack = (&'static str, (u32, u32), Act);
+
+const MOVES_TO_THE_KEPT_PAGE: [MoveBack; 5] = [
+    ("a look", FAR, |r| r.look((1, 35))),
+    ("the slider", FAR, |r| r.go((1, 35))),
+    ("the End key", FAR, |r| r.go((1, 40))),
+    ("the contents", FAR, |r| r.contents((1, 35))),
+    ("a larger text", (1, 0), |r| r.use_shape((1, 400))),
 ];
 
 #[test]
 fn each_move_to_the_kept_page_gives_the_end_again_in_a_look_and_none_after_a_jump() {
-    for shape in LAYOUTS {
-        for (way, act) in MOVES_TO_THE_KEPT_PAGE {
+    for shape in [TWO, ONE, COLUMN, LOW_COLUMN] {
+        for (way, from, act) in MOVES_TO_THE_KEPT_PAGE {
             for why in [KeptFor::Look, KeptFor::Jump] {
                 let what = format!("{shape:?}, {way}, {why:?}");
                 let mut reading = finished(shape);
-                reading.jump(why, (1, 0));
+                reading.jump(why, from);
                 if reading.model.place.back_to.is_none() {
+                    assert_ne!(from, FAR, "{what}");
                     continue;
                 }
                 act(&mut reading);
                 if (way, why) == ("a look", KeptFor::Jump) {
-                    assert!(reading.model.place.back_to.is_some(), "{what}");
-                    assert!(reading.model.percent() < 100, "{what}");
+                    reading.assert_read(false, &what);
+                    reading.back();
+                    reading.assert_read(false, &format!("{what}, Back"));
                 } else {
                     assert_eq!(reading.model.place.back_to, None, "{what}");
                     reading.assert_read(why == KeptFor::Look, &what);
                 }
+                let quit = at_quit(&mut reading.model);
+                assert_eq!(quit, None, "{what}: the quit");
             }
+        }
+    }
+}
+
+#[test]
+fn page_turns_to_the_kept_page_in_a_new_layout_keep_the_end_only_in_a_look() {
+    for (from, to) in [(TWO, (2, 5)), (TWO, (1, 5)), (ONE, (1, 5))] {
+        for why in [KeptFor::Look, KeptFor::Jump] {
+            let what = format!("{from:?} to {to:?}, {why:?}");
+            let mut reading = finished(from);
+            reading.jump(why, (0, 185));
+            reading.use_shape(to);
+            reading.turn_to(|model| model.place.back_to.is_none());
+            assert!(!reading.model.at_last_spread(), "{what}: pages follow");
+            reading.assert_read(why == KeptFor::Look, &what);
+            assert_eq!(at_quit(&mut reading.model), None, "{what}: the quit");
         }
     }
 }
@@ -572,6 +739,7 @@ fn a_book_that_fits_on_the_spread_is_read_from_its_open() {
             let mut reading = Reading::open(&[10], None, shape);
             reading.assert_read(true, &format!("{what}: the open"));
             act(&mut reading);
+            assert_eq!(reading.model.place.back_to, None, "{what}");
             reading.assert_read(true, &what);
             let mut again = Reading::open(&[10], reading.library.clone(), shape);
             again.assert_read(true, &format!("{what}: opens again"));

@@ -571,39 +571,6 @@ fn the_last_spread_of_the_book_is_at_100_percent() {
 }
 
 #[test]
-fn the_place_where_the_book_opens_keeps_its_percent_until_a_turn_or_a_jump() {
-    let mut opened = book(1);
-    opened.position = Some(ReadingPosition {
-        chapter: "c0.xhtml".into(),
-        offset: 25,
-    });
-    type Move = fn(&mut ReaderModel);
-    let turn: Move = |model| {
-        model.begin_turn(spread(0, 3), Direction::Forward, Instant::now());
-        model.finish_turn();
-    };
-    let jump: Move = |model| {
-        model.go_to(0, 60);
-        model.place.held.wait_for(None);
-        model.place.spread.page = 6;
-    };
-    for (moves, percent) in [(turn, 30), (jump, 60)] {
-        let mut model = ReaderModel::new(
-            Source::Library(LibraryId("a".into())),
-            opened.clone(),
-            ReaderSettings::default(),
-        );
-        model.pages.layouts.insert(0, layout(10, true));
-        model.place.held.wait_for(None);
-        model.place.spread.page = 2;
-        assert_eq!(model.percent(), 25);
-        assert_eq!(model.percent_text(), "25%");
-        moves(&mut model);
-        assert_eq!(model.percent(), percent, "the start of the new spread");
-    }
-}
-
-#[test]
 fn a_turn_past_an_end_of_the_book_says_that_end() {
     let mut ends = model(1);
     ends.pages.layouts.insert(0, layout(2, true));

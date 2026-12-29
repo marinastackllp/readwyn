@@ -1,4 +1,6 @@
-use super::end_of_book_rule_tests::{BOOK, COLUMN, LAYOUTS, ONE, Reading, Shape, TWO};
+use super::end_of_book_rule_tests::{
+    Act, BOOK, COLUMN, LAYOUTS, LOW_COLUMN, ONE, Reading, Shape, TWO,
+};
 use super::jump_before_a_frame_tests::{at, at_quit, place};
 use super::jump_to_the_end_tests::key;
 use super::*;
@@ -34,7 +36,16 @@ const STARTS: [Start; 5] = [
     }),
 ];
 
-const NEW: [Shape; 8] = [TWO, ONE, COLUMN, (2, 5), (0, 5), (1, 20), (0, 20), (0, 40)];
+const NEW: [Shape; 8] = [
+    TWO,
+    ONE,
+    COLUMN,
+    (2, 5),
+    (0, 5),
+    (1, 20),
+    (0, 20),
+    LOW_COLUMN,
+];
 
 fn assert_same(reading: &mut Reading, before: &ReaderModel, what: &str) {
     let position = place(before.spread_position());
@@ -49,21 +60,20 @@ fn a_new_layout_stores_no_other_place_and_its_undo_shows_the_same_page() {
     for book in BOOKS {
         for shape in LAYOUTS {
             for (start, open) in STARTS {
-                for first in NEW {
-                    for second in NEW {
-                        let what = format!("{book:?}, {shape:?}, {start}, {first:?}, {second:?}");
-                        let before = open(&book, shape);
-                        let mut reading = open(&book, shape);
-                        for (step, new) in [first, second, shape].into_iter().enumerate() {
-                            reading.use_shape(new);
-                            assert_same(&mut reading, &before.model, &format!("{what}: {step}"));
-                        }
-                        let shown = |r: &Reading| (r.model.place.spread, r.model.place.scroll_y);
-                        assert_eq!(shown(&reading), shown(&before), "{what}: the page");
-                        let quit = at_quit(&mut reading.model).or(reading.library);
-                        assert_eq!(quit, place(before.model.spread_position()), "{what}");
+                let before = open(&book, shape);
+                let mut reading = open(&book, shape);
+                let undone = NEW.into_iter().flat_map(|new| [new, shape]);
+                for new in undone.chain(NEW).chain([shape]) {
+                    let what = format!("{book:?}, {shape:?}, {start}, then {new:?}");
+                    reading.use_shape(new);
+                    assert_same(&mut reading, &before.model, &what);
+                    if new == shape {
+                        assert_eq!(reading.shown(), before.shown(), "{what}: the page");
                     }
                 }
+                let quit = at_quit(&mut reading.model).or(reading.library);
+                let place = place(before.model.spread_position());
+                assert_eq!(quit, place, "{book:?}, {shape:?}, {start}");
             }
         }
     }
@@ -72,13 +82,25 @@ fn a_new_layout_stores_no_other_place_and_its_undo_shows_the_same_page() {
 #[test]
 fn a_book_that_opens_stores_no_place_before_a_move() {
     for shape in LAYOUTS {
-        for (chapter, offset) in [("c0.xhtml", 37), ("c1.xhtml", 33), ("gone.xhtml", 37)] {
+        for (chapter, offset, percent) in [
+            ("c0.xhtml", 37, 15),
+            ("c1.xhtml", 33, 97),
+            ("gone.xhtml", 37, 15),
+        ] {
             let mut reading = Reading::open(&BOOK, at(chapter, offset), shape);
             for new in NEW {
                 reading.use_shape(new);
                 assert_eq!(reading.library, at(chapter, offset), "{shape:?}, {new:?}");
+                assert_eq!(reading.model.percent(), percent, "{shape:?}, {new:?}");
             }
             assert_eq!(at_quit(&mut reading.model), None, "{shape:?}, {chapter}");
+            for (new, turned) in [(LOW_COLUMN, "33%"), (ONE, "29%")] {
+                reading.use_shape(new);
+                reading.go((0, 60));
+                assert_eq!(reading.model.percent_text(), "25%", "{new:?}: a jump");
+                reading.turn(Direction::Forward);
+                assert_eq!(reading.model.percent_text(), turned, "{new:?}: a turn");
+            }
         }
     }
 }
@@ -175,14 +197,29 @@ fn a_move_counts_in_the_layout_that_it_was_made_in() {
 }
 
 #[test]
-fn a_jump_on_the_last_screen_right_after_the_scroll_to_it_keeps_the_book_read() {
-    let mut reading = Reading::open(&BOOK, at("c1.xhtml", 33), COLUMN);
-    assert!(reading.model.scroll_by(-60.0));
-    assert!(reading.model.scroll_by(400.0));
-    assert_eq!(reading.model.percent(), 100);
-    reading.go((1, 33));
-    assert_eq!(reading.model.percent(), 100);
-    assert_eq!(reading.library, at("c1.xhtml", 40));
+fn a_jump_or_a_look_right_after_the_scroll_to_the_last_screen_keeps_the_book_read() {
+    let acts: [(&str, Act); 2] = [
+        ("a jump on the last screen", |r| r.go((1, 33))),
+        ("a look, Back", |r| {
+            r.look((0, 5));
+            r.back();
+        }),
+    ];
+    for shape in [COLUMN, LOW_COLUMN] {
+        for (what, act) in acts {
+            let mut reading = Reading::open(&BOOK, at("c1.xhtml", 33), shape);
+            assert!(reading.model.scroll_by(-60.0));
+            assert!(reading.model.scroll_by(400.0));
+            assert_eq!(
+                reading.model.percent(),
+                100,
+                "{shape:?}, {what}: the scroll"
+            );
+            act(&mut reading);
+            assert_eq!(reading.model.percent(), 100, "{shape:?}, {what}");
+            assert_eq!(reading.library, at("c1.xhtml", 40), "{shape:?}, {what}");
+        }
+    }
 }
 
 #[test]
@@ -203,8 +240,7 @@ fn the_column_keeps_its_distance_when_a_note_moves_the_starts_of_its_lines() {
         let mut reading = Reading::open(&BOOK, at("c0.xhtml", 20), COLUMN);
         assert!(reading.model.scroll_by(100.0));
         reading.frame();
-        let shown = |r: &Reading| (r.model.place.spread, r.model.place.scroll_y);
-        let before = shown(&reading);
+        let before = reading.shown();
         let mut chapter = ChapterLayout::clone(&reading.model.pages.layouts[&0]);
         for page in &mut chapter.pages {
             let mut new = Page::clone(page);
@@ -213,7 +249,7 @@ fn the_column_keeps_its_distance_when_a_note_moves_the_starts_of_its_lines() {
         }
         reading.model.pages.layouts.insert(0, Arc::new(chapter));
         reading.frame();
-        assert_eq!(shown(&reading), before, "{moved}");
+        assert_eq!(reading.shown(), before, "{moved}");
     }
 }
 

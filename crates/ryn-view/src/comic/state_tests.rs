@@ -177,24 +177,6 @@ fn private_reading_and_a_file_save_no_place() {
 }
 
 #[test]
-fn a_close_stores_the_place_and_drops_the_copy_of_an_added_file() {
-    let mut state = state(5);
-    state.page = 3;
-    state.spent_file = Some(FileId(4));
-    assert_eq!(
-        state.close_request(),
-        CloseRequest {
-            source: Source::Library(library()),
-            book: BookId(7),
-            added: None,
-            position: Some(place(3)),
-            adding: false,
-            spent: Some(FileId(4)),
-        }
-    );
-}
-
-#[test]
 fn the_time_left_is_asked_once_for_each_page() {
     let mut state = state(5);
     let request = state.begin_time_left().expect("the first page asks");
@@ -280,9 +262,11 @@ fn an_added_file_keeps_its_place_if_the_book_reads_the_same_pages_and_has_no_sto
     read.position = Some(place(1));
     assert!(!state.attach(library(), read, false));
     assert!(state.file.is_some());
+    let store_of_the_add = state.file.as_ref().unwrap().place.attached().next();
     assert!(state.attach(library(), comic(5), false));
+    state.order.next();
+    assert!(!store_of_the_add.is_newest(), "one order of stores");
     assert_eq!(state.source, Source::Library(library()));
-    assert_eq!(state.spent_file, Some(FileId(4)));
     assert!(state.file.is_none());
     assert!(!state.private);
     assert_eq!(state.page, 3);
@@ -291,6 +275,17 @@ fn an_added_file_keeps_its_place_if_the_book_reads_the_same_pages_and_has_no_sto
     assert!(!state.shows_book(&LibraryId("work".into()), BookId(7)));
     assert!(!state.shows_book(&library(), BookId(8)));
     assert!(!state.shows_file(FileId(4)));
+    assert_eq!(
+        state.close_request(),
+        CloseRequest {
+            source: Source::Library(library()),
+            book: BookId(7),
+            added: None,
+            position: Some(place(3)),
+            adding: false,
+            spent: Some(FileId(4)),
+        }
+    );
 }
 
 fn adding_at(page: usize) -> ComicState {

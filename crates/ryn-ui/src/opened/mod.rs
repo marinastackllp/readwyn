@@ -376,7 +376,12 @@ impl LibraryWindow {
         self.end_file_add(file, cx);
         self.reload_libraries(cx);
         if self.reader.is_none() && self.comic.is_none() {
-            self.info(self.state.attached_notice(library), cx);
+            // The close can say that it did not store the place: this message must not cover it.
+            let added = self.state.attached_notice(library);
+            if self.state.notices.info_after(added) {
+                self.message_shown(cx);
+            }
+            cx.notify();
         }
     }
 
