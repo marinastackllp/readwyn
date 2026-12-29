@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::support::Env;
+use crate::support::{Env, write_calibre_books};
 use ryn_api::calls::*;
 use ryn_api::{ApiResult, BookId, ErrorKind, FolderUse};
 use ryn_core::access::{Bookmarks, Opened};
@@ -46,8 +46,8 @@ fn in_the_sandbox_a_selected_folder_is_remembered_and_opened() {
     let mut env = Env::new();
     let bookmarks = Arc::new(FakeBookmarks::default());
     env.core.set_sandbox(Some(bookmarks.clone()));
-    write_standard_books(env.dir.path(), &[EMMA]);
     let source = env.dir.path().join("Calibre Library");
+    write_calibre_books(&source, &[EMMA]);
     env.core.remember_folder(&source, FolderUse::Read).unwrap();
 
     env.restart();

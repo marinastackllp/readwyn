@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use crate::support::goodreads::sync_all;
-use crate::support::write_standard_books;
+use crate::support::write_calibre_books;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, LibraryId, ReadingStatus, ServiceLeftReason, Timestamp};
 use ryn_core::config::Paths;
@@ -162,7 +162,7 @@ pub(super) fn connected_with(books: &[BookId]) -> Connected {
     let mut paths = Paths::for_home(&dir.path().join("home"));
     paths.mount_roots = vec![dir.path().join("Volumes")];
     std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-    write_standard_books(&paths.home, books);
+    write_calibre_books(&paths.home.join("Calibre Library"), books);
 
     let clock = StepClock::at(START, 1);
     let service = Arc::new(FakeService {
