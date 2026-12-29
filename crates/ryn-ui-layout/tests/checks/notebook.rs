@@ -273,7 +273,7 @@ fn after_a_delete_the_note_editor_keeps_the_width_of_the_column() {
     let column = bounds(vcx, "notebook-column");
     let item = bounds(vcx, "highlight 0");
     let editor = bounds(vcx, "note-editor 0");
-    for quote in ["quote 0", "quote 1", "quote 3"] {
+    for quote in ["quote 0", "quote 1", "quote 2"] {
         let quote = bounds(vcx, quote);
         assert!(quote.right() <= column.right(), "{quote:?} in {column:?}");
         assert!(f(quote.size.width) > 300., "{quote:?} in {column:?}");

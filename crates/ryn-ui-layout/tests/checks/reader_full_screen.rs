@@ -7,8 +7,8 @@ use gpui::{
 };
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_view::reader::full_screen::{GROUND_BOTTOM, GROUND_TOP, HIDE_AFTER, POINTER_REST};
-use ryn_view::reader::geometry::{FOOTER_HEIGHT, TOOLBAR_HEIGHT};
+use ryn_view::reader::full_screen::{HIDE_AFTER, POINTER_REST};
+use ryn_view::reader::geometry::TOOLBAR_HEIGHT;
 
 const WIDTH: f32 = 1280.;
 const HEIGHT: f32 = 800.;
@@ -52,17 +52,8 @@ fn the_button_hides_the_bars_and_the_pages_grow() {
         "the footer hides"
     );
     let after = bounds(vcx, "reader-spread");
-    assert_eq!(
-        f(after.top()),
-        GROUND_TOP,
-        "the sheet starts under the ground"
-    );
-    let grown = (TOOLBAR_HEIGHT + FOOTER_HEIGHT) - (GROUND_TOP + GROUND_BOTTOM);
-    assert_eq!(
-        f(after.size.height),
-        f(before.size.height) + grown,
-        "the sheet takes the room of the bars"
-    );
+    assert!(after.size.height > before.size.height);
+    assert_eq!((f(after.top()), f(after.bottom())), (24., HEIGHT - 24.));
 }
 
 #[test]
@@ -114,7 +105,8 @@ fn a_press_on_a_bar_over_the_page_ends_the_selection_and_the_wheel_turns_the_pag
     let (view, vcx) = open_book(&mut cx);
     enter(vcx);
     update_reader(&view, vcx, |r, _, _| {
-        r.model.doc.settings.turn_on_side_click = true
+        r.model.doc.settings.turn_on_side_click = true;
+        r.model.doc.settings.page_turn = PageTurn::Slide;
     });
     let target =
         |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.turn_target().map(|s| s.page));

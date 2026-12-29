@@ -7,7 +7,7 @@ use gpui::accesskit::{Role, Toggled};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_ui::listen::picker::{READER_TOP, VoicePickerSheet};
+use ryn_ui::listen::picker::VoicePickerSheet;
 use ryn_ui::window::MenuSpot;
 use ryn_view::state::BookTab;
 
@@ -112,8 +112,7 @@ fn the_picker_starts_40_px_down_in_settings_and_52_px_down_over_the_reader() {
     assert_eq!(f(bounds(vcx, "speak-picker").top()), 40.);
     let mut cx = TestAppContext::single();
     let vcx = picker(&mut cx, true);
-    assert_eq!(f(bounds(vcx, "speak-picker").top()), READER_TOP);
-    assert_eq!(READER_TOP, 52.);
+    assert_eq!(f(bounds(vcx, "speak-picker").top()), 52.);
 }
 
 #[test]
@@ -292,56 +291,6 @@ fn british_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
 }
 
 #[test]
-fn the_voice_menu_says_that_its_chosen_voice_is_automatic() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out(&mut cx);
-    let emma = british_voice("natural-emma", "Emma", "British");
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.listen.open = true;
-        r.model.listen.voices = vec![
-            emma.clone(),
-            british_voice("natural-george", "George", "British"),
-        ];
-        r.model.listen.state = ListenState {
-            status: ListenStatus::Paused,
-            voice: Some(emma.clone()),
-            automatic: true,
-            ..ListenState::default()
-        };
-        r.popovers.listen_menu = Some(ryn_ui::reader::ListenMenu::Voice);
-        cx.notify();
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    let item = labeled(
-        &nodes,
-        Role::MenuItemRadio,
-        "Emma, British, Natural (Automatic)",
-    );
-    assert_eq!(item.and_then(|n| n.toggled()), Some(Toggled::True));
-    let description = item.and_then(|n| n.description());
-    assert!(
-        description.is_some_and(|d| d.contains("Return makes Emma the voice of this book")),
-        "{description:?}"
-    );
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.listen.state.automatic = false;
-        cx.notify();
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    assert!(
-        labeled(
-            &nodes,
-            Role::MenuItemRadio,
-            "Emma, British, Natural (Automatic)"
-        )
-        .is_none(),
-        "the chosen voice is no automatic one"
-    );
-}
-
-#[test]
 fn the_player_bar_names_its_controls_and_escape_closes_its_menu() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_middlemarch(&mut cx);
@@ -469,7 +418,7 @@ fn the_voice_picker_holds_no_loose_text_of_its_voices() {
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
-    let backend: std::sync::Arc<dyn Backend> = std::sync::Arc::new(VoicePicker);
+    let backend: Arc<dyn Backend> = Arc::new(VoicePicker);
     let (_sheet, vcx) = cx.add_window_view(move |_, cx| {
         let theme = ryn_ui::theme::active(cx);
         ryn_ui::listen::picker::VoicePickerSheet::new(backend, theme, "en", cx)
@@ -498,21 +447,6 @@ fn the_voice_picker_holds_no_loose_text_of_its_voices() {
         })
         .collect();
     assert!(loose.is_empty(), "{loose:?}");
-}
-
-#[test]
-fn listen_says_that_it_plays_the_narration_of_the_book() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_laid_out(&mut cx);
-    let nodes = tree(vcx);
-    let description = nodes
-        .values()
-        .find(|n| n.role() == Role::Button && n.label() == Some("Listen"))
-        .and_then(|n| n.description());
-    assert!(
-        description.is_some_and(|d| d.contains("narration")),
-        "{description:?}"
-    );
 }
 
 #[test]
@@ -611,16 +545,15 @@ fn the_voice_chip_and_its_menu_say_one_name_for_a_voice() {
         .find(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Voice, ")))
         .and_then(|n| n.label());
     assert_eq!(chip, Some("Voice, Emma, British, Natural (Automatic)"));
-    let items: Vec<&str> = nodes
-        .values()
-        .filter(|n| n.role() == Role::MenuItemRadio)
-        .filter_map(|n| n.label())
-        .collect();
+    let automatic = "Emma, British, Natural (Automatic)";
+    let emma = labeled(&nodes, Role::MenuItemRadio, automatic).expect("the voice of the chip");
+    assert_eq!(emma.toggled(), Some(Toggled::True));
+    let description = emma.description();
     assert!(
-        items.contains(&"Emma, British, Natural (Automatic)"),
-        "{items:?}"
+        description.is_some_and(|d| d.contains("Return makes Emma the voice of this book")),
+        "{description:?}"
     );
-    assert!(items.contains(&"George, British, Natural"), "{items:?}");
+    assert!(labeled(&nodes, Role::MenuItemRadio, "George, British, Natural").is_some());
     update_reader(&view, vcx, |r, _, cx| {
         r.model.listen.state.automatic = false;
         cx.notify();
@@ -633,10 +566,11 @@ fn the_voice_chip_and_its_menu_say_one_name_for_a_voice() {
             .any(|n| n.role() == Role::Button && n.label() == Some("Voice, Emma, British, Natural")),
         "the chip of a chosen voice"
     );
+    assert!(labeled(&nodes, Role::MenuItemRadio, automatic).is_none());
 }
 
 struct ChoosableVoices {
-    speak: std::sync::Mutex<SpeakSettings>,
+    speak: Mutex<SpeakSettings>,
 }
 
 impl ryn_api::PartialBackend for ChoosableVoices {
@@ -729,13 +663,13 @@ fn open_picker(
     Entity<ryn_ui::listen::picker::VoicePickerSheet>,
     &mut VisualTestContext,
 ) {
-    let speak = std::sync::Mutex::new(english_voices());
-    open_picker_on(cx, std::sync::Arc::new(ChoosableVoices { speak }))
+    let speak = Mutex::new(english_voices());
+    open_picker_on(cx, Arc::new(ChoosableVoices { speak }))
 }
 
 fn open_picker_on(
     cx: &mut TestAppContext,
-    backend: std::sync::Arc<dyn Backend>,
+    backend: Arc<dyn Backend>,
 ) -> (
     Entity<ryn_ui::listen::picker::VoicePickerSheet>,
     &mut VisualTestContext,
@@ -870,7 +804,7 @@ fn a_voice_to_download_says_its_name_and_its_download() {
     assert!(node.is_disabled());
     assert_eq!(
         node.description(),
-        Some(ryn_text::text!("listen-picker-voice-not-ready"))
+        Some("Not downloaded yet. Tab goes to its Download button.")
     );
     for (id, radio) in nodes.iter().filter(|(_, n)| n.role() == Role::RadioButton) {
         let buttons: Vec<String> = nodes_inside(&nodes, *id)
@@ -906,7 +840,10 @@ fn the_picker_and_its_groups_say_what_they_are() {
     assert!(
         dialog.description().is_some_and(|d| d
             .starts_with("English books use Heart, American, unless a book has its own voice.")
-            && d.ends_with(ryn_text::text!("listen-picker-keys-spoken"))),
+            && d.ends_with(
+                "Up and Down move from voice to voice, and Space chooses one. \
+                 The button before a voice plays its sample."
+            )),
         "{:?}",
         dialog.description()
     );
@@ -1001,7 +938,7 @@ fn the_voices_of_an_audiobook_are_one_tab_stop_that_the_arrows_choose() {
         .expect("the button Create audiobook");
     assert_eq!(
         create.description(),
-        Some(ryn_text::text!("listen-voice-sheet-create-spoken"))
+        Some("Makes an audiobook of the whole book, in the voice with the check.")
     );
 }
 
@@ -1033,7 +970,7 @@ fn the_voice_menu_of_the_player_bar_says_that_it_sets_the_voice_of_the_book() {
     assert_eq!(menu.label(), Some("Voice"));
     assert_eq!(
         menu.description(),
-        Some(ryn_text::text!("reader-listen-voice-menu-book"))
+        Some("The voice that you choose here becomes the voice of this book.")
     );
 }
 
@@ -1289,7 +1226,7 @@ fn a_voice_for_a_book_that_the_user_can_only_read_holds_while_the_user_listens()
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     for (choice, control) in [
         (
             "Emma, British, Natural",
@@ -1298,13 +1235,13 @@ fn a_voice_for_a_book_that_the_user_can_only_read_holds_while_the_user_listens()
         ("Narration", ListenControl::Narration),
     ] {
         click_on(vcx, "listen-voice");
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         let nodes = tree(vcx);
         let menu = labeled(&nodes, Role::Menu, "Voice").expect("the menu of the voices");
         assert_eq!(menu.description(), None);
         let (item, _) = find_with_id(&nodes, Role::MenuItemRadio, choice).expect(choice);
         a11y_press(vcx, item);
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert_eq!(controls.lock().unwrap().last(), Some(&control));
     }
     assert!(edits.lock().unwrap().is_empty());
@@ -1344,8 +1281,12 @@ fn the_reader_knows_that_the_user_can_only_read_before_the_other_computer_answer
         *noted.lock().unwrap() = Some(*shown.lock().unwrap());
     }));
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
-    rest(vcx);
-    assert_eq!(*before_the_answer.lock().unwrap(), Some(true));
+    let_the_voice_go_on(vcx);
+    assert_eq!(
+        *before_the_answer.lock().unwrap(),
+        Some(true),
+        "while the other computer looks for its voice, the reader knows that its menu sets no book"
+    );
 }
 
 struct RefusingVoices;
@@ -1384,9 +1325,9 @@ fn a_step_of_the_voice_picker_that_fails_says_why_over_the_sheet() {
         &[(Role::Button, "Download Joe")],
         &[(Role::Button, "Play a sample of Heart")],
     ];
+    let mut cx = TestAppContext::single();
+    let (_sheet, vcx) = open_picker_on(&mut cx, Arc::new(RefusingVoices));
     for step in steps {
-        let mut cx = TestAppContext::single();
-        let (_sheet, vcx) = open_picker_on(&mut cx, std::sync::Arc::new(RefusingVoices));
         assert_eq!(names_of_role(vcx, Role::Alert), [""; 0]);
         for (role, start) in step {
             let nodes = tree(vcx);

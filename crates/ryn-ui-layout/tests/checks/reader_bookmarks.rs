@@ -7,14 +7,19 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderPanel;
 use ryn_ui::reader::bookmarks::ContentsTab;
-use ryn_view::reader::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
+
+/// The board `design/quire/ReaderBookmarkSpread.dc.html`.
+const RIBBON_WIDTH: f32 = 20.;
+const RIBBON_HEIGHT: f32 = 46.;
+const RIBBON_RIGHT: f32 = 56.;
 
 fn open_with(
     cx: &mut TestAppContext,
-    fake: Fake,
+    mut fake: Fake,
     marks: Vec<Bookmark>,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    fake.reader_settings.page_turn = PageTurn::None;
+    let chapter = chapter(PROSE, 10, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 1);
     book.bookmarks = marks;
     open_reader(cx, fake, book, chapter, WIDTH, HEIGHT)
@@ -175,32 +180,23 @@ fn each_row_has_its_remove_button_at_all_times() {
 }
 
 #[test]
-fn the_remove_button_of_a_row_removes_its_bookmark() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(
-        &mut cx,
-        middlemarch(),
-        vec![mark("one", 0), mark("two", 400)],
-    );
-    update_reader(&view, vcx, |r, _, cx| {
-        r.toggle_contents(cx);
-        r.show_contents_tab(ContentsTab::Bookmarks, cx);
-    });
-    click_on(vcx, "bookmark-remove 1");
-    let left: Vec<String> = marks(&view, vcx).into_iter().map(|b| b.id).collect();
-    assert_eq!(left, ["one"], "the click removes and goes nowhere");
-    assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread.page), 0);
-}
-
-#[test]
-fn the_empty_list_says_how_to_mark_a_page() {
+fn the_empty_list_says_how_to_mark_a_page_and_shows_the_first_bookmark_at_once() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_book(&mut cx);
+    vcx.update(|window, _| window.set_a11y_forced(true));
     update_reader(&view, vcx, |r, _, cx| {
         r.toggle_contents(cx);
         r.show_contents_tab(ContentsTab::Bookmarks, cx);
     });
     assert!(vcx.debug_bounds("bookmark-none").is_some());
+    let tab = find_node(vcx, Role::Tab, "Bookmarks").expect("the tab of the bookmarks");
+    assert_eq!(
+        tab.description().unwrap_or_default(),
+        format!(
+            "No bookmarks yet. Press {} to mark this page.",
+            ryn_ui::keys::label("⌘D")
+        )
+    );
     vcx.simulate_keystrokes(&shortcut("cmd-d"));
     settle(vcx);
     update_reader(&view, vcx, |_, _, cx| cx.notify());
@@ -367,16 +363,22 @@ fn the_drawn_texts_of_a_bookmark_row_are_no_loose_labels() {
 #[test]
 fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one() {
     let mut cx = TestAppContext::single();
-    let list = vec![mark("one", 0), mark("two", 400), mark("three", 800)];
+    let list = [("one", 0), ("two", 400), ("three", 800), ("four", 1200)];
+    let list = list.map(|(id, offset)| mark(id, offset)).into();
     let (view, vcx) = open_with(&mut cx, middlemarch(), list);
     update_reader(&view, vcx, |r, _, cx| {
         r.toggle_contents(cx);
         r.show_contents_tab(ContentsTab::Bookmarks, cx);
     });
-    let at = bounds(vcx, "bookmark-remove 0").center();
+    let left = |vcx: &mut VisualTestContext| -> Vec<_> {
+        marks(&view, vcx).into_iter().map(|m| m.id).collect()
+    };
+    click_on(vcx, "bookmark-remove 1");
+    assert_eq!(left(vcx), ["one", "three", "four"], "one click removes");
+    let at = bounds(vcx, "bookmark-remove 1").center();
     double_click_at(vcx, at);
-    let left: Vec<_> = marks(&view, vcx).into_iter().map(|m| m.id).collect();
-    assert_eq!(left, ["two", "three"]);
+    assert_eq!(left(vcx), ["one", "four"]);
+    assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread.page), 0);
     assert_eq!(
         read_reader(&view, vcx, |r| r.panels.panel),
         Some(ReaderPanel::Contents),
@@ -394,7 +396,7 @@ fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
     vcx.update(|window, _| window.set_a11y_forced(true));
     update_reader(&view, vcx, |r, _, cx| {
         r.toggle_contents(cx);
-        r.show_contents_tab(ryn_ui::reader::bookmarks::ContentsTab::Bookmarks, cx);
+        r.show_contents_tab(ContentsTab::Bookmarks, cx);
     });
     let nodes = tree(vcx);
     let row = nodes.values().find(|n| {
@@ -447,24 +449,6 @@ fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
 }
 
 #[test]
-fn the_empty_tab_of_the_bookmarks_says_that_it_is_empty() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_middlemarch(&mut cx);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.toggle_contents(cx);
-        r.show_contents_tab(ryn_ui::reader::bookmarks::ContentsTab::Bookmarks, cx);
-    });
-    let nodes = tree(vcx);
-    let tab = labeled(&nodes, Role::Tab, "Bookmarks");
-    assert!(
-        tab.and_then(|n| n.description())
-            .is_some_and(|d| d.starts_with("No bookmarks yet.")),
-        "{:?}",
-        tab.and_then(|n| n.description())
-    );
-}
-
-#[test]
 fn the_button_that_adds_a_bookmark_says_its_page() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_middlemarch_marked(&mut cx, Vec::new());
@@ -486,7 +470,7 @@ fn a_bookmark_row_says_how_to_reach_remove_and_the_menu_key_goes_there() {
     let (view, vcx) = open_middlemarch_marked(&mut cx, vec![mark("one", 0)]);
     update_reader(&view, vcx, |r, _, cx| {
         r.toggle_contents(cx);
-        r.show_contents_tab(ryn_ui::reader::bookmarks::ContentsTab::Bookmarks, cx);
+        r.show_contents_tab(ContentsTab::Bookmarks, cx);
     });
     assert!(
         press_to_node(vcx, "tab", Role::Button, "Chapter 1, ", 40),

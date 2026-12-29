@@ -40,9 +40,13 @@ fn failed_run(
         device: None,
     };
     *jobs.lock().unwrap() = vec![running.clone()];
-    update(&view, vcx, |v, window, cx| {
-        v.start_health_fetch(check, window, cx)
-    });
+    click_on(
+        vcx,
+        match check {
+            Check::SmallCover => "health-fetch-covers",
+            _ => "health-fetch-details",
+        },
+    );
     *jobs.lock().unwrap() = vec![Job {
         state: JobState::Failed,
         message: Some(LOST.into()),

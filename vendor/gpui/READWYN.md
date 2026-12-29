@@ -728,3 +728,7 @@ In a test, GPUI 0.2.2 draws a changed window at the end of each update, also aft
 The change took a window test of `crates/ryn-ui-layout` that opens three windows from 0.45 s to 0.27 s of CPU (2026-12-28).
 
 The changed files: `src/app.rs` and `src/app/test_context.rs`.
+
+## The change: a test sees only the elements of the last frame
+
+In GPUI 0.2.2, `VisualTestContext::debug_bounds` also gave an element that a new frame no longer drew. `Frame::clear` (`src/window.rs`) now clears `debug_bounds`. The test is `crates/ryn-ui-layout/tests/checks/drawn_bounds.rs`.

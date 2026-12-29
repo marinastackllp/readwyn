@@ -183,7 +183,7 @@ fn the_column_loads_the_chapters_that_it_keeps() {
 #[test]
 fn far_chapters_keep_a_count_and_lose_their_pages() {
     let mut model = model(5);
-    for c in [0, 4] {
+    for c in [0, 3, 4] {
         model.pages.layouts.insert(c, layout(1, true));
         model.pages.chapters.insert(c, Arc::new(chapter(c)));
     }
@@ -192,6 +192,11 @@ fn far_chapters_keep_a_count_and_lose_their_pages() {
     assert!(model.pages.layouts.contains_key(&0));
     assert!(!model.pages.layouts.contains_key(&4));
     assert!(!model.pages.chapters.contains_key(&4));
+    let waits_for_its_count = model.pages.chapters.contains_key(&3);
+    assert!(
+        waits_for_its_count,
+        "without its text, the count never ends"
+    );
 }
 
 #[test]

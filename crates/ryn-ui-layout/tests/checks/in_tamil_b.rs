@@ -3,38 +3,11 @@ use std::path::PathBuf;
 
 use crate::common::*;
 use gpui::accesskit::{Node, NodeId, Rect, Role};
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_text::text;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
-
-fn in_tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-}
-
-fn width_of(text: &str, size: f64) -> f64 {
-    text.chars().count() as f64 * 0.6 * size
-}
-
-fn inside(inner: Rect, outer: Rect) -> bool {
-    inner.x0 >= outer.x0 - 0.5
-        && inner.x1 <= outer.x1 + 0.5
-        && inner.y0 >= outer.y0 - 0.5
-        && inner.y1 <= outer.y1 + 0.5
-}
-
-fn rect(bounds: gpui::Bounds<gpui::Pixels>) -> Rect {
-    Rect::new(
-        f64::from(f(bounds.left())),
-        f64::from(f(bounds.top())),
-        f64::from(f(bounds.right())),
-        f64::from(f(bounds.bottom())),
-    )
-}
 
 fn texts_out_of_buttons(vcx: &mut VisualTestContext, start: &str) -> Vec<String> {
     let nodes = tree(vcx);
@@ -65,7 +38,8 @@ fn texts_out_of(nodes: &HashMap<NodeId, Node>, id: NodeId, bounds: Rect) -> Vec<
         .filter(|text| text.role() == Role::Label)
         .filter_map(|text| {
             let b = text.bounds()?;
-            (!inside(b, bounds)).then(|| format!("{:?}: {b:?} out of {bounds:?}", text.value()))
+            (!rect_inside(b, bounds))
+                .then(|| format!("{:?}: {b:?} out of {bounds:?}", text.value()))
         })
         .collect()
 }
@@ -84,7 +58,7 @@ fn cut_items(vcx: &mut VisualTestContext, menu: &'static str) -> Vec<String> {
         let Some(item) = node.bounds() else {
             continue;
         };
-        if !inside(item, menu) {
+        if !rect_inside(item, menu) {
             if item.x0 >= menu.x1 || item.x1 <= menu.x0 {
                 continue;
             }
@@ -102,7 +76,10 @@ fn cut_items(vcx: &mut VisualTestContext, menu: &'static str) -> Vec<String> {
                 continue;
             };
             let one_line = b.y1 - b.y0 <= 20.5;
-            if text.role() == Role::Label && one_line && b.x1 - b.x0 < width_of(value, 12.) - 0.5 {
+            if text.role() == Role::Label
+                && one_line
+                && b.x1 - b.x0 < f64::from(width_of(value, 12.)) - 0.5
+            {
                 out.push(format!("{value:?}: {:.1} px wide", b.x1 - b.x0));
             }
         }
@@ -127,7 +104,7 @@ fn on_the_kobo() -> Fake {
 }
 
 fn more_actions(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    in_tamil();
+    in_language("ta");
     let (view, vcx) = open_page(cx, on_the_kobo());
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
     settle(vcx);
@@ -135,7 +112,7 @@ fn more_actions(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualT
 }
 
 fn selected(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    in_tamil();
+    in_language("ta");
     let (view, vcx) = open(
         cx,
         Fake::new(numbered_books(4)),
@@ -154,7 +131,7 @@ fn selected(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestC
 }
 
 fn edit_sheet(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    in_tamil();
+    in_language("ta");
     let (view, vcx) = open_with(cx, middlemarch_on_shelves());
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     settle(vcx);
@@ -163,8 +140,8 @@ fn edit_sheet(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     (view, vcx)
 }
 
-fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    in_tamil();
+pub fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    in_language("ta");
     let mut fake = middlemarch_on_shelves();
     fake.connection = Connection {
         target: Target::AnotherMac {
@@ -190,7 +167,7 @@ fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestCont
 #[test]
 fn the_review_button_of_the_device_card_holds_its_label() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_library_with_review(&mut cx);
     settle(vcx);
@@ -199,29 +176,46 @@ fn the_review_button_of_the_device_card_holds_its_label() {
 }
 
 #[test]
-fn the_change_cover_button_holds_its_label() {
+fn the_change_cover_button_holds_its_label_on_one_line() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
     let (_view, vcx) = edit_sheet(&mut cx);
-    let out = texts_out_of_buttons(vcx, text!("edit-change-cover"));
+    let label = text!("edit-change-cover");
+    let out = texts_out_of_buttons(vcx, label);
     assert!(out.is_empty(), "{out:#?}");
+    let button = find_node(vcx, Role::Button, label).and_then(|n| n.bounds());
+    let button = button.expect("the bounds of the button");
+    assert!(button.y1 - button.y0 <= 28.5, "{label}: {button:?}");
+    let sheet = bounds(vcx, "edit-sheet");
+    assert!(rect_inside(button, rect(sheet)), "{button:?} in {sheet:?}");
 }
 
 #[test]
-fn the_buttons_of_the_send_again_alert_hold_their_labels() {
+fn the_buttons_of_the_send_again_alert_hold_their_labels_on_one_line() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
     let (_view, vcx) = more_actions(&mut cx);
-    let item = bounds(vcx, "send-to-device-item");
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
-    assert!(vcx.debug_bounds("send-again-alert").is_some(), "the alert");
-    let out = texts_out_of_buttons(vcx, text!("book-send-again-sync-first"));
-    assert!(out.is_empty(), "{out:#?}");
+    click_on(vcx, "send-to-device-item");
+    let alert = rect(bounds(vcx, "send-again-alert"));
+    for label in [
+        text!("book-send-again-sync-first"),
+        text!("book-send-again-now"),
+        text!("book-cancel"),
+    ] {
+        let out = texts_out_of_buttons(vcx, label);
+        assert!(out.is_empty(), "{out:#?}");
+        let button = find_node(vcx, Role::Button, label).and_then(|n| n.bounds());
+        let button = button.expect("the bounds of the button");
+        assert!(button.y1 - button.y0 <= 32.5, "{label}: {button:?}");
+        assert!(
+            rect_inside(button, alert),
+            "{label}: {button:?} in {alert:?}"
+        );
+    }
 }
 
 #[test]
-fn more_actions_shows_each_item_whole() {
+fn more_actions_and_its_ratings_show_each_item_whole() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
     let (_view, vcx) = more_actions(&mut cx);
@@ -229,16 +223,7 @@ fn more_actions_shows_each_item_whole() {
     assert!(f(menu.bottom()) <= 800. - 8., "{menu:?}");
     let out = cut_items(vcx, "more-menu");
     assert!(out.is_empty(), "{out:#?}");
-}
-
-#[test]
-fn the_rating_submenu_shows_each_rating_whole() {
-    ryn_test_rules::own_process!();
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = more_actions(&mut cx);
-    let item = bounds(vcx, "more-rating");
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
+    click_on(vcx, "more-rating");
     let out = cut_items(vcx, "more-rating-menu");
     assert!(out.is_empty(), "{out:#?}");
 }
@@ -271,7 +256,7 @@ fn the_more_menu_of_the_selection_bar_shows_each_item_whole() {
 }
 
 #[test]
-fn the_cover_and_spine_menus_show_each_item_whole() {
+fn the_cover_menu_shows_each_item_whole_and_leaves_its_button_clear() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
     let (view, vcx) = edit_sheet(&mut cx);
@@ -282,6 +267,7 @@ fn the_cover_and_spine_menus_show_each_item_whole() {
     let button = rect(bounds(vcx, "change-cover"));
     let menu = rect(bounds(vcx, "cover-menu"));
     assert!(menu.y0 >= button.y1, "{menu:?} under {button:?}");
+    assert!(menu.y1 <= 800., "{menu:?} ends in the window");
 }
 
 #[test]
@@ -291,7 +277,7 @@ fn the_selection_bar_stays_inside_the_window() {
     let (_view, vcx) = selected(&mut cx);
     let bar = rect(bounds(vcx, "selection-bar"));
     assert!(
-        inside(bar, Rect::new(0., 0., 1280., 800.)),
+        rect_inside(bar, Rect::new(0., 0., 1280., 800.)),
         "{bar:?} in the window"
     );
     let nodes = tree(vcx);
@@ -300,7 +286,7 @@ fn the_selection_bar_stays_inside_the_window() {
         .filter(|n| n.role() == Role::Button)
         .filter_map(|n| Some((n, n.bounds()?)))
         .filter(|(_, b)| b.y0 >= bar.y0 - 0.5 && b.x1 > 236.)
-        .filter(|(_, b)| !inside(*b, bar))
+        .filter(|(_, b)| !rect_inside(*b, bar))
         .map(|(n, b)| format!("{:?}: {b:?}", name(&nodes, n)))
         .collect();
     assert!(out.is_empty(), "out of {bar:?}: {out:#?}");
@@ -329,7 +315,7 @@ fn the_button_of_the_guest_card_holds_its_label() {
             panic!("no button in {card:?}: {all:#?}")
         });
     let b = ask.bounds().unwrap();
-    assert!(inside(b, card), "{b:?} in {card:?}");
+    assert!(rect_inside(b, card), "{b:?} in {card:?}");
     let label = name(&nodes, ask);
     let out = texts_out_of_buttons(vcx, &label);
     assert!(out.is_empty(), "{out:#?}");
@@ -345,7 +331,7 @@ fn a_long_second_line_wraps_in_the_status_menu() {
     });
     settle(vcx);
     let menu = rect(bounds(vcx, "selection-status-menu"));
-    let line = width_of(text!("many-no-status-line"), 12.);
+    let line = f64::from(width_of(text!("many-no-status-line"), 12.));
     assert!(
         menu.x1 - menu.x0 < line,
         "{menu:?} is as wide as the line of {line} px"

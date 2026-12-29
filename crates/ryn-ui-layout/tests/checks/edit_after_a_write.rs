@@ -195,7 +195,6 @@ fn a_sheet_after_a_save_of_the_found_covers_shows_the_found_cover() {
     let nodes = tree(vcx);
     let (id, _) = find_with_id(&nodes, Role::Button, "Replace 1 cover").expect("the button");
     a11y_press(vcx, id);
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     library.loads(Load::Answers);
     open_edit(&view, vcx);
