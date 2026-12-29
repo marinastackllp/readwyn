@@ -224,6 +224,75 @@ fn the_choice_of_the_review_of_the_library_replaces_the_text_of_a_save_that_fail
     assert_eq!(page.waiting(), 0);
 }
 
+/// The user took a letter back after its save, and the library has it: only the reply was lost.
+fn page_after_a_step_back() -> Page {
+    let mut page = Page::open(Some("New."), &["Typed."]);
+    page.change("New.\n\nTyped.x");
+    *page.computer.is_away.lock() = true;
+    page.save();
+    *page.computer.is_away.lock() = false;
+    *page.computer.review.lock() = Some("New.\n\nTyped.x".into());
+    page.change("New.\n\nTyped.");
+    assert_eq!(page.line(), ReviewLine::NotSaved);
+    page
+}
+
+#[test]
+fn a_step_back_after_a_lost_reply_gives_the_library_its_own_review_again() {
+    let mut page = page_after_a_step_back();
+    page.load(BOOK);
+    assert_eq!(page.field, "New.\n\nTyped.", "a load hides no text");
+    page.save();
+    assert_eq!(page.review().as_deref(), Some("New."));
+    assert_eq!(page.waiting(), 1, "the user decided nothing");
+    assert_eq!(page.line(), ReviewLine::NotSaved);
+    let draft = &page.state.book.review;
+    assert_eq!(draft.unsaved_saves(&page.field), []);
+    page.load(BOOK);
+    assert_eq!(page.field, "New.\n\nTyped.");
+}
+
+#[test]
+fn the_choice_of_the_review_of_the_library_after_a_step_back_replaces_the_lost_text() {
+    for restores in [false, true] {
+        let mut page = page_after_a_step_back();
+        if restores {
+            page.save();
+        }
+        page.change("New.");
+        page.save();
+        assert_eq!(page.review().as_deref(), Some("New."), "{restores}");
+        assert_eq!(page.line(), ReviewLine::Saved, "{restores}");
+        assert_eq!(page.waiting(), 0, "{restores}");
+    }
+}
+
+#[test]
+fn a_step_back_replaces_no_review_of_another_computer() {
+    let mut page = page_after_a_step_back();
+    *page.computer.review.lock() = Some("Newest.".into());
+    page.save();
+    assert_eq!(page.review().as_deref(), Some("Newest."));
+    page.load(BOOK);
+    assert_eq!(page.field, "Newest.\n\nTyped.");
+    assert_eq!(page.waiting(), 1);
+}
+
+/// The lost save had the typed text alone, and the user then put both texts back.
+#[test]
+fn a_step_back_from_the_typed_text_loses_neither_text() {
+    let mut page = Page::open(Some("New."), &["Typed."]);
+    page.change("Typed.");
+    *page.computer.is_away.lock() = true;
+    page.save();
+    *page.computer.is_away.lock() = false;
+    *page.computer.review.lock() = Some("Typed.".into());
+    page.change("New.\n\nTyped.");
+    page.save();
+    assert_eq!(page.review().as_deref(), Some("New."));
+    assert_eq!(page.waiting(), 1);
+}
+
 #[test]
 fn a_review_that_changes_again_shows_above_the_typed_one_until_the_user_types() {
     let mut page = Page::open(Some("New."), &["Typed."]);

@@ -226,7 +226,7 @@ pub struct NoteStore {
 #[derive(Debug, Clone)]
 pub struct ReviewStore {
     save: ReviewSave,
-    /// The user went back to the review of the library, which has no text of an earlier try.
+    /// The user went back to the review of the library, and no earlier try can have changed it.
     keeps_library: bool,
     number: u64,
     notes: UnsavedNotes,
@@ -274,7 +274,7 @@ impl UnsavedNotes {
             joined: Vec::new(),
         };
         let is_first = !of_page.sent_review(&save.target);
-        let number = of_page.begin_text(note, save.over.clone());
+        let number = of_page.begin_text(note, save.over.clone(), &save.beside);
         ReviewStore {
             keeps_library: is_first
                 && !save.over.is_empty()
@@ -298,14 +298,13 @@ impl UnsavedNotes {
         notes.stored.contains_key(&place) || notes.kept.iter().any(|kept| kept.place() == place)
     }
 
-    /// The user put the text back that the field opened with, after a save that failed.
-    pub fn forget_review(&self, target: &BookTarget) {
-        self.notes.lock().kept.retain(|kept| {
-            kept.failure.is_none() || !kept.note.is_of(&target.library, target.book, None)
-        });
-    }
-
-    fn begin_text(&self, mut note: WaitingNote, mut over: Vec<WaitingNote>) -> u64 {
+    /// The texts `beside` still wait, so `note` replaces none of them.
+    fn begin_text(
+        &self,
+        mut note: WaitingNote,
+        mut over: Vec<WaitingNote>,
+        beside: &[WaitingNote],
+    ) -> u64 {
         let mut notes = self.notes.lock();
         let is_of_note = |kept: &Kept| {
             let highlight = note.highlight.as_deref();
@@ -337,6 +336,9 @@ impl UnsavedNotes {
                 note.replaces.push(text);
             }
         }
+        over.retain(|note| !beside.contains(note));
+        (note.replaces)
+            .retain(|text| !beside.iter().any(|other| is_same_review(&other.text, text)));
         let number = notes.keep(self.page, note, seen, None);
         if let Some(kept) = notes.kept.last_mut() {
             kept.over = over;
@@ -369,7 +371,7 @@ impl UnsavedNotes {
             replaces,
             joined: Vec::new(),
         };
-        let number = self.begin_text(note, Vec::new());
+        let number = self.begin_text(note, Vec::new(), &[]);
         NoteStore {
             target,
             edit,
@@ -490,13 +492,35 @@ fn drop_decided(backend: &dyn Backend, over: &[WaitingNote]) {
     }
 }
 
+fn is_same_review(a: &Option<String>, b: &Option<String>) -> bool {
+    review_text(a.as_deref()) == review_text(b.as_deref())
+}
+
 impl ReviewStore {
+    /// Another computer replaced the texts of this session. The user typed nothing for the library,
+    /// so the review of the other computer stays.
+    fn has_review_of_another_computer(&self, backend: &dyn Backend) -> bool {
+        let BookTarget { library, book } = &self.save.target;
+        if self.save.beside.is_empty() {
+            return false;
+        }
+        let (Ok(detail), Some(note)) = (
+            backend.book(library, *book),
+            self.notes.waiting(self.number),
+        ) else {
+            return false;
+        };
+        let beside = self.save.beside.iter().map(|note| &note.text);
+        let mut known = note.replaces.iter().chain([&note.text]).chain(beside);
+        !known.any(|text| is_same_review(text, &detail.review))
+    }
+
     /// Like each save of the page, it also replaces a review that came from another computer
     /// meanwhile. The end of the app does not.
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.notes.run(self.number, || {
             let over = self.notes.over(self.number);
-            if !self.keeps_library {
+            if !self.keeps_library && !self.has_review_of_another_computer(backend) {
                 flush_review(backend, &self.save.target, self.save.review.clone())?;
             }
             drop_decided(backend, &over);

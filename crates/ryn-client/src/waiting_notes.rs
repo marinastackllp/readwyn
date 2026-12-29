@@ -272,13 +272,13 @@ impl Client {
 
     fn store_waiting_note(&self, note: &WaitingNote) -> ApiResult<()> {
         let (library, book) = (&note.library, note.book);
+        let Some(id) = note.highlight.as_deref() else {
+            return self.store_waiting_review(note);
+        };
         // A queued change of the same highlight is newer than the note of the other computer.
         let detail = match self.queue_sent() {
             Ok(()) => self.read_book(library, book)?,
             Err(error) => self.offline.detail_with_queue(library, book).ok_or(error)?,
-        };
-        let Some(id) = note.highlight.as_deref() else {
-            return self.store_waiting_review(note, detail.review.as_deref());
         };
         let mut highlights = detail.annotations.into_iter();
         let Some(highlight) = highlights.find(|a| a.id == id) else {
@@ -296,9 +296,16 @@ impl Client {
         }
     }
 
-    fn store_waiting_review(&self, note: &WaitingNote, stored: Option<&str>) -> ApiResult<()> {
+    fn store_waiting_review(&self, note: &WaitingNote) -> ApiResult<()> {
         let (library, book, text) = (&note.library, note.book, &note.text);
-        match note.review_step(stored) {
+        if let Err(error) = self.queue_sent()
+            && error.kind == ErrorKind::Network
+        {
+            return Err(error);
+        }
+        // Not the copy of an offline library: a save whose reply was lost can have changed the review.
+        let detail = self.lib(|b| b.book(library, book))?;
+        match note.review_step(detail.review.as_deref()) {
             ReviewStep::Done => {
                 self.waiting_notes
                     .keep_later_save(library, book, None, text.as_deref())

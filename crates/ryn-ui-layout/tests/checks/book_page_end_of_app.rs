@@ -494,6 +494,82 @@ fn a_change_that_the_user_takes_back_after_a_failed_save_decides_nothing() {
     assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
 }
 
+fn replace_review(vcx: &mut VisualTestContext, text: &str) {
+    press(vcx, "secondary-a");
+    press(vcx, "backspace");
+    vcx.simulate_input(text);
+}
+
+#[test]
+fn the_choice_of_the_other_review_replaces_a_text_whose_reply_was_lost() {
+    for saves in [true, false] {
+        let computer = quit_with_two_reviews();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_review(&view, vcx);
+        computer.fail(true);
+        vcx.simulate_input("x");
+        wait_for_the_save(vcx);
+        // The library took the text, and only the reply was lost.
+        computer.set_review(&format!("{BOTH_REVIEWS}x"));
+        press(vcx, "backspace");
+        computer.fail(false);
+        replace_review(vcx, OTHER_REVIEW);
+        if saves {
+            wait_for_the_save(vcx);
+            let line = view.read_with(vcx, |v, _| v.state.book.review.line());
+            assert_eq!(line, ReviewLine::Saved);
+            assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW));
+        }
+        end(true, view, vcx);
+        assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW), "{saves}");
+        assert_eq!(computer.waiting(), [], "{saves}");
+    }
+}
+
+/// The review of the other computer came while another book was open, and the field shows only the
+/// typed text after the user comes back.
+fn quit_after_a_review_that_the_field_did_not_show(fails: bool) -> Computer {
+    let computer = Computer::new();
+    computer.set_review("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    replace_review(vcx, TYPED);
+    computer.fail(true);
+    wait_for_the_save(vcx);
+    update(&view, vcx, |v, _, cx| v.select_book(OTHER, cx));
+    computer.set_review(OTHER_REVIEW);
+    show_review(&view, vcx);
+    assert_eq!(review_field(&view, vcx), TYPED);
+    computer.fail(fails);
+    end(true, view, vcx);
+    assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
+    computer
+}
+
+fn start_shows_both_reviews(computer: &Computer) {
+    computer.fail(false);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW));
+    show_review(&view, vcx);
+    assert_eq!(review_field(&view, vcx), BOTH_REVIEWS);
+}
+
+#[test]
+fn a_quit_replaces_no_review_that_came_while_another_book_was_open() {
+    let computer = quit_after_a_review_that_the_field_did_not_show(false);
+    assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW));
+    start_shows_both_reviews(&computer);
+}
+
+#[test]
+fn the_next_start_replaces_no_review_that_came_while_another_book_was_open() {
+    let computer = quit_after_a_review_that_the_field_did_not_show(true);
+    start_shows_both_reviews(&computer);
+}
+
 /// The disk takes nothing, so the check of the quit asks the library.
 #[test]
 fn a_quit_with_a_full_disk_says_that_a_review_beside_another_one_is_lost() {

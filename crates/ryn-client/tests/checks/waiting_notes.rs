@@ -452,7 +452,6 @@ fn a_quit_puts_no_typed_review_over_another_one_and_each_page_gives_it() {
         assert_eq!(app.review().as_deref(), Some("New"));
         assert_eq!(app.undecided(), typed);
     }
-    // The user decides on the page.
     app.set_review(Some(TYPED));
     assert_eq!(app.undecided(), []);
     app.mac.client.keep_waiting_notes(&[], &typed).unwrap();

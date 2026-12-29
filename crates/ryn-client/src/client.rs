@@ -647,7 +647,7 @@ impl Client {
         }
     }
 
-    fn lib<T>(&self, f: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
+    pub(crate) fn lib<T>(&self, f: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
         self.restored()?;
         self.lib_at(self.remote_wired(), f)
     }

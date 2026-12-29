@@ -805,6 +805,7 @@ fn a_loaded_book_first_saves_the_waiting_review_of_another_book() {
             text: "New.".into(),
             review: Some("New.".into()),
             over: Vec::new(),
+            beside: Vec::new(),
         })
     );
     assert_eq!(fields.review, Some(ReviewField::Set(String::new())));

@@ -299,11 +299,6 @@ impl LibraryWindow {
         let text = self.inputs.review.read(cx).text();
         if !self.state.book.review.edited(&text) {
             self.book.review_timer = Task::ready(());
-            if self.state.book.review.waits_for_decision()
-                && let Some(target) = self.state.book_target()
-            {
-                crate::shared::unsaved_notes(cx).forget_review(&target);
-            }
             cx.notify();
             return;
         }
@@ -356,6 +351,8 @@ impl LibraryWindow {
         match self.state.book.apply_review_saved(saved, text, &current) {
             ReviewSaved::Edited => self.review_changed(cx),
             ReviewSaved::Next(next) => self.send_review(next, false, cx),
+            // The typed texts that the field shows still wait.
+            ReviewSaved::Done if self.state.book.review.waits_for_decision() => {}
             ReviewSaved::Done if self.state.book.selected == Some(saved.book) => {
                 self.say_on_page(text!("book-review-saved").to_owned());
             }

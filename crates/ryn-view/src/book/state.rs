@@ -136,6 +136,8 @@ pub struct ReviewSave {
     pub review: Option<String>,
     /// The typed reviews of earlier runs that the field showed: the user wrote this text over them.
     pub over: Vec<WaitingNote>,
+    /// The typed reviews that still wait: this save only gives the library its own review again.
+    pub beside: Vec<WaitingNote>,
 }
 
 impl ReviewSave {
@@ -147,6 +149,7 @@ impl ReviewSave {
             text,
             review,
             over: Vec::new(),
+            beside: Vec::new(),
         }
     }
 }
