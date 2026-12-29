@@ -3,19 +3,30 @@ use ryn_reader::ReaderDoc;
 
 use super::*;
 
-fn context_in(paragraphs: &[&str], query: &str) -> MatchContext {
+pub(super) fn open(chapters: &[&[&str]]) -> (tempfile::TempDir, ReaderDoc) {
     let mut spec = BookSpec::new("Paragraphs", "Ann Author");
     spec.markup = true;
-    spec.chapters = vec![paragraphs.iter().map(|p| (*p).to_owned()).collect()];
+    spec.chapters = chapters
+        .iter()
+        .map(|paragraphs| paragraphs.iter().map(|p| (*p).to_owned()).collect())
+        .collect();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("paragraphs.epub");
     std::fs::write(&path, books::epub(&spec)).unwrap();
     let images = dir.path().join("images");
     std::fs::create_dir_all(&images).unwrap();
     let doc = ReaderDoc::open(&path, &images).unwrap();
-    let found = search_doc(&doc, query);
+    (dir, doc)
+}
+
+pub(super) fn context_of(doc: &ReaderDoc, query: &str) -> MatchContext {
+    let found = search_doc(doc, query);
     assert_eq!(found.matches.len(), 1, "{query}");
-    contexts_in_doc(&doc, &found.matches).unwrap().remove(0)
+    contexts_in_doc(doc, &found.matches).unwrap().remove(0)
+}
+
+fn context_in(paragraphs: &[&str], query: &str) -> MatchContext {
+    context_of(&open(&[paragraphs]).1, query)
 }
 
 #[test]

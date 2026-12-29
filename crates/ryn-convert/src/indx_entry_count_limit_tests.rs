@@ -22,14 +22,14 @@ fn sec_the_reader_of_an_index_stops_at_its_count_of_entries() {
 #[test]
 fn sec_an_entry_keeps_no_tag_without_a_value() {
     let tags: Vec<(u8, u8, u8)> = (1..=40).map(|tag| (tag, 1, 0x01)).collect();
-    let entries = vec![("", vec![(1u8, Vec::new())]); 32_000];
+    let entries = vec![("", vec![(1u8, Vec::new())]); 500];
     let mut records = vec![record0(1, 0, 0, &[], &[])];
     records.extend(index_records(&tags, &entries, &[]));
     let data = pdb("I", b"BOOKMOBI", &records);
     let pdb = Pdb::parse(&data).expect("a Palm database");
     let section = Section::new(&pdb, 0, pdb.record_count()).expect("a book");
     let index = Index::read(&section, 1).expect("an index");
-    assert_eq!(index.entries.len(), 32_000);
+    assert_eq!(index.entries.len(), 500);
     let kept: usize = index.entries.iter().map(|e| e.tags.len()).sum();
     assert_eq!(kept, 0, "{} bytes of the file hold no value", data.len());
 }

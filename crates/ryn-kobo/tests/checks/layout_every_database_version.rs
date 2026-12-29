@@ -14,11 +14,8 @@ use ryn_kobo::write::{
 
 const BOOK: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
-fn layouts() -> Vec<KoboLayout> {
-    let mut out: Vec<KoboLayout> = FIRMWARE_DATABASE_VERSIONS
-        .iter()
-        .map(|v| KoboLayout::new(*v))
-        .collect();
+fn upgraded_layouts() -> Vec<KoboLayout> {
+    let mut out = Vec::new();
     for version in [126, 129, 149, 163, 176] {
         let mut from_3_19 = KoboLayout::new(version);
         from_3_19.upgraded_from_3_19 = true;
@@ -52,7 +49,9 @@ fn device_at(layout: &KoboLayout) -> (tempfile::TempDir, KoboDevice) {
         Some("A note."),
     );
     book.highlights = vec![highlight, note];
-    book.words = vec![("Perfunctory".into(), "2026-01-09T20:47:22Z".into())];
+    book.words = ["Perfunctory", "Ephemeral"]
+        .map(|word| (word.into(), "2026-01-09T20:47:22Z".into()))
+        .into();
     book.collections = vec!["Favourites".into()];
     write_device_at(&root.path().join("KOBOeReader"), &[book], layout);
     let device = ryn_kobo::detect(root.path()).remove(0);
@@ -121,8 +120,9 @@ fn reads(layout: &KoboLayout, device: &KoboDevice) {
     let words = device.read_words().expect(&name);
     if layout.has_table("WordList") {
         let words = words.expect(&name);
-        assert_eq!(words.len(), 1, "{name}");
-        assert_eq!(words[0].text, "Perfunctory", "{name}");
+        let mut texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        texts.sort_unstable();
+        assert_eq!(texts, ["Ephemeral", "Perfunctory"], "{name}");
         let created = layout
             .has_column("WordList", "DateCreated")
             .then(|| Timestamp::parse_rfc3339("2026-01-09T20:47:22Z").unwrap());
@@ -194,7 +194,11 @@ fn writes(layout: &KoboLayout, device: &KoboDevice, backups: &Path) {
         } else {
             Vec::new()
         },
-        word_deletes: Vec::new(),
+        word_deletes: if words {
+            vec!["Ephemeral".into()]
+        } else {
+            Vec::new()
+        },
         collection_adds: vec![Membership {
             collection: "Classics".into(),
             content_id: BOOK.into(),
@@ -250,14 +254,6 @@ fn writes(layout: &KoboLayout, device: &KoboDevice, backups: &Path) {
             .collect();
         found.sort();
         assert_eq!(found, ["Laconic", "Perfunctory"], "{name}");
-        let delete = DeviceWrite {
-            word_deletes: vec!["Laconic".into()],
-            ..DeviceWrite::default()
-        };
-        device
-            .write_annotations(&delete, backups, Timestamp(1_790_000_300_000))
-            .expect(&name);
-        assert_eq!(device.read_words().expect(&name).expect(&name).len(), 1);
     }
     assert_eq!(
         device.read_collections().expect(&name),
@@ -277,12 +273,23 @@ fn writes(layout: &KoboLayout, device: &KoboDevice, backups: &Path) {
     assert!(!sqlite.with_extension("sqlite-wal").exists(), "{name}");
 }
 
+fn assert_reads_and_writes(layout: &KoboLayout) {
+    let (root, device) = device_at(layout);
+    reads(layout, &device);
+    writes(layout, &device, &root.path().join("backups"));
+}
+
 #[test]
-fn every_read_and_write_works_at_every_database_layout() {
-    for layout in layouts() {
-        let (root, device) = device_at(&layout);
-        reads(&layout, &device);
-        writes(&layout, &device, &root.path().join("backups"));
+fn every_read_and_write_works_at_every_database_version() {
+    for version in FIRMWARE_DATABASE_VERSIONS {
+        assert_reads_and_writes(&KoboLayout::new(version));
+    }
+}
+
+#[test]
+fn every_read_and_write_works_after_each_path_of_upgrades() {
+    for layout in upgraded_layouts() {
+        assert_reads_and_writes(&layout);
     }
 }
 

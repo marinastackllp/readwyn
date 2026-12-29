@@ -1,17 +1,22 @@
 use std::fs;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use super::{KindleDevice, MAX_STATE_FILE};
+use ryn_api::AnnotationKind;
 
-const ANNOTATIONS: u32 = 200_000;
+use super::KindleDevice;
+
+const HIGHLIGHTS: u32 = 20_000;
 
 fn record(tag: &[u8; 4], content: &[u8]) -> Vec<u8> {
     let mut out = tag.to_vec();
     out.extend((content.len() as u32).to_be_bytes());
     out.extend(content);
     out
+}
+
+fn utf16(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(|u| u.to_be_bytes()).collect()
 }
 
 fn mbp() -> Vec<u8> {
@@ -27,12 +32,14 @@ fn mbp() -> Vec<u8> {
         bpar.extend(word.to_be_bytes());
     }
     out.extend(record(b"BPAR", &bpar));
-    for i in 0..ANNOTATIONS {
+    for i in 0..HIGHLIGHTS {
         let mut header = vec![0u8; 0x30];
         header[..4].copy_from_slice(b"EBAR");
         header[0x2C..0x30].copy_from_slice(&(1_000_000 + i).to_be_bytes());
         out.extend(record(b"DATA", &header));
-        out.extend(record(b"DATA", &[0x00, b'a']));
+        out.extend(record(b"DATA", &utf16(&format!("mark {i}"))));
+        out.extend(record(b"DATA", b""));
+        out.extend(record(b"DATA", &utf16(&format!("note {i}"))));
     }
     out
 }
@@ -44,12 +51,7 @@ fn kindle() -> (tempfile::TempDir, PathBuf) {
     fs::create_dir_all(mount.join("system")).unwrap();
     fs::write(mount.join("system/userannotlog"), b"").unwrap();
     fs::write(mount.join("documents/Odd.mobi"), b"not a mobi book").unwrap();
-    let mbp = mbp();
-    assert!(
-        mbp.len() < MAX_STATE_FILE as usize,
-        "the file is under MAX_STATE_FILE"
-    );
-    fs::write(mount.join("documents/Odd.mbp"), mbp).unwrap();
+    fs::write(mount.join("documents/Odd.mbp"), mbp()).unwrap();
     (root, mount)
 }
 
@@ -57,17 +59,15 @@ fn kindle() -> (tempfile::TempDir, PathBuf) {
 fn many_annotations_of_an_mbp_file_are_read_in_time() {
     let (_root, mount) = kindle();
     let device = KindleDevice::at(&mount).expect("the folder is a Kindle");
-
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(device.read_annotations().len());
-    });
-    match rx.recv_timeout(Duration::from_secs(30)) {
-        Ok(count) => assert_eq!(count, ANNOTATIONS as usize, "each highlight is read"),
-        Err(RecvTimeoutError::Timeout) => panic!(
-            "reading the highlights of a Kindle book whose `.mbp` file has {ANNOTATIONS} \
-             highlights did not end in 30 s"
-        ),
-        Err(RecvTimeoutError::Disconnected) => panic!("the reading thread panicked"),
+    let found = ryn_test_rules::cpu::within(
+        Duration::from_secs(2),
+        &format!("the read of {HIGHLIGHTS} highlights with a note"),
+        move || device.read_annotations(),
+    );
+    assert_eq!(found.len(), HIGHLIGHTS as usize);
+    for (i, annotation) in found.iter().enumerate() {
+        assert_eq!(annotation.kind, AnnotationKind::Note);
+        assert_eq!(annotation.text, format!("mark {i}"));
+        assert_eq!(annotation.note, Some(format!("note {i}")));
     }
 }

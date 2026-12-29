@@ -17,11 +17,11 @@ fn sec_an_answer_in_utf_8_is_borrowed_not_copied() {
 fn sec_the_tree_keeps_the_text_of_only_the_elements_that_the_caller_reads() {
     let text = "<review><id>9001</id><book><title>T &amp; U</title>\
                 <description><![CDATA[a long field]]> and &lt;more&gt;</description></book>\
-                <body>Good.</body></review>";
+                <body>Good.<i>very</i> Read it.</body></review>";
     let root = parse_reading(text, &|name| matches!(name, "id" | "title" | "body")).unwrap();
     assert_eq!(root.text_at("id").as_deref(), Some("9001"));
     assert_eq!(root.text_at("book/title").as_deref(), Some("T & U"));
-    assert_eq!(root.text_at("body").as_deref(), Some("Good."));
+    assert_eq!(root.text_at("body").as_deref(), Some("Good. Read it."));
     let description = root.at("book/description").unwrap();
     assert!(description.text.is_empty(), "{:?}", description.text);
     let whole = parse(text).unwrap();

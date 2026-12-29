@@ -23,6 +23,19 @@ pub const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 /// than 1 GiB of memory.
 const MAX_SPAN_TAGS: usize = 64 * 1024 * 1024;
 
+#[derive(Clone, Copy)]
+struct Limits {
+    entry: u64,
+    book: u64,
+    span_tags: usize,
+}
+
+const LIMITS: Limits = Limits {
+    entry: MAX_ENTRY_SIZE,
+    book: MAX_BOOK_SIZE,
+    span_tags: MAX_SPAN_TAGS,
+};
+
 const NO_SPANS: [&str; 10] = [
     "head", "title", "script", "style", "svg", "math", "textarea", "select", "option", "noscript",
 ];
@@ -299,11 +312,11 @@ fn is_fault(path: &Path, error: &std::io::Error) -> bool {
 }
 
 pub fn convert(path: &Path) -> Result<Vec<u8>, String> {
-    rebuild(path, true, None)
+    rebuild(path, true, None, LIMITS)
 }
 
 pub fn device_book(path: &Path, kepub: bool, details: &PackageDetails) -> Result<Vec<u8>, String> {
-    rebuild(path, kepub, Some(details))
+    rebuild(path, kepub, Some(details), LIMITS)
 }
 
 /// The most times that [`rebuild`] writes a book. An honest book takes one.
@@ -312,7 +325,12 @@ const MAX_PASSES: usize = 4;
 /// The written book can name other files than the EPUB: the paths of the EPUB are not clean yet,
 /// and two of its entries can get one path. So the rules go by the written book, as the e-reader
 /// reads it.
-fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result<Vec<u8>, String> {
+fn rebuild(
+    path: &Path,
+    kepub: bool,
+    details: Option<&PackageDetails>,
+    limits: Limits,
+) -> Result<Vec<u8>, String> {
     let epub = match ryn_formats::Epub::open(path) {
         Err(ryn_formats::FormatError::Io(error)) if is_fault(path, &error) => {
             return Err(read_error(path)(error));
@@ -328,7 +346,8 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
         .collect();
     let mut contents = epub.map_or_else(Contents::default, |epub| Contents::of(&epub, &files));
     for _ in 0..MAX_PASSES {
-        let (book, files) = write_book(path, &mut archive, kepub, details, opens, &mut contents)?;
+        let how = (kepub, details, limits);
+        let (book, files) = write_book(path, &mut archive, how, opens, &mut contents)?;
         let written = ryn_formats::epub_package_head(Cursor::new(&book))
             .and_then(ryn_formats::Epub::from_bytes);
         let Ok(written) = written.map(|written| Contents::of(&written, &files)) else {
@@ -346,8 +365,7 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
 fn write_book<R: Read + Seek>(
     path: &Path,
     archive: &mut zip::ZipArchive<R>,
-    kepub: bool,
-    details: Option<&PackageDetails>,
+    (kepub, details, limits): (bool, Option<&PackageDetails>, Limits),
     opens: bool,
     contents: &mut Contents,
 ) -> Result<(Vec<u8>, HashSet<String>), String> {
@@ -377,7 +395,7 @@ fn write_book<R: Read + Seek>(
     let mut written: HashSet<String> = HashSet::from(["mimetype".to_owned()]);
     let mut files: HashSet<String> = HashSet::new();
     let mut total = 0u64;
-    let mut span_tags_left = MAX_SPAN_TAGS;
+    let mut span_tags_left = limits.span_tags;
     for index in 0..archive.len() {
         let name = ryn_formats::archive_path(archive.name_for_index(index).unwrap_or_default());
         let mut entry = match archive.by_index(index) {
@@ -400,7 +418,7 @@ fn write_book<R: Read + Seek>(
         let paths = [name.as_str(), out.as_str()];
         let package = paths.iter().any(|path| contents.is_package(path));
         let required = name.to_ascii_lowercase().starts_with("meta-inf/") || package;
-        if !required && entry.size() > MAX_ENTRY_SIZE {
+        if !required && entry.size() > limits.entry {
             written.insert(name);
             continue;
         }
@@ -408,7 +426,7 @@ fn write_book<R: Read + Seek>(
         let mut bytes = Vec::new();
         let read = entry
             .by_ref()
-            .take(MAX_ENTRY_SIZE + 1)
+            .take(limits.entry + 1)
             .read_to_end(&mut bytes);
         if let Err(error) = &read
             && is_fault(path, error)
@@ -416,17 +434,19 @@ fn write_book<R: Read + Seek>(
             return Err(ryn_api::fault::io_error(path, error).message);
         }
         total += bytes.len() as u64;
-        if total > MAX_BOOK_SIZE {
+        if total > limits.book {
             return Err(format!(
                 // Not UI text: an error for developers: a limit of the book file.
-                "the entries of the EPUB are larger than {MAX_BOOK_SIZE} bytes together"
+                "the entries of the EPUB are larger than {} bytes together",
+                limits.book
             ));
         }
-        if bytes.len() as u64 > MAX_ENTRY_SIZE {
+        if bytes.len() as u64 > limits.entry {
             if required {
                 return Err(format!(
                     // Not UI text: the same error.
-                    "the ZIP entry {name} is larger than {MAX_ENTRY_SIZE} bytes"
+                    "the ZIP entry {name} is larger than {} bytes",
+                    limits.entry
                 ));
             }
             written.insert(name);
@@ -516,6 +536,10 @@ fn write_book<R: Read + Seek>(
 #[cfg(test)]
 #[path = "kepubify_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "kepubify_limits_tests.rs"]
+mod limits_tests;
 
 #[cfg(test)]
 #[path = "kepubify_library_faults_tests.rs"]

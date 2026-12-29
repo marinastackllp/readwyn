@@ -26,6 +26,11 @@ fn the_sidebar_the_toolbar_and_the_window_controls_are_the_token_values() {
     assert_eq!(TOOLBAR_HEIGHT, size_token("toolbar"));
     assert_eq!(CONTROLS_INSET.0, size_token("controls-inset-x"));
     assert_eq!(reader::TOOLBAR_HEIGHT, TOOLBAR_HEIGHT);
+    assert_eq!(
+        CONTROLS_INSET.1 + CONTROLS_SIZE.1 / 2.0,
+        TOOLBAR_HEIGHT / 2.0,
+        "the controls are in the middle of the strip"
+    );
 }
 
 #[test]
@@ -35,15 +40,6 @@ fn a_double_click_in_the_title_bar_strip_zooms_the_window() {
     assert!(!window::is_title_bar_double_click(10.0, 1));
     assert!(!window::is_title_bar_double_click(10.0, 3));
     assert!(!window::is_title_bar_double_click(40.0, 2));
-}
-
-#[test]
-fn the_window_controls_sit_in_the_sidebar_strip() {
-    assert_eq!(CONTROLS_INSET.0, 12.0 + 8.0);
-    assert_eq!(
-        CONTROLS_INSET.1 + CONTROLS_SIZE.1 / 2.0,
-        TOOLBAR_HEIGHT / 2.0
-    );
 }
 
 #[test]

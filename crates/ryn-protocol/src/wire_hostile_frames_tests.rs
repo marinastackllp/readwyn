@@ -13,19 +13,11 @@ fn frame(json: &[u8]) -> Vec<u8> {
     bytes
 }
 
-fn many(before: &str, value: &str, count: usize, after: &str) -> Vec<u8> {
-    let mut json = Vec::with_capacity(before.len() + (value.len() + 1) * count + after.len());
-    json.extend_from_slice(before.as_bytes());
-    json.push(b'[');
-    for i in 0..count {
-        if i > 0 {
-            json.push(b',');
-        }
-        json.extend_from_slice(value.as_bytes());
-    }
-    json.push(b']');
+fn too_many_values_in(before: &str, after: &str) -> Vec<u8> {
+    let mut json = before.as_bytes().to_vec();
+    json.resize(json.len() + MAX_VALUES + 1, b',');
     json.extend_from_slice(after.as_bytes());
-    json
+    frame(&json)
 }
 
 #[test]
@@ -47,13 +39,7 @@ fn sec_a_guest_header_at_the_limit_is_answered_before_its_bytes_come() {
 
 #[test]
 fn sec_a_call_of_many_empty_terms_is_not_decoded() {
-    let json = many(
-        "{\"call\":\"words_saved\",\"terms\":",
-        "\"\"",
-        MAX_VALUES + 1,
-        "}",
-    );
-    let mut bytes = frame(&json);
+    let mut bytes = too_many_values_in("{\"call\":\"words_saved\",\"terms\":[", "]}");
     bytes.extend_from_slice(&frame(br#"{"call":"ping"}"#));
     let mut stream = &bytes[..];
     let head = read_call_head(&mut stream, || Level::Admin).unwrap();
@@ -67,12 +53,11 @@ fn sec_a_call_of_many_empty_terms_is_not_decoded() {
 
 #[test]
 fn sec_a_reply_of_many_zeros_is_refused_before_the_decode() {
-    let json = many("{\"ok\":", "0", MAX_VALUES + 1, "}");
-    let bytes = frame(&json);
+    let bytes = too_many_values_in("{\"ok\":[", "]}");
     let error = read_frame::<Reply>(&mut &bytes[..]).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-    let json = many("{\"ok\":", "0", 1000, "}");
-    let bytes = frame(&json);
+    assert_eq!(error.to_string(), "the message holds too many values");
+    let bytes = frame(format!("{{\"ok\":[{}0]}}", "0,".repeat(999)).as_bytes());
     let (reply, _) = read_frame::<Reply>(&mut &bytes[..]).unwrap();
     assert!(matches!(reply, Reply::Ok(_)), "{reply:?}");
 }

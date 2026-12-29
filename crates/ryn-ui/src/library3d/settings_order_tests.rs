@@ -1,9 +1,8 @@
 use std::sync::Mutex;
-use std::sync::mpsc::channel;
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use ryn_api::{ApiResult, Library3dBook, PartialBackend};
+use ryn_test_rules::waits::until_the_other_threads_wait;
 use ryn_view::store_order::StoreOrder;
 
 use super::*;
@@ -26,16 +25,14 @@ impl PartialBackend for ThisMac {
             ..read.clone()
         };
         let (stored, turn) = (self.stored.clone(), self.order.next());
-        let (done, is_done) = channel();
         *self.choice.lock().unwrap() = Some(std::thread::spawn(move || {
             let store = || {
                 *stored.lock().unwrap() = chosen;
                 Ok(())
             };
             turn.store(store).unwrap();
-            done.send(()).ok();
         }));
-        is_done.recv_timeout(Duration::from_millis(300)).ok();
+        until_the_other_threads_wait();
         Ok(read)
     }
 
@@ -47,6 +44,8 @@ impl PartialBackend for ThisMac {
 
 #[test]
 fn a_look_speed_chosen_while_the_library_opens_stays_stored() {
+    ryn_test_rules::own_process!();
+    draw_no_scene();
     let mut cx = gpui::TestAppContext::single();
     let order = cx.update(|cx| {
         crate::install(cx);
@@ -59,7 +58,6 @@ fn a_look_speed_chosen_while_the_library_opens_stays_stored() {
         choice: Mutex::default(),
     });
     let shared: Arc<dyn Backend> = backend.clone();
-    // No window draws the view: a frame would start the renderer.
     let vcx = cx.add_empty_window();
     let view = vcx.update(|window, cx| {
         let library = LibraryId("home".into());

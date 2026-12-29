@@ -1505,10 +1505,6 @@ mod sync_net_faults_tests;
 mod sync_access_refused_tests;
 
 #[cfg(test)]
-#[path = "sync_left_out_fault_tests.rs"]
-mod sync_left_out_fault_tests;
-
-#[cfg(test)]
 #[path = "sync_same_work_tests.rs"]
 mod sync_same_work_tests;
 

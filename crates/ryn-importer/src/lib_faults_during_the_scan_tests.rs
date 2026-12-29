@@ -1,14 +1,7 @@
 use super::*;
 
+use super::support::library;
 use rusqlite::functions::FunctionFlags;
-use ryn_fixtures::calibre;
-
-fn library() -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    (dir, source)
-}
 
 fn read(source: &Path, conn: ReadConnection, left_out: &LeftOut) -> Result<(), ImportError> {
     let root = std::fs::canonicalize(source).unwrap();

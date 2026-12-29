@@ -50,12 +50,12 @@ fn enter<'a>(
     Shares,
     &'a mut gpui::VisualTestContext,
 ) {
+    draw_no_scene();
     cx.update(|cx| {
         crate::install(cx);
         theme::apply(ryn_api::Appearance::default(), cx);
     });
     let shared: Arc<dyn Backend> = backend.clone();
-    // No window draws the view: a frame would start the renderer.
     let vcx = cx.add_empty_window();
     let shares = Shares::default();
     let seen = shares.clone();

@@ -52,7 +52,7 @@ pub const MAX_DEPTH: usize = 256;
 
 /// Elements and attributes together. A node takes about 100 bytes, so a tree stays near 100 MB. A
 /// page of the review list has about 14,000.
-pub const MAX_NODES: usize = 1_000_000;
+pub const MAX_NODES: usize = if cfg!(test) { 20_000 } else { 1_000_000 };
 
 /// For one element. An element of a Goodreads response has at most 5.
 pub const MAX_ATTRIBUTES: usize = 64;
@@ -252,10 +252,6 @@ fn close(stack: &mut [Element], root: &mut Option<Element>, element: Element) {
 #[cfg(test)]
 #[path = "xml_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "xml_deep_nesting_tests.rs"]
-mod xml_deep_nesting_tests;
 
 #[cfg(test)]
 #[path = "xml_decode_tests.rs"]

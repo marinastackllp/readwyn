@@ -552,12 +552,12 @@ impl dyn WordsHost + '_ {
 }
 
 #[cfg(test)]
-#[path = "dictionaries_download_size_limit_tests.rs"]
-mod dictionaries_download_size_limit_tests;
+#[path = "dictionaries_test_offline.rs"]
+mod test_offline;
 
 #[cfg(test)]
-#[path = "dictionaries_download_stops_past_its_size_tests.rs"]
-mod dictionaries_download_stops_past_its_size_tests;
+#[path = "dictionaries_download_size_limit_tests.rs"]
+mod dictionaries_download_size_limit_tests;
 
 #[cfg(test)]
 #[path = "dictionaries_download_resume_tests.rs"]

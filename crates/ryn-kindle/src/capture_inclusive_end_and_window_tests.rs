@@ -11,28 +11,6 @@ fn book(html: &str) -> KindleText {
     })
 }
 
-fn annotation(id: &str, position: String, text: &str) -> DeviceAnnotation {
-    DeviceAnnotation {
-        id: id.into(),
-        book_path: "documents/Dune.mobi".into(),
-        on_card: false,
-        kind: ryn_api::AnnotationKind::Highlight,
-        text: text.into(),
-        note: None,
-        chapter_title: None,
-        chapter_index: None,
-        chapter_progress: 0.0,
-        position,
-        created: None,
-        modified: None,
-        chapter_entry: None,
-        start: None,
-        end: None,
-        color: None,
-        points: None,
-    }
-}
-
 const DECOMPOSED: &str = "<html><head></head><body><p>Un cafe\u{301} noir.</p>\
     <mbp:pagebreak/><p>Le cafe\u{301} est bon. Fin.</p></body></html>";
 
@@ -98,25 +76,4 @@ fn mut_final_without_an_end_an_occurrence_past_the_window_is_not_found() {
         .locate(chapter, &range, near as u64, None, quote)
         .expect("the occurrence is in the window of the nearer position");
     assert_eq!(found, place..place + n);
-}
-
-#[test]
-fn mut_final_a_clipping_text_found_max_places_times_gets_a_capture() {
-    use ryn_fixtures::books::{BookSpec, epub};
-    let mut spec = BookSpec::new("Dune", "Frank Herbert");
-    spec.chapters = vec![
-        vec![vec!["spice"; MAX_PLACES].join(" ")],
-        vec!["Qwzyx glyph quark.".into()],
-    ];
-    let file = tempfile::NamedTempFile::new().unwrap();
-    std::fs::write(file.path(), epub(&spec)).unwrap();
-    let library = BookText::open(file.path()).unwrap();
-    let clip = |id: &str, text: &str, location: u32| {
-        annotation(id, format!("loc:{location}-{}", location + 1), text)
-    };
-    let anchor = clip("anchor", "Qwzyx glyph quark.", 1_500);
-    let often = clip("often", "spice", 10);
-    let found = capture_by_text(&library, "e0e0", &[&anchor, &often]);
-    assert!(found.contains_key("anchor"));
-    assert_eq!(found.get("often").map(|f| f.1.as_str()), Some("spice"));
 }

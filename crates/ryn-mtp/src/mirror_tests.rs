@@ -195,7 +195,16 @@ fn a_write_back_writes_a_changed_file_and_backs_up_the_old_one() {
         s.mirror.refresh(&mut s.responder).unwrap();
         let clippings = "documents/My Clippings.txt";
         let old = fs::read(s.device.join(clippings)).unwrap();
+        let names = || {
+            let entries = fs::read_dir(s.device.join("documents")).unwrap();
+            let mut names: Vec<_> = entries.map(|e| e.unwrap().file_name()).collect();
+            names.sort();
+            names
+        };
+        let before = names();
         fs::write(s.mirror.volume().join(clippings), b"new clippings").unwrap();
+        let part = ryn_api::fs_temp::temporary_name("Emma.mobi");
+        fs::write(s.mirror.volume().join("documents").join(part), b"BOOK").unwrap();
         let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
         assert_eq!(
             report.written,
@@ -216,11 +225,7 @@ fn a_write_back_writes_a_changed_file_and_backs_up_the_old_one() {
                 .ends_with("-kindle")
         );
         assert_eq!(fs::read(backup.join(clippings)).unwrap(), old);
-        let names: Vec<String> = fs::read_dir(s.device.join("documents"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        assert!(names.iter().all(|n| !temporary(n)), "{names:?}");
+        assert_eq!(names(), before, "rename {rename}");
         let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
         assert_eq!(report, WriteReport::default());
     }
@@ -527,44 +532,15 @@ fn a_refresh_of_a_device_without_times_keeps_the_time_of_an_unchanged_file() {
     s.responder.no_times = true;
     s.mirror.refresh(&mut s.responder).unwrap();
     let file = s.mirror.volume().join(state);
-    let time = |file: &Path| fs::metadata(file).unwrap().modified().unwrap();
-    let before = time(&file);
-    std::thread::sleep(Duration::from_millis(50));
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let writer = fs::File::options().write(true).open(&file).unwrap();
+    writer.set_modified(old).unwrap();
+    s.mirror.manifest.files.get_mut(state).unwrap().local = stamp(&file).unwrap().1;
     s.sent.lock().unwrap().clear();
     s.mirror.refresh(&mut s.responder).unwrap();
-    assert_eq!(time(&file), before);
+    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), old);
     let sent = s.sent.lock().unwrap().get(state).copied();
     assert_eq!(sent, Some(len(&file)), "one read of the file");
-}
-
-#[test]
-fn a_write_back_leaves_no_file_of_the_write() {
-    let names = |folder: &Path| {
-        let mut names: Vec<_> = fs::read_dir(folder)
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        names.sort();
-        names
-    };
-    for renames in [true, false] {
-        let mut s = setup(Band::Kindle5_16_3, renames);
-        s.mirror.refresh(&mut s.responder).unwrap();
-        let clippings = "documents/My Clippings.txt";
-        let before = names(&s.device.join("documents"));
-        fs::write(s.mirror.volume().join(clippings), b"the sync's change").unwrap();
-        let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
-        assert_eq!(report.written, [clippings], "rename {renames}");
-        assert_eq!(
-            fs::read(s.device.join(clippings)).unwrap(),
-            b"the sync's change"
-        );
-        assert_eq!(
-            names(&s.device.join("documents")),
-            before,
-            "rename {renames}"
-        );
-    }
 }
 
 fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
@@ -585,55 +561,31 @@ fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn a_read_of_the_words_in_the_mirror_writes_nothing_back_to_the_device() {
     use ryn_fixtures::kindle::{VOCAB_WORDS, VocabFiles, write_vocab};
-    let mut s = setup(Band::Kindle5_16_6, true);
-    write_vocab(&s.device, VocabFiles::WalWithFrames);
-    assert!(s.bus.rescan(7));
-    let vocabulary = s.device.join("system/vocabulary");
-    let before = files_in(&vocabulary);
-    s.mirror.refresh(&mut s.responder).unwrap();
-    assert_eq!(
-        files_in(&s.mirror.volume().join("system/vocabulary")),
-        before
-    );
-    let device = ryn_kindle::KindleDevice::at(s.mirror.volume()).unwrap();
-    let words: Vec<String> = device
-        .read_words()
-        .unwrap()
-        .unwrap()
-        .into_iter()
-        .map(|w| w.text)
-        .collect();
-    assert_eq!(words, VOCAB_WORDS);
-    let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
-    assert_eq!(report, WriteReport::default());
-    assert_eq!(files_in(&vocabulary), before);
-}
-
-#[test]
-fn a_mirror_of_a_hot_journal_gives_the_committed_words() {
-    use ryn_fixtures::kindle::{VOCAB_WORDS, VocabFiles, write_vocab};
-    let mut s = setup(Band::Kindle5_16_6, true);
-    write_vocab(&s.device, VocabFiles::HotJournal);
-    assert!(s.bus.rescan(7));
-    let vocabulary = s.device.join("system/vocabulary");
-    let before = files_in(&vocabulary);
-    s.mirror.refresh(&mut s.responder).unwrap();
-    assert_eq!(
-        files_in(&s.mirror.volume().join("system/vocabulary")),
-        before
-    );
-    let device = ryn_kindle::KindleDevice::at(s.mirror.volume()).unwrap();
-    let words: Vec<String> = device
-        .read_words()
-        .unwrap()
-        .unwrap()
-        .into_iter()
-        .map(|w| w.text)
-        .collect();
-    assert_eq!(words, VOCAB_WORDS);
-    let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
-    assert_eq!(report, WriteReport::default());
-    assert_eq!(files_in(&vocabulary), before);
+    for state in [VocabFiles::WalWithFrames, VocabFiles::HotJournal] {
+        let mut s = setup(Band::Kindle5_16_6, true);
+        write_vocab(&s.device, state);
+        assert!(s.bus.rescan(7));
+        let vocabulary = s.device.join("system/vocabulary");
+        let before = files_in(&vocabulary);
+        s.mirror.refresh(&mut s.responder).unwrap();
+        assert_eq!(
+            files_in(&s.mirror.volume().join("system/vocabulary")),
+            before,
+            "{state:?}"
+        );
+        let device = ryn_kindle::KindleDevice::at(s.mirror.volume()).unwrap();
+        let words: Vec<String> = device
+            .read_words()
+            .unwrap()
+            .unwrap()
+            .into_iter()
+            .map(|w| w.text)
+            .collect();
+        assert_eq!(words, VOCAB_WORDS, "{state:?}");
+        let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
+        assert_eq!(report, WriteReport::default(), "{state:?}");
+        assert_eq!(files_in(&vocabulary), before, "{state:?}");
+    }
 }
 
 #[test]
@@ -718,34 +670,31 @@ impl Responder for Resized<'_> {
 }
 
 #[test]
-fn a_file_that_sends_more_bytes_than_its_size_is_a_fault_and_the_mirror_holds_none_of_it() {
-    let mut s = setup(Band::Kindle5_17_1, true);
+fn a_file_that_does_not_send_the_bytes_of_its_size_is_a_fault_and_the_mirror_holds_none_of_it() {
     let clippings = "documents/My Clippings.txt";
-    assert!(len(&s.device.join(clippings)) > 10);
-    let mut lying = Resized {
-        inner: &mut s.responder,
-        path: clippings,
-        size: 10,
-    };
-    let error = s.mirror.refresh(&mut lying).unwrap_err();
-    assert!(matches!(error, MtpError::Other(_)), "{error:?}");
-    let held = s.mirror.volume().join(clippings);
-    assert!(!held.exists(), "the mirror holds {} bytes", len(&held));
-}
-
-#[test]
-fn a_file_whose_stream_ends_before_its_size_is_a_fault_and_the_mirror_holds_none_of_it() {
-    let mut s = setup(Band::Kindle5_17_1, true);
-    let clippings = "documents/My Clippings.txt";
-    let mut lying = Resized {
-        inner: &mut s.responder,
-        path: clippings,
-        size: len(&s.device.join(clippings)) + 100,
-    };
-    let error = s.mirror.refresh(&mut lying).unwrap_err();
-    assert!(matches!(error, MtpError::Other(_)), "{error:?}");
-    let held = s.mirror.volume().join(clippings);
-    assert!(!held.exists(), "the mirror holds {} bytes", len(&held));
+    for case in ["more bytes than the size", "fewer bytes than the size"] {
+        let mut s = setup(Band::Kindle5_17_1, true);
+        let sent = len(&s.device.join(clippings));
+        assert!(sent > 10);
+        let size = if case.starts_with("more") {
+            10
+        } else {
+            sent + 100
+        };
+        let mut lying = Resized {
+            inner: &mut s.responder,
+            path: clippings,
+            size,
+        };
+        let error = s.mirror.refresh(&mut lying).unwrap_err();
+        assert!(matches!(error, MtpError::Other(_)), "{case}: {error:?}");
+        let held = s.mirror.volume().join(clippings);
+        assert!(
+            !held.exists(),
+            "{case}: the mirror holds {} bytes",
+            len(&held)
+        );
+    }
 }
 
 #[test]

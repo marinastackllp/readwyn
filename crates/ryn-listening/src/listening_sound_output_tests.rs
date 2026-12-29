@@ -1,31 +1,63 @@
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::Duration;
 
 use ryn_api::ReadingPosition;
-use ryn_fixtures::narration::{self, Voice};
+use ryn_fixtures::narration::{self, Audio, Voice};
 use ryn_host::TestHost;
 use ryn_speech::{Silent, Speech};
-use ryn_tts::output::Manual;
+use ryn_tts::output::{Manual, Playing};
 
 use super::*;
 
 const LONG: Duration = Duration::from_secs(10);
 
-fn wait(what: &str, done: impl Fn() -> bool) {
-    let start = Instant::now();
-    while !done() {
-        assert!(start.elapsed() < LONG, "{what}");
-        std::thread::sleep(Duration::from_millis(10));
+struct Device {
+    name: &'static str,
+    sound: Manual,
+    pushed: Sender<&'static str>,
+}
+
+impl Output for Device {
+    fn rate(&self) -> u32 {
+        self.sound.rate()
+    }
+    fn push(&self, id: u64, samples: Vec<f32>) {
+        self.sound.push(id, samples);
+        let _ = self.pushed.send(self.name);
+    }
+    fn clear(&self) {
+        self.sound.clear();
+    }
+    fn set_paused(&self, paused: bool) {
+        self.sound.set_paused(paused);
+    }
+    fn playing(&self) -> Option<Playing> {
+        self.sound.playing()
+    }
+    fn queued(&self) -> Vec<u64> {
+        self.sound.queued()
+    }
+    fn state(&self) -> OutputState {
+        self.sound.state()
     }
 }
 
-fn opens(outputs: &[Arc<Manual>]) -> KeptOutput {
-    let left = Mutex::new(outputs.to_vec());
-    KeptOutput::opened_with(move || left.lock().remove(0))
+fn devices(names: [&'static str; 2]) -> ([Arc<Device>; 2], KeptOutput, Receiver<&'static str>) {
+    let (pushed, plays) = mpsc::channel();
+    let devices = names.map(|name| {
+        Arc::new(Device {
+            name,
+            sound: Manual::new(24_000),
+            pushed: pushed.clone(),
+        })
+    });
+    let left = Mutex::new(devices.to_vec());
+    let output = KeptOutput::opened_with(move || left.lock().remove(0));
+    (devices, output, plays)
 }
 
-fn two_outputs() -> [Arc<Manual>; 2] {
-    [(); 2].map(|()| Arc::new(Manual::new(24_000)))
+fn plays_on(plays: &Receiver<&'static str>, name: &str) -> bool {
+    std::iter::from_fn(|| plays.recv_timeout(LONG).ok()).any(|device| device == name)
 }
 
 fn listen(listening: &Listening, host: &TestHost, book: &Path) {
@@ -55,20 +87,20 @@ fn listen(listening: &Listening, host: &TestHost, book: &Path) {
 fn a_new_start_of_listening_plays_on_the_device_that_is_there_now() {
     let host = TestHost::new();
     let book = host.paths.app_support.join("night.epub");
-    fs::write(&book, narration::epub(&Voice::Tone).unwrap()).unwrap();
-    let [silent, headphones] = two_outputs();
-    silent.set_state(OutputState::Outdated);
+    fs::write(&book, narration::epub_in(&Voice::Tone, Audio::Mp3).unwrap()).unwrap();
+    let ([silent, _], output, plays) = devices(["silent", "headphones"]);
+    silent.sound.set_state(OutputState::Outdated);
     let listening = Listening {
-        output: opens(&[silent.clone(), headphones.clone()]),
+        output,
         ..Listening::default()
     };
     listen(&listening, &host, &book);
-    wait("the first start", || !silent.queued().is_empty());
+    assert!(plays_on(&plays, "silent"), "the first start");
     listening
         .control_listening(&host, &ListenControl::Stop)
         .unwrap();
     listen(&listening, &host, &book);
-    wait("the second start", || !headphones.queued().is_empty());
+    assert!(plays_on(&plays, "headphones"), "the second start");
     assert!(silent.queued().is_empty());
 }
 
@@ -76,39 +108,37 @@ fn a_new_start_of_listening_plays_on_the_device_that_is_there_now() {
 fn a_sample_ends_with_its_device_and_the_next_one_plays_on_the_new_device() {
     let host = TestHost::new();
     let speech = Speech::new(Arc::new(Silent));
-    let [headset, speakers] = two_outputs();
+    let ([headset, speakers], speech_output, plays) = devices(["headset", "speakers"]);
     let listening = Listening {
-        speech_output: opens(&[headset.clone(), speakers.clone()]),
+        speech_output,
         ..Listening::default()
     };
     let (ended_tx, ended) = mpsc::channel();
-    let (first_ended, second_plays) = std::thread::scope(|scope| {
+    let (first_plays, first_ended, second_plays) = std::thread::scope(|scope| {
         let (host, speech, listening) = (&host, &speech, &listening);
-        let samples = scope.spawn(move || {
+        scope.spawn(move || {
             for _ in 0..2 {
                 let turn = speech.begin(|| {});
                 listening.play_sample(host, &turn, "natural-heart").unwrap();
                 ended_tx.send(()).unwrap();
             }
         });
-        let queued = |output: &Manual| {
-            let start = Instant::now();
-            while output.queued().is_empty() && start.elapsed() < LONG {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            !output.queued().is_empty()
-        };
-        assert!(queued(&headset), "the first sample plays");
-        headset.set_state(OutputState::Lost);
-        let first_ended = ended.recv_timeout(LONG).is_ok();
-        let second_plays = first_ended && queued(&speakers);
-        while !samples.is_finished() {
+        let first_plays = plays_on(&plays, "headset");
+        headset.sound.set_state(OutputState::Lost);
+        let first_ended = first_plays && ended.recv_timeout(LONG).is_ok();
+        let second_plays = first_ended && plays_on(&plays, "speakers");
+        // Each sample ends when its device is empty, so the scope ends also after a fault.
+        let tick = Duration::from_millis(10);
+        loop {
             headset.clear();
             speakers.clear();
-            std::thread::sleep(Duration::from_millis(10));
+            if ended.recv_timeout(tick) == Err(RecvTimeoutError::Disconnected) {
+                break;
+            }
         }
-        (first_ended, second_plays)
+        (first_plays, first_ended, second_plays)
     });
+    assert!(first_plays, "the first sample plays");
     assert!(first_ended, "the sample ends with its device");
     assert!(second_plays, "the next sample plays on the new device");
 }

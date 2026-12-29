@@ -453,21 +453,6 @@ pub fn decode_cover(cover: &Path, width: u32, height: u32) -> io::Result<Option<
 }
 
 #[cfg(test)]
-fn decode_full_within(cover: &Path, max_alloc: u64) -> Option<DynamicImage> {
-    raster::decode(&read_cover(cover).ok()??, max_alloc)
-}
-
-#[cfg(test)]
-fn decode_jpeg_scaled(cover: &Path, width: u32, height: u32) -> Option<DynamicImage> {
-    let bytes = read_cover(cover).ok()??;
-    let header = raster::header(&bytes)?;
-    if header.format != ImageFormat::Jpeg {
-        return None;
-    }
-    raster::decode_scaled(&bytes, width, height)
-}
-
-#[cfg(test)]
 #[path = "covers_tests.rs"]
 mod tests;
 
@@ -494,6 +479,10 @@ mod known_paths_tests;
 #[cfg(test)]
 #[path = "covers_links_and_pipes_tests.rs"]
 mod links_and_pipes_tests;
+
+#[cfg(test)]
+#[path = "covers_index_and_leftovers_tests.rs"]
+mod index_and_leftovers_tests;
 
 #[cfg(test)]
 #[path = "covers_window_decodes_as_is_tests.rs"]

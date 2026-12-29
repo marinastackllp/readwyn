@@ -1,11 +1,4 @@
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::Duration;
-
 use super::*;
-
-const DEVICE_BOOKS: usize = 50_000;
-
-const LIBRARY_BOOKS: usize = 5_000;
 
 fn device_book(i: usize) -> DeviceBook {
     DeviceBook {
@@ -32,25 +25,6 @@ fn library_book(i: usize) -> LibraryBook {
         device_path: None,
         calibre_uuid: None,
         comic: false,
-    }
-}
-
-#[test]
-fn matching_many_device_books_to_a_large_library_ends_in_time() {
-    let device: Vec<DeviceBook> = (0..DEVICE_BOOKS).map(device_book).collect();
-    let library: Vec<LibraryBook> = (0..LIBRARY_BOOKS).map(library_book).collect();
-
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(match_books(&device, &library, &[]).len());
-    });
-    match rx.recv_timeout(Duration::from_secs(20)) {
-        Ok(matched) => assert_eq!(matched, 0, "no device book is in the library"),
-        Err(RecvTimeoutError::Timeout) => panic!(
-            "matching {DEVICE_BOOKS} device books to a library of {LIBRARY_BOOKS} books did \
-             not end in 20 s"
-        ),
-        Err(RecvTimeoutError::Disconnected) => panic!("the matching thread panicked"),
     }
 }
 

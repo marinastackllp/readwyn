@@ -4,7 +4,8 @@ use std::sync::Mutex;
 pub(super) struct FakeService {
     found: Option<String>,
     works: HashMap<String, String>,
-    works_fail: Option<u16>,
+    search_fails: bool,
+    index_of_failing_works_request: Option<usize>,
     asked: Mutex<Vec<Vec<String>>>,
     pub(super) pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
     switched: Mutex<Vec<(String, String)>>,
@@ -19,7 +20,8 @@ impl FakeService {
                 .iter()
                 .map(|(book, work)| ((*book).to_owned(), (*work).to_owned()))
                 .collect(),
-            works_fail: None,
+            search_fails: false,
+            index_of_failing_works_request: None,
             asked: Mutex::new(Vec::new()),
             pushed: Mutex::new(Vec::new()),
             switched: Mutex::new(Vec::new()),
@@ -61,6 +63,12 @@ impl SyncService for FakeService {
         Err(SyncError::NotConnected)
     }
     fn find_remote_id(&self, _: &Credentials, _isbn: &str) -> Result<Option<String>, SyncError> {
+        if self.search_fails {
+            return Err(SyncError::Net {
+                fault: ryn_sync::NetFault::Lost,
+                detail: "connection reset by peer".to_owned(),
+            });
+        }
         Ok(self.found.clone())
     }
     fn work_ids(
@@ -68,9 +76,10 @@ impl SyncService for FakeService {
         _: &Credentials,
         book_ids: &[String],
     ) -> Result<HashMap<String, String>, SyncError> {
-        self.asked.lock().unwrap().push(book_ids.to_vec());
-        if let Some(status) = self.works_fail {
-            return Err(SyncError::Status(status, "down".to_owned()));
+        let mut asked = self.asked.lock().unwrap();
+        asked.push(book_ids.to_vec());
+        if self.index_of_failing_works_request == Some(asked.len() - 1) {
+            return Err(SyncError::Status(500, "down".to_owned()));
         }
         Ok(book_ids
             .iter()
@@ -214,42 +223,19 @@ fn the_work_of_a_shelved_edition_that_the_shelves_do_not_name_is_asked_once() {
 
 #[test]
 fn without_the_work_on_a_shelf_the_book_links_to_the_edition_of_the_isbn_search() {
-    let fake = FakeService::new(Some("200"), &[("200", "7")]);
-    let remote = [on_a_shelf("300", Some("9"))];
-    let mut left_out = Vec::new();
-    let planned = plan(&fake, &remote, &mut left_out);
-    assert!(left_out.is_empty(), "{left_out:?}");
-    assert_eq!(planned.len(), 1);
-    assert_eq!(planned[0].remote_id, "200");
-    assert!(planned[0].remote_book.is_none());
-    let change = planned[0].change.as_ref().unwrap();
-    assert!(change.to_service.as_ref().unwrap().before.is_none());
-}
-
-#[test]
-fn a_book_whose_work_is_not_known_links_to_the_edition_of_the_isbn_search() {
-    let fake = FakeService::new(Some("200"), &[]);
-    let remote = [on_a_shelf("100", Some("7"))];
-    let mut left_out = Vec::new();
-    let planned = plan(&fake, &remote, &mut left_out);
-    assert!(left_out.is_empty(), "{left_out:?}");
-    assert_eq!(planned[0].remote_id, "200");
-}
-
-#[test]
-fn a_fault_of_the_search_of_the_works_leaves_the_book_out() {
-    let mut fake = FakeService::new(Some("200"), &[]);
-    fake.works_fail = Some(500);
-    let remote = [on_a_shelf("100", Some("7"))];
-    let mut left_out = Vec::new();
-    let planned = plan(&fake, &remote, &mut left_out);
-    assert!(planned.is_empty());
-    assert_eq!(left_out.len(), 1);
-    assert_eq!(left_out[0].book, BookId(1));
-    assert_eq!(
-        left_out[0].reason,
-        ryn_text::text!("core-service-failed", service = "Fake")
-    );
+    let another_work = [("200", "7")];
+    for (works, shelved) in [(&another_work[..], "9"), (&[], "7")] {
+        let fake = FakeService::new(Some("200"), works);
+        let remote = [on_a_shelf("300", Some(shelved))];
+        let mut left_out = Vec::new();
+        let planned = plan(&fake, &remote, &mut left_out);
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].remote_id, "200");
+        assert!(planned[0].remote_book.is_none());
+        let change = planned[0].change.as_ref().unwrap();
+        assert!(change.to_service.as_ref().unwrap().before.is_none());
+    }
 }
 
 #[test]
@@ -576,6 +562,7 @@ fn a_switch_stays_done_if_the_other_changes_fail_after_it() {
     copy_after_pushes(&mut copy, &outcomes);
     assert_eq!(copy.books.len(), 1);
     assert_eq!(copy.books[0].remote_id, "200");
+    assert_eq!(copy.books[0].title, "Edition 200");
     assert_eq!(copy.books[0].state.status, Some(ReadingStatus::ToRead));
 }
 
@@ -639,19 +626,68 @@ fn no_switch_is_offered_for_an_edition_that_another_book_of_the_library_has() {
 }
 
 #[test]
-fn a_fault_of_the_question_of_the_works_leaves_a_book_with_an_id_out() {
-    let mut fake = FakeService::new(None, &[]);
-    fake.works_fail = Some(500);
-    let mut left_out = Vec::new();
-    let remote = [to_read_on_a_shelf()];
-    let planned = plan_books(
-        &fake,
-        &credentials(),
-        vec![with_the_id_of_edition_b(only(ReadingStatus::Read))],
-        &remote,
-        &Known::default(),
-        &mut left_out,
-    );
-    assert!(planned.is_empty());
-    assert_eq!(left_out.len(), 1);
+fn a_fault_of_a_search_leaves_the_book_out_with_the_message_of_the_fault() {
+    let failed = ryn_text::text!("core-service-failed", service = "Fake");
+    let lost = ryn_text::text!("fault-network-lost").to_owned();
+    let by_isbn = edition_b_in_the_library;
+    let by_id = || with_the_id_of_edition_b(only(ReadingStatus::Read));
+    let works = [("200", "7")];
+    let found = || FakeService::new(Some("200"), &works);
+    for (what, fake, candidate, work_on_the_shelf, reason) in [
+        (
+            "the search of the ISBN",
+            FakeService {
+                search_fails: true,
+                ..found()
+            },
+            by_isbn(),
+            Some("7"),
+            &lost,
+        ),
+        (
+            "the work of the book of the ISBN",
+            FakeService {
+                index_of_failing_works_request: Some(0),
+                ..found()
+            },
+            by_isbn(),
+            Some("7"),
+            &failed,
+        ),
+        (
+            "the works of the books on the shelves",
+            FakeService {
+                index_of_failing_works_request: Some(1),
+                ..found()
+            },
+            by_isbn(),
+            None,
+            &failed,
+        ),
+        (
+            "the work of the stored id",
+            FakeService {
+                index_of_failing_works_request: Some(0),
+                ..found()
+            },
+            by_id(),
+            Some("7"),
+            &failed,
+        ),
+    ] {
+        let remote = [on_a_shelf("100", work_on_the_shelf)];
+        let mut left_out = Vec::new();
+        let planned = plan_books(
+            &fake,
+            &credentials(),
+            vec![candidate],
+            &remote,
+            &Known::default(),
+            &mut left_out,
+        );
+        assert!(planned.is_empty(), "{what}");
+        assert_eq!(left_out.len(), 1, "{what}");
+        assert_eq!(left_out[0].book, BookId(1), "{what}");
+        assert_eq!(left_out[0].reason, *reason, "{what}");
+    }
 }

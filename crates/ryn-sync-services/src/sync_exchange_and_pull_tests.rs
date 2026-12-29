@@ -152,76 +152,54 @@ fn mut_book_state_takes_the_finish_date_of_the_last_finished_read() {
 }
 
 #[test]
-fn mut_has_reading_data_needs_a_status_a_shelf_a_rating_or_a_review() {
-    assert!(!has_reading_data(&BookState::default()));
-    assert!(has_reading_data(&BookState {
-        status: Some(ReadingStatus::ToRead),
-        ..BookState::default()
-    }));
-    assert!(has_reading_data(&BookState {
-        shelves: vec!["owned".to_owned()],
-        ..BookState::default()
-    }));
-    assert!(has_reading_data(&BookState {
-        rating: Some(6),
-        ..BookState::default()
-    }));
-    assert!(has_reading_data(&BookState {
-        review: Some("Good.".to_owned()),
-        ..BookState::default()
-    }));
-    assert!(!has_reading_data(&BookState {
-        percent_read: Some(40.0),
-        ..BookState::default()
-    }));
-}
-
-#[test]
 fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
     let fake = Arc::new(FakeService::default());
     let service: Arc<dyn SyncService> = fake.clone();
-    let with_data = Candidate {
-        book: BookId(1),
-        title: String::new(),
-        remote_id: None,
-        isbn: Some("9780000000111".to_owned()),
-        local: BookState {
+    let empty = BookState::default;
+    let states = [
+        empty(),
+        BookState {
             status: Some(ReadingStatus::ToRead),
-            ..BookState::default()
+            ..empty()
         },
-        changed_at: Some(Timestamp(200)),
-        last_synced: None,
-        base: None,
-        progress_sent: None,
-        status_stays: false,
-        last_read_has_no_day: false,
-    };
-    let without_data = Candidate {
-        book: BookId(2),
-        title: String::new(),
-        remote_id: None,
-        isbn: Some("9780000000222".to_owned()),
-        local: BookState::default(),
-        changed_at: Some(Timestamp(200)),
-        last_synced: None,
-        base: None,
-        progress_sent: None,
-        status_stays: false,
-        last_read_has_no_day: false,
-    };
+        BookState {
+            shelves: vec!["owned".to_owned()],
+            ..empty()
+        },
+        BookState {
+            rating: Some(6),
+            ..empty()
+        },
+        BookState {
+            review: Some("Good.".to_owned()),
+            ..empty()
+        },
+        BookState {
+            percent_read: Some(40.0),
+            ..empty()
+        },
+    ];
+    let candidates = (1..)
+        .zip(states)
+        .map(|(book, local)| Candidate {
+            remote_id: None,
+            isbn: Some(format!("978000000000{book}")),
+            local,
+            ..to_send(book, "")
+        })
+        .collect();
     let mut errors = Vec::new();
-    let outcomes = exchange_all(
-        &service,
-        &credentials(),
-        vec![with_data, without_data],
-        &[],
-        &mut errors,
-    );
+    let outcomes = exchange_all(&service, &credentials(), candidates, &[], &mut errors);
     assert!(errors.is_empty(), "{errors:?}");
     assert!(outcomes.is_empty());
     assert_eq!(
-        fake.looked_up.lock().unwrap().clone(),
-        vec!["9780000000111".to_owned()]
+        *fake.looked_up.lock().unwrap(),
+        [
+            "9780000000002",
+            "9780000000003",
+            "9780000000004",
+            "9780000000005"
+        ]
     );
     assert!(fake.pushed.lock().unwrap().is_empty());
 }
@@ -455,17 +433,40 @@ fn a_refusal_a_429_or_a_lost_connection_stops_the_sync() {
         });
         let service: Arc<dyn SyncService> = fake.clone();
         let candidates = vec![to_send(1, "41"), to_send(2, "42"), to_send(3, "43")];
-        let mut errors = Vec::new();
-        let outcomes = exchange_all(&service, &credentials(), candidates, &[], &mut errors);
-        assert_eq!(fake.pushed.lock().unwrap().clone(), ["41"], "{:?}", error());
+        let planned = plan_books(
+            service.as_ref(),
+            &credentials(),
+            candidates,
+            &[],
+            &Known::default(),
+            &mut Vec::new(),
+        );
+        let chosen: Vec<_> = planned.iter().filter_map(|p| p.change.clone()).collect();
+        let mut report = ServiceSyncReport::default();
+        let outcomes = exchange(&service, &credentials(), planned, &chosen, &mut report);
+        assert_eq!(*fake.pushed.lock().unwrap(), ["41"], "{:?}", error());
         let books: Vec<(BookId, bool)> = outcomes
             .iter()
             .map(|o| (o.book, o.base.is_some()))
             .collect();
         assert_eq!(books, [(BookId(1), false)]);
         let words = sync_words("Fake", &error());
-        assert!(errors.iter().all(|e| e.contains(&words)), "{errors:?}");
-        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert_eq!(report.errors.len(), 3, "{:?}", report.errors);
+        assert!(report.errors.iter().all(|e| e.contains(&words)));
+        let failed = [1, 2, 3].map(|book| ServiceLeftOut {
+            book: BookId(book),
+            title: format!("Book {book}"),
+            reason: words.clone(),
+        });
+        assert_eq!(report.failed, failed);
+        let left_out: Vec<ServiceChangeLeftOut> = chosen
+            .into_iter()
+            .map(|change| ServiceChangeLeftOut {
+                change,
+                reason: ServiceLeftReason::Failed(words.clone()),
+            })
+            .collect();
+        assert_eq!(report.left_out, left_out);
     }
 
     let fake = Arc::new(FakeService {

@@ -23,65 +23,111 @@ fn mut_the_chapter_words_of_another_book_are_counted_again() {
     };
     let a = open("Long", &[10, 100, 10]);
     let b = open("Brief", &[10, 20, 10]);
-    let fresh_a = ChapterWords::default().of("hash-a", &a);
-    let fresh_b = ChapterWords::default().of("hash-b", &b);
-    assert_ne!(fresh_a, fresh_b);
     let cache = ChapterWords::default();
-    assert_eq!(cache.of("hash-a", &a), fresh_a);
-    assert_eq!(cache.of("hash-b", &b), fresh_b);
-    assert_eq!(cache.of("hash-b", &b), fresh_b);
-    assert_eq!(cache.of("hash-a", &a), fresh_a);
+    assert_eq!(cache.of("hash-a", &a), [10, 100, 10]);
+    assert_eq!(cache.of("hash-b", &b), [10, 20, 10]);
+    assert_eq!(cache.of("hash-b", &b), [10, 20, 10]);
+    assert_eq!(cache.of("hash-a", &a), [10, 100, 10]);
 }
 
-fn away_key() -> SessionKey {
-    (
-        SessionOwner::Mac("mac-a".into()),
-        LibraryId("library".into()),
-        BookId(1),
-    )
+#[derive(Default)]
+struct TestReadingHost {
+    host: ryn_host::TestHost,
+    fields: crate::ReadingFields,
 }
 
-fn away_at(at: i64) -> Sessions {
-    let sessions = Sessions::default();
-    sessions.away.lock().insert(
-        away_key(),
-        Away {
-            place: (2, 40),
-            stored: true,
-            private: false,
-            comic: false,
-            at: Timestamp(at),
-        },
-    );
-    sessions
+ryn_host::forward_host!(TestReadingHost, host);
+
+impl ReadingHost for TestReadingHost {
+    fn reading_fields(&self) -> &crate::ReadingFields {
+        &self.fields
+    }
+    fn recount_kept_facts(&self, _library: &LibraryId) {}
+}
+
+struct Reading {
+    host: TestReadingHost,
+    clock: Arc<StepClock>,
+    library: LibraryId,
+}
+
+impl Reading {
+    fn new() -> Reading {
+        let clock = StepClock::at(START, 0);
+        let mut host = TestReadingHost::default();
+        host.host.clock = clock.clone();
+        let library = host.host.add_library("main");
+        Reading {
+            host,
+            clock,
+            library,
+        }
+    }
+
+    fn key(&self, mac: &str) -> SessionKey {
+        let owner = SessionOwner::Mac(mac.to_owned());
+        (owner, self.library.clone(), BookId(1))
+    }
+
+    fn goes_away(&self, mac: &str, at: i64) {
+        self.clock.set(at);
+        let mut session = Session::new(Timestamp(at), (2, 40), false);
+        session.stored = true;
+        let core: &dyn ReadingHost = &self.host;
+        let key = self.key(mac);
+        core.finish_session(&self.library, BookId(1), &Mutex::new(session), Some(&key))
+            .unwrap();
+    }
+
+    fn comes_back(&self, mac: &str, at: i64) -> Option<Arc<Mutex<Session>>> {
+        let sessions = &self.host.fields.sessions;
+        sessions.get_or_resume(&self.key(mac), &|| Timestamp(at))
+    }
 }
 
 #[test]
 fn mut_a_mac_that_comes_back_within_a_day_goes_on_with_its_session() {
     for later in [2 * 60 * 60 * 1000, 23 * 60 * 60 * 1000, DAY_MS - 1] {
-        let sessions = away_at(START);
-        let resumed = sessions
-            .get_or_resume(&away_key(), &|| Timestamp(START + later))
+        let reading = Reading::new();
+        reading.goes_away("mac-a", START);
+        let resumed = reading
+            .comes_back("mac-a", START + later)
             .unwrap_or_else(|| panic!("no session {later} ms after the drop"));
+        let again = reading.comes_back("mac-a", START + later).unwrap();
+        assert!(Arc::ptr_eq(&resumed, &again), "one session for the Mac");
         let session = resumed.lock();
         assert_eq!(session.place, (2, 40));
         assert!(session.stored);
         assert_eq!(session.last, Timestamp(START));
-        drop(session);
-        assert!(sessions.live.lock().contains_key(&away_key()));
     }
 }
 
 #[test]
 fn mut_a_mac_that_comes_back_after_exactly_a_day_starts_no_session() {
-    let sessions = away_at(START);
+    let reading = Reading::new();
+    reading.goes_away("mac-a", START);
+    assert!(reading.comes_back("mac-a", START + DAY_MS).is_none());
     assert!(
-        sessions
-            .get_or_resume(&away_key(), &|| Timestamp(START + DAY_MS))
-            .is_none()
+        reading.comes_back("mac-a", START + 1).is_none(),
+        "the old session is gone"
     );
-    assert!(sessions.away.lock().is_empty());
-    assert!(sessions.live.lock().is_empty());
+}
+
+#[test]
+fn mut_a_session_that_goes_away_drops_the_away_sessions_older_than_a_day() {
+    let reading = Reading::new();
+    for (mac, at) in [
+        ("older", START - DAY_MS - 1_000),
+        ("a-day-old", START - DAY_MS),
+        ("fresh", START - 1_000),
+        ("leaving", START),
+    ] {
+        reading.goes_away(mac, at);
+    }
+    // A clock of an earlier time drops no session itself.
+    let kept = ["older", "a-day-old", "fresh", "leaving"]
+        .map(|mac| reading.comes_back(mac, START - DAY_MS).is_some());
+    assert_eq!(kept, [false, false, true, true]);
 }
 
 #[test]
@@ -111,65 +157,4 @@ fn mut_take_record_rounds_the_sample_time_to_the_nearest_second() {
     assert_eq!(seconds, 3);
     assert_eq!(sample_words, 40);
     assert_eq!(sample_seconds, 2);
-}
-
-#[derive(Default)]
-struct TestReadingHost {
-    host: ryn_host::TestHost,
-    fields: crate::ReadingFields,
-}
-
-ryn_host::forward_host!(TestReadingHost, host);
-
-impl ReadingHost for TestReadingHost {
-    fn reading_fields(&self) -> &crate::ReadingFields {
-        &self.fields
-    }
-    fn recount_kept_facts(&self, _library: &LibraryId) {}
-}
-
-fn still_host(now: i64) -> (TestReadingHost, LibraryId) {
-    let mut host = TestReadingHost::default();
-    host.host.clock = StepClock::at(now, 0);
-    let library = host.host.add_library("main");
-    (host, library)
-}
-
-#[test]
-fn mut_a_session_that_goes_away_drops_the_away_sessions_older_than_a_day() {
-    let (host, library) = still_host(START);
-    let core: &dyn ReadingHost = &host;
-    let book = BookId(1);
-    let now = START;
-    let key =
-        |name: &str| -> SessionKey { (SessionOwner::Mac(name.to_owned()), library.clone(), book) };
-    let away = |at: i64| Away {
-        place: (0, 0),
-        stored: false,
-        private: false,
-        comic: false,
-        at: Timestamp(at),
-    };
-    {
-        let mut sessions = core.reading_fields().sessions.away.lock();
-        sessions.insert(key("fresh"), away(now - 1_000));
-        sessions.insert(key("a-day-old"), away(now - AWAY_LIFETIME_MS));
-        sessions.insert(key("older"), away(now - AWAY_LIFETIME_MS - 1_000));
-    }
-    let session = Mutex::new(Session::new(Timestamp(now), (0, 0), false));
-    core.finish_session(&library, book, &session, Some(&key("leaving")))
-        .unwrap();
-    let mut left: Vec<String> = core
-        .reading_fields()
-        .sessions
-        .away
-        .lock()
-        .keys()
-        .map(|(who, _, _)| match who {
-            SessionOwner::Mac(id) => id.clone(),
-            SessionOwner::ThisMac => "this Mac".to_owned(),
-        })
-        .collect();
-    left.sort();
-    assert_eq!(left, ["fresh", "leaving"]);
 }
