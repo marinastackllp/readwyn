@@ -138,6 +138,48 @@ pub fn per_run(mut work: impl FnMut()) -> Duration {
     }
 }
 
+const LEAST_MEASURE: Duration = Duration::from_millis(if cfg!(windows) { 100 } else { 5 });
+
+/// The linear part of `work` hides a small square: plant the fault once to find a `size` that shows
+/// it.
+pub fn assert_linear<I, T>(
+    what: &str,
+    size: usize,
+    input: impl Fn(usize) -> I,
+    work: impl Fn(I) -> T,
+) {
+    const MOST: f64 = 8.0;
+    // The load of the machine can slow one measure, but not each of them.
+    const TRIES: usize = 3;
+    let time_of = |size: usize| {
+        let mut runs = 0u32;
+        let mut spent = Duration::ZERO;
+        while spent < LEAST_MEASURE {
+            let input = input(size);
+            let before = work_cpu_time();
+            let out = work(input);
+            spent += work_cpu_time().saturating_sub(before);
+            drop(std::hint::black_box(out));
+            runs += 1;
+        }
+        spent / runs
+    };
+    // The first run also fills the caches of the program.
+    let _ = work(input(size));
+    let mut measures = Vec::new();
+    for _ in 0..TRIES {
+        let (small, large) = (time_of(size), time_of(4 * size));
+        if large.as_secs_f64() < MOST * small.as_secs_f64() {
+            return;
+        }
+        measures.push((small, large));
+    }
+    panic!(
+        "{what} grows with the square of its input: the CPU times of {size} and {} are {measures:?}",
+        4 * size
+    );
+}
+
 pub fn work_cpu_time() -> Duration {
     if process_per_test() {
         process_cpu_time()

@@ -1,4 +1,4 @@
-use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_holding};
+use super::fake::{kobo_copy, wired_holding};
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_fixtures::sqlite;

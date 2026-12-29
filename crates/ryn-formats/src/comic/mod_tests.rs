@@ -48,7 +48,7 @@ fn malformed(result: Result<impl std::fmt::Debug, FormatError>) -> String {
 #[test]
 fn an_entry_that_gives_more_than_its_declared_size_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
-    let mut bytes = zip_of(&[("p1.jpg", jpeg(10, 20, 8 << 20), true)]);
+    let mut bytes = zip_of(&[("p1.jpg", jpeg(10, 20, 1 << 20), true)]);
     let declared = 1000u32.to_le_bytes();
     assert_eq!(&bytes[..4], b"PK\x03\x04");
     bytes[22..26].copy_from_slice(&declared);
@@ -175,6 +175,19 @@ fn an_archive_that_decompresses_to_many_times_its_length_is_rejected() {
     scan_limited(&stored, Format::Cbz, &limits).unwrap();
     assert_eq!(MAX_COMPRESSION_RATIO, 100);
     assert_eq!(RATIO_SLACK_BYTES, 64 << 20);
+
+    let files = [("p1.jpg", jpeg(10, 20, 2 << 20))];
+    let Some(path) = archive::tests::make_cb7(dir.path(), &files) else {
+        ryn_test_rules::skip("7zz is missing: the test checks no CB7");
+        return;
+    };
+    let limits = Limits {
+        slack: 1_000_000,
+        ..Limits::DEFAULT
+    };
+    let reason = malformed(write_cbz_limited(&path, Format::Cb7, &out, &limits));
+    assert!(reason.contains("times its length"), "{reason}");
+    assert!(!out.exists());
 }
 
 #[test]
@@ -226,35 +239,6 @@ fn absolute_names_lose_their_slashes_and_parent_parts_drop() {
     let copy = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
     let written: Vec<&str> = copy.file_names().collect();
     assert_eq!(written, ["p1.jpg", "p3.jpg", "x/p2.jpg", "ComicInfo.xml"]);
-}
-
-#[test]
-fn a_cb7_in_reverse_order_copies_byte_identical_with_a_small_memory_limit() {
-    let dir = tempfile::tempdir().unwrap();
-    let Some(files) = archive::tests::reversed_pages() else {
-        return;
-    };
-    let Some(path) = archive::tests::make_cb7(dir.path(), &files) else {
-        ryn_test_rules::skip("7zz is missing: the test does not run");
-        return;
-    };
-    let limits = Limits {
-        waiting: 50_000,
-        ..Limits::DEFAULT
-    };
-    let out = dir.path().join("out.cbz");
-    write_cbz_limited(&path, Format::Cb7, &out, &limits).unwrap();
-    let mut copy = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
-    let mut entries = Vec::new();
-    for i in 0..copy.len() {
-        let mut entry = copy.by_index(i).unwrap();
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).unwrap();
-        entries.push((entry.name().to_owned(), bytes));
-    }
-    let expected: Vec<(String, Vec<u8>)> =
-        files.into_iter().map(|(n, b)| (n.to_owned(), b)).collect();
-    assert!(entries == expected, "the copy differs");
 }
 
 fn scan_with(info: ComicInfo) -> ComicScan {

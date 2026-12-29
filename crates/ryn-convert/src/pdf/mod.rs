@@ -109,16 +109,21 @@ pub(crate) fn convert(bytes: &[u8]) -> Result<Converted, ConvertError> {
         let uid = std::thread::Builder::new()
             .spawn_scoped(scope, || uuid_for(bytes))
             .ok();
-        convert_with(bytes, move || match uid {
+        let uid = move || match uid {
             Some(uid) => uid
                 .join()
                 .expect("`uuid_for` only hashes bytes, so it does not panic"),
             None => uuid_for(bytes),
-        })
+        };
+        convert_with(bytes, uid, &ImageLimits::of_file(bytes.len()))
     })
 }
 
-fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted, ConvertError> {
+fn convert_with(
+    bytes: &[u8],
+    uid: impl FnOnce() -> String,
+    limits: &ImageLimits,
+) -> Result<Converted, ConvertError> {
     let document = PdfDocument::load(bytes).map_err(|e| match e {
         ryn_formats::FormatError::Unsupported(m) => ConvertError::Unsupported(m),
         other => ConvertError::corrupt(other.to_string()),
@@ -178,7 +183,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             }
         }
     }
-    let decoded = decode_images(&document, &pages, &keys, bytes.len());
+    let decoded = decode_images(&document, &pages, &keys, limits);
     let mut files: Vec<ImageFile> = Vec::new();
     let mut file_of_key: Vec<Option<usize>> = Vec::with_capacity(keys.len());
     let mut over_limit = 0usize;
@@ -570,6 +575,16 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 }
 
 fn link_pieces(lines: &mut [Line], links: &[PageLink], frame: &Frame, first: usize) -> bool {
+    link_pieces_within(lines, links, frame, first, MAX_LINK_CHECKS)
+}
+
+fn link_pieces_within(
+    lines: &mut [Line],
+    links: &[PageLink],
+    frame: &Frame,
+    first: usize,
+    most_checks: usize,
+) -> bool {
     let mut points: Vec<(f64, Vec<f32>, &mut Piece)> = Vec::new();
     for piece in lines.iter_mut().flat_map(|line| line.pieces.iter_mut()) {
         let starts = std::mem::take(&mut piece.starts);
@@ -636,7 +651,7 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], frame: &Frame, first: usi
             let mut found = None;
             for &k in &active {
                 checks += 1;
-                if checks > MAX_LINK_CHECKS {
+                if checks > most_checks {
                     return false;
                 }
                 let (l, link) = &areas[k];
@@ -734,30 +749,30 @@ fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) ->
     }
 }
 
-/// The budgets apply in the order of the images, so the result does not depend on the number of
+struct ImageLimits {
+    files: usize,
+    pixels: u64,
+    bytes: u64,
+}
+
+impl ImageLimits {
+    fn of_file(size: usize) -> ImageLimits {
+        let size = size as u64;
+        ImageLimits {
+            files: MAX_IMAGE_FILES,
+            pixels: MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(size)),
+            bytes: MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(size)),
+        }
+    }
+}
+
+/// The limits apply in the order of the images, so the result does not depend on the number of
 /// threads.
 fn decode_images(
     document: &PdfDocument,
     pages: &[PdfPage],
     keys: &[(usize, ImageSource)],
-    file_size: usize,
-) -> Vec<Result<Picture, String>> {
-    let file_size = file_size as u64;
-    decode_images_within(
-        document,
-        pages,
-        keys,
-        MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(file_size)),
-        MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(file_size)),
-    )
-}
-
-fn decode_images_within(
-    document: &PdfDocument,
-    pages: &[PdfPage],
-    keys: &[(usize, ImageSource)],
-    pixel_budget: u64,
-    byte_budget: u64,
+    limits: &ImageLimits,
 ) -> Vec<Result<Picture, String>> {
     let over = || OVER_LIMIT.to_owned();
     let mut pixels = 0u64;
@@ -768,7 +783,7 @@ fn decode_images_within(
     for run in image_runs(keys, |(page, source)| {
         document.image_pixels(&pages[*page], source)
     }) {
-        if pixels >= pixel_budget || data_bytes >= byte_budget || files >= MAX_IMAGE_FILES {
+        if pixels >= limits.pixels || data_bytes >= limits.bytes || files >= limits.files {
             out.extend(run.iter().map(|_| Err(over())));
             continue;
         }
@@ -781,7 +796,7 @@ fn decode_images_within(
             out.push(match image.file {
                 Ok(picture) => {
                     let size = picture.bytes.len() as u64;
-                    if kept.saturating_add(size) > byte_budget || files >= MAX_IMAGE_FILES {
+                    if kept.saturating_add(size) > limits.bytes || files >= limits.files {
                         Err(over())
                     } else {
                         kept += size;

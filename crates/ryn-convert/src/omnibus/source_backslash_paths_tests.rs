@@ -44,42 +44,35 @@ fn book(separator: &str) -> MergeBook {
 }
 
 #[test]
-fn a_merge_keeps_the_chapters_the_contents_and_the_pictures() {
-    merge_keeps_the_book(r"\");
-}
+fn a_merge_keeps_a_book_whose_paths_have_backslashes() {
+    for separator in [r"\", "%5C"] {
+        let books = [book(separator), book(separator)];
+        let merged = merge(&books, &MergeOptions::default()).unwrap();
 
-#[test]
-fn a_merge_keeps_the_pictures_of_a_book_that_escapes_its_backslashes() {
-    merge_keeps_the_book("%5C");
-}
-
-fn merge_keeps_the_book(separator: &str) {
-    let books = [book(separator), book(separator)];
-    let merged = merge(&books, &MergeOptions::default()).unwrap();
-
-    let mut zip = zip::ZipArchive::new(Cursor::new(merged)).unwrap();
-    let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
-    let mut read = |name: &str| {
-        let mut text = String::new();
-        zip.by_name(name)
-            .unwrap_or_else(|e| panic!("{name}: {e}: {names:?}"))
-            .read_to_string(&mut text)
-            .unwrap();
-        text
-    };
-    let chapter = read("book-1/text/c1.xhtml");
-    assert!(chapter.contains("Zoo text."), "{chapter}");
-    assert!(chapter.contains(r#"src="../images/pic.png""#), "{chapter}");
-    assert!(chapter.contains("url(../images/pic.png)"), "{chapter}");
-    let sheet = read("book-1/styles/a.css");
-    assert_eq!(
-        sheet,
-        "p { background: url(../images/pic.png) } q { background: url('../images/pic.png') }"
-    );
-    let nav = read("nav.xhtml");
-    assert!(nav.contains(r#"href="book-1/text/c1.xhtml""#), "{nav}");
-    assert!(
-        names.iter().any(|n| n == "book-1/images/pic.png"),
-        "{names:?}"
-    );
+        let mut zip = zip::ZipArchive::new(Cursor::new(merged)).unwrap();
+        let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+        let mut read = |name: &str| {
+            let mut text = String::new();
+            zip.by_name(name)
+                .unwrap_or_else(|e| panic!("{name}: {e}: {names:?}"))
+                .read_to_string(&mut text)
+                .unwrap();
+            text
+        };
+        let chapter = read("book-1/text/c1.xhtml");
+        assert!(chapter.contains("Zoo text."), "{separator}: {chapter}");
+        assert!(chapter.contains(r#"src="../images/pic.png""#), "{chapter}");
+        assert!(chapter.contains("url(../images/pic.png)"), "{chapter}");
+        let sheet = read("book-1/styles/a.css");
+        assert_eq!(
+            sheet,
+            "p { background: url(../images/pic.png) } q { background: url('../images/pic.png') }"
+        );
+        let nav = read("nav.xhtml");
+        assert!(nav.contains(r#"href="book-1/text/c1.xhtml""#), "{nav}");
+        assert!(
+            names.iter().any(|n| n == "book-1/images/pic.png"),
+            "{names:?}"
+        );
+    }
 }

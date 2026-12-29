@@ -48,33 +48,28 @@ fn downloading() -> DictionaryState {
 }
 
 #[test]
-fn a_failed_download_of_a_voice_is_an_error_at_once() {
+fn a_download_of_a_voice_ends_with_the_voice_or_with_the_reason() {
     let failed = DictionaryState::Failed {
         message: "no network".into(),
     };
-    let (result, polls) = voice_after(&[downloading(), failed]);
-    assert_eq!(result, Err(ApiError::other("no network")));
-    assert_eq!(polls, 2);
-}
-
-#[test]
-fn a_stopped_download_of_a_voice_is_an_error_at_once() {
-    let (result, polls) = voice_after(&[downloading(), DictionaryState::NotDownloaded]);
-    assert!(result.is_err(), "{result:?}");
-    assert_eq!(polls, 2);
-}
-
-#[test]
-fn a_download_of_a_voice_that_still_runs_at_the_limit_is_an_error() {
+    for (end, result) in [
+        (DictionaryState::Ready, Ok(DictionaryState::Ready)),
+        (failed, Err("no network")),
+        (
+            DictionaryState::NotDownloaded,
+            Err("the download of natural stopped"),
+        ),
+    ] {
+        let expected = (result.map_err(ApiError::other), 2);
+        assert_eq!(
+            voice_after(&[downloading(), end.clone()]),
+            expected,
+            "{end:?}"
+        );
+    }
     let (result, _) = voice_after(&[downloading()]);
-    assert!(result.is_err(), "{result:?}");
-}
-
-#[test]
-fn a_downloaded_voice_is_ready() {
-    let (result, polls) = voice_after(&[downloading(), DictionaryState::Ready]);
-    assert_eq!(result, Ok(DictionaryState::Ready));
-    assert_eq!(polls, 2);
+    let limit = "the download of natural still runs at the time limit";
+    assert_eq!(result, Err(ApiError::other(limit)));
 }
 
 fn import() -> Job {
@@ -86,52 +81,39 @@ fn import() -> Job {
     )
 }
 
-fn import_after(state: JobState, message: Option<&str>) -> ApiResult<Job> {
+fn import_after(state: JobState, message: Option<&str>) -> ApiResult<JobState> {
     let mut end = import();
     end.end(state, message.map(str::to_owned));
     let polls = Cell::new(0);
-    wait_for_import(&import(), Duration::ZERO, || {
+    let result = wait_for_import(&import(), Duration::ZERO, || {
         polls.set(polls.get() + 1);
         Ok(vec![if polls.get() > 1 {
             end.clone()
         } else {
             import()
         }])
-    })
+    });
+    result.map(|job| job.state)
 }
 
 #[test]
-fn a_failed_import_is_an_error_with_its_message() {
-    assert_eq!(
-        import_after(JobState::Failed, Some("disk full")),
-        Err(ApiError::other("disk full"))
-    );
-}
-
-#[test]
-fn a_stopped_import_is_an_error() {
-    let result = import_after(JobState::Stopped, None);
-    assert!(result.is_err(), "{result:?}");
-}
-
-#[test]
-fn an_import_that_still_runs_at_the_limit_is_an_error() {
-    let result = wait_for_import(&import(), Duration::ZERO, || Ok(vec![import()]));
-    assert!(result.is_err(), "{result:?}");
-}
-
-#[test]
-fn an_import_that_left_the_list_of_jobs_is_an_error() {
-    let error = wait_for_import(&import(), Duration::ZERO, || Ok(Vec::new())).unwrap_err();
-    assert_eq!(error.kind, ErrorKind::NotFound);
-}
-
-#[test]
-fn a_finished_import_is_ok() {
-    assert_eq!(
-        import_after(JobState::Done, None).unwrap().state,
-        JobState::Done
-    );
+fn an_import_ends_with_its_job_or_with_the_reason() {
+    for (state, message, result) in [
+        (JobState::Done, None, Ok(JobState::Done)),
+        (JobState::Failed, Some("disk full"), Err("disk full")),
+        (JobState::Stopped, None, Err("the import ended as Stopped")),
+        (
+            JobState::Running,
+            None,
+            Err("the import still runs at the time limit"),
+        ),
+    ] {
+        let expected = result.map_err(ApiError::other);
+        assert_eq!(import_after(state, message), expected, "{state:?}");
+    }
+    let left = wait_for_import(&import(), Duration::ZERO, || Ok(Vec::new()));
+    let reason = "the import left the list of jobs";
+    assert_eq!(left.unwrap_err(), ApiError::not_found(reason));
 }
 
 fn mac(home: &Path, name: &str) -> (Arc<Server>, Client) {
