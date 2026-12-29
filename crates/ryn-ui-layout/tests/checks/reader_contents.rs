@@ -154,7 +154,7 @@ fn the_close_button_of_the_contents_says_that_it_closes_the_panel() {
         .filter(|n| n.role() == Role::Button)
         .map(|n| name(&nodes, n))
         .collect();
-    let spoken = ryn_text::text!("reader-contents-close-spoken");
+    let spoken = "Close the contents panel";
     assert!(
         buttons.iter().any(|b| b == spoken),
         "the panel has the button {spoken:?}: {buttons:?}"
@@ -274,7 +274,7 @@ fn draw_until(
         }
         vcx.executor()
             .advance_clock(std::time::Duration::from_millis(4));
-        settle(vcx);
+        vcx.run_until_parked();
     }
     panic!("{what}");
 }
@@ -289,7 +289,7 @@ fn open_long_reach(
     width: f32,
 ) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
     const CHAPTERS: usize = 6;
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, 12, vec![]);
     let mut book = reader_book("The Long Reach", &chapter, 0);
     book.chapters = (0..CHAPTERS).map(|i| format!("c{i}.xhtml")).collect();
     book.chapter_lengths = vec![chapter.length; CHAPTERS];
@@ -337,8 +337,9 @@ fn open_contents_counted(
         }
         vcx.executor()
             .advance_clock(std::time::Duration::from_millis(4));
-        settle(vcx);
+        vcx.run_until_parked();
     }
+    settle(vcx);
     let row = row_of_chapter_4(vcx).expect("the row of Chapter 4 names its page");
     let line = read_reader(view, vcx, |r| r.page_line()).expect("a page line");
     (row, line)

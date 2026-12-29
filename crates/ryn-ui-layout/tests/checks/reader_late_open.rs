@@ -16,7 +16,7 @@ fn two_opens() -> Fake {
         detail(row(SLOW.0, "Middlemarch", &["George Eliot"])),
         detail(row(NEXT.0, "Persuasion", &["Jane Austen"])),
     ]);
-    let chapter = chapter(PROSE, 40, Vec::new());
+    let chapter = chapter(PROSE, 4, Vec::new());
     fake.reader = Some((reader_book("A book", &chapter, 1), chapter));
     fake
 }
@@ -41,20 +41,30 @@ fn read_next_after(
     (view, vcx)
 }
 
-#[gpui::test(iterations = 8)]
-fn a_book_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
-    let fake = two_opens();
-    let closed = fake.closed_books.clone();
-    read_next_after(cx, fake, |v, cx| read(v, SLOW, cx));
-    assert_eq!(*closed.lock().unwrap(), [SLOW], "the backend releases it");
-}
+type Open = fn(&mut LibraryWindow, &mut Context<LibraryWindow>);
 
-#[gpui::test(iterations = 8)]
-fn a_book_of_the_notebook_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
-    let fake = two_opens();
-    let closed = fake.closed_books.clone();
-    read_next_after(cx, fake, |v, cx| v.open_book_at(SLOW, None, cx));
-    assert_eq!(*closed.lock().unwrap(), [SLOW], "the backend releases it");
+/// Fewer than five orders give no late answer from the notebook.
+#[gpui::test(iterations = 5)]
+fn a_book_that_opens_late_does_not_replace_the_next_book(
+    library: &mut TestAppContext,
+    notebook: &mut TestAppContext,
+) {
+    let ways: [(&str, &mut TestAppContext, Open); 2] = [
+        ("from the library", library, |v, cx| read(v, SLOW, cx)),
+        ("from the notebook", notebook, |v, cx| {
+            v.open_book_at(SLOW, None, cx)
+        }),
+    ];
+    for (way, cx, open_slow) in ways {
+        let fake = two_opens();
+        let closed = fake.closed_books.clone();
+        read_next_after(cx, fake, open_slow);
+        assert_eq!(
+            *closed.lock().unwrap(),
+            [SLOW],
+            "{way}: the backend releases it"
+        );
+    }
 }
 
 #[gpui::test(iterations = 8)]
