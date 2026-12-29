@@ -1,43 +1,9 @@
 use super::*;
 
+use ryn_core::MemorySecrets;
 use ryn_core::config::Paths;
-use ryn_core::{MemorySecrets, Services};
-use ryn_store::StepClock;
 
-fn clock() -> Arc<StepClock> {
-    StepClock::at(1_800_000_000_000, 1000)
-}
-
-fn test_core(paths: &Paths) -> Arc<Core> {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: clock(),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
-}
-
-fn superuser() -> bool {
-    // SAFETY: geteuid has no preconditions.
-    let uid = unsafe { libc::geteuid() };
-    uid == 0
-}
+use super::fake::superuser;
 
 struct ReadOnly(PathBuf);
 
@@ -73,10 +39,9 @@ impl OtherMac {
         }
         .save(&paths.app_support)
         .unwrap();
-        let core = test_core(&paths);
+        let core = fake::core(&paths);
         core.create_library("There").unwrap();
-        let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(core.clone(), clock(), lock, "Other Mac".into()).unwrap();
+        let server = fake::server(&core, "Other Mac");
         server.start().unwrap();
         server.wait_for_key();
         OtherMac {
@@ -107,20 +72,9 @@ impl ThisMac {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::for_home(&dir.path().join("home"));
         fs::create_dir_all(&paths.app_support).unwrap();
-        let core = test_core(&paths);
+        let core = fake::core(&paths);
         core.create_library("Here").unwrap();
-        let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(core.clone(), clock(), lock, "Mac A".into()).unwrap();
-        let client = Client::new(
-            core.clone(),
-            Host::InProcess(server),
-            Identity {
-                mac_id: core.device_id().to_owned(),
-                mac_name: "Mac A".into(),
-            },
-            Arc::new(MemorySecrets::default()),
-            Arc::new(NoAgent),
-        );
+        let client = fake::client(&core, Arc::new(MemorySecrets::default()));
         ThisMac {
             _dir: dir,
             paths,

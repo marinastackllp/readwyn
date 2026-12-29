@@ -206,6 +206,8 @@ core-health-title-needed = 書籍需要書名
 core-first-library = 我的書庫
 core-library-exists = 已有名為「{ $name }」的書庫。
 core-library-newer = 這個書庫是由較新版本的 { -brand-name } 建立的。請更新 { -brand-name } 以打開它。
+core-library-unread = { -brand-name } 無法讀取其書庫清單中的書庫「{ $name }」。該項目可能是由較新版本的 { -brand-name } 寫入，也可能是清單已損毀。{ -brand-name } 會保留該項目的原樣，並打開其他書庫。
+core-library-unread-nameless = { -brand-name } 無法讀取其書庫清單中的一個書庫。該項目可能是由較新版本的 { -brand-name } 寫入，也可能是清單已損毀。{ -brand-name } 會保留該項目的原樣，並打開其他書庫。
 core-file-unreadable = { -brand-name } 無法讀取{ $what ->
     [server] { " " }{ -brand-name } 伺服器的設定
     [access] { " " }readwyn-cli 可使用的資料夾清單

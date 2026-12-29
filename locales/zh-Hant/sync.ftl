@@ -358,6 +358,7 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = 尚未在 { $service } 上
 sync-service-review-removed-on-service = 已從 { $service } 移除
+sync-service-review-other-edition = { $service } 上是另一個版本
 sync-service-review-changed-on = 於 { $date } 在 { $service } 上變更
 sync-service-review-ticked-changes = 已勾選 { $on } 項，共 { $all ->
    *[other] { $all } 項變更
@@ -373,6 +374,7 @@ sync-service-review-progress-line = { $percent }% · 上次傳送 { $last }%（{
 sync-service-review-progress-never = { $percent }% · 從未傳送
 sync-service-review-review-date = { $service } 會以收到書評的那一天，作為新書評或變更後書評的日期。
 sync-service-review-long-review = 這篇書評在 { $service } 上的內容比在 { -brand-name } 中的多。如果傳送此變更，{ $service } 上書評的其餘內容將會遺失。「從 Goodreads 匯入」可以取得全文。
+sync-service-review-leaves-reads = { $service } 會將先前的閱讀記錄和進度更新保留在舊版本中。只有最近一次閱讀會移到新版本。
 sync-service-review-fetching = 正在讀取你的 { $service } 書架⋯
 sync-service-review-fetching-note = { $service } 每秒只接受一個請求，因此大型書庫需要一些時間。
 sync-service-review-nothing = 沒有要同步的內容
@@ -382,12 +384,15 @@ sync-service-review-no-match = 有 { $count ->
    *[other] { $count } 本書
 }在 { $service } 上找不到相符的書籍。
 sync-service-review-done = 完成
+sync-service-field-edition = 版本
 sync-service-field-status = 狀態
 sync-service-field-shelf = 書架
 sync-service-field-rating = 評分
 sync-service-field-review = 書評
 sync-service-field-spoilers = 爆雷
 sync-service-field-date-read = 閱讀日期
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = 含有爆雷內容
 sync-service-spoilers-no = 不含爆雷內容
 sync-state-changed-after-review = { $count ->
