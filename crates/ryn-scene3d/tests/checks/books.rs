@@ -5,7 +5,6 @@ use ryn_scene3d::Library3d;
 
 use crate::libraries;
 
-/// Of all lengths, and with each marker.
 fn books(n: usize) -> Vec<Library3dBook> {
     let mut books = libraries::books(n);
     for (i, book) in books.iter_mut().enumerate() {

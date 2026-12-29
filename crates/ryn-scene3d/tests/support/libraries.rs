@@ -71,7 +71,6 @@ pub fn each_tier() -> impl Iterator<Item = (&'static str, Library3d)> {
         .chain(std::iter::once_with(|| ("a hall", small_hall())))
 }
 
-/// Also a hall with a stair.
 pub fn each_space() -> impl Iterator<Item = (&'static str, Layout)> {
     let small = [("a nook", 22), ("a full home", 1_200), ("a gallery", 3_000)];
     small

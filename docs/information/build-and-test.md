@@ -75,7 +75,6 @@ If several tests are examples of one rule with the same setup, write one test wi
 `tools/land` gives each test of the gate 2 s of CPU time, child processes included. A loaded server also raises the CPU time, so `tools/test-cpu` measures a test that is over the limit a second time, with a limit that a high load raises. If the test is over that limit too, it fails.
 
 - Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs more time, move it to the daily set under the rule of "The gate or the daily set".
-- A test of the daily set has no limit.
 - `tools/readwyn-linux box cargo nextest run ...` writes the CPU time, the clock time, and the result of each test to `target/test-cpu.tsv` in the work container.
 
 ## Write a test: its file and its name

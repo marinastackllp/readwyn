@@ -272,7 +272,6 @@ impl Space {
     }
 }
 
-/// The emptiest and the fullest nook and home, two galleries, and two halls.
 pub fn each_space() -> impl Iterator<Item = Space> {
     [
         ("a nook of 22 books", 22),

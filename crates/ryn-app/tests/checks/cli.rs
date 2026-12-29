@@ -129,7 +129,6 @@ fn runs(pid: u32) -> bool {
     state != Some("Z")
 }
 
-/// The output of a command that ends within a minute.
 pub(crate) fn output_of(command: &mut Command) -> Output {
     let mut child = command
         .stdout(Stdio::piped())
