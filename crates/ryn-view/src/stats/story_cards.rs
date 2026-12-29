@@ -86,16 +86,6 @@ pub fn story_cards(review: &YearReview) -> Vec<StoryCard<'_>> {
     out
 }
 
-#[cfg(test)]
-pub(crate) fn kinds() -> Vec<Kind> {
-    let mut out = vec![TOTALS];
-    out.extend(TOP);
-    out.extend(HABITS);
-    out.extend(BOOKS);
-    out.extend([HIGHLIGHT, WORDS, SUMMARY]);
-    out
-}
-
 fn shelf_shows(shelf: &[ShelfMonth]) -> bool {
     shelf.iter().any(|m| !m.books.is_empty())
 }

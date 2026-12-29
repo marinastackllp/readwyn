@@ -61,7 +61,9 @@ fn speak(joe: DictionaryState, cori: DictionaryState) -> SpeakSettings {
 #[test]
 fn a_removal_asks_in_its_row_first() {
     let mut picker = VoicePicker::new("en");
-    picker.apply_speak(speak(DictionaryState::Ready, DictionaryState::Ready));
+    let mut settings = speak(DictionaryState::Ready, DictionaryState::Ready);
+    settings.packs[1].size = 114_000_000;
+    picker.apply_speak(settings);
     assert!(!picker.asks_removal("standard-joe"));
     picker.ask_removal("standard-joe");
     assert!(picker.asks_removal("standard-joe"));
@@ -72,6 +74,7 @@ fn a_removal_asks_in_its_row_first() {
     assert!(!picker.asks_removal("standard-cori"));
     picker.ask_removal("standard-joe");
     assert_eq!(picker.pack_size("standard-joe"), "63 MB");
+    assert_eq!(picker.pack_size("standard-cori"), "114 MB");
     assert_eq!(picker.confirm_removal().as_deref(), Some("standard-joe"));
     assert!(!picker.asks_removal("standard-joe"));
     assert_eq!(picker.confirm_removal(), None);
@@ -113,8 +116,14 @@ fn the_picker_asks_again_while_a_voice_of_its_language_downloads() {
     ));
     assert!(!picker.downloads());
     assert!(picker.has_ready_voice());
-    assert_eq!(picker.groups("mac").len(), 1);
-    assert_eq!(picker.title(), "English voices");
+
+    let mut settings = speak(DictionaryState::Ready, DictionaryState::NotDownloaded);
+    settings.packs.push(pack(
+        "standard-thorsten",
+        DictionaryState::Finishing { done: 1, total: 2 },
+    ));
+    picker.apply_speak(settings);
+    assert!(!picker.downloads(), "a voice of another language downloads");
 }
 
 #[test]
@@ -170,54 +179,39 @@ fn the_arrow_keys_move_the_tab_stop_of_the_voices_and_a_choice_keeps_it() {
     assert!(!picker.step("mac", -1), "the first voice stays");
     picker.point_at("standard-cori");
     assert_eq!(picker.stop("mac").as_deref(), Some("standard-cori"));
-    assert!(
-        picker
-            .spoken_note()
-            .ends_with(ryn_text::text!("listen-picker-keys-spoken"))
-    );
-}
-
-#[test]
-fn the_description_says_that_the_spelling_picks_the_accent_until_a_voice_is_chosen() {
-    let mut picker = VoicePicker::new("en");
-    picker.apply_speak(speak(DictionaryState::Ready, DictionaryState::Ready));
-    let automatic = ryn_text::text!("listen-picker-automatic-spoken");
-    assert!(automatic.contains("spelling"), "{automatic}");
-    assert!(
-        picker.spoken_note().contains(automatic),
-        "{}",
-        picker.spoken_note()
-    );
-    let mut chosen = speak(DictionaryState::Ready, DictionaryState::Ready);
-    chosen.languages[0].chosen = true;
-    picker.apply_speak(chosen);
-    assert!(!picker.spoken_note().contains(automatic));
+    assert!(!picker.step("mac", 1), "the last voice stays");
+    assert_eq!(picker.stop("mac").as_deref(), Some("standard-cori"));
 }
 
 #[test]
 fn the_description_names_the_voice_of_the_language_and_its_accent() {
-    let mut picker = VoicePicker::new("en");
-    let mut settings = speak(DictionaryState::Ready, DictionaryState::Ready);
-    settings.languages[0].voice = Some(settings.languages[0].voices[1].clone());
-    picker.apply_speak(settings);
-    let note = picker.spoken_note();
-    assert!(
-        note.starts_with("English books use standard-cori, American"),
-        "{note}"
-    );
-    assert!(!note.contains("with the check"), "{note}");
-    assert!(note.contains("spelling"), "{note}");
-    assert!(
-        note.ends_with(ryn_text::text!("listen-picker-keys-spoken")),
-        "{note}"
-    );
-    picker.apply_speak(speak(
+    let ready = || speak(DictionaryState::Ready, DictionaryState::Ready);
+    let mut automatic = ready();
+    automatic.languages[0].voice = Some(automatic.languages[0].voices[1].clone());
+    let mut chosen = automatic.clone();
+    chosen.languages[0].chosen = true;
+    let none = speak(
         DictionaryState::NotDownloaded,
         DictionaryState::NotDownloaded,
-    ));
-    let note = picker.spoken_note();
-    assert!(note.starts_with("No English voice is ready yet."), "{note}");
-    assert!(!note.contains("with the check"), "{note}");
+    );
+    let keys = "Up and Down move from voice to voice, and Space chooses one. The button before a \
+                voice plays its sample.";
+    let spelling = "Until you choose a voice here, a book in another spelling gets the voice of \
+                    its accent.";
+    let reads = "English books use standard-cori, American, unless a book has its own voice.";
+    for (settings, spoken) in [
+        (automatic, format!("{reads} {spelling} {keys}")),
+        (chosen, format!("{reads} {keys}")),
+        (
+            none,
+            format!("No English voice is ready yet. {spelling} {keys}"),
+        ),
+    ] {
+        let mut picker = VoicePicker::new("en");
+        picker.apply_speak(settings);
+        assert_eq!(picker.title(), "English voices");
+        assert_eq!(picker.spoken_note(), spoken);
+    }
 }
 
 #[test]
