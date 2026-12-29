@@ -4,7 +4,6 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-/// The signal of the group can reach a new child before the child is in its own group.
 fn first_call_ends_by_sigterm(dir: &Path) -> String {
     let cut = dir.join("cut");
     format!(
