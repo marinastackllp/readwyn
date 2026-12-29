@@ -85,10 +85,10 @@ fn the_sentry_waits_for_the_guest_then_tears_down() {
         .spawn()
         .unwrap();
     let mut lines = BufReader::new(sentry.stdout.take().unwrap()).lines();
-    let first = lines.next().unwrap().unwrap();
+    let two: Vec<String> = lines.by_ref().take(2).map(|line| line.unwrap()).collect();
     guest.kill().unwrap();
     guest.wait().unwrap();
-    assert_eq!(first, "wait", "a teardown while the guest runs");
+    assert_eq!(two, ["wait", "wait"], "a teardown while the guest runs");
     let after: Vec<String> = lines
         .map(|line| line.unwrap())
         .filter(|line| line != "wait")

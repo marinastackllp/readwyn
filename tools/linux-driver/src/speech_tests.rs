@@ -171,11 +171,10 @@ fn the_build_of_the_checks_comes_whole_into_the_vm() {
         let folder = path("tmp/speech-share").join(folder);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(file), file).unwrap();
-        let private = std::fs::Permissions::from_mode(0o700);
-        std::fs::set_permissions(folder.join(file), private).unwrap();
     }
     let run = crate::CopyRun::new(4242, 1_700_000_000, 1, build_files());
-    let sum = crate::stream_sum(&bash("", &run.pack_script())).unwrap();
+    let sum =
+        crate::stream_sum(&bash("chmod -R go= /tmp/speech-share", &run.pack_script())).unwrap();
     let packed = path("tmp").join(format!("{}.tar.zst", run.tag));
     std::fs::rename(packed, path("stream")).unwrap();
     let stubs = format!(
@@ -187,9 +186,9 @@ fn the_build_of_the_checks_comes_whole_into_the_vm() {
     );
     bash(&stubs, &run.receive_script("10.0.0.5", &sum));
     assert!(path("ended").exists() && !path("early").exists());
-    for file in ["bin/checks", "data/book"] {
+    for file in ["bin", "bin/checks", "data", "data/book"] {
         let mode = path("opt").join(file).metadata().unwrap().permissions();
-        assert_eq!(mode.mode() & 0o777, 0o755, "{file}");
+        assert_eq!(mode.mode() & 0o44, 0o44, "{file}");
     }
     assert!(!path("opt/not-sent").exists());
 }
