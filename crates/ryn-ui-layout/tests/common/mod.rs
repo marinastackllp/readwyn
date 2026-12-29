@@ -197,6 +197,10 @@ pub struct Fake {
     pub facets: Facets,
     pub sync: Option<SyncPreview>,
     pub syncs_read: Shared<PathBuf>,
+    pub sync_report: Option<SyncReport>,
+    /// The books after the first sync.
+    pub synced_rows: Option<Vec<BookRow>>,
+    pub syncs_applied: Shared<(u64, SyncChoices)>,
     pub shelved: Shared<(BookId, String, bool)>,
     pub words: MyWords,
     pub removed_words: Shared<String>,
@@ -212,6 +216,9 @@ pub struct Fake {
     pub context_calls: Shared<usize>,
     pub failing_sample: bool,
     pub lookup: Option<Lookup>,
+    /// The answer of the dictionary that the user picks.
+    pub picked_lookup: Option<Lookup>,
+    pub spoken: Shared<String>,
     pub stops: Arc<Mutex<usize>>,
     pub opens: Arc<Mutex<usize>>,
     pub closes: Arc<Mutex<usize>>,
@@ -244,6 +251,7 @@ pub struct Fake {
     pub shelves_renamed: Arc<Mutex<Vec<(String, String)>>>,
     pub shelves_removed: Arc<Mutex<Vec<String>>>,
     pub devices: Vec<DeviceInfo>,
+    pub next_devices: Arc<Mutex<Option<Vec<DeviceInfo>>>>,
     pub contents: Option<DeviceContents>,
     pub import_books: DeviceImportBooks,
     pub imports: Shared<Vec<String>>,
@@ -406,6 +414,9 @@ impl Fake {
             facets: Facets::default(),
             sync: None,
             syncs_read: Arc::default(),
+            sync_report: None,
+            synced_rows: None,
+            syncs_applied: Arc::default(),
             shelved: Arc::default(),
             words: MyWords::default(),
             removed_words: Arc::default(),
@@ -421,6 +432,8 @@ impl Fake {
             context_calls: Arc::default(),
             failing_sample: false,
             lookup: None,
+            picked_lookup: None,
+            spoken: Arc::default(),
             stops: Arc::new(Mutex::new(0)),
             opens: Arc::new(Mutex::new(0)),
             closes: Arc::new(Mutex::new(0)),
@@ -451,6 +464,7 @@ impl Fake {
             shelves_renamed: Arc::default(),
             shelves_removed: Arc::default(),
             devices: vec![],
+            next_devices: Arc::default(),
             contents: None,
             import_books: DeviceImportBooks::default(),
             imports: Arc::default(),
@@ -1063,6 +1077,11 @@ impl ryn_api::PartialBackend for Fake {
                 })
                 .collect());
         }
+        if let Some(rows) = &self.synced_rows
+            && !self.syncs_applied.lock().unwrap().is_empty()
+        {
+            return Ok(rows.clone());
+        }
         Ok(self.rows.clone())
     }
     fn book_sources(&self) -> ApiResult<Vec<BookSource>> {
@@ -1100,6 +1119,10 @@ impl ryn_api::PartialBackend for Fake {
     fn control_book_queue(&self, control: &BookQueueControl) -> ApiResult<()> {
         self.source.control(control);
         Ok(())
+    }
+    fn convert_library(&self, _: &LibraryId) -> ApiResult<ConversionReport> {
+        self.call_order.lock().unwrap().push("convert_library");
+        Ok(ConversionReport::default())
     }
     fn series_page(&self, _: &LibraryId, _: &str) -> ApiResult<SeriesPage> {
         Ok(self.series_page.clone())
@@ -1321,7 +1344,8 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
         self.timer_calls.lock().unwrap().push("detect_devices");
-        Ok(self.devices.clone())
+        let next = self.next_devices.lock().unwrap().clone();
+        Ok(next.unwrap_or_else(|| self.devices.clone()))
     }
     fn jobs(&self) -> ApiResult<Vec<Job>> {
         self.timer_calls.lock().unwrap().push("jobs");
@@ -1354,10 +1378,21 @@ impl ryn_api::PartialBackend for Fake {
         self.syncs_read.lock().unwrap().push(device.to_owned());
         self.sync.clone().ok_or_else(|| ApiError::other("no sync"))
     }
-    fn apply_device_sync(&self, _: &LibraryId, _: u64, _: &SyncChoices) -> ApiResult<SyncReport> {
-        unsupported()
+    fn apply_device_sync(
+        &self,
+        _: &LibraryId,
+        preview: u64,
+        choices: &SyncChoices,
+    ) -> ApiResult<SyncReport> {
+        self.call_order.lock().unwrap().push("apply_device_sync");
+        self.syncs_applied
+            .lock()
+            .unwrap()
+            .push((preview, choices.clone()));
+        self.sync_report.clone().map_or_else(unsupported, Ok)
     }
     fn device_books(&self, _: &LibraryId) -> ApiResult<DeviceContents> {
+        self.call_order.lock().unwrap().push("device_books");
         self.contents.clone().map_or_else(unsupported, Ok)
     }
     fn device_import_books(
@@ -1525,7 +1560,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.lookup.clone())
     }
     fn look_up_in(&self, _: &str, _: u32, _: &str) -> ApiResult<Option<Lookup>> {
-        Ok(self.lookup.clone())
+        Ok(self.picked_lookup.clone().or_else(|| self.lookup.clone()))
     }
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
         let next = self.next_dictionaries.lock().unwrap().clone();
@@ -1537,7 +1572,8 @@ impl ryn_api::PartialBackend for Fake {
     fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
         Ok(self.script_fonts.lock().unwrap().clone())
     }
-    fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
+    fn speak(&self, text: &str, _: Option<&WordBook>) -> ApiResult<()> {
+        self.spoken.lock().unwrap().push(text.to_owned());
         Ok(())
     }
     fn ready_voices(&self, language: &str) -> ApiResult<Vec<VoiceOption>> {
@@ -1817,6 +1853,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(folders.clone())
     }
     fn my_words(&self, _: Option<&WordBook>) -> ApiResult<MyWords> {
+        self.call_order.lock().unwrap().push("my_words");
         if *self.words_fail.lock().unwrap() {
             return Err(ApiError::other("The other computer cannot be reached."));
         }
@@ -1881,6 +1918,10 @@ impl ryn_api::PartialBackend for Fake {
                 ErrorKind::Network,
                 "Can't reach 192.168.1.20:7313. Check that both devices are on the same network and that Readwyn server is on there.",
             ));
+        }
+        let connected = self.next_devices.lock().unwrap();
+        if connected.as_ref().is_some_and(|devices| devices.is_empty()) {
+            return Ok(Vec::new());
         }
         Ok(self.device_files.clone())
     }

@@ -5,7 +5,7 @@ Read this file if you measure or improve speed, memory, size, or idle CPU, or if
 This area covers the targets for speed, memory, size, and idle CPU, and the tools that measure them.
 
 - `crates/ryn-app/tests/perf.rs` measures the app with one test library: the cold start, the switches of screens, the frame times, the idle CPU, and the memory. It opens a window, so it runs only in the macOS VM, through `tools/readwyn-vm perf`. `tools/perf-table` makes the table from its results.
-- `crates/ryn-ui/tests/window/performance.rs` holds the window checks of speed and memory.
+- `crates/ryn-ui/tests/window.rs` checks the CPU time of a window at rest. It opens a window, so it runs only in the macOS VM: in the daily run of `tools/repair`, and through `tools/readwyn-vm test`.
 - `crates/ryn-scene3d/examples/runbench.rs` plays a recorded run of the 3D library offscreen and gives the GPU time of each frame. The runs are in `crates/ryn-library3d/tests/runs/`. `tools/readwyn-vm 3d-runs` plays them in the app.
 - `crates/ryn-client/src/bin/ryn-check.rs` times calls of the engine without a window.
 

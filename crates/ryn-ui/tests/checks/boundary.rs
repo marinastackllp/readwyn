@@ -42,6 +42,8 @@ fn cargo_compiles_the_window_targets_and_each_opens_no_window_without_its_variab
 fn the_vm_scripts_set_the_variable_of_each_window_target() {
     let script = include_str!("../../../../tools/readwyn-vm");
     assert!(script.contains("env RYN_WINDOW_TESTS=1 "));
+    let daily = include_str!("../../../../tools/repair-tool/src/macos.rs");
+    assert!(daily.contains(" RYN_WINDOW_TESTS=1 "), "the daily run");
     let driver = include_str!("../../../../tools/vnc/src/capture.rs");
     assert!(driver.contains("env RYN_CAPTURE=1 "), "the start on macOS");
     assert!(

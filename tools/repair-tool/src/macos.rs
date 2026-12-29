@@ -121,7 +121,7 @@ fn private_unpack(commit: &str) -> String {
 
 /// With debug information and incremental files, the tests filled 34 GiB of the 41 GiB free in the
 /// VM; without them, 19 GiB.
-const TEST: &str = "cd ~/readwyn-check/tree && CARGO_TARGET_DIR=$HOME/readwyn-check/target/repair-tests RYN_REQUIRE_ALL=1 READWYN_ESPEAK=$HOME/readwyn-check/dot-tools/espeak/out/espeak-ng READWYN_ESPEAK_DATA=$HOME/readwyn-check/dot-tools/espeak/out CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +1.97.0 test";
+const TEST: &str = "cd ~/readwyn-check/tree && CARGO_TARGET_DIR=$HOME/readwyn-check/target/repair-tests RYN_REQUIRE_ALL=1 RYN_WINDOW_TESTS=1 READWYN_ESPEAK=$HOME/readwyn-check/dot-tools/espeak/out/espeak-ng READWYN_ESPEAK_DATA=$HOME/readwyn-check/dot-tools/espeak/out CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +1.97.0 test";
 
 const REMOVE_TEST_TARGET: &str = "rm -rf ~/readwyn-check/target/repair-tests";
 
