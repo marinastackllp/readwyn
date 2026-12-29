@@ -124,14 +124,14 @@ fn a_close_with_a_typed_tag_for_many_books_asks_first() {
     let (view, vcx) = sheet_of_many(&mut cx);
     assert!(may_close(&view, vcx), "the sheet has no change yet");
     click(vcx, "many-well Tags");
-    vcx.simulate_input("Victorian");
+    vcx.simulate_input("Tea");
     settle(vcx);
     assert!(!may_close(&view, vcx), "the window closed");
     bounds(vcx, "many-discard-alert");
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
         let form = v.many_form().expect("the sheet stays");
-        assert_eq!(form.tags.names, ["Victorian"]);
+        assert_eq!(form.tags.names, ["Tea"]);
     });
 }
 
@@ -156,7 +156,6 @@ fn a_close_with_a_book_file_over_the_changed_sheet_shows_the_question() {
     update(&view, vcx, |v, _, cx| {
         v.open_book_files(vec![PathBuf::from("/Downloads/Frankenstein.epub")], cx)
     });
-    settle(vcx);
     update_reader(&view, vcx, |_, _, cx| cx.notify());
     assert!(!may_close(&view, vcx), "the window closed");
     settle(vcx);
