@@ -10,10 +10,10 @@ fn at(s: &str) -> i64 {
 }
 
 #[test]
-fn reading_after_an_overnight_pause_counts_on_its_own_day() {
+fn a_pause_of_more_than_5_minutes_counts_nothing_and_a_night_starts_a_new_day() {
     let clock = StepClock::at(at("2026-10-21T23:50:00Z"), 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
 
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     let chapter = reader.chapters[0].clone();
@@ -32,8 +32,8 @@ fn reading_after_an_overnight_pause_counts_on_its_own_day() {
             .unwrap();
     };
 
-    for _ in 0..2 {
-        clock.advance(60);
+    for seconds in [60, 301, 60] {
+        clock.advance(seconds);
         turn(&env);
     }
     clock.set(at("2026-10-22T08:00:00Z"));

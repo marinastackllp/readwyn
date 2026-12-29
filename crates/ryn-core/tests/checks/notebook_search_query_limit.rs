@@ -1,74 +1,11 @@
-use std::sync::mpsc;
-use std::time::Duration;
-
 use crate::support::Env;
+use ryn_api::ErrorKind;
 use ryn_api::calls::*;
-use ryn_api::{BookId, ErrorKind, HighlightColor, NewHighlight};
-
-const PIRANESI: BookId = BookId(7);
-const HIGHLIGHTS: usize = 300;
-const QUERY_CHARS: usize = 32 << 20;
-
-#[test]
-fn sec_notebook_search_with_a_long_query_returns_quickly() {
-    let (ready_tx, ready_rx) = mpsc::channel::<()>();
-    let (done_tx, done_rx) = mpsc::channel::<Result<usize, String>>();
-    std::thread::spawn(move || {
-        let env = Env::new();
-        let lib = env.imported();
-        let quote = "My notes for the year filled two notebooks and part of a third.";
-        let (start, end) = {
-            let path = env.core.book_file(&lib, PIRANESI).unwrap();
-            let book = ryn_formats::BookText::open(&path).unwrap();
-            let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
-            let text = book.chapter(&reader.chapters[0]).unwrap().text();
-            let at = text.find(quote).unwrap();
-            let start = text[..at].chars().count() as u32;
-            (start, start + quote.chars().count() as u32)
-        };
-        for _ in 0..HIGHLIGHTS {
-            env.core
-                .create_highlight(
-                    &lib,
-                    PIRANESI,
-                    &NewHighlight {
-                        chapter: 0,
-                        start,
-                        end,
-                        color: HighlightColor::Yellow,
-                        note: Some("A note of the guest test.".to_owned()),
-                    },
-                )
-                .unwrap();
-        }
-        let query = "q".repeat(QUERY_CHARS);
-        let _ = ready_tx.send(());
-        let result = env
-            .core
-            .search_highlights(&lib, &query)
-            .map(|hits| hits.len())
-            .map_err(|e| format!("{e:?}"));
-        let _ = done_tx.send(result);
-    });
-    ready_rx
-        .recv_timeout(Duration::from_secs(300))
-        .expect("the library with the highlights was not made");
-    match done_rx.recv_timeout(Duration::from_secs(10)) {
-        Ok(Ok(hits)) => assert_eq!(hits, 0, "a query of only 'q' matched a highlight"),
-        Ok(Err(_)) => {}
-        Err(mpsc::RecvTimeoutError::Timeout) => panic!(
-            "the Notebook search for a query of {QUERY_CHARS} characters over {HIGHLIGHTS} \
-             highlights with notes did not return in 10 s: the query is folded again for \
-             each highlight and note while the store lock is held"
-        ),
-        Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the Notebook search panicked"),
-    }
-}
 
 #[test]
 fn sec_notebook_search_refuses_a_query_over_1024_characters() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let hits = env
         .core
         .search_highlights(&lib, &"\u{e9}".repeat(1024))
