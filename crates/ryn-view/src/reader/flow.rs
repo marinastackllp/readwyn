@@ -567,11 +567,9 @@ impl ReaderModel {
         self.leave_kept_jump();
         self.set_column_place(moved);
         self.place.anchor = None;
-        self.place.opening = None;
-        self.place.jumped = false;
-        self.place.end = None;
+        self.place.read = None;
         self.place.arrival = Arrival::Moved;
-        self.keep_end_of_book();
+        self.keep_reading_position();
         true
     }
 
@@ -643,6 +641,7 @@ impl ReaderModel {
         if let (Some(first), Some(last)) = (strips.first(), strips.last()) {
             self.place.column_chapters = (first.chapter, last.chapter);
         }
+        self.keep_reading_position();
         self.forget_far_chapters();
     }
 
@@ -656,16 +655,30 @@ impl ReaderModel {
             self.set_column_place(place);
             self.place.anchor = Some(offset);
             self.place.target = None;
-            self.keep_stored_end(chapter, offset);
         }
     }
 
     pub(super) fn fill_view(&mut self, height: f32) {
-        let filled = self.column().filled(self.column_place(), height);
+        let place = self.place_below_top().unwrap_or(self.column_place());
+        let filled = self.column().filled(place, height);
         if filled.chapter != self.place.spread.chapter {
             self.place.anchor = None;
         }
         self.set_column_place(filled);
+    }
+
+    /// A higher view can move its top to a line before the reading position: a lower view then
+    /// shows that position again.
+    fn place_below_top(&self) -> Option<Place> {
+        let read = self.place.read.filter(|read| !read.end)?;
+        let (column, here) = (self.column(), self.column_place());
+        let top = column.offset(here)?;
+        if (here.chapter, top) >= (read.chapter, read.offset) {
+            return None;
+        }
+        // A note that goes can move the start of the line, and the view stays.
+        let place = column.place_of(read.chapter, read.offset)?;
+        (column.place_of(here.chapter, top) != Some(place)).then_some(place)
     }
 
     /// A chapter gets shorter when a note goes: its last line then takes the top of the view.

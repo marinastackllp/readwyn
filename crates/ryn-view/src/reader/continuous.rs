@@ -155,6 +155,7 @@ impl ReaderModel {
             };
         }
         self.place.target = None;
+        self.place.read = None;
     }
 
     fn reach_picture_in_column(&self, chapter: u32, picture: PicturePlace) -> Reach {

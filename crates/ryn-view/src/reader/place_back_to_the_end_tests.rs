@@ -52,7 +52,7 @@ fn frame(model: &mut ReaderModel, geometry: Geometry) -> Stored {
 fn read_on_to_the_end(model: &mut ReaderModel, geometry: Geometry) {
     model.go_to(1, 0);
     frame(model, geometry);
-    while !model.at_last_spread() || model.place.jumped {
+    while !model.at_last_spread() || model.percent() < 100 {
         if geometry.scroll {
             // The last screen can show at once: only a scroll reads the book to its end.
             model.scroll_by(-50.0);

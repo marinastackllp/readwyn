@@ -12,7 +12,8 @@ use super::flow::{Column, Place};
 use super::folio;
 use super::layout::{Measure, Need};
 use super::model::{
-    Arrival, KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration,
+    Arrival, KeptFor, ReadPlace, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn,
+    turn_duration,
 };
 use super::pages::spread_need;
 use super::source::Source;
@@ -269,7 +270,6 @@ impl ReaderPlace {
         self.note_wash = None;
         self.quiet_place = None;
         self.relaid = None;
-        self.opening = None;
         self.spread = SpreadRef { chapter, page: 0 };
         self.target = Some(offset);
         self.awaited_highlight = None;
@@ -278,8 +278,7 @@ impl ReaderPlace {
         self.pressed_chapter = None;
         self.column_chapters = (chapter, chapter);
         self.settled_page = None;
-        self.jumped = true;
-        self.end = None;
+        self.arrival = Arrival::Shown;
     }
 }
 
@@ -326,29 +325,40 @@ impl ReaderModel {
                 .is_some_and(|l| self.place.spread.page < l.pages.len())
     }
 
-    /// Without `anchor`, each new layout moves the place back to the start of its page or line.
-    pub fn kept_offset(&self) -> Option<u32> {
+    /// The place that a new layout shows. Without `anchor`, each new layout moves the place back to
+    /// the start of its page.
+    pub fn place_to_show(&self) -> Option<(u32, u32)> {
         match self.place.anchor {
-            Some(anchor) if !self.scrolls() => Some(anchor),
-            _ => self.current_offset(),
+            Some(anchor) if !self.scrolls() => Some((self.place.spread.chapter, anchor)),
+            _ => self.place_shown(),
+        }
+    }
+
+    /// In the view Scroll, a short last chapter can leave the top of the view in the chapter before
+    /// the reading position.
+    pub(super) fn place_shown(&self) -> Option<(u32, u32)> {
+        match self.place.read {
+            Some(read) if self.scrolls() && !read.end => Some((read.chapter, read.offset)),
+            _ => Some((self.place.spread.chapter, self.current_offset()?)),
+        }
+    }
+
+    pub(super) fn show_again(&mut self, place: Option<(u32, u32)>) {
+        if let Some((chapter, offset)) = place {
+            self.place.spread = SpreadRef { chapter, page: 0 };
+            self.place.target = Some(offset);
         }
     }
 
     pub fn current_offset(&self) -> Option<u32> {
         let layout = self.pages.layouts.get(&self.place.spread.chapter)?;
         if self.scrolls() {
-            if self.at_last_spread() {
-                if self.place.jumped {
-                    return self.column().offset(self.column_place());
-                }
-                if self.at_end_of_book() {
-                    return layout.pages.last().map(|p| p.end);
-                }
+            let last = self.at_last_spread();
+            if last && self.at_end_of_book() {
+                return layout.pages.last().map(|p| p.end);
             }
-            return self
-                .place
-                .anchor
-                .or_else(|| self.column().offset(self.column_place()));
+            let anchor = self.place.anchor.filter(|_| !last);
+            return anchor.or_else(|| self.column().offset(self.column_place()));
         }
         layout.pages.get(self.place.spread.page).map(|p| p.start)
     }
@@ -425,8 +435,40 @@ impl ReaderModel {
     }
 
     pub fn at_end_of_book(&self) -> bool {
-        let arrives = !self.place.jumped && self.place.arrival != Arrival::Shown;
-        self.place.end.is_some() || (arrives && self.at_last_spread())
+        self.place.read.is_some_and(|read| read.end) || self.arrives_at_end()
+    }
+
+    fn arrives_at_end(&self) -> bool {
+        self.place.arrival != Arrival::Shown && self.at_last_spread()
+    }
+
+    /// `None`: no layout shows the place of the last move yet.
+    pub(super) fn reading_position(&self) -> Option<ReadPlace> {
+        if self.arrives_at_end()
+            && let Some((chapter, _, offset)) = self.book_end()
+        {
+            return Some(ReadPlace {
+                chapter,
+                offset,
+                end: true,
+            });
+        }
+        self.place.read.or_else(|| {
+            let shows = self.place.target.is_none();
+            let offset = self.current_offset().filter(|_| shows)?;
+            Some(ReadPlace {
+                chapter: self.place.spread.chapter,
+                offset,
+                end: false,
+            })
+        })
+    }
+
+    pub(super) fn keep_reading_position(&mut self) {
+        self.place.read = self.reading_position();
+        if self.knows_last_spread() {
+            self.place.arrival = Arrival::Shown;
+        }
     }
 
     fn knows_last_spread(&self) -> bool {
@@ -443,28 +485,6 @@ impl ReaderModel {
         layout.is_some_and(|layout| layout.complete || after < layout.pages.len())
     }
 
-    pub(super) fn is_stored(&self, chapter: u32, offset: u32) -> bool {
-        let path = self.doc.book.chapters.get(chapter as usize);
-        let saved = self.place.saved.as_ref();
-        saved.is_some_and(|s| Some(&s.chapter) == path && s.offset == offset)
-    }
-
-    pub(super) fn keep_stored_end(&mut self, chapter: u32, offset: u32) {
-        if (chapter, offset) == self.end_of_book(true) && self.is_stored(chapter, offset) {
-            self.place.end = Some(offset);
-        }
-    }
-
-    pub(super) fn keep_end_of_book(&mut self) {
-        if self.place.end.is_none() && self.at_end_of_book() {
-            self.place.end = self.book_end().map(|(_, _, end)| end);
-            self.place.settled_page = None;
-        }
-        if self.place.target.is_none() && self.knows_last_spread() {
-            self.place.arrival = Arrival::Shown;
-        }
-    }
-
     pub fn finish_turn(&mut self) -> bool {
         let Some(turn) = self.place.turn.take() else {
             return false;
@@ -472,12 +492,11 @@ impl ReaderModel {
         self.place.spread = turn.to;
         self.place.target = None;
         self.place.anchor = None;
-        self.place.jumped = false;
         self.place.kept_jump = None;
-        self.place.end = None;
+        self.place.read = None;
         self.place.arrival = Arrival::Moved;
         self.resolve_last_spread();
-        self.keep_end_of_book();
+        self.keep_reading_position();
         if self
             .place
             .a11y_caret
@@ -585,7 +604,6 @@ impl ReaderModel {
         self.place.end_caret = None;
         self.place.quiet_place = None;
         self.place.relaid = None;
-        self.place.opening = None;
         self.place.note_wash = None;
         self.place.turn = Some(Turn {
             from: self.place.spread,
@@ -599,7 +617,6 @@ impl ReaderModel {
     }
 
     pub fn settle(&mut self, scroll: bool) -> bool {
-        self.keep_end_of_book();
         let page = (self.place.spread, self.at_last_spread());
         if !scroll || self.place.settled_page != Some(page) {
             self.place.settled_page = Some(page);
@@ -627,29 +644,12 @@ impl ReaderModel {
     }
 
     pub fn percent_share(&self) -> f32 {
-        if (self.scrolls() || self.place.target.is_none()) && self.at_end_of_book() {
-            return 1.0;
-        }
-        let offset = self
-            .opening_offset()
-            .or(self.place.target)
-            .or(self.current_offset())
-            .unwrap_or(0);
-        share_at(
-            &self.doc.book.chapter_lengths,
-            self.place.spread.chapter,
-            offset,
-        )
-    }
-
-    fn opening_offset(&self) -> Option<u32> {
-        if self.scrolls() {
-            return None;
-        }
-        self.place
-            .opening
-            .filter(|(chapter, _)| *chapter == self.place.spread.chapter)
-            .map(|(_, offset)| offset)
+        let (chapter, offset) = match self.reading_position() {
+            Some(read) if read.end => return 1.0,
+            Some(read) => (read.chapter, read.offset),
+            None => self.reading_place(),
+        };
+        share_at(&self.doc.book.chapter_lengths, chapter, offset)
     }
 
     pub fn resolve_last_spread(&mut self) {
@@ -687,9 +687,8 @@ impl ReaderModel {
             self.doc.settings.margins,
         ) || settings.view != self.doc.settings.view;
         if relayout {
-            self.reach_target();
             if self.place.target.is_none() {
-                self.place.target = self.opening_offset().or_else(|| self.kept_offset());
+                self.show_again(self.place_to_show());
             }
             self.place.scroll_y = 0.0;
             self.place.anchor = None;
@@ -745,38 +744,25 @@ impl ReaderModel {
     }
 
     pub(crate) fn spread_position(&self) -> Option<ReadingPosition> {
-        let end = self.place.end.or_else(|| {
-            let (_, _, end) = self.book_end().filter(|_| self.at_end_of_book())?;
-            Some(end)
-        });
-        if let Some(offset) = end {
-            return Some(ReadingPosition {
-                chapter: self.doc.book.chapters.last()?.clone(),
-                offset,
-            });
-        }
+        let (chapter, offset) = match self.reading_position() {
+            Some(read) => (read.chapter, read.offset),
+            None => {
+                let offset = self.awaited_offset(self.place.target?)?;
+                (self.place.spread.chapter, offset)
+            }
+        };
         Some(ReadingPosition {
-            chapter: self
-                .doc
-                .book
-                .chapters
-                .get(self.place.spread.chapter as usize)?
-                .clone(),
-            offset: match self.place.target {
-                Some(offset) => self.awaited_offset(offset)?,
-                None => self.current_offset()?,
-            },
+            chapter: self.doc.book.chapters.get(chapter as usize)?.clone(),
+            offset,
         })
     }
 
-    /// The place of a jump that waits for its layout. The place of a book that just opened is
-    /// stored already, and an offset outside the chapter is no place in it.
+    /// The place of a jump that waits for its layout. An offset outside the chapter is no place in
+    /// it.
     fn awaited_offset(&self, offset: u32) -> Option<u32> {
         let chapter = self.place.spread.chapter;
         let length = self.doc.chapter_length(chapter);
-        let is_place = self.place.opening != Some((chapter, offset))
-            && self.place.awaited_highlight.is_none()
-            && (offset == 0 || offset < length);
+        let is_place = self.place.awaited_highlight.is_none() && (offset == 0 || offset < length);
         is_place.then_some(offset)
     }
 
@@ -847,13 +833,28 @@ impl ReaderModel {
             self.leave_kept_jump();
         }
         self.reach_target();
-        self.keep_end_of_book();
-        let end = self.place.end;
-        let end = end.filter(|_| self.shows_place(chapter, offset));
+        let shown = self.reading_position();
+        let shown = shown.filter(|_| self.shows_place(chapter, offset));
+        let read = shown
+            .filter(|read| read.end)
+            .or_else(|| self.stored_place(chapter, offset))
+            .or(shown);
         self.place.turn = None;
         self.marks.end_selection();
         self.place.go_to(chapter, offset);
-        self.place.end = end;
+        self.place.read = read;
+    }
+
+    pub(super) fn stored_place(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        let path = self.doc.book.chapters.get(chapter as usize);
+        let saved = self.place.saved.as_ref();
+        saved
+            .filter(|saved| Some(&saved.chapter) == path && saved.offset == offset)
+            .map(|_| ReadPlace {
+                chapter,
+                offset,
+                end: false,
+            })
     }
 
     /// The caller goes to the note first: a jump ends the wash.
@@ -867,13 +868,14 @@ impl ReaderModel {
     }
 
     pub fn percent(&self) -> u64 {
-        if (self.scrolls() || self.place.target.is_none()) && self.at_end_of_book() {
-            return 100;
+        match self.reading_position() {
+            Some(read) if read.end => 100,
+            Some(read) => self.percent_at(read.chapter, read.offset),
+            None => self.percent_at(
+                self.place.spread.chapter,
+                self.current_offset().unwrap_or(0),
+            ),
         }
-        self.percent_at(
-            self.place.spread.chapter,
-            self.opening_offset().or(self.current_offset()).unwrap_or(0),
-        )
     }
 
     pub fn percent_at(&self, chapter: u32, offset: u32) -> u64 {
@@ -1052,3 +1054,7 @@ mod back_to_the_end_tests;
 #[cfg(test)]
 #[path = "place_end_of_book_rule_tests.rs"]
 mod end_of_book_rule_tests;
+
+#[cfg(test)]
+#[path = "place_only_a_move_stores_tests.rs"]
+mod only_a_move_stores_tests;

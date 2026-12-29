@@ -9,18 +9,18 @@ use crate::reader::model::LayoutKey;
 use ryn_api::ReaderBook;
 
 /// The pages that show (0: the view Scroll) and the characters of a page.
-type Shape = (usize, u32);
+pub(super) type Shape = (usize, u32);
 
-const TWO: Shape = (2, 10);
-const ONE: Shape = (1, 10);
-const COLUMN: Shape = (0, 10);
-const LAYOUTS: [Shape; 3] = [TWO, ONE, COLUMN];
+pub(super) const TWO: Shape = (2, 10);
+pub(super) const ONE: Shape = (1, 10);
+pub(super) const COLUMN: Shape = (0, 10);
+pub(super) const LAYOUTS: [Shape; 3] = [TWO, ONE, COLUMN];
 
-struct Reading {
-    model: ReaderModel,
+pub(super) struct Reading {
+    pub(super) model: ReaderModel,
     geometry: Geometry,
-    library: Stored,
-    loaded: bool,
+    pub(super) library: Stored,
+    pub(super) loaded: bool,
 }
 
 fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
@@ -42,11 +42,16 @@ fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
 }
 
 impl Reading {
-    fn open(lengths: &[u32], stored: Stored, shape: Shape) -> Reading {
+    pub(super) fn open(lengths: &[u32], stored: Stored, shape: Shape) -> Reading {
         Reading::open_with(lengths, stored, shape, true)
     }
 
-    fn open_with(lengths: &[u32], stored: Stored, shape: Shape, loaded: bool) -> Reading {
+    pub(super) fn open_with(
+        lengths: &[u32],
+        stored: Stored,
+        shape: Shape,
+        loaded: bool,
+    ) -> Reading {
         let doc = model(ReaderSettings::default(), 300.0).doc;
         let names = (0..lengths.len()).map(|chapter| format!("c{chapter}.xhtml"));
         let book = ReaderBook {
@@ -67,13 +72,13 @@ impl Reading {
         reading
     }
 
-    fn load(&mut self) {
+    pub(super) fn load(&mut self) {
         self.loaded = true;
         self.lay_out();
         self.frame();
     }
 
-    fn lay_out(&mut self) {
+    pub(super) fn lay_out(&mut self) {
         let characters = self.model.doc.settings.font_size.expect("a size") as u32;
         let lengths = self.model.doc.book.chapter_lengths.clone();
         for (chapter, length) in (0..).zip(lengths) {
@@ -84,7 +89,7 @@ impl Reading {
         }
     }
 
-    fn use_shape(&mut self, (shown, characters): Shape) {
+    pub(super) fn use_shape(&mut self, (shown, characters): Shape) {
         let settings = ReaderSettings {
             view: if shown == 0 {
                 ReadingView::Scroll
@@ -114,7 +119,7 @@ impl Reading {
         }
     }
 
-    fn frame(&mut self) {
+    pub(super) fn frame(&mut self) {
         let model = &mut self.model;
         model.pages.geometry = Some(self.geometry);
         if self.geometry.scroll {
@@ -132,7 +137,7 @@ impl Reading {
         }
     }
 
-    fn go(&mut self, (chapter, offset): (u32, u32)) {
+    pub(super) fn go(&mut self, (chapter, offset): (u32, u32)) {
         self.model.go_to(chapter, offset);
         self.frame();
     }
@@ -143,21 +148,21 @@ impl Reading {
         self.go(to);
     }
 
-    fn look(&mut self, to: (u32, u32)) {
+    pub(super) fn look(&mut self, to: (u32, u32)) {
         self.jump(KeptFor::Look, to);
     }
 
-    fn contents(&mut self, to: (u32, u32)) {
+    pub(super) fn contents(&mut self, to: (u32, u32)) {
         self.jump(KeptFor::Jump, to);
     }
 
     #[track_caller]
-    fn back(&mut self) {
+    pub(super) fn back(&mut self) {
         assert!(self.model.go_back().is_some(), "a way back");
         self.frame();
     }
 
-    fn turn(&mut self, direction: Direction) {
+    pub(super) fn turn(&mut self, direction: Direction) {
         if self.geometry.scroll {
             let dy = if direction == Direction::Forward {
                 150.0
@@ -200,12 +205,12 @@ impl Reading {
     }
 }
 
-const BOOK: [u32; 2] = [200, 40];
+pub(super) const BOOK: [u32; 2] = [200, 40];
 
 fn finished(shape: Shape) -> Reading {
     let mut reading = Reading::open(&BOOK, None, shape);
     reading.go((1, 0));
-    reading.turn_to(|model| model.place.end.is_some());
+    reading.turn_to(|model| model.at_end_of_book());
     reading
 }
 
@@ -568,7 +573,7 @@ fn page_turns_read_the_book_after_a_layout_that_only_showed_its_last_page() {
         let mut reading = shown_by_a_layout(shape);
         reading.turn(Direction::Backward);
         reading.assert_read(false, "back");
-        reading.turn_to(|model| model.place.end.is_some());
+        reading.turn_to(|model| model.at_end_of_book());
         reading.assert_read(true, "the turn to the last page");
     }
 }

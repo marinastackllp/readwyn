@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use ryn_api::{
     BookId, Bookmark, ImageBlock, LibraryId, ReaderBook, ReaderSettings, ReadingPosition,
@@ -9,8 +10,9 @@ use crate::reader::bookmarks::{BookmarkToggle, RemovedBookmarks};
 use crate::reader::geometry::Geometry;
 use crate::reader::layout::tests::{FakeMeasure, paragraph};
 use crate::reader::layout::{Need, Spacing};
-use crate::reader::model::{LayoutKey, ReaderModel};
+use crate::reader::model::{LayoutKey, ReaderModel, SpreadRef};
 use crate::reader::source::Source;
+use crate::reader::turn::Direction;
 
 fn book(position: Option<ReadingPosition>) -> ReaderBook {
     ReaderBook {
@@ -111,7 +113,12 @@ fn picture_page(model: &ReaderModel) -> usize {
 fn a_book_closed_on_a_picture_page_opens_on_that_page() {
     let mut reading = opened(None);
     let picture = picture_page(&reading);
-    reading.place.spread.page = picture;
+    let page = SpreadRef {
+        chapter: 0,
+        page: picture,
+    };
+    reading.begin_turn(page, Direction::Forward, Instant::now());
+    assert!(reading.finish_turn());
     let saved = reading
         .save_position_request()
         .expect("the place of the picture page is new")

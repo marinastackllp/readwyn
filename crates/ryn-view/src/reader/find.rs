@@ -530,7 +530,8 @@ impl ReaderModel {
             && self.spread_holds(chapter, offset, self.pages.pages_per_spread());
         if shows_line || self.shows_place(chapter, offset) {
             if self.place.kept_for == KeptFor::Look {
-                self.place.end = self.place.end.or(self.place.kept_end);
+                let end = self.place.read.filter(|read| read.end);
+                self.place.read = end.or(self.place.kept_read).or(self.place.read);
             }
             self.place.end_back();
         }
@@ -688,8 +689,11 @@ impl ReaderModel {
             return Kept::default();
         }
         let here = self.place.kept_place(why, || {
-            self.current_offset()
-                .or_else(|| self.end_of_chapter_without_layout())
+            let chapter = self.place.spread.chapter;
+            self.place_shown().or_else(|| {
+                let end = self.end_of_chapter_without_layout()?;
+                Some((chapter, end))
+            })
         });
         let save = match why {
             KeptFor::Look => self.save_before_look(here),
@@ -700,8 +704,12 @@ impl ReaderModel {
             return Kept { back: None, save };
         }
         self.place.kept_heard = self.shows_voice();
-        self.keep_end_of_book();
-        self.place.kept_end = self.place.end;
+        self.place.kept_read = self.reading_position().or_else(|| {
+            // While its chapter loads, a look stores the place of the jump before it.
+            let (chapter, offset) = here?;
+            let last = self.doc.chapter_length(chapter).saturating_sub(1);
+            self.stored_place(chapter, offset.min(last))
+        });
         self.place.back_to = here;
         self.place.kept_for = why;
         Kept {
@@ -712,9 +720,9 @@ impl ReaderModel {
 
     pub fn go_back(&mut self) -> Option<u32> {
         let (chapter, offset) = self.place.back_to.take()?;
-        let end = self.place.kept_end.take();
+        let read = self.place.kept_read;
         self.go_to(chapter, offset);
-        self.place.end = self.place.end.or(end);
+        self.place.read = read;
         Some(chapter)
     }
 
@@ -739,7 +747,7 @@ impl ReaderModel {
             self.doc.chapter_length(self.place.spread.chapter),
         );
         let waits_at_end = match self.place.target {
-            Some(target) => (end.0, target) == end && self.place.opening != Some(end),
+            Some(target) => (end.0, target) == end,
             // Without `Moved`, a book that just opened would store its start. Below the top of a
             // page in the view Scroll, `here` is not the line that showed.
             None => {
@@ -780,22 +788,21 @@ impl ReaderPlace {
     fn kept_place(
         &self,
         why: KeptFor,
-        current_offset: impl FnOnce() -> Option<u32>,
+        place_shown: impl FnOnce() -> Option<(u32, u32)>,
     ) -> Option<(u32, u32)> {
         if self.keeps_first(why) {
             return self.back_to;
         }
-        let offset = self
-            .target
-            .or_else(current_offset)
-            .or((self.spread.page == 0).then_some(0));
-        offset.map(|offset| (self.spread.chapter, offset))
+        let chapter = self.spread.chapter;
+        self.target
+            .map(|offset| (chapter, offset))
+            .or_else(place_shown)
+            .or((self.spread.page == 0).then_some((chapter, 0)))
     }
 
     /// Without `settled_page`, the next frame makes the current page the reading position.
     pub fn end_back(&mut self) {
         self.back_to = None;
-        self.kept_end = None;
         self.kept_heard = false;
         self.settled_page = None;
     }

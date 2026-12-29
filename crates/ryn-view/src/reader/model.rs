@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ryn_api::reading_place::share_at;
 use ryn_api::{
     ApiResult, DictionaryInfo, FileId, HighlightColor, PageTurn, ReaderBook, ReaderSettings,
     ReadingPosition, RenderChapter, TimeLeft,
@@ -95,12 +94,23 @@ pub enum KeptFor {
     Jump,
 }
 
-/// The last turn or scroll, or the open of the book.
+/// The way to the place that shows. Until a layout knows if this is the last spread, a turn, a
+/// scroll, or the open can still read the book to its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arrival {
     Opened,
     Moved,
+    /// Also each jump: it never reads the book to its end.
     Shown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadPlace {
+    pub chapter: u32,
+    pub offset: u32,
+    /// A turn, a scroll, or the open showed the last spread of the book: the place is 100 %, and it
+    /// is not at the top of the view.
+    pub end: bool,
 }
 
 pub struct ReaderPlace {
@@ -121,8 +131,8 @@ pub struct ReaderPlace {
     pub unstored: Option<ReadingPosition>,
     pub order: StoreOrder,
     pub back_to: Option<(u32, u32)>,
-    /// The end of the book, if the user had read to it at `back_to`.
-    pub kept_end: Option<u32>,
+    /// [`Self::read`] at `back_to`.
+    pub kept_read: Option<ReadPlace>,
     pub kept_for: KeptFor,
     pub kept_jump: Option<(u32, u32)>,
     pub kept_heard: bool,
@@ -141,14 +151,10 @@ pub struct ReaderPlace {
     pub spoken: folio::SpokenPlace,
     pub note_wash: Option<(u32, std::ops::Range<u32>)>,
     pub relaid: Option<u32>,
-    /// Not the start of its spread, which can give another percent than the book page says.
-    pub opening: Option<(u32, u32)>,
-    /// A jump to the last spread does not read the book to its end; a turn or a scroll does.
-    pub jumped: bool,
-    /// It stays after a new layout that shows an earlier spread, so the book stays read.
-    pub end: Option<u32>,
-    /// Only the first layout that shows the place can make the last spread [`Self::end`]: a
-    /// smaller text or a wider window can show the last spread too.
+    /// The reading position: the place of the open or of the last move, in the layout that showed
+    /// it first. Only a move ends it: a new layout can show another start of the page, and the
+    /// stored position and the percent stay. `None` until a layout shows the place.
+    pub read: Option<ReadPlace>,
     pub arrival: Arrival,
 }
 
@@ -213,9 +219,16 @@ impl ReaderModel {
         let start = at.or_else(|| book.position.clone());
         let chapter = start_chapter(&book, start.as_ref());
         let target = start.as_ref().map(|position| position.offset);
-        let end = start
-            .as_ref()
-            .and_then(|place| end_of_finished(&book, place));
+        let read = target.map(|offset| ReadPlace {
+            chapter,
+            offset,
+            end: false,
+        });
+        // The chapter of a stored place can be gone from the book. The open stores no other place.
+        let saved = target.and_then(|offset| {
+            let chapter = book.chapters.get(chapter as usize)?.clone();
+            Some(ReadingPosition { chapter, offset })
+        });
         let part_labels: Vec<Option<String>> = (0..book.chapters.len() as u32)
             .map(|chapter| folio::part_label(&book.toc, chapter))
             .collect();
@@ -281,11 +294,11 @@ impl ReaderModel {
                 awaited_highlight: None,
                 turn: None,
                 frozen_turn: None,
-                saved: start,
+                saved,
                 unstored: None,
                 order: StoreOrder::default(),
                 back_to: None,
-                kept_end: None,
+                kept_read: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,
                 kept_heard: false,
@@ -300,10 +313,12 @@ impl ReaderModel {
                 spoken: folio::SpokenPlace::default(),
                 note_wash: None,
                 relaid: None,
-                opening: target.map(|offset| (chapter, offset)),
-                jumped: target.is_some(),
-                end,
-                arrival: Arrival::Opened,
+                read,
+                arrival: if target.is_some() {
+                    Arrival::Shown
+                } else {
+                    Arrival::Opened
+                },
             },
             marks: ReaderMarks {
                 selection: None,
@@ -487,13 +502,6 @@ pub fn start_chapter(book: &ReaderBook, place: Option<&ReadingPosition>) -> u32 
     place.map_or(0, |position| {
         book.chapter_index(&position.chapter).unwrap_or(0) as u32
     })
-}
-
-fn end_of_finished(book: &ReaderBook, place: &ReadingPosition) -> Option<u32> {
-    let chapter = book.chapter_index(&place.chapter)?;
-    let finished = chapter + 1 == book.chapters.len()
-        && share_at(&book.chapter_lengths, chapter as u32, place.offset) >= 1.0;
-    finished.then_some(place.offset)
 }
 
 pub fn read_chapter(

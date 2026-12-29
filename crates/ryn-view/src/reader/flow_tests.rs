@@ -272,6 +272,35 @@ fn the_view_keeps_the_end_of_a_chapter_that_loses_its_last_page_with_a_note() {
 }
 
 #[test]
+fn a_new_note_keeps_the_place_inside_its_page() {
+    let mut model = model(2, ReadingView::Pages);
+    model.use_layout_key(LayoutKey {
+        width: 100.0,
+        height: 60.0,
+        family: "Literata",
+        font_size: 10.0,
+        line_spacing: 1.5,
+        spacing: Spacing {
+            letter: 0.0,
+            word: 0.0,
+        },
+        fonts: 0,
+        scroll: false,
+    });
+    let geometry = Geometry {
+        scroll: false,
+        ..scroll(60.0)
+    };
+    model.keep_chapter(0, 1, four_lines(0, false));
+    model.go_to(0, 25);
+    model.update_spread_layouts(geometry, &FakeMeasure);
+    assert_eq!(model.current_offset(), Some(0), "the start of the page");
+    model.keep_chapter(0, 2, four_lines(0, true));
+    model.update_spread_layouts(geometry, &FakeMeasure);
+    assert_eq!(model.place_to_show(), Some((0, 25)));
+}
+
+#[test]
 fn a_place_after_the_last_page_of_the_book_goes_to_a_page_that_exists() {
     let mut model = model(1, ReadingView::Scroll);
     model.pages.layouts.insert(0, layout(2, true));

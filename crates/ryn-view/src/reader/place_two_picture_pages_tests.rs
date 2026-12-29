@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use ryn_api::{
     BookId, ImageBlock, LibraryId, ReaderBook, ReaderSettings, ReadingPosition, RenderBlock,
@@ -8,8 +9,9 @@ use ryn_api::{
 use crate::reader::geometry::Geometry;
 use crate::reader::layout::tests::{FakeMeasure, paragraph};
 use crate::reader::layout::{Need, Spacing};
-use crate::reader::model::{LayoutKey, ReaderModel};
+use crate::reader::model::{LayoutKey, ReaderModel, SpreadRef};
 use crate::reader::source::Source;
+use crate::reader::turn::Direction;
 
 const LENGTH: u32 = 125;
 const LAST: &str =
@@ -133,7 +135,12 @@ fn text_page_after_the_pictures(model: &ReaderModel) -> usize {
 fn a_book_closed_on_the_text_page_after_two_pictures_opens_on_that_page() {
     let mut reading = opened(None);
     let text = text_page_after_the_pictures(&reading);
-    reading.place.spread.page = text;
+    let page = SpreadRef {
+        chapter: 0,
+        page: text,
+    };
+    reading.begin_turn(page, Direction::Forward, Instant::now());
+    assert!(reading.finish_turn());
     let saved = reading
         .save_position_request()
         .expect("the place of the text page is new")
