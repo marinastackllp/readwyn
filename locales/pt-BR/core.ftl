@@ -216,6 +216,8 @@ core-health-title-needed = um livro precisa de um título
 core-first-library = Minha biblioteca
 core-library-exists = Já existe uma biblioteca chamada “{ $name }”.
 core-library-newer = Uma versão mais recente do { -brand-name } criou esta biblioteca. Atualize o { -brand-name } para abri-⁠la.
+core-library-unread = O { -brand-name } não consegue ler a biblioteca “{ $name }” na lista de bibliotecas do app. Uma versão mais recente do { -brand-name } pode ter gravado a entrada, ou a lista está danificada. O { -brand-name } mantém a entrada como está e abre as outras bibliotecas.
+core-library-unread-nameless = O { -brand-name } não consegue ler uma biblioteca na lista de bibliotecas do app. Uma versão mais recente do { -brand-name } pode ter gravado a entrada, ou a lista está danificada. O { -brand-name } mantém a entrada como está e abre as outras bibliotecas.
 core-file-unreadable = O { -brand-name } não consegue ler { $what ->
     [server] os ajustes do servidor do { -brand-name }
     [access] a lista das pastas que o readwyn-cli pode usar

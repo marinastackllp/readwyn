@@ -26,18 +26,22 @@ fn a_plain_page_passes_with_its_size_at_the_scale_of_the_window() {
 
 #[test]
 fn turbulence_with_a_million_octaves_is_too_complex() {
-    let svg = page(
-        "<filter id=\"t\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\">\
-         <feTurbulence baseFrequency=\"0.9\" numOctaves=\"1000000\"/></filter>\
-         <rect width=\"800\" height=\"1200\" filter=\"url(#t)\"/>",
-    );
-    assert_eq!(check_svg(&svg, PAGE_PIXELS), Err(SvgRefusal::TooComplex));
-    let svg = page(
-        "<filter id=\"t\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\">\
-         <feTurbulence baseFrequency=\"0.9\" numOctaves=\"4\"/></filter>\
-         <rect width=\"800\" height=\"1200\" filter=\"url(#t)\"/>",
-    );
-    assert!(check_svg(&svg, PAGE_PIXELS).is_ok());
+    let check = |octaves: u32| {
+        let svg = page(&format!(
+            "<filter id=\"t\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\">\
+             <feTurbulence baseFrequency=\"0.9\" numOctaves=\"{octaves}\"/></filter>\
+             <rect width=\"800\" height=\"1200\" filter=\"url(#t)\"/>"
+        ));
+        check_svg(&svg, PAGE_PIXELS)
+    };
+    assert_eq!(check(4), Ok((1600, 2400)));
+    for octaves in [1_000_000, 1_000_000_000] {
+        assert_eq!(
+            check(octaves),
+            Err(SvgRefusal::TooComplex),
+            "{octaves} octaves"
+        );
+    }
 }
 
 #[test]
@@ -51,22 +55,18 @@ fn a_convolution_of_order_255_is_too_complex() {
 }
 
 #[test]
-fn nested_filtered_layers_are_too_complex() {
-    let mut body = String::new();
-    for i in 0..200 {
-        body.push_str(&format!(
-            "<filter id=\"b{i}\"><feGaussianBlur stdDeviation=\"10000\"/></filter>"
-        ));
-    }
-    for i in 0..200 {
-        body.push_str(&format!("<g filter=\"url(#b{i})\">"));
-    }
-    body.push_str("<rect width=\"800\" height=\"1200\" fill=\"#888\"/>");
-    body.push_str(&"</g>".repeat(200));
-    assert_eq!(
-        check_svg(&page(&body), PAGE_PIXELS),
-        Err(SvgRefusal::TooComplex)
-    );
+fn layers_that_take_more_than_256_mib_together_are_too_complex() {
+    let check = |layers: usize| {
+        let body = format!(
+            "{}<rect width=\"800\" height=\"1200\" fill=\"#888\"/>{}",
+            "<g opacity=\"0.5\">".repeat(layers),
+            "</g>".repeat(layers)
+        );
+        check_svg(&page(&body), PAGE_PIXELS)
+    };
+    // A layer of 1600 x 2400 pixels takes 15 MB, and 256 MiB are 268 MB.
+    assert_eq!(check(17), Ok((1600, 2400)));
+    assert_eq!(check(18), Err(SvgRefusal::TooComplex));
 }
 
 #[test]
@@ -80,23 +80,35 @@ fn many_shapes_over_the_page_are_too_complex() {
 
 #[test]
 fn a_drawing_over_the_pixel_limit_is_too_large() {
-    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100000\" height=\"100000\"/>";
-    assert_eq!(
-        check_svg(svg, PAGE_PIXELS),
-        Err(SvgRefusal::TooLarge {
-            width: 200_000,
-            height: 200_000
-        })
-    );
+    for (side, limit) in [(100_000, PAGE_PIXELS), (8_000, crate::MAX_COVER_PIXELS)] {
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{side}\" height=\"{side}\"/>"
+        );
+        assert_eq!(
+            check_svg(svg.as_bytes(), limit),
+            Err(SvgRefusal::TooLarge {
+                width: 2 * side,
+                height: 2 * side
+            })
+        );
+    }
 }
 
 #[test]
 fn other_bytes_are_no_svg() {
-    assert_eq!(
-        check_svg(b"\x00\x01random", PAGE_PIXELS),
-        Err(SvgRefusal::NotSvg)
-    );
-    assert_eq!(check_svg(b"<html/>", PAGE_PIXELS), Err(SvgRefusal::NotSvg));
+    for bytes in [&b"\x00\x01random"[..], b"<html/>"] {
+        let what = String::from_utf8_lossy(bytes);
+        assert_eq!(
+            check_svg(bytes, PAGE_PIXELS),
+            Err(SvgRefusal::NotSvg),
+            "{what}"
+        );
+        assert_eq!(
+            svg_to_png(bytes),
+            Err(SvgRefusal::NotSvg),
+            "{what} as a cover"
+        );
+    }
 }
 
 #[test]
@@ -106,7 +118,7 @@ fn an_svgz_page_is_checked_after_its_decompression() {
     gz.write_all(&svg).unwrap();
     let bytes = gz.finish().unwrap();
     assert_eq!(check_svg(&bytes, PAGE_PIXELS), Ok((1600, 2400)));
-    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     gz.write_all(&vec![b' '; MAX_SVG_BYTES as usize + 10])
         .unwrap();
     let bomb = gz.finish().unwrap();

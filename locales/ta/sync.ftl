@@ -387,6 +387,7 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = இன்னும் { $service }-இல் இல்லை
 sync-service-review-removed-on-service = { $service }-இலிருந்து அகற்றப்பட்டது
+sync-service-review-other-edition = { $service }-இல் வேறொரு பதிப்பு உள்ளது
 sync-service-review-changed-on = { $date } அன்று { $service }-இல் மாற்றப்பட்டது
 sync-service-review-ticked-changes = குறியிடப்பட்டவை: { $all ->
     [one] 1 மாற்றத்தில்
@@ -404,6 +405,7 @@ sync-service-review-progress-line = { $percent }% · கடைசியாக { 
 sync-service-review-progress-never = { $percent }% · ஒருபோதும் அனுப்பப்படவில்லை
 sync-service-review-review-date = புதிய அல்லது மாற்றப்பட்ட மதிப்புரைக்கு, அதைப் பெறும் நாளின் தேதியை { $service } இடுகிறது.
 sync-service-review-long-review = { -brand-name }-இல் உள்ளதை விட { $service }-இல் இந்த மதிப்புரை நீளமாக உள்ளது. இந்த மாற்றத்தை அனுப்பினால், { $service }-இல் உள்ள மதிப்புரையின் மீதிப் பகுதி இழக்கப்படும். “Goodreads-இலிருந்து இறக்குமதிசெய்” முழு உரையையும் கொண்டுவரும்.
+sync-service-review-leaves-reads = முந்தைய வாசிப்புகளையும் முன்னேற்றப் புதுப்பிப்புகளையும் { $service } பழைய பதிப்பிலேயே வைத்திருக்கும். கடைசி வாசிப்பு மட்டுமே புதிய பதிப்புக்கு மாறும்.
 sync-service-review-fetching = உங்கள் { $service } அலமாரிகளைப் படிக்கிறது…
 sync-service-review-fetching-note = { $service } ஒரு வினாடிக்கு ஒரு கோரிக்கையை மட்டுமே ஏற்கிறது, எனவே பெரிய நூலகத்துக்குச் சிறிது நேரம் ஆகும்.
 sync-service-review-nothing = ஒத்திசைக்க எதுவுமில்லை
@@ -414,12 +416,15 @@ sync-service-review-no-match = { $count ->
    *[other] { $count } புத்தகங்களுக்கு
 } { $service }-இல் பொருந்தும் புத்தகம் கிடைக்கவில்லை.
 sync-service-review-done = முடிந்தது
+sync-service-field-edition = பதிப்பு
 sync-service-field-status = நிலை
 sync-service-field-shelf = அலமாரி
 sync-service-field-rating = மதிப்பீடு
 sync-service-field-review = மதிப்புரை
 sync-service-field-spoilers = ஸ்பாய்லர்கள்
 sync-service-field-date-read = படித்த தேதி
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = ஸ்பாய்லர்கள் உள்ளன
 sync-service-spoilers-no = ஸ்பாய்லர்கள் இல்லை
 sync-state-changed-after-review = { $count ->

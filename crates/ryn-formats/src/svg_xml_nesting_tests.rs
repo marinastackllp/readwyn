@@ -23,7 +23,7 @@ fn sec_svg_100000_nested_groups_in_a_data_url_are_refused_before_the_parser() {
         "<g>".repeat(depth),
         "</g>".repeat(depth)
     );
-    let encoded: String = inner.bytes().map(|b| format!("%{b:02X}")).collect();
+    let encoded = inner.replace('<', "%3C").replace('"', "%22");
     let text = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">\
          <image width=\"10\" height=\"10\" href=\"data:image/svg+xml,{encoded}\"/></svg>"

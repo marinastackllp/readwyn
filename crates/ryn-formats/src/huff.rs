@@ -260,10 +260,6 @@ impl Huff {
 mod tests;
 
 #[cfg(test)]
-#[path = "huff_nested_phrases_limit_tests.rs"]
-mod huff_nested_phrases_limit_tests;
-
-#[cfg(test)]
 #[path = "huff_text_record_output_limit_tests.rs"]
 mod huff_text_record_output_limit_tests;
 

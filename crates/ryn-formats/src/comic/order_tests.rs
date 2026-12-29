@@ -106,6 +106,9 @@ fn entry_names_lose_leading_slashes_and_drives_and_parent_parts_drop() {
         ("C:/p1.jpg", Some("p1.jpg")),
         ("c:\\a\\p1.jpg", Some("a/p1.jpg")),
         ("C:p1.jpg", Some("p1.jpg")),
+        (".\\a\\p1.jpg", Some("a/p1.jpg")),
+        ("a/b\\c.jpg", Some("a/b/c.jpg")),
+        ("..\\..\\zoo-up\\p03.jpg", None),
         ("../p1.jpg", None),
         ("a/../p1.jpg", None),
         ("a\\..\\p1.jpg", None),
@@ -120,18 +123,30 @@ fn entry_names_lose_leading_slashes_and_drives_and_parent_parts_drop() {
 }
 
 #[test]
-fn the_comic_info_at_the_root_wins() {
+fn a_comic_info_is_known_by_its_name() {
     assert!(is_comic_info_name("comicinfo.XML"));
     assert!(is_comic_info_name("Issue/ComicInfo.xml"));
     assert!(!is_comic_info_name("__MACOSX/ComicInfo.xml"));
     assert!(!is_comic_info_name("MyComicInfo.xml"));
-    assert_eq!(
-        choose_comic_info(&["b/c/ComicInfo.xml", "z/ComicInfo.xml", "ComicInfo.xml"]),
-        Some(2)
-    );
-    assert_eq!(
-        choose_comic_info(&["b/c/ComicInfo.xml", "z/ComicInfo.xml", "a/ComicInfo.xml"]),
-        Some(2)
-    );
-    assert_eq!(choose_comic_info::<&str>(&[]), None);
+}
+
+#[test]
+fn the_comic_info_at_the_root_wins_then_the_first_in_natural_order() {
+    for (names, best) in [
+        (
+            &["b/c/ComicInfo.xml", "z/ComicInfo.xml", "ComicInfo.xml"][..],
+            Some(2),
+        ),
+        (
+            &["a/c/ComicInfo.xml", "a10/ComicInfo.xml", "a2/ComicInfo.xml"],
+            Some(2),
+        ),
+        (&["ComicInfo.xml", "ComicInfo.xml"], Some(0)),
+        (&[], None),
+    ] {
+        assert_eq!(choose_comic_info(names), best, "{names:?}");
+    }
+    assert!(comic_info_before("a2/ComicInfo.xml", "a10/ComicInfo.xml"));
+    assert!(!comic_info_before("a10/ComicInfo.xml", "a2/ComicInfo.xml"));
+    assert!(!comic_info_before("ComicInfo.xml", "ComicInfo.xml"));
 }

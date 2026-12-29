@@ -16,11 +16,5 @@ fn sec_a_dictionary_of_too_many_phrases_is_refused() {
     let cdic = cdic_of_empty_phrases(1 << 21, 21);
     let huff = huff_record(8);
     assert!(Huff::new(&[&huff, &cdic]).is_err());
-}
-
-#[test]
-fn a_dictionary_of_some_phrases_still_reads() {
-    let cdic = cdic_of_empty_phrases(1 << 12, 12);
-    let huff = huff_record(8);
-    assert!(Huff::new(&[&huff, &cdic]).is_ok());
+    assert!(Huff::new(&[&huff, &cdic_of_empty_phrases(1 << 12, 12)]).is_ok());
 }

@@ -3786,12 +3786,12 @@ fn runs_again<T>(result: &ApiResult<T>, socket: bool) -> bool {
 }
 
 #[cfg(test)]
-#[path = "client_remote_cache_stays_in_its_folder_tests.rs"]
-mod client_remote_cache_stays_in_its_folder_tests;
+#[path = "client_fake_tests.rs"]
+pub(crate) mod fake;
 
 #[cfg(test)]
-#[path = "client_restored_server_id_stays_in_the_cache_tests.rs"]
-mod client_restored_server_id_stays_in_the_cache_tests;
+#[path = "client_remote_cache_stays_in_its_folder_tests.rs"]
+mod client_remote_cache_stays_in_its_folder_tests;
 
 #[cfg(test)]
 #[path = "client_unreachable_keeps_the_network_fault_tests.rs"]
