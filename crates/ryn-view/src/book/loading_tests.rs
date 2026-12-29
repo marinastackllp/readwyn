@@ -1,11 +1,13 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    BookDetail, BookId, BookRow, Facets, LibraryId, SeriesGroup, SeriesPage, SeriesPlace,
+    BookDetail, BookId, BookRow, Day, Facets, FinishedBook, LibraryId, ReadingStats, SeriesGroup,
+    SeriesPage, SeriesPlace, StatsRange,
 };
 
 use crate::book::tests::middlemarch;
 use crate::state::ViewState;
+use crate::stats::tests::stats;
 
 fn library() -> LibraryId {
     LibraryId("a".into())
@@ -60,47 +62,84 @@ fn book_screen_has_title_and_cover_before_the_detail() {
     assert_eq!(state.opening_row(), None);
 }
 
-#[test]
-fn a_book_inside_a_group_of_a_series_is_found() {
+fn list_with_a_series_group(state: &mut ViewState) {
     let mut head = row(1, "The Warden");
     head.series_group = Some(Box::new(SeriesGroup {
         name: "Barsetshire".into(),
-        rows: vec![row(1, "The Warden"), row(2, "Barchester Towers")],
+        rows: vec![row(1, "The Warden"), row(9, "Doctor Thorne")],
         size: None,
         read: None,
     }));
-    let mut state = listing(vec![head]);
-    state.open_book(BookId(2));
-    assert_eq!(
-        state.opening_row().map(|r| r.title.as_str()),
-        Some("Barchester Towers")
-    );
+    state.set_rows(vec![head], Facets::default());
 }
 
-#[test]
-fn a_book_of_the_page_of_a_series_outside_the_list_is_found() {
-    let mut state = listing(vec![row(1, "The Warden")]);
+fn page_of_a_series(state: &mut ViewState) {
+    let place = |number, row| SeriesPlace::Book {
+        number,
+        row,
+        finished: false,
+    };
     state.series.page = Some(SeriesPage {
         name: "Barsetshire".into(),
         places: vec![
-            SeriesPlace::Book {
-                number: 1.0,
-                row: row(1, "The Warden"),
-                finished: false,
-            },
+            place(1.0, row(1, "The Warden")),
             SeriesPlace::Missing { from: 2, to: 2 },
-            SeriesPlace::Book {
-                number: 3.0,
-                row: row(9, "Doctor Thorne"),
-                finished: false,
-            },
+            place(3.0, row(9, "Doctor Thorne")),
         ],
         ..SeriesPage::default()
     });
-    state.open_book_from_series(BookId(9));
-    let opening = state.opening_row().expect("the page has the book");
-    assert_eq!(opening.title, "Doctor Thorne");
-    assert_eq!(opening.cover_path, Some(PathBuf::from("/covers/9.jpg")));
+}
+
+fn books_of_the_notebook(state: &mut ViewState) {
+    state.notebook.books = vec![row(1, "The Warden"), row(9, "Doctor Thorne")];
+}
+
+fn finished_books_of_the_stats(state: &mut ViewState) {
+    let day = Day::new(2026, 10, 4);
+    let finished = |library: &str, title| FinishedBook {
+        library: LibraryId(library.into()),
+        row: row(9, title),
+        finished: day,
+        rating: None,
+        pages: None,
+    };
+    state.stats.stats = Some(ReadingStats {
+        finished: vec![finished("b", "Emma"), finished("a", "Doctor Thorne")],
+        ..stats(StatsRange::Month, day, day)
+    });
+}
+
+#[test]
+fn the_row_of_an_opening_book_comes_from_the_list_that_shows_it() {
+    type Place = (&'static str, fn(&mut ViewState), fn(&mut ViewState, BookId));
+    let places: [Place; 4] = [
+        (
+            "series group",
+            list_with_a_series_group,
+            ViewState::open_book,
+        ),
+        (
+            "series page",
+            page_of_a_series,
+            ViewState::open_book_from_series,
+        ),
+        ("Notebook", books_of_the_notebook, ViewState::open_book),
+        ("stats", finished_books_of_the_stats, ViewState::open_book),
+    ];
+    for (place, show, open) in places {
+        let mut state = listing(vec![row(1, "The Warden")]);
+        show(&mut state);
+        open(&mut state, BookId(9));
+        let opening = state.opening_row().map(|row| (&row.title, &row.cover_path));
+        assert_eq!(
+            opening,
+            Some((
+                &"Doctor Thorne".to_owned(),
+                &Some(PathBuf::from("/covers/9.jpg"))
+            )),
+            "{place}"
+        );
+    }
 }
 
 #[test]
@@ -111,8 +150,9 @@ fn the_detail_of_the_book_before_does_not_hide_the_row_of_the_next_book() {
     load(&mut state, BookId(1), detail_of(&first));
     assert_eq!(state.opening_row(), None);
 
+    let late = state.detail_request(BookId(1)).expect("a library is open");
     state.open_book(BookId(2));
-    state.book.detail = Some(detail_of(&first));
+    state.apply_book_detail(&late, Some(detail_of(&first)));
     assert_eq!(
         state.opening_row().map(|r| (r.id, r.title.as_str())),
         Some((BookId(2), "Barchester Towers"))

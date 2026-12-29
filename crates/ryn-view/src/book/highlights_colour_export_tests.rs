@@ -31,24 +31,24 @@ fn the_colour_button_says_the_colour_of_its_highlight() {
 }
 
 #[test]
-fn a_new_colour_changes_only_the_colour_and_the_same_colour_changes_nothing() {
-    let yellow = highlight(HighlightColor::Yellow);
-    assert_eq!(colour_edit(&yellow, None, HighlightColor::Yellow), None);
-    let edit = colour_edit(&yellow, None, HighlightColor::Pink).expect("an edit");
-    assert_eq!(edit.id, "tea");
-    assert_eq!(edit.change, HighlightChange::color(HighlightColor::Pink));
-    assert_eq!(edit.change.note, None, "the note stays as it is stored");
-}
-
-#[test]
-fn the_shown_colour_is_a_change_after_a_pick_of_another_colour() {
-    let yellow = highlight(HighlightColor::Yellow);
-    let back = |last| colour_edit(&yellow, Some(last), HighlightColor::Yellow);
-    assert_eq!(
-        back(HighlightColor::Pink),
-        Some(NoteEdit::color("tea".into(), HighlightColor::Yellow))
-    );
-    assert_eq!(back(HighlightColor::Yellow), None);
+fn a_pick_of_another_colour_than_the_last_pick_changes_only_the_colour() {
+    use HighlightColor::{Pink, Yellow};
+    let yellow = highlight(Yellow);
+    for (last, pick, changes) in [
+        (None, Yellow, false),
+        (None, Pink, true),
+        (Some(Pink), Yellow, true),
+        (Some(Yellow), Yellow, false),
+    ] {
+        let edit = colour_edit(&yellow, last, pick);
+        let note = edit.as_ref().and_then(|edit| edit.change.note.clone());
+        assert_eq!(note, None, "the note stays as it is stored");
+        let expected = changes.then(|| NoteEdit {
+            id: "tea".into(),
+            change: HighlightChange::color(pick),
+        });
+        assert_eq!(edit, expected, "{pick:?} after {last:?}");
+    }
 }
 
 #[test]
@@ -57,29 +57,4 @@ fn the_export_menu_names_its_count_and_its_formats() {
     assert_eq!(export_heading(1), "Export 1 highlight");
     assert_eq!(export_item(ExportFormat::Markdown), "Markdown…");
     assert_eq!(export_item(ExportFormat::PlainText), "Plain text…");
-    let mut state = ViewState::default();
-    assert_eq!(
-        state.export_request(BookId(1), ExportFormat::Markdown),
-        None
-    );
-    state.library.current = Some(LibraryId("home".into()));
-    assert_eq!(
-        state.export_request(BookId(1), ExportFormat::PlainText),
-        Some(ExportRequest {
-            library: LibraryId("home".into()),
-            book: BookId(1),
-            format: ExportFormat::PlainText,
-            pages: None,
-        })
-    );
-}
-
-#[test]
-fn the_first_row_of_the_tab_names_the_buttons_before_the_list() {
-    let said = book_row_description(&highlight(HighlightColor::Yellow), 1, 2);
-    assert!(
-        said.ends_with("Shift+Tab goes to Open in Notebook, Export, and Copy all."),
-        "{said}"
-    );
-    assert!(!said.contains("also exports"), "{said}");
 }

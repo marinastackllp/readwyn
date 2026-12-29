@@ -27,12 +27,6 @@ fn fetched_cover() -> CoverImage {
 
 #[test]
 fn fetch_metadata_keeps_the_cover_that_the_user_chose() {
-    let mut form = form();
-    let book = form.edit_book();
-
-    assert!(form.apply_cover(chosen_cover(), None, &book));
-    assert_eq!(form.cover, Some(Some(chosen_cover())));
-
     let lookup = MetadataLookup {
         sources_used: vec!["openlibrary".into()],
         description: Some("<p>A Midlands town.</p>".into()),
@@ -43,22 +37,22 @@ fn fetch_metadata_keeps_the_cover_that_the_user_chose() {
         ]),
         ..MetadataLookup::default()
     };
-    assert!(form.apply_metadata(&lookup, &book));
-    assert_eq!(form.values.description, "A Midlands town.");
-
-    assert_eq!(
-        form.cover,
-        Some(Some(chosen_cover())),
-        "bug: \"Fetch details\" replaced the cover that the user chose in the sheet with \
-         the fetched cover (a fetch proposes its cover only if the \
-         user did not choose the current cover)"
-    );
-    let edit = form.edit().expect("every field parses");
-    assert_eq!(
-        edit.cover,
-        Some(Some(chosen_cover())),
-        "bug: \"Save\" would store the fetched cover, not the image that the user chose"
-    );
+    for chosen in ["before the fetch", "during the fetch"] {
+        let mut form = form();
+        let before = form.edit_book();
+        assert!(form.apply_cover(chosen_cover(), None, &before));
+        let asked = if chosen == "during the fetch" {
+            before
+        } else {
+            form.edit_book()
+        };
+        assert!(form.apply_metadata(&lookup, &asked));
+        assert_eq!(form.values.description, "A Midlands town.", "{chosen}");
+        assert_eq!(form.cover, Some(Some(chosen_cover())), "{chosen}");
+        assert_eq!(form.source(&Field::Cover), None, "{chosen}");
+        let edit = form.edit().expect("every field parses");
+        assert_eq!(edit.cover, Some(Some(chosen_cover())), "{chosen}");
+    }
 }
 
 fn cover_lookup() -> MetadataLookup {
@@ -90,8 +84,13 @@ fn the_reply_of_an_older_cover_request_changes_nothing() {
         ..chosen_cover()
     };
 
+    let late = |form: &mut EditForm| {
+        assert!(!form.apply_cover(fetched_cover(), Some("Open Library".into()), &first));
+    };
+    late(&mut form);
+    assert_eq!(form.cover, None, "the newer request still waits");
     assert!(form.apply_cover(google.clone(), Some("Google Books".into()), &second));
-    assert!(!form.apply_cover(fetched_cover(), Some("Open Library".into()), &first));
+    late(&mut form);
 
     assert_eq!(form.cover, Some(Some(google)));
     assert_eq!(form.cover_from.as_deref(), Some("Google Books"));
@@ -151,14 +150,24 @@ fn a_late_spine_does_not_come_back_after_a_newer_choice() {
     let _ = form.spine_request(library, spine("second"));
     let second = form.edit_book();
 
+    assert!(!form.apply_spine(spine("first"), preview(60), &first));
+    assert_eq!(form.spine, None, "the newer request still waits");
     assert!(form.apply_spine(spine("second"), preview(80), &second));
     assert!(!form.apply_spine(spine("first"), preview(60), &first));
     assert_eq!(form.spine_size(), Some((80, 900)));
 
-    let asked = form.edit_book();
-    form.undo(&Field::Spine);
-    assert!(!form.apply_spine(spine("first"), preview(60), &asked));
-    assert_eq!(form.spine, None);
+    let takes_back: [fn(&mut EditForm); 2] = [
+        |form| {
+            form.undo(&Field::Spine);
+        },
+        |form| form.set_spine(None),
+    ];
+    for take_back in takes_back {
+        let asked = form.edit_book();
+        take_back(&mut form);
+        assert!(!form.apply_spine(spine("first"), preview(60), &asked));
+        assert_eq!(form.spine, None);
+    }
 }
 
 #[test]

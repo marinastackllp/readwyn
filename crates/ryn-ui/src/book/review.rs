@@ -132,6 +132,7 @@ impl LibraryWindow {
                 cell = cell.child(
                     div()
                         .id(("review-star-part", usize::from(value)))
+                        .no_tab()
                         .debug_selector(move || format!("review-star-part-{value}"))
                         .absolute()
                         .top_0()

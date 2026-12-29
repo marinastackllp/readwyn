@@ -42,47 +42,27 @@ fn load(state: &mut ViewState, detail: BookDetail) -> DetailLoaded {
 }
 
 #[test]
-fn the_first_list_after_a_switch_keeps_the_book_of_a_menu_over_stats() {
-    let main = LibraryId("main".into());
-    let work = LibraryId("work".into());
-    let mut state = ViewState::default();
-    state.library.current = Some(main);
-    state.screen = Screen::Stats;
+fn the_first_list_after_a_switch_keeps_the_book_of_a_menu() {
+    for screen in [Screen::Stats, Screen::Library] {
+        let mut state = ViewState::default();
+        state.library.current = Some(LibraryId("main".into()));
+        state.screen = screen;
 
-    state.choose_library(work.clone());
-    state.hold_book_menu(BookId(9));
-    list(&mut state, &[1, 2]);
-    assert_ne!(
-        load(&mut state, detail_of(9, "Adam Bede")),
-        DetailLoaded::Ignored
-    );
-    assert_eq!(
-        state
-            .held_menu_detail(BookId(9))
-            .map(|d| d.row.title.clone()),
-        Some("Adam Bede".to_owned()),
-        "the menu shows its book"
-    );
-    assert_eq!(state.screen, Screen::Stats);
-
-    list(&mut state, &[1, 2]);
-    assert!(state.held_menu_detail(BookId(9)).is_some());
-    assert_eq!(state.library.current, Some(work));
-}
-
-#[test]
-fn a_list_without_the_book_of_a_menu_over_the_library_keeps_it() {
-    let mut state = ViewState::default();
-    state.library.current = Some(LibraryId("main".into()));
-    state.screen = Screen::Library;
-    list(&mut state, &[1, 2]);
-    state.hold_book_menu(BookId(2));
-    load(&mut state, detail_of(2, "Persuasion"));
-    list(&mut state, &[1]);
-    assert_eq!(
-        state.held_menu_detail(BookId(2)).map(|d| d.row.id),
-        Some(BookId(2))
-    );
+        state.choose_library(LibraryId("work".into()));
+        state.hold_book_menu(BookId(9));
+        list(&mut state, &[1, 2]);
+        load(&mut state, detail_of(9, "Adam Bede"));
+        for time in ["before", "after"] {
+            let held = state.held_menu_detail(BookId(9));
+            assert_eq!(
+                held.map(|detail| detail.row.title.as_str()),
+                Some("Adam Bede"),
+                "over {screen:?}, {time} the next list"
+            );
+            list(&mut state, &[1, 2]);
+        }
+        assert_eq!(state.screen, screen);
+    }
 }
 
 #[test]

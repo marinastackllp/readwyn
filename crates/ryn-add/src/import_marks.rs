@@ -118,3 +118,7 @@ mod of_a_running_process_tests;
 #[cfg(test)]
 #[path = "import_marks_faults_tests.rs"]
 mod faults_tests;
+
+#[cfg(test)]
+#[path = "import_marks_byte_order_mark_tests.rs"]
+mod byte_order_mark_tests;

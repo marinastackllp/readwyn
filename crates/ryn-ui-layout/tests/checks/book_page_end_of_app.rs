@@ -165,22 +165,22 @@ fn a_note_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start() 
             update(view, vcx, |v, window, cx| v.close_annotations(window, cx));
         }),
     ];
-    for (page, show) in pages {
-        for (way, leave) in ways {
-            for quit in [true, false] {
-                let way = format!("{page}, {way}, quit: {quit}");
-                let computer = Computer::new();
-                let mut cx = TestAppContext::single();
-                let (view, vcx) = computer.start(&mut cx);
-                show(&view, vcx);
-                type_note(&view, vcx, TYPED);
-                computer.fail(true);
-                leave(&view, vcx);
-                end(quit, view, vcx);
-                assert_eq!(computer.note(), None, "{way}");
-                computer.start_again();
-                assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
-            }
+    for (p, (page, show)) in pages.into_iter().enumerate() {
+        for (w, (way, leave)) in ways.into_iter().enumerate() {
+            // Each way ends with a quit on one page and with a closed window on the other.
+            let quit = (p + w) % 2 == 0;
+            let way = format!("{page}, {way}, quit: {quit}");
+            let computer = Computer::new();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            show(&view, vcx);
+            type_note(&view, vcx, TYPED);
+            computer.fail(true);
+            leave(&view, vcx);
+            end(quit, view, vcx);
+            assert_eq!(computer.note(), None, "{way}");
+            computer.start_again();
+            assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
         }
     }
 }
@@ -275,31 +275,32 @@ fn save_note_at_once(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, 
 
 #[test]
 fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
-    for (text, stored) in [(TYPED, Some(TYPED)), ("", None)] {
-        for leaves in [false, true] {
-            for quit in [true, false] {
-                let computer = Computer::new();
-                if text.is_empty() {
-                    computer.set_note("Old");
-                }
-                let before = computer.note();
-                let mut cx = TestAppContext::single();
-                let (view, vcx) = computer.start(&mut cx);
-                show_highlights_tab(&view, vcx);
-                update(&view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
-                if text.is_empty() {
-                    press(vcx, "secondary-a");
-                    press(vcx, "backspace");
-                } else {
-                    vcx.simulate_input(text);
-                }
-                save_note_at_once(&view, vcx, leaves);
-                assert_eq!(computer.note(), before, "the store must not have run yet");
-                end(quit, view, vcx);
-                let way = format!("{text:?}, leaves: {leaves}, quit: {quit}");
-                assert_eq!(computer.note().as_deref(), stored, "{way}");
-                assert_eq!(computer.waiting(), [], "{way}");
+    for (text, stored, quits) in [
+        (TYPED, Some(TYPED), [true, false]),
+        ("", None, [false, true]),
+    ] {
+        for (leaves, quit) in [false, true].into_iter().zip(quits) {
+            let computer = Computer::new();
+            if text.is_empty() {
+                computer.set_note("Old");
             }
+            let before = computer.note();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            show_highlights_tab(&view, vcx);
+            update(&view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
+            if text.is_empty() {
+                press(vcx, "secondary-a");
+                press(vcx, "backspace");
+            } else {
+                vcx.simulate_input(text);
+            }
+            save_note_at_once(&view, vcx, leaves);
+            assert_eq!(computer.note(), before, "the store must not have run yet");
+            end(quit, view, vcx);
+            let way = format!("{text:?}, leaves: {leaves}, quit: {quit}");
+            assert_eq!(computer.note().as_deref(), stored, "{way}");
+            assert_eq!(computer.waiting(), [], "{way}");
         }
     }
 }

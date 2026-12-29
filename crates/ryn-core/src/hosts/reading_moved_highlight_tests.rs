@@ -2,39 +2,11 @@ use super::*;
 
 use std::sync::Arc;
 
-use ryn_api::calls::*;
 use ryn_api::{Annotation, AnnotationAnchor, HighlightColor, NewHighlight};
 use ryn_fixtures::books::BookSpec;
 
 use crate::store_error;
-
-fn core_with_a_book() -> (tempfile::TempDir, Core, LibraryId, BookId) {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = crate::config::Paths::for_home(&dir.path().join("home"));
-    let core = Core::new(
-        paths,
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
-    core.ensure_a_library().unwrap();
-    let library = core.libraries().unwrap()[0].id.clone();
-    let mut spec = BookSpec::new("Tide Book", "Tide Author");
-    spec.chapters = vec![ryn_fixtures::books::prose(1, 6, 4)];
-    let file = dir.path().join("tide.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let report = core.add_books(&library, &[file]).unwrap();
-    assert_eq!(report.added.len(), 1);
-    let book = report.added[0];
-    (dir, core, library, book)
-}
+use crate::test_support::core_with_a_book;
 
 fn stored(core: &Core, library: &LibraryId, book: BookId, id: &str) -> Annotation {
     core.with_store(library, |store| {
@@ -49,7 +21,9 @@ fn stored(core: &Core, library: &LibraryId, book: BookId, id: &str) -> Annotatio
 
 #[test]
 fn a_highlight_found_at_a_new_place_is_stored_there() {
-    let (_dir, core, library, book) = core_with_a_book();
+    let mut spec = BookSpec::new("Tide Book", "Tide Author");
+    spec.chapters = vec![ryn_fixtures::books::prose(1, 6, 4)];
+    let (_dir, core, library, book) = core_with_a_book(Arc::new(ryn_store::SystemClock), &spec);
     let (chapter, start) = {
         let (doc, _) = core.as_reading().open_doc(&library, book).unwrap();
         let doc = doc.lock();
