@@ -185,6 +185,8 @@ fn one_listed_point_moves_its_whole_contour() {
 
 #[test]
 fn equal_reference_coordinates_with_different_deltas_give_no_delta() {
-    assert_eq!(infer_one(5.0, 10.0, 10.0, 1.0, 2.0), 0.0);
-    assert_eq!(infer_one(5.0, 10.0, 10.0, 2.0, 2.0), 2.0);
+    let original = [(10.0, 3.0), (5.0, 5.0), (10.0, 3.0)];
+    let mut deltas = [Some((1.0, 2.0)), None, Some((2.0, 2.0))];
+    infer_deltas(&original, &mut deltas);
+    assert_eq!(deltas[1], Some((0.0, 2.0)));
 }

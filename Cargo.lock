@@ -7236,6 +7236,7 @@ dependencies = [
  "ryn-knobs",
  "ryn-parse",
  "ryn-store",
+ "ryn-test-rules",
  "ryn-text",
  "serde",
  "serde_json",

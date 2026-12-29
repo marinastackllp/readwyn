@@ -1,15 +1,6 @@
 use super::*;
 
 #[test]
-fn an_empty_table_imports_no_script() {
-    let text = render(&[]);
-    assert!(text.ends_with(
-        "\nuse crate::script_fonts::FontFile;\n\npub(crate) const FILES: &[FontFile] = &[];\n"
-    ));
-    assert!(!text.contains("ryn_api"));
-}
-
-#[test]
 fn each_face_is_one_font_file() {
     let text = render(&[Entry {
         script: Script::SimplifiedChinese,

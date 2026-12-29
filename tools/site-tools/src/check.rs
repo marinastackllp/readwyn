@@ -168,7 +168,13 @@ impl<W: Write> Cdp<W> {
 
     fn read(&mut self, deadline: Instant, what: &str) -> Result<Value, String> {
         let left = deadline.saturating_duration_since(Instant::now());
-        match self.from.recv_timeout(left) {
+        let next = if left.is_zero() {
+            // `recv_timeout` still gives each message that waits, and Chrome can write without end.
+            Err(mpsc::RecvTimeoutError::Timeout)
+        } else {
+            self.from.recv_timeout(left)
+        };
+        match next {
             Ok(message) => message,
             Err(mpsc::RecvTimeoutError::Timeout) => Err(format!(
                 "{what} did not come in {} s",

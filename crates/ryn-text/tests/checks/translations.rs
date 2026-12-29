@@ -1,5 +1,5 @@
 //! Read the list of the stale and the missing messages with `cargo test -p ryn-text --test checks
-//! translations:: -- --nocapture`.
+//! the_list_of_due_messages -- --ignored --nocapture`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -319,11 +319,13 @@ fn each_translation_keeps_the_syntax_ids_plurals_variables_terms_and_system_vari
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The list does not fail: the English changes while a translation waits.
+/// A stale message does not fail: the English changes while a translation waits.
 #[test]
+#[ignore = "on request, a translation: prints the due messages and fails if one is missing"]
 fn the_list_of_due_messages_of_each_language() {
     let Some(root) = locales() else { return };
     let english = read_folder(&root.join(DEFAULT_LANGUAGE));
+    let mut incomplete = Vec::new();
     for language in ryn_text::languages() {
         if language == DEFAULT_LANGUAGE {
             continue;
@@ -352,7 +354,11 @@ fn the_list_of_due_messages_of_each_language() {
                 println!("  missing: {id}");
             }
         }
+        if missing > 0 {
+            incomplete.push(language);
+        }
     }
+    assert!(incomplete.is_empty(), "messages missing in {incomplete:?}");
 }
 
 const ENGLISH: &str = "\
@@ -791,8 +797,14 @@ fn runs(pattern: &ast::Pattern<&str>, found: &mut Vec<String>) {
 }
 
 fn shown_runs(language: &str) -> Vec<(String, String)> {
+    shown_runs_of(language, |_| true)
+}
+
+/// Only of the files with a source that `can_have` the fault: the parse of a file takes time.
+fn shown_runs_of(language: &str, can_have: impl Fn(&str) -> bool) -> Vec<(String, String)> {
     let mut all = Vec::new();
-    for (_, source) in ryn_text::files(language) {
+    let sources = ryn_text::files(language).iter().map(|(_, source)| source);
+    for source in sources.filter(|source| can_have(source)) {
         let resource = match fluent_syntax::parser::parse(*source) {
             Ok(resource) | Err((resource, _)) => resource,
         };
@@ -898,14 +910,16 @@ const VERSIONED_FORMATS: [&str; 2] = ["EPUB", "MOBI"];
 #[test]
 fn a_format_name_keeps_its_version_number_on_its_line() {
     let mut faults = Vec::new();
+    let versioned = VERSIONED_FORMATS.map(|name| format!("{name} "));
     let languages = QUOTES_RULED_OUT.iter().map(|(l, _)| *l).chain(["en"]);
     for language in languages {
-        for (id, run) in shown_runs(language) {
-            for name in VERSIONED_FORMATS {
-                let plain = format!("{name} ");
-                for (at, _) in run.match_indices(&plain) {
+        for (id, run) in shown_runs_of(language, |source| {
+            versioned.iter().any(|name| source.contains(name))
+        }) {
+            for plain in &versioned {
+                for (at, _) in run.match_indices(plain) {
                     if run[at + plain.len()..].starts_with(|c: char| c.is_ascii_digit()) {
-                        faults.push(format!("{language} {id}: a plain space after {name}"));
+                        faults.push(format!("{language} {id}: a plain space in \"{plain}\""));
                     }
                 }
             }
@@ -924,7 +938,9 @@ fn a_name_in_a_sentence_keeps_its_words_on_one_line() {
     let mut faults = Vec::new();
     let languages = QUOTES_RULED_OUT.iter().map(|(l, _)| *l).chain(["en"]);
     for language in languages {
-        for (id, run) in shown_runs(language) {
+        for (id, run) in shown_runs_of(language, |source| {
+            NAMES_IN_SENTENCES.iter().any(|name| source.contains(name))
+        }) {
             for name in NAMES_IN_SENTENCES {
                 if run.contains(name) && run.trim() != name {
                     faults.push(format!("{language} {id}: a plain space in {name}"));
@@ -938,12 +954,21 @@ fn a_name_in_a_sentence_keeps_its_words_on_one_line() {
     );
 }
 
+fn has_a_leading_hyphen(source: &str) -> bool {
+    source.match_indices('-').any(|(at, _)| {
+        let before = &source[..at];
+        let in_a_line = before.ends_with(|c: char| c.is_whitespace() && c != '\n');
+        let is_a_term = before.trim_end().ends_with('{');
+        in_a_line && !is_a_term && source[at + 1..].starts_with(char::is_alphabetic)
+    })
+}
+
 #[test]
 fn a_hyphen_that_starts_a_word_keeps_the_word() {
     let mut faults = Vec::new();
     let languages = QUOTES_RULED_OUT.iter().map(|(l, _)| *l).chain(["en"]);
     for language in languages {
-        for (id, run) in shown_runs(language) {
+        for (id, run) in shown_runs_of(language, has_a_leading_hyphen) {
             let chars: Vec<char> = run.chars().collect();
             for i in 1..chars.len().saturating_sub(1) {
                 if chars[i] == '-' && chars[i - 1].is_whitespace() && chars[i + 1].is_alphabetic() {
@@ -1214,17 +1239,23 @@ fn a_current_translation_uses_the_terms_of_its_glossary() {
         return;
     }
     let mut faults = Vec::new();
-    for (term, english_words, stems) in TERMS {
-        for (language, stem) in stems {
-            for (id, english, text) in current(language) {
-                let lower_english = english.to_lowercase();
-                let has_term = words(&english)
+    let languages = ryn_text::languages();
+    for language in languages.into_iter().filter(|l| *l != DEFAULT_LANGUAGE) {
+        let stems = TERMS.map(|(term, _, stems)| {
+            let stem = stems.iter().find(|(l, _)| *l == language);
+            stem.unwrap_or_else(|| panic!("{language}: no word for \"{term}\""))
+                .1
+        });
+        for (id, english, text) in current(language) {
+            let english_of_message = words(&english);
+            let (lower_english, lower) = (english.to_lowercase(), text.to_lowercase());
+            for ((term, english_words, _), stem) in TERMS.iter().zip(stems) {
+                let has_term = english_of_message
                     .iter()
                     .any(|w| english_words.contains(&w.as_str()))
                     && !NOT_TERMS
                         .iter()
-                        .any(|(t, phrase)| *t == term && lower_english.contains(phrase));
-                let lower = text.to_lowercase();
+                        .any(|(t, phrase)| t == term && lower_english.contains(phrase));
                 if has_term && !stem.split('|').any(|s| lower.contains(s)) {
                     faults.push(format!(
                         "{language} {id}: \"{term}\" is \"{stem}…\": {text}"

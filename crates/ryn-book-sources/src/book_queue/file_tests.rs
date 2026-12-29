@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use ryn_api::{BookQueueState, BookQueueStop};
 
 use super::super::saved::tests::asked;
@@ -165,18 +163,34 @@ fn a_file_that_does_not_read_stays_as_it_is() {
 
 #[test]
 fn a_long_queue_is_written_again_before_it_grows_without_end() {
-    let home = Home::new();
-    let (mut file, mut saved) = home.open();
-    for _ in 0..5_000 {
-        for change in [Change::Stopped(BookQueueStop::User), asked(&[1, 2])] {
-            file.write(&change, &saved).unwrap();
-            saved.apply(change);
+    let books: Vec<u8> = (1..=20).collect();
+    let changes = [Change::Stopped(BookQueueStop::User), asked(&books)];
+    for starts_again in [false, true] {
+        let home = Home::new();
+        let (mut file, mut saved) = home.open();
+        let length = || fs::metadata(home.folder.queue()).map_or(0, |file| file.len());
+        let mut written = 0;
+        let mut written_again = 0;
+        while written < 4 * MIN_AGAIN_BYTES {
+            for change in changes.clone() {
+                let line = line_of(&change).unwrap().len() as u64;
+                let before = length();
+                file.write(&change, &saved).unwrap();
+                saved.apply(change);
+                written += line;
+                written_again += u32::from(length() != before + line);
+            }
+            if starts_again {
+                drop(file);
+                (file, saved) = home.open();
+            }
         }
+        // The first line also makes a new file.
+        assert!((2..=5).contains(&written_again), "{written_again}");
+        assert!(length() < 2 * MIN_AGAIN_BYTES, "{}", length());
+        drop(file);
+        assert_eq!(home.open().1, saved);
     }
-    let length = fs::metadata(home.folder.queue()).unwrap().len();
-    assert!(length < 3 * MIN_AGAIN_BYTES, "{length}");
-    drop(file);
-    assert_eq!(home.open().1, saved);
 }
 
 fn is_sound(saved: &Saved) {
@@ -259,18 +273,19 @@ fn sec_each_changed_byte_of_the_file_gives_a_sound_queue() {
 }
 
 #[test]
-fn sec_a_large_hostile_file_takes_little_time() {
-    let mut text = Vec::new();
-    let mut line = line_of(&asked(&[1, 2, 3])).unwrap();
-    for n in 0..40_000 {
-        let id = format!("sample-{n}");
-        let own = String::from_utf8(line.clone()).unwrap();
-        text.extend(own.replace("sample-1", &id).into_bytes());
-        text.extend(b"{\"failed\":{\"books\":[1,2,3],\"fault\":\"library-gone\"}}\n");
-    }
-    line.clear();
-    let start = Instant::now();
-    is_sound(&replay(&text).0);
-    let time = start.elapsed();
-    assert!(time.as_secs() < 20, "{time:?}");
+fn sec_the_time_of_a_hostile_file_does_not_grow_with_the_square_of_its_lines() {
+    let line = String::from_utf8(line_of(&asked(&[1, 2, 3])).unwrap()).unwrap();
+    ryn_test_rules::cpu::assert_linear(
+        "the read of the queue",
+        250,
+        |lines| {
+            let mut text = String::new();
+            for n in 0..lines {
+                text += &line.replace("sample-1", &format!("sample-{n}"));
+                text += "{\"failed\":{\"books\":[1,2,3],\"fault\":\"library-gone\"}}\n";
+            }
+            text
+        },
+        |text| is_sound(&replay(text.as_bytes()).0),
+    );
 }

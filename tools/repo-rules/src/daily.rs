@@ -376,7 +376,7 @@ pub fn wrapper_faults(filter: &str, tests: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-pub const IGNORE_PLACES: [&str; 10] = [
+pub const IGNORE_PLACES: [&str; 11] = [
     "a macOS test group",
     "a child of a test",
     "on request, Windows",
@@ -387,6 +387,7 @@ pub const IGNORE_PLACES: [&str; 10] = [
     "on request, the tools of the Mac",
     "on request, a browser",
     "on request, the fonts of a change",
+    "on request, a translation",
 ];
 
 pub fn ignore_faults(path: &str, source: &str) -> (Vec<String>, Vec<String>) {

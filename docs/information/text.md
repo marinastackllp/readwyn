@@ -6,7 +6,7 @@ Each text that the app shows or speaks is a Fluent message. The English messages
 
 Start in `crates/ryn-text/src/lib.rs`: the macro `text!`, the argument `$system`, and the fallback to English. `crates/ryn-text/src/languages.rs` chooses the language of the app. `crates/ryn-text/src/line_break.rs` has the line breaks that Readwyn makes itself.
 
-The tests are in `crates/ryn-text/tests/`. `ui_text.rs` scans the code for text outside `locales/`. `translations.rs` checks each translation, and lists its missing and stale messages. `system_words.rs` checks the words of each system.
+The tests are in `crates/ryn-text/tests/`. `ui_text.rs` scans the code for text outside `locales/`. `translations.rs` checks each translation. Its ignored test `the_list_of_due_messages_of_each_language` lists the missing and the stale messages. `system_words.rs` checks the words of each system.
 
 `crates/ryn-api/src/fault.rs` has the messages of the faults. The Language settings and the fonts of the scripts are in `languages/` of `crates/ryn-view/src/` and `crates/ryn-ui/src/`.
 
