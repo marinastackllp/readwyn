@@ -274,6 +274,15 @@ impl ReaderView {
             .any(|(c, shown)| *c == chapter && shown.start < range.end && range.start < shown.end)
     }
 
+    /// Until its chapter loads, the page of a jump shows no text, and only `target` gives its place.
+    fn waits_for_load_at(&self, chapter: u32, range: &std::ops::Range<u32>) -> bool {
+        let place = &self.model.place;
+        place.spread.chapter == chapter
+            && place
+                .target
+                .is_some_and(|target| (range.start..=range.end).contains(&target))
+    }
+
     fn away_from_voice(&self) -> bool {
         if !self.model.listen.bar_shows() || self.is_turning() {
             return false;
@@ -319,14 +328,23 @@ impl ReaderView {
             .filter(|_| new.previous.as_ref().and_then(last_line).is_none())
             .and_then(|last| self.model.scroll_to_end(chapter, last, ReadBy::Voice));
         let shown = self.shows_sentence(chapter, &range) && to_end.is_none();
+        let waits = new
+            .previous
+            .as_ref()
+            .is_some_and(|(chapter, range)| self.waits_for_load_at(*chapter, range));
         let previous = new
             .previous
-            .map(|(chapter, range)| self.shows_sentence(chapter, &range));
+            .map(|(chapter, range)| waits || self.shows_sentence(chapter, &range));
         if !reader_listen::follows(shown, previous) || self.waits_for_voice(chapter, &range) {
             return;
         }
         self.model.end_heard_place();
         let offset = self.model.voice_offset(chapter, range.clone());
+        if waits && self.model.place.spread.chapter == chapter {
+            // `go_to` closes the open panels and asks for a failed chapter again without a pause.
+            self.model.place.target = Some(offset);
+            return;
+        }
         let reach = || self.model.reach(chapter, offset, &self.shown_ranges());
         if let Reach::Scroll(dy) = to_end.map_or_else(reach, Reach::Scroll) {
             self.model.read_over_kept_place(chapter, range.start);
@@ -1230,3 +1248,7 @@ fn menu_anchor(chip: Stateful<Div>, menu: Option<AnyElement>) -> Div {
 #[cfg(test)]
 #[path = "listen_without_frames_tests.rs"]
 mod without_frames_tests;
+
+#[cfg(test)]
+#[path = "listen_slow_chapter_tests.rs"]
+mod slow_chapter_tests;
