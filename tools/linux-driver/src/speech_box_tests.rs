@@ -46,6 +46,7 @@ exec*)
     file=$root/${4#*/}
     mkdir -p "$(dirname "$file")"
     in_root "$(cat)" >"$file"
+    echo "$4" >>"$root/pushes"
     ;;
 list*) echo '[{"name": "box", "status": "Running"}, {"name": "vm", "status": "Running"}]' ;;
 "config device")
@@ -304,6 +305,8 @@ fn a_job_runs_its_own_script_after_the_job_of_an_earlier_call() {
             assert_eq!(detached(seats, "box", "speech-cargo", &script), Ok(()));
             let answer = std::fs::read_to_string(root.join("var/lib/robots/answer"));
             assert_eq!(answer.ok().as_deref(), Some("new\n"));
+            let pushes = std::fs::read_to_string(root.join("pushes")).unwrap();
+            assert_eq!(pushes.lines().count(), 1, "{pushes}");
 
             run_a_job(root, "speech-cargo");
             assert!(detached(seats, "box", "speech-cargo", "exit 3\n").is_err());
@@ -322,7 +325,7 @@ fn a_run_of_cargo_changes_the_tree_after_the_job_of_an_earlier_call() {
                 root,
                 "rsync",
                 "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n\
-                 [[ -e $root/running ]] && echo during >\"$root/sync\" || echo after >\"$root/sync\"\n",
+                 [[ -e $root/running ]] && echo during >>\"$root/sync\" || echo after >>\"$root/sync\"\n",
             );
             let commit = "0123456789".repeat(4);
             let private = root.join("work/readwyn-private").join(&commit);

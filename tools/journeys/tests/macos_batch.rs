@@ -442,7 +442,9 @@ fn run_part_in_a_stand_in_vm(dir: &Path, outcome: &str) -> Command {
              *shasum*) echo 'the stamp' ;;\n\
              *'launchctl bootstrap'*) cp jobs jobs-at-the-start\n\
              \x20   printf 'com.readwyn.journeys.first-books-%s\\n' 1 10 >> jobs; touch started ;;\n\
-             *'launchctl bootout'*) {cut}; exec sh -c \"$4\" ;;\n\
+             *'launchctl bootout'*) {cut}\n\
+             \x20   [ ! -e signals ] || {{ echo end >> ends; until [ -e go-on ]; do sleep 0.01; done; }}\n\
+             \x20   exec sh -c \"$4\" ;;\n\
              *outcome.txt*) printf '{outcome}' ;;\n\
              *'tar '*) exit 1 ;;\n\
              esac\n",
@@ -482,19 +484,17 @@ fn a_signal_during_a_run_ends_the_guest_in_the_vm_before_the_end_of_the_hold() {
     let mut command = run_part_in_a_stand_in_vm(dir.path(), "");
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut run = command.spawn().unwrap();
-    let start = Instant::now();
-    wait_for("the start of the guest", || {
-        dir.path().join("started").exists()
-    });
-    let mut round = start;
-    while run.try_wait().unwrap().is_none() {
-        assert!(start.elapsed() < Duration::from_secs(30));
-        if round <= Instant::now() {
-            stop_the_group(&run);
-            round = Instant::now() + Duration::from_millis(500);
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let there = |name: &str| dir.path().join(name).exists();
+    wait_for("the start of the guest", || there("started"));
+    std::fs::write(dir.path().join("signals"), "").unwrap();
+    stop_the_group(&run);
+    wait_for("the end of the guest", || there("ends"));
+    stop_the_group(&run);
+    stop_the_group(&run);
+    std::fs::write(dir.path().join("go-on"), "").unwrap();
+    run.wait().unwrap();
+    let ends = std::fs::read_to_string(dir.path().join("ends")).unwrap();
+    assert_eq!(ends, "end\n", "a signal to the group stopped the end");
     let jobs = std::fs::read_to_string(dir.path().join("jobs")).unwrap();
     assert_eq!(jobs, "com.readwyn.journeys.first-books-10\n");
 }
