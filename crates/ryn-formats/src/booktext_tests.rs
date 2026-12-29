@@ -371,7 +371,7 @@ fn the_context_in_a_text_without_spaces_reaches_into_the_next_paragraphs() {
 fn footnote_references_show_as_labels_and_bring_their_notes() {
     let chapter = ChapterText::parse(&paragraphs(&[
         "Captain Vale<a epub:type=\"noteref\" href=\"notes.xhtml#n47\" id=\"r47\">fn47</a> joined the queue.",
-        "More than anyone counted.<a role=\"doc-noteref\" href=\"#n50\">*</a> And <a href=\"x.xhtml\">a link</a>.",
+        "More than anyone counted.<a role=\"doc-noteref\" href=\"#n50\">†</a> And <a href=\"x.xhtml\">a link</a>.",
     ]));
     assert!(chapter.text().starts_with("Captain Valefn47 joined"));
     let start = chapter.text().find("joined").unwrap();
@@ -380,7 +380,7 @@ fn footnote_references_show_as_labels_and_bring_their_notes() {
     assert_eq!(context.before, "Captain Vale⁴⁷ ");
     assert_eq!(
         context.after,
-        " the queue.\nMore than anyone counted.* And a link."
+        " the queue.\nMore than anyone counted.† And a link."
     );
     assert_eq!(
         context.notes,
@@ -391,7 +391,7 @@ fn footnote_references_show_as_labels_and_bring_their_notes() {
                 place: Some(LabelPlace::Before(12)),
             },
             Footnote {
-                label: "*".into(),
+                label: "†".into(),
                 text: "note for #n50".into(),
                 place: Some(LabelPlace::After(37)),
             },

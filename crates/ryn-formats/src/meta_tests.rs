@@ -109,29 +109,25 @@ fn normalizes_isbns() {
 }
 
 #[test]
-fn validates_isbn_check_digits() {
-    assert!(is_valid_isbn("9780306406157"));
-    assert!(!is_valid_isbn("9780306406158"));
-    assert!(is_valid_isbn("080442957X"));
-    assert!(!is_valid_isbn("0804429571"));
-}
-
-#[test]
 fn only_an_isbn_with_its_check_digit_and_prefix_is_checked() {
-    assert_eq!(
-        checked_isbn("978-0-306-40615-7").as_deref(),
-        Some("9780306406157")
-    );
-    assert_eq!(checked_isbn("0-8044-2957-x").as_deref(), Some("080442957X"));
-    assert_eq!(checked_isbn("javascript:alert(1)"), None);
-    assert_eq!(checked_isbn("9780306406158"), None, "a wrong check digit");
-    assert!(is_valid_isbn("9770306406158"));
-    assert_eq!(
-        checked_isbn("9770306406158"),
-        None,
-        "an ISBN-13 starts with 978 or 979"
-    );
-    assert_eq!(checked_isbn(""), None);
+    for (case, text, expected) in [
+        ("an ISBN-13", "978-0-306-40615-7", Some("9780306406157")),
+        (
+            "an ISBN-10 that ends with X",
+            "0-8044-2957-x",
+            Some("080442957X"),
+        ),
+        ("a wrong digit of an ISBN-13", "9780306406158", None),
+        ("a wrong digit of an ISBN-10", "0804429571", None),
+        ("a prefix that is not 978 or 979", "9770306406158", None),
+        ("ten zeros", "0000000000", None),
+        ("thirteen zeros", "0000000000000", None),
+        ("another text", "javascript:alert(1)", None),
+        ("no text", "", None),
+    ] {
+        assert_eq!(checked_isbn(text).as_deref(), expected, "{case}");
+    }
+    assert!(is_valid_isbn("9770306406158"), "only its prefix is wrong");
 }
 
 fn id(scheme: Option<&str>, value: &str) -> Option<(String, String)> {
@@ -180,7 +176,10 @@ fn decodes_cp1252_and_text_files() {
     assert_eq!(decode_text_file(b"\xEF\xBB\xBFabc"), "abc");
     assert_eq!(decode_text_file(b"\xFF\xFEa\0b\0"), "ab");
     assert_eq!(decode_text_file(b"\xFE\xFF\0a\0b"), "ab");
-    assert_eq!(decode_text_file(b"caf\xE9"), "café");
+    assert_eq!(
+        decode_text_file(b"caf\xE9 \x93q\x94"),
+        "café \u{201C}q\u{201D}"
+    );
 }
 
 #[test]
@@ -191,10 +190,4 @@ fn detects_image_magic() {
     assert_eq!(image_extension(b"RIFF\0\0\0\0WEBPVP8 "), Some("webp"));
     assert_eq!(image_extension(b"<svg"), None);
     assert_eq!(image_extension(b""), None);
-}
-
-#[test]
-fn an_isbn_of_zeros_is_not_checked() {
-    assert_eq!(checked_isbn("0000000000"), None);
-    assert_eq!(checked_isbn("0000000000000"), None);
 }

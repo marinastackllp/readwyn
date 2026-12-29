@@ -10,11 +10,18 @@ fn package(manifest: &str, spine: &str) -> String {
 
 #[test]
 fn a_safe_package_keeps_every_byte() {
-    let src = package(
-        "<item id=\"n\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>",
-        "",
-    );
-    assert_eq!(clean_package(&src, PATH), src);
+    let nav = "<item id=\"n\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>";
+    let ampersand =
+        "<item id=\"c3\" href=\"Chairs&amp;Tables.xhtml\" media-type=\"application/xhtml+xml\"/>";
+    for (case, src) in [
+        ("a contents document", package(nav, "")),
+        (
+            "a chapter with an ampersand in its name",
+            package(ampersand, "<itemref idref=\"c3\"/>"),
+        ),
+    ] {
+        assert_eq!(clean_package(&src, PATH), src, "{case}");
+    }
 }
 
 #[test]
@@ -41,13 +48,4 @@ fn items_that_name_files_outside_the_book_go_with_their_itemrefs() {
     );
     assert!(out.contains("<itemref idref=\"back\"/>"), "{out}");
     assert!(out.contains("<itemref idref=\"c1\"/>"), "{out}");
-}
-
-#[test]
-fn a_chapter_with_an_ampersand_in_its_name_stays() {
-    let src = package(
-        "<item id=\"c3\" href=\"Chairs&amp;Tables.xhtml\" media-type=\"application/xhtml+xml\"/>",
-        "<itemref idref=\"c3\"/>",
-    );
-    assert_eq!(clean_package(&src, PATH), src);
 }

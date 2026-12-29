@@ -3,14 +3,14 @@ use std::time::Duration;
 
 use ryn_formats::BookText;
 
-const SPINE: usize = 10_000;
-const PAGES: usize = 10_000;
+const SPINE: usize = 1_000;
+const PAGES: usize = 1_000;
 const FOLDER: usize = 300;
 
-fn write_crafted_epub(path: &std::path::Path) {
+fn crafted_epub() -> tempfile::NamedTempFile {
     let folder = "d".repeat(FOLDER);
-    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    let mut zip = zip::ZipWriter::new(file);
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut zip = zip::ZipWriter::new(std::io::BufWriter::new(file.reopen().unwrap()));
     let stored =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let deflated = zip::write::SimpleFileOptions::default()
@@ -70,30 +70,27 @@ xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Nav</title></head><body
             i + 1
         ));
     }
-    nav.push_str("</ol></nav></body></html>");
+    nav.push_str(&format!(
+        "<li><a href=\"{folder}/c.xhtml\">xii</a></li></ol></nav></body></html>"
+    ));
     zip.start_file("OEBPS/nav.xhtml", deflated).unwrap();
     zip.write_all(nav.as_bytes()).unwrap();
 
     zip.finish().unwrap();
+    file
 }
 
 #[test]
 fn sec_page_list_of_missing_paths_over_a_repeated_spine_resolves_in_time() {
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-formats-sec-s10-4-{}-page_list_resolution",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("pages.epub");
-    write_crafted_epub(&path);
-
-    let book = path.clone();
-    let spine = ryn_test_rules::cpu::within(
-        Duration::from_secs(10),
-        "BookText::open_for_reading of an EPUB with 10,000 repeated itemrefs and 10,000 \
-         page links to a path outside the spine",
-        move || BookText::open_for_reading(&book).map(|text| text.spine().len()),
+    let file = crafted_epub();
+    let text = ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        "BookText::open_for_reading of an EPUB with 1,000 repeated itemrefs and 1,000 page \
+         links to a path outside the spine",
+        move || BookText::open_for_reading(file.path()),
     )
     .expect("the crafted EPUB opens");
-    assert!(spine >= 1, "the crafted EPUB has a spine document");
+    assert_eq!(text.spine().len(), SPINE);
+    let place = text.location(&text.spine()[0], 0).unwrap();
+    assert_eq!(place.print_page.as_deref(), Some("xii"));
 }
