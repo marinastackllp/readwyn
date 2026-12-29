@@ -17,7 +17,7 @@ fn sentences_keep_their_trailing_whitespace() {
 fn spans_number_paragraphs_and_sentences_and_keep_the_text() {
     let html = "<html><head><title>T</title><style>p{}</style></head><body>\n\
             <h1>The Title</h1>\n<p>First one. Second <em>with stress</em> and more. Third &amp; last.</p>\n\
-            <svg><text>No span.</text></svg><p>  Indented.</p></body></html>";
+            <svg><g></g><text>No span.</text></svg><p>  Indented.</p></body></html>";
     let kepub = convert_chapter(html);
     assert!(kepub.contains("<body><div id=\"book-columns\"><div id=\"book-inner\">\n"));
     assert!(kepub.contains("</div></div></body>"));
