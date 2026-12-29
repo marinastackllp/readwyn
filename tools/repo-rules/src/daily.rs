@@ -1,12 +1,8 @@
 use crate::modules::{self, Package};
 
-pub const ELSEWHERE: [(&str, &str); 11] = [
+pub const ELSEWHERE: [(&str, &str); 10] = [
     (
         "(binary_id(ryn-render3d::checks) & test(",
-        "the macOS tests of tools/repair (the group 3d)",
-    ),
-    (
-        "(package(ryn-render3d) & test(/^wgpu_backend::gpu::/))",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (

@@ -20,21 +20,15 @@ fn a_cache_file_whose_atlas_size_overflows_does_not_load() {
     let dir = std::env::temp_dir().join(format!("ryn-light-huge-atlas-{}", std::process::id()));
     let path = cache_path(&dir, 7);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(&path, cache_file(0x8000_0000, 0x8000_0000)).unwrap();
-    let loaded = BakedData::load(&path);
+    let load = |width, height| {
+        std::fs::write(&path, cache_file(width, height)).unwrap();
+        BakedData::load(&path)
+    };
+    let sound = load(0, 0);
+    let huge = load(0x8000_0000, 0x8000_0000);
     let _ = std::fs::remove_dir_all(dir);
-    assert_eq!(loaded, None);
-}
-
-#[test]
-fn a_cache_file_of_an_empty_atlas_loads() {
-    let dir = std::env::temp_dir().join(format!("ryn-light-empty-atlas-{}", std::process::id()));
-    let path = cache_path(&dir, 8);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(&path, cache_file(0, 0)).unwrap();
-    let loaded = BakedData::load(&path);
-    let _ = std::fs::remove_dir_all(dir);
-    assert!(loaded.is_some_and(|d| d.atlas.is_empty()));
+    assert!(sound.is_some_and(|d| d.atlas.is_empty()), "the sound file");
+    assert_eq!(huge, None);
 }
 
 #[cfg(target_os = "linux")]
@@ -42,10 +36,10 @@ const DAMAGED_FILE: &str = "RYN_RENDER3D_DAMAGED_LIGHT_FILE";
 
 #[cfg(target_os = "linux")]
 #[test]
+#[ignore = "a child of a test: it loads the damaged file with little memory"]
 fn load_in_a_child() {
-    if let Some(path) = std::env::var_os(DAMAGED_FILE) {
-        assert_eq!(BakedData::load(Path::new(&path)), None);
-    }
+    let path = std::env::var_os(DAMAGED_FILE).unwrap();
+    assert_eq!(BakedData::load(Path::new(&path)), None);
 }
 
 #[cfg(target_os = "linux")]
@@ -62,6 +56,7 @@ fn a_cache_file_with_a_damaged_count_of_rooms_does_not_load_and_does_not_end_the
         .args(["-c", "ulimit -v 4194304 && exec \"$0\" \"$@\""])
         .arg(std::env::current_exe().unwrap())
         .args(["--exact", "light::huge_atlas_panic_tests::load_in_a_child"])
+        .arg("--ignored")
         .env(DAMAGED_FILE, &path)
         .output()
         .unwrap();

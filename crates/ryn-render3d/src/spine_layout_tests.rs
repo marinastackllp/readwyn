@@ -33,6 +33,8 @@ fn the_apex_of_a_triangle_points_to_the_head_in_both_directions_of_y() {
         assert_eq!(left.1, right.1, "the base is level: {corners:?}");
         assert!((apex.1 - 200.0) * up > 0.0, "up {up}: {corners:?}");
         assert!((left.1 - 200.0) * up < 0.0, "up {up}: {corners:?}");
+        let height = (apex.1 - left.1).abs();
+        assert!((5.0..=10.0).contains(&height), "in its box: {corners:?}");
     }
 }
 
