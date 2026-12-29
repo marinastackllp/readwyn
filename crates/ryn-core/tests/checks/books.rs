@@ -95,6 +95,17 @@ fn duplicates_and_unsupported_files_are_reported() {
     assert_eq!(report.duplicates, [(copy, report.added[0])]);
     let failed: Vec<_> = report.failed.iter().map(|(p, _)| p.clone()).collect();
     assert_eq!(failed, [text, broken]);
+
+    let later = env.file("dune again.epub", &bytes);
+    let again = env
+        .core
+        .add_books(&lib, std::slice::from_ref(&later))
+        .unwrap();
+    assert_eq!(again.duplicates, [(later, report.added[0])]);
+    assert!(
+        again.added.is_empty() && again.review.is_empty(),
+        "{again:?}"
+    );
 }
 
 #[test]
@@ -145,7 +156,7 @@ fn a_file_without_a_title_uses_its_file_name() {
 #[test]
 fn count_words_counts_locally_and_estimates_pages() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(7), BookId(9)]);
     assert_eq!(env.core.book(&lib, BookId(7)).unwrap().page_count, None);
     let report = env.core.count_words(&lib, BookId(7)).unwrap();
     let piranesi = env.core.book(&lib, BookId(7)).unwrap();
@@ -167,7 +178,7 @@ fn count_words_counts_locally_and_estimates_pages() {
 #[test]
 fn count_words_keeps_a_page_count_that_is_not_an_estimate() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(7)]);
     env.core.count_words(&lib, BookId(1)).unwrap();
     let dune = env.core.book(&lib, BookId(1)).unwrap();
     assert_eq!(dune.word_count, Some(1500));
@@ -230,7 +241,7 @@ fn the_book_screen_gets_a_cover_thumbnail_of_its_size() {
         let file = env.file(&format!("{title}.epub"), &books::epub(&spec));
         env.core.add_books(&lib, &[file]).unwrap().added[0]
     };
-    let tall = add("Tall", 1400, 2100);
+    let tall = add("Tall", 880, 1320);
     let small = add("Small", 600, 900);
 
     let detail = env.core.book(&lib, tall).unwrap();
@@ -242,9 +253,6 @@ fn the_book_screen_gets_a_cover_thumbnail_of_its_size() {
     );
     assert_eq!(image_size(&thumb), (580, 870));
     assert_ne!(detail.row.cover_path.as_ref(), Some(&thumb));
-    let rows = env.core.list_books(&lib, &Default::default()).unwrap();
-    let listed = rows.iter().find(|r| r.id == tall).unwrap();
-    assert_eq!(image_size(listed.thumb_path.as_ref().unwrap()), (320, 480));
     let detail = env.core.book(&lib, small).unwrap();
     assert_eq!(detail.row.thumb_path, detail.row.cover_path);
 }
@@ -257,7 +265,7 @@ fn a_new_core_trusts_the_known_thumbnails_while_their_folder_is_unchanged() {
     let mut env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;
     let mut add = Vec::new();
-    for (title, width) in [("Large", 1000), ("Small", 120)] {
+    for (title, width) in [("Large", 490), ("Small", 120)] {
         let mut spec = BookSpec::new(title, "Author");
         spec.cover = Some(books::cover_jpeg_sized(
             [200, 30, 30],
@@ -279,8 +287,13 @@ fn a_new_core_trusts_the_known_thumbnails_while_their_folder_is_unchanged() {
     // folder keeps its modification time.
     env.restart();
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o600)).unwrap();
+    let readable = large.is_file();
     let again = env.core.list_books(&lib, &Default::default());
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    if readable {
+        ryn_test_rules::skip("the test runs as the superuser, who reads every folder");
+        return;
+    }
     let again = again.unwrap();
     assert_eq!(thumb(&again, add[0]).as_ref(), Some(&large));
     assert_eq!(thumb(&again, add[1]), thumb(&first, add[1]));
@@ -307,8 +320,8 @@ fn the_library_list_gives_small_cover_thumbnails() {
         let file = env.file(&format!("{title}.epub"), &books::epub(&spec));
         env.core.add_books(&lib, &[file]).unwrap().added[0]
     };
-    let tall = add("Tall", 1000, 1500);
-    let wide = add("Wide", 1500, 1000);
+    let tall = add("Tall", 490, 735);
+    let wide = add("Wide", 1095, 730);
     let small = add("Small", 120, 180);
     let rows = env.core.list_books(&lib, &Default::default()).unwrap();
     let row = |id: BookId| rows.iter().find(|r| r.id == id).unwrap();
@@ -378,11 +391,8 @@ fn palmdoc_mobi(text: &[u8], text_length: u32) -> Vec<u8> {
 fn a_mobi_book_whose_text_is_damaged_is_refused() {
     let env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;
-    let mut bomb = b"aaaaaaaaaa".to_vec();
-    for _ in 0..200_000 {
-        bomb.extend([0x80, 0x0F]);
-    }
-    let damaged = env.file("Deep Text.mobi", &palmdoc_mobi(&bomb, 2_000_010));
+    // The bytes 0x80 0x28 copy text from 5 characters back, before the start of the text.
+    let damaged = env.file("Deep Text.mobi", &palmdoc_mobi(b"a\x80\x28", 16));
     let sound = env.file("Zoo Book.mobi", &palmdoc_mobi(b"<p>Zoo text.</p>", 16));
     let report = env.core.add_books(&lib, &[damaged.clone(), sound]).unwrap();
     assert_eq!(report.added.len(), 1, "{:?}", report.failed);

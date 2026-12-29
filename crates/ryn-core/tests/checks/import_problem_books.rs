@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{ImportInto, Job, JobId, JobState};
+use ryn_api::{BookId, ImportInto, Job, JobId, JobState};
 
 fn finished(env: &Env, id: JobId) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -22,38 +22,30 @@ fn finished(env: &Env, id: JobId) -> Job {
     }
 }
 
-fn import(env: &Env) -> Job {
+#[test]
+fn an_import_counts_each_book_with_problems_once() {
+    let env = Env::new();
+    let source = env.calibre_books(&[BookId(1), BookId(3)]);
+    let dune = source.join("Frank Herbert/Dune (1)");
+    std::fs::remove_file(dune.join("Dune - Frank Herbert.epub")).unwrap();
+    std::fs::remove_file(dune.join("cover.jpg")).unwrap();
     let job = env
         .core
         .start_import(None, &ImportInto::NewLibrary("Calibre".into()), &[])
         .unwrap();
-    let done = finished(env, job.id);
+
+    let done = finished(&env, job.id);
+
     assert_eq!(done.state, JobState::Done, "{done:?}");
-    done
-}
-
-#[test]
-fn an_import_counts_each_book_with_problems_once() {
-    let whole = Env::new();
-    whole.calibre_library();
-    let before = import(&whole);
-
-    let env = Env::new();
-    let dune = env.calibre_library().join("Frank Herbert/Dune (1)");
-    std::fs::remove_file(dune.join("Dune - Frank Herbert.epub")).unwrap();
-    std::fs::remove_file(dune.join("cover.jpg")).unwrap();
-    let after = import(&env);
-
     assert_eq!(
-        after.warnings.len(),
-        before.warnings.len() + 2,
+        done.warnings.len(),
+        2,
         "a warning for the file and a warning for the cover: {:?}",
-        after.warnings
+        done.warnings
     );
     assert_eq!(
-        after.problem_books,
-        before.problem_books + 1,
+        done.problem_books, 1,
         "the two warnings of Dune count as one book with problems: {:?}",
-        after.warnings
+        done.warnings
     );
 }
