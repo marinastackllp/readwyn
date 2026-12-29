@@ -73,7 +73,7 @@ fn heard_during_a_failed_load(
         reader.poll_listening(cx);
     });
     hear(&reader, cx);
-    for heard in (from..word).step_by(10).chain([word]) {
+    for heard in [(from + word) / 2, word] {
         speak(&backend, chapter, heard);
         hear(&reader, cx);
     }

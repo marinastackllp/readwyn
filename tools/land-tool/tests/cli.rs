@@ -1970,7 +1970,7 @@ fn a_journey_that_fails_twice_stops_the_landing_with_the_step_and_the_record() {
         .unwrap_or_else(|| panic!("{}", r.text));
     assert!(failed.contains("at step \"see the same page\""), "{failed}");
     assert!(
-        failed.contains("record target/journeys/9-1/linux/gate-1 of the tree of the landings"),
+        failed.contains("record target/journeys/9-1/linux/gate-1 of the tree of the journeys"),
         "{failed}"
     );
 }
@@ -2179,16 +2179,23 @@ fn check_lists_the_landings_without_a_journey_and_refuses_a_record_without_it_af
 }
 
 #[test]
-fn a_landing_makes_its_tree_again_after_a_person_deleted_the_folder() {
+fn a_landing_makes_its_trees_again_after_a_person_deleted_their_folders() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
     let r = f.run(&f.work(), &[], &[]);
     assert!(r.passed(), "{r:?}");
-    std::fs::remove_dir_all(f.work().join(".git/land/landing")).unwrap();
+    let land = f.work().join(".git/land");
+    std::fs::remove_dir_all(land.join("landing")).unwrap();
+    std::fs::remove_dir_all(land.join("journey")).unwrap();
     commit(&f.work(), "src/lib.txt", "three\n", "Count to three");
-    let r = f.run(&f.work(), &[], &[]);
+    let seen = f.root().join("seen");
+    let look = format!("{{ pwd -P; cat src/lib.txt; }} > '{}'", seen.display());
+    let r = f.run(&f.work(), &[], &[env("RYN_LAND_JOURNEY", look)]);
     assert!(r.passed(), "{r:?}");
     assert_eq!(git(&f.remote(), &["show", "main:src/lib.txt"]), "three");
+    let own = land.canonicalize().unwrap().join("journey");
+    let seen = std::fs::read_to_string(seen).unwrap();
+    assert_eq!(seen, format!("{}\nthree\n", own.display()));
 }
 
 fn signalled_at(f: &Fixture, mut command: Command, line: &str, signal: i32) -> Result {

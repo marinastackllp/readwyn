@@ -40,8 +40,8 @@ navigate-1: NOT RUN navigate at step \"start\" in 1.0 s: the app did not start
 const FAILED: &str = "\
 build: 140 s
 gate-1: FAIL gate at step \"see the same page\" in 41.0 s: the page is 1, not 4
-  record: /land/landing/target/journeys/9-1/linux/gate-1
-1 runs: 0 PASS, 1 FAIL, 0 NOT RUN; records in /land/landing/target/journeys/9-1/linux
+  record: /land/journey/target/journeys/9-1/linux/gate-1
+1 runs: 0 PASS, 1 FAIL, 0 NOT RUN; records in /land/journey/target/journeys/9-1/linux
 ";
 
 fn open() -> Result<Option<String>, String> {
@@ -64,14 +64,14 @@ fn a_failed_run_names_the_step_and_the_record_folder_from_the_root_of_the_tree()
     let run = run_of(
         End::Exit(Some(1)),
         FAILED,
-        Path::new("/land/landing"),
+        Path::new("/land/journey"),
         &open,
     );
     assert_eq!(
         run,
         Ended::Fail(
             "gate-1: FAIL gate at step \"see the same page\" in 41.0 s: the page is 1, not 4; \
-             record target/journeys/9-1/linux/gate-1 of the tree of the landings"
+             record target/journeys/9-1/linux/gate-1 of the tree of the journeys"
                 .to_owned()
         )
     );
@@ -79,7 +79,7 @@ fn a_failed_run_names_the_step_and_the_record_folder_from_the_root_of_the_tree()
 
 #[test]
 fn a_run_that_did_not_run_gives_its_reason_and_a_closed_pool_the_reason_of_the_owner() {
-    let tree = Path::new("/land/landing");
+    let tree = Path::new("/land/journey");
     let no_slot = "build: 90 s\nryn-journeys: no free slot of readwyn-linux-desktop within \
                    600 s (dc-lease status readwyn-linux-desktop)\n";
     assert_eq!(
@@ -133,7 +133,7 @@ fn a_run_that_did_not_run_gives_its_reason_and_a_closed_pool_the_reason_of_the_o
 
 #[test]
 fn a_not_run_for_a_reason_outside_the_closed_list_is_a_failure() {
-    let tree = Path::new("/land/landing");
+    let tree = Path::new("/land/journey");
     for text in [
         "build: 90 s\nNOT RUN: incus file push: exit status: 1\n",
         "gate-1: NOT RUN gate at step \"empty home\" in 1.0 s: the keyring did not open\n",
@@ -152,7 +152,7 @@ fn a_not_run_for_a_reason_outside_the_closed_list_is_a_failure() {
 
 #[test]
 fn a_black_screen_that_a_new_session_repaired_is_not_the_reason_of_a_later_not_run() {
-    let tree = Path::new("/land/landing");
+    let tree = Path::new("/land/journey");
     let repaired = "readwyn-linux-desktop-1: after 60.0 s: incus exec x --user: exit status: 2\n\
                     ryn-journeys: the screen of the session is black: the session draws nothing: \
                     a new session of gdm3\n";
@@ -160,8 +160,8 @@ fn a_black_screen_that_a_new_session_repaired_is_not_the_reason_of_a_later_not_r
         (
             "install: 90 s\n\
              gate-1: NOT RUN gate (the guest gave no answer in 660 s)\n  \
-             record: /land/landing/target/journeys/1-2/linux/gate-1\n\
-             1 runs: 0 PASS, 0 FAIL, 1 NOT RUN; records in /land/landing/target/journeys/1-2/linux\n",
+             record: /land/journey/target/journeys/1-2/linux/gate-1\n\
+             1 runs: 0 PASS, 0 FAIL, 1 NOT RUN; records in /land/journey/target/journeys/1-2/linux\n",
             "the guest gave no answer in 660 s",
         ),
         (
@@ -200,7 +200,7 @@ build: FAIL gate at step \"the release build and the package\": the stage of the
     assert_eq!(
         why,
         "build: FAIL gate at step \"the release build and the package\": the stage of the deb \
-         content: exit status: 1; record target/journeys/1-2/linux of the tree of the landings; \
+         content: exit status: 1; record target/journeys/1-2/linux of the tree of the journeys; \
          the error ends: dc-lease: readwyn-linux: the slot is back at its snapshot | curl: (6) \
          Could not resolve host: archive.ubuntu.com | Error: the download of the sysroot failed"
     );

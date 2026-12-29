@@ -55,14 +55,26 @@ All numbers are from one work container with 16 CPUs. The CPU time of one run of
 | AWS-LC takes its random numbers from the kernel (`tools/linux-driver/src/main.rs`): one test of `ryn-client` | 0.24 s | 0.18 s |
 | Groups of changes in the place of all pairs: `order_of_the_changes_of_a_library` | 264 s | 10 s |
 
+| The audit (step 4), 2026-12-29 | Before | After |
+|---|---|---|
+| The tests of the gate, clock time, median of 3 runs beside a small load | 158 s | 60 s |
+| The tests of the gate, CPU time, median of the 3 runs | 2,160 s | 758 s |
+| The tests of the gate | 16,041 | 15,586 |
+| Tests over 2 s of CPU | 233 over 1.5 s | 0 |
+| Window tests over 300 ms of CPU | Not measured | 135 of 2,177 |
+
+The step `nextest` had a median of 271 s in the 20 landings before 2026-12-29 13:00. The compile is now its largest part: 90 s alone after a change of `ryn-api`, and 128 s beside the release build of the journey. For this reason the journey of a landing builds in its own work container.
+
 These changes were tried and left out:
 
+- 32 or 40 test threads in the place of 24: no difference.
+- The release build of the journey with a low priority (`nice`): no difference.
 - `opt-level = 1` for the whole workspace: the tests used 1,850 s of CPU and not 3,350 s, but a full build used 150 minutes of CPU and not 58, and a build of `ryn-ui` took 3 times as long.
 - `opt-level` 1 or 2 for `ryn-scene3d` and `ryn-library3d`: a build after a change took more than 25 % longer.
 - No debug information for the dependencies: the test program of `ryn-ui-layout` had 410 MB and not 628 MB, but its build took the same 14 s.
 - No debug assertions in the dependencies: 6 % less CPU time.
 
-On 2026-12-28, 233 tests used 1.5 s of CPU or more. They used half of the CPU time of the gate, and step 4 makes them cheaper.
+On 2026-12-28, 233 tests used 1.5 s of CPU or more. They used half of the CPU time of the gate, and step 4 made them cheaper.
 
 ## What makes the tests slow
 
@@ -86,11 +98,11 @@ The fastest runs of the tests of `ryn-ui-layout` and of `ryn-core::checks` add u
 
 | What | Target | Now |
 |---|---|---|
-| The tests of the gate, without the compile, in a quiet run | 60 s at most | 158 s after step 2 |
-| The step `nextest`, compile included, median of 20 landings | 3 minutes at most | 7.8 minutes |
-| One test of logic | 50 ms of CPU at most | Not measured |
-| One test of a window | 300 ms of CPU at most | Not measured |
-| One test in the gate, of any kind | 2 s of CPU at most | Some use more than 10 s |
+| The tests of the gate, without the compile, in a quiet run | 60 s at most | 56 s to 61 s |
+| The step `nextest`, compile included, median of 20 landings | 3 minutes at most | 4.5 minutes |
+| One test of logic | 50 ms of CPU at most | 96 % of the unit tests |
+| One test of a window | 300 ms of CPU at most | 94 % of the window tests |
+| One test in the gate, of any kind | 2 s of CPU at most | All |
 
 The limits use CPU time, because the load of the server changes the clock time.
 

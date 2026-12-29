@@ -231,16 +231,26 @@ fn macos(tree: &Git, tip: &str, logs: &Logs, stop: &AtomicBool, closed: &AtomicB
     }
 }
 
-/// The journey starts after the step `sync`, so that the first claim of the work container of the
-/// tree is the claim of the gate.
+fn journey(git: &Git, tree: &Tree, tip: &str, logs: &Logs, stop: &AtomicBool) -> Check {
+    match tree.of_the_journey(git, tip) {
+        Ok(own) => crate::journey::check(&own, logs, stop),
+        Err(e) => {
+            println!("  journey failed: {e}");
+            failed(record::JOURNEY, 0, None)
+        }
+    }
+}
+
 fn checks(
-    tree: &Git,
+    git: &Git,
+    landing: &Tree,
     logs: &Logs,
     tip: &str,
     documents_only: bool,
     closed: &AtomicBool,
     stop: &AtomicBool,
 ) -> Vec<Check> {
+    let tree = &landing.git;
     let mut checks = run_steps(tree, logs, plans(QUICK_VARIABLE, "quick", &QUICK), stop);
     if checks.iter().any(|c| c.outcome == Outcome::Fail) {
         return checks;
@@ -258,7 +268,7 @@ fn checks(
         let rest = first.split_off(1);
         let mut gate = run_steps(tree, logs, first, stop);
         let journey = (!gate.iter().any(|c| c.outcome == Outcome::Fail))
-            .then(|| scope.spawn(|| crate::journey::check(tree, logs, stop)));
+            .then(|| scope.spawn(|| journey(git, landing, tip, logs, stop)));
         if journey.is_some() {
             gate.extend(run_steps(tree, logs, rest, stop));
         }
@@ -472,7 +482,7 @@ pub fn land(
         let documents = documents::documents_only(&tree.git, &base, &tip)?;
         let stop = AtomicBool::new(false);
         let checks = turn.during(&stop, || {
-            checks(&tree.git, &logs, &tip, documents, &mac_closed, &stop)
+            checks(&git, &tree, &logs, &tip, documents, &mac_closed, &stop)
         })?;
         if !checks.iter().any(Check::injected) {
             crate::landings::append(&branch, &tip, &checks, &logs);
