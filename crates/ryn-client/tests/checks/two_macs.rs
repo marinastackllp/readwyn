@@ -6716,6 +6716,9 @@ impl<'a> ReviewPage<'a> {
             Ok(ReviewOutcome::Stored) => {
                 book.apply_review_saved(target, &save.text, &self.field);
             }
+            Ok(ReviewOutcome::NotSent) => {
+                book.review.save_not_sent(target, &self.field);
+            }
             Ok(ReviewOutcome::Other { review, waiting }) => {
                 let next =
                     book.apply_other_review(target, &save.text, review, waiting, &self.field);

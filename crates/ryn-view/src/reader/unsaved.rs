@@ -56,6 +56,7 @@ enum Took {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReviewOutcome {
     Stored,
+    NotSent,
     Other {
         review: Option<String>,
         waiting: Vec<WaitingNote>,
@@ -611,7 +612,7 @@ fn drop_decided(backend: &dyn Backend, over: &[WaitingNote]) {
 
 impl ReviewStore {
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<ReviewOutcome> {
-        let mut outcome = ReviewOutcome::Stored;
+        let mut outcome = ReviewOutcome::NotSent;
         self.notes.run(self.number, || {
             let kept = self.notes.notes.lock().kept.clone();
             let Some(kept) = kept.into_iter().find(|kept| kept.number == self.number) else {
@@ -622,6 +623,7 @@ impl ReviewStore {
             let answer = backend.change_review(&library, book, &change)?;
             let ReviewAnswer::Other(review) = answer else {
                 self.end_decided(backend, &kept.over);
+                outcome = ReviewOutcome::Stored;
                 return Ok(Took::Text);
             };
             let waits =

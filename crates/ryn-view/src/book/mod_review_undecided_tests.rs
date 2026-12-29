@@ -163,6 +163,9 @@ impl Page {
             Ok(ReviewOutcome::Stored) => {
                 book.apply_review_saved(&save.target, &save.text, &self.field);
             }
+            Ok(ReviewOutcome::NotSent) => {
+                book.review.save_not_sent(&save.target, &self.field);
+            }
             Ok(ReviewOutcome::Other { review, waiting }) => {
                 let next =
                     book.apply_other_review(&save.target, &save.text, review, waiting, &self.field);
@@ -868,4 +871,49 @@ fn a_text_that_the_user_types_again_during_a_check_of_a_quit_is_lost() {
     let lost = checked.lost(&page.unsaved.typed()).unwrap().into_iter();
     let lost: std::collections::BTreeSet<_> = lost.filter_map(|note| note.text).collect();
     assert_eq!(lost, ["Typed.".to_owned()].into());
+}
+
+#[test]
+fn a_save_that_a_check_of_a_quit_replaced_is_not_stored() {
+    let mut page = Page::open(Some("Old."), &[]);
+    *page.computer.is_full.lock() = true;
+    page.change("One.");
+    let save = page.begin_save();
+    let store = page.unsaved.review(save.clone());
+    page.change("Two.");
+    let checked = (page.unsaved).check_at_end(&page.computer, typed_texts(&page));
+    for save in &checked.reviews_in_library {
+        let book = &mut page.state.book;
+        book.apply_review_saved(&save.target, &save.text, &page.field);
+    }
+    assert_eq!(page.review().as_deref(), Some("Two."));
+    let result = store.run(&page.computer);
+    assert_eq!(result, Ok(ReviewOutcome::NotSent));
+    page.answer(&save, result);
+    assert_eq!(page.line(), ReviewLine::Saved);
+    page.change("One.");
+    page.save();
+    assert_eq!(page.review().as_deref(), Some("One."));
+}
+
+#[test]
+fn a_text_whose_save_did_not_run_can_go_again() {
+    for is_open in [true, false] {
+        let mut page = Page::open(Some("Old."), &[]);
+        page.change("One.");
+        let save = page.begin_save();
+        if !is_open {
+            let review = &mut page.state.book.review;
+            review.leave("One.");
+            page.field = review.load(Some(library()), BookId(2), "").unwrap();
+        }
+        let review = &mut page.state.book.review;
+        let left = review.unsaved_saves(&page.field);
+        assert_eq!(left.len(), 1, "open: {is_open}");
+        assert!(!review.begin_save(&left[0]), "a save runs");
+        let is_changed = review.save_not_sent(&save.target, &page.field);
+        assert_eq!(is_changed, is_open);
+        assert_eq!(review.unsaved_saves(&page.field), left, "open: {is_open}");
+        assert!(review.begin_save(&left[0]), "open: {is_open}");
+    }
 }

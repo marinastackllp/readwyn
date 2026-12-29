@@ -337,6 +337,7 @@ impl LibraryWindow {
             move |backend| store.run(backend),
             move |view, result, cx| match result {
                 Ok(ReviewOutcome::Stored) => view.review_stored(&saved, &save, cx),
+                Ok(ReviewOutcome::NotSent) => view.review_not_sent(&saved, cx),
                 Ok(ReviewOutcome::Other { review, waiting }) => {
                     let current = view.inputs.review.read(cx).text();
                     let book = &mut view.state.book;
@@ -352,6 +353,16 @@ impl LibraryWindow {
                 }
             },
         );
+    }
+
+    fn review_not_sent(&mut self, target: &BookTarget, cx: &mut Context<Self>) {
+        let current = self.inputs.review.read(cx).text();
+        if self.state.book.review.save_not_sent(target, &current) {
+            self.review_changed(cx);
+        } else {
+            self.retry_reviews_later(cx);
+        }
+        cx.notify();
     }
 
     fn review_refused(

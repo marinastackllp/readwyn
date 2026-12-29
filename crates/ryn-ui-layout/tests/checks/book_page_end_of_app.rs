@@ -818,3 +818,23 @@ fn a_refused_review_stays_after_a_cancelled_quit_and_a_step_back_on_a_full_disk(
     assert_eq!(computer.review().as_deref(), Some("Newest"));
     assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
 }
+
+#[test]
+fn a_review_whose_save_a_cancelled_quit_replaced_is_saved_if_the_user_types_it_again() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    *computer.disk_is_full.lock().unwrap() = true;
+    type_review(&view, vcx, "One");
+    let key = gpui::Keystroke::parse("x").expect("a key");
+    view.update_in(vcx, |v, _, cx| v.save_review(cx));
+    vcx.update(|window, cx| window.dispatch_keystroke(key, cx));
+    let goes_on = view.update_in(vcx, |v, window, cx| v.close_may_go_on(window, cx));
+    assert!(goes_on, "the library takes the text");
+    assert_eq!(computer.review().as_deref(), Some("Onex"));
+    settle(vcx);
+    press(vcx, "backspace");
+    wait_for_the_save(vcx);
+    assert_eq!(review_field(&view, vcx), "One");
+    assert_eq!(computer.review().as_deref(), Some("One"));
+}

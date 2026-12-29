@@ -1408,6 +1408,11 @@ impl ReviewDraft {
         Some(self.left(&self.to_save(text)?).save(target, self.number))
     }
 
+    pub fn save_not_sent(&mut self, target: &BookTarget, current: &str) -> bool {
+        self.sent.remove(&(target.library.clone(), target.book));
+        self.is_for(Some(&target.library), target.book) && self.edited(current)
+    }
+
     pub fn saved(&mut self, target: &BookTarget, text: &str, current: &str) -> ReviewSaved {
         let key = (target.library.clone(), target.book);
         self.sent.remove(&key);
