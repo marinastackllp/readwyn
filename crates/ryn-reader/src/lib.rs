@@ -66,7 +66,7 @@ const MAX_CHAPTER_NOTE_STEPS: usize = 16_000_000;
 /// The entries after this many are left out. A Bible with an entry for each verse has about 31,000.
 const MAX_TOC_ENTRIES: usize = 100_000;
 
-/// What the reader takes from one book. The app uses the limits above; a test can use smaller ones.
+/// The app uses the default; a test can use smaller limits.
 #[derive(Debug, Clone, Copy)]
 struct Limits {
     sheet_bytes: usize,
@@ -745,9 +745,9 @@ fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
         .filter(|v| !v.is_empty())
 }
 
-/// At most `most` entries. EPUB 3 allows a heading without a link
-/// (`<li><span>Part One</span><ol>`): it takes the target of the next link in its item.
-fn nav_toc(src: &str, most: usize) -> Vec<(String, String, u32)> {
+/// EPUB 3 allows a heading without a link (`<li><span>Part One</span><ol>`): it takes the target of
+/// the next link in its item.
+fn nav_toc(src: &str, max_entries: usize) -> Vec<(String, String, u32)> {
     let mut out: Vec<(String, String, u32)> = Vec::new();
     let mut nav_depth = 0usize;
     let mut toc_at: Option<usize> = None;
@@ -759,7 +759,7 @@ fn nav_toc(src: &str, most: usize) -> Vec<(String, String, u32)> {
     let mut heading: Option<(String, usize)> = None;
     let mut waiting: Vec<usize> = Vec::new();
     for token in Tokenizer::new(src) {
-        if out.len() >= most {
+        if out.len() >= max_entries {
             break;
         }
         match token {
@@ -866,7 +866,7 @@ fn nav_toc(src: &str, most: usize) -> Vec<(String, String, u32)> {
     out
 }
 
-fn ncx_toc(src: &str, most: usize) -> Vec<(String, String, u32)> {
+fn ncx_toc(src: &str, max_entries: usize) -> Vec<(String, String, u32)> {
     let mut out = Vec::new();
     let mut open: Vec<(usize, String, Option<String>)> = Vec::new();
     let mut skipped = 0usize;
@@ -881,7 +881,7 @@ fn ncx_toc(src: &str, most: usize) -> Vec<(String, String, u32)> {
             } => match local_name(name).as_str() {
                 "navmap" => in_map = true,
                 "navpoint" if in_map && !self_closing => {
-                    if skipped > 0 || out.len() >= most {
+                    if skipped > 0 || out.len() >= max_entries {
                         skipped += 1;
                     } else {
                         let depth = bounded_depth(u32::try_from(open.len()).unwrap_or(u32::MAX));

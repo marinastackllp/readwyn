@@ -6,6 +6,7 @@ use super::*;
 use crate::cut::Joined;
 use crate::detectors::tests::context;
 use crate::finding::Observation;
+use crate::run::TIMED_OUT;
 
 fn macos(context: &Context, host_full: Option<&str>) -> Outcome {
     let all = Joined::default();
@@ -88,8 +89,7 @@ fn limits(dir: &Path) -> Vec<u64> {
 #[test]
 fn a_macos_vm_without_a_lease_in_the_limit_gives_a_not_run_finding_of_each_part() {
     let dir = tempfile::tempdir().expect("temp");
-    // 124 is the status of `timeout` after its limit.
-    let claim = format!("{}; exit 124", write_limit(dir.path()));
+    let claim = format!("{}; exit {TIMED_OUT}", write_limit(dir.path()));
     let outcome = clippy_and_tests(&logged_context(dir.path(), &claim), MACOS_TIME);
     assert_eq!(part_ids(&outcome), EACH_PART[1..]);
     for part in &outcome.found {

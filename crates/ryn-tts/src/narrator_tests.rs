@@ -197,7 +197,6 @@ fn wait(run: &Run, what: &str, done: impl Fn(&NarratorState) -> bool) -> Narrato
     }
 }
 
-/// The voice has made all the audio that it makes ahead.
 fn wait_all_made(run: &Run) {
     wait(run, "the audio ahead is ready", |_| {
         matches!(run.narrator.shared.wanted(), Ok(None))

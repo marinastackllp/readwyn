@@ -1,7 +1,5 @@
 use super::*;
 
-/// The largest and the mean difference of a colour between the drawing and the committed file, both
-/// 48 x 72 px.
 fn difference(cover: &Cover, faces: &Faces<'_>, folder: &Path) -> (u8, f64) {
     let (width, height) = (PX.0 / 10, PX.1 / 10);
     let drawing = raster::render_size(&cover_svg(cover, faces), width, height).unwrap();

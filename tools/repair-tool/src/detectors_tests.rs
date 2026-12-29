@@ -1,5 +1,6 @@
 use super::*;
 use crate::kept::tests::{asked, kept_then};
+use crate::run::TIMED_OUT;
 
 pub(crate) fn context(state: &Path) -> Context {
     Context {
@@ -295,7 +296,6 @@ fn gate_tree(body: &str, closed: bool) -> (tempfile::TempDir, Context) {
     (dir, context)
 }
 
-/// The tool writes each of its calls into the file `calls`, and then runs `body`.
 fn stand_in_tree(dir: &Path, tool: &str, body: &str, closed: bool) -> Context {
     std::fs::create_dir_all(dir.join("logs")).expect("logs");
     std::fs::create_dir_all(dir.join("tools")).expect("tools");
@@ -1488,11 +1488,10 @@ fn a_full_disk_of_the_host_gives_not_run_and_no_call_of_the_driver() {
 
 #[test]
 fn a_windows_clippy_that_does_not_end_is_not_run_of_the_machine() {
-    // 124 is the status of `timeout` after its limit.
     let (_dir, context) = windows_tree(
         &format!(
             "{SYNC}\necho 'error: unused import: `std::os::windows`'\n\
-             echo 'error: could not compile `ryn-a` (lib) due to 1 previous error'\nexit 124"
+             echo 'error: could not compile `ryn-a` (lib) due to 1 previous error'\nexit {TIMED_OUT}"
         ),
         false,
     );
@@ -1705,8 +1704,7 @@ fn a_test_step_that_did_not_run_each_test_confirms_no_test() {
         ("readwyn-linux box: rsync failed: exit status: 12", 1, step),
         ("error: could not compile `ryn-core` (lib test)", 101, step),
         (other, 255, step),
-        // The status of `timeout` after its limit.
-        (other, 124, "gate-nextest-linux-not-run"),
+        (other, TIMED_OUT, "gate-nextest-linux-not-run"),
         (
             &format!(
                 "{other}\n     Summary [   2.000s] 3/9 tests run: 2 passed, 1 failed, 0 skipped"

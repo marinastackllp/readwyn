@@ -439,7 +439,6 @@ fn the_retry_of_a_run_that_a_locked_folder_refused_gives_the_records_and_the_tal
         states
     };
     let each = EACH_STATE.len();
-    // Bit `at` of a mask: the run finds the fault `at` again, else it passes.
     let masks: [usize; 4] = [0, 0b111_1111, 0b010_1010, 0b101_0101];
     let (mut inputs, mut refused) = (0, 0);
     for set in [EACH_STATE, reverse] {

@@ -5,7 +5,6 @@ use ryn_formats::NoteText;
 
 use crate::tree::{Built, ImageInfo, Resolver, build_chapter};
 
-/// The resolver of a chapter without a style sheet, a link target, a note, and a picture.
 pub fn resolver() -> Resolver<'static> {
     Resolver {
         style_sheet: &|_| None,
@@ -61,7 +60,6 @@ pub fn texts_and_cells(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
         .collect()
 }
 
-/// A line break is `|`.
 pub fn text(block: &TextBlock) -> String {
     block
         .inlines

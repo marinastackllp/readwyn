@@ -48,7 +48,6 @@ fn renderer_with_books(device: &Device, source: Arc<dyn SpineImages>) -> Rendere
     renderer
 }
 
-/// It tells of each call, and gives no image until the test lets it go on.
 struct Held {
     asked: Mutex<Sender<()>>,
     go_on: Mutex<Receiver<()>>,

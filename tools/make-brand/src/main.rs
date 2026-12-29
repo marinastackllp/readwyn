@@ -130,8 +130,7 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Leaves out the app icons with more than `largest` pixels on a side.
-fn run(check: bool, largest: u32) -> Result<Vec<PathBuf>, String> {
+fn run(check: bool, largest_app_icon_px: u32) -> Result<Vec<PathBuf>, String> {
     let out = repo().join("design/brand");
     let rail_icon = repo().join("crates/ryn-ui/assets/icons/mark.svg");
     let mut w = Writer {
@@ -192,7 +191,7 @@ fn run(check: bool, largest: u32) -> Result<Vec<PathBuf>, String> {
         w.write(&folder.join(format!("readwyn-{name}.svg")), &artwork)?;
         for size in APP_ICON_SIZES {
             let path = folder.join(format!("readwyn-{name}-{size}.png"));
-            if size > largest {
+            if size > largest_app_icon_px {
                 w.written.push(path);
                 continue;
             }

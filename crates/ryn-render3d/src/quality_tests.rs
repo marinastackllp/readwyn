@@ -200,7 +200,6 @@ fn a_cut_lowers_the_detail_until_fast_frames_show_the_new_view() {
 #[test]
 fn the_level_does_not_swing_near_the_target() {
     const TARGET_MS: f32 = 6.25;
-    // In ms: the pixels at the full scale, the soft shadows, and the occlusion.
     for (pixels, soft, occlusion) in [(5.3, 1.0, 0.7), (3.7, 3.0, 1.0)] {
         let gpu_ms = |s: QualityState| {
             let shadows = match s.shadows {

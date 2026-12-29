@@ -7,8 +7,8 @@ fn neutral_keeps_mid_tones_and_rolls_off_highlights() {
     assert!((g[0] - 0.46).abs() < 1e-6);
     let w = neutral([100.0; 3]);
     assert!(w[0] > 0.99 && w[0] <= 1.0);
-    // Worked by hand from the specification of the Khronos PBR Neutral tone mapper. As in the toe,
-    // each channel loses the same share, not the same amount.
+    // Worked by hand from the specification of the Khronos PBR Neutral tone mapper, but with the toe of
+    // `neutral`: each channel loses the same share, not the same amount.
     for (hdr, expected) in [
         ([2.0, 2.0, 2.0], [0.96, 0.96, 0.96]),
         ([2.04, 1.04, 0.54], [0.96108, 0.55348, 0.34968]),

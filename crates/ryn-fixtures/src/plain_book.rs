@@ -1,5 +1,3 @@
-//! An EPUB file of exactly the given files.
-
 use std::io::{Cursor, Write};
 
 const NAV: &str = "nav.xhtml";
@@ -22,7 +20,6 @@ fn item(name: &str) -> String {
     format!("<item id=\"{name}\" href=\"{name}\" media-type=\"{media_type}\"{nav}/>")
 }
 
-/// `chapters` can name a file that the book does not hold, and can name one file many times.
 pub fn package<'a>(
     files: impl IntoIterator<Item = &'a str>,
     chapters: impl IntoIterator<Item = &'a str>,
@@ -37,9 +34,8 @@ pub fn package<'a>(
     )
 }
 
-/// The files keep their order in the ZIP file and are not compressed. Each `.xhtml` file is a
-/// chapter, except `nav.xhtml`, which is the table of contents. A file `c.opf` replaces the
-/// package that this function writes.
+/// Each `.xhtml` file is a chapter, except `nav.xhtml`, the table of contents. A file `c.opf` replaces
+/// the package that this function writes.
 pub fn epub<N: AsRef<str>, C: AsRef<[u8]>>(files: &[(N, C)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = crate::zip_options().compression_method(zip::CompressionMethod::Stored);

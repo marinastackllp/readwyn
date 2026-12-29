@@ -55,7 +55,6 @@ fn a_square_mark_is_a_little_smaller_than_the_box_of_a_circle() {
     assert!((14.0..20.0).contains(&h), "the height {h} beside 20");
 }
 
-/// Each letter is as wide as the size of its line.
 #[derive(Default)]
 struct Chars {
     size: (f64, f64),
@@ -211,8 +210,8 @@ fn styles_of_each_layout() -> Vec<SpineStyle> {
     styles
 }
 
-/// The ends of the bands in mm from the head and from the tail, on a spine of 200 mm, as
-/// `spine_bands` of `shaders/scene.metal` draws them.
+/// In mm from the head and from the tail, on a spine of 200 mm: where the bands that `spine_bands` of
+/// `shaders/scene.metal` draws there end. Of the raised bands, only the first one counts.
 const ROOM_OF_BANDS: [(Bands, f64, f64); 6] = [
     (Bands::None, 0.0, 0.0),
     (Bands::Lines, 14.0, 14.0),

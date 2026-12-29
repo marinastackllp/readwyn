@@ -3,8 +3,6 @@ use ryn_fixtures::plain_book::{epub, package};
 
 const SPINE: usize = 1_000;
 
-/// The spine names one chapter many times, and each entry of the contents goes to the chapter at
-/// its end.
 fn book(spine: usize) -> Vec<u8> {
     let mut items = vec!["a.xhtml"; spine];
     items.push("b.xhtml");

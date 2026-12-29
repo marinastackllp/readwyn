@@ -444,8 +444,7 @@ pub struct Styles {
 /// The rules of a deeper `@media` or `@supports` are skipped.
 const MAX_NESTING: usize = 8;
 
-/// What one [`Stylesheet`] takes from a book. The app uses the limits above; a test can use smaller
-/// ones.
+/// The app uses the default; a test can use smaller limits.
 #[derive(Debug, Clone, Copy)]
 struct Limits {
     rules: usize,

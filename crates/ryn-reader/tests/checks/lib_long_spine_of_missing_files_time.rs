@@ -1,8 +1,6 @@
 use crate::book::open;
 use ryn_fixtures::plain_book::{epub, package};
 
-/// `size` chapters, `size` spine items without a file, and the last chapter, which `size` links of
-/// the first chapter and `size` entries of the contents name.
 fn book(size: usize) -> Vec<u8> {
     let folder = "d".repeat(100);
     let present: Vec<String> = (0..size).map(|i| format!("{folder}/c{i}.xhtml")).collect();

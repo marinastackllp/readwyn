@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use crate::{ImageInfo, MAX_CHAPTER_IMAGE_BYTES, ReaderDoc, folder_files};
 
-/// A book of the given files (`ryn_fixtures::plain_book`), open in the reader.
 pub struct Book {
     pub doc: ReaderDoc,
     pub dir: tempfile::TempDir,
@@ -15,7 +14,6 @@ impl Book {
         Book::of(&ryn_fixtures::plain_book::epub(files))
     }
 
-    /// A book of one empty chapter, `c0.xhtml`, and one picture.
     pub fn of_picture(name: &str, picture: &[u8]) -> Book {
         Book::open(&[("c0.xhtml", b"<p>Text</p>".as_slice()), (name, picture)])
     }

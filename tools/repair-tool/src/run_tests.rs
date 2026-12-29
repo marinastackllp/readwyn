@@ -81,10 +81,11 @@ fn a_followed_command_shows_its_output_while_it_runs_and_keeps_it_after_its_limi
     let log = dir.path().join("x.log");
     std::fs::write(&log, "the run before\n").expect("log");
     let mut seen = Vec::new();
-    // 124 is the status of `timeout` after its limit.
-    let script = "until_seen() { while [ ! -e \"seen-$1\" ]; do sleep 0.01; done; }\n\
-                  echo one; until_seen 1; echo two >&2; until_seen 2; exit 124";
-    let words = ["sh", "-c", script];
+    let script = format!(
+        "until_seen() {{ while [ ! -e \"seen-$1\" ]; do sleep 0.01; done; }}\n\
+         echo one; until_seen 1; echo two >&2; until_seen 2; exit {TIMED_OUT}"
+    );
+    let words = ["sh", "-c", &script];
     let ended = follow(dir.path(), dir.path(), "x", &words, PATIENCE, &mut |text| {
         seen.push(text.to_owned());
         std::fs::write(dir.path().join(format!("seen-{}", seen.len())), "").expect("seen");
@@ -117,7 +118,7 @@ fn a_command_with_a_limit_under_a_second_ends() {
                 let dir = tempfile::tempdir().expect("temp");
                 let ended = start(dir.path(), &words);
                 // Without a limit of `timeout`, the command ends 60 s later, with no status.
-                assert_eq!(ended.status, Some(124), "{form}: {ended:?}");
+                assert_eq!(ended.status, Some(TIMED_OUT), "{form}: {ended:?}");
                 assert!(ended.timed_out, "{form}: {ended:?}");
                 assert!(!ended.completed(), "{form}: {ended:?}");
                 let why = ended.why_not_run(Duration::from_secs(180));
