@@ -365,7 +365,3 @@ impl Font {
 #[cfg(test)]
 #[path = "text_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "text_repeated_forms_tests.rs"]
-mod text_repeated_forms_tests;

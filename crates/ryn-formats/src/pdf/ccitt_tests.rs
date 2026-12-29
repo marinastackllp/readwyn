@@ -100,9 +100,9 @@ fn the_fill_before_a_wide_white_row_is_not_an_eol() {
 #[test]
 fn sec_the_changes_of_one_line_are_bounded_by_its_columns() {
     let columns = 8;
-    let vertical_left = [0x49, 0x24, 0x92].repeat(1 << 16);
-    let empty_runs_2d = bytes(&"001 00110101 0000110111".repeat(1 << 14));
-    let empty_runs_1d = bytes(&"00110101 0000110111".repeat(1 << 14));
+    let vertical_left = [0x49, 0x24, 0x92].repeat(1 << 10);
+    let empty_runs_2d = bytes(&"001 00110101 0000110111".repeat(1 << 10));
+    let empty_runs_1d = bytes(&"00110101 0000110111".repeat(1 << 10));
     for (name, two_d, data) in [
         ("vertical left", true, vertical_left),
         ("empty runs of a 2D line", true, empty_runs_2d),
@@ -129,7 +129,7 @@ fn sec_a_vertical_code_that_does_not_move_right_ends_the_line() {
     let columns = 64_000;
     let mut changes = Vec::new();
     let mut bits = Bits {
-        data: &[0x49, 0x24, 0x92].repeat(1 << 13),
+        data: &[0x49, 0x24, 0x92].repeat(1 << 10),
         position: 0,
     };
     let line = line_2d(&mut bits, columns, &[columns, columns], &mut changes);

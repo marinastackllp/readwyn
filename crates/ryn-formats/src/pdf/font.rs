@@ -321,13 +321,18 @@ pub(super) fn apply_differences(
 }
 
 /// `values`: the numbers that the array gives for each CID. The first of them is the advance.
-fn cid_widths(doc: &Document, cid_font: &Dict, key: &[u8], values: usize) -> HashMap<u32, f64> {
+fn cid_widths(
+    doc: &Document,
+    cid_font: &Dict,
+    key: &[u8],
+    values: usize,
+    mut budget: usize,
+) -> HashMap<u32, f64> {
     let mut widths = HashMap::new();
     let items = doc
         .get(cid_font, key)
         .and_then(Object::as_array)
         .unwrap_or_default();
-    let mut budget = MAX_CID_WIDTH_ASSIGNMENTS;
     let mut i = 0;
     while i < items.len() && budget > 0 {
         let Some(first) = doc.resolve(&items[i]).as_int() else {
@@ -498,11 +503,14 @@ impl Font {
             };
             let (widths, default_width) = if vertical {
                 let default = numbers::<2>(doc, cid_font, b"DW2").map_or(-1000.0, |[_, y]| y);
-                (cid_widths(doc, cid_font, b"W2", 3), default)
+                (
+                    cid_widths(doc, cid_font, b"W2", 3, MAX_CID_WIDTH_ASSIGNMENTS),
+                    default,
+                )
             } else {
                 let default = doc.get(cid_font, b"DW").and_then(Object::as_f64);
                 (
-                    cid_widths(doc, cid_font, b"W", 1),
+                    cid_widths(doc, cid_font, b"W", 1, MAX_CID_WIDTH_ASSIGNMENTS),
                     default.unwrap_or(1000.0),
                 )
             };

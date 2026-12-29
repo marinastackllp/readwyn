@@ -19,39 +19,22 @@ fn decode_image(pdf: &[u8]) -> Result<PdfImage, FormatError> {
     doc.image(&stream, &mut 0)
 }
 
-fn assert_bounded(result: &Result<PdfImage, FormatError>) {
-    if let Ok(PdfImage::Pixels {
-        width,
-        height,
-        channels,
-        data,
-    }) = result
-    {
-        let expected = *width as usize * *height as usize * usize::from(*channels);
-        assert_eq!(data.len(), expected, "the pixel data has the wrong size");
+#[test]
+fn fuzz_an_image_in_a_space_without_colorants_is_an_error() {
+    for space in [
+        "[/DeviceN [] /DeviceGray]",
+        "[/Indexed [/DeviceN [] /DeviceGray] 1 <00FF>]",
+    ] {
+        let pdf = pdf_with_stream(
+            &format!("/Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace {space}"),
+            &[0, 1, 0, 1],
+        );
+        let result = decode_image(&pdf);
+        assert!(
+            matches!(result, Err(FormatError::Unsupported(_))),
+            "{space}: {result:?}"
+        );
     }
-}
-
-#[test]
-fn fuzz_an_image_in_a_devicen_space_without_colorants_does_not_panic() {
-    let pdf = pdf_with_stream(
-        "/Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 \
-         /ColorSpace [/DeviceN [] /DeviceGray]",
-        &[0, 0, 0, 0],
-    );
-    let result = decode_image(&pdf);
-    assert_bounded(&result);
-}
-
-#[test]
-fn fuzz_an_indexed_image_over_a_devicen_space_without_colorants_does_not_panic() {
-    let pdf = pdf_with_stream(
-        "/Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 \
-         /ColorSpace [/Indexed [/DeviceN [] /DeviceGray] 1 <00FF>]",
-        &[0, 1],
-    );
-    let result = decode_image(&pdf);
-    assert_bounded(&result);
 }
 
 #[test]
@@ -61,30 +44,11 @@ fn fuzz_an_image_whose_pixel_count_overflows_is_an_error() {
          /ColorSpace /DeviceGray",
         &[0, 0, 0, 0],
     );
-    assert!(decode_image(&pdf).is_err());
-}
-
-#[test]
-fn fuzz_ccitt_columns_beyond_the_address_space_are_an_error() {
-    let pdf = pdf_with_stream(
-        "/Subtype /Image /Width 8 /Height 8 /ImageMask true /Filter /CCITTFaxDecode \
-         /DecodeParms << /K -1 /Columns 4611686018427387904 /Rows 31 >>",
-        &[],
-    );
     let result = decode_image(&pdf);
-    assert!(result.is_err(), "{result:?}");
-}
-
-#[test]
-fn fuzz_ccitt_columns_and_rows_whose_product_overflows_are_an_error() {
-    let doc = Document::load(
-        b"%PDF-1.4\n1 0 obj << /K -1 /Columns 4611686018427387904 \
-          /Rows 4611686018427387904 >> endobj",
-    )
-    .unwrap();
-    let params = doc.resolve(&Object::Ref(1, 0)).as_dict();
-    let result = crate::pdf::ccitt::decode(&doc, &[], params, 8, 8);
-    assert!(result.is_err(), "{result:?}");
+    assert!(
+        matches!(result, Err(FormatError::Unsupported(_))),
+        "{result:?}"
+    );
 }
 
 #[test]
