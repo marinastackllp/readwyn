@@ -27,8 +27,6 @@ pub(crate) fn collection(fonts: &[&[u8]]) -> Vec<u8> {
     out
 }
 
-/// The names and the letters of the font without its drawings and its rules, and with `glyf` as its
-/// only outline: a face costs almost nothing.
 fn small_font(font: &[u8], glyf: [u8; 4]) -> Vec<u8> {
     let original = FontRef::new(font).unwrap();
     let tables = [

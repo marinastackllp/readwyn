@@ -39,7 +39,6 @@ fn make_cb7_with(
     Some(out)
 }
 
-/// A comic whose archive has the last page first. Each page has 3,000 bytes.
 fn reversed_cb7(dir: &Path) -> (std::path::PathBuf, Vec<(&'static str, Vec<u8>)>) {
     let pages: Vec<(&str, Vec<u8>)> = ["9.jpg", "80.jpg", "700.jpg", "6000.jpg", "50000.jpg"]
         .into_iter()

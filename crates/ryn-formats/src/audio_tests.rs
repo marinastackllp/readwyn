@@ -78,7 +78,6 @@ fn a_clip_without_an_end_runs_to_the_end_of_the_file_and_a_clip_after_the_end_is
 
 #[test]
 fn a_wave_file_of_two_channels_plays_as_one_channel() {
-    // 1,000 frames in one second: the left channel is k / 4,096, the right one is silent.
     let mut data = Vec::new();
     for k in 0..1_000i16 {
         data.extend((k * 8).to_le_bytes());
@@ -96,6 +95,7 @@ fn a_wave_file_of_two_channels_plays_as_one_channel() {
     check(&bytes).unwrap();
     let pcm = clip(&bytes, 100, Some(400)).unwrap();
     assert_eq!(pcm.rate, 1_000);
+    // The mean of the left channel, k x 8 / 32,768, and of the silent right one.
     let expected: Vec<f32> = (100..400).map(|k| k as f32 / 8_192.0).collect();
     assert_eq!(pcm.samples, expected);
 }

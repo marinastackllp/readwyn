@@ -35,7 +35,6 @@ fn mobi_with_exth(kind: u32, payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// 17,000 different names: `aaa`, `baa`, `caa`.
 fn many_names() -> Vec<u8> {
     let letter = |n: usize| b'a' + (n % 26) as u8;
     let names: Vec<[u8; 3]> = (0..17_000)
