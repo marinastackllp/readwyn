@@ -175,7 +175,7 @@ fn new_text_settings_keep_the_place_and_drop_the_layouts() {
         ..ReaderSettings::default()
     };
     model.use_settings(wider);
-    assert_eq!(model.place.target, Some(20));
+    assert_eq!(model.place.target(), Some(20));
     assert!(model.pages.layouts.is_empty() && model.pages.counts.is_empty());
     assert_eq!(model.doc.settings.font_size, Some(30.0));
 }
@@ -246,7 +246,7 @@ fn the_spread_shows_only_when_no_place_waits() {
     assert!(!model.shows_spread());
     model.pages.layouts.insert(0, layout(1, false));
     assert!(model.shows_spread());
-    model.place.target = Some(3);
+    model.place.held.wait_for(Some(3));
     assert!(!model.shows_spread());
 }
 
@@ -346,15 +346,15 @@ fn a_jump_waits_for_its_place_and_starts_the_column_again() {
     let mut model = model(3);
     model.place.spread = spread(0, 4);
     model.place.scroll_y = 30.0;
-    model.place.anchor = Some(5);
+    model.place.held.reach(0, 5);
     model.place.pressed_chapter = Some(0);
     model.place.column_chapters = (0, 1);
     model.place.settled_page = Some((spread(0, 4), false));
-    model.place.go_to(2, 70);
+    model.place.go_to(2, 70, None);
     assert_eq!(model.place.spread, spread(2, 0));
-    assert_eq!(model.place.target, Some(70));
+    assert_eq!(model.place.target(), Some(70));
     assert_eq!(model.place.scroll_y, 0.0);
-    assert_eq!(model.place.anchor, None);
+    assert_eq!(model.place.held.anchor(), None);
     assert_eq!(model.place.pressed_chapter, None);
     assert_eq!(model.place.column_chapters, (2, 2));
     assert_eq!(model.place.settled_page, None);
@@ -378,10 +378,10 @@ fn a_turn_forward_goes_to_the_next_spread_and_ends_the_selection() {
     let mut model = model(2);
     model.pages.layouts.insert(0, layout(3, true));
     model.marks.selection = Some(1..4);
-    model.place.target = Some(2);
+    model.place.held.wait_for(Some(2));
     let to = model.turn_destination(Direction::Forward, None);
     assert_eq!(to, Some(spread(0, 1)));
-    assert_eq!(model.place.target, None);
+    assert_eq!(model.place.target(), None);
     assert_eq!(model.marks.selection, None);
     model.marks.selection = Some(1..4);
     assert_eq!(model.turn_destination(Direction::Backward, None), None);
@@ -414,7 +414,7 @@ fn a_turn_back_from_a_chapter_that_did_not_arrive_shows_the_end_of_the_chapter_b
         model.pages.geometry = Some(geometry);
         model.go_to(1, offset);
         model.update_spread_layouts(geometry, &NoMeasure);
-        assert_eq!(model.place.target, Some(offset), "the jump waits");
+        assert_eq!(model.place.target(), Some(offset), "the jump waits");
         let to = model
             .turn_destination(Direction::Backward, None)
             .expect("the chapter before");
@@ -466,7 +466,7 @@ fn the_chapter_title_and_the_share_follow_the_place_that_waits() {
     ];
     assert_eq!(model.chapter_title().as_deref(), Some("One"));
     assert_eq!(model.percent_share(), 0.0);
-    model.place.target = Some(50);
+    model.place.held.wait_for(Some(50));
     assert_eq!(model.chapter_title().as_deref(), Some("Two"));
     assert_eq!(model.percent_share(), 0.25);
 }
@@ -487,7 +487,7 @@ fn a_jump_stops_the_turn_and_ends_the_selection() {
     assert!(!model.place.is_turning());
     assert_eq!(model.marks.selection, None);
     assert_eq!(model.place.spread, spread(2, 0));
-    assert_eq!(model.place.target, Some(40));
+    assert_eq!(model.place.target(), Some(40));
 }
 
 #[test]
@@ -584,7 +584,7 @@ fn the_place_where_the_book_opens_keeps_its_percent_until_a_turn_or_a_jump() {
     };
     let jump: Move = |model| {
         model.go_to(0, 60);
-        model.place.target = None;
+        model.place.held.wait_for(None);
         model.place.spread.page = 6;
     };
     for (moves, percent) in [(turn, 30), (jump, 60)] {
@@ -594,7 +594,7 @@ fn the_place_where_the_book_opens_keeps_its_percent_until_a_turn_or_a_jump() {
             ReaderSettings::default(),
         );
         model.pages.layouts.insert(0, layout(10, true));
-        model.place.target = None;
+        model.place.held.wait_for(None);
         model.place.spread.page = 2;
         assert_eq!(model.percent(), 25);
         assert_eq!(model.percent_text(), "25%");
@@ -692,7 +692,7 @@ fn a_new_layout_of_the_view_pages_keeps_the_offset_of_the_last_jump() {
             ..model.doc.settings
         };
         model.use_settings(settings);
-        assert_eq!(model.place.target, Some(26), "change {n}");
+        assert_eq!(model.place.target(), Some(26), "change {n}");
         model.pages.layouts.insert(0, layout_at(starts));
         model.update_spread_layouts(geometry, &NoMeasure);
         assert!(shows(&model), "change {n}: the spread holds offset 26");
@@ -711,5 +711,5 @@ fn a_new_layout_of_the_view_pages_keeps_the_offset_of_the_last_jump() {
         ..model.doc.settings
     };
     model.use_settings(settings);
-    assert_eq!(model.place.target, Some(48));
+    assert_eq!(model.place.target(), Some(48));
 }

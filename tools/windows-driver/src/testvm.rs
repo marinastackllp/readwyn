@@ -183,7 +183,7 @@ fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i3
     let done = instance_scratch(vm)?.join(format!("{id}.done"));
     let start = Instant::now();
     while start.elapsed() < limit {
-        std::thread::sleep(Duration::from_secs(2));
+        ryn_incus::pause(Duration::from_secs(2));
         if incus
             .pull(vm, &format!(r"{RUNS}\{id}.done"), &done)
             .unwrap_or(false)

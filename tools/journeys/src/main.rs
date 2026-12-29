@@ -168,11 +168,15 @@ fn screen() -> Result<Verdict> {
 }
 
 fn list() -> Result<Verdict> {
-    for path in journey_files()? {
-        let journey = Journey::read(&path)?;
-        for language in ryn_text::languages() {
-            text::check_names(&journey, language)?;
-        }
+    let files = journey_files()?;
+    let journeys = files
+        .iter()
+        .map(|path| Journey::read(path))
+        .collect::<Result<Vec<_>>>()?;
+    for language in ryn_text::languages() {
+        text::check_names(&journeys, language)?;
+    }
+    for journey in journeys {
         println!("{}: {}", journey.id, journey.about);
         for (n, step) in journey.steps.iter().enumerate() {
             println!("  {}. {}", n + 1, step.name);

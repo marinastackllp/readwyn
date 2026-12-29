@@ -115,18 +115,18 @@ fn the_focus_goes_to_the_first_highlight_at_or_after_the_reading_place() {
         highlight("c", "two", 90),
     ]);
     model.place.spread.chapter = 1;
-    model.place.target = Some(30);
+    model.place.held.wait_for(Some(30));
     assert_eq!(model.highlight_row_here(&rows), Some(2));
-    model.place.target = Some(20);
+    model.place.held.wait_for(Some(20));
     assert_eq!(model.highlight_row_here(&rows), Some(1), "at the place");
-    model.place.target = Some(95);
+    model.place.held.wait_for(Some(95));
     assert_eq!(
         model.highlight_row_here(&rows),
         Some(2),
         "else the last row"
     );
     model.place.spread.chapter = 0;
-    model.place.target = Some(0);
+    model.place.held.wait_for(Some(0));
     assert_eq!(model.highlight_row_here(&rows), Some(0));
     assert_eq!(model.highlight_row_here(&[]), None);
 }

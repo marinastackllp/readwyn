@@ -111,7 +111,7 @@ impl ReaderModel {
     }
 
     pub fn current_entry(&self, current_offset: Option<u32>) -> Option<usize> {
-        let offset = self.place.target.or(current_offset).unwrap_or(0);
+        let offset = self.place.target().or(current_offset).unwrap_or(0);
         ryn_api::reading_place::current_entry(&self.doc.book.toc, self.place.spread.chapter, offset)
     }
 

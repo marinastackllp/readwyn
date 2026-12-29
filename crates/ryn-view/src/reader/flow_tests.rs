@@ -103,7 +103,7 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
     model.pages.layouts.insert(1, layout(2, true));
     assert!(!model.scroll_by(50.0));
     model.pages.geometry = Some(scroll(200.0));
-    model.place.anchor = Some(4);
+    model.place.held.reach(0, 4);
     assert!(model.scroll_by(50.0));
     assert_eq!(
         model.column_place(),
@@ -113,7 +113,7 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
             y: 50.0
         }
     );
-    assert_eq!(model.place.anchor, None);
+    assert_eq!(model.place.held.anchor(), None);
     assert!(model.scroll_by(100.0));
     assert_eq!(
         model.column_place(),
@@ -129,7 +129,7 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
         y: 0.0,
     });
     assert!(!model.scroll_by(-100.0));
-    model.place.target = Some(3);
+    model.place.held.wait_for(Some(3));
     assert!(!model.scroll_by(50.0));
     assert_eq!(model.place.scroll_y, 0.0);
 }
@@ -180,7 +180,7 @@ fn in_the_view_pages_a_screen_reader_wants_the_chapter_of_the_spread_in_full() {
 fn a_place_that_waits_goes_to_the_top_of_the_column_once_its_chapter_is_laid_out() {
     let mut model = model(3, ReadingView::Scroll);
     model.pages.layouts.insert(0, layout(3, true));
-    model.place.target = Some(25);
+    model.place.held.wait_for(Some(25));
     model.update_column(scroll(600.0), &FakeMeasure);
     assert_eq!(
         model.place.spread,
@@ -190,18 +190,18 @@ fn a_place_that_waits_goes_to_the_top_of_the_column_once_its_chapter_is_laid_out
         }
     );
     assert_eq!(model.place.scroll_y, 0.0);
-    assert_eq!(model.place.anchor, Some(25));
-    assert_eq!(model.place.target, None);
+    assert_eq!(model.place.held.anchor(), Some((0, 25)));
+    assert_eq!(model.place.target(), None);
     assert_eq!(model.place.column_chapters, (0, 0));
 }
 
 #[test]
 fn a_place_whose_chapter_is_not_laid_out_keeps_waiting() {
     let mut model = model(3, ReadingView::Scroll);
-    model.place.target = Some(25);
+    model.place.held.wait_for(Some(25));
     model.update_column(scroll(600.0), &FakeMeasure);
-    assert_eq!(model.place.target, Some(25));
-    assert_eq!(model.place.anchor, None);
+    assert_eq!(model.place.target(), Some(25));
+    assert_eq!(model.place.held.anchor(), None);
 }
 
 fn four_lines(index: u32, note: bool) -> RenderChapter {
@@ -269,6 +269,35 @@ fn the_view_keeps_the_end_of_a_chapter_that_loses_its_last_page_with_a_note() {
         let shown: Vec<_> = shown.iter().map(|s| (s.chapter, s.page)).collect();
         assert_eq!(shown, [(0, 0), (1, 0)]);
     }
+}
+
+#[test]
+fn a_new_note_keeps_the_place_inside_its_page() {
+    let mut model = model(2, ReadingView::Pages);
+    model.use_layout_key(LayoutKey {
+        width: 100.0,
+        height: 60.0,
+        family: "Literata",
+        font_size: 10.0,
+        line_spacing: 1.5,
+        spacing: Spacing {
+            letter: 0.0,
+            word: 0.0,
+        },
+        fonts: 0,
+        scroll: false,
+    });
+    let geometry = Geometry {
+        scroll: false,
+        ..scroll(60.0)
+    };
+    model.keep_chapter(0, 1, four_lines(0, false));
+    model.go_to(0, 25);
+    model.update_spread_layouts(geometry, &FakeMeasure);
+    assert_eq!(model.current_offset(), Some(0), "the start of the page");
+    model.keep_chapter(0, 2, four_lines(0, true));
+    model.update_spread_layouts(geometry, &FakeMeasure);
+    assert_eq!(model.place_to_show(), Some((0, 25)));
 }
 
 #[test]

@@ -338,7 +338,7 @@ fn copy_files(
         return Err(format!("the copy into {vm} ended with {code}"));
     }
     // A short pause lets the server of the container see the end of the reader.
-    std::thread::sleep(Duration::from_millis(200));
+    ryn_incus::pause(Duration::from_millis(200));
     Ok(())
 }
 

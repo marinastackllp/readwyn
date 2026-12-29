@@ -20,6 +20,16 @@ fn the_words_of_ryn_vnc_parse() {
         "1",
         "scroll",
         "-3",
+        "mousedown",
+        "1",
+        "mouseup",
+        "3",
+        "keydown",
+        "shift",
+        "keyup",
+        "ctrl",
+        "capture",
+        "c.png",
     ])
     .unwrap();
     assert_eq!(actions[0], Action::Move(10, 20));
@@ -36,6 +46,16 @@ fn the_words_of_ryn_vnc_parse() {
     assert_eq!(actions[5], Action::Shot(PathBuf::from("s.png")));
     assert_eq!(actions[6], Action::DoubleClick(1));
     assert_eq!(actions[7], Action::Scroll(-3));
+    assert_eq!(
+        actions[8..],
+        [
+            Action::MouseDown(1),
+            Action::MouseUp(3),
+            Action::KeyDown(VK_SHIFT),
+            Action::KeyUp(VK_CONTROL),
+            Action::Shot(PathBuf::from("c.png")),
+        ]
+    );
 }
 
 #[test]
