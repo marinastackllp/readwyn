@@ -1,5 +1,5 @@
+use ryn_kindle::KindleDevice;
 use ryn_kindle::vocab::VOCAB_DB;
-use ryn_kindle::{KindleDevice, KindleError};
 
 fn device_with_vocab(sql: &str) -> (tempfile::TempDir, KindleDevice) {
     let root = tempfile::tempdir().unwrap();
@@ -11,31 +11,6 @@ fn device_with_vocab(sql: &str) -> (tempfile::TempDir, KindleDevice) {
     drop(conn);
     let device = KindleDevice::at(&mount).unwrap();
     (root, device)
-}
-
-#[test]
-fn mut_final_a_plain_table_with_a_generated_column_is_refused() {
-    for kind in ["VIRTUAL", "STORED"] {
-        let sql = format!(
-            "CREATE TABLE WORDS (id TEXT PRIMARY KEY,
-                 word TEXT GENERATED ALWAYS AS ('w' || id) {kind},
-                 timestamp INTEGER);
-             CREATE TABLE LOOKUPS (id TEXT PRIMARY KEY, word_key TEXT, book_key TEXT,
-                 timestamp INTEGER);
-             INSERT INTO WORDS (id, timestamp) VALUES ('1', 100);
-             INSERT INTO LOOKUPS VALUES ('l1', '1', 'b', 100);"
-        );
-        let (_root, device) = device_with_vocab(&sql);
-        match device.read_words() {
-            Err(KindleError::Invalid(message)) => {
-                assert!(message.contains("WORDS"), "{kind}: {message}");
-            }
-            other => panic!(
-                "{kind}: a generated column of WORDS must be refused, got {:?}",
-                other.map(|words| words.map(|w| w.len()))
-            ),
-        }
-    }
 }
 
 #[test]

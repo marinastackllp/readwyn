@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
@@ -13,7 +13,7 @@ use crate::test_host::TestDeviceSyncHost;
 const WAIT: Duration = Duration::from_secs(10);
 
 #[test]
-fn a_device_ejects_after_a_write_of_more_than_30_seconds() {
+fn a_device_ejects_after_the_end_of_its_write() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = ryn_host::TestHost::new();
     host.paths.mount_roots = vec![dir.path().join("Volumes")];
@@ -21,33 +21,22 @@ fn a_device_ejects_after_a_write_of_more_than_30_seconds() {
     ryn_fixtures::kobo::write_device(&kobo, &[]);
     let host = TestDeviceSyncHost::new(host);
     let core = DeviceSync::new(&host);
-    let ejects = Arc::new(Mutex::new(0));
-    let counted = ejects.clone();
-    core.set_ejector(Box::new(move |_, _| {
-        *counted.lock() += 1;
+    let ejects = Arc::new(Mutex::new(Vec::new()));
+    let seen = ejects.clone();
+    core.set_ejector(Box::new(move |mount, _| {
+        seen.lock().push(ryn_device::facts::is_writing(mount));
         Ok(())
     }));
 
     let write = begin_write(&kobo);
     std::thread::scope(|scope| {
         let write = write;
-        let (ended, end) = mpsc::channel();
-        let (core, kobo) = (&core, &kobo);
-        scope.spawn(move || {
-            let _ = ended.send(core.eject(kobo));
-        });
-        assert_eq!(
-            end.recv_timeout(Duration::from_secs(31)),
-            Err(RecvTimeoutError::Timeout),
-            "the eject waits while the write goes on"
-        );
-        assert_eq!(*ejects.lock(), 0);
+        let eject = scope.spawn(|| core.eject(&kobo));
+        ryn_device::facts::test_waits::until_a_thread_waits();
         drop(write);
-        end.recv_timeout(WAIT)
-            .expect("the write ended, and the eject goes on")
-            .unwrap();
+        eject.join().unwrap().unwrap();
     });
-    assert_eq!(*ejects.lock(), 1);
+    assert_eq!(*ejects.lock(), [false], "one eject, without a write");
 }
 
 struct LateBus {

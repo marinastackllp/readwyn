@@ -1,85 +1,61 @@
+use gpui::{Entity, TestAppContext, VisualTestContext};
+
 use super::*;
 
-struct Field {
-    content: String,
-    selected: Range<usize>,
-    marked: Option<Range<usize>>,
+type Cx<'a> = &'a mut VisualTestContext;
+type Act = fn(&mut TextInput, &mut Window, &mut Context<TextInput>);
+
+fn note(cx: &mut TestAppContext) -> (Entity<TextInput>, Cx<'_>) {
+    cx.update(|cx| {
+        crate::install(cx);
+        crate::theme::apply(ryn_api::Appearance::default(), cx);
+    });
+    cx.add_window_view(|_, cx| TextInput::multiline("", cx))
 }
 
-impl Field {
-    fn with_text(text: &str) -> Field {
-        Field {
-            content: text.to_owned(),
-            selected: text.len()..text.len(),
-            marked: None,
-        }
-    }
+type TextMarkedSelected<'a> = (&'a str, Option<Range<usize>>, Range<usize>);
 
-    fn set_marked_text(&mut self, text: &str, selected_utf16: Range<usize>) {
-        let range = edit_range(&self.content, None, self.marked.as_ref(), &self.selected);
-        let (content, marked, selected) =
-            mark_text(&self.content, range, text, Some(&selected_utf16));
-        self.content = content;
-        self.marked = marked;
-        self.selected = selected;
-    }
-
-    fn unmark_text(&mut self) {
-        self.marked = None;
-    }
-
-    fn insert_text(&mut self, text: &str) {
-        let range = edit_range(&self.content, None, self.marked.as_ref(), &self.selected);
-        let (content, selected) = replace_text(&self.content, range, text);
-        self.content = content;
-        self.selected = selected;
-        self.marked = None;
-    }
-
-    fn backspace(&mut self) {
-        if self.selected.is_empty() {
-            let at = self.selected.end;
-            let previous = self
-                .content
-                .grapheme_indices(true)
-                .rev()
-                .find_map(|(i, _)| (i < at).then_some(i))
-                .unwrap_or(0);
-            self.selected = previous..at;
-        }
-        self.insert_text("");
-    }
-
-    fn home(&self) -> usize {
-        line_start(&self.content, self.selected.end)
-    }
-
-    fn end(&self) -> usize {
-        line_end(&self.content, self.selected.end)
-    }
-
-    fn copy(&self) -> Option<String> {
-        if self.selected.is_empty() {
-            return None;
-        }
-        Some(self.content[self.selected.clone()].to_string())
-    }
-
-    fn cut(&mut self) -> Option<String> {
-        let copied = self.copy();
-        if copied.is_some() {
-            self.insert_text("");
-        }
-        copied
-    }
+#[track_caller]
+fn after(
+    case: &str,
+    field: &Entity<TextInput>,
+    cx: Cx,
+    text: &str,
+    acts: &[Act],
+    state: TextMarkedSelected,
+) {
+    cx.update(|window, cx| {
+        field.update(cx, |field, cx| {
+            window.focus(&field.focus_handle);
+            field.set_text(text, cx);
+            field.move_to(text.len(), cx);
+            for act in acts {
+                act(field, window, cx);
+            }
+        })
+    });
+    cx.run_until_parked();
+    field.read_with(cx, |field, _| {
+        let (marked, selected) = (field.marked_range.clone(), field.selected_range.clone());
+        assert_eq!((field.text().as_str(), marked, selected), state, "{case}");
+    });
 }
 
-fn an_emptied_composition() -> Field {
-    let mut field = Field::with_text("");
-    field.set_marked_text("k", 1..1);
-    field.set_marked_text("", 0..0);
-    field
+fn compose(field: &mut TextInput, text: &str, window: &mut Window, cx: &mut Context<TextInput>) {
+    let caret = text.encode_utf16().count();
+    field.replace_and_mark_text_in_range(None, text, Some(caret..caret), window, cx);
 }
+
+const COMPOSE_K: Act = |field, window, cx| compose(field, "k", window, cx);
+const EMPTY: Act = |field, window, cx| compose(field, "", window, cx);
+const COMPOSE_KANA: Act = |field, window, cx| compose(field, "か", window, cx);
+const ACCEPT: Act = |field, window, cx| field.unmark_text(window, cx);
+const TYPE_X: Act = |field, window, cx| field.replace_text_in_range(None, "x", window, cx);
+const HOME: Act = |field, window, cx| field.home(&Home, window, cx);
+const END: Act = |field, window, cx| field.end(&End, window, cx);
+const BACKSPACE: Act = |field, window, cx| field.backspace(&Backspace, window, cx);
+const COPY: Act = |field, window, cx| field.run_menu(MenuCommand::Copy, window, cx);
+const CUT: Act = |field, window, cx| field.run_menu(MenuCommand::Cut, window, cx);
 
 #[test]
 fn the_selection_of_marked_text_is_relative_to_the_marked_text() {
@@ -122,76 +98,65 @@ fn an_edit_range_stays_inside_the_content_on_char_boundaries() {
 }
 
 #[test]
-fn home_after_an_emptied_composition_stays_in_the_note() {
-    let field = an_emptied_composition();
-    assert_eq!(field.home(), 0);
+fn a_note_with_an_emptied_composition_takes_each_key() {
+    let mut cx = TestAppContext::single();
+    let (field, cx) = note(&mut cx);
+    let empty = ("", None, 0..0);
+    for (key, act, state) in [
+        ("home", HOME, empty.clone()),
+        ("end", END, empty.clone()),
+        ("copy", COPY, empty.clone()),
+        ("cut", CUT, empty.clone()),
+        ("backspace", BACKSPACE, empty),
+        ("a letter", COMPOSE_K, ("k", Some(0..1), 1..1)),
+    ] {
+        after(key, &field, cx, "", &[COMPOSE_K, EMPTY, act], state);
+    }
 }
 
 #[test]
-fn end_after_an_emptied_composition_stays_in_the_note() {
-    let field = an_emptied_composition();
-    assert_eq!(field.end(), 0);
-}
-
-#[test]
-fn copy_and_cut_after_an_emptied_composition_take_nothing() {
-    let field = an_emptied_composition();
-    assert_eq!(field.copy(), None);
-    let mut field = an_emptied_composition();
-    assert_eq!(field.cut(), None);
-    assert_eq!(field.content, "");
-}
-
-#[test]
-fn backspace_after_an_emptied_composition_keeps_the_note_empty() {
-    let mut field = an_emptied_composition();
-    field.backspace();
-    assert_eq!(field.content, "");
-    assert_eq!(field.selected, 0..0);
-}
-
-#[test]
-fn a_key_after_an_emptied_composition_composes_again() {
-    let mut field = an_emptied_composition();
-    field.set_marked_text("k", 1..1);
-    assert_eq!(field.content, "k");
-    assert_eq!(field.marked, Some(0..1));
-    assert_eq!(field.selected, 1..1);
-}
-
-#[test]
-fn a_key_after_a_composition_that_ends_after_accented_letters_goes_at_the_caret() {
-    let mut field = Field::with_text("éé");
-    field.set_marked_text("k", 1..1);
-    field.unmark_text();
-    field.insert_text("x");
-    assert_eq!(field.content, "éékx");
-    assert_eq!(field.selected, 6..6);
-}
-
-#[test]
-fn a_new_composition_after_an_accented_letter_goes_at_the_caret() {
-    let mut field = Field::with_text("é");
-    field.set_marked_text("k", 1..1);
-    field.unmark_text();
-    field.set_marked_text("k", 1..1);
-    assert_eq!(field.content, "ékk");
-    assert_eq!(field.marked, Some(3..4));
-    assert_eq!(field.selected, 4..4);
-}
-
-#[test]
-fn a_kana_composed_after_accented_letters_leaves_the_caret_after_it() {
-    let mut field = Field::with_text("éé");
-    field.set_marked_text("k", 1..1);
-    field.set_marked_text("か", 1..1);
-    assert_eq!(field.content, "ééか");
-    assert_eq!(field.copy(), None);
-    assert_eq!(field.cut(), None);
-    assert_eq!(field.selected, 7..7);
-    assert_eq!(field.home(), 0);
-    assert_eq!(field.end(), 7);
-    field.unmark_text();
-    field.insert_text("x");
-    assert_eq!(field.content, "ééかx");
+fn a_text_after_accented_letters_goes_at_the_caret() {
+    let mut cx = TestAppContext::single();
+    let (field, cx) = note(&mut cx);
+    let cases: [(&str, &str, &[Act], TextMarkedSelected); 6] = [
+        (
+            "a letter",
+            "éé",
+            &[COMPOSE_K, ACCEPT, TYPE_X],
+            ("éékx", None, 6..6),
+        ),
+        (
+            "a new composition",
+            "é",
+            &[COMPOSE_K, ACCEPT, COMPOSE_K],
+            ("ékk", Some(3..4), 4..4),
+        ),
+        (
+            "copy and cut without a selection",
+            "éé",
+            &[COMPOSE_K, COMPOSE_KANA, COPY, CUT],
+            ("ééか", Some(4..7), 7..7),
+        ),
+        (
+            "home",
+            "éé",
+            &[COMPOSE_K, COMPOSE_KANA, HOME],
+            ("ééか", Some(4..7), 0..0),
+        ),
+        (
+            "end",
+            "éé",
+            &[COMPOSE_K, COMPOSE_KANA, HOME, END],
+            ("ééか", Some(4..7), 7..7),
+        ),
+        (
+            "a letter after a kana",
+            "éé",
+            &[COMPOSE_K, COMPOSE_KANA, ACCEPT, TYPE_X],
+            ("ééかx", None, 8..8),
+        ),
+    ];
+    for (case, text, acts, state) in cases {
+        after(case, &field, cx, text, acts, state);
+    }
 }

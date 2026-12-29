@@ -50,15 +50,24 @@ fn a_job_gives_its_answer() {
 
 #[test]
 fn a_job_past_its_time_limit_is_busy_and_the_next_job_waits_for_it() {
-    let worker = Worker::start(()).unwrap();
-    let late = worker.run(Duration::from_millis(50), |_, _| {
-        std::thread::sleep(Duration::from_millis(400));
+    let worker = Worker::start(Vec::new()).unwrap();
+    let (started, wait_for_start) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let late = worker.run(Duration::from_millis(10), move |done: &mut Vec<u32>, _| {
+        started.send(()).unwrap();
+        released.recv().unwrap();
+        done.push(1);
         Ok(1)
     });
     assert_eq!(late, Err(MtpError::Busy));
+    wait_for_start.recv().unwrap();
     assert!(worker.busy(), "the thread still runs the late job");
-    let next = worker.run(Duration::from_secs(5), |_, _| Ok(2));
-    assert_eq!(next, Ok(2));
+    release.send(()).unwrap();
+    let next = worker.run(Duration::from_secs(20), |done, _| {
+        done.push(2);
+        Ok(done.clone())
+    });
+    assert_eq!(next, Ok(vec![1, 2]));
     assert!(!worker.busy());
 }
 
@@ -72,18 +81,6 @@ fn a_stopped_worker_takes_no_job() {
     );
 }
 
-fn late(after: Duration) -> impl Future<Output = u32> {
-    let end = Instant::now() + after;
-    futures::future::poll_fn(move |context| {
-        if Instant::now() >= end {
-            return std::task::Poll::Ready(1);
-        }
-        std::thread::sleep(Duration::from_millis(1));
-        context.waker().wake_by_ref();
-        std::task::Poll::Pending
-    })
-}
-
 #[test]
 fn a_request_drops_at_its_deadline() {
     struct Dropped(Arc<AtomicBool>);
@@ -94,22 +91,22 @@ fn a_request_drops_at_its_deadline() {
     }
     let dropped = Arc::new(AtomicBool::new(false));
     let guard = Dropped(dropped.clone());
-    let start = Instant::now();
+    let deadline = Instant::now() + Duration::from_millis(10);
     let answer = block_on_until(
         async move {
             let _guard = guard;
-            late(Duration::from_secs(3)).await
+            std::future::pending::<u32>().await
         },
-        start + Duration::from_millis(100),
+        deadline,
     );
     assert_eq!(answer, Err(MtpError::Busy));
-    assert!(start.elapsed() >= Duration::from_millis(100));
+    assert!(Instant::now() >= deadline);
     assert!(dropped.load(Ordering::SeqCst));
 }
 
 #[test]
 fn a_request_in_time_gives_its_answer() {
-    let later = Instant::now() + Duration::from_secs(5);
+    let later = Instant::now() + Duration::from_secs(20);
     assert_eq!(block_on_until(async { 7 }, later), Ok(7));
     let past = Instant::now();
     assert_eq!(block_on_until(async { 7 }, past), Err(MtpError::Busy));
@@ -117,25 +114,20 @@ fn a_request_in_time_gives_its_answer() {
 
 #[test]
 fn the_call_limit_bounds_a_request_that_reads_no_file_and_a_write_has_none() {
-    let write = Bound {
-        deadline: None,
-        call: Duration::from_millis(50),
-    };
-    assert_eq!(write.transfer(late(Duration::from_millis(200))), Ok(1));
-    assert_eq!(write.ask(late(Duration::from_secs(3))), Err(MtpError::Busy));
-    let read = Bound {
-        deadline: Some(Instant::now() + Duration::from_secs(20)),
-        call: Duration::from_millis(50),
-    };
-    let start = Instant::now();
-    assert_eq!(read.ask(late(Duration::from_secs(3))), Err(MtpError::Busy));
-    assert!(start.elapsed() < Duration::from_secs(5));
-    let transfer = Bound {
-        deadline: Some(Instant::now() + Duration::from_millis(50)),
-        call: Duration::from_secs(20),
-    };
-    assert_eq!(
-        transfer.transfer(late(Duration::from_secs(3))),
-        Err(MtpError::Busy)
-    );
+    let now = Instant::now();
+    let later = Some(now + Duration::from_secs(60));
+    let (none, long) = (Duration::ZERO, Duration::from_secs(60));
+    for (deadline, call, transfers, asks) in [
+        (None, none, true, false),
+        (None, long, true, true),
+        (later, none, true, false),
+        (later, long, true, true),
+        (Some(now), long, false, false),
+    ] {
+        let bound = Bound { deadline, call };
+        let answer = |given: bool| if given { Ok(7) } else { Err(MtpError::Busy) };
+        let case = format!("deadline {deadline:?}, call {call:?}");
+        assert_eq!(bound.transfer(async { 7 }), answer(transfers), "{case}");
+        assert_eq!(bound.ask(async { 7 }), answer(asks), "{case}");
+    }
 }

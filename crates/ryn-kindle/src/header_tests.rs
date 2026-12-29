@@ -113,7 +113,7 @@ fn an_exth_entry_that_does_not_fit_ends_the_list() {
     assert!(header.authors.is_empty());
 }
 
-fn file_with(record0: &[u8], kind: &[u8; 8], count: u16) -> tempfile::NamedTempFile {
+fn file_with(record0: &[u8], next: &[u8], kind: &[u8; 8], count: u16) -> tempfile::NamedTempFile {
     let mut bytes = vec![0u8; 78];
     bytes[..4].copy_from_slice(b"Name");
     bytes[60..68].copy_from_slice(kind);
@@ -125,7 +125,7 @@ fn file_with(record0: &[u8], kind: &[u8; 8], count: u16) -> tempfile::NamedTempF
     bytes.extend([0; 4]);
     bytes.extend([0, 0]);
     bytes.extend(record0);
-    bytes.extend(b"next");
+    bytes.extend(next);
     let file = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(file.path(), bytes).unwrap();
     file
@@ -133,28 +133,37 @@ fn file_with(record0: &[u8], kind: &[u8; 8], count: u16) -> tempfile::NamedTempF
 
 #[test]
 fn a_file_gives_a_header_only_with_a_sound_first_record() {
-    let plain = vec![0u8; 16];
-    let read = |file: tempfile::NamedTempFile| read_header(file.path());
-    assert!(read(file_with(&plain, b"BOOKMOBI", 2)).is_some());
-    assert!(read(file_with(&plain, b"TEXtREAd", 2)).is_some());
-    assert_eq!(read(file_with(&plain, b"OTHERXXX", 2)), None);
-    assert_eq!(read(file_with(&plain, b"BOOKMOBI", 0)), None);
-    assert_eq!(read(file_with(&[], b"BOOKMOBI", 2)), None);
-    assert_eq!(
-        read(file_with(&vec![0; (1 << 20) + 1], b"BOOKMOBI", 2)),
-        None
-    );
-    assert!(read(file_with(&vec![0; 1 << 20], b"BOOKMOBI", 2)).is_some());
-}
-
-#[test]
-fn a_palmdoc_book_has_its_database_name() {
-    let mut r = vec![0u8; 16];
-    r[4..8].copy_from_slice(&500u32.to_be_bytes());
-    let header = parse_record0(&r, b"Plain_Text\0\0");
-    assert_eq!(header.title.as_deref(), Some("Plain_Text"));
-    assert_eq!(header.text_length, 500);
-    assert_eq!(header.unique_id, None);
+    const MIB: usize = 1 << 20;
+    let sound = record0("Dune", &[(100, "Frank Herbert")], 10, 7);
+    let of_length = |length: usize| {
+        let mut record = sound.clone();
+        record.resize(length, 0);
+        record
+    };
+    let read = |record: &[u8], kind: &[u8; 8], count: u16| {
+        read_header(file_with(record, &sound, kind, count).path()).and_then(|header| header.title)
+    };
+    let dune = Some("Dune".to_owned());
+    let cases = [
+        ("a MOBI book", read(&sound, b"BOOKMOBI", 2), dune.clone()),
+        ("a PalmDOC book", read(&sound, b"TEXtREAd", 2), dune.clone()),
+        ("another database", read(&sound, b"OTHERXXX", 2), None),
+        ("no records", read(&sound, b"BOOKMOBI", 0), None),
+        ("an empty record 0", read(&[], b"BOOKMOBI", 2), None),
+        (
+            "a record 0 of 1 MiB",
+            read(&of_length(MIB), b"BOOKMOBI", 2),
+            dune,
+        ),
+        (
+            "a record 0 over 1 MiB",
+            read(&of_length(MIB + 1), b"BOOKMOBI", 2),
+            None,
+        ),
+    ];
+    for (what, title, expected) in cases {
+        assert_eq!(title, expected, "{what}");
+    }
 }
 
 fn utf16_record0(title: &str, exth: &[(u32, &str)]) -> Vec<u8> {

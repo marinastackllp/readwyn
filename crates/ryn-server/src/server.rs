@@ -528,6 +528,7 @@ pub struct Server {
     network_paused: AtomicBool,
     attached_networks: Mutex<AttachedNetworks>,
     network_watch: AtomicBool,
+    handshake_deadline: Mutex<std::time::Duration>,
 }
 
 type AttachedNetworks = Arc<dyn Fn() -> Vec<crate::network_marks::Attached> + Send + Sync>;
@@ -820,6 +821,7 @@ impl Server {
             network_paused: AtomicBool::new(false),
             attached_networks: Mutex::new(Arc::new(crate::network_marks::attached)),
             network_watch: AtomicBool::new(false),
+            handshake_deadline: Mutex::new(HANDSHAKE_DEADLINE),
         });
         for (job, folder) in handed {
             server.watch_import(job, folder);

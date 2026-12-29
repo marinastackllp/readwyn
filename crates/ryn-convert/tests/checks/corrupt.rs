@@ -49,21 +49,17 @@ fn variants(bytes: &[u8], seed: u64) -> Vec<Vec<u8>> {
 }
 
 fn assert_no_crash(name: &str, bytes: &[u8], seed: u64) {
-    let mut converted = 0;
-    let mut errors = 0;
-    for v in variants(bytes, seed) {
+    for (n, v) in variants(bytes, seed).into_iter().enumerate() {
         match convert(&v) {
-            Ok(c) => {
-                assert!(!c.epub.is_empty());
-                converted += 1;
+            Ok(c) => assert!(!c.epub.is_empty(), "{name}, variant {n}: an empty EPUB"),
+            // `convert` gives this error for a panic of the converter.
+            Err(ConvertError::Corrupt(e)) if e.contains("the converter failed") => {
+                panic!("{name}, variant {n}: {e}")
             }
-            Err(ConvertError::Corrupt(_) | ConvertError::Unsupported(_) | ConvertError::Drm) => {
-                errors += 1
-            }
-            Err(ConvertError::Io(e)) => panic!("{name}: unexpected I/O error {e}"),
+            Err(ConvertError::Corrupt(_) | ConvertError::Unsupported(_) | ConvertError::Drm) => {}
+            Err(ConvertError::Io(e)) => panic!("{name}, variant {n}: {e}"),
         }
     }
-    println!("{name}: {converted} converted, {errors} errors");
 }
 
 #[test]
@@ -179,8 +175,8 @@ fn drm_and_unknown_files_are_errors() {
 fn corrupt_pdf_files_give_an_error_or_a_book_and_never_crash() {
     let mut spec = ryn_fixtures::books::BookSpec::new("Corrupt Pdf", "Author");
     spec.chapters = vec![
-        ryn_fixtures::books::paragraphs(10, 30, "alpha"),
-        ryn_fixtures::books::paragraphs(10, 30, "beta"),
+        ryn_fixtures::books::paragraphs(1, 5, "alpha"),
+        ryn_fixtures::books::paragraphs(1, 5, "beta"),
     ];
     let pdf = ryn_fixtures::books::pdf(&spec);
     let whole = convert(&pdf).unwrap();

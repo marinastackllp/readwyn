@@ -141,9 +141,10 @@ fn a_very_long_review_fits_without_a_measure_of_the_text_that_does_not_show() {
     assert!(measured < 10 * text.len(), "{measured} bytes");
 }
 
+/// On the other systems, the reference images give the size and the corners.
+#[cfg(target_os = "macos")]
 #[test]
 fn each_shape_paints_at_twice_its_size_with_round_corners() {
-    #[cfg(target_os = "macos")]
     crate::fonts::register_with_core_text();
     for (shape, (w, h)) in [
         (ReviewShape::Portrait, (840, 1280)),
@@ -198,14 +199,13 @@ fn the_pngs_match_their_reference_images() {
 fn a_review_with_paragraphs_in_two_directions_paints() {
     #[cfg(target_os = "macos")]
     crate::fonts::register_with_core_text();
+    let mut card = card("", false);
+    let mut p = Painter::<Surface>::new(300., 40.);
     for separator in ['\u{2029}', '\u{85}', '\u{1c}', '\u{1d}', '\u{1e}'] {
-        let review = format!("\u{5e1}\u{5e4}\u{5e8}{separator}A great book");
-        for (shape, (w, h)) in [
-            (ReviewShape::Portrait, (840, 1280)),
-            (ReviewShape::Wide, (1200, 630)),
-        ] {
-            let image = paint(&card(&review, false), shape);
-            assert_eq!((image.width(), image.height()), (w, h), "{separator:?}");
-        }
+        card.text.review = format!("\u{5e1}\u{5e4}\u{5e8}{separator}A great book");
+        let fit = review_lines(&mut p, &card, 300., 40., KIND);
+        let shown = fit.lines.concat();
+        assert!(shown.contains("great book"), "{separator:?}: {fit:?}");
+        draw_review(&mut p, &card, &fit, 0., 0.);
     }
 }

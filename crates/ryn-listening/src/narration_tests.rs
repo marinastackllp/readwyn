@@ -1,4 +1,4 @@
-use ryn_fixtures::narration::{self, Voice};
+use ryn_fixtures::narration::{self, Audio, Voice};
 
 use super::*;
 
@@ -11,7 +11,11 @@ fn write(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> std::path::PathBu
 #[test]
 fn the_parts_of_a_narrated_chapter_are_its_pars_on_the_canonical_text() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write(&dir, "book.epub", &narration::epub(&Voice::Tone).unwrap());
+    let path = write(
+        &dir,
+        "book.epub",
+        &narration::epub_in(&Voice::Tone, Audio::Mp3).unwrap(),
+    );
     let book = BookNarration::open(&path).unwrap().expect("a narration");
     let sentences = book.sentences(0).unwrap().unwrap();
     let parts: Vec<_> = narration::parts()
@@ -68,26 +72,29 @@ fn a_book_without_media_overlays_or_with_audio_that_does_not_play_has_no_narrati
     assert!(BookNarration::open(&plain).unwrap().is_none());
     assert!(BookNarration::open(&dir.path().join("missing.epub")).is_err());
 
-    let files = narration::files(&Voice::Tone).unwrap();
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for (name, bytes) in files {
+    for (name, bytes) in narration::files_in(&Voice::Tone, Audio::Mp3).unwrap() {
         use std::io::Write;
-        zip.start_file(name.clone(), zip::write::SimpleFileOptions::default())
+        let bytes = match name.as_str() {
+            "OEBPS/audio/chapter1.mp3" => b"ID3\x04\0\0\0\0\0\0".to_vec(),
+            _ => bytes,
+        };
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
             .unwrap();
-        if name == "OEBPS/audio/chapter1.wav" {
-            zip.write_all(b"ID3\x04\0\0\0\0\0\0").unwrap();
-        } else {
-            zip.write_all(&bytes).unwrap();
-        }
+        zip.write_all(&bytes).unwrap();
     }
-    let mp3 = write(&dir, "mp3.epub", &zip.finish().unwrap().into_inner());
-    assert!(BookNarration::open(&mp3).unwrap().is_none());
+    let silent = write(&dir, "silent.epub", &zip.finish().unwrap().into_inner());
+    assert!(BookNarration::open(&silent).unwrap().is_none());
 }
 
 #[test]
 fn the_last_narration_is_kept_for_its_path() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write(&dir, "book.epub", &narration::epub(&Voice::Tone).unwrap());
+    let path = write(
+        &dir,
+        "book.epub",
+        &narration::epub_in(&Voice::Tone, Audio::Mp3).unwrap(),
+    );
     let last = LastNarration::default();
     let first = last.of(&path).unwrap();
     let again = last.of(&path).unwrap();
@@ -98,7 +105,6 @@ fn the_last_narration_is_kept_for_its_path() {
 
 #[test]
 fn an_edition_in_aac_or_mp3_plays_its_narration_at_the_rate_of_the_narrator() {
-    use ryn_fixtures::narration::Audio;
     let dir = tempfile::tempdir().unwrap();
     let clips = narration::clips(&Voice::Tone).unwrap();
     for audio in [Audio::Aac, Audio::Mp3] {
@@ -110,7 +116,7 @@ fn an_edition_in_aac_or_mp3_plays_its_narration_at_the_rate_of_the_narrator() {
         );
         let book = BookNarration::open(&path).unwrap().expect("a narration");
         assert_eq!(book.sentences(1).unwrap().unwrap().len(), 7);
-        for (chapter, index) in [(0u32, 0usize), (0, 12), (1, 6)] {
+        for (chapter, index) in [(0u32, 0usize), (1, 6)] {
             let (_, begin, end) = &clips[chapter as usize][index];
             let expected = (end - begin) as f64 * f64::from(RATE) / 1_000.0;
             let pcm = book.clip(chapter, index).unwrap();

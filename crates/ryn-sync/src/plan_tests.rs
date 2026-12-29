@@ -57,6 +57,8 @@ fn from(fields: &[ServiceField]) -> SyncPlan {
 fn no_remote_and_empty_local_does_nothing() {
     let local = BookState {
         percent_read: Some(10.0),
+        review_spoilers: true,
+        read_at: ts(3),
         ..BookState::default()
     };
     assert_eq!(plan(&local, ts(5), None, None, None), SyncPlan::default());
@@ -181,12 +183,24 @@ fn first_sync_pushes_local_only_data() {
 
 #[test]
 fn first_sync_with_equal_states_does_nothing() {
-    let local = reading(None);
+    let there = remote(reading(None), ts(7));
+    for local in [reading(None), reading(Some(55.0))] {
+        assert_eq!(
+            plan(&local, ts(5), Some(&there), None, None),
+            SyncPlan::default(),
+            "{local:?}"
+        );
+    }
+}
+
+#[test]
+fn a_later_change_of_only_the_progress_does_nothing() {
+    let local = reading(Some(55.0));
     let result = plan(
         &local,
-        ts(5),
-        Some(&remote(local.clone(), ts(7))),
-        None,
+        ts(20),
+        Some(&remote(reading(None), ts(5))),
+        ts(10),
         None,
     );
     assert_eq!(result, SyncPlan::default());
@@ -311,7 +325,7 @@ fn without_a_base_the_newer_side_wins() {
         status: Some(ReadingStatus::Read),
         ..reading(None)
     };
-    let remote_wins = |local_at, remote_at| {
+    let plan_at = |local_at, remote_at| {
         plan(
             &local,
             local_at,
@@ -320,59 +334,9 @@ fn without_a_base_the_newer_side_wins() {
             None,
         )
     };
-    assert_eq!(remote_wins(ts(30), ts(20)), to(&[ServiceField::Status]));
-    assert_eq!(remote_wins(ts(20), ts(30)), from(&[ServiceField::Status]));
-    assert_eq!(remote_wins(ts(20), ts(20)), to(&[ServiceField::Status]));
-}
-
-#[test]
-fn without_a_base_neither_changed_does_nothing() {
-    let local = reading(Some(30.0));
-    let remote_state = BookState {
-        status: Some(ReadingStatus::Read),
-        ..BookState::default()
-    };
-    assert_eq!(
-        plan(
-            &local,
-            ts(5),
-            Some(&remote(remote_state.clone(), ts(6))),
-            ts(10),
-            None,
-        ),
-        SyncPlan::default()
-    );
-    assert_eq!(
-        plan(
-            &local,
-            None,
-            Some(&remote(remote_state, None)),
-            ts(10),
-            None
-        ),
-        SyncPlan::default()
-    );
-}
-
-#[test]
-fn progress_is_no_field() {
-    let local = reading(Some(55.0));
-    let first = plan(
-        &local,
-        ts(5),
-        Some(&remote(reading(None), ts(7))),
-        None,
-        None,
-    );
-    assert_eq!(first, SyncPlan::default());
-    let later = plan(
-        &local,
-        ts(20),
-        Some(&remote(reading(None), ts(5))),
-        ts(10),
-        None,
-    );
-    assert_eq!(later, SyncPlan::default());
+    assert_eq!(plan_at(ts(30), ts(20)), to(&[ServiceField::Status]));
+    assert_eq!(plan_at(ts(20), ts(30)), from(&[ServiceField::Status]));
+    assert_eq!(plan_at(ts(20), ts(20)), to(&[ServiceField::Status]));
 }
 
 #[test]
@@ -580,79 +544,67 @@ fn a_status_that_the_library_does_not_have_never_goes() {
 }
 
 #[test]
-fn a_quarter_star_is_the_same_on_the_service_and_an_old_rounded_base_sends_the_half_star_again() {
-    let local = BookState {
-        rating: Some(15),
+fn quarter_stars_go_and_come_without_rounding() {
+    let rated = |rating| BookState {
+        rating: Some(rating),
         ..reading(None)
     };
-    let on_service = |rating| {
-        remote(
-            BookState {
-                rating: Some(rating),
-                ..reading(None)
-            },
-            ts(50),
-        )
-    };
-    assert_eq!(
-        plan(&local, ts(100), Some(&on_service(15)), None, None),
-        SyncPlan::default()
-    );
-    let base = ServiceBookState {
-        rating: Some(15),
-        ..reading(None).shown()
-    };
-    assert_eq!(
-        plan(&local, ts(100), Some(&on_service(15)), ts(60), Some(&base)),
-        SyncPlan::default()
-    );
-    assert_eq!(
-        plan(&local, ts(10), Some(&on_service(13)), ts(60), Some(&base)),
-        from(&[ServiceField::Rating])
-    );
-    let half = BookState {
-        rating: Some(14),
-        ..reading(None)
-    };
-    let rounded = ServiceBookState {
-        rating: Some(16),
-        ..reading(None).shown()
-    };
-    assert_eq!(
-        plan(
-            &half,
-            ts(100),
-            Some(&on_service(16)),
-            ts(60),
-            Some(&rounded)
+    let base = |rating| rated(rating).shown();
+    let none = SyncPlan::default();
+    for (what, local, there, base, expected) in [
+        ("equal without a base", 15, 15, None, none.clone()),
+        ("equal with a base", 15, 15, Some(base(15)), none),
+        (
+            "a quarter star less on the service",
+            15,
+            13,
+            Some(base(15)),
+            from(&[ServiceField::Rating]),
         ),
-        to(&[ServiceField::Rating])
-    );
+        (
+            "a half star that an old base rounded",
+            14,
+            16,
+            Some(base(16)),
+            to(&[ServiceField::Rating]),
+        ),
+    ] {
+        let last_synced = base.as_ref().and(ts(60));
+        assert_eq!(
+            plan(
+                &rated(local),
+                ts(100),
+                Some(&remote(rated(there), ts(50))),
+                last_synced,
+                base.as_ref()
+            ),
+            expected,
+            "{what}"
+        );
+    }
 }
 
 #[test]
-fn a_review_that_goodreads_gives_with_one_line_break_for_a_blank_line_is_no_change() {
-    let local = BookState {
-        review: Some("4.5/5\n\nLoved the lore.".to_owned()),
-        ..reading(None)
-    };
-    let on_goodreads = BookState {
-        review: Some("4.5/5\nLoved the lore.".to_owned()),
-        ..reading(None)
-    };
-    for (last_synced, base) in [
-        (None, None),
-        (ts(1_500), None),
-        (ts(1_500), Some(local.shown())),
+fn a_review_that_differs_only_in_its_white_space_is_no_change() {
+    for (local, on_goodreads) in [
+        ("4.5/5\n\nLoved the lore.", "4.5/5\nLoved the lore."),
+        ("Loved the lore.", "Loved  the lore."),
     ] {
-        let plan = plan(
-            &local,
-            ts(2_000),
-            Some(&remote(on_goodreads.clone(), ts(3_000))),
-            last_synced,
-            base.as_ref(),
-        );
-        assert!(plan.is_empty(), "{plan:?}");
+        for (last_synced, base) in [
+            (None, None),
+            (ts(1_500), None),
+            (ts(1_500), Some(reviewed(local).shown())),
+            (ts(1_500), Some(reviewed(on_goodreads).shown())),
+        ] {
+            let plan = plan(
+                &reviewed(local),
+                ts(2_000),
+                Some(&remote(reviewed(on_goodreads), ts(3_000))),
+                last_synced,
+                base.as_ref(),
+            );
+            assert!(plan.is_empty(), "{local:?}: {plan:?}");
+        }
     }
 }
 
@@ -743,16 +695,4 @@ fn a_line_break_removed_in_the_library_goes_to_goodreads() {
         Some(&reviewed("Loved the\nlore.").shown()),
     );
     assert_eq!(plan, to(&[ServiceField::Review]));
-}
-
-#[test]
-fn a_double_space_fixed_in_the_library_is_no_change() {
-    let plan = plan(
-        &reviewed("Loved the lore."),
-        ts(4_000),
-        Some(&remote(reviewed("Loved  the lore."), ts(3_000))),
-        ts(3_500),
-        Some(&reviewed("Loved  the lore.").shown()),
-    );
-    assert_eq!(plan, SyncPlan::default());
 }

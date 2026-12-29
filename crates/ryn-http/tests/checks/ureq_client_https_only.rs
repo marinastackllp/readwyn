@@ -1,11 +1,11 @@
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use ryn_http::{HttpClient, MAX_REDIRECTS, Request, UreqClient};
+use ryn_http::{HttpClient, MAX_REDIRECTS, Method, Request, UreqClient};
 
 fn redirect_loop() -> (u16, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -36,16 +36,15 @@ fn redirect_loop() -> (u16, Arc<AtomicUsize>) {
 
 #[test]
 fn sec_the_client_of_the_app_refuses_plain_http() {
-    let (port, count) = redirect_loop();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
     let client = UreqClient::default();
-    let url = format!("http://127.0.0.1:{port}/");
     assert!(client.send(&Request::get(url.clone())).is_err());
     assert!(client.download(&Request::get(url)).is_err());
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(300) {
-        thread::sleep(Duration::from_millis(20));
-    }
-    assert_eq!(count.load(Ordering::SeqCst), 0);
+    listener.set_nonblocking(true).unwrap();
+    let connection = listener.accept().map(|(_, from)| from);
+    let error = connection.expect_err("the client opened a connection");
+    assert_eq!(error.kind(), ErrorKind::WouldBlock);
 }
 
 #[test]
@@ -78,4 +77,75 @@ fn a_client_tells_of_each_redirect_before_it_sends_the_request() {
         expected.push((n + 1, format!("http://127.0.0.1:{port}/{n}")));
     }
     assert_eq!(*hops.lock().unwrap(), expected);
+}
+
+fn requests_of_a_redirect(status: u16, method: Method) -> Vec<String> {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        [
+            format!("{status} Moved\r\nLocation: /next"),
+            "200 OK".to_owned(),
+        ]
+        .map(|answer| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = String::new();
+            let mut buf = [0u8; 1024];
+            let whole = |text: &str| {
+                let (head, body) = text.split_once("\r\n\r\n")?;
+                let sends = head.to_ascii_lowercase().contains("content-length: 6");
+                (!sends || body.len() == 6).then_some(())
+            };
+            while whole(&request).is_none() {
+                let n = stream.read(&mut buf).unwrap();
+                assert!(n > 0, "a cut request: {request}");
+                request.push_str(std::str::from_utf8(&buf[..n]).unwrap());
+            }
+            let answer =
+                format!("HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            stream.write_all(answer.as_bytes()).unwrap();
+            request
+        })
+        .to_vec()
+    });
+    let mut request = Request::get(format!("{url}/first"));
+    request.method = method;
+    request.headers = vec![
+        ("Authorization".to_owned(), "Bearer s3cret".to_owned()),
+        ("Content-Type".to_owned(), "text/plain".to_owned()),
+        ("X-Other".to_owned(), "stays".to_owned()),
+    ];
+    if method != Method::Get {
+        request.body = b"review".to_vec();
+    }
+    let response = UreqClient::allowing_plain_http().send(&request).unwrap();
+    assert_eq!(response.status, 200);
+    server.join().unwrap()
+}
+
+#[test]
+fn sec_a_redirect_takes_no_sign_in_and_only_a_307_or_308_sends_the_body_again() {
+    for (status, method, second, body) in [
+        (302, Method::Get, "GET /next ", false),
+        (301, Method::Post, "GET /next ", false),
+        (302, Method::Put, "GET /next ", false),
+        (303, Method::Post, "GET /next ", false),
+        (307, Method::Post, "POST /next ", true),
+        (308, Method::Put, "PUT /next ", true),
+    ] {
+        let requests = requests_of_a_redirect(status, method);
+        let what = format!("{status} after {method:?}: {requests:?}");
+        assert!(requests[0].contains("s3cret"), "{what}");
+        assert!(!requests[1].contains("s3cret"), "{what}");
+        assert!(requests[1].starts_with(second), "{what}");
+        assert!(
+            requests[1].to_ascii_lowercase().contains("x-other: stays"),
+            "{what}"
+        );
+        assert_eq!(requests[1].ends_with("review"), body, "{what}");
+        if method != Method::Get {
+            let typed = requests[1].contains("text/plain");
+            assert_eq!(typed, body, "{what}");
+        }
+    }
 }

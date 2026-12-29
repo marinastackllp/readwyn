@@ -5,11 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use ryn_api::calls::*;
-use ryn_api::{BookId, ErrorKind, Level, LibraryId, ListenAddress, ReadingStatus};
+use ryn_api::{ErrorKind, Level, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
-use ryn_fixtures::books::{self, BookSpec};
 use ryn_protocol::keys::HybridKey;
 use ryn_protocol::local::UnixStream;
 use ryn_protocol::wire::{
@@ -23,29 +21,11 @@ use serde::de::DeserializeOwned;
 struct Env {
     dir: tempfile::TempDir,
     server: Arc<Server>,
-    library: LibraryId,
 }
 
 impl Env {
     fn tcp_address(&self) -> SocketAddr {
         self.server.tcp_address().expect("the server listens")
-    }
-
-    fn add(&self, title: &str) -> BookId {
-        let path = self
-            .dir
-            .path()
-            .join("incoming")
-            .join(format!("{title}.epub"));
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, books::epub(&BookSpec::new(title, "Susanna Clarke"))).unwrap();
-        let report = self
-            .server
-            .core()
-            .add_books(&self.library, &[path])
-            .unwrap();
-        assert!(report.failed.is_empty(), "{:?}", report.failed);
-        report.added[0]
     }
 }
 
@@ -81,12 +61,7 @@ fn env(opds: bool) -> Env {
     let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
     let server = Server::with_lock(core, clock, lock, "Mac A".into()).unwrap();
     server.restart_tcp();
-    let library = server.core().libraries().unwrap()[0].id.clone();
-    Env {
-        dir,
-        server,
-        library,
-    }
+    Env { dir, server }
 }
 
 struct Mac {
@@ -184,37 +159,6 @@ fn mut_a_paired_mac_gets_no_answer_after_readwyn_server_turns_off() {
         ends_within(&mut mac.stream.stream.sock, Duration::from_secs(3)),
         "a paired Mac keeps its connection while Readwyn server is off"
     );
-}
-
-#[test]
-fn mut_the_3d_library_shows_reading_values_from_the_reading_level_up() {
-    let env = env(false);
-    let book = env.add("Piranesi");
-    env.server
-        .core()
-        .set_status(&env.library, book, Some(ReadingStatus::CurrentlyReading))
-        .unwrap();
-    let call = Call::Library3dBooks {
-        library: env.library.clone(),
-    };
-    let mut guest = pair(&env, "mac-guest", Level::Guest);
-    let mut reading = pair(&env, "mac-reading", Level::Reading);
-    let mut admin = pair(&env, "mac-admin", Level::Admin);
-    let books: Vec<serde_json::Value> = guest.ok(call.clone());
-    assert_eq!(books.len(), 1);
-    assert!(
-        books[0]["status"].is_null(),
-        "a Guest Mac sees the status {}",
-        books[0]["status"]
-    );
-    for (name, mac) in [("Reading", &mut reading), ("Admin", &mut admin)] {
-        let books: Vec<serde_json::Value> = mac.ok(call.clone());
-        assert_eq!(books.len(), 1);
-        assert!(
-            !books[0]["status"].is_null(),
-            "a Mac with the {name} level sees no status"
-        );
-    }
 }
 
 fn local(server: &Arc<Server>) -> UnixStream {

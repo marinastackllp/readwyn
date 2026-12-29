@@ -9,12 +9,13 @@ fn vector(name: &str) -> Vec<u8> {
 
 #[test]
 fn mldsa65_makes_the_public_key_of_the_nist_vector_from_its_seed() {
-    let seed = vector("keygen-26.seed");
-    let pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed).unwrap();
-    assert_eq!(
-        pair.public_key().as_ref(),
-        vector("keygen-26.pk").as_slice()
-    );
+    let secret = serde_json::json!({
+        "type": KEY_TYPE,
+        "ed25519": "00".repeat(32),
+        "mldsa65": hex::encode(vector("keygen-26.seed")),
+    });
+    let key = HybridKey::from_secret(&secret.to_string()).unwrap();
+    assert_eq!(key.public().mldsa65, hex::encode(vector("keygen-26.pk")));
 }
 
 #[test]
@@ -88,19 +89,38 @@ fn a_key_survives_its_secret_text() {
 }
 
 #[test]
-fn the_messages_of_the_handshake_differ() {
-    assert_ne!(
-        server_message(&EXPORTER, "a"),
-        login_message(&EXPORTER, "a", "")
+fn each_message_of_the_handshake_names_its_purpose_and_its_connection() {
+    let exporter = "03".repeat(32);
+    assert_eq!(
+        String::from_utf8(server_message(&EXPORTER, "a")).unwrap(),
+        format!("readwyn-server\n{exporter}\na")
     );
-    assert!(server_message(&EXPORTER, "a").starts_with(b"readwyn-server\n0303"));
+    assert_eq!(
+        String::from_utf8(login_message(&EXPORTER, "a", "b")).unwrap(),
+        format!("readwyn-login\n{exporter}\na\nb")
+    );
 }
 
 #[test]
-fn codes_have_six_digits() {
-    for _ in 0..100 {
+fn codes_have_six_digits_and_reach_the_high_codes() {
+    // About 3 % of the codes are 967296 or more.
+    let mut high = false;
+    for _ in 0..1000 {
         let code = random_code();
-        assert_eq!(code.len(), 6);
-        assert!(code.bytes().all(|b| b.is_ascii_digit()));
+        assert_eq!(code.len(), 6, "{code}");
+        assert!(code.bytes().all(|b| b.is_ascii_digit()), "{code}");
+        high |= code.parse::<u32>().unwrap() >= 967_296;
     }
+    assert!(high, "no code of 1000 was 967296 or more");
+}
+
+#[test]
+fn mut_random_hex_gives_n_random_bytes_in_hex() {
+    let a = random_hex(16);
+    assert_eq!(a.len(), 32, "{a}");
+    assert!(a.bytes().all(|b| b.is_ascii_hexdigit()), "{a}");
+    let b = random_hex(16);
+    assert_eq!(b.len(), 32, "{b}");
+    assert_ne!(a, b);
+    assert_eq!(random_hex(8).len(), 16);
 }

@@ -8,32 +8,37 @@ const QUOTE: &str = "Fear is the mind-killer.";
 const PATH: &str = "documents/Dune.azw3";
 
 #[test]
-fn mut_a_short_value_parses() {
-    let data = file(&[vec![0x05, 0xFF, 0xFE]]);
-    assert_eq!(parse(&data), Some(vec![Value::Short(-2)]));
-}
-
-#[test]
-fn mut_a_float_value_parses() {
-    let mut float = vec![0x06];
-    float.extend(1.5f32.to_be_bytes());
-    let data = file(&[float]);
-    assert_eq!(parse(&data), Some(vec![Value::Float(1.5)]));
-}
-
-#[test]
-fn mut_a_char_value_parses() {
-    let data = file(&[vec![0x09, b'x']]);
-    assert_eq!(parse(&data), Some(vec![Value::Char(b'x')]));
-}
-
-#[test]
-fn mut_a_bool_value_keeps_its_truth() {
-    let data = file(&[vec![0x00, 0x01], vec![0x00, 0x00]]);
-    assert_eq!(
-        parse(&data),
-        Some(vec![Value::Bool(true), Value::Bool(false)])
-    );
+fn each_value_type_of_the_format_parses() {
+    let cases: [(&[u8], Value); 12] = [
+        (&[0x00, 0x01], Value::Bool(true)),
+        (&[0x00, 0x00], Value::Bool(false)),
+        (&[0x01, 0xFF, 0xFF, 0xFF, 0xFE], Value::Int(-2)),
+        (&[0x02, 0, 0, 0, 1, 0, 0, 0, 0], Value::Long(1 << 32)),
+        (
+            &[0x03, 0x00, 0x00, 0x02, b'h', b'i'],
+            Value::Str(Some("hi".into())),
+        ),
+        (&[0x03, 0x01], Value::Str(None)),
+        (&[0x04, 0x3F, 0xF8, 0, 0, 0, 0, 0, 0], Value::Double(1.5)),
+        (&[0x05, 0xFF, 0xFE], Value::Short(-2)),
+        (&[0x06, 0x3F, 0xC0, 0, 0], Value::Float(1.5)),
+        (&[0x07, 0xFE], Value::Byte(-2)),
+        (&[0x09, b'x'], Value::Char(b'x')),
+        (
+            &[0xFE, 0x00, 0x00, 0x01, b'o', 0x07, 0x03, 0xFF],
+            Value::Object {
+                name: "o".into(),
+                values: vec![Value::Byte(3)],
+            },
+        ),
+    ];
+    for (bytes, value) in cases {
+        assert_eq!(
+            parse(&file(&[bytes.to_vec()])),
+            Some(vec![value]),
+            "{bytes:02X?}"
+        );
+    }
 }
 
 #[test]
@@ -84,20 +89,23 @@ fn mut_a_note_that_ends_with_a_highlight_becomes_its_note() {
     let start = u64::from(book.position_of(QUOTE, 1));
     let end = start + QUOTE.len() as u64;
     let note_start = start + 8;
+    let highlight = (
+        1,
+        vec![annotation(
+            "highlight",
+            &start.to_string(),
+            &end.to_string(),
+            1_791_201_600_000,
+            None,
+        )],
+    );
+    let alone = write_book(root.path(), &book, std::slice::from_ref(&highlight));
+    let id_without_the_note = book_state(&alone, PATH).unwrap().annotations[0].id.clone();
     let file_path = write_book(
         root.path(),
         &book,
         &[
-            (
-                1,
-                vec![annotation(
-                    "highlight",
-                    &start.to_string(),
-                    &end.to_string(),
-                    1_791_201_600_000,
-                    None,
-                )],
-            ),
+            highlight,
             (
                 2,
                 vec![annotation(
@@ -114,10 +122,7 @@ fn mut_a_note_that_ends_with_a_highlight_becomes_its_note() {
     assert_eq!(state.annotations.len(), 1, "{:?}", state.annotations);
     let found = &state.annotations[0];
     assert_eq!(found.position, format!("{start}-{end}"));
-    assert_eq!(
-        found.id,
-        annotation_id(PATH, Some(book.uid), start, Some(end))
-    );
+    assert_eq!(found.id, id_without_the_note);
     assert_eq!(found.book_path, PATH);
     assert_eq!(found.kind, AnnotationKind::Note);
     assert_eq!(found.note.as_deref(), Some("Said once."));

@@ -154,12 +154,15 @@ fn sec_allow_of_a_new_device_needs_the_pairing_number() {
 }
 
 #[test]
-fn level_without_a_level_changes_nothing_and_prints_the_usage() {
+fn level_changes_a_level_only_to_the_level_that_the_owner_types() {
     for level in [Level::Guest, Level::Admin] {
         let home = Home::with_a_device(level);
         let message = home.refused(&["level", DEVICE]);
         assert!(message.contains("level DEVICE LEVEL"), "{message}");
         assert_eq!(home.level(), level);
+        let output = home.run(&["level", DEVICE, "reading"]);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(home.level(), Level::Reading);
     }
 }
 

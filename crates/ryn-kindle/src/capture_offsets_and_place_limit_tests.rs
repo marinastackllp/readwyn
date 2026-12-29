@@ -117,8 +117,13 @@ fn captures_give_what_capture_gives_for_each_annotation() {
     let all = captures(&book, Some((&library, "e0e0")), &wanted);
     let a = all["a"].anchor.as_ref().unwrap();
     let b = all["b"].anchor.as_ref().unwrap();
-    assert_eq!(a.chapter, b.chapter);
-    assert!(a.start < b.start);
+    assert_eq!(
+        (&a.chapter, &b.chapter),
+        (&library.spine()[1], &library.spine()[1])
+    );
+    let chapter = library.chapter(&a.chapter).unwrap();
+    assert_eq!(Some(a.start as usize), chapter.text().find(QUOTE));
+    assert_eq!(Some(b.start as usize), chapter.text().rfind(QUOTE));
 }
 
 #[test]
@@ -128,7 +133,7 @@ fn a_clipping_text_found_too_often_gets_no_capture() {
     spec.chapters = vec![
         vec![vec!["spice"; MAX_PLACES + 1].join(" ")],
         vec!["Qwzyx glyph quark.".into()],
-        vec![["melange"; 3].join(" ")],
+        vec![vec!["melange"; MAX_PLACES].join(" ")],
     ];
     let file = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(file.path(), epub(&spec)).unwrap();
@@ -138,9 +143,9 @@ fn a_clipping_text_found_too_often_gets_no_capture() {
     };
     let anchor = clip("anchor", "Qwzyx glyph quark.", 1_500);
     let often = clip("often", "spice", 10);
-    let few = clip("few", "melange", 1_600);
-    let found = capture_by_text(&library, "e0e0", &[&anchor, &often, &few]);
+    let at_the_limit = clip("at the limit", "melange", 1_600);
+    let found = capture_by_text(&library, "e0e0", &[&anchor, &often, &at_the_limit]);
     assert!(found.contains_key("anchor"));
     assert!(!found.contains_key("often"));
-    assert_eq!(found["few"].1, "melange");
+    assert_eq!(found["at the limit"].1, "melange");
 }

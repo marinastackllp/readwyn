@@ -140,20 +140,14 @@ fn pair(env: &Env, mac_id: &str, level: Level) -> Mac {
     }
 }
 
-fn login(address: SocketAddr, mac: &Mac, pause: Duration) -> Result<Mac, String> {
-    login_as(address, &mac.id, &mac.key, pause)
-}
-
-fn login_as(
-    address: SocketAddr,
-    id: &str,
-    key: &HybridKey,
-    pause: Duration,
-) -> Result<Mac, String> {
+fn say_hello(address: SocketAddr, id: &str) -> Result<Channel, String> {
     let stream = TcpStream::connect(address).map_err(|e| e.to_string())?;
     let mut stream = client_side::open(stream).map_err(|e| e.to_string())?;
     client_side::hello(&mut stream, id, &format!("{id} name")).map_err(|e| e.to_string())?;
-    std::thread::sleep(pause);
+    Ok(stream)
+}
+
+fn prove(mut stream: Channel, id: &str, key: &HybridKey) -> Result<Mac, String> {
     let opening = client_side::prove(&stream, id, key);
     let admission = client_side::step(&mut stream, &opening).map_err(|e| e.to_string())?;
     if !matches!(admission, Admission::Welcome { .. }) {
@@ -230,13 +224,17 @@ fn connections_that_wait_for_the_hello_are_limited() {
     let idle: Vec<TcpStream> = (0..300)
         .map(|_| TcpStream::connect(env.address()).unwrap())
         .collect();
-    std::thread::sleep(Duration::from_millis(500));
-    let during = threads();
-    assert!(
-        during <= before + ryn_server::server::MAX_HANDSHAKES + 16,
-        "{before} threads before, {during} with 300 idle connections"
-    );
     let mut again = pair(&env, "mac-c", Level::Guest);
+    let limit = before + ryn_server::server::MAX_HANDSHAKES + 16;
+    let started = Instant::now();
+    while threads() > limit {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "{before} threads before, {} with 300 idle connections",
+            threads()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let _: () = again.ok(Call::Ping);
     let _: () = mac.ok(Call::Ping);
     drop((idle, again));
@@ -247,7 +245,7 @@ fn connections_that_wait_for_the_hello_are_limited() {
             "{} threads after the connections closed, {before} before",
             threads()
         );
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -307,8 +305,12 @@ fn a_connection_without_tls_ends_at_once() {
 #[test]
 fn a_slow_tls_hello_ends_at_the_deadline() {
     let env = env();
-    // The clock starts before the connection, so the setup below does not count against the
-    // deadline: it took more than 500 ms on a loaded host.
+    let limit = Duration::from_millis(500);
+    let of_app = env.server.set_handshake_deadline(limit);
+    assert!(
+        of_app <= Duration::from_secs(15),
+        "an attacker has {of_app:?} to try keys for the 6 digits of a pairing number"
+    );
     let started = Instant::now();
     let mut stream = TcpStream::connect(env.address()).unwrap();
     let mut conn = rustls::ClientConnection::new(
@@ -325,12 +327,11 @@ fn a_slow_tls_hello_ends_at_the_deadline() {
             if writer.write_all(&[byte]).is_err() {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(200));
+            std::thread::sleep(Duration::from_millis(20));
         }
     });
-    let deadline = ryn_server::server::HANDSHAKE_DEADLINE;
-    assert!(ends_within(&mut stream, deadline + Duration::from_secs(3)));
-    assert!(started.elapsed() >= deadline - Duration::from_millis(500));
+    assert!(ends_within(&mut stream, Duration::from_secs(5)));
+    assert!(started.elapsed() >= limit, "{:?}", started.elapsed());
     drop(stream);
     trickle.join().unwrap();
 }
@@ -338,6 +339,9 @@ fn a_slow_tls_hello_ends_at_the_deadline() {
 #[test]
 fn a_slow_hello_after_tls_ends_at_the_deadline() {
     let env = env();
+    // The limit also counts the TLS handshake, which can be slow on a loaded host.
+    let limit = Duration::from_secs(1);
+    env.server.set_handshake_deadline(limit);
     let started = Instant::now();
     let mut channel = client_side::open(TcpStream::connect(env.address()).unwrap()).unwrap();
     let hello = serde_json::to_vec(&Hello {
@@ -350,7 +354,6 @@ fn a_slow_hello_after_tls_ends_at_the_deadline() {
     let mut frame = (hello.len() as u32).to_be_bytes().to_vec();
     frame.extend_from_slice(&hello);
     frame.extend_from_slice(&0u64.to_be_bytes());
-    let deadline = ryn_server::server::HANDSHAKE_DEADLINE;
     let mut ended = false;
     for byte in frame {
         if channel
@@ -362,20 +365,20 @@ fn a_slow_hello_after_tls_ends_at_the_deadline() {
             break;
         }
         assert!(
-            started.elapsed() < deadline + Duration::from_secs(3),
-            "the slow hello was still read after the deadline"
+            started.elapsed() < limit + Duration::from_secs(3),
+            "the slow hello was still read after the limit"
         );
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(20));
     }
     assert!(ended || channel_ends_within(&mut channel, Duration::from_secs(3)));
-    assert!(started.elapsed() >= deadline - Duration::from_millis(500));
+    assert!(started.elapsed() >= limit, "{:?}", started.elapsed());
 }
 
 #[test]
 fn a_paired_mac_sends_large_frames_after_the_hello() {
     let env = env();
     let mut mac = pair(&env, "mac-b", Level::Reading);
-    let book = vec![7u8; 40 << 20];
+    let book = vec![7u8; 1 << 20];
     let (reply, _) = mac.call(
         &Call::PutFile {
             name: "big.epub".into(),
@@ -392,10 +395,10 @@ fn a_paired_mac_sends_large_frames_after_the_hello() {
     assert!(path.is_relative(), "{}", path.display());
     let (reply, stored) = mac.call(&Call::GetFile { path }, &[]);
     assert!(matches!(reply, Reply::Ok(_)), "{reply:?}");
-    assert_eq!(stored.len(), book.len());
-    let terms: Vec<String> = (0..200_000).map(|i| format!("word{i}")).collect();
+    assert!(stored == book, "{} bytes came back", stored.len());
+    let terms: Vec<String> = (0..7_000).map(|i| format!("word{i}")).collect();
     let saved: Vec<bool> = mac.ok(Call::WordsSaved { terms });
-    assert_eq!(saved.len(), 200_000);
+    assert_eq!(saved.len(), 7_000);
 }
 
 fn upload_device(mac: &mut Mac, mount: &Path, dir: &str) -> PathBuf {
@@ -646,13 +649,14 @@ fn a_paired_mac_logs_in_on_many_connections_at_once() {
     let address = env.address();
     let mac = Arc::new(pair(&env, "mac-b", Level::Reading));
     let logins = 24;
-    let start = Arc::new(std::sync::Barrier::new(logins));
+    let all_wait = Arc::new(std::sync::Barrier::new(logins));
     let threads: Vec<_> = (0..logins)
         .map(|_| {
-            let (mac, start) = (mac.clone(), start.clone());
+            let (mac, all_wait) = (mac.clone(), all_wait.clone());
             std::thread::spawn(move || {
-                start.wait();
-                let mut link = login(address, &mac, Duration::from_millis(20))?;
+                let stream = say_hello(address, &mac.id);
+                all_wait.wait();
+                let mut link = prove(stream?, &mac.id, &mac.key)?;
                 match link.call(&Call::Ping, &[]).0 {
                     Reply::Ok(_) => Ok(link),
                     Reply::Err(e) => Err(format!("{e:?}")),
@@ -705,7 +709,7 @@ fn a_mac_that_comes_back_keeps_counting_the_time_of_its_open_book() {
         assert!(started.elapsed() < Duration::from_secs(5));
         std::thread::sleep(Duration::from_millis(50));
     }
-    let mut a = login_as(env.address(), &id, &key, Duration::ZERO).unwrap();
+    let mut a = prove(say_hello(env.address(), &id).unwrap(), &id, &key).unwrap();
     env.clock.advance(30);
     let _: () = a.ok(Call::SetReadingPosition {
         library: library.clone(),

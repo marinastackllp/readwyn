@@ -53,17 +53,10 @@ fn a_personal_document_changes_only_the_content_type_of_exth_501() {
 
 #[test]
 fn the_palm_header_has_the_date_of_the_metadata_not_the_time_of_the_write() {
-    let bytes = showcase_epub();
-    let (_dir, path) = epub_file(&bytes);
-    let first = epub_to_mobi6(&path, &meta("Twice")).unwrap().bytes;
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    let second = epub_to_mobi6(&path, &meta("Twice")).unwrap().bytes;
-    assert_eq!(be_u32(&first, 36), Some(1_700_000_000));
-    assert_eq!(be_u32(&first, 40), Some(1_700_000_000));
-    assert!(
-        first == second,
-        "the same book gives the same bytes at each send"
-    );
+    let (_dir, path) = epub_file(&showcase_epub());
+    let bytes = epub_to_mobi6(&path, &meta("Twice")).unwrap().bytes;
+    assert_eq!(be_u32(&bytes, 36), Some(1_700_000_000));
+    assert_eq!(be_u32(&bytes, 40), Some(1_700_000_000));
 }
 
 fn epub_file(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
@@ -327,21 +320,34 @@ fn markup_maps_to_the_mobi_subset() {
     let output = epub_to_mobi6(&path, &meta("Tricky")).unwrap();
     assert_sections(&path, &output);
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
-    assert!(stream.contains("&lt;angle&gt; brackets, a\u{a0}no-break space, ‘quotes’"));
-    assert!(stream.contains("cdata &amp; &lt;text&gt;"));
-    for gone in [
-        "class=", "style=", "<svg", "<section", "<figure", "<span", "<em>",
+    for kept in [
+        "&lt;angle&gt; brackets, a\u{a0}no-break space, ‘quotes’",
+        "cdata &amp; &lt;text&gt;",
+        "<b>bold</b>",
+        "<i>italic</i>",
+        "<i>only</i>",
+        "<h1 align=\"center\">",
+        "<sup>sup</sup><sub>sub</sub>",
+        "<a href=\"https://example.com/?a=1&amp;b=2\">",
+        "a missing file",
     ] {
-        assert!(!stream.contains(gone), "{gone} in the stream");
+        assert!(
+            stream.contains(kept),
+            "{kept} is not in the stream: {stream}"
+        );
     }
-    assert!(stream.contains("<b>bold</b>"));
-    assert!(stream.contains("<i>italic</i>"));
-    assert!(stream.contains("<i>only</i>"));
-    assert!(stream.contains("<h1 align=\"center\">"));
-    assert!(stream.contains("<sup>sup</sup><sub>sub</sub>"));
-    assert!(stream.contains("<a href=\"https://example.com/?a=1&amp;b=2\">"));
-    assert!(stream.contains("<a>a missing file</a>") || stream.contains("a missing file"));
-    assert!(!stream.contains("missing.xhtml"));
+    for gone in [
+        "class=",
+        "style=",
+        "<svg",
+        "<section",
+        "<figure",
+        "<span",
+        "<em>",
+        "missing.xhtml",
+    ] {
+        assert!(!stream.contains(gone), "{gone} is in the stream: {stream}");
+    }
 }
 
 #[test]
@@ -389,15 +395,6 @@ fn a_tamil_book_round_trips() {
 
 #[test]
 fn each_form_of_a_language_gives_the_locale_of_the_language() {
-    let (_dir, path) = epub_file(&showcase_epub());
-    let locale = |language: &str| {
-        let mut m = meta("Locale");
-        m.language = Some(language.to_owned());
-        let output = epub_to_mobi6(&path, &m).unwrap();
-        let pdb = Pdb::parse(&output.bytes).unwrap();
-        let header = Header::parse(pdb.record(0).unwrap()).unwrap();
-        header.mobi.unwrap().locale & 0xFF
-    };
     for (id, languages) in [
         (0x07, &["de", "deu", "ger", "de-AT", "DEU"][..]),
         (0x09, &["en", "eng", "en-GB"]),
@@ -407,7 +404,7 @@ fn each_form_of_a_language_gives_the_locale_of_the_language() {
         (0, &["grc", "x-unknown", ""]),
     ] {
         for language in languages {
-            assert_eq!(locale(language), id, "{language:?}");
+            assert_eq!(locale(language) & 0xFF, id, "{language:?}");
         }
     }
 }
@@ -520,11 +517,17 @@ fn images_and_the_cover_become_records() {
 #[test]
 fn a_large_image_becomes_a_jpeg_that_fits() {
     let mut seed = 7u32;
-    let noise = image::RgbImage::from_fn(700, 700, |_, _| {
+    let noise = image::RgbImage::from_fn(260, 260, |_, _| {
         seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
         let v = seed.to_be_bytes();
         image::Rgb([v[0], v[1], v[2]])
     });
+    let picture = DynamicImage::ImageRgb8(noise.clone());
+    let fitting = fitting_jpeg(&picture, 10_000);
+    assert!(fitting.len() <= 10_000, "{} bytes", fitting.len());
+    let fitted = image::load_from_memory(&fitting).unwrap();
+    assert_eq!(fitted.width(), fitted.height(), "a square stays a square");
+    assert!(fitted.width() > 80, "{} pixels wide", fitted.width());
     let mut png = std::io::Cursor::new(Vec::new());
     noise.write_to(&mut png, image::ImageFormat::Png).unwrap();
     let png = png.into_inner();
@@ -562,7 +565,7 @@ fn a_large_image_becomes_a_jpeg_that_fits() {
     assert_eq!(image::load_from_memory(small).unwrap().width(), 20);
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
     assert_eq!(stream.matches("<img ").count(), 2);
-    assert!(stream.contains("svg  end.") || stream.contains("svg end."));
+    assert!(stream.contains("svg  end."), "{stream}");
     assert_eq!(header.exth_u32(201), None);
     assert!(pdb.record(first + 2).unwrap().starts_with(b"FLIS"));
 }

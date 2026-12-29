@@ -9,11 +9,11 @@ use ryn_kobo::KoboDevice;
 
 const BOOK: &str = "Books/Big.epub";
 const CHAPTER: &str = "OEBPS/text/chapter1.xhtml";
-const PARAGRAPHS: usize = 20_000;
-const WORDS: usize = 60;
-const HIGHLIGHTS: usize = 600;
+const PARAGRAPHS: usize = 400;
+const WORDS: usize = 12;
+const HIGHLIGHTS: usize = 400;
 const QUOTE: &str = "word word word";
-const LIMIT: Duration = Duration::from_secs(30);
+const LIMIT: Duration = Duration::from_millis(700);
 
 fn point(k: usize, units: usize) -> String {
     format!("/1/4/{}/1:{units}", 2 * k)
