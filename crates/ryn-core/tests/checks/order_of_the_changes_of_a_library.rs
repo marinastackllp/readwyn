@@ -670,10 +670,10 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
         };
         run(begin_delete_shelf(o, request))
     }),
-    ("not duplicates", |s, o| {
+    (WITH_ITS_UNDO[0], |s, o| {
         run(begin_not_duplicates(o, s.copies()))
     }),
-    ("undo of not duplicates", |s, o| {
+    (WITH_ITS_UNDO[1], |s, o| {
         run(begin_undo_not_duplicates(o, s.copies()))
     }),
     ("ignored finding of book 1", |s, o| s.finding(o, 0, true)),
@@ -1114,10 +1114,13 @@ fn differences<S: State>(app: &mut Start<S>, changes: Changes<S>, group: &[usize
         .collect()
 }
 
+/// A change of the authors in their group makes the books no copies, and so hides a wrong order.
+const WITH_ITS_UNDO: [&str; 2] = ["not duplicates", "undo of not duplicates"];
+
 /// They take back what no change before them did, or add what is there.
 const NO_CHANGE: [&str; 8] = [
     "undo of the delete of highlight 1",
-    "undo of not duplicates",
+    WITH_ITS_UNDO[1],
     "shown finding of book 1",
     "narration of book 1",
     "added font",
@@ -1165,11 +1168,17 @@ fn each_change_of_a_library_changes_what_is_stored() {
 
 fn check_pairs<S: State>(changes: Changes<S>, part: usize, parts: usize) {
     let mut app = Start::new();
-    let groups = groups_that_do_not_wait(&app.state, changes);
+    let mut groups = groups_that_do_not_wait(&app.state, changes);
     assert!(
         !groups.is_empty(),
         "each change waits for each other change"
     );
+    let at = |name: &str| changes.iter().position(|change| change.0 == name);
+    if let [Some(older), Some(newer)] = WITH_ITS_UNDO.map(at)
+        && !newer_waits_for_older(&app.state, changes[older].1, changes[newer].1)
+    {
+        groups.push(vec![older, newer]);
+    }
     let mut wrong = Vec::new();
     for group in groups.iter().skip(part).step_by(parts) {
         let of_group = differences(&mut app, changes, group);
