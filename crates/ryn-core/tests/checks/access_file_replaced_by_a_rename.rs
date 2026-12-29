@@ -23,20 +23,6 @@ impl Bookmarks for PathBookmarks {
     }
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-hardening-{}-{}-{}",
-        name,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 fn saved_paths(bytes: &[u8]) -> HashSet<String> {
     let value: serde_json::Value = serde_json::from_slice(bytes).expect("access.json parses");
     value["folders"]
@@ -49,8 +35,8 @@ fn saved_paths(bytes: &[u8]) -> HashSet<String> {
 
 #[test]
 fn sec_access_file_is_replaced_by_a_rename_not_written_in_place() {
-    let dir = scratch("sec_s18_0");
-    let file = dir.join("access.json");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
     let access = FolderAccess::new(file.clone(), Arc::new(PathBookmarks));
 
     let library = Path::new("/Users/sid/Calibre Library");
@@ -59,7 +45,7 @@ fn sec_access_file_is_replaced_by_a_rename_not_written_in_place() {
     access.remember(kobo, FolderUse::ReadWrite).unwrap();
     let before = fs::read(&file).unwrap();
 
-    let link = dir.join("access.old-inode.json");
+    let link = dir.path().join("access.old-inode.json");
     fs::hard_link(&file, &link).unwrap();
 
     access

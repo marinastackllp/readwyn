@@ -1,13 +1,14 @@
+use crate::support::goodreads::sync_all;
 use ryn_api::calls::*;
 use ryn_api::{ServiceDirection, ServiceField, Timestamp};
 use ryn_core::Core;
 
-use super::service_sync_race::{Connected, PIRANESI, START, connected, remote_piranesi, sync_all};
+use super::service_sync_race::{Connected, PIRANESI, START, connected, remote_piranesi};
 
 fn synced_with_3_stars() -> Connected {
     let env = connected();
     env.core.set_rating(&env.lib, PIRANESI, Some(12)).unwrap();
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
     assert_eq!(rating_on_service(&env), Some(12));
     env.clock.advance(3600);
     env
@@ -35,7 +36,7 @@ fn sync_4_stars_and_during_the_push(
         change(core, &library);
         clock.advance(60);
     }));
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
     assert_eq!(rating_on_service(env), Some(16), "the sync sent 4 stars");
     env.clock.advance(3600);
 }
@@ -75,20 +76,14 @@ fn the_next_sync_sends_the_rating(env: &Connected, stars: u8) {
 
 #[test]
 fn a_rating_changed_while_a_sync_sends_the_older_one_goes_with_the_next_sync() {
-    let env = synced_with_3_stars();
-    sync_4_stars_and_during_the_push(&env, |core, library| {
-        core.set_rating(library, PIRANESI, Some(20)).unwrap();
-    });
-    the_next_sync_sends_the_rating(&env, 20);
-}
-
-#[test]
-fn a_rating_set_back_while_a_sync_sends_the_new_one_goes_with_the_next_sync() {
-    let env = synced_with_3_stars();
-    sync_4_stars_and_during_the_push(&env, |core, library| {
-        core.set_rating(library, PIRANESI, Some(12)).unwrap();
-    });
-    the_next_sync_sends_the_rating(&env, 12);
+    let of_the_last_sync = 12;
+    for stars in [20, of_the_last_sync] {
+        let env = synced_with_3_stars();
+        sync_4_stars_and_during_the_push(&env, move |core, library| {
+            core.set_rating(library, PIRANESI, Some(stars)).unwrap();
+        });
+        the_next_sync_sends_the_rating(&env, stars);
+    }
 }
 
 fn write_a_review_on_the_service(env: &Connected) {
@@ -122,7 +117,7 @@ fn a_review_written_during_the_push_stays_over_the_older_review_of_the_service()
         core.set_review(library, PIRANESI, Some("My own review, written now".into()))
             .unwrap();
     });
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
     assert_eq!(
         review(&env).as_deref(),
         Some("My own review, written now"),

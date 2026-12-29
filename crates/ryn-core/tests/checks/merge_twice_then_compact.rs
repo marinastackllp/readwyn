@@ -1,32 +1,17 @@
 use crate::support::Env;
+use crate::support::copies::paragraphs;
 use ryn_api::calls::*;
-use ryn_api::health::BookMerge;
 use ryn_api::{BookId, HighlightChange, HighlightColor, LibraryId, NewHighlight, Queued};
 use ryn_core::reading_time::SessionOwner;
-use ryn_fixtures::books::{self, BookSpec};
 
 fn added(env: &Env, lib: &LibraryId, title: &str) -> BookId {
-    let mut spec = BookSpec::new(title, title);
-    spec.chapters = vec![vec![format!("{title} starts with this one paragraph.")]];
-    let path = env.file(&format!("{title}.epub"), &books::epub(&spec));
-    let report = env.core.add_books(lib, &[path]).unwrap();
-    assert!(report.review.is_empty(), "{report:?}");
-    report.added[0]
-}
-
-fn merge(env: &Env, lib: &LibraryId, other: BookId, keep: BookId) {
-    let merge = BookMerge {
-        keep,
-        others: vec![other],
-        files: Vec::new(),
-    };
-    env.core.merge_duplicates(lib, &merge).unwrap();
+    env.added_text(lib, title, &paragraphs(title, 1), 1)
 }
 
 #[test]
 fn a_queued_highlight_reaches_the_last_kept_book_after_a_compaction() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
+    let lib = env.home_library();
     let first = added(&env, &lib, "Persuasion");
     let second = added(&env, &lib, "Middlemarch");
     let third = added(&env, &lib, "Villette");
@@ -50,8 +35,8 @@ fn a_queued_highlight_reaches_the_last_kept_book_after_a_compaction() {
         annotation: Box::new(annotation.clone()),
     };
 
-    merge(&env, &lib, first, second);
-    merge(&env, &lib, second, third);
+    env.merge(&lib, second, first, None);
+    env.merge(&lib, third, second, None);
     env.core.compact(&lib).unwrap();
 
     let macbook = SessionOwner::Mac("macbook".to_owned());
@@ -72,7 +57,7 @@ fn a_queued_highlight_reaches_the_last_kept_book_after_a_compaction() {
 #[test]
 fn an_undo_after_a_merge_puts_back_what_the_merged_book_deleted() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
+    let lib = env.home_library();
     let first = added(&env, &lib, "Persuasion");
     let second = added(&env, &lib, "Middlemarch");
     let highlight = NewHighlight {
@@ -88,7 +73,7 @@ fn an_undo_after_a_merge_puts_back_what_the_merged_book_deleted() {
         .update_highlight(&lib, first, &old.id, &newer)
         .unwrap();
     env.core.delete_highlight(&lib, first, &old.id).unwrap();
-    merge(&env, &lib, first, second);
+    env.merge(&lib, second, first, None);
 
     env.core.restore_highlight(&lib, first, &old).unwrap();
     let kept = env.core.book(&lib, second).unwrap();
