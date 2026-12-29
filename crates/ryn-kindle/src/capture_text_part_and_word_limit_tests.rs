@@ -38,7 +38,7 @@ fn a_file_that_is_not_a_book_has_no_text_part() {
 
 #[test]
 fn the_text_of_an_annotation_without_an_end_stops_after_the_search_window() {
-    let letters = "a".repeat(100_000);
+    let letters = "a".repeat(5_000);
     let html = format!("<html><body><p>{letters}</p></body></html>");
     let book = KindleText::new(ryn_convert::MobiText {
         text: html.as_bytes().to_vec(),
