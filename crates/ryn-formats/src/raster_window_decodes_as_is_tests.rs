@@ -78,16 +78,12 @@ fn a_png_with_a_long_text_chunk_does_not_show_as_it_is() {
     assert!(!window_decodes_as_is(&png_with(&[text(&long)], &[])));
     let exif = (b"eXIf", vec![0u8; MAX_KEPT_PNG_BYTES as usize + 1]);
     assert!(!window_decodes_as_is(&png_with(&[exif], &[])));
-}
 
-#[test]
-fn a_png_with_a_cut_text_chunk_counts_the_length_that_the_chunk_gives() {
-    let mut png = png_with(&[], &[]);
-    png.truncate(33);
-    png.extend_from_slice(&u32::MAX.to_be_bytes());
-    png.extend_from_slice(b"tEXt");
-    png.extend_from_slice(b"Comment\0zoo");
-    assert!(!window_decodes_as_is(&png));
+    let mut cut = png_with(&[], &[]);
+    cut.truncate(33);
+    cut.extend_from_slice(&u32::MAX.to_be_bytes());
+    cut.extend_from_slice(b"tEXtComment\0zoo");
+    assert!(!window_decodes_as_is(&cut), "a cut chunk that claims 4 GB");
 }
 
 #[test]
@@ -172,14 +168,14 @@ fn a_picture_over_the_largest_side_of_the_window_gets_a_smaller_copy() {
         bytes
     };
     for (width, height, format, shown) in [
-        (16, 65_535, ImageFormat::Png, (4, 16_384)),
-        (20_000, 50, ImageFormat::Jpeg, (16_384, 41)),
-        (20_000, 50, ImageFormat::Bmp, (16_384, 41)),
+        (4, 65_535, ImageFormat::Png, (1, 16_384)),
+        (20_000, 5, ImageFormat::Jpeg, (16_384, 4)),
+        (20_000, 5, ImageFormat::Bmp, (16_384, 4)),
     ] {
         let copy = picture_for_window(encoded(width, height, format), MAX_COVER_PIXELS).unwrap();
         let copy = decode(&copy, MAX_DECODED_IMAGE_BYTES).unwrap().into_rgb8();
         assert_eq!(copy.dimensions(), shown, "{format:?}");
-        let pixel = copy.get_pixel(2, 2).0;
+        let pixel = copy.get_pixel(0, 2).0;
         let near = pixel
             .iter()
             .zip([9, 90, 200])
@@ -191,6 +187,6 @@ fn a_picture_over_the_largest_side_of_the_window_gets_a_smaller_copy() {
         picture_for_window(largest.clone(), MAX_COVER_PIXELS),
         Some(largest)
     );
-    let refused = encoded(20_000, 50, ImageFormat::Png);
-    assert_eq!(picture_for_window(refused, 20_000 * 49), None);
+    let refused = encoded(20_000, 5, ImageFormat::Png);
+    assert_eq!(picture_for_window(refused, 20_000 * 4), None);
 }

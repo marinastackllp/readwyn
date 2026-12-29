@@ -27,6 +27,32 @@ pub(crate) fn collection(fonts: &[&[u8]]) -> Vec<u8> {
     out
 }
 
+fn small_font(font: &[u8], glyf: [u8; 4]) -> Vec<u8> {
+    let original = FontRef::new(font).unwrap();
+    let tables = [
+        b"cmap", b"glyf", b"head", b"hhea", b"hmtx", b"loca", b"maxp", b"name",
+    ];
+    let mut out = font[..4].to_vec();
+    out.extend_from_slice(&(tables.len() as u16).to_be_bytes());
+    out.extend_from_slice(&[0; 6]);
+    let mut body: Vec<u8> = Vec::new();
+    for name in tables {
+        let data = match name {
+            b"glyf" => &glyf[..],
+            _ => original.table_data(tag(name)).unwrap().as_bytes(),
+        };
+        let offset = 12 + 16 * tables.len() + body.len();
+        out.extend_from_slice(name);
+        for value in [0, offset as u32, data.len() as u32] {
+            out.extend_from_slice(&value.to_be_bytes());
+        }
+        body.extend_from_slice(data);
+        body.resize(padded(body.len()), 0);
+    }
+    out.extend_from_slice(&body);
+    out
+}
+
 fn without_letters() -> Vec<u8> {
     let original = FontRef::new(LEXEND).unwrap();
     let cmap = original.table_data(tag(b"cmap")).unwrap();
@@ -111,13 +137,6 @@ fn a_cut_font_is_damaged() {
 }
 
 #[test]
-fn a_table_record_past_the_end_is_damaged() {
-    let mut font = LEXEND.to_vec();
-    font[12 + 8..12 + 12].copy_from_slice(&u32::MAX.to_be_bytes());
-    assert_eq!(read_faces(&font), Err(FontError::Damaged));
-}
-
-#[test]
 fn a_font_without_the_letter_m_cannot_set_a_book() {
     assert_eq!(
         read_faces(&without_letters()),
@@ -148,20 +167,63 @@ fn a_name_that_the_ui_cannot_show_is_cleaned_or_no_name() {
 
 #[test]
 fn a_file_over_the_limit_is_refused_before_it_is_read() {
-    let mut bytes = LEXEND.to_vec();
-    bytes.resize(MAX_FONT_FILE as usize + 1, 0);
+    let mut bytes = vec![0; MAX_FONT_FILE as usize + 1];
+    bytes[..4].copy_from_slice(&LEXEND[..4]);
     assert_eq!(read_faces(&bytes), Err(FontError::TooLarge));
 }
 
 #[test]
 fn a_collection_stops_at_the_limit_of_faces() {
-    let mut fonts = vec![LEXEND; MAX_FACES];
-    fonts.push(BOLD);
-    let faces = read_faces(&collection(&fonts)).unwrap();
-    assert_eq!(faces.len(), 1);
-    fonts.insert(0, BOLD);
-    let faces = read_faces(&collection(&fonts)).unwrap();
-    assert_eq!(faces.len(), 2);
+    let (first, other) = (small_font(LEXEND, *b"one."), small_font(LEXEND, *b"two."));
+    let mut fonts = vec![&first[..]; 64];
+    fonts.push(&other);
+    assert_eq!(read_faces(&collection(&fonts)).unwrap().len(), 1);
+    fonts.insert(0, &other);
+    assert_eq!(read_faces(&collection(&fonts)).unwrap().len(), 2);
+}
+
+#[test]
+fn the_faces_of_a_collection_have_a_limit_of_data() {
+    let fonts: Vec<Vec<u8>> = (0..5).map(|k| small_font(LEXEND, [k; 4])).collect();
+    let fonts: Vec<&[u8]> = fonts.iter().map(Vec::as_slice).collect();
+    let one = read_faces(fonts[0]).unwrap()[0].data.len();
+    let faces = |file: &[u8], max_data| faces_within(file, max_data).map(|faces| faces.len());
+    assert_eq!(faces(&collection(&fonts), 5 * one), Ok(5));
+    assert_eq!(faces(&collection(&fonts), 5 * one - 1), Ok(4));
+    assert_eq!(faces(fonts[0], one - 1), Err(FontError::TooLarge));
+
+    let mut same = collection(&[fonts[0], fonts[0], fonts[0], fonts[1]]);
+    let head = 12 + 4 * 4;
+    let directory = 12 + 16 * usize::from(be_u16(fonts[0], 4).unwrap());
+    for k in 1..3 {
+        same.copy_within(head..head + directory, head + k * fonts[0].len());
+    }
+    assert_eq!(
+        faces(&same, 2 * one),
+        Ok(2),
+        "a second directory of the same tables takes no data"
+    );
+}
+
+#[test]
+fn a_changed_table_directory_gives_a_font_that_reads_again_or_an_error() {
+    let small = small_font(LEXEND, *b"one.");
+    let mut read = 0;
+    for at in 0..12 + 16 * 8 {
+        for value in [0, 0xFF] {
+            let mut font = small.clone();
+            font[at] = value;
+            let Ok(faces) = read_faces(&font) else {
+                continue;
+            };
+            read += 1;
+            for face in faces {
+                let again = read_faces(&face.data);
+                assert_eq!(again, Ok(vec![face]), "{value} at {at}");
+            }
+        }
+    }
+    assert!(read > 0, "no font reads");
 }
 
 #[test]

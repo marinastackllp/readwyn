@@ -1,6 +1,5 @@
 use super::*;
 use std::io::Cursor;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn one_page_cbz(dir: &Path) -> PathBuf {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -24,34 +23,17 @@ fn names(dir: &Path) -> Vec<String> {
     names
 }
 
-fn failed_sync(_: &Path) -> std::io::Result<()> {
+fn failed_sync(folder: &Path) -> std::io::Result<()> {
+    assert!(folder.join("out.cbz").is_file(), "the sync comes first");
     Err(std::io::Error::other("a disk error"))
 }
 
-static SYNCS: AtomicUsize = AtomicUsize::new(0);
-
-fn counted_sync(folder: &Path) -> std::io::Result<()> {
-    SYNCS.fetch_add(1, Ordering::SeqCst);
-    ryn_api::fs_temp::sync_folder_checked(folder)
-}
-
 #[test]
-fn a_copy_whose_folder_does_not_sync_fails_with_the_io_error() {
+fn a_copy_whose_folder_does_not_sync_after_the_rename_fails_with_the_io_error() {
     let dir = tempfile::tempdir().unwrap();
     let path = one_page_cbz(dir.path());
     let out = dir.path().join("out.cbz");
     let result = write_cbz_synced(&path, Format::Cbz, &out, &Limits::DEFAULT, failed_sync);
     assert!(matches!(result, Err(FormatError::Io(_))), "{result:?}");
     assert_eq!(names(dir.path()), ["in.cbz", "out.cbz"]);
-}
-
-#[test]
-fn a_copy_syncs_its_folder_after_the_rename() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = one_page_cbz(dir.path());
-    let out = dir.path().join("out.cbz");
-    let before = SYNCS.load(Ordering::SeqCst);
-    write_cbz_synced(&path, Format::Cbz, &out, &Limits::DEFAULT, counted_sync).unwrap();
-    assert_eq!(SYNCS.load(Ordering::SeqCst), before + 1);
-    assert!(out.is_file());
 }

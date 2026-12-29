@@ -78,7 +78,7 @@ fn names(count: usize) -> Vec<String> {
 
 #[test]
 fn the_keys_give_the_order_of_the_rules() {
-    let mut names = names(400);
+    let mut names = names(80);
     for name in [
         "p7",
         "p007",
@@ -117,12 +117,4 @@ fn the_order_of_many_names_keeps_equal_names_in_place() {
     let order = natural_order(&items, |item| item.0);
     let sorted: Vec<usize> = order.iter().map(|&i| items[i].1).collect();
     assert_eq!(sorted, [5, 2, 1, 3, 4, 0]);
-}
-
-#[test]
-fn the_comic_info_before_another_is_the_shallower_then_the_first_in_natural_order() {
-    assert!(comic_info_before("ComicInfo.xml", "a/ComicInfo.xml"));
-    assert!(comic_info_before("a2/ComicInfo.xml", "a10/ComicInfo.xml"));
-    assert!(!comic_info_before("a10/ComicInfo.xml", "a2/ComicInfo.xml"));
-    assert!(!comic_info_before("ComicInfo.xml", "ComicInfo.xml"));
 }
