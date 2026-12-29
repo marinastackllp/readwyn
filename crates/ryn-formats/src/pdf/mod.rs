@@ -219,10 +219,6 @@ impl PdfDocument {
         })
     }
 
-    pub fn page_count(&self) -> usize {
-        self.doc.pages().len()
-    }
-
     pub fn pages(&self, threads: usize) -> Vec<PdfPage> {
         let pages = self.doc.pages();
         let navigator = nav::Navigator::new(&self.doc, &pages);

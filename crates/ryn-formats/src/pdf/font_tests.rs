@@ -21,6 +21,30 @@ fn reads_simple_font_widths_and_text() {
     assert!(chars[2].word_space);
 }
 
+/// The widths of the font metrics files (AFM) that Adobe gives for the standard fonts.
+#[test]
+fn a_standard_font_without_widths_has_the_widths_of_its_metrics() {
+    for (name, text, widths) in [
+        (
+            "Times-Roman",
+            "aiAW 0.",
+            [444, 278, 722, 944, 250, 500, 250],
+        ),
+        ("Helvetica", "aiAW 0.", [556, 222, 667, 944, 278, 556, 278]),
+        ("Courier", "aiAW 0.", [600; 7]),
+    ] {
+        let f = font(&format!(
+            "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /{name} >> endobj"
+        ));
+        let found: Vec<i32> = f
+            .decode(text.as_bytes())
+            .iter()
+            .map(|c| (c.width * 1000.0).round() as i32)
+            .collect();
+        assert_eq!(found, widths, "{name}");
+    }
+}
+
 #[test]
 fn reads_tex_font_styles() {
     assert_eq!(style_from_name("CMBX12"), (true, false, false));
@@ -80,6 +104,11 @@ fn fonts_of_one_document_share_their_streams() {
             .iter()
             .all(|font| Arc::ptr_eq(font.to_unicode.as_ref().unwrap(), first)),
         "a font reads the CMap again"
+    );
+    assert_eq!(
+        fonts[0].decode(b"A")[0].text,
+        "B",
+        "the encoding of the program"
     );
     assert_eq!(streams.cmaps.lock().len(), 1);
     assert_eq!(streams.builtin.lock().len(), 1);
