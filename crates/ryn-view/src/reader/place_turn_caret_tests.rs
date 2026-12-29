@@ -37,7 +37,7 @@ fn model() -> ReaderModel {
             complete: true,
         }),
     );
-    model.place.target = None;
+    model.place.held.wait_for(None);
     model
 }
 

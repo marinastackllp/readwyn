@@ -279,7 +279,7 @@ impl ReaderView {
         let place = &self.model.place;
         place.spread.chapter == chapter
             && place
-                .target
+                .target()
                 .is_some_and(|target| (range.start..=range.end).contains(&target))
     }
 
@@ -342,7 +342,7 @@ impl ReaderView {
         let offset = self.model.voice_offset(chapter, range.clone());
         if waits && self.model.place.spread.chapter == chapter {
             // `go_to` closes the open panels and asks for a failed chapter again without a pause.
-            self.model.place.target = Some(offset);
+            self.model.move_before_layout(offset);
             return;
         }
         let reach = || self.model.reach(chapter, offset, &self.shown_ranges());
@@ -1252,3 +1252,11 @@ mod without_frames_tests;
 #[cfg(test)]
 #[path = "listen_slow_chapter_tests.rs"]
 mod slow_chapter_tests;
+
+#[cfg(test)]
+#[path = "listen_failed_chapter_tests.rs"]
+mod failed_chapter_tests;
+
+#[cfg(test)]
+#[path = "listen_new_layout_tests.rs"]
+mod new_layout_tests;

@@ -10,6 +10,7 @@ pub mod follow;
 pub mod footer;
 pub mod full_screen;
 pub mod geometry;
+mod held;
 pub mod highlights;
 pub mod keyselect;
 pub mod layout;

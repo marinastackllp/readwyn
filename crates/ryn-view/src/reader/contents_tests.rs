@@ -124,7 +124,7 @@ fn the_target_comes_before_the_offset_that_shows() {
     assert_eq!(model.current_entry(Some(10)), Some(0));
     assert_eq!(model.current_entry(Some(60)), Some(1));
     assert_eq!(model.current_entry(None), Some(0));
-    model.place.target = Some(70);
+    model.place.held.wait_for(Some(70));
     assert_eq!(model.current_entry(Some(10)), Some(1));
 }
 
@@ -199,12 +199,12 @@ fn the_panel_opens_the_branches_above_the_reading_place() {
         at("A section", 2, 0, 20),
         at("Book II", 0, 1, 0),
     ]);
-    model.place.target = Some(25);
+    model.place.held.wait_for(Some(25));
     let mut open = model.opening_branches();
     open.sort_unstable();
     assert_eq!(open, vec![0, 1]);
     model.place.spread.chapter = 1;
-    model.place.target = Some(0);
+    model.place.held.wait_for(Some(0));
     assert!(model.opening_branches().is_empty());
     assert!(self::model(vec![]).opening_branches().is_empty());
 }

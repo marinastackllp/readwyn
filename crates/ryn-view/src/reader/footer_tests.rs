@@ -243,13 +243,13 @@ fn the_footer_floors_the_percent() {
 #[test]
 fn back_to_shows_the_kept_place_once_no_place_waits() {
     let mut model = model(2);
-    model.place.target = None;
+    model.place.held.wait_for(None);
     assert_eq!(model.back_item(), None);
     model.place.back_to = Some((1, 50));
     let back = model.back_item().expect("the kept place");
     assert_eq!(back.label(), "Back to 75%", "150 of 200 characters");
     assert_eq!((back.place.as_str(), back.share), ("75%", 0.75));
-    model.place.target = Some(3);
+    model.place.held.wait_for(Some(3));
     assert_eq!(model.back_item(), None);
 }
 
@@ -290,7 +290,7 @@ fn the_end_of_the_footer_shows_the_address_of_a_web_link_under_the_pointer_or_th
 #[test]
 fn back_to_names_a_page_also_when_its_chapter_is_not_laid_out() {
     let mut model = model(2);
-    model.place.target = None;
+    model.place.held.wait_for(None);
     model.place.back_to = Some((1, 50));
     model.pages.counts.insert(0, 4);
     model.pages.counts.insert(1, 2);
@@ -308,7 +308,7 @@ fn back_to_names_a_page_also_when_its_chapter_is_not_laid_out() {
 #[test]
 fn back_to_names_the_page_of_a_layout_that_is_not_complete_yet() {
     let mut model = model(2);
-    model.place.target = None;
+    model.place.held.wait_for(None);
     model.place.back_to = Some((0, 25));
     model.pages.layouts.insert(0, layout(4, false));
     assert_eq!(
