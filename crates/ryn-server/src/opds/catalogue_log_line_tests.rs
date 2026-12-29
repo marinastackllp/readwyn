@@ -15,6 +15,10 @@ fn sec_a_request_path_cannot_write_lines_or_terminal_codes_into_the_log() {
         line,
         "opds: GET /opds/books/1\\nopds: GET /opds: \\u{1b}[2Jfake\\r: the store is locked"
     );
+    assert_eq!(
+        log_line("G\nET", "/opds", "a\u{7}b"),
+        "opds: G\\nET /opds: a\\u{7}b"
+    );
 }
 
 #[test]
@@ -24,10 +28,4 @@ fn a_plain_request_logs_as_it_came() {
         "opds: GET /opds/search?q=Klara: the store is locked"
     );
     assert_eq!(log_line("GET", "/opds/அறம்", "x"), "opds: GET /opds/அறம்: x");
-}
-
-#[test]
-fn a_method_and_a_message_with_control_characters_are_escaped_too() {
-    let line = log_line("G\nET", "/opds", "a\u{7}b");
-    assert_eq!(line, "opds: G\\nET /opds: a\\u{7}b");
 }

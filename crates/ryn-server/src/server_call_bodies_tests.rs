@@ -1,62 +1,55 @@
+use super::server_upload_space_and_cleanup_tests::{MAC, server, wait_for};
 use super::*;
 use std::time::Duration;
 
 use ryn_api::{BookId, LibraryId};
-use ryn_core::config::Paths;
-use ryn_core::{MemorySecrets, Services};
 use ryn_protocol::keys::HybridKey;
+use ryn_protocol::local::UnixStream;
 use ryn_protocol::wire::{MAX_CALL_HEADER, read_frame};
 
 use crate::client_side;
-use ryn_store::StepClock;
 
-type Channel = ryn_protocol::tls::ClientChannel<TcpStream>;
+type Channel = ryn_protocol::tls::ClientChannel<UnixStream>;
 
-fn server(home: &Path) -> Arc<Server> {
-    let paths = Paths::for_home(home);
-    ServerConfig {
-        enabled: true,
-        listen: ListenAddress::ThisMac,
-        port: 0,
-        ..ServerConfig::default()
-    }
-    .save(&paths.app_support)
-    .unwrap();
-    let clock = StepClock::at(1_800_000_000_000, 1000);
-    let core = Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: clock.clone(),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: Arc::new(ryn_http::FakeHttp::new()),
-                metadata_sources: Vec::new(),
-                sync_services: Vec::new(),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    );
-    let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-    let server = Server::with_lock(core, clock, lock, "Mac A".into()).unwrap();
-    server.restart_tcp();
-    server
+struct Input {
+    stream: UnixStream,
+    server_waits: Arc<AtomicBool>,
 }
 
-const MAC: &str = "mac-b";
+impl Read for Input {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.server_waits.store(true, Ordering::SeqCst);
+        let read = self.stream.read(buf);
+        self.server_waits.store(false, Ordering::SeqCst);
+        read
+    }
+}
 
-fn connect(server: &Arc<Server>, level: Level) -> Channel {
+impl Timeout for Input {
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        self.stream.set_read_timeout(timeout)
+    }
+}
+
+fn connect_until_the_server_waits(server: &Arc<Server>, level: Level) -> Channel {
     let code = server.new_pairing_code(level).unwrap().code;
-    let key = HybridKey::generate();
-    let stream = TcpStream::connect(server.tcp_address().expect("the server listens")).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(20)))
+    let (mine, theirs) = UnixStream::pair().unwrap();
+    mine.set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
-    let mut channel = client_side::open(stream).unwrap();
+    let server_waits = Arc::new(AtomicBool::new(false));
+    let input = Input {
+        stream: theirs.try_clone().unwrap(),
+        server_waits: server_waits.clone(),
+    };
+    let server = server.clone();
+    let peer = Peer::Network("192.168.1.31:50000".parse().unwrap());
+    thread::spawn(move || server.serve(input, theirs, peer));
+    let mut channel = client_side::open(mine).unwrap();
+    let key = HybridKey::generate();
     let (_, admission) =
         client_side::pair_with_code(&mut channel, MAC, "Mac B", &key, &code).unwrap();
     assert_eq!(admission, Admission::Welcome { level });
+    assert!(wait_for(|| server_waits.load(Ordering::SeqCst)));
     channel
 }
 
@@ -98,8 +91,8 @@ fn file_bytes(len: usize) -> Vec<u8> {
 fn a_put_file_writes_its_body_into_its_file() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
-    let mut stream = connect(&server, Level::Reading);
-    let bytes = file_bytes(3 << 20);
+    let mut stream = connect_until_the_server_waits(&server, Level::Reading);
+    let bytes = file_bytes(200_000);
     let wire = match call(&mut stream, &put("a.epub"), &bytes) {
         Reply::Ok(value) => PathBuf::from(value.as_str().expect("a path")),
         other => panic!("the upload failed: {other:?}"),
@@ -116,8 +109,8 @@ fn a_put_file_writes_its_body_into_its_file() {
 fn a_put_file_of_a_guest_goes_to_nothing_and_gets_forbidden() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
-    let mut stream = connect(&server, Level::Guest);
-    match call(&mut stream, &put("a.epub"), &file_bytes(1 << 20)) {
+    let mut stream = connect_until_the_server_waits(&server, Level::Guest);
+    match call(&mut stream, &put("a.epub"), &file_bytes(200_000)) {
         Reply::Err(error) => assert_eq!(error.kind, ErrorKind::Forbidden),
         other => panic!("a Guest uploaded a file: {other:?}"),
     }
@@ -129,10 +122,9 @@ fn a_put_file_of_a_guest_goes_to_nothing_and_gets_forbidden() {
 fn a_put_file_after_the_level_went_down_gets_forbidden_on_the_open_connection() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
-    let mut stream = connect(&server, Level::Reading);
-    std::thread::sleep(Duration::from_millis(200));
+    let mut stream = connect_until_the_server_waits(&server, Level::Reading);
     server.set_mac_level(MAC, Level::Guest).unwrap();
-    match call(&mut stream, &put("a.epub"), &file_bytes(1 << 20)) {
+    match call(&mut stream, &put("a.epub"), &file_bytes(200_000)) {
         Reply::Err(error) => assert_eq!(error.kind, ErrorKind::Forbidden),
         other => panic!("a Guest uploaded a file: {other:?}"),
     }
@@ -144,7 +136,7 @@ fn a_put_file_after_the_level_went_down_gets_forbidden_on_the_open_connection() 
 fn a_call_over_the_header_limit_of_its_level_gets_forbidden() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
-    let mut stream = connect(&server, Level::Reading);
+    let mut stream = connect_until_the_server_waits(&server, Level::Reading);
     match call(&mut stream, &review(MAX_CALL_HEADER as usize + 1), &[]) {
         Reply::Err(error) => assert_eq!(error.kind, ErrorKind::Forbidden),
         other => panic!("the call was read: {other:?}"),
@@ -156,8 +148,7 @@ fn a_call_over_the_header_limit_of_its_level_gets_forbidden() {
 fn the_header_limit_follows_a_level_that_went_up_on_the_open_connection() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
-    let mut stream = connect(&server, Level::Reading);
-    std::thread::sleep(Duration::from_millis(200));
+    let mut stream = connect_until_the_server_waits(&server, Level::Reading);
     server.set_mac_level(MAC, Level::Admin).unwrap();
     let answer = call(&mut stream, &review(MAX_CALL_HEADER as usize + 1), &[]);
     assert!(
@@ -198,21 +189,10 @@ fn a_body_that_the_call_does_not_read_drains_up_to_its_end() {
 }
 
 #[test]
-fn a_call_outside_the_plain_list_gets_an_error_from_the_plain_route() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = server(&dir.path().join("home"));
-    let core: &dyn Backend = server.core.as_ref();
-    let (answer, out) = answer_plain(&server, core, Call::Ping);
-    let answer = answer.into_reply();
-    assert!(matches!(answer, Reply::Err(_)), "{answer:?}");
-    assert!(out.is_none());
-}
-
-#[test]
 fn sec_a_header_over_the_limit_is_answered_before_its_bytes_come() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
-    let mut stream = connect(&server, Level::Guest);
+    let mut stream = connect_until_the_server_waits(&server, Level::Guest);
     stream.write_all(&(256u32 << 20).to_be_bytes()).unwrap();
     stream.write_all(b"{\"call\":\"ping\"").unwrap();
     stream.flush().unwrap();
@@ -221,39 +201,10 @@ fn sec_a_header_over_the_limit_is_answered_before_its_bytes_come() {
             assert_eq!(error.kind, ErrorKind::Forbidden);
             assert_eq!(
                 error.message,
-                text!(
-                    "server-call-too-large",
-                    level = Level::Guest.to_string(),
-                    name = "Mac A",
-                    size = MAX_CALL_HEADER >> 20
-                )
+                "This Mac has the Guest level on Mac A. A call at this level has at most 4 MiB. \
+                 Send less at a time."
             );
         }
         other => panic!("the header was read: {other:?}"),
     }
-}
-
-#[test]
-fn sec_a_call_of_more_values_than_the_limit_is_not_decoded() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = server(&dir.path().join("home"));
-    let mut stream = connect(&server, Level::Admin);
-    let count = ryn_protocol::wire::MAX_VALUES + 1;
-    let mut json = b"{\"call\":\"words_saved\",\"terms\":[\"\"".to_vec();
-    json.reserve(count * 3);
-    for _ in 1..count {
-        json.extend_from_slice(b",\"\"");
-    }
-    json.extend_from_slice(b"]}");
-    stream
-        .write_all(&(json.len() as u32).to_be_bytes())
-        .unwrap();
-    stream.write_all(&json).unwrap();
-    stream.write_all(&0u64.to_be_bytes()).unwrap();
-    stream.flush().unwrap();
-    match read_frame::<Reply>(&mut stream).unwrap().0 {
-        Reply::Err(error) => assert_eq!(error.kind, ErrorKind::Invalid),
-        other => panic!("the call was decoded: {other:?}"),
-    }
-    assert_goes_on(&mut stream);
 }

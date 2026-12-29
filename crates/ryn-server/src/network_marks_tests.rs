@@ -70,18 +70,11 @@ fn the_mark_of_linux_is_the_default_router_of_the_interface() {
         Some(format!("router {gateway} a4:2b:b0:11:22:33"))
     );
     assert_eq!(linux_router("eth0", route, &arp), None);
+    let cafe = arp.replace("a4:2b:b0:11:22:33", "f0:9f:c2:aa:bb:cc");
+    assert_eq!(
+        linux_router("wlan0", route, &cafe),
+        Some(format!("router {gateway} f0:9f:c2:aa:bb:cc"))
+    );
     let incomplete = arp.replace("a4:2b:b0:11:22:33", "00:00:00:00:00:00");
     assert_eq!(linux_router("wlan0", route, &incomplete), None);
-}
-
-#[test]
-fn routers_at_one_address_with_other_hardware_are_other_networks() {
-    let route = "Iface\tDestination\tGateway\nwlan0\t00000000\t0101A8C0\n";
-    let gateway = std::net::Ipv4Addr::from(0x0101_A8C0u32.to_ne_bytes()).to_string();
-    let home = format!("h\n{gateway} 0x1 0x2 a4:2b:b0:11:22:33 * wlan0\n");
-    let cafe = format!("h\n{gateway} 0x1 0x2 f0:9f:c2:aa:bb:cc * wlan0\n");
-    assert_ne!(
-        linux_router("wlan0", route, &home),
-        linux_router("wlan0", route, &cafe)
-    );
 }

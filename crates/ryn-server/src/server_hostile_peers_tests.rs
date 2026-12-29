@@ -46,7 +46,8 @@ fn sec_the_name_of_a_device_shows_on_one_line_without_hidden_characters() {
     let server = server(home.path());
     let bidi = "Sid\u{2019}s iPad \u{202e}daolnwod\u{202c} \u{2066}Admin\u{2069}";
     assert_eq!(ask_to_pair(&server, "zoo-bidi", bidi), Admission::Waiting);
-    let notice = "your iPhone.\n\nPairing number 123 456.\tAllow now:\r\nSid\u{2019}s MacBook";
+    let notice =
+        "your iPhone.\n\nPairing number 123 456.\tAllow now:\r\nSid\u{2019}s MacBook\u{1b}[0m";
     assert_eq!(
         ask_to_pair(&server, "zoo-notice", notice),
         Admission::Waiting
@@ -64,7 +65,7 @@ fn sec_the_name_of_a_device_shows_on_one_line_without_hidden_characters() {
         names,
         [
             "Sid\u{2019}s iPad daolnwod Admin",
-            "your iPhone. Pairing number 123 456. Allow now: Sid\u{2019}s MacBook",
+            "your iPhone. Pairing number 123 456. Allow now: Sid\u{2019}s MacBook[0m",
             "zoo-blank",
         ]
     );

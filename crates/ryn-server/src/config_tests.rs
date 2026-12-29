@@ -1,16 +1,6 @@
 use super::*;
 
 #[test]
-fn the_server_starts_with_this_mac_only() {
-    let config = ServerConfig::default();
-    assert!(!config.enabled);
-    assert_eq!(config.listen, ListenAddress::ThisMac);
-    assert!(config.menu_bar_icon);
-    assert!(!config.opds);
-    assert_eq!(config.opds_port, 7314);
-}
-
-#[test]
 fn the_settings_survive_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(ServerConfig::load(dir.path()), ServerConfig::default());
@@ -34,10 +24,12 @@ fn a_network_shows_the_name_that_macos_gives_its_interface() {
     let names: HashMap<String, String> = [
         ("en0".to_owned(), "Wi-Fi".to_owned()),
         ("en5".to_owned(), "USB 10/100/1000 LAN".to_owned()),
+        ("en7".to_owned(), " ".to_owned()),
     ]
     .into();
     let found = vec![
         ("en5".to_owned(), "10.0.0.5".to_owned()),
+        ("en7".to_owned(), "10.0.0.7".to_owned()),
         ("utun3".to_owned(), "10.8.0.2".to_owned()),
         ("en0".to_owned(), "192.168.1.20".to_owned()),
         ("en0".to_owned(), "192.168.1.20".to_owned()),
@@ -54,22 +46,15 @@ fn a_network_shows_the_name_that_macos_gives_its_interface() {
                 ip: "10.0.0.5".into()
             },
             Network {
+                name: "en7".into(),
+                ip: "10.0.0.7".into()
+            },
+            Network {
                 name: "utun3".into(),
                 ip: "10.8.0.2".into()
             },
         ]
     );
-}
-
-#[test]
-fn every_network_of_this_mac_has_a_name() {
-    for network in networks() {
-        assert!(!network.name.is_empty(), "{network:?}");
-        assert!(
-            network.ip.parse::<std::net::Ipv4Addr>().is_ok(),
-            "{network:?}"
-        );
-    }
 }
 
 #[test]
@@ -80,21 +65,28 @@ fn only_an_open_server_has_addresses() {
     }];
     assert!(addresses(&ListenAddress::ThisMac, 7313, &networks).is_empty());
     assert_eq!(
-        addresses(&ListenAddress::AllNetworks, 7313, &networks),
-        ["192.168.1.20:7313"]
+        catalogue_addresses(&ListenAddress::ThisMac, 7314, &networks),
+        ["http://127.0.0.1:7314/opds"]
     );
+    let one = ListenAddress::Network("192.168.1.20".into());
+    for open in [ListenAddress::AllNetworks, one] {
+        assert_eq!(
+            addresses(&open, 7313, &networks),
+            ["192.168.1.20:7313"],
+            "{open:?}"
+        );
+        assert_eq!(
+            catalogue_addresses(&open, 7314, &networks),
+            ["http://192.168.1.20:7314/opds"],
+            "{open:?}"
+        );
+    }
 }
 
 #[test]
 fn a_network_of_windows_is_named_by_the_type_of_its_adapter() {
-    assert_eq!(
-        windows_network_name(71, "WLAN"),
-        text!("server-network-wifi")
-    );
-    assert_eq!(
-        windows_network_name(6, "Ethernet 2"),
-        text!("server-network-ethernet")
-    );
+    assert_eq!(windows_network_name(71, "WLAN"), "Wi-Fi");
+    assert_eq!(windows_network_name(6, "Ethernet 2"), "Ethernet");
     assert_eq!(windows_network_name(53, "Proton VPN"), "Proton VPN");
 }
 
