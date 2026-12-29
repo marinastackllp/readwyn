@@ -224,7 +224,7 @@ impl PartialBackend for ThisMac {
 
 type Choice = fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>);
 
-fn stored_at_the_end(choice: Choice, quit: bool) -> Vec<String> {
+fn stored_at_the_end(choices: &[(Choice, &str)], quit: bool) -> Vec<String> {
     let mut cx = gpui::TestAppContext::single();
     let backend = Arc::new(ThisMac::default());
     let shared: Arc<dyn Backend> = backend.clone();
@@ -249,29 +249,29 @@ fn stored_at_the_end(choice: Choice, quit: bool) -> Vec<String> {
         })
         .unwrap();
     assert_eq!(backend.stored(), [""; 0], "no choice is made yet");
-    settings.update(&mut cx, choice).unwrap();
-    assert_eq!(backend.stored(), [""; 0], "the store must not have run yet");
+    for (choice, stored) in choices {
+        settings.update(&mut cx, choice).unwrap();
+        let ran = backend.stored();
+        assert_eq!(ran, [""; 0], "{stored}: a store must not have run yet");
+    }
     if quit {
         cx.quit();
     } else {
         main.update(&mut cx, |_, window, _| window.remove_window())
             .unwrap();
     }
-    backend.stored()
+    let mut stored = backend.stored();
+    stored.sort_unstable();
+    stored
 }
 
 #[track_caller]
 fn each_is_stored_at_the_end(choices: &[(Choice, &str)]) {
-    let mut wrong = Vec::new();
-    for (choice, stored) in choices {
-        for quit in [true, false] {
-            let found = stored_at_the_end(*choice, quit);
-            if found != [*stored] {
-                wrong.push(format!("{stored}, quit: {quit}: {found:?}"));
-            }
-        }
+    let mut expected: Vec<_> = choices.iter().map(|(_, stored)| *stored).collect();
+    expected.sort_unstable();
+    for quit in [true, false] {
+        assert_eq!(stored_at_the_end(choices, quit), expected, "quit: {quit}");
     }
-    assert_eq!(wrong, [""; 0]);
 }
 
 fn confirm(view: &mut SettingsWindow, question: Confirm, cx: &mut Context<SettingsWindow>) {
@@ -279,9 +279,9 @@ fn confirm(view: &mut SettingsWindow, question: Confirm, cx: &mut Context<Settin
     view.confirmed(cx);
 }
 
-fn name(view: &mut SettingsWindow, editing: Editing, cx: &mut Context<SettingsWindow>) {
+fn name(view: &mut SettingsWindow, editing: Editing, name: &str, cx: &mut Context<SettingsWindow>) {
     view.state.editing = Some(editing);
-    view.save_name("New".into(), cx);
+    view.save_name(name.into(), cx);
 }
 
 fn service_with_a_key() -> ServiceInfo {
@@ -365,16 +365,16 @@ fn the_end_of_the_app_stores_a_setting_whose_store_did_not_run() {
 fn the_end_of_the_app_stores_a_name_whose_store_did_not_run() {
     each_is_stored_at_the_end(&[
         (
-            |v, _, cx| name(v, Editing::NewLibrary, cx),
-            "new library New",
+            |v, _, cx| name(v, Editing::NewLibrary, "Comics", cx),
+            "new library Comics",
         ),
         (
-            |v, _, cx| name(v, Editing::Library(LibraryId("home".into())), cx),
-            "library home is New",
+            |v, _, cx| name(v, Editing::Library(LibraryId("home".into())), "Novels", cx),
+            "library home is Novels",
         ),
         (
-            |v, _, cx| name(v, Editing::Ereader("kobo".into()), cx),
-            "e-reader kobo is Some(\"New\")",
+            |v, _, cx| name(v, Editing::Ereader("kobo".into()), "Libra", cx),
+            "e-reader kobo is Some(\"Libra\")",
         ),
     ]);
 }

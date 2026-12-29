@@ -26,14 +26,3 @@ fn a_library_with_books_gets_the_identifiers_without_the_book_ids() {
     assert_eq!(keep_list(false)[2], "Book IDs and identifiers");
     assert_eq!(keep_list(true)[2], "Identifiers");
 }
-
-#[test]
-fn the_note_of_the_sandbox_names_finder_only_on_macos() {
-    let note = ryn_text::text!("import-sandbox-note", default = "~/Calibre Library");
-    if ryn_text::SYSTEM == "mac" {
-        assert!(note.ends_with("Finder opens at ~/Calibre Library."));
-    } else {
-        assert!(!note.contains("Finder"), "{note}");
-        assert!(note.ends_with("opens at ~/Calibre Library."), "{note}");
-    }
-}

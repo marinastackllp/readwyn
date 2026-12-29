@@ -130,7 +130,9 @@ fn a_removal_deletes_only_the_files_beside_the_book_that_it_owns_alone() {
             }
         }
     }
-    eprintln!("{checked} combinations checked");
+    if cfg!(target_os = "linux") {
+        assert_eq!(checked, 33, "each combination");
+    }
 }
 
 #[test]

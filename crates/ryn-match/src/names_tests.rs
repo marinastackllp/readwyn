@@ -9,7 +9,16 @@ fn a_title_folds_case_accents_punctuation_articles_and_the_subtitle() {
     assert_eq!(title_key("HOBBIT", None), "hobbit");
     assert_eq!(title_key("Les Misérables", Some("fra")), "miserables");
     assert_eq!(title_key("Les Misérables", None), "les miserables");
-    assert_eq!(title_key("Der Prozess", Some("deu")), "prozess");
+    for (title, language, key) in [
+        ("Der Prozess", "deu", "prozess"),
+        ("La casa de los espíritus", "spa", "casa de los espiritus"),
+        ("Il nome della rosa", "ita", "nome della rosa"),
+        ("O Alquimista", "por", "alquimista"),
+        ("Het diner", "nld", "diner"),
+        ("En man som heter Ove", "swe", "man som heter ove"),
+    ] {
+        assert_eq!(title_key(title, Some(language)), key, "{title}");
+    }
     for title in ["L'Étranger", "L’Étranger", "LʼÉtranger", "L‘Étranger"] {
         assert_eq!(title_key(title, Some("fra")), "etranger", "{title}");
     }
@@ -26,17 +35,9 @@ fn an_author_folds_the_order_and_the_initials() {
     assert_eq!(author_key("Tolkien, J. R. R."), key);
     assert_eq!(author_key("Tolkien, J.R.R."), key);
     assert_eq!(author_key("Brontë, Charlotte"), "charlotte bronte");
+    assert_eq!(author_key("Miller| Madeline"), "madeline miller");
     assert_ne!(author_key("Anne Brontë"), author_key("Charlotte Brontë"));
     assert!(authors_key(&["Unknown".into()]).is_empty());
-}
-
-#[test]
-fn a_bar_of_a_calibre_author_name_is_a_comma() {
-    assert_eq!(author_key("Miller| Madeline"), "madeline miller");
-    assert_eq!(
-        author_key("Miller| Madeline"),
-        author_key("Madeline Miller")
-    );
 }
 
 #[test]
@@ -52,13 +53,21 @@ fn an_isbn_compares_as_isbn_13_and_a_wrong_check_digit_is_invalid() {
 }
 
 #[test]
-fn a_text_in_one_case_is_found_and_title_cased() {
+fn a_text_in_one_case_is_found() {
     assert_eq!(one_case("MIDDLEMARCH"), Some(OneCase::Upper));
     assert_eq!(one_case("the remains of the day"), Some(OneCase::Lower));
     assert_eq!(one_case("Middlemarch"), None);
     assert_eq!(one_case("BBC"), None, "an acronym");
     assert_eq!(one_case("1984"), None);
     assert_eq!(one_case("பொன்னியின் செல்வன்"), None, "a script without case");
+    for text in ["SQL 必知必会", "NHK ラジオ", "DMK வரலாறு"] {
+        assert_eq!(one_case(text), None, "an acronym: {text}");
+    }
+    assert_eq!(one_case("MIDDLEMARCH 必知"), Some(OneCase::Upper));
+}
+
+#[test]
+fn a_new_title_has_the_capitals_of_an_english_title() {
     assert_eq!(
         title_case("the remains of the day"),
         "The Remains of the Day"
@@ -68,25 +77,13 @@ fn a_text_in_one_case_is_found_and_title_cased() {
         title_case("dune: the graphic novel"),
         "Dune: The Graphic Novel"
     );
-    assert_eq!(name_case("KAZUO ISHIGURO"), "Kazuo Ishiguro");
-    assert_eq!(name_case("flann o'brien"), "Flann O'Brien");
-    assert_eq!(name_case("J.R.R. TOLKIEN"), "J.R.R. Tolkien");
 }
 
 #[test]
-fn a_series_name_whose_lowercase_has_another_length_is_found() {
-    assert_eq!(
-        series_in_title("Foo (İİİ book 2)"),
-        Some(TitleSeries {
-            title: "Foo".into(),
-            series: Some("İİİ".into()),
-            index: 2.0,
-        })
-    );
-    assert_eq!(
-        series_in_title("Foo (\u{212A}\u{212A} book 2)").map(|s| s.index),
-        Some(2.0)
-    );
+fn a_new_name_has_a_capital_at_the_start_of_each_part() {
+    assert_eq!(name_case("KAZUO ISHIGURO"), "Kazuo Ishiguro");
+    assert_eq!(name_case("flann o'brien"), "Flann O'Brien");
+    assert_eq!(name_case("J.R.R. TOLKIEN"), "J.R.R. Tolkien");
 }
 
 #[test]
@@ -115,6 +112,21 @@ fn series_information_in_a_title_is_found() {
         series_in_title("Persepolis Rising, Book Seven").map(|s| s.index),
         Some(7.0)
     );
+    // The lowercase of `İ` is longer, and the lowercase of the Kelvin sign is shorter.
+    for (title, series) in [
+        ("Foo (İİİ book 2)", "İİİ"),
+        ("Foo (\u{212A}\u{212A} book 2)", "\u{212A}\u{212A}"),
+    ] {
+        assert_eq!(
+            series_in_title(title),
+            Some(TitleSeries {
+                title: "Foo".into(),
+                series: Some(series.into()),
+                index: 2.0,
+            }),
+            "{title}"
+        );
+    }
     assert_eq!(series_in_title("Catch-22"), None);
     assert_eq!(series_in_title("The Ministry for the Future"), None);
     assert_eq!(
@@ -178,14 +190,6 @@ fn a_joiner_beside_a_virama_does_not_count_in_a_name() {
     assert_eq!(fold("র\u{200D}্যাম"), fold("র্যাম"));
     assert_eq!(fold("র\u{200C}্যাম"), fold("র্যাম"));
     assert_eq!(fold("می\u{200C}خواهم"), fold("می خواهم"));
-}
-
-#[test]
-fn an_acronym_beside_a_script_without_case_is_not_a_text_in_one_case() {
-    for text in ["SQL 必知必会", "NHK ラジオ", "DMK வரலாறு"] {
-        assert_eq!(one_case(text), None, "{text}");
-    }
-    assert_eq!(one_case("MIDDLEMARCH 必知"), Some(OneCase::Upper));
 }
 
 #[test]

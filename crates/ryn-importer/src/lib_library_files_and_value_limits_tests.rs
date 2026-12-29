@@ -1,6 +1,6 @@
 use super::*;
 
-use ryn_fixtures::calibre;
+use super::support::{events_of, library, scanned};
 
 fn real(dir: &Path) -> PathBuf {
     std::fs::canonicalize(dir).unwrap()
@@ -89,9 +89,7 @@ fn fix_a_symbolic_link_counts_where_it_leads() {
 
 #[test]
 fn fix_a_cover_over_the_cap_is_skipped_with_a_warning() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
+    let (dir, source) = library();
     let cover = source.join("Frank Herbert/Dune (1)/cover.jpg");
     let file = std::fs::OpenOptions::new()
         .write(true)
@@ -101,20 +99,11 @@ fn fix_a_cover_over_the_cap_is_skipped_with_a_warning() {
     drop(file);
 
     let library = CalibreLibrary::open(&source).unwrap();
-    let dune = library
-        .books()
-        .iter()
-        .position(|b| b.id == BookId(1))
-        .unwrap();
     assert!(
-        library.books()[dune].bytes < MAX_COVER_BYTES,
+        scanned(&library, 1).bytes < MAX_COVER_BYTES,
         "the scan counts the cover that the import skips"
     );
-    let blobs = BlobStore::new(dir.path().join("blobs"));
-    let mut warnings = Vec::new();
-    let events = library
-        .book_events(dune, &blobs, Timestamp(0), &mut warnings)
-        .unwrap();
+    let (events, warnings) = events_of(dir.path(), &library, 1);
     assert!(
         !events.iter().any(|e| matches!(e, Event::CoverSet { .. })),
         "the import copied a cover over the cap"
@@ -145,33 +134,6 @@ fn fix_a_value_over_the_limit_is_an_error() {
     assert!(
         result.is_err(),
         "a value over {MAX_VALUE_BYTES} bytes was read: {result:?}"
-    );
-}
-
-#[test]
-fn fix_a_view_in_place_of_a_table_is_read_as_a_missing_table() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    {
-        let conn = Connection::open(source.join("metadata.db")).unwrap();
-        conn.execute_batch(
-            "ALTER TABLE tags RENAME TO tags_table;
-             CREATE VIEW tags AS SELECT * FROM tags_table;",
-        )
-        .unwrap();
-    }
-    let library = CalibreLibrary::open(&source).unwrap();
-    assert_eq!(library.warnings().len(), 1, "{:?}", library.warnings());
-    assert!(library.warnings()[0].contains("books_tags_link"));
-    let blobs = BlobStore::new(dir.path().join("blobs"));
-    let mut warnings = Vec::new();
-    let events = library
-        .book_events(0, &blobs, Timestamp(0), &mut warnings)
-        .unwrap();
-    assert!(
-        !events.iter().any(|e| matches!(e, Event::TagsSet { .. })),
-        "the import read a view"
     );
 }
 

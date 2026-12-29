@@ -24,14 +24,6 @@ fn a_missing_permission_of_the_mac_is_no_read_only_e_reader() {
 }
 
 #[test]
-fn an_error_without_a_fault_in_a_folder_that_is_gone_gives_the_folder_that_is_gone() {
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("gone/.KoboReader.sqlite.1-1.tmp");
-    let error = mac_error(&path)(io::Error::other("a failed sync"));
-    assert_eq!(error.to_string(), Fault::FolderGone.message());
-}
-
-#[test]
 fn an_error_without_a_fault_in_a_folder_that_works_keeps_its_words() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("KoboReader.sqlite");
@@ -51,6 +43,10 @@ fn the_fault_of_a_mac_path_is_the_fault_that_mac_error_gives() {
     assert_eq!(
         mac_fault(&gone, &io::Error::from(io::ErrorKind::NotFound)),
         Some(Fault::FolderGone)
+    );
+    assert_eq!(
+        mac_error(&gone)(io::Error::other("a failed sync")).to_string(),
+        Fault::FolderGone.message()
     );
     let there = root.path().join("KoboReader.sqlite");
     assert_eq!(mac_fault(&there, &eio), None);

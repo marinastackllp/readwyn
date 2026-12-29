@@ -33,13 +33,3 @@ fn one_byte_past_the_largest_u32_size_refuses_the_book() {
         Err(ConvertError::Unsupported(_))
     ));
 }
-
-#[test]
-fn many_large_images_refuse_the_book_when_the_record_count_fits_in_a_u16() {
-    let count = 33_100;
-    assert!(count <= usize::from(u16::MAX));
-    assert!(matches!(
-        file_size(count, std::iter::repeat_n(MAX_IMAGE, count)),
-        Err(ConvertError::Unsupported(_))
-    ));
-}

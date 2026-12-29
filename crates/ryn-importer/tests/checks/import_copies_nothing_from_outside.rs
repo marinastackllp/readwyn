@@ -1,96 +1,45 @@
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use ryn_api::BookId;
+use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::calibre;
-use ryn_store::{Store, SystemClock};
 
-fn scratch(test: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-importer-{test}-{}-{nanos}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-#[cfg(unix)]
-fn replace_with_link(file: &Path, target: &Path) {
-    fs::remove_file(file).unwrap();
-    std::os::unix::fs::symlink(target, file).unwrap();
-}
-
-#[cfg(not(unix))]
-fn replace_with_link(_file: &Path, _target: &Path) {}
+use crate::support::import_written;
 
 #[test]
 fn sec_import_copies_no_file_from_outside_the_library() {
-    let dir = scratch("sec_s00_0");
-    let source = dir.join("Calibre Library");
-    calibre::write_standard_library(&source);
-
-    let outside = dir.join("outside");
-    fs::create_dir_all(&outside).unwrap();
-    let secret_by_path = b"SECRET FILE REACHED BY AN ABSOLUTE books.path".to_vec();
-    fs::write(outside.join("tax-return.epub"), &secret_by_path).unwrap();
-    let secret_by_link = b"SECRET FILE REACHED BY A SYMBOLIC LINK".to_vec();
-    let linked = outside.join("id_rsa");
-    fs::write(&linked, &secret_by_link).unwrap();
-
-    {
-        let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
-        conn.execute(
-            "UPDATE books SET path = ?1 WHERE id = 1",
-            [outside.to_str().unwrap()],
-        )
-        .unwrap();
-        conn.execute(
-            "UPDATE data SET name = 'tax-return' WHERE book = 1 AND format = 'EPUB'",
-            [],
-        )
-        .unwrap();
-    }
-
-    replace_with_link(
-        &source.join("Jane Austen/Emma (3)/Emma - Jane Austen.epub"),
-        &linked,
-    );
-
-    let mut store = Store::open(
-        &dir.join("data"),
-        &dir.join("cache/index.db"),
-        Arc::new(SystemClock),
-        "owner-1",
-    )
-    .unwrap();
-    let result = ryn_importer::import_library(&source, &mut store);
-    if result.is_err() {
-        return;
-    }
-
-    let mut leaked = Vec::new();
-    for id in [1u64, 3] {
-        let Some(detail) = store.cache().book(BookId(id), store.blobs()).unwrap() else {
-            continue;
-        };
-        for file in &detail.files {
-            let bytes = fs::read(&file.path).unwrap_or_default();
-            if bytes == secret_by_path || bytes == secret_by_link {
-                leaked.push(format!(
-                    "book {id}: {} ({:?}) holds a file from outside the library",
-                    file.path.display(),
-                    file.original_name
-                ));
-            }
+    let imported = import_written(|source| {
+        calibre::write_standard_books(source, &[1, 3]);
+        let outside = source.parent().unwrap().join("outside");
+        fs::create_dir(&outside).unwrap();
+        let private = books::epub(&BookSpec::new("A Private Diary", "Anne Lister"));
+        for name in ["diary.epub", "letters.epub"] {
+            fs::write(outside.join(name), &private).unwrap();
         }
+        ryn_fixtures::sqlite::execute(
+            &source.join("metadata.db"),
+            &format!(
+                "UPDATE books SET path = '{}', has_cover = 0 WHERE id = 1;
+                 UPDATE data SET name = 'diary' WHERE book = 1;",
+                outside.display()
+            ),
+        );
+        #[cfg(unix)]
+        {
+            let emma = source.join("Jane Austen/Emma (3)/Emma - Jane Austen.epub");
+            fs::remove_file(&emma).unwrap();
+            std::os::unix::fs::symlink(outside.join("letters.epub"), &emma).unwrap();
+        }
+    });
+
+    for (id, file) in [(1, "diary.epub"), (3, "Emma - Jane Austen.epub")] {
+        if id == 3 && !cfg!(unix) {
+            continue;
+        }
+        assert_eq!(imported.book(id).files, [], "{file}");
+        assert!(
+            imported.summary.warnings.iter().any(|w| w.contains(file)),
+            "no warning names {file}: {:?}",
+            imported.summary.warnings
+        );
     }
-    assert!(
-        leaked.is_empty(),
-        "the import copied files from outside the calibre library: {leaked:?}"
-    );
 }

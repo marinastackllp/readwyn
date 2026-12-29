@@ -29,8 +29,6 @@ impl Output {
 }
 
 impl Writer {
-    pub const ALL: [Writer; 3] = [Writer::Calibre, Writer::Kindling, Writer::Leotaku];
-
     pub fn name(self) -> &'static str {
         match self {
             Writer::Calibre => "calibre ebook-convert",
@@ -44,13 +42,6 @@ impl Writer {
             Writer::Calibre => PathBuf::from("/opt/homebrew/bin/ebook-convert"),
             Writer::Kindling => tools().join("kindling-cli"),
             Writer::Leotaku => tools().join("leotaku-mobi"),
-        }
-    }
-
-    pub fn outputs(self) -> &'static [Output] {
-        match self {
-            Writer::Calibre | Writer::Kindling => &[Output::Mobi6, Output::Azw3, Output::Combo],
-            Writer::Leotaku => &[Output::Azw3],
         }
     }
 

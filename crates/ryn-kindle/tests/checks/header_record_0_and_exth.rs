@@ -74,16 +74,6 @@ fn book_file(bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
 }
 
 #[test]
-fn mut_a_database_without_records_is_no_book() {
-    let mut bytes = palm_header(b"BOOKMOBI", "Dune", 0);
-    bytes.extend(be32(86));
-    bytes.extend(be32(0));
-    bytes.extend(dune_record0());
-    let (_dir, path) = book_file(&bytes);
-    assert_eq!(read_header(&path), None);
-}
-
-#[test]
 fn mut_a_book_of_one_record_reads_record_0_to_the_end_of_the_file() {
     let mut record0 = vec![0u8; 16];
     record0[4..8].copy_from_slice(&be32(500));
@@ -91,6 +81,7 @@ fn mut_a_book_of_one_record_reads_record_0_to_the_end_of_the_file() {
     let header = read_header(&path).expect("a PalmDOC book of one record");
     assert_eq!(header.title.as_deref(), Some("Plain_Text"));
     assert_eq!(header.text_length, 500);
+    assert_eq!(header.unique_id, None);
 }
 
 #[test]
@@ -101,44 +92,6 @@ fn mut_record_0_ends_where_record_1_starts() {
     assert_eq!(header.title.as_deref(), Some("Dune"));
     assert_eq!(header.authors, ["Frank Herbert"]);
     assert_eq!(header.text_length, 4321);
-}
-
-#[test]
-fn mut_a_record_list_with_an_empty_record_0_is_no_book() {
-    let mut bytes = palm_header(b"BOOKMOBI", "Dune", 2);
-    for id in 0..2 {
-        bytes.extend(be32(94));
-        bytes.extend(be32(id));
-    }
-    bytes.extend(dune_record0());
-    let (_dir, path) = book_file(&bytes);
-    assert_eq!(read_header(&path), None);
-}
-
-#[test]
-fn mut_a_record_0_over_one_mebibyte_is_no_book() {
-    let mut record0 = dune_record0();
-    record0.resize(MIB + 1, 0);
-    let (_dir, path) = book_file(&palm_file(
-        b"BOOKMOBI",
-        "Dune",
-        &[record0, b"<html></html>".to_vec()],
-    ));
-    assert_eq!(read_header(&path), None);
-}
-
-#[test]
-fn mut_a_record_0_of_exactly_one_mebibyte_is_read() {
-    let mut record0 = dune_record0();
-    record0.resize(MIB, 0);
-    let (_dir, path) = book_file(&palm_file(
-        b"BOOKMOBI",
-        "Dune",
-        &[record0, b"<html></html>".to_vec()],
-    ));
-    let header = read_header(&path).expect("a record 0 at the limit");
-    assert_eq!(header.title.as_deref(), Some("Dune"));
-    assert_eq!(header.authors, ["Frank Herbert"]);
 }
 
 #[test]

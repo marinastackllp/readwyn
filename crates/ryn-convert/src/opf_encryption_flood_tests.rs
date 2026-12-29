@@ -36,13 +36,13 @@ fn an_encryption_method_of_drm_is_drm_and_font_obfuscation_is_not() {
 
 #[test]
 fn the_read_of_a_flood_of_elements_stops_at_its_limit() {
-    let flood = "<a/>".repeat(MAX_ENCRYPTION_TOKENS);
-    assert!(
-        check_drm(&files(document(&format!("{flood}{AES}")))).is_ok(),
-        "a method after the limit is not read"
-    );
-    assert!(matches!(
-        check_drm(&files(document(&format!("{AES}{flood}")))),
-        Err(ConvertError::Drm)
-    ));
+    let flood = "<a/>".repeat(100);
+    let aes = "http://www.w3.org/2001/04/xmlenc#aes128-cbc";
+    for (body, found) in [
+        (format!("{flood}{AES}"), &[][..]),
+        (format!("{AES}{flood}"), &[aes][..]),
+    ] {
+        let algorithms = encryption_algorithms_within(document(&body).as_bytes(), 100);
+        assert_eq!(algorithms, found, "{body}");
+    }
 }

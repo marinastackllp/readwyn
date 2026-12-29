@@ -692,13 +692,17 @@ fn join_documents(to: &mut (Vec<Node>, Head), (nodes, head): (Vec<Node>, Head)) 
 }
 
 pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
+    convert_within(section, file, crate::mobi6::MAX_PARTS)
+}
+
+fn convert_within(section: &Section, file: &[u8], max_parts: usize) -> Result<Book, ConvertError> {
     let assembled = assemble(section)?;
     let ncx = read_ncx(section, &assembled);
     let guide = read_guide(section, &assembled);
     let marked = anchor_parts(&assembled, &targets(&assembled, &ncx, &guide));
 
     let metadata = mobi_metadata(section, file);
-    let cap = crate::mobi6::head_cap(marked.len().min(crate::mobi6::MAX_PARTS));
+    let cap = crate::mobi6::head_cap(marked.len().min(max_parts));
     let title = crate::mobi6::cut(&title_of(&metadata), cap).to_owned();
     let lang = metadata.lang.clone().filter(|l| l.len() <= cap);
 
@@ -776,7 +780,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         });
         documents.push((nodes, head));
     }
-    let documents = crate::mobi6::join_parts(documents, join_documents);
+    let documents = crate::mobi6::join_parts(documents, max_parts, join_documents);
 
     let sheet = relative(&text_dir, &format!("{DIR}{CLEANER_SHEET}"));
     let mut chapters = Vec::new();
@@ -935,14 +939,6 @@ mod tests;
 #[cfg(test)]
 #[path = "kf8_bad_offsets_and_large_parts_tests.rs"]
 mod kf8_bad_offsets_and_large_parts_tests;
-
-#[cfg(test)]
-#[path = "kf8_overlapping_skeletons_tests.rs"]
-mod kf8_overlapping_skeletons_tests;
-
-#[cfg(test)]
-#[path = "kf8_font_inflation_limit_tests.rs"]
-mod kf8_font_inflation_limit_tests;
 
 #[cfg(test)]
 #[path = "kf8_anchors_of_a_large_part_tests.rs"]

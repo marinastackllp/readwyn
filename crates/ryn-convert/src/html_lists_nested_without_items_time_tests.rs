@@ -5,7 +5,7 @@ use std::time::Duration;
 /// Below `MAX_DEPTH` (1,024), so the parser keeps each level.
 const DEPTH: usize = 1_000;
 
-const ELEMENTS: usize = 1_000_000;
+const ELEMENTS: usize = 20_000;
 
 #[test]
 fn sec_the_cleaning_of_lists_nested_without_items_ends_in_time() {
@@ -15,10 +15,10 @@ fn sec_the_cleaning_of_lists_nested_without_items_ends_in_time() {
     let nodes = parse(&source);
     drop(source);
 
-    // A run under nextest takes 2.1 s to 2.8 s of CPU time, so the budget is about ten times that.
+    // A pass over all the elements at each list goes over the budget.
     let top = ryn_test_rules::cpu::within_on_stack(
         512 * 1024 * 1024,
-        Duration::from_secs(30),
+        Duration::from_millis(500),
         "the cleaning of lists nested without items",
         move || Cleaner::new().clean(nodes).nodes.len(),
     );

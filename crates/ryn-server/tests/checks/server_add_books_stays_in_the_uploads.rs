@@ -1,9 +1,10 @@
 use std::net::TcpStream;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use ryn_api::calls::*;
-use ryn_api::{AddReport, Level, ListenAddress};
+use ryn_api::{AddReport, ErrorKind, Level, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_fixtures::books::{self, BookSpec};
@@ -50,13 +51,14 @@ fn sec_add_books_of_a_paired_mac_refuses_a_path_outside_its_uploads() {
     let library = server.core().libraries().unwrap()[0].id.clone();
     let address = server.tcp_address().expect("the server listens");
 
-    let private = dir.path().join("private").join("tax-return.epub");
-    std::fs::create_dir_all(private.parent().unwrap()).unwrap();
-    std::fs::write(
-        &private,
-        books::epub(&BookSpec::new("Private Papers", "The Owner")),
-    )
-    .unwrap();
+    let book = books::epub(&BookSpec::new("Private Papers", "The Owner"));
+    let pdf = books::pdf(&BookSpec::new("Tax return 2025", "The Owner"));
+    let documents = dir.path().join("home").join("Documents");
+    std::fs::create_dir_all(&documents).unwrap();
+    let private = [
+        (documents.join("tax-return.epub"), &book),
+        (documents.join("tax-2025.pdf"), &pdf),
+    ];
 
     let code = server.new_pairing_code(Level::Admin).unwrap().code;
     let key = HybridKey::generate();
@@ -81,40 +83,25 @@ fn sec_add_books_of_a_paired_mac_refuses_a_path_outside_its_uploads() {
         }
     );
 
-    let call = Call::AddBooks {
+    let mut answer = |call: Call, body: &[u8]| {
+        write_frame(&mut stream, &call, body).unwrap();
+        read_frame::<Reply>(&mut stream).unwrap()
+    };
+    let add = |file: &Path| Call::AddBooks {
         library: library.clone(),
-        files: vec![private.clone()],
+        files: vec![file.to_path_buf()],
     };
-    write_frame(&mut stream, &call, &[]).unwrap();
-    let (reply, _) = read_frame::<Reply>(&mut stream).unwrap();
-    let added = match reply {
-        Reply::Err(_) => Vec::new(),
-        Reply::Ok(value) => serde_json::from_value::<AddReport>(value).unwrap().added,
-    };
-    if let Some(book) = added.first() {
-        let mut leaked = 0;
-        write_frame(
-            &mut stream,
-            &Call::BookFile {
-                library: library.clone(),
-                book: *book,
-            },
-            &[],
-        )
-        .unwrap();
-        if let (Reply::Ok(value), _) = read_frame::<Reply>(&mut stream).unwrap()
-            && let Ok(path) = serde_json::from_value::<std::path::PathBuf>(value)
-        {
-            write_frame(&mut stream, &Call::GetFile { path }, &[]).unwrap();
-            if let (Reply::Ok(_), bytes) = read_frame::<Reply>(&mut stream).unwrap() {
-                leaked = bytes.len();
-            }
+    for (file, bytes) in &private {
+        std::fs::write(file, bytes).unwrap();
+        for call in [Call::GetFile { path: file.clone() }, add(file)] {
+            let name = format!("{call:?}");
+            let (reply, body) = answer(call, &[]);
+            let Reply::Err(error) = reply else {
+                panic!("{name} answered {reply:?} and {} bytes", body.len());
+            };
+            assert_eq!(error.kind, ErrorKind::Forbidden, "{name}: {error:?}");
+            assert_eq!(body.len(), 0, "{name}");
         }
-        panic!(
-            "AddBooks of a paired Admin Mac copied {} (outside its upload folder) into the \
-             library as book {book:?}; GetFile then gave the paired Mac {leaked} bytes of it",
-            private.display()
-        );
     }
     assert!(
         server
@@ -124,6 +111,22 @@ fn sec_add_books_of_a_paired_mac_refuses_a_path_outside_its_uploads() {
             .unwrap_or(true),
         "the library holds a book after a refused AddBooks"
     );
+
+    let put = Call::PutFile {
+        name: "sent.epub".into(),
+        dir: None,
+        modified: None,
+        folder: false,
+    };
+    let (Reply::Ok(sent), _) = answer(put, &book) else {
+        panic!("the Mac cannot send a book");
+    };
+    let sent: PathBuf = serde_json::from_value(sent).unwrap();
+    let (Reply::Ok(report), _) = answer(add(&sent), &[]) else {
+        panic!("the Mac cannot add the book that it sent");
+    };
+    let report: AddReport = serde_json::from_value(report).unwrap();
+    assert_eq!(report.added.len(), 1, "{report:?}");
     drop(stream);
     server.stop();
 }

@@ -11,32 +11,30 @@ fn calibre_dates_parse_and_year_101_is_unknown() {
         Timestamp::parse_rfc3339("2024-05-01T00:00:00Z")
     );
     assert_eq!(parse_calibre_datetime("0101-01-01 00:00:00+00:00"), None);
-    assert_eq!(parse_calibre_datetime(""), None);
+    for text in ["", "x", "2024", "2024-05", "2024-05-01\u{e9}12:00:00+00:00"] {
+        assert_eq!(parse_calibre_datetime(text), None, "{text:?}");
+    }
 }
 
 #[test]
-fn html_comments_become_text() {
-    assert_eq!(
-        html_to_text("<p>One &amp; two</p><p>Three<br/>four</p>"),
-        "One & two\nThree\nfour"
-    );
-    assert_eq!(html_to_text("plain"), "plain");
-}
-
-#[test]
-fn a_quote_a_heading_and_a_list_of_a_review_start_on_a_new_line() {
-    assert_eq!(
-        html_to_text("<blockquote>A quote.</blockquote>My words"),
-        "A quote.\nMy words"
-    );
-    assert_eq!(
-        html_to_text("<h3>Verdict</h3>Read it."),
-        "Verdict\nRead it."
-    );
-    assert_eq!(
-        html_to_text("Liked:<ul><li>The worms</li></ul>Read it."),
-        "Liked:\nThe worms\nRead it."
-    );
+fn each_block_of_a_review_starts_on_a_new_line() {
+    for (html, text) in [
+        (
+            "<p>One &amp; two</p><p>Three<br/>four</p>",
+            "One & two\nThree\nfour",
+        ),
+        (
+            "<blockquote>A quote.</blockquote>My words",
+            "A quote.\nMy words",
+        ),
+        ("<h3>Verdict</h3>Read it.", "Verdict\nRead it."),
+        (
+            "Liked:<ul><li>The worms</li></ul>Read it.",
+            "Liked:\nThe worms\nRead it.",
+        ),
+    ] {
+        assert_eq!(html_to_text(html), text);
+    }
 }
 
 #[test]
@@ -57,13 +55,20 @@ fn a_comment_decodes_the_references_of_a_description_and_each_only_once() {
 }
 
 #[test]
-fn a_plain_text_comment_keeps_its_angle_brackets() {
+fn a_bracket_that_starts_no_tag_stays_in_a_review() {
+    for text in [
+        "plain",
+        "Plot <3, characters <3, pacing > everything else.",
+        "a < b and c > d\nnext",
+    ] {
+        assert_eq!(html_to_text(text), text);
+    }
     assert_eq!(
-        html_to_text("Plot <3, characters <3, pacing > everything else."),
-        "Plot <3, characters <3, pacing > everything else."
+        html_to_text("<p>I <3 this book so much. <i>Dune</i> is great.</p><p>5 < 6</p>"),
+        "I <3 this book so much. Dune is great.\n5 < 6"
     );
     assert_eq!(
-        html_to_text("a < b and c > d\nnext"),
-        "a < b and c > d\nnext"
+        html_to_text("Better than X<Y in every way. I read <i>Dune</i> twice."),
+        "Better than X<Y in every way. I read Dune twice."
     );
 }

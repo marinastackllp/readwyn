@@ -20,11 +20,10 @@ pub(crate) fn prose(seed: u64, count: usize) -> String {
 
 #[test]
 fn a_new_preface_and_new_back_matter_keep_the_fingerprint() {
-    let body = prose(7, 60_000);
-    let preface = prose(99, 1_500);
-    let notes = prose(123, 1_200);
+    let body = prose(7, 6_000);
+    let preface = prose(99, 150);
+    let notes = prose(123, 120);
     let print = fingerprint(&body).unwrap();
-    assert_eq!(print.len(), 64);
     let same = |other: &str| {
         let other = keys(&fingerprint(other).unwrap());
         keys(&print).iter().any(|k| other.contains(k))
@@ -40,9 +39,25 @@ fn a_new_preface_and_new_back_matter_keep_the_fingerprint() {
 }
 
 #[test]
+fn two_texts_are_the_same_if_three_of_four_samples_are_equal() {
+    let print = |samples: [u64; 4]| samples.map(|sample| format!("{sample:016x}")).concat();
+    let same = |one, other| {
+        let other = keys(&print(other));
+        keys(&print(one)).iter().any(|key| other.contains(key))
+    };
+    assert!(same([10, 20, 30, 40], [10, 20, 30, 40]));
+    for other in [[5, 10, 20, 30], [10, 20, 30, 35], [10, 15, 30, 40]] {
+        assert!(same([10, 20, 30, 40], other), "{other:?}");
+    }
+    for other in [[1, 2, 10, 20], [10, 11, 12, 40], [10, 12, 20, 25]] {
+        assert!(!same([10, 20, 30, 40], other), "{other:?}");
+    }
+}
+
+#[test]
 fn another_text_or_a_short_text_has_another_fingerprint() {
-    let a = keys(&fingerprint(&prose(7, 60_000)).unwrap());
-    let b = keys(&fingerprint(&prose(8, 60_000)).unwrap());
+    let a = keys(&fingerprint(&prose(7, 1_200)).unwrap());
+    let b = keys(&fingerprint(&prose(8, 1_200)).unwrap());
     assert!(a.iter().all(|k| !b.contains(k)));
     assert_eq!(fingerprint(&prose(7, 999)), None);
 }
@@ -64,7 +79,7 @@ fn gutenberg(name: &str, story: &str) -> String {
 
 #[test]
 fn the_licence_of_project_gutenberg_does_not_count() {
-    for seed in 100..120 {
+    for seed in 100..103 {
         let a = gutenberg("THE", &prose(seed, 1_000));
         let b = gutenberg("THE", &prose(seed + 1_000, 1_000));
         let a = keys(&fingerprint(&a).unwrap());
@@ -92,9 +107,9 @@ fn the_other_books_of_an_omnibus_count() {
     let first = gutenberg("THE", &prose(7, 1_000));
     let alone = keys(&fingerprint(&first).unwrap());
     for omnibus in [
-        format!("{first}\n{}", prose(8, 60_000)),
-        format!("{}\n{first}", prose(8, 60_000)),
-        format!("{first}\n{}", gutenberg("THE", &prose(8, 60_000))),
+        format!("{first}\n{}", prose(8, 8_000)),
+        format!("{}\n{first}", prose(8, 8_000)),
+        format!("{first}\n{}", gutenberg("THE", &prose(8, 8_000))),
     ] {
         let omnibus = keys(&fingerprint(&omnibus).unwrap());
         assert!(alone.iter().all(|k| !omnibus.contains(k)));

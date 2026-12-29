@@ -39,7 +39,7 @@ fn credentials() -> Credentials {
 }
 
 #[test]
-fn mut_half_empty_credentials_are_not_connected() {
+fn mut_missing_or_half_empty_credentials_are_not_connected() {
     let local = BookState {
         status: Some(ReadingStatus::ToRead),
         ..BookState::default()
@@ -52,6 +52,10 @@ fn mut_half_empty_credentials_are_not_connected() {
         Credentials {
             token: String::new(),
             secret: "test-token-secret".to_owned(),
+        },
+        Credentials {
+            token: String::new(),
+            secret: String::new(),
         },
     ] {
         let fake = Arc::new(FakeHttp::new());
@@ -83,6 +87,10 @@ fn mut_redacted_error_keeps_the_rest_of_the_body() {
         ),
     );
     let error = service(&fake).fetch_library(&credentials()).unwrap_err();
+    let debug = format!("{error:?}");
+    for secret in ["test-token", "test-key", "test-secret"] {
+        assert!(!debug.contains(secret), "{debug}");
+    }
     match error {
         SyncError::Status(status, message) => {
             assert_eq!(status, 401);
