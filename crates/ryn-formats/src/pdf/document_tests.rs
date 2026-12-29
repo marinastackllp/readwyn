@@ -121,7 +121,6 @@ fn undoes_predictors() {
     );
 }
 
-/// The filter of ISO/IEC 15948 (PNG), clause 9, which a writer applies to a line.
 fn png_filtered(kind: u8, line: &[u8], above: &[u8], pixel: usize) -> Vec<u8> {
     let filtered = line.iter().enumerate().map(|(i, &x)| {
         let left = |line: &[u8]| i.checked_sub(pixel).map_or(0, |i| i32::from(line[i]));

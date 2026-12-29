@@ -330,7 +330,6 @@ fn parse_trailer(
 struct LoadLimits {
     object_streams_decoded: u64,
     object_memory: usize,
-    /// The bytes that the second parses that fail read together.
     retry_scan: usize,
 }
 

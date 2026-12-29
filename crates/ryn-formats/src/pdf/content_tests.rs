@@ -97,7 +97,6 @@ fn the_ctm_scales_and_rotates_text() {
     assert_eq!(page.spans[1].rotation, 270);
 }
 
-/// ISO 32000-1, 9.3 and 9.4: the letters are 10 points high and "A" is 7.22 points wide.
 #[test]
 fn each_text_operator_moves_the_letters_as_the_specification_says() {
     for (what, content, places) in [
@@ -165,7 +164,6 @@ fn each_text_operator_moves_the_letters_as_the_specification_says() {
     }
 }
 
-/// A scan with recognized words has them in mode 3 over its picture.
 #[test]
 fn words_that_a_scan_hides_are_marked() {
     for (mode, invisible) in [(0, false), (2, false), (3, true), (7, true)] {

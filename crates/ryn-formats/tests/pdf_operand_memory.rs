@@ -79,7 +79,8 @@ fn peak_of<T>(work: impl FnOnce() -> T) -> (T, usize) {
 
 #[test]
 fn sec_operands_without_an_operator_take_a_bounded_memory() {
-    /// The fewest items that take more than `BOUND` if the reader keeps all of them.
+    /// With 262,144 items or fewer, the test passes even if the reader keeps all of them: the `Vec`
+    /// doubles at the next item.
     const ITEMS: usize = 270_000;
     const BOUND: usize = 20 << 20;
     let mut over = Vec::new();

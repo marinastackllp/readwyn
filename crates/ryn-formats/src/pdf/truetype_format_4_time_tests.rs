@@ -11,13 +11,16 @@ fn format4(segments: &[(u16, u16)]) -> Vec<u8> {
     words.into_iter().flat_map(u16::to_be_bytes).collect()
 }
 
-/// A font program whose `cmap` has one record for each index into `subtables`.
-fn program(records: &[usize], subtables: &[Vec<u8>]) -> Vec<u8> {
+fn program(subtable_of_each_record: &[usize], subtables: &[Vec<u8>]) -> Vec<u8> {
     let mut cmap = vec![0, 0];
-    cmap.extend(u16::try_from(records.len()).unwrap().to_be_bytes());
-    for &record in records {
+    cmap.extend(
+        u16::try_from(subtable_of_each_record.len())
+            .unwrap()
+            .to_be_bytes(),
+    );
+    for &record in subtable_of_each_record {
         let before: usize = subtables[..record].iter().map(Vec::len).sum();
-        let offset = u32::try_from(4 + 8 * records.len() + before).unwrap();
+        let offset = u32::try_from(4 + 8 * subtable_of_each_record.len() + before).unwrap();
         cmap.extend([0, 3, 0, 1]);
         cmap.extend(offset.to_be_bytes());
     }
