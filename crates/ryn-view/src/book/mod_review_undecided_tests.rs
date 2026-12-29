@@ -143,8 +143,9 @@ impl Page {
                     book.apply_other_review(&save.target, &save.text, review, waiting, &self.field);
                 if let OtherReview::Waits { field, waiting } = next {
                     self.field = field.unwrap_or_else(|| self.field.clone());
-                    let (target, draft) = (&save.target, save.draft);
-                    (self.unsaved).keep_undecided(&self.computer, target, draft, &waiting);
+                    let unsaved = &self.unsaved;
+                    let undecided = unsaved.take_back(&save.target, save.draft, &waiting);
+                    unsaved.keep_undecided(&self.computer, &undecided);
                 }
             }
             Err(_) => book.review.save_failed(&save.target),
@@ -309,6 +310,9 @@ fn a_step_back_replaces_no_review_of_another_computer() {
     page.load(BOOK);
     assert_eq!(page.field, all);
     assert_eq!(page.waiting(), 2);
+    let file = page.computer.file.lock();
+    let is_replaced = file.iter().any(|note| note.is_over(&typed("Typed.")));
+    assert!(!is_replaced, "the next start keeps both: {file:?}");
 }
 
 /// The lost save had the typed text alone, and the user then put both texts back.
@@ -445,6 +449,25 @@ fn a_refused_text_that_the_user_took_back_does_not_wait() {
     assert_eq!(page.field, "New.");
 }
 
+/// The refused text can be equal to one that waited before, so the text alone does not tell them apart.
+#[test]
+fn a_refused_text_that_the_user_took_back_ends_no_older_one() {
+    for text in ["Typed.", "One.", "Two."] {
+        let mut page = Page::open(Some("New."), &["One.", "Typed."]);
+        let shown = page.field.clone();
+        page.change(text);
+        let save = page.begin_save();
+        *page.computer.review.lock() = Some("Newest.".into());
+        let result = page.unsaved.review(save.clone()).run(&page.computer);
+        page.change(&shown);
+        page.answer(&save, result);
+        assert_eq!(page.field, "Newest.\n\nOne.\n\nTyped.", "{text}");
+        assert_eq!(page.waiting(), 2, "{text}");
+        page.load(BOOK);
+        assert_eq!(page.field, "Newest.\n\nOne.\n\nTyped.", "{text}");
+    }
+}
+
 /// An earlier save can have replaced "Old." in the library, and only its reply was lost.
 #[test]
 fn a_text_that_the_user_puts_back_after_a_failed_save_waits() {
@@ -579,6 +602,45 @@ fn a_quit_before_the_answer_of_a_save_keeps_the_text_that_the_user_put_back() {
     assert_eq!(page.waiting(), 2, "the disk has both");
 }
 
+/// The list has the refused text until the page has the answer.
+#[test]
+fn a_quit_beside_a_refused_save_keeps_each_text_that_the_user_put_back() {
+    for with_answer in [false, true] {
+        for text in ["Typed.", "Two."] {
+            let mut page = Page::open(Some("New."), &["One.", "Typed."]);
+            let shown = page.field.clone();
+            page.change(text);
+            let save = page.begin_save();
+            *page.computer.review.lock() = Some("Newest.".into());
+            let result = page.unsaved.review(save.clone()).run(&page.computer);
+            page.change(&shown);
+            if with_answer {
+                let Ok(ReviewOutcome::Other { review, waiting }) = result else {
+                    panic!("{result:?}");
+                };
+                let book = &mut page.state.book;
+                let next =
+                    book.apply_other_review(&save.target, text, review, waiting, &page.field);
+                let OtherReview::Waits { waiting, .. } = next else {
+                    panic!("{next:?}");
+                };
+                // The quit comes before the write to the disk.
+                (page.unsaved).take_back(&save.target, save.draft, &waiting);
+            }
+            for save in page.state.book.review.take_unsaved(&page.field) {
+                page.unsaved.review(save);
+            }
+            let left = page.unsaved.stop_at_end(&page.computer);
+            let is_replaced = |old: &WaitingNote| left.iter().any(|note| note.is_over(old));
+            for old in [typed("One."), typed("Typed.")] {
+                assert!(!is_replaced(&old), "{with_answer} {text}: {left:?}");
+            }
+            let is_new = |note: &&WaitingNote| note.text.as_deref() == Some("Two.");
+            assert_eq!(left.iter().find(is_new), None, "{with_answer}");
+        }
+    }
+}
+
 /// Each field shows another state of the review, and the list of unsaved texts is one.
 #[test]
 fn a_field_replaces_no_text_of_another_field() {
@@ -599,6 +661,7 @@ fn a_field_replaces_no_text_of_another_field() {
     assert_eq!(page.review(), one);
     // The end of a save of field one does not forget the text of field two.
     let draft = page.state.book.review.number;
-    (page.unsaved).keep_undecided(&page.computer, &save.target, draft, &[]);
+    let undecided = page.unsaved.take_back(&save.target, draft, &[]);
+    page.unsaved.keep_undecided(&page.computer, &undecided);
     assert_eq!(page.unsaved.stop_at_end(&page.computer), waiting);
 }

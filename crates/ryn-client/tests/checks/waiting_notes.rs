@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::slice::from_ref;
 
 use ryn_api::calls::*;
 use ryn_api::{BookId, HighlightChange, LibraryId, NewHighlight, WaitingNote};
@@ -675,11 +676,11 @@ fn an_undecided_review_goes_to_the_disk_in_place_of_the_ones_that_it_is_over() {
     app.set_review(Some("New"));
     let older = app.typed_review(Some("one"), &[None]);
     let client = &app.mac.client;
-    client.keep_waiting_notes(&[older.clone()], &[]).unwrap();
-    assert_eq!(client.store_waiting_notes(&[older.clone()]), []);
+    client.keep_waiting_notes(from_ref(&older), &[]).unwrap();
+    assert_eq!(client.store_waiting_notes(from_ref(&older)), []);
     let typed = app.typed_review(Some(TYPED), &[Some("Old"), Some("one")]);
     client.keep_undecided_review(&typed, &[older]).unwrap();
-    assert_eq!(app.in_the_file(), [typed.clone()]);
+    assert_eq!(app.in_the_file(), from_ref(&typed));
     assert_eq!(app.undecided(), [typed], "the page shows it at once");
 }
 

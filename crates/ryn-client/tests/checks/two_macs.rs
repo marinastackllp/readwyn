@@ -6722,7 +6722,8 @@ impl<'a> ReviewPage<'a> {
                     book.apply_other_review(target, &save.text, review, waiting, &self.field);
                 if let OtherReview::Waits { field, waiting } = next {
                     self.field = field.unwrap_or_else(|| self.field.clone());
-                    (self.unsaved).keep_undecided(&self.mac.client, target, save.draft, &waiting);
+                    let undecided = self.unsaved.take_back(target, save.draft, &waiting);
+                    (self.unsaved).keep_undecided(&self.mac.client, &undecided);
                 }
             }
             Err(_) => book.review.save_failed(target),

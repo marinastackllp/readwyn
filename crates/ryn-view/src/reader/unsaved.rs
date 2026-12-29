@@ -81,6 +81,13 @@ impl Kept {
         (self.page, field(&self.note))
     }
 
+    /// An older review can have the same text. If the field shows a review that this one is over, the
+    /// user took this one back.
+    fn is_shown_in(&self, shown: &[WaitingNote]) -> bool {
+        shown.iter().any(|note| note.has_text_of(&self.note))
+            && !shown.iter().any(|note| self.over.contains(note))
+    }
+
     /// For the disk: a note there takes each review that it replaces off the disk.
     fn without_beside(&self, mut note: WaitingNote) -> WaitingNote {
         (note.replaces).retain(|text| !self.beside.iter().any(|other| other.text == *text));
@@ -351,27 +358,32 @@ impl UnsavedNotes {
         waiting
     }
 
-    /// Each undecided review of the field that is in `shown` goes to the disk. The user took the other
-    /// ones back.
-    pub fn keep_undecided(
-        &self,
-        backend: &dyn Backend,
-        target: &BookTarget,
-        draft: u64,
-        shown: &[WaitingNote],
-    ) {
+    /// The page shows the reviews of `shown` after a refused save. The user took each other undecided
+    /// review of the field back, so it ends now: a quit can come before the write to the disk. Gives
+    /// the numbers of the ones that stay, for [`Self::keep_undecided`].
+    pub fn take_back(&self, target: &BookTarget, draft: u64, shown: &[WaitingNote]) -> Vec<u64> {
+        let undecided = self.undecided(target).into_iter();
+        let of_field = undecided.filter(|kept| kept.page == Page::Review(draft));
+        let (stay, taken_back): (Vec<_>, Vec<_>) =
+            of_field.partition(|kept| kept.is_shown_in(shown));
+        let is_taken_back = |kept: &Kept| taken_back.iter().any(|old| old.number == kept.number);
+        (self.notes.lock().kept).retain(|kept| !is_taken_back(kept));
+        stay.into_iter().map(|kept| kept.number).collect()
+    }
+
+    /// Each undecided review of `numbers` goes to the disk, in place of the ones that it is over.
+    pub fn keep_undecided(&self, backend: &dyn Backend, numbers: &[u64]) {
         let _turn = self.turn.lock();
-        let mut undecided = self.undecided(target);
-        undecided.retain(|kept| kept.page == Page::Review(draft));
-        for kept in undecided {
-            if shown.iter().any(|note| note.has_text_of(&kept.note))
-                && let Err(error) = backend.keep_undecided_review(&kept.note, &kept.over)
-            {
+        for number in numbers {
+            let is_this = |kept: &&Kept| kept.number == *number;
+            let Some(kept) = self.notes.lock().kept.iter().find(is_this).cloned() else {
+                continue;
+            };
+            if let Err(error) = backend.keep_undecided_review(&kept.note, &kept.over) {
                 log::warn!("a review is not on the disk yet: {}", error.message);
                 continue;
             }
-            let mut notes = self.notes.lock();
-            notes.kept.retain(|other| other.number != kept.number);
+            (self.notes.lock().kept).retain(|other| other.number != *number);
         }
     }
 
@@ -387,10 +399,8 @@ impl UnsavedNotes {
             kept.note.is_of(&note.library, note.book, highlight)
         };
         let mut replaced = Vec::new();
-        let is_shown = |kept: &Kept| {
-            let mut shown = over.iter().chain(&beside);
-            kept.is_undecided && shown.any(|note| note.has_text_of(&kept.note))
-        };
+        let shown = [&over[..], &beside].concat();
+        let is_shown = |kept: &Kept| kept.is_undecided && kept.is_shown_in(&shown);
         let still_undecided = notes
             .kept
             .iter()

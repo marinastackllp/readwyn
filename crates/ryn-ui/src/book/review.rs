@@ -371,10 +371,11 @@ impl LibraryWindow {
                     input.update(cx, |input, cx| input.sync_text(&text, cx));
                 }
                 let unsaved = crate::shared::unsaved_notes(cx);
+                let undecided = unsaved.take_back(&target, draft, &waiting);
                 self.call_result(
                     None,
                     cx,
-                    move |backend| unsaved.keep_undecided(backend, &target, draft, &waiting),
+                    move |backend| unsaved.keep_undecided(backend, &undecided),
                     |_, (), _| {},
                 );
             }
