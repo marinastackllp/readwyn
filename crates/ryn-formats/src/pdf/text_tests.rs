@@ -53,12 +53,18 @@ fn the_pages_of_a_document_share_their_fonts() {
             &mut fonts,
         );
         assert_eq!(text.trim(), "ab");
-        let mut addresses: Vec<_> = fonts.fonts.values().map(Rc::as_ptr).collect();
-        addresses.sort_unstable();
-        loaded.push(addresses);
+        let mut held: Vec<Rc<Font>> = fonts.fonts.values().cloned().collect();
+        held.sort_unstable_by_key(Rc::as_ptr);
+        loaded.push(held);
     }
     assert_eq!(loaded[0].len(), 2);
-    assert_eq!(loaded[0], loaded[1], "the second page loaded a font again");
+    assert!(
+        loaded[0]
+            .iter()
+            .zip(&loaded[1])
+            .all(|(a, b)| Rc::ptr_eq(a, b)),
+        "the second page loaded a font again"
+    );
     assert_eq!(fonts.cmaps.len(), 1);
 }
 
@@ -146,7 +152,7 @@ fn sec_the_text_of_a_page_stops_at_its_limit() {
     let doc = Document::load(FORM.as_bytes()).unwrap();
     let mut extractor = Extractor {
         doc: &doc,
-        out: "a".repeat(MAX_PAGE_TEXT - 8),
+        out: "a".repeat(MAX_PAGE_TEXT - 6),
         fonts: DocumentFonts::default(),
         form_stack: Vec::new(),
         form_runs: 0,
@@ -155,7 +161,7 @@ fn sec_the_text_of_a_page_stops_at_its_limit() {
     };
     let resources = doc.object(1).as_dict();
     extractor.run("/X Do T* ".repeat(9).as_bytes(), resources, 0);
-    assert_eq!(&extractor.out[MAX_PAGE_TEXT - 8..], " ab \nab ");
+    assert_eq!(&extractor.out[MAX_PAGE_TEXT - 6..], " ab \na");
     assert_eq!(
         extractor.form_runs, 2,
         "a form ran without room for its text"

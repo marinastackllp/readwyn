@@ -331,22 +331,19 @@ fn a_font_without_an_object_number_loads_once() {
          3 0 obj << /Type /Page /Resources << /Font << /F1 << /Subtype /Type1 >> >> >> \
          /Contents 4 0 R >> endobj\n\
          4 0 obj << /Length 45 >>\nstream\n\
-         BT /F1 10 Tf /F1 10 Tf 72 700 Td (Hello) Tj ET\nendstream endobj\n";
+         BT /F1 10 Tf /F1 10 Tf 72 700 Td (Hello) Tj ET\nendstream endobj\n\
+         5 0 obj << /Subtype /Type1 /Encoding << /Differences [72 /J] >> >> endobj\n";
     let doc = Document::load(source.as_bytes()).unwrap();
     let pages = doc.pages();
     let cache = FontCache::default();
-    let mut loaded = Vec::new();
-    for _ in 0..2 {
-        let page = page_content(&doc, &cache, &pages[0]);
-        assert_eq!(page.spans[0].text, "Hello");
-        let direct = cache.direct.lock();
-        loaded.push(direct.values().map(Arc::as_ptr).collect::<Vec<_>>());
+    let shown = || page_content(&doc, &cache, &pages[0]).spans[0].text.clone();
+    assert_eq!(shown(), "Hello");
+    let other = doc.object(5).as_dict().unwrap();
+    let other = Arc::new(Font::load_with(&doc, other, &cache.streams));
+    for font in cache.direct.lock().values_mut() {
+        *font = other.clone();
     }
-    assert_eq!(loaded[0].len(), 1);
-    assert_eq!(
-        loaded[0], loaded[1],
-        "the second page loaded the font again"
-    );
+    assert_eq!(shown(), "Jello", "the page does not use the loaded font");
 }
 
 #[test]
