@@ -186,6 +186,7 @@ fn a_close_stores_the_place_and_drops_the_copy_of_an_added_file() {
         CloseRequest {
             source: Source::Library(library()),
             book: BookId(7),
+            added: None,
             position: Some(place(3)),
             adding: false,
             spent: Some(FileId(4)),
@@ -290,6 +291,68 @@ fn an_added_file_keeps_its_place_if_the_book_reads_the_same_pages_and_has_no_sto
     assert!(!state.shows_book(&LibraryId("work".into()), BookId(7)));
     assert!(!state.shows_book(&library(), BookId(8)));
     assert!(!state.shows_file(FileId(4)));
+}
+
+fn adding_at(page: usize) -> ComicState {
+    let file = OutsideFile::new(FileId(4), PathBuf::from("/copy.cbz"), Vec::new());
+    file.place.begin(true);
+    let mut state = ComicState::for_file(file, comic(5), ReaderSettings::default());
+    assert!(state.start_add());
+    state.page = page;
+    state
+}
+
+#[test]
+fn the_first_page_replaces_the_place_where_an_earlier_reader_left_the_file() {
+    for private in [false, true] {
+        let mut state = adding_at(3);
+        assert_eq!(state.close_request().added, None, "no library has the file");
+        state.page = 0;
+        assert!(state.attach(library(), comic(5), private));
+        assert_eq!(state.close_request().position, (!private).then(|| place(0)));
+        assert_eq!(state.begin_save_position(), None);
+        state.page = 2;
+        let saved = state.begin_save_position().map(|save| save.position);
+        assert_eq!(saved, (!private).then(|| place(2)));
+    }
+    let mut unread = adding_at(0);
+    assert!(unread.attach(library(), comic(5), false));
+    assert_eq!(unread.close_request().position, None, "no page turned");
+}
+
+#[test]
+fn a_comic_that_the_user_only_opened_gives_no_place() {
+    let target = crate::book::BookTarget {
+        library: library(),
+        book: BookId(7),
+    };
+    for closes_first in [true, false] {
+        let state = adding_at(0);
+        let add = state.file.as_ref().expect("the file").place.clone();
+        if closes_first {
+            assert_eq!(state.close_request().added, None);
+        }
+        assert_eq!(add.added(target.clone(), true), None);
+        assert_eq!(state.close_request().added, None);
+    }
+}
+
+#[test]
+fn a_page_that_the_user_turns_back_to_during_the_add_is_the_last_place() {
+    let target = crate::book::BookTarget {
+        library: library(),
+        book: BookId(7),
+    };
+    for back_to in [0, 2] {
+        let mut state = adding_at(2);
+        for page in [2, 4, back_to] {
+            state.page = page;
+            assert!(state.place_at_end().is_none(), "no library has the file");
+        }
+        let add = state.file.as_ref().expect("the file").place.clone();
+        let last = add.added(target.clone(), true).expect("the place");
+        assert_eq!(last.place.position, place(back_to));
+    }
 }
 
 fn one(page: usize) -> Spread {

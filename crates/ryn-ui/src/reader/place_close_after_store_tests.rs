@@ -69,6 +69,7 @@ fn the_close_stores_its_place_after_a_store_that_still_runs() {
                 book,
                 adding: false,
                 spent: None,
+                added: None,
                 position: Some(position(20)),
             },
             turn: order.next(),
