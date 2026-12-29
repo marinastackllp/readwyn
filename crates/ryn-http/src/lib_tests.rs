@@ -22,34 +22,28 @@ fn form_round_trip_keeps_unicode() {
 }
 
 #[test]
-fn a_percent_sign_before_a_multibyte_character_stays() {
-    assert_eq!(percent::decode_form("%xÄ"), "%xÄ");
-    assert_eq!(percent::decode_form("%Ä1"), "%Ä1");
-    assert_eq!(
-        parse_form("a=%xÄ&b=1"),
-        [("a".into(), "%xÄ".into()), ("b".into(), "1".into())]
-    );
-    assert_eq!(percent::decode_form("%+1"), "% 1");
-}
-
-#[test]
 fn a_form_value_has_its_own_rule_for_each_odd_input() {
-    let value = |text: &str| parse_form(&format!("a={text}")).remove(0).1;
-    assert_eq!(value(""), "");
-    assert_eq!(value("%"), "%");
-    assert_eq!(value("%zz"), "%zz");
-    assert_eq!(value("a+b%2Bc"), "a b+c");
-    assert_eq!(value("%+41"), "% 41");
-    assert_eq!(value("%ff"), "\u{fffd}");
-    assert_eq!(value("%C3%84"), "Ä");
-}
-
-#[test]
-fn an_escape_at_the_end_of_the_text_is_decoded() {
-    assert_eq!(parse_form("a=%41"), [("a".to_owned(), "A".to_owned())]);
-    assert_eq!(percent::decode_form("x%41"), "xA");
-    assert_eq!(percent::decode_form("x%4"), "x%4");
-    assert_eq!(percent::decode_form("x%"), "x%");
+    for (text, value) in [
+        ("", ""),
+        ("%", "%"),
+        ("x%", "x%"),
+        ("x%4", "x%4"),
+        ("x%41", "xA"),
+        ("%zz", "%zz"),
+        ("a+b%2Bc", "a b+c"),
+        ("%+1", "% 1"),
+        ("%+41", "% 41"),
+        ("%ff", "\u{fffd}"),
+        ("%C3%84", "Ä"),
+        ("%xÄ", "%xÄ"),
+        ("%Ä1", "%Ä1"),
+    ] {
+        let expected = [
+            ("a".to_owned(), value.to_owned()),
+            ("b".to_owned(), "1".to_owned()),
+        ];
+        assert_eq!(parse_form(&format!("a={text}&b=1")), expected, "{text}");
+    }
 }
 
 #[test]

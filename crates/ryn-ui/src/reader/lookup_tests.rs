@@ -120,9 +120,14 @@ fn the_part_of_speech_is_in_tracked_capitals() {
     let set = POS_STYLE.set("phrasal verb");
     assert_eq!(set.replace(['\u{200A}', '\u{2060}'], ""), "PHRASAL VERB");
     assert!(set.contains('\u{200A}'), "tracked: {set:?}");
-    assert_eq!(POS_STYLE.size, 11.5);
-    assert_eq!(POS_STYLE.line_height, 16.0);
-    assert_eq!(POS_STYLE.weight, 600.0);
+    let board = include_str!("../../../../design/quire/NotebookNotLoaded.dc.html");
+    let of_the_board = format!(
+        ".pos{{font-size:{}px;font-weight:{};letter-spacing:.{:02}em;text-transform:uppercase;",
+        POS_STYLE.size,
+        POS_STYLE.weight,
+        (POS_STYLE.tracking * 100.).round()
+    );
+    assert!(board.contains(&of_the_board), "{of_the_board}");
 }
 
 #[test]

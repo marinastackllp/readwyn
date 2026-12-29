@@ -4,14 +4,17 @@ use ryn_fixtures::calibre;
 use ryn_store::SystemClock;
 use ryn_store::log::MAX_RECORD_BYTES;
 
-fn add_column(conn: &Connection, id: i64, label: &str, book: i64, size: usize) {
+const BOOK: i64 = 12;
+const LONG: usize = 256 * 1024;
+
+fn add_column(conn: &Connection, id: i64, label: &str, size: usize) {
     conn.execute_batch(&format!(
         "INSERT INTO custom_columns (id, label, name, datatype, is_multiple, normalized)
            VALUES ({id}, '{label}', '{label}', 'comments', 0, 0);
          CREATE TABLE custom_column_{id} (id INTEGER PRIMARY KEY, book INTEGER, value TEXT,
            UNIQUE(book));
          INSERT INTO custom_column_{id} (book, value)
-           VALUES ({book}, printf('%.*c', {size}, 'x'));"
+           VALUES ({BOOK}, printf('%.*c', {size}, 'x'));"
     ))
     .unwrap();
 }
@@ -20,17 +23,10 @@ fn add_column(conn: &Connection, id: i64, label: &str, book: i64, size: usize) {
 fn a_custom_value_too_long_for_a_record_is_skipped_and_its_book_stays() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    // The records of the last book are the end of the log.
-    let last = CalibreLibrary::open(&source)
-        .unwrap()
-        .rows
-        .last()
-        .unwrap()
-        .id;
+    calibre::write_standard_books(&source, &[BOOK as u64]);
     let conn = Connection::open(source.join("metadata.db")).unwrap();
-    add_column(&conn, 900, "long_notes", last, 2 * 1024 * 1024);
-    add_column(&conn, 901, "too_long_notes", last, MAX_RECORD_BYTES + 1);
+    add_column(&conn, 900, "long_notes", LONG);
+    add_column(&conn, 901, "too_long_notes", MAX_RECORD_BYTES + 1);
     drop(conn);
 
     let open = || {
@@ -48,13 +44,10 @@ fn a_custom_value_too_long_for_a_record_is_skipped_and_its_book_stays() {
     let store = open();
     let book = store
         .cache()
-        .book(BookId(last as u64), store.blobs())
+        .book(BookId(BOOK as u64), store.blobs())
         .unwrap()
         .expect("the book is gone after the next open");
-    assert_eq!(
-        book.extra.get("#long_notes").map(String::len),
-        Some(2 * 1024 * 1024)
-    );
+    assert_eq!(book.extra.get("#long_notes").map(String::len), Some(LONG));
     assert_eq!(book.extra.get("#too_long_notes"), None);
     let named: Vec<&String> = summary
         .warnings

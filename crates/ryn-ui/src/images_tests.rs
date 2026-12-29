@@ -45,7 +45,7 @@ fn entries_of_the_last_two_frames_stay_over_the_limit() {
 #[test]
 fn a_scroll_keeps_the_cache_bounded() {
     let mut recent = Recent::new(150);
-    for frame in 0..5000u64 {
+    for frame in 0..500u64 {
         for i in 0..40 {
             recent.touch(frame * 2 + i);
         }

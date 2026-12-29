@@ -20,7 +20,10 @@ fn is_bundled(face: &Face) -> bool {
 
 #[test]
 fn the_bundled_families_have_only_the_bundled_faces() {
-    let fonts = FONTS.lock();
+    let mut db = fontdb::Database::new();
+    db.load_font_data(crate::fonts::FONTS[0].to_vec());
+    assert_eq!(db.len(), 1, "the system has a copy of a bundled face");
+    let fonts = Fonts::new(db);
     let bundled: Vec<_> = fonts
         .system
         .db()

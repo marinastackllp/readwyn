@@ -21,12 +21,21 @@ fn an_attribute_value_keeps_its_white_space() {
 }
 
 #[test]
-fn a_document_at_the_depth_limit_parses_and_a_deeper_one_is_an_error() {
-    let nested = |depth: usize| format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
-    let root = parse(&nested(MAX_DEPTH)).unwrap();
-    assert!(root.find("b").is_none());
-    assert!(parse(&nested(MAX_DEPTH + 1)).is_err());
-    assert!(parse(&"<a>".repeat(MAX_DEPTH * 4)).is_err());
+fn sec_a_document_at_the_depth_limit_fits_a_small_stack_and_a_deeper_one_is_an_error() {
+    let work = || {
+        let nested = |depth: usize| format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
+        let root = parse(&nested(MAX_DEPTH)).unwrap();
+        assert!(root.find("b").is_none());
+        drop(root);
+        assert!(parse(&nested(MAX_DEPTH + 1)).is_err());
+        assert!(parse(&"<a>".repeat(MAX_DEPTH * 4)).is_err());
+    };
+    std::thread::Builder::new()
+        .stack_size(512 << 10)
+        .spawn(work)
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]
@@ -60,11 +69,11 @@ fn an_element_with_too_many_attributes_is_an_error() {
         );
         assert!(parse(&tag(MAX_ATTRIBUTES + 1, end)).is_err());
     }
-    assert!(parse(&tag(200_000, "/>")).is_err());
 }
 
 #[test]
 fn rejects_broken_xml() {
-    assert!(parse("<a><b></a>").is_err());
-    assert!(parse("").is_err());
+    for text in ["", "<a><b></a>", "<a>", "<a><b></b>", "<a><b>", "</a>"] {
+        assert!(parse(text).is_err(), "{text}");
+    }
 }

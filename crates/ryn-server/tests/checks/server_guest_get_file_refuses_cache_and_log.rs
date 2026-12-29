@@ -4,9 +4,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ryn_api::calls::*;
-use ryn_api::{Level, ListenAddress};
+use ryn_api::{ErrorKind, Level, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
+use ryn_fixtures::books::{self, BookSpec};
 use ryn_protocol::keys::HybridKey;
 use ryn_protocol::wire::{Admission, Call, Reply, read_frame, write_frame};
 use ryn_server::client_side;
@@ -67,9 +68,13 @@ fn sec_guest_get_file_refuses_the_library_cache_and_log() {
     server.restart_tcp();
     let info = server.core().libraries().unwrap()[0].clone();
     let library = info.id.clone();
-    let _ = server
-        .core()
-        .list_books(&library, &ryn_api::BookQuery::default());
+    let book = dir.path().join("Piranesi.epub");
+    std::fs::write(
+        &book,
+        books::epub(&BookSpec::new("Piranesi", "Susanna Clarke")),
+    )
+    .unwrap();
+    server.core().add_books(&library, &[book]).unwrap();
     let address = server.tcp_address().expect("the server listens");
 
     let cache = paths.cache_file(&library);
@@ -83,7 +88,9 @@ fn sec_guest_get_file_refuses_the_library_cache_and_log() {
     if wal.is_file() {
         secret_files.push(wal);
     }
+    let known = secret_files.len();
     files_with_suffix(&info.data_folder, ".jsonl", &mut secret_files);
+    assert!(secret_files.len() > known, "the library has a log");
 
     let code = server.new_pairing_code(Level::Guest).unwrap().code;
     let key = HybridKey::generate();
@@ -108,19 +115,26 @@ fn sec_guest_get_file_refuses_the_library_cache_and_log() {
         }
     );
 
-    let mut leaked = Vec::new();
-    for path in &secret_files {
+    let roots = [
+        (cache.parent().unwrap(), format!("cache/{}", library.0)),
+        (info.data_folder.as_path(), format!("library/{}", library.0)),
+    ];
+    let named = secret_files.iter().map(|file| {
+        let under = |(root, name): &(&Path, String)| {
+            Some(Path::new(name).join(file.strip_prefix(root).ok()?))
+        };
+        roots.iter().find_map(under).unwrap()
+    });
+    let named: Vec<PathBuf> = named.collect();
+    for path in secret_files.iter().chain(&named) {
         write_frame(&mut stream, &Call::GetFile { path: path.clone() }, &[]).unwrap();
         let (reply, bytes) = read_frame::<Reply>(&mut stream).unwrap();
-        if let Reply::Ok(_) = reply {
-            leaked.push(format!("{} ({} bytes)", path.display(), bytes.len()));
-        }
+        let Reply::Err(error) = reply else {
+            panic!("a Guest Mac got {} bytes of {path:?}", bytes.len());
+        };
+        assert_eq!(error.kind, ErrorKind::Forbidden, "{path:?}: {error:?}");
+        assert_eq!(bytes.len(), 0, "{path:?}");
     }
     drop(stream);
     server.stop();
-    assert!(
-        leaked.is_empty(),
-        "GetFile of a paired Guest Mac gave the reading data of the library: {}",
-        leaked.join(", ")
-    );
 }

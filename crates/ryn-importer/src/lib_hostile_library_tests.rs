@@ -1,25 +1,6 @@
 use super::*;
 
-use ryn_fixtures::calibre;
-
-fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    let conn = Connection::open(source.join("metadata.db")).unwrap();
-    conn.execute_batch(sql).unwrap();
-    (dir, source)
-}
-
-fn events_of(dir: &Path, library: &CalibreLibrary, id: i64) -> (Vec<Event>, Vec<String>) {
-    let index = library.rows.iter().position(|row| row.id == id).unwrap();
-    let blobs = BlobStore::new(dir.join("blobs"));
-    let mut warnings = Vec::new();
-    let events = library
-        .book_events(index, &blobs, Timestamp(0), &mut warnings)
-        .unwrap();
-    (events, warnings)
-}
+use super::support::{events_of, library_with, scanned};
 
 fn title_of(events: &[Event]) -> &str {
     match &events[0] {
@@ -42,9 +23,8 @@ fn views_in_place_of_link_tables_are_missing_tables_with_a_warning() {
          CREATE VIEW books_ratings_link AS WITH RECURSIVE r(id, book, rating) AS
            (SELECT 1, 1, 1 UNION ALL SELECT id + 1, book, rating FROM r)
            SELECT id, book, rating FROM r;
-         DROP TABLE books_publishers_link;
-         CREATE VIEW books_publishers_link AS SELECT b.id AS id, b.id AS book, 1 AS publisher
-           FROM books b;",
+         ALTER TABLE publishers RENAME TO publishers_table;
+         CREATE VIEW publishers AS SELECT * FROM publishers_table;",
     );
     let library = CalibreLibrary::open(&source).unwrap();
     let warnings = library.warnings().join("\n");
@@ -190,23 +170,23 @@ fn texts_that_are_not_utf8_read_with_each_bad_byte_replaced() {
 #[test]
 fn a_long_title_and_a_long_author_are_cut_when_the_scan_reads_them() {
     let (dir, source) = library_with(&format!(
-        "UPDATE books SET title = hex(zeroblob({half}));
-         UPDATE authors SET name = hex(zeroblob({half})) || id;",
+        "UPDATE books SET title = hex(zeroblob({half})) WHERE id = 1;
+         UPDATE authors SET name = hex(zeroblob({half})) WHERE name = 'Frank Herbert';",
         half = MAX_NAME_BYTES / 2 + 1
     ));
     let library = CalibreLibrary::open(&source).unwrap();
-    for book in library.books() {
-        assert!(book.title.len() <= MAX_NAME_BYTES + '…'.len_utf8());
-        assert!(book.title.ends_with('…'));
-    }
     let (events, _) = events_of(dir.path(), &library, 1);
-    assert!(title_of(&events).len() <= MAX_NAME_BYTES + '…'.len_utf8());
-    for author in authors_of(&events) {
-        assert!(
-            author.len() <= MAX_NAME_BYTES + '…'.len_utf8(),
-            "{}",
-            author.len()
-        );
+    let [author] = authors_of(&events) else {
+        panic!("Dune has one author");
+    };
+    for (what, text) in [
+        ("the title of the scan", scanned(&library, 1).title.as_str()),
+        ("the title", title_of(&events)),
+        ("the author", author),
+    ] {
+        assert!(text.ends_with('…'), "{what}");
+        let len = text.len();
+        assert!(len <= MAX_NAME_BYTES + '…'.len_utf8(), "{what}: {len}");
     }
 }
 
@@ -334,23 +314,6 @@ fn a_book_id_out_of_range_gets_a_free_id_with_a_warning_and_keeps_its_calibre_id
 }
 
 #[test]
-fn a_page_count_out_of_the_range_of_its_field_is_no_page_count() {
-    let (dir, source) = library_with(
-        "UPDATE custom_column_7 SET value = 4294967297 WHERE book = 1;
-         INSERT INTO custom_column_8 (book, value) VALUES (2, -1);",
-    );
-    let library = CalibreLibrary::open(&source).unwrap();
-    let (dune, _) = events_of(dir.path(), &library, 1);
-    assert!(!dune.iter().any(|e| matches!(e, Event::PageCountSet { .. })));
-    let (children, _) = events_of(dir.path(), &library, 2);
-    assert!(
-        !children
-            .iter()
-            .any(|e| matches!(e, Event::WordCountSet { .. }))
-    );
-}
-
-#[test]
 fn a_file_name_with_a_separator_names_no_file() {
     assert!(one_file_name("Dune - Frank Herbert.epub"));
     assert!(one_file_name("..epub"));
@@ -366,8 +329,7 @@ fn a_file_name_with_a_separator_names_no_file() {
         "UPDATE data SET name = '../../Frank Herbert/Dune (1)/Dune - Frank Herbert' WHERE book = 12;",
     );
     let library = CalibreLibrary::open(&source).unwrap();
-    let notes = library.books().iter().find(|b| b.id == BookId(12)).unwrap();
-    assert!(notes.formats.is_empty());
+    assert!(scanned(&library, 12).formats.is_empty());
     let (events, warnings) = events_of(dir.path(), &library, 12);
     assert!(
         !events

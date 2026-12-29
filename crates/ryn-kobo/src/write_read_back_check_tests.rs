@@ -108,6 +108,14 @@ fn mut_a_write_is_empty_only_without_any_change() {
             collection_removes: vec![member("Favourites")],
             ..DeviceWrite::default()
         },
+        DeviceWrite {
+            details: vec![crate::send::DetailsChange {
+                content_id: VOLUME.into(),
+                details: ryn_formats::PackageDetails::default(),
+                file_size: 1,
+            }],
+            ..DeviceWrite::default()
+        },
     ];
     for (n, write) in cases.iter().enumerate() {
         assert!(!write.is_empty(), "the write {n} has one change");
@@ -217,36 +225,44 @@ fn mut_the_check_refuses_collections_that_are_not_as_written() {
 
 #[test]
 fn mut_a_new_row_takes_the_user_of_the_user_table() {
-    let (root, device) = device();
-    database(&device)
-        .execute_batch(
-            "INSERT INTO user (UserID, UserKey) VALUES ('user-of-the-table', 'key');
-             UPDATE Bookmark SET UserID = 'user-of-the-bookmarks';",
-        )
-        .unwrap();
-    let content_id = device
-        .chapter_content_id(VOLUME, "OEBPS/ch1.xhtml")
-        .unwrap()
-        .expect("the chapter is in the content table");
-    let write = DeviceWrite {
-        inserts: vec![new_bookmark("mac-1", content_id)],
-        ..DeviceWrite::default()
-    };
-    device
-        .write_annotations(
-            &write,
-            &root.path().join("backups"),
-            Timestamp(1_790_000_100_000),
-        )
-        .unwrap();
-    let user: Option<String> = database(&device)
-        .query_row(
-            "SELECT UserID FROM Bookmark WHERE BookmarkID = 'mac-1'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(user.as_deref(), Some("user-of-the-table"));
+    for (case, users, expected) in [
+        (
+            "a device with a user",
+            "INSERT INTO user (UserID, UserKey) VALUES ('user-of-the-table', 'key');",
+            Some("user-of-the-table"),
+        ),
+        ("a device without a user", "", None),
+    ] {
+        let (root, device) = device();
+        database(&device)
+            .execute_batch(&format!(
+                "{users} UPDATE Bookmark SET UserID = 'user-of-the-bookmarks';"
+            ))
+            .unwrap();
+        let content_id = device
+            .chapter_content_id(VOLUME, "OEBPS/ch1.xhtml")
+            .unwrap()
+            .expect("the chapter is in the content table");
+        let write = DeviceWrite {
+            inserts: vec![new_bookmark("mac-1", content_id)],
+            ..DeviceWrite::default()
+        };
+        device
+            .write_annotations(
+                &write,
+                &root.path().join("backups"),
+                Timestamp(1_790_000_100_000),
+            )
+            .unwrap();
+        let user: Option<String> = database(&device)
+            .query_row(
+                "SELECT UserID FROM Bookmark WHERE BookmarkID = 'mac-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(user.as_deref(), expected, "{case}");
+    }
 }
 
 #[test]
@@ -293,45 +309,6 @@ fn mut_a_database_without_collection_tables_gets_no_write() {
     assert!(!root.path().join("backups").exists());
 }
 
-#[test]
-fn mut_a_chapter_is_found_by_each_form_of_its_content_id() {
-    let (_root, device) = device();
-    let cases = [
-        (
-            "file:///mnt/onboard/Books/Bang.epub",
-            "/mnt/onboard/Books/Bang.epub!OEBPS/ch1.xhtml",
-        ),
-        (
-            "file:///mnt/onboard/Books/Slash.epub",
-            "/mnt/onboard/Books/Slash.epub(0)/OEBPS/ch1.xhtml",
-        ),
-        (
-            "file:///mnt/onboard/Books/Paren.epub",
-            "/mnt/onboard/Books/Paren.epub(0)OEBPS/ch1.xhtml",
-        ),
-    ];
-    let conn = database(&device);
-    for (volume, id) in cases {
-        conn.execute(
-            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, ___UserID)
-             VALUES (?1, '9', 'application/xhtml+xml', ?2, 'Chapter', '')",
-            rusqlite::params![id, volume],
-        )
-        .unwrap();
-    }
-    drop(conn);
-    for (volume, id) in cases {
-        assert_eq!(
-            device
-                .chapter_content_id(volume, "OEBPS/ch1.xhtml")
-                .unwrap()
-                .as_deref(),
-            Some(id),
-            "{volume}"
-        );
-    }
-}
-
 fn add_chapter(device: &KoboDevice, volume: &str, id: &str) {
     database(device)
         .execute(
@@ -340,6 +317,32 @@ fn add_chapter(device: &KoboDevice, volume: &str, id: &str) {
             rusqlite::params![id, volume],
         )
         .unwrap();
+}
+
+#[test]
+fn mut_a_chapter_is_found_by_each_form_of_its_content_id() {
+    let (_root, device) = device();
+    let cases = [
+        ("a mark", "Bang.epub", "!OEBPS/ch1.xhtml"),
+        ("a slash", "Slash.epub", "(0)/OEBPS/ch1.xhtml"),
+        ("a parenthesis", "Paren.epub", "(0)OEBPS/ch1.xhtml"),
+        (
+            "a decomposed name",
+            "Cafe\u{301}.kepub.epub",
+            "!OEBPS!ch1.xhtml",
+        ),
+    ]
+    .map(|(case, name, end)| {
+        let book = format!("/mnt/onboard/Books/{name}");
+        (case, format!("file://{book}"), format!("{book}{end}"))
+    });
+    for (_, volume, id) in &cases {
+        add_chapter(&device, volume, id);
+    }
+    for (case, volume, id) in cases {
+        let found = device.chapter_content_id(&volume, "OEBPS/ch1.xhtml");
+        assert_eq!(found.unwrap(), Some(id), "{case}");
+    }
 }
 
 #[test]
@@ -369,15 +372,4 @@ fn a_chapter_is_found_by_an_id_with_a_number_sign_before_its_file_name() {
         let other = device.chapter_content_id(volume, "OEBPS/ch2.xhtml");
         assert_eq!(other.unwrap(), None, "{volume}");
     }
-}
-
-#[test]
-fn a_chapter_is_found_in_a_book_whose_name_is_in_decomposed_unicode() {
-    let (_root, device) = device();
-    let book = "/mnt/onboard/Books/Cafe\u{301}.kepub.epub";
-    let volume = format!("file://{book}");
-    let id = format!("{book}!OEBPS!ch1.xhtml");
-    add_chapter(&device, &volume, &id);
-    let found = device.chapter_content_id(&volume, "OEBPS/ch1.xhtml");
-    assert_eq!(found.unwrap(), Some(id));
 }

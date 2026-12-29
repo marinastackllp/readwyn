@@ -52,6 +52,11 @@ fn journals(backups: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+fn mbp_position(device: &KindleDevice) -> u32 {
+    let mbp = fs::read(device.mount.join(DUNE_MBP)).unwrap();
+    crate::mbp::read(&mbp).unwrap().last_read.unwrap()
+}
+
 #[test]
 fn a_sync_writes_progress_and_collections_and_leaves_no_journal() {
     let root = tempfile::tempdir().unwrap();
@@ -98,6 +103,37 @@ fn a_sync_whose_collections_write_fails_after_an_mbp_write_leaves_both_as_before
             .exists()
     );
     assert!(journals(&backups).is_empty());
+}
+
+#[test]
+fn a_write_that_the_kindle_does_not_hold_is_an_error() {
+    let root = tempfile::tempdir().unwrap();
+    let device = kindle(root.path());
+    let (position, read_at) = (mbp_position(&device), 1_790_000_000);
+    let check = |position: u32, read_at: u32| {
+        device.check_position(DUNE_MBP, DUNE, super::Place { position, read_at })
+    };
+    check(position, read_at).unwrap();
+    assert!(check(position + 1, read_at).is_err());
+    assert!(check(position, read_at + 1).is_err());
+
+    let shelf = [favourites()];
+    assert!(device.check_collections(&shelf, &[]).is_err());
+    device.check_collections(&[], &shelf).unwrap();
+    let backups = root.path().join("backups");
+    let now = Timestamp(1_795_000_000_000);
+    // The file cannot hold both, so the check after the write puts the old state back.
+    assert!(
+        device
+            .write_sync(&[], &shelf, &shelf, &backups, now)
+            .is_err()
+    );
+    assert!(!device.mount.join(FILE).exists());
+    device
+        .write_collections(&shelf, &[], &backups, now)
+        .unwrap();
+    device.check_collections(&shelf, &[]).unwrap();
+    assert!(device.check_collections(&[], &shelf).is_err());
 }
 
 #[test]

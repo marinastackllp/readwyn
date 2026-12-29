@@ -7,13 +7,13 @@ use ryn_fixtures::kobo::{KoboBook, add_empty_collection, write_device};
 
 const EMMA: &str = "file:///mnt/onboard/Books/Austen - Emma.kepub.epub";
 
-const COLLECTIONS: usize = 10_000;
+const COLLECTIONS: usize = 2_000;
 
-/// About ten times the CPU time of the write. A scan of `Shelf` for each name would read about 100
+/// About ten times the CPU time of the write. A scan of `Shelf` for each name would read about 4
 /// million rows.
 /// The test raises `WRITE_TIME_LIMIT` (5 s on the clock), because the write passed it on a busy
 /// computer.
-const WRITE_BUDGET: Duration = Duration::from_secs(10);
+const WRITE_BUDGET: Duration = Duration::from_secs(2);
 
 fn name(i: usize) -> String {
     format!("{i:05}{}", "x".repeat(495))

@@ -1,100 +1,40 @@
+use super::test_offline::Plain;
 use super::*;
-
-use std::time::SystemTime;
-
-struct Plain {
-    partial: PathBuf,
-}
-
-impl Offline for Plain {
-    fn urls(&self) -> Vec<String> {
-        vec!["https://example.test/dictionary.bin".to_owned()]
-    }
-
-    fn download_size(&self) -> u64 {
-        1
-    }
-
-    fn disk_size(&self) -> u64 {
-        1
-    }
-
-    fn partial_path(&self) -> PathBuf {
-        self.partial.clone()
-    }
-
-    fn installed_at(&self) -> Option<SystemTime> {
-        None
-    }
-
-    fn install(&self, _data: &mut dyn Read) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn remove(&self) -> io::Result<()> {
-        Ok(())
-    }
-}
 
 #[test]
 fn a_removal_that_a_fault_stops_gives_the_message_of_the_fault() {
+    use io::ErrorKind;
     let dir = tempfile::tempdir().expect("a temporary folder");
-    let folder = dir.path();
-    let cases = [
-        (io::ErrorKind::PermissionDenied, Fault::NoAccess),
-        (io::ErrorKind::ReadOnlyFilesystem, Fault::ReadOnly),
-        (io::ErrorKind::StorageFull, Fault::DiskFull),
+    let mut cases = vec![
+        (ErrorKind::PermissionDenied.into(), Fault::NoAccess),
+        (ErrorKind::ReadOnlyFilesystem.into(), Fault::ReadOnly),
+        (ErrorKind::StorageFull.into(), Fault::DiskFull),
     ];
-    for (kind, fault) in cases {
-        let error = not_removed(
-            "Open English WordNet",
-            folder,
-            &io::Error::new(kind, "words"),
-        );
-        assert_eq!(error.message, fault.message());
+    if cfg!(unix) {
+        // EIO has no kind of its own.
+        cases.push((io::Error::from_raw_os_error(5), Fault::DiskError));
     }
-}
-
-#[cfg(unix)]
-#[test]
-fn a_removal_that_a_disk_error_stops_gives_the_message_of_the_fault() {
-    let dir = tempfile::tempdir().expect("a temporary folder");
-    let cases = [
-        (5, Fault::DiskError),
-        (13, Fault::NoAccess),
-        (1, Fault::NoAccess),
-        (30, Fault::ReadOnly),
-    ];
-    for (code, fault) in cases {
-        let error = not_removed(
-            "Open English WordNet",
-            dir.path(),
-            &io::Error::from_raw_os_error(code),
-        );
-        assert_eq!(error.message, fault.message(), "os error {code}");
+    for (stop, fault) in cases {
+        let error = not_removed("Open English WordNet", dir.path(), &stop);
+        assert_eq!(error.message, fault.message(), "{stop:?}");
     }
 }
 
 #[test]
 fn a_removal_that_no_fault_stops_names_the_dictionary() {
     let dir = tempfile::tempdir().expect("a temporary folder");
-    let error = not_removed(
-        "Open English WordNet",
-        dir.path(),
-        &io::Error::other("something else"),
-    );
+    let stop = io::Error::other("something else");
+    let error = not_removed("Open English WordNet", dir.path(), &stop);
     assert_eq!(
         error.message,
-        text!("core-dictionary-not-removed", name = "Open English WordNet")
+        "Open English WordNet was not removed. Try again."
     );
 }
 
 #[test]
 fn the_files_of_a_download_that_ended_go() {
     let dir = tempfile::tempdir().expect("a temporary folder");
-    let offline = Plain {
-        partial: dir.path().join("download.part"),
-    };
+    let offline = Plain::new(&dir.path().join("download.part"));
     fs::write(&offline.partial, b"kept bytes").expect("the kept bytes");
     fs::write(url_file(&offline.partial), b"https://example.test/").expect("the address");
     remove_download_files(&offline);

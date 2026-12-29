@@ -4,46 +4,22 @@ use std::time::Duration;
 use super::*;
 
 #[test]
-fn a_busy_device_gets_two_more_tries() {
-    let tries = Cell::new(0);
-    let result = eject_with_tries(
-        || {
-            tries.set(tries.get() + 1);
-            if tries.get() < 3 { Err("busy") } else { Ok(()) }
-        },
-        |v| *v == "busy",
-        Duration::ZERO,
-    );
-    assert_eq!(result, Ok(()));
-    assert_eq!(tries.get(), 3);
-}
-
-#[test]
-fn a_device_that_stays_busy_gives_its_veto_after_three_tries() {
-    let tries = Cell::new(0);
-    let result = eject_with_tries(
-        || {
-            tries.set(tries.get() + 1);
-            Err::<(), _>("busy")
-        },
-        |v| *v == "busy",
-        Duration::ZERO,
-    );
-    assert_eq!(result, Err("busy"));
-    assert_eq!(tries.get(), 3);
-}
-
-#[test]
-fn another_refusal_returns_at_once() {
-    let tries = Cell::new(0);
-    let result = eject_with_tries(
-        || {
-            tries.set(tries.get() + 1);
-            Err::<(), _>("failed")
-        },
-        |v| *v == "busy",
-        Duration::ZERO,
-    );
-    assert_eq!(result, Err("failed"));
-    assert_eq!(tries.get(), 1);
+fn a_busy_device_gets_two_more_tries_and_another_refusal_none() {
+    for (refusals, result, tries) in [
+        (vec!["busy", "busy"], Ok(()), 3),
+        (vec!["busy", "busy", "busy"], Err("busy"), 3),
+        (vec!["failed"], Err("failed"), 1),
+    ] {
+        let made = Cell::new(0);
+        let ejected = eject_with_tries(
+            || {
+                let refusal = refusals.get(made.get()).copied();
+                made.set(made.get() + 1);
+                refusal.map_or(Ok(()), Err)
+            },
+            |veto| *veto == "busy",
+            Duration::ZERO,
+        );
+        assert_eq!((ejected, made.get()), (result, tries), "{refusals:?}");
+    }
 }

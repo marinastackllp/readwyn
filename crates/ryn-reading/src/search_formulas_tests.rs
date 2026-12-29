@@ -1,103 +1,50 @@
-use ryn_reader::ReaderDoc;
+use super::search_blocks_tests::{context_of, open};
 
-use super::*;
+const RULE: &str = "A simpler rule, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>x</mi>\
+     <mo>+</mo><mn>1</mn></math>, counts the extra hour.";
 
-fn keeper() -> (tempfile::TempDir, ReaderDoc) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("keeper.epub");
-    std::fs::write(&path, ryn_fixtures::structure::epub()).unwrap();
-    let images = dir.path().join("images");
-    std::fs::create_dir_all(&images).unwrap();
-    let doc = ReaderDoc::open(&path, &images).unwrap();
-    (dir, doc)
-}
-
-fn context_of(doc: &ReaderDoc, query: &str) -> MatchContext {
-    let found = search_doc(doc, query);
-    assert_eq!(found.matches.len(), 1, "{query}");
-    contexts_in_doc(doc, &found.matches).unwrap().remove(0)
-}
+const HORIZON: &str = "A light at a height of <i>h</i> metres shows to a distance of about \
+     <math xmlns=\"http://www.w3.org/1998/Math/MathML\" \
+     alttext=\"d equals 3.57 times the square root of h\"><mi>d</mi><mo>=</mo><mn>3.57</mn>\
+     <msqrt><mi>h</mi></msqrt></math> kilometres.";
 
 #[test]
-fn a_formula_before_a_match_is_its_spoken_words() {
-    let (_dir, doc) = keeper();
-    let context = context_of(&doc, "extra hour");
-    assert_eq!(context.text, "extra hour");
-    assert!(
-        context
-            .before
-            .ends_with("A simpler rule, x plus 1, counts the "),
-        "{:?}",
-        context.before
-    );
-    assert!(!context.before.contains("x+1"), "{:?}", context.before);
-    assert!(!context.before.contains("a+b2"), "{:?}", context.before);
-}
-
-#[test]
-fn a_formula_after_a_match_is_its_spoken_words() {
-    let (_dir, doc) = keeper();
-    let context = context_of(&doc, "simpler rule");
-    assert_eq!(context.text, "simpler rule");
-    assert!(
-        context
-            .after
-            .starts_with(", x plus 1, counts the extra hour"),
-        "{:?}",
-        context.after
-    );
-    assert_eq!(context.before, "A ");
-}
-
-#[test]
-fn the_context_of_a_match_stays_in_its_block() {
-    let (_dir, doc) = keeper();
-    let context = context_of(&doc, "extra hour");
-    assert_eq!(context.before, "A simpler rule, x plus 1, counts the ");
-    assert_eq!(context.after, " of a winter night.");
-    let context = context_of(&doc, "simpler rule");
-    assert!(!context.before.contains("fraction"), "{:?}", context.before);
+fn a_formula_beside_a_match_is_its_spoken_words() {
+    let (_dir, doc) = open(&[&["Another paragraph.", RULE, "The next paragraph."]]);
+    for (query, before, after) in [
+        ("extra hour", "A simpler rule, x plus 1, counts the ", "."),
+        ("simpler rule", "A ", ", x plus 1, counts the extra hour."),
+    ] {
+        let context = context_of(&doc, query);
+        assert_eq!(context.text, query);
+        assert_eq!(context.before, before, "before {query}");
+        assert_eq!(context.after, after, "after {query}");
+    }
 }
 
 #[test]
 fn a_long_block_is_cut_with_an_ellipsis() {
-    let (_dir, doc) = keeper();
-    let context = context_of(&doc, "kilometres");
-    assert!(context.before.starts_with('…'), "{:?}", context.before);
-    assert_eq!(context.after, ".");
+    let long = format!("{} the end of it.", "word ".repeat(40).trim_end());
+    let (_dir, doc) = open(&[&[&long]]);
+    let context = context_of(&doc, "the end");
+    let words = context.before.strip_prefix('…').unwrap();
+    assert!((30..=40).contains(&words.len()), "{words:?}");
+    assert_eq!(context.after, " of it.");
 }
 
 #[test]
 fn a_formula_with_a_description_is_its_description() {
-    let (_dir, doc) = keeper();
+    let (_dir, doc) = open(&[&[HORIZON]]);
     let context = context_of(&doc, "kilometres");
-    assert!(
-        context
-            .before
-            .ends_with("…equals 3.57 times the square root of h "),
-        "{:?}",
-        context.before
-    );
-    assert!(!context.before.contains("3.57h"), "{:?}", context.before);
+    assert_eq!(context.before, "…equals 3.57 times the square root of h ");
+    assert_eq!(context.after, ".");
 }
 
 #[test]
 fn the_place_of_a_match_does_not_move_with_the_words_of_a_formula() {
-    let (_dir, doc) = keeper();
-    let found = search_doc(&doc, "extra hour");
-    let m = found.matches[0];
-    let chapter = doc.chapter_text(m.chapter as usize).unwrap();
-    assert_eq!(
-        chapter.slice(m.start as usize..m.end as usize),
-        "extra hour"
-    );
-    let total: usize = (0..doc.chapters().len())
-        .map(|i| doc.chapter_text(i).map_or(0, |t| t.len()) + 1)
-        .sum();
-    let before: usize = (0..m.chapter as usize)
-        .map(|i| doc.chapter_text(i).map_or(0, |t| t.len()) + 1)
-        .sum();
-    let percent = ((before + m.start as usize) as f64 * 100.0 / total as f64) as f32;
-    let context = contexts_in_doc(&doc, &[m]).unwrap().remove(0);
-    assert_eq!(context.percent, percent);
+    // In the reader, the chapters have 9 and 43 characters, and each chapter counts one more. The
+    // match starts at the character 10 + 32 of 54.
+    let (_dir, doc) = open(&[&["one word."], &[RULE]]);
+    let context = context_of(&doc, "extra hour");
+    assert_eq!(context.percent, 42.0 * 100.0 / 54.0);
 }

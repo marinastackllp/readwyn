@@ -1,22 +1,12 @@
 use ryn_api::BookQuery;
 
 use super::*;
-use crate::{StepClock, damage_table};
-
-struct Dirs {
-    _root: tempfile::TempDir,
-    data: PathBuf,
-    cache: PathBuf,
-}
+use crate::damage_table;
+use crate::test_library::{Dirs, added, dirs, open};
 
 fn library() -> Dirs {
-    let root = tempfile::tempdir().unwrap();
-    let d = Dirs {
-        data: root.path().join("data"),
-        cache: root.path().join("cache/index.db"),
-        _root: root,
-    };
-    open(&d).unwrap().append(vec![added(1, "Dune")]).unwrap();
+    let d = dirs();
+    open(&d).append(vec![added(1, "Dune")]).unwrap();
     d
 }
 
@@ -24,19 +14,6 @@ fn library_with_a_damaged_cache(table: &str) -> Dirs {
     let d = library();
     damage_table(&d.cache, table);
     d
-}
-
-fn open(d: &Dirs) -> Result<Store, StoreError> {
-    Store::open(&d.data, &d.cache, StepClock::at(1_000_000, 1000), "owner-1")
-}
-
-fn added(book: u64, title: &str) -> Event {
-    Event::BookAdded {
-        book: BookId(book),
-        title: title.into(),
-        authors: vec!["Somebody".into()],
-        added_at: Timestamp(book as i64),
-    }
 }
 
 fn titles(store: &Store) -> Result<Vec<String>, StoreError> {
@@ -50,25 +27,25 @@ fn titles(store: &Store) -> Result<Vec<String>, StoreError> {
 fn an_open_makes_a_cache_with_a_damaged_page_of_its_marks_again() {
     for table in ["applied", "segments"] {
         let d = library_with_a_damaged_cache(table);
-        let mut store = open(&d).unwrap();
+        let mut store = open(&d);
         assert_eq!(titles(&store).unwrap(), ["Dune"], "{table}");
         store.append(vec![added(2, "Emma")]).unwrap();
         drop(store);
-        assert_eq!(titles(&open(&d).unwrap()).unwrap().len(), 2, "{table}");
+        assert_eq!(titles(&open(&d)).unwrap().len(), 2, "{table}");
     }
 }
 
 #[test]
 fn an_open_after_a_list_that_found_a_damaged_page_lists_the_books() {
     let d = library_with_a_damaged_cache("books");
-    let _ = titles(&open(&d).unwrap());
-    assert_eq!(titles(&open(&d).unwrap()).unwrap(), ["Dune"]);
+    let _ = titles(&open(&d));
+    assert_eq!(titles(&open(&d)).unwrap(), ["Dune"]);
 }
 
 #[test]
 fn a_log_that_does_not_read_keeps_the_files_of_a_damaged_cache() {
     let d = library();
-    let mut store = open(&d).unwrap();
+    let mut store = open(&d);
     let unread = d.data.join("log").join("000009.jsonl");
     fs::write(&unread, "damaged\ndamaged\n").unwrap();
     store.cache_state = CacheState::Damaged;
@@ -86,7 +63,7 @@ fn a_log_that_does_not_read_keeps_the_files_of_a_damaged_cache() {
 #[test]
 fn a_cache_that_cannot_be_made_again_shows_no_library_without_books() {
     let d = library();
-    let mut store = open(&d).unwrap();
+    let mut store = open(&d);
     let folder = d.cache.parent().unwrap();
     fs::remove_dir_all(folder).unwrap();
     fs::write(folder, "a file in the place of the folder").unwrap();

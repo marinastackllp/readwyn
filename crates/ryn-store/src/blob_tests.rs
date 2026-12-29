@@ -22,8 +22,8 @@ fn existing_blob_is_never_rewritten() {
     let store = BlobStore::new(dir.path());
     let blob = store.put_bytes(b"same", "jpg").unwrap();
     let path = store.path(&blob);
+    crate::test_library::make_old(&path);
     let before = fs::metadata(&path).unwrap().modified().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(20));
     let again = store.put_bytes(b"same", "jpg").unwrap();
     assert_eq!(again, blob);
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);

@@ -129,7 +129,7 @@ fn the_name_of_a_book_without_an_author_has_no_key() {
 
 #[test]
 fn a_key_sorts_a_short_last_name_before_a_longer_one_that_starts_alike() {
-    assert!(author_sort_key("Ann Le") < author_sort_key("Ursula K. Le Guin"));
+    assert!(author_sort_key("Zoe Le") < author_sort_key("Ursula K. Le Guin"));
 }
 
 #[test]

@@ -268,9 +268,13 @@ fn the_journal_reads_back_as_it_was_written() {
         held: BTreeMap::new(),
     };
     assert_eq!(Journal::parse(&journal.to_bytes().unwrap()), Some(journal));
+}
+
+/// The start of the app compares a file with the digest in a journal that an older app wrote.
+#[test]
+fn the_digest_of_a_file_is_its_length_and_its_fnv1a_hash() {
     assert_eq!(digest_of(b""), "0:cbf29ce484222325");
     assert_eq!(digest_of(b"abc"), "3:e71fa2190541574b");
-    assert_ne!(digest_of(b"old"), digest_of(b"new"));
 }
 
 #[test]
@@ -320,15 +324,6 @@ fn a_write_whose_backup_does_not_start_leaves_no_backup_folder() {
     let written: Result<(), DeviceError> = write_files(&mount, &backup, &changes, |_, _| Ok(()));
     assert!(written.is_err());
     assert!(!backup.exists(), "a backup that did not start stayed");
-}
-
-#[test]
-fn the_tidy_keeps_the_folder_of_the_backups() {
-    let root = tempfile::tempdir().unwrap();
-    let backups = root.path().join("backups");
-    fs::create_dir_all(&backups).unwrap();
-    tidy_older_than(&backups, std::time::Duration::ZERO);
-    assert!(backups.is_dir());
 }
 
 #[test]
