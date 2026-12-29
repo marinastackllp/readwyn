@@ -312,6 +312,19 @@ impl Column<'_> {
     /// Each line whose middle is in the view, to the start of the next line. Cells of a table stand
     /// side by side, also over two pages, so these lines are not one range.
     pub fn lines_in_view(&self, place: Place, height: f32) -> Vec<(u32, Range<u32>)> {
+        let lines = self.view_lines(place, height).into_iter();
+        lines.map(|(chapter, range, _)| (chapter, range)).collect()
+    }
+
+    pub fn text_lines_in_view(&self, place: Place, height: f32) -> Vec<(u32, Range<u32>)> {
+        let lines = self.view_lines(place, height).into_iter();
+        lines
+            .filter(|(_, _, has_text)| *has_text)
+            .map(|(chapter, range, _)| (chapter, range))
+            .collect()
+    }
+
+    fn view_lines(&self, place: Place, height: f32) -> Vec<(u32, Range<u32>, bool)> {
         let mut shown = Vec::new();
         for strip in self.shown(place, height, 0.0) {
             let Some(layout) = self.layouts.get(&strip.chapter) else {
@@ -323,7 +336,11 @@ impl Column<'_> {
             let in_view = |middle: f32| (0.0..height).contains(&(strip.text_top() + middle));
             if is_blank(&layout.pages, strip.page) {
                 if in_view(page.height / 2.0) {
-                    shown.push((strip.chapter, page.start..page.end.max(page.start + 1)));
+                    shown.push((
+                        strip.chapter,
+                        page.start..page.end.max(page.start + 1),
+                        false,
+                    ));
                 }
                 continue;
             }
@@ -341,7 +358,8 @@ impl Column<'_> {
             {
                 if let Some(start) = line.fragments.first().map(|f| f.start) {
                     let end = starts.iter().filter(|next| **next > start).min();
-                    shown.push((strip.chapter, start..end.copied().unwrap_or(page.end)));
+                    let range = start..end.copied().unwrap_or(page.end);
+                    shown.push((strip.chapter, range, line.has_text()));
                 }
             }
         }
@@ -565,8 +583,9 @@ impl ReaderModel {
             return false;
         }
         self.leave_kept_jump();
+        self.listen.page_moved();
         self.set_column_place(moved);
-        self.place.held.turn();
+        self.place.held.turn(dy > 0.0);
         self.keep_reading_position();
         true
     }

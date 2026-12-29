@@ -726,6 +726,17 @@ impl ReaderModel {
         Some(chapter)
     }
 
+    /// In the view Scroll, `shows_place` is not enough: a picture has the offset of the text after it.
+    pub fn stays_at(&self, chapter: u32, offset: u32) -> bool {
+        let Some(geometry) = self.pages.geometry.filter(|g| g.scroll) else {
+            return self.shows_place(chapter, offset);
+        };
+        let column = self.column();
+        let to = column.place_of(chapter, offset);
+        let to = to.map(|place| column.filled(place, geometry.view_height));
+        to == Some(self.column_place())
+    }
+
     pub(super) fn shows_place(&self, chapter: u32, offset: u32) -> bool {
         if self.scrolls() {
             return self.column_stays(chapter, offset);

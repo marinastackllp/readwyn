@@ -6,6 +6,12 @@ pub enum Arrival {
     Moved,
     /// Also each jump: it never reads the book to its end.
     Shown,
+    /// The voice read to this place, on a page that a jump can show. A recording gives no word times:
+    /// `offset` is then the end of a passage that it read to its end.
+    Heard {
+        chapter: u32,
+        offset: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,9 +94,20 @@ impl HeldPlace {
     }
 
     /// A turn or a scroll: the page shows.
-    pub fn turn(&mut self) {
-        self.move_on(None, None);
+    pub fn turn(&mut self, forward: bool) {
+        self.move_on(None, self.end_ahead().filter(|_| forward));
         self.arrival = Arrival::Moved;
+    }
+
+    /// The end of a book that was read. A new layout can show a page before it, and a move on from
+    /// there does not lower the place.
+    pub fn end_ahead(&self) -> Option<ReadPlace> {
+        self.read.filter(|read| read.end)
+    }
+
+    /// No move back: the voice reads on in a book that was read.
+    pub fn keep_end(&mut self, end: ReadPlace) {
+        self.read = Some(end);
     }
 
     /// A move that does not change if the last spread is the end of the book.
@@ -117,6 +134,14 @@ impl HeldPlace {
         self.read = read;
         if knows_last_spread {
             self.arrival = Arrival::Shown;
+        }
+    }
+
+    /// No move: the voice read to a place that the page shows or goes to.
+    pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
+        if matches!(self.arrival, Arrival::Shown | Arrival::Heard { .. }) {
+            self.arrival =
+                read_to.map_or(Arrival::Shown, |offset| Arrival::Heard { chapter, offset });
         }
     }
 

@@ -208,8 +208,12 @@ impl ReaderModel {
     }
 
     pub fn reads_last_line(&self, chapter: u32, offset: u32, by: ReadBy) -> bool {
+        self.scrolls() && self.on_last_line(chapter, offset, by)
+    }
+
+    pub(super) fn on_last_line(&self, chapter: u32, offset: u32, by: ReadBy) -> bool {
         let skips = |image: &PlacedImage| by == ReadBy::Voice || image.is_decoration();
-        self.scrolls() && self.column().is_last_line(chapter, offset, skips)
+        self.column().is_last_line(chapter, offset, skips)
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the

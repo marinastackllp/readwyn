@@ -43,6 +43,13 @@ pub struct ReaderListen {
     pub read_only: bool,
     pub next_start_voice: Option<String>,
     pub followed: Option<(u32, Range<u32>)>,
+    /// `followed` is a passage without word times, and the voice is somewhere in it.
+    in_passage: bool,
+    /// `followed`, as the page last went to it or stayed for it.
+    answered: Option<(u32, Range<u32>)>,
+    /// Only a move of the user sets it: a new layout, a load, or a page turn that runs also changes
+    /// what shows.
+    user_moved: bool,
     polls: Asks,
     choosing: bool,
     stopped: Arc<AtomicBool>,
@@ -91,10 +98,42 @@ pub struct NewPlace {
     pub previous: Option<(u32, Range<u32>)>,
 }
 
-/// The page stays where the reader turned away from the voice.
-/// `previous_shown` is `None` at the start of listening and after a jump.
-pub fn follows(new_shown: bool, previous_shown: Option<bool>) -> bool {
-    !new_shown && previous_shown != Some(false)
+impl NewPlace {
+    /// A voice that went back read nothing between the two places.
+    fn read(&self) -> [((u32, u32), (u32, u32)); 2] {
+        let ends =
+            |(chapter, range): &(u32, Range<u32>)| ((*chapter, range.start), (*chapter, range.end));
+        let now = ends(&self.place);
+        let before = self.previous.as_ref().map_or(now, ends);
+        if before.0 <= now.0 {
+            [(before.0, now.1); 2]
+        } else {
+            [before, now]
+        }
+    }
+
+    pub fn comes_to(&self, shown: &[(u32, Range<u32>)]) -> bool {
+        let (chapter, range) = &self.place;
+        let went_on = self
+            .previous
+            .as_ref()
+            .is_some_and(|(of, before)| (*of, before.start) <= (*chapter, range.start));
+        let first = shown.iter().map(|(of, range)| (*of, range.start)).min();
+        went_on && first.is_some_and(|first| (*chapter, range.end) <= first)
+    }
+
+    pub fn read_past(&self, place: (u32, u32)) -> bool {
+        let mut read = self.read().into_iter();
+        read.any(|(from, to)| from <= place && place <= to)
+    }
+
+    pub fn read_some_of(&self, shown: &[(u32, Range<u32>)]) -> bool {
+        let read = self.read();
+        shown.iter().any(|(chapter, range)| {
+            read.iter()
+                .any(|(from, to)| (*chapter, range.start) < *to && *from < (*chapter, range.end))
+        })
+    }
 }
 
 /// Listening starts at the start of the top sentence of the spread, which can be on the page
@@ -153,7 +192,7 @@ impl ReaderListen {
     }
 
     pub fn apply_state(&mut self, state: ListenState) -> Option<NewPlace> {
-        let sentence = (
+        let mut sentence = (
             state.chapter,
             state
                 .word
@@ -161,7 +200,14 @@ impl ReaderListen {
                 .filter(|w| w.end > w.start)
                 .unwrap_or(state.start..state.end),
         );
-        let new = matches!(state.status, ListenStatus::Playing)
+        let plays = matches!(state.status, ListenStatus::Playing);
+        // Without `followed`, it can be the end of the narrator before this one.
+        let ends_passage =
+            state.passage && matches!(state.status, ListenStatus::Ended) && self.followed.is_some();
+        if ends_passage {
+            sentence.1.start = sentence.1.end.saturating_sub(1);
+        }
+        let new = (plays || ends_passage)
             && state.end > state.start
             && self.followed.as_ref() != Some(&sentence);
         if matches!(state.status, ListenStatus::Off) && self.offer.is_none() {
@@ -169,6 +215,7 @@ impl ReaderListen {
         }
         self.state = state;
         if new {
+            self.in_passage = plays && self.state.passage;
             let previous = self.followed.replace(sentence.clone());
             return Some(NewPlace {
                 place: sentence,
@@ -180,6 +227,52 @@ impl ReaderListen {
 
     pub fn restart_follow(&mut self) {
         self.followed = None;
+        self.answered = None;
+        self.user_moved = false;
+    }
+
+    /// Each move of the page calls it. After a move for the voice, the caller calls [`Self::page_follows`].
+    pub fn page_moved(&mut self) {
+        self.user_moved = true;
+        self.answered = self.followed.clone();
+    }
+
+    pub fn page_follows(&mut self) {
+        self.user_moved = false;
+    }
+
+    pub fn user_moved(&self) -> bool {
+        self.user_moved
+    }
+
+    /// The user moved the voice back, not only to the start of its sentence.
+    pub fn went_back(&self) -> bool {
+        let (Some((of, before)), Some((chapter, sentence))) = (&self.answered, self.spoken())
+        else {
+            return false;
+        };
+        (chapter, sentence.end) <= (*of, before.start)
+    }
+
+    pub fn heard(&self) -> Option<NewPlace> {
+        Some(NewPlace {
+            place: self.followed.clone()?,
+            previous: self.answered.clone(),
+        })
+    }
+
+    /// The last place of `followed` that the voice surely read.
+    pub fn read_to(&self) -> Option<u32> {
+        let (_, range) = self.followed.as_ref().filter(|_| !self.in_passage)?;
+        Some(range.end.saturating_sub(1).max(range.start))
+    }
+
+    pub fn answer(&mut self) {
+        self.answered = self.followed.clone();
+    }
+
+    pub fn is_answered(&self) -> bool {
+        self.answered == self.followed
     }
 
     pub fn spoken(&self) -> Option<(u32, Range<u32>)> {

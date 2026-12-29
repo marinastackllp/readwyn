@@ -129,12 +129,15 @@ fn the_load_stores_the_page_of_the_voice(
             (reader.percent(), reader.model.current_offset().unwrap())
         });
         assert!(top > from * 5, "{view:?}: the page starts at {top}");
-        let page = Some((path_of(chapter), top));
+        let (place, share) = if heard == TO_THE_LAST_WORD {
+            (LAST_WORD * 5 + 4, 100)
+        } else {
+            let share = |reader: &ReaderView, _: &gpui::App| reader.model.percent_at(chapter, top);
+            (top, listening.reader.read_with(listening.cx, share))
+        };
+        let page = Some((path_of(chapter), place));
         assert_eq!(listening.stored(), page, "{view:?}: after the load");
-        let shown = listening.reader.read_with(listening.cx, |reader, _| {
-            reader.model.percent_at(chapter, top)
-        });
-        assert_eq!(percent, shown, "{view:?}: the percent");
+        assert_eq!(percent, share, "{view:?}: the percent");
         listening.quit();
         assert_eq!(listening.stored(), page, "{view:?}: after the quit");
     });
