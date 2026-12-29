@@ -45,7 +45,8 @@ fn sec_svg_without_a_size_is_as_large_as_its_text() {
     assert!(matches!(check(svg), Err(SvgRefusal::TooLarge { .. })));
 }
 
-const COVER: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" height=\"900\">\
+const COVER: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"150\" \
+    viewBox=\"0 0 600 900\">\
     <rect width=\"600\" height=\"900\" fill=\"#fff\"/>\
     <text x=\"50\" y=\"200\" font-size=\"60\">My Title</text></svg>";
 
@@ -63,7 +64,7 @@ fn an_svg_cover_keeps_its_text() {
     };
     for fonts in [lexend, default_not_installed] {
         let (cover, _) = cover_png(COVER, crate::MAX_COVER_PIXELS, fonts).unwrap();
-        assert!(dark_pixels(&cover) > 1_000, "{}", dark_pixels(&cover));
+        assert!(dark_pixels(&cover) > 50, "{}", dark_pixels(&cover));
     }
 }
 

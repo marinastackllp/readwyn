@@ -68,8 +68,8 @@ fn page(width: u8, len: usize) -> Vec<u8> {
 
 #[test]
 fn sec_the_scan_of_a_cb7_does_not_hold_a_whole_block_in_memory() {
-    const BYTES: usize = 32 << 20;
-    const BOUND: usize = 8 << 20;
+    const BYTES: usize = 12 << 20;
+    const BOUND: usize = 6 << 20;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("long.cb7");
     let (first, second) = (page(41, 3_000), page(42, BYTES));

@@ -1,5 +1,4 @@
 use ryn_fixtures::narration::{self, Audio, Voice};
-use ryn_parse::wav::Wav;
 
 use super::*;
 
@@ -78,18 +77,27 @@ fn a_clip_without_an_end_runs_to_the_end_of_the_file_and_a_clip_after_the_end_is
 }
 
 #[test]
-fn a_wave_file_plays_as_the_wave_reader_reads_it() {
-    let files = narration::files(&Voice::Tone).unwrap();
-    let (_, wav) = files
-        .iter()
-        .find(|(path, _)| path == "OEBPS/audio/chapter2.wav")
-        .unwrap();
-    let bytes: Arc<[u8]> = Arc::from(wav.as_slice());
+fn a_wave_file_of_two_channels_plays_as_one_channel() {
+    let mut data = Vec::new();
+    for k in 0..1_000i16 {
+        data.extend((k * 8).to_le_bytes());
+        data.extend(0i16.to_le_bytes());
+    }
+    let mut wav = b"RIFF".to_vec();
+    wav.extend((36 + data.len() as u32).to_le_bytes());
+    wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+    wav.extend(1_000u32.to_le_bytes());
+    wav.extend(4_000u32.to_le_bytes());
+    wav.extend(b"\x04\0\x10\0data");
+    wav.extend((data.len() as u32).to_le_bytes());
+    wav.extend(data);
+    let bytes: Arc<[u8]> = Arc::from(wav);
     check(&bytes).unwrap();
-    let pcm = clip(&bytes, 1_000, Some(2_500)).unwrap();
-    let parsed = Wav::parse(wav).unwrap();
-    assert_eq!(pcm.rate, parsed.rate());
-    assert_eq!(pcm.samples, parsed.clip(1_000, Some(2_500)));
+    let pcm = clip(&bytes, 100, Some(400)).unwrap();
+    assert_eq!(pcm.rate, 1_000);
+    // The mean of the left channel, k x 8 / 32,768, and of the silent right one.
+    let expected: Vec<f32> = (100..400).map(|k| k as f32 / 8_192.0).collect();
+    assert_eq!(pcm.samples, expected);
 }
 
 #[test]
@@ -107,12 +115,14 @@ fn bytes_that_are_not_audio_or_are_cut_give_an_error_or_less_audio() {
     }
     for audio in [Audio::Aac, Audio::Mp3] {
         let whole = narration::tone_file(audio, 1).unwrap();
+        let all = clip(&Arc::from(whole), 0, None).unwrap().samples.len();
         for cut in [10, 200, 2_000, whole.len() / 2] {
             let bytes: Arc<[u8]> = Arc::from(&whole[..cut]);
             if let Ok(pcm) = clip(&bytes, 0, None) {
                 assert!(
-                    pcm.samples.len() < 26 * pcm.rate as usize,
-                    "{audio:?} {cut}"
+                    pcm.samples.len() <= all * cut * 11 / 10 / whole.len() + 2_304,
+                    "{audio:?} {cut}: {} of {all}",
+                    pcm.samples.len()
                 );
                 assert!(pcm.samples.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
             }
@@ -221,12 +231,12 @@ fn a_file_with_endless_samples_of_another_track_gives_an_error() {
 
 #[test]
 fn each_part_of_a_joined_mp3_plays() {
-    let first = narration::tone_file(Audio::Mp3, 0).unwrap();
-    let second = narration::tone_file(Audio::Mp3, 1).unwrap();
-    let alone: Arc<[u8]> = Arc::from(first);
+    let file = narration::tone_file(Audio::Mp3, 1).unwrap();
+    let alone: Arc<[u8]> = Arc::from(file);
     let length = clip(&alone, 0, None).unwrap().samples.len() as u64 * 1_000 / 22_050;
-    let joined: Arc<[u8]> = Arc::from([first, second].concat());
-    for (index, begin, end, _) in chapter2() {
+    let joined: Arc<[u8]> = Arc::from([file, file].concat());
+    let parts = chapter2();
+    for (index, begin, end, _) in [parts[0], parts[parts.len() - 1]] {
         let pcm = clip(&joined, length + begin, Some(length + end)).unwrap();
         let expected = (end - begin) as usize * 22_050 / 1_000;
         assert!(

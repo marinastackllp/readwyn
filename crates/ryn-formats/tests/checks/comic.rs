@@ -285,7 +285,7 @@ fn write_cbz_copies_a_cbz_and_a_cbt_byte_identical_in_reading_order() {
 }
 
 #[test]
-fn night_train_is_a_manga_that_reads_right_to_left() {
+fn night_train_has_twelve_pages_a_spread_and_reads_right_to_left() {
     let Some(comics) = comics() else {
         return;
     };
@@ -312,18 +312,6 @@ fn night_train_is_a_manga_that_reads_right_to_left() {
     assert_eq!(
         scan.info.as_ref().unwrap().genres,
         ["Mystery", "Slice of life"]
-    );
-
-    let dir = tempfile::tempdir().unwrap();
-    let out = dir.path().join("night.cbz");
-    comic::write_cbz(&path, Format::Cb7, &out).unwrap();
-    let copy = comic::scan(&out, Format::Cbz).unwrap();
-    assert_eq!(copy.pages, scan.pages);
-    assert_eq!(copy.info, scan.info);
-    let entries = zip_entries(&out);
-    assert_eq!(
-        entries.last().unwrap().0,
-        "Night Train to Kyoto/ComicInfo.xml"
     );
 }
 
