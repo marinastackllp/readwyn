@@ -158,3 +158,85 @@ fn a_look_after_a_jump_to_the_end_of_the_chapter_keeps_its_last_place() {
         }
     }
 }
+
+#[test]
+fn an_old_caret_beyond_the_new_layout_comes_to_the_place() {
+    let mut model = opened_with(9, 120);
+    frame(&mut model, 60.0, 2);
+    turn(&mut model, PageTurn::Slide, true);
+    let place = model.current_offset().expect("the page of the turn");
+    let caret = 120 * 20 - 5;
+    model.place.a11y_caret = Some((0, caret));
+    frame(&mut model, 60.0, 2);
+    frame(&mut model, 100.0, 2);
+    let layout = &model.pages.layouts[&0];
+    assert!(!layout.reaches(caret), "the layout ends before the caret");
+    assert_eq!(model.place.a11y_caret, Some((0, place)));
+}
+
+#[test]
+fn a_caret_on_the_right_page_of_a_new_layout_stays() {
+    let mut model = opened_with(10, 120);
+    frame(&mut model, 60.0, 2);
+    let caret = model.pages.layouts[&0].pages[1].start;
+    model.place.a11y_caret = Some((0, caret));
+    frame(&mut model, 45.0, 2);
+    assert_eq!(model.pages.layouts[&0].page_for_offset(caret), 1);
+    assert_eq!(model.place.a11y_caret, Some((0, caret)));
+}
+
+/// The layout that finds the place can end before the caret.
+#[test]
+fn one_page_of_a_smaller_window_brings_the_caret_of_the_right_page_to_the_place() {
+    let mut model = opened_with(11, 120);
+    frame(&mut model, 100.0, 2);
+    let caret = model.pages.layouts[&0].pages[1].end - 1;
+    model.place.a11y_caret = Some((0, caret));
+    frame(&mut model, 60.0, 1);
+    let page = model.pages.layouts[&0].page_for_offset(caret);
+    assert!(page > 0, "the caret is after the page that shows");
+    assert_eq!(model.place.a11y_caret, Some((0, 0)));
+}
+
+fn add_note(model: &mut ReaderModel) {
+    let mut chapter = RenderChapter::clone(&model.pages.chapters[&0]);
+    chapter.highlights.push(ryn_api::PlacedHighlight {
+        id: "of another device".into(),
+        start: 200,
+        end: 204,
+        color: ryn_api::HighlightColor::Yellow,
+        note: Some("A note".into()),
+    });
+    model.show_chapter(0, chapter);
+}
+
+/// VoiceOver ends its reading when the caret moves.
+#[test]
+fn a_load_in_the_background_moves_no_caret_of_a_reading() {
+    for view in [ReadingView::Pages, ReadingView::Scroll] {
+        let mut model = reading(view, 1);
+        model.place.a11y_caret = Some((0, 0));
+        if view == ReadingView::Pages {
+            let to = model.turn_destination(Direction::Forward, Some(&FakeMeasure));
+            let to = to.expect("a next page");
+            model.begin_turn_with(to, Direction::Forward, Instant::now(), false);
+            model.finish_turn();
+        } else {
+            assert!(model.scroll_by(600.0));
+        }
+        draw(&mut model, view, 1);
+        assert!(!model.spread_holds(0, 0, 1), "{view:?}");
+        add_note(&mut model);
+        draw(&mut model, view, 1);
+        assert_eq!(model.place.a11y_caret, Some((0, 0)), "{view:?}: a note");
+        let geometry = model.pages.geometry.expect("a geometry");
+        let key = model.pages.layout_key.expect("a layout");
+        model.use_layout_key(LayoutKey { fonts: 1, ..key });
+        if view == ReadingView::Pages {
+            model.update_spread_layouts(geometry, &FakeMeasure);
+        } else {
+            model.update_column(geometry, &FakeMeasure);
+        }
+        assert_eq!(model.place.a11y_caret, Some((0, 0)), "{view:?}: a font");
+    }
+}

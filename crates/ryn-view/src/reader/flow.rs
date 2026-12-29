@@ -585,7 +585,7 @@ impl ReaderModel {
         self.leave_kept_jump();
         self.listen.page_moved();
         self.set_column_place(moved);
-        self.place.held.turn(dy > 0.0);
+        self.place.move_by_scroll(dy > 0.0);
         self.keep_reading_position();
         true
     }
@@ -658,6 +658,7 @@ impl ReaderModel {
         if let (Some(first), Some(last)) = (strips.first(), strips.last()) {
             self.place.column_chapters = (first.chapter, last.chapter);
         }
+        self.follow_caret(1);
         self.keep_reading_position();
         self.forget_far_chapters();
     }

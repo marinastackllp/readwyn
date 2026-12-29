@@ -354,6 +354,7 @@ impl ReaderModel {
     /// Say All of Orca reads the cells of a table as loose lines, and the caret that it leaves in a
     /// cell says nothing of the table.
     pub fn say_caret_reach(&mut self, chapter: u32, offset: u32) {
+        self.place.held.take_placed_caret();
         let lines = self.shown_lines();
         let unit = |at: u32| {
             line_of(&lines, at)
@@ -426,6 +427,7 @@ impl ReaderModel {
             self.marks.selection = None;
         }
         self.place.a11y_caret = Some((chapter, offset));
+        self.place.held.take_placed_caret();
         self.place.quiet_place = None;
     }
 

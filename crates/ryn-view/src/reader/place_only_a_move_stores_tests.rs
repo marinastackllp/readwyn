@@ -306,3 +306,67 @@ fn the_contents_panel_keeps_the_page_of_a_voice_that_read_on_before_the_layout()
     reading.use_shape((2, 5));
     assert_eq!(reading.model.current_offset(), Some(30));
 }
+
+type Relay = (&'static str, fn(&mut Reading));
+
+const RELAYS: [Relay; 4] = [
+    ("a larger window", |r| r.resize(20)),
+    ("a smaller window", |r| r.resize(5)),
+    ("one page", |r| r.use_shape(ONE)),
+    ("two pages", |r| r.use_shape(TWO)),
+];
+
+type Move = (&'static str, fn(&mut Reading));
+
+const COLUMN_MOVES: [Move; 3] = [
+    ("a scroll down", |r| assert!(r.model.scroll_by(750.0))),
+    ("a scroll up", |r| assert!(r.model.scroll_by(-750.0))),
+    ("a jump", |r| r.go((0, 160))),
+];
+
+fn shows(model: &ReaderModel, (chapter, offset): (u32, u32)) -> bool {
+    model.place.spread.chapter == chapter
+        && model
+            .spread_layout_pages()
+            .iter()
+            .any(|(_, page)| page.start <= offset && offset < page.end)
+}
+
+#[test]
+fn a_new_layout_of_the_pages_shows_the_place_of_the_last_move_in_the_column() {
+    for shape in [TWO, ONE] {
+        for (first, lay_out_first) in RELAYS {
+            for (moved, step) in COLUMN_MOVES {
+                for (then, lay_out_again) in RELAYS {
+                    let what = format!("{shape:?}, {first}, {moved}, {then}");
+                    let mut reading = Reading::open(&BOOK, at("c0.xhtml", 97), shape);
+                    lay_out_first(&mut reading);
+                    reading.use_shape(COLUMN);
+                    step(&mut reading);
+                    reading.frame();
+                    let stored = reading.library.clone();
+                    assert_ne!(stored, at("c0.xhtml", 97), "{what}: the move");
+                    let (_, offset) = stored.clone().expect("a stored place");
+                    reading.use_shape(shape);
+                    lay_out_again(&mut reading);
+                    assert!(shows(&reading.model, (0, offset)), "{what}: {offset}");
+                    assert_eq!(reading.library, stored, "{what}");
+                    reading.turn(Direction::Forward);
+                    assert!(reading.library > stored, "{what}: {:?}", reading.library);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_move_in_the_column_ends_the_silence_of_the_new_layout_before_it() {
+    for (moved, step) in COLUMN_MOVES {
+        let mut reading = Reading::open(&BOOK, at("c0.xhtml", 97), ONE);
+        reading.resize(20);
+        reading.use_shape((0, 20));
+        assert!(reading.model.place.relaid(), "{moved}: no move yet");
+        step(&mut reading);
+        assert!(!reading.model.place.relaid(), "{moved}");
+    }
+}
