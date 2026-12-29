@@ -1,15 +1,10 @@
 use super::*;
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
 
 #[test]
 fn sec_script_attachment_is_not_quadratic_in_fragments() {
-    const SPANS: usize = 150_000;
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let face = Arc::new(FontFace::default());
-        let spans: Vec<TextSpan> = (0..SPANS)
+    let face = Arc::new(FontFace::default());
+    let spans = |size: usize| -> Vec<TextSpan> {
+        (0..size)
             .map(|k| TextSpan {
                 text: "a".into(),
                 x0: 50.0,
@@ -21,21 +16,16 @@ fn sec_script_attachment_is_not_quadratic_in_fragments() {
                 starts: Vec::new(),
                 rotation: 0,
             })
-            .collect();
-        let refs: Vec<&TextSpan> = spans.iter().collect();
-        let parts = fragments(&refs);
-        let count = parts.len();
-        let attached = attach_scripts(parts, &mut 0usize);
-        let _ = tx.send((count, attached.len()));
-    });
-    match rx.recv_timeout(Duration::from_secs(10)) {
-        Ok((count, attached)) => {
-            assert_eq!(count, SPANS, "each span must be a fragment of its own");
-            assert_eq!(attached, SPANS);
-        }
-        Err(_) => panic!(
-            "attach_scripts did not finish in 10 s for {SPANS} one-letter fragments: \
-             the work is quadratic in the number of fragments"
-        ),
-    }
+            .collect()
+    };
+    ryn_test_rules::cpu::assert_linear(
+        "the search of the scripts of a page of letters",
+        1_000,
+        spans,
+        |spans| {
+            let parts = fragments(&spans.iter().collect::<Vec<_>>());
+            let attached = attach_scripts(parts, &mut 0usize);
+            assert_eq!(attached.len(), spans.len(), "each letter stays a fragment");
+        },
+    );
 }

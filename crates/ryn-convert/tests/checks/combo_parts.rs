@@ -59,6 +59,11 @@ fn the_split_tool_cuts_at_the_boundary_and_converts_nothing() {
         let after = &all[boundary + 1..];
         assert_eq!(kf8_records[0][..0x6C], after[0][..0x6C], "{}", entry.file);
         assert_eq!(kf8_records[0][0x70..], after[0][0x70..], "{}", entry.file);
+        let is_image = |r: &&Vec<u8>| r.starts_with(b"\xFF\xD8\xFF") || r.starts_with(b"GIF8");
+        if let Some(image) = all[..boundary].iter().find(is_image) {
+            let first = u32::from_be_bytes(kf8_records[0][0x6C..0x70].try_into().unwrap());
+            assert_eq!(&kf8_records[first as usize], image, "{}", entry.file);
+        }
         for r in &after[1..] {
             assert!(
                 kf8_records.contains(r),

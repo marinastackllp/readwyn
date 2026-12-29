@@ -233,6 +233,11 @@ fn a_pdf_converts_to_a_reflowed_epub3() {
         "{xhtml}"
     );
     assert!(xhtml.contains("<sup>1</sup>"), "{xhtml}");
+    let pictures = read_zip(&conversion.epub, ".png");
+    let shown = xhtml
+        .matches("<img src=\"../images/image0001.png\"")
+        .count();
+    assert_eq!((pictures.len(), shown), (1, 1), "{xhtml}");
     let opf = String::from_utf8(read_zip(&conversion.epub, ".opf")[0].1.clone()).unwrap();
     assert!(opf.contains("<dc:title>The Test Book</dc:title>"), "{opf}");
     assert!(opf.contains("Ann Writer"), "{opf}");
@@ -352,6 +357,19 @@ fn an_outline_entry_without_a_destination_keeps_its_place_above_its_children() {
             .starts_with("Chapter 2"),
         "{text}"
     );
+}
+
+#[test]
+fn a_line_that_an_outline_entry_names_is_a_heading() {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn";
+    let page = body(&["A quiet beginning"], 540.0) + &body(&[full; 6], 500.0);
+    let outline = "<< /First 31 0 R /Last 31 0 R >>\nendobj\n\
+        31 0 obj\n<< /Title (A quiet beginning) /Dest [10 0 R /XYZ 0 555 0] >>";
+    for (outline, expected) in [(Some(outline), 1), (None, 0)] {
+        let conversion = convert(&pdf(std::slice::from_ref(&page), &[], outline)).unwrap();
+        let structure = inspect::epub_structure(&conversion.epub).unwrap();
+        assert_eq!(structure.headings.len(), expected, "{outline:?}");
+    }
 }
 
 fn web_links(epub: &[u8]) -> Vec<(String, String)> {
@@ -681,6 +699,24 @@ fn the_lines_of_a_hebrew_paragraph_join_and_a_link_covers_its_own_word() {
     let link = "<a href=\"https://example.com/tells\">מספר</a>";
     let linked = text.replacen("מספר", link, 1);
     assert_eq!(paragraphs(&conversion.epub), [linked, text.clone(), text]);
+}
+
+#[test]
+fn a_paragraph_under_a_table_stays_under_it() {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn";
+    let mut page = body(&[full; 4], 560.0) + &body(&["under the table", full, full], 420.0);
+    for (row, y) in [["Year", "Town"], ["1901", "Rome"], ["1902", "Oslo"]]
+        .iter()
+        .zip([500.0, 480.0, 460.0])
+    {
+        for (cell, x) in row.iter().zip([80.0, 240.0]) {
+            page.push_str(&line("F1", 10.0, x, y, cell));
+        }
+    }
+    let conversion = convert(&pdf(&[page], &[], None)).unwrap();
+    let chapter = chapter_of(&conversion.epub, "<table");
+    let (_, under) = chapter.split_once("</table>").unwrap();
+    assert!(under.contains("under the table"), "{chapter}");
 }
 
 #[test]

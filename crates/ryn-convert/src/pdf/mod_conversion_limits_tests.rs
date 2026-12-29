@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use super::*;
 
 fn pdf(objects: &[(usize, String)], info: Option<usize>) -> Vec<u8> {
@@ -155,42 +153,49 @@ fn a_destination_finds_a_paragraph_that_goes_on_in_the_next_page_or_column() {
 
 #[test]
 fn sec_block_search_of_many_links_is_fast() {
-    // The work takes 0.33 s of CPU time under nextest, and the budget is about ten times that.
-    let found = ryn_test_rules::cpu::within(
-        Duration::from_secs(4),
-        "500,000 searches for the block of a link",
-        || {
-            let blocks: Vec<Block> = (0..100_000).map(|i| block(i / 5, 100.0)).collect();
+    let book = |size: usize| -> (usize, Vec<Block>) {
+        (size, (0..size).map(|i| block(i / 5, 100.0)).collect())
+    };
+    ryn_test_rules::cpu::assert_linear(
+        "one search for the block of a link for each block",
+        1_000,
+        book,
+        |(size, blocks)| {
             let index = BlockIndex::new(&blocks, Vec::new());
-            let destination = Destination {
-                page: 19_999,
+            let below_the_last = Destination {
+                page: size / 5 - 1,
                 left: None,
                 top: Some(900.0),
                 lower_right: None,
             };
-            (0..500_000)
-                .filter(|_| index.block_at(&destination).is_some())
-                .count()
+            let found = (0..size).filter(|_| index.block_at(&below_the_last).is_some());
+            assert_eq!(found.count(), 0);
         },
     );
-    assert_eq!(found, 0);
 }
 
 #[test]
 fn many_chapter_starts_make_at_most_the_chapter_limit() {
-    let starts: HashSet<usize> = (0..MAX_CHAPTERS * 50 + 7).map(|i| i * 3).collect();
-    let thinned = thin_starts(starts);
-    assert!(thinned.len() <= MAX_CHAPTERS);
-    assert!(thinned.len() >= MAX_CHAPTERS / 2);
-    assert!(thinned.contains(&0));
-    let few: HashSet<usize> = (0..10).collect();
-    assert_eq!(thin_starts(few.clone()), few);
+    for (count, step) in [
+        (10, 1),
+        (MAX_CHAPTERS, 1),
+        (MAX_CHAPTERS + 1, 2),
+        (MAX_CHAPTERS * 3 + 7, 4),
+    ] {
+        let starts: HashSet<usize> = (0..count).map(|i| i * 3).collect();
+        let kept: HashSet<usize> = (0..count).step_by(step).map(|i| i * 3).collect();
+        assert!(kept.len() <= MAX_CHAPTERS);
+        assert!(
+            thin_starts(starts) == kept,
+            "of {count} starts, each {step}"
+        );
+    }
 }
 
 #[test]
 fn sec_long_title_is_cut_in_each_chapter() {
-    let pages = 40;
-    let title = "Z".repeat(1024 * 1024);
+    let pages = 3;
+    let title = "Z".repeat(5_000);
     let kids: String = (0..pages).map(|k| format!("{} 0 R ", 100 + k)).collect();
     let mut objects = vec![
         (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
@@ -221,10 +226,9 @@ fn sec_long_title_is_cut_in_each_chapter() {
     let converted = convert(&pdf(&objects, Some(4))).unwrap();
     let chapters = &converted.book.chapters;
     assert!(chapters.len() > 1, "{} chapters", chapters.len());
-    let cap = head_cap(chapters.len());
     for chapter in chapters {
         assert!(
-            chapter.doc.title.len() <= cap,
+            chapter.doc.title.len() <= 4_096,
             "a chapter repeats a title of {} bytes",
             chapter.doc.title.len()
         );
@@ -233,7 +237,11 @@ fn sec_long_title_is_cut_in_each_chapter() {
 
 #[test]
 fn sec_images_of_one_conversion_get_at_most_the_file_limit() {
-    let images = MAX_IMAGE_FILES + 10;
+    let limits = ImageLimits {
+        files: 5,
+        ..ImageLimits::of_file(0)
+    };
+    let images = 25usize;
     let first = 1000;
     let mut objects = vec![
         (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
@@ -274,25 +282,18 @@ fn sec_images_of_one_conversion_get_at_most_the_file_limit() {
             ),
         ));
     }
-    let converted = convert(&pdf(&objects, None)).unwrap();
+    let converted = convert_with(&pdf(&objects, None), String::new, &limits).unwrap();
     let files = converted
         .book
         .resources
         .iter()
         .filter(|r| r.path.starts_with("images/"))
         .count();
-    assert_eq!(files, MAX_IMAGE_FILES);
-    let notes = converted
-        .notes
-        .iter()
-        .filter(|n| {
-            matches!(
-                n,
-                ryn_api::conversion::ConversionNote::ImagesOverLimit { .. }
-            )
-        })
-        .count();
-    assert_eq!(notes, 1, "{:?}", converted.notes);
+    assert_eq!(files, limits.files);
+    assert_eq!(
+        converted.notes,
+        [ryn_api::conversion::ConversionNote::ImagesOverLimit { count: 20 }]
+    );
 }
 
 #[test]
@@ -330,7 +331,7 @@ fn sec_a_lang_that_is_no_language_code_is_left_out() {
     }
 }
 
-fn over_limit(side: usize, bytes: usize, predictor: u8, byte_budget: u64) -> Vec<bool> {
+fn over_limit(side: usize, bytes: usize, predictor: u8) -> Vec<bool> {
     use std::io::Write;
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
     encoder.write_all(&vec![0; bytes]).unwrap();
@@ -367,7 +368,11 @@ fn over_limit(side: usize, bytes: usize, predictor: u8, byte_budget: u64) -> Vec
     let keys: Vec<(usize, ImageSource)> = ids
         .map(|id| (0, ImageSource::XObject(u32::try_from(id).unwrap())))
         .collect();
-    decode_images_within(&document, &pages, &keys, MIN_IMAGE_PIXELS, byte_budget)
+    let limits = ImageLimits {
+        bytes: 64 * 1024,
+        ..ImageLimits::of_file(0)
+    };
+    decode_images(&document, &pages, &keys, &limits)
         .iter()
         .map(|image| image.as_ref().is_err_and(|e| e == OVER_LIMIT))
         .collect()
@@ -375,22 +380,23 @@ fn over_limit(side: usize, bytes: usize, predictor: u8, byte_budget: u64) -> Vec
 
 #[test]
 fn sec_the_data_that_images_inflate_past_their_pixels_has_a_budget() {
-    // No PDF has the predictor of the second images, so they fail after the filter gave its data.
-    for (side, bytes, predictor) in [(1, 2 << 20, 1), (512, 512 * 512 * 3, 5)] {
-        let over = over_limit(side, bytes, predictor, 4 << 20);
-        assert!(!over[0]);
-        assert!(over[IMAGE_RUN..].iter().all(|&over| over), "{over:?}");
+    for (what, side, bytes, predictor) in [
+        ("more data than its pixels", 1, 16 * 1024, 1),
+        ("more data than an image can have", 1, 2 << 20, 1),
+        ("a predictor that no PDF has", 64, 64 * 64 * 3, 5),
+    ] {
+        let over = over_limit(side, bytes, predictor);
+        assert!(!over[0], "{what}");
+        assert!(
+            over[IMAGE_RUN..].iter().all(|&over| over),
+            "{what}: {over:?}"
+        );
     }
-    let real = over_limit(512, 512 * 512 * 3, 1, 4 << 20);
+    let real = over_limit(64, 64 * 64 * 3, 1);
     assert!(real.iter().all(|&over| !over), "{real:?}");
 }
 
-fn small_photos_with_large_masks(
-    side: usize,
-    data: usize,
-    pixel_budget: u64,
-    byte_budget: u64,
-) -> Vec<bool> {
+fn small_photos_with_large_masks(side: usize, limits: &ImageLimits) -> Vec<bool> {
     let ids = 10..50;
     let mut objects = vec![
         (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
@@ -403,7 +409,7 @@ fn small_photos_with_large_masks(
             4,
             stream(
                 &format!("/Subtype /Image /Width {side} /Height {side} /ImageMask true"),
-                &"@".repeat(data),
+                &"@".repeat(side * side / 8),
             ),
         ),
     ];
@@ -417,7 +423,7 @@ fn small_photos_with_large_masks(
     let keys: Vec<(usize, ImageSource)> = ids
         .map(|id| (0, ImageSource::XObject(u32::try_from(id).unwrap())))
         .collect();
-    decode_images_within(&document, &pages, &keys, pixel_budget, byte_budget)
+    decode_images(&document, &pages, &keys, limits)
         .iter()
         .map(|image| image.as_ref().is_err_and(|e| e == OVER_LIMIT))
         .collect()
@@ -425,11 +431,18 @@ fn small_photos_with_large_masks(
 
 #[test]
 fn sec_the_masks_of_small_photos_count_in_the_budget_of_the_images() {
-    let data = 1024 * 1024 / 8;
-    let over = small_photos_with_large_masks(1024, data, 4 << 20, MIN_IMAGE_BYTES);
+    let few_pixels = ImageLimits {
+        pixels: 16 * 1024,
+        ..ImageLimits::of_file(0)
+    };
+    let over = small_photos_with_large_masks(64, &few_pixels);
     assert!(!over[0]);
     assert!(over[IMAGE_RUN..].iter().all(|&over| over), "{over:?}");
-    let real = small_photos_with_large_masks(1024, data, MIN_IMAGE_PIXELS, 1 << 20);
+    let few_bytes = ImageLimits {
+        bytes: 64 * 1024,
+        ..ImageLimits::of_file(0)
+    };
+    let real = small_photos_with_large_masks(64, &few_bytes);
     assert!(real.iter().all(|&over| !over), "{real:?}");
 }
 
