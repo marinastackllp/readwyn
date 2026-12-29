@@ -379,7 +379,7 @@ impl ReaderModel {
             && let Some(place) = self.place_to_show()
         {
             self.place.a11y_caret = Some(place);
-            self.place.held.keep_caret(CaretKeep::Showed);
+            self.place.held.place_caret(Some(place));
         }
     }
 
@@ -393,6 +393,7 @@ impl ReaderModel {
             && !(page..page.saturating_add(per)).contains(&layout.page_for_offset(caret))
         {
             self.place.a11y_caret = self.place_to_show();
+            self.place.held.place_caret(self.place.a11y_caret);
         }
     }
 

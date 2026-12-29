@@ -292,6 +292,13 @@ impl ReaderPlace {
         self.held.relaid()
     }
 
+    /// Not [`super::held::HeldPlace::turn`] alone: the caret that a layout placed would stay behind.
+    pub(super) fn move_by_turn(&mut self) {
+        let placed = self.held.placed_caret();
+        self.a11y_caret = self.a11y_caret.filter(|caret| placed != Some(*caret));
+        self.held.turn();
+    }
+
     /// `read`: see [`super::held::HeldPlace::jump`].
     pub(super) fn go_to(&mut self, chapter: u32, offset: u32, read: Option<ReadPlace>) {
         self.a11y_caret = None;
@@ -512,7 +519,7 @@ impl ReaderModel {
             return false;
         };
         self.place.spread = turn.to;
-        self.place.held.turn();
+        self.place.move_by_turn();
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
@@ -619,6 +626,9 @@ impl ReaderModel {
             self.place.a11y_caret = self
                 .spread_start_offset(to)
                 .map(|offset| (to.chapter, offset));
+            // VoiceOver puts back its caret of before the turn, also if a layout placed it: that
+            // caret stays when the turn ends.
+            self.place.held.place_caret(None);
         }
         self.place.end_caret = None;
         self.place.quiet_place = None;
@@ -707,7 +717,11 @@ impl ReaderModel {
         ) || settings.view != self.doc.settings.view;
         if relayout {
             if self.place.target().is_none() {
-                self.leave_old_caret();
+                // The view Scroll ignores a caret of another chapter: it reads from the first line
+                // in view, which goes with each scroll. A caret at the place would stay behind.
+                if settings.view == ReadingView::Pages {
+                    self.leave_old_caret();
+                }
                 self.show_again(self.place_to_show());
             }
             self.place.scroll_y = 0.0;

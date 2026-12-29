@@ -48,6 +48,9 @@ pub struct HeldPlace {
     /// A new layout moved the pages of the anchor, and nothing moved the place since.
     relaid: bool,
     caret: CaretKeep,
+    /// The caret that a layout put at the place. The reader did not put it there, so it goes with
+    /// the next move: if it stays behind, reading on from it brings the old place back.
+    placed_caret: Option<(u32, u32)>,
     /// `read` at `ReaderPlace::back_to`.
     kept: Option<ReadPlace>,
 }
@@ -70,6 +73,7 @@ impl HeldPlace {
             anchor: None,
             relaid: false,
             caret: CaretKeep::CanBeOld,
+            placed_caret: None,
             kept: None,
         }
     }
@@ -106,6 +110,15 @@ impl HeldPlace {
         self.caret = caret;
     }
 
+    pub fn placed_caret(&self) -> Option<(u32, u32)> {
+        self.placed_caret
+    }
+
+    pub fn place_caret(&mut self, caret: Option<(u32, u32)>) {
+        self.placed_caret = caret;
+        self.caret = CaretKeep::Showed;
+    }
+
     pub fn kept(&self) -> Option<ReadPlace> {
         self.kept
     }
@@ -130,6 +143,7 @@ impl HeldPlace {
         self.anchor = None;
         self.relaid = false;
         self.caret = CaretKeep::CanBeOld;
+        self.placed_caret = None;
     }
 
     /// The page that comes is news. The place moves only when the turn ends.

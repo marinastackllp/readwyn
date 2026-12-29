@@ -221,17 +221,148 @@ fn a_window_size_in_the_view_scroll_moves_no_caret() {
 }
 
 #[test]
-fn a_text_size_in_the_view_scroll_brings_an_old_caret_to_the_place() {
+fn a_text_size_in_the_view_scroll_moves_no_caret() {
     for (scroll, chapter) in [(2400.0, 0), (4100.0, 1)] {
         let mut reading = Reading::open(&BOOK, at("c0.xhtml", 77), COLUMN);
         reading.model.place.a11y_caret = Some((0, 77));
         reading.frame();
         assert!(reading.model.scroll_by(scroll));
         reading.frame();
-        let (_, stored) = reading.library.clone().expect("the place of the scroll");
+        assert_eq!(reading.model.place.spread.chapter, chapter);
+        let stored = reading.library.clone();
         reading.use_shape((0, 9));
-        assert_eq!(reading.model.place.a11y_caret, Some((chapter, stored)));
+        assert_eq!(reading.model.place.a11y_caret, Some((0, 77)));
+        assert_eq!(reading.library, stored);
     }
+}
+
+/// Where the document of the screen reader has its caret: Say All reads on from there.
+fn reads_on_from(model: &ReaderModel) -> (u32, u32) {
+    let chapter = model.place.spread.chapter;
+    let caret = model.place.a11y_caret.filter(|(of, _)| *of == chapter);
+    caret.unwrap_or_else(|| (chapter, model.current_offset().expect("a layout")))
+}
+
+const NEXT_SCREEN: Step = ("a scroll", |r| assert!(r.model.scroll_by(600.0)));
+
+#[test]
+fn a_scroll_after_a_text_size_in_the_view_scroll_leaves_no_caret_behind() {
+    let larger: Step = ("a larger text", |r| r.use_shape((0, 9)));
+    let smaller: Step = ("a smaller text", |r| r.use_shape((0, 11)));
+    for (chapter, steps) in [
+        (0, vec![larger, NEXT_SCREEN, NEXT_SCREEN]),
+        (0, vec![smaller, NEXT_SCREEN]),
+        (1, vec![larger, NEXT_SCREEN]),
+    ] {
+        let open = at(&format!("c{chapter}.xhtml"), 177);
+        let mut reading = Reading::open(&[200, 200, 200], open, COLUMN);
+        reading.model.place.a11y_caret = Some((chapter, 177));
+        reading.frame();
+        assert!(reading.model.scroll_by(1500.0));
+        reading.frame();
+        for (step, act) in steps {
+            act(&mut reading);
+            reading.frame();
+            let what = format!("chapter {chapter}, {step}");
+            let place = reading.model.current_offset().expect("a layout");
+            assert_eq!(
+                reads_on_from(&reading.model),
+                (chapter + 1, place),
+                "{what}"
+            );
+        }
+    }
+}
+
+fn turn_with_an_arrow_key(reading: &mut Reading) {
+    let model = &mut reading.model;
+    let to = model.turn_destination(Direction::Forward, None);
+    let to = to.expect("a page after");
+    model.begin_turn_with(to, Direction::Forward, Instant::now(), false);
+    assert!(model.finish_turn());
+}
+
+/// The pages put an old caret at the place. That caret is not the point of a reading.
+#[test]
+fn the_caret_that_the_pages_put_at_the_place_goes_with_the_next_move() {
+    let arrow: Step = ("a turn with an arrow key", turn_with_an_arrow_key);
+    let scroll: Step = ("the view Scroll and a scroll", |r| {
+        r.use_shape(COLUMN);
+        NEXT_SCREEN.1(r);
+    });
+    for shape in [TWO, ONE] {
+        for (scrolled, chapter) in [(1500.0, 0), (4100.0, 1)] {
+            for (step, act) in [arrow, scroll] {
+                let what = format!("{shape:?}, chapter {chapter}, {step}");
+                let mut reading = Reading::open(&[200, 200], at("c0.xhtml", 77), COLUMN);
+                reading.model.place.a11y_caret = Some((0, 77));
+                reading.frame();
+                assert!(reading.model.scroll_by(scrolled), "{what}");
+                reading.frame();
+                reading.use_shape(shape);
+                assert!(caret_shows(&reading.model), "{what}");
+                act(&mut reading);
+                reading.frame();
+                let place = reading.model.current_offset().expect("a layout");
+                assert_eq!(reads_on_from(&reading.model), (chapter, place), "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_caret_that_a_window_size_put_at_the_place_goes_with_the_next_move() {
+    let mut reading = Reading::open(&BOOK, at("c0.xhtml", 60), (1, 20));
+    reading.model.place.a11y_caret = Some((0, 79));
+    reading.frame();
+    reading.resize(5);
+    assert_eq!(reading.model.place.a11y_caret, Some((0, 60)));
+    turn_with_an_arrow_key(&mut reading);
+    reading.frame();
+    assert_eq!(reads_on_from(&reading.model), (0, 65));
+}
+
+/// The view Scroll ends the turn, and the chapter before never comes.
+#[test]
+fn the_caret_that_the_pages_put_at_the_place_does_not_stay_after_a_turn_that_never_ends() {
+    let mut reading = Reading::open(&[200, 200], at("c0.xhtml", 177), COLUMN);
+    reading.model.place.a11y_caret = Some((0, 177));
+    reading.frame();
+    assert!(reading.model.scroll_by(900.0));
+    reading.frame();
+    reading.use_shape(ONE);
+    let page = reading.model.place.spread;
+    assert_eq!((page.chapter, page.page), (1, 0));
+    reading.model.doc.settings.page_turn = PageTurn::Slide;
+    let back = Direction::Backward;
+    let to = reading.model.turn_destination(back, None);
+    let to = to.expect("a page before");
+    assert_eq!(to.chapter, 0);
+    reading.model.begin_turn(to, back, Instant::now());
+    reading.frame();
+    reading.use_shape(COLUMN);
+    NEXT_SCREEN.1(&mut reading);
+    reading.frame();
+    let place = reading.model.current_offset().expect("a layout");
+    assert_eq!(reads_on_from(&reading.model), (1, place));
+}
+
+#[test]
+fn a_turn_of_the_reading_keeps_the_caret_that_a_layout_put_at_the_place() {
+    let mut reading = Reading::open(&BOOK, at("c0.xhtml", 77), ONE);
+    reading.model.doc.settings.page_turn = PageTurn::Slide;
+    reading.model.place.a11y_caret = Some((0, 7));
+    reading.resize(9);
+    let caret = Some((0, 77));
+    assert_eq!(reading.model.place.a11y_caret, caret);
+    let to = reading.model.turn_destination(Direction::Forward, None);
+    let to = to.expect("a page after");
+    let after = reading.model.caret_after_reach(0, 85, false);
+    let now = Instant::now();
+    reading.model.begin_turn(to, Direction::Forward, now);
+    reading.model.place.a11y_caret = after;
+    assert!(reading.model.finish_turn());
+    assert_eq!(reading.model.place.a11y_caret, caret);
 }
 
 fn turn_that_runs(moves_caret: bool) -> Reading {
