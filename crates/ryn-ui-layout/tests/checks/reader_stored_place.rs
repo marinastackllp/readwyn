@@ -227,6 +227,15 @@ fn a_page_of_a_short_last_chapter_keeps_its_stored_place_in_the_view_scroll() {
 
 #[test]
 fn a_book_that_opens_inside_a_page_stores_no_place_before_a_move() {
+    opens_store_nothing(ReadingView::Pages);
+}
+
+#[test]
+fn a_book_that_opens_in_its_last_screen_of_the_view_scroll_stores_no_place_before_a_move() {
+    opens_store_nothing(ReadingView::Scroll);
+}
+
+fn opens_store_nothing(view: ReadingView) {
     let changes: [(&str, Act); 5] = [
         ("the open", |_| {}),
         ("a larger text", |r| r.text(26.)),
@@ -241,22 +250,20 @@ fn a_book_that_opens_inside_a_page_stores_no_place_before_a_move() {
             })
         }),
     ];
-    for view in [ReadingView::Pages, ReadingView::Scroll] {
-        for at in [4000, 12600] {
-            let mut cx = TestAppContext::single();
-            let shape = (view, 19., 800.);
-            let mut reading = Reading::open(&mut cx, shape, 40, 1, Some((0, at)));
-            let percent = reading.percent();
-            assert_eq!(percent, u64::from(at) * 100 / 12799, "{view:?}, {at}");
-            let before = Kept {
-                stored: vec![],
-                place: None,
-                percent,
-            };
-            for (what, change) in changes {
-                change(&mut reading);
-                reading.assert_kept(&before, &format!("{view:?}, {at}, {what}"));
-            }
+    for at in [4000, 12600] {
+        let mut cx = TestAppContext::single();
+        let shape = (view, 19., 800.);
+        let mut reading = Reading::open(&mut cx, shape, 40, 1, Some((0, at)));
+        let percent = reading.percent();
+        assert_eq!(percent, u64::from(at) * 100 / 12799, "{view:?}, {at}");
+        let before = Kept {
+            stored: vec![],
+            place: None,
+            percent,
+        };
+        for (what, change) in changes {
+            change(&mut reading);
+            reading.assert_kept(&before, &format!("{view:?}, {at}, {what}"));
         }
     }
 }
