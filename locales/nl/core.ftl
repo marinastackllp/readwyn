@@ -211,6 +211,8 @@ core-health-title-needed = een boek heeft een titel nodig
 core-first-library = Mijn bibliotheek
 core-library-exists = Er bestaat al een bibliotheek met de naam ‘{ $name }’.
 core-library-newer = Een nieuwere versie van { -brand-name } heeft deze bibliotheek gemaakt. Werk { -brand-name } bij om de bibliotheek te openen.
+core-library-unread = { -brand-name } kan de bibliotheek ‘{ $name }’ in zijn lijst met bibliotheken niet lezen. Misschien heeft een nieuwere versie van { -brand-name } de vermelding geschreven, of de lijst is beschadigd. { -brand-name } laat de vermelding zoals die is en opent de andere bibliotheken.
+core-library-unread-nameless = { -brand-name } kan een bibliotheek in zijn lijst met bibliotheken niet lezen. Misschien heeft een nieuwere versie van { -brand-name } de vermelding geschreven, of de lijst is beschadigd. { -brand-name } laat de vermelding zoals die is en opent de andere bibliotheken.
 core-file-unreadable = { -brand-name } kan { $what ->
     [server] de instellingen van de { -brand-name }-server
     [access] de lijst met mappen die readwyn-cli mag gebruiken

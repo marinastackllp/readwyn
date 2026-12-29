@@ -206,6 +206,8 @@ core-health-title-needed = 本にはタイトルが必要です
 core-first-library = マイライブラリ
 core-library-exists = 「{ $name }」という名前のライブラリがすでにあります。
 core-library-newer = このライブラリは新しいバージョンの{ -brand-name }で作成されました。開くには{ -brand-name }をアップデートしてください。
+core-library-unread = { -brand-name }は、ライブラリの一覧にある「{ $name }」を読み取れません。新しいバージョンの{ -brand-name }が書き込んだか、一覧が壊れている可能性があります。{ -brand-name }はこの項目をそのまま残し、ほかのライブラリを開きます。
+core-library-unread-nameless = { -brand-name }は、ライブラリの一覧にあるライブラリの1つを読み取れません。新しいバージョンの{ -brand-name }が書き込んだか、一覧が壊れている可能性があります。{ -brand-name }はこの項目をそのまま残し、ほかのライブラリを開きます。
 core-file-unreadable = { -brand-name }は{ $what ->
     [server] { -brand-name }サーバーの設定
     [access] readwyn-cliが使用できるフォルダーのリスト
