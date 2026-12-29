@@ -488,12 +488,13 @@ fn a_signal_during_a_run_ends_the_guest_in_the_vm_before_the_end_of_the_hold() {
     wait_for("the start of the guest", || there("started"));
     std::fs::write(dir.path().join("signals"), "").unwrap();
     stop_the_group(&run);
-    wait_for("the end of the guest", || there("ends"));
+    let ends = dir.path().join("ends");
+    wait_for("the end of the guest", || has_call(&ends, "end\n"));
     stop_the_group(&run);
     stop_the_group(&run);
     std::fs::write(dir.path().join("go-on"), "").unwrap();
     run.wait().unwrap();
-    let ends = std::fs::read_to_string(dir.path().join("ends")).unwrap();
+    let ends = std::fs::read_to_string(ends).unwrap();
     assert_eq!(ends, "end\n", "a signal to the group stopped the end");
     let jobs = std::fs::read_to_string(dir.path().join("jobs")).unwrap();
     assert_eq!(jobs, "com.readwyn.journeys.first-books-10\n");
