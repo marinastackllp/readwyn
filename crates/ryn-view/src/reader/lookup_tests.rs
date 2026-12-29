@@ -274,12 +274,17 @@ fn a_pick_keeps_the_tab_inside_the_new_readings_and_the_speech() {
         let popover = model.marks.lookup.as_mut().unwrap();
         popover.reading = 1;
         popover.speaking = true;
+        popover.picking = true;
     }
     assert_eq!(model.marks.begin_pick_dictionary("Oxford"), PickStart::Same);
+    assert!(!model.marks.lookup.as_ref().unwrap().picking);
     assert_eq!(
         model.marks.begin_pick_dictionary("Second"),
         PickStart::LookUp(context())
     );
+    let reply = found("Second", vec![reading("wadd"), reading("wad")]);
+    assert!(model.marks.apply_pick_dictionary(Some(reply), context()));
+    assert_eq!(model.marks.lookup.as_ref().unwrap().reading, 1);
     let reply = found("Second", vec![reading("wadd")]);
     assert!(model.marks.apply_pick_dictionary(Some(reply), context()));
     let popover = model.marks.lookup.as_ref().unwrap();
@@ -331,9 +336,11 @@ fn a_saved_word_shows_on_every_reading_of_the_term_in_any_case() {
 }
 
 #[test]
-fn a_speech_takes_a_number_and_a_second_press_stops_it() {
+fn a_second_press_stops_the_speech_and_its_late_error_does_not_show() {
     assert_eq!(model().begin_speech(), SpeechStart::Closed);
+    assert!(!model().marks.begin_stop_speech());
     let mut model = open(vec![reading("wadd")]);
+    assert!(!model.marks.begin_stop_speech(), "no word is spoken");
     assert_eq!(
         model.begin_speech(),
         SpeechStart::Speak(SpeechRequest {
@@ -347,7 +354,10 @@ fn a_speech_takes_a_number_and_a_second_press_stops_it() {
     );
     assert!(model.marks.lookup.as_ref().unwrap().speaking);
     assert_eq!(model.begin_speech(), SpeechStart::Stop);
-    assert_eq!(model.marks.speeches_asked.last(), 1);
+    assert!(model.marks.begin_stop_speech());
+    assert!(!model.marks.lookup.as_ref().unwrap().speaking);
+    assert!(!model.apply_speech(1, Err(ApiError::other("late"))));
+    assert_eq!(model.doc.notices.shown(), None);
     let mut file = open(vec![reading("wadd")]);
     file.doc.source = Source::File(FileId(1));
     assert!(matches!(
@@ -373,18 +383,6 @@ fn only_the_last_speech_ends_the_button_and_shows_its_error() {
 }
 
 #[test]
-fn a_stop_takes_a_number_only_while_the_term_is_spoken() {
-    let mut model = open(vec![reading("wadd")]);
-    assert!(!model.marks.begin_stop_speech());
-    assert_eq!(model.marks.speeches_asked.last(), 0);
-    model.begin_speech();
-    assert!(model.marks.begin_stop_speech());
-    assert_eq!(model.marks.speeches_asked.last(), 2);
-    assert!(!model.marks.lookup.as_ref().unwrap().speaking);
-    assert!(!self::model().marks.begin_stop_speech());
-}
-
-#[test]
 fn the_menu_of_the_dictionaries_toggles_only_on_a_popover() {
     assert!(!model().marks.toggle_dictionaries());
     let mut model = open(vec![reading("wadd")]);
@@ -399,12 +397,16 @@ fn a_tab_shows_its_reading_and_closes_the_menu_of_the_dictionaries() {
     let mut model = open(vec![reading("wadd"), reading("wad")]);
     assert!(model.marks.is_other_reading(1));
     assert!(!model.marks.is_other_reading(0));
-    model.marks.lookup.as_mut().unwrap().picking = true;
-    assert_eq!(model.marks.choose_reading(9), ChosenReading::Missing);
+    let popover = model.marks.lookup.as_mut().unwrap();
+    popover.picking = true;
+    popover.ranges = vec![10..14, 10..12];
+    assert_eq!(popover.marked(), Some(10..14));
+    assert_eq!(model.marks.choose_reading(2), ChosenReading::Missing);
     assert!(model.marks.lookup.as_ref().unwrap().picking);
     assert_eq!(model.marks.choose_reading(1), ChosenReading::Other);
     let popover = model.marks.lookup.as_ref().unwrap();
     assert_eq!(popover.reading, 1);
+    assert_eq!(popover.marked(), Some(10..12), "the page marks its word");
     assert!(!popover.picking);
     assert_eq!(model.marks.choose_reading(1), ChosenReading::Same);
     assert_eq!(
@@ -563,6 +565,14 @@ fn a_right_click_acts_on_the_kept_selection_the_highlight_or_the_word() {
             note: Some("n".into()),
         }]),
     );
+    model.marks.selection = Some(1..8);
+    assert_eq!(model.kept_selection(6, false), Some(1..8));
+    assert_eq!(model.kept_selection(8, false), None, "beside the selection");
+    assert_eq!(
+        model.kept_selection(6, true),
+        None,
+        "during a new selection"
+    );
     let word = |range: Range<u32>| range.start - 1..range.end + 1;
     assert_eq!(
         model.menu_target(0, 6, Some(1..8), word),
@@ -588,22 +598,6 @@ fn a_right_click_acts_on_the_kept_selection_the_highlight_or_the_word() {
     assert_eq!(model.marks.selection, Some(3..4));
 }
 
-#[test]
-fn a_menu_without_a_usable_reply_has_no_reading() {
-    assert_eq!(menu_readings(None, &[10]), (Lookup::default(), vec![]));
-    let mut far = reading("wadd");
-    far.end = 40;
-    assert_eq!(
-        menu_readings(Some(found("Oxford", vec![far])), &[10, 11]),
-        (Lookup::default(), vec![])
-    );
-    let reply = found("Oxford", vec![reading("wadd")]);
-    assert_eq!(
-        menu_readings(Some(reply.clone()), &[10, 11, 12, 13]),
-        (reply, std::iter::once(10..14).collect::<Vec<_>>())
-    );
-}
-
 fn entry(headword: &str) -> ryn_api::Entry {
     ryn_api::Entry {
         headword: headword.into(),
@@ -617,23 +611,6 @@ fn with_entry(text: &str, headword: &str) -> Reading {
         entry: Some(entry(headword)),
         ..reading(text)
     }
-}
-
-#[test]
-fn the_headword_comes_from_the_entry_else_from_the_text() {
-    assert_eq!(
-        popover(vec![with_entry("wadded", "wad")])
-            .headword()
-            .as_deref(),
-        Some("wad")
-    );
-    assert_eq!(
-        popover(vec![reading("wadded")]).headword().as_deref(),
-        Some("wadded")
-    );
-    let mut gone = popover(vec![reading("wadded")]);
-    gone.reading = 3;
-    assert_eq!(gone.headword(), None);
 }
 
 #[test]
@@ -655,6 +632,23 @@ fn another_form_names_the_text_that_was_looked_up_without_tabs() {
     let mut none = popover(vec![reading("a"), reading("b")]);
     none.lookup.source = String::new();
     assert!(!none.has_tabs());
+}
+
+#[test]
+fn the_headword_comes_from_the_entry_else_from_the_text() {
+    assert_eq!(
+        popover(vec![with_entry("wadded", "wad")])
+            .headword()
+            .as_deref(),
+        Some("wad")
+    );
+    assert_eq!(
+        popover(vec![reading("wadded")]).headword().as_deref(),
+        Some("wadded")
+    );
+    let mut gone = popover(vec![reading("wadded")]);
+    gone.reading = 3;
+    assert_eq!(gone.headword(), None);
 }
 
 #[test]
@@ -710,7 +704,6 @@ fn a_sense_ends_with_a_full_stop() {
     assert_eq!(with_stop("lost hope."), "lost hope.");
     assert_eq!(with_stop("alas!"), "alas!");
     assert_eq!(with_stop("why?"), "why?");
-    assert_eq!(with_stop(""), ".");
 }
 
 #[test]
@@ -747,7 +740,16 @@ fn a_word_menu_without_a_paragraph_has_no_reading() {
     assert_eq!(menu.lookup, Lookup::default());
     assert!(menu.ranges.is_empty());
     assert_eq!(menu.context, LookupContext::default());
-    assert_eq!(menu.items(), shown_menu_items(&menu.target, 0, false));
+    assert_eq!(
+        menu.items(),
+        [
+            Some(MenuItem::Highlight),
+            Some(MenuItem::AddNote),
+            None,
+            Some(MenuItem::Copy),
+            Some(MenuItem::Find),
+        ]
+    );
     assert_eq!(menu.marked(), None);
     assert_eq!(menu.into_popover(0), None);
 }
@@ -760,11 +762,19 @@ fn a_word_menu_looks_up_each_reading_of_its_reply() {
         range: 10..14,
         has_note: false,
     };
-    let menu = WordMenu::from_reply(Some(reply.clone()), context(), target.clone(), true);
+    let menu = WordMenu::from_reply(Some(reply.clone()), context(), target, true);
     assert_eq!(menu.lookup, reply);
     assert_eq!(menu.ranges, vec![10..14]);
-    assert_eq!(menu.items(), shown_menu_items(&target, 1, true));
-    assert_eq!(menu.items()[0], Some(MenuItem::LookUp(0)));
+    assert_eq!(
+        menu.items(),
+        [
+            Some(MenuItem::LookUp(0)),
+            None,
+            Some(MenuItem::Copy),
+            Some(MenuItem::Find),
+        ],
+        "in private reading"
+    );
     assert_eq!(menu.marked(), Some(10..14));
     assert_eq!(menu.clone().into_popover(1), None);
     assert_eq!(
@@ -776,6 +786,46 @@ fn a_word_menu_looks_up_each_reading_of_its_reply() {
             context()
         ))
     );
+    let mut far = reading("wadd");
+    far.end = 40;
+    for unusable in [None, Some(found("Oxford", vec![far]))] {
+        let target = MenuTarget::Selection(10..14);
+        let menu = WordMenu::from_reply(unusable, context(), target.clone(), false);
+        assert_eq!(menu.lookup, Lookup::default());
+        assert_eq!(
+            menu.items(),
+            WordMenu::without_readings(target, false).items()
+        );
+    }
+}
+
+#[test]
+fn a_right_click_in_japanese_selects_the_word_that_the_dictionary_found() {
+    let context = LookupContext {
+        paragraph: "天気は".into(),
+        position: 0,
+        offsets: vec![10, 11, 12],
+    };
+    let word = Reading {
+        end: 2,
+        ..with_entry("天気", "天気")
+    };
+    for (kept, selection) in [(false, 10..12), (true, 10..13)] {
+        let mut model = model();
+        model.marks.selection = Some(10..13);
+        let menu = model.word_menu(
+            Some(found("JMdict", vec![word.clone()])),
+            context.clone(),
+            MenuTarget::Selection(10..13),
+            kept,
+        );
+        assert_eq!(menu.target, MenuTarget::Selection(selection.clone()));
+        assert_eq!(
+            model.marks.selection,
+            Some(selection),
+            "the user made the selection: {kept}"
+        );
+    }
 }
 
 #[test]

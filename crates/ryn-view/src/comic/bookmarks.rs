@@ -75,12 +75,11 @@ impl ComicState {
 
     pub fn apply_remove_bookmarks(&mut self, removed: RemovedBookmarks) {
         self.marks.busy = false;
-        match removed.gone {
-            Ok(()) => self
-                .comic
-                .bookmarks
-                .retain(|b| !removed.ids.contains(&b.id)),
-            Err(error) => self.notice = Some(crate::reader::source::Notice::failure(error.message)),
+        self.comic
+            .bookmarks
+            .retain(|b| !removed.ids.contains(&b.id));
+        if let Err(error) = removed.gone {
+            self.notice = Some(crate::reader::source::Notice::failure(error.message));
         }
     }
 

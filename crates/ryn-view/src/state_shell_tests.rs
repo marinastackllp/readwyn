@@ -198,6 +198,8 @@ fn a_prepared_reader_is_private_if_asked_or_on_a_guest_mac() {
     assert!(!state.book.private_reading);
     assert!(state.apply_prepared_reader(true));
     assert!(state.book.private_reading);
+    assert!(!state.apply_prepared_reader(false));
+    assert!(!state.book.private_reading);
     state.server.connection = another_mac(Level::Guest);
     assert!(state.apply_prepared_reader(false));
     assert!(state.book.private_reading);

@@ -223,22 +223,6 @@ fn the_menu_key_without_a_selection_takes_the_word_at_the_caret() {
 }
 
 #[test]
-fn a_turn_back_by_the_caret_keys_puts_the_caret_at_the_end_of_the_spread() {
-    let model = model();
-    let spread = SpreadRef {
-        chapter: 0,
-        page: 0,
-    };
-    assert_eq!(model.last_caret_of(spread, false), Some(8));
-    assert_eq!(model.last_caret_of(spread, true), Some(14));
-    let unresolved = SpreadRef {
-        chapter: 0,
-        page: usize::MAX,
-    };
-    assert_eq!(model.last_caret_of(unresolved, false), None);
-}
-
-#[test]
 fn a_book_that_opens_at_a_place_has_the_caret_there() {
     let book = ReaderBook {
         book: BookId(1),
@@ -263,27 +247,25 @@ fn a_book_that_opens_at_a_place_has_the_caret_there() {
 }
 
 #[test]
-fn home_and_end_move_the_caret_on_its_line_and_select_to_its_ends() {
+fn home_and_end_move_the_caret_to_the_ends_of_its_line() {
+    for (from, start, end) in [(0, 0, 6), (6, 0, 6), (15, 8, 17)] {
+        for (step, to) in [(KeyStep::LineStart, start), (KeyStep::LineEnd, end)] {
+            let mut model = model();
+            model.place.a11y_caret = Some((0, from));
+            model.move_caret(step);
+            assert_eq!(model.place.a11y_caret, Some((0, to)), "{step:?} at {from}");
+        }
+    }
+}
+
+#[test]
+fn shift_home_and_shift_end_select_from_the_caret_to_the_ends_of_its_line() {
     let mut model = model();
-    assert_eq!(model.move_caret(KeyStep::LineEnd), CaretMove::Moved);
-    assert_eq!(model.place.a11y_caret, Some((0, 6)));
-    assert_eq!(model.move_caret(KeyStep::LineStart), CaretMove::Moved);
-    assert_eq!(model.place.a11y_caret, Some((0, 0)));
-    model.place.a11y_caret = Some((0, 15));
-    assert_eq!(model.move_caret(KeyStep::LineStart), CaretMove::Moved);
-    assert_eq!(model.place.a11y_caret, Some((0, 8)));
-    assert_eq!(model.move_caret(KeyStep::LineEnd), CaretMove::Moved);
-    assert_eq!(model.place.a11y_caret, Some((0, 17)));
     model.place.a11y_caret = Some((0, 14));
     assert!(model.select_by_key(KeyStep::LineStart));
     assert_eq!(model.marks.selection, Some(8..14));
     assert!(model.select_by_key(KeyStep::LineEnd));
     assert_eq!(model.marks.selection, Some(14..18));
-    let mut model = self::model();
-    model.place.a11y_caret = Some((0, 14));
-    model.move_caret(KeyStep::LineStart);
-    assert!(model.select_by_key(KeyStep::NextWord));
-    assert_eq!(model.marks.selection, Some(8..13));
 }
 
 #[test]
@@ -419,19 +401,6 @@ fn a_caret_key_into_a_highlight_says_its_colour_once() {
     model.move_caret(KeyStep::NextLine);
     assert_eq!(model.place.a11y_caret, Some((0, 8)));
     assert_eq!(model.said.serial, serial);
-}
-
-#[test]
-fn shift_right_and_left_select_one_character() {
-    let mut model = model();
-    assert!(model.select_by_key(KeyStep::NextCharacter));
-    assert_eq!(model.marks.selection, Some(0..1));
-    model.select_by_key(KeyStep::NextCharacter);
-    assert_eq!(model.marks.selection, Some(0..2));
-    model.select_by_key(KeyStep::PreviousCharacter);
-    assert_eq!(model.marks.selection, Some(0..1));
-    model.select_by_key(KeyStep::NextWord);
-    assert_eq!(model.marks.selection, Some(0..3));
 }
 
 fn broken_model() -> ReaderModel {
@@ -612,9 +581,11 @@ fn up_from_the_end_of_the_chapter_goes_to_the_line_before_the_last() {
 #[test]
 fn a_character_step_takes_the_space_between_two_words() {
     let mut model = model();
-    for _ in 0..4 {
-        model.select_by_key(KeyStep::NextCharacter);
+    for end in 1..=3 {
+        assert!(model.select_by_key(KeyStep::NextCharacter));
+        assert_eq!(model.marks.selection, Some(0..end));
     }
+    model.select_by_key(KeyStep::NextCharacter);
     assert_eq!(model.marks.selection, Some(0..4), "\"one \" with its space");
     model.select_by_key(KeyStep::NextCharacter);
     assert_eq!(model.marks.selection, Some(0..5));

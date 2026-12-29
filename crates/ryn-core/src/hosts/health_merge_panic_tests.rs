@@ -1,35 +1,9 @@
-use std::sync::Arc;
-
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookId, ErrorKind, ReadOutcome, Timestamp};
 use ryn_store::Event;
-use ryn_store::StepClock;
 
-use crate::Core;
-
-fn core(home: &std::path::Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: StepClock::at(1_800_000_000_000, 1),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: http.clone(),
-            metadata_sources: crate::default_metadata_sources(http.clone(), None),
-            sync_services: crate::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
+use crate::test_support::core;
 
 #[test]
 fn a_merge_into_a_book_whose_read_has_the_largest_number_is_refused() {

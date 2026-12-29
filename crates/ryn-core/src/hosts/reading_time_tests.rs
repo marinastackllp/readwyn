@@ -3,7 +3,10 @@ use super::*;
 use parking_lot::Mutex;
 use std::sync::Arc;
 
+use ryn_api::calls::*;
 use ryn_reading::reading_time::{Session, doors};
+
+use crate::test_support::{WAIT, core_with_a_book, time_read, wait_until};
 
 struct Hook {
     session: Arc<Mutex<Session>>,
@@ -35,53 +38,20 @@ impl ryn_store::Clock for HookClock {
     }
 }
 
-fn core_with_a_book() -> (
-    tempfile::TempDir,
-    std::sync::Arc<HookClock>,
-    Core,
-    LibraryId,
-    BookId,
-) {
-    use ryn_api::calls::*;
-    let dir = tempfile::tempdir().unwrap();
-    let paths = crate::config::Paths::for_home(&dir.path().join("home"));
-    let clock = std::sync::Arc::new(HookClock {
+fn piranesi() -> (tempfile::TempDir, Arc<HookClock>, Core, LibraryId, BookId) {
+    let clock = Arc::new(HookClock {
         now: std::sync::atomic::AtomicI64::new(1_800_000_000_000),
         hook: Mutex::new(None),
     });
-    let core = Core::new(
-        paths,
-        crate::Services {
-            clock: clock.clone(),
-            secrets: std::sync::Arc::new(crate::MemorySecrets::default()),
-            http: std::sync::Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: std::sync::Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
-    core.ensure_a_library().unwrap();
-    let library = core.libraries().unwrap()[0].id.clone();
-    let file = dir.path().join("Piranesi.epub");
     let spec = ryn_fixtures::books::BookSpec::new("Piranesi", "Susanna Clarke");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = core.add_books(&library, &[file]).unwrap().added[0];
+    let (dir, core, library, book) = core_with_a_book(clock.clone(), &spec);
     (dir, clock, core, library, book)
 }
 
 #[test]
 fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
-    use ryn_api::calls::*;
-    let (_dir, clock, core, library, book) = core_with_a_book();
-    let time_read = || {
-        core.book(&library, book)
-            .unwrap()
-            .time_spent_seconds
-            .unwrap_or(0)
-    };
-    let before = time_read();
+    let (_dir, clock, core, library, book) = piranesi();
+    let time_read = || time_read(&core, &library, book);
     let mac = SessionOwner::Mac("mac-a".into());
     let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
     let position = ReadingPosition {
@@ -93,20 +63,20 @@ fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
         .unwrap();
     clock.advance(400);
     core.end_sessions_of(&mac, &|| true);
-    assert_eq!(time_read(), before + 60);
+    assert_eq!(time_read(), 60);
     clock.advance(100);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     clock.advance(20);
     core.close_reader_for(&mac, &library, book).unwrap();
-    assert_eq!(time_read(), before + 80);
+    assert_eq!(time_read(), 80);
 
     core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(30);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     core.end_sessions_of(&mac, &|| true);
-    assert_eq!(time_read(), before + 110);
+    assert_eq!(time_read(), 110);
     clock.advance(40);
     core.close_reader_for(&mac, &library, book).unwrap();
     assert!(
@@ -121,44 +91,13 @@ fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     core.close_reader_for(&mac, &library, book).unwrap();
-    assert_eq!(time_read(), before + 110);
+    assert_eq!(time_read(), 110);
 }
 
 #[test]
 fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
-    use ryn_api::calls::*;
-    let dir = tempfile::tempdir().unwrap();
-    let paths = crate::config::Paths::for_home(&dir.path().join("home"));
-    let clock = std::sync::Arc::new(HookClock {
-        now: std::sync::atomic::AtomicI64::new(1_800_000_000_000),
-        hook: Mutex::new(None),
-    });
-    let core = Core::new(
-        paths,
-        crate::Services {
-            clock: clock.clone(),
-            secrets: std::sync::Arc::new(crate::MemorySecrets::default()),
-            http: std::sync::Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: std::sync::Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
-    core.ensure_a_library().unwrap();
-    let library = core.libraries().unwrap()[0].id.clone();
-    let file = dir.path().join("Piranesi.epub");
-    let spec = ryn_fixtures::books::BookSpec::new("Piranesi", "Susanna Clarke");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = core.add_books(&library, &[file]).unwrap().added[0];
-    let time_read = || {
-        core.book(&library, book)
-            .unwrap()
-            .time_spent_seconds
-            .unwrap_or(0)
-    };
-    let before = time_read();
+    let (_dir, clock, core, library, book) = piranesi();
+    let time_read = || time_read(&core, &library, book);
     let mac = SessionOwner::Mac("mac-a".into());
     let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(60);
@@ -169,12 +108,12 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     core.end_sessions_of(&mac, &|| false);
-    assert_eq!(time_read(), before);
+    assert_eq!(time_read(), 0);
     clock.advance(30);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     core.end_sessions_of(&mac, &|| true);
-    assert_eq!(time_read(), before + 90);
+    assert_eq!(time_read(), 90);
     assert!(!ryn_reading::reader::doors::reader_has_open(
         core.as_reading(),
         &library,
@@ -185,25 +124,25 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
         .unwrap();
     clock.advance(10);
     core.close_reader_for(&mac, &library, book).unwrap();
-    assert_eq!(time_read(), before + 140);
+    assert_eq!(time_read(), 140);
     clock.advance(10);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     clock.advance(10);
     core.close_reader_for(&mac, &library, book).unwrap();
-    assert_eq!(time_read(), before + 140);
+    assert_eq!(time_read(), 140);
     core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(20);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     core.end_sessions_of(&mac, &|| true);
-    assert_eq!(time_read(), before + 160);
+    assert_eq!(time_read(), 160);
     clock.advance(25 * 60 * 60);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     clock.advance(10);
     core.close_reader_for(&mac, &library, book).unwrap();
-    assert_eq!(time_read(), before + 160);
+    assert_eq!(time_read(), 160);
     assert!(
         doors::away(doors::sessions(&core.reading_fields))
             .lock()
@@ -213,60 +152,31 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
 
 #[test]
 fn a_page_turn_during_the_close_of_the_reader_counts_the_reading_time_once() {
-    use ryn_api::calls::*;
-    use std::sync::Arc;
-    use std::time::Duration;
-
-    let dir = tempfile::tempdir().unwrap();
-    let paths = crate::config::Paths::for_home(&dir.path().join("home"));
-    let clock = Arc::new(HookClock {
-        now: std::sync::atomic::AtomicI64::new(1_800_000_000_000),
-        hook: Mutex::new(None),
-    });
-    let core = Arc::new(
-        Core::new(
-            paths,
-            crate::Services {
-                clock: clock.clone(),
-                secrets: Arc::new(crate::MemorySecrets::default()),
-                http: Arc::new(ryn_http::FakeHttp::new()),
-                metadata_sources: Vec::new(),
-                sync_services: Vec::new(),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    );
-    core.ensure_a_library().unwrap();
-    let library = core.libraries().unwrap()[0].id.clone();
-    let file = dir.path().join("Piranesi.epub");
-    let spec = ryn_fixtures::books::BookSpec::new("Piranesi", "Susanna Clarke");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = core.add_books(&library, &[file]).unwrap().added[0];
-    let time_read = || {
-        core.book(&library, book)
-            .unwrap()
-            .time_spent_seconds
-            .unwrap_or(0)
-    };
-    let before = time_read();
+    let (_dir, clock, core, library, book) = piranesi();
+    let core = Arc::new(core);
+    let time_read = || time_read(&core, &library, book);
 
     let reader = core.open_reader(&library, book).unwrap();
     clock.advance(60);
     let (sent, closed) = std::sync::mpsc::channel();
     let closer = core.clone();
     let closing = library.clone();
+    let fields = core.clone();
+    let key = (SessionOwner::ThisMac, library.clone(), book);
     let session = doors::live(doors::sessions(&core.reading_fields))
         .lock()
-        .get(&(SessionOwner::ThisMac, library.clone(), book))
+        .get(&key)
         .cloned()
         .expect("the reader has a session");
     *clock.hook.lock() = Some(Hook {
         session,
         run: Box::new(move || {
             let close = std::thread::spawn(move || closer.close_reader(&closing, book).unwrap());
-            std::thread::sleep(Duration::from_millis(200));
+            wait_until("the close takes the session out of the list", || {
+                !doors::live(doors::sessions(&fields.reading_fields))
+                    .lock()
+                    .contains_key(&key)
+            });
             sent.send(close).unwrap();
         }),
     });
@@ -277,32 +187,23 @@ fn a_page_turn_during_the_close_of_the_reader_counts_the_reading_time_once() {
     core.set_reading_position(&library, book, &position)
         .unwrap();
     closed
-        .recv_timeout(Duration::from_secs(10))
+        .recv_timeout(WAIT)
         .expect("the page turn read the clock")
         .join()
         .unwrap();
-    assert_eq!(time_read(), before + 60);
+    assert_eq!(time_read(), 60);
 
     clock.advance(30);
     core.close_reader(&library, book).unwrap();
     core.open_reader(&library, book).unwrap();
     core.close_reader(&library, book).unwrap();
-    assert_eq!(time_read(), before + 60);
+    assert_eq!(time_read(), 60);
 }
 
 #[test]
 fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
-    use ryn_api::calls::*;
     use std::sync::mpsc;
-    use std::time::Duration;
-    let (_dir, clock, core, library, book) = core_with_a_book();
-    let time_read = |core: &Core| {
-        core.book(&library, book)
-            .unwrap()
-            .time_spent_seconds
-            .unwrap_or(0)
-    };
-    let before = time_read(&core);
+    let (_dir, clock, core, library, book) = piranesi();
     let mac = SessionOwner::Mac("mac-a".into());
     let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
     let position = ReadingPosition {
@@ -335,14 +236,14 @@ fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
         let (core, mac) = (&core, &mac);
         scope.spawn(move || core.end_sessions_of(mac, &|| true));
         out_rx
-            .recv_timeout(Duration::from_secs(60))
+            .recv_timeout(WAIT)
             .expect("the end of the sessions did not take them out of the list");
         scope.spawn(move || {
             core.release_libraries();
             let _ = step_tx.send("released");
         });
         let step = step_rx
-            .recv_timeout(Duration::from_secs(60))
+            .recv_timeout(WAIT)
             .expect("the release neither came to its wait nor ended");
         let _ = go_tx.send(());
         assert_eq!(
@@ -351,5 +252,5 @@ fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
         );
     });
     core.hold_libraries();
-    assert_eq!(time_read(&core), before + 60);
+    assert_eq!(time_read(&core, &library, book), 60);
 }

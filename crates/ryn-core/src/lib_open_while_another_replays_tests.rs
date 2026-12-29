@@ -1,54 +1,10 @@
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::{ErrorKind, LibraryId};
 
 use crate::Core;
-
-const WAIT: Duration = Duration::from_secs(10);
-
-fn core(home: &Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: http.clone(),
-            metadata_sources: crate::default_metadata_sources(http.clone(), None),
-            sync_services: crate::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
-
-/// Keep the sender in the scope of the threads: a failed assertion then drops it, and the paused
-/// open ends.
-fn pause_first_open(core: &Core, paused: &LibraryId) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
-    let (entered_tx, entered_rx) = mpsc::channel();
-    let (gate_tx, gate_rx) = mpsc::channel::<()>();
-    let gate = std::sync::Mutex::new(gate_rx);
-    let first = AtomicBool::new(true);
-    let paused = paused.clone();
-    *core.open_pause.lock() = Some(Arc::new(move |id: &LibraryId| {
-        if *id == paused && first.swap(false, Ordering::SeqCst) {
-            let _ = entered_tx.send(());
-            let _ = gate.lock().unwrap().recv();
-        }
-    }));
-    (entered_rx, gate_tx)
-}
+use crate::test_support::{WAIT, core, pause_first_open, wait_until};
 
 fn two_closed_libraries(core: &Core) -> (LibraryId, LibraryId) {
     let a = core.create_library("A").unwrap().id;
@@ -56,14 +12,6 @@ fn two_closed_libraries(core: &Core) -> (LibraryId, LibraryId) {
     core.close_all();
     assert!(core.stores.lock().is_empty());
     (a, b)
-}
-
-fn wait_until(what: &str, done: impl Fn() -> bool) {
-    let started = Instant::now();
-    while !done() {
-        assert!(started.elapsed() < WAIT, "{what}");
-        std::thread::sleep(Duration::from_millis(1));
-    }
 }
 
 #[test]
@@ -96,11 +44,13 @@ fn a_library_opens_while_another_library_replays_its_log() {
         scope.spawn(move || {
             let _ = second_tx.send(core.store(a));
         });
+        // The map, this test, and the two calls hold the slot.
+        let slot = core.stores.lock().get(a).cloned().unwrap();
+        wait_until("the second call of A takes the slot of A", || {
+            Arc::strong_count(&slot) == 4
+        });
         assert!(
-            matches!(
-                second_rx.recv_timeout(Duration::from_millis(300)),
-                Err(mpsc::RecvTimeoutError::Timeout)
-            ),
+            second_rx.try_recv().is_err(),
             "a second call of A waits for the open of A"
         );
 
