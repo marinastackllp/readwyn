@@ -326,7 +326,6 @@ fn parse_trailer(
     }
 }
 
-/// What the load of one file may take.
 #[derive(Clone, Copy)]
 struct LoadLimits {
     object_streams_decoded: u64,

@@ -8,7 +8,6 @@ fn run_with(source: &str, content: &str, cache: &FontCache) -> PageContent {
     run_after(source, content, cache, |_| ())
 }
 
-/// `spend` changes the interpreter before the content runs.
 fn run_after(
     source: &str,
     content: &str,

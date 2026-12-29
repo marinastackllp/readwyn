@@ -1,6 +1,5 @@
 use super::*;
 
-/// `segments` maps the codes from the first number to the second to the glyphs from 1.
 fn format4(segments: &[(u16, u16)]) -> Vec<u8> {
     let count = u16::try_from(segments.len()).unwrap();
     let mut words = vec![4, 0, 0, count * 2, 0, 0, 0];
