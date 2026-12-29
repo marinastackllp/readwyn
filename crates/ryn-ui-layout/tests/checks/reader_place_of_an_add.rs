@@ -315,14 +315,21 @@ fn a_file_that_opens_again_during_the_store_of_its_place_stays_at_its_newer_page
 
 #[test]
 fn a_place_that_the_library_does_not_take_after_the_add_says_so() {
-    let mut cx = TestAppContext::single();
-    let fake = file_outside(false);
-    *fake.places_fail.lock().unwrap() = true;
-    let adds = fake.on_add_books.clone();
-    let (view, vcx) = read_on(&mut cx, fake);
-    act_during(&adds, &view, vcx, back);
-    update(&view, vcx, add_file);
-    assert_eq!(message(&view, vcx), "The drive is away.");
+    for is_added in [false, true] {
+        let mut cx = TestAppContext::single();
+        let fake = file_outside(false);
+        *fake.places_fail.lock().unwrap() = true;
+        let closes_during = if is_added {
+            fake.on_open_reader.clone()
+        } else {
+            fake.on_add_books.clone()
+        };
+        let (view, vcx) = read_on(&mut cx, fake);
+        act_during(&closes_during, &view, vcx, back);
+        update(&view, vcx, add_file);
+        let said = message(&view, vcx);
+        assert_eq!(said, "The drive is away.", "is added: {is_added}");
+    }
 }
 
 #[test]
