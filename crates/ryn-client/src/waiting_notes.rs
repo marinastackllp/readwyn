@@ -9,8 +9,8 @@ use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::fault::io_error;
 use ryn_api::{
-    ApiError, ApiResult, BookId, ErrorKind, LibraryId, ReviewAnswer, ReviewStep, Timestamp,
-    WaitingNote,
+    ApiError, ApiResult, BookId, ErrorKind, LibraryId, NoteEnd, ReviewAnswer, ReviewStep,
+    Timestamp, WaitingNote,
 };
 use ryn_core::config::{set_aside, write_if_changed};
 
@@ -22,7 +22,8 @@ enum Took {
 }
 
 #[derive(Default)]
-struct StoredNotes {
+pub(crate) struct StoredNotes {
+    pub(crate) ends: Vec<NoteEnd>,
     left: Vec<WaitingNote>,
     ended: Vec<WaitingNote>,
     without_text: Vec<WaitingNote>,
@@ -237,13 +238,9 @@ impl Client {
         left
     }
 
-    pub(crate) fn store_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        self.store_in_libraries(notes).left
-    }
-
-    fn store_in_libraries(&self, notes: &[WaitingNote]) -> StoredNotes {
+    pub(crate) fn store_in_libraries(&self, notes: &[WaitingNote]) -> StoredNotes {
         let mut notes = notes.to_vec();
-        let mut has_ended = vec![false; notes.len()];
+        let mut ends = vec![NoteEnd::Left; notes.len()];
         let mut without_text = Vec::new();
         let mut away = HashSet::new();
         // The newest review of a book first: an older one must not replace it, and must not go
@@ -257,16 +254,20 @@ impl Client {
             let note = notes[at].clone();
             let of_book = (note.library.clone(), note.book);
             // Each call to a computer that is away waits some seconds.
-            if has_ended[at] || away.contains(&note.library) || newer_waits.contains(&of_book) {
+            let has_ended = ends[at] != NoteEnd::Left;
+            if has_ended || away.contains(&note.library) || newer_waits.contains(&of_book) {
                 continue;
             }
             let took = self.store_waiting_note(&note);
-            has_ended[at] = took.is_ok();
+            let mut of_older = NoteEnd::InLibrary;
             if let Err(error) = &took {
+                of_older = NoteEnd::BehindNewer;
                 log::warn!("a typed note waits: {}", error.message);
                 if error.kind == ErrorKind::Network {
                     away.insert(note.library.clone());
                 }
+            } else {
+                ends[at] = NoteEnd::InLibrary;
             }
             if note.highlight.is_some() {
                 continue;
@@ -274,8 +275,10 @@ impl Client {
             match took {
                 Ok(Took::Nothing) => without_text.push(note),
                 _ => {
-                    for (older, has_ended) in notes[..at].iter().zip(&mut has_ended) {
-                        *has_ended |= note.is_over(older);
+                    for (older, end) in notes[..at].iter().zip(&mut ends) {
+                        if *end == NoteEnd::Left && note.is_over(older) {
+                            *end = of_older;
+                        }
                     }
                     if took.is_err() {
                         newer_waits.insert(of_book);
@@ -293,13 +296,13 @@ impl Client {
             without_text,
             ..StoredNotes::default()
         };
-        for (note, has_ended) in notes.into_iter().zip(has_ended) {
-            if has_ended {
-                stored.ended.push(note);
-            } else {
-                stored.left.push(note);
+        for (note, end) in notes.into_iter().zip(&ends) {
+            match end {
+                NoteEnd::Left => stored.left.push(note),
+                NoteEnd::InLibrary | NoteEnd::BehindNewer => stored.ended.push(note),
             }
         }
+        stored.ends = ends;
         stored
     }
 

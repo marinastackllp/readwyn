@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -1778,7 +1778,9 @@ impl ryn_api::PartialBackend for Fake {
         let mut waiting = self.waiting_notes.lock().unwrap();
         let mut now = waiting.clone();
         for old in old {
-            if let Some(at) = now.iter().rposition(|note| note.has_text_of(old)) {
+            let equal = now.iter().rposition(|note| note == old);
+            let with_its_text = || now.iter().rposition(|note| note.has_text_of(old));
+            if let Some(at) = equal.or_else(with_its_text) {
                 now.remove(at);
             }
         }
@@ -1791,7 +1793,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let left = PartialBackend::store_notes_in_libraries(self, notes);
+        let ends = PartialBackend::store_notes_in_libraries(self, notes);
+        let left = left_of(notes, &ends);
         let mut waiting = self.waiting_notes.lock().unwrap();
         waiting.retain(|old| {
             let is_decided = notes.iter().any(|note| note == old || note.is_over(old));
@@ -1800,12 +1803,12 @@ impl ryn_api::PartialBackend for Fake {
         waiting.dedup();
         left.into_iter().filter(|n| !waiting.contains(n)).collect()
     }
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let left = store_waiting(self, notes);
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
+        let ends = store_each(self, notes);
         if let Some(note) = self.other_note.lock().unwrap().take() {
             self.details.lock().unwrap()[0].annotations[0].note = Some(note);
         }
-        left
+        ends
     }
     fn waiting_reviews(
         &self,
@@ -2130,30 +2133,74 @@ impl ryn_api::PartialBackend for Fake {
 
 /// Gives the notes that `backend` did not take.
 pub fn store_waiting(backend: &impl PartialBackend, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-    let mut left = notes.to_vec();
-    left.retain(|note| {
-        let (library, book) = (&note.library, note.book);
-        let Ok(detail) = PartialBackend::book(backend, library, book) else {
-            return true;
+    left_of(notes, &store_each(backend, notes))
+}
+
+fn left_of(notes: &[WaitingNote], ends: &[NoteEnd]) -> Vec<WaitingNote> {
+    let left = notes
+        .iter()
+        .zip(ends)
+        .filter(|(_, end)| **end == NoteEnd::Left);
+    left.map(|(note, _)| note.clone()).collect()
+}
+
+fn store_each(backend: &impl PartialBackend, notes: &[WaitingNote]) -> Vec<NoteEnd> {
+    let mut notes = notes.to_vec();
+    let mut ends = vec![NoteEnd::Left; notes.len()];
+    let (highlights, reviews): (Vec<_>, Vec<_>) =
+        (0..notes.len()).partition(|at| notes[*at].highlight.is_some());
+    let mut newer_waits = HashSet::new();
+    for at in highlights.into_iter().chain(reviews.into_iter().rev()) {
+        let note = notes[at].clone();
+        let of_book = (note.library.clone(), note.book);
+        if ends[at] != NoteEnd::Left || newer_waits.contains(&of_book) {
+            continue;
+        }
+        let is_taken = store_one(backend, &note);
+        let mut of_older = NoteEnd::BehindNewer;
+        if is_taken {
+            ends[at] = NoteEnd::InLibrary;
+            of_older = NoteEnd::InLibrary;
+        }
+        if note.highlight.is_some() || is_taken && note.text.is_none() {
+            continue;
+        }
+        for (older, end) in notes[..at].iter_mut().zip(&mut ends) {
+            if *end == NoteEnd::Left && note.is_over(older) {
+                *end = of_older;
+            }
+            if is_taken && older.is_of(&note.library, note.book, None) {
+                older.keep_later_save(note.text.as_deref());
+            }
+        }
+        if !is_taken {
+            newer_waits.insert(of_book);
+        }
+    }
+    ends
+}
+
+fn store_one(backend: &impl PartialBackend, note: &WaitingNote) -> bool {
+    let (library, book) = (&note.library, note.book);
+    let Ok(detail) = PartialBackend::book(backend, library, book) else {
+        return false;
+    };
+    let Some(id) = &note.highlight else {
+        return match note.review_step(detail.review.as_deref()) {
+            ReviewStep::Done => true,
+            ReviewStep::KeepBoth => false,
+            ReviewStep::Store => {
+                PartialBackend::set_review(backend, library, book, note.text.clone()).is_ok()
+            }
         };
-        let Some(id) = &note.highlight else {
-            return match note.review_step(detail.review.as_deref()) {
-                ReviewStep::Done => false,
-                ReviewStep::KeepBoth => true,
-                ReviewStep::Store => {
-                    PartialBackend::set_review(backend, library, book, note.text.clone()).is_err()
-                }
-            };
-        };
-        let Some(highlight) = detail.annotations.iter().find(|a| a.id == *id) else {
-            return true;
-        };
-        note.change_of(highlight.note.as_deref())
-            .is_some_and(|change| {
-                PartialBackend::update_highlight(backend, library, book, id, &change).is_err()
-            })
-    });
-    left
+    };
+    let Some(highlight) = detail.annotations.iter().find(|a| a.id == *id) else {
+        return false;
+    };
+    let change = note.change_of(highlight.note.as_deref());
+    change.is_none_or(|change| {
+        PartialBackend::update_highlight(backend, library, book, id, &change).is_ok()
+    })
 }
 
 pub fn open(

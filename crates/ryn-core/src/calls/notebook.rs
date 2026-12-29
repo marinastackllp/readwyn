@@ -1,5 +1,5 @@
 use crate::*;
-use ryn_api::WaitingNote;
+use ryn_api::{NoteEnd, WaitingNote};
 
 impl NotebookCalls for Core {
     fn create_highlight(
@@ -107,8 +107,8 @@ impl NotebookCalls for Core {
         notes.to_vec()
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        notes.to_vec()
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
+        NoteEnd::of_each(notes, notes)
     }
 
     fn waiting_notes_come_first(&self) -> ApiResult<()> {

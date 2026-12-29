@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::slice::from_ref;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, HighlightChange, LibraryId, NewHighlight, WaitingNote};
+use ryn_api::{BookId, HighlightChange, LibraryId, NewHighlight, NoteEnd, WaitingNote};
 use ryn_client::Client;
 
 use crate::other_computer::highlight_with;
@@ -317,10 +317,11 @@ fn a_check_of_a_quit_that_asks_the_library_writes_nothing_to_the_disk() {
     let app = App::new();
     let typed = [app.typed()];
     app.without_the_library(|client| {
-        assert_eq!(client.store_notes_in_libraries(&typed), typed);
+        assert_eq!(client.store_notes_in_libraries(&typed), [NoteEnd::Left]);
     });
     assert!(!app.file().exists());
-    assert_eq!(app.mac.client.store_notes_in_libraries(&typed), []);
+    let ends = app.mac.client.store_notes_in_libraries(&typed);
+    assert_eq!(ends, [NoteEnd::InLibrary]);
     assert_eq!(app.note().as_deref(), Some(TYPED));
 }
 
@@ -718,4 +719,24 @@ fn of_two_waiting_reviews_with_one_text_the_newer_one_stays() {
     assert_eq!(app.review().as_deref(), Some("New"));
     assert_eq!(app.in_the_file(), from_ref(&newer));
     assert_eq!(app.undecided(), [newer], "the page shows it");
+}
+
+#[test]
+fn a_store_in_the_library_gives_the_end_of_each_review() {
+    use NoteEnd::{BehindNewer, InLibrary, Left};
+    let app = App::new();
+    let one = app.typed_review(Some("one"), &[Some("Old")]);
+    let two = app.typed_review(Some("two"), &[Some("Old"), Some("one")]);
+    let three = app.typed_review(Some("three"), &[Some("New"), Some("one")]);
+    let typed = [one, two, three];
+    for (review, wanted, stored) in [
+        ("Another", [BehindNewer, Left, Left], "Another"),
+        ("New", [InLibrary, Left, InLibrary], "three"),
+        ("one", [InLibrary, Left, InLibrary], "three"),
+    ] {
+        app.set_review(Some(review));
+        let ends = app.mac.client.store_notes_in_libraries(&typed);
+        assert_eq!(ends, wanted, "{review}");
+        assert_eq!(app.review().as_deref(), Some(stored), "{review}");
+    }
 }

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ryn_api::{Backend, ErrorKind, WaitingNote};
+use ryn_api::{Backend, ErrorKind, NoteEnd, WaitingNote};
 
 use super::{Field, Kept, NO_REVIEW_FIELD, Notes, Page, UnsavedNotes, drop_decided};
 use crate::book::ReviewSave;
@@ -16,13 +16,14 @@ pub struct TypedTexts {
     listed: u64,
 }
 
-/// The answer of the check about the `asked` texts. The ones that are not `left` have a place.
+/// The answer of the check about the `asked` texts.
 #[derive(Debug, Clone, Default)]
 pub struct Checked {
     pub asked: Vec<WaitingNote>,
     in_library: Vec<Kept>,
     pub reviews_in_library: Vec<ReviewSave>,
     left: Vec<WaitingNote>,
+    behind_newer: Vec<WaitingNote>,
 }
 
 fn has_text(notes: &[WaitingNote], text: &WaitingNote) -> bool {
@@ -39,7 +40,11 @@ impl Checked {
     /// `None`: the user typed another text since.
     pub fn lost(&self, typed: &[WaitingNote]) -> Option<Vec<WaitingNote>> {
         let knows_all = typed.iter().all(|note| has_text(&self.asked, note));
-        let is_lost = |note: &&WaitingNote| note.text.is_some() && has_text(&self.left, note);
+        let is_alone = |note: &WaitingNote| !typed.iter().any(|newer| newer.is_over(note));
+        let is_lost = |note: &&WaitingNote| {
+            let waits_alone = has_text(&self.behind_newer, note) && is_alone(note);
+            note.text.is_some() && (has_text(&self.left, note) || waits_alone)
+        };
         knows_all.then(|| typed.iter().filter(is_lost).cloned().collect())
     }
 }
@@ -233,9 +238,16 @@ impl UnsavedNotes {
         let before = texts.notes.in_libraries(backend);
         texts.drop_old(&self.notes.lock());
         let asked = texts.notes.waiting();
-        let mut left = backend.store_notes_in_libraries(&asked);
+        let ends = backend.store_notes_in_libraries(&asked);
+        let with_end = |wanted| {
+            let notes = asked.iter().zip(&ends).filter(|(_, end)| **end == wanted);
+            notes.map(|(note, _)| note.clone()).collect::<Vec<_>>()
+        };
+        let mut left = with_end(NoteEnd::Left);
+        let mut behind_newer = with_end(NoteEnd::BehindNewer);
+        let waits = |note| has_text(&left, note) || has_text(&behind_newer, note);
         let kept = texts.notes.in_order().into_iter();
-        let taken = kept.filter(|kept| !has_text(&left, &kept.note));
+        let taken = kept.filter(|kept| !waits(&kept.note));
         let in_library: Vec<Kept> = taken.cloned().collect();
         let stored = Notes {
             kept: in_library.clone(),
@@ -254,12 +266,15 @@ impl UnsavedNotes {
         });
         // An earlier check wrote these ones, and they are still there.
         let on_disk = self.notes.lock().on_disk.clone();
-        left.retain(|note| !has_text(&on_disk, note));
+        for waiting in [&mut left, &mut behind_newer] {
+            waiting.retain(|note| !has_text(&on_disk, note));
+        }
         Checked {
             asked,
             in_library,
             reviews_in_library,
             left,
+            behind_newer,
         }
     }
 

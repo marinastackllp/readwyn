@@ -84,8 +84,8 @@ pub const MAX_BOOK_SHELVES: usize = 1000;
 
 pub use annotation::{
     Annotation, AnnotationAnchor, AnnotationContext, AnnotationKind, AnnotationLocation,
-    ChangedNote, Footnote, HighlightChange, HighlightColor, LabelPlace, PageNumber, ReviewAnswer,
-    ReviewChange, ReviewStep, SOURCE_MAC, WaitingNote, join_notes, review_text,
+    ChangedNote, Footnote, HighlightChange, HighlightColor, LabelPlace, NoteEnd, PageNumber,
+    ReviewAnswer, ReviewChange, ReviewStep, SOURCE_MAC, WaitingNote, join_notes, review_text,
 };
 pub use appearance::{
     Accent, Accessibility, Appearance, LargerText, Scheme, StoredAccessibility, SystemAccessibility,

@@ -455,10 +455,11 @@ fn a_typed_review_shows_below_the_one_of_the_library_and_a_look_decides_nothing(
 
 #[test]
 fn the_review_that_the_user_leaves_in_the_field_is_the_review_of_the_library() {
+    let after_the_first_quit = quit_with_two_reviews();
     for wanted in [Some(TYPED), Some(OTHER_REVIEW), None] {
         for saves in [true, false] {
             let way = format!("{wanted:?}, saves: {saves}");
-            let computer = quit_with_two_reviews();
+            let computer = after_the_first_quit.copy();
             let mut cx = TestAppContext::single();
             let (view, vcx) = computer.start(&mut cx);
             show_review(&view, vcx);
@@ -784,4 +785,36 @@ fn a_save_over_an_older_load_replaces_no_saved_review() {
     assert_eq!(computer.review().as_deref(), Some(long));
     let both = format!("{long}\n\nOld. One more word.");
     assert_eq!(review_field(&view, vcx), both);
+}
+
+#[test]
+fn a_refused_review_stays_after_a_cancelled_quit_and_a_step_back_on_a_full_disk() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    replace_review(vcx, TYPED);
+    computer.set_review(OTHER_REVIEW);
+    *computer.disk_is_full.lock().unwrap() = true;
+    wait_for_the_save(vcx);
+    assert_eq!(review_field(&view, vcx), BOTH_REVIEWS);
+    computer.set_review("Newest");
+    let cancel_a_quit = |vcx: &mut VisualTestContext| {
+        assert!(!vcx.simulate_system_quit(), "the app must ask");
+        settle(vcx);
+        let lost = view.read_with(vcx, |v, _| v.state.quit.lost.clone());
+        click_on(vcx, "quit-alert-cancel");
+        lost.into_iter()
+            .filter_map(|note| note.text)
+            .collect::<Vec<_>>()
+    };
+    vcx.simulate_input("x");
+    assert_eq!(cancel_a_quit(vcx), [format!("{BOTH_REVIEWS}x")]);
+    press(vcx, "backspace");
+    assert_eq!(review_field(&view, vcx), BOTH_REVIEWS);
+    assert_eq!(cancel_a_quit(vcx), [TYPED]);
+    *computer.disk_is_full.lock().unwrap() = false;
+    end(true, view, vcx);
+    assert_eq!(computer.review().as_deref(), Some("Newest"));
+    assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
 }

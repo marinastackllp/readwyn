@@ -6729,6 +6729,19 @@ impl<'a> ReviewPage<'a> {
         }
     }
 
+    fn lost_at_a_quit(&self) -> Vec<String> {
+        let texts = self.unsaved.typed_texts(|texts| {
+            let saves = self.state.book.review.unsaved_saves(&self.field);
+            for save in saves.clone() {
+                texts.review(save);
+            }
+            saves
+        });
+        let checked = self.unsaved.check_at_end(&self.mac.client, texts);
+        let lost = checked.lost(&checked.asked).unwrap().into_iter();
+        lost.filter_map(|note| note.text).collect()
+    }
+
     fn quit(mut self) {
         for save in self.state.book.review.take_unsaved(&self.field) {
             self.unsaved.review(save);
@@ -6979,5 +6992,54 @@ fn a_save_over_the_offline_copy_replaces_no_saved_review_that_the_field_did_not_
         assert_eq!(page.field, both, "leaves: {leaves}");
         page.change(&format!("{both}!"));
         assert_eq!(on_a(), Some(format!("{both}!")), "leaves: {leaves}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refused_review_stays_after_a_cancelled_quit_and_a_step_back_on_a_full_disk() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (new, both) = ("New.", "New.\n\nMy long typed review.");
+    for (is_away, is_full) in [(true, true), (true, false), (false, true), (false, false)] {
+        let way = format!("away: {is_away}, full at the second quit: {is_full}");
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        let write = |text: &str| a.client.set_review(&library, book, Some(text.into()));
+        let folder = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&b.paths.app_support, mode).unwrap();
+        };
+        write("Old.").unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        write(new).unwrap();
+        folder(0o500);
+        if std::fs::write(b.paths.app_support.join("probe"), b"").is_ok() {
+            return ryn_test_rules::skip("the test runs as the superuser");
+        }
+        page.change("My long typed review.");
+        assert_eq!(page.field, both, "{way}");
+        if is_away {
+            relay.cut_open_connections();
+        } else {
+            write("Newest.").unwrap();
+        }
+        page.type_only(&format!("{both}x"));
+        assert_eq!(page.lost_at_a_quit(), [format!("{both}x")], "{way}");
+        page.type_only(both);
+        if !is_full {
+            folder(0o700);
+        }
+        let named: &[&str] = if is_full {
+            &["My long typed review."]
+        } else {
+            &[]
+        };
+        assert_eq!(page.lost_at_a_quit(), named, "{way}");
+        folder(0o700);
+        page.quit();
+        relay.open();
+        b.client.check_connection().unwrap();
+        let review = if is_away { new } else { "Newest." };
+        let shown = format!("{review}\n\nMy long typed review.");
+        assert_eq!(ReviewPage::open(&b, &library, book).field, shown, "{way}");
     }
 }

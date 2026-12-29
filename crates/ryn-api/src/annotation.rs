@@ -290,6 +290,26 @@ impl ReviewChange {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteEnd {
+    InLibrary,
+    BehindNewer,
+    Left,
+}
+
+impl NoteEnd {
+    pub fn of_each(notes: &[WaitingNote], left: &[WaitingNote]) -> Vec<Self> {
+        let end_of = |note| {
+            if left.contains(note) {
+                Self::Left
+            } else {
+                Self::InLibrary
+            }
+        };
+        notes.iter().map(end_of).collect()
+    }
+}
+
 /// The library stores a review without the spaces at its ends, and no empty review.
 pub fn review_text(review: Option<&str>) -> Option<&str> {
     review.map(str::trim).filter(|review| !review.is_empty())

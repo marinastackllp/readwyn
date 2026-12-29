@@ -2761,9 +2761,9 @@ impl NotebookCalls for Client {
         self.end_waiting_notes(notes)
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
         let _shown = self.waiting_notes.shown.lock();
-        self.store_notes(notes)
+        self.store_in_libraries(notes).ends
     }
 
     fn waiting_notes_come_first(&self) -> ApiResult<()> {

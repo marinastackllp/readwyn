@@ -1,7 +1,7 @@
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId, PartialBackend, ReviewAnswer,
-    ReviewStep, WaitingNote,
+    ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId, NoteEnd, PartialBackend,
+    ReviewAnswer, ReviewStep, WaitingNote,
 };
 
 use super::{OtherReview, ReviewField, ReviewLine, ReviewSave, actions};
@@ -61,15 +61,25 @@ impl PartialBackend for Computer {
         Ok(())
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let mut left = Vec::new();
-        for note in notes.iter().rev() {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
+        let mut ends = vec![NoteEnd::Left; notes.len()];
+        for (at, note) in notes.iter().enumerate().rev() {
+            if ends[at] != NoteEnd::Left {
+                continue;
+            }
             let answer = self.change_review(&note.library, note.book, &note.review_change());
-            if answer != Ok(ReviewAnswer::Stored) {
-                left.insert(0, note.clone());
+            let mut of_older = NoteEnd::BehindNewer;
+            if answer == Ok(ReviewAnswer::Stored) {
+                ends[at] = NoteEnd::InLibrary;
+                of_older = NoteEnd::InLibrary;
+            }
+            for (older, end) in notes[..at].iter().zip(&mut ends) {
+                if *end == NoteEnd::Left && note.is_over(older) {
+                    *end = of_older;
+                }
             }
         }
-        left
+        ends
     }
 
     fn waiting_reviews(
@@ -792,4 +802,34 @@ fn a_save_below_a_refused_text_names_no_earlier_saved_text() {
     page.save();
     assert_eq!(page.review().as_deref(), Some("Mine."));
     assert_eq!(page.field, "Mine.\n\nLast.");
+}
+
+#[test]
+fn a_step_back_during_a_check_of_a_quit_is_no_text_that_has_a_place() {
+    for is_on_disk in [false, true] {
+        let mut page = page_with_a_refused_save_on_a_full_disk();
+        if is_on_disk {
+            *page.computer.is_full.lock() = false;
+            check_a_quit(&page);
+            *page.computer.is_full.lock() = true;
+        }
+        let shown = page.field.clone();
+        *page.computer.review.lock() = Some("Newest.".into());
+        page.change(&format!("{shown}x"));
+        let texts = typed_texts(&page);
+        let checked = page.unsaved.check_at_end(&page.computer, texts);
+        let named = |typed: &[WaitingNote]| {
+            let lost = checked.lost(typed).expect("the check knows each text");
+            lost.into_iter().map(|note| note.text).collect::<Vec<_>>()
+        };
+        let newer = Some(format!("{shown}x"));
+        assert_eq!(named(&checked.asked), [newer], "{is_on_disk}");
+        page.change(&shown);
+        typed_texts(&page);
+        let typed = Some("Typed.".to_owned());
+        let is_lost = (!is_on_disk).then(|| typed.clone());
+        let lost = named(&page.unsaved.typed());
+        assert_eq!(lost, Vec::from_iter(is_lost), "{is_on_disk}");
+        assert_eq!(waiting_texts(&page), [typed], "{is_on_disk}");
+    }
 }

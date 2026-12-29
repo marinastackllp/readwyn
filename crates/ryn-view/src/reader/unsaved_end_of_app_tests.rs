@@ -1,5 +1,5 @@
 use ryn_api::{
-    ApiError, BookDetail, BookId, ErrorKind, HighlightChange, HighlightColor, LibraryId,
+    ApiError, BookDetail, BookId, ErrorKind, HighlightChange, HighlightColor, LibraryId, NoteEnd,
     PartialBackend, ReviewStep,
 };
 
@@ -367,13 +367,13 @@ impl PartialBackend for FullDisk {
         Err(ApiError::other("The disk is full."))
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
         if self.is_away {
-            return notes.to_vec();
+            return NoteEnd::of_each(notes, notes);
         }
         let taken = notes.iter().map(|note| note.text.clone());
         self.stored.lock().extend(taken);
-        Vec::new()
+        NoteEnd::of_each(notes, &[])
     }
 }
 
@@ -615,7 +615,7 @@ impl PartialBackend for OneNote<'_> {
         Err(ApiError::other("The disk is full."))
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
         for note in notes {
             if let Some(change) = note.change_of(self.note().as_deref()) {
                 self.update_highlight(&note.library, note.book, "h", &change)
@@ -623,7 +623,7 @@ impl PartialBackend for OneNote<'_> {
             }
         }
         (self.during)();
-        Vec::new()
+        NoteEnd::of_each(notes, &[])
     }
 }
 
@@ -797,7 +797,8 @@ fn two_texts_that_wait_for_one_note_replace_their_earlier_texts() {
             .enumerate()
             .filter(|(at, _)| Some(*at) != refused);
         let taken: Vec<_> = taken.map(|(_, note)| note.clone()).collect();
-        assert_eq!(library.store_notes_in_libraries(&taken), []);
+        let ends = library.store_notes_in_libraries(&taken);
+        assert_eq!(ends, vec![NoteEnd::InLibrary; taken.len()]);
         assert_eq!(library.note().as_deref(), Some(wanted), "{refused:?}");
     }
 }
@@ -1021,8 +1022,8 @@ impl PartialBackend for Away {
         Err(ApiError::other("The disk is full."))
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        notes.to_vec()
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
+        NoteEnd::of_each(notes, notes)
     }
 }
 
@@ -1088,7 +1089,7 @@ impl PartialBackend for OtherWrites<'_> {
         Err(ApiError::other("The disk is full."))
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
         self.0.write("other");
         self.0.store_notes_in_libraries(notes)
     }
