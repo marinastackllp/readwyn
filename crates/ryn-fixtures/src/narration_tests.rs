@@ -30,7 +30,7 @@ fn the_audio_file_of_a_chapter_is_as_long_as_its_clips() {
 
 #[test]
 fn the_smil_file_and_the_chapter_name_each_part_and_the_package_links_them() {
-    let files = files(&Voice::Tone).unwrap();
+    let files = files_in(&Voice::Tone, Audio::Aac).unwrap();
     let text = |name: &str| {
         let (_, bytes) = files.iter().find(|(path, _)| path == name).unwrap();
         String::from_utf8(bytes.clone()).unwrap()
