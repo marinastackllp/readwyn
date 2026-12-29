@@ -274,7 +274,7 @@ fn a_changed_book_comes_with_the_newest_changes() {
 }
 
 #[test]
-fn a_book_that_leaves_a_shelf_without_a_change_is_found_by_a_reread_of_that_shelf() {
+fn a_book_that_leaves_or_joins_a_shelf_without_a_change_is_found_by_a_reread_of_that_shelf() {
     let service = three();
     let copy = first(&service);
     service.quiet("2", |s| s.shelves.retain(|x| x != "owned"));
@@ -288,6 +288,18 @@ fn a_book_that_leaves_a_shelf_without_a_change_is_found_by_a_reread_of_that_shel
     assert_eq!(service.reads(), ["counts", "changed", "shelf owned"]);
     assert_eq!(on(&next, "2").unwrap().shelves, ["sci-fi"]);
     assert_eq!(on(&next, "1").unwrap().shelves, ["owned"]);
+
+    service.quiet("1", |s| s.shelves.push("sci-fi".to_owned()));
+    let (joined, read) = again(&service, next, NOW + DAY);
+    assert_eq!(
+        read,
+        LibraryRead::Changes {
+            reread: vec!["sci-fi".to_owned()]
+        }
+    );
+    assert_eq!(on(&joined, "1").unwrap().shelves, ["owned", "sci-fi"]);
+    let (_, read) = again(&service, joined, NOW + DAY);
+    assert_eq!(read, LibraryRead::Changes { reread: vec![] });
 }
 
 #[test]
@@ -438,15 +450,24 @@ fn rereads_that_cost_more_than_the_whole_list_are_the_whole_list() {
 fn a_push_moves_the_counts_so_the_next_read_rereads_nothing() {
     let service = three();
     let mut copy = first(&service);
-    service.quiet("1", |s| s.shelves.clear());
-    copy.pushed(
-        "1",
-        "Book 1",
-        &ServiceBookState {
-            status: Some(ReadingStatus::Read),
-            ..ServiceBookState::default()
-        },
-    );
+    let one = ServiceBookState {
+        status: Some(ReadingStatus::Read),
+        shelves: Vec::new(),
+        rating: Some(15),
+        review: Some("Good.".to_owned()),
+        review_spoilers: true,
+        read_at: Some(Timestamp(DAY)),
+        ..ServiceBookState::default()
+    };
+    service.quiet("1", |s| {
+        s.shelves.clear();
+        s.rating = one.rating;
+        s.review = one.review.clone();
+        s.review_spoilers = one.review_spoilers;
+        s.read_at = one.read_at;
+    });
+    copy.pushed("1", "Book 1", &one);
+    assert_eq!(on(&copy, "1").unwrap().shown(), one);
     service
         .books
         .lock()
@@ -462,6 +483,6 @@ fn a_push_moves_the_counts_so_the_next_read_rereads_nothing() {
     );
     let (next, read) = again(&service, copy, NOW + DAY);
     assert_eq!(read, LibraryRead::Changes { reread: vec![] });
-    assert!(on(&next, "1").unwrap().shelves.is_empty());
+    assert_eq!(on(&next, "1").unwrap().shown(), one);
     assert!(on(&next, "4").is_some());
 }
