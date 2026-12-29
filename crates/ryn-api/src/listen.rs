@@ -149,6 +149,10 @@ pub struct ListenState {
     pub end: u32,
     #[serde(default)]
     pub word: Option<std::ops::Range<u32>>,
+    /// `word` is a passage of a recording, with no word times. It is not `narration`: that one also
+    /// changes as soon as the user chooses a voice.
+    #[serde(default)]
+    pub passage: bool,
     pub voice: Option<VoiceOption>,
     pub speed: f32,
     pub chapter_seconds_left: Option<u32>,
@@ -169,6 +173,7 @@ impl Default for ListenState {
             start: 0,
             end: 0,
             word: None,
+            passage: false,
             voice: None,
             speed: 1.0,
             chapter_seconds_left: None,

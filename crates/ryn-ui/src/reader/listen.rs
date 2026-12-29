@@ -139,6 +139,7 @@ impl ReaderView {
     }
 
     fn start_listening(&mut self, cx: &mut Context<Self>) {
+        self.finish_turn(cx);
         let (chapter, offset) = self.model.reading_place();
         self.start_listening_at(chapter, offset, false, cx);
     }
@@ -245,6 +246,7 @@ impl ReaderView {
             return true;
         }
         self.keep_place_without_frame(cx);
+        self.follow_voice(cx);
         // A state from before a choice of the voice menu would give the voice chip the old voice
         // again.
         let mark = self.model.listen.poll_mark();
@@ -258,7 +260,7 @@ impl ReaderView {
                     view.model.say(words);
                 }
                 view.model.voice_read_on(&new);
-                view.follow_voice(new, cx);
+                view.follow_voice(cx);
             }
             if !ended && matches!(view.model.listen.state.status, ListenStatus::Ended) {
                 view.model.say(text!("reader-listen-ended"));
@@ -274,25 +276,32 @@ impl ReaderView {
             .any(|(c, shown)| *c == chapter && shown.start < range.end && range.start < shown.end)
     }
 
-    /// Until its chapter loads, the page of a jump shows no text, and only `target` gives its place.
-    fn waits_for_load_at(&self, chapter: u32, range: &std::ops::Range<u32>) -> bool {
-        let place = &self.model.place;
-        place.spread.chapter == chapter
-            && place
-                .target()
-                .is_some_and(|target| (range.start..=range.end).contains(&target))
-    }
-
     fn away_from_voice(&self) -> bool {
-        if !self.model.listen.bar_shows() || self.is_turning() {
+        let listen = &self.model.listen;
+        if !listen.bar_shows() || !listen.user_moved() || self.is_turning() {
             return false;
         }
         self.model
             .listen
             .spoken_place()
             .is_some_and(|(chapter, range)| {
-                !self.shows_sentence(chapter, &range) && !self.waits_for_voice(chapter, &range)
+                !self.shows_sentence(chapter, &range)
+                    && !self.waits_for_voice(chapter, &range)
+                    && !self.waits_for_page()
             })
+    }
+
+    /// Only the load can say if the page of the user holds the words that the voice read.
+    fn waits_for_page(&self) -> bool {
+        let pages = &self.model.pages;
+        let start = self.model.start_before_layout();
+        !self.model.shows_spread()
+            && !pages.failed.contains(&self.model.place.spread.chapter)
+            && self
+                .model
+                .listen
+                .heard()
+                .is_some_and(|heard| start.is_some_and(|start| heard.read_past(start)))
     }
 
     fn waits_for_voice(&self, chapter: u32, range: &std::ops::Range<u32>) -> bool {
@@ -312,35 +321,92 @@ impl ReaderView {
         reader_listen::waits_for_voice(range, &sentence, &shown)
     }
 
-    /// Without `waits_for_voice`, the page turns back one spread and forward again as listening
-    /// starts.
-    fn follow_voice(&mut self, new: reader_listen::NewPlace, cx: &mut Context<Self>) {
+    fn stays_away(&mut self, heard: &reader_listen::NewPlace) -> bool {
+        if !self.model.listen.user_moved() {
+            return false;
+        }
+        if !self.model.shows_spread() {
+            let start = self.model.start_before_layout();
+            let reads = start.is_some_and(|start| heard.read_past(start));
+            if self.model.place.target().is_some() && !reads {
+                self.model.listen.answer();
+            }
+            return true;
+        }
+        let read = heard.read_some_of(&self.model.text_in_view());
+        if read {
+            self.model.listen.page_follows();
+        } else {
+            self.model.listen.answer();
+        }
+        !read
+    }
+
+    /// The user moved ahead on the page of the voice, and a new layout shows that place on a later
+    /// page.
+    fn is_ahead_of(&self, heard: &reader_listen::NewPlace) -> bool {
+        let page = if self.model.shows_spread() {
+            self.shown_ranges()
+        } else {
+            let start = self.model.start_before_layout();
+            start.map(|(of, at)| (of, at..at)).into_iter().collect()
+        };
+        heard.comes_to(&page) && !self.waits_for_voice(heard.place.0, &heard.place.1)
+    }
+
+    /// Each poll calls it: the page can answer a word only after its turn or its load ends.
+    fn follow_voice(&mut self, cx: &mut Context<Self>) {
         if self.is_turning() {
             return;
         }
-        let (chapter, range) = new.place;
+        let Some(heard) = self.model.listen.heard() else {
+            return;
+        };
+        if self.stays_away(&heard) || self.model.listen.is_answered() {
+            return;
+        }
+        let goes_back = self.model.listen.went_back();
+        let end = self.model.end_ahead().filter(|_| !goes_back);
+        if end.is_none() && self.is_ahead_of(&heard) {
+            self.model.listen.page_moved();
+            return;
+        }
+        let (chapter, range) = heard.place;
+        let read_to = self.model.listen.read_to();
         let last_line = |(chapter, range): &(u32, std::ops::Range<u32>)| {
             let last = range.end.saturating_sub(1).max(range.start);
             let reads = self.model.reads_last_line(*chapter, last, ReadBy::Voice);
             reads.then_some(last)
         };
         let to_end = last_line(&(chapter, range.clone()))
-            .filter(|_| new.previous.as_ref().and_then(last_line).is_none())
+            .filter(|_| read_to.is_some())
+            .filter(|_| heard.previous.as_ref().and_then(last_line).is_none())
             .and_then(|last| self.model.scroll_to_end(chapter, last, ReadBy::Voice));
-        let shown = self.shows_sentence(chapter, &range) && to_end.is_none();
-        let waits = new
-            .previous
-            .as_ref()
-            .is_some_and(|(chapter, range)| self.waits_for_load_at(*chapter, range));
-        let previous = new
-            .previous
-            .map(|(chapter, range)| waits || self.shows_sentence(chapter, &range));
-        if !reader_listen::follows(shown, previous) || self.waits_for_voice(chapter, &range) {
+        self.go_with_voice(chapter, &range, to_end, cx);
+        if let Some(end) = end {
+            self.model.keep_end(end);
+        }
+        self.model.hear(chapter, read_to);
+        self.model.listen.page_follows();
+        self.model.listen.answer();
+    }
+
+    /// Without `waits_for_voice`, the page turns back one spread and forward again as listening
+    /// starts. Without `stays_at`, each word that no page holds closes the panels.
+    fn go_with_voice(
+        &mut self,
+        chapter: u32,
+        range: &std::ops::Range<u32>,
+        to_end: Option<f32>,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = self.shows_sentence(chapter, range) && to_end.is_none();
+        if shown || self.waits_for_voice(chapter, range) {
             return;
         }
         self.model.end_heard_place();
         let offset = self.model.voice_offset(chapter, range.clone());
-        if waits && self.model.place.spread.chapter == chapter {
+        if !self.model.shows_spread() && self.model.place.spread.chapter == chapter {
             // `go_to` closes the open panels and asks for a failed chapter again without a pause.
             self.model.move_before_layout(offset);
             return;
@@ -358,7 +424,7 @@ impl ReaderView {
         });
         if next {
             self.next_page(cx);
-        } else {
+        } else if !self.model.stays_at(chapter, offset) {
             self.model.read_over_kept_place(chapter, range.start);
             self.go_to(chapter, offset, cx);
         }
@@ -366,15 +432,16 @@ impl ReaderView {
 
     fn back_to_voice(&mut self, cx: &mut Context<Self>) {
         if let Some((chapter, range)) = self.model.listen.spoken_place() {
-            self.model.listen.restart_follow();
             self.model.end_heard_place();
             let offset = self.model.voice_offset(chapter, range);
             self.go_to(chapter, offset, cx);
+            self.model.listen.restart_follow();
             cx.notify();
         }
     }
 
     fn listen_from_page(&mut self, cx: &mut Context<Self>) {
+        self.finish_turn(cx);
         let (chapter, offset) = self.model.reading_place();
         self.listen_from(chapter, offset, cx);
     }
@@ -430,8 +497,8 @@ impl ReaderView {
             move |view, reply, cx| {
                 match reply {
                     Ok(state) => {
-                        if let Some(new) = view.model.listen.apply_seek(seek, state) {
-                            view.follow_voice(new, cx);
+                        if view.model.listen.apply_seek(seek, state).is_some() {
+                            view.follow_voice(cx);
                         }
                     }
                     Err(error) => {
@@ -453,8 +520,8 @@ impl ReaderView {
         let is_speed = matches!(control, ListenControl::Speed(_));
         let work = move |backend: &dyn Backend| listen::control(backend, &control);
         let done = |view: &mut Self, state, cx: &mut Context<Self>| {
-            if let Some(new) = view.model.listen.apply_state(state) {
-                view.follow_voice(new, cx);
+            if view.model.listen.apply_state(state).is_some() {
+                view.follow_voice(cx);
             }
         };
         if is_speed {
@@ -1260,3 +1327,23 @@ mod failed_chapter_tests;
 #[cfg(test)]
 #[path = "listen_new_layout_tests.rs"]
 mod new_layout_tests;
+
+#[cfg(test)]
+#[path = "listen_page_follows_tests.rs"]
+mod page_follows_tests;
+
+#[cfg(test)]
+#[path = "listen_user_moves_tests.rs"]
+mod user_moves_tests;
+
+#[cfg(test)]
+#[path = "listen_narration_tests.rs"]
+mod narration_tests;
+
+#[cfg(test)]
+#[path = "listen_finished_book_tests.rs"]
+mod finished_book_tests;
+
+#[cfg(test)]
+#[path = "listen_picture_page_tests.rs"]
+mod picture_page_tests;

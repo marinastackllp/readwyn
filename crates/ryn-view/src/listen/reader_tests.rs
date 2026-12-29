@@ -155,11 +155,50 @@ fn a_language_without_voices_says_so_until_the_user_closes_the_offer() {
 
 #[test]
 fn the_page_follows_a_new_sentence_only_if_the_reader_stayed_with_the_voice() {
-    assert!(!follows(true, None));
-    assert!(!follows(true, Some(false)));
-    assert!(follows(false, None));
-    assert!(follows(false, Some(true)));
-    assert!(!follows(false, Some(false)));
+    let mut listen = ReaderListen::default();
+    listen.begin_open();
+    listen.apply_state(playing(1, 10, 40));
+    assert!(!listen.user_moved() && !listen.is_answered());
+    listen.answer();
+    assert!(!listen.user_moved() && listen.is_answered());
+    listen.page_moved();
+    assert!(listen.user_moved(), "only a move of the user ends it");
+    listen.apply_state(playing(1, 41, 80));
+    assert!(listen.user_moved(), "the voice alone does not start it");
+    listen.page_follows();
+    assert!(!listen.user_moved());
+    listen.page_moved();
+    listen.restart_follow();
+    assert!(!listen.user_moved(), "a new start of the voice");
+}
+
+#[test]
+fn the_voice_reaches_a_page_that_holds_a_part_of_what_it_read() {
+    let heard = |previous: Option<(u32, Range<u32>)>, place| NewPlace { place, previous };
+    let on = |heard: &NewPlace, shown: Range<u32>| heard.read_some_of(&[(1, shown)]);
+    let word = heard(Some((1, 10..14)), (1, 40..44));
+    assert!(on(&word, 0..11), "the last word before");
+    assert!(on(&word, 20..30), "a page that the voice read over");
+    assert!(on(&word, 43..90), "the new word");
+    assert!(!on(&word, 0..10) && !on(&word, 44..90));
+    assert!(word.read_past((1, 20)));
+    assert!(!word.read_past((1, 9)) && !word.read_past((1, 45)) && !word.read_past((2, 20)));
+    let next_chapter = heard(Some((0, 90..94)), (1, 5..9));
+    assert!(next_chapter.read_past((1, 0)), "the start of the chapter");
+    assert!(
+        next_chapter.read_past((0, 100)),
+        "the end of the chapter before"
+    );
+    let back = heard(Some((1, 40..44)), (1, 10..14));
+    assert!(on(&back, 12..30) && on(&back, 20..41));
+    assert!(!on(&back, 20..30), "the voice read nothing between");
+    let to = |heard: &NewPlace, shown: Range<u32>| heard.comes_to(&[(1, shown)]);
+    assert!(to(&word, 44..90) && to(&word, 60..90));
+    assert!(!to(&word, 20..90) && !to(&word, 0..20));
+    assert!(!to(&back, 60..90), "the voice went back");
+    let first = heard(None, (1, 40..44));
+    assert!(!to(&first, 60..90), "the start of listening");
+    assert!(on(&first, 43..90) && !on(&first, 0..40));
 }
 
 #[test]
@@ -541,4 +580,36 @@ fn only_the_reply_of_the_last_seek_moves_the_page() {
     let failed = listen.begin_seek();
     listen.seek_failed(failed);
     assert!(listen.poll_mark().is_some());
+}
+
+#[test]
+fn the_voice_read_a_passage_without_word_times_only_when_the_narration_ends() {
+    let passage = |status, start, end| ListenState {
+        status,
+        word: Some(start..end),
+        passage: true,
+        ..playing(3, start, end)
+    };
+    let mut listen = ReaderListen::default();
+    listen.begin_open();
+    let old = passage(ListenStatus::Ended, 40, 80);
+    assert_eq!(listen.apply_state(old), None, "the narrator before");
+    listen.apply_state(passage(ListenStatus::Playing, 40, 80));
+    assert_eq!(listen.read_to(), None);
+    listen.answer();
+    for status in [ListenStatus::Paused, ListenStatus::Failed(String::new())] {
+        assert_eq!(listen.apply_state(passage(status, 40, 80)), None);
+        assert_eq!(listen.read_to(), None);
+    }
+    let end = listen.apply_state(passage(ListenStatus::Ended, 40, 80));
+    assert_eq!(end.map(|new| new.place), Some((3, 79..80)));
+    assert_eq!(listen.read_to(), Some(79));
+    let again = passage(ListenStatus::Ended, 40, 80);
+    assert_eq!(listen.apply_state(again), None);
+    let mut word = playing(3, 0, 40);
+    word.word = Some(4..9);
+    listen.apply_state(word.clone());
+    assert_eq!(listen.read_to(), Some(8), "a voice with word times");
+    word.status = ListenStatus::Ended;
+    assert_eq!(listen.apply_state(word), None, "it read its last word");
 }

@@ -8,6 +8,7 @@ use ryn_api::{
 
 use ryn_text::text;
 
+use super::continuous::ReadBy;
 use super::flow::{Column, Place};
 use super::folio;
 use super::held::{Arrival, PlacedCaret, ReadPlace};
@@ -309,11 +310,11 @@ impl ReaderPlace {
         self.a11y_caret = place;
     }
 
-    pub(super) fn move_by_scroll(&mut self) {
+    pub(super) fn move_by_scroll(&mut self, forward: bool) {
         if self.placed_caret().is_some() {
             self.a11y_caret = None;
         }
-        self.held.turn();
+        self.held.turn(forward);
     }
 
     /// `read`: see [`super::held::HeldPlace::jump`].
@@ -411,6 +412,12 @@ impl ReaderModel {
         layout.pages.get(self.place.spread.page).map(|p| p.start)
     }
 
+    pub fn start_before_layout(&self) -> Option<(u32, u32)> {
+        let SpreadRef { chapter, page } = self.place.spread;
+        let start = (page == 0).then_some(0);
+        Some((chapter, self.place.target().or(start)?))
+    }
+
     pub fn reading_place(&self) -> (u32, u32) {
         let offset = self.place.target().or_else(|| self.current_offset());
         (self.place.spread.chapter, offset.unwrap_or(0))
@@ -487,7 +494,28 @@ impl ReaderModel {
     }
 
     fn arrives_at_end(&self) -> bool {
-        self.place.held.arrival() != Arrival::Shown && self.at_last_spread()
+        match self.place.held.arrival() {
+            Arrival::Opened | Arrival::Moved => self.at_last_spread(),
+            Arrival::Shown => false,
+            // In the view Scroll, the user can scroll back a part of a line from the end.
+            Arrival::Heard { chapter, offset } => self.on_last_line(chapter, offset, ReadBy::Voice),
+        }
+    }
+
+    pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
+        let was_end = self.at_end_of_book();
+        self.place.held.hear(chapter, read_to);
+        if self.at_end_of_book() && !was_end {
+            self.place.settled_page = None;
+        }
+    }
+
+    pub fn end_ahead(&self) -> Option<ReadPlace> {
+        self.place.held.end_ahead()
+    }
+
+    pub fn keep_end(&mut self, end: ReadPlace) {
+        self.place.held.keep_end(end);
     }
 
     /// `None`: no layout shows the place of the last move yet.
@@ -537,7 +565,7 @@ impl ReaderModel {
         };
         let placed = self.place.placed_caret();
         self.place.spread = turn.to;
-        self.place.held.turn();
+        self.place.held.turn(turn.direction == Direction::Forward);
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
@@ -655,6 +683,7 @@ impl ReaderModel {
         self.place.quiet_place = None;
         self.place.held.begin_turn();
         self.place.note_wash = None;
+        self.listen.page_moved();
         self.place.turn = Some(Turn {
             from: self.place.spread,
             to,
@@ -912,6 +941,7 @@ impl ReaderModel {
     pub(super) fn jump(&mut self, chapter: u32, offset: u32, read: Option<ReadPlace>) {
         self.place.turn = None;
         self.marks.end_selection();
+        self.listen.page_moved();
         self.place.go_to(chapter, offset, read);
     }
 

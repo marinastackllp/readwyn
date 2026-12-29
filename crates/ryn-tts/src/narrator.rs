@@ -202,6 +202,8 @@ pub struct NarratorState {
     pub chapter_seconds_left: Option<u32>,
     pub speed: f32,
     pub word: Option<Range<u32>>,
+    /// `word` is all of the text of a clip of a recording: the book gives no word times.
+    pub passage: bool,
 }
 
 type Pos = (u32, usize);
@@ -801,7 +803,6 @@ impl Shared {
         let word = self
             .spoken(&inner, 0)
             .map(|(sentence, text, before, part)| {
-                // The book gives no word times.
                 if self.narration.is_some() {
                     return sentence.start..sentence.end;
                 }
@@ -843,6 +844,7 @@ impl Shared {
             chapter_seconds_left: left,
             speed: inner.speed,
             word,
+            passage: self.narration.is_some(),
         }
     }
 }
