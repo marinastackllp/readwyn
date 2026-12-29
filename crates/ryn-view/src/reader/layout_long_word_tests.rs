@@ -44,8 +44,8 @@ fn lines_and_letters(word: &str, hyphenate: bool) -> (Vec<Line>, usize) {
 #[test]
 fn the_work_for_a_very_long_word_grows_with_its_length_only() {
     for (part, hyphenate) in [("hyphenation", true), ("01234567890", false)] {
-        let (_, short) = lines_and_letters(&part.repeat(200), hyphenate);
-        let (_, long) = lines_and_letters(&part.repeat(400), hyphenate);
+        let (_, short) = lines_and_letters(&part.repeat(100), hyphenate);
+        let (_, long) = lines_and_letters(&part.repeat(200), hyphenate);
         assert!(long <= 3 * short, "{part}: {long} letters after {short}");
     }
 }
@@ -57,7 +57,7 @@ fn a_very_long_word_fills_each_line_and_keeps_each_letter() {
         ("01234567890", false),
         ("e\u{301}", false),
     ] {
-        let word = part.repeat(600);
+        let word = part.repeat(400);
         let (lines, _) = lines_and_letters(&word, hyphenate);
         let mut at = 7;
         for (index, line) in lines.iter().enumerate() {

@@ -72,10 +72,10 @@ fn a_link_a_sign_in_a_line_and_an_ornament_do_not_open() {
 fn a_picture_fits_in_the_window_in_the_middle() {
     for size in [(1200, 900), (4000, 300), (300, 4000)] {
         let rect = open(size).rect();
-        assert!(near(
-            rect.width / rect.height,
-            size.0 as f32 / size.1 as f32
-        ));
+        assert!(
+            near(rect.width * size.1 as f32 / size.0 as f32, rect.height),
+            "its own shape: {rect:?}"
+        );
         assert!(near(rect.x, AREA.0 - rect.x - rect.width), "{rect:?}");
         assert!(near(rect.y, AREA.1 - rect.y - rect.height), "{rect:?}");
         assert!(rect.x >= INSET_X - 0.1 && rect.y >= INSET_Y - 0.1);
@@ -123,7 +123,7 @@ fn the_steps_of_the_zoom_end_at_the_fit_and_at_its_largest_size() {
     picture.fit();
     assert!(!picture.is_zoomed());
     picture.wheel_zoom(SWIPE_DISTANCE, (600.0, 300.0));
-    assert!(near(picture.zoom, ZOOM_STEP));
+    assert!((picture.zoom - ZOOM_STEP).abs() < 1e-4, "{}", picture.zoom);
 }
 
 #[test]
