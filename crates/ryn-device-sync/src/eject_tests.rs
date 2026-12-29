@@ -12,53 +12,43 @@ const MOUNTINFO: &str = "\
 
 #[test]
 fn the_source_of_a_mount_point_is_its_device() {
-    assert_eq!(
-        mount_source(MOUNTINFO.as_bytes(), Path::new("/media/admin/Kindle")),
-        Some("/dev/sdb1".to_owned())
-    );
-}
-
-#[test]
-fn a_space_in_the_mount_point_is_escaped_as_octal() {
-    assert_eq!(
-        mount_source(MOUNTINFO.as_bytes(), Path::new("/media/admin/KOBO eReader")),
-        Some("/dev/sdc1".to_owned())
-    );
-}
-
-#[test]
-fn a_path_that_is_no_mount_point_has_no_source() {
-    assert_eq!(
-        mount_source(MOUNTINFO.as_bytes(), Path::new("/media/admin")),
-        None
-    );
-    assert_eq!(
-        mount_source(
-            MOUNTINFO.as_bytes(),
-            Path::new("/media/admin/Kindle/documents")
-        ),
-        None
-    );
-    assert_eq!(mount_source(b"", Path::new("/media/admin/Kindle")), None);
-}
-
-#[test]
-fn the_last_mount_on_a_point_wins() {
+    let at = |name: &str| Path::new("/media").join("admin").join(name);
+    let kindle = at("Kindle");
+    let point = kindle.display();
+    let with = |line: &[u8]| [MOUNTINFO.as_bytes(), line].concat();
+    let table = with(b"");
     let stacked =
-        format!("{MOUNTINFO}600 512 8:49 / /media/admin/Kindle rw,relatime - vfat /dev/sdd1 rw\n");
-    assert_eq!(
-        mount_source(stacked.as_bytes(), Path::new("/media/admin/Kindle")),
-        Some("/dev/sdd1".to_owned())
-    );
-}
-
-#[test]
-fn a_line_without_the_separator_is_skipped() {
-    let broken = "512 22 8:17 / /media/admin/Kindle rw vfat /dev/sdb1 rw\n";
-    assert_eq!(
-        mount_source(broken.as_bytes(), Path::new("/media/admin/Kindle")),
-        None
-    );
+        with(format!("600 512 8:49 / {point} rw,relatime - vfat /dev/sdd1 rw\n").as_bytes());
+    let not_utf_8 = with(b"514 22 252:1 /x /mnt/caf\xe9 rw,relatime - ext4 /dev/vda1 rw\n");
+    let no_separator = format!("512 22 8:17 / {point} rw vfat /dev/sdb1 rw\n").into_bytes();
+    for (case, mountinfo, mount, source) in [
+        ("a mount point", &table, &kindle, Some("/dev/sdb1")),
+        (
+            "a space, which the kernel writes in octal",
+            &table,
+            &at("KOBO eReader"),
+            Some("/dev/sdc1"),
+        ),
+        ("a folder above", &table, &at(""), None),
+        ("a folder below", &table, &kindle.join("documents"), None),
+        (
+            "two mounts on one point",
+            &stacked,
+            &kindle,
+            Some("/dev/sdd1"),
+        ),
+        (
+            "another mount not in UTF-8",
+            &not_utf_8,
+            &kindle,
+            Some("/dev/sdb1"),
+        ),
+        ("a line without the separator", &no_separator, &kindle, None),
+        ("no mounts", &Vec::new(), &kindle, None),
+    ] {
+        let found = mount_source(mountinfo, mount);
+        assert_eq!(found.as_deref(), source, "{case}");
+    }
 }
 
 #[test]
@@ -81,27 +71,15 @@ fn a_busy_device_of_udisks_says_that_another_program_uses_it() {
 
 #[test]
 fn a_busy_unmount_tries_again_for_about_ten_seconds() {
-    assert_eq!(super::UNMOUNT_RETRIES, 5);
+    let unmount = ["unmount", "/dev/sdb"];
+    let (result, calls) = eject_calls(KOBO_WITH_CARD, Path::new(""), None, Some(unmount));
     assert_eq!(
-        super::UNMOUNT_PAUSE * super::UNMOUNT_RETRIES,
-        std::time::Duration::from_secs(10)
+        result.unwrap_err().message,
+        ryn_text::text!("core-device-in-use")
     );
-    let tries = std::cell::Cell::new(0);
-    let result = super::with_tries(
-        || {
-            tries.set(tries.get() + 1);
-            if tries.get() < 2 {
-                Err(super::Failure::Failed("target is busy".to_owned()))
-            } else {
-                Ok(())
-            }
-        },
-        super::Failure::is_busy,
-        std::time::Duration::ZERO,
-        super::UNMOUNT_RETRIES,
-    );
-    assert_eq!(result, Ok(()));
-    assert_eq!(tries.get(), 2);
+    assert!(calls.iter().all(|call| call == &unmount), "{calls:?}");
+    let pauses = super::UNMOUNT_PAUSE * (calls.len() as u32 - 1);
+    assert_eq!(pauses, std::time::Duration::from_secs(10));
 }
 
 #[test]
@@ -159,22 +137,15 @@ fn a_mount_point_that_a_link_reaches_has_its_source() {
     );
 }
 
-#[test]
-fn a_mount_of_the_system_whose_name_is_not_utf_8_hides_no_other_mount() {
-    let mut mountinfo = MOUNTINFO.as_bytes().to_vec();
-    mountinfo.extend(b"514 22 252:1 /x /mnt/caf\xe9 rw,relatime shared:1 - ext4 /dev/vda1 rw\n");
-    assert_eq!(
-        mount_source(&mountinfo, Path::new("/media/admin/Kindle")),
-        Some("/dev/sdb1".to_owned())
-    );
-}
-
 const CARD: &str = "/media/admin/KOBO SD";
 
 const KOBO_WITH_CARD: &str = "\
 512 22 8:16 / /media/admin/KOBOeReader rw,relatime shared:280 - vfat /dev/sdb rw
 513 22 8:33 / /media/admin/KOBO\\040SD rw,relatime shared:281 - vfat /dev/sdc1 rw
 ";
+
+/// 500 MB of buffered data, to a card that takes 5 MB in a second.
+const FULL_BUFFER: std::time::Duration = std::time::Duration::from_secs(100);
 
 fn eject_calls(
     mountinfo: &str,
@@ -189,9 +160,12 @@ fn eject_calls(
         Path::new("/media/admin/KOBOeReader"),
         card.map(Path::new),
         std::time::Duration::ZERO,
-        |args, _| {
+        |args, deadline| {
             let word = |arg: &std::ffi::OsStr| arg.to_str().unwrap().to_owned();
             let call = [word(args[0]), word(args[args.len() - 1])];
+            if call[0] == "unmount" {
+                assert!(deadline >= FULL_BUFFER, "{deadline:?}");
+            }
             let busy = in_use.is_some_and(|refused| call == refused);
             calls.borrow_mut().push(call);
             if busy {

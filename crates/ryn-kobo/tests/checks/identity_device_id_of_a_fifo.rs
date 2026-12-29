@@ -10,11 +10,10 @@ use ryn_device::identity::{DEVICE_ID_FILE, read_device_id};
 
 #[test]
 fn sec_device_id_of_a_fifo_does_not_block() {
-    let root = std::env::temp_dir().join(format!("ryn-kobo-sec-s28-0-{}-fifo", std::process::id()));
-    let mount = root.join("KOBOeReader");
+    let root = tempfile::tempdir().unwrap();
+    let mount = root.path().join("KOBOeReader");
     let id_file = mount.join(DEVICE_ID_FILE);
     fs::create_dir_all(id_file.parent().unwrap()).unwrap();
-    let _ = fs::remove_file(&id_file);
     let path = CString::new(id_file.as_os_str().as_bytes()).unwrap();
     // SAFETY: `path` is a valid C string that lives across the call.
     let made = unsafe { libc::mkfifo(path.as_ptr(), 0o600) };

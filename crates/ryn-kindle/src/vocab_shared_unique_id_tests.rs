@@ -69,6 +69,21 @@ fn a_word_of_a_removed_book_does_not_go_to_a_book_with_the_same_unique_id() {
 }
 
 #[test]
+fn a_word_of_a_removed_book_does_not_go_to_a_book_whose_title_starts_its_title() {
+    let (_root, device) = device_with(
+        &[KindleBook::new(
+            DUNE,
+            BookSpec::new("Dune", "Frank Herbert"),
+            1,
+        )],
+        "INSERT INTO BOOK_INFO VALUES ('b-dune', NULL, 'Messiah:00000002', 'en', 'Dune: Messiah', 'Frank Herbert');",
+    );
+    let words = device.read_words().unwrap().unwrap();
+    assert_eq!(words.len(), 1, "{words:?}");
+    assert_eq!(words[0].book_key(), None);
+}
+
+#[test]
 fn a_word_of_a_book_that_got_a_new_title_on_the_kindle_stays_with_it() {
     let (_root, device) = device_with(
         &[KindleBook::new(

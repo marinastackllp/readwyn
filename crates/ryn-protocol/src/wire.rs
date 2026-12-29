@@ -873,5 +873,9 @@ mod wire_streamed_body_tests;
 mod wire_hostile_frames_tests;
 
 #[cfg(test)]
+#[path = "wire_large_header_speed_tests.rs"]
+mod large_header_speed_tests;
+
+#[cfg(test)]
 #[path = "wire_raw_reply_tests.rs"]
 mod raw_reply_tests;

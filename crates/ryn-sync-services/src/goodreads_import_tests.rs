@@ -642,6 +642,9 @@ fn a_change_without_a_tick_counts_as_unticked() {
     let report = import(&plan, &[ticked], |_, _| Ok(true)).unwrap();
     assert_eq!(report.unticked, 1);
     assert_eq!(report.done.len(), 1);
+    let all = plan.found[0].change.clone().unwrap();
+    let report = import(&plan, &[all], |_, _| Ok(true)).unwrap();
+    assert_eq!(report.unticked, 0);
 }
 
 #[test]

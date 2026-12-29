@@ -1,22 +1,11 @@
 use super::super::figures::tests::{book, finish};
 use super::super::zone::Fixed;
+use super::tests::book_of;
 use super::*;
-use ryn_api::{BookId, LibraryId};
-
-fn card_book(facts: &Facts) -> impl Fn(usize, Option<Day>) -> ReviewBook + '_ {
-    move |i, finished| ReviewBook {
-        library: LibraryId("home".into()),
-        book: BookId(i as u64),
-        title: facts.books[i].title.clone(),
-        authors: facts.books[i].authors.clone(),
-        cover: None,
-        finished,
-    }
-}
 
 fn highest_rated(facts: &Facts) -> (u8, u32, usize) {
     let today = Day::new(2026, 12, 2);
-    let r = review(&Fixed(0), facts, &[], &[], 2026, today, &card_book(facts)).unwrap();
+    let r = review(&Fixed(0), facts, &[], &[], 2026, today, &book_of(facts)).unwrap();
     r.cards
         .iter()
         .find_map(|c| match c {
@@ -46,11 +35,7 @@ fn a_book_read_twice_is_not_one_more_book_with_the_rating() {
     let (rating, others, covers) = highest_rated(&facts);
     assert_eq!(rating, 10);
     assert_eq!(covers, 0, "no other book has 5 stars");
-    assert_eq!(
-        others, 0,
-        "bug: the card says \"and {others} more book with 5 stars\", but Piranesi is the only \
-         book with 5 stars"
-    );
+    assert_eq!(others, 0, "Piranesi is the only book with 5 stars");
 
     facts
         .books
@@ -61,11 +46,7 @@ fn a_book_read_twice_is_not_one_more_book_with_the_rating() {
     facts.reads.sort_by_key(|r| r.finished);
     let (_, others, covers) = highest_rated(&facts);
     assert_eq!(covers, 1);
-    assert_eq!(
-        others, 1,
-        "bug: the card says \"and {others} more books with 5 stars\", but only one other book \
-         has 5 stars"
-    );
+    assert_eq!(others, 1, "one other book has 5 stars");
 }
 
 #[test]
@@ -81,7 +62,7 @@ fn the_card_shows_the_books_of_the_highest_rating_only_up_to_its_grid() {
         ));
     }
     let today = Day::new(2026, 12, 2);
-    let r = review(&Fixed(0), &facts, &[], &[], 2026, today, &card_book(&facts)).unwrap();
+    let r = review(&Fixed(0), &facts, &[], &[], 2026, today, &book_of(&facts)).unwrap();
     let Some(ReviewCard::HighestRated {
         rating,
         others,

@@ -115,18 +115,11 @@ fn a_word_past_its_limit_is_left_out_and_a_value_past_its_limit_is_null() {
 #[test]
 fn a_word_list_past_its_limit_is_an_error() {
     let (_root, device) = device();
-    let conn = rusqlite::Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
-    conn.execute(
-        "INSERT INTO WordList (Text)
-             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
-             SELECT 'word ' || i FROM n",
-        [MAX_WORDS as i64 - 4],
-    )
-    .unwrap();
-    assert_eq!(device.read_words().unwrap().unwrap().len(), MAX_WORDS);
-    conn.execute("INSERT INTO WordList (Text) VALUES ('one more')", [])
-        .unwrap();
-    assert!(matches!(device.read_words(), Err(KoboError::Invalid(_))));
+    assert_eq!(device.read_words_up_to(4).unwrap().unwrap().len(), 4);
+    match device.read_words_up_to(3) {
+        Err(KoboError::Invalid(message)) => assert!(message.contains("3 words"), "{message}"),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -206,6 +199,41 @@ fn words_are_added_changed_and_deleted_in_the_guarded_write() {
     assert_eq!(device.read_words().unwrap().unwrap().len(), 4);
 }
 
+const THREE_LETTER_CODES: [(&str, &str); 32] = [
+    ("eng", "en"),
+    ("deu", "de"),
+    ("ger", "de"),
+    ("fra", "fr"),
+    ("fre", "fr"),
+    ("spa", "es"),
+    ("ita", "it"),
+    ("nld", "nl"),
+    ("dut", "nl"),
+    ("por", "pt"),
+    ("jpn", "ja"),
+    ("zho", "zh"),
+    ("chi", "zh"),
+    ("rus", "ru"),
+    ("swe", "sv"),
+    ("dan", "da"),
+    ("nor", "nb"),
+    ("nob", "nb"),
+    ("fin", "fi"),
+    ("pol", "pl"),
+    ("tur", "tr"),
+    ("cat", "ca"),
+    ("ces", "cs"),
+    ("cze", "cs"),
+    ("ell", "el"),
+    ("gre", "el"),
+    ("hun", "hu"),
+    ("kor", "ko"),
+    ("ara", "ar"),
+    ("heb", "he"),
+    ("hin", "hi"),
+    ("tam", "ta"),
+];
+
 #[test]
 fn a_word_gets_the_dictionary_of_its_book_language_if_the_device_has_it() {
     let (_root, device) = device();
@@ -224,4 +252,12 @@ fn a_word_gets_the_dictionary_of_its_book_language_if_the_device_has_it() {
     assert_eq!(dict_suffix(Some("fr-CA"), &available), "-fr-en");
     assert_eq!(dict_suffix(Some("ita"), &available), "-en");
     assert_eq!(dict_suffix(Some("xx-unknown"), &available), "-en");
+    let available = THREE_LETTER_CODES.map(|(_, two)| two.to_owned());
+    for (three, two) in THREE_LETTER_CODES {
+        let expected = match two {
+            "en" => "-en".to_owned(),
+            two => format!("-{two}-en"),
+        };
+        assert_eq!(dict_suffix(Some(three), &available), expected, "{three}");
+    }
 }

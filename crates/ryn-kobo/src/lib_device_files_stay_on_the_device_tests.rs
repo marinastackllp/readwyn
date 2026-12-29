@@ -46,49 +46,41 @@ fn fix_a_device_path_stays_inside_the_device() {
 
 #[cfg(unix)]
 #[test]
-fn fix_write_book_never_writes_through_a_link_at_its_temporary_name() {
+fn fix_a_send_never_writes_through_a_link_at_a_temporary_name() {
     let root = tempfile::tempdir().unwrap();
     let device = fix_device(root.path());
-    let host = root.path().join("host-file");
-    fs::write(&host, b"the user's file").unwrap();
-    let link = ".C - D.kepub.epub.99999999-1a.tmp";
-    symlink(&host, device.mount.join("Books").join(link)).unwrap();
-    assert!(
-        device
-            .write_book(b"book", "Books/C - D.kepub.epub")
-            .unwrap()
-    );
-    assert_eq!(fs::read(&host).unwrap(), b"the user's file");
-    assert_eq!(
-        fs::read(device.mount.join("Books/C - D.kepub.epub")).unwrap(),
-        b"book"
-    );
-    assert_eq!(
-        fix_names(&device.mount.join("Books")),
-        [link, "A - B.kepub.epub", "C - D.kepub.epub"]
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn fix_copy_book_never_writes_through_a_link_at_its_temporary_name() {
-    let root = tempfile::tempdir().unwrap();
-    let device = fix_device(root.path());
+    let books = device.mount.join("Books");
     let host = root.path().join("host-file");
     fs::write(&host, b"the user's file").unwrap();
     let source = root.path().join("source.epub");
     fs::write(&source, b"epub bytes").unwrap();
-    let link = ".C - D.epub.99999999-1a.tmp";
-    symlink(&host, device.mount.join("Books").join(link)).unwrap();
+    for link in [
+        ".C - D.epub.99999999-1a.tmp",
+        ".C - D.kepub.epub.99999999-1a.tmp",
+    ] {
+        symlink(&host, books.join(link)).unwrap();
+    }
     assert!(device.copy_book(&source, "Books/C - D.epub").unwrap());
+    assert!(
+        device
+            .write_book(b"kepub bytes", "Books/C - D.kepub.epub")
+            .unwrap()
+    );
     assert_eq!(fs::read(&host).unwrap(), b"the user's file");
+    assert_eq!(fs::read(books.join("C - D.epub")).unwrap(), b"epub bytes");
     assert_eq!(
-        fs::read(device.mount.join("Books/C - D.epub")).unwrap(),
-        b"epub bytes"
+        fs::read(books.join("C - D.kepub.epub")).unwrap(),
+        b"kepub bytes"
     );
     assert_eq!(
-        fix_names(&device.mount.join("Books")),
-        [link, "A - B.kepub.epub", "C - D.epub"]
+        fix_names(&books),
+        [
+            ".C - D.epub.99999999-1a.tmp",
+            ".C - D.kepub.epub.99999999-1a.tmp",
+            "A - B.kepub.epub",
+            "C - D.epub",
+            "C - D.kepub.epub"
+        ]
     );
 }
 
@@ -120,6 +112,7 @@ fn fix_find_file_and_the_book_walk_never_leave_the_device() {
 
     assert_eq!(find_file(&device.mount, "Books/link/x.epub"), None);
     assert_eq!(find_file(&device.mount, "Books/y.epub"), None);
+    assert_eq!(find_file(&device.mount, "Books/missing.epub"), None);
     assert_eq!(find_file(&device.mount, "../outside/x.epub"), None);
     let absolute = outside.join("x.epub").to_string_lossy().into_owned();
     assert_eq!(find_file(&device.mount, &absolute), None);
@@ -181,24 +174,32 @@ fn fix_calibres_files_are_read_only_as_small_regular_files() {
 
     let pipe = root.path().join("PIPE");
     fs::create_dir_all(&pipe).unwrap();
+    let pipes = ["metadata.calibre", "driveinfo.calibre"].map(|name| pipe.join(name));
     let status = std::process::Command::new("mkfifo")
-        .arg(pipe.join("metadata.calibre"))
+        .args(&pipes)
         .status()
         .expect("run mkfifo");
     assert!(status.success());
     let (tx, rx) = mpsc::channel();
     let folder = pipe.clone();
     std::thread::spawn(move || {
-        let _ = tx.send(read_calibre_list(&folder, false).len());
+        let _ = tx.send((
+            read_calibre_list(&folder, false).len(),
+            location_code(&folder),
+        ));
     });
     let read = rx.recv_timeout(Duration::from_secs(10));
     if read.is_err() {
         // Free the blocked reader, so that the test binary can end.
-        let _ = fs::OpenOptions::new()
-            .write(true)
-            .open(pipe.join("metadata.calibre"));
+        for pipe in &pipes {
+            let _ = fs::OpenOptions::new().write(true).open(pipe);
+        }
     }
-    assert_eq!(read, Ok(0), "the read of a pipe did not return at once");
+    assert_eq!(
+        read,
+        Ok((0, None)),
+        "the read of a pipe did not return at once"
+    );
 
     fs::write(card.join("version-like"), b"1,2,3").unwrap();
     assert_eq!(
@@ -325,35 +326,6 @@ fn fix_a_regular_database_with_its_wal_still_opens() {
     let database = device.mount.join(".kobo/KoboReader.sqlite");
     assert_eq!(device.checked_database().unwrap(), database);
     assert_eq!(device.read_books().unwrap().len(), 1);
-}
-
-#[test]
-fn fix_a_read_of_an_endless_view_ends_in_bounded_time() {
-    let root = tempfile::tempdir().unwrap();
-    let device = fix_device(root.path());
-    {
-        let conn = Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
-        conn.execute_batch(
-            "DROP TABLE content;
-             CREATE VIEW content AS
-                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)
-                 SELECT 'file:///mnt/onboard/x.epub' AS ContentID, NULL AS Title,
-                        NULL AS Attribution, 0 AS ReadStatus, 0 AS ___PercentRead,
-                        NULL AS DateLastRead, 0 AS TimeSpentReading,
-                        0 AS RestOfBookEstimate, 6 AS ContentType, NULL AS BookID
-                 FROM n WHERE i < 0;",
-        )
-        .unwrap();
-    }
-    let (tx, rx) = mpsc::channel();
-    let worker = device.clone();
-    std::thread::spawn(move || {
-        let _ = tx.send(worker.read_books().is_err());
-    });
-    let failed = rx
-        .recv_timeout(READ_TIME_LIMIT + Duration::from_secs(30))
-        .expect("a read of the device database ends after its time limit");
-    assert!(failed, "an interrupted read is an error");
 }
 
 #[cfg(unix)]

@@ -17,6 +17,8 @@ const ATOM: &str = "http://www.w3.org/2005/Atom";
 const NAVIGATION: &str = "application/atom+xml;profile=opds-catalog;kind=navigation";
 const ACQUISITION: &str = "application/atom+xml;profile=opds-catalog;kind=acquisition";
 
+const READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 struct Env {
     dir: tempfile::TempDir,
     server: Arc<Server>,
@@ -33,16 +35,21 @@ impl Env {
     }
 
     fn add(&self, spec: &BookSpec) -> ryn_api::BookId {
-        let path: PathBuf = self
-            .dir
-            .path()
-            .join("incoming")
-            .join(format!("{}.epub", spec.title.replace('/', "_")));
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, books::epub(spec)).unwrap();
-        let report = self.core().add_books(&self.library, &[path]).unwrap();
+        self.add_all(std::slice::from_ref(spec))[0]
+    }
+
+    fn add_all(&self, specs: &[BookSpec]) -> Vec<ryn_api::BookId> {
+        let folder = self.dir.path().join("incoming");
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |spec: &BookSpec| {
+            let path = folder.join(format!("{}.epub", spec.title.replace('/', "_")));
+            std::fs::write(&path, books::epub(spec)).unwrap();
+            path
+        };
+        let paths: Vec<PathBuf> = specs.iter().map(write).collect();
+        let report = self.core().add_books(&self.library, &paths).unwrap();
         assert!(report.failed.is_empty(), "{:?}", report.failed);
-        report.added[0]
+        report.added
     }
 }
 
@@ -121,6 +128,7 @@ fn request(address: SocketAddr, method: &str, path: &str, auth: Option<(&str, &s
     }
     head.push_str("\r\n");
     stream.write_all(head.as_bytes()).unwrap();
+    stream.set_read_timeout(Some(READ_LIMIT)).unwrap();
     let mut bytes = Vec::new();
     stream.read_to_end(&mut bytes).unwrap();
     parse(&bytes)
@@ -652,11 +660,12 @@ fn currently_reading_shows_only_for_a_reader_app_with_the_setting() {
 #[test]
 fn a_long_feed_comes_in_pages() {
     let env = env();
-    for n in 0..53 {
+    let book = |n| {
         let mut spec = BookSpec::new(&format!("Book {n:02}"), "A. Writer");
         spec.chapters = vec![vec!["Text.".into()]];
-        env.add(&spec);
-    }
+        spec
+    };
+    env.add_all(&(0..53).map(book).collect::<Vec<_>>());
     let new = env.server.add_reader_app("Boox", false).unwrap();
     let auth = (new.app.user.as_str(), new.password.as_str());
     let path = format!("/opds/{}/all", env.library.0);
@@ -674,31 +683,16 @@ fn a_long_feed_comes_in_pages() {
 }
 
 #[test]
-fn an_isbn_identifier_that_is_no_isbn_is_not_written_as_one() {
-    let env = env();
-    let book = env.add(&spec("Piranesi", "Susanna Clarke"));
-    let edit = ryn_api::BookEdit {
-        identifiers: std::collections::BTreeMap::from([(
-            "isbn".to_owned(),
-            Some("javascript:alert(1)".to_owned()),
-        )]),
-        ..ryn_api::BookEdit::default()
-    };
-    env.core().edit_details(&env.library, book, &edit).unwrap();
-    let stored = env.core().book(&env.library, book).unwrap();
-    assert!(stored.identifiers.contains_key("isbn"), "{stored:?}");
-    let new = env.server.add_reader_app("Boox", false).unwrap();
-    let auth = (new.app.user.as_str(), new.password.as_str());
-    let path = format!("/opds/{}/all", env.library.0);
-    let text = get(env.address(), &path, auth).text();
-    assert!(text.contains("Piranesi"), "{text}");
-    assert!(!text.contains("urn:isbn:"), "{text}");
-}
-
-#[test]
 fn identifiers_that_are_addresses_reach_no_feed() {
     let env = env();
     let book = env.add(&spec("Piranesi", "Susanna Clarke"));
+    let typed = env.add(&spec("Ladies", "Susanna Clarke"));
+    let script = Some("javascript:alert(1)".to_owned());
+    let edit = ryn_api::BookEdit {
+        identifiers: std::collections::BTreeMap::from([("isbn".to_owned(), script)]),
+        ..ryn_api::BookEdit::default()
+    };
+    env.core().edit_details(&env.library, typed, &edit).unwrap();
     let folder = env
         .core()
         .libraries()
@@ -733,12 +727,19 @@ fn identifiers_that_are_addresses_reach_no_feed() {
         Some("https://zoo.invalid/isbn/9780000000002"),
         "{stored:?}"
     );
+    let stored = env.core().book(&env.library, typed).unwrap();
+    assert_eq!(
+        stored.identifiers.get("isbn").map(String::as_str),
+        Some("1")
+    );
     let new = env.server.add_reader_app("Boox", false).unwrap();
     let auth = (new.app.user.as_str(), new.password.as_str());
-    for feed in ["new", "all", "search?q=Piranesi"] {
+    for feed in ["new", "all", "search?q=Clarke"] {
         let path = format!("/opds/{}/{feed}", env.library.0);
         let text = get(env.address(), &path, auth).text();
-        assert!(text.contains("Piranesi"), "{feed}: {text}");
+        for title in ["Piranesi", "Ladies"] {
+            assert!(text.contains(title), "{feed}: {text}");
+        }
         assert!(!text.contains("zoo.invalid"), "{feed}: {text}");
         assert!(!text.contains("urn:isbn:"), "{feed}: {text}");
     }
@@ -931,7 +932,7 @@ fn one_reader_app_holds_at_most_its_share_of_the_places() {
     let started = std::time::Instant::now();
     while get(address, "/opds", a).status != 200 {
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
@@ -960,7 +961,6 @@ fn connections_without_the_password_do_not_lock_reader_apps_out() {
     let idle: Vec<TcpStream> = (0..2 * ryn_server::opds::MAX_CONNECTIONS)
         .map(|_| TcpStream::connect(address).unwrap())
         .collect();
-    std::thread::sleep(std::time::Duration::from_millis(300));
     assert_eq!(get(address, "/opds", auth).status, 200);
     drop((asked, idle));
 }
@@ -972,25 +972,11 @@ fn a_client_that_sends_slowly_does_not_hold_up_other_connections() {
     let auth = (new.app.user.as_str(), new.password.as_str());
     let address = env.address();
     let held: Vec<TcpStream> = hold_every_place(&env);
+    // The server takes connections in their order: it has this one first.
     let mut slow = TcpStream::connect(address).unwrap();
-    let trickle = std::thread::spawn(move || {
-        for byte in b"GET /opds HTTP/1.1\r\nHost: x\r\n\r\n" {
-            if slow.write_all(&[*byte]).is_err() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-    });
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    let started = std::time::Instant::now();
+    slow.write_all(b"GET /opds HTTP/1.1\r\nHo").unwrap();
     assert_eq!(get(address, "/opds", auth).status, 503);
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(1),
-        "the answer took {:?}",
-        started.elapsed()
-    );
-    drop(held);
-    trickle.join().unwrap();
+    drop((held, slow));
 }
 
 #[test]
@@ -1009,7 +995,7 @@ fn connections_over_the_limit_get_503() {
             break;
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 

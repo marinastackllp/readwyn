@@ -24,39 +24,21 @@ fn kept(words: &[DeviceWord], term: &str) -> String {
 
 #[test]
 fn mut_earliest_by_key_keeps_the_row_with_the_earlier_date() {
-    let words = [
-        device_word("Perfunctory", Some(200_000)),
-        device_word("perfunctory", Some(100_000)),
-    ];
-    assert_eq!(kept(&words, "perfunctory"), "perfunctory");
-    let words = [
-        device_word("perfunctory", Some(100_000)),
-        device_word("Perfunctory", Some(200_000)),
-    ];
-    assert_eq!(kept(&words, "perfunctory"), "perfunctory");
-}
-
-#[test]
-fn mut_earliest_by_key_keeps_the_first_row_of_equal_dates() {
-    let words = [
-        device_word("Perfunctory", Some(100_000)),
-        device_word("perfunctory", Some(100_000)),
-    ];
-    assert_eq!(kept(&words, "perfunctory"), "Perfunctory");
-}
-
-#[test]
-fn mut_earliest_by_key_prefers_a_dated_row_to_an_undated_row() {
-    let words = [
-        device_word("Perfunctory", None),
-        device_word("perfunctory", Some(100_000)),
-    ];
-    assert_eq!(kept(&words, "perfunctory"), "perfunctory");
-    let words = [
-        device_word("perfunctory", Some(100_000)),
-        device_word("Perfunctory", None),
-    ];
-    assert_eq!(kept(&words, "perfunctory"), "perfunctory");
+    let [first, second] = ["Perfunctory", "perfunctory"];
+    for (first_date, second_date, earliest) in [
+        (Some(200_000), Some(100_000), second),
+        (Some(100_000), Some(200_000), first),
+        (Some(100_000), Some(100_000), first),
+        (None, Some(100_000), second),
+        (Some(100_000), None, first),
+    ] {
+        let words = [
+            device_word(first, first_date),
+            device_word(second, second_date),
+        ];
+        let case = format!("{first_date:?} and {second_date:?}");
+        assert_eq!(kept(&words, second), earliest, "{case}");
+    }
 }
 
 fn scope(library: &LibraryId) -> WordScope<'_> {

@@ -2140,10 +2140,6 @@ fn event_rank(event: &Event) -> u8 {
 mod tests;
 
 #[cfg(test)]
-#[path = "lib_webp_covers_and_series_numbers_tests.rs"]
-mod webp_covers_and_series_numbers_tests;
-
-#[cfg(test)]
 #[path = "lib_library_files_and_value_limits_tests.rs"]
 mod library_files_and_value_limits_tests;
 
@@ -2192,5 +2188,5 @@ mod faults_during_the_scan_tests;
 mod long_book_path_tests;
 
 #[cfg(test)]
-#[path = "lib_bare_bracket_tests.rs"]
-mod bare_bracket_tests;
+#[path = "lib_support_tests.rs"]
+mod support;

@@ -6,6 +6,8 @@
 mod chosen;
 mod covers;
 mod image_file;
+#[cfg(test)]
+mod test_files;
 
 pub use chosen::{checked_image, image_within, jpeg_of_width, picture_within};
 

@@ -1,13 +1,12 @@
 use super::*;
 
-use std::sync::mpsc;
 use std::time::Duration;
 
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{kindle_html, kindle_mobi};
 
-const PARAGRAPHS: usize = 20_000;
-const HIGHLIGHTS: usize = 3_000;
+const PARAGRAPHS: usize = 5_000;
+const HIGHLIGHTS: usize = 1_000;
 
 fn annotation(path: &str, start: u64, end: u64) -> DeviceAnnotation {
     DeviceAnnotation {
@@ -33,12 +32,7 @@ fn annotation(path: &str, start: u64, end: u64) -> DeviceAnnotation {
 
 #[test]
 fn sec_place_parses_a_large_section_once_for_many_highlights() {
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-kindle-sec-s31-2-{}-place-many-highlights",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-
+    let dir = tempfile::tempdir().unwrap();
     let mut spec = BookSpec::new("Big", "An Author");
     spec.chapters = vec![
         (0..PARAGRAPHS)
@@ -50,15 +44,15 @@ fn sec_place_parses_a_large_section_once_for_many_highlights() {
         !html.contains("<mbp:pagebreak"),
         "the book must have one section"
     );
-    assert!(html.len() > 1_000_000, "{}", html.len());
-    let file = dir.join("Big.mobi");
+    assert!(html.len() > 250_000, "{}", html.len());
+    let file = dir.path().join("Big.mobi");
     fs::write(&file, kindle_mobi(&spec, 7)).unwrap();
 
     let starts: Vec<usize> = html.match_indices("<p>").map(|(i, _)| i + 3).collect();
     assert_eq!(starts.len(), PARAGRAPHS);
     let step = PARAGRAPHS / HIGHLIGHTS;
     let path = "documents/Big.mobi";
-    let annotations: Vec<DeviceAnnotation> = starts
+    let mut annotations: Vec<DeviceAnnotation> = starts
         .iter()
         .step_by(step)
         .take(HIGHLIGHTS)
@@ -66,15 +60,13 @@ fn sec_place_parses_a_large_section_once_for_many_highlights() {
         .collect();
     assert_eq!(annotations.len(), HIGHLIGHTS);
 
-    let (send, receive) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut annotations = annotations;
-        place_checked(&file, &mut annotations).expect("the book reads");
-        let _ = send.send(annotations);
-    });
-    let placed = receive.recv_timeout(Duration::from_secs(10)).expect(
-        "placing 3,000 highlights in a book of one 1 MB section must finish within 10 s \
-         (each annotation parses the whole section again)",
+    let placed = ryn_test_rules::cpu::within(
+        Duration::from_secs(2),
+        "the places of 1,000 highlights in one large section",
+        move || {
+            place_checked(&file, &mut annotations).expect("the book reads");
+            annotations
+        },
     );
     assert_eq!(placed.len(), HIGHLIGHTS);
     assert!(

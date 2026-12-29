@@ -5,7 +5,7 @@ use std::time::Duration;
 /// Below `html::MAX_DEPTH` (1,024), so the parser keeps each level.
 const DEPTH: usize = 1_000;
 
-const ELEMENTS: usize = 2_000_000;
+const ELEMENTS: usize = 20_000;
 
 #[test]
 fn sec_the_split_of_a_deep_document_with_a_page_break_ends_in_time() {
@@ -18,7 +18,7 @@ fn sec_the_split_of_a_deep_document_with_a_page_break_ends_in_time() {
 
     let pieces = ryn_test_rules::cpu::within_on_stack(
         512 * 1024 * 1024,
-        Duration::from_secs(9),
+        Duration::from_millis(300),
         "the split of a deep document at its page breaks",
         move || html::split(nodes, &split_kind).len(),
     );

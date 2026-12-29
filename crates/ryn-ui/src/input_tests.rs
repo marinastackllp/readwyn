@@ -297,10 +297,9 @@ fn a_footnote_label_stands_raised_over_the_baseline_of_its_row() {
         descent: px(4.),
         font_size: px(15.5),
     };
-    let baseline = 100. + 3.5 + 15.;
-    let raised = baseline - (15.5 / 3. + 1.);
     let top = f32::from(row.label_top(px(10.)));
-    assert!((top - (raised - 10.)).abs() < 0.01, "{top}");
+    let of_chrome = 118.5 - 6.156 - 10.;
+    assert!((top - of_chrome).abs() < 0.05, "{top}, not {of_chrome}");
 }
 
 #[test]

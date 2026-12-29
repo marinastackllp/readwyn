@@ -28,7 +28,7 @@ pub use ryn_http::NetFault;
 
 /// A library of 100,000 books with titles, authors, and shelves of 300 bytes is 30 MB. Real reviews
 /// add a few MB.
-pub const MAX_LIBRARY_BYTES: usize = 128 << 20;
+const MAX_LIBRARY_BYTES: usize = if cfg!(test) { 2 << 20 } else { 128 << 20 };
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {

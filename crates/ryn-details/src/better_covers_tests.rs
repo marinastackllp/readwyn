@@ -2,20 +2,25 @@ use super::*;
 
 use ryn_host::jobs::JobSlot;
 
-struct TestSlot(Mutex<Job>);
+struct TestSlot {
+    job: Mutex<Job>,
+    shown: Mutex<Vec<Job>>,
+}
 
 impl JobSlot<Work> for TestSlot {
     fn change(&self, f: &mut dyn FnMut(&mut Job)) {
-        f(&mut self.0.lock());
+        let mut job = self.job.lock();
+        f(&mut job);
+        self.shown.lock().push(job.clone());
     }
     fn snapshot(&self) -> Job {
-        self.0.lock().clone()
+        self.job.lock().clone()
     }
     fn go_on(&self) -> bool {
         true
     }
     fn finish(&self, state: JobState, message: Option<String>) {
-        let mut job = self.0.lock();
+        let mut job = self.job.lock();
         job.state = state;
         job.message = message;
     }
@@ -59,17 +64,59 @@ fn only_a_search_of_some_source_settles_a_small_cover() {
     assert_eq!(settled(book, &Current::default(), asked()), None);
 }
 
-#[test]
-fn a_store_that_is_poisoned_at_the_end_of_a_run_fails_the_job() {
-    let home = tempfile::tempdir().unwrap();
-    let store = Store::open(
-        &home.path().join("data"),
-        &home.path().join("index.db"),
+fn open_store(home: &Path) -> Store {
+    Store::open(
+        &home.join("data"),
+        &home.join("index.db"),
         Arc::new(ryn_store::SystemClock),
         "me",
     )
-    .unwrap();
-    let store = Arc::new(StoreLock::new(store));
+    .unwrap()
+}
+
+fn run_over(store: Arc<StoreLock>, home: &Path, books: &[BookId], start: usize) -> TestSlot {
+    let library = LibraryId("library".into());
+    let slot = TestSlot {
+        job: Mutex::new(Job {
+            id: JobId(1),
+            kind: JobKind::FindCovers,
+            library: library.clone(),
+            state: JobState::Running,
+            done: start as u32,
+            total: books.len() as u32,
+            percent: 0,
+            current: None,
+            step: None,
+            seconds_left: None,
+            message: None,
+            warnings: Vec::new(),
+            problem_books: 0,
+            device: None,
+        }),
+        shown: Mutex::default(),
+    };
+    let context = Context {
+        store,
+        sources: Vec::new(),
+        http: Arc::new(ryn_http::FakeHttp::new()),
+        names: HashMap::new(),
+        cache_root: home.join("cache"),
+        thumbs: home.join("thumbs"),
+        detail: |_, _| Err(ApiError::other("this run reads no book")),
+    };
+    let found = Mutex::new(Run {
+        library,
+        found: FoundCovers::default(),
+        files: HashMap::new(),
+    });
+    run(&slot, &context, books, start, &found);
+    slot
+}
+
+#[test]
+fn a_store_that_is_poisoned_at_the_end_of_a_run_fails_the_job() {
+    let home = tempfile::tempdir().unwrap();
+    let store = Arc::new(StoreLock::new(open_store(home.path())));
     let held = store.clone();
     let panicked = std::thread::spawn(move || {
         let _guard = crate::lock_store(&held);
@@ -77,44 +124,25 @@ fn a_store_that_is_poisoned_at_the_end_of_a_run_fails_the_job() {
     })
     .join();
     assert!(panicked.is_err());
-
-    let library = LibraryId("library".into());
-    let slot = TestSlot(Mutex::new(Job {
-        id: JobId(1),
-        kind: JobKind::FindCovers,
-        library: library.clone(),
-        state: JobState::Running,
-        done: 0,
-        total: 0,
-        percent: 0,
-        current: None,
-        step: None,
-        seconds_left: None,
-        message: None,
-        warnings: Vec::new(),
-        problem_books: 0,
-        device: None,
-    }));
-    let context = Context {
-        store,
-        sources: Vec::new(),
-        http: Arc::new(ryn_http::FakeHttp::new()),
-        names: HashMap::new(),
-        cache_root: home.path().join("cache"),
-        thumbs: home.path().join("thumbs"),
-        detail: |_, _| Err(ApiError::other("a run without books reads no book")),
-    };
-    let found = Mutex::new(Run {
-        library,
-        found: FoundCovers::default(),
-        files: HashMap::new(),
-    });
-
-    run(&slot, &context, &[], 0, &found);
-
-    let job = slot.snapshot();
+    let job = run_over(store, home.path(), &[], 0).snapshot();
     assert_eq!(job.state, JobState::Failed);
     assert!(job.message.is_some());
+}
+
+#[test]
+fn a_run_that_goes_on_shows_its_progress_over_all_its_books() {
+    let home = tempfile::tempdir().unwrap();
+    let store = Arc::new(StoreLock::new(open_store(home.path())));
+    let slot = run_over(store, home.path(), &[1, 2, 3, 4, 5].map(BookId), 2);
+    assert_eq!(slot.snapshot().state, JobState::Done);
+    let shown = slot.shown.lock();
+    let mut after: Vec<_> = shown.iter().filter(|j| j.seconds_left.is_some()).collect();
+    after.dedup_by_key(|job| job.done);
+    let progress: Vec<_> = after.iter().map(|job| (job.done, job.percent)).collect();
+    assert_eq!(progress, [(3, 60), (4, 80), (5, 100)]);
+    let (last, before) = after.split_last().unwrap();
+    assert_eq!(last.seconds_left, Some(0));
+    assert!(before.iter().all(|job| job.seconds_left > Some(0)));
 }
 
 #[test]
@@ -170,13 +198,7 @@ fn a_shorter_cover_does_not_replace_a_cover_with_a_large_print_profile() {
     cover.extend([3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
     let path = dir.path().join("cover.jpg");
     std::fs::write(&path, cover).unwrap();
-    let store = Store::open(
-        &dir.path().join("data"),
-        &dir.path().join("index.db"),
-        Arc::new(ryn_store::SystemClock),
-        "me",
-    )
-    .unwrap();
+    let store = open_store(dir.path());
     let current = Current::of(&store, Some(&path), BookId(1)).unwrap();
     assert!(!current.takes(500));
     assert!(current.takes(2001));

@@ -1,59 +1,23 @@
 use super::*;
 
 #[test]
-fn a_prune_answers_after_it_synced_its_removals() {
-    let root = tempfile::tempdir().unwrap();
-    let backups = root.path().join("kobo-backups");
-    for day in 1..=(KEEP_BACKUPS + 2) {
-        let name = format!("2026-10-{day:02}T00-00-00Z");
-        fs::create_dir_all(backups.join(&name)).unwrap();
-        fs::write(backups.join(&name).join("KoboReader.sqlite"), b"db").unwrap();
-    }
-    let keep = backups.join(format!("2026-10-{:02}T00-00-00Z", KEEP_BACKUPS + 2));
-    prune_backups(&backups, "", &keep).unwrap();
-    assert!(!backups.join("2026-10-01T00-00-00Z").exists());
-    assert!(!backups.join("2026-10-02T00-00-00Z").exists());
-    assert!(backups.join("2026-10-03T00-00-00Z").is_dir());
-    assert!(keep.is_dir());
-    prune_backups(&root.path().join("missing"), "", &keep).unwrap();
-}
-
-#[test]
 fn an_empty_backup_folder_does_not_count() {
-    let root = tempfile::tempdir().unwrap();
-    let backups = root.path().join("kobo-backups");
-    for day in 1..=KEEP_BACKUPS {
-        let name = format!("2026-10-{day:02}T00-00-00Z");
-        fs::create_dir_all(backups.join(&name)).unwrap();
-        fs::write(backups.join(&name).join("KoboReader.sqlite"), b"db").unwrap();
+    for inside in ["", "documents/Book.sdr"] {
+        let root = tempfile::tempdir().unwrap();
+        let backups = root.path().join("kobo-backups");
+        let backup = |day: usize| {
+            let folder = backups.join(format!("2026-10-{day:02}T00-00-00Z"));
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("KoboReader.sqlite"), b"db").unwrap();
+            folder
+        };
+        let old: Vec<PathBuf> = (1..=KEEP_BACKUPS).map(backup).collect();
+        fs::create_dir_all(backups.join("2026-10-28T00-00-00Z").join(inside)).unwrap();
+        let keep = backup(29);
+        prune_backups(&backups, "", &keep).unwrap();
+        assert!(!old[0].exists(), "{inside:?}");
+        assert!(old[1].is_dir() && keep.is_dir(), "{inside:?}");
     }
-    let empty = backups.join("2026-10-28T00-00-00Z");
-    fs::create_dir_all(&empty).unwrap();
-    let keep = backups.join("2026-10-29T00-00-00Z");
-    fs::create_dir_all(&keep).unwrap();
-    fs::write(keep.join("KoboReader.sqlite"), b"db").unwrap();
-    prune_backups(&backups, "", &keep).unwrap();
-    assert!(!backups.join("2026-10-01T00-00-00Z").exists());
-    assert!(backups.join("2026-10-02T00-00-00Z").is_dir());
-    assert!(keep.is_dir());
-}
-
-#[test]
-fn a_backup_folder_with_only_an_empty_folder_does_not_count() {
-    let root = tempfile::tempdir().unwrap();
-    let backups = root.path().join("kobo-backups");
-    for day in 1..=KEEP_BACKUPS {
-        let name = format!("2026-10-{day:02}T00-00-00Z-kindle");
-        fs::create_dir_all(backups.join(&name).join("documents")).unwrap();
-        fs::write(backups.join(&name).join("documents/a.mbp"), b"old").unwrap();
-    }
-    fs::create_dir_all(backups.join("2026-10-28T00-00-00Z-kindle/documents/Book.sdr")).unwrap();
-    let keep = backups.join("2026-10-29T00-00-00Z-kindle");
-    fs::create_dir_all(keep.join("documents")).unwrap();
-    fs::write(keep.join("documents/a.mbp"), b"old").unwrap();
-    prune_backups(&backups, "-kindle", &keep).unwrap();
-    assert!(!backups.join("2026-10-01T00-00-00Z-kindle").exists());
-    assert!(backups.join("2026-10-02T00-00-00Z-kindle").is_dir());
 }
 
 #[test]

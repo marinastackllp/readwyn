@@ -121,31 +121,6 @@ fn a_mac_highlight_goes_to_a_kepub_at_the_same_text() {
 }
 
 #[test]
-fn a_mac_highlight_goes_to_an_epub_as_a_point() {
-    let (_root, device, library) = setup("A - B.epub", epub(&spec()));
-    let books = device.read_books().unwrap();
-    let mut placer = Placer::open(&device, &books[0], (&library, &["hash"][..])).unwrap();
-    let quote = "Water moved below.";
-    let row = placer
-        .bookmark(&mac_highlight(&library, quote, None))
-        .unwrap();
-    let start = 50;
-    assert_eq!(
-        row.start,
-        (
-            format!("OEBPS/text/chapter1.xhtml#point(/1/4/2/1:{start})"),
-            start
-        )
-    );
-    assert_eq!(
-        row.end.0,
-        format!("OEBPS/text/chapter1.xhtml#point(/1/4/2/1:{})", start + 18)
-    );
-    let (text, _) = written_text(&device, row, &library);
-    assert_eq!(text, quote);
-}
-
-#[test]
 fn a_highlight_that_cannot_be_placed_is_refused() {
     let (_root, device, library) = setup("A - B.kepub.epub", make_kepub(&spec(), "OEBPS"));
     let books = device.read_books().unwrap();

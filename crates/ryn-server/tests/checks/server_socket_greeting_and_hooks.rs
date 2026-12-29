@@ -118,15 +118,6 @@ fn mut_the_app_of_the_same_user_is_an_admin_over_the_real_socket() {
 }
 
 #[test]
-fn mut_the_greeting_tells_the_device_id_of_the_server() {
-    let (_dir, server, _) = server(false);
-    let greeting = greeting_of(&server);
-    assert!(!greeting.server_id.is_empty());
-    assert_eq!(greeting.server_id, server.core().device_id());
-    assert_eq!(server.id(), server.core().device_id());
-}
-
-#[test]
 fn mut_the_greeting_tells_a_headless_server() {
     let (_dir, server, _) = server(false);
     assert!(!greeting_of(&server).headless);

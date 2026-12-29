@@ -25,74 +25,136 @@ fn message(result: ApiResult<()>) -> String {
     result.unwrap_err().message
 }
 
-#[test]
-fn a_gif_frame_larger_than_its_screen_is_damaged() {
-    assert!(check_page(&gif((100, 150), (100, 150))).is_ok());
-    let error = message(check_page(&gif((100, 150), (8000, 8000))));
-    assert_eq!(error, text!("core-page-damaged"));
+pub(super) struct Comic {
+    dir: tempfile::TempDir,
+    table: ComicTable,
+    archive: Mutex<ZipPages>,
+}
+
+impl Comic {
+    pub(super) fn of(pages: &[(&str, &[u8])]) -> Comic {
+        let dir = tempfile::tempdir().unwrap();
+        let cbz = dir.path().join("comic.cbz");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, bytes) in pages {
+            zip.start_file(*name, stored).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+        let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
+        Comic {
+            table: ComicTable::of(&scan),
+            archive: Mutex::new(ZipPages::open(&cbz).unwrap()),
+            dir,
+        }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.dir.path().join("pages")
+    }
+
+    pub(super) fn page(&self, index: u32) -> PathBuf {
+        extract_page(&self.table, &self.archive, &self.folder(), index).unwrap()
+    }
 }
 
 #[test]
-fn a_deep_png_over_the_decoded_bytes_is_too_large() {
-    let error = message(check_page(&png(8000, 8000, 16)));
-    let side = 8000u32;
-    assert_eq!(
-        error,
-        text!("core-page-too-large", width = side, height = side)
-    );
-    assert!(check_page(&png(8000, 8000, 8)).is_ok());
-}
-
-#[test]
-fn an_svg_page_with_heavy_filters_is_too_complex() {
-    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"1200\">\
-        <filter id=\"t\"><feTurbulence baseFrequency=\"0.9\" numOctaves=\"1000000\"/></filter>\
-        <rect width=\"800\" height=\"1200\" filter=\"url(#t)\"/></svg>";
-    assert_eq!(message(check_page(svg)), text!("core-page-too-complex"));
-    let plain = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"1200\">\
-        <rect width=\"800\" height=\"1200\"/></svg>";
-    assert!(check_page(plain).is_ok());
-}
-
-#[test]
-fn bytes_that_are_no_picture_are_damaged() {
-    assert_eq!(
-        message(check_page(&[0x13, 0x37, 0x00, 0xFF, 0x42])),
-        text!("core-page-damaged")
-    );
+fn a_page_that_does_not_show_gives_its_reason() {
+    let svg = |width: u32, height: u32, body: &str| {
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\">\
+             {body}<rect width=\"{width}\" height=\"{height}\"/></svg>"
+        )
+        .into_bytes()
+    };
+    let filter = "<filter id=\"t\"><feTurbulence baseFrequency=\"0.9\" numOctaves=\"1000000\"/>\
+                  </filter><rect width=\"800\" height=\"1200\" filter=\"url(#t)\"/>";
+    let damaged = || Some(text!("core-page-damaged").to_owned());
+    let too_large = |width: u32, height: u32| {
+        Some(text!("core-page-too-large", width = width, height = height))
+    };
+    for (page, bytes, reason) in [
+        ("a GIF", gif((100, 150), (100, 150)), None),
+        (
+            "a GIF frame larger than its screen",
+            gif((100, 150), (8000, 8000)),
+            damaged(),
+        ),
+        ("no picture", vec![0x13, 0x37, 0x00, 0xFF, 0x42], damaged()),
+        ("a large PNG", png(8000, 8000, 8), None),
+        (
+            "a large PNG of 16 bits for each channel",
+            png(8000, 8000, 16),
+            too_large(8000, 8000),
+        ),
+        ("an SVG", svg(800, 1200, ""), None),
+        (
+            "an SVG over the largest side of the window",
+            svg(100, 10_000, ""),
+            too_large(200, 20_000),
+        ),
+        (
+            "an SVG with heavy filters",
+            svg(800, 1200, filter),
+            Some(text!("core-page-too-complex").to_owned()),
+        ),
+    ] {
+        assert_eq!(
+            check_page(&bytes).err().map(|e| e.message),
+            reason,
+            "{page}"
+        );
+    }
 }
 
 #[test]
 fn the_pages_folder_keeps_the_newest_page_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let cbz = dir.path().join("many.cbz");
-    {
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
-        let stored = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored);
-        for i in 0..(MAX_PAGE_FILES + 10) {
-            zip.start_file(format!("p{i:03}.png"), stored).unwrap();
-            zip.write_all(&png(16, 24, 8)).unwrap();
-        }
-        zip.finish().unwrap();
+    let names: Vec<String> = (0..MAX_PAGE_FILES + 2)
+        .map(|i| format!("p{i:03}.png"))
+        .collect();
+    let bytes = png(16, 24, 8);
+    let pages: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &bytes[..])).collect();
+    let comic = Comic::of(&pages);
+    let full = MAX_PAGE_FILES as u32;
+    let hour_ago = SystemTime::now() - std::time::Duration::from_secs(3600);
+    for index in 0..full {
+        let file = std::fs::File::options()
+            .write(true)
+            .open(comic.page(index))
+            .unwrap();
+        let later = std::time::Duration::from_secs(u64::from(index));
+        file.set_modified(hour_ago + later).unwrap();
     }
-    let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
-    let table = ComicTable::of(&scan);
-    let archive = Mutex::new(ZipPages::open(&cbz).unwrap());
-    let folder = dir.path().join("pages");
-    let mut last = PathBuf::new();
-    for index in 0..table.pages.len() as u32 {
-        last = extract_page(&table, &archive, &folder, index).unwrap();
-    }
-    let files = std::fs::read_dir(&folder).unwrap().count();
-    assert_eq!(files, MAX_PAGE_FILES);
-    assert!(
-        last.is_file(),
-        "the page that the reader asked for last stays"
-    );
-    let first = extract_page(&table, &archive, &folder, 0).unwrap();
-    assert!(first.is_file());
-    assert_eq!(std::fs::read(first).unwrap(), png(16, 24, 8));
+    comic.page(0);
+    comic.page(full);
+    comic.page(full + 1);
+    let mut left: Vec<u32> = std::fs::read_dir(comic.folder())
+        .unwrap()
+        .map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            name.strip_suffix(".png").unwrap().parse().unwrap()
+        })
+        .collect();
+    left.sort();
+    let kept: Vec<u32> = (0..full + 2).filter(|i| ![1, 2].contains(i)).collect();
+    assert_eq!(left, kept);
+    assert_eq!(std::fs::read(comic.page(1)).unwrap(), bytes);
+}
+
+#[test]
+fn an_old_page_file_goes_when_the_page_files_pass_their_bytes() {
+    let comic = Comic::of(&[("1.png", &png(16, 24, 8))]);
+    let folder = comic.folder();
+    std::fs::create_dir(&folder).unwrap();
+    let old = folder.join("7.png");
+    let file = std::fs::File::create(&old).unwrap();
+    file.set_len(MAX_PAGE_FILES_BYTES).unwrap();
+    file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    let page = comic.page(0);
+    assert!(page.is_file());
+    assert!(!old.exists());
 }
 
 fn animated_gif(width: u32, height: u32, frames: u8) -> Vec<u8> {
@@ -112,64 +174,34 @@ fn animated_gif(width: u32, height: u32, frames: u8) -> Vec<u8> {
 
 #[test]
 fn sec_an_animated_page_is_kept_as_the_still_picture_of_its_first_frame() {
-    let dir = tempfile::tempdir().unwrap();
-    let cbz = dir.path().join("flicker.cbz");
     let still = png(16, 24, 8);
-    {
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
-        let stored = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored);
-        zip.start_file("001.gif", stored).unwrap();
-        zip.write_all(&animated_gif(40, 60, 25)).unwrap();
-        zip.start_file("002.png", stored).unwrap();
-        zip.write_all(&still).unwrap();
-        zip.finish().unwrap();
-    }
-    let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
-    let table = ComicTable::of(&scan);
-    let archive = Mutex::new(ZipPages::open(&cbz).unwrap());
-    let folder = dir.path().join("pages");
-
-    let first = extract_page(&table, &archive, &folder, 0).unwrap();
-    assert_eq!(first, folder.join("0.png"));
+    let comic = Comic::of(&[("1.gif", &animated_gif(40, 60, 25)), ("2.png", &still)]);
+    let first = comic.page(0);
+    assert_eq!(first, comic.folder().join("0.png"));
     let bytes = std::fs::read(&first).unwrap();
     assert!(bytes.starts_with(b"\x89PNG"), "a PNG");
     assert!(!ryn_formats::comic::is_animated(&bytes));
     let decoded = image::load_from_memory(&bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (40, 60));
-    assert_eq!(extract_page(&table, &archive, &folder, 0).unwrap(), first);
-
-    let second = extract_page(&table, &archive, &folder, 1).unwrap();
-    assert_eq!(std::fs::read(second).unwrap(), still);
+    assert_eq!(comic.page(0), first);
+    assert_eq!(std::fs::read(comic.page(1)).unwrap(), still);
 }
 
 #[test]
 fn an_animated_page_counts_the_memory_of_its_first_frame_only() {
-    let mut gif = animated_gif(1000, 1000, 1);
+    let frames = 2_501;
+    assert!(200 * 200 * 4 * frames > MAX_PAGE_DECODED_BYTES);
+    let mut gif = animated_gif(200, 200, 1);
     assert_eq!(gif.pop(), Some(0x3B));
-    for _ in 0..100 {
+    for _ in 1..frames {
         gif.extend([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0]);
         gif.extend([0x02, 0x02, 0x4C, 0x01, 0x00]);
     }
     gif.push(0x3B);
-    let dir = tempfile::tempdir().unwrap();
-    let cbz = dir.path().join("long.cbz");
-    {
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
-        zip.start_file("001.gif", zip::write::SimpleFileOptions::default())
-            .unwrap();
-        zip.write_all(&gif).unwrap();
-        zip.finish().unwrap();
-    }
-    let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
-    let table = ComicTable::of(&scan);
-    let archive = Mutex::new(ZipPages::open(&cbz).unwrap());
-
-    let page = extract_page(&table, &archive, &dir.path().join("pages"), 0).unwrap();
-    let bytes = std::fs::read(page).unwrap();
+    let bytes = std::fs::read(Comic::of(&[("1.gif", &gif)]).page(0)).unwrap();
     assert!(bytes.starts_with(b"\x89PNG"), "a still picture");
     let decoded = image::load_from_memory(&bytes).unwrap();
-    assert_eq!((decoded.width(), decoded.height()), (1000, 1000));
+    assert_eq!((decoded.width(), decoded.height()), (200, 200));
 }
 
 #[test]
@@ -182,52 +214,21 @@ fn sec_an_svg_page_that_names_files_shows_the_placeholder() {
 
 #[test]
 fn a_page_over_the_largest_side_of_the_window_is_kept_smaller() {
-    let strip = image::GrayImage::from_fn(100, 20_000, |_, y| {
+    let strip = image::GrayImage::from_fn(10, 20_000, |_, y| {
         image::Luma([if y < 10_000 { 40 } else { 200 }])
     });
     let mut tall = std::io::Cursor::new(Vec::new());
     strip.write_to(&mut tall, image::ImageFormat::Png).unwrap();
-    let wide = image::RgbImage::from_pixel(20_000, 50, image::Rgb([9, 90, 200]));
-    let mut gif = Vec::new();
-    image::codecs::gif::GifEncoder::new(&mut gif)
-        .encode_frame(image::Frame::new(
-            image::DynamicImage::ImageRgb8(wide).into_rgba8(),
-        ))
-        .unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let cbz = dir.path().join("strip.cbz");
-    {
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
-        let options = zip::write::SimpleFileOptions::default();
-        zip.start_file("001.png", options).unwrap();
-        zip.write_all(tall.get_ref()).unwrap();
-        zip.start_file("002.gif", options).unwrap();
-        zip.write_all(&gif).unwrap();
-        zip.finish().unwrap();
-    }
-    let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
-    let table = ComicTable::of(&scan);
-    let archive = Mutex::new(ZipPages::open(&cbz).unwrap());
-    let folder = dir.path().join("pages");
+    let wide = animated_gif(20_000, 10, 1);
+    let comic = Comic::of(&[("1.png", tall.get_ref()), ("2.gif", &wide)]);
 
-    let first = extract_page(&table, &archive, &folder, 0).unwrap();
-    let shown = image::open(&first).unwrap().into_luma8();
-    assert_eq!(shown.dimensions(), (82, 16_384));
-    assert_eq!(shown.get_pixel(40, 8_000).0, [40]);
-    assert_eq!(shown.get_pixel(40, 8_400).0, [200]);
-    let second = extract_page(&table, &archive, &folder, 1).unwrap();
-    assert_eq!(second, folder.join("1.png"));
+    let shown = image::open(comic.page(0)).unwrap().into_luma8();
+    assert_eq!(shown.dimensions(), (8, 16_384));
+    assert_eq!(shown.get_pixel(4, 8_000).0, [40]);
+    assert_eq!(shown.get_pixel(4, 8_400).0, [200]);
+    let second = comic.page(1);
+    assert_eq!(second, comic.folder().join("1.png"));
     let shown = image::open(&second).unwrap();
-    assert_eq!((shown.width(), shown.height()), (16_384, 41));
-    assert_eq!(extract_page(&table, &archive, &folder, 1).unwrap(), second);
-}
-
-#[test]
-fn an_svg_page_over_the_largest_side_of_the_window_is_too_large() {
-    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"10000\">\
-        <rect width=\"100\" height=\"10000\"/></svg>";
-    assert_eq!(
-        message(check_page(svg)),
-        text!("core-page-too-large", width = 200, height = 20_000)
-    );
+    assert_eq!((shown.width(), shown.height()), (16_384, 8));
+    assert_eq!(comic.page(1), second);
 }

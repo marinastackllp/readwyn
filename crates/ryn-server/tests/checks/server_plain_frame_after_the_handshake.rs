@@ -1,3 +1,4 @@
+use std::io::{ErrorKind, Read};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -73,6 +74,7 @@ fn sec_plain_frame_injected_after_handshake_gets_no_pairing_code_in_clear() {
         }
     );
 
+    let open_code = server.new_pairing_code(Level::Guest).unwrap().code;
     let mut wire = stream.stream.sock.try_clone().unwrap();
     write_frame(
         &mut wire,
@@ -83,15 +85,30 @@ fn sec_plain_frame_injected_after_handshake_gets_no_pairing_code_in_clear() {
     )
     .unwrap();
 
-    if let Ok((Reply::Ok(value), _)) = read_frame::<Reply>(&mut wire) {
-        let leaked = value
-            .get("code")
-            .and_then(|code| code.as_str())
-            .map(str::to_owned);
-        panic!(
-            "the server ran a plain frame that an on-path attacker injected after the \
-             handshake, at the Admin level of the session, and sent the answer in clear: \
-             pairing code {leaked:?} (reply {value})"
-        );
-    }
+    let mut clear = Vec::new();
+    let ended = wire.read_to_end(&mut clear);
+    assert!(
+        !matches!(&ended, Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)),
+        "the connection stays open after a plain frame"
+    );
+    assert!(
+        read_frame::<Reply>(&mut clear.as_slice()).is_err(),
+        "the server answered a plain frame in clear"
+    );
+
+    let mut stream = client_side::open(TcpStream::connect(address).unwrap()).unwrap();
+    let (_, admission) = client_side::pair_with_code(
+        &mut stream,
+        "mac-c",
+        "Mac C",
+        &HybridKey::generate(),
+        &open_code,
+    )
+    .expect("the plain frame made no new code, which closes this one");
+    assert_eq!(
+        admission,
+        Admission::Welcome {
+            level: Level::Guest
+        }
+    );
 }

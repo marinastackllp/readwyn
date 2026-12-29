@@ -67,7 +67,9 @@ fn a_later_form_of_a_highlight_replaces_the_older_and_notes_join_their_highlight
             Money (Felix Martin)\n- Your Note on Location 900 | Added on Monday, January 4, 2016 9:23:00 AM\n\nalone\n==========\n\
             Money (Felix Martin)\n- Your Bookmark on Location 12 | Added on Monday, January 4, 2016 9:24:00 AM\n\n\n==========\n\
             Money (Felix Martin)\n- Your Highlight on Location 600-601 | Added on Monday, January 4, 2016 9:25:00 AM\n\nEnd of the limit <You have reached the clipping limit for this item>\n==========\n\
-            Money (Felix Martin)\n- Your Highlight on Location 700-701 | Added on Monday, January 4, 2016 9:26:00 AM\n\n <You have reached the clipping limit for this item>\n==========\n";
+            Money (Felix Martin)\n- Your Highlight on Location 700-701 | Added on Monday, January 4, 2016 9:26:00 AM\n\n <You have reached the clipping limit for this item>\n==========\n\
+            Money (Felix Martin)\n- Your Highlight on Location 800-800\n\nthe spice\n==========\n\
+            Money (Felix Martin)\n- Your Highlight on Location 800-800\n\nthe spice must flow\n==========\n";
     let clips = parse(file);
     let refs: Vec<&Clipping> = clips.iter().collect();
     let found = annotations("documents/Money_B00F1W0DAO.azw", &refs);
@@ -77,7 +79,8 @@ fn a_later_form_of_a_highlight_replaces_the_older_and_notes_join_their_highlight
         [
             "The problem is that money",
             "social technology",
-            "End of the limit"
+            "End of the limit",
+            "the spice must flow"
         ]
     );
     assert_eq!(found[0].note.as_deref(), Some("second"));
@@ -106,7 +109,7 @@ fn a_clipping_title_goes_to_the_book_with_the_longest_name_it_names() {
         clip("A Primer on Critical Mass: Identifying Inflection Points"),
         clip("Dunes of Arrakis"),
     ];
-    let books = vec![
+    let mut books = vec![
         NamedBook {
             path: "documents/Dune.kfx".to_owned(),
             names: vec!["Dune".to_owned()],
@@ -128,21 +131,22 @@ fn a_clipping_title_goes_to_the_book_with_the_longest_name_it_names() {
             authors: Vec::new(),
         },
     ];
-    let found = by_book(&clips, &books).found;
-    let titles = |path: &str| -> Vec<&str> {
-        found
-            .get(path)
-            .map(|c| c.iter().map(|c| c.title.as_str()).collect())
-            .unwrap_or_default()
-    };
-    assert_eq!(titles("documents/Dune.kfx"), ["Dune"]);
-    assert_eq!(titles("documents/Dune Messiah.kfx"), ["Dune Messiah"]);
-    assert_eq!(
-        titles("documents/Red Rising_ABC.azw"),
-        ["Red Rising (The Red Rising Trilogy, Book 1)"]
-    );
-    assert_eq!(titles("documents/A Primer_CD46.azw").len(), 1);
-    assert_eq!(found.values().map(Vec::len).sum::<usize>(), 4);
+    let expected = [
+        ("documents/A Primer_CD46.azw", clips[3].title.as_str()),
+        ("documents/Dune Messiah.kfx", "Dune Messiah"),
+        ("documents/Dune.kfx", "Dune"),
+        ("documents/Red Rising_ABC.azw", clips[2].title.as_str()),
+    ];
+    for order in ["the shorter name first", "the longer name first"] {
+        let found = by_book(&clips, &books).found;
+        let mut titles: Vec<(&str, &str)> = found
+            .iter()
+            .flat_map(|(path, clips)| clips.iter().map(|c| (&**path, c.title.as_str())))
+            .collect();
+        titles.sort_unstable();
+        assert_eq!(titles, expected, "{order}");
+        books.reverse();
+    }
 }
 
 #[test]
