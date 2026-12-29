@@ -25,9 +25,13 @@ pub struct Plate {
     pub runs: Vec<TextRun>,
 }
 
+/// The places of the plates in one texture, in texels.
 pub struct Atlas {
-    pub texture: Texture,
-    pub rects: Vec<[f32; 4]>,
+    ppm: f32,
+    width: usize,
+    height: usize,
+    /// The left edge, the top edge, the width, and the height of each plate.
+    places: Vec<[usize; 4]>,
 }
 
 fn run(text: &str, rect: [f32; 4], size: f32, align: f32, sans: bool) -> TextRun {
@@ -158,22 +162,17 @@ pub fn atlas(plates: &[Plate]) -> Atlas {
 }
 
 fn pack(plates: &[Plate], ppm: f32, max: usize) -> Option<Atlas> {
-    let sizes: Vec<(usize, usize)> = plates
+    let mut places: Vec<[usize; 4]> = plates
         .iter()
-        .map(|p| {
-            (
-                ((p.width * ppm).ceil() as usize).clamp(4, max),
-                ((p.height * ppm).ceil() as usize).clamp(4, max),
-            )
-        })
+        .map(|p| [p.width, p.height].map(|v| ((v * ppm).ceil() as usize).clamp(4, max)))
+        .map(|[w, h]| [0, 0, w, h])
         .collect();
     let mut order: Vec<usize> = (0..plates.len()).collect();
-    order.sort_by_key(|&i| std::cmp::Reverse(sizes[i].1));
-    let mut places = vec![(0usize, 0usize); plates.len()];
+    order.sort_by_key(|&i| std::cmp::Reverse(places[i][3]));
     let (mut x, mut y, mut row) = (0usize, 0usize, 0usize);
     let mut width = 0usize;
     for &i in &order {
-        let (w, h) = sizes[i];
+        let [_, _, w, h] = places[i];
         if x + w + 2 > max {
             x = 0;
             y += row + 2;
@@ -182,62 +181,77 @@ fn pack(plates: &[Plate], ppm: f32, max: usize) -> Option<Atlas> {
         if y + h > max {
             return None;
         }
-        places[i] = (x, y);
+        places[i] = [x, y, w, h];
         x += w + 2;
         width = width.max(x);
         row = row.max(h);
     }
-    let height = (y + row).max(4).next_power_of_two();
-    let width = width.max(4).next_power_of_two();
-    let mut rgba = vec![0u8; width * height * 4];
-    // The face colour between the plates, so that the mipmaps do not darken the edges.
-    for p in rgba.chunks_exact_mut(4) {
-        p.copy_from_slice(&[226, 226, 226, 255]);
-    }
-    let fonts = fonts();
-    let mut rects = vec![[0.0f32; 4]; plates.len()];
-    for (i, plate) in plates.iter().enumerate() {
-        let (w, h) = sizes[i];
-        let (px, py) = places[i];
-        let runs: Vec<TextRun> = plate
-            .runs
+    Some(Atlas {
+        ppm,
+        width: width.max(4).next_power_of_two(),
+        height: (y + row).max(4).next_power_of_two(),
+        places,
+    })
+}
+
+impl Atlas {
+    /// In parts of the texture: left, top, right, bottom.
+    pub fn rects(&self) -> Vec<[f32; 4]> {
+        let (width, height) = (self.width as f32, self.height as f32);
+        self.places
             .iter()
-            .map(|r| TextRun {
-                rect: r.rect.map(|v| v * ppm),
-                size: r.size * ppm,
-                ..r.clone()
+            .map(|&[x, y, w, h]| {
+                [
+                    x as f32 / width,
+                    y as f32 / height,
+                    (x + w) as f32 / width,
+                    (y + h) as f32 / height,
+                ]
             })
-            .collect();
-        let coverage = ryn_render3d::draw_text(&fonts, &runs, w, h);
-        for row in 0..h {
-            for col in 0..w {
-                let c = coverage[row * w + col] as f32 / 255.0;
-                let brush = ((row as f32 * 12.9898 + (py + row) as f32 * 0.37).sin() * 43758.545)
-                    .fract()
-                    * 8.0;
-                let face = 226.0 - brush;
-                let v = (face * (1.0 - c) + 38.0 * c).round() as u8;
-                let o = ((py + row) * width + px + col) * 4;
-                rgba[o..o + 4].copy_from_slice(&[v, v, v, 255]);
+            .collect()
+    }
+
+    pub fn draw(&self, plates: &[Plate]) -> Texture {
+        let (ppm, width) = (self.ppm, self.width);
+        let mut rgba = vec![0u8; width * self.height * 4];
+        // The face colour between the plates, so that the mipmaps do not darken the edges.
+        for p in rgba.chunks_exact_mut(4) {
+            p.copy_from_slice(&[226, 226, 226, 255]);
+        }
+        let fonts = fonts();
+        for (plate, &[px, py, w, h]) in plates.iter().zip(&self.places) {
+            let runs: Vec<TextRun> = plate
+                .runs
+                .iter()
+                .map(|r| TextRun {
+                    rect: r.rect.map(|v| v * ppm),
+                    size: r.size * ppm,
+                    ..r.clone()
+                })
+                .collect();
+            let coverage = ryn_render3d::draw_text(&fonts, &runs, w, h);
+            for row in 0..h {
+                for col in 0..w {
+                    let c = coverage[row * w + col] as f32 / 255.0;
+                    let brush = ((row as f32 * 12.9898 + (py + row) as f32 * 0.37).sin()
+                        * 43758.545)
+                        .fract()
+                        * 8.0;
+                    let face = 226.0 - brush;
+                    let v = (face * (1.0 - c) + 38.0 * c).round() as u8;
+                    let o = ((py + row) * width + px + col) * 4;
+                    rgba[o..o + 4].copy_from_slice(&[v, v, v, 255]);
+                }
             }
         }
-        rects[i] = [
-            px as f32 / width as f32,
-            py as f32 / height as f32,
-            (px + w) as f32 / width as f32,
-            (py + h) as f32 / height as f32,
-        ];
-    }
-    Some(Atlas {
-        texture: Texture {
+        Texture {
             compressed: None,
             width: width as u32,
-            height: height as u32,
+            height: self.height as u32,
             rgba,
             color_space: ColorSpace::Srgb,
-        },
-        rects,
-    })
+        }
+    }
 }
 
 #[cfg(test)]

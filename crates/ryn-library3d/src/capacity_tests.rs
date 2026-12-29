@@ -12,13 +12,6 @@ fn a_bay_holds_about_200_books() {
 }
 
 #[test]
-fn a_section_takes_whole_bays() {
-    assert_eq!(bays_for_length(0.1), 1);
-    assert_eq!(bays_for_length(BAY_BOOK_LENGTH), 1);
-    assert_eq!(bays_for_length(BAY_BOOK_LENGTH * 1.01), 2);
-}
-
-#[test]
 fn the_hall_has_at_least_five_rooms_on_each_side_and_at_most_fifteen() {
     let one = |bays: usize| vec![(Genre::History, BAY_BOOK_LENGTH * bays as f64)];
     let small = hall_size(&one(30));

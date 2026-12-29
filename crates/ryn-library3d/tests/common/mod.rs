@@ -3,7 +3,9 @@
 pub mod sweep;
 
 use ryn_api::{BookId, Genre, Library3dBook, SeriesRef};
+use ryn_library3d::layout::Library3d;
 use ryn_library3d::rng::Rng;
+use ryn_library3d::tier::Tier;
 
 /// The books out of about 10,000, the median page count, the sigma of its log-normal distribution,
 /// and the share of books in a series.
@@ -218,4 +220,70 @@ pub fn with_statuses(mut books: Vec<Library3dBook>) -> Vec<Library3dBook> {
 
 pub fn library(total: usize) -> Vec<Library3dBook> {
     with_statuses(sample_library(total))
+}
+
+/// Each book has the thickest spine, so that few books fill many bays: about 60 books for each bay.
+pub fn thick_library(total: usize) -> Vec<Library3dBook> {
+    let mut books = library(total);
+    for book in &mut books {
+        book.pages = Some(2_000);
+    }
+    books
+}
+
+pub fn built(total: usize) -> Library3d {
+    Library3d::new(&library(total), Tier::for_count(total))
+}
+
+/// Four rooms with books and six reading rooms.
+pub fn small_hall() -> Library3d {
+    one_floor().lib
+}
+
+fn one_floor() -> Space {
+    Space::new("a hall of one floor", thick_library(1_200), Tier::Hall)
+}
+
+/// The rooms of a real library of about 45,000 books.
+pub fn hall_of_two_floors() -> Library3d {
+    two_floors().lib
+}
+
+fn two_floors() -> Space {
+    let hall = Space::new("a hall of two floors", thick_library(14_000), Tier::Hall);
+    assert_eq!(
+        hall.lib.floors(),
+        2,
+        "the test needs a hall with two floors"
+    );
+    hall
+}
+
+pub struct Space {
+    pub name: &'static str,
+    pub books: Vec<Library3dBook>,
+    pub lib: Library3d,
+}
+
+impl Space {
+    fn new(name: &'static str, books: Vec<Library3dBook>, tier: Tier) -> Space {
+        let lib = Library3d::new(&books, tier);
+        Space { name, books, lib }
+    }
+}
+
+/// The emptiest and the fullest nook and home, two galleries, and two halls.
+pub fn each_space() -> impl Iterator<Item = Space> {
+    [
+        ("a nook of 22 books", 22),
+        ("a full nook", 200),
+        ("a home of 600 books", 600),
+        ("a full home", 1_200),
+        ("the smallest gallery", 1_201),
+        ("a gallery of 3,000 books", 3_000),
+    ]
+    .into_iter()
+    .map(|(name, n)| Space::new(name, library(n), Tier::for_count(n)))
+    .chain(std::iter::once_with(one_floor))
+    .chain(std::iter::once_with(two_floors))
 }

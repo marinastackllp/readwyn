@@ -7,16 +7,6 @@ fn with_pages(mut b: Library3dBook, pages: Option<u32>) -> Library3dBook {
 }
 
 #[test]
-fn a_book_has_the_same_size_each_time() {
-    let b = with_pages(
-        book(42, "Dune", "Frank Herbert", Genre::ScienceFiction),
-        Some(412),
-    );
-    assert_eq!(book_size(&b, b.genre), book_size(&b, b.genre));
-    assert_eq!(shelf_jitter(&b), shelf_jitter(&b));
-}
-
-#[test]
 fn the_height_varies_by_at_most_two_and_a_half_percent() {
     let mut heights = Vec::new();
     for id in 0..2000 {

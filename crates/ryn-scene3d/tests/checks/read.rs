@@ -30,8 +30,20 @@ fn books(n: usize) -> Vec<Library3dBook> {
         .collect()
 }
 
+/// The rooms and the places to read of a hall of 1,500 books are those of a large one.
+fn library(n: usize) -> Library3d {
+    let tier = if n == HALL {
+        Tier::Hall
+    } else {
+        Tier::for_count(n)
+    };
+    Library3d::new(books(n), tier)
+}
+
+const HALL: usize = 1_500;
+
 fn at_book(n: usize) -> (Library3d, usize, Pose) {
-    let lib = Library3d::new(books(n), Tier::for_count(n));
+    let lib = library(n);
     let slot = lib.len() / 2;
     let pose = lib.layout.view_of_book(slot);
     (lib, slot, pose)
@@ -116,7 +128,7 @@ fn no_jump(what: &str, a: &ReadFrame, b: &ReadFrame) {
 
 #[test]
 fn a_read_at_a_place_nearby_takes_about_four_seconds() {
-    for n in [22, 150, 600, 3_000, 10_000] {
+    for n in [22, 150, 600, 3_000, HALL] {
         let (lib, slot, pose) = at_book(n);
         let read = lib.read(slot, pose, TAKE_OUT_TIME, false);
         assert!(read.at_table(), "{n}: no place near the book");
@@ -134,7 +146,7 @@ fn a_read_at_a_place_nearby_takes_about_four_seconds() {
 
 #[test]
 fn the_walk_goes_at_a_human_pace_with_the_book_carried_low_in_the_view() {
-    for n in [22, 150, 600, 3_000, 10_000] {
+    for n in [22, 150, 600, 3_000, HALL] {
         let (lib, slot, pose) = at_book(n);
         let read = lib.read(slot, pose, TAKE_OUT_TIME, false);
         let all = frames(&lib, &read);
@@ -185,7 +197,7 @@ fn the_walk_goes_at_a_human_pace_with_the_book_carried_low_in_the_view() {
 
 #[test]
 fn the_user_sits_down_along_a_curve_and_the_view_comes_down_to_the_book() {
-    for n in [22, 600, 3_000, 10_000] {
+    for n in [22, 600, 3_000, HALL] {
         let (lib, slot, pose) = at_book(n);
         let read = lib.read(slot, pose, TAKE_OUT_TIME, false);
         let place = read.place.unwrap();
@@ -218,7 +230,7 @@ fn the_user_sits_down_along_a_curve_and_the_view_comes_down_to_the_book() {
 
 #[test]
 fn the_book_lies_down_on_the_table_and_its_cover_opens() {
-    for n in [600, 3_000, 10_000] {
+    for n in [600, 3_000, HALL] {
         let (lib, slot, pose) = at_book(n);
         let read = lib.read(slot, pose, TAKE_OUT_TIME, false);
         let place = read.place.unwrap();
@@ -326,7 +338,7 @@ fn in_an_armchair_the_book_opens_in_the_hands() {
 
 #[test]
 fn the_book_and_the_camera_move_without_a_jump() {
-    for n in [22, 150, 600, 3_000, 10_000] {
+    for n in [22, 150, 600, 3_000, HALL] {
         let (lib, slot, pose) = at_book(n);
         for take in [0.4, TAKE_OUT_TIME] {
             let read = lib.read(slot, pose, take, false);
@@ -426,7 +438,7 @@ fn with_reduce_motion_the_view_fades_to_the_open_book_and_back() {
 
 #[test]
 fn back_from_the_reader_the_read_plays_in_reverse_to_the_shelf() {
-    for n in [22, 150, 600, 3_000, 10_000] {
+    for n in [22, 150, 600, 3_000, HALL] {
         let (lib, slot, view) = at_book(n);
         let world = lib.world();
         let floor = world
@@ -548,8 +560,8 @@ fn with_reduce_motion_a_movement_key_before_the_cut_leaves_the_user_at_the_shelf
 
 #[test]
 fn nothing_of_the_dressing_stands_where_the_open_book_lies() {
-    for n in [150, 600, 3_000, 10_000] {
-        let lib = Library3d::new(books(n), Tier::for_count(n));
+    for n in [150, 600, 3_000, HALL] {
+        let lib = library(n);
         let places = &lib.layout.reading_places;
         assert!(!places.is_empty(), "{n}");
         for thing in ryn_scene3d::build::placements(&lib.layout, ryn_scene3d::Light::Day) {
@@ -572,8 +584,8 @@ fn the_seated_view_has_no_black_band_at_the_bottom() {
     use ryn_render3d::{Camera, Frame, Renderer, Settings};
     use ryn_scene3d::Light;
     let (w, h) = (320u32, 200u32);
-    for n in [150, 600, 3_000, 10_000] {
-        let lib = Library3d::new(books(n), Tier::for_count(n));
+    for n in [150, 600, 3_000, HALL] {
+        let lib = library(n);
         let places = &lib.layout.reading_places;
         let mut picked: Vec<usize> = (0..3).map(|k| k * (places.len() - 1) / 2).collect();
         picked.dedup();
@@ -640,8 +652,8 @@ fn the_seated_view_has_no_black_band_at_the_bottom() {
 
 #[test]
 fn back_from_the_reader_the_user_stands_where_they_clicked_read_also_in_a_crouch() {
-    for n in [22, 600, 3_000, 10_000] {
-        let lib = Library3d::new(books(n), Tier::for_count(n));
+    for n in [22, 600, 3_000, HALL] {
+        let lib = library(n);
         let world = lib.world();
         for slot in (0..lib.len()).step_by((lib.len() / 12).max(1)) {
             let pose = lib.layout.view_of_book(slot);

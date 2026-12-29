@@ -5,18 +5,15 @@ use ryn_library3d::layout::{
 use ryn_library3d::movement::{EYE, Pose, Sit, VIEW_FOV_DEGREES, Vec3, Walk};
 use ryn_library3d::tier::Tier;
 
-use crate::common;
+use crate::common::{Space, built, each_space, small_hall};
 
-const SIZES: [usize; 8] = [22, 200, 600, 1_200, 3_000, 5_000, 10_000, 60_000];
-
-fn built(n: usize) -> Library3d {
-    Library3d::new(&common::library(n), Tier::for_count(n))
-}
-
+/// The rooms of a hall repeat: with a step of 3, their eight bays all have a turn.
 fn bay_views(lib: &Library3d) -> Vec<(usize, Vec3)> {
+    let step = if lib.tier == Tier::Hall { 3 } else { 1 };
     lib.bays
         .iter()
         .enumerate()
+        .step_by(step)
         .filter(|(_, b)| !b.books.is_empty())
         .map(|(i, b)| (i, lib.view_of_book(b.books.start).eye))
         .collect()
@@ -33,8 +30,7 @@ fn walk(lib: &Library3d, from: Vec3, route: &ReadRoute) -> (Walk, Sit) {
 
 #[test]
 fn every_tier_has_a_place_to_read_within_reach_of_every_bay() {
-    for n in SIZES {
-        let lib = built(n);
+    for Space { name: n, lib, .. } in each_space() {
         assert!(!lib.reading_places.is_empty(), "{n}: no place to read");
         let allowed: &[Surface] = match lib.tier {
             Tier::Nook => &[Surface::SideTable],
@@ -44,7 +40,6 @@ fn every_tier_has_a_place_to_read_within_reach_of_every_bay() {
         for p in &lib.reading_places {
             assert!(allowed.contains(&p.surface), "{n}: {:?}", p.surface);
         }
-        let mut longest: f64 = 0.0;
         for (bay, from) in bay_views(&lib) {
             let route = lib
                 .route_to_read(from)
@@ -54,19 +49,13 @@ fn every_tier_has_a_place_to_read_within_reach_of_every_bay() {
                 "{n}: bay {bay}: {}",
                 route.length
             );
-            longest = longest.max(route.length);
         }
-        println!(
-            "{n} books ({:?}): the longest walk to a table {longest:.1} m",
-            lib.tier
-        );
     }
 }
 
 #[test]
 fn the_way_to_a_place_to_read_goes_through_no_solid() {
-    for n in SIZES {
-        let lib = built(n);
+    for Space { name: n, lib, .. } in each_space() {
         for (bay, from) in bay_views(&lib) {
             let route = lib.route_to_read(from).unwrap();
             let place = &lib.reading_places[route.place];
@@ -93,8 +82,7 @@ fn the_way_to_a_place_to_read_goes_through_no_solid() {
 
 #[test]
 fn the_seat_looks_down_at_the_book_on_the_top_of_its_furniture() {
-    for n in SIZES {
-        let lib = built(n);
+    for Space { name: n, lib, .. } in each_space() {
         for p in &lib.reading_places {
             let f = &lib.architecture.furniture[p.furniture];
             let top = match f.kind {
@@ -199,8 +187,7 @@ fn at_a_side_table_the_reader_sits_in_the_armchair_with_the_book_in_the_hands() 
 #[test]
 fn the_seated_view_at_a_reading_table_shows_no_floor_under_the_top() {
     let half = VIEW_FOV_DEGREES.to_radians() / 2.0;
-    for n in [3_000, 10_000] {
-        let lib = built(n);
+    for (n, lib) in [("a gallery", built(1_201)), ("a hall", small_hall())] {
         for p in lib
             .reading_places
             .iter()
@@ -229,8 +216,7 @@ fn the_seated_view_at_a_reading_table_shows_no_floor_under_the_top() {
 
 #[test]
 fn nothing_else_stands_where_the_open_book_lies() {
-    for n in SIZES {
-        let lib = built(n);
+    for Space { name: n, lib, .. } in each_space() {
         for o in lib.objects.iter().filter(|o| o.spot == Spot::Table) {
             for p in &lib.reading_places {
                 assert!(

@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_scene3d::Light;
 use ryn_scene3d::build::{Placed, placements};
-use support::library;
+
+use crate::libraries::{each_space, hall_of_two_floors, library, small_hall};
 
 #[test]
 fn no_room_shows_the_same_thing_twice_with_the_same_turn_and_size() {
@@ -13,9 +14,11 @@ fn no_room_shows_the_same_thing_twice_with_the_same_turn_and_size() {
 
 #[test]
 fn the_chairs_lamps_and_things_on_the_tables_vary() {
-    for n in [3_000, 10_000] {
-        let lib = library(n);
-        let placed = placements(&lib.layout, Light::Day);
+    for (n, lib) in [
+        ("a gallery", library(3_000).layout),
+        ("a hall", small_hall().layout),
+    ] {
+        let placed = placements(&lib, Light::Day);
         let kinds = |prefix: &str| -> HashSet<&str> {
             placed
                 .iter()
@@ -40,8 +43,8 @@ fn the_chairs_lamps_and_things_on_the_tables_vary() {
 
 #[test]
 fn the_chairs_of_a_table_stand_as_people_leave_them() {
-    let lib = library(3_000);
-    let placed = placements(&lib.layout, Light::Day);
+    let lib = library(3_000).layout;
+    let placed = placements(&lib, Light::Day);
     let chairs: Vec<&Placed> = placed
         .iter()
         .filter(|p| p.name.starts_with("chair"))
@@ -64,11 +67,9 @@ fn the_chairs_of_a_table_stand_as_people_leave_them() {
 
 #[test]
 fn every_radiator_stands_against_a_wall() {
-    for n in [22, 200, 600, 1_200, 3_000, 10_000, 60_000] {
-        let lib = library(n);
-        let placed = placements(&lib.layout, Light::Day);
+    for (n, lib) in each_space() {
+        let placed = placements(&lib, Light::Day);
         let pieces: Vec<_> = lib
-            .layout
             .architecture
             .walls
             .iter()
@@ -92,7 +93,7 @@ fn every_radiator_stands_against_a_wall() {
             });
             assert!(
                 inside,
-                "{n} books: a radiator at {:?} has no wall behind it",
+                "{n}: a radiator at {:?} has no wall behind it",
                 r.at
             );
         }
@@ -103,12 +104,11 @@ fn every_radiator_stands_against_a_wall() {
 fn no_radiator_stands_in_a_bookcase() {
     use ryn_library3d::layout::FurnitureKind;
     let mut checked = 0;
-    for n in [22, 600, 3_000, 10_000, 60_000] {
-        let lib = library(n);
-        let placed = placements(&lib.layout, Light::Day);
+    for (n, lib) in each_space() {
+        let placed = placements(&lib, Light::Day);
         for r in placed.iter().filter(|p| p.name == "radiator") {
             let along = [r.yaw.cos(), -r.yaw.sin()];
-            for f in &lib.layout.architecture.furniture {
+            for f in &lib.architecture.furniture {
                 if f.kind != FurnitureKind::Bookcase {
                     continue;
                 }
@@ -124,7 +124,7 @@ fn no_radiator_stands_in_a_bookcase() {
                     let local = [d[0] * cos - d[1] * sin, d[0] * sin + d[1] * cos];
                     let inside = local[0].abs() < half[0] && local[1].abs() < half[1];
                     let level = (r.at[1] - f.position.y as f32).abs() < 1.5;
-                    assert!(!(inside && level), "{n} books: a radiator at {:?}", r.at);
+                    assert!(!(inside && level), "{n}: a radiator at {:?}", r.at);
                 }
             }
         }
@@ -134,9 +134,11 @@ fn no_radiator_stands_in_a_bookcase() {
 
 #[test]
 fn prints_that_share_an_artwork_hang_far_apart() {
-    for n in [10_000, 60_000] {
-        let lib = library(n);
-        let placed = placements(&lib.layout, Light::Day);
+    for (n, lib) in [
+        ("a hall", small_hall().layout),
+        ("a hall of two floors", hall_of_two_floors()),
+    ] {
+        let placed = placements(&lib, Light::Day);
         let prints: Vec<&Placed> = placed
             .iter()
             .filter(|p| p.name.starts_with("print "))
@@ -153,7 +155,7 @@ fn prints_that_share_an_artwork_hang_far_apart() {
                     .sqrt();
                 assert!(
                     d > 12.0,
-                    "{n} books: {} at {:?} and {:?}, {d:.1} m apart",
+                    "{n}: {} at {:?} and {:?}, {d:.1} m apart",
                     a.name,
                     a.at,
                     b.at

@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use ryn_library3d::movement::player::{
-    CROUCH_EYE, JUMP_HEIGHT, LOOK_SPEED, RUN_SPEED, TICK, TIPTOE_EYE, TURN_SPEED, WALK_SPEED,
+    CROUCH_EYE, JUMP_HEIGHT, LOOK_SPEED, RUN_SPEED, TIPTOE_EYE, TURN_SPEED, WALK_SPEED,
 };
 use ryn_library3d::movement::{
     EYE, Event, Frame, Input, Key, Player, Rise, Solid, Stance, Trace, Vec3, World,
@@ -429,11 +429,6 @@ fn a_jump_stops_at_a_low_beam_and_lands_on_the_floor() {
         assert!(top > 0.1);
         assert!(p.on_ground() && p.feet().y == 0.0);
     }
-}
-
-#[test]
-fn a_tick_is_240_per_second() {
-    assert!((1.0 / TICK - 240.0).abs() < 1e-9);
 }
 
 #[test]

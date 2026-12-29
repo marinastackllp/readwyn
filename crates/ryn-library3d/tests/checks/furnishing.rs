@@ -1,12 +1,10 @@
-use ryn_library3d::layout::{FurnitureKind, Library3d, RoomKind};
+use ryn_library3d::layout::{
+    FurnitureKind, Library3d, ObjectKind, RoomKind, facing_right, facing_vector,
+};
 use ryn_library3d::movement::Vec3;
 use ryn_library3d::tier::Tier;
 
-use crate::common;
-
-fn built(n: usize) -> Library3d {
-    Library3d::new(&common::library(n), Tier::for_count(n))
-}
+use crate::common::{self, built};
 
 fn solid_at(lib: &Library3d, p: Vec3) -> bool {
     lib.world.solids().iter().any(|s| {
@@ -35,7 +33,7 @@ fn the_home_library_has_a_writing_desk() {
 
 #[test]
 fn the_rooms_of_the_grand_hall_are_furnished_and_not_mirrored() {
-    let lib = built(10_000);
+    let lib = common::small_hall();
     let a = &lib.architecture;
     let reading: Vec<_> = a
         .rooms
@@ -94,8 +92,7 @@ fn the_rooms_of_the_grand_hall_are_furnished_and_not_mirrored() {
 
 #[test]
 fn the_furniture_on_the_floors_is_solid() {
-    for n in [22, 600, 10_000] {
-        let lib = built(n);
+    for common::Space { name, lib, .. } in common::each_space() {
         for f in &lib.architecture.furniture {
             if matches!(
                 f.kind,
@@ -108,7 +105,7 @@ fn the_furniture_on_the_floors_is_solid() {
             }
             assert!(
                 solid_at(&lib, f.position),
-                "{n} books: no solid under {:?} at {:?}",
+                "{name}: no solid under {:?} at {:?}",
                 f.kind,
                 f.position
             );
@@ -135,8 +132,9 @@ fn kinds_in(lib: &Library3d, r: &ryn_library3d::layout::Room) -> Vec<FurnitureKi
 
 #[test]
 fn the_reading_rooms_are_lived_in_and_differ_from_their_neighbours() {
-    for n in [6_000, 10_000] {
-        let lib = built(n);
+    // About four and six rooms with books: the reading rooms are in other places.
+    for n in [1_200, 2_400] {
+        let lib = Library3d::new(&common::thick_library(n), Tier::Hall);
         let rooms: Vec<_> = lib
             .architecture
             .rooms
@@ -191,7 +189,7 @@ fn the_reading_rooms_are_lived_in_and_differ_from_their_neighbours() {
 
 #[test]
 fn the_walls_of_the_hall_and_the_galleries_vary() {
-    let lib = built(60_000);
+    let lib = common::hall_of_two_floors();
     let a = &lib.architecture;
     let hall = a.rooms.iter().find(|r| r.kind == RoomKind::Hall).unwrap();
     for floor in 0..2 {

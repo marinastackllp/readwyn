@@ -126,11 +126,15 @@ pub fn slot(k: usize, count: usize) -> [f32; 4] {
 }
 
 pub fn atlas(arts: &[Artwork]) -> Texture {
-    let count = arts.len().max(1);
+    let drawn: Vec<std::sync::Arc<Vec<u8>>> = arts.par_iter().map(|&a| drawing(a)).collect();
+    pack(&drawn)
+}
+
+fn pack(drawn: &[std::sync::Arc<Vec<u8>>]) -> Texture {
+    let count = drawn.len().max(1);
     let cols = columns(count);
     let rows = (count as u32).div_ceil(cols).max(1);
     let (w, h) = (cols * SLOT_W, rows * SLOT_H);
-    let drawn: Vec<std::sync::Arc<Vec<u8>>> = arts.par_iter().map(|&a| drawing(a)).collect();
     let mut rgba = vec![255u8; (w * h * 4) as usize];
     for (k, art) in drawn.iter().enumerate() {
         let k = k as u32;
@@ -272,6 +276,18 @@ impl Ctx {
 }
 
 fn draw(a: Artwork) -> Vec<u8> {
+    let colour = painter(a);
+    let mut out = Vec::with_capacity((SLOT_W * SLOT_H * 3) as usize);
+    for y in 0..SLOT_H {
+        for x in 0..SLOT_W {
+            out.extend(colour(x, y));
+        }
+    }
+    out
+}
+
+/// The colour of a pixel of the slot.
+fn painter(a: Artwork) -> impl Fn(u32, u32) -> [u8; 3] {
     let (w, h) = if a.landscape {
         (SLOT_H, SLOT_W)
     } else {
@@ -283,31 +299,24 @@ fn draw(a: Artwork) -> Vec<u8> {
         aspect: w as f32 / h as f32,
         px: 1.0 / w as f32,
     };
-    let mut out = vec![0u8; (SLOT_W * SLOT_H * 3) as usize];
-    for sy in 0..SLOT_H {
-        for sx in 0..SLOT_W {
-            let (x, y) = if a.landscape {
-                (SLOT_H - 1 - sy, sx)
-            } else {
-                (sx, sy)
-            };
-            let (u, v) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
-            let c = match a.kind {
-                ArtKind::Oil => oil(&ctx, u, v, x, y),
-                ArtKind::Etching => etching(&ctx, u, v, x, y),
-                ArtKind::Botanical => botanical(&ctx, u, v, x, y),
-                ArtKind::Photo => photo(&ctx, u, v, x, y),
-                ArtKind::Map => map(&ctx, u, v, x, y),
-                ArtKind::Field => field(&ctx, u, v, x, y),
-                ArtKind::Linocut => linocut(&ctx, u, v, x, y),
-            };
-            let i = ((sy * SLOT_W + sx) * 3) as usize;
-            for (k, ch) in c.iter().enumerate() {
-                out[i + k] = (ch.clamp(0.0, 1.0) * 255.0).round() as u8;
-            }
-        }
+    move |sx, sy| {
+        let (x, y) = if a.landscape {
+            (SLOT_H - 1 - sy, sx)
+        } else {
+            (sx, sy)
+        };
+        let (u, v) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
+        let c = match a.kind {
+            ArtKind::Oil => oil(&ctx, u, v, x, y),
+            ArtKind::Etching => etching(&ctx, u, v, x, y),
+            ArtKind::Botanical => botanical(&ctx, u, v, x, y),
+            ArtKind::Photo => photo(&ctx, u, v, x, y),
+            ArtKind::Map => map(&ctx, u, v, x, y),
+            ArtKind::Field => field(&ctx, u, v, x, y),
+            ArtKind::Linocut => linocut(&ctx, u, v, x, y),
+        };
+        c.map(|ch| (ch.clamp(0.0, 1.0) * 255.0).round() as u8)
     }
-    out
 }
 
 fn weave(x: u32, y: u32) -> f32 {

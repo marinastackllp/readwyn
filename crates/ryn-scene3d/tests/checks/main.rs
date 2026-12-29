@@ -1,3 +1,5 @@
+#[path = "../support/libraries.rs"]
+mod libraries;
 #[path = "../support/books.rs"]
 mod library_books;
 #[path = "../support/dressing.rs"]
