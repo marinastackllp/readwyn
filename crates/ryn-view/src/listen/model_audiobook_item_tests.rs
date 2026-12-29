@@ -2,13 +2,11 @@ use super::*;
 
 #[test]
 fn the_item_says_its_voice_in_its_name() {
-    let item =
-        spoken_create_audiobook_item("Create audiobook…", "voice: Heart · Natural (Automatic)");
+    let line = spoken_create_audiobook_line(Some(&super::listen_line_tests::heart()), true);
     assert_eq!(
-        item,
-        "Create audiobook…, voice: Heart · Natural (Automatic)"
+        spoken_create_audiobook_item("Create audiobook…", &line),
+        "Create audiobook…, voice: Heart, American, Natural (Automatic)"
     );
-    assert!(!item.contains("Read by"), "{item}");
 }
 
 #[test]

@@ -1,30 +1,6 @@
+use super::tests::row;
 use super::*;
 use ryn_api::health::Finding;
-use ryn_api::{BookRow, Timestamp};
-
-fn row(id: u64, title: &str) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: title.into(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
-}
 
 fn missing(ignored: u64) -> Findings {
     let finding = |id: u64| Finding {
@@ -102,22 +78,11 @@ fn not_duplicates_says_so_in_a_toast_whose_undo_is_offered_once() {
     state.health.offer_undo(request.clone(), 7);
     assert!(state.health_undo_offered(7));
     assert!(!state.health_undo_offered(8));
+    let toast = state.notices.message.take();
+    assert!(!state.health_undo_offered(7), "the toast is gone");
+    state.notices.message = toast;
+    assert!(state.health_undo_offered(7));
     assert_eq!(state.health.take_undo(), Some(request));
     assert_eq!(state.health.take_undo(), None);
     assert!(!state.health_undo_offered(7));
-}
-
-#[test]
-fn the_undo_is_not_offered_once_the_toast_is_gone() {
-    let mut state = ViewState::default();
-    state.apply_marked_not_duplicates();
-    state.health.offer_undo(
-        NotDuplicatesRequest {
-            library: LibraryId("books".into()),
-            books: vec![BookId(1), BookId(2)],
-        },
-        3,
-    );
-    state.notices.message = None;
-    assert!(!state.health_undo_offered(3));
 }
