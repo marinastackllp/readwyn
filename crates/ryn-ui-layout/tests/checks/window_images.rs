@@ -64,7 +64,7 @@ fn a_long_library_loads_the_covers_that_show_into_the_cache_of_its_window() {
                 offset_in_item: px(0.),
             })
         });
-        settle(vcx);
+        redraw(vcx);
         assert!(cached(vcx, BOOKS), "{layout:?} at its end");
 
         update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
