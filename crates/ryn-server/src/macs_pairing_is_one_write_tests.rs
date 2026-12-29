@@ -38,7 +38,7 @@ fn a_mac_that_the_owner_allows_is_connected_at_its_request() {
     let again = Macs::load(&dir.path().join("macs.json")).unwrap();
     let record = again.get("b").unwrap();
     assert_eq!(record.paired_at, at(5));
-    assert!(record.last_connected.is_some_and(|t| t <= at(5)));
+    assert_eq!(record.last_connected, Some(at(1)));
 }
 
 #[test]

@@ -285,7 +285,13 @@ sync-backed-up-kindle = Er is een reservekopie gemaakt van de bestanden van de K
 sync-review-subtitle = { $device } · vink aan wat je wilt wijzigen. Er wordt niets geschreven totdat je de wijzigingen toepast.
 sync-quote-note = Notitie: ‘{ $note }’
 sync-still-writing = { -brand-name } schrijft nog naar je { $maker }
-sync-state-sent-received = { $sent } boeken verstuurd, { $received } boeken ontvangen.
+sync-state-sent-received = { $sent ->
+    [one] 1 boek
+   *[other] { $sent } boeken
+} verstuurd, { $received ->
+    [one] 1 boek
+   *[other] { $received } boeken
+} ontvangen.
 sync-state-errors = { $count ->
     [one] 1 boek is niet gesynchroniseerd. { $first }
    *[other] { $count } boeken zijn niet gesynchroniseerd. Het eerste: { $first }

@@ -132,6 +132,8 @@ pub struct ReaderPlace {
     pub relaid: Option<u32>,
     /// Not the start of its spread, which can give another percent than the book page says.
     pub opening: Option<(u32, u32)>,
+    /// Where an earlier reader left the file. It stays the place until the user moves.
+    pub left: Option<ReadingPosition>,
     /// A jump to the last spread does not read the book to its end; a turn or a scroll does.
     pub jumped: bool,
     /// It stays after a new layout that shows an earlier spread, so the book stays read.
@@ -178,7 +180,9 @@ impl ReaderModel {
     }
 
     pub fn for_file(file: OutsideFile, book: ReaderBook, settings: ReaderSettings) -> ReaderModel {
+        let left = book.position.clone();
         let mut model = ReaderModel::open(Source::File(file.id), book, settings, true);
+        model.place.left = left;
         model.doc.file = Some(file);
         model
     }
@@ -286,6 +290,7 @@ impl ReaderModel {
                 note_wash: None,
                 relaid: None,
                 opening: target.map(|offset| (chapter, offset)),
+                left: None,
                 jumped: target.is_some(),
                 end: None,
                 moved_in: None,

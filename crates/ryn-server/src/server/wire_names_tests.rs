@@ -45,22 +45,20 @@ fn a_path_in_the_text_of_a_message_gets_its_wire_name_and_other_text_stays() {
 
 #[cfg(unix)]
 #[test]
-fn a_path_in_the_message_of_an_error_gets_its_wire_name() {
-    let error = ApiError::other("/srv/a/Libraries/Home/blobs/c.jpg: no access");
-    assert_eq!(
-        names().error_to_wire(error).message,
-        "library/h/blobs/c.jpg: no access"
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn a_path_that_only_starts_with_the_text_of_a_root_is_not_under_it() {
-    let error = ApiError::other("/srv/a/Libraries/Homework/x and /srv/ab");
-    assert_eq!(
-        names().error_to_wire(error).message,
-        "app/Libraries/Homework/x and /srv/ab"
-    );
+fn a_message_of_an_error_names_only_whole_roots() {
+    for (message, wire) in [
+        (
+            "/srv/a/Libraries/Home/blobs/c.jpg: no access",
+            "library/h/blobs/c.jpg: no access",
+        ),
+        (
+            "/srv/a/Libraries/Homework/x and /srv/ab",
+            "app/Libraries/Homework/x and /srv/ab",
+        ),
+    ] {
+        let error = names().error_to_wire(ApiError::other(message));
+        assert_eq!(error.message, wire);
+    }
 }
 
 #[cfg(unix)]

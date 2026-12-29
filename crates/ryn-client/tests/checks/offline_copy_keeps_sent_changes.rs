@@ -1,255 +1,145 @@
-use std::path::Path;
-use std::sync::Arc;
-
 use ryn_api::calls::*;
-use ryn_api::*;
+use ryn_api::{
+    Annotation, BookId, Bookmark, HighlightChange, NewHighlight, PlacedHighlight, ReadingPosition,
+};
 use ryn_client::offline::Offline;
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_store::StepClock;
 
-fn core(paths: &Paths) -> Arc<Core> {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: StepClock::at(1_800_000_000_000, 1000),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
+use crate::other_computer::{OtherComputer, highlight_with};
+
+const LATER: &str = "Second thoughts, written on the train.";
+
+fn kept_with_a_note() -> (OtherComputer, BookId, Annotation, Offline) {
+    let (other, book) = OtherComputer::with_a_book();
+    let new = highlight_with(Some("First thoughts."));
+    let made = other.core.create_highlight(&other.library, book, &new);
+    let offline = other.offline();
+    other.keep(&offline, book);
+    (other, book, made.unwrap(), offline)
 }
 
-fn offline_at(dir: &Path) -> Offline {
-    let offline = Offline::new(dir.to_owned());
-    offline.set_server(Some("server"));
-    offline
-}
-
-fn copy_shows(
+fn page_of_the_copy(
+    other: &OtherComputer,
     offline: &Offline,
-    library: &LibraryId,
     book: BookId,
 ) -> (Vec<PlacedHighlight>, Vec<Bookmark>) {
-    let reader = offline.open_reader(library, book).unwrap();
-    let mut all = Vec::new();
-    for index in 0..reader.chapters.len() as u32 {
-        all.extend(
-            offline
-                .reader_chapter(library, book, index)
-                .unwrap()
-                .highlights,
-        );
-    }
-    offline.close_reader(library, book);
-    (all, reader.bookmarks)
+    let reader = offline.open_reader(&other.library, book).unwrap();
+    let chapter = offline.reader_chapter(&other.library, book, 0).unwrap();
+    offline.close_reader(&other.library, book);
+    (chapter.highlights, reader.bookmarks)
 }
 
-fn library_with_a_note(core: &Core) -> (LibraryId, BookId, Annotation, u32) {
-    ryn_fixtures::calibre::write_standard_library(&core.paths().home.join("Calibre Library"));
-    let library = core.import_calibre(None).unwrap().library.id;
-    let book = core
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable)
-        .unwrap()
-        .id;
-    let (made, chapter) = (0..64)
-        .find_map(|chapter| {
-            core.create_highlight(
-                &library,
-                book,
-                &NewHighlight {
-                    chapter,
-                    start: 0,
-                    end: 20,
-                    color: HighlightColor::Yellow,
-                    note: Some("First thoughts.".into()),
-                },
-            )
-            .ok()
-            .map(|made| (made, chapter))
-        })
-        .expect("a chapter with text");
-    (library, book, made, chapter)
-}
-
-fn keep(core: &Core, offline: &Offline, library: &LibraryId, book: BookId) {
-    let detail = core.book(library, book).unwrap();
-    let file = core.book_file(library, book).unwrap();
-    offline
-        .keep_book(library, (&detail, 0), &file, false)
-        .unwrap();
+fn send(other: &OtherComputer, offline: &Offline) {
+    offline.flush(&*other.core).unwrap();
+    assert!(offline.queued().is_empty());
 }
 
 #[test]
 fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    let (library, book, made, _) = library_with_a_note(&core);
-    let offline = offline_at(&dir.path().join("Offline"));
-    keep(&core, &offline, &library, book);
-
-    offline.open_reader(&library, book).unwrap();
+    let (other, book, made, offline) = kept_with_a_note();
+    offline.open_reader(&other.library, book).unwrap();
+    let change = HighlightChange::note(Some(LATER.into())).over(made.note.as_deref());
     offline
-        .queue_update(
-            &library,
-            book,
-            &made.id,
-            &HighlightChange::note(Some("Second thoughts, written on the train.".into()))
-                .over(made.note.as_deref()),
-        )
+        .queue_update(&other.library, book, &made.id, &change)
         .unwrap();
-    offline.close_reader(&library, book);
-    let (during, _) = copy_shows(&offline, &library, book);
-    assert_eq!(
-        during
-            .iter()
-            .find(|h| h.id == made.id)
-            .and_then(|h| h.note.as_deref()),
-        Some("Second thoughts, written on the train."),
-        "precondition: the copy shows the highlight with the queued note"
-    );
+    offline.close_reader(&other.library, book);
 
-    offline.flush(&*core).unwrap();
-    assert!(offline.queued().is_empty());
-    let on_server = core
-        .book(&library, book)
-        .unwrap()
-        .annotations
-        .into_iter()
-        .find(|a| a.id == made.id)
-        .expect("the highlight on the iMac");
-    assert_eq!(
-        on_server.note.as_deref(),
-        Some("Second thoughts, written on the train.")
-    );
+    let is_shown = |when: &str| {
+        let (shown, _) = page_of_the_copy(&other, &offline, book);
+        let shown: Vec<_> = shown.iter().map(|h| h.note.as_deref()).collect();
+        assert_eq!(shown, [Some(LATER)], "{when}, the page");
+        let details = offline.detail_with_queue(&other.library, book).unwrap();
+        let details = details.into_highlight(&made.id).unwrap();
+        assert_eq!(details.note.as_deref(), Some(LATER), "{when}, the details");
+    };
+    is_shown("before the send");
+    send(&other, &offline);
+    let stored = other.core.book(&other.library, book).unwrap();
+    let stored = stored.into_highlight(&made.id).unwrap();
+    assert_eq!(stored.note.as_deref(), Some(LATER), "the other computer");
+    is_shown("after the send");
+}
 
-    let (shown, _) = copy_shows(&offline, &library, book);
-    let placed = shown
-        .iter()
-        .find(|h| h.id == made.id)
-        .expect("the highlight shows in the kept copy");
-    assert_eq!(
-        placed.note.as_deref(),
-        Some("Second thoughts, written on the train."),
-        "after the queue went, the kept copy shows the old note again: the kept details \
-         never take the changes that left the queue, so the next edit of the note in the \
-         copy starts from the old note and writes it over the note of the first trip"
-    );
-    let screen = offline.detail_with_queue(&library, book).unwrap();
-    assert_eq!(
-        screen
-            .annotations
-            .iter()
-            .find(|a| a.id == made.id)
-            .and_then(|a| a.note.as_deref()),
-        Some("Second thoughts, written on the train.")
-    );
+#[test]
+fn the_open_page_shows_the_note_that_a_send_joined_with_the_note_of_the_other_mac() {
+    const THERE: &str = "Written on the other computer.";
+    let (other, book, made, offline) = kept_with_a_note();
+    let library = &other.library;
+    let change = |note: &str| HighlightChange::note(Some(note.into())).over(made.note.as_deref());
+    other
+        .core
+        .update_highlight(library, book, &made.id, &change(THERE))
+        .unwrap();
+    offline.open_reader(library, book).unwrap();
+    offline
+        .queue_update(library, book, &made.id, &change(LATER))
+        .unwrap();
+    send(&other, &offline);
+
+    let chapter = offline.reader_chapter(library, book, 0).unwrap();
+    let shown = chapter.highlights[0].note.clone().unwrap();
+    assert!(shown.contains(THERE) && shown.contains(LATER), "{shown}");
+    let stored = other.core.book(library, book).unwrap();
+    let stored = stored.into_highlight(&made.id).unwrap();
+    assert_eq!(stored.note, Some(shown), "the other computer");
 }
 
 #[test]
 fn highlights_and_bookmarks_sent_from_the_kept_copy_stay_in_the_copy() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    let (library, book, made, chapter) = library_with_a_note(&core);
-    let offline = offline_at(&dir.path().join("Offline"));
-    keep(&core, &offline, &library, book);
-
-    let reader = offline.open_reader(&library, book).unwrap();
-    let new = offline
-        .queue_highlight(
-            &library,
-            book,
-            &NewHighlight {
-                chapter,
-                start: 0,
-                end: 10,
-                color: HighlightColor::Blue,
-                note: Some("A new one.".into()),
-            },
-        )
-        .unwrap();
+    let (other, book, made, offline) = kept_with_a_note();
+    let library = &other.library;
+    let reader = offline.open_reader(library, book).unwrap();
+    let new = NewHighlight {
+        end: 10,
+        ..highlight_with(Some("A new one."))
+    };
+    let new = offline.queue_highlight(library, book, &new).unwrap();
     let position = ReadingPosition {
-        chapter: reader.chapters[chapter as usize].clone(),
+        chapter: reader.chapters[0].clone(),
         offset: 0,
     };
-    let bookmark = offline.queue_bookmark(&library, book, &position).unwrap();
-    offline.queue_delete(&library, book, &made.id).unwrap();
-    offline.close_reader(&library, book);
+    let bookmark = offline.queue_bookmark(library, book, &position).unwrap();
+    offline.queue_delete(library, book, &made.id).unwrap();
+    offline.close_reader(library, book);
+    send(&other, &offline);
 
-    offline.flush(&*core).unwrap();
-    assert!(offline.queued().is_empty());
+    let shown = || {
+        let (highlights, bookmarks) = page_of_the_copy(&other, &offline, book);
+        let highlights: Vec<String> = highlights.into_iter().map(|h| h.id).collect();
+        let bookmarks: Vec<String> = bookmarks.into_iter().map(|b| b.id).collect();
+        (highlights, bookmarks)
+    };
+    assert_eq!(shown(), (vec![new.id.clone()], vec![bookmark.id.clone()]));
 
-    let (shown, bookmarks) = copy_shows(&offline, &library, book);
-    assert!(
-        shown.iter().any(|h| h.id == new.id),
-        "the highlight of the first trip is gone from the copy: {shown:?}"
-    );
-    assert!(
-        !shown.iter().any(|h| h.id == made.id),
-        "the highlight that the first trip deleted is back in the copy"
-    );
-    assert!(
-        bookmarks.iter().any(|b| b.id == bookmark.id),
-        "the bookmark of the first trip is gone from the copy: {bookmarks:?}"
-    );
-
-    offline.open_reader(&library, book).unwrap();
+    offline.open_reader(library, book).unwrap();
     offline
-        .queue_bookmark_removal(&library, book, &bookmark.id)
+        .queue_bookmark_removal(library, book, &bookmark.id)
         .unwrap();
-    offline.close_reader(&library, book);
-    offline.flush(&*core).unwrap();
-    let (_, bookmarks) = copy_shows(&offline, &library, book);
-    assert!(
-        !bookmarks.iter().any(|b| b.id == bookmark.id),
-        "the bookmark that the second trip removed is back in the copy"
-    );
+    offline.close_reader(library, book);
+    send(&other, &offline);
+    assert_eq!(shown(), (vec![new.id], vec![]));
 }
 
 #[test]
 fn a_copy_that_was_read_before_a_note_was_sent_keeps_the_note() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    let (library, book, made, _) = library_with_a_note(&core);
-    let offline = offline_at(&dir.path().join("Offline"));
-    keep(&core, &offline, &library, book);
-
-    let seen = offline.changes_of(&library, book);
-    let read = core.book(&library, book).unwrap();
-    let change = HighlightChange::note(Some("Later".into())).over(made.note.as_deref());
+    let (other, book, made, offline) = kept_with_a_note();
+    let library = &other.library;
+    let seen = offline.changes_of(library, book);
+    let read = other.core.book(library, book).unwrap();
+    let change = HighlightChange::note(Some(LATER.into())).over(made.note.as_deref());
     offline
-        .queue_update(&library, book, &made.id, &change)
+        .queue_update(library, book, &made.id, &change)
         .unwrap();
-    offline.flush(&*core).unwrap();
+    send(&other, &offline);
 
-    let file = core.book_file(&library, book).unwrap();
     let note = || {
-        let kept = offline.copy_detail(&library, book).unwrap();
+        let kept = offline.copy_detail(library, book).unwrap();
         kept.into_highlight(&made.id).unwrap().note
     };
+    let file = other.core.book_file(library, book).unwrap();
     offline
-        .keep_book(&library, (&read, seen), &file, false)
+        .keep_book(library, (&read, seen), &file, false)
         .unwrap();
-    assert_eq!(note().as_deref(), Some("Later"));
-    offline.remember_detail(&library, (&read, seen));
-    assert_eq!(note().as_deref(), Some("Later"));
+    assert_eq!(note().as_deref(), Some(LATER), "a keep");
+    offline.remember_detail(library, (&read, seen));
+    assert_eq!(note().as_deref(), Some(LATER), "a read of the details");
 }

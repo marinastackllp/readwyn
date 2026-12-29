@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::{
-    BookEntry, BookId, BookQueueControl, BookQueueFault, HighlightColor, NewHighlight,
+    BookEntry, BookId, BookQueueControl, BookQueueFault, HighlightColor, Level, NewHighlight,
     ReadingPosition,
 };
 use ryn_fixtures::book_server::{BookServer, ServerFault};
@@ -12,7 +12,8 @@ use ryn_view::book_sources::{
 };
 use ryn_view::state::{Screen, ViewState};
 
-use super::book_downloads_into_libraries::{Book, Computer, Road, SOURCE, books, file_of, path_of};
+use crate::book_downloads_into_libraries::{Book, Road, SOURCE, books, computer, file_of, path_of};
+use crate::two_computers::Computer;
 
 const LIST: &str = "/book-lists/readwyn-classics.json";
 
@@ -24,7 +25,7 @@ struct Window {
 
 impl Window {
     fn new(source: &BookServer, books: &[Book]) -> Window {
-        let computer = Computer::new("Here", source);
+        let computer = computer(source);
         Window::of(computer, source, books)
     }
 
@@ -325,10 +326,10 @@ fn the_download_goes_on_by_itself_when_the_other_computer_is_back() {
     let source = BookServer::new();
     let books = books(&source, 2);
     source.fail(&path_of(&books[0]), ServerFault::Hold(10));
-    let there = Computer::new("There", &source);
-    let here = Computer::new("Here", &source);
+    let there = computer(&source);
+    let here = computer(&source);
     let road = Road::to(there.address());
-    here.pair_with(&there, &road.address);
+    here.pair_at(&road.address, &there, Level::Admin);
     let mut window = Window::of(here, &source, &books);
     window.open();
     window.download_all();

@@ -1,112 +1,38 @@
-use std::io::{BufReader, BufWriter};
-use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::calls::*;
-use ryn_api::{ApiError, ErrorKind, ImportInto, Level};
-use ryn_client::Wired;
-use ryn_client::conn::{Endpoint, Identity, Pool};
-use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
+use ryn_api::{ApiError, ErrorKind, ImportInto};
+use ryn_protocol::wire::Call;
 use ryn_server::server::interrupted_upload;
 
-fn serve(stream: TcpStream, calls: Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
-    let (read, write) = crate::fake::tls(stream, "server")?;
-    let mut read = BufReader::new(read);
-    let mut write = BufWriter::new(write);
-    let _ = read_frame::<Hello>(&mut read)?;
-    let greeting = crate::fake::greeting("server", "Mac A");
-    write_frame(&mut write, &greeting, &[])?;
-    let _ = read_frame::<Opening>(&mut read)?;
-    write_frame(
-        &mut write,
-        &Admission::Welcome {
-            level: Level::Admin,
-        },
-        &[],
-    )?;
-    loop {
-        let (call, _) = read_frame::<Call>(&mut read)?;
-        let reply = match call {
-            Call::PutFile { name, dir, .. } => {
-                let mut calls = calls.lock().unwrap();
-                let first = !calls.iter().any(|c| c == "PutFile");
-                calls.push("PutFile".into());
-                if first {
-                    let dir = dir.unwrap_or_default();
-                    let path = PathBuf::from("/uploads").join(dir).join(name);
-                    Reply::Ok(serde_json::to_value(path).map_err(std::io::Error::other)?)
-                } else {
-                    Reply::Err(ApiError::invalid(interrupted_upload()))
-                }
-            }
-            other => {
-                let name = format!("{other:?}");
-                let name = name.split([' ', '{', '(']).next().unwrap_or("").to_owned();
-                calls.lock().unwrap().push(name);
-                Reply::Ok(serde_json::Value::Null)
-            }
-        };
-        write_frame(&mut write, &reply, &[])?;
-    }
-}
+use crate::fake::{Answer, Fake, greeting};
 
 #[test]
 fn sec_an_interrupted_upload_fails_the_import_and_starts_no_import() {
     let calibre = tempfile::tempdir().unwrap();
-    ryn_fixtures::calibre::write_standard_library(calibre.path());
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    let calls = Arc::new(Mutex::new(Vec::new()));
-    let seen = calls.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            let calls = seen.clone();
-            std::thread::spawn(move || {
-                let _ = serve(stream, calls);
-            });
+    ryn_fixtures::calibre::write_standard_books(calibre.path(), &[1, 3, 7, 9]);
+    let is_first = AtomicBool::new(true);
+    let server = Fake::serve(greeting("server", "Mac A"), move |call| match call {
+        Call::PutFile { name, dir, .. } => {
+            if is_first.swap(false, Ordering::SeqCst) {
+                let dir = dir.as_deref().unwrap();
+                Answer::of(&format!("/uploads/{dir}/{name}"))
+            } else {
+                Answer::Fault(ApiError::invalid(interrupted_upload()))
+            }
         }
+        _ => Answer::nothing(),
     });
     let cache = tempfile::tempdir().unwrap();
-    let cache_path = cache.path().to_owned();
-    let folder = calibre.path().to_owned();
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let pool = Pool::new(
-            Endpoint::Tcp(address),
-            Identity {
-                mac_id: "mac-b".into(),
-                mac_name: "Mac B".into(),
-            },
-            Some(crate::fake::paired("server")),
-        );
-        let wired = Wired::remote(pool, cache_path);
-        let started = wired.start_import(
-            Some(folder),
-            &ImportInto::NewLibrary("Imported".into()),
-            &[],
-        );
-        let _ = tx.send(started);
-    });
-    let started = rx
-        .recv_timeout(Duration::from_secs(20))
-        .expect("start_import returns within 20 s");
-    let error = started.expect_err("the import started on an interrupted upload");
+    let into = ImportInto::NewLibrary("Imported".into());
+    let wired = server.wired(cache.path().into());
+    let folder = Some(calibre.path().to_owned());
+    let error = wired.start_import(folder, &into, &[]).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);
     assert_eq!(error.message, interrupted_upload());
-    let calls = calls.lock().unwrap();
-    assert!(
-        !calls.iter().any(|c| c == "StartImport"),
-        "the client started the import: {calls:?}"
-    );
     // `PARALLEL` of `crates/ryn-client/src/files.rs` is 8: each connection can send one file before
     // a refusal reaches it, and the connection of the stored file one more.
-    let sent = calls.iter().filter(|c| *c == "PutFile").count();
-    assert!(
-        (2..=9).contains(&sent),
-        "the client sent more files after the refusal: {calls:?}"
-    );
+    let sent = server.count(|call| matches!(call, Call::PutFile { .. }));
+    assert!((2..=9).contains(&sent), "{sent} files");
+    assert_eq!(server.count(|_| true), sent, "another call");
 }

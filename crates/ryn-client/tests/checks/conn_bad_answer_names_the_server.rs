@@ -1,58 +1,20 @@
-use std::io::{BufReader, BufWriter};
-use std::net::{TcpListener, TcpStream};
-
-use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::files;
-use ryn_protocol::wire::{Call, Hello, Opening, Reply, read_frame, write_frame};
+use ryn_protocol::wire::Call;
 
-fn serve(stream: TcpStream) -> std::io::Result<()> {
-    let (read, write) = crate::fake::tls(stream, "odd")?;
-    let mut read = BufReader::new(read);
-    let mut write = BufWriter::new(write);
-    let _ = read_frame::<Hello>(&mut read)?;
-    write_frame(&mut write, &crate::fake::greeting("odd", "Odd Mac"), &[])?;
-    let _ = read_frame::<Opening>(&mut read)?;
-    write_frame(&mut write, &crate::fake::welcome(), &[])?;
-    loop {
-        let _ = read_frame::<Call>(&mut read)?;
-        let value = serde_json::json!({ "url": 7 });
-        write_frame(&mut write, &Reply::Ok(value), &[])?;
-    }
-}
-
-fn pool() -> Pool {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            std::thread::spawn(move || {
-                let _ = serve(stream);
-            });
-        }
-    });
-    Pool::new(
-        Endpoint::Tcp(address),
-        Identity {
-            mac_id: "mac-v".into(),
-            mac_name: "Mac V".into(),
-        },
-        Some(crate::fake::paired("odd")),
-    )
-}
-
-fn assert_for_the_user(message: &str) {
-    assert!(message.contains("Odd Mac"), "{message}");
-    assert!(!message.contains("bad answer"), "{message}");
-    assert!(!message.contains("invalid type"), "{message}");
-    assert!(!message.contains("expected"), "{message}");
-}
+use crate::fake::{Answer, Fake, greeting};
 
 #[test]
 fn an_answer_that_does_not_read_names_the_other_device() {
-    let pool = pool();
-    let error = pool.call::<Vec<String>>(Call::Ping).unwrap_err();
-    assert_for_the_user(&error.message);
-    let error = files::upload_bytes(&pool, "x", None, b"some bytes").unwrap_err();
-    assert_for_the_user(&error.message);
+    let odd = Fake::serve(greeting("odd", "Odd Mac"), |_| {
+        Answer::Value(serde_json::json!({ "url": 7 }))
+    });
+    let pool = odd.pool();
+    let of_a_call = pool.call::<Vec<String>>(Call::Ping).unwrap_err();
+    let of_an_upload = files::upload_bytes(&pool, "x", None, b"some bytes").unwrap_err();
+    for message in [of_a_call.message, of_an_upload.message] {
+        assert!(message.contains("Odd Mac"), "{message}");
+        for words_of_a_program in ["bad answer", "invalid type", "expected"] {
+            assert!(!message.contains(words_of_a_program), "{message}");
+        }
+    }
 }

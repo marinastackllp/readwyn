@@ -50,7 +50,7 @@ fn card(state: &ViewState) -> (DirectionCard, Option<SyncDirection>) {
         state.sync.counts_of(&mount()),
         state.applied_sync(&mount()),
         &facts,
-        Timestamp::now(),
+        Timestamp(0),
     );
     let next = direction_to_review(&cards);
     let [from, _] = cards;
