@@ -198,16 +198,25 @@ impl UnsavedNotes {
 
     /// Gives the written texts. One write, because the process can end between two.
     pub fn keep_typed_on_disk(&self, backend: &dyn Backend) -> Option<Vec<WaitingNote>> {
+        self.write_typed(backend, WaitingNote::until_the_end)
+    }
+
+    fn write_typed(
+        &self,
+        backend: &dyn Backend,
+        entry: fn(&WaitingNote) -> WaitingNote,
+    ) -> Option<Vec<WaitingNote>> {
         let _disk = self.disk.lock();
         let (typed, written) = {
             let notes = self.notes.lock();
             (notes.typed.clone(), notes.on_disk.clone())
         };
-        if let Err(error) = backend.keep_waiting_notes(&typed, &written) {
+        let entries: Vec<_> = typed.iter().map(entry).collect();
+        if let Err(error) = backend.keep_waiting_notes(&entries, &written) {
             log::warn!("the typed notes are not on the disk: {}", error.message);
             return None;
         }
-        self.notes.lock().on_disk.clone_from(&typed);
+        self.notes.lock().on_disk = entries;
         Some(typed)
     }
 
@@ -293,7 +302,7 @@ impl UnsavedNotes {
         if waiting.is_empty() {
             return waiting;
         }
-        let is_written = self.keep_typed_on_disk(backend).is_some();
+        let is_written = self.write_typed(backend, WaitingNote::clone).is_some();
         let _turn = self.turn.lock();
         // A write that still runs changes `on_disk` at its end.
         let _disk = self.disk.lock();

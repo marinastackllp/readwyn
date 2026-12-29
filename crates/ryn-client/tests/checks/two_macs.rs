@@ -7046,3 +7046,85 @@ fn a_refused_review_stays_after_a_cancelled_quit_and_a_step_back_on_a_full_disk(
         assert_eq!(ReviewPage::open(&b, &library, book).field, shown, "{way}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_replaces_nothing() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = |mac: &Mac, mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&mac.paths.app_support, mode).unwrap();
+    };
+    for (waits, last) in [(true, "Last."), (true, ""), (false, "Last."), (false, "")] {
+        for is_away in [false, true] {
+            let way = format!("a review waits: {waits}, last: {last:?}, away: {is_away}");
+            let (a, mut b, relay, library, book, _) = behind_a_relay();
+            let on_a = || a.client.book(&library, book).unwrap().review;
+            let write = |text: &str| a.client.set_review(&library, book, Some(text.into()));
+            write("Old.").unwrap();
+            let mut page = ReviewPage::open(&b, &library, book);
+            let mut review = "Old.";
+            if waits {
+                page.type_only("Typed.");
+                write("New.").unwrap();
+                review = "New.";
+                page.quit();
+                b.reopen_app();
+                page = ReviewPage::open(&b, &library, book);
+            }
+            let shown = page.field.clone();
+            assert_eq!(shown.contains("Typed."), waits, "{way}");
+            if is_away {
+                relay.cut_open_connections();
+            }
+            page.type_only(last);
+            assert_eq!(page.lost_at_a_quit(), [""; 0], "{way}");
+            folder(&b, 0o500);
+            if std::fs::write(b.paths.app_support.join("probe"), b"").is_ok() {
+                return ryn_test_rules::skip("the test runs as the superuser");
+            }
+            page.type_only(&shown);
+            page.lost_at_a_quit();
+            page.quit();
+            folder(&b, 0o700);
+            relay.open();
+            for _ in 0..2 {
+                b.reopen_app();
+                b.client.waiting_notes_come_first().unwrap();
+                b.client.store_notes_of_last_run().unwrap();
+                assert_eq!(on_a().as_deref(), Some(review), "{way}");
+                let field = ReviewPage::open(&b, &library, book).field;
+                assert!(field.starts_with(&shown), "{way}: {field:?}");
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_review_of_a_cancelled_quit_waits_also_if_the_disk_is_full_at_the_next_quit() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (a, mut b, relay, library, book, _) = behind_a_relay();
+    let old = Some("Old.".to_owned());
+    a.client.set_review(&library, book, old.clone()).unwrap();
+    let mut page = ReviewPage::open(&b, &library, book);
+    relay.cut_open_connections();
+    page.type_only("Last.");
+    assert_eq!(page.lost_at_a_quit(), [""; 0]);
+    let folder = b.paths.app_support.clone();
+    let set = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode));
+    set(0o500).unwrap();
+    if std::fs::write(folder.join("probe"), b"").is_ok() {
+        return ryn_test_rules::skip("the test runs as the superuser");
+    }
+    assert_eq!(page.lost_at_a_quit(), [""; 0]);
+    page.quit();
+    set(0o700).unwrap();
+    relay.open();
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    b.client.store_notes_of_last_run().unwrap();
+    assert_eq!(a.client.book(&library, book).unwrap().review, old);
+    let field = ReviewPage::open(&b, &library, book).field;
+    assert_eq!(field, "Old.\n\nLast.");
+}

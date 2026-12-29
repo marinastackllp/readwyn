@@ -332,6 +332,14 @@ impl WaitingNote {
         self.has_text_of(written) && (self.highlight.is_some() || is_rest)
     }
 
+    pub fn until_the_end(&self) -> Self {
+        let mut note = self.clone();
+        if note.highlight.is_none() {
+            (note.replaces).retain(|review| review_text(review.as_deref()).is_none());
+        }
+        note
+    }
+
     fn is_same(&self, one: Option<&str>, other: Option<&str>) -> bool {
         match self.highlight {
             Some(_) => one == other,

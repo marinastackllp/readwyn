@@ -234,7 +234,7 @@ impl Client {
         }
         let in_file = self.waiting_notes.read();
         let mut left = stored.left;
-        left.retain(|note| !in_file.contains(note));
+        left.retain(|note| !in_file.iter().any(|kept| kept.is_same_entry(note)));
         left
     }
 
