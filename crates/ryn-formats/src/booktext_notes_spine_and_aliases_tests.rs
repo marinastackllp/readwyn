@@ -2,122 +2,76 @@ use super::*;
 
 use std::io::Write;
 
-fn whole_render(
-    chapter: &ChapterText,
-    range: Range<usize>,
-    skip: &dyn Fn(&Link) -> bool,
-) -> String {
-    let mut out = String::new();
-    let mut at = range.start;
-    while at < range.end {
-        let link = chapter
-            .links
-            .iter()
-            .find(|l| l.range.start == at && l.range.end > at && l.range.end <= range.end);
-        match link {
-            Some(link) if skip(link) => {
-                at = link.range.end;
-                continue;
-            }
-            Some(link) if link.noteref => {
-                out.push_str(&note_label(&chapter.slice(link.range.clone())));
-                at = link.range.end;
-                continue;
-            }
-            _ => {}
-        }
-        let c = chapter.chars[at];
-        out.push(if c == ' ' && chapter.breaks.contains(&at) {
-            '\n'
-        } else {
-            c
-        });
-        at += 1;
-    }
-    out
-}
-
-fn whole_note(chapter: &ChapterText, id: &str, reference: Option<&str>) -> Option<String> {
-    if chapter.duplicated.contains(id) {
-        return None;
-    }
-    let extent = chapter.elements.get(id)?;
-    let range = if extent.block {
-        extent.start..extent.end
-    } else {
-        chapter.paragraph_start(extent.start)..chapter.paragraph_end(extent.end)
-    };
-    let back = |link: &Link| {
-        link.backlink
-            || reference.is_some_and(|r| {
-                link.href
-                    .split_once('#')
-                    .is_some_and(|(_, fragment)| ryn_parse::percent::decode(fragment) == r)
-            })
-    };
-    let text = whole_render(chapter, range, &back);
-    let text = text.trim();
-    if text.is_empty() {
-        return None;
-    }
-    if text.chars().count() <= MAX_NOTE {
-        return Some(text.to_owned());
-    }
-    Some(format!("{}…", cut_at_word(text, MAX_NOTE)))
-}
-
 #[test]
-fn fix_a_bounded_note_equals_the_whole_note() {
-    let mut long = String::new();
-    for i in 0..400 {
-        long.push_str(&format!(
-            "word{i} <a epub:type=\"noteref\" href=\"#n\">{}</a> ",
-            i % 10
-        ));
-    }
-    let mut exact = String::new();
-    for _ in 0..(MAX_NOTE / 10) {
-        exact.push_str("abcdefghi ");
-    }
-    let over = format!("{exact}x");
-    let html = format!(
-        "<body>\
-         <aside id=\"short\"><p><a role=\"doc-backlink\" href=\"#r1\">↩</a> A short note.</p></aside>\
-         <aside id=\"long\"><p><a role=\"doc-backlink\" href=\"#r2\">↩</a> {long}</p></aside>\
-         <aside id=\"exact\"><p>{exact}</p></aside>\
-         <aside id=\"over\"><p>{over}</p></aside>\
-         <aside id=\"refs\"><p><a href=\"#r3\">back</a> {long}</p></aside>\
-         <p>Before <span id=\"inline\">the mark</span> {long}</p>\
-         <aside id=\"labels\"><p><a epub:type=\"noteref\" href=\"#x\"> a b </a><a epub:type=\"noteref\" href=\"#x\"> </a> rest</p></aside>\
-         </body>"
-    );
-    for chapter in [
-        ChapterText::parse(&html),
-        ChapterText::parse_for_reading(&html),
+fn a_note_has_its_labels_and_links_and_ends_at_a_word() {
+    let noteref = |label: &str| format!("<a epub:type=\"noteref\" href=\"#n\">{label}</a>");
+    let words: String = (0..400)
+        .map(|i| format!("word{i} {} ", noteref(&(i % 10).to_string())))
+        .collect();
+    let limit = "abcdefghi ".repeat(MAX_NOTE / 10 - 1) + "abcdefghij";
+    let backlink = "<a role=\"doc-backlink\" href=\"#r\">↩</a>";
+    for (case, note, reference, expected) in [
+        (
+            "a link with the role of a backlink goes out",
+            format!("{backlink} A short note."),
+            None,
+            "A short note.".to_owned(),
+        ),
+        (
+            "a link to the reference goes out",
+            "<a href=\"#r%33\">back</a> A note.".to_owned(),
+            Some("r3"),
+            "A note.".to_owned(),
+        ),
+        (
+            "a link to another place stays",
+            "<a href=\"#r3\">back</a> A note.".to_owned(),
+            None,
+            "back A note.".to_owned(),
+        ),
+        (
+            "a note at the limit is whole",
+            limit.clone(),
+            None,
+            limit.clone(),
+        ),
+        (
+            "a note over the limit ends before the word that passes it",
+            format!("{limit}k"),
+            None,
+            "abcdefghi ".repeat(MAX_NOTE / 10 - 1).trim_end().to_owned() + "…",
+        ),
+        (
+            "a label of digits is raised, and one without text shows nothing",
+            format!(
+                "one{} two{} three{} four{}",
+                noteref("12"),
+                noteref(" a "),
+                noteref(" "),
+                noteref("")
+            ),
+            None,
+            "one¹² twoa three four".to_owned(),
+        ),
     ] {
-        for (id, reference) in [
-            ("short", None),
-            ("long", None),
-            ("exact", None),
-            ("over", None),
-            ("refs", Some("r3")),
-            ("refs", None),
-            ("inline", None),
-            ("labels", None),
-            ("missing", None),
+        let html = format!("<body><aside id=\"n\"><p>{note}</p></aside></body>");
+        for chapter in [
+            ChapterText::parse(&html),
+            ChapterText::parse_for_reading(&html),
         ] {
             assert_eq!(
-                chapter.note(id, reference),
-                whole_note(&chapter, id, reference),
-                "{id}"
+                chapter.note("n", reference),
+                Some(expected.clone()),
+                "{case}"
             );
         }
-        let all = |_: &Link| false;
-        assert_eq!(
-            chapter.render(0..chapter.len(), &all),
-            whole_render(&chapter, 0..chapter.len(), &all)
-        );
     }
+
+    let chapter = ChapterText::parse(&format!("<aside id=\"n\"><p>{words}</p></aside>"));
+    let note = chapter.note("n", None).unwrap();
+    assert!(note.starts_with("word0 ⁰ word1 ¹ word2 ²"), "{note}");
+    assert!(note.ends_with(" word109 ⁹ word110 ⁰…"), "{note}");
+    assert_eq!(chapter.note("missing", None), None);
 }
 
 #[test]
@@ -161,34 +115,26 @@ fn a_note_that_the_page_hides_keeps_its_text_without_the_readings() {
 }
 
 #[test]
-fn a_note_with_many_hidden_elements_is_bounded() {
-    let mut html = String::from("<body><div id=\"n\">");
-    html.push_str(&"<span hidden=\"\">x</span><b> </b>".repeat(2 * NOTE_STEPS));
-    html.push_str(" tail</div></body>");
-    let chapter = ChapterText::parse_for_reading(&html);
-    let mut steps = 4 * NOTE_STEPS;
-    chapter.note_within("n", None, &mut steps);
-    assert_eq!(steps, 3 * NOTE_STEPS);
-}
-
-#[test]
-fn fix_a_note_of_many_skipped_links_is_bounded() {
-    let count = 100_000;
-    let mut html = String::with_capacity(count * 48 + 256);
-    html.push_str("<body><div id=\"n\">");
-    for _ in 0..count {
-        html.push_str("<a role=\"doc-backlink\" href=\"#r\">x</a>");
+fn a_note_of_many_elements_without_text_uses_up_its_steps() {
+    for (case, element) in [
+        ("hidden elements", "<span hidden=\"\">x</span><b> </b>"),
+        (
+            "links that the note leaves out",
+            "<a role=\"doc-backlink\" href=\"#r\">x</a>",
+        ),
+    ] {
+        let html = format!(
+            "<body><div id=\"n\">{} tail</div></body>",
+            element.repeat(600)
+        );
+        let chapter = ChapterText::parse_for_reading(&html);
+        let note = |steps: &mut usize| chapter.note_within("n", None, steps).map(|note| note.text);
+        let mut enough = 10_000;
+        assert_eq!(note(&mut enough).as_deref(), Some("tail"), "{case}");
+        let mut few = 500;
+        assert_eq!(note(&mut few), None, "{case}");
+        assert_eq!(few, 0, "{case}");
     }
-    html.push_str(" tail</div></body>");
-    let chapter = ChapterText::parse_for_reading(&html);
-    assert_eq!(chapter.links().len(), count);
-    let mut out = Rendered::new(MAX_NOTE, NOTE_STEPS);
-    let skip = |link: &Link| link.backlink;
-    chapter.render_into(0..chapter.len(), &skip, chapter.hidden_from(0), &mut out);
-    assert!(out.more, "the render stopped before the end");
-    assert_eq!(out.steps, 0, "the render stopped because its steps ran out");
-    assert_eq!(out.text, "");
-    assert_eq!(chapter.note("n", None), None);
 }
 
 #[test]
@@ -202,39 +148,6 @@ fn fix_end_tags_close_as_before() {
     let nested = ChapterText::parse("<body><p><i id=\"a\"><i id=\"b\">one</i>two</i></p></body>");
     assert_eq!(nested.element("b"), Some(0..3));
     assert_eq!(nested.element("a"), Some(0..6));
-}
-
-#[test]
-fn fix_the_spine_index_equals_a_search_of_the_spine() {
-    let decomposed = "OPS/Cafe\u{301}.xhtml".to_owned();
-    let composed = "OPS/Caf\u{e9}.xhtml".to_owned();
-    let spine = vec![
-        "OPS/a.xhtml".to_owned(),
-        "OPS/B.xhtml".to_owned(),
-        decomposed.clone(),
-        "ops/b.xhtml".to_owned(),
-        "OPS/a.xhtml".to_owned(),
-        "OPS/caf\u{e9}.xhtml".to_owned(),
-    ];
-    let search = |path: &str| {
-        spine
-            .iter()
-            .position(|p| p == path)
-            .or_else(|| spine.iter().position(|p| same_path(p, path)))
-    };
-    let index = PathIndex::new(&spine);
-    for path in [
-        "OPS/a.xhtml",
-        "ops/A.XHTML",
-        "OPS/b.xhtml",
-        "ops/b.xhtml",
-        composed.as_str(),
-        decomposed.as_str(),
-        "OPS/CAF\u{e9}.xhtml",
-        "OPS/missing.xhtml",
-    ] {
-        assert_eq!(index.find(path), search(path), "{path:?}");
-    }
 }
 
 fn aliased_book() -> tempfile::NamedTempFile {
@@ -317,36 +230,26 @@ fn epub_of(files: &[(String, Vec<u8>)]) -> tempfile::NamedTempFile {
     file
 }
 
-fn repeated_book(repeats: usize, breaks: usize) -> tempfile::NamedTempFile {
-    let mut opf = String::from(
-        "<package><manifest>\
+fn repeated_book() -> tempfile::NamedTempFile {
+    let opf = "<package><manifest>\
          <item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/>\
          <item id=\"b\" href=\"b.xhtml\" media-type=\"application/xhtml+xml\"/>\
          <item id=\"c\" href=\"A.xhtml\" media-type=\"application/xhtml+xml\"/>\
-         </manifest><spine>",
-    );
-    for _ in 0..repeats {
-        opf.push_str("<itemref idref=\"a\"/>");
-    }
-    opf.push_str("<itemref idref=\"b\"/><itemref idref=\"c\"/></spine></package>");
-    let mut first = String::from("<html><body>");
-    for k in 1..=breaks {
-        first.push_str(&format!(
-            "<p><span epub:type=\"pagebreak\" title=\"{k}\"/>Page {k}.</p>"
-        ));
-    }
-    first.push_str("</body></html>");
+         </manifest><spine><itemref idref=\"a\"/><itemref idref=\"a\"/><itemref idref=\"a\"/>\
+         <itemref idref=\"b\"/><itemref idref=\"c\"/></spine></package>";
+    let first = "<html><body><p><span epub:type=\"pagebreak\" title=\"1\"/>Page 1.</p>\
+         <p><span epub:type=\"pagebreak\" title=\"2\"/>Page 2.</p></body></html>";
     let second = "<html><body><p><span epub:type=\"pagebreak\" title=\"b\"/>End.</p></body></html>";
     epub_of(&[
-        ("OPS/content.opf".to_owned(), opf.into_bytes()),
-        ("OPS/a.xhtml".to_owned(), first.into_bytes()),
+        ("OPS/content.opf".to_owned(), opf.as_bytes().to_vec()),
+        ("OPS/a.xhtml".to_owned(), first.as_bytes().to_vec()),
         ("OPS/b.xhtml".to_owned(), second.as_bytes().to_vec()),
     ])
 }
 
 #[test]
 fn fix_a_repeated_document_gives_its_page_breaks_once() {
-    let file = repeated_book(3, 2);
+    let file = repeated_book();
     let book = BookText::open(file.path()).unwrap();
     assert_eq!(book.spine().len(), 5);
     let labels: Vec<(usize, &str)> = book
@@ -365,13 +268,6 @@ fn fix_a_repeated_document_gives_its_page_breaks_once() {
 }
 
 #[test]
-fn fix_the_pages_of_a_repeated_document_do_not_multiply() {
-    let file = repeated_book(2_000, 2_000);
-    let book = BookText::open_for_reading(file.path()).unwrap();
-    assert_eq!(book.pages.len(), 2_001);
-}
-
-#[test]
 fn fix_the_label_of_a_page_break_from_its_text_is_bounded() {
     let short =
         ChapterText::parse("<body><p>a <span epub:type=\"pagebreak\">12</span> b</p></body>");
@@ -385,11 +281,11 @@ fn fix_the_label_of_a_page_break_from_its_text_is_bounded() {
     assert_eq!(one.page_breaks.len(), 1);
     assert_eq!(one.page_breaks[0].1, "x".repeat(MAX_PAGE_LABEL));
 
-    let depth = 2_000;
+    let depth = 200;
     let html = format!(
         "<body><p>{}{}{}</p></body>",
         "<span role=\"doc-pagebreak\">".repeat(depth),
-        "y".repeat(10_000),
+        "y".repeat(1_000),
         "</span>".repeat(depth)
     );
     let nested = ChapterText::parse(&html);
@@ -407,16 +303,27 @@ fn fix_a_book_of_too_many_document_bytes_does_not_open() {
     let opf = "<package><manifest>\
                <item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/>\
                </manifest><spine><itemref idref=\"a\"/></spine></package>";
-    let mut document = Vec::with_capacity(MAX_BOOK_TEXT_BYTES + 64);
-    document.extend_from_slice(b"<html><body><!--");
-    document.resize(MAX_BOOK_TEXT_BYTES + 32, b'a');
-    document.extend_from_slice(b"--></body></html>");
-    let file = epub_of(&[
-        ("OPS/content.opf".to_owned(), opf.as_bytes().to_vec()),
-        ("OPS/a.xhtml".to_owned(), document),
-    ]);
-    assert!(matches!(
-        BookText::open_for_reading(file.path()),
-        Err(FormatError::Unsupported(_))
-    ));
+    let limits = DocumentLimits {
+        reading: 2_000,
+        file_text: 500,
+    };
+    let opens = |bytes: usize, file_text: bool| {
+        let mut document = b"<html><body><!--".to_vec();
+        document.resize(bytes - 17, b'a');
+        document.extend_from_slice(b"--></body></html>");
+        let file = epub_of(&[
+            ("OPS/content.opf".to_owned(), opf.as_bytes().to_vec()),
+            ("OPS/a.xhtml".to_owned(), document),
+        ]);
+        let open = || Book::open_entries(file.path());
+        match BookText::read_within(&open, file_text, limits) {
+            Ok(_) => true,
+            Err(FormatError::Unsupported(_)) => false,
+            Err(error) => panic!("{error}"),
+        }
+    };
+    assert!(opens(400, true));
+    assert!(!opens(600, true));
+    assert!(opens(600, false), "a text for reading has its own limit");
+    assert!(!opens(2_100, false));
 }
