@@ -1,6 +1,7 @@
 ryn-book-sources book_queue::file::tests::a_long_queue_is_written_again_before_it_grows_without_end
 ryn-book-sources book_queue::file::tests::sec_a_large_hostile_file_takes_little_time
 ryn-book-sources book_queue::tests::a_long_queue_writes_little_and_asks_for_one_book_at_a_time
+ryn-convert::checks mobi_out::every_source_epub_converts_to_mobi6_with_the_same_text
 ryn-covers chosen::jpeg_of_width_tests::a_cover_becomes_a_jpeg_with_the_width_and_the_same_picture
 ryn-device calibre::calibre_stream_and_maps_tests::a_list_of_millions_of_zeros_keeps_nothing_in_memory
 ryn-device calibre::calibre_stream_and_maps_tests::at_most_the_limit_of_entries_is_kept
