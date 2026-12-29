@@ -7,7 +7,8 @@ use crate::{
     Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow,
     Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, ScaledPixels, Scene, Size,
     Tiling, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControlArea,
-    WindowDecorations, WindowKind, WindowParams, X11ClientStatePtr, px, size,
+    WindowDecorations, WindowKind, WindowParams, X11ClientStatePtr, draw_until_end_of_display, px,
+    size,
 };
 
 use blade_graphics as gpu;
@@ -340,6 +341,12 @@ impl rwh::HasDisplayHandle for X11Window {
     fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
         unimplemented!()
     }
+}
+
+/// Readwyn: an error of the connection stays, so each later call sees it too.
+fn end_of(xcb: &Rc<XCBConnection>) -> Rc<dyn Fn() -> bool> {
+    let xcb = xcb.clone();
+    Rc::new(move || xcb.has_error().is_some())
 }
 
 pub(crate) fn xcb_flush(xcb: &XCBConnection) {
@@ -681,7 +688,11 @@ impl X11WindowState {
                     // too
                     transparent: false,
                 };
-                BladeRenderer::new(gpu_context, &raw_window, config)?
+                // Readwyn: the X server can end here too.
+                draw_until_end_of_display(end_of(xcb), || {
+                    BladeRenderer::new(gpu_context, &raw_window, config)
+                })
+                .context("the X server ended")??
             };
 
             let display = Rc::new(X11Display::new(xcb, scale_factor, x_screen_index)?);
@@ -740,7 +751,13 @@ pub(crate) struct X11Window(pub X11WindowStatePtr);
 impl Drop for X11Window {
     fn drop(&mut self) {
         let mut state = self.0.state.borrow_mut();
-        state.renderer.destroy();
+        if self
+            .0
+            .with_renderer(&mut state, BladeRenderer::destroy)
+            .is_none()
+        {
+            state.renderer.abandon();
+        }
 
         let destroy_x_window = maybe!({
             check_reply(
@@ -906,6 +923,16 @@ impl X11Window {
 }
 
 impl X11WindowStatePtr {
+    /// Readwyn: each call that uses the surface goes through here, because the X server can end
+    /// during it.
+    fn with_renderer<T>(
+        &self,
+        state: &mut X11WindowState,
+        call: impl FnOnce(&mut BladeRenderer) -> T,
+    ) -> Option<T> {
+        draw_until_end_of_display(end_of(&self.xcb), || call(&mut state.renderer))
+    }
+
     /// Readwyn: the middle of the window in device pixels, rounded: the point of the
     /// warps of a locked pointer.
     pub(crate) fn pointer_lock_middle(&self) -> (f64, f64) {
@@ -1129,10 +1156,11 @@ impl X11WindowStatePtr {
                 self.a11y.borrow_mut().window_place(place);
             }
             if true {
-                state.renderer.update_drawable_size(size(
+                let drawable = size(
                     DevicePixels(gpu_size.width as i32),
                     DevicePixels(gpu_size.height as i32),
-                ));
+                );
+                self.with_renderer(&mut state, |r| r.update_drawable_size(drawable));
                 resize_args = Some((state.content_size(), state.scale_factor));
             }
             if let Some(value) = state.last_sync_counter.take() {
@@ -1173,7 +1201,7 @@ impl X11WindowStatePtr {
         let mut state = self.state.borrow_mut();
         state.appearance = appearance;
         let is_transparent = state.is_transparent();
-        state.renderer.update_transparency(is_transparent);
+        self.with_renderer(&mut state, |r| r.update_transparency(is_transparent));
         state.appearance = appearance;
         drop(state);
         let mut callbacks = self.callbacks.borrow_mut();
@@ -1430,7 +1458,8 @@ impl PlatformWindow for X11Window {
         let mut state = self.0.state.borrow_mut();
         state.background_appearance = background_appearance;
         let transparent = state.is_transparent();
-        state.renderer.update_transparency(transparent);
+        self.0
+            .with_renderer(&mut state, |r| r.update_transparency(transparent));
     }
 
     fn minimize(&self) {
@@ -1521,7 +1550,7 @@ impl PlatformWindow for X11Window {
 
     fn draw(&self, scene: &Scene) {
         let mut inner = self.0.state.borrow_mut();
-        inner.renderer.draw(scene);
+        self.0.with_renderer(&mut inner, |r| r.draw(scene));
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
@@ -1695,12 +1724,14 @@ impl PlatformWindow for X11Window {
             WindowDecorations::Server => {
                 state.decorations = WindowDecorations::Server;
                 let is_transparent = state.is_transparent();
-                state.renderer.update_transparency(is_transparent);
+                self.0
+                    .with_renderer(&mut state, |r| r.update_transparency(is_transparent));
             }
             WindowDecorations::Client => {
                 state.decorations = WindowDecorations::Client;
                 let is_transparent = state.is_transparent();
-                state.renderer.update_transparency(is_transparent);
+                self.0
+                    .with_renderer(&mut state, |r| r.update_transparency(is_transparent));
             }
         }
 

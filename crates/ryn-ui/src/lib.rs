@@ -74,6 +74,18 @@ pub fn application() -> gpui::Result<Application> {
     Ok(Application::try_new()?.with_assets(assets::Assets))
 }
 
+/// Call it after the install of the hook that reports a crash. GPUI catches the panic of the end of
+/// the X server, and the app quits with its stores: that is no crash.
+#[cfg(target_os = "linux")]
+pub fn report_no_end_of_display() {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        if !gpui::is_end_of_display_panic() {
+            report(panic);
+        }
+    }));
+}
+
 pub fn install(cx: &mut App) {
     fonts::register(cx);
     if !cx.has_global::<theme::ActiveTheme>() {
@@ -334,3 +346,7 @@ mod restart_of_a_replaced_app_tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "lib_signal_quits_the_app_tests.rs"]
 mod signal_quits_the_app_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "lib_end_of_the_x_server_tests.rs"]
+mod end_of_the_x_server_tests;

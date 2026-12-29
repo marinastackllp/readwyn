@@ -1,19 +1,22 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use ryn_api::calls::*;
 use ryn_api::{
     ApiResult, BookId, BookQuery, Level, LibraryId, LinkState, ReaderSettings, ReadingPosition,
+    ReadingStatus,
 };
 use ryn_client::{Client, NoAgent};
 use ryn_server::{Server, ServerConfig};
 use ryn_view::comic::ComicState;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::layout::{ChapterLayout, Page};
-use ryn_view::reader::model::ReaderModel;
+use ryn_view::reader::model::{KeptFor, ReaderModel};
 use ryn_view::reader::place::{LastPlace, PositionRequest, save_position};
 use ryn_view::reader::source::Source;
+use ryn_view::reader::turn::Direction;
 use ryn_view::store_order::StoreTurn;
 
 use crate::one_computer::{Home, NOT_YET, WAIT};
@@ -316,4 +319,49 @@ fn the_end_of_the_app_waits_for_the_store_of_a_place_that_runs_in_each_library()
         reading.come_back(port);
         assert_eq!(reading.stored_place(), Some(request.position), "{what}");
     });
+}
+
+#[test]
+fn a_finished_book_stays_at_100_percent_after_a_look_from_its_last_page_and_back() {
+    let here = Computer::new();
+    let (library, book) = here.add(Kind::Book);
+    let client = &here.client;
+    let status = Some(ReadingStatus::Read);
+    client.set_status(&library, book, status).unwrap();
+    let opened = client.open_reader(&library, book).unwrap();
+    let length = opened.chapter_lengths[0];
+    let source = Source::Library(library.clone());
+    let mut model = ReaderModel::new(source, opened, ReaderSettings::default());
+    let page = |start, end| {
+        Arc::new(Page {
+            start,
+            end,
+            ..Page::default()
+        })
+    };
+    let layout = ChapterLayout {
+        pages: vec![page(0, 10), page(10, 20), page(20, length)],
+        complete: true,
+    };
+    model.pages.layouts.insert(0, Arc::new(layout));
+    let store = |model: &mut ReaderModel| {
+        if let Some(request) = model.save_position_request() {
+            save_position(client, &request).unwrap();
+        }
+        let row = client.book(&library, book).unwrap().row;
+        (row.percent_read, row.status)
+    };
+    for _ in 0..2 {
+        let to = model.turn_destination(Direction::Forward, None).unwrap();
+        model.begin_turn(to, Direction::Forward, Instant::now());
+        model.finish_turn();
+    }
+    assert_eq!(store(&mut model), (Some(100.0), status));
+    for why in [KeptFor::Look, KeptFor::Jump] {
+        assert!(model.keep_place(why, 0, 5).back.is_some());
+        model.go_to(0, 5);
+        store(&mut model);
+        model.go_back();
+        assert_eq!(store(&mut model), (Some(100.0), status), "{why:?}");
+    }
 }

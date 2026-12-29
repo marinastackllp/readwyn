@@ -2937,6 +2937,7 @@ mod readwyn_end_of_the_connection_tests {
     fn the_end_of_the_connection_is_an_error_and_not_an_empty_queue() {
         let (connection, server) = connect();
         assert!(matches!(next_event(&connection), Ok(None)));
+        assert!(connection.has_error().is_none());
         drop(server);
         // The end of the socket can come a moment later.
         let start = Instant::now();
@@ -2945,6 +2946,8 @@ mod readwyn_end_of_the_connection_tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert!(next_event(&connection).is_err(), "the error went away");
+        // The renderer of a window asks this.
+        assert!(connection.has_error().is_some());
     }
 }
 

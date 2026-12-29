@@ -145,7 +145,8 @@ fn a_new_bookmark_marks_the_start_of_the_page_and_waits_for_its_answer() {
 fn the_view_scroll_marks_the_anchor() {
     let mut model = laid_out();
     model.doc.settings.view = ReadingView::Scroll;
-    model.place.anchor = Some(42);
+    let here = model.place.spread.chapter;
+    model.place.held.reach(here, 42);
     let Some(BookmarkToggle::Add(request)) = model.begin_toggle_bookmark() else {
         panic!("the place is marked");
     };
@@ -155,7 +156,7 @@ fn the_view_scroll_marks_the_anchor() {
 #[test]
 fn a_place_on_its_way_has_no_bookmark() {
     let mut model = laid_out();
-    model.place.target = Some(7);
+    model.place.held.wait_for(Some(7));
     assert_eq!(model.begin_toggle_bookmark(), None);
     assert!(!model.marks.bookmark_busy);
 

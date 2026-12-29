@@ -128,6 +128,8 @@ fn install_panic_hook(paths: &ryn_core::config::Paths, server: bool) {
             image: ryn_core::crash::main_image(),
         },
     );
+    #[cfg(target_os = "linux")]
+    ryn_ui::report_no_end_of_display();
 }
 
 #[cfg(target_os = "linux")]

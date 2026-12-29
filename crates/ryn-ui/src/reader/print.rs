@@ -126,7 +126,7 @@ impl ReaderView {
         if self.shows_spread() {
             return true;
         }
-        let need = match self.model.place.target {
+        let need = match self.model.place.target() {
             Some(offset) => Need::Offset(offset),
             None => Need::Pages(self.model.place.spread.page + 2 * geometry.pages),
         };
@@ -152,7 +152,7 @@ impl ReaderView {
 
     pub fn print(&self, leaf: [f32; 2], cx: &App) -> Option<(PrintedSpread, PrintJob)> {
         let geometry = self.model.pages.geometry?;
-        if self.model.place.target.is_some() {
+        if self.model.place.target().is_some() {
             return None;
         }
         let layout = self

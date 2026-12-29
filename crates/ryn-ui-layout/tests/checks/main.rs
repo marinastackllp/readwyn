@@ -142,6 +142,7 @@ mod reader_place_of_an_add;
 mod reader_scroll;
 mod reader_scroll_keeps_place;
 mod reader_shapes;
+mod reader_stored_place;
 mod reader_text_panel;
 mod remove_double_click;
 mod restart_while_importing;
