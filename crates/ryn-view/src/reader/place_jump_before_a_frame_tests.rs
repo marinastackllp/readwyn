@@ -5,6 +5,7 @@ use super::*;
 use crate::reader::bookmarks::BookmarkToggle;
 use crate::reader::continuous::Reach;
 use crate::reader::geometry;
+use crate::reader::geometry::Geometry;
 use crate::reader::layout::ChapterLayout;
 use ryn_api::{Bookmark, ReaderBook, Timestamp};
 

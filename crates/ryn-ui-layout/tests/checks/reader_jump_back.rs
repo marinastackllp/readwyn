@@ -269,6 +269,81 @@ fn a_jump_to_the_page_that_shows_offers_no_way_back() {
     assert_eq!(way_back(vcx), None);
 }
 
+/// The last line ends the chapter, as in a real book, and no screen reader changes the End key.
+fn open_long_book(
+    cx: &mut TestAppContext,
+    settings: ReaderSettings,
+    finished: bool,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Stored) {
+    let chapter = chapter(PROSE, 40, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 0);
+    book.chapter_lengths = vec![LONG_BOOK_END];
+    book.position = finished.then(|| ReadingPosition {
+        chapter: "c.xhtml".into(),
+        offset: LONG_BOOK_END,
+    });
+    let mut fake = middlemarch();
+    fake.reader_settings = settings;
+    let positions = fake.positions.clone();
+    let (view, vcx) = open_reader(cx, fake, book, chapter, 1280., 800.);
+    rest(vcx);
+    (view, vcx, positions)
+}
+
+const LONG_BOOK_END: u32 = 12799;
+
+#[test]
+fn the_end_key_keeps_the_end_after_a_search_only() {
+    for view_of_pages in [ReadingView::Pages, ReadingView::Scroll] {
+        for (what, go, reads) in [
+            ("a search", search_match as Go, true),
+            ("a jump", bookmark_jump, false),
+        ] {
+            let what = format!("{view_of_pages:?}, {what}");
+            let settings = ReaderSettings {
+                view: view_of_pages,
+                ..Default::default()
+            };
+            let mut cx = TestAppContext::single();
+            let (view, vcx, positions) = open_long_book(&mut cx, settings, false);
+            read_to_the_end(&view, vcx, &positions);
+            rest(vcx);
+            let stored = |place: &Stored| last(place).map(|place| place.offset);
+            assert_eq!(stored(&positions), Some(LONG_BOOK_END), "{what}");
+            go(&view, vcx, 27);
+            assert!(percent(&view, vcx) < 100, "{what}");
+            update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
+            settle(vcx);
+            press(vcx, "end");
+            rest(vcx);
+            let back = read_reader(&view, vcx, |r| r.back_place());
+            assert_eq!(back, None, "{what}");
+            assert_eq!(percent(&view, vcx) == 100, reads, "{what}");
+            let at_end = stored(&positions) == Some(LONG_BOOK_END);
+            assert_eq!(at_end, reads, "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_finished_book_opens_again_at_its_end_in_each_view_and_text_size() {
+    for view_of_pages in [ReadingView::Pages, ReadingView::Scroll] {
+        for font_size in [None, Some(14.), Some(26.)] {
+            let what = format!("{view_of_pages:?}, {font_size:?}");
+            let settings = ReaderSettings {
+                view: view_of_pages,
+                font_size,
+                ..Default::default()
+            };
+            let mut cx = TestAppContext::single();
+            let (view, vcx, positions) = open_long_book(&mut cx, settings, true);
+            assert_eq!(percent(&view, vcx), 100, "{what}");
+            let stored = last(&positions).map_or(LONG_BOOK_END, |place| place.offset);
+            assert_eq!(stored, LONG_BOOK_END, "{what}");
+        }
+    }
+}
+
 fn page_role(vcx: &mut VisualTestContext) -> Option<Role> {
     let nodes = tree(vcx);
     let shows = |role| {

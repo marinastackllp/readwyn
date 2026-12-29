@@ -10,11 +10,9 @@ use ryn_text::text;
 
 use super::flow::{Column, Place};
 use super::folio;
-use super::geometry::Geometry;
 use super::layout::{Measure, Need};
 use super::model::{
-    Arrival, KeptFor, LayoutKey, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn,
-    turn_duration,
+    Arrival, KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration,
 };
 use super::pages::spread_need;
 use super::source::Source;
@@ -460,6 +458,7 @@ impl ReaderModel {
     pub(super) fn keep_end_of_book(&mut self) {
         if self.place.end.is_none() && self.at_end_of_book() {
             self.place.end = self.book_end().map(|(_, _, end)| end);
+            self.place.settled_page = None;
         }
         if self.place.target.is_none() && self.knows_last_spread() {
             self.place.arrival = Arrival::Shown;
@@ -601,7 +600,7 @@ impl ReaderModel {
 
     pub fn settle(&mut self, scroll: bool) -> bool {
         self.keep_end_of_book();
-        let page = (self.place.spread, self.at_end_of_book());
+        let page = (self.place.spread, self.at_last_spread());
         if !scroll || self.place.settled_page != Some(page) {
             self.place.settled_page = Some(page);
             return true;
@@ -847,6 +846,7 @@ impl ReaderModel {
         if self.place.kept_jump != Some((chapter, offset)) {
             self.leave_kept_jump();
         }
+        self.reach_target();
         self.keep_end_of_book();
         let end = self.place.end;
         let end = end.filter(|_| self.shows_place(chapter, offset));

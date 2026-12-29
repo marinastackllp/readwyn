@@ -3,8 +3,9 @@ use std::sync::Arc;
 use super::jump_before_a_frame_tests::{Stored, at, at_quit, geometry_of, place};
 use super::jump_to_the_end_tests::{NoMeasure, key, layout, model, turn};
 use super::*;
-use crate::reader::geometry;
+use crate::reader::geometry::{self, Geometry};
 use crate::reader::layout::{ChapterLayout, Page};
+use crate::reader::model::LayoutKey;
 use ryn_api::ReaderBook;
 
 /// The pages that show (0: the view Scroll) and the characters of a page.
@@ -599,4 +600,39 @@ fn a_finished_book_that_loads_late_stays_read_after_the_end_key() {
             assert_eq!(at_quit(&mut reading.model), None, "{what}");
         }
     }
+}
+
+#[test]
+fn page_turns_in_a_look_to_a_last_page_that_a_layout_showed_store_the_end() {
+    for shape in LAYOUTS {
+        let mut reading = shown_by_a_layout(shape);
+        reading.look((0, 100));
+        assert!(reading.model.place.back_to.is_some(), "{shape:?}");
+        reading.turn_to(|model| model.at_end_of_book());
+        reading.assert_read(true, &format!("{shape:?}"));
+    }
+}
+
+#[test]
+fn two_jumps_on_the_last_page_before_a_frame_keep_the_book_read() {
+    for shape in LAYOUTS {
+        for (first, second) in [(35, 37), (40, 37), (37, 40)] {
+            let mut reading = finished(shape);
+            reading.model.go_to(1, first);
+            reading.go((1, second));
+            reading.assert_read(true, &format!("{shape:?}, {first}, {second}"));
+        }
+    }
+}
+
+#[test]
+fn a_small_scroll_away_from_the_last_screen_is_stored_at_once() {
+    let mut reading = jumped_to_the_last_page(COLUMN);
+    let (page, before) = (reading.model.place.spread, reading.library.clone());
+    reading.model.scroll_by(-160.0);
+    reading.frame();
+    assert_eq!(reading.model.place.spread, page, "the same page");
+    let shown = place(reading.model.spread_position());
+    assert_ne!(shown, before);
+    assert_eq!(reading.library, shown);
 }

@@ -6,6 +6,7 @@ use super::jump_to_the_end_tests::{NoMeasure, key, layout, model, scroll_geometr
 use super::look_after_a_move_tests::Move;
 use super::*;
 use crate::reader::geometry;
+use crate::reader::geometry::Geometry;
 use crate::reader::layout::{ChapterLayout, Page};
 use crate::reader::source::OutsideFile;
 use ryn_api::ReaderBook;
