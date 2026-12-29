@@ -245,21 +245,36 @@ fn removed_bookmarks_leave_the_list() {
     assert_eq!(left, ["100"]);
 }
 
+struct RefusesOne(&'static str);
+
+impl ryn_api::PartialBackend for RefusesOne {
+    fn remove_bookmark(&self, _: &LibraryId, _: BookId, id: &str) -> ApiResult<()> {
+        if id == self.0 {
+            return Err(ApiError::other("gone wrong"));
+        }
+        Ok(())
+    }
+}
+
 #[test]
-fn a_failed_removal_keeps_the_list_and_shows_the_error() {
-    let mut model = laid_out();
-    model.doc.book.bookmarks = vec![mark(5)];
-    model.marks.bookmark_busy = true;
-    model.apply_remove_bookmarks(RemovedBookmarks {
-        ids: vec!["5".into()],
-        gone: Err(ApiError::other("gone wrong")),
-    });
-    assert!(!model.marks.bookmark_busy);
-    assert_eq!(model.doc.book.bookmarks.len(), 1);
-    assert_eq!(
-        model.doc.notices.shown(),
-        Some(&crate::reader::source::Notice::failure("gone wrong"))
-    );
+fn a_failed_removal_keeps_what_the_library_still_has_and_shows_the_error() {
+    for (refused, left) in [("5", vec!["5", "20", "100"]), ("20", vec!["20", "100"])] {
+        let mut model = laid_out();
+        model.doc.book.bookmarks = vec![mark(5), mark(20), mark(100)];
+        show_spread(&mut model, 1, 0);
+        let Some(BookmarkToggle::Remove(request)) = model.begin_toggle_bookmark() else {
+            panic!("the page has two bookmarks");
+        };
+        model.apply_remove_bookmarks(remove_bookmarks(&RefusesOne(refused), request));
+        assert!(!model.marks.bookmark_busy);
+        let bookmarks = model.doc.book.bookmarks.iter();
+        let ids: Vec<&str> = bookmarks.map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, left, "the library refuses {refused}");
+        assert_eq!(
+            model.doc.notices.shown(),
+            Some(&crate::reader::source::Notice::failure("gone wrong"))
+        );
+    }
 }
 
 #[test]
