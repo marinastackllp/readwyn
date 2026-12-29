@@ -35,12 +35,16 @@ pub fn with_retries<T>(
     }
 }
 
+#[cfg(not(any(test, feature = "test-support")))]
+fn while_busy<T>(_paths: &[&Path], call: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    with_retries(LIMIT, PAUSE, is_busy, call)
+}
+
+#[cfg(any(test, feature = "test-support"))]
 fn while_busy<T>(paths: &[&Path], call: impl Fn() -> io::Result<T>) -> io::Result<T> {
-    with_retries(LIMIT, PAUSE, is_busy, || {
-        #[cfg(any(test, feature = "test-support"))]
+    let (limit, pause) = test_holds::times(paths).unwrap_or((LIMIT, PAUSE));
+    with_retries(limit, pause, is_busy, || {
         test_holds::refuse(paths)?;
-        #[cfg(not(any(test, feature = "test-support")))]
-        let _ = paths;
         call()
     })
 }
@@ -187,6 +191,10 @@ pub fn remove_dir_all(path: &Path) -> io::Result<()> {
 pub mod test_holds {
     use std::io;
     use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    /// The number of tries of a hold that no wait can end.
+    const FOR_EVER: u32 = u32::MAX;
 
     static HELD: parking_lot::Mutex<Vec<(PathBuf, u32)>> = parking_lot::const_mutex(Vec::new());
 
@@ -210,12 +218,26 @@ pub mod test_holds {
         Hold(path.to_owned())
     }
 
+    /// The limit and the pause for a file that a test holds: a test does not wait for the clock.
+    pub(super) fn times(paths: &[&Path]) -> Option<(Duration, Duration)> {
+        let held = HELD.lock();
+        let (_, tries) = held.iter().find(|(path, _)| paths.contains(&&**path))?;
+        let limit = if *tries == FOR_EVER {
+            Duration::ZERO
+        } else {
+            super::LIMIT
+        };
+        Some((limit, Duration::ZERO))
+    }
+
     pub(super) fn refuse(paths: &[&Path]) -> io::Result<()> {
         let mut held = HELD.lock();
         let Some(at) = held.iter().position(|(path, _)| paths.contains(&&**path)) else {
             return Ok(());
         };
-        held[at].1 -= 1;
+        if held[at].1 != FOR_EVER {
+            held[at].1 -= 1;
+        }
         if held[at].1 == 0 {
             held.remove(at);
         }

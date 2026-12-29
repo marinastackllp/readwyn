@@ -12,9 +12,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-const STEP: Duration = Duration::from_millis(500);
+const STEP: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 500 });
 
-const HELD_PAUSE: Duration = Duration::from_millis(50);
+const HELD_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 5 } else { 50 });
 
 pub const END_STAYS: Duration = Duration::from_secs(12 * 60 * 60);
 

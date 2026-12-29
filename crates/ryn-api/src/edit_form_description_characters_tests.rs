@@ -22,6 +22,7 @@ fn a_saved_description_shows_each_character_that_was_typed() {
         "The <canvas> element\n\nand the <br> tag, line by line.",
         "Write &lt; for a <, &amp;lt; for that, and &#8217; for an apostrophe.",
         "We <3 it: 3 > 2 & 1 < 2.",
+        "Write &eacute; for é.",
         "Tom & Jerry, a Q&A.\nTwo lines.",
     ] {
         assert_eq!(shown_after_a_save(typed), typed);

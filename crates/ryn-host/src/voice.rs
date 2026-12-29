@@ -107,3 +107,7 @@ pub fn voice_event(
         rules: variety::RULES,
     }
 }
+
+#[cfg(test)]
+#[path = "voice_tests.rs"]
+mod tests;

@@ -165,6 +165,7 @@ fn a_difference_of_white_space_without_a_line_break_is_no_change() {
         "a\u{a0}\u{a0}b",
         "a\u{2003}b",
         "a\u{3000} b",
+        "  a b\n",
     ] {
         assert!(same_review(Some(other), Some("a b")), "{other:?}");
     }
@@ -178,11 +179,6 @@ fn a_line_break_counts_but_not_the_number_of_line_breaks() {
         assert!(!same_review(Some(other), Some("a b")), "{other:?}");
     }
     assert!(!same_review(Some("a\nb"), Some("ab")));
-}
-
-#[test]
-fn white_space_at_the_ends_of_a_review_does_not_count() {
-    assert!(same_review(Some("  Good.\n"), Some("Good.")));
 }
 
 #[test]

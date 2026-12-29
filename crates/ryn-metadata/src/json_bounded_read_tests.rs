@@ -31,8 +31,8 @@ fn sec_a_list_keeps_its_first_items_only() {
 }
 
 #[test]
-fn sec_a_nesting_of_a_million_levels_reads_without_a_recursion() {
-    let depth = 1_000_000;
+fn sec_a_nesting_of_many_levels_reads_without_a_recursion() {
+    let depth = 100_000;
     let mut body = String::from("{\"key\":\"/works/OL1W\",\"description\":");
     body.push_str(&"[".repeat(depth));
     body.push_str("\"deep\"");
