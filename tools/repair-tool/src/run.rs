@@ -173,15 +173,17 @@ fn wait(command: &mut Command, log: &Path, limit: Duration) -> Ended {
 }
 
 pub fn stop_children() -> Vec<u32> {
-    stop_children_settled_of(std::process::id())
+    stop_children_settled_of(std::process::id(), &mut || {
+        std::thread::sleep(Duration::from_millis(500));
+    })
 }
 
 /// A thread that read `signalled()` just before the signal can start one command after the first
 /// round.
-pub fn stop_children_settled_of(parent: u32) -> Vec<u32> {
+fn stop_children_settled_of(parent: u32, pause: &mut dyn FnMut()) -> Vec<u32> {
     let mut stopped = stop_children_of(parent);
     for _ in 0..10 {
-        std::thread::sleep(Duration::from_millis(500));
+        pause();
         let more = stop_children_of(parent);
         if more.is_empty() {
             break;
@@ -191,7 +193,7 @@ pub fn stop_children_settled_of(parent: u32) -> Vec<u32> {
     stopped
 }
 
-pub fn stop_children_of(parent: u32) -> Vec<u32> {
+fn stop_children_of(parent: u32) -> Vec<u32> {
     let output = |words: &[&str]| {
         Command::new(words[0])
             .args(&words[1..])
