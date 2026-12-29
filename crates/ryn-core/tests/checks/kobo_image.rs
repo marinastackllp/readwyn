@@ -1,15 +1,12 @@
 //! `RYN_IMAGE_WRITE=1` also writes to the device: only on a clone of the image in the test VM
 //! (`tools/readwyn-vm kobo ~/kobo/kobo.img`).
 
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{LibraryId, SyncAction, SyncChoices, SyncDirection, SyncItem, SyncPreview, word_key};
-use support::Env;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Row {

@@ -7,32 +7,12 @@ use ryn_fixtures::books::BookSpec;
 use ryn_reading::reader::READER_PANICS;
 use ryn_text::text;
 
-fn core_with_a_book() -> (tempfile::TempDir, Core, LibraryId, BookId) {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = crate::config::Paths::for_home(&dir.path().join("home"));
-    let core = Core::new(
-        paths,
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
-    core.ensure_a_library().unwrap();
-    let library = core.libraries().unwrap()[0].id.clone();
+use crate::test_support::core_with_a_book;
+
+fn zoo_book() -> (tempfile::TempDir, Core, LibraryId, BookId) {
     let mut spec = BookSpec::new("Zoo Book", "Zoo Author");
     spec.chapters = vec![ryn_fixtures::books::paragraphs(3, 20, "word")];
-    let file = dir.path().join("zoo.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let report = core.add_books(&library, &[file]).unwrap();
-    assert_eq!(report.added.len(), 1);
-    let book = report.added[0];
-    (dir, core, library, book)
+    core_with_a_book(Arc::new(ryn_store::SystemClock), &spec)
 }
 
 fn with_a_reader_that_panics<T>(call: impl FnOnce() -> T) -> std::thread::Result<T> {
@@ -44,7 +24,7 @@ fn with_a_reader_that_panics<T>(call: impl FnOnce() -> T) -> std::thread::Result
 
 #[test]
 fn a_panic_of_the_reader_in_the_open_of_a_book_is_an_error() {
-    let (_dir, core, library, book) = core_with_a_book();
+    let (_dir, core, library, book) = zoo_book();
     let opened = with_a_reader_that_panics(|| {
         ryn_reading::reader::doors::open_reader_book(core.as_reading(), &library, book)
     })
@@ -58,7 +38,7 @@ fn a_panic_of_the_reader_in_the_open_of_a_book_is_an_error() {
 
 #[test]
 fn a_panic_of_the_reader_in_the_build_of_a_chapter_is_an_error() {
-    let (_dir, core, library, book) = core_with_a_book();
+    let (_dir, core, library, book) = zoo_book();
     ryn_reading::reader::doors::open_reader_book(core.as_reading(), &library, book).unwrap();
     let built = with_a_reader_that_panics(|| core.as_reading().render_chapter(&library, book, 0))
         .expect("the build of the chapter went up as a panic");
@@ -74,7 +54,8 @@ fn a_panic_of_the_reader_in_the_build_of_a_chapter_is_an_error() {
 
 #[test]
 fn a_panic_of_the_reader_in_a_chapter_of_an_opened_file_is_an_error() {
-    let (dir, core, _library, _book) = core_with_a_book();
+    let dir = tempfile::tempdir().unwrap();
+    let core = crate::test_support::core(&dir.path().join("home"));
     let file = dir.path().join("loose.epub");
     let spec = BookSpec::new("Loose Leaves", "Mary Shelley");
     std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();

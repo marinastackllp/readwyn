@@ -403,7 +403,11 @@
             ],
             "expect": [
               {
-                "pointer": "/0",
+                "pointer": "/0/state",
+                "equals": "done"
+              },
+              {
+                "pointer": "/1",
                 "present": false
               }
             ]

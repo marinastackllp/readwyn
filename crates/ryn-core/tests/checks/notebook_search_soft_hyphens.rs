@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, HighlightColor, LibraryId, NewHighlight};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn highlight_the_word(env: &Env, sentence: &str, word: &str) -> (LibraryId, BookId) {
     let lib = env.core.create_library("Home").unwrap().id;

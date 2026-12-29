@@ -29,7 +29,7 @@ For the check of each value that a caller sends, read also `docs/information/sec
 
 - If two builds of Readwyn have the same `PROTOCOL` (`crates/ryn-protocol/src/wire.rs`), they must work together in both directions: old app with new server, and new app with old server. Check each change of a frame, a call, or an answer against both directions.
 - If a peer of an older build with the same number cannot read the changed frame, or cannot handle it safely, increase `PROTOCOL`. An example is a new variant of an enum that has no fallback for unknown values.
-- If you add a field to a frame of `crates/ryn-protocol/src/wire.rs` or to a type of `ryn-api` that crosses the wire, give it `#[serde(default)]`, also when it is not an `Option`. The check in `tools/repo-rules/tests/sources.rs` counts only `Option` fields of `ryn-api`, so no check finds a missing default on another field.
+- If you add a field to a frame of `crates/ryn-protocol/src/wire.rs` or to a type of `ryn-api` that crosses the wire, give it `#[serde(default)]`, also when it is not an `Option`. The check in `tools/repo-rules/tests/checks/sources.rs` counts only `Option` fields of `ryn-api`, so no check finds a missing default on another field.
 
 ## Queued changes after a merge
 
@@ -54,7 +54,7 @@ A person or an agent uses Readwyn without the window through `readwyn-cli`. A co
 - `crates/ryn-cli/src/commands.rs`: the words, the options, and the help of each command. Other modules run the commands of one subject, for example `books.rs` and `devices.rs`.
 - `crates/ryn-cli/src/host.rs`: the command host.
 - `crates/ryn-cli-launcher`: the small program `readwyn-cli` of Windows and Linux, which starts the app binary with `--cli`.
-- `crates/ryn-cli/tests/` and `crates/ryn-app/tests/cli.rs`: the tests.
+- `crates/ryn-cli/tests/` and `crates/ryn-app/tests/checks/cli.rs`: the tests.
 
 ### Decisions about the program
 

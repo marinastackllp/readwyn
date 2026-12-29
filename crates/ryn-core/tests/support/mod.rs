@@ -1,12 +1,21 @@
 #![allow(dead_code)]
 
+pub mod copies;
+pub mod goodreads;
+pub mod groups;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::{LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport, Timestamp};
+use ryn_api::{
+    BookId, Job, JobId, JobState, LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport,
+    Timestamp,
+};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
+use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, write_calibre_device_files, write_device};
 use ryn_http::FakeHttp;
 use ryn_store::Clock;
 use ryn_store::StepClock;
@@ -135,6 +144,18 @@ impl Env {
         self.core.import_calibre(None).unwrap().library.id
     }
 
+    /// The import of only some books of the standard library is much cheaper than the whole import.
+    pub fn imported_books(&self, books: &[BookId]) -> LibraryId {
+        self.calibre_books(books);
+        self.core.import_calibre(None).unwrap().library.id
+    }
+
+    pub fn calibre_books(&self, books: &[BookId]) -> PathBuf {
+        let root = self.home().join("Calibre Library");
+        write_calibre_books(&root, books);
+        root
+    }
+
     pub fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
         let path = self.dir.path().join("incoming").join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -144,6 +165,35 @@ impl Env {
 
     pub fn kobo(&self) -> PathBuf {
         self.paths.mount_roots[0].join("KOBOeReader")
+    }
+
+    pub fn kobo_db(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open(self.kobo().join(".kobo/KoboReader.sqlite")).unwrap()
+    }
+
+    pub fn kobo_with_dune(&self, dune_path: &str, books: &[KoboBook]) {
+        write_device(&self.kobo(), books);
+        let entry = CalibreDeviceEntry {
+            lpath: dune_path.into(),
+            uuid: Some("00000000-0000-4000-8000-000000000001".into()),
+            application_id: Some(1),
+            title: "Dune".into(),
+            authors: vec![],
+        };
+        write_calibre_device_files(&self.kobo(), "main", &[entry]);
+    }
+
+    pub fn kindle(&self) -> PathBuf {
+        self.paths.mount_roots[0].join("Kindle")
+    }
+
+    pub fn only_shelves(&self, lib: &LibraryId, book: BookId, shelves: &[&str]) {
+        for old in self.core.book(lib, book).unwrap().row.shelves {
+            self.core.set_shelf(lib, book, &old, false).unwrap();
+        }
+        for shelf in shelves {
+            self.core.set_shelf(lib, book, shelf, true).unwrap();
+        }
     }
 
     pub fn preview(&self, lib: &LibraryId, direction: SyncDirection) -> SyncPreview {
@@ -185,6 +235,38 @@ impl Env {
 
     pub fn sync(&self, lib: &LibraryId, direction: SyncDirection) -> SyncReport {
         self.sync_at(lib, &self.kobo(), direction)
+    }
+}
+
+pub fn write_calibre_books(root: &Path, books: &[BookId]) {
+    let ids: Vec<u64> = books.iter().map(|b| b.0).collect();
+    ryn_fixtures::calibre::write_standard_books(root, &ids);
+}
+
+pub fn ended_job(core: &dyn Backend, id: JobId) -> Job {
+    let began = Instant::now();
+    loop {
+        let jobs = core.jobs().unwrap();
+        let job = jobs.into_iter().find(|job| job.id == id);
+        let job = job.expect("the job is listed");
+        if job.state != JobState::Running {
+            return job;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "{job:?}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+pub fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_folder(&entry.path(), &to);
+        } else {
+            std::fs::copy(entry.path(), to).unwrap();
+        }
     }
 }
 
@@ -308,33 +390,24 @@ pub fn entries_but_package(bytes: &[u8]) -> std::collections::BTreeMap<String, V
 }
 
 impl Env {
+    pub fn add_new_file(&self, lib: &LibraryId, name: &str, bytes: &[u8]) -> BookId {
+        use ryn_api::health::{AddAction, AddChoice};
+        let choice = AddChoice {
+            path: self.file(name, bytes),
+            action: AddAction::NewBook,
+        };
+        let report = self.core.add_reviewed(lib, &[choice]).unwrap();
+        assert_eq!(report.added.len(), 1, "{report:?}");
+        report.added[0]
+    }
+
     pub fn add_new_book(
         &self,
         lib: &LibraryId,
         name: &str,
         spec: &ryn_fixtures::books::BookSpec,
-    ) -> ryn_api::BookId {
-        use ryn_api::health::{AddAction, AddChoice};
-        let path = self.file(name, &ryn_fixtures::books::epub(spec));
-        let report = self.core.add_books(lib, &[path]).unwrap();
-        if let Some(&book) = report.added.first() {
-            return book;
-        }
-        let review = report
-            .review
-            .first()
-            .unwrap_or_else(|| panic!("the file is neither added nor in the review: {report:?}"));
-        let report = self
-            .core
-            .add_reviewed(
-                lib,
-                &[AddChoice {
-                    path: review.path.clone(),
-                    action: AddAction::NewBook,
-                }],
-            )
-            .unwrap();
-        report.added[0]
+    ) -> BookId {
+        self.add_new_file(lib, name, &ryn_fixtures::books::epub(spec))
     }
 }
 

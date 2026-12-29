@@ -4,10 +4,12 @@ use std::sync::Arc;
 
 use common::*;
 use gpui::TestAppContext;
+use gpui::accesskit::Toggled;
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::state::BookTab;
 
+const BOX: &str = "Contains spoilers";
 const AWAY: &str = "Can't reach the Mac.";
 
 struct Away;
@@ -57,18 +59,19 @@ fn a_refused_spoiler_flag_goes_back_and_the_toast_says_why() {
         v.set_book_tab(BookTab::Review, w, cx)
     });
     let flag = |vcx: &mut gpui::VisualTestContext| {
-        view.read_with(vcx, |v, _| {
-            v.state.book.detail.as_ref().map(|d| d.review_spoilers)
-        })
+        let nodes = tree(vcx);
+        let mut boxes = nodes.values().filter(|n| name(&nodes, n) == BOX);
+        boxes.find_map(|node| node.toggled())
     };
-    assert_eq!(flag(vcx), Some(false));
+    assert_eq!(flag(vcx), Some(Toggled::False));
 
-    assert!(tab_to_named(vcx, "Contains spoilers", 80));
+    assert!(tab_to_named(vcx, BOX, 80));
     press(vcx, "space");
-    let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
-    assert!(
-        message.as_deref().is_some_and(|m| m.contains(AWAY)),
-        "{message:?}"
+    let said = said(vcx);
+    assert!(said.iter().any(|words| words.contains(AWAY)), "{said:?}");
+    assert_eq!(
+        flag(vcx),
+        Some(Toggled::False),
+        "the box shows the stored value"
     );
-    assert_eq!(flag(vcx), Some(false), "the box shows the stored value");
 }

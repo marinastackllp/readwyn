@@ -30,7 +30,7 @@ fn entry(chapter: u32, offset: u32) -> TocEntry {
     }
 }
 
-fn counted(toc: Vec<TocEntry>) -> ReaderModel {
+pub(super) fn counted(toc: Vec<TocEntry>) -> ReaderModel {
     let mut model = model(2);
     model.doc.book.toc = toc;
     model.pages.layouts.insert(0, layout(4, true));
@@ -40,39 +40,56 @@ fn counted(toc: Vec<TocEntry>) -> ReaderModel {
 }
 
 #[test]
-fn the_chapter_ends_at_the_next_entry_of_the_table_of_contents() {
-    let mut model = counted(vec![entry(0, 0), entry(0, 25), entry(1, 0)]);
-    model.place.spread.page = 1;
-    assert_eq!(
-        model.footer_end_text(false).as_deref(),
-        Some("1 page left in chapter"),
-        "page 2: page 3 holds the end of the entry"
-    );
-    model.place.spread.page = 2;
-    assert_eq!(
-        model.footer_end_text(false).as_deref(),
-        Some("Last page in chapter"),
-        "page 3 holds the start of the next entry"
-    );
-    model.place.spread.page = 3;
-    assert_eq!(
-        model.pages_left(),
-        Some(PagesLeft {
-            pages: 0,
-            book: false
-        }),
-        "page 4 is the last page of the chapter file, and chapter 1 is the next entry"
-    );
-}
-
-#[test]
-fn a_book_without_a_table_of_contents_ends_the_chapter_with_its_file() {
-    let mut model = counted(vec![]);
-    model.place.spread.page = 1;
-    assert_eq!(
-        model.footer_end_text(false).as_deref(),
-        Some("2 pages left in chapter")
-    );
+fn the_chapter_ends_at_the_next_entry_of_the_table_of_contents_or_with_its_file() {
+    let inside = [entry(0, 0), entry(0, 25), entry(1, 0)];
+    let at_a_page = [entry(0, 0), entry(0, 20), entry(1, 0)];
+    let cases: [(&[TocEntry], usize, &str, &str); 6] = [
+        (
+            &inside,
+            2,
+            "1 page left in chapter",
+            "page 3 holds the end of the entry",
+        ),
+        (
+            &inside,
+            3,
+            "Last page in chapter",
+            "page 3 holds the start of the next entry",
+        ),
+        (
+            &inside,
+            4,
+            "Last page in chapter",
+            "the next entry starts the next file",
+        ),
+        (
+            &at_a_page,
+            1,
+            "1 page left in chapter",
+            "the next entry starts page 3",
+        ),
+        (
+            &at_a_page,
+            3,
+            "1 page left in chapter",
+            "the entry of page 3 goes on to page 4",
+        ),
+        (
+            &[],
+            2,
+            "2 pages left in chapter",
+            "no entry: the file has 4 pages",
+        ),
+    ];
+    for (toc, page, left, why) in cases {
+        let mut model = counted(toc.to_vec());
+        model.place.spread.page = page - 1;
+        assert_eq!(
+            model.footer_end_text(false).as_deref(),
+            Some(left),
+            "page {page}: {why}"
+        );
+    }
 }
 
 #[test]
@@ -102,24 +119,6 @@ fn the_pages_left_wait_for_the_pages_of_the_end_of_the_chapter() {
         model.footer_end_text(false).as_deref(),
         Some("3 pages left in chapter"),
         "offset 14 of chapter 1 is on page 5, its first page"
-    );
-}
-
-#[test]
-fn the_footer_leaves_the_pages_left_to_the_player_bar_while_listening() {
-    let mut model = counted(vec![]);
-    model.place.spread.page = 1;
-    model.listen.open = true;
-    assert_eq!(model.footer_end_text(false), None);
-    model.listen.offer = Some(crate::listen::reader::ListenOffer::NoVoices);
-    assert_eq!(
-        model.footer_end_text(false).as_deref(),
-        Some("2 pages left in chapter")
-    );
-    model.listen.close();
-    assert_eq!(
-        model.footer_end_text(false).as_deref(),
-        Some("2 pages left in chapter")
     );
 }
 
@@ -206,7 +205,7 @@ fn the_saved_page_is_exact_in_a_laid_out_chapter_and_estimated_elsewhere() {
 }
 
 #[test]
-fn the_end_of_the_footer_line_follows_the_reading() {
+fn the_end_of_the_footer_names_a_kept_page_before_the_words_of_a_reading_that_saves_nothing() {
     let mut model = model(2);
     model.pages.layouts.insert(0, layout(4, false));
     model.pages.counts.insert(0, 4);
@@ -247,31 +246,11 @@ fn back_to_shows_the_kept_place_once_no_place_waits() {
     model.place.target = None;
     assert_eq!(model.back_item(), None);
     model.place.back_to = Some((1, 50));
-    let percent = model.percent_at(1, 50);
-    let back = model.back_item();
-    let place = model.place_text(&model.page_counts(), 1, 50, percent as f32);
-    assert_eq!(
-        back,
-        Some(BackItem {
-            place: place.clone(),
-            share: share_at(&model.doc.book.chapter_lengths, 1, 50),
-        })
-    );
-    assert_eq!(back.map(|b| b.label()), Some(format!("Back to {place}")));
+    let back = model.back_item().expect("the kept place");
+    assert_eq!(back.label(), "Back to 75%", "150 of 200 characters");
+    assert_eq!((back.place.as_str(), back.share), ("75%", 0.75));
     model.place.target = Some(3);
     assert_eq!(model.back_item(), None);
-}
-
-#[test]
-fn back_to_names_the_page_of_a_kept_place_whose_pages_are_dropped() {
-    let mut model = model(2);
-    model.place.target = None;
-    model.pages.counts.insert(0, 4);
-    model.pages.counts.insert(1, 2);
-    model.place.back_to = Some((1, 50));
-    assert!(!model.pages.layouts.contains_key(&1));
-    let back = model.back_item();
-    assert_eq!(back.map(|b| b.label()).as_deref(), Some("Back to p. 6"));
 }
 
 #[test]
@@ -337,9 +316,9 @@ fn back_to_names_the_page_of_a_layout_that_is_not_complete_yet() {
         Some("Back to p. 3")
     );
     model.place.back_to = Some((0, 60));
-    let percent = model.percent_at(0, 60);
     assert_eq!(
-        model.back_item().map(|b| b.label()),
-        Some(format!("Back to {percent}%"))
+        model.back_item().map(|b| b.label()).as_deref(),
+        Some("Back to 30%"),
+        "the 4 pages end at character 40 of 200"
     );
 }

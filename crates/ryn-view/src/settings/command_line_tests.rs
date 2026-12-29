@@ -20,31 +20,32 @@ fn group(state: CommandLineState, can_install: bool) -> CommandLineGroup {
 }
 
 #[test]
-fn without_a_program_the_group_does_not_show() {
-    assert_eq!(CommandLineGroup::default().shown(), None);
-}
+fn the_link_decides_what_the_group_offers() {
+    assert_eq!(CommandLineGroup::default().shown(), None, "no program");
 
-#[test]
-fn a_missing_link_offers_install_with_its_note() {
-    let shown = group(CommandLineState::Missing, true).shown().unwrap();
-    assert_eq!(shown.action, Some(GroupAction::Install));
-    assert_eq!(shown.command, None);
-    assert!(shown.note.contains("/usr/local/bin"), "{}", shown.note);
-}
-
-#[test]
-fn another_program_at_the_link_offers_install_that_replaces_it() {
-    let shown = group(CommandLineState::Other, true).shown().unwrap();
-    assert_eq!(shown.action, Some(GroupAction::Install));
-    assert!(shown.note.contains("replaces"), "{}", shown.note);
-}
-
-#[test]
-fn an_installed_link_offers_nothing() {
-    let shown = group(CommandLineState::Installed, true).shown().unwrap();
-    assert_eq!(shown.action, None);
-    assert_eq!(shown.command, None);
-    assert!(shown.note.contains("readwyn-cli help"), "{}", shown.note);
+    for (state, action, note) in [
+        (
+            CommandLineState::Missing,
+            Some(GroupAction::Install),
+            "Install puts readwyn-cli in /usr/local/bin, so Terminal finds it by its name. \
+             macOS asks for your password.",
+        ),
+        (
+            CommandLineState::Other,
+            Some(GroupAction::Install),
+            "/usr/local/bin/readwyn-cli is another program. Install replaces it.",
+        ),
+        (
+            CommandLineState::Installed,
+            None,
+            "Installed. Type readwyn-cli help in Terminal to see the commands.",
+        ),
+    ] {
+        let shown = group(state, true).shown().unwrap();
+        assert_eq!(shown.action, action, "{state:?}");
+        assert_eq!(shown.command, None, "{state:?}");
+        assert_eq!(shown.note, note, "{state:?}");
+    }
 }
 
 #[test]
@@ -100,6 +101,11 @@ fn the_sandbox_and_an_installed_link_never_start_an_install() {
 #[test]
 fn in_the_sandbox_the_folders_of_the_program_show_by_name_and_path() {
     let mut group = group(CommandLineState::Installed, false);
+    group.apply_folders(Some(Vec::new()));
+    let none = group.shown_folders().expect("the note and the button stay");
+    assert!(none.rows.is_empty());
+    assert!(none.intro.contains("Add a folder"), "{}", none.intro);
+
     group.apply_folders(Some(vec![
         PathBuf::from("/Users/sid/Books"),
         PathBuf::from("/Volumes/Shelf/Calibre exports"),
@@ -118,15 +124,6 @@ fn in_the_sandbox_the_folders_of_the_program_show_by_name_and_path() {
             ("Calibre exports", "/Volumes/Shelf/Calibre exports")
         ]
     );
-}
-
-#[test]
-fn without_folders_the_note_and_the_button_stay() {
-    let mut group = group(CommandLineState::Installed, false);
-    group.apply_folders(Some(Vec::new()));
-    let folders = group.shown_folders().unwrap();
-    assert!(folders.rows.is_empty());
-    assert!(!folders.intro.is_empty());
 }
 
 #[test]
@@ -192,4 +189,10 @@ fn an_add_that_finds_a_damaged_file_shows_the_reset() {
     group.apply_folders(Some(Vec::new()));
     assert_eq!(group.apply_folders_reply(Err(damaged_file())), None);
     assert!(group.shown_folders().unwrap().damaged.is_some());
+
+    let books = PathBuf::from("/Users/sid/Books");
+    assert_eq!(group.apply_folders_reply(Ok(vec![books.clone()])), None);
+    let folders = group.shown_folders().unwrap();
+    assert_eq!(folders.damaged, None, "the file reads again");
+    assert_eq!(folders.rows[0].folder, books);
 }

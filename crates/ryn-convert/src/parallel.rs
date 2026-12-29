@@ -1,7 +1,13 @@
+use std::sync::LazyLock;
+
 pub(crate) fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map_or(4, |n| n.get())
-        .min(16)
+    // On Linux, each question opens the files of the cgroup again.
+    static THREADS: LazyLock<usize> = LazyLock::new(|| {
+        std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(16)
+    });
+    *THREADS
 }
 
 pub(crate) fn parallel_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {

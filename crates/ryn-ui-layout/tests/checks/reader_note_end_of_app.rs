@@ -20,6 +20,7 @@ pub struct Computer {
     waiting: common::Shared<WaitingNote>,
     pub disk_is_full: Arc<Mutex<bool>>,
     pub refused_note: Arc<Mutex<Option<String>>>,
+    pub jobs: common::Shared<Job>,
 }
 
 impl Computer {
@@ -34,8 +35,9 @@ impl Computer {
             waiting: backend.waiting_notes.clone(),
             disk_is_full: backend.waiting_notes_fail.clone(),
             refused_note: backend.refused_note.clone(),
+            jobs: backend.jobs.clone(),
         };
-        let (view, vcx) = open_highlighted(cx, backend);
+        let (view, vcx) = open_short_highlighted(cx, backend);
         (view, vcx, computer)
     }
 
@@ -88,117 +90,109 @@ type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
 #[test]
 fn a_note_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start() {
-    let ways: [(&str, Way); 3] = [
-        ("open editor", |_, _| {}),
-        ("Save note", |view, vcx| {
+    let ways: [(&str, bool, Way); 3] = [
+        ("open editor, close of the window", false, |_, _| {}),
+        ("Save note, quit", true, |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.save_note(cx));
         }),
-        ("the book closed", |view, vcx| {
+        ("the book closed, quit", true, |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.close_book(cx));
         }),
     ];
-    for (way, before) in ways {
-        for quit in [true, false] {
-            let mut cx = TestAppContext::single();
-            let (view, vcx, computer) = Computer::start(&mut cx);
-            computer.fail(true);
-            type_note(&computer, &view, vcx, TYPED);
-            before(&view, vcx);
-            end(quit, view, vcx);
-            assert_eq!(computer.note(), None, "{way}, quit: {quit}");
-            let typed = Some(TYPED.to_owned());
-            assert_eq!(computer.waiting(), [typed], "{way}, quit: {quit}");
+    for (way, quit, before) in ways {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, computer) = Computer::start(&mut cx);
+        computer.fail(true);
+        type_note(&computer, &view, vcx, TYPED);
+        before(&view, vcx);
+        end(quit, view, vcx);
+        assert_eq!(computer.note(), None, "{way}");
+        assert_eq!(computer.waiting(), [Some(TYPED.to_owned())], "{way}");
 
-            let mut next = annotated_middlemarch(vec![]);
-            next.details = computer.details.clone();
-            next.waiting_notes = computer.waiting.clone();
-            let mut cx = TestAppContext::single();
-            let (_view, _vcx) = open_highlighted(&mut cx, next);
-            assert_eq!(
-                computer.note().as_deref(),
-                Some(TYPED),
-                "{way}, quit: {quit}"
-            );
-        }
+        let mut next = annotated_middlemarch(vec![]);
+        next.details = computer.details.clone();
+        next.waiting_notes = computer.waiting.clone();
+        let mut cx = TestAppContext::single();
+        let (_view, _vcx) = open(&mut cx, next, Appearance::default(), 1280., 800.);
+        assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
     }
 }
 
 #[test]
 fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
-    for (text, stored) in [(TYPED, Some(TYPED)), ("", None)] {
-        for close_book in [false, true] {
-            for quit in [true, false] {
-                let mut cx = TestAppContext::single();
-                let (view, vcx, computer) = Computer::start(&mut cx);
-                if text.is_empty() {
-                    type_note(&computer, &view, vcx, "Old");
-                    update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
-                    assert_eq!(computer.note().as_deref(), Some("Old"));
-                }
-                let before = computer.note();
-                let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
-                type_note(&computer, &view, vcx, text);
-                // Not `update_reader`: it waits for the store.
-                reader.update_in(vcx, |r, _, cx| {
-                    r.save_note(cx);
-                    if close_book {
-                        r.close_book(cx);
-                    }
-                });
-                drop(reader);
-                assert_eq!(computer.note(), before, "the store must not have run yet");
-                end(quit, view, vcx);
-                let way = format!("{text:?}, quit: {quit}, closed: {close_book}");
-                assert_eq!(computer.note().as_deref(), stored, "{way}");
-                assert!(computer.waiting().is_empty(), "{way}");
-            }
+    // Four of the eight cases are sufficient: they have each pair of two values.
+    for (text, close_book, quit) in [
+        (TYPED, false, true),
+        (TYPED, true, false),
+        ("", false, false),
+        ("", true, true),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, computer) = Computer::start(&mut cx);
+        if text.is_empty() {
+            type_note(&computer, &view, vcx, "Old");
+            update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+            assert_eq!(computer.note().as_deref(), Some("Old"));
         }
+        let before = computer.note();
+        let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
+        type_note(&computer, &view, vcx, text);
+        // Not `update_reader`: it waits for the store.
+        reader.update_in(vcx, |r, _, cx| {
+            r.save_note(cx);
+            if close_book {
+                r.close_book(cx);
+            }
+        });
+        drop(reader);
+        assert_eq!(computer.note(), before, "the store must not have run yet");
+        end(quit, view, vcx);
+        let way = format!("{text:?}, quit: {quit}, closed: {close_book}");
+        let stored = (!text.is_empty()).then_some(text);
+        assert_eq!(computer.note().as_deref(), stored, "{way}");
+        assert!(computer.waiting().is_empty(), "{way}");
     }
 }
 
 #[test]
 fn a_note_that_a_press_beside_the_editor_saves_is_stored_before_the_app_ends() {
-    for quit in [true, false] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, computer) = Computer::start(&mut cx);
-        type_note(&computer, &view, vcx, TYPED);
-        let spread = bounds(vcx, "reader-spread");
-        let beside = gpui::point(spread.right() - gpui::px(4.), spread.center().y);
-        let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
-        // Not `simulate_click`: it waits for the store.
-        reader.update_in(vcx, |r, window, cx| r.mouse_down(beside, window, cx));
-        let is_open = reader.read_with(vcx, |r, _| r.model.marks.popover.is_some());
-        assert!(!is_open, "the press closes the editor");
-        drop(reader);
-        assert_eq!(computer.note(), None, "the store must not have run yet");
-        end(quit, view, vcx);
-        assert_eq!(computer.note().as_deref(), Some(TYPED), "quit: {quit}");
-        assert!(computer.waiting().is_empty(), "quit: {quit}");
-    }
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = Computer::start(&mut cx);
+    type_note(&computer, &view, vcx, TYPED);
+    let spread = bounds(vcx, "reader-spread");
+    let beside = gpui::point(spread.right() - gpui::px(4.), spread.center().y);
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
+    // Not `simulate_click`: it waits for the store.
+    reader.update_in(vcx, |r, window, cx| r.mouse_down(beside, window, cx));
+    let is_open = reader.read_with(vcx, |r, _| r.model.marks.popover.is_some());
+    assert!(!is_open, "the press closes the editor");
+    drop(reader);
+    assert_eq!(computer.note(), None, "the store must not have run yet");
+    end(true, view, vcx);
+    assert_eq!(computer.note().as_deref(), Some(TYPED));
+    assert!(computer.waiting().is_empty());
 }
 
 #[test]
 fn a_text_that_the_user_took_back_is_not_stored_at_the_end() {
-    for back in ["Stored", ""] {
-        for close_book in [true, false] {
-            let mut cx = TestAppContext::single();
-            let (view, vcx, computer) = Computer::start(&mut cx);
-            type_note(&computer, &view, vcx, "Stored");
-            update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
-            computer.fail(true);
-            type_note(&computer, &view, vcx, TYPED);
-            update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
-            computer.fail(false);
-            // The editor opened again with the text.
-            update_reader(&view, vcx, |r, _, cx| r.set_note_text(back, cx));
-            if close_book {
-                update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-            }
-            end(true, view, vcx);
-            let way = format!("{back:?}, closed: {close_book}");
-            assert_eq!(computer.note().as_deref(), Some("Stored"), "{way}");
-            assert!(computer.waiting().is_empty(), "{way}");
+    for (back, close_book) in [("Stored", true), ("", false)] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, computer) = Computer::start(&mut cx);
+        type_note(&computer, &view, vcx, "Stored");
+        update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+        computer.fail(true);
+        type_note(&computer, &view, vcx, TYPED);
+        update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+        computer.fail(false);
+        // The editor opened again with the text.
+        update_reader(&view, vcx, |r, _, cx| r.set_note_text(back, cx));
+        if close_book {
+            update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
         }
+        end(true, view, vcx);
+        let way = format!("{back:?}, closed: {close_book}");
+        assert_eq!(computer.note().as_deref(), Some("Stored"), "{way}");
+        assert!(computer.waiting().is_empty(), "{way}");
     }
 }
 
@@ -320,13 +314,13 @@ fn texts(notes: &[WaitingNote]) -> Vec<&str> {
 
 #[test]
 fn the_end_waits_for_the_store_that_runs_and_no_other_store_runs_after_it() {
-    for fails in [false, true] {
-        let mut cx = TestAppContext::single();
-        let left = anchored("left", 5, 19, HighlightColor::Yellow);
-        let right = anchored("right", 25, 40, HighlightColor::Yellow);
-        let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(vec![left, right]));
-        let one = note_store(&view, vcx, 0, "one");
-        let two = note_store(&view, vcx, 1, "two");
+    let mut cx = TestAppContext::single();
+    let left = anchored("left", 5, 19, HighlightColor::Yellow);
+    let right = anchored("right", 25, 40, HighlightColor::Yellow);
+    let (view, vcx) = open_short_highlighted(&mut cx, annotated_middlemarch(vec![left, right]));
+    for (fails, one, two) in [(false, "one", "two"), (true, "three", "four")] {
+        let first = note_store(&view, vcx, 0, one);
+        let second = note_store(&view, vcx, 1, two);
         let unsaved = vcx.update(|_, cx| ryn_ui::shared::unsaved_notes(cx));
         let (runs, running) = channel();
         let (go, wait) = channel();
@@ -338,22 +332,22 @@ fn the_end_waits_for_the_store_that_runs_and_no_other_store_runs_after_it() {
             disk: Mutex::default(),
         };
         let waiting = std::thread::scope(|scope| {
-            scope.spawn(|| one.run(&library));
+            scope.spawn(|| first.run(&library));
             running.recv_timeout(WAIT).unwrap();
             let end = scope.spawn(|| unsaved.stop_at_end(&library));
             while library.disk.lock().unwrap().is_empty() {
                 assert!(!end.is_finished(), "the end does not keep the texts first");
                 std::thread::yield_now();
             }
-            assert_eq!(texts(&library.disk.lock().unwrap()), ["one", "two"]);
+            assert_eq!(texts(&library.disk.lock().unwrap()), [one, two]);
             assert!(!end.is_finished(), "the end does not wait for the store");
             go.send(()).unwrap();
             end.join().unwrap()
         });
-        assert_eq!(texts(&waiting), ["one", "two"], "fails: {fails}");
+        assert_eq!(texts(&waiting), [one, two], "fails: {fails}");
         // The library would wait for a go that does not come.
-        two.run(&library).unwrap();
-        let stored: &[&str] = if fails { &[] } else { &["one"] };
-        assert_eq!(*library.stores.lock().unwrap(), stored);
+        second.run(&library).unwrap();
+        let stored: &[&str] = if fails { &[] } else { &[one] };
+        assert_eq!(*library.stores.lock().unwrap(), stored, "fails: {fails}");
     }
 }

@@ -1,8 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{BookMerge, Check};
 use ryn_api::{
@@ -11,7 +9,6 @@ use ryn_api::{
 };
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::calibre::{self, CustomValue, FileFormat};
-use support::Env;
 
 const TITLE: &str = "Persepolis";
 const AUTHOR: &str = "Marjane Satrapi";

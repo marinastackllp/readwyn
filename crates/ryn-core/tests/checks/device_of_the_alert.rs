@@ -1,16 +1,13 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, ErrorKind, LibraryId, SyncDirection};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, write_calibre_device_files, write_device};
 use ryn_view::book::state::BookTarget;
 use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, remove_copy, send_again};
 use ryn_view::settings::backups::{RestoreRequest, RestoreTarget, restore};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_KEPUB: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
@@ -24,7 +21,7 @@ struct TwoKobos {
 impl TwoKobos {
     fn new() -> TwoKobos {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE]);
         let away = env.paths.home.join("away");
         fs::create_dir_all(&away).unwrap();
         let kobos = TwoKobos { env, lib, away };

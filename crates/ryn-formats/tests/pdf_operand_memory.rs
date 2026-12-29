@@ -79,52 +79,48 @@ fn peak_of<T>(work: impl FnOnce() -> T) -> (T, usize) {
 
 #[test]
 fn sec_operands_without_an_operator_take_a_bounded_memory() {
-    const BYTES: usize = 4 << 20;
-    const BOUND: usize = 40 << 20;
+    /// With 262,144 items or fewer, the test passes even if the reader keeps all of them: the `Vec`
+    /// doubles at the next item.
+    const ITEMS: usize = 270_000;
+    const BOUND: usize = 20 << 20;
     let mut over = Vec::new();
-    let mut check = |what: String, peak: usize| {
+    let mut check = |what: &str, peak: usize| {
         if peak > BOUND {
             over.push(format!("{what}: {peak} bytes"));
         }
     };
-    let shown = b" BT /F1 10 Tf 72 700 Td (Hello) Tj ET";
-    for (start, item, end) in [
-        ("", "1 ", ""),
-        ("", ".5 ", ""),
-        ("[", "1 ", "] TJ"),
-        ("", "[1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1] ", "TJ"),
-        ("/P <<", "/A 1 ", ">> DP"),
-        ("BI ", "/A 1 ", "ID x EI"),
+    let shown = " BT /F1 10 Tf 72 700 Td (Hello) Tj ET";
+    let numbers = "1 ".repeat(ITEMS);
+    let entries = "/A 1 ".repeat(ITEMS);
+    let array = format!("[{numbers}] TJ{shown}");
+    for (what, content) in [
+        ("numbers", format!("{numbers}{shown}")),
+        ("an array", array.clone()),
+        ("a dictionary", format!("/P <<{entries}>> DP{shown}")),
+        ("an inline image", format!("BI {entries}ID x EI{shown}")),
     ] {
-        let mut content = start.as_bytes().to_vec();
-        content.extend(item.bytes().cycle().take(BYTES / item.len() * item.len()));
-        content.extend_from_slice(end.as_bytes());
-        content.extend_from_slice(shown);
-        let file = pdf(&content, b"");
+        let document = PdfDocument::load(&pdf(content.as_bytes(), b"")).unwrap();
         drop(content);
-
-        let document = PdfDocument::load(&file).unwrap();
         let (pages, peak) = peak_of(|| document.pages(1));
-        check(format!("the page of {start}{item}"), peak);
-        assert_eq!(pages[0].content.spans[0].text, "Hello");
-        drop((document, pages));
-
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("book.pdf");
-        std::fs::write(&path, &file).unwrap();
-        drop(file);
-        let (text, peak) = peak_of(|| extract_text(&path, Format::Pdf).unwrap());
-        check(format!("the text of {start}{item}"), peak);
-        assert_eq!(text, "Hello");
+        check(what, peak);
+        assert_eq!(pages[0].content.spans[0].text, "Hello", "{what}");
     }
 
-    let mut cmap = b"1 beginbfrange <00> <01> [".to_vec();
-    cmap.extend(b"1 ".iter().cycle().take(BYTES));
-    cmap.extend_from_slice(b"] endbfrange 1 beginbfchar <48> <004A> endbfchar");
-    let document = PdfDocument::load(&pdf(shown, &cmap)).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.pdf");
+    std::fs::write(&path, pdf(array.as_bytes(), b"")).unwrap();
+    drop(array);
+    let (text, peak) = peak_of(|| extract_text(&path, Format::Pdf).unwrap());
+    check("the text of the search", peak);
+    assert_eq!(text, "Hello");
+
+    let cmap = format!(
+        "1 beginbfrange <00> <01> [{numbers}] endbfrange 1 beginbfchar <48> <004A> endbfchar"
+    );
+    let document = PdfDocument::load(&pdf(shown.as_bytes(), cmap.as_bytes())).unwrap();
     drop(cmap);
     let (pages, peak) = peak_of(|| document.pages(1));
-    check("the CMap".to_owned(), peak);
+    check("a CMap", peak);
     assert_eq!(pages[0].content.spans[0].text, "Jello");
     assert!(over.is_empty(), "{over:#?}");
 }

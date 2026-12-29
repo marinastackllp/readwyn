@@ -30,7 +30,7 @@ Each new control or action also needs `docs/information/accessibility.md`. A new
 - Passing tests do not prove that a UI change is right. If you change what the UI draws or how it handles input, run the new build in a VM, capture the screen, look at the PNG, and compare it with its board. If you change what a screen draws, do this in the light theme and in the dark theme. No check does this comparison.
 - Capture the affected screens before and after a UI change:
   1. Before the change, capture the screens of `origin/main` and run `tools/capture-diff approve`. A new checkout has no approved captures, so `compare` only says `new`.
-  2. After the change, first run the layout snapshots of the changed screens: `tools/readwyn-linux box cargo nextest run -p ryn-ui-layout -E 'test(SCREEN)'`.
+  2. After the change, first run the layout tests of the changed screens: `tools/readwyn-linux box cargo nextest run -p ryn-ui-layout -E 'test(SCREEN)'`. Accept a changed snapshot of `crates/ryn-ui-layout/tests/checks/snapshots.rs` only after you compare its words with the board that its test names.
   3. Run `tools/readwyn-linux box build --capture`. Without it, the next step shows the old binary, because `capture` builds nothing.
   4. Run `SCREENS='SCREEN...' tools/readwyn-linux box capture`, then `tools/capture-diff compare`.
   5. Look at each capture and each diff PNG that the comparison names, and compare it with its board in `design/quire/`. Approve by name only the screens whose capture is correct.
@@ -41,7 +41,6 @@ Each new control or action also needs `docs/information/accessibility.md`. A new
 ## Write a layout test
 
 - In a layout test, `debug_bounds` still returns the bounds of an element that only an earlier frame drew, because GPUI does not empty that map between frames. If a test must prove that an element is gone, assert on the view state or on the accessibility tree, not on `debug_bounds` alone.
-- If a layout test adds a reader font (`add_font_files`), put the test in a test binary of its own, as `crates/ryn-ui-layout/tests/reader_fonts.rs` is. `ryn_ui::fonts` holds an added font until the process ends. The new tile shifts the Text panel in the tests that run in parallel, and their clicks miss.
 
 ## Show a failure
 

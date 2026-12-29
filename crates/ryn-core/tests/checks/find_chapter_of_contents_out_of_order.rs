@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::io::Write;
 
+use crate::support::Env;
 use ryn_api::calls::*;
-use support::Env;
 
 fn epub() -> Vec<u8> {
     let files: [(&str, String); 7] = [

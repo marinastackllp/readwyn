@@ -2,7 +2,7 @@ use crate::modules::{self, Package};
 
 pub const ELSEWHERE: [(&str, &str); 11] = [
     (
-        "(package(ryn-render3d) & binary(",
+        "(binary_id(ryn-render3d::checks) & test(",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
@@ -10,15 +10,15 @@ pub const ELSEWHERE: [(&str, &str); 11] = [
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
-        "binary_id(ryn-scene3d::hand)",
+        "(binary_id(ryn-scene3d::checks) & test(/^hand::/))",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
-        "(binary_id(ryn-scene3d::realism)",
+        "(binary_id(ryn-scene3d::checks) & test(/^realism::",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
-        "(binary_id(ryn-scene3d::read)",
+        "(binary_id(ryn-scene3d::checks) & test(=read::",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
@@ -30,7 +30,7 @@ pub const ELSEWHERE: [(&str, &str); 11] = [
         "the Linux desktop VM, on request: no daily run has a D-Bus session and a keyring",
     ),
     (
-        "(package(ryn-speech) & binary(linux))",
+        "(binary_id(ryn-speech::checks) & test(/^linux::/))",
         "the VM of the speech checks, on request",
     ),
     (
@@ -38,7 +38,7 @@ pub const ELSEWHERE: [(&str, &str); 11] = [
         "the macOS tests of tools/repair (the group core)",
     ),
     (
-        "(package(ryn-convert) & test(",
+        "(binary_id(ryn-convert::checks) & test(",
         "the macOS tests of tools/repair (the group convert)",
     ),
     (

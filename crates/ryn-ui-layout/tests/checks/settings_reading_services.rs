@@ -27,13 +27,7 @@ fn the_line_of_a_reading_service_stays_left_of_its_buttons() {
     let mut backend = Fake::new(vec![]);
     backend.libraries = vec![library("home", "Home library")];
     backend.services = vec![goodreads(true)];
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(backend);
-    let (view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Services, window, cx));
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Services);
     vcx.simulate_resize(size(px(880.), px(900.)));
     settle(vcx);
     let line = bounds(vcx, "service-line-0");
@@ -46,12 +40,17 @@ fn the_line_of_a_reading_service_stays_left_of_its_buttons() {
     );
     assert!(f(line.size.height) >= 34., "two lines: {line:?}");
     assert!(vcx.debug_bounds("library-name-0").is_none());
+}
 
-    let service = view.read_with(vcx, |view, _| view.state.services[0].clone());
-    view.update_in(vcx, |view, window, cx| {
-        view.open_service_key(&service, window, cx)
-    });
+#[test]
+fn the_sheet_of_a_developer_key_stays_in_the_window() {
+    let mut cx = TestAppContext::single();
+    let mut backend = Fake::new(vec![]);
+    backend.services = vec![goodreads(true)];
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Services);
+    vcx.simulate_resize(size(px(880.), px(900.)));
     settle(vcx);
+    click_on(vcx, "service-key-0");
     let sheet = bounds(vcx, "service-key-sheet");
     let save = bounds(vcx, "service-key-save");
     assert!(
@@ -89,31 +88,25 @@ fn tab_reaches_the_developer_key_and_then_disconnect() {
 }
 
 #[test]
-fn a_service_that_is_not_connected_offers_connect() {
-    let mut cx = TestAppContext::single();
-    let mut backend = middlemarch();
-    backend.services = vec![goodreads(false)];
-    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Services);
-    let names = buttons(vcx);
-    let connect = names.iter().any(|b| b == "Connect Goodreads…");
-    assert!(connect, "{names:?}");
-    assert!(!names.iter().any(|b| b.starts_with("Rename")), "{names:?}");
-}
-
-#[test]
-fn a_service_whose_sign_in_does_not_read_says_so_and_offers_connect() {
-    let mut cx = TestAppContext::single();
-    let mut backend = middlemarch();
-    backend.services = vec![ServiceInfo {
-        unreadable: true,
-        ..goodreads(false)
-    }];
-    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Services);
-    let line = bounds(vcx, "service-unreadable-0");
-    let key = bounds(vcx, "service-key-0");
-    assert!(line.right() <= key.left(), "{line:?} reaches {key:?}");
-    let names = buttons(vcx);
-    assert!(names.iter().any(|b| b == "Connect Goodreads…"), "{names:?}");
+fn a_service_that_is_not_connected_offers_connect_and_says_if_its_sign_in_does_not_read() {
+    for unreadable in [false, true] {
+        let mut cx = TestAppContext::single();
+        let mut backend = middlemarch();
+        backend.services = vec![ServiceInfo {
+            unreadable,
+            ..goodreads(false)
+        }];
+        let (_view, vcx) = open_settings(&mut cx, backend, Tab::Services);
+        let names = buttons(vcx);
+        let connect = names.iter().any(|b| b == "Connect Goodreads…");
+        assert!(connect, "unreadable {unreadable}: {names:?}");
+        let line = vcx.debug_bounds("service-unreadable-0");
+        assert_eq!(line.is_some(), unreadable);
+        if let Some(line) = line {
+            let key = bounds(vcx, "service-key-0");
+            assert!(line.right() <= key.left(), "{line:?} reaches {key:?}");
+        }
+    }
 }
 
 #[test]

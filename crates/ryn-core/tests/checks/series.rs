@@ -1,15 +1,14 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, BookRow, Filter, Genre, LibraryId, ReadingStatus, SeriesPlace, SeriesRef,
     SeriesStep, SortKey, StatusFilter, Timestamp,
 };
 use ryn_store::Event;
-use support::{Env, START};
 
 const BARSETSHIRE: &str = "Chronicles of Barsetshire";
 
@@ -220,7 +219,7 @@ fn a_filter_of_one_series_lists_its_books() {
 #[test]
 fn the_stack_has_the_thumbnails_of_its_books() {
     let (env, lib) = library();
-    let jpeg = ryn_fixtures::books::cover_jpeg_sized([10, 20, 30], [40, 50, 60], 800, 1200);
+    let jpeg = ryn_fixtures::books::cover_jpeg_sized([10, 20, 30], [40, 50, 60], 490, 735);
     let file = env.file("cover.jpg", &jpeg);
     let image = env
         .core

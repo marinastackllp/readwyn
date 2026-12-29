@@ -93,6 +93,10 @@ pub fn open_stores(cx: &mut App) -> OpenStores {
     cx.default_global::<AppStores>().0.clone()
 }
 
+pub fn set_open_stores(stores: OpenStores, cx: &mut App) {
+    cx.set_global(AppStores(stores));
+}
+
 #[derive(Default)]
 struct AppColours(PickedColours);
 

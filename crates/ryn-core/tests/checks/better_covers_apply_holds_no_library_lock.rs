@@ -1,8 +1,5 @@
 #![cfg(unix)]
 
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::ffi::CString;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -10,12 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, Job, JobId, JobState};
 use ryn_core::Core;
 use ryn_fixtures::books;
 use ryn_http::{Method, Response};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const GOOGLE_SEARCH: &str = "https://www.googleapis.com/books/v1/volumes?q=";
@@ -58,7 +55,7 @@ fn finished(core: &Core, id: JobId) -> Job {
 #[test]
 fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_cover() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_cover_pace(Duration::ZERO);
     let cover = books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], 400, 600);
     env.http.on(

@@ -16,18 +16,21 @@ mod a11y;
 mod book_sources;
 mod fixtures;
 mod keys;
+mod languages;
 mod windows;
 
 pub use a11y::*;
 pub use book_sources::*;
 pub use fixtures::*;
 pub use keys::*;
+pub use languages::*;
 pub use windows::*;
 
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;
 pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
 pub type DuringCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub type OnCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+pub type OnHighlightEdit = Arc<Mutex<Option<Arc<dyn Fn(&str) + Send + Sync>>>>;
 
 fn wait_for_others(call: &SlowCall) {
     let executor = call.lock().unwrap().take();
@@ -193,6 +196,8 @@ pub struct Fake {
     pub details: Shared<BookDetail>,
     pub facets: Facets,
     pub sync: Option<SyncPreview>,
+    pub syncs_read: Shared<PathBuf>,
+    pub shelved: Shared<(BookId, String, bool)>,
     pub words: MyWords,
     pub removed_words: Shared<String>,
     pub voice: BookVoice,
@@ -221,7 +226,8 @@ pub struct Fake {
     pub keeps_places: bool,
     /// Another reader stores the place before the read of a book with this number.
     pub other_place: Arc<Mutex<Option<(usize, ReadingPosition)>>>,
-    pub on_highlight_edit: OnCall,
+    pub on_highlight_edit: OnHighlightEdit,
+    pub on_rating: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -276,6 +282,7 @@ pub struct Fake {
     pub voice_reads: Arc<Mutex<bool>>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
+    pub stored_device_options: Arc<Mutex<Option<DeviceOptions>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
     pub stored_highlights: bool,
     pub counted_highlights: bool,
@@ -302,6 +309,7 @@ pub struct Fake {
     pub refused_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
+    pub waiting_notes_take: Arc<Mutex<Duration>>,
     /// The note that another computer writes after the library took the texts of a quit.
     pub other_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
@@ -397,6 +405,8 @@ impl Fake {
             details: Arc::new(Mutex::new(details)),
             facets: Facets::default(),
             sync: None,
+            syncs_read: Arc::default(),
+            shelved: Arc::default(),
             words: MyWords::default(),
             removed_words: Arc::default(),
             voice: BookVoice::default(),
@@ -424,6 +434,7 @@ impl Fake {
             keeps_places: false,
             other_place: Arc::default(),
             on_highlight_edit: Arc::default(),
+            on_rating: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -474,6 +485,7 @@ impl Fake {
             voice_reads: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
+            stored_device_options: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
             stored_highlights: false,
             counted_highlights: false,
@@ -498,6 +510,7 @@ impl Fake {
             refused_note: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
+            waiting_notes_take: Arc::default(),
             other_note: Arc::default(),
             waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
@@ -1220,10 +1233,18 @@ impl ryn_api::PartialBackend for Fake {
     fn set_status(&self, _: &LibraryId, _: BookId, _: Option<ReadingStatus>) -> ApiResult<()> {
         Ok(())
     }
-    fn set_shelf(&self, _: &LibraryId, _: BookId, _: &str, _: bool) -> ApiResult<()> {
-        self.saves()
+    fn set_shelf(&self, _: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
+        self.saves()?;
+        let change = (book, shelf.to_owned(), on);
+        self.shelved.lock().unwrap().push(change);
+        Ok(())
     }
-    fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
+    fn set_rating(&self, _: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
+        call_back(&self.on_rating);
+        let mut details = self.details.lock().unwrap();
+        for detail in details.iter_mut().filter(|d| d.row.id == book) {
+            detail.row.rating = rating;
+        }
         Ok(())
     }
     fn set_books_status(
@@ -1327,9 +1348,10 @@ impl ryn_api::PartialBackend for Fake {
     fn preview_device_sync(
         &self,
         _: &LibraryId,
-        _: &std::path::Path,
+        device: &std::path::Path,
         _: SyncDirection,
     ) -> ApiResult<SyncPreview> {
+        self.syncs_read.lock().unwrap().push(device.to_owned());
         self.sync.clone().ok_or_else(|| ApiError::other("no sync"))
     }
     fn apply_device_sync(&self, _: &LibraryId, _: u64, _: &SyncChoices) -> ApiResult<SyncReport> {
@@ -1355,14 +1377,16 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.import_report.clone())
     }
     fn device_options(&self) -> ApiResult<DeviceOptions> {
-        Ok(DeviceOptions {
+        let stored = *self.stored_device_options.lock().unwrap();
+        Ok(stored.unwrap_or(DeviceOptions {
             skip_finished_when_reopened: true,
             convert_to_kepub: true,
             merge: true,
             kindle_content_type: ryn_api::KindleContentType::Ebok,
-        })
+        }))
     }
     fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()> {
+        *self.stored_device_options.lock().unwrap() = Some(options);
         self.stores(format!(
             "keep finished: {}",
             options.skip_finished_when_reopened
@@ -1389,6 +1413,15 @@ impl ryn_api::PartialBackend for Fake {
         _: &str,
         _: &[ServiceChange],
     ) -> ApiResult<ServiceSyncReport> {
+        unsupported()
+    }
+    fn send_service_progress(
+        &self,
+        _: &LibraryId,
+        service: &str,
+        book: BookId,
+    ) -> ApiResult<ServiceProgressSent> {
+        self.stores(format!("progress of {} to {service}", book.0))?;
         unsupported()
     }
     fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
@@ -1448,14 +1481,14 @@ impl ryn_api::PartialBackend for Fake {
         if self.failing_chapters.contains(&index) || self.chapter_fails_now(index) {
             return Err(ApiError::other("The chapter could not be read."));
         }
-        let (_, chapter) = self
+        let (book, chapter) = self
             .reader
             .as_ref()
             .ok_or_else(|| ApiError::other("no reader book"))?;
         let mut chapter = chapter.clone();
         if self.places_details {
-            chapter.highlights = match index {
-                0 => self.placed_details(),
+            chapter.highlights = match book.chapters.get(index as usize) {
+                Some(path) if *path == chapter.path => self.placed_details(),
                 _ => Vec::new(),
             };
             return Ok(chapter);
@@ -1646,17 +1679,20 @@ impl ryn_api::PartialBackend for Fake {
         if *self.create_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
-        self.new_highlights.lock().unwrap().push(new.clone());
-        let mut made = self.made_highlights.lock().unwrap();
-        made.retain(|h| h.id != "made");
-        made.push(PlacedHighlight {
-            id: "made".into(),
+        let mut all = self.new_highlights.lock().unwrap();
+        all.push(new.clone());
+        let id = match all.len() {
+            1 => "made".to_owned(),
+            count => format!("made {count}"),
+        };
+        self.made_highlights.lock().unwrap().push(PlacedHighlight {
+            id: id.clone(),
             start: new.start,
             end: new.end,
             color: new.color,
             note: new.note.clone(),
         });
-        let made = anchored("made", new.start, new.end, new.color);
+        let made = anchored(&id, new.start, new.end, new.color);
         for detail in self.details.lock().unwrap().iter_mut() {
             if detail.row.id == book {
                 detail.annotations.push(made.clone());
@@ -1674,7 +1710,10 @@ impl ryn_api::PartialBackend for Fake {
         if !self.stored_highlights {
             return unsupported();
         }
-        call_back(&self.on_highlight_edit);
+        let on_edit = self.on_highlight_edit.lock().unwrap().clone();
+        if let Some(on_edit) = on_edit {
+            on_edit(id);
+        }
         let refused = self.refused_note.lock().unwrap().clone();
         let note = change.note.clone().flatten().unwrap_or_default();
         if *self.update_fails.lock().unwrap() || refused.is_some_and(|text| note.contains(&text)) {
@@ -1696,6 +1735,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(change.changed(before))
     }
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        let takes = *self.waiting_notes_take.lock().unwrap();
+        std::thread::sleep(takes);
         let mut waiting = self.waiting_notes.lock().unwrap();
         let mut now = waiting.clone();
         for old in old {
@@ -2090,6 +2131,16 @@ pub fn settle(vcx: &mut VisualTestContext) {
 pub fn rest(vcx: &mut VisualTestContext) {
     for _ in 0..300 {
         vcx.executor().advance_clock(Duration::from_millis(10));
+        vcx.run_until_parked();
+    }
+    settle(vcx);
+}
+
+/// The reader that listens asks for the voice each 100 ms, and the voice picker each 500 ms: a
+/// `rest` draws the window for each answer.
+pub fn let_the_voice_go_on(vcx: &mut VisualTestContext) {
+    for _ in 0..6 {
+        vcx.executor().advance_clock(Duration::from_millis(100));
         vcx.run_until_parked();
     }
     settle(vcx);

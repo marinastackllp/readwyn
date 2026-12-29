@@ -1,12 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Format, LibraryId, Timestamp};
 use ryn_fixtures::books::{BookSpec, MobiCompression};
-use support::Env;
 
 fn spec(title: &str) -> BookSpec {
     let mut spec = BookSpec::new(title, "An Author");
@@ -49,6 +48,41 @@ fn write(env: &Env, name: &str, bytes: &[u8]) -> PathBuf {
 
 fn library(env: &Env) -> LibraryId {
     env.core.create_library("Library").unwrap().id
+}
+
+fn library_of_an_earlier_version(
+    env: &mut Env,
+    title: &str,
+    format: Format,
+    bytes: &[u8],
+    records: impl FnOnce(ryn_store::BlobRef) -> Vec<ryn_store::Event>,
+) -> (LibraryId, PathBuf) {
+    let info = env.core.create_library("Library").unwrap();
+    let name = format!("{}.{}", ryn_hash::sha256_hex(bytes), format.extension());
+    let path = info.data_folder.join("blobs").join(&name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, bytes).unwrap();
+    let blob: ryn_store::BlobRef = name.parse().unwrap();
+    let at = Timestamp(support::START);
+    let mut events = vec![
+        ryn_store::Event::BookAdded {
+            book: BookId(1),
+            title: title.into(),
+            authors: vec!["An Author".into()],
+            added_at: at,
+        },
+        ryn_store::Event::FormatAdded {
+            book: BookId(1),
+            format,
+            blob: blob.clone(),
+            size: bytes.len() as u64,
+            original_name: None,
+        },
+    ];
+    events.extend(records(blob));
+    support::write_records(&info.data_folder, at, &events);
+    env.restart();
+    (info.id, path)
 }
 
 #[test]
@@ -149,31 +183,9 @@ fn each_book_in_an_older_format_gets_a_file_group_of_two_files_at_import() {
 #[test]
 fn a_book_without_a_conversion_record_gets_its_file_group() {
     let mut env = Env::new();
-    let lib = library(&env);
-    let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let mobi = ryn_fixtures::books::mobi(&spec("Before"), MobiCompression::PalmDoc);
-    let hash = ryn_hash::sha256_hex(&mobi);
-    std::fs::create_dir_all(data.join("blobs")).unwrap();
-    std::fs::write(data.join(format!("blobs/{hash}.mobi")), &mobi).unwrap();
-    let blob: ryn_store::BlobRef = format!("{hash}.mobi").parse().unwrap();
-    let at = Timestamp(support::START);
-    let events = [
-        ryn_store::Event::BookAdded {
-            book: BookId(1),
-            title: "Before".into(),
-            authors: vec!["An Author".into()],
-            added_at: at,
-        },
-        ryn_store::Event::FormatAdded {
-            book: BookId(1),
-            format: Format::Mobi,
-            blob,
-            size: mobi.len() as u64,
-            original_name: Some("before.mobi".into()),
-        },
-    ];
-    support::write_records(&data, at, &events);
-    env.restart();
+    let (lib, _) =
+        library_of_an_earlier_version(&mut env, "Before", Format::Mobi, &mobi, |_| Vec::new());
     let before = env.core.book(&lib, BookId(1)).unwrap();
     assert_eq!(before.files.len(), 1);
     assert!(!before.row.readable);
@@ -192,36 +204,15 @@ fn a_book_without_a_conversion_record_gets_its_file_group() {
 #[test]
 fn a_pdf_that_was_in_the_library_before_gets_its_file_group() {
     let mut env = Env::new();
-    let lib = library(&env);
-    let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let pdf = ryn_fixtures::books::pdf(&spec("Pdf Before"));
-    let hash = ryn_hash::sha256_hex(&pdf);
-    std::fs::create_dir_all(data.join("blobs")).unwrap();
-    std::fs::write(data.join(format!("blobs/{hash}.pdf")), &pdf).unwrap();
-    let blob: ryn_store::BlobRef = format!("{hash}.pdf").parse().unwrap();
-    let at = Timestamp(support::START);
-    let events = [
-        ryn_store::Event::BookAdded {
-            book: BookId(1),
-            title: "Pdf Before".into(),
-            authors: vec!["An Author".into()],
-            added_at: at,
-        },
-        ryn_store::Event::FormatAdded {
-            book: BookId(1),
-            format: Format::Pdf,
-            blob: blob.clone(),
-            size: pdf.len() as u64,
-            original_name: Some("before.pdf".into()),
-        },
-        ryn_store::Event::ConversionNotNeeded {
-            book: BookId(1),
-            source: blob,
-            converter: 2,
-        },
-    ];
-    support::write_records(&data, at, &events);
-    env.restart();
+    let (lib, _) =
+        library_of_an_earlier_version(&mut env, "Pdf Before", Format::Pdf, &pdf, |source| {
+            vec![ryn_store::Event::ConversionNotNeeded {
+                book: BookId(1),
+                source,
+                converter: 2,
+            }]
+        });
     assert!(!env.core.book(&lib, BookId(1)).unwrap().row.readable);
 
     let report = env.core.convert_library(&lib).unwrap();
@@ -257,27 +248,20 @@ fn a_file_that_does_not_convert_keeps_its_original_only() {
 #[test]
 fn the_calibre_import_converts_the_books_in_older_formats() {
     let env = Env::new();
-    let lib = env.imported();
-    let books = env.core.list_books(&lib, &Default::default()).unwrap();
-    assert!(!books.is_empty());
-    let mut grouped = 0;
-    for row in books {
-        let d = env.core.book(&lib, row.id).unwrap();
-        let needs = d.files.iter().any(|f| {
-            f.converted_from.is_none()
-                && ryn_convert::classify(&std::fs::read(&f.path).unwrap())
-                    .is_ok_and(|k| k.needs_conversion())
-        });
-        if needs {
-            assert!(
-                d.reading_epub().is_some_and(|f| f.converted_from.is_some()),
-                "{}",
-                d.row.title
-            );
-            grouped += 1;
-        }
+    // The EPUB of the first book is EPUB 2. The second book has also a MOBI file.
+    let books = [BookId(1), BookId(2)];
+    let lib = env.imported_books(&books);
+    for book in books {
+        let detail = env.core.book(&lib, book).unwrap();
+        let epub = detail.reading_epub().expect("a file that the reader opens");
+        assert!(epub.converted_from.is_some(), "{}", detail.row.title);
+        assert_eq!(
+            ryn_formats::epub_version(&epub.path).as_deref(),
+            Some("3.0"),
+            "{}",
+            detail.row.title
+        );
     }
-    assert!(grouped > 0);
 }
 
 #[test]
@@ -298,34 +282,12 @@ fn an_epub3_is_read_once_to_check_for_conversion() {
 #[test]
 fn an_epub3_that_was_in_the_library_before_is_checked_once() {
     let mut env = Env::new();
-    let lib = library(&env);
-    let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let epub3 = ryn_convert::convert(&ryn_fixtures::books::epub(&spec("Before")))
         .unwrap()
         .epub;
-    let hash = ryn_hash::sha256_hex(&epub3);
-    std::fs::create_dir_all(data.join("blobs")).unwrap();
-    let path = data.join(format!("blobs/{hash}.epub"));
-    std::fs::write(&path, &epub3).unwrap();
-    let blob: ryn_store::BlobRef = format!("{hash}.epub").parse().unwrap();
-    let at = Timestamp(support::START);
-    let events = [
-        ryn_store::Event::BookAdded {
-            book: BookId(1),
-            title: "Before".into(),
-            authors: vec!["An Author".into()],
-            added_at: at,
-        },
-        ryn_store::Event::FormatAdded {
-            book: BookId(1),
-            format: Format::Epub,
-            blob,
-            size: epub3.len() as u64,
-            original_name: Some("before.epub".into()),
-        },
-    ];
-    support::write_records(&data, at, &events);
-    env.restart();
+    let (lib, path) =
+        library_of_an_earlier_version(&mut env, "Before", Format::Epub, &epub3, |_| Vec::new());
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
 
     let records = support::record_count(&data);
     assert_eq!(env.core.convert_library(&lib).unwrap(), Default::default());

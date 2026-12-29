@@ -1,7 +1,5 @@
 use crate::common;
 
-use std::collections::HashMap;
-
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role};
 use gpui::{Focusable, TestAppContext, VisualTestContext};
@@ -50,7 +48,6 @@ fn a_focus_that_falls_to_the_window_goes_to_the_search() {
     update(&view, vcx, |v, window, cx| {
         window.focus(&v.focus_handle(cx))
     });
-    settle(vcx);
     assert!(on_a_field(vcx), "{:?}", focused(vcx));
 }
 
@@ -79,9 +76,7 @@ fn the_remove_alert_takes_the_focus_in_one_move() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books());
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    settle(vcx);
     press(vcx, "end");
     assert!(
         focused(vcx).is_some_and(|(r, n)| r == Role::MenuItem && n.starts_with("Remove")),
@@ -109,22 +104,6 @@ fn the_remove_alert_takes_the_focus_in_one_move() {
     );
 }
 
-fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
-    let mut parent_of = HashMap::new();
-    for (parent, node) in nodes {
-        for child in node.children() {
-            parent_of.insert(*child, *parent);
-        }
-    }
-    let mut out = Vec::new();
-    let mut at = id;
-    while let Some(parent) = parent_of.get(&at) {
-        out.push(*parent);
-        at = *parent;
-    }
-    out
-}
-
 #[test]
 fn the_remove_alert_says_its_question_as_the_focus_goes_into_it() {
     let mut cx = TestAppContext::single();
@@ -133,10 +112,6 @@ fn the_remove_alert_says_its_question_as_the_focus_goes_into_it() {
         v.state.book.ask_removal();
         cx.notify();
     });
-    settle(vcx);
-    let (title, text) = view
-        .read_with(vcx, |v, _| v.state.book_remove_alert())
-        .expect("the question of the alert");
     let nodes = tree(vcx);
     let focus = vcx
         .update(|window, _| window.a11y_focus())
@@ -156,7 +131,17 @@ fn the_remove_alert_says_its_question_as_the_focus_goes_into_it() {
         Role::Dialog,
         "Orca says a dialog that it goes into"
     );
-    assert_eq!(dialog.label(), Some(title.as_str()));
-    assert_eq!(dialog.description(), Some(text.as_str()));
+    assert_eq!(
+        dialog.label(),
+        Some("Remove “Middlemarch” from Home library?")
+    );
+    assert_eq!(
+        dialog.description(),
+        Some(
+            "Its files go too. The toast after the removal offers Undo for a few seconds. Then \
+             you can’t bring it back. Its data leaves the disk when you free the space of the \
+             library."
+        )
+    );
     assert!(dialog.is_modal());
 }

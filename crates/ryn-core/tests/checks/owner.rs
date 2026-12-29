@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::Path;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, ReadingStatus};
-use support::Env;
 
 fn people(root: &Path) -> Vec<Option<String>> {
     let mut out = Vec::new();
@@ -39,7 +36,7 @@ fn the_server_creates_its_owner_once_and_keeps_it() {
 #[test]
 fn every_change_belongs_to_the_owner() {
     let env = Env::new();
-    let library = env.imported();
+    let library = env.imported_books(&[BookId(1)]);
     env.core
         .set_status(&library, BookId(1), Some(ReadingStatus::Read))
         .unwrap();

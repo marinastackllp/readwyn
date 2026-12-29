@@ -50,6 +50,5 @@ Readwyn downloads one book after the other, and you can go on using it meanwhile
 ## What Readwyn sends
 
 - When you open the page, Readwyn asks the server `downloads.readwyn.com` for the list of the books and for the covers that the page shows. When you download a book, it asks for the file of that book.
-- Each of these is only the request for a file. It has no account, no name, and no list of your books.
-- If you never open the page, Readwyn asks for none of these files.
+- Readwyn makes these requests only while the page is open or a download is running.
 - With no connection, the page shows the last list that this computer got, if it has one. A download needs the connection.

@@ -1,16 +1,13 @@
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, DeviceFeature, HighlightColor, LeftOutKind, LibraryId, NewHighlight, SyncChoices,
-    SyncDirection, SyncField, SyncItem, SyncPreview, SyncReport, SyncRow,
+    BookId, DeviceFeature, HighlightColor, LeftOutKind, LibraryId, NewHighlight, SyncDirection,
+    SyncField, SyncItem, SyncPreview, SyncRow,
 };
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
 use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
-use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, KoboHighlight, write_device};
-use ryn_store::StepClock;
+use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);
@@ -18,79 +15,8 @@ const DUNE_EPUB: &str = "Frank Herbert/Dune - Frank Herbert.epub";
 const DUNE_KEPUB: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 const DUNE_MOBI: &str = "documents/Dune - Frank Herbert.mobi";
 
-struct M24Env {
-    _dir: tempfile::TempDir,
-    paths: Paths,
-    core: Core,
-}
-
-impl M24Env {
-    fn new() -> M24Env {
-        let dir = tempfile::tempdir().unwrap();
-        let mut paths = Paths::for_home(&dir.path().join("home"));
-        paths.mount_roots = vec![dir.path().join("Volumes")];
-        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        let core = Core::new(
-            paths.clone(),
-            Services {
-                clock: StepClock::at(1_800_000_000_000, 1000),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: Arc::new(ryn_http::FakeHttp::new()),
-                metadata_sources: Vec::new(),
-                sync_services: Vec::new(),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap();
-        M24Env {
-            _dir: dir,
-            paths,
-            core,
-        }
-    }
-
-    fn imported(&self) -> LibraryId {
-        let root = self.paths.home.join("Calibre Library");
-        ryn_fixtures::calibre::write_standard_library(&root);
-        self.core.import_calibre(None).unwrap().library.id
-    }
-
-    fn kobo(&self) -> PathBuf {
-        self.paths.mount_roots[0].join("KOBOeReader")
-    }
-
-    fn kindle(&self) -> PathBuf {
-        self.paths.mount_roots[0].join("Kindle")
-    }
-
-    fn preview_at(&self, lib: &LibraryId, mount: &Path, direction: SyncDirection) -> SyncPreview {
-        self.core
-            .preview_device_sync(lib, mount, direction)
-            .unwrap()
-    }
-
-    fn preview(&self, lib: &LibraryId, direction: SyncDirection) -> SyncPreview {
-        self.preview_at(lib, &self.kobo(), direction)
-    }
-
-    fn sync(&self, lib: &LibraryId, direction: SyncDirection) -> SyncReport {
-        let preview = self.preview(lib, direction);
-        self.core
-            .apply_device_sync(
-                lib,
-                preview.id,
-                &SyncChoices {
-                    merge: true,
-                    unchecked: Vec::new(),
-                },
-            )
-            .unwrap()
-    }
-
-    fn kobo_db(&self) -> rusqlite::Connection {
-        rusqlite::Connection::open(self.kobo().join(".kobo/KoboReader.sqlite")).unwrap()
-    }
+fn preview_at(env: &Env, lib: &LibraryId, mount: &Path, direction: SyncDirection) -> SyncPreview {
+    env.core.preview_device_sync(lib, mount, direction).unwrap()
 }
 
 fn field_row(preview: &SyncPreview, book: BookId, field: SyncField) -> Option<&SyncRow> {
@@ -106,7 +32,7 @@ fn labels(row: &SyncRow) -> (Option<String>, String) {
     }
 }
 
-fn mac_highlight(env: &M24Env, lib: &LibraryId, quote: &str) {
+fn mac_highlight(env: &Env, lib: &LibraryId, quote: &str) {
     let path = env.core.book_file(lib, PIRANESI).unwrap();
     let book = ryn_formats::BookText::open(&path).unwrap();
     let text = book.chapter("OEBPS/text/chapter1.xhtml").unwrap().text();
@@ -152,21 +78,6 @@ fn dune_kepub_book() -> KoboBook {
     book
 }
 
-fn kobo_with(env: &M24Env, book: KoboBook) {
-    write_device(&env.kobo(), &[book]);
-    ryn_fixtures::kobo::write_calibre_device_files(
-        &env.kobo(),
-        "main",
-        &[CalibreDeviceEntry {
-            lpath: DUNE_KEPUB.into(),
-            uuid: Some("00000000-0000-4000-8000-000000000001".into()),
-            application_id: Some(1),
-            title: "Dune".into(),
-            authors: vec![],
-        }],
-    );
-}
-
 fn dune_on_kindle() -> KindleBook {
     let spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
@@ -176,7 +87,7 @@ fn dune_on_kindle() -> KindleBook {
     KindleBook::new(DUNE_MOBI, spec, 0x00D0_0E01)
 }
 
-fn kindle_with_dune(env: &M24Env) {
+fn kindle_with_dune(env: &Env) {
     let mut dune = dune_on_kindle();
     let html = dune.html();
     let paragraph = &dune.spec.chapters[1][1];
@@ -207,8 +118,8 @@ fn kindle_with_dune(env: &M24Env) {
 
 #[test]
 fn mut_a_highlight_that_has_no_place_on_the_device_is_left_out_with_its_reason() {
-    let env = M24Env::new();
-    let lib = env.imported();
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
     let mut piranesi = KoboBook::new(
         "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub",
         "Piranesi",
@@ -254,8 +165,8 @@ fn mut_a_highlight_that_has_no_place_on_the_device_is_left_out_with_its_reason()
 
 #[test]
 fn mut_the_same_percent_at_another_time_is_not_ahead_on_the_device() {
-    let env = M24Env::new();
-    let lib = env.imported();
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = KoboBook::new(DUNE_EPUB, "Dune", "Frank Herbert");
     dune.read_status = 2;
     dune.date_last_read = Some("2025-01-01T10:00:00Z".into());
@@ -286,8 +197,8 @@ fn mut_the_same_percent_at_another_time_is_not_ahead_on_the_device() {
 
 #[test]
 fn mut_time_read_stays_off_the_kobo_and_rows_are_numbered_from_one() {
-    let env = M24Env::new();
-    let lib = env.imported();
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = KoboBook::new(DUNE_EPUB, "Dune", "Frank Herbert");
     dune.read_status = 1;
     dune.percent_read = 40;
@@ -330,11 +241,11 @@ fn mut_time_read_stays_off_the_kobo_and_rows_are_numbered_from_one() {
 
 #[test]
 fn mut_readwyn_to_device_captures_no_context() {
-    let env = M24Env::new();
-    let lib = env.imported();
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
     let mut book = dune_kepub_book();
     let file = book.file.take().unwrap();
-    kobo_with(&env, book);
+    env.kobo_with_dune(DUNE_KEPUB, &[book]);
     let first = env.sync(&lib, SyncDirection::FromDevice);
     assert_eq!((first.highlights_added, first.contexts_captured), (1, 0));
     std::fs::write(env.kobo().join(DUNE_KEPUB), &file).unwrap();
@@ -354,12 +265,12 @@ fn mut_readwyn_to_device_captures_no_context() {
 }
 
 #[test]
-fn mut_an_updated_highlight_counts_its_capture_once() {
-    let env = M24Env::new();
-    let lib = env.imported();
+fn mut_an_edited_note_and_the_first_context_of_its_highlight_come_in_one_sync() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
     let mut book = dune_kepub_book();
     let file = book.file.take().unwrap();
-    kobo_with(&env, book);
+    env.kobo_with_dune(DUNE_KEPUB, &[book]);
     env.sync(&lib, SyncDirection::FromDevice);
     std::fs::write(env.kobo().join(DUNE_KEPUB), &file).unwrap();
     env.kobo_db()
@@ -381,8 +292,8 @@ fn mut_an_updated_highlight_counts_its_capture_once() {
 
 #[test]
 fn mut_collections_of_a_kindle_that_opened_no_book_come_in_and_do_not_go_out() {
-    let env = M24Env::new();
-    let lib = env.imported();
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
     let mount = env.kindle();
     write_kindle(&mount, &[dune_on_kindle()]);
     let item = ryn_kindle::collections::path_item(DUNE_MOBI);
@@ -399,7 +310,7 @@ fn mut_collections_of_a_kindle_that_opened_no_book_come_in_and_do_not_go_out() {
     let lacks: Vec<DeviceFeature> = device.unavailable.iter().map(|u| u.feature).collect();
     assert!(lacks.contains(&DeviceFeature::CollectionsToDevice));
 
-    let from_device = env.preview_at(&lib, &mount, SyncDirection::FromDevice);
+    let from_device = preview_at(&env, &lib, &mount, SyncDirection::FromDevice);
     assert!(
         from_device.rows.iter().any(|r| r.book == DUNE
             && r.item
@@ -410,7 +321,7 @@ fn mut_collections_of_a_kindle_that_opened_no_book_come_in_and_do_not_go_out() {
         from_device.rows
     );
     env.core.set_shelf(&lib, DUNE, "Favourites", true).unwrap();
-    let to_device = env.preview_at(&lib, &mount, SyncDirection::ToDevice);
+    let to_device = preview_at(&env, &lib, &mount, SyncDirection::ToDevice);
     assert!(
         !to_device.rows.iter().any(|r| matches!(
             r.item,
@@ -423,8 +334,8 @@ fn mut_collections_of_a_kindle_that_opened_no_book_come_in_and_do_not_go_out() {
 
 #[test]
 fn mut_progress_comes_from_a_kindle_that_takes_none() {
-    let env = M24Env::new();
-    let lib = env.imported();
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
     kindle_with_dune(&env);
     let mount = env.kindle();
     std::fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
@@ -435,14 +346,14 @@ fn mut_progress_comes_from_a_kindle_that_takes_none() {
         "{lacks:?}"
     );
 
-    let from_device = env.preview_at(&lib, &mount, SyncDirection::FromDevice);
+    let from_device = preview_at(&env, &lib, &mount, SyncDirection::FromDevice);
     assert!(
         field_row(&from_device, DUNE, SyncField::Progress).is_some(),
         "a progress row: {:?}",
         from_device.rows
     );
 
-    let to_device = env.preview_at(&lib, &mount, SyncDirection::ToDevice);
+    let to_device = preview_at(&env, &lib, &mount, SyncDirection::ToDevice);
     assert!(
         field_row(&to_device, DUNE, SyncField::Progress).is_none(),
         "{:?}",
@@ -460,11 +371,11 @@ fn mut_progress_comes_from_a_kindle_that_takes_none() {
 
 #[test]
 fn mut_replace_mode_keeps_the_highlights_of_a_kobo_whose_highlights_do_not_read() {
-    let env = M24Env::new();
-    let lib = env.imported();
-    kobo_with(&env, dune_kepub_book());
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_KEPUB, &[dune_kepub_book()]);
     env.sync(&lib, SyncDirection::FromDevice);
-    let notes = |env: &M24Env| -> Vec<Option<String>> {
+    let notes = |env: &Env| -> Vec<Option<String>> {
         env.core
             .book(&lib, DUNE)
             .unwrap()
@@ -490,15 +401,6 @@ fn mut_replace_mode_keeps_the_highlights_of_a_kobo_whose_highlights_do_not_read(
         "{:?}",
         preview.rows
     );
-    env.core
-        .apply_device_sync(
-            &lib,
-            preview.id,
-            &SyncChoices {
-                merge: false,
-                unchecked: Vec::new(),
-            },
-        )
-        .unwrap();
+    env.sync_replacing(&lib);
     assert_eq!(notes(&env), [Some("The litany".to_owned())]);
 }

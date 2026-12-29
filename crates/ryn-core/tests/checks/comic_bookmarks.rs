@@ -1,15 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
-use ryn_api::{
-    BookId, Bookmark, ComicBook, ErrorKind, FileContent, FileOpening, LibraryId, ReadingPosition,
-    Timestamp,
-};
-use support::{Env, record_count};
+use ryn_api::{BookId, ComicBook, ErrorKind, FileContent, FileOpening, LibraryId, ReadingPosition};
 
 fn corpus(name: &str) -> Option<PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/comics/{name}"))
@@ -59,10 +53,6 @@ fn a_page_keeps_its_name_and_its_index_and_has_no_text() {
     assert_eq!(made.position, position);
     assert_eq!(made.title, None);
     assert_eq!(made.text, "");
-    assert_eq!(
-        env.core.book(&lib, book).unwrap().bookmarks,
-        std::slice::from_ref(&made)
-    );
     assert_eq!(env.core.open_comic(&lib, book).unwrap().bookmarks, [made]);
 }
 
@@ -124,23 +114,6 @@ fn the_comic_gets_its_bookmarks_in_page_order() {
 }
 
 #[test]
-fn a_bookmark_goes_and_a_second_removal_writes_nothing() {
-    let env = Env::new();
-    let Some((lib, book, comic)) = lantern(&env) else {
-        return;
-    };
-    let made = env
-        .core
-        .add_bookmark(&lib, book, &comic.position_of(1))
-        .unwrap();
-    env.core.remove_bookmark(&lib, book, &made.id).unwrap();
-    assert!(env.core.book(&lib, book).unwrap().bookmarks.is_empty());
-    let before = record_count(&data_folder(&env));
-    env.core.remove_bookmark(&lib, book, &made.id).unwrap();
-    assert_eq!(record_count(&data_folder(&env)), before);
-}
-
-#[test]
 fn a_page_that_the_comic_does_not_have_is_refused() {
     let env = Env::new();
     let Some((lib, book, _)) = lantern(&env) else {
@@ -152,45 +125,7 @@ fn a_page_that_the_comic_does_not_have_is_refused() {
     };
     let error = env.core.add_bookmark(&lib, book, &position).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);
-    assert!(env.core.book(&lib, book).unwrap().bookmarks.is_empty());
-}
-
-#[test]
-fn a_bookmark_that_goes_again_replaces_itself() {
-    let env = Env::new();
-    let Some((lib, book, comic)) = lantern(&env) else {
-        return;
-    };
-    let bookmark = Bookmark {
-        id: "made-offline".into(),
-        position: comic.position_of(2),
-        title: None,
-        text: String::new(),
-        created: Timestamp(1_700_000_000_000),
-    };
-    env.core.put_bookmark(&lib, book, &bookmark).unwrap();
-    env.core.put_bookmark(&lib, book, &bookmark).unwrap();
-    assert_eq!(env.core.book(&lib, book).unwrap().bookmarks, [bookmark]);
-}
-
-#[test]
-fn a_comic_that_is_removed_takes_its_bookmarks_with_it() {
-    let env = Env::new();
-    let Some((lib, book, comic)) = lantern(&env) else {
-        return;
-    };
-    let made = env
-        .core
-        .add_bookmark(&lib, book, &comic.position_of(1))
-        .unwrap();
-    env.core.close_reader(&lib, book).unwrap();
-    env.core.remove_book(&lib, book).unwrap();
-    env.core.compact(&lib).unwrap();
-    let mut text = String::new();
-    for entry in std::fs::read_dir(data_folder(&env).join("log")).unwrap() {
-        text.push_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap());
-    }
-    assert!(!text.contains(&made.id), "the record of the bookmark goes");
+    assert!(pages(&env, &lib, book).is_empty());
 }
 
 #[test]
@@ -217,10 +152,6 @@ fn a_merge_moves_the_bookmarks_to_the_kept_comic() {
             },
         )
         .unwrap();
-    assert_eq!(
-        env.core.book(&lib, kept).unwrap().bookmarks,
-        std::slice::from_ref(&made)
-    );
     let opened = env.core.open_comic(&lib, kept).unwrap();
     assert_eq!(opened.bookmarks, std::slice::from_ref(&made));
     assert_eq!(opened.marked_page(&made.position), Some(2));

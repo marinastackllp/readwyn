@@ -1,11 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::support::copies::paragraphs;
+use crate::support::groups::{groups, pairs_of};
+use crate::support::{self, Env};
 use ryn_api::calls::*;
 use ryn_api::*;
-use ryn_fixtures::calibre::{standard_books, standard_columns, write_library};
 use ryn_view::book::BookChange;
 use ryn_view::book::actions::send_field_change;
 use ryn_view::many::actions::{begin_selection_shelf, begin_selection_status};
@@ -15,7 +14,6 @@ use ryn_view::reader::place::{BookClose, CloseRequest};
 use ryn_view::reader::source::Source;
 use ryn_view::state::ViewState;
 use ryn_view::store_order::StoreOrder;
-use support::Env;
 
 #[derive(Debug, Clone)]
 enum Change {
@@ -72,7 +70,7 @@ impl Book {
         Box::new(move |backend| store.store(backend).unwrap())
     }
 
-    fn after(&self, core: &dyn Backend, changes: [&Change; 2]) -> String {
+    fn after<'a>(&self, core: &dyn Backend, changes: impl Iterator<Item = &'a Change>) -> String {
         for change in changes {
             self.begin(&OpenStores::default(), change)(core);
         }
@@ -144,7 +142,7 @@ fn newer_waits_for_older(older: &Change, newer: &Change) -> bool {
     library.0.into_inner() == 2
 }
 
-fn pairs_that_do_not_wait() -> Vec<(Change, Change)> {
+fn changes() -> Vec<Change> {
     let statuses = [
         None,
         Some(ReadingStatus::ToRead),
@@ -160,26 +158,18 @@ fn pairs_that_do_not_wait() -> Vec<(Change, Change)> {
         Change::One(BookChange::Progress(40.0)),
         Change::One(BookChange::Progress(100.0)),
         Change::One(BookChange::Spoilers(true)),
-        Change::One(BookChange::Shelf {
-            name: "Dunes".into(),
-            on: true,
-        }),
-        Change::ManyShelf(true),
         Change::Place(20),
     ];
+    for on in [true, false] {
+        let name = "Dunes".into();
+        changes.push(Change::One(BookChange::Shelf { name, on }));
+        changes.push(Change::ManyShelf(on));
+    }
     for status in statuses {
         changes.push(Change::One(BookChange::Status(status)));
         changes.push(Change::ManyStatus(status));
     }
-    let mut pairs = Vec::new();
-    for (at, one) in changes.iter().enumerate() {
-        for other in &changes[at + 1..] {
-            if !newer_waits_for_older(one, other) {
-                pairs.push((one.clone(), other.clone()));
-            }
-        }
-    }
-    pairs
+    changes
 }
 
 type Start = fn(&dyn Backend, &LibraryId, BookId) -> ApiResult<()>;
@@ -188,7 +178,10 @@ const STARTS: [(&str, Start); 5] = [
     ("no status", |core, library, book| {
         core.set_status(library, book, None)
     }),
-    ("as imported", |_, _, _| Ok(())),
+    ("reading", |core, library, book| {
+        core.set_status(library, book, Some(ReadingStatus::CurrentlyReading))?;
+        core.record_progress(library, book, 45.0)
+    }),
     ("read and rated", |core, library, book| {
         core.set_status(library, book, Some(ReadingStatus::Read))?;
         core.set_rating(library, book, Some(8))
@@ -204,66 +197,108 @@ const STARTS: [(&str, Start); 5] = [
     }),
 ];
 
-fn wrong_pairs(name: &str, start: Start, pairs: &[(Change, Change)]) -> Vec<String> {
-    let env = Env::new();
-    let root = env.home().join("Calibre Library");
-    let books = standard_books();
-    let one = books.iter().find(|b| b.spec.title == "Children of Dune");
-    let copies: Vec<_> = (1..=2 * pairs.len())
-        .map(|number| {
-            let mut copy = one.unwrap().clone();
-            copy.id = number as i64;
-            copy.spec.title = format!("Dune {number}");
-            copy.path = format!("Frank Herbert/Dune ({number})");
-            copy.identifiers.clear();
-            copy
-        })
-        .collect();
-    write_library(&root, &standard_columns(), &copies);
-    let library = env.core.import_calibre(None).unwrap().library.id;
-    let rows = env.core.list_books(&library, &BookQuery::default());
-    let rows = rows.unwrap();
-    let ids: Vec<_> = book_rows(&rows).map(|row| row.id).collect();
-    assert_eq!(ids.len(), copies.len());
-    let chapter = env.core.open_reader(&library, ids[0]).unwrap().chapters[1].clone();
-    env.core.close_reader(&library, ids[0]).unwrap();
-    let mut wrong = Vec::new();
-    for ((one, other), ids) in pairs.iter().zip(ids.chunks(2)) {
-        let [first, second] =
-            [(ids[0], [one, other]), (ids[1], [other, one])].map(|(id, order)| {
-                start(&env.core, &library, id).unwrap();
-                let book = Book {
-                    library: library.clone(),
-                    id,
-                    chapter: chapter.clone(),
-                };
-                book.after(&env.core, order)
-            });
-        if first != second {
-            wrong.push(format!(
-                "{name}: {one:?} and {other:?}: {first}, or {second}"
-            ));
+struct Books {
+    env: Env,
+    library: LibraryId,
+    chapter: String,
+    ids: std::vec::IntoIter<BookId>,
+}
+
+impl Books {
+    /// Copies of the records of one book: the import of each copy takes much longer.
+    fn new(count: usize) -> Books {
+        let mut env = Env::new();
+        let library = env.home_library();
+        let one = env.added_text(&library, "Harbour", &paragraphs("lighthouse", 4), 2);
+        let chapter = env.core.open_reader(&library, one).unwrap().chapters[1].clone();
+        env.core.close_reader(&library, one).unwrap();
+        let data = env.core.libraries().unwrap().remove(0).data_folder;
+        let log = ryn_store::log::read_all(&data.join("log")).unwrap();
+        let records = log.iter().flat_map(|segment| &segment.records);
+        let records: Vec<_> = records
+            .map(|record| serde_json::to_value(&record.event).unwrap())
+            .filter(|event| event["book"] == one.0)
+            .collect();
+        let ids: Vec<_> = (0..count as u64).map(|at| BookId(1_000 + at)).collect();
+        let copy = |id: &BookId| {
+            let mut copy = records.clone();
+            copy.iter_mut()
+                .for_each(|event| event["book"] = id.0.into());
+            copy.into_iter()
+        };
+        let copies = ids.iter().flat_map(copy);
+        let copies: Vec<_> = copies
+            .map(|event| serde_json::from_value(event).unwrap())
+            .collect();
+        support::write_records(&data, Timestamp(support::START), &copies);
+        env.restart();
+        Books {
+            env,
+            library,
+            chapter,
+            ids: ids.into_iter(),
         }
     }
-    wrong
+
+    fn differences(&mut self, (name, start): &(&str, Start), group: &[&Change]) -> Option<String> {
+        let mut after = |last_first: bool| {
+            let book = Book {
+                library: self.library.clone(),
+                id: self.ids.next().unwrap(),
+                chapter: self.chapter.clone(),
+            };
+            let core = &self.env.core;
+            start(core, &book.library, book.id).unwrap();
+            let changes = group.iter().copied();
+            if last_first {
+                book.after(core, changes.rev())
+            } else {
+                book.after(core, changes)
+            }
+        };
+        let (first, second) = (after(false), after(true));
+        (first != second).then(|| format!("{name}: {group:?}:\n{first}\n{second}"))
+    }
+}
+
+fn check_pairs(starts: &[(&str, Start)]) {
+    let changes = changes();
+    let groups = groups(changes.len(), |one, other| {
+        !newer_waits_for_older(&changes[one], &changes[other])
+    });
+    let names = |group: &[usize]| group.iter().map(|at| &changes[*at]).collect::<Vec<_>>();
+    let mut books = Books::new(2 * starts.len() * groups.len());
+    let mut wrong = Vec::new();
+    for start in starts {
+        for group in &groups {
+            if books.differences(start, &names(group)).is_some() {
+                wrong.push((start, group));
+            }
+        }
+    }
+    let pairs: Vec<_> = wrong
+        .iter()
+        .flat_map(|(start, group)| pairs_of(group).map(move |pair| (*start, pair)))
+        .collect();
+    let mut books = Books::new(2 * pairs.len());
+    let wrong_pairs: Vec<_> = pairs
+        .iter()
+        .filter_map(|(start, pair)| books.differences(start, &names(pair)))
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} wrong groups, with these wrong pairs:\n{}",
+        wrong.len(),
+        wrong_pairs.join("\n")
+    );
 }
 
 #[test]
-fn two_changes_of_a_book_that_do_not_wait_store_the_same_in_each_order() {
-    let pairs = pairs_that_do_not_wait();
-    let pairs = pairs.as_slice();
-    let wrong: Vec<String> = std::thread::scope(|scope| {
-        let starts =
-            STARTS.map(|(name, start)| scope.spawn(move || wrong_pairs(name, start, pairs)));
-        starts
-            .into_iter()
-            .flat_map(|start| start.join().unwrap())
-            .collect()
-    });
-    assert!(
-        wrong.is_empty(),
-        "{} wrong:\n{}",
-        wrong.len(),
-        wrong.join("\n")
-    );
+fn two_changes_of_a_rated_book_that_do_not_wait_store_the_same_in_each_order() {
+    check_pairs(&STARTS[2..]);
+}
+
+#[test]
+fn two_changes_of_an_unrated_book_that_do_not_wait_store_the_same_in_each_order() {
+    check_pairs(&STARTS[..2]);
 }

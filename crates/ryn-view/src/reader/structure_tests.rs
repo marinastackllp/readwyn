@@ -479,7 +479,7 @@ fn only_the_visible_lines_are_parts() {
 }
 
 #[test]
-fn a_chapter_in_another_language_than_the_book_is_a_passage_of_that_language() {
+fn a_page_has_the_language_of_its_chapter_else_of_the_book() {
     let mut chapter = chapter(vec![RenderBlock::Text(paragraph("Bonjour", 0))]);
     chapter.lang = Some("fr".to_owned());
     let layout = paginate(&chapter, &config(1000.0), &FakeMeasure);

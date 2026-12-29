@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use incus::{Incus, Result};
 use locale::Locale;
 pub use ryn_incus::container::{TREE, cargo_words, test_run_words};
-use ryn_test_rules::private;
+use ryn_test_rules::{TEST_CPU_LIMIT, private};
 
 const VM_IMAGE: &str = "images:ubuntu/24.04/desktop";
 const BUILD_IMAGE: &str = "images:ubuntu/24.04";
@@ -413,24 +413,41 @@ pub fn ignored_excludes(listed: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// `box` makes no build that ships. Without this, AWS-LC measures the jitter of the CPU in each
+/// process: 40 % of the CPU time of a test of two Macs.
+const NO_JITTER: &str = "AWS_LC_SYS_NO_JITTER_ENTROPY=1";
+
 /// Mode 1777: the profile `container` starts some tests as the user `nobody`.
 fn container_script(words: &[String], private: &str) -> String {
     let command = format!(
-        "cd {TREE} && export {}={private} && {}",
+        "cd {TREE} && export {NO_JITTER} {}={private} && {}",
         private::VARIABLE,
         shell::join(words)
     );
     if words.first().is_none_or(|w| w != "env") {
         return command;
     }
+    let limit = std::env::var(TEST_CPU_LIMIT)
+        .map(|ms| format!("export {TEST_CPU_LIMIT}={}; ", shell::quote(&ms)))
+        .unwrap_or_default();
     format!(
         "for old in {TEST_TMP}/*; do \
            kill -0 \"${{old##*/}}\" 2>/dev/null || rm -rf \"$old\"; \
          done; \
-         export TMPDIR={TEST_TMP}/$$ && rm -rf $TMPDIR && mkdir -m 1777 -p $TMPDIR && {command}; \
-         code=$?; rm -rf $TMPDIR; exit $code"
+         echo \"load of the server: $(cat /proc/loadavg)\" >&2; {limit}\
+         export TMPDIR={TEST_TMP}/$$ && rm -rf $TMPDIR && mkdir -m 1777 -p $TMPDIR && \
+         export RYN_TEST_CPU=$TMPDIR/cpu && mkdir -m 1777 $RYN_TEST_CPU && {{ {LINKS} & }} && \
+         {command}; \
+         code=$?; {REPORT}; rm -rf $TMPDIR; exit $code"
     )
 }
+
+/// Counts the links that run, two times each second: cargo gives only the time of a compile with
+/// its link.
+const LINKS: &str = "while [ -d $TMPDIR ]; do pgrep -xc rust-lld; sleep 0.5; done > $TMPDIR/links";
+
+const REPORT: &str = "awk '{ all += $1 } END { printf \"links: %d s\\n\", all / 2 }' $TMPDIR/links >&2; \
+     cat $RYN_TEST_CPU/tests-* > target/test-cpu.tsv 2>/dev/null";
 
 /// macOS has openrsync (protocol 29), so use only `-rl`, `--checksum`, `--delete`, `--exclude`, and
 /// `-e`.

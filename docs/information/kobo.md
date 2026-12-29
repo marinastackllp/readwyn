@@ -20,10 +20,6 @@ A new sync feature for a Kobo also needs a decision for the Kindle: `docs/inform
 - Keep the trigger check of `crates/ryn-kobo/src/schema.rs` per table. A real Kobo database has triggers: firmware 4.45.23792 has `kobo_plus_asset_cleanup` on `KoboPlusAssetGroup`. The tables that Readwyn writes have none. A refusal of each database with a trigger would block real devices.
 - The user setting `ExcludeSyncFolders` in `.kobo/Kobo/Kobo eReader.conf` keeps folders out of the import of the Kobo. The scan of `crates/ryn-kobo/src/scan.rs` ignores this setting. If a book file is in such a folder, Readwyn waits for an import that never comes, and refuses each write to the database until the user moves the file.
 
-## Ratings in a sync
-
-- A sync with an e-reader compares ratings in whole stars, after `stars` (`crates/ryn-device/src/plan.rs`) rounds the quarter stars of the library up. Keep it so: 4 stars on the device and 3¾ in the library are equal, and Device → Readwyn must not overwrite the finer rating of the user. No test checks this.
-
 ## The support list
 
 - Mark a Kobo row of `site/data/e-readers.toml` as supported (`yes`) only if a passing test proves it for that firmware line. The test uses the synthetic databases of `crates/ryn-fixtures/src/kobo_layouts.rs` at each database version of the line, or a copy of the owner's Kobo image. If only a real device can prove it, mark it `unc`. The Kobo-made Tolinos (firmware 5.x) follow the same rule. The Android Tolinos have no Kobo database.

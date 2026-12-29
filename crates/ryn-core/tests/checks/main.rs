@@ -1,13 +1,10 @@
-//! A test that changes the state of its process (the time zone, the environment, the current
-//! folder) stays a binary of its own.
-#![allow(
-    clippy::duplicate_mod,
-    reason = "each check module includes the test support as a module of its own"
-)]
+#[path = "../support/mod.rs"]
+mod support;
 
 mod access_file_replaced_by_a_rename;
 mod access_sandbox_and_bookmarks;
 mod added_author_last_first;
+mod added_pubdate_zone;
 mod android_tolino;
 mod android_tolino_same_title_by_another_author;
 mod author_in_the_sort_form;
@@ -49,7 +46,6 @@ mod dictionary_order_of_an_unknown_name;
 mod early_library_upgrade;
 mod ereader_kepub_send_stays_on_the_device;
 mod ereader_temporary_files;
-mod export_unplaced_highlights;
 mod faults;
 mod find_chapter_of_contents_out_of_order;
 mod find_ruby_text;
@@ -128,7 +124,6 @@ mod reading_file;
 mod reading_stats;
 mod reading_time;
 mod reading_time_days;
-mod reading_unknown_chapter_is_not_logged;
 mod same_title_twice_on_a_device;
 mod sandbox;
 mod search;
@@ -155,6 +150,8 @@ mod sync;
 mod sync_another_account;
 mod sync_book_file_chooses_no_remote_book;
 mod sync_corrected_identifier;
+mod sync_date_read_from_goodreads_zone;
+mod sync_date_read_zone;
 mod sync_first_keeps_highlights_that_do_not_read;
 mod sync_review_list_bounds;
 mod sync_switch_edition;

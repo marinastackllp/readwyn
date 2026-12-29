@@ -1,6 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
+use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, BookOrigin, CoverSource, ExportFormat, FetchQuery, Format, HighlightColor,
@@ -8,7 +8,6 @@ use ryn_api::{
 };
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
-use support::{DUNE_ISBN, Env, OpenLibraryBook, record_count};
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);
@@ -26,7 +25,7 @@ fn data_folder(env: &Env, lib: &LibraryId) -> std::path::PathBuf {
 #[test]
 fn each_finished_read_has_its_rating() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core
         .set_status(&lib, PIRANESI, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
@@ -60,7 +59,7 @@ fn each_finished_read_has_its_rating() {
 #[test]
 fn the_review_can_be_marked_as_containing_spoilers() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let folder = data_folder(&env, &lib);
     assert!(!env.core.book(&lib, DUNE).unwrap().review_spoilers);
     env.core.set_review_spoilers(&lib, DUNE, true).unwrap();
@@ -79,7 +78,8 @@ fn the_review_can_be_marked_as_containing_spoilers() {
 #[test]
 fn an_imported_book_names_its_calibre_id_also_if_the_id_is_out_of_range() {
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.home().join("Calibre Library");
+    ryn_fixtures::calibre::write_library(&source, &ryn_fixtures::calibre::standard_columns(), &[]);
     let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
     conn.execute_batch(
         "INSERT INTO books (id, title, sort, path, uuid, has_cover)
@@ -99,7 +99,7 @@ fn an_imported_book_names_its_calibre_id_also_if_the_id_is_out_of_range() {
 #[test]
 fn an_imported_book_names_its_calibre_book_and_an_added_book_is_added() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     assert_eq!(
         env.core.book(&lib, DUNE).unwrap().origin,
         BookOrigin::Calibre { book: 1 }
@@ -118,27 +118,21 @@ fn an_imported_book_names_its_calibre_book_and_an_added_book_is_added() {
 #[test]
 fn a_word_count_and_a_converted_epub_have_their_dates() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let before = env.core.book(&lib, PIRANESI).unwrap();
     env.core.count_words(&lib, PIRANESI).unwrap();
     let after = env.core.book(&lib, PIRANESI).unwrap();
     let counted = after.word_count_at.unwrap();
     assert!(before.word_count_at.is_none_or(|t| t < counted));
-    let converted = env
-        .core
-        .list_books(&lib, &Default::default())
-        .unwrap()
-        .into_iter()
-        .map(|row| env.core.book(&lib, row.id).unwrap())
-        .find_map(|d| d.files.into_iter().find(|f| f.converted_from.is_some()))
-        .expect("the standard library has a book in an older format");
+    let converted = after.reading_epub().unwrap();
+    assert!(converted.converted_from.is_some(), "{converted:?}");
     assert!(converted.added.is_some());
 }
 
 #[test]
 fn a_fetch_records_its_sources_and_its_date() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     assert_eq!(env.core.book(&lib, DUNE).unwrap().metadata_fetched, None);
     env.on_open_library(&OpenLibraryBook {
         isbn: DUNE_ISBN,
@@ -159,7 +153,7 @@ fn a_fetch_records_its_sources_and_its_date() {
 #[test]
 fn a_lookup_names_the_source_of_each_value_and_a_save_records_the_fetch() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.on_open_library(&OpenLibraryBook {
         isbn: DUNE_ISBN,
         pages: None,
@@ -190,7 +184,7 @@ fn a_lookup_names_the_source_of_each_value_and_a_save_records_the_fetch() {
 #[test]
 fn a_cover_comes_from_the_source_that_the_user_names() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let open_library_cover = books::cover_jpeg([200, 0, 0], [10, 10, 10]);
     let google_cover = books::cover_jpeg([0, 200, 0], [10, 10, 10]);
     env.on_open_library(&OpenLibraryBook {
@@ -275,7 +269,7 @@ fn searched_titles(env: &Env) -> Vec<String> {
 #[test]
 fn fetch_details_searches_with_the_typed_title_and_authors() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_without_isbn(&env, &lib);
 
     env.core
@@ -294,45 +288,32 @@ fn fetch_details_searches_with_the_typed_title_and_authors() {
 }
 
 #[test]
-fn fetch_details_without_a_query_searches_with_the_stored_title() {
+fn fetch_details_without_a_typed_title_searches_with_the_stored_title() {
     let env = Env::new();
-    let lib = env.imported();
-    dune_without_isbn(&env, &lib);
-
-    let unknown = env.core.lookup_metadata(&lib, DUNE, None);
-    assert!(unknown.is_err(), "no source has a book with this title");
-
-    assert!(
-        searched_titles(&env)
-            .iter()
-            .any(|url| url.contains("q=intitle:Dune"))
-    );
-}
-
-#[test]
-fn a_blank_typed_title_searches_with_the_stored_title() {
-    let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_without_isbn(&env, &lib);
     let blank = FetchQuery {
         title: "  ".into(),
         authors: vec!["Anonymous".into()],
     };
-
-    let unknown = env.core.lookup_metadata(&lib, DUNE, Some(&blank));
-    assert!(unknown.is_err(), "no source has a book with this title");
-
-    assert!(
-        searched_titles(&env)
-            .iter()
-            .any(|url| url.contains("q=intitle:Dune+inauthor:Anonymous"))
-    );
+    for (query, searched) in [
+        (None, "q=intitle:Dune+inauthor:"),
+        (Some(&blank), "q=intitle:Dune+inauthor:Anonymous"),
+    ] {
+        let unknown = env.core.lookup_metadata(&lib, DUNE, query);
+        assert!(unknown.is_err(), "no source has a book with this title");
+        let titles = searched_titles(&env);
+        assert!(
+            titles.last().is_some_and(|url| url.contains(searched)),
+            "{query:?}: {titles:?}"
+        );
+    }
 }
 
 #[test]
 fn fetch_a_cover_searches_with_the_typed_title_and_authors() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_without_isbn(&env, &lib);
 
     let every_source = CoverSource::Fetch {
@@ -378,7 +359,7 @@ fn highlight(env: &Env, lib: &LibraryId, quote: &str, note: Option<&str>) {
 #[test]
 fn the_notebook_finds_highlights_and_notes_by_their_text() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     highlight(
         &env,
         &lib,
@@ -405,7 +386,7 @@ fn the_notebook_finds_highlights_and_notes_by_their_text() {
 #[test]
 fn the_highlights_of_a_book_export_as_markdown_and_plain_text() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     highlight(
         &env,
         &lib,
@@ -434,7 +415,7 @@ fn the_highlights_of_a_book_export_as_markdown_and_plain_text() {
 #[test]
 fn the_accessibility_of_a_book_comes_from_the_publishers_epub_file() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Main").unwrap().id;
     let with = env.file("with.epub", &ryn_fixtures::claims::epub_with_claims());
     let without = env.file("without.epub", &ryn_fixtures::claims::epub_without_claims());
     let with = env.core.add_books(&lib, &[with]).unwrap().added[0];

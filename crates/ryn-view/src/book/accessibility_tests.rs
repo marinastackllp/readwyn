@@ -121,6 +121,12 @@ fn nonvisual_reading_follows_the_access_modes_and_the_text_alternatives() {
         ["Not fully readable in read aloud or dynamic braille"]
     );
     assert_eq!(
+        nonvisual(of(
+            |a| a.access_modes_sufficient = strings(&["textual,visual"])
+        )),
+        ["Not fully readable in read aloud or dynamic braille"]
+    );
+    assert_eq!(
         nonvisual(of(|a| a.features = strings(&["longDescription"]))),
         [
             "Not fully readable in read aloud or dynamic braille",
@@ -256,27 +262,32 @@ fn a_claim_of_epub_accessibility_1_0_gives_its_details() {
 }
 
 #[test]
-fn a_report_that_is_not_a_web_address_is_left_out_and_a_date_that_does_not_parse_stays() {
+fn a_report_that_is_not_a_web_address_is_left_out() {
     let a = of(|a| {
         a.conforms_to = strings(&["EPUB Accessibility 1.1 - WCAG 2.1 Level AA"]);
-        a.certification_date = Some("Spring 2026".into());
         a.certifier_report = Some("file:///etc/passwd".into());
     });
     assert_eq!(
         details(&a),
-        [
-            "This publication claims to meet EPUB Accessibility 1.1 WCAG 2.1 Level AA",
-            "The publication was certified on Spring 2026",
-        ]
+        ["This publication claims to meet EPUB Accessibility 1.1 WCAG 2.1 Level AA"]
     );
-    let compact = of(|a| {
-        a.conforms_to = strings(&["EPUB Accessibility 1.1 - WCAG 2.1 Level AA"]);
-        a.certification_date = Some("20240315".into());
-    });
-    assert_eq!(
-        details(&compact)[1],
-        "The publication was certified on 15\u{a0}Mar\u{a0}2024"
-    );
+}
+
+#[test]
+fn a_date_of_the_certification_reads_in_words_and_a_date_that_does_not_parse_stays() {
+    for (date, words) in [
+        ("Spring 2026", "Spring 2026"),
+        ("20240315", "15\u{a0}Mar\u{a0}2024"),
+    ] {
+        let a = of(|a| {
+            a.conforms_to = strings(&["EPUB Accessibility 1.1 - WCAG 2.1 Level AA"]);
+            a.certification_date = Some(date.into());
+        });
+        assert_eq!(
+            details(&a)[1],
+            format!("The publication was certified on {words}")
+        );
+    }
 }
 
 #[test]

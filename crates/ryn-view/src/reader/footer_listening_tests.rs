@@ -1,55 +1,13 @@
-use super::*;
-use crate::reader::source::Source;
-use std::sync::Arc;
-
-use crate::reader::layout::{ChapterLayout, Page};
-use ryn_api::{BookId, LibraryId, ReaderBook, ReaderSettings};
-
-fn model() -> ReaderModel {
-    let book = ReaderBook {
-        book: BookId(7),
-        title: "A book".into(),
-        chapters: vec!["c0.xhtml".into(), "c1.xhtml".into()],
-        chapter_lengths: vec![100, 100],
-        toc: vec![],
-        position: None,
-        language: None,
-        bookmarks: vec![],
-        opened_from_device: None,
-    };
-    let mut model = ReaderModel::new(
-        Source::Library(LibraryId("a".into())),
-        book,
-        ReaderSettings::default(),
-    );
-    let page = |p: u32| {
-        Arc::new(Page {
-            lines: vec![],
-            images: vec![],
-            rules: vec![],
-            start: p * 10,
-            end: (p + 1) * 10,
-            height: 100.0,
-        })
-    };
-    model.pages.layouts.insert(
-        0,
-        Arc::new(ChapterLayout {
-            pages: (0..15).map(page).collect(),
-            complete: true,
-        }),
-    );
-    model.pages.counts.insert(0, 15);
-    model.pages.counts.insert(1, 3);
-    model
-}
+use super::tests::counted;
+use crate::listen::reader::ListenOffer;
 
 #[test]
 fn the_footer_has_no_pages_left_while_the_player_bar_shows() {
-    let mut model = model();
+    let mut model = counted(vec![]);
+    model.place.spread.page = 1;
     assert_eq!(
         model.footer_end_text(false).as_deref(),
-        Some("14 pages left in chapter"),
+        Some("2 pages left in chapter"),
         "the pages left of the reading before listening"
     );
     model.listen.open = true;
@@ -65,9 +23,17 @@ fn the_footer_has_no_pages_left_while_the_player_bar_shows() {
         Some("https://example.com/tides")
     );
     model.place.link_address = None;
-    model.listen.open = false;
+    model.listen.offer = Some(ListenOffer::NoVoices);
     assert_eq!(
         model.footer_end_text(false).as_deref(),
-        Some("14 pages left in chapter")
+        Some("2 pages left in chapter"),
+        "the offer of a voice is no player bar"
+    );
+    model.listen.offer = None;
+    assert_eq!(model.footer_end_text(false), None);
+    model.listen.close();
+    assert_eq!(
+        model.footer_end_text(false).as_deref(),
+        Some("2 pages left in chapter")
     );
 }

@@ -1,6 +1,3 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, BookId, HighlightChange, HighlightColor, LibraryId, NewHighlight, Queued,
@@ -9,8 +6,8 @@ use ryn_api::{
 use ryn_core::Core;
 use ryn_core::reading_time::SessionOwner;
 
+use crate::support::{Env, START};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const PIRANESI: BookId = BookId(7);
 
@@ -63,7 +60,7 @@ fn note_of(core: &Core, lib: &LibraryId, id: &str) -> Option<Option<String>> {
 #[test]
 fn a_page_turn_that_goes_again_keeps_the_place_of_the_other_mac() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     let early = place(core, &lib, 0, 10);
     let far = place(core, &lib, 99, 10);
@@ -83,7 +80,7 @@ fn a_page_turn_that_goes_again_keeps_the_place_of_the_other_mac() {
 fn a_queued_page_turn_keeps_a_newer_place_of_the_server() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     let early = place(core, &lib, 0, 10);
     let far = place(core, &lib, 99, 10);
@@ -124,7 +121,7 @@ fn a_queued_page_turn_keeps_a_newer_place_of_the_server() {
 #[test]
 fn a_queued_progress_keeps_a_newer_progress_of_the_server() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     core.record_progress(&lib, PIRANESI, 70.0).unwrap();
     let progress = |percent, at| Queued::Progress {
@@ -166,7 +163,7 @@ fn the_pages_read_offline_after_a_queued_status_keep_their_place() {
     ] {
         let clock = StepClock::at(START, 1);
         let env = Env::with_clock(clock.clone());
-        let lib = env.imported();
+        let lib = env.imported_books(&[PIRANESI]);
         let core = &env.core;
         let read_to = place(core, &lib, 0, 400);
         core.record_progress(&lib, PIRANESI, 50.0).unwrap();
@@ -205,7 +202,7 @@ fn the_pages_read_offline_after_a_queued_status_keep_their_place() {
 fn a_queued_status_keeps_a_newer_progress_of_the_server() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     clock.advance(5 * 3_600);
     core.record_progress(&lib, PIRANESI, 60.0).unwrap();
@@ -224,7 +221,7 @@ fn a_queued_status_keeps_a_newer_progress_of_the_server() {
 fn a_queued_status_dates_the_read_with_the_time_of_the_change() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     let last_read = || {
         let reads = core.book(&lib, PIRANESI).unwrap().reads;
@@ -245,7 +242,7 @@ fn a_queued_status_dates_the_read_with_the_time_of_the_change() {
 #[test]
 fn a_progress_and_a_status_that_go_again_keep_those_of_the_other_mac() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     let progress = Queued::Progress {
         library: lib.clone(),
@@ -279,7 +276,7 @@ fn a_progress_and_a_status_that_go_again_keep_those_of_the_other_mac() {
 #[test]
 fn a_highlight_change_and_a_delete_that_go_again_keep_the_highlight_of_the_other_mac() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
 
     let made = highlight(core, &lib, "From the train.");
@@ -353,7 +350,7 @@ fn a_highlight_change_and_a_delete_that_go_again_keep_the_highlight_of_the_other
 #[test]
 fn a_bookmark_and_its_removal_that_go_again_keep_what_the_other_mac_did() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     let at = place(core, &lib, 0, 40);
     let made = core.add_bookmark(&lib, PIRANESI, &at).unwrap();
@@ -383,7 +380,7 @@ fn a_bookmark_and_its_removal_that_go_again_keep_what_the_other_mac_did() {
 #[test]
 fn a_word_that_goes_again_stays_out_of_my_words_after_its_removal() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     let word = Queued::Word {
         term: "forlornness".to_owned(),
@@ -400,42 +397,121 @@ fn a_word_that_goes_again_stays_out_of_my_words_after_its_removal() {
     );
 }
 
-#[test]
-fn the_mark_belongs_to_one_mac_and_stays_after_a_restart() {
-    let mut env = Env::new();
-    let lib = env.imported();
-    let progress = |percent| Queued::Progress {
+fn progress(lib: &LibraryId, percent: f32) -> Queued {
+    Queued::Progress {
         library: lib.clone(),
         book: PIRANESI,
         percent,
         at: None,
-    };
+    }
+}
+
+fn percent(core: &Core, lib: &LibraryId) -> Option<f32> {
+    core.book(lib, PIRANESI).unwrap().row.percent_read
+}
+
+fn the_file_of_the_marks(env: &Env) -> std::path::PathBuf {
+    let mut files = std::fs::read_dir(env.paths.queue_marks_folder()).unwrap();
+    let file = files.next().expect("one Mac sent a change").unwrap().path();
+    assert!(files.next().is_none());
+    file
+}
+
+#[test]
+fn a_change_after_a_mark_that_a_crash_cut_is_not_made_twice() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let core = &env.core;
+    let send = |mark, value| core.send_queued_for(&macbook(), mark, &progress(&lib, value));
+    send("first", 10.0).unwrap();
+    let file = the_file_of_the_marks(&env);
+    std::fs::write(&file, "first\nsec").unwrap();
+
+    for mark in ["third", "fourth"] {
+        send(mark, 30.0).unwrap();
+        core.record_progress(&lib, PIRANESI, 70.0).unwrap();
+    }
+    for mark in ["first", "third", "fourth"] {
+        send(mark, 30.0).unwrap();
+        assert_eq!(percent(core, &lib), Some(70.0), "{mark} went again");
+    }
+}
+
+#[test]
+fn a_change_waits_while_the_marks_do_not_read() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let core = &env.core;
+    let send = |mark, value| core.send_queued_for(&macbook(), mark, &progress(&lib, value));
+    send("first", 30.0).unwrap();
+    core.record_progress(&lib, PIRANESI, 70.0).unwrap();
+    let file = the_file_of_the_marks(&env);
+    let away = file.with_extension("away");
+    std::fs::rename(&file, &away).unwrap();
+    std::fs::create_dir(&file).unwrap();
+
+    send("first", 30.0).unwrap_err();
+    assert_eq!(percent(core, &lib), Some(70.0));
+
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::rename(&away, &file).unwrap();
+    send("first", 30.0).unwrap();
+    assert_eq!(percent(core, &lib), Some(70.0));
+}
+
+#[test]
+fn the_marks_stay_few_and_the_last_64_changes_are_not_made_twice() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let core = &env.core;
+    let send = |mark: &str, value| core.send_queued_for(&macbook(), mark, &progress(&lib, value));
+    send("first", 10.0).unwrap();
+    let file = the_file_of_the_marks(&env);
+    let old: Vec<String> = (0..5_000).map(|n| format!("old-{n}")).collect();
+    std::fs::write(&file, old.join("\n") + "\n").unwrap();
+
+    send("new", 70.0).unwrap();
+    let kept = std::fs::read_to_string(&file).unwrap().lines().count();
+    assert!(kept < 2_000, "{kept} marks stay for ever");
+    for mark in ["old-4937", "old-4999", "new"] {
+        send(mark, 30.0).unwrap();
+        assert_eq!(percent(core, &lib), Some(70.0), "{mark} went again");
+    }
+}
+
+#[test]
+fn the_mark_belongs_to_one_mac_and_stays_after_a_restart() {
+    let mut env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core
-        .send_queued_for(&macbook(), "m", &progress(20.0))
+        .send_queued_for(&macbook(), "m", &progress(&lib, 20.0))
         .unwrap();
     env.core.record_progress(&lib, PIRANESI, 70.0).unwrap();
     env.restart();
-    let percent = |env: &Env| env.core.book(&lib, PIRANESI).unwrap().row.percent_read;
 
     env.core
-        .send_queued_for(&macbook(), "m", &progress(20.0))
+        .send_queued_for(&macbook(), "m", &progress(&lib, 20.0))
         .unwrap();
-    assert_eq!(percent(&env), Some(70.0));
+    assert_eq!(percent(&env.core, &lib), Some(70.0));
 
     env.core
-        .send_queued_for(&SessionOwner::Mac("air".to_owned()), "m", &progress(30.0))
+        .send_queued_for(
+            &SessionOwner::Mac("air".to_owned()),
+            "m",
+            &progress(&lib, 30.0),
+        )
         .unwrap();
-    assert_eq!(percent(&env), Some(30.0));
+    assert_eq!(percent(&env.core, &lib), Some(30.0));
     env.core
-        .send_queued_for(&macbook(), "n", &progress(40.0))
+        .send_queued_for(&macbook(), "n", &progress(&lib, 40.0))
         .unwrap();
-    assert_eq!(percent(&env), Some(40.0));
+    assert_eq!(percent(&env.core, &lib), Some(40.0));
 }
 
 #[test]
 fn a_note_that_the_user_did_not_see_stays_above_a_later_save() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let core = &env.core;
     let made = highlight(core, &lib, "First thoughts.");
     let shown = Some("First thoughts.");

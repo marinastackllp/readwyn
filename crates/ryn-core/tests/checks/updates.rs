@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::UpdateKind;
 use ryn_api::calls::*;
 use ryn_core::updates::LATEST_URL;
 use ryn_http::{Method, Response};
-use support::Env;
 
 fn env_with_a_new_version() -> Env {
     let env = Env::new();

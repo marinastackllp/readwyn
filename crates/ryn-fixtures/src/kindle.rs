@@ -358,7 +358,7 @@ pub fn write_vocab(mount: &Path, files: VocabFiles) {
     fs::create_dir_all(target.parent().unwrap()).unwrap();
     let scratch = tempfile::tempdir().unwrap();
     let database = scratch.path().join("vocab.db");
-    let conn = rusqlite::Connection::open(&database).unwrap();
+    let conn = crate::sqlite::open(&database);
     let wal = matches!(files, VocabFiles::WalWithFrames | VocabFiles::Wal);
     if wal {
         let mode: String = conn

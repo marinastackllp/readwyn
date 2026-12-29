@@ -27,7 +27,6 @@ fn the_key_of_another_library_closes_the_sheet_share_your_review() {
     assert!(shares(vcx));
     for (key, library) in [("cmd-2", "work"), ("cmd-1", "home")] {
         press(vcx, &shortcut(key));
-        settle(vcx);
         assert_eq!(
             view.read_with(vcx, |v, _| v.state.library.current.clone()),
             Some(LibraryId(library.into())),

@@ -61,7 +61,10 @@ fn a_refusal_after_a_switch_of_the_library_gives_its_toast() {
         let before = state.book.detail.clone();
         let rows = state.library.rows.clone();
 
-        state.apply_field_change(&request, refused());
+        assert_eq!(
+            state.apply_field_change(&request, refused()),
+            FieldChangeApplied::Stale
+        );
 
         let message = state.notices.message.clone().unwrap_or_default();
         assert!(

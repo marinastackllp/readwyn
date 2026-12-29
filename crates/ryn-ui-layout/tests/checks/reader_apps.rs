@@ -278,6 +278,8 @@ fn a_new_reader_app_says_that_the_catalogue_is_off_only_if_it_is_off() {
     assert!(!shows_words(vcx, "The catalogue is off"));
 }
 
+const DAMAGED: &str = "Readwyn can’t read the list of the reader apps. It is damaged.";
+
 #[test]
 fn reader_apps_that_do_not_read_say_the_message_with_a_reset_also_while_the_share_is_off() {
     for sharing in [true, false] {
@@ -285,7 +287,7 @@ fn reader_apps_that_do_not_read_say_the_message_with_a_reset_also_while_the_shar
         let unread = ReaderApps {
             sharing,
             addresses: Vec::new(),
-            listen_error: Some(ryn_text::text!("core-file-unreadable", what = "apps")),
+            listen_error: Some(DAMAGED.into()),
             unread: true,
             damaged: Some(DamagedFile::ReaderApps),
             ..apps(vec![])
@@ -297,9 +299,8 @@ fn reader_apps_that_do_not_read_say_the_message_with_a_reset_also_while_the_shar
         });
         settle(vcx);
         let nodes = tree(vcx);
-        let message = ryn_text::text!("core-file-unreadable", what = "apps");
-        assert_eq!(times_said(&nodes, &message), 1);
-        let none = ryn_text::text!("settings-reader-apps-no-reader-apps-yet-add");
+        assert_eq!(times_said(&nodes, DAMAGED), 1);
+        let none = "No reader apps yet. Add one to get its user name and password.";
         assert_eq!(times_said(&nodes, none), 0);
         let reset = bounds(vcx, "reset-reader-apps");
         vcx.simulate_click(reset.center(), Modifiers::none());

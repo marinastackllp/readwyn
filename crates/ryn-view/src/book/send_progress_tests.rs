@@ -8,6 +8,11 @@ use ryn_api::{
 
 const DAY: i64 = 86_400_000;
 
+const SENT_ON_28_JANUARY: ServiceProgressSent = ServiceProgressSent {
+    percent: 30,
+    at: Timestamp(27 * DAY),
+};
+
 fn goodreads(connected: bool) -> ServiceInfo {
     ServiceInfo {
         id: "goodreads".into(),
@@ -52,6 +57,8 @@ fn the_menu_offers_the_progress_only_with_a_connected_service() {
             .contains(&MoreAction::SendProgress)
     );
     assert!(state.book_progress_items(&detail).is_empty());
+    assert!(!state.ask_send_progress("goodreads"));
+    assert!(state.send_progress_alert().is_none());
 }
 
 #[test]
@@ -68,14 +75,12 @@ fn the_line_gives_the_progress_and_the_last_progress_sent() {
             enabled: true,
         }]
     );
-    let sent = ServiceProgressSent {
-        percent: 30,
-        at: Timestamp::now(),
-    };
-    let state = page(true, Some(sent));
+    let state = page(true, Some(SENT_ON_28_JANUARY));
     let items = state.book_progress_items(&detail_of(&state));
-    let date = day_and_month(sent.at, Timestamp::now());
-    assert_eq!(items[0].line, format!("43% · last sent 30% on {date}"));
+    assert_eq!(
+        items[0].line,
+        "43% · last sent 30% on 28\u{a0}Jan\u{a0}1970"
+    );
 }
 
 fn detail_of(state: &ViewState) -> BookDetail {
@@ -135,20 +140,13 @@ fn the_alert_closes_with_a_switch_of_the_library_or_a_change_of_the_place() {
 
 #[test]
 fn the_alert_names_the_last_progress_sent() {
-    let sent = ServiceProgressSent {
-        percent: 30,
-        at: Timestamp(27 * DAY),
-    };
-    let mut state = page(true, Some(sent));
+    let mut state = page(true, Some(SENT_ON_28_JANUARY));
     assert!(state.ask_send_progress("goodreads"));
     let (_, text, _) = state.send_progress_alert().unwrap();
-    let date = day_and_month(sent.at, Timestamp::now());
     assert_eq!(
         text,
-        format!(
-            "Readwyn sends 43% for “Middlemarch”. The last progress sent was 30% on {date}. \
-             Goodreads posts it in your feed."
-        )
+        "Readwyn sends 43% for “Middlemarch”. The last progress sent was 30% on \
+         28\u{a0}Jan\u{a0}1970. Goodreads posts it in your feed."
     );
 }
 

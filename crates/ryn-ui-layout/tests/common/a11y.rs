@@ -292,6 +292,31 @@ pub fn a11y_press(vcx: &mut VisualTestContext, id: NodeId) {
     settle(vcx);
 }
 
+pub fn a11y_focus_on(vcx: &mut VisualTestContext, start: &str) {
+    let nodes = tree(vcx);
+    let found: Vec<NodeId> = nodes
+        .iter()
+        .filter(|(_, n)| n.supports_action(gpui::accesskit::Action::Focus))
+        .filter(|(_, n)| name(&nodes, n).starts_with(start))
+        .map(|(id, _)| *id)
+        .collect();
+    let [id] = found[..] else {
+        panic!("{} controls start with {start:?}", found.len());
+    };
+    vcx.update(|window, cx| {
+        window.a11y_perform(
+            gpui::accesskit::ActionRequest {
+                action: gpui::accesskit::Action::Focus,
+                target_tree: gpui::accesskit::TreeId::ROOT,
+                target_node: id,
+                data: None,
+            },
+            cx,
+        )
+    });
+    settle(vcx);
+}
+
 /// Runs no call that the click starts.
 pub fn a11y_click(vcx: &mut VisualTestContext, id: NodeId) {
     vcx.update(|window, cx| {

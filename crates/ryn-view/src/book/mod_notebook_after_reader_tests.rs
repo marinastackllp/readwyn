@@ -167,22 +167,22 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
 }
 
 #[test]
-fn the_notebook_shows_the_note_of_the_reader_if_a_list_during_the_read_hides_the_book() {
-    let (backend, mut state, book) = note_changed_in_the_reader();
-    list_without_the_book(&mut state);
-    let closed = state.close_reader();
-    assert_eq!(closed.detail, Some(book));
-    let asked = state.detail_request(book).expect("a library is open");
-    take_detail(&backend, &mut state, &asked);
-    assert_eq!(shown_note(&state), REWRITTEN);
-}
-
-#[test]
-fn the_notebook_shows_the_note_of_the_reader_if_the_list_of_the_close_answers_first() {
-    let (backend, mut state, book) = note_changed_in_the_reader();
-    assert_eq!(state.close_reader().detail, Some(book));
-    let asked = state.detail_request(book).expect("a library is open");
-    list_without_the_book(&mut state);
-    take_detail(&backend, &mut state, &asked);
-    assert_eq!(shown_note(&state), REWRITTEN);
+fn the_notebook_shows_the_note_of_the_reader_in_each_order_of_the_answers() {
+    for list_during_the_read in [true, false] {
+        let (backend, mut state, book) = note_changed_in_the_reader();
+        if list_during_the_read {
+            list_without_the_book(&mut state);
+        }
+        assert_eq!(state.close_reader().detail, Some(book));
+        let asked = state.detail_request(book).expect("a library is open");
+        if !list_during_the_read {
+            list_without_the_book(&mut state);
+        }
+        take_detail(&backend, &mut state, &asked);
+        assert_eq!(
+            shown_note(&state),
+            REWRITTEN,
+            "the list without the book comes during the read: {list_during_the_read}"
+        );
+    }
 }

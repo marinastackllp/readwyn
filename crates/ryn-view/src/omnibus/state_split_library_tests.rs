@@ -1,70 +1,13 @@
 use super::*;
+use crate::book::tests::middlemarch;
 use crate::state::Screen;
-use ryn_api::{BookDetail, BookOrigin, BookVoice, Format, SplitEntry, Timestamp};
-use std::collections::BTreeMap;
+use ryn_api::{BookDetail, SplitEntry};
 
 fn row(id: u64, title: &str) -> BookRow {
     BookRow {
         id: BookId(id),
         title: title.into(),
-        authors: vec!["J. R. R. Tolkien".into()],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
-}
-
-fn detail(row: BookRow) -> BookDetail {
-    BookDetail {
-        spine: None,
-        file_spine: false,
-        narrated: false,
-        guest_sees: None,
-        row,
-        description: None,
-        publisher: None,
-        pubdate: None,
-        identifiers: BTreeMap::new(),
-        genres: vec![],
-        tags: vec![],
-        page_count: None,
-        page_count_estimated: false,
-        word_count: None,
-        time_spent_seconds: None,
-        rest_of_book_estimate_seconds: None,
-        review: None,
-        reads: vec![],
-        annotations: vec![],
-        bookmarks: vec![],
-        files: vec![],
-        extra: BTreeMap::new(),
-        voice: BookVoice {
-            automatic: None,
-            source: None,
-            chosen: None,
-        },
-        review_spoilers: false,
-        service_reviews: vec![],
-        service_progress: Vec::new(),
-        word_count_at: None,
-        metadata_fetched: None,
-        origin: BookOrigin::Added,
-        time_left_seconds: None,
-        comic: None,
-        section: Default::default(),
+        ..middlemarch().row
     }
 }
 
@@ -95,7 +38,10 @@ fn the_split_sheet_does_not_open_over_another_library() {
     state.library.current = Some(fiction.clone());
     state.screen = Screen::Book;
     state.book.selected = Some(BookId(5));
-    state.book.detail = Some(detail(row(5, "The Lord of the Rings")));
+    state.book.detail = Some(BookDetail {
+        row: row(5, "The Lord of the Rings"),
+        ..middlemarch()
+    });
 
     let asked = state
         .open_split_request()

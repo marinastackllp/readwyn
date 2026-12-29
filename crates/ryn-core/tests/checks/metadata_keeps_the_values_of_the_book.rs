@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId};
 use ryn_http::{Method, Response};
-use support::Env;
 
 const EMMA: BookId = BookId(3);
 
@@ -19,7 +16,7 @@ fn emma_on_google_books(env: &Env) {
 #[test]
 fn a_fetch_keeps_the_description_and_the_genres_of_the_user() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     emma_on_google_books(&env);
     let edit = BookEdit {
         description: Some(Some("My own words.".into())),
@@ -45,7 +42,7 @@ fn a_fetch_keeps_the_description_and_the_genres_of_the_user() {
 #[test]
 fn a_fetch_fills_each_field_without_a_value_beside_a_field_that_stays() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     emma_on_google_books(&env);
     let set = |description: Option<&str>, genres: &[&str]| {
         let edit = BookEdit {

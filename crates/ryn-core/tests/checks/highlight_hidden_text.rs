@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{Annotation, BookId, HighlightColor, LibraryId, NewHighlight};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn add(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
     add_file(env, lib, name, &books::epub(spec))

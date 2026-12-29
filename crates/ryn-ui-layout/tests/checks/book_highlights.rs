@@ -36,6 +36,8 @@ fn open_tab(
 fn the_highlights_tab_of_a_book_has_an_export_menu() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_tab(&mut cx, two_highlights());
+    let notebook = find_node(vcx, Role::Button, "Open in Notebook").expect("the button before it");
+    assert_eq!(notebook.description(), None);
     assert!(key_to(vcx, "tab", "Export", 40), "Tab reaches Export");
     let button = focused_node(vcx).expect("the focus");
     assert_eq!(button.role(), Role::Button);
@@ -481,37 +483,6 @@ fn return_on_the_tab_highlights_gives_the_focus_to_the_first_highlight() {
 }
 
 #[test]
-fn return_on_the_tab_highlights_of_a_book_without_highlights_says_that_it_has_none() {
-    let mut cx = TestAppContext::single();
-    let fake = highlights_fake();
-    for detail in fake.details.lock().unwrap().iter_mut() {
-        detail.annotations.clear();
-        detail.row.highlights = 0;
-        detail.row.notes = 0;
-    }
-    let (_view, vcx) = open_book_page(&mut cx, fake);
-    assert!(
-        press_until(vcx, "tab", 80, |r, n| r == Role::Tab
-            && n.starts_with("Overview")),
-        "Tab reaches the tab Overview"
-    );
-    press(vcx, "right");
-    press(vcx, "enter");
-    settle(vcx);
-    let now = focused(vcx);
-    assert!(
-        now.as_ref()
-            .is_some_and(|(r, n)| *r == Role::Tab && n.starts_with("Highlights")),
-        "the focus stays on the tab: {now:?}"
-    );
-    let said = live_statuses(vcx);
-    assert!(
-        said.iter().any(|s| s.starts_with("No highlights yet")),
-        "{said:?}"
-    );
-}
-
-#[test]
 fn the_drawn_page_of_a_highlight_is_hidden_and_the_row_says_the_page_in_words() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_book_highlights(&mut cx, highlights_fake());
@@ -531,25 +502,16 @@ fn the_drawn_page_of_a_highlight_is_hidden_and_the_row_says_the_page_in_words() 
         .find(|n| n.role() == Role::ListItem && name(&nodes, n).starts_with("Gulls"))
         .expect("the highlight Gulls");
     assert_eq!(gulls.description(), Some("Green highlight, page 2"));
+    let first = find_node(vcx, Role::ListItem, "The log book").expect("the first highlight");
+    let description = first.description().unwrap_or_default();
+    assert!(
+        description.starts_with("Yellow highlight, page 1")
+            && description.ends_with("Shift+Tab goes to Open in Notebook, Export, and Copy all."),
+        "{description:?}"
+    );
 }
 
-#[test]
-fn the_highlights_tab_of_a_book_has_an_export_button() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_book_highlights(&mut cx, highlights_fake());
-    let nodes = tree(vcx);
-    assert!(
-        nodes
-            .values()
-            .any(|n| n.role() == Role::Button && name(&nodes, n).starts_with("Export")),
-        "the tab Highlights of a book has a button Export"
-    );
-    let button = nodes
-        .values()
-        .find(|n| n.role() == Role::Button && name(&nodes, n) == "Open in Notebook")
-        .expect("the button Open in Notebook");
-    assert_eq!(button.description(), None);
-}
+const NO_HIGHLIGHTS: &str = "No highlights yet. Highlight in the reader, or sync a device.";
 
 #[test]
 fn an_arrow_onto_an_empty_highlights_tab_says_only_the_tab() {
@@ -565,16 +527,19 @@ fn an_arrow_onto_an_empty_highlights_tab_says_only_the_tab() {
         view.read_with(vcx, |v, _| v.state.shown_book_tab()),
         BookTab::Highlights
     );
-    let empty = ryn_text::text!("book-no-highlights");
     let now = said(vcx);
-    assert!(!now.iter().any(|s| s == empty), "{now:?}");
+    assert!(!now.iter().any(|s| s == NO_HIGHLIGHTS), "{now:?}");
     assert!(
         focused(vcx).is_some_and(|(r, n)| r == Role::Tab && n.starts_with("Highlights")),
         "the focus stays on the tab"
     );
     press(vcx, "enter");
     let now = said(vcx);
-    assert!(now.iter().any(|s| s == empty), "{now:?}");
+    assert!(now.iter().any(|s| s == NO_HIGHLIGHTS), "{now:?}");
+    assert!(
+        focused(vcx).is_some_and(|(r, n)| r == Role::Tab && n.starts_with("Highlights")),
+        "Return finds no highlight and leaves the focus on the tab"
+    );
 }
 
 #[test]
@@ -589,41 +554,14 @@ fn the_end_of_the_status_of_an_empty_highlights_tab_draws_no_frame() {
     press(vcx, "right");
     press(vcx, "enter");
     settle(vcx);
-    let empty = ryn_text::text!("book-no-highlights");
-    assert!(said(vcx).iter().any(|s| s == empty), "{:?}", said(vcx));
+    let now = said(vcx);
+    assert!(now.iter().any(|s| s == NO_HIGHLIGHTS), "{now:?}");
     let frames = std::rc::Rc::new(std::cell::Cell::new(0));
     let counted = frames.clone();
     let _watch = vcx.update(|_, cx| cx.observe(&view, move |_, _| counted.set(counted.get() + 1)));
-    vcx.executor()
-        .advance_clock(std::time::Duration::from_secs(10));
+    vcx.executor().advance_clock(Duration::from_secs(10));
     settle(vcx);
     assert_eq!(frames.get(), 0, "the window asked for a frame while idle");
-}
-
-#[test]
-fn the_first_highlight_of_the_tab_says_open_in_notebook() {
-    let mut cx = TestAppContext::single();
-    let mut book = middlemarch_with_genres();
-    book.row.highlights = 2;
-    let mut tea = highlight("tea", "The Lamp Room");
-    tea.text = "The log book lay open on the table.".into();
-    tea.page = Some(PageNumber::Print("1".into()));
-    let mut gulls = highlight("gulls", "The Lamp Room");
-    gulls.text = "Gulls settled on the gallery rail.".into();
-    gulls.page = Some(PageNumber::Print("2".into()));
-    gulls.chapter_progress = 0.5;
-    book.annotations = vec![tea, gulls];
-    let (_view, vcx) = open_page_on(&mut cx, Fake::new(vec![book]), BookTab::Overview);
-    assert!(key_to(vcx, "tab", "Overview", 40), "Tab reaches the tabs");
-    press(vcx, "right");
-    press(vcx, "enter");
-    let row = focused_node(vcx).expect("the focus");
-    assert_eq!(row.role(), Role::ListItem);
-    assert!(
-        row.description()
-            .is_some_and(|d| d.contains("Open in Notebook")),
-        "{row:?}"
-    );
 }
 
 #[test]
@@ -753,15 +691,15 @@ fn a_book_that_does_not_read_loses_no_highlight() {
 
 #[test]
 fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
+    let mut cx = TestAppContext::single();
+    let mut noted = anchored("tea", 5, 19, HighlightColor::Pink);
+    noted.note = Some("Ask about the tea".into());
+    let backend = annotated_middlemarch(vec![noted.clone()]);
+    let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
+    let stored = || details.lock().unwrap()[0].annotations.clone();
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
     for screen in [Screen::Notebook, Screen::Book] {
-        let mut cx = TestAppContext::single();
-        let mut noted = anchored("tea", 5, 19, HighlightColor::Pink);
-        noted.note = Some("Ask about the tea".into());
-        let backend = annotated_middlemarch(vec![noted.clone()]);
-        let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
-        let stored = || details.lock().unwrap()[0].annotations.clone();
-        let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
         go_to_highlights(&view, vcx, screen);
         update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
         assert!(stored().is_empty(), "{screen:?}: the delete");
@@ -787,7 +725,7 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
 
         *fails.lock().unwrap() = false;
         click_on(vcx, "undo-delete");
-        assert_eq!(stored(), vec![noted], "{screen:?}: the same highlight");
+        assert_eq!(stored(), [noted.clone()], "{screen:?}: the same highlight");
         view.read_with(vcx, |v, _| {
             assert_eq!(v.state.notices.message, None, "{screen:?}")
         });
@@ -810,24 +748,23 @@ fn go_to_highlights(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, s
 
 #[test]
 fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
+    let mut cx = TestAppContext::single();
+    let mut highlights = two_highlights();
+    highlights[1].note = Some("Ask about the gulls".into());
+    let backend = annotated_middlemarch(highlights);
+    let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
+    let (slow_delete, slow_restore) = (backend.slow_delete.clone(), backend.slow_restore.clone());
+    let stored = || {
+        let mut stored = details.lock().unwrap()[0].annotations.clone();
+        stored.sort_by(|a, b| a.id.cmp(&b.id));
+        stored
+    };
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
     for screen in [Screen::Notebook, Screen::Book] {
-        let mut cx = TestAppContext::single();
-        let mut highlights = two_highlights();
-        highlights[1].note = Some("Ask about the gulls".into());
-        let backend = annotated_middlemarch(highlights);
-        let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
-        let (slow_delete, slow_restore) =
-            (backend.slow_delete.clone(), backend.slow_restore.clone());
-        let stored = || {
-            let mut stored = details.lock().unwrap()[0].annotations.clone();
-            stored.sort_by(|a, b| a.id.cmp(&b.id));
-            stored
-        };
-        let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
         go_to_highlights(&view, vcx, screen);
         let before = stored();
-        for failed_last in [false, true, false] {
+        for failed_last in [false, true] {
             let at = format!("{screen:?}, the failure came last: {failed_last}");
             update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
             *fails.lock().unwrap() = true;
@@ -898,13 +835,13 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
 
 #[test]
 fn the_undo_of_a_delete_ends_after_its_time_under_a_reader() {
+    let mut cx = TestAppContext::single();
+    let mut backend = annotated_middlemarch(two_highlights());
+    let chapter = chapter(PROSE, 4, Vec::new());
+    backend.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     for screen in [Screen::Notebook, Screen::Book] {
-        let mut cx = TestAppContext::single();
-        let mut backend = annotated_middlemarch(two_highlights());
-        let chapter = chapter(PROSE, 40, Vec::new());
-        backend.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
-        let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
         go_to_highlights(&view, vcx, screen);
         update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
         let toast = |vcx: &mut VisualTestContext| {

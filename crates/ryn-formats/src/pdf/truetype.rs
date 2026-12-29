@@ -393,6 +393,10 @@ pub struct TrueType {
 
 impl TrueType {
     pub fn parse(data: &[u8]) -> Option<TrueType> {
+        TrueType::parse_within(data, MAX_CMAP_CODES)
+    }
+
+    fn parse_within(data: &[u8], mut budget: usize) -> Option<TrueType> {
         let tables = tables(data);
         let cmap = tables.get(b"cmap")?;
         let mut symbol_at = None;
@@ -415,7 +419,6 @@ impl TrueType {
                 _ => {}
             }
         }
-        let mut budget = MAX_CMAP_CODES;
         let symbol = symbol_at.map(|offset| subtable(cmap, offset as usize, &mut budget));
         let mac = mac_at.map(|offset| subtable(cmap, offset as usize, &mut budget));
         let mut unicode = HashMap::new();

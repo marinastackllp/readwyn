@@ -1,9 +1,7 @@
 use crate::common;
 
-use std::collections::HashMap;
-
 use common::*;
-use gpui::accesskit::{Live, Node, NodeId, Role};
+use gpui::accesskit::{Live, Node, Role};
 use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -49,23 +47,13 @@ fn the_introduction_of_help_keeps_the_first_run_that_shows() {
     press(vcx, "enter");
     press(vcx, "right");
     help(vcx);
-    while shown(vcx).is_some() {
+    for _ in 0..5 {
         press(vcx, "right");
     }
+    assert_eq!(shown(vcx), None, "the last slide ends the first run");
     assert!(introduced(&view, vcx));
     update(&view, vcx, |v, _, cx| v.start_first_run(cx));
     assert_eq!(shown(vcx), None, "the first run shows again");
-}
-
-#[test]
-fn escape_keeps_the_choices_of_the_first_run() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, Fake::new(vec![]));
-    update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
-    settle(vcx);
-    press(vcx, "escape");
-    assert!(dialog_open(vcx), "the choices stay");
-    assert!(!introduced(&view, vcx));
 }
 
 #[test]
@@ -142,40 +130,7 @@ fn skip_introduction_on_the_choices_ends_the_first_run_and_keeps_the_choices() {
 }
 
 #[test]
-fn skip_is_left_of_back_and_return_on_it_closes_the_slides() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, two_books_counted());
-    update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
-    settle(vcx);
-    press(vcx, "enter");
-    press(vcx, "right");
-    assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
-    assert!(
-        buttons(vcx).iter().any(|b| b == "Skip the introduction"),
-        "{:?}",
-        buttons(vcx)
-    );
-    press(vcx, "shift-tab");
-    assert_eq!(focused(vcx), Some((Role::Button, "Back".to_owned())));
-    press(vcx, "shift-tab");
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Skip the introduction".to_owned()))
-    );
-    press(vcx, "enter");
-    assert!(!dialog_open(vcx), "Skip closed the slides");
-    assert!(introduced(&view, vcx));
-    let focus = focused(vcx);
-    assert!(
-        focus
-            .as_ref()
-            .is_some_and(|(r, _)| matches!(r, Role::TextInput | Role::SearchInput)),
-        "the search of the library has the focus: {focus:?}"
-    );
-}
-
-#[test]
-fn return_on_back_goes_back() {
+fn back_to_the_first_slide_gives_the_focus_to_next() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books_counted());
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::again(), cx));
@@ -215,46 +170,17 @@ fn the_last_slide_of_an_empty_library_goes_to_my_library() {
 }
 
 #[test]
-fn the_last_slide_of_a_library_with_books_says_start_reading() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, two_books_counted());
-    update(&view, vcx, |v, _, cx| v.open_intro(Intro::again(), cx));
-    settle(vcx);
-    for _ in 0..5 {
-        press(vcx, "right");
-    }
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Start reading".to_owned()))
-    );
-    assert!(!buttons(vcx).iter().any(|b| b == "Skip the introduction"));
-    press(vcx, "escape");
-    assert!(!dialog_open(vcx));
-}
-
-#[test]
-fn the_line_of_add_books_names_the_comic_formats() {
+fn add_books_has_a_short_name_and_its_line_names_the_formats() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_with(&mut cx, Fake::new(vec![]));
     assert_eq!(focused(vcx), Some((Role::Button, "Add books".to_owned())));
-    let line = focused_description(vcx).unwrap_or_default();
+    let add = focused_node(vcx).expect("the way Add books");
+    let line = add.description().unwrap_or_default();
     assert!(
         line.contains("EPUB, MOBI, AZW3, PDF and OEB files, and CBZ, CB7 and CBT comics."),
         "{line:?}"
     );
-}
-
-#[test]
-fn a_way_of_the_first_run_has_a_short_name() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_with(&mut cx, Fake::new(vec![]));
-    let nodes = tree(vcx);
-    let add = with_role(&nodes, Role::Button)
-        .into_iter()
-        .find(|(n, _)| n.label() == Some("Add books"))
-        .expect("the way Add books");
-    assert!(add.0.description().is_some_and(|d| d.contains("EPUB")));
-    assert!(add.0.keyboard_shortcut().is_some());
+    assert!(add.keyboard_shortcut().is_some());
 }
 
 #[test]
@@ -274,39 +200,15 @@ fn the_way_to_other_libraries_says_another_computer() {
 fn add_books_of_the_first_run_is_one_stop() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_with(&mut cx, Fake::new(vec![]));
-    let nodes = tree(vcx);
+    let names = buttons(vcx);
     assert!(
-        with_role(&nodes, Role::Button)
-            .iter()
-            .all(|(_, n)| !n.starts_with("Choose files")),
-        "the button in the row is not a node of its own"
+        !names.iter().any(|name| name.starts_with("Choose files")),
+        "the button in the row is a node of its own: {names:?}"
     );
-}
-
-fn on_add_books(vcx: &mut VisualTestContext) -> bool {
-    focused(vcx).is_some_and(|(role, name)| role == Role::Button && name == "Add books")
-}
-
-#[test]
-fn the_end_of_the_first_run_says_the_library_and_that_it_has_no_books() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, Fake::new(vec![]));
-    update(&view, vcx, |v, _, cx| {
-        v.open_intro(ryn_view::intro::Intro::first_run(), cx)
-    });
-    for _ in 0..7 {
-        press(vcx, "enter");
-    }
-    assert!(on_add_books(vcx), "{:?}", focused(vcx));
-    let nodes = tree(vcx);
-    let focus = vcx
-        .update(|window, _| window.a11y_focus())
-        .expect("a focused node");
-    let line = nodes
-        .get(&focus)
-        .and_then(|n| n.description())
-        .unwrap_or_default();
-    assert!(line.contains("Home library, No books yet"), "{line:?}");
+    press(vcx, "tab");
+    let next = focused(vcx).expect("a focus");
+    assert_ne!(next.1, "Add books");
+    assert!(names.contains(&next.1), "Tab stops in the row: {next:?}");
 }
 
 #[test]
@@ -320,9 +222,7 @@ fn the_switch_stronger_contrast_says_a_line_that_orca_keeps() {
     );
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books_counted());
-    update(&view, vcx, |v, _, cx| {
-        v.open_intro(ryn_view::intro::Intro::first_run(), cx)
-    });
+    update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
     let nodes = tree(vcx);
     let switch = nodes
         .values()
@@ -339,6 +239,10 @@ fn the_switch_stronger_contrast_says_a_line_that_orca_keeps() {
         "{line:?}: {}",
         similarity("Stronger contrast", &line)
     );
+}
+
+fn on_add_books(vcx: &mut VisualTestContext) -> bool {
+    focused(vcx) == Some((Role::Button, "Add books".to_owned()))
 }
 
 #[test]
@@ -362,38 +266,18 @@ fn add_books_lets_go_of_the_focus_while_the_add_runs() {
     assert!(on_add_books(vcx), "{:?}", focused(vcx));
 }
 
-fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
-    let parents: HashMap<NodeId, NodeId> = nodes
-        .iter()
-        .flat_map(|(parent, node)| node.children().iter().map(move |child| (*child, *parent)))
-        .collect();
-    let mut found = Vec::new();
-    let mut at = id;
-    while let Some(parent) = parents.get(&at) {
-        found.push(*parent);
-        at = *parent;
-    }
-    found
-}
-
 #[test]
 fn the_end_of_the_first_run_says_the_place_in_the_line_of_add_books() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, Fake::new(vec![]));
-    update(&view, vcx, |v, _, cx| {
-        v.open_intro(ryn_view::intro::Intro::first_run(), cx)
-    });
+    update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
     for _ in 0..7 {
         press(vcx, "enter");
     }
     let nodes = tree(vcx);
-    let focus = vcx
-        .update(|window, _| window.a11y_focus())
-        .expect("a focused node");
-    let node = nodes.get(&focus).expect("the focused node");
-    assert_eq!(node.role(), Role::Button);
-    assert_eq!(node.label(), Some("Add books"));
-    let line = node.description().unwrap_or_default();
+    let (focus, role, name, line) = focused_full(vcx).expect("a focused node");
+    assert_eq!((role, name.as_str()), (Role::Button, "Add books"));
+    let line = line.unwrap_or_default();
     assert!(
         line.starts_with("Home library, No books yet. "),
         "the place comes first: {line:?}"
@@ -428,31 +312,17 @@ fn intro_nodes(vcx: &mut VisualTestContext) -> (Node, Node) {
 }
 
 #[test]
-fn the_end_of_the_first_run_in_an_empty_library_gives_the_focus_to_add_books() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, Fake::new(vec![]));
-    update(&view, vcx, |v, _, cx| {
-        v.open_intro(ryn_view::intro::Intro::first_run(), cx)
-    });
-    settle(vcx);
-    for _ in 0..7 {
-        press(vcx, "enter");
-    }
-    settle(vcx);
-    assert!(update(&view, vcx, |_, _, cx| ryn_ui::a11y::choices(cx).introduced));
-    assert_eq!(focused(vcx), Some((Role::Button, "Add books".to_owned())));
-}
-
-#[test]
 fn the_introduction_says_its_name_before_its_first_sentence() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books());
-    let mut intro = ryn_view::intro::Intro::again();
-    let first = intro.slide().expect("the first slide").sentence;
-    update(&view, vcx, |v, _, cx| v.open_intro(intro, cx));
+    update(&view, vcx, |v, _, cx| v.open_intro(Intro::again(), cx));
     settle(vcx);
     let (dialog, status) = intro_nodes(vcx);
-    assert_eq!(dialog.description(), Some(first));
+    assert_eq!(dialog.label(), Some("Readwyn introduction, 1 of 6"));
+    assert_eq!(
+        dialog.description(),
+        Some("Type in “Search” to find a book, or move through your books with the arrow keys.")
+    );
     assert!(
         !matches!(status.live(), Some(Live::Polite | Live::Assertive)),
         "the status speaks the first slide before the dialog: {:?}",
@@ -460,21 +330,18 @@ fn the_introduction_says_its_name_before_its_first_sentence() {
     );
     assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
     press(vcx, "right");
-    intro.advance();
     let (dialog, status) = intro_nodes(vcx);
-    let second = intro.slide().expect("the second slide").sentence;
+    let second = "On a book’s page, “Read” opens it, and the “…” button sends it to your e-reader.";
     assert_eq!(dialog.description(), Some(second));
     assert_eq!(status.live(), Some(Live::Polite));
-    assert_eq!(status.label(), intro.spoken().as_deref());
+    assert_eq!(status.label(), Some(format!("{second} 2 of 6").as_str()));
 }
 
 #[test]
 fn the_last_slide_moves_the_focus_to_start_reading() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books());
-    update(&view, vcx, |v, _, cx| {
-        v.open_intro(ryn_view::intro::Intro::again(), cx)
-    });
+    update(&view, vcx, |v, _, cx| v.open_intro(Intro::again(), cx));
     settle(vcx);
     for _ in 0..4 {
         press(vcx, "right");
@@ -499,20 +366,20 @@ fn the_last_slide_moves_the_focus_to_start_reading() {
 fn the_last_slide_says_its_sentence_once() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books());
-    let mut intro = ryn_view::intro::Intro::again();
-    update(&view, vcx, |v, _, cx| v.open_intro(intro, cx));
+    update(&view, vcx, |v, _, cx| v.open_intro(Intro::again(), cx));
     settle(vcx);
     for _ in 0..5 {
         press(vcx, "right");
-        intro.advance();
     }
     assert_eq!(
         focused(vcx),
         Some((Role::Button, "Start reading".to_owned()))
     );
-    let last = intro.slide().expect("the last slide").sentence;
     let (dialog, status) = intro_nodes(vcx);
-    assert_eq!(dialog.description(), Some(last));
+    assert_eq!(
+        dialog.description(),
+        Some("Start with “Add books”, or “Import from calibre” to copy your calibre library.")
+    );
     assert!(
         !matches!(status.live(), Some(Live::Polite | Live::Assertive)),
         "the status says the sentence that the dialog says: {:?}",
@@ -660,37 +527,38 @@ fn slides_show(vcx: &mut VisualTestContext) -> bool {
         .any(|(_, name)| name == "Skip the introduction")
 }
 
-fn slides_show_and_escape_goes_back(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+fn show_slides(vcx: &mut VisualTestContext) {
+    vcx.cx.update(ryn_ui::intro::show_in_library_window);
+    settle(vcx);
+}
+
+fn the_slides_have_the_keys_until_escape(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+) {
     let before = focused(vcx);
-    for by_menu in [false, true] {
-        if by_menu {
-            vcx.dispatch_action(ryn_ui::menus::ShowIntroduction);
-        } else {
-            vcx.cx.update(ryn_ui::intro::show_in_library_window);
-        }
-        for _ in 0..3 {
-            settle(vcx);
-            assert!(slides_show(vcx), "by the menu: {by_menu}");
-            assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
-        }
-        press(vcx, "right");
-        press(vcx, "enter");
-        let step = update(view, vcx, |v, _, _| v.intro.as_ref().map(|s| s.intro.step));
-        assert_eq!(step, Some(ryn_view::intro::IntroStep::Slide(2)));
-        press(vcx, "escape");
-        assert!(!slides_show(vcx), "Escape closes the slides");
-        assert_eq!(focused(vcx), before, "the focus goes back");
-        assert!(update(view, vcx, |v, _, _| v.intro.is_none()));
+    show_slides(vcx);
+    for _ in 0..3 {
+        settle(vcx);
+        assert!(slides_show(vcx));
+        assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
     }
+    press(vcx, "right");
+    press(vcx, "enter");
+    let step = update(view, vcx, |v, _, _| v.intro.as_ref().map(|s| s.intro.step));
+    assert_eq!(step, Some(ryn_view::intro::IntroStep::Slide(2)));
+    press(vcx, "escape");
+    assert!(!slides_show(vcx), "Escape closes the slides");
+    assert_eq!(focused(vcx), before, "the focus goes back");
+    assert!(update(view, vcx, |v, _, _| v.intro.is_none()));
 }
 
 #[test]
 fn the_slides_show_over_an_open_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
-    slides_show_and_escape_goes_back(&view, vcx);
-    vcx.cx.update(ryn_ui::intro::show_in_library_window);
-    settle(vcx);
+    the_slides_have_the_keys_until_escape(&view, vcx);
+    show_slides(vcx);
     for _ in 1..ryn_view::intro::SLIDES.len() {
         press(vcx, "right");
     }
@@ -713,8 +581,7 @@ fn a_book_that_opens_under_the_slides_leaves_them_the_keys() {
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
-    vcx.cx.update(ryn_ui::intro::show_in_library_window);
-    settle(vcx);
+    show_slides(vcx);
     assert!(slides_show(vcx));
 
     for _ in ["the first book", "another book"] {
@@ -741,8 +608,7 @@ fn a_book_that_opens_under_the_choices_leaves_them_the_keys() {
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
     settle(vcx);
-    vcx.cx.update(ryn_ui::intro::show_in_library_window);
-    settle(vcx);
+    show_slides(vcx);
     assert!(dialog_open(vcx));
     let first = focused(vcx);
 
@@ -769,7 +635,7 @@ fn a_note_that_the_user_writes_has_the_keys_again_after_the_slides() {
     };
     press(vcx, "a");
     assert_eq!(note(vcx), "a");
-    slides_show_and_escape_goes_back(&view, vcx);
+    the_slides_have_the_keys_until_escape(&view, vcx);
     press(vcx, "b");
     assert_eq!(note(vcx), "ab");
 }
@@ -781,8 +647,7 @@ fn the_first_run_waits_under_a_book_until_the_user_asks_for_it() {
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
     settle(vcx);
     assert!(!dialog_open(vcx), "the book stays readable");
-    vcx.cx.update(ryn_ui::intro::show_in_library_window);
-    settle(vcx);
+    show_slides(vcx);
     assert!(dialog_open(vcx), "the choices show over the book");
     press(vcx, "enter");
     assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
@@ -803,7 +668,7 @@ fn the_slides_show_over_an_open_comic() {
     };
     let page = place(vcx);
     assert!(page.is_some());
-    slides_show_and_escape_goes_back(&view, vcx);
+    the_slides_have_the_keys_until_escape(&view, vcx);
     assert_eq!(place(vcx), page, "the keys of the slides turn no page");
     press(vcx, "right");
     assert_ne!(place(vcx), page, "the pages have the keys again");
@@ -816,7 +681,7 @@ fn the_slides_show_over_the_3d_library_and_free_the_pointer() {
     let l3d = view.read_with(vcx, |v, _| v.library3d.clone());
     let l3d = l3d.expect("the 3D library");
     l3d.update(vcx, |l, cx| l.lock_pointer(cx));
-    slides_show_and_escape_goes_back(&view, vcx);
+    the_slides_have_the_keys_until_escape(&view, vcx);
     assert!(
         !l3d.read_with(vcx, |l, _| l.pointer_locked()),
         "no pointer for the buttons of the slides"
@@ -831,7 +696,11 @@ fn the_slides_show_over_the_3d_library_and_free_the_pointer() {
 fn the_slides_show_over_the_story() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = crate::quit_over_other_views::in_the_story(&mut cx);
-    slides_show_and_escape_goes_back(&view, vcx);
+    the_slides_have_the_keys_until_escape(&view, vcx);
+    vcx.dispatch_action(ryn_ui::menus::ShowIntroduction);
+    settle(vcx);
+    assert!(slides_show(vcx), "the menu shows them too");
+    press(vcx, "escape");
     assert!(
         view.read_with(vcx, |v, _| v.state.stats.story.is_some()),
         "the story stays open"

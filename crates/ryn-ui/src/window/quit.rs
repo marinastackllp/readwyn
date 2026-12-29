@@ -1,8 +1,9 @@
 use ryn_api::WaitingNote;
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
+use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::place::LastPlace;
-use ryn_view::reader::unsaved::{Checked, TypedTexts, store_reviews};
+use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes, store_reviews};
 
 use crate::window::prelude::*;
 
@@ -29,6 +30,10 @@ pub(crate) struct QuitCheck {
     answer: Option<Checked>,
     /// The texts that the disk was asked to take. If it refuses, a change of a text asks again.
     tried: Option<Vec<WaitingNote>>,
+    /// The writes of typed texts that did not end. The disk can get a text that the user cancels
+    /// meanwhile.
+    writes: usize,
+    clears_disk: bool,
 }
 
 impl LibraryWindow {
@@ -54,11 +59,27 @@ impl LibraryWindow {
         store_reviews(self.backend.as_ref(), reviews);
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
         let stores = crate::shared::open_stores(cx);
+        // Else the texts on the disk belong to the next start.
+        if waiting.is_empty() {
+            self.clear_disk_at_end(unsaved, &stores);
+        }
         if let Some(place) = self.place_at_end(cx) {
             place.begin(&stores);
         }
         self.begin_held_at_end(&stores);
         background::end_stores(&stores, &self.backend);
+    }
+
+    /// A cancelled text that stays on the disk replaces the stored note at the next start.
+    fn clear_disk_at_end(&mut self, unsaved: UnsavedNotes, stores: &OpenStores) {
+        // A quit ends the window two times, and the store of the first end can still run.
+        if self.quit_check.clears_disk || !unsaved.disk_can_have_old_texts() {
+            return;
+        }
+        self.quit_check.clears_disk = true;
+        stores.begin_change(Touched::default(), move |backend| {
+            unsaved.keep_typed_on_disk(backend)
+        });
     }
 
     fn place_at_end(&self, cx: &mut App) -> Option<LastPlace> {
@@ -104,6 +125,7 @@ impl LibraryWindow {
     ) -> QuitStep {
         // Before the question of the import: its "Stop and Quit" ends the app.
         if self.unsaved_details(cx) {
+            self.write_before_question(cx);
             self.ask_discard(window, cx);
             return QuitStep::Ask;
         }
@@ -121,6 +143,7 @@ impl LibraryWindow {
         match step {
             QuitStep::Now => self.lost_step(window, cx),
             QuitStep::Ask => {
+                self.write_before_question(cx);
                 self.show_quit_alert(window, cx);
                 step
             }
@@ -208,22 +231,44 @@ impl LibraryWindow {
         })
     }
 
-    /// The app can go on after a check that let the quit pass, for example after a refused restart. Each
-    /// frame calls it, because any change of a field draws one.
+    /// The system can end the app while the question shows. The question does not wait for the disk.
+    fn write_before_question(&mut self, cx: &mut Context<Self>) {
+        self.quit_check.tried = None;
+        self.write_typed_texts(cx);
+    }
+
+    /// The app can go on after a write, and the user can type while the imports stop. Each frame calls
+    /// it, because any change of a field draws one.
     pub(super) fn keep_disk_as_typed(&mut self, cx: &mut Context<Self>) {
-        let unsaved = crate::shared::unsaved_notes(cx);
         let is_late = self.quit_check.late.is_some();
-        if !is_late && !unsaved.has_texts_on_disk() {
+        if is_late || self.state.quit.stopping || self.disk_can_have_texts(cx) {
+            self.write_typed_texts(cx);
+        }
+    }
+
+    fn disk_can_have_texts(&self, cx: &mut App) -> bool {
+        self.quit_check.writes > 0 || crate::shared::unsaved_notes(cx).has_texts_on_disk()
+    }
+
+    fn write_typed_texts(&mut self, cx: &mut Context<Self>) {
+        self.typed_texts(cx);
+        let unsaved = crate::shared::unsaved_notes(cx);
+        let typed = unsaved.typed();
+        let has_work = !typed.is_empty() || self.disk_can_have_texts(cx);
+        let is_tried = self.quit_check.tried.as_ref() == Some(&typed);
+        // A late check writes the texts itself.
+        if self.quit_check.late.is_some() || !has_work || is_tried {
             return;
         }
-        self.typed_texts(cx);
-        let typed = Some(unsaved.typed());
-        if !is_late && self.quit_check.tried != typed {
-            self.quit_check.tried = typed;
-            background::send(&self.backend, cx, move |backend| {
-                unsaved.keep_typed_on_disk(backend)
-            });
-        }
+        self.quit_check.tried = Some(typed);
+        self.quit_check.writes += 1;
+        background::run(
+            &self.backend,
+            cx,
+            move |backend| unsaved.keep_typed_on_disk(backend),
+            |this, _, _| this.quit_check.writes -= 1,
+        )
+        .detach();
     }
 
     fn lost_found(

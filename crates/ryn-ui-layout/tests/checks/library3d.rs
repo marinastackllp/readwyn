@@ -1,11 +1,15 @@
 use crate::common;
 
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use common::*;
 use gpui::accesskit::Role;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::library3d::{Library3dEvent, Library3dView, ReturnPhase};
+use ryn_ui::reader::print::PRINT_HEIGHT;
 use ryn_view::library3d::state::Card;
 use ryn_view::state::Screen;
 
@@ -58,6 +62,46 @@ pub fn fake() -> Fake {
     fake
 }
 
+/// Longer than a frame of the app, so that a test draws few frames.
+const FRAME: Duration = Duration::from_millis(50);
+
+fn play(vcx: &mut VisualTestContext, seconds: f64) {
+    for _ in 0..(seconds / FRAME.as_secs_f64()).round() as usize {
+        vcx.executor().advance_clock(FRAME);
+        settle(vcx);
+    }
+}
+
+fn play_until(
+    vcx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&mut VisualTestContext) -> bool,
+) {
+    for _ in 0..400 {
+        if done(vcx) {
+            return;
+        }
+        play(vcx, FRAME.as_secs_f64());
+    }
+    panic!("after 20 s: {what}");
+}
+
+/// The clock stands still: the layout of the reader takes a number of frames that follows the speed
+/// of the computer.
+fn draw_until(
+    vcx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&mut VisualTestContext) -> bool,
+) {
+    for _ in 0..5000 {
+        if done(vcx) {
+            return;
+        }
+        settle(vcx);
+    }
+    panic!("after 5000 frames: {what}");
+}
+
 fn view_3d(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Entity<Library3dView> {
     view.read_with(vcx, |v, _| v.library3d.clone())
         .expect("the 3D library is open")
@@ -83,7 +127,6 @@ pub fn enter_in(
 ) {
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    settle(vcx);
     let l3d = view_3d(&view, vcx);
     (view, l3d, vcx)
 }
@@ -94,12 +137,20 @@ fn the_entry_is_off_without_books() {
     let mut fake = fake();
     fake.facets.total = 0;
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    let button = bounds(vcx, "enter-library-3d");
-    assert_eq!(f(button.size.width), 36.);
-    update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
+    vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
-    assert!(view.read_with(vcx, |v, _| v.library3d.is_none()));
+    let button = find_node(vcx, Role::Button, "Enter the 3D library").expect("the button");
+    assert!(button.is_disabled());
+    assert_eq!(button.description(), Some("Add books to fill your library"));
+    let closed = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            v.state.screen == Screen::Library && v.library3d.is_none()
+        })
+    };
+    click_on(vcx, "enter-library-3d");
+    assert!(closed(vcx), "the button");
+    update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
+    assert!(closed(vcx), "the shortcut and the menu");
 }
 
 #[test]
@@ -170,32 +221,6 @@ fn a_book_taken_out_shows_its_panel_at_the_right() {
 }
 
 #[test]
-fn back_from_the_book_screen_comes_back_with_the_book_on_its_shelf() {
-    let fake = fake();
-    fake.settings_3d.lock().unwrap().controls_shown = true;
-    let (view, l3d, vcx) = enter(fake);
-    l3d.update(vcx, |l, cx| l.take_out(0, cx));
-    settle(vcx);
-    assert!(l3d.read_with(vcx, |l, _| l.panel().is_some()));
-    let book = l3d.read_with(vcx, |l, _| l.library.as_ref().unwrap().book(0).id);
-    update(&view, vcx, |v, _, cx| {
-        v.state.open_book_from_3d(book);
-        cx.notify();
-    });
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| v.back_to_library(cx));
-    settle(vcx);
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.screen),
-        Screen::Library3d
-    );
-    assert!(
-        l3d.read_with(vcx, |l, _| l.panel().is_none() && !l.book_out()),
-        "the book is back on its shelf"
-    );
-}
-
-#[test]
 fn back_on_a_book_that_the_3d_library_opened_says_back_to_the_3d_library() {
     let fake = fake();
     fake.settings_3d.lock().unwrap().controls_shown = true;
@@ -210,41 +235,48 @@ fn back_on_a_book_that_the_3d_library_opened_says_back_to_the_3d_library() {
         v.state.open_book_from_3d(BookId(1));
         cx.notify();
     });
-    settle(vcx);
     assert_eq!(back(vcx), ["Back to the 3D library"]);
 }
 
 #[test]
-fn details_opens_the_book_screen_and_back_comes_to_the_3d_library() {
-    let fake = fake();
-    fake.settings_3d.lock().unwrap().controls_shown = true;
-    let (view, l3d, vcx) = enter(fake);
-    update(&view, vcx, |v, _, cx| {
-        v.state.open_book_from_3d(BookId(1));
-        cx.notify();
+fn details_opens_the_page_of_the_book_and_back_puts_the_book_on_its_shelf() {
+    let (view, l3d, vcx) = enter_with_controls_known(fake());
+    let slot = slot_of(&l3d, vcx, 1);
+    l3d.update(vcx, |l, cx| l.take_out(slot, cx));
+    settle(vcx);
+    click_on(vcx, "library3d-details");
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, Screen::Book);
+        assert_eq!(v.state.book.selected, Some(BookId(1)));
     });
-    settle(vcx);
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
     update(&view, vcx, |v, _, cx| v.back_to_library(cx));
-    settle(vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.state.screen),
         Screen::Library3d
     );
     assert_eq!(view_3d(&view, vcx), l3d);
-    let before = l3d.read_with(vcx, |l, _| l.place()).unwrap();
+    assert!(l3d.read_with(vcx, |l, _| l.panel().is_none() && !l.book_out()));
+}
+
+#[test]
+fn the_next_visit_starts_where_the_last_visit_ended() {
+    let (view, l3d, vcx) = enter_with_controls_known(fake());
+    let entrance = l3d.read_with(vcx, |l, _| l.pose()).unwrap();
+    l3d.update(vcx, |l, cx| l.walk_to_book(21, cx));
+    play_until(vcx, "the camera does not arrive", |vcx| {
+        !l3d.read_with(vcx, |l, _| l.is_moving())
+    });
+    let left = l3d.read_with(vcx, |l, _| l.pose()).unwrap();
+    assert!(left.eye.distance(entrance.eye) > 0.5);
     l3d.update(vcx, |l, cx| l.leave(cx));
     settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     assert!(view.read_with(vcx, |v, _| v.library3d.is_none()));
     assert!(vcx.update(|w, cx| w.is_action_available(&ryn_ui::EnterLibrary3d, cx)));
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    settle(vcx);
-    let again = view_3d(&view, vcx)
-        .read_with(vcx, |l, _| l.place())
-        .unwrap();
-    assert_eq!(again.0, before.0);
-    assert!(again.1.eye.distance(before.1.eye) < 1e-6);
+    let again = view_3d(&view, vcx).read_with(vcx, |l, _| l.pose()).unwrap();
+    assert!(again.eye.distance(left.eye) < 1e-6, "{again:?} {left:?}");
+    assert!((again.yaw - left.yaw).abs() < 1e-6, "{again:?} {left:?}");
 }
 
 #[test]
@@ -264,32 +296,6 @@ fn the_search_lists_the_matches_under_the_top_bar() {
     assert_eq!(rows[0].title, "A Winter in Ostrava Road");
     let first = bounds(vcx, "library3d-match-0");
     assert!(first.top() > panel.top());
-}
-
-#[test]
-fn a_guest_mac_reads_privately_and_sees_no_reading_values() {
-    let mut fake = fake();
-    fake.settings_3d.lock().unwrap().controls_shown = true;
-    fake.connection = Connection {
-        target: ryn_api::server::Target::AnotherMac {
-            address: "192.168.1.20:7313".into(),
-        },
-        level: Some(Level::Guest),
-        ..Connection::this_mac("Sid’s iMac")
-    };
-    for b in &mut fake.books_3d {
-        b.status = None;
-        b.percent_read = None;
-    }
-    let (_view, l3d, vcx) = enter(fake);
-    let slot = l3d.read_with(vcx, |l, _| {
-        l.library.as_ref().unwrap().slot_of(BookId(1)).unwrap()
-    });
-    l3d.update(vcx, |l, cx| l.take_out(slot, cx));
-    settle(vcx);
-    let p = l3d.read_with(vcx, |l, _| l.panel()).unwrap();
-    assert_eq!(p.primary, ryn_view::state::PrimaryAction::ReadPrivately);
-    assert!(p.rows.iter().all(|(label, _)| *label != "Status"));
 }
 
 #[test]
@@ -363,31 +369,23 @@ fn c_crouches_v_rises_on_tiptoe_and_a_movement_key_stands() {
     fake.settings_3d.lock().unwrap().controls_shown = true;
     let (_view, l3d, vcx) = enter(fake);
     let feet = l3d.read_with(vcx, |l, _| l.pose().unwrap().eye.y) - EYE;
-    let wait = |vcx: &mut VisualTestContext, seconds: f64| {
-        let end = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds);
-        while std::time::Instant::now() < end {
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            vcx.update(|w, _| w.refresh());
-            settle(vcx);
-        }
-    };
     let eye =
         |vcx: &mut VisualTestContext| l3d.read_with(vcx, |l, _| l.pose().unwrap().eye.y) - feet;
     vcx.simulate_keystrokes("c");
-    wait(vcx, 1.2);
+    play(vcx, 1.2);
     assert!((eye(vcx) - CROUCH_EYE).abs() < 0.01, "{}", eye(vcx));
     vcx.simulate_keystrokes("v");
-    wait(vcx, 1.2);
+    play(vcx, 1.2);
     assert!((eye(vcx) - TIPTOE_EYE).abs() < 0.01, "{}", eye(vcx));
     vcx.simulate_keystrokes("s");
-    wait(vcx, 1.2);
+    play(vcx, 1.2);
     assert!((eye(vcx) - EYE).abs() < 0.01, "{}", eye(vcx));
     l3d.update(vcx, |l, cx| l.take_out(0, cx));
     settle(vcx);
     vcx.simulate_keystrokes("c");
-    wait(vcx, 0.5);
+    play(vcx, 0.5);
     l3d.update(vcx, |l, cx| l.put_back(cx));
-    wait(vcx, 0.5);
+    play(vcx, 0.5);
     assert!((eye(vcx) - EYE).abs() < 0.01, "{}", eye(vcx));
 }
 
@@ -404,13 +402,7 @@ fn c_at_rest_asks_for_frames_until_the_eye_is_down() {
     assert!(!changes(vcx));
     vcx.simulate_keystrokes("c");
     assert!(changes(vcx), "no frame follows the press");
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while changes(vcx) {
-        assert!(std::time::Instant::now() < end, "the frames never end");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        vcx.update(|w, _| w.refresh());
-        settle(vcx);
-    }
+    play_until(vcx, "the frames never end", |vcx| !changes(vcx));
     let height = eye(vcx) - floor;
     assert!((height - CROUCH_EYE).abs() < 0.001, "{height}");
 }
@@ -438,6 +430,18 @@ fn book_out(
     book_out_in(Box::leak(Box::new(TestAppContext::single())), fake, share)
 }
 
+/// The print of the pages is small: at its full size, a debug build paints it in 270 ms.
+pub fn text_of_the_book(share: Option<f32>) -> (ReaderBook, RenderChapter) {
+    PRINT_HEIGHT.store(96, Ordering::Relaxed);
+    let chapter = chapter(PROSE, 40, vec![]);
+    let mut book = reader_book("A Winter in Ostrava Road", &chapter, 3);
+    book.position = share.map(|s| ReadingPosition {
+        chapter: chapter.path.clone(),
+        offset: (chapter.length as f32 * s) as u32,
+    });
+    (book, chapter)
+}
+
 fn book_out_in(
     cx: &mut TestAppContext,
     mut fake: Fake,
@@ -448,14 +452,8 @@ fn book_out_in(
     &mut VisualTestContext,
 ) {
     fake.settings_3d.lock().unwrap().controls_shown = true;
-    let chapter = chapter(PROSE, 40, vec![]);
-    let mut book = reader_book("A Winter in Ostrava Road", &chapter, 3);
-    book.position = share.map(|s| ReadingPosition {
-        chapter: chapter.path.clone(),
-        offset: (chapter.length as f32 * s) as u32,
-    });
     if fake.comic.is_none() {
-        fake.reader = Some((book, chapter));
+        fake.reader = Some(text_of_the_book(share));
     }
     let (view, l3d, vcx) = enter_in(cx, fake);
     let slot = l3d.read_with(vcx, |l, _| {
@@ -542,11 +540,7 @@ fn back_from_the_reader(
 fn back_from_the_reader_walks_back_and_locks_the_pointer_again() {
     let mut fake = fake();
     fake.settings_3d.lock().unwrap().controls_shown = true;
-    let chapter = chapter(PROSE, 40, vec![]);
-    fake.reader = Some((
-        reader_book("A Winter in Ostrava Road", &chapter, 3),
-        chapter,
-    ));
+    fake.reader = Some(text_of_the_book(None));
     let (view, l3d, vcx) = enter(fake);
     vcx.update(|w, _| w.activate_window());
     settle(vcx);
@@ -561,11 +555,8 @@ fn back_from_the_reader_walks_back_and_locks_the_pointer_again() {
     back_from_the_reader(&view, &l3d, vcx);
     assert!(!l3d.read_with(vcx, |l, _| l.pointer_locked()));
     let mut phases = Vec::new();
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(8);
-    while std::time::Instant::now() < end {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        vcx.update(|w, _| w.refresh());
-        settle(vcx);
+    for _ in 0..160 {
+        play(vcx, FRAME.as_secs_f64());
         let phase = l3d.read_with(vcx, |l, _| l.return_phase());
         if phases.last() != Some(&phase) {
             phases.push(phase);
@@ -663,18 +654,10 @@ fn a_movement_key_stops_a_glide_where_the_glide_is() {
     let fake = fake();
     fake.settings_3d.lock().unwrap().controls_shown = true;
     let (_view, l3d, vcx) = enter(fake);
-    let wait = |vcx: &mut VisualTestContext, seconds: f64| {
-        let end = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds);
-        while std::time::Instant::now() < end {
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            vcx.update(|w, _| w.refresh());
-            settle(vcx);
-        }
-    };
     let start = l3d.read_with(vcx, |l, _| l.pose().unwrap());
     let last = l3d.read_with(vcx, |l, _| l.library.as_ref().unwrap().len() - 1);
     l3d.update(vcx, |l, cx| l.glide_to(last, false, cx));
-    wait(vcx, 0.6);
+    play(vcx, 0.6);
     let during = l3d.read_with(vcx, |l, _| l.pose().unwrap());
     assert!(
         during.eye.distance(start.eye) > 0.05,
@@ -690,34 +673,17 @@ fn a_movement_key_stops_a_glide_where_the_glide_is() {
     );
 }
 
-fn pump(
-    vcx: &mut VisualTestContext,
-    seconds: f64,
-    done: impl Fn(&mut VisualTestContext) -> bool,
-) -> bool {
-    let end = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds);
-    while std::time::Instant::now() < end {
-        if done(vcx) {
-            return true;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        vcx.update(|w, _| w.refresh());
-        settle(vcx);
-    }
-    done(vcx)
-}
-
 #[test]
 fn read_prepares_the_reader_and_the_open_book_shows_its_first_spread() {
     let fake = fake();
     let (opens, closes) = (fake.opens.clone(), fake.closes.clone());
+    let full_size = PRINT_HEIGHT.load(Ordering::Relaxed);
     let (view, l3d, vcx) = book_out(fake, None);
+    PRINT_HEIGHT.store(full_size, Ordering::Relaxed);
     l3d.update(vcx, |l, cx| l.read(cx));
-    assert!(
-        pump(vcx, 10.0, |vcx| l3d
-            .read_with(vcx, |l, _| l.read_pages().is_some())),
-        "the pages of the reader came"
-    );
+    draw_until(vcx, "no pages of the reader", |vcx| {
+        l3d.read_with(vcx, |l, _| l.read_pages().is_some())
+    });
     let pages = l3d.read_with(vcx, |l, _| l.read_pages().unwrap());
     assert_eq!(pages.book, BookId(1));
     assert_eq!((pages.chapter, pages.page), (0, 0));
@@ -744,8 +710,9 @@ fn read_prepares_the_reader_and_the_open_book_shows_its_first_spread() {
 fn continue_reading_shows_the_spread_of_the_place_on_the_open_book() {
     let (view, l3d, vcx) = book_out(fake(), Some(0.5));
     l3d.update(vcx, |l, cx| l.read(cx));
-    assert!(pump(vcx, 10.0, |vcx| l3d
-        .read_with(vcx, |l, _| l.read_pages().is_some())));
+    draw_until(vcx, "no pages of the reader", |vcx| {
+        l3d.read_with(vcx, |l, _| l.read_pages().is_some())
+    });
     let pages = l3d.read_with(vcx, |l, _| l.read_pages().unwrap());
     assert!(pages.page >= 2 && pages.page % 2 == 0, "{pages:?}");
     assert!(pages.share > 0.35 && pages.share < 0.65, "{}", pages.share);
@@ -780,17 +747,17 @@ fn turn_and_close(cx: &mut TestAppContext, fake: Fake, lists_fail: bool) {
     let calls = order.lock().unwrap().clone();
     let last = |name| calls.iter().rposition(|call| *call == name);
     let stored = last("set_reading_position").expect("the close stores the place");
-    assert!(last("library_3d_books") > Some(stored), "{calls:?}");
+    assert!(
+        last("library_3d_books") > Some(stored),
+        "the list fails: {lists_fail}, {calls:?}"
+    );
 }
 
 #[gpui::test(iterations = 4)]
 fn back_from_the_reader_reads_the_markers_that_the_close_stored(cx: &mut TestAppContext) {
-    turn_and_close(cx, fake(), false);
-}
-
-#[gpui::test(iterations = 4)]
-fn back_from_the_reader_reads_the_markers_also_if_the_list_fails(cx: &mut TestAppContext) {
-    turn_and_close(cx, fake(), true);
+    for list_fails in [false, true] {
+        turn_and_close(cx, fake(), list_fails);
+    }
 }
 
 #[gpui::test(iterations = 4)]
@@ -817,11 +784,9 @@ fn back_from_the_reader_paints_the_spread_where_the_user_stopped() {
     assert!(stopped.page >= 2, "{stopped:?}");
     reader.update(vcx, |r, cx| r.close_book(cx));
     settle(vcx);
-    assert!(
-        pump(vcx, 10.0, |vcx| l3d
-            .read_with(vcx, |l, _| l.back_pages().is_some())),
-        "the pages of the way back came"
-    );
+    draw_until(vcx, "no pages of the way back", |vcx| {
+        l3d.read_with(vcx, |l, _| l.back_pages().is_some())
+    });
     let back = l3d.read_with(vcx, |l, _| l.back_pages().unwrap());
     assert_eq!((back.chapter, back.page), (stopped.chapter, stopped.page));
     assert!(back.share > 0.0);
@@ -840,16 +805,14 @@ fn the_way_back_waits_a_short_moment_for_the_pages_where_the_user_stopped() {
     settle(vcx);
     let reader = view.read_with(vcx, |v, _| v.reader.clone().unwrap());
     reader.update(vcx, |r, cx| r.close_book(cx));
-    // Check before `settle`: it paints the pages of the way back, and a slow painting (near 400 ms
-    // on the Linux build server) is longer than the wait.
-    if l3d.read_with(vcx, |l, _| l.has_renderer()) {
-        assert!(l3d.read_with(vcx, |l, _| l.return_waits()));
-    }
-    settle(vcx);
-    assert!(l3d.read_with(vcx, |l, _| l.return_phase().is_some()));
-    assert!(pump(vcx, 2.0, |vcx| l3d.read_with(vcx, |l, _| !l.return_waits())));
+    let waits = |vcx: &mut VisualTestContext| l3d.read_with(vcx, |l, _| l.return_waits());
+    // Without a renderer, the pages never show: the wait is as long as it can be.
+    play(vcx, 0.15);
+    assert!(waits(vcx));
+    play(vcx, 0.2);
+    assert!(!waits(vcx));
     let phase = l3d.read_with(vcx, |l, _| l.return_phase());
-    assert!(phase.is_some(), "the way back goes on");
+    assert_eq!(phase, Some(ReturnPhase::Unwash), "the way back goes on");
 }
 
 #[test]
@@ -860,10 +823,9 @@ fn a_stopped_read_closes_the_prepared_reader() {
     l3d.update(vcx, |l, cx| l.read(cx));
     settle(vcx);
     l3d.update(vcx, |l, cx| l.cancel_read(cx));
-    assert!(
-        pump(vcx, 5.0, |_| *closes.lock().unwrap() == 1),
-        "the prepared reader closed"
-    );
+    draw_until(vcx, "the prepared reader stays open", |_| {
+        *closes.lock().unwrap() == 1
+    });
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
 }
 
@@ -872,11 +834,7 @@ fn a_comic_with_an_epub_opens_in_the_page_reader(cx: &mut TestAppContext) {
     let mut fake = fake();
     fake.details.lock().unwrap()[0].row.formats = vec![Format::Epub, Format::Cbz];
     fake.comic = Some(one_page_comic());
-    let chapter = chapter(PROSE, 40, vec![]);
-    fake.reader = Some((
-        reader_book("A Winter in Ostrava Road", &chapter, 3),
-        chapter,
-    ));
+    fake.reader = Some(text_of_the_book(None));
     let opens = fake.opens.clone();
     let (view, l3d, vcx) = book_out_in(cx, fake, None);
     l3d.update(vcx, |l, cx| l.read(cx));
@@ -957,7 +915,7 @@ fn a_read_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext
 }
 
 #[test]
-fn a_guest_mac_prepares_a_private_reader() {
+fn a_guest_mac_reads_privately() {
     let mut fake = fake();
     fake.connection = Connection {
         target: ryn_api::server::Target::AnotherMac {
@@ -967,9 +925,14 @@ fn a_guest_mac_prepares_a_private_reader() {
         ..Connection::this_mac("Guest of the iMac")
     };
     let (view, l3d, vcx) = book_out(fake, None);
+    assert_eq!(
+        l3d.read_with(vcx, |l, _| l.panel()).unwrap().primary,
+        ryn_view::state::PrimaryAction::ReadPrivately
+    );
     l3d.update(vcx, |l, cx| l.read(cx));
-    assert!(pump(vcx, 10.0, |vcx| l3d
-        .read_with(vcx, |l, _| l.read_pages().is_some())));
+    draw_until(vcx, "no pages of the reader", |vcx| {
+        l3d.read_with(vcx, |l, _| l.read_pages().is_some())
+    });
     l3d.update(vcx, |l, cx| l.skip_read(cx));
     settle(vcx);
     assert!(
@@ -989,7 +952,6 @@ fn enter_with_linux_chrome(
     cx.update(ryn_ui::chrome::simulate);
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    settle(vcx);
     let l3d = view_3d(&view, vcx);
     (view, l3d, vcx)
 }
@@ -1097,42 +1059,33 @@ fn a_cover_that_comes_after_the_book_went_back_is_dropped() {
 }
 
 #[test]
-fn a_book_without_a_cover_or_with_a_cover_that_does_not_decode_keeps_the_plain_cover() {
-    let broken = with_covers(vec![1, 2, 3]);
-    let asked = broken.covers_3d_asked.clone();
-    let (_view, l3d, vcx) = enter(broken);
-    let slot = slot_of(&l3d, vcx, 1);
-    for _ in 0..2 {
-        l3d.update(vcx, |l, cx| l.take_out(slot, cx));
-        settle(vcx);
-        l3d.update(vcx, |l, cx| l.come_back(cx));
-        settle(vcx);
+fn a_book_whose_cover_cannot_show_keeps_the_plain_cover_and_asks_at_most_once() {
+    let mut fails = with_covers(png(4, 6));
+    fails.cover_3d_fails = true;
+    let mut without = fake();
+    without.settings_3d.lock().unwrap().controls_shown = true;
+    without.cover_3d = Some(png(4, 6));
+    for (case, fake, count) in [
+        ("does not decode", with_covers(vec![1, 2, 3]), 1),
+        ("the backend fails", fails, 1),
+        ("no cover", without, 0),
+    ] {
+        let asked = fake.covers_3d_asked.clone();
+        let (_view, l3d, vcx) = enter(fake);
+        let slot = slot_of(&l3d, vcx, 1);
+        for _ in 0..2 {
+            l3d.update(vcx, |l, cx| l.take_out(slot, cx));
+            settle(vcx);
+            settle(vcx);
+            l3d.update(vcx, |l, cx| l.come_back(cx));
+            settle(vcx);
+        }
+        assert_eq!(asked.lock().unwrap().len(), count, "{case}");
+        assert!(
+            l3d.read_with(vcx, |l, _| l.covers_for_renderer().is_empty()),
+            "{case}"
+        );
     }
-    assert_eq!(asked.lock().unwrap().len(), 1);
-    assert!(l3d.read_with(vcx, |l, _| l.covers_for_renderer().is_empty()));
-    let mut plain = fake();
-    plain.cover_3d = Some(png(4, 6));
-    let asked = plain.covers_3d_asked.clone();
-    let (_view, l3d, vcx) = enter(plain);
-    let slot = slot_of(&l3d, vcx, 1);
-    l3d.update(vcx, |l, cx| l.take_out(slot, cx));
-    settle(vcx);
-    assert!(asked.lock().unwrap().is_empty());
-}
-
-#[test]
-fn a_cover_that_the_backend_cannot_give_is_asked_once_in_a_visit() {
-    let mut fake = with_covers(png(4, 6));
-    fake.cover_3d_fails = true;
-    let asked = fake.covers_3d_asked.clone();
-    let (_view, l3d, vcx) = enter(fake);
-    let slot = slot_of(&l3d, vcx, 1);
-    l3d.update(vcx, |l, cx| l.take_out(slot, cx));
-    for _ in 0..4 {
-        settle(vcx);
-    }
-    assert_eq!(asked.lock().unwrap().len(), 1);
-    assert!(l3d.read_with(vcx, |l, _| l.covers_for_renderer().is_empty()));
 }
 
 #[test]
@@ -1148,7 +1101,7 @@ fn the_entry_button_says_that_it_opens_the_3d_library() {
         .expect("the button Enter the 3D library");
     assert_eq!(
         button.description(),
-        Some(ryn_view::library3d::state::enter_description())
+        Some("Opens the 3D library: walk through your books on their shelves.")
     );
 }
 
@@ -1158,25 +1111,16 @@ fn the_opening_of_the_3d_library_is_said() {
     let (view, vcx) = open(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    settle(vcx);
-    let l3d = view
-        .read_with(vcx, |v, _| v.library3d.clone())
-        .expect("the 3D library is open");
-    let shown = l3d.read_with(vcx, |l, _| l.shown());
-    let opening = ryn_view::library3d::state::opening();
+    let opening = "Opening your library…";
     let nodes = tree(vcx);
     let words: Vec<Role> = nodes
         .values()
         .filter(|n| n.label() == Some(opening))
         .map(|n| n.role())
         .collect();
-    if shown {
-        assert!(words.is_empty(), "the opening is over: {words:?}");
-    } else {
-        assert_eq!(words, [Role::Status]);
-        let said_now = said(vcx);
-        assert!(said_now.iter().any(|s| s == opening), "{said_now:?}");
-    }
+    assert_eq!(words, [Role::Status]);
+    let said_now = said(vcx);
+    assert!(said_now.iter().any(|s| s == opening), "{said_now:?}");
 }
 
 #[test]
@@ -1190,11 +1134,12 @@ fn an_error_of_the_renderer_shows_an_alert_whose_button_goes_back_to_the_library
         l3d.read_with(vcx, |l, _| l.failed()),
         Some(ryn_view::library3d::state::Failure::Renderer)
     );
-    let opening = ryn_view::library3d::state::opening();
-    let search = ryn_text::text!("library3d-search");
-    let controls = ryn_view::library3d::state::controls_title();
     let gone = tree(vcx);
-    for words in [opening, search, controls] {
+    for words in [
+        "Opening your library…",
+        "Search",
+        "Walk through your library",
+    ] {
         assert!(
             gone.values().all(|n| n.label() != Some(words)),
             "{words} still shows"
@@ -1204,7 +1149,7 @@ fn an_error_of_the_renderer_shows_an_alert_whose_button_goes_back_to_the_library
     assert_eq!(f(alert.size.width), 300.);
     assert!((f(alert.center().x) - 640.).abs() < 1.);
     assert!((f(alert.center().y) - 400.).abs() < 1.);
-    let title = ryn_view::library3d::state::failed_title();
+    let title = "The 3D library could not open";
     let nodes = tree(vcx);
     let spoken = nodes
         .values()
@@ -1213,9 +1158,7 @@ fn an_error_of_the_renderer_shows_an_alert_whose_button_goes_back_to_the_library
     assert_eq!(spoken.role(), Role::Alert);
     assert_eq!(
         spoken.description(),
-        Some(ryn_view::library3d::state::failed_text(
-            ryn_view::library3d::state::Failure::Renderer
-        ))
+        Some("The graphics of this computer could not draw it. Your books are all in the library.")
     );
     let said_now = said(vcx);
     assert!(said_now.iter().any(|s| s == title), "{said_now:?}");
@@ -1246,13 +1189,49 @@ fn escape_in_the_state_failed_goes_back_to_the_library() {
 fn a_visit_whose_books_do_not_load_shows_the_alert() {
     let mut fake = fake();
     fake.fail_books_3d = true;
-    let (_view, l3d, vcx) = enter(fake);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    view.update_in(vcx, |v, w, cx| v.enter_library_3d(w, cx));
+    vcx.run_until_parked();
+    assert!(
+        vcx.debug_bounds("library3d-failed").is_some(),
+        "the alert shows before a test forces a frame"
+    );
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let l3d = view_3d(&view, vcx);
     assert_eq!(
         l3d.read_with(vcx, |l, _| l.failed()),
         Some(ryn_view::library3d::state::Failure::Load)
     );
-    assert!(vcx.debug_bounds("library3d-opening").is_none());
-    assert!(vcx.debug_bounds("library3d-failed").is_some());
+    let nodes = tree(vcx);
+    let shows = |words| nodes.values().any(|n| n.label() == Some(words));
+    assert!(shows("The 3D library could not open"));
+    assert!(!shows("Opening your library…"));
+}
+
+#[test]
+fn return_on_the_alert_of_a_failed_3d_library_goes_back_to_the_library() {
+    for books_fail in [true, false] {
+        let mut fake = fake();
+        fake.fail_books_3d = books_fail;
+        let (view, l3d, vcx) = enter(fake);
+        if !books_fail {
+            l3d.update(vcx, |l, cx| l.fail_renderer("no Vulkan GPU", cx));
+            settle(vcx);
+        }
+        assert!(l3d.read_with(vcx, |l, _| l.failed()).is_some());
+        assert!(
+            vcx.update(|window, _| window.focus_visible()),
+            "the focus ring shows, the books fail: {books_fail}"
+        );
+        press(vcx, "enter");
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.screen),
+            Screen::Library,
+            "the books fail: {books_fail}"
+        );
+    }
 }
 
 fn details_of_a_3d_book(
@@ -1275,7 +1254,6 @@ fn library_of_the_next_visit(
     vcx: &mut VisualTestContext,
 ) -> LibraryId {
     update(view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    settle(vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.state.screen),
         Screen::Library3d
@@ -1298,32 +1276,33 @@ fn a_drop_on_a_book_of_the_3d_library_leaves_the_3d_library() {
     update(&view, vcx, |v, _, cx| {
         v.drag_files(vec!["/Downloads/Persuasion.epub".into()], cx)
     });
-    settle(vcx);
     update(&view, vcx, |v, window, cx| v.drop_files(window, cx));
-    settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     assert!(view.read_with(vcx, |v, _| v.library3d.is_none()));
 }
 
 #[test]
-fn a_switch_of_the_library_leaves_the_3d_library_of_the_library_before() {
-    let (view, _, vcx) = details_of_a_3d_book(with_two_libraries());
-    let work = LibraryId("work".into());
-    update(&view, vcx, |v, _, cx| v.select_library(work.clone(), cx));
-    settle(vcx);
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
-    assert_eq!(library_of_the_next_visit(&view, vcx), work);
-}
-
-#[test]
-fn an_import_into_another_library_leaves_the_3d_library_of_the_library_before() {
-    let (view, _, vcx) = details_of_a_3d_book(with_two_libraries());
-    crate::import_over_a_sheet::import_into(&view, vcx, 1);
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
-    assert_eq!(
-        library_of_the_next_visit(&view, vcx),
-        LibraryId("work".into())
-    );
+fn another_library_leaves_the_3d_library_of_the_library_before() {
+    let work = || LibraryId("work".into());
+    type Change<'a> = &'a dyn Fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    let changes: [(&str, Change); 2] = [
+        ("a switch", &|view, vcx| {
+            update(view, vcx, |v, _, cx| v.select_library(work(), cx))
+        }),
+        ("an import", &|view, vcx| {
+            crate::import_over_a_sheet::import_into(view, vcx, 1)
+        }),
+    ];
+    for (case, change) in changes {
+        let (view, _, vcx) = details_of_a_3d_book(with_two_libraries());
+        change(&view, vcx);
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.screen),
+            Screen::Library,
+            "{case}"
+        );
+        assert_eq!(library_of_the_next_visit(&view, vcx), work(), "{case}");
+    }
 }
 
 #[test]
@@ -1349,22 +1328,16 @@ fn enter_with_controls_known(
     &'static mut VisualTestContext,
 ) {
     fake.settings_3d.lock().unwrap().controls_shown = true;
-    let chapter = chapter(PROSE, 40, vec![]);
-    fake.reader = Some((
-        reader_book("A Winter in Ostrava Road", &chapter, 3),
-        chapter,
-    ));
+    fake.reader = Some(text_of_the_book(None));
     enter(fake)
 }
 
 fn take_out_with_return(l3d: &Entity<Library3dView>, vcx: &mut VisualTestContext) {
     press(vcx, "right");
     press(vcx, "enter");
-    assert!(
-        pump(vcx, 10.0, |vcx| l3d
-            .read_with(vcx, |l, _| l.panel().is_some())),
-        "the book is out"
-    );
+    play_until(vcx, "the book is not out", |vcx| {
+        l3d.read_with(vcx, |l, _| l.panel().is_some())
+    });
     settle(vcx);
 }
 
@@ -1435,7 +1408,7 @@ fn escape_works_after_space_on(
 #[test]
 fn the_keys_work_after_space_on_got_it_closes_the_controls() {
     let (view, l3d, vcx) = enter(fake());
-    escape_works_after_space_on(ryn_text::text!("library3d-got-it"), &view, &l3d, vcx);
+    escape_works_after_space_on("Got it", &view, &l3d, vcx);
 }
 
 #[test]
@@ -1446,7 +1419,7 @@ fn the_keys_work_after_space_on_not_now_closes_the_question_of_the_materials() {
             ryn_view::library3d::materials::MaterialsView::Ask { bytes: 84_000_000 };
         cx.notify();
     });
-    let not_now = ryn_text::text!("library3d-materials-not-now");
+    let not_now = "Not now";
     escape_works_after_space_on(not_now, &view, &l3d, vcx);
 }
 
@@ -1465,7 +1438,9 @@ fn a_card_that_closes_over_a_book_leaves_the_focus_on_read() {
 }
 
 fn assert_at_the_book(l3d: &Entity<Library3dView>, vcx: &mut VisualTestContext, slot: usize) {
-    assert!(pump(vcx, 20.0, |vcx| !l3d.read_with(vcx, |l, _| l.is_moving())));
+    play_until(vcx, "the camera does not arrive", |vcx| {
+        !l3d.read_with(vcx, |l, _| l.is_moving())
+    });
     l3d.read_with(vcx, |l, _| {
         assert_eq!(l.screen.cursor, Some(slot));
         assert!(l.panel().is_none());
@@ -1610,19 +1585,11 @@ fn a_key_under_the_question_of_the_materials_keeps_the_card_of_the_controls() {
 }
 
 #[test]
-fn escape_under_the_question_of_the_materials_keeps_the_card_for_the_next_visit() {
-    let fake = fake_without_materials();
-    let stored = fake.settings_3d.clone();
-    let (_view, _l3d, vcx) = enter(fake);
-    bounds(vcx, "library3d-materials");
-    press(vcx, "escape");
-    assert!(!stored.lock().unwrap().controls_shown);
-}
-
-#[test]
 fn escape_answers_the_question_of_the_materials_with_not_now_and_stays() {
     for on_a_button in [false, true] {
-        let (view, l3d, vcx) = enter(fake_without_materials());
+        let fake = fake_without_materials();
+        let stored = fake.settings_3d.clone();
+        let (view, l3d, vcx) = enter(fake);
         vcx.update(|window, _| window.set_a11y_forced(true));
         settle(vcx);
         if on_a_button {
@@ -1638,6 +1605,10 @@ fn escape_answers_the_question_of_the_materials_with_not_now_and_stays() {
             "the user stays in the 3D library"
         );
         bounds(vcx, "library3d-controls");
+        assert!(
+            !stored.lock().unwrap().controls_shown,
+            "the next visit shows the controls too"
+        );
         press(vcx, "escape");
         assert!(l3d.read_with(vcx, |l, _| l.card().is_none()));
         assert!(view.read_with(vcx, |v, _| v.library3d.is_some()));

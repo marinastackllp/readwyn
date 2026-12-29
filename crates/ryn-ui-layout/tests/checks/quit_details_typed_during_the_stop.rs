@@ -122,10 +122,9 @@ fn a_restart_asks_about_details_of_many_books_typed_while_the_import_stopped() {
     });
     press(vcx, &shortcut("cmd-e"));
     press_button(settings, "Restart now");
-    settle(vcx);
     stop_and_quit(&view, vcx);
     click_during_the_stop(vcx, "many-well Tags");
-    type_during_the_stop(vcx, "gothic");
+    type_during_the_stop(vcx, "tea");
     assert!(stops(&view, vcx), "the stop ended before the user typed");
 
     settle(vcx);
@@ -134,10 +133,9 @@ fn a_restart_asks_about_details_of_many_books_typed_while_the_import_stopped() {
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
         let form = v.many_form().expect("the sheet stays");
-        assert_eq!(form.tags.names, ["gothic"]);
+        assert_eq!(form.tags.names, ["tea"]);
     });
     press_button(settings, "Restart now");
-    settle(vcx);
     click(vcx, "many-discard");
     press_button(settings, "Restart now");
     assert_eq!(restarts.lock().unwrap().len(), 1);

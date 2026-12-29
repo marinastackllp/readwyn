@@ -638,14 +638,9 @@ impl Document {
             ));
         }
         let declared = (width as u64 * components as u64 * bits as u64).div_ceil(8) * height as u64;
-        // LZW makes data without repeats up to 1.5 times larger, and an ASCII85 filter before it
-        // gives that data too.
         let data = match filtered {
             Some((rows, _)) => rows,
-            None => {
-                self.decode_chain_adding(stream, 3 * declared + DATA_MARGIN, spent)?
-                    .data
-            }
+            None => self.pixel_data(stream, declared, DATA_MARGIN, spent)?,
         };
         if declared > MAX_PADDED_IMAGE
             && (data.len() as u64).saturating_mul(MIN_DATA_SHARE) < declared
@@ -772,6 +767,19 @@ impl Document {
             channels,
             data: pixels,
         })
+    }
+
+    /// LZW makes data without repeats up to 1.5 times larger, and an ASCII85 filter before it gives
+    /// that data too.
+    fn pixel_data(
+        &self,
+        stream: &Stream,
+        declared: u64,
+        margin: u64,
+        spent: &mut u64,
+    ) -> Result<Vec<u8>, FormatError> {
+        let decoded = self.decode_chain_adding(stream, 3 * declared + margin, spent)?;
+        Ok(decoded.data)
     }
 
     fn mask<'d>(&'d self, image: &'d Dict, size: (usize, usize)) -> Option<Mask<'d>> {

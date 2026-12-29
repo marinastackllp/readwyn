@@ -8,7 +8,7 @@ fn font(source: &str) -> Font {
 
 #[test]
 fn sec_long_font_name_is_cut() {
-    let name = "N".repeat(100_000);
+    let name = "N".repeat(MAX_FONT_NAME + 1);
     let f = font(&format!(
         "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /{name} >> endobj"
     ));

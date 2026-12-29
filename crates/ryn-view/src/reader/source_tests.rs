@@ -33,31 +33,6 @@ fn reader_of_file() -> ReaderModel {
 }
 
 #[test]
-fn a_file_outside_every_library_reads_privately_with_its_bar() {
-    let file = file();
-    let model = ReaderModel::for_file(file.clone(), book(2), ReaderSettings::default());
-    assert_eq!(model.doc.source, Source::File(FileId(3)));
-    assert!(model.doc.private);
-    assert_eq!(model.doc.file, Some(file));
-}
-
-#[test]
-fn a_book_of_a_library_reads_privately_only_if_asked() {
-    let library = || Source::Library(LibraryId("home".into()));
-    let settings = ReaderSettings::default;
-    assert!(!ReaderModel::new(library(), book(2), settings()).doc.private);
-    assert!(
-        !ReaderModel::open(library(), book(2), settings(), false)
-            .doc
-            .private
-    );
-    let private = ReaderModel::open(library(), book(2), settings(), true);
-    assert!(private.doc.private);
-    assert_eq!(private.doc.source, library());
-    assert!(private.doc.file.is_none());
-}
-
-#[test]
 fn a_line_of_the_menu_counts_the_books_of_its_library() {
     let mut target = file().targets[0].clone();
     assert_eq!(target.ungrouped_books_text(), "412 books");
@@ -88,6 +63,8 @@ fn an_add_starts_once_and_closes_the_menu() {
 #[test]
 fn an_attached_file_becomes_a_book_of_the_library_at_the_same_place() {
     let mut model = reader_of_file();
+    assert!(model.doc.private);
+    assert_eq!(model.doc.file, Some(file()));
     model.place.spread.chapter = 1;
     let read = ReaderBook {
         opened_from_device: None,

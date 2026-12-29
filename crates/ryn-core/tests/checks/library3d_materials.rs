@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::DictionaryState;
 use ryn_api::calls::*;
 use ryn_library3d::Tier;
 use ryn_library3d::materials::{MaterialFile, MaterialSet};
-use support::Env;
 
 fn set() -> MaterialSet {
     if cfg!(target_os = "macos") {
@@ -151,6 +148,13 @@ fn remove_takes_the_files_and_the_yes_back() {
     assert_eq!(m.kept, 0);
     assert!(!m.accepted);
     assert!(!std::path::Path::new(&folder).exists());
+    let renamed: Vec<_> = std::fs::read_dir(&env.paths.app_support)
+        .expect("app folder")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains("3D Library") && !name.ends_with("download.lock"))
+        .collect();
+    assert!(renamed.is_empty(), "{renamed:?}");
 }
 
 #[test]
@@ -199,25 +203,6 @@ fn materials_in_an_app_folder_that_is_gone_give_the_message_of_the_fault() {
         "{error:?}"
     );
     assert!(!env.paths.app_support.exists());
-}
-
-#[test]
-fn removed_materials_leave_no_renamed_folder() {
-    let env = Env::new();
-    let folder = env
-        .core
-        .library_3d_materials(None)
-        .expect("materials")
-        .folder;
-    put(&folder, set().tier_files(Tier::Nook).take(1));
-    env.core.remove_library_3d_materials().expect("remove");
-    let renamed: Vec<_> = std::fs::read_dir(&env.paths.app_support)
-        .expect("app folder")
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.contains("3D Library") && !name.ends_with("download.lock"))
-        .collect();
-    assert!(renamed.is_empty(), "{renamed:?}");
 }
 
 #[test]

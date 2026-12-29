@@ -10,10 +10,14 @@ pub mod dbus;
 pub mod deadlock;
 pub mod log;
 pub mod private;
+pub mod process;
 pub mod script;
 pub mod tree;
 
 pub const REQUIRE_ALL: &str = "RYN_REQUIRE_ALL";
+
+/// The limit of `tools/test-cpu` for the CPU time of one test, in ms.
+pub const TEST_CPU_LIMIT: &str = "RYN_TEST_CPU_LIMIT";
 
 pub const SKIP_PREFIX: &str = "skipped: ";
 

@@ -1,9 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
@@ -11,7 +11,6 @@ use ryn_api::{
 };
 use ryn_fixtures::books::{BookSpec, MobiCompression};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
-use support::Env;
 
 const TITLE: &str = "Arrakis";
 const AUTHOR: &str = "Frank Herbert";
@@ -260,22 +259,8 @@ fn without_the_file_of_the_device_version_the_chapters_match_by_their_text() {
             Some("The spice must flow."),
         ]
     );
-    for (_, place) in places.iter().flatten_places() {
+    for place in places.iter().filter_map(|(_, place)| place.as_ref()) {
         assert!(place.0.starts_with("OEBPS/text/chapter"), "{}", place.0);
-    }
-}
-
-trait FlattenPlaces<'a> {
-    fn flatten_places(self) -> Vec<(&'a String, &'a Place)>;
-}
-
-impl<'a, I> FlattenPlaces<'a> for I
-where
-    I: Iterator<Item = &'a (String, Option<Place>)>,
-{
-    fn flatten_places(self) -> Vec<(&'a String, &'a Place)> {
-        self.filter_map(|(id, p)| p.as_ref().map(|p| (id, p)))
-            .collect()
     }
 }
 

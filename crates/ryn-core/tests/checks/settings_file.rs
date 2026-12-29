@@ -1,121 +1,48 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{DeviceOptions, OnDeviceConnect, ReaderSettings, Script, ScriptFontUse};
-use support::Env;
+use ryn_api::{DeviceOptions, OnDeviceConnect, Script, ScriptFontUse};
 
 #[test]
-fn an_unknown_value_in_the_settings_keeps_the_other_settings() {
+fn a_change_of_a_reader_setting_keeps_what_a_newer_version_stored() {
     let env = Env::new();
     let file = env.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let stored = r#"{
-  "device": {
-    "skip_finished_when_reopened": true,
-    "convert_to_kepub": false,
-    "merge": false
-  },
-  "appearance": {
-    "scheme": "dark",
-    "accent": "rose"
-  },
-  "dictionary_order": [
-    "Oxford Learner"
-  ],
-  "speak_voices": {
-    "en": "natural-heart"
-  },
-  "year_review_closed": [
-    2025
-  ]
-}"#;
-    std::fs::write(&file, stored).unwrap();
-
-    env.core
-        .set_reader_settings(ReaderSettings {
-            always_one_page: true,
-            ..ReaderSettings::default()
-        })
-        .unwrap();
-
-    let after = std::fs::read_to_string(&file).unwrap();
-    for kept in [
-        "Oxford Learner",
-        "natural-heart",
-        "2025",
-        "skip_finished_when_reopened\": true",
-    ] {
-        assert!(
-            after.contains(kept),
-            "`Settings::load` gives the defaults when one value does not read, \
-             and `set_reader_settings` saved them over the file: `{kept}` is gone. \
-             The file is now:\n{after}"
-        );
-    }
-}
-
-#[test]
-fn a_setting_of_a_newer_version_survives_a_save() {
-    let env = Env::new();
-    let file = env.paths.settings_file();
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let stored = r#"{
-  "dictionary_order": [
-    "Oxford Learner"
-  ],
-  "reading_goal": {
-    "books": 24
-  }
-}"#;
-    std::fs::write(&file, stored).unwrap();
-
-    env.core
-        .set_reader_settings(ReaderSettings {
-            always_one_page: true,
-            ..ReaderSettings::default()
-        })
-        .unwrap();
-
-    let after = std::fs::read_to_string(&file).unwrap();
-    assert!(
-        after.contains("Oxford Learner"),
-        "the test needs the known settings to stay; the file is now:\n{after}"
-    );
-    assert!(
-        after.contains("reading_goal") && after.contains("24"),
-        "the setting `reading_goal` that a newer Readwyn wrote is gone after one change of \
-         a reader setting in this Readwyn: `Settings::from_text` drops a key that this version \
-         does not know, and `Settings::save` writes the file without it. Back in the newer \
-         Readwyn, the setting is at its default. The file is now:\n{after}"
-    );
-}
-
-#[test]
-fn a_reader_setting_of_a_newer_version_survives_a_change_of_another_reader_setting() {
-    let env = Env::new();
-    let file = env.paths.settings_file();
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(
-        &file,
-        r#"{"reader": {"font_size": 21.0, "page_turn": "fold", "line_numbers": true}}"#,
-    )
-    .unwrap();
+    let stored = serde_json::json!({
+        "reader": {"font_size": 21.0, "page_turn": "fold", "line_numbers": true},
+        "appearance": {"scheme": "dark", "accent": "rose"},
+        "device": {"skip_finished_when_reopened": true, "convert_to_kepub": false, "merge": false},
+        "dictionary_order": ["Oxford Learner"],
+        "speak_voices": {"en": "natural-heart"},
+        "year_review_closed": [2025],
+        "reading_goal": {"books": 24},
+    });
+    std::fs::write(&file, stored.to_string()).unwrap();
 
     let mut settings = env.core.reader_settings().unwrap();
-    assert_eq!(
-        settings.font_size,
-        Some(21.0),
-        "the other reader values load"
-    );
+    assert_eq!(settings.font_size, Some(21.0), "a value of the reader");
     settings.always_one_page = true;
     env.core.set_reader_settings(settings).unwrap();
 
     let after: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(after["reader"]["always_one_page"], true, "{after}");
-    assert_eq!(after["reader"]["font_size"], 21.0, "{after}");
-    assert_eq!(after["reader"]["line_numbers"], true, "{after}");
-    assert_eq!(after["reader"]["page_turn"], "fold", "{after}");
+    for (what, place) in [
+        ("a value of the reader", "/reader/font_size"),
+        ("an unknown value of the reader", "/reader/page_turn"),
+        ("an unknown setting of the reader", "/reader/line_numbers"),
+        ("an unknown value", "/appearance/accent"),
+        ("a value beside an unknown value", "/appearance/scheme"),
+        ("a group", "/device/skip_finished_when_reopened"),
+        ("a list", "/dictionary_order"),
+        ("a map", "/speak_voices"),
+        ("the closed reviews", "/year_review_closed"),
+        ("an unknown setting", "/reading_goal"),
+    ] {
+        assert_eq!(
+            after.pointer(place),
+            stored.pointer(place),
+            "{what}, {place}: {after}"
+        );
+    }
 }
 
 #[test]

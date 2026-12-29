@@ -46,7 +46,7 @@ fn the_line_of_the_filters_names_them_and_a_chip_says_that_it_removes_its_filter
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_victorian_library(&mut cx);
     update(&view, vcx, |v, _, cx| {
-        v.toggle_facet(ryn_view::state::FacetKind::Author, "George Eliot", cx)
+        v.toggle_facet(FacetKind::Author, "George Eliot", cx)
     });
     let line = said(vcx)
         .into_iter()
@@ -66,40 +66,24 @@ fn the_line_of_the_filters_names_them_and_a_chip_says_that_it_removes_its_filter
 }
 
 #[test]
-fn clear_all_of_the_chips_gives_the_focus_to_the_books() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    update(&view, vcx, |v, _, cx| {
-        v.toggle_facet(ryn_view::state::FacetKind::Author, "George Eliot", cx)
-    });
-    assert!(tab_to_named(vcx, "Clear all", 60), "Tab reaches Clear all");
-    press(vcx, "enter");
-    settle(vcx);
-    let books = focused(vcx);
-    assert!(
-        books.as_ref().is_some_and(|(_, n)| n.contains(", by ")),
-        "{books:?}"
-    );
-}
-
-#[test]
 fn a_chip_that_goes_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_victorian_library(&mut cx);
-    update(&view, vcx, |v, _, cx| {
-        v.toggle_facet(ryn_view::state::FacetKind::Author, "George Eliot", cx)
-    });
-    assert!(
-        tab_to_named(vcx, "Author: George Eliot", 60),
-        "Tab reaches the chip"
-    );
-    press(vcx, "enter");
-    settle(vcx);
-    let books = focused(vcx);
-    assert!(
-        books.as_ref().is_some_and(|(_, n)| n.contains(", by ")),
-        "{books:?}"
-    );
+    for button in ["Author: George Eliot", "Clear all"] {
+        update(&view, vcx, |v, window, cx| {
+            v.focus_search(window, cx);
+            v.toggle_facet(FacetKind::Author, "George Eliot", cx)
+        });
+        assert!(tab_to_named(vcx, button, 20), "Tab reaches {button}");
+        press(vcx, "enter");
+        let chosen = view.read_with(vcx, |v, _| v.state.library.query.filter.authors.clone());
+        assert!(chosen.is_empty(), "{button}: {chosen:?}");
+        let books = focused(vcx);
+        assert!(
+            books.as_ref().is_some_and(|(_, n)| n.contains(", by ")),
+            "{button}: {books:?}"
+        );
+    }
 }
 
 fn panel_node(nodes: &HashMap<NodeId, Node>, role: Role, start: &str) -> (NodeId, Node) {
@@ -178,7 +162,7 @@ fn the_line_of_the_filters_is_said_once_for_its_words() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books(&mut cx);
     update(&view, vcx, |v, _, cx| {
-        v.toggle_facet(ryn_view::state::FacetKind::Author, "George Eliot", cx)
+        v.toggle_facet(FacetKind::Author, "George Eliot", cx)
     });
     let showing = |heard: &[String]| heard.iter().any(|w| w.starts_with("Showing"));
     assert!(showing(&said(vcx)), "{:?}", said(vcx));

@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
-    BookQuery, ImportInto, JobId, JobState, SmartCondition, SmartField, SmartMatch, SmartRule,
-    SmartRules,
+    BookId, BookQuery, ImportInto, JobId, JobState, SmartCondition, SmartField, SmartMatch,
+    SmartRule, SmartRules,
 };
-use support::Env;
 
 fn finished(core: &ryn_core::Core, id: JobId) -> JobState {
     let deadline = Instant::now() + Duration::from_secs(50);
@@ -53,7 +50,7 @@ fn shelf_names(core: &ryn_core::Core, library: &ryn_api::LibraryId) -> Vec<Strin
 #[test]
 fn changes_after_turning_on_the_server_during_an_import_are_kept() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3)]);
     let mine = env.core.ensure_a_library().unwrap().unwrap();
     env.core
         .save_smart_shelf(&mine.id, None, "To read soon", &rules("to-read"))
@@ -65,19 +62,12 @@ fn changes_after_turning_on_the_server_during_an_import_are_kept() {
         .start_import(None, &ImportInto::Library(mine.id.clone()), &[])
         .unwrap();
 
-    let server = std::thread::scope(|scope| {
-        let app = &env.core;
-        // From another thread: a `close_all` that waits for the jobs does not wait for ever.
-        scope.spawn(move || {
-            std::thread::sleep(Duration::from_secs(1));
-            app.hold_jobs(false);
-        });
-        env.core.close_all();
-        let server = Env::core_with(&env.paths, &env.http, &env.secrets);
-        server.continue_handed_jobs();
-        server.list_books(&mine.id, &BookQuery::default()).unwrap();
-        server
-    });
+    env.core.close_all();
+    let server = Env::core_with(&env.paths, &env.http, &env.secrets);
+    server.continue_handed_jobs();
+    server.list_books(&mine.id, &BookQuery::default()).unwrap();
+    // An import that still ran in the app would write into the library of the server now.
+    env.core.hold_jobs(false);
     let state = finished(&server, job.id);
     assert_eq!(state, JobState::Done, "the import went on in the server");
 
@@ -86,18 +76,17 @@ fn changes_after_turning_on_the_server_during_an_import_are_kept() {
         .unwrap();
     let rows = server.list_books(&mine.id, &BookQuery::default()).unwrap();
     let review = "A quiet masterpiece.";
-    let reviewed = rows.last().map(|row| row.id);
-    if let Some(book) = reviewed {
-        server
-            .set_review(&mine.id, book, Some(review.into()))
-            .unwrap();
-        assert_eq!(
-            server.book(&mine.id, book).unwrap().review.as_deref(),
-            Some(review),
-            "the review that I wrote through the server is lost: the import that ran \
-             through the switch to Readwyn server wrote the same sequence numbers"
-        );
-    }
+    assert_eq!(rows.len(), 2);
+    let book = rows[1].id;
+    server
+        .set_review(&mine.id, book, Some(review.into()))
+        .unwrap();
+    assert_eq!(
+        server.book(&mine.id, book).unwrap().review.as_deref(),
+        Some(review),
+        "the review that I wrote through the server is lost: the import that ran through the \
+         switch to Readwyn server wrote the same sequence numbers"
+    );
     assert_eq!(
         shelf_names(&server, &mine.id),
         ["Long reads", "To read soon"],
@@ -106,13 +95,11 @@ fn changes_after_turning_on_the_server_during_an_import_are_kept() {
 
     drop(server);
     let server = Env::core_with(&env.paths, &env.http, &env.secrets);
-    if let Some(book) = reviewed {
-        assert_eq!(
-            server.book(&mine.id, book).unwrap().review.as_deref(),
-            Some(review),
-            "the review is lost after a restart of the server"
-        );
-    }
+    assert_eq!(
+        server.book(&mine.id, book).unwrap().review.as_deref(),
+        Some(review),
+        "the review is lost after a restart of the server"
+    );
     assert_eq!(
         shelf_names(&server, &mine.id),
         ["Long reads", "To read soon"],

@@ -30,7 +30,7 @@ pub struct Track {
     pub rate: u32,
 }
 
-/// The decoder is here because `ryn-ui` cannot depend on `ryn-formats` (`tests/boundary.rs`).
+/// The decoder is here because `ryn-ui` cannot depend on `ryn-formats` (`tests/checks/boundary.rs`).
 pub fn decode(bytes: &'static [u8]) -> Result<Track, String> {
     // Not UI text: an error of the music, for developers.
     let error = |e: Error| format!("music: {e}");

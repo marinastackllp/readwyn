@@ -95,6 +95,19 @@ fn a_failed_store_keeps_the_text_also_for_the_next_reader() {
 }
 
 #[test]
+fn a_saved_text_is_on_its_way_until_its_store_fails() {
+    let unsaved = UnsavedNotes::default();
+    let mut model = reader(&unsaved);
+    let note = save(&mut model, "typed");
+    let typed = Some("typed".to_owned());
+    assert_eq!(unsaved.on_its_way(&note.target, "h"), typed);
+    assert_eq!(unsaved.failed_text(&note.target, "h"), None);
+    assert!(note.run(&library(true)).is_err());
+    assert_eq!(unsaved.on_its_way(&note.target, "h"), None);
+    assert_eq!(unsaved.failed_text(&note.target, "h"), typed);
+}
+
+#[test]
 fn a_change_back_to_the_old_note_is_stored_after_the_store_before_it_ends() {
     for back in ["stored", ""] {
         let mut model = reader(&UnsavedNotes::default());
@@ -190,6 +203,66 @@ fn only_a_failed_text_is_forgotten() {
 }
 
 #[test]
+fn a_failed_text_that_the_user_empties_does_not_come_back() {
+    type Close = fn(&mut ReaderModel, &str) -> Option<NoteStore>;
+    let closes: [Close; 2] = [ReaderModel::take_typed_note, ReaderModel::leave_popover];
+    for close in closes {
+        let mut model = reader(&UnsavedNotes::default());
+        let _ = save(&mut model, "typed").run(&library(true));
+        assert_eq!(next_editor(&mut model).as_deref(), Some("typed"));
+        assert!(close(&mut model, "").is_none());
+        assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
+    }
+}
+
+#[test]
+fn a_highlight_that_the_library_lost_goes_with_its_failed_text_once_the_user_deletes_it() {
+    let mut model = reader(&UnsavedNotes::default());
+    model.keep_chapter(0, 1, RenderChapter::clone(&model.pages.chapters[&0]));
+    let _ = save(&mut model, "typed").run(&library(true));
+    next_editor(&mut model);
+    model.keep_chapter(0, 2, RenderChapter::default());
+    model.marks.popover = None;
+    assert_eq!(model.take_closed_gone(), [], "the page keeps the text");
+    assert!(model.drop_gone("h"));
+    assert_eq!(model.take_closed_gone(), [0], "the chapter loads again");
+}
+
+#[test]
+fn a_text_like_one_that_the_editor_showed_before_is_a_change() {
+    let mut model = reader(&UnsavedNotes::default());
+    let _ = save(&mut model, "typed").run(&library(true));
+    let both = editor_over(&mut model, Some("newer")).expect("an editor");
+    model.forget_unsaved_note("h");
+    let now = editor_over(&mut model, Some("newer"));
+    assert_eq!(now.as_deref(), Some("newer"));
+    assert!(model.take_typed_note(&both).is_some());
+}
+
+#[test]
+fn cancel_after_a_failed_store_deletes_only_a_highlight_that_add_note_made() {
+    for made in [Some("h".to_owned()), None] {
+        let mut model = reader(&UnsavedNotes::default());
+        let bare = PlacedHighlight {
+            note: None,
+            ..highlight()
+        };
+        let chapter = RenderChapter {
+            highlights: vec![bare.clone()],
+            ..RenderChapter::default()
+        };
+        model.keep_chapter(0, 1, chapter);
+        model.open_highlight(&bare);
+        model.marks.made_for_note.clone_from(&made);
+        model.begin_note_edit().expect("the popover is open");
+        let note = model.save_note("typed".into()).expect("a store");
+        assert!(note.run(&library(true)).is_err());
+        assert_eq!(model.reopen_note(&note).as_deref(), Some("typed"));
+        assert_eq!(model.marks.cancel_note(), made);
+    }
+}
+
+#[test]
 fn the_editor_does_not_open_again_over_something_else() {
     let mut model = reader(&UnsavedNotes::default());
     let note = save(&mut model, "typed");
@@ -212,6 +285,8 @@ fn an_empty_note_keeps_no_text() {
     assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
     model.marks.popover = None;
     assert_eq!(model.reopen_note(&empty), None);
+    let waiting = model.marks.unsaved.stop_at_end(&library(false));
+    assert_eq!(waiting, [], "the quit has nothing to store");
 }
 
 fn editor_over(model: &mut ReaderModel, note: Option<&str>) -> Option<String> {
@@ -293,4 +368,13 @@ fn during_a_late_check_each_text_that_the_user_puts_back_is_a_change() {
         }
         assert!(model.take_typed_note(&both).is_some(), "ends: {ends}");
     }
+}
+
+#[test]
+fn an_editor_that_opens_after_a_late_check_began_starts_without_a_change() {
+    let mut model = reader(&UnsavedNotes::default());
+    next_editor(&mut model);
+    model.begin_check("typed");
+    assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
+    assert!(model.take_typed_note("stored").is_none());
 }

@@ -1,13 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::BookId;
 use ryn_api::calls::*;
-use ryn_api::health::BookMerge;
 use ryn_fixtures::calibre::{
     CustomValue, FileFormat, standard_books, standard_columns, write_library,
 };
-use support::Env;
 
 const NOTE: &str = "Signed by the author at the 1966 Worldcon";
 
@@ -48,16 +44,7 @@ fn a_merge_keeps_the_calibre_custom_column_of_the_book_that_goes() {
     assert_eq!(health.duplicates.len(), 1, "{:?}", health.duplicates);
     let keep = health.duplicates[0].books[0].row.id;
     assert_eq!(keep, BookId(1));
-    env.core
-        .merge_duplicates(
-            &lib,
-            &BookMerge {
-                keep,
-                others: vec![BookId(2)],
-                files: Vec::new(),
-            },
-        )
-        .unwrap();
+    env.merge(&lib, keep, BookId(2), None);
 
     let kept = env.core.book(&lib, keep).unwrap();
     assert_eq!(

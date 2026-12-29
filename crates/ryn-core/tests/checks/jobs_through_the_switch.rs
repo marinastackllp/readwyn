@@ -1,9 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::support::{Env, OpenLibraryBook, START};
 use ryn_api::calls::*;
 use ryn_api::health::{BookMerge, Check, DetailField, FieldPick};
 use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobKind, JobState, LibraryId};
@@ -11,7 +9,8 @@ use ryn_core::Core;
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
 use ryn_store::StepClock;
-use support::{Env, OpenLibraryBook, START};
+
+const DUNE_EMMA_AND_PIRANESI: [BookId; 3] = [BookId(1), BookId(3), BookId(7)];
 
 fn job_of(core: &Core, id: JobId) -> Job {
     core.jobs()
@@ -29,7 +28,7 @@ fn wait_for(core: &Core, id: JobId, what: &str, ready: impl Fn(&Job) -> bool) ->
             return job;
         }
         assert!(Instant::now() < deadline, "{what}: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -79,10 +78,17 @@ fn books_of(core: &Core, lib: &LibraryId) -> Vec<(BookId, String)> {
     books
 }
 
+fn calibre_without_the_cover_of_dune(env: &Env) {
+    let dune = env
+        .calibre_books(&DUNE_EMMA_AND_PIRANESI)
+        .join("Frank Herbert/Dune (1)");
+    std::fs::remove_file(dune.join("cover.jpg")).unwrap();
+}
+
 #[test]
 fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once() {
     let alone = Env::new();
-    alone.calibre_library();
+    calibre_without_the_cover_of_dune(&alone);
     let lib = alone.core.ensure_a_library().unwrap().unwrap();
     let job = alone
         .core
@@ -91,10 +97,11 @@ fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once(
     let expected = finished(&alone.core, job.id);
     assert_eq!(expected.state, JobState::Done, "{expected:?}");
     let expected_books = books_of(&alone.core, &lib.id);
-    assert!(expected_books.len() > 2);
+    assert_eq!(expected_books.len(), 3);
+    assert_eq!(expected.problem_books, 1, "{expected:?}");
 
     let env = Env::new();
-    env.calibre_library();
+    calibre_without_the_cover_of_dune(&env);
     let mine = env.core.ensure_a_library().unwrap().unwrap();
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
@@ -129,7 +136,7 @@ fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once(
 #[test]
 fn an_import_through_the_switch_does_not_bring_back_a_removed_or_merged_book() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3), BookId(4), BookId(7)]);
     let mine = env.core.ensure_a_library().unwrap().unwrap();
     env.core.hold_jobs(true);
     env.core.let_jobs_take(3);
@@ -173,7 +180,7 @@ fn an_import_through_the_switch_does_not_bring_back_a_removed_or_merged_book() {
 #[test]
 fn a_job_that_the_user_stopped_does_not_go_on_in_the_server() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&DUNE_EMMA_AND_PIRANESI);
     let mine = env.core.ensure_a_library().unwrap().unwrap();
     env.core.hold_jobs(true);
     let job = env
@@ -192,7 +199,7 @@ fn a_job_that_the_user_stopped_does_not_go_on_in_the_server() {
 #[test]
 fn a_compaction_through_the_switch_ends_in_the_server() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&DUNE_EMMA_AND_PIRANESI);
     env.core.remove_book(&lib, BookId(3)).unwrap();
     let kept = books_of(&env.core, &lib);
     env.core.hold_jobs(true);
@@ -217,7 +224,7 @@ fn jpeg(width: u16, height: u16) -> Vec<u8> {
 }
 
 fn library_with_covers(env: &Env) -> (LibraryId, Vec<BookId>) {
-    let lib = env.imported();
+    let lib = env.imported_books(&DUNE_EMMA_AND_PIRANESI);
     env.core.set_cover_pace(Duration::ZERO);
     env.every_book_on_google(&lib, GOOGLE_COVER);
     env.http
@@ -533,7 +540,7 @@ fn an_ended_job_and_its_results_stay_for_twelve_hours_also_after_a_kill() {
 #[test]
 fn close_all_waits_for_the_import_of_an_import_calibre_call() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&DUNE_EMMA_AND_PIRANESI);
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
     std::thread::scope(|scope| {
@@ -541,7 +548,7 @@ fn close_all_waits_for_the_import_of_an_import_calibre_call() {
         let deadline = Instant::now() + Duration::from_secs(60);
         while !env.core.jobs().unwrap().iter().any(|j| j.done == 1) {
             assert!(Instant::now() < deadline, "the first book did not arrive");
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(1));
         }
 
         env.core.close_all();
@@ -587,7 +594,7 @@ fn ended_process() -> u32 {
 }
 
 fn handed_new_import(env: &Env) -> (JobId, LibraryId) {
-    env.calibre_library();
+    env.calibre_books(&DUNE_EMMA_AND_PIRANESI);
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
     let job = env
@@ -655,17 +662,18 @@ fn a_hand_over_stops_when_the_waiting_list_does_not_read() {
     let env = Env::new();
     let list = env.paths.jobs_to_continue_file();
     let memory = std::path::PathBuf::from(format!("/proc/{}/mem", std::process::id()));
-    env.calibre_library();
-    let mine = env.core.ensure_a_library().unwrap().unwrap();
+    env.calibre_books(&DUNE_EMMA_AND_PIRANESI);
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
     let job = env
         .core
-        .start_import(None, &ImportInto::Library(mine.id.clone()), &[])
+        .start_import(None, &ImportInto::NewLibrary("Imported".into()), &[])
         .unwrap();
     wait_for(&env.core, job.id, "the first book did not arrive", |j| {
         j.done == 1
     });
+    let folder = data_folder(&env.core, &job.library);
+    assert!(import_mark(&folder).is_some());
     std::os::unix::fs::symlink(&memory, &list).unwrap();
     env.core.close_all();
     let stopped = job_of(&env.core, job.id);
@@ -676,6 +684,11 @@ fn a_hand_over_stops_when_the_waiting_list_does_not_read() {
     );
     assert!(list.symlink_metadata().unwrap().file_type().is_symlink());
     assert!(env.core.handed_imports().is_err());
+    assert_eq!(
+        import_mark(&folder),
+        None,
+        "the next start removes the books that arrived"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -769,23 +782,19 @@ fn a_list_of_handed_jobs_that_neither_goes_nor_empties_shows_its_jobs_as_failed(
 }
 
 #[test]
-fn a_list_of_handed_jobs_that_does_not_parse_stays() {
-    a_list_of_a_newer_version_stays(|handed| {
+fn a_list_with_a_job_of_a_newer_version_stays() {
+    a_list_of_a_newer_version_stays("a kind of work", |handed| {
         handed[0]["work"] = serde_json::json!({ "transcribe": { "voice": "Ava" } });
     });
-}
-
-#[test]
-fn a_list_with_a_job_state_of_a_newer_version_stays() {
-    a_list_of_a_newer_version_stays(|handed| {
+    a_list_of_a_newer_version_stays("a state", |handed| {
         handed[0]["job"]["state"] = "paused".into();
     });
-    a_list_of_a_newer_version_stays(|handed| {
+    a_list_of_a_newer_version_stays("a step", |handed| {
         handed[0]["job"]["step"] = serde_json::json!({ "proofreading": 2 });
     });
 }
 
-fn a_list_of_a_newer_version_stays(edit: impl Fn(&mut serde_json::Value)) {
+fn a_list_of_a_newer_version_stays(newer_part: &str, edit: impl Fn(&mut serde_json::Value)) {
     let env = Env::new();
     let (job, lib) = handed_new_import(&env);
     let folder = data_folder(&env.core, &lib);
@@ -810,7 +819,7 @@ fn a_list_of_a_newer_version_stays(edit: impl Fn(&mut serde_json::Value)) {
     assert!(
         jobs.iter()
             .all(|j| j.id != job || j.state != JobState::Running),
-        "{jobs:?}"
+        "{newer_part}: {jobs:?}"
     );
     let shown: Vec<&Job> = jobs
         .iter()
@@ -824,16 +833,24 @@ fn a_list_of_a_newer_version_stays(edit: impl Fn(&mut serde_json::Value)) {
     assert_eq!(
         shown.len(),
         1,
-        "the list shows in no job, or twice: {jobs:?}"
+        "{newer_part}: the list shows in no job, or twice: {jobs:?}"
     );
-    assert_eq!(std::fs::read(&list).unwrap(), newer, "the list changed");
-    assert!(server.handed_imports().is_err());
-    assert!(import_mark(&folder).is_some());
+    assert_eq!(
+        std::fs::read(&list).unwrap(),
+        newer,
+        "{newer_part}: the list changed"
+    );
+    assert!(server.handed_imports().is_err(), "{newer_part}");
+    assert!(import_mark(&folder).is_some(), "{newer_part}");
     drop(server);
     let again = holder(&env);
     assert!(
         again.libraries().unwrap().iter().any(|l| l.id == lib),
-        "the start undid an import that waits in the list"
+        "{newer_part}: the start undid an import that waits in the list"
     );
-    assert_eq!(std::fs::read(&list).unwrap(), newer, "the list changed");
+    assert_eq!(
+        std::fs::read(&list).unwrap(),
+        newer,
+        "{newer_part}: the list changed"
+    );
 }

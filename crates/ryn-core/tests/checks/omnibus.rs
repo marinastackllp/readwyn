@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, Format, HighlightColor, LibraryId, MergeRequest, NewHighlight, SeriesRef, SplitPart,
     SplitRequest,
 };
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 const PNG: &[u8] = &[
     0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R', 0, 0, 0,
@@ -116,7 +113,26 @@ fn remove_the_merged_books_takes_them_out_in_the_same_write() {
         cover: None,
         ..merge_request(a, b)
     };
+    let folder = env.core.libraries().unwrap()[0].data_folder.clone();
+    let last_time = || {
+        let segments = ryn_store::log::read_all(&folder.join("log")).unwrap();
+        segments.last().unwrap().records.last().unwrap().ts
+    };
+    let before = last_time();
     let report = env.core.merge_books(&lib, &request).unwrap();
+    let segments = ryn_store::log::read_all(&folder.join("log")).unwrap();
+    let mut times: Vec<_> = segments
+        .iter()
+        .flat_map(|s| &s.records)
+        .map(|r| r.ts)
+        .filter(|&ts| ts > before)
+        .collect();
+    times.dedup();
+    assert_eq!(
+        times.len(),
+        1,
+        "one write adds the new book and removes the others"
+    );
     assert!(env.core.book(&lib, a).is_err());
     assert!(env.core.book(&lib, b).is_err());
     let merged = env.core.book(&lib, report.book).unwrap();
@@ -220,9 +236,16 @@ fn the_new_books_of_a_book_without_an_author_have_no_author_in_their_epubs() {
 fn a_book_without_an_epub_does_not_merge() {
     let env = Env::new();
     let (lib, a, _) = library(&env);
-    let error = env
-        .core
-        .merge_books(&lib, &merge_request(a, BookId(999)))
-        .unwrap_err();
-    assert_eq!(error.kind, ryn_api::ErrorKind::NotFound, "{error:?}");
+    let comic = env.file("saga.cbz", &books::cbz("Saga", "Brian K. Vaughan", 1));
+    let comic = env.core.add_books(&lib, &[comic]).unwrap().added[0];
+    let merge = |other| {
+        env.core
+            .merge_books(&lib, &merge_request(a, other))
+            .unwrap_err()
+    };
+    assert_eq!(
+        merge(comic).message,
+        ryn_text::text!("core-omnibus-comic", title = "Saga")
+    );
+    assert_eq!(merge(BookId(999)).kind, ryn_api::ErrorKind::NotFound);
 }

@@ -1,12 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
+use crate::support::goodreads::GR;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, LibraryId, ReadingStatus, ServiceDirection, ServiceField};
 use ryn_http::{Method, Response};
-use support::Env;
-
-const GR: &str = "https://www.goodreads.com";
 
 const DUNE: BookId = BookId(1);
 const DUNE_ID: u64 = 234225;
@@ -24,66 +20,23 @@ fn on_goodreads(book: u64, shelf: &str, rating: u8, review: &str) -> String {
     )
 }
 
-fn account_has(env: &Env, books: &[String]) {
-    let n = books.len();
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/review/list/4242.xml"),
-        Response::ok(format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><GoodreadsResponse><reviews start=\"1\" end=\"{n}\" total=\"{n}\">{}</reviews></GoodreadsResponse>",
-            books.concat()
-        )),
-    );
-}
-
 fn connected() -> (Env, LibraryId) {
     let env = Env::new();
-    let library = env.imported();
-    let ok = "<?xml version=\"1.0\"?><GoodreadsResponse><user id=\"4242\"><name>R</name></user></GoodreadsResponse>";
-    for (method, path, response) in [
-        (
-            Method::Get,
-            "/oauth/request_token",
-            Response::ok("oauth_token=req-token&oauth_token_secret=req-secret"),
+    let library = env.imported_books(&[DUNE]);
+    env.on_goodreads();
+    env.http.on(
+        Method::Put,
+        &format!("{GR}/review/"),
+        Response::ok(format!("<review><book-id>{OTHER_ID}</book-id></review>")),
+    );
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/book/show/"),
+        Response::ok(
+            "<GoodreadsResponse><book><title>Dune: Deluxe</title></book></GoodreadsResponse>",
         ),
-        (
-            Method::Post,
-            "/oauth/access_token",
-            Response::ok("oauth_token=user-token&oauth_token_secret=user-secret"),
-        ),
-        (Method::Get, "/api/auth_user", Response::ok(ok)),
-        (
-            Method::Post,
-            "/shelf/add_to_shelf.xml",
-            Response::new(201, "<shelf/>"),
-        ),
-        (
-            Method::Put,
-            "/review/",
-            Response::ok(format!("<review><book-id>{OTHER_ID}</book-id></review>")),
-        ),
-        (
-            Method::Get,
-            "/book/show/",
-            Response::ok(
-                "<GoodreadsResponse><book><title>Dune: Deluxe</title></book></GoodreadsResponse>",
-            ),
-        ),
-        (
-            Method::Post,
-            "/review.xml",
-            Response::new(201, "<review><id>901</id></review>"),
-        ),
-        (
-            Method::Post,
-            "/user_status.xml",
-            Response::new(201, "<user_status/>"),
-        ),
-    ] {
-        env.http.on(method, &format!("{GR}{path}"), response);
-    }
-    env.core.begin_connect("goodreads").unwrap();
-    env.core.finish_connect("goodreads").unwrap();
+    );
+    env.connect_goodreads();
     (env, library)
 }
 
@@ -126,7 +79,7 @@ fn the_sync_switches_the_edition_and_adds_no_second_book() {
     env.core
         .set_status(&library, DUNE, Some(ReadingStatus::Read))
         .unwrap();
-    account_has(&env, &[on_goodreads(DUNE_ID, "read", 5, "A classic.")]);
+    env.goodreads_has(&[on_goodreads(DUNE_ID, "read", 5, "A classic.")]);
     answer_the_work_of_dune(&env, &library);
 
     let preview = env
@@ -158,7 +111,7 @@ fn the_sync_switches_the_edition_and_adds_no_second_book() {
     let field = ("review[book_id]".to_owned(), OTHER_ID.to_string());
     assert_eq!(sent, [(format!("{GR}/review/{DUNE_ID}9.xml"), vec![field])]);
 
-    account_has(&env, &[on_goodreads(OTHER_ID, "read", 5, "A classic.")]);
+    env.goodreads_has(&[on_goodreads(OTHER_ID, "read", 5, "A classic.")]);
     let again = env
         .core
         .preview_service_sync(&library, "goodreads")

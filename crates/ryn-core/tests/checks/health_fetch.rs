@@ -1,14 +1,13 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 
+use crate::support::{Env, OpenLibraryBook};
 use ryn_api::calls::*;
 use ryn_api::health::{Check, DetailField, DetailsKept, FieldPick, FoundValue};
 use ryn_api::{BookEdit, BookId, ErrorKind, Job, JobId, JobKind, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
-use support::{Env, OpenLibraryBook};
 
 const EMMA_ISBN: &str = "9780141439587";
 const PERSUASION_ISBN: &str = "9780141439686";
@@ -322,11 +321,11 @@ fn applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_g
 #[test]
 fn the_bulk_fetch_of_small_cover_takes_the_books_of_its_findings_that_are_not_ignored() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(3), BookId(7)]);
     env.core.set_cover_pace(Duration::ZERO);
     env.core.check_library_files(&lib).unwrap();
     let findings = env.core.health_findings(&lib, Check::SmallCover).unwrap();
-    assert!(findings.total >= 2, "{findings:?}");
+    assert_eq!(findings.total, 3, "{findings:?}");
     let ignored = findings.findings[0].row.id;
     env.core
         .ignore_finding(&lib, ignored, Check::SmallCover, true)
