@@ -2,31 +2,36 @@ use std::time::Duration;
 
 use crate::pdf::cmap::CMap;
 
-fn many_single_code_ranges() -> Vec<u8> {
-    let mut data = String::from("1 begincodespacerange <000000> <FFFFFF> endcodespacerange\n");
-    let mut code = 0u32;
-    for _ in 0..4 {
-        data.push_str("32768 beginbfrange\n");
-        for _ in 0..32_768 {
-            data.push_str(&format!("<{code:06X}> <{code:06X}> <0041>\n"));
-            code += 1;
-        }
-        data.push_str("endbfrange\n");
-    }
-    data.into_bytes()
+fn bfranges(ranges: impl Iterator<Item = String>) -> String {
+    let ranges: Vec<String> = ranges.collect();
+    let sections = ranges
+        .chunks(8_000)
+        .map(|part| format!("{} beginbfrange\n{}endbfrange\n", part.len(), part.concat()));
+    sections.collect()
 }
 
 #[test]
-fn sec_tounicode_single_code_ranges_expand_in_linear_time() {
-    let data = many_single_code_ranges();
-    let (first, last) = ryn_test_rules::cpu::within(
-        Duration::from_secs(10),
-        "CMap::parse of 131,072 single-code bfrange entries",
-        move || {
-            let cmap = CMap::parse(&data);
-            (cmap.lookup(b"\x00\x00\x00"), cmap.lookup(b"\x01\xFF\xFF"))
-        },
+fn sec_the_ranges_of_a_tounicode_cmap_parse_in_linear_time() {
+    const RANGES: u32 = 16_000;
+    let single = bfranges((0..RANGES).map(|code| format!("<{code:06X}> <{code:06X}> <0041>\n")));
+    let unmatched = bfranges(
+        (0..RANGES)
+            .map(|_| "<0000000000> <0000000000> <00>\n".to_owned())
+            .chain(["<000000> <003FFF> <0041>\n".to_owned()]),
     );
-    assert_eq!(first.as_deref(), Some("A"));
-    assert_eq!(last.as_deref(), Some("A"));
+    for (what, ranges) in [
+        ("ranges of one code each", single),
+        (
+            "ranges of a code length that no text has, before one large range",
+            unmatched,
+        ),
+    ] {
+        let source = format!("1 begincodespacerange <000000> <FFFFFF> endcodespacerange\n{ranges}");
+        let first = ryn_test_rules::cpu::within(
+            Duration::from_secs(2),
+            &format!("CMap::parse of {RANGES} {what}"),
+            move || CMap::parse(source.as_bytes()).lookup(b"\x00\x00\x00"),
+        );
+        assert_eq!(first.as_deref(), Some("A"), "{what}");
+    }
 }

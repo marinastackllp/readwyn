@@ -63,23 +63,27 @@ fn reads_composite_font_widths() {
 #[test]
 fn fonts_of_one_document_share_their_streams() {
     let doc = Document::load(
-        b"%PDF-1.4\n1 0 obj << /Subtype /Type1 /ToUnicode 3 0 R >> endobj\n\
-              2 0 obj << /Subtype /Type1 /ToUnicode 3 0 R >> endobj\n\
-              3 0 obj << /Length 0 >>\nstream\n\nendstream endobj",
+        b"%PDF-1.4\n1 0 obj << /Subtype /Type1 /ToUnicode 3 0 R /FontDescriptor \
+              << /Flags 4 /FontFile 4 0 R >> >> endobj\n\
+              2 0 obj << /Subtype /TrueType /ToUnicode 3 0 R /FontDescriptor \
+              << /Flags 4 /FontFile2 4 0 R >> >> endobj\n\
+              3 0 obj << /Length 0 >>\nstream\n\nendstream endobj\n\
+              4 0 obj << /Length 32 >>\nstream\n/Encoding 256 array dup 65 /B put\nendstream endobj",
     )
     .unwrap();
     let streams = FontStreams::default();
-    let load = |id: u32| {
-        let reference = Object::Ref(id, 0);
-        let dict = doc.resolve(&reference).as_dict().unwrap();
-        Font::load_with(&doc, dict, &streams)
-    };
-    let (a, b) = (load(1), load(2));
-    assert!(Arc::ptr_eq(
-        a.to_unicode.as_ref().unwrap(),
-        b.to_unicode.as_ref().unwrap()
-    ));
+    let load = |id: u32| Font::load_with(&doc, doc.object(id).as_dict().unwrap(), &streams);
+    let fonts = [load(1), load(2), load(1), load(2)];
+    let first = fonts[0].to_unicode.as_ref().unwrap();
+    assert!(
+        fonts
+            .iter()
+            .all(|font| Arc::ptr_eq(font.to_unicode.as_ref().unwrap(), first)),
+        "a font reads the CMap again"
+    );
     assert_eq!(streams.cmaps.lock().len(), 1);
+    assert_eq!(streams.builtin.lock().len(), 1);
+    assert_eq!(streams.truetype.lock().len(), 1);
 }
 
 #[test]
@@ -153,6 +157,10 @@ fn an_identity_encoding_has_codes_of_two_bytes() {
         let chars = f.decode(b"\x00\x03\x00\x03");
         let texts: Vec<&str> = chars.iter().map(|c| c.text.as_ref()).collect();
         assert_eq!(texts, ["A", "A"], "{encoding} {code}");
-        assert!((chars[0].width - width).abs() < 1e-9);
+        assert!(
+            (chars[0].width - width).abs() < 1e-9,
+            "{encoding} {code}: {} and not {width}",
+            chars[0].width
+        );
     }
 }

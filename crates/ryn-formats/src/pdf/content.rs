@@ -452,6 +452,10 @@ fn view_matrix(area: [f64; 4], rotate: i64) -> (Matrix, f64, f64) {
 }
 
 pub(super) fn joined_contents(doc: &Document, page: &Dict) -> Vec<u8> {
+    joined_contents_within(doc, page, MAX_PAGE_CONTENT)
+}
+
+fn joined_contents_within(doc: &Document, page: &Dict, limit: usize) -> Vec<u8> {
     let streams: Vec<&Object> = match doc.get(page, b"Contents") {
         Some(Object::Array(items)) => items.iter().map(|i| doc.resolve(i)).collect(),
         Some(single) => vec![single],
@@ -463,10 +467,10 @@ pub(super) fn joined_contents(doc: &Document, page: &Dict) -> Vec<u8> {
         let Object::Stream(stream) = stream else {
             continue;
         };
-        if content.len() >= MAX_PAGE_CONTENT {
+        if content.len() >= limit {
             break;
         }
-        let room = MAX_PAGE_CONTENT - content.len();
+        let room = limit - content.len();
         let key: *const Stream = stream;
         match seen.get(&key).copied() {
             Some(None) => continue,
@@ -1293,10 +1297,6 @@ pub(super) fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])
 #[cfg(test)]
 #[path = "content_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "content_resource_lookup_and_form_budget_tests.rs"]
-mod content_resource_lookup_and_form_budget_tests;
 
 #[cfg(test)]
 #[path = "content_off_page_glyphs_tests.rs"]

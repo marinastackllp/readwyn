@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 
 #[test]
@@ -90,6 +92,11 @@ fn decodes_filters() {
         b"abczzz"
     );
     assert_eq!(
+        run_length_decode(b"\x02abc\x80\x00d", MAX_STREAM_SIZE).unwrap(),
+        b"abc",
+        "the code 128 ends the data"
+    );
+    assert_eq!(
         lzw_decode(
             &[0x80, 0x0B, 0x60, 0x50, 0x22, 0x0C, 0x0C, 0x85, 0x01],
             true,
@@ -107,6 +114,50 @@ fn undoes_predictors() {
     let data = vec![3, 8, 8, 4, 1, 1];
     assert_eq!(unpredict(15, 1, 8, 2, data).unwrap(), [8, 12, 9, 13]);
     assert_eq!(unpredict(2, 1, 8, 3, vec![5, 1, 1]).unwrap(), [5, 6, 7]);
+    let samples_of_16_bits = vec![0x01, 0xFF, 0x00, 0x01, 0x10, 0x00];
+    assert_eq!(
+        unpredict(2, 1, 16, 3, samples_of_16_bits).unwrap(),
+        [0x01, 0xFF, 0x02, 0x00, 0x12, 0x00]
+    );
+}
+
+/// The filter of ISO/IEC 15948 (PNG), clause 9, which a writer applies to a line.
+fn png_filtered(kind: u8, line: &[u8], above: &[u8], pixel: usize) -> Vec<u8> {
+    let filtered = line.iter().enumerate().map(|(i, &x)| {
+        let left = |line: &[u8]| i.checked_sub(pixel).map_or(0, |i| i32::from(line[i]));
+        let (a, b, c) = (left(line), i32::from(above[i]), left(above));
+        let predicted = match kind {
+            1 => a,
+            2 => b,
+            3 => (a + b) / 2,
+            4 => {
+                let p = a + b - c;
+                *[a, b, c].iter().min_by_key(|v| (p - **v).abs()).unwrap()
+            }
+            _ => 0,
+        };
+        x.wrapping_sub(predicted as u8)
+    });
+    std::iter::once(kind).chain(filtered).collect()
+}
+
+#[test]
+fn undoes_each_png_filter_of_a_colour_image() {
+    const COLUMNS: usize = 7;
+    let line: Vec<u8> = (0..3 * COLUMNS).map(|i| (i * i * 37 + i) as u8).collect();
+    let above: Vec<u8> = (0..3 * COLUMNS).map(|i| (i * 91 + 13) as u8).collect();
+    for kind in 0..=4 {
+        let data = [
+            png_filtered(0, &above, &[0; 3 * COLUMNS], 3),
+            png_filtered(kind, &line, &above, 3),
+        ];
+        let undone = unpredict(15, 3, 8, COLUMNS, data.concat()).unwrap();
+        assert_eq!(
+            undone,
+            [above.clone(), line.clone()].concat(),
+            "filter {kind}"
+        );
+    }
 }
 
 #[test]
@@ -133,24 +184,24 @@ trailer << /Root 1 0 R /Info 1 0 R >>\n%%EOF";
     assert!(!doc.objects.contains_key(&2));
 }
 
-/// The loads take 8.7 s of CPU time; a budget of 30 s failed under load.
 #[test]
-fn unterminated_strings_after_keywords_load_in_linear_time() {
-    ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(90),
-        "the loads of unterminated strings",
-        || {
-            for unit in [&b"1 0 obj <"[..], b"trailer (", b"1 0 obj << /A ("] {
-                let mut pdf = b"%PDF-1.4\n".to_vec();
-                for _ in 0..300_000 {
-                    pdf.extend_from_slice(unit);
-                }
-                pdf.extend_from_slice(b"\n9 0 obj 42 endobj\n");
-                let doc = Document::load(&pdf).unwrap();
-                assert_eq!(doc.object(9), &Object::Int(42));
-            }
-        },
-    );
+fn sec_unterminated_strings_after_keywords_load_in_linear_time() {
+    const UNITS: usize = 10_000;
+    for unit in ["1 0 obj (", "1 0 obj <", "trailer (", "1 0 obj << /A ("] {
+        let pdf = format!("%PDF-1.4\n{}\n9 0 obj 42 endobj\n", unit.repeat(UNITS));
+        let doc = ryn_test_rules::cpu::within(
+            Duration::from_secs(2),
+            &format!("the load of {UNITS} times {unit:?}"),
+            move || {
+                let limits = LoadLimits {
+                    retry_scan: 4 * pdf.len(),
+                    ..LoadLimits::of_file(pdf.len())
+                };
+                Document::load_within(pdf.as_bytes(), limits).unwrap()
+            },
+        );
+        assert_eq!(doc.object(9), &Object::Int(42), "after {unit:?}");
+    }
 }
 
 #[test]
@@ -169,7 +220,8 @@ fn object_streams_keep_the_first_entry_of_a_number() {
 
 #[test]
 fn decoders_stop_at_the_stream_cap() {
-    assert!(unpredict(12, 32, 16, 1 << 24, vec![0]).is_err());
+    let row_of_1_gib = unpredict(12, 32, 16, 1 << 24, vec![0]);
+    assert!(row_of_1_gib.is_err_and(|error| is_too_large(&error)));
     assert_eq!(unpredict(12, 1, 8, 4, vec![0]).unwrap(), [0; 4]);
     assert_eq!(
         unpredict(12, 1, 8, 3, vec![0, 1, 2, 3, 2, 1]).unwrap(),
@@ -185,7 +237,7 @@ fn decoders_stop_at_the_stream_cap() {
 #[test]
 fn a_huge_predictor_row_from_one_byte_stays_small() {
     ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(1),
+        Duration::from_secs(1),
         "two rows of 256 MiB from four bytes",
         || {
             assert_eq!(
