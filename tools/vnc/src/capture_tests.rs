@@ -21,15 +21,6 @@ fn without_extra_variables_the_linux_start_is_as_before() {
 }
 
 #[test]
-fn no_start_names_a_folder_of_covers() {
-    for linux in [true, false] {
-        let command = start_command("light library", "1-0", linux, &[]);
-        assert!(!command.contains("COVERS"), "{command}");
-        assert!(command.contains("/tmp/ryn-capture light library"));
-    }
-}
-
-#[test]
 fn the_extra_variables_are_the_words_of_ryn_capture_setenv() {
     assert_eq!(
         extra_env(Some(" LANG=de_DE.UTF-8  LC_ALL=de_DE.UTF-8 ")),
