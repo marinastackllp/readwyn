@@ -167,14 +167,15 @@ fn marks(note: Option<&str>, editing: bool) -> ReaderMarks {
 
 #[test]
 fn a_bar_whose_page_goes_keeps_the_typed_note_and_the_highlight() {
-    let mut first = marks(None, true);
-    first.made_for_note = Some("h".into());
-    assert_eq!(
-        first.leave_popover("Read this again"),
-        Some(NoteEdit::note("h".into(), "Read this again".into()))
-    );
-    assert_eq!(first.popover, None);
-    assert_eq!(first.close_popover(), None, "the highlight stays");
+    let again = Some(NoteEdit::note("h".into(), "Read this again".into()));
+    for (typed, stored) in [("Read this again", again), (" ", None)] {
+        let mut first = marks(None, true);
+        first.made_for_note = Some("h".into());
+        assert_eq!(first.leave_popover(typed), stored);
+        assert_eq!(first.popover, None);
+        first.popover = marks(None, true).popover;
+        assert_eq!(first.close_popover(), None, "the highlight stays");
+    }
 
     for (note, editing, typed) in [
         (None, true, "  "),
@@ -199,6 +200,7 @@ fn an_end_that_is_not_cancel_takes_only_a_new_text() {
         Some(NoteEdit::note("h".into(), "Read this again".into()))
     );
     assert_eq!(first.popover, None);
+    first.popover = marks(None, true).popover;
     assert_eq!(first.close_popover(), None, "the highlight stays");
 
     let mut empty = marks(None, true);
@@ -227,6 +229,8 @@ fn a_highlight_is_found_in_its_own_chapter() {
     assert_eq!(model.chapter_of_highlight("here"), Some(0));
     assert_eq!(model.chapter_of_highlight("next"), Some(1));
     assert_eq!(model.chapter_of_highlight("gone"), None);
+    assert!(model.pages.placed_highlight(0, "here").is_some());
+    assert!(model.pages.placed_highlight(1, "here").is_none());
 }
 
 #[test]
