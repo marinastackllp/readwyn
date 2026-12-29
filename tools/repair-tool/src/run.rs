@@ -188,7 +188,12 @@ fn stop_children_settled_of(parent: u32, pause: &mut dyn FnMut()) -> Vec<u32> {
         if more.is_empty() {
             break;
         }
-        stopped.extend(more);
+        // A stopped `timeout` can still run at the next round.
+        stopped.extend(
+            more.into_iter()
+                .filter(|id| !stopped.contains(id))
+                .collect::<Vec<_>>(),
+        );
     }
     stopped
 }
