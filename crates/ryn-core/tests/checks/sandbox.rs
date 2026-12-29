@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::support::Env;
+use crate::support::{Env, write_standard_books};
 use ryn_api::calls::*;
-use ryn_api::{ApiResult, ErrorKind, FolderUse};
+use ryn_api::{ApiResult, BookId, ErrorKind, FolderUse};
 use ryn_core::access::{Bookmarks, Opened};
+
+const EMMA: BookId = BookId(3);
 
 #[derive(Default)]
 struct FakeBookmarks {
@@ -32,7 +34,8 @@ fn in_the_sandbox_the_import_needs_a_selected_folder() {
     env.core
         .set_sandbox(Some(Arc::new(FakeBookmarks::default())));
     assert!(env.core.sandboxed());
-    ryn_fixtures::calibre::write_standard_library(&env.core.default_calibre_library());
+    write_standard_books(&env.home(), &[EMMA]);
+    assert!(env.core.default_calibre_library().is_dir());
     let error = env.core.import_calibre(None).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);
     assert!(env.core.libraries().unwrap().is_empty(), "no library made");
@@ -43,8 +46,8 @@ fn in_the_sandbox_a_selected_folder_is_remembered_and_opened() {
     let mut env = Env::new();
     let bookmarks = Arc::new(FakeBookmarks::default());
     env.core.set_sandbox(Some(bookmarks.clone()));
+    write_standard_books(env.dir.path(), &[EMMA]);
     let source = env.dir.path().join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&source);
     env.core.remember_folder(&source, FolderUse::Read).unwrap();
 
     env.restart();
@@ -55,12 +58,14 @@ fn in_the_sandbox_a_selected_folder_is_remembered_and_opened() {
 }
 
 #[test]
-fn outside_the_sandbox_nothing_changes() {
+fn outside_the_sandbox_no_folder_is_kept() {
     let env = Env::new();
     assert!(!env.core.sandboxed());
-    env.core
-        .remember_folder(Path::new("/nowhere"), FolderUse::Read)
-        .unwrap();
+    let books = env.dir.path().join("Books");
+    env.core.remember_folder(&books, FolderUse::Read).unwrap();
+    let allowed = env.core.allow_command_line_folder(&books).unwrap();
+    assert!(allowed.is_empty(), "{allowed:?}");
+    assert!(env.core.command_line_folders().unwrap().is_empty());
     assert!(!env.core.paths().app_support.join("access.json").exists());
 }
 
@@ -69,7 +74,7 @@ fn a_folder_allowed_for_the_command_line_opens_for_an_add_in_another_process() {
     use ryn_fixtures::books::{BookSpec, epub};
 
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let file = env.file(
         "harbour.epub",
         &epub(&BookSpec::new("A Quiet Harbour", "Noor Ellis")),
@@ -104,18 +109,4 @@ fn a_removed_folder_of_the_command_line_leaves_the_list() {
         vec![papers.clone()]
     );
     assert_eq!(env.core.command_line_folders().unwrap(), vec![papers]);
-}
-
-#[test]
-fn outside_the_sandbox_the_command_line_has_no_folders() {
-    let env = Env::new();
-    let books = env.dir.path().join("Books");
-    assert!(
-        env.core
-            .allow_command_line_folder(&books)
-            .unwrap()
-            .is_empty()
-    );
-    assert!(env.core.command_line_folders().unwrap().is_empty());
-    assert!(!env.core.paths().app_support.join("access.json").exists());
 }

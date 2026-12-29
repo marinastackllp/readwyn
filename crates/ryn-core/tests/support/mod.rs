@@ -1,10 +1,18 @@
 #![allow(dead_code)]
 
+pub mod copies;
+pub mod goodreads;
+pub mod groups;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport, Timestamp};
+use ryn_api::{
+    BookId, Job, JobId, JobState, LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport,
+    Timestamp,
+};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, write_calibre_device_files, write_device};
@@ -138,19 +146,7 @@ impl Env {
 
     /// The import of only some books of the standard library is much cheaper than the whole import.
     pub fn imported_books(&self, books: &[BookId]) -> LibraryId {
-        use ryn_fixtures::calibre::{standard_books, standard_columns, write_library};
-        let mut chosen = standard_books();
-        chosen.retain(|b| books.contains(&BookId(b.id as u64)));
-        assert_eq!(
-            chosen.len(),
-            books.len(),
-            "the standard library has {books:?}"
-        );
-        write_library(
-            &self.home().join("Calibre Library"),
-            &standard_columns(),
-            &chosen,
-        );
+        write_standard_books(&self.home(), books);
         self.core.import_calibre(None).unwrap().library.id
     }
 
@@ -233,6 +229,45 @@ impl Env {
 
     pub fn sync(&self, lib: &LibraryId, direction: SyncDirection) -> SyncReport {
         self.sync_at(lib, &self.kobo(), direction)
+    }
+}
+
+pub fn write_standard_books(home: &Path, books: &[BookId]) {
+    use ryn_fixtures::calibre::{standard_books, standard_columns, write_library};
+    let mut chosen = standard_books();
+    chosen.retain(|b| books.contains(&BookId(b.id as u64)));
+    assert_eq!(
+        chosen.len(),
+        books.len(),
+        "the standard library has {books:?}"
+    );
+    write_library(&home.join("Calibre Library"), &standard_columns(), &chosen);
+}
+
+pub fn ended_job(core: &dyn Backend, id: JobId) -> Job {
+    let began = Instant::now();
+    loop {
+        let jobs = core.jobs().unwrap();
+        let job = jobs.into_iter().find(|job| job.id == id);
+        let job = job.expect("the job is listed");
+        if job.state != JobState::Running {
+            return job;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "{job:?}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+pub fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_folder(&entry.path(), &to);
+        } else {
+            std::fs::copy(entry.path(), to).unwrap();
+        }
     }
 }
 
@@ -356,33 +391,24 @@ pub fn entries_but_package(bytes: &[u8]) -> std::collections::BTreeMap<String, V
 }
 
 impl Env {
+    pub fn add_new_file(&self, lib: &LibraryId, name: &str, bytes: &[u8]) -> BookId {
+        use ryn_api::health::{AddAction, AddChoice};
+        let choice = AddChoice {
+            path: self.file(name, bytes),
+            action: AddAction::NewBook,
+        };
+        let report = self.core.add_reviewed(lib, &[choice]).unwrap();
+        assert_eq!(report.added.len(), 1, "{report:?}");
+        report.added[0]
+    }
+
     pub fn add_new_book(
         &self,
         lib: &LibraryId,
         name: &str,
         spec: &ryn_fixtures::books::BookSpec,
-    ) -> ryn_api::BookId {
-        use ryn_api::health::{AddAction, AddChoice};
-        let path = self.file(name, &ryn_fixtures::books::epub(spec));
-        let report = self.core.add_books(lib, &[path]).unwrap();
-        if let Some(&book) = report.added.first() {
-            return book;
-        }
-        let review = report
-            .review
-            .first()
-            .unwrap_or_else(|| panic!("the file is neither added nor in the review: {report:?}"));
-        let report = self
-            .core
-            .add_reviewed(
-                lib,
-                &[AddChoice {
-                    path: review.path.clone(),
-                    action: AddAction::NewBook,
-                }],
-            )
-            .unwrap();
-        report.added[0]
+    ) -> BookId {
+        self.add_new_file(lib, name, &ryn_fixtures::books::epub(spec))
     }
 }
 

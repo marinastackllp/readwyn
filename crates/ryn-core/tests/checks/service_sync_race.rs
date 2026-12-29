@@ -1,5 +1,7 @@
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
+use crate::support::goodreads::sync_all;
+use crate::support::write_standard_books;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, LibraryId, ReadingStatus, ServiceLeftReason, Timestamp};
 use ryn_core::config::Paths;
@@ -152,11 +154,15 @@ pub(super) struct Connected {
 }
 
 pub(super) fn connected() -> Connected {
+    connected_with(&[PIRANESI])
+}
+
+pub(super) fn connected_with(books: &[BookId]) -> Connected {
     let dir = tempfile::tempdir().unwrap();
     let mut paths = Paths::for_home(&dir.path().join("home"));
     paths.mount_roots = vec![dir.path().join("Volumes")];
     std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
+    write_standard_books(&paths.home, books);
 
     let clock = StepClock::at(START, 1);
     let service = Arc::new(FakeService {
@@ -206,7 +212,7 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
         lib,
     } = connected();
 
-    sync_all(&core, &lib, "goodreads").unwrap();
+    sync_all(&core, &lib).unwrap();
     assert_eq!(core.book(&lib, PIRANESI).unwrap().review, None);
 
     *service.remote.lock().unwrap() = vec![remote_piranesi(
@@ -223,7 +229,7 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
         )
         .unwrap();
     }));
-    sync_all(&core, &lib, "goodreads").unwrap();
+    sync_all(&core, &lib).unwrap();
 
     let review = core.book(&lib, PIRANESI).unwrap().review;
     assert_eq!(
@@ -292,7 +298,7 @@ fn an_id_that_the_user_gives_a_book_during_a_sync_stays_over_the_found_one() {
 #[test]
 fn an_id_that_the_user_corrects_during_a_sync_takes_nothing_of_the_old_one() {
     let env = connected();
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
     let book = env.core.book(&env.lib, PIRANESI).unwrap();
     assert_eq!(book.identifiers["goodreads"], REMOTE_ID);
     env.clock.advance(3600);
@@ -306,7 +312,7 @@ fn a_book_linked_to_another_edition_during_the_push_goes_to_that_edition_next() 
     set_id(&env.core, &env.lib, None);
     env.core.set_rating(&env.lib, PIRANESI, Some(12)).unwrap();
     *env.service.during_push.lock().unwrap() = Some(link_to_own_id(&env.lib));
-    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    sync_all(&env.core, &env.lib).unwrap();
     let book = env.core.book(&env.lib, PIRANESI).unwrap();
     assert_eq!(book.identifiers["goodreads"], OWN_ID);
     let next = env
@@ -318,13 +324,4 @@ fn a_book_linked_to_another_edition_during_the_push_goes_to_that_edition_next() 
     assert_eq!(change.remote_id, OWN_ID);
     let sent = change.to_service.as_ref().expect("the rating goes");
     assert_eq!(sent.after.rating, Some(12));
-}
-
-pub(super) fn sync_all(
-    core: &ryn_core::Core,
-    library: &ryn_api::LibraryId,
-    service: &str,
-) -> ryn_api::ApiResult<ryn_api::ServiceSyncReport> {
-    let preview = core.preview_service_sync(library, service)?;
-    core.sync_service(library, service, &preview.picked())
 }
