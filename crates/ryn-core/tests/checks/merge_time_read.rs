@@ -1,42 +1,9 @@
+use crate::support::copies::paragraphs;
 use crate::support::{Env, START};
 use ryn_api::calls::*;
-use ryn_api::health::BookMerge;
 use ryn_api::{BookId, LibraryId, ReadingPosition, SyncDirection};
-use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_store::StepClock;
-
-fn prose(seed: u64, count: usize) -> Vec<String> {
-    const WORDS: [&str; 24] = [
-        "river", "lamp", "stone", "quiet", "window", "harbour", "letter", "winter", "garden",
-        "violin", "orchard", "silver", "candle", "meadow", "anchor", "thread", "mirror", "lantern",
-        "valley", "feather", "copper", "willow", "ember", "compass",
-    ];
-    let mut state = seed;
-    let words: Vec<&str> = (0..count)
-        .map(|_| {
-            state = state
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            WORDS[(state >> 33) as usize % WORDS.len()]
-        })
-        .collect();
-    words.chunks(100).map(|c| c.join(" ")).collect()
-}
-
-fn spec(title: &str, author: &str, seed: u64) -> BookSpec {
-    let mut spec = BookSpec::new(title, author);
-    let body = prose(seed, 6_000);
-    spec.chapters = body.chunks(10).map(<[String]>::to_vec).collect();
-    spec
-}
-
-fn added(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
-    let path = env.file(name, &books::epub(spec));
-    let report = env.core.add_books(lib, &[path]).unwrap();
-    assert!(report.review.is_empty(), "{report:?}");
-    report.added[0]
-}
 
 fn time_read(env: &Env, lib: &LibraryId, book: BookId) -> Option<u64> {
     env.core.book(lib, book).unwrap().time_spent_seconds
@@ -46,19 +13,9 @@ fn time_read(env: &Env, lib: &LibraryId, book: BookId) -> Option<u64> {
 fn a_merge_keeps_the_time_read_of_the_other_book_once() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.core.create_library("Home").unwrap().id;
-    let kept = added(
-        &env,
-        &lib,
-        "kept.epub",
-        &spec("Persuasion", "Jane Austen", 11),
-    );
-    let other = added(
-        &env,
-        &lib,
-        "other.epub",
-        &spec("Northanger Abbey", "Catherine Morland", 12),
-    );
+    let lib = env.home_library();
+    let kept = env.added_text(&lib, "Persuasion", &paragraphs("lighthouse", 1), 1);
+    let other = env.added_text(&lib, "Emma", &paragraphs("mountain hut", 1), 1);
     assert_eq!(
         time_read(&env, &lib, kept),
         None,
@@ -73,7 +30,7 @@ fn a_merge_keeps_the_time_read_of_the_other_book_once() {
             other,
             &ReadingPosition {
                 chapter: reader.chapters[0].clone(),
-                offset: 400,
+                offset: 40,
             },
         )
         .unwrap();
@@ -81,23 +38,12 @@ fn a_merge_keeps_the_time_read_of_the_other_book_once() {
     env.core.close_reader(&lib, other).unwrap();
     assert_eq!(time_read(&env, &lib, other), Some(120));
 
-    env.core
-        .merge_duplicates(
-            &lib,
-            &BookMerge {
-                keep: kept,
-                others: vec![other],
-                files: Vec::new(),
-            },
-        )
-        .unwrap();
+    env.merge(&lib, kept, other, None);
 
     assert_eq!(
         time_read(&env, &lib, kept),
         Some(120),
-        "bug: the merge copies the total time read of the other book as a \
-         `time_spent_recorded` record and then adds each of its `reading_time_recorded` \
-         records again, so the kept book shows the time read twice"
+        "the 120 s of the other book, once"
     );
 }
 
@@ -109,7 +55,7 @@ const DUNE_KOBO_SECONDS: u64 = 36_000;
 fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_here() {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     assert_eq!(
         time_read(&env, &lib, DUNE),
         Some(DUNE_KOBO_SECONDS),
@@ -134,16 +80,7 @@ fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_her
     let reader_seconds = time_read(&env, &lib, EMMA).expect("the reader recorded time read");
     assert!(reader_seconds > 0);
 
-    env.core
-        .merge_duplicates(
-            &lib,
-            &BookMerge {
-                keep: EMMA,
-                others: vec![DUNE],
-                files: Vec::new(),
-            },
-        )
-        .unwrap();
+    env.merge(&lib, EMMA, DUNE, None);
 
     assert_eq!(
         time_read(&env, &lib, EMMA),
@@ -156,7 +93,7 @@ fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_her
 #[test]
 fn a_merge_adds_the_times_of_two_kobos_and_counts_one_kobo_once() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     let on_kobo = |path: &str, title: &str, author: &str, seconds: i64| {
         let mut book = KoboBook::new(path, title, author);
         book.read_status = 1;
@@ -174,15 +111,6 @@ fn a_merge_adds_the_times_of_two_kobos_and_counts_one_kobo_once() {
     env.sync(&lib, SyncDirection::FromDevice);
     assert_eq!(time_read(&env, &lib, EMMA), Some(900));
 
-    env.core
-        .merge_duplicates(
-            &lib,
-            &BookMerge {
-                keep: EMMA,
-                others: vec![DUNE],
-                files: Vec::new(),
-            },
-        )
-        .unwrap();
+    env.merge(&lib, EMMA, DUNE, None);
     assert_eq!(time_read(&env, &lib, EMMA), Some(40_300));
 }

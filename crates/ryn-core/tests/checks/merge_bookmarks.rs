@@ -1,31 +1,8 @@
 use crate::support::Env;
+use crate::support::copies::paragraphs;
 use ryn_api::calls::*;
-use ryn_api::health::{AddAction, AddChoice, BookMerge};
 use ryn_api::{BookId, Bookmark, Format, LibraryId, Queued, ReadingPosition};
 use ryn_core::reading_time::SessionOwner;
-use ryn_fixtures::books::{self, BookSpec};
-
-fn paragraphs(name: &str, count: usize) -> Vec<String> {
-    (1..=count)
-        .map(|n| format!("The {name} number {n} stands on the quay, and its lamp burns until {n} boats are home."))
-        .collect()
-}
-
-fn added(env: &Env, lib: &LibraryId, title: &str, text: &[String], size: usize) -> BookId {
-    let mut spec = BookSpec::new(title, "Mira Okafor");
-    spec.chapters = text.chunks(size).map(<[String]>::to_vec).collect();
-    let path = env.file(&format!("{title}.epub"), &books::epub(&spec));
-    let report = env
-        .core
-        .add_books(lib, std::slice::from_ref(&path))
-        .unwrap();
-    if report.review.is_empty() {
-        return report.added[0];
-    }
-    let action = AddAction::NewBook;
-    let choice = AddChoice { path, action };
-    env.core.add_reviewed(lib, &[choice]).unwrap().added[0]
-}
 
 fn mark(env: &Env, lib: &LibraryId, book: BookId, chapter: usize, offset: u32) -> Bookmark {
     let reader = env.core.open_reader(lib, book).unwrap();
@@ -36,19 +13,6 @@ fn mark(env: &Env, lib: &LibraryId, book: BookId, chapter: usize, offset: u32) -
     let made = env.core.add_bookmark(lib, book, &position).unwrap();
     env.core.close_reader(lib, book).unwrap();
     made
-}
-
-fn merge(env: &Env, lib: &LibraryId, keep: BookId, other: BookId, epub_of: BookId) {
-    env.core
-        .merge_duplicates(
-            lib,
-            &BookMerge {
-                keep,
-                others: vec![other],
-                files: vec![(Format::Epub, epub_of)],
-            },
-        )
-        .unwrap();
 }
 
 fn text_at(env: &Env, lib: &LibraryId, book: BookId, id: &str) -> Option<String> {
@@ -81,13 +45,13 @@ fn assert_same_text(there: Option<String>, made: &Bookmark) {
 #[test]
 fn a_bookmark_of_the_other_copy_goes_to_its_text_in_the_kept_file() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
-    let text = paragraphs("harbour house", 80);
-    let kept = added(&env, &lib, "Harbour", &text, 8);
-    let other = added(&env, &lib, "Harbour (1818)", &text, 2);
+    let lib = env.home_library();
+    let text = paragraphs("harbour house", 24);
+    let kept = env.added_text(&lib, "Harbour", &text, 4);
+    let other = env.added_text(&lib, "Harbour (1818)", &text, 2);
     let made = mark(&env, &lib, other, 4, 0);
 
-    merge(&env, &lib, kept, other, kept);
+    env.merge(&lib, kept, other, Some((Format::Epub, kept)));
 
     assert_same_text(text_at(&env, &lib, kept, &made.id), &made);
 }
@@ -95,12 +59,12 @@ fn a_bookmark_of_the_other_copy_goes_to_its_text_in_the_kept_file() {
 #[test]
 fn a_bookmark_whose_text_is_not_in_the_kept_file_stays_in_the_list_without_a_page() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
-    let kept = added(&env, &lib, "Harbour", &paragraphs("harbour house", 20), 4);
-    let other = added(&env, &lib, "Mountain", &paragraphs("mountain hut", 20), 4);
+    let lib = env.home_library();
+    let kept = env.added_text(&lib, "Harbour", &paragraphs("harbour house", 20), 4);
+    let other = env.added_text(&lib, "Mountain", &paragraphs("mountain hut", 20), 4);
     let made = mark(&env, &lib, other, 1, 0);
 
-    merge(&env, &lib, kept, other, kept);
+    env.merge(&lib, kept, other, Some((Format::Epub, kept)));
 
     assert_eq!(text_at(&env, &lib, kept, &made.id), None);
     let bookmarks = env.core.book(&lib, kept).unwrap().bookmarks;
@@ -119,14 +83,14 @@ fn a_bookmark_whose_text_is_not_in_the_kept_file_stays_in_the_list_without_a_pag
 #[test]
 fn a_bookmark_of_the_kept_book_goes_to_its_text_in_the_new_file() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
-    let text = paragraphs("harbour house", 80);
-    let kept = added(&env, &lib, "Harbour", &text, 8);
-    let other = added(&env, &lib, "Harbour (1818)", &text, 2);
+    let lib = env.home_library();
+    let text = paragraphs("harbour house", 24);
+    let kept = env.added_text(&lib, "Harbour", &text, 4);
+    let other = env.added_text(&lib, "Harbour (1818)", &text, 2);
     let own = mark(&env, &lib, kept, 4, 0);
     let moved = mark(&env, &lib, other, 4, 30);
 
-    merge(&env, &lib, kept, other, other);
+    env.merge(&lib, kept, other, Some((Format::Epub, other)));
 
     assert_same_text(text_at(&env, &lib, kept, &own.id), &own);
     assert_eq!(
@@ -144,14 +108,14 @@ fn a_bookmark_of_the_kept_book_goes_to_its_text_in_the_new_file() {
 #[test]
 fn a_bookmark_that_comes_after_the_merge_goes_to_its_text_in_the_kept_file() {
     let env = Env::new();
-    let lib = env.core.create_library("Home").unwrap().id;
-    let text = paragraphs("harbour house", 80);
-    let kept = added(&env, &lib, "Harbour", &text, 8);
-    let other = added(&env, &lib, "Harbour (1818)", &text, 2);
+    let lib = env.home_library();
+    let text = paragraphs("harbour house", 24);
+    let kept = env.added_text(&lib, "Harbour", &text, 4);
+    let other = env.added_text(&lib, "Harbour (1818)", &text, 2);
     let made = mark(&env, &lib, other, 4, 0);
     env.core.remove_bookmark(&lib, other, &made.id).unwrap();
 
-    merge(&env, &lib, kept, other, kept);
+    env.merge(&lib, kept, other, Some((Format::Epub, kept)));
     let queued = Queued::Bookmark {
         library: lib.clone(),
         book: other,
