@@ -251,8 +251,9 @@ fn the_corners_of_a_room_darken() {
 
 #[test]
 fn the_time_to_open_the_library_grows_in_line_with_its_books() {
-    ryn_test_rules::cpu::assert_linear("the scene of a hall", 1_500, books, |books| {
-        let library = Library3d::new(books, Tier::Hall);
+    // `the_time_of_a_layout_grows_in_line_with_the_library` measures the layout.
+    let input = |size| Library3d::new(books(size), Tier::Hall);
+    ryn_test_rules::cpu::assert_linear("the scene of a hall", 2_500, input, |library| {
         (scene_of(&library, Light::Day).scene, library.spine_texts())
     });
 }

@@ -9,7 +9,7 @@ use ryn_library3d::layout::{
 };
 use ryn_library3d::movement::player::LOOK_SPEED;
 use ryn_library3d::movement::{EYE, Event, Key, STEP, Trace, Vec3, World};
-use ryn_library3d::order::{family_sections, genre_sections};
+use ryn_library3d::order::{family_sections, genre_sections, shelf_order};
 use ryn_library3d::tier::Tier;
 
 use crate::common::sweep::check_frames;
@@ -38,6 +38,10 @@ fn every_book_has_a_place_in_the_order_and_no_bay_is_empty() {
         assert_eq!(lib.books.len(), books.len(), "{n}");
         let ids: HashSet<usize> = lib.books.iter().map(|b| b.book).collect();
         assert_eq!(ids.len(), books.len(), "{n}: a book stands at two places");
+        // The hall takes the order in the same way, and its many books take long to order again.
+        if lib.tier != Tier::Hall {
+            assert_eq!(lib.order, shelf_order(&books), "{n}");
+        }
         for (pos, b) in lib.books.iter().enumerate() {
             assert_eq!(b.book, lib.order[pos].book);
             assert_eq!(b.genre, lib.order[pos].genre);
@@ -992,7 +996,7 @@ fn the_structure_matches_the_prototype() {
 
 #[test]
 fn the_time_of_a_layout_grows_in_line_with_the_library() {
-    ryn_test_rules::cpu::assert_linear("a layout", 500, common::library, |books| {
+    ryn_test_rules::cpu::assert_linear("a layout", 1_500, common::library, |books| {
         Library3d::new(&books, Tier::Hall)
     });
 }
