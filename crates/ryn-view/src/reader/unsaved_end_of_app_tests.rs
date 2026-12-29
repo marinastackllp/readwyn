@@ -158,7 +158,7 @@ impl PartialBackend for Nowhere {
 #[test]
 fn a_review_typed_after_a_quit_that_stored_nothing_replaces_the_one_before() {
     let unsaved = UnsavedNotes::default();
-    let review = |text: &str| ReviewSave::new(target(), Some("Old".into()), text.into());
+    let review = |text: &str| ReviewSave::new(target(), 1, Some("Old".into()), text.into());
     unsaved.review(review("older"));
     let waiting = unsaved.stop_at_end(&Takes);
     unsaved.store_at_end(&Nowhere, &waiting);
@@ -260,7 +260,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
     }
 
     let unsaved = UnsavedNotes::default();
-    let review = |text: &str| ReviewSave::new(target(), Some("old".into()), text.into());
+    let review = |text: &str| ReviewSave::new(target(), 1, Some("old".into()), text.into());
     let typed = unsaved.typed_texts(|texts| {
         texts.review(review("one"));
         vec![review("one")]
@@ -279,7 +279,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
 #[test]
 fn a_text_that_the_user_discards_during_the_check_does_not_go_to_the_library() {
     let unsaved = UnsavedNotes::default();
-    let review = ReviewSave::new(target(), None, "review".into());
+    let review = ReviewSave::new(target(), 1, None, "review".into());
     let typed = unsaved.typed_texts(|texts| {
         let _ = begin(texts, "h", None, "discarded");
         texts.review(review.clone());
@@ -302,7 +302,7 @@ fn a_discarded_review_stays_discarded_if_another_book_has_a_review_of_the_same_w
             book: BookId(book),
             ..target()
         };
-        ReviewSave::new(target, None, "Good.".into())
+        ReviewSave::new(target, 1, None, "Good.".into())
     };
     let unsaved = UnsavedNotes::default();
     let look = |books: &[u64]| {
@@ -371,7 +371,7 @@ fn a_check_with_a_full_disk_gives_the_typed_review_to_the_library_or_says_that_i
             ..FullDisk::default()
         };
         let unsaved = UnsavedNotes::default();
-        let review = ReviewSave::new(target(), Some("old".into()), "typed".into());
+        let review = ReviewSave::new(target(), 1, Some("old".into()), "typed".into());
         let look = unsaved.typed_texts(|texts| {
             texts.review(review.clone());
             vec![review]
@@ -619,7 +619,7 @@ fn save_on(unsaved: &UnsavedNotes, page: Page, text: &str) -> NoteStore {
 fn save_over(unsaved: &UnsavedNotes, page: Page, opened: &str, text: &str) -> NoteStore {
     match page {
         Page::Book => on_book_page(unsaved, Some(opened), text),
-        Page::Reader => begin(unsaved, "h", Some(opened), text),
+        _ => begin(unsaved, "h", Some(opened), text),
     }
 }
 
@@ -796,7 +796,7 @@ fn a_page_that_saw_the_joined_note_can_change_all_of_it() {
         for (base, text) in [(BOTH, "newer\n\ntyped\n\nmore"), (Some("old"), "")] {
             let store = match page {
                 Page::Book => on_book_page(&unsaved, base, text),
-                Page::Reader => begin(&unsaved, "h", base, text),
+                _ => begin(&unsaved, "h", base, text),
             };
             store.run(&library).unwrap();
         }
@@ -884,7 +884,7 @@ fn a_check_knows_that_the_user_saw_the_joined_note() {
 #[test]
 fn a_waiting_review_names_no_joined_note() {
     let unsaved = UnsavedNotes::default();
-    let review = |text: &str| ReviewSave::new(target(), None, text.into());
+    let review = |text: &str| ReviewSave::new(target(), 1, None, text.into());
     let typed = unsaved.typed_texts(|texts| {
         texts.review(review("one"));
         vec![review("one")]

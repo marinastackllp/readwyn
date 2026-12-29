@@ -642,3 +642,43 @@ fn a_discarded_text_takes_no_equal_text_of_an_earlier_session_with_it() {
         assert!(!app.file().exists(), "a full disk allows only a removal");
     }
 }
+
+#[test]
+fn a_review_that_the_user_emptied_removes_no_other_one_and_the_older_text_waits_on() {
+    for (review, left) in [("New", 0), ("Newest", 1)] {
+        for library_is_away in [false, true] {
+            let way = format!("{review}, away: {library_is_away}");
+            let mut app = App::new();
+            app.set_review(Some("New"));
+            app.quit_with(&app.typed_review(Some(TYPED), &[None]));
+            app.start_again();
+            app.set_review(Some(review));
+            let emptied = app.typed_review(None, &[Some("New"), Some(TYPED)]);
+            if library_is_away {
+                app.quit_with(&emptied);
+            } else {
+                let client = &app.mac.client;
+                assert_eq!(client.store_waiting_notes(&[emptied]), []);
+            }
+            app.start_again();
+            let kept = (left > 0).then_some(review);
+            assert_eq!(app.review().as_deref(), kept, "{way}");
+            assert_eq!(app.undecided().len(), left, "{way}");
+            assert_eq!(app.in_the_file().len(), left, "{way}");
+        }
+    }
+}
+
+#[test]
+fn an_undecided_review_goes_to_the_disk_in_place_of_the_ones_that_it_is_over() {
+    let app = App::new();
+    app.set_review(Some("New"));
+    let older = app.typed_review(Some("one"), &[None]);
+    let client = &app.mac.client;
+    client.keep_waiting_notes(&[older.clone()], &[]).unwrap();
+    assert_eq!(client.store_waiting_notes(&[older.clone()]), []);
+    let typed = app.typed_review(Some(TYPED), &[Some("Old"), Some("one")]);
+    client.keep_undecided_review(&typed, &[older]).unwrap();
+    assert_eq!(app.in_the_file(), [typed.clone()]);
+    assert_eq!(app.undecided(), [typed], "the page shows it at once");
+}

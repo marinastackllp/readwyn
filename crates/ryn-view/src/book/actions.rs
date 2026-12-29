@@ -12,6 +12,7 @@ use super::state::{
     BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete, VoiceNameRequest,
 };
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::reader::unsaved::UnsavedNotes;
 
 pub fn load_detail(
     backend: &dyn Backend,
@@ -27,10 +28,11 @@ pub fn load_detail(
 
 pub fn load_waiting_reviews(
     backend: &dyn Backend,
+    unsaved: &UnsavedNotes,
     target: &BookTarget,
     detail: &BookDetail,
 ) -> Vec<WaitingNote> {
-    backend.waiting_reviews(&target.library, target.book, detail.review.as_deref())
+    unsaved.waiting_reviews(backend, target, detail.review.as_deref())
 }
 
 pub fn load_voice_name(
@@ -223,14 +225,6 @@ pub fn undo_delete(
     annotation: &Annotation,
 ) -> ApiResult<()> {
     backend.restore_highlight(&target.library, target.book, annotation)
-}
-
-pub fn flush_review(
-    backend: &dyn Backend,
-    target: &BookTarget,
-    review: Option<String>,
-) -> ApiResult<()> {
-    backend.set_review(&target.library, target.book, review)
 }
 
 /// While the other Mac cannot be reached, the banner of the library says so already.

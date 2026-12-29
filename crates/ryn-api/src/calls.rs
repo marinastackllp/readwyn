@@ -205,6 +205,21 @@ ReadingCalls {
             book: copy BookId,
             review: owned Option<String>,
         ) -> ApiResult<()>;
+        Reading changes_review ChangeReview
+        fn change_review(
+            &self,
+            library: by_ref LibraryId,
+            book: copy BookId,
+            change: by_ref ReviewChange,
+        ) -> ApiResult<ReviewAnswer> =
+            match self.book(library, book) {
+                Ok(detail) if !change.may_replace(detail.review.as_deref()) => {
+                    Ok(ReviewAnswer::Other(detail.review))
+                }
+                _ => self
+                    .set_review(library, book, change.review.clone())
+                    .map(|()| ReviewAnswer::Stored),
+            };
         Reading after_queue SetReviewSpoilers
         fn set_review_spoilers(
             &self,
@@ -678,7 +693,12 @@ NotebookCalls {
         /// From then on, a library gets its waiting notes before its first book. Only the app calls it:
         /// `readwyn-cli` does not know the pages that the app shows.
         fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());
-        /// The typed reviews of earlier runs that differ from the review `stored` of the library, the
+        /// The library has another review than the user saw, so `review` waits for the decision of the
+        /// user. In one step, the disk of this computer gets it and loses `over`, the reviews that the
+        /// user wrote it over.
+        fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> =
+            self.keep_waiting_notes(std::slice::from_ref(review), over);
+        /// The typed reviews that differ from the review `stored` of the library, the
         /// oldest one first. Neither text may go before the user decides.
         fn waiting_reviews(
             &self,

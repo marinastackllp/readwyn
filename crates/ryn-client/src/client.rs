@@ -647,7 +647,7 @@ impl Client {
         }
     }
 
-    pub(crate) fn lib<T>(&self, f: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
+    fn lib<T>(&self, f: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
         self.restored()?;
         self.lib_at(self.remote_wired(), f)
     }
@@ -1594,6 +1594,12 @@ macro_rules! client_path {
             .waiting_notes
             .keep_later_save($library, $book, None, $review.as_deref())?;
         $client.change_after_queue(|b| b.$method($library, $book, $review))
+    }};
+    (changes_review $client:ident $method:ident ($library:expr, $book:expr, $change:expr)) => {{
+        $client
+            .waiting_notes
+            .keep_later_save($library, $book, None, $change.review.as_deref())?;
+        $client.change_after_queue(|b| b.$method($library, $book, $change))
     }};
     (or_default $client:ident $method:ident ($($arg:expr),*)) => {
         match $client.lib(|b| b.$method($($arg),*)) {
@@ -2757,7 +2763,7 @@ impl NotebookCalls for Client {
 
     fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let _shown = self.waiting_notes.shown.lock();
-        self.store_in_libraries(notes).0
+        self.store_notes(notes)
     }
 
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
@@ -2765,6 +2771,11 @@ impl NotebookCalls for Client {
             .come_first
             .store(true, std::sync::atomic::Ordering::SeqCst);
         Ok(())
+    }
+
+    fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> {
+        self.waiting_notes
+            .change(std::slice::from_ref(review), over)
     }
 
     fn waiting_reviews(

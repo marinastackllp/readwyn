@@ -1263,6 +1263,14 @@ impl NotebookCalls for Wired {
         Ok(())
     }
 
+    fn keep_undecided_review(
+        &self,
+        _review: &ryn_api::WaitingNote,
+        _over: &[ryn_api::WaitingNote],
+    ) -> ApiResult<()> {
+        not_here()
+    }
+
     fn waiting_reviews(
         &self,
         _library: &LibraryId,

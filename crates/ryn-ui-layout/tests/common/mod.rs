@@ -1759,6 +1759,8 @@ impl ryn_api::PartialBackend for Fake {
             let is_decided = notes.iter().any(|note| note == old || note.is_over(old));
             left.contains(old) || !is_decided
         });
+        // As the client: a review that still waited is in the file one time.
+        waiting.dedup();
         left.into_iter().filter(|n| !waiting.contains(n)).collect()
     }
     fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {

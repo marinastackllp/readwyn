@@ -9,11 +9,29 @@ use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::fault::io_error;
 use ryn_api::{
-    ApiError, ApiResult, BookId, ErrorKind, LibraryId, ReviewStep, Timestamp, WaitingNote,
+    ApiError, ApiResult, BookId, ErrorKind, LibraryId, ReviewAnswer, ReviewStep, Timestamp,
+    WaitingNote,
 };
 use ryn_core::config::{set_aside, write_if_changed};
 
 use crate::client::Client;
+
+enum Took {
+    /// The library has the text of the note.
+    Text,
+    /// The user emptied a review, and the library has another one: the note has no text for it.
+    Nothing,
+}
+
+#[derive(Default)]
+struct StoredNotes {
+    /// The notes that still wait.
+    left: Vec<WaitingNote>,
+    /// The ones that need no store any more.
+    ended: Vec<WaitingNote>,
+    /// The ended ones of [`Took::Nothing`]. The reviews that such a note is over still wait.
+    without_text: Vec<WaitingNote>,
+}
 
 pub(crate) struct WaitingNotes {
     file: PathBuf,
@@ -94,7 +112,7 @@ impl WaitingNotes {
         write_if_changed(&self.file, &json).map(|_| ())
     }
 
-    fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
+    pub(crate) fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
         self.update(|notes| {
             remove_each(notes, remove);
             // The newest one is last: `store_in_libraries` asks for that order.
@@ -111,14 +129,18 @@ impl WaitingNotes {
         Ok(())
     }
 
-    /// The fields of `typed` are closed. The texts that are not `left` are in their library.
-    fn end_typed(&self, typed: &[WaitingNote], left: &[WaitingNote]) -> ApiResult<()> {
+    /// The fields of `typed` are closed.
+    fn end_typed(&self, typed: &[WaitingNote], stored: &StoredNotes) -> ApiResult<()> {
         let mut typed_now = self.typed_now.lock();
         typed_now.clear();
         self.update(|notes| {
             remove_each(notes, typed);
-            notes.retain(|older| !typed.iter().any(|note| note.is_over(older)));
-            notes.extend_from_slice(left);
+            let mut decided = typed.to_vec();
+            remove_each(&mut decided, &stored.without_text);
+            notes.retain(|older| !decided.iter().any(|note| note.is_over(older)));
+            // A review that still waited can be there already. The newest one is last.
+            notes.retain(|note| note.highlight.is_some() || !stored.left.contains(note));
+            notes.extend_from_slice(&stored.left);
         })
     }
 
@@ -194,8 +216,8 @@ impl Client {
         if notes.is_empty() {
             return false;
         }
-        let (_, stored) = self.store_in_libraries(&notes);
-        if let Err(error) = self.waiting_notes.change(&[], &stored) {
+        let stored = self.store_in_libraries(&notes);
+        if let Err(error) = self.waiting_notes.change(&[], &stored.ended) {
             log::warn!("stored notes still wait in the file: {}", error.message);
         }
         true
@@ -203,25 +225,25 @@ impl Client {
 
     pub(crate) fn end_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let _shown = self.waiting_notes.shown.lock();
-        let (mut left, _) = self.store_in_libraries(notes);
-        if let Err(error) = self.waiting_notes.end_typed(notes, &left) {
+        let stored = self.store_in_libraries(notes);
+        if let Err(error) = self.waiting_notes.end_typed(notes, &stored) {
             log::warn!("the notes that wait are not in the file: {}", error.message);
         }
         let in_file = self.waiting_notes.read();
+        let mut left = stored.left;
         left.retain(|note| !in_file.contains(note));
         left
     }
 
-    /// Gives the notes that still wait, and the stored ones.
-    pub(crate) fn store_in_libraries(
-        &self,
-        notes: &[WaitingNote],
-    ) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
+    /// Gives the notes that still wait.
+    pub(crate) fn store_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        self.store_in_libraries(notes).left
+    }
+
+    fn store_in_libraries(&self, notes: &[WaitingNote]) -> StoredNotes {
         let mut notes = notes.to_vec();
-        // The user saw an older review that a later one is over, and it needs no store.
-        let mut is_stored: Vec<bool> = (notes.iter().enumerate())
-            .map(|(at, note)| notes[at + 1..].iter().any(|later| later.is_over(note)))
-            .collect();
+        let mut has_ended = vec![false; notes.len()];
+        let mut without_text = Vec::new();
         let mut away = HashSet::new();
         // The newest review of a book first: an older one must not replace it, and must not go
         // into the library while the newest one waits.
@@ -234,43 +256,54 @@ impl Client {
             let note = notes[at].clone();
             let of_book = (note.library.clone(), note.book);
             // Each call to a computer that is away waits some seconds.
-            if is_stored[at] || away.contains(&note.library) || newer_waits.contains(&of_book) {
+            if has_ended[at] || away.contains(&note.library) || newer_waits.contains(&of_book) {
                 continue;
             }
-            match self.store_waiting_note(&note) {
-                Ok(()) => {
-                    is_stored[at] = true;
-                    if note.highlight.is_none() {
-                        for older in &mut notes[..at] {
-                            if older.is_of(&note.library, note.book, None) {
-                                older.keep_later_save(note.text.as_deref());
-                            }
+            let took = self.store_waiting_note(&note);
+            has_ended[at] = took.is_ok();
+            if let Err(error) = &took {
+                log::warn!("a typed note waits: {}", error.message);
+                if error.kind == ErrorKind::Network {
+                    away.insert(note.library.clone());
+                }
+            }
+            if note.highlight.is_some() {
+                continue;
+            }
+            match took {
+                Ok(Took::Nothing) => without_text.push(note),
+                // The user decided about the older reviews that this one is over: it goes on alone.
+                _ => {
+                    for (older, has_ended) in notes[..at].iter().zip(&mut has_ended) {
+                        *has_ended |= note.is_over(older);
+                    }
+                    if took.is_err() {
+                        newer_waits.insert(of_book);
+                        continue;
+                    }
+                    for older in &mut notes[..at] {
+                        if older.is_of(&note.library, note.book, None) {
+                            older.keep_later_save(note.text.as_deref());
                         }
                     }
                 }
-                Err(error) => {
-                    log::warn!("a typed note waits: {}", error.message);
-                    if error.kind == ErrorKind::Network {
-                        away.insert(note.library.clone());
-                    }
-                    if note.highlight.is_none() {
-                        newer_waits.insert(of_book);
-                    }
-                }
             }
         }
-        let (mut left, mut stored) = (Vec::new(), Vec::new());
-        for (note, is_stored) in notes.into_iter().zip(is_stored) {
-            if is_stored {
-                stored.push(note);
+        let mut stored = StoredNotes {
+            without_text,
+            ..StoredNotes::default()
+        };
+        for (note, has_ended) in notes.into_iter().zip(has_ended) {
+            if has_ended {
+                stored.ended.push(note);
             } else {
-                left.push(note);
+                stored.left.push(note);
             }
         }
-        (left, stored)
+        stored
     }
 
-    fn store_waiting_note(&self, note: &WaitingNote) -> ApiResult<()> {
+    fn store_waiting_note(&self, note: &WaitingNote) -> ApiResult<Took> {
         let (library, book) = (&note.library, note.book);
         let Some(id) = note.highlight.as_deref() else {
             return self.store_waiting_review(note);
@@ -291,28 +324,25 @@ impl Client {
         let mut note = note.clone();
         self.offline.follow(&mut note);
         match note.change_of(highlight.note.as_deref()) {
-            Some(change) => self.update_highlight(library, book, id, &change).map(drop),
-            None => Ok(()),
+            Some(change) => {
+                self.update_highlight(library, book, id, &change)?;
+                Ok(Took::Text)
+            }
+            None => Ok(Took::Text),
         }
     }
 
-    fn store_waiting_review(&self, note: &WaitingNote) -> ApiResult<()> {
-        let (library, book, text) = (&note.library, note.book, &note.text);
-        if let Err(error) = self.queue_sent()
-            && error.kind == ErrorKind::Network
-        {
-            return Err(error);
-        }
-        // Not the copy of an offline library: a save whose reply was lost can have changed the review.
-        let detail = self.lib(|b| b.book(library, book))?;
-        match note.review_step(detail.review.as_deref()) {
-            ReviewStep::Done => {
-                self.waiting_notes
-                    .keep_later_save(library, book, None, text.as_deref())
-            }
-            ReviewStep::Store => self.set_review(library, book, text.clone()),
+    fn store_waiting_review(&self, note: &WaitingNote) -> ApiResult<Took> {
+        let change = note.review_change();
+        let ReviewAnswer::Other(stored) = self.change_review(&note.library, note.book, &change)?
+        else {
+            return Ok(Took::Text);
+        };
+        match note.review_step(stored.as_deref()) {
+            ReviewStep::Done if note.text.is_some() => Ok(Took::Text),
+            ReviewStep::Done => Ok(Took::Nothing),
             // Not UI text: only the log shows it.
-            ReviewStep::KeepBoth => Err(ApiError::other("the library has another review")),
+            _ => Err(ApiError::other("the library has another review")),
         }
     }
 }

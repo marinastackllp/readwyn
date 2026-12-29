@@ -693,3 +693,72 @@ fn the_end_waits_for_the_store_of_a_review_that_runs() {
     });
     assert_eq!(*library.reviews.lock().unwrap(), [Some("one".to_owned())]);
 }
+
+/// The library was away while the user typed, and it has a review of another computer now.
+#[test]
+fn a_repeated_save_replaces_no_review_that_the_field_did_not_show() {
+    let computer = Computer::new();
+    computer.set_review("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    computer.fail(true);
+    replace_review(vcx, TYPED);
+    wait_for_the_save(vcx);
+    computer.set_review(OTHER_REVIEW);
+    computer.fail(false);
+    vcx.executor().advance_clock(Duration::from_secs(60));
+    vcx.run_until_parked();
+    assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW));
+    assert_eq!(review_field(&view, vcx), BOTH_REVIEWS);
+    let line = |vcx: &VisualTestContext| view.read_with(vcx, |v, _| v.state.book.review.line());
+    assert_eq!(line(vcx), ReviewLine::NotSaved);
+    assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
+
+    vcx.simulate_input("!");
+    let both = format!("{BOTH_REVIEWS}!");
+    assert_eq!(
+        review_field(&view, vcx),
+        both,
+        "the caret stays in the typed text"
+    );
+    wait_for_the_save(vcx);
+    assert_eq!(computer.review(), Some(both));
+    assert_eq!(line(vcx), ReviewLine::Saved);
+    assert_eq!(computer.waiting(), []);
+}
+
+/// The user takes a letter back while its save runs, and quits after each count of the tasks of the
+/// app.
+#[test]
+fn a_quit_during_a_save_loses_no_typed_review() {
+    let mut with_reply = 0;
+    for tasks in 0..12 {
+        let computer = quit_with_two_reviews();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_review(&view, vcx);
+        let press_at_once = |vcx: &mut VisualTestContext, key: &str| {
+            let key = gpui::Keystroke::parse(key).expect("a key");
+            vcx.update(|window, cx| window.dispatch_keystroke(key, cx));
+        };
+        press_at_once(vcx, "x");
+        view.update_in(vcx, |v, _, cx| v.save_review(cx));
+        for _ in 0..tasks {
+            vcx.executor().tick();
+        }
+        // With the reply, the text with the letter is the decision of the user.
+        let is_saved = view.read_with(vcx, |v, _| v.state.book.review.line() == ReviewLine::Saved);
+        with_reply += usize::from(is_saved);
+        press_at_once(vcx, "backspace");
+        end(true, view, vcx);
+        let (review, waiting) = if is_saved {
+            (BOTH_REVIEWS, vec![])
+        } else {
+            (OTHER_REVIEW, vec![Some(TYPED.to_owned())])
+        };
+        assert_eq!(computer.review().as_deref(), Some(review), "{tasks}");
+        assert_eq!(computer.waiting(), waiting, "{tasks}");
+    }
+    assert!((1..12).contains(&with_reply), "{with_reply}");
+}

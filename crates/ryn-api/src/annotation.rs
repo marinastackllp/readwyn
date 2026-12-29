@@ -268,6 +268,31 @@ pub enum ReviewStep {
     KeepBoth,
 }
 
+/// The library stores `review` only if it has a review of `replaces` or this one already. It keeps
+/// each other one: the user did not see it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ReviewChange {
+    pub review: Option<String>,
+    /// As in [`WaitingNote`].
+    #[serde(default)]
+    pub replaces: Vec<Option<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewAnswer {
+    Stored,
+    /// The library changed nothing. It has this review.
+    Other(Option<String>),
+}
+
+impl ReviewChange {
+    pub fn may_replace(&self, stored: Option<&str>) -> bool {
+        let mut known = self.replaces.iter().chain([&self.review]);
+        known.any(|review| review_text(review.as_deref()) == review_text(stored))
+    }
+}
+
 /// The library stores a review without the spaces at its ends, and no empty review.
 pub fn review_text(review: Option<&str>) -> Option<&str> {
     review.map(str::trim).filter(|review| !review.is_empty())
@@ -303,6 +328,30 @@ impl WaitingNote {
             ReviewStep::Done
         } else {
             ReviewStep::KeepBoth
+        }
+    }
+
+    /// A call has a limit of bytes, and each save without an answer adds a review to `replaces`. The
+    /// first one and the newest ones stay. If the library has another one, the user decides.
+    pub fn limit_replaces(&mut self) {
+        let mut room = crate::MAX_REVIEW;
+        let mut later = self.replaces.iter().skip(1).rev();
+        let too_much = later.position(|review| {
+            let bytes = review.as_ref().map_or(0, String::len);
+            let has_room = bytes <= room;
+            room = room.saturating_sub(bytes);
+            !has_room
+        });
+        if let Some(newest) = too_much {
+            let end = self.replaces.len() - newest;
+            self.replaces.drain(1..end);
+        }
+    }
+
+    pub fn review_change(&self) -> ReviewChange {
+        ReviewChange {
+            review: self.text.clone(),
+            replaces: self.replaces.clone(),
         }
     }
 

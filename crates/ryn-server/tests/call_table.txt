@@ -36,6 +36,7 @@ Reading false {"call":"set_status","library":"l","book":1,"status":"to-read"}
 Reading false {"call":"set_shelf","library":"l","book":1,"shelf":"s","on":true}
 Reading false {"call":"set_rating","library":"l","book":1,"rating":4}
 Reading false {"call":"set_review","library":"l","book":1,"review":"s"}
+Reading false {"call":"change_review","library":"l","book":1,"change":{"review":"s","replaces":[null,"t"]}}
 Reading false {"call":"record_progress","library":"l","book":1,"percent":0.5}
 Reading false {"call":"set_review_spoilers","library":"l","book":1,"spoilers":true}
 Admin false {"call":"fetch_metadata","library":"l","book":1}

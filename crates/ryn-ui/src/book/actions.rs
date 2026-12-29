@@ -659,6 +659,7 @@ impl LibraryWindow {
         };
         self.wait_for_detail(book, cx);
         let asked = request.clone();
+        let unsaved = crate::shared::unsaved_notes(cx);
         self.call_result(
             None,
             cx,
@@ -667,6 +668,7 @@ impl LibraryWindow {
                 let waiting = match &detail {
                     Ok(Some(detail)) => ryn_view::book::actions::load_waiting_reviews(
                         backend,
+                        &unsaved,
                         &request.target,
                         detail,
                     ),

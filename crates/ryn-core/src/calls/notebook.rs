@@ -121,6 +121,15 @@ impl NotebookCalls for Core {
         Ok(())
     }
 
+    fn keep_undecided_review(
+        &self,
+        _review: &ryn_api::WaitingNote,
+        _over: &[ryn_api::WaitingNote],
+    ) -> ApiResult<()> {
+        // Not UI text: an error for developers: the app does not make this call on the core.
+        Err(ApiError::other("waiting notes are not supported"))
+    }
+
     fn waiting_reviews(
         &self,
         _library: &LibraryId,

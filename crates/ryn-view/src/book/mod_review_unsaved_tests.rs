@@ -90,7 +90,11 @@ impl Window {
         if !book.review.begin_save(save) {
             return;
         }
-        if actions::flush_review(&self.mac, &save.target, save.review.clone()).is_ok() {
+        if (self
+            .mac
+            .set_review(&save.target.library, save.target.book, save.review.clone()))
+        .is_ok()
+        {
             book.apply_review_saved(&save.target, &save.text, &self.field);
         } else {
             book.review.save_failed(&save.target);

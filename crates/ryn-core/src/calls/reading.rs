@@ -65,6 +65,24 @@ impl ReadingCalls for Core {
         })
     }
 
+    fn change_review(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        change: &ryn_api::ReviewChange,
+    ) -> ApiResult<ryn_api::ReviewAnswer> {
+        reading::check_review(change.review.as_deref())?;
+        self.with_store(library, |store| {
+            let state = ryn_host::store::reading_state(store, book)?;
+            if !change.may_replace(state.review.as_deref()) {
+                return Ok(ryn_api::ReviewAnswer::Other(state.review));
+            }
+            let events = reading::review_events(book, &state, change.review.clone(), store.now());
+            ryn_host::store::append(store, events)?;
+            Ok(ryn_api::ReviewAnswer::Stored)
+        })
+    }
+
     fn set_review_spoilers(
         &self,
         library: &LibraryId,

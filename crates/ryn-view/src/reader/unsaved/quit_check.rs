@@ -230,7 +230,8 @@ impl UnsavedNotes {
             ..Notes::default()
         };
         let now = stored.in_libraries(backend);
-        for kept in &in_library {
+        // A library with another review did not take the decision to remove the review.
+        for kept in in_library.iter().filter(|kept| kept.note.text.is_some()) {
             drop_decided(backend, &kept.over);
         }
         (self.notes.lock()).library_took(&texts, &in_library, before, now);

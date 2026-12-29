@@ -794,6 +794,8 @@ fn a_loaded_book_first_saves_the_waiting_review_of_another_book() {
     second.review = None;
     let fields = book.apply_detail_fields(Some(library()), &second, "New.");
     assert!(fields.flush);
+    let draft = fields.save.as_ref().expect("a changed review").draft;
+    assert_ne!(draft, 0, "0 is no field");
     assert_eq!(
         fields.save,
         Some(ReviewSave {
@@ -801,6 +803,7 @@ fn a_loaded_book_first_saves_the_waiting_review_of_another_book() {
                 library: library(),
                 book: BookId(1),
             },
+            draft,
             saved: Some("Old.".into()),
             text: "New.".into(),
             review: Some("New.".into()),

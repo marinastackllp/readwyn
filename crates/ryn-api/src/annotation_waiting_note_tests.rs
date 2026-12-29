@@ -202,3 +202,28 @@ fn joined_notes_have_each_text_one_time() {
         );
     }
 }
+
+#[test]
+fn a_review_names_its_first_one_and_the_newest_ones_that_a_call_has_room_for() {
+    let long = |letter: &str| Some(letter.repeat(crate::MAX_REVIEW / 2));
+    let all = vec![
+        Some("saved".to_owned()),
+        None,
+        long("a"),
+        long("b"),
+        long("c"),
+    ];
+    let mut review = WaitingNote {
+        highlight: None,
+        replaces: all.clone(),
+        ..note(Some("typed"), &[])
+    };
+    review.limit_replaces();
+    assert_eq!(review.replaces, [&all[..1], &all[3..]].concat());
+    let once = review.clone();
+    review.limit_replaces();
+    assert_eq!(review, once);
+    review.replaces.clear();
+    review.limit_replaces();
+    assert_eq!(review.replaces, []);
+}

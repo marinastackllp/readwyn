@@ -130,21 +130,26 @@ pub struct DeviceFilesRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewSave {
     pub target: BookTarget,
+    /// The number of the [`super::ReviewDraft`].
+    pub draft: u64,
     /// The text that the library had. `None`: only an earlier save of the book knows it.
     pub saved: Option<String>,
     pub text: String,
     pub review: Option<String>,
-    /// The typed reviews of earlier runs that the field showed: the user wrote this text over them.
+    /// The waiting reviews that the field showed: the user wrote this text over them.
     pub over: Vec<WaitingNote>,
-    /// The typed reviews that still wait: this save only gives the library its own review again.
+    /// Not empty: the user took back a text whose save can have reached the library, and this save
+    /// gives the library its own review again. The user did not decide about these typed reviews. The
+    /// save of that text can have taken them off the disk, so the quit writes them there again.
     pub beside: Vec<WaitingNote>,
 }
 
 impl ReviewSave {
-    pub(crate) fn new(target: BookTarget, saved: Option<String>, text: String) -> Self {
+    pub(crate) fn new(target: BookTarget, draft: u64, saved: Option<String>, text: String) -> Self {
         let review = (!text.trim().is_empty()).then(|| text.clone());
         Self {
             target,
+            draft,
             saved,
             text,
             review,
@@ -286,27 +291,42 @@ impl BookState {
         text: &str,
         current: &str,
     ) -> super::ReviewSaved {
-        let shown = self.review.is_for(Some(&target.library), target.book);
-        let saved = self.review.saved(target, text, current);
-        if shown {
-            self.review_fresh_from = self.details_asked + 1;
+        self.library_has_review(target, text);
+        self.review.saved(target, text, current)
+    }
+
+    pub fn apply_other_review(
+        &mut self,
+        target: &BookTarget,
+        sent: &str,
+        review: Option<String>,
+        waiting: Vec<WaitingNote>,
+        current: &str,
+    ) -> super::OtherReview {
+        self.library_has_review(target, review.as_deref().unwrap_or_default());
+        (self.review).other_review(target, sent, review, waiting, current)
+    }
+
+    fn library_has_review(&mut self, target: &BookTarget, review: &str) {
+        if !self.review.is_for(Some(&target.library), target.book) {
+            return;
         }
-        if let Some(detail) = self
-            .detail
-            .as_mut()
-            .filter(|d| shown && d.row.id == target.book)
-        {
-            detail.review = Some(text.to_owned());
+        self.review_fresh_from = self.details_asked + 1;
+        if let Some(detail) = (self.detail.as_mut()).filter(|d| d.row.id == target.book) {
+            detail.review = Some(review.to_owned());
         }
-        saved
     }
 
     /// Call it before `apply_detail_fields`, with the reviews that wait beside the loaded book.
     pub fn apply_waiting_reviews(&mut self, asked: &DetailRequest, waiting: Vec<WaitingNote>) {
-        // The save after such a load can have taken them.
         let is_old = asked.seq < self.review_fresh_from
             && (self.review).is_for(Some(&asked.target.library), asked.target.book);
-        self.review.waiting = if is_old { Vec::new() } else { waiting };
+        // The save after such a load can have changed them.
+        self.review.waiting = if is_old {
+            self.review.waiting_in_field()
+        } else {
+            waiting
+        };
     }
 
     pub fn apply_detail_fields(
@@ -724,7 +744,7 @@ impl ViewState {
             && self.book.review.is_for(Some(&asked.target.library), book)
             && let Some(detail) = self.book.detail.as_mut()
         {
-            detail.review = Some(self.book.review.saved.clone());
+            detail.review = Some(self.book.review.of_library().to_owned());
         }
         DetailLoaded::Stored { highlights }
     }

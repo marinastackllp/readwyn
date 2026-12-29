@@ -21,7 +21,7 @@ use ryn_store::StepClock;
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
-use ryn_view::reader::unsaved::UnsavedNotes;
+use ryn_view::reader::unsaved::{ReviewOutcome, UnsavedNotes};
 
 use crate::one_computer::{WAIT, services};
 
@@ -6675,7 +6675,7 @@ impl<'a> ReviewPage<'a> {
         self.state.open_book(book);
         let asked = self.state.detail_request(book).unwrap();
         let detail = actions::load_detail(client, &asked).unwrap().unwrap();
-        let waiting = actions::load_waiting_reviews(client, &asked.target, &detail);
+        let waiting = actions::load_waiting_reviews(client, &self.unsaved, &asked.target, &detail);
         self.state.apply_book_detail(&asked, Some(detail.clone()));
         let state = &mut self.state.book;
         state.apply_waiting_reviews(&asked, waiting);
@@ -6694,14 +6694,38 @@ impl<'a> ReviewPage<'a> {
     /// As the window does after the pause of the user.
     fn change(&mut self, text: &str) {
         self.type_only(text);
+        let save = self.begin_save();
+        let result = self.unsaved.review(save.clone()).run(&self.mac.client);
+        self.answer(&save, result);
+    }
+
+    fn begin_save(&mut self) -> ryn_view::book::ReviewSave {
         let draft = &mut self.state.book.review;
-        let save = draft.save_request(text).unwrap();
+        let save = draft.save_request(&self.field).unwrap();
         assert!(draft.begin_save(&save));
-        let stored = self.unsaved.review(save.clone()).run(&self.mac.client);
-        if stored.is_ok() {
-            (self.state.book).apply_review_saved(&save.target, &save.text, text);
-        } else {
-            draft.save_failed(&save.target);
+        save
+    }
+
+    fn answer(
+        &mut self,
+        save: &ryn_view::book::ReviewSave,
+        result: ryn_api::ApiResult<ReviewOutcome>,
+    ) {
+        use ryn_view::book::OtherReview;
+        let (book, target) = (&mut self.state.book, &save.target);
+        match result {
+            Ok(ReviewOutcome::Stored) => {
+                book.apply_review_saved(target, &save.text, &self.field);
+            }
+            Ok(ReviewOutcome::Other { review, waiting }) => {
+                let next =
+                    book.apply_other_review(target, &save.text, review, waiting, &self.field);
+                if let OtherReview::Waits { field, waiting } = next {
+                    self.field = field.unwrap_or_else(|| self.field.clone());
+                    (self.unsaved).keep_undecided(&self.mac.client, target, save.draft, &waiting);
+                }
+            }
+            Err(_) => book.review.save_failed(target),
         }
     }
 
@@ -6773,4 +6797,163 @@ fn a_review_of_a_quit_without_the_library_waits_also_if_the_offline_copy_has_it(
     b.client.check_connection().unwrap();
     assert_eq!(b.client.store_waiting_notes(&waiting), []);
     assert_eq!(a.client.book(&library, book).unwrap().review, old);
+}
+
+/// The library has "New.", the typed review waits, and the field shows both.
+fn page_with_two_reviews<'a>(
+    a: &Mac,
+    b: &'a Mac,
+    library: &LibraryId,
+    book: BookId,
+) -> ReviewPage<'a> {
+    let mut page = ReviewPage::open(b, library, book);
+    page.type_only("Typed.");
+    let new = Some("New.".into());
+    a.client.set_review(library, book, new).unwrap();
+    page.quit();
+    let page = ReviewPage::open(b, library, book);
+    assert_eq!(page.field, "New.\n\nTyped.");
+    page
+}
+
+/// The user types a letter, takes it back while its save runs or before the page has the reply, and
+/// quits. The save took the typed review off the disk.
+#[test]
+fn a_quit_beside_a_save_loses_no_typed_review_that_the_user_put_back() {
+    for runs in [true, false] {
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        let on_a = || a.client.book(&library, book).unwrap().review;
+        let mut page = page_with_two_reviews(&a, &b, &library, book);
+        page.type_only("New.\n\nTyped.x");
+        let save = page.begin_save();
+        let store = page.unsaved.review(save);
+        let client = &b.client;
+        if runs {
+            std::thread::scope(|scope| {
+                // In the scope: a panic drops it, and the store ends.
+                let (go, goes) = std::sync::mpsc::channel();
+                *relay.late.lock().unwrap() = Some(goes);
+                let run = scope.spawn(move || store.run(client));
+                wait_until("the library has the text", || {
+                    on_a().as_deref() == Some("New.\n\nTyped.x")
+                });
+                page.type_only("New.\n\nTyped.");
+                let end = scope.spawn(move || page.quit());
+                let file = b.paths.app_support.join("waiting-notes.json");
+                wait_until("the quit wrote the disk", || {
+                    std::fs::read_to_string(&file).unwrap().contains("Typed.x")
+                });
+                go.send(()).unwrap();
+                assert_eq!(run.join().unwrap(), Ok(ReviewOutcome::Stored));
+                end.join().unwrap();
+            });
+        } else {
+            assert_eq!(store.run(client), Ok(ReviewOutcome::Stored));
+            page.type_only("New.\n\nTyped.");
+            page.quit();
+        }
+        assert_eq!(on_a().as_deref(), Some("New."), "runs: {runs}");
+        let page = ReviewPage::open(&b, &library, book);
+        assert_eq!(page.field, "New.\n\nTyped.", "runs: {runs}");
+    }
+}
+
+/// The user types while the library is away, and another computer writes a review meanwhile.
+#[test]
+fn a_repeated_save_replaces_no_review_of_another_computer() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let on_a = || a.client.book(&library, book).unwrap().review;
+    let mut page = ReviewPage::open(&b, &library, book);
+    relay.cut_open_connections();
+    page.change("Typed.");
+    a.client
+        .set_review(&library, book, Some("New.".into()))
+        .unwrap();
+    relay.open();
+    b.client.check_connection().unwrap();
+    page.change("Typed.");
+    assert_eq!(on_a().as_deref(), Some("New."));
+    assert_eq!(page.field, "New.\n\nTyped.");
+    let line = page.state.book.review.line();
+    assert_eq!(line, ryn_view::book::ReviewLine::NotSaved);
+    // Without a change by the user, the next start shows both again.
+    page.quit();
+    let mut page = ReviewPage::open(&b, &library, book);
+    assert_eq!(page.field, "New.\n\nTyped.");
+    page.change("Typed.");
+    assert_eq!(on_a().as_deref(), Some("Typed."));
+    assert_eq!(b.client.waiting_reviews(&library, book, Some("-")), []);
+}
+
+/// A read of the book can give the offline copy, which has no review of the other computer.
+#[test]
+fn a_step_back_after_a_failed_read_replaces_no_review_of_another_computer() {
+    struct WithoutReads<'a>(&'a Mac, &'a Relay);
+    impl ryn_api::PartialBackend for WithoutReads<'_> {
+        fn book(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ryn_api::ApiResult<ryn_api::BookDetail> {
+            self.1.cut_open_connections();
+            let detail = self.0.client.book(library, book);
+            self.1.open();
+            self.0.client.check_connection().unwrap();
+            detail
+        }
+        fn change_review(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+            change: &ryn_api::ReviewChange,
+        ) -> ryn_api::ApiResult<ryn_api::ReviewAnswer> {
+            self.0.client.change_review(library, book, change)
+        }
+        fn keep_waiting_notes(
+            &self,
+            notes: &[ryn_api::WaitingNote],
+            old: &[ryn_api::WaitingNote],
+        ) -> ryn_api::ApiResult<()> {
+            self.0.client.keep_waiting_notes(notes, old)
+        }
+    }
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let mut page = page_with_two_reviews(&a, &b, &library, book);
+    relay.cut_open_connections();
+    page.change("New.\n\nTyped.x");
+    relay.open();
+    b.client.check_connection().unwrap();
+    let newest = Some("Newest.".into());
+    a.client.set_review(&library, book, newest).unwrap();
+    page.type_only("New.\n\nTyped.");
+    let save = page.begin_save();
+    let result = (page.unsaved.review(save.clone())).run(&WithoutReads(&b, &relay));
+    page.answer(&save, result);
+    let review = a.client.book(&library, book).unwrap().review;
+    assert_eq!(review.as_deref(), Some("Newest."));
+    assert_eq!(page.field, "Newest.\n\nTyped.");
+    let waiting = b.client.waiting_reviews(&library, book, Some("Newest."));
+    assert_eq!(waiting.len(), 1);
+}
+
+/// Two fields of one app share the list of unsaved texts, and neither shows the text of the other.
+#[test]
+fn a_step_back_replaces_no_review_of_another_field_of_the_app() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let mut one = page_with_two_reviews(&a, &b, &library, book);
+    let mut two = ReviewPage::open(&b, &library, book);
+    two.unsaved = one.unsaved.clone();
+    relay.cut_open_connections();
+    one.change("New.\n\nTyped.x");
+    relay.open();
+    b.client.check_connection().unwrap();
+    two.change("Mine of field two.");
+    one.change("New.\n\nTyped.");
+    let review = a.client.book(&library, book).unwrap().review;
+    assert_eq!(review.as_deref(), Some("Mine of field two."));
+    assert!(
+        one.field.starts_with("Mine of field two."),
+        "{:?}",
+        one.field
+    );
 }

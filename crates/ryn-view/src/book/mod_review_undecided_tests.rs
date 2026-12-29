@@ -4,8 +4,8 @@ use ryn_api::{
     WaitingNote,
 };
 
-use super::{ReviewField, ReviewLine, actions};
-use crate::reader::unsaved::UnsavedNotes;
+use super::{OtherReview, ReviewField, ReviewLine, ReviewSave, actions};
+use crate::reader::unsaved::{ReviewOutcome, UnsavedNotes};
 use crate::state::ViewState;
 
 const BOOK: BookId = BookId(1);
@@ -50,8 +50,10 @@ impl PartialBackend for Computer {
         Ok(())
     }
 
-    fn keep_waiting_notes(&self, _: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
-        self.file.lock().retain(|note| !old.contains(note));
+    fn keep_waiting_notes(&self, new: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        let mut file = self.file.lock();
+        file.retain(|note| !old.iter().any(|old| old.has_text_of(note)));
+        file.extend_from_slice(new);
         Ok(())
     }
 
@@ -100,7 +102,8 @@ impl Page {
         let asked = self.state.detail_request(book).expect("a library is open");
         let detail = actions::load_detail(&self.computer, &asked).expect("the book loads");
         let detail = detail.expect("the library has the book");
-        let waiting = actions::load_waiting_reviews(&self.computer, &asked.target, &detail);
+        let waiting =
+            actions::load_waiting_reviews(&self.computer, &self.unsaved, &asked.target, &detail);
         self.state.apply_book_detail(&asked, Some(detail.clone()));
         self.state.book.apply_waiting_reviews(&asked, waiting);
         let fields = (self.state.book).apply_detail_fields(Some(library()), &detail, &self.field);
@@ -116,14 +119,35 @@ impl Page {
     }
 
     fn save(&mut self) {
+        let save = self.begin_save();
+        let result = self.unsaved.review(save.clone()).run(&self.computer);
+        self.answer(&save, result);
+    }
+
+    fn begin_save(&mut self) -> ReviewSave {
         let save = self.state.book.review.save_request(&self.field);
         let save = save.expect("the user changed the field");
         assert!(self.state.book.review.begin_save(&save));
-        let store = self.unsaved.review(save.clone());
-        if store.run(&self.computer).is_ok() {
-            (self.state.book).apply_review_saved(&save.target, &save.text, &self.field);
-        } else {
-            self.state.book.review.save_failed(&save.target);
+        save
+    }
+
+    /// As the window does with the answer of a save.
+    fn answer(&mut self, save: &ReviewSave, result: ApiResult<ReviewOutcome>) {
+        let book = &mut self.state.book;
+        match result {
+            Ok(ReviewOutcome::Stored) => {
+                book.apply_review_saved(&save.target, &save.text, &self.field);
+            }
+            Ok(ReviewOutcome::Other { review, waiting }) => {
+                let next =
+                    book.apply_other_review(&save.target, &save.text, review, waiting, &self.field);
+                if let OtherReview::Waits { field, waiting } = next {
+                    self.field = field.unwrap_or_else(|| self.field.clone());
+                    let (target, draft) = (&save.target, save.draft);
+                    (self.unsaved).keep_undecided(&self.computer, target, draft, &waiting);
+                }
+            }
+            Err(_) => book.review.save_failed(&save.target),
         }
     }
 
@@ -191,7 +215,8 @@ fn a_change_of_the_field_is_the_decision_about_all_texts() {
     }
 }
 
-/// The library can have a third review by then, and the user did not see it.
+/// The library can have a third review by then, and the user did not see it. The choice is then one
+/// more text that waits.
 #[test]
 fn the_choice_of_the_review_of_the_library_stores_nothing_over_a_newer_one() {
     let mut page = Page::open(Some("New."), &["Typed."]);
@@ -199,9 +224,14 @@ fn the_choice_of_the_review_of_the_library_stores_nothing_over_a_newer_one() {
     *page.computer.review.lock() = Some("Newest.".into());
     page.save();
     assert_eq!(*page.computer.stores.lock(), 0);
-    assert_eq!(page.waiting(), 0);
+    assert_eq!(page.field, "Newest.\n\nNew.");
+    assert_eq!(
+        page.waiting(),
+        1,
+        "the choice took the place of the typed text"
+    );
     page.load(BOOK);
-    assert_eq!(page.field, "Newest.");
+    assert_eq!(page.field, "Newest.\n\nNew.");
 }
 
 #[test]
@@ -328,4 +358,151 @@ fn a_decision_that_waits_at_the_end_names_all_texts_that_the_user_saw() {
         assert_eq!(step("New."), ReviewStep::Store, "leaves: {leaves}");
         assert_eq!(step("Newest."), ReviewStep::KeepBoth, "leaves: {leaves}");
     }
+}
+
+/// The save of a text that the user typed over "Old.", after another computer wrote "New.".
+fn page_with_a_refused_save(field_since: &str) -> Page {
+    let mut page = Page::open(Some("Old."), &[]);
+    page.change("Typed.");
+    *page.computer.review.lock() = Some("New.".into());
+    let save = page.begin_save();
+    let result = page.unsaved.review(save.clone()).run(&page.computer);
+    page.change(field_since);
+    page.answer(&save, result);
+    assert_eq!(page.review().as_deref(), Some("New."), "{field_since:?}");
+    page
+}
+
+#[test]
+fn a_save_replaces_no_review_that_the_field_did_not_show() {
+    let mut page = page_with_a_refused_save("Typed.");
+    assert_eq!(page.field, "New.\n\nTyped.");
+    assert_eq!(page.line(), ReviewLine::NotSaved);
+    assert_eq!(page.waiting(), 1, "the disk has the typed text");
+    page.load(BOOK);
+    assert_eq!(page.field, "New.\n\nTyped.");
+    page.change("Typed.");
+    page.save();
+    assert_eq!(page.review().as_deref(), Some("Typed."));
+    assert_eq!(page.line(), ReviewLine::Saved);
+    assert_eq!(page.waiting(), 0);
+}
+
+#[test]
+fn the_user_types_on_while_the_library_refuses_a_text() {
+    let mut page = page_with_a_refused_save("Typed. More");
+    assert_eq!(page.field, "Typed. More", "the user types here");
+    page.save();
+    assert_eq!(page.review().as_deref(), Some("New."));
+    assert_eq!(page.field, "New.\n\nTyped. More");
+    assert_eq!(page.waiting(), 1);
+}
+
+#[test]
+fn a_refused_text_that_the_user_took_back_does_not_wait() {
+    let mut page = page_with_a_refused_save("Old.");
+    assert_eq!(page.field, "New.");
+    assert_eq!(page.line(), ReviewLine::Saved);
+    assert_eq!(page.waiting(), 0);
+    page.load(BOOK);
+    assert_eq!(page.field, "New.");
+}
+
+#[test]
+fn an_emptied_field_removes_no_review_that_it_did_not_show() {
+    for texts in [&[][..], &["Typed."]] {
+        let mut page = Page::open(Some("New."), texts);
+        *page.computer.review.lock() = Some("Newest.".into());
+        page.change("");
+        page.save();
+        assert_eq!(page.review().as_deref(), Some("Newest."), "{texts:?}");
+        let shown = [&["Newest."][..], texts].concat().join("\n\n");
+        assert_eq!(page.field, shown);
+        assert_eq!(page.waiting(), texts.len(), "{texts:?}");
+    }
+}
+
+/// The user left the page of the book before the answer of the save came.
+#[test]
+fn a_refused_text_of_another_book_waits_on_the_disk() {
+    let mut page = Page::open(Some("Old."), &[]);
+    page.change("Typed.");
+    let save = page.begin_save();
+    page.state.book.review.leave("Typed.");
+    page.field = (page.state.book.review)
+        .load(Some(library()), BookId(2), "")
+        .expect("another book");
+    *page.computer.review.lock() = Some("New.".into());
+    let result = page.unsaved.review(save.clone()).run(&page.computer);
+    page.answer(&save, result);
+    assert_eq!(page.field, "", "book 2 has no review");
+    assert_eq!(page.review().as_deref(), Some("New."));
+    assert_eq!(page.waiting(), 1);
+    page.load(BOOK);
+    assert_eq!(page.field, "New.\n\nTyped.");
+}
+
+/// A load can read the book before the save and give its answer after it.
+#[test]
+fn an_old_load_hides_no_text_that_waits() {
+    let mut page = Page::open(Some("Old."), &[]);
+    let asked = page.state.detail_request(BOOK).expect("a library is open");
+    let detail = actions::load_detail(&page.computer, &asked);
+    let detail = detail.expect("the book loads").expect("the book");
+    page.change("Typed.");
+    *page.computer.review.lock() = Some("New.".into());
+    page.save();
+    page.state.apply_book_detail(&asked, Some(detail));
+    page.state.book.apply_waiting_reviews(&asked, Vec::new());
+    let detail = page.state.book.detail.clone().expect("the page has a book");
+    assert_eq!(detail.review.as_deref(), Some("New."));
+    let fields = (page.state.book).apply_detail_fields(Some(library()), &detail, &page.field);
+    assert_eq!((fields.save, fields.review), (None, None));
+    assert_eq!(page.line(), ReviewLine::NotSaved);
+}
+
+/// The save took the typed text off the disk, and the page did not get the answer yet.
+#[test]
+fn a_quit_before_the_answer_of_a_save_keeps_the_text_that_the_user_put_back() {
+    let mut page = Page::open(Some("New."), &["Typed."]);
+    page.change("New.\n\nTyped.x");
+    let save = page.begin_save();
+    let result = page.unsaved.review(save).run(&page.computer);
+    assert_eq!(result, Ok(ReviewOutcome::Stored));
+    assert_eq!(page.waiting(), 0);
+    page.change("New.\n\nTyped.");
+    for save in page.state.book.review.take_unsaved(&page.field) {
+        page.unsaved.review(save);
+    }
+    let waiting = page.unsaved.stop_at_end(&page.computer);
+    let texts: Vec<_> = waiting.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(texts, [Some("Typed."), Some("New.")]);
+    assert!(!waiting[1].is_over(&waiting[0]));
+    let step = |stored| waiting[1].review_step(Some(stored));
+    assert_eq!(step("New.\n\nTyped.x"), ReviewStep::Store);
+    assert_eq!(page.waiting(), 2, "the disk has both");
+}
+
+/// Each field shows another state of the review, and the list of unsaved texts is one.
+#[test]
+fn a_field_replaces_no_text_of_another_field() {
+    let mut page = Page::open(Some("New."), &["Typed."]);
+    let mut second = super::ReviewDraft::default();
+    second.load(Some(library()), BOOK, "New.");
+    page.change("Mine of field one.");
+    page.save();
+    let save = second.save_request("Mine of field two.").unwrap();
+    let result = page.unsaved.review(save.clone()).run(&page.computer);
+    let one = Some("Mine of field one.".to_owned());
+    let Ok(ReviewOutcome::Other { review, waiting }) = result else {
+        panic!("{result:?}");
+    };
+    assert_eq!(review, one);
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].text.as_deref(), Some("Mine of field two."));
+    assert_eq!(page.review(), one);
+    // The end of a save of field one does not forget the text of field two.
+    let draft = page.state.book.review.number;
+    (page.unsaved).keep_undecided(&page.computer, &save.target, draft, &[]);
+    assert_eq!(page.unsaved.stop_at_end(&page.computer), waiting);
 }
