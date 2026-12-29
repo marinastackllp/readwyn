@@ -35,25 +35,6 @@ fn assert_same_text(html: &str) -> String {
 }
 
 #[test]
-fn safe_boundaries_follow_the_gaps_of_the_canonical_text() {
-    let nodes = parse("a<center>b</center>c <center>d</center> <p>x</p><center>e</center>");
-    let centers: Vec<&Element> = nodes
-        .iter()
-        .filter_map(|n| match n {
-            Node::Element(e) if e.name == "center" => Some(e),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        centers
-            .iter()
-            .map(|e| (e.start_safe, e.end_safe))
-            .collect::<Vec<_>>(),
-        vec![(false, false), (true, true), (true, true)]
-    );
-}
-
-#[test]
 fn a_center_becomes_a_div_only_where_a_gap_is() {
     let out = assert_same_text("<p>x</p><center>Chapter 1</center><p>y</p>");
     assert!(
@@ -65,6 +46,13 @@ fn a_center_becomes_a_div_only_where_a_gap_is() {
         out.contains("a<span class=\"ryn-center\">b</span>c"),
         "{out}"
     );
+    let out = assert_same_text("c <center>d</center> <p>x</p><center>e</center>");
+    for title in ["d", "e"] {
+        assert!(
+            out.contains(&format!("<div class=\"ryn-center\">{title}</div>")),
+            "{title} is a centered block:\n{out}"
+        );
+    }
 }
 
 #[test]

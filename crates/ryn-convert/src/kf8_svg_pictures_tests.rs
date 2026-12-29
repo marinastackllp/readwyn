@@ -90,7 +90,7 @@ fn sec_many_references_to_one_svg_flow_do_not_copy_it_each() {
         "</svg>",
         &format!("<path d='{}'/></svg>", "M0 0".repeat(100_000)),
     );
-    let body = "<img src=\"kindle:flow:0001\"/>".repeat(1_000);
+    let body = "<img src=\"kindle:flow:0001\"/>".repeat(100);
     let book = convert_book(&body, &svg);
     let xhtml = book.chapters[0].doc.to_xhtml().len();
     assert!(

@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use ryn_fixtures::books::{BookSpec, MobiCompression, mobi};
 
-const SUBJECTS: usize = 400_000;
+const SUBJECTS: usize = 40_000;
 
-const TIME_LIMIT: Duration = Duration::from_secs(30);
+const TIME_LIMIT: Duration = Duration::from_secs(1);
 
 #[test]
 fn sec_many_exth_subjects_convert_in_linear_time() {

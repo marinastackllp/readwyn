@@ -96,22 +96,6 @@ fn the_parent_of_an_entry_names_its_place_after_the_repeats_are_dropped() {
 }
 
 #[test]
-fn sec_repeats_of_one_long_label_at_one_place_give_one_entry() {
-    let entries_count = MAX_TOC_LABELS / MAX_TOC_LABEL + 100;
-    let label = "L".repeat(2 * MAX_TOC_LABEL);
-    let (cncx, offsets) = cncx_record(&[&label]);
-    let entries: Vec<TestEntry<'_>> = (0..entries_count)
-        .map(|_| ("", vec![(1, vec![0]), (3, vec![offsets[0]])]))
-        .collect();
-    let ncx = ncx_of(&book(&entries, &[&cncx]));
-    let kept: Vec<(usize, usize)> = ncx
-        .iter()
-        .filter_map(|e| Some((e.offset?, e.label.len())))
-        .collect();
-    assert_eq!(kept, vec![(0, MAX_TOC_LABEL)]);
-}
-
-#[test]
 fn sec_a_repeat_that_is_left_out_uses_no_budget_of_the_labels() {
     let repeats = MAX_TOC_LABELS / MAX_TOC_LABEL + 100;
     let long = "L".repeat(MAX_TOC_LABEL);

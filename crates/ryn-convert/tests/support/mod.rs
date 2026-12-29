@@ -232,6 +232,13 @@ pub fn convert(bytes: &[u8]) -> Result<(PathBuf, ryn_convert::Conversion), Strin
     Ok((path, conversion))
 }
 
+pub fn text_of(epub: &[u8]) -> String {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let path = dir.path().join("book.epub");
+    std::fs::write(&path, epub).expect("a file");
+    inspect::epub(&path).expect("an EPUB").text
+}
+
 fn same_label(a: &str, b: &str) -> bool {
     let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let (a, b) = (words(a), words(b));

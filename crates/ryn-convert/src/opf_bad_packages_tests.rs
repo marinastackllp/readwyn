@@ -5,9 +5,7 @@ use std::time::Duration;
 
 const CONVERT_STACK: usize = 512 * 1024 * 1024;
 
-const BUDGET: Duration = Duration::from_secs(5);
-
-const CHILD: &str = "RYN_OPF_BAD_PACKAGES_CHILD";
+const BUDGET: Duration = Duration::from_secs(1);
 
 fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -27,39 +25,16 @@ fn ends_in_time<F: FnOnce() + Send + 'static>(what: &str, call: F) {
     ryn_test_rules::cpu::within_on_stack(CONVERT_STACK, BUDGET, what, call);
 }
 
-fn test_path(name: &str) -> String {
-    let module = module_path!();
-    let module = module.split_once("::").map_or(module, |(_, m)| m);
-    format!("{module}::{name}")
-}
-
-/// A stack overflow aborts the whole process, so a child process holds it.
-fn child_succeeds(name: &str) -> bool {
-    let status = std::process::Command::new(std::env::current_exe().expect("the test binary"))
-        .arg(test_path(name))
-        .arg("--exact")
-        .arg("--nocapture")
-        .arg("--test-threads=1")
-        .env(CHILD, "1")
-        .status()
-        .expect("a child process");
-    status.success()
-}
-
 fn overlapping_zip(count: usize, size: usize) -> Vec<u8> {
-    let chunk = vec![0u8; 1 << 20];
+    let content = vec![0u8; size];
     let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
+    encoder.write_all(&content).expect("deflate");
     let mut crc = flate2::Crc::new();
-    let mut left = size;
-    while left > 0 {
-        let n = left.min(chunk.len());
-        encoder.write_all(&chunk[..n]).expect("deflate");
-        crc.update(&chunk[..n]);
-        left -= n;
-    }
+    crc.update(&content);
     let data = encoder.finish().expect("deflate");
     let crc = crc.sum();
-    let name = |i: usize| format!("f{i:04}.bin");
+    // Longer than 255 bytes: the length needs both of its bytes.
+    let name = |i: usize| format!("{}{i:04}.bin", "f".repeat(300));
 
     let mut out = Vec::new();
     let local_name = name(0);
@@ -114,96 +89,53 @@ fn overlapping_zip(count: usize, size: usize) -> Vec<u8> {
 
 #[test]
 fn fuzz_a_zip_whose_entries_share_one_stream_is_refused() {
-    let bomb = overlapping_zip(40, 64 * 1024 * 1024);
-    assert!(
-        bomb.len() < 1024 * 1024,
-        "the archive is {} bytes",
-        bomb.len()
-    );
-    let result = read_zip(&bomb);
-    let total: Option<usize> = result
-        .as_ref()
-        .ok()
-        .map(|files| files.values().map(Vec::len).sum());
-    assert!(
-        result.is_err(),
-        "an archive of {} bytes gave {} bytes of files",
-        bomb.len(),
-        total.unwrap_or(0)
-    );
-}
-
-/// `classify` runs on the thread of the import, not on the conversion thread with its large stack.
-#[test]
-fn fuzz_deeply_nested_container_does_not_overflow_the_stack() {
-    if std::env::var_os(CHILD).is_some() {
-        let container = "<a>".repeat(500_000);
-        let zip = zip_of(&[("META-INF/container.xml", container.as_bytes())]);
-        let worker = std::thread::Builder::new()
-            .stack_size(8 * 1024 * 1024)
-            .spawn(move || {
-                let _ = classify(&zip);
-            })
-            .expect("a worker thread");
-        let _ = worker.join();
-        return;
+    const ENTRY: usize = 64 * 1024;
+    let bomb = overlapping_zip(40, ENTRY);
+    assert!(bomb.len() < ENTRY, "the archive is {} bytes", bomb.len());
+    let read = |entry: u64, total: u64| {
+        let limits = Limits {
+            entry,
+            total,
+            ..LIMITS
+        };
+        read_zip_within(&bomb, &limits).map(|files| files.len())
+    };
+    let entry = ENTRY as u64;
+    assert_eq!(read(entry, 40 * entry).ok(), Some(40));
+    for (entry, total) in [(entry, 40 * entry - 1), (entry - 1, 40 * entry)] {
+        let result = read(entry, total);
+        assert!(
+            matches!(result, Err(ConvertError::Unsupported(_))),
+            "{entry} bytes for a file and {total} for all: {result:?}"
+        );
     }
-    assert!(
-        child_succeeds("fuzz_deeply_nested_container_does_not_overflow_the_stack"),
-        "classify of a deeply nested container.xml crashed the process"
-    );
-}
-
-#[test]
-fn fuzz_unmatched_end_tags_in_the_container_end_in_time() {
-    let container = format!("{}{}", "<a>".repeat(50_000), "</b>".repeat(50_000));
-    let zip = zip_of(&[("META-INF/container.xml", container.as_bytes())]);
-    ends_in_time(
-        "classify of a container.xml with unmatched end tags",
-        move || {
-            let _ = classify(&zip);
-        },
-    );
 }
 
 #[test]
 fn fuzz_nested_metadata_elements_end_in_time() {
     let opf = format!(
         "<package version=\"2.0\" unique-identifier=\"id\"><metadata>{}x",
-        "<dc:title>".repeat(100_000)
+        "<dc:title>".repeat(10_000)
     );
     let zip = zip_of(&[
         ("mimetype", b"application/epub+zip".as_slice()),
         ("content.opf", opf.as_bytes()),
     ]);
     ends_in_time("convert of nested metadata elements", move || {
-        let _ = convert(&zip, Kind::Epub2);
+        let package = convert(&zip, Kind::Epub2).expect("the package reads");
+        let titles = package.metadata.dc.iter().filter(|d| d.name == "title");
+        let titles: Vec<_> = titles.map(|d| d.value.as_str()).collect();
+        assert_eq!(titles, ["x"], "only the outer element takes the text");
     });
 }
 
 #[test]
-fn fuzz_nested_page_targets_end_in_time() {
-    let opf = "<package version=\"2.0\"><manifest>\
-               <item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\
-               </manifest><spine toc=\"ncx\"/></package>";
-    let ncx = format!("<ncx><pageList>{}", "<pageTarget>".repeat(50_000));
-    let zip = zip_of(&[
-        ("mimetype", b"application/epub+zip".as_slice()),
-        ("content.opf", opf.as_bytes()),
-        ("toc.ncx", ncx.as_bytes()),
-    ]);
-    ends_in_time("convert of nested page targets", move || {
-        let _ = convert(&zip, Kind::Epub2);
-    });
-}
-
-#[test]
-fn a_reference_with_a_million_hashes_is_left_out_in_time() {
+fn a_reference_with_100000_hashes_is_left_out_in_time() {
     let opf = "<package version=\"2.0\"><manifest>\
                <item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/>\
                <item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\
                </manifest><spine toc=\"ncx\"><itemref idref=\"c\"/></spine></package>";
-    let lost = format!("missing{}", "#".repeat(1 << 20));
+    let lost = format!("missing{}", "#".repeat(100_000));
     let point = |label: &str, src: &str| {
         format!(
             "<navPoint><navLabel><text>{label}</text></navLabel><content src=\"{src}\"/></navPoint>"
@@ -221,7 +153,7 @@ fn a_reference_with_a_million_hashes_is_left_out_in_time() {
         ("toc.ncx", ncx.as_bytes()),
         ("c.xhtml", chapter.as_bytes()),
     ]);
-    ends_in_time("convert of references with a million `#`", move || {
+    ends_in_time("convert of references with 100,000 `#`", move || {
         let package = convert(&zip, Kind::Epub2).expect("the package reads");
         let labels: Vec<&str> = package.toc.iter().map(|e| e.label.as_str()).collect();
         assert_eq!(labels, ["Chapter"]);

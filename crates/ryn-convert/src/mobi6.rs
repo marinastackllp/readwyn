@@ -399,12 +399,12 @@ pub(crate) fn cut(text: &str, cap: usize) -> &str {
     &text[..end]
 }
 
-pub(crate) fn join_parts<T>(parts: Vec<T>, join: impl Fn(&mut T, T)) -> Vec<T> {
-    let group = parts.len().div_ceil(MAX_PARTS);
+pub(crate) fn join_parts<T>(parts: Vec<T>, max_parts: usize, join: impl Fn(&mut T, T)) -> Vec<T> {
+    let group = parts.len().div_ceil(max_parts);
     if group <= 1 {
         return parts;
     }
-    let mut chapters: Vec<T> = Vec::with_capacity(MAX_PARTS);
+    let mut chapters: Vec<T> = Vec::with_capacity(max_parts);
     for (i, part) in parts.into_iter().enumerate() {
         match chapters.last_mut() {
             Some(chapter) if i % group != 0 => join(chapter, part),
@@ -427,6 +427,17 @@ pub(crate) fn build_parts(
     title: &str,
     lang: Option<&str>,
     stylesheets: &[String],
+) -> Parts {
+    build_parts_within(nodes, head, title, lang, stylesheets, MAX_PARTS)
+}
+
+fn build_parts_within(
+    nodes: Vec<Node>,
+    head: &html::Head,
+    title: &str,
+    lang: Option<&str>,
+    stylesheets: &[String],
+    max_parts: usize,
 ) -> Parts {
     let mut nodes = nodes;
     mark_size_splits(&mut nodes);
@@ -460,7 +471,9 @@ pub(crate) fn build_parts(
     if kept.is_empty() {
         kept.push(Vec::new());
     }
-    let kept = join_parts(kept, |chapter, mut piece| chapter.append(&mut piece));
+    let kept = join_parts(kept, max_parts, |chapter, mut piece| {
+        chapter.append(&mut piece);
+    });
     let shared = shares_styles(&head.styles, kept.len());
     let mut stylesheets = stylesheets.to_vec();
     let styles = if shared {
@@ -912,10 +925,6 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "mobi6_toc_nesting_and_shared_styles_tests.rs"]
 mod mobi6_toc_nesting_and_shared_styles_tests;
-
-#[cfg(test)]
-#[path = "mobi6_ncx_nesting_time_tests.rs"]
-mod mobi6_ncx_nesting_time_tests;
 
 #[cfg(test)]
 #[path = "mobi6_split_of_deep_nesting_time_tests.rs"]

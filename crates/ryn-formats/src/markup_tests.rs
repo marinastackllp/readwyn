@@ -81,6 +81,26 @@ fn deep_nesting_does_not_overflow_the_stack() {
 }
 
 #[test]
+fn fuzz_unmatched_end_tags_after_deep_elements_parse_in_time() {
+    const LEVELS: usize = 10_000;
+    let src = format!(
+        "{}{}<rootfile/>",
+        "<a>".repeat(LEVELS),
+        "</b>".repeat(LEVELS)
+    );
+    let (elements, found) = ryn_test_rules::cpu::within(
+        std::time::Duration::from_millis(700),
+        "the parse of 10,000 open elements and 10,000 end tags that match none",
+        move || {
+            let tree = parse_document(&src);
+            (tree.descendants().len(), tree.find("rootfile").is_some())
+        },
+    );
+    assert_eq!(elements, LEVELS + 1, "each start tag is an element");
+    assert!(found, "the element after the deep ones is in the tree");
+}
+
+#[test]
 fn a_tag_keeps_at_most_the_attribute_limit() {
     let src = format!("<a {}/>after", "b ".repeat(MAX_TAG_ATTRIBUTES + 10));
     let mut tokens = Tokenizer::new(&src);
