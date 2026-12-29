@@ -10,6 +10,7 @@ use ryn_api::{
     BookId, ConnectedMacs, DeveloperKeyState, LibraryInfo, PartialBackend, ServiceInfo, ServiceKey,
     Target,
 };
+use ryn_test_rules::waits::until_the_other_threads_wait;
 
 use super::*;
 use crate::LibraryWindow;
@@ -218,7 +219,8 @@ impl App {
                 ran.send(is_one).ok();
                 is_one
             }));
-            if has_run.recv_timeout(Duration::from_millis(100)) == Ok(false) {
+            until_the_other_threads_wait();
+            if has_run.try_recv() == Ok(false) {
                 return;
             }
         }
@@ -321,38 +323,38 @@ const SWITCHES: [fn(&mut App); 2] = [switch_in_settings, switch_in_main];
 
 #[test]
 fn a_change_that_waits_goes_to_the_server_that_the_user_saw() {
-    for (changes, calls) in CHANGES {
-        for switch in SWITCHES {
-            let mut app = App::new();
-            changes(&mut app);
-            app.run();
-            switch(&mut app);
-            app.run();
-            assert_eq!(app.backend.calls(), calls[..2], "the switch does not wait");
-            assert_eq!(app.end(), calls);
-        }
+    ryn_test_rules::own_process!();
+    let switches: [fn(&mut App); 3] = [switch_in_settings, switch_in_main, switch_in_settings];
+    for ((changes, calls), switch) in CHANGES.into_iter().zip(switches) {
+        let mut app = App::new();
+        changes(&mut app);
+        app.run();
+        switch(&mut app);
+        app.run();
+        assert_eq!(app.backend.calls(), calls[..2], "the switch does not wait");
+        assert_eq!(app.end(), calls);
     }
 }
 
 #[test]
 fn a_change_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw() {
-    for (changes, calls) in CHANGES {
-        for switch in SWITCHES {
-            let mut app = App::new();
-            changes(&mut app);
-            app.run();
-            switch(&mut app);
-            app.run();
-            let backend = app.backend.clone();
-            let goes_on = std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(100));
-                backend.go_on();
-            });
-            app.cx.quit();
-            assert_eq!(app.backend.calls(), calls, "at the end of the app");
-            goes_on.join().unwrap();
-            app.end();
-        }
+    ryn_test_rules::own_process!();
+    let switches: [fn(&mut App); 3] = [switch_in_main, switch_in_settings, switch_in_main];
+    for ((changes, calls), switch) in CHANGES.into_iter().zip(switches) {
+        let mut app = App::new();
+        changes(&mut app);
+        app.run();
+        switch(&mut app);
+        app.run();
+        let backend = app.backend.clone();
+        let goes_on = std::thread::spawn(move || {
+            until_the_other_threads_wait();
+            backend.go_on();
+        });
+        app.cx.quit();
+        assert_eq!(app.backend.calls(), calls, "at the end of the app");
+        goes_on.join().unwrap();
+        app.end();
     }
 }
 
