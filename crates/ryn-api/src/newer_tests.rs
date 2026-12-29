@@ -34,20 +34,7 @@ fn a_row_with_a_status_of_a_newer_server_reads_without_a_status() {
     assert_eq!(row.status, None);
     let row: BookRow = serde_json::from_value(row_known()).unwrap();
     assert_eq!(row.status, Some(ReadingStatus::Read));
-}
 
-fn row_known() -> serde_json::Value {
-    row("read", &["epub"])
-}
-
-#[test]
-fn a_row_with_a_format_of_a_newer_server_reads_with_the_known_formats() {
-    let row: BookRow = serde_json::from_value(row("read", &["djvu", "epub", "pdf"])).unwrap();
-    assert_eq!(row.formats, vec![Format::Epub, Format::Pdf]);
-}
-
-#[test]
-fn a_book_of_the_3d_library_with_a_status_of_a_newer_server_reads_without_a_status() {
     let mut book = serde_json::to_value(Library3dBook {
         language: None,
         spine_ratio: None,
@@ -70,6 +57,16 @@ fn a_book_of_the_3d_library_with_a_status_of_a_newer_server_reads_without_a_stat
     book["status"] = "abandoned".into();
     let book: Library3dBook = serde_json::from_value(book).unwrap();
     assert_eq!(book.status, None);
+}
+
+fn row_known() -> serde_json::Value {
+    row("read", &["epub"])
+}
+
+#[test]
+fn a_row_with_a_format_of_a_newer_server_reads_with_the_known_formats() {
+    let row: BookRow = serde_json::from_value(row("read", &["djvu", "epub", "pdf"])).unwrap();
+    assert_eq!(row.formats, vec![Format::Epub, Format::Pdf]);
 }
 
 #[test]

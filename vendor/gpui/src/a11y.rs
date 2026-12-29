@@ -2059,22 +2059,31 @@ mod tests {
         assert_eq!(third.map(|u| u.nodes.len()), Some(1));
     }
 
-    #[test]
-    fn a_run_gives_the_place_of_each_character() {
-        let run = A11yTextRun::new("ab cd", |i| px(i as f32 * 2.));
-        assert_eq!(run.positions, vec![0., 2., 4., 6., 8.]);
-        assert_eq!(run.widths, vec![2.; 5]);
-        let node = run.node(1.0);
-        assert_eq!(node.word_starts(), &[0, 3]);
-    }
-
     /// A screen reader gets the box of a character from the run, its direction, and the
     /// place of each character; without a direction it gets no box (Orca's flat review
     /// then sees only the name of the page). A run of a right-to-left script measures
     /// each character from the right edge.
     #[test]
-    fn a_text_run_has_its_direction_and_the_places_of_its_characters() {
-        let run = |text: &str| {
+    fn a_text_run_has_its_direction_its_words_and_the_places_of_its_characters() {
+        // Hebrew: two letters of two bytes each, 40 px wide; the first letter is at the
+        // right edge.
+        let cases = [
+            (
+                "ab cd",
+                TextDirection::LeftToRight,
+                vec![0.0, 10.0, 20.0, 30.0, 40.0],
+                vec![10.0; 5],
+                vec![0, 3],
+            ),
+            (
+                "שם",
+                TextDirection::RightToLeft,
+                vec![20.0, 0.0],
+                vec![20.0; 2],
+                vec![0],
+            ),
+        ];
+        for (text, direction, positions, widths, words) in cases {
             let mut frame = A11yFrame::default();
             frame.begin("Readwyn", bounds(), 1.0);
             let page = frame.push(Some(&A11y::new(Role::Document)), None, bounds(), None);
@@ -2087,28 +2096,15 @@ mod tests {
             );
             frame.pop(page);
             let nodes = frame.take_nodes(&mut A11yCache::default()).0;
-            nodes
+            let (_, run) = nodes
                 .iter()
                 .find(|(_, n)| n.role() == Role::TextRun)
-                .map(|(_, n)| {
-                    (
-                        n.text_direction(),
-                        n.character_positions().map(<[f32]>::to_vec),
-                    )
-                })
-        };
-        assert_eq!(
-            run("One"),
-            Some((
-                Some(TextDirection::LeftToRight),
-                Some(vec![0.0, 10.0, 20.0])
-            ))
-        );
-        // Hebrew: two letters of two bytes each, 40 px wide; the first letter is at the
-        // right edge.
-        let (direction, positions) = run("שם").unwrap_or_default();
-        assert_eq!(direction, Some(TextDirection::RightToLeft));
-        assert_eq!(positions, Some(vec![20.0, 0.0]));
+                .expect("the run of the text");
+            assert_eq!(run.text_direction(), Some(direction), "{text}");
+            assert_eq!(run.character_positions(), Some(&positions[..]), "{text}");
+            assert_eq!(run.character_widths(), Some(&widths[..]), "{text}");
+            assert_eq!(run.word_starts(), &words[..], "{text}");
+        }
     }
 
     /// A line with a link in it is three runs: the link holds the run of its text. The
@@ -2242,8 +2238,6 @@ mod tests {
         assert_eq!(heading.and_then(|(_, n)| n.level()), Some(1));
     }
 
-    /// VoiceOver reads the children of a group and AccessKit hides the text runs, so on
-    /// macOS each line of a document is a label with its run.
     /// A line in a cell of a table is a line as elsewhere: on macOS a label with its run,
     /// and the cell has no name. VoiceOver reads a cell of web content by its children.
     /// The cell takes the key of its run, so that VoiceOver can scroll it into view.
@@ -2278,6 +2272,8 @@ mod tests {
         assert_eq!(frame.keys.get(&cell_id).map(|k| k.0), Some(4));
     }
 
+    /// VoiceOver reads the children of a group and AccessKit hides the text runs, so on
+    /// macOS each line of a document is a label with its run.
     #[test]
     fn a_line_of_a_document_is_a_label_on_macos() {
         let mut frame = A11yFrame::default();

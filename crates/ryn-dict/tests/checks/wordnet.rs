@@ -257,13 +257,23 @@ fn a_capitalized_word_shows_the_lower_case_entries_first() {
 }
 
 #[test]
-fn a_word_without_an_entry_and_a_position_off_a_word() {
+fn a_word_without_an_entry_has_a_reading_without_one() {
     let (_dir, dictionary) = installed();
     assert_eq!(
         readings(&dictionary, "when Mrs. Casaubon is discovered", "Casaubon"),
         [reading("Casaubon", 10, None)]
     );
+}
+
+#[test]
+fn a_position_off_a_word_has_no_reading() {
+    let (_dir, dictionary) = installed();
     assert!(dictionary.look_up("when Mrs. Casaubon", 4).is_none());
+}
+
+#[test]
+fn a_headword_without_a_definition_and_an_empty_term_have_no_entry() {
+    let (_dir, dictionary) = installed();
     assert!(dictionary.entry("nogloss").is_none());
     assert!(dictionary.entry("").is_none());
 }

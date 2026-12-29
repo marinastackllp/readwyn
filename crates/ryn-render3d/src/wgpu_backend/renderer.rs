@@ -1988,3 +1988,7 @@ mod lost_device_tests;
 #[cfg(test)]
 #[path = "renderer_frame_time_tests.rs"]
 mod frame_time_tests;
+
+#[cfg(test)]
+#[path = "renderer_spine_uploads_tests.rs"]
+mod spine_uploads_tests;

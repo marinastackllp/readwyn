@@ -197,7 +197,20 @@ pub struct DirectionCard {
     pub none_shared: bool,
     pub places: Option<String>,
     pub button: String,
-    pub enabled: bool,
+    pub waits: Option<EjectNotice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EjectNotice {
+    pub title: String,
+    pub text: String,
+}
+
+pub fn eject_notice(books: u32, maker: &str) -> EjectNotice {
+    EjectNotice {
+        title: ryn_text::text!("sync-eject-to-add", count = books),
+        text: ryn_text::text!("sync-device-adding", maker = maker),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,7 +220,7 @@ pub struct CardFacts<'a> {
     pub kind: ryn_api::DeviceKind,
     pub lacks: &'a [DeviceFeature],
     pub library: &'a str,
-    pub adding: bool,
+    pub books_to_add: u32,
     pub shares_no_book: bool,
     pub placed_highlights: u32,
     pub count_failed: Option<&'a str>,
@@ -241,13 +254,13 @@ pub fn direction_cards(
             && last.is_some_and(|l| l.direction != direction);
         // A Kobo refuses a write while it adds books.
         let blocked = direction == SyncDirection::ToDevice
-            && facts.adding
+            && facts.books_to_add > 0
             && applied.is_none()
             && count.is_some_and(|c| c.changes > 0);
         let text = match applied {
             Some(applied) => applied_text(applied, now),
             None if carries_nothing => description(direction, facts),
-            None if blocked => ryn_text::text!("sync-device-adding", maker = facts.maker),
+            None if blocked => description(direction, facts),
             None if next && failed.is_none() => counted_again(last.map_or(&[][..], |l| &l.forward)),
             None => description(direction, facts),
         };
@@ -270,7 +283,7 @@ pub fn direction_cards(
             none_shared,
             places: (no_changes && finds_places).then(|| places_text(facts.placed_highlights)),
             button,
-            enabled: !blocked,
+            waits: blocked.then(|| eject_notice(facts.books_to_add, facts.maker)),
         }
     })
 }
@@ -285,7 +298,7 @@ pub fn direction_to_review(cards: &[DirectionCard]) -> Option<SyncDirection> {
     cards
         .iter()
         .find(|card| {
-            card.enabled
+            card.waits.is_none()
                 && !card.done
                 && !card.carries_nothing
                 && (card.places.is_some() || card.count.is_none_or(|c| c.changes > 0))
@@ -1370,39 +1383,37 @@ pub fn review_book_line_spoken(title: &str, summary: &str, kinds: &str) -> Strin
 }
 
 pub fn direction_spoken(card: &DirectionCard) -> String {
+    let text = card.waits.as_ref().map_or(&card.text, |waits| &waits.text);
     if let Some(places) = &card.places {
         return ryn_text::text!(
             "sync-direction-spoken-places",
             places = places.as_str(),
-            text = card.text.as_str()
+            text = text.as_str()
         );
     }
     if let Some(reason) = &card.count_failed {
         return ryn_text::text!(
             "sync-direction-spoken-count-failed",
             reason = reason.as_str(),
-            text = card.text.as_str()
+            text = text.as_str()
         );
     }
     match (card.done, card.count) {
         _ if card.carries_nothing => {
-            ryn_text::text!("sync-direction-spoken-nothing", text = card.text.as_str())
+            ryn_text::text!("sync-direction-spoken-nothing", text = text.as_str())
         }
         _ if card.none_shared => {
-            ryn_text::text!(
-                "sync-direction-spoken-none-shared",
-                text = card.text.as_str()
-            )
+            ryn_text::text!("sync-direction-spoken-none-shared", text = text.as_str())
         }
-        (true, _) => ryn_text::text!("sync-direction-spoken-done", text = card.text.as_str()),
+        (true, _) => ryn_text::text!("sync-direction-spoken-done", text = text.as_str()),
         (false, Some(count)) => ryn_text::text!(
             "sync-direction-spoken-count",
             changes = changes_text(count.changes),
             books = in_books_text(count.books),
-            text = card.text.as_str()
+            text = text.as_str()
         ),
         (false, None) => {
-            ryn_text::text!("sync-direction-spoken-counting", text = card.text.as_str())
+            ryn_text::text!("sync-direction-spoken-counting", text = text.as_str())
         }
     }
 }

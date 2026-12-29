@@ -6,6 +6,7 @@ pub mod drive;
 pub mod seat;
 
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub use drive::{Drive, again, not_found};
@@ -102,7 +103,7 @@ impl Incus {
         let mut last = String::new();
         for attempt in 0..5 {
             if attempt > 0 {
-                std::thread::sleep(Duration::from_secs(3));
+                pause(Duration::from_secs(3));
             }
             // Two arguments: `incus list <remote>:<vm>` takes the whole text as a filter of the
             // remote.
@@ -135,6 +136,21 @@ impl Incus {
         let info = self.instance(instance).ok()??;
         Some(info["state"]["processes"].as_i64() != Some(-1))
     }
+}
+
+static PAUSES: AtomicBool = AtomicBool::new(true);
+
+/// Each wait for the server or for an instance, before the next look or the next try.
+pub fn pause(time: Duration) {
+    if PAUSES.load(Ordering::Relaxed) {
+        std::thread::sleep(time);
+    }
+}
+
+/// For a test with a fake `incus`, which needs no time: each later [`pause`] of this process ends
+/// at once.
+pub fn skip_pauses() {
+    PAUSES.store(false, Ordering::Relaxed);
 }
 
 pub fn output_within(command: &mut Command, limit: Duration) -> Option<Vec<u8>> {

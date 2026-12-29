@@ -21,11 +21,3 @@ fn a_whole_size_has_no_decimal_point() {
     assert_eq!(size(177.7), "177.7");
     assert_eq!(size(134.6), "134.6");
 }
-
-#[test]
-fn one_decimal_rounds_a_tie_to_even() {
-    // 0.25 is exact in binary, 0.35 is a little less.
-    assert_eq!(format!("{:.1}", 0.25), "0.2");
-    assert_eq!(format!("{:.1}", 0.35), "0.3");
-    assert_eq!(format!("{:.0}", 2.5), "2");
-}

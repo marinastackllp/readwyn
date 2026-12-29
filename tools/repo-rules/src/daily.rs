@@ -1,12 +1,8 @@
 use crate::modules::{self, Package};
 
-pub const ELSEWHERE: [(&str, &str); 11] = [
+pub const ELSEWHERE: [(&str, &str); 10] = [
     (
         "(binary_id(ryn-render3d::checks) & test(",
-        "the macOS tests of tools/repair (the group 3d)",
-    ),
-    (
-        "(package(ryn-render3d) & test(/^wgpu_backend::gpu::/))",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
@@ -380,7 +376,7 @@ pub fn wrapper_faults(filter: &str, tests: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-pub const IGNORE_PLACES: [&str; 10] = [
+pub const IGNORE_PLACES: [&str; 11] = [
     "a macOS test group",
     "a child of a test",
     "on request, Windows",
@@ -391,6 +387,7 @@ pub const IGNORE_PLACES: [&str; 10] = [
     "on request, the tools of the Mac",
     "on request, a browser",
     "on request, the fonts of a change",
+    "on request, a translation",
 ];
 
 pub fn ignore_faults(path: &str, source: &str) -> (Vec<String>, Vec<String>) {

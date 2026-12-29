@@ -16,10 +16,10 @@ fn book(words: u64, percent: f32) -> BookDetail {
 }
 
 #[test]
-fn half_a_book_has_half_of_its_time_left() {
-    let detail = book(1000, 50.0);
-    assert_eq!(book_time_left(&detail, 250.0), Some(120));
-    assert_eq!(comic_time_left(&detail, 2.0), Some(150));
+fn a_book_with_a_fifth_to_read_has_a_fifth_of_its_time_left() {
+    let detail = book(1000, 80.0);
+    assert_eq!(book_time_left(&detail, 250.0), Some(48));
+    assert_eq!(comic_time_left(&detail, 2.0), Some(60));
 }
 
 #[test]

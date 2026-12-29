@@ -1,5 +1,3 @@
-use std::io::{Cursor, Write};
-
 use crate::structure;
 
 pub const TITLE_WITH_CLAIMS: &str = "The Keeper's Almanac: Accessible Edition";
@@ -55,24 +53,12 @@ pub fn files_without_claims() -> Vec<(String, Vec<u8>)> {
     copy(TITLE_WITHOUT_CLAIMS, "0000000a11c0", "")
 }
 
-fn zipped(files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
-    let deflated = crate::zip_options();
-    for (path, bytes) in files {
-        let options = if path == "mimetype" { stored } else { deflated };
-        zip.start_file(path, options).expect("a new entry");
-        zip.write_all(&bytes).expect("the entry takes the bytes");
-    }
-    zip.finish().expect("the archive ends").into_inner()
-}
-
 pub fn epub_with_claims() -> Vec<u8> {
-    zipped(files_with_claims())
+    structure::archive(files_with_claims())
 }
 
 pub fn epub_without_claims() -> Vec<u8> {
-    zipped(files_without_claims())
+    structure::archive(files_without_claims())
 }
 
 #[cfg(test)]

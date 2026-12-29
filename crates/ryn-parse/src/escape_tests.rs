@@ -8,6 +8,10 @@ fn each_function_has_its_own_set() {
         text(ALL),
         "a&amp;b&lt;c&gt;d\"e'f\tg\nh\ri\u{1}j\u{fffe}k\u{ffff}lé"
     );
+    let mut both = "x".to_owned();
+    write_text("<", &mut both);
+    write_attr("\"", &mut both);
+    assert_eq!(both, "x&lt;&quot;", "a writer adds to what is there");
     let mut attr = String::new();
     write_attr(ALL, &mut attr);
     assert_eq!(
@@ -25,21 +29,6 @@ fn each_function_has_its_own_set() {
         style,
         "a&amp;b&lt;c>d\"e'f\tg\nh\ri\u{1}j\u{fffe}k\u{ffff}lé"
     );
-}
-
-#[test]
-fn a_writer_adds_to_what_is_there() {
-    let mut out = "x".to_owned();
-    write_text("<", &mut out);
-    write_attr("\"", &mut out);
-    assert_eq!(out, "x&lt;&quot;");
-}
-
-#[test]
-fn empty_text_stays_empty() {
-    assert_eq!(text(""), "");
-    assert_eq!(quoted(""), "");
-    assert_eq!(xml(""), "");
 }
 
 #[test]

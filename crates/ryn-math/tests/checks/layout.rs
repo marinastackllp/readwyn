@@ -1,8 +1,7 @@
-use ryn_math::layout::{
-    AXIS, FRACTION_GAP, FRACTION_OVERHANG, GlyphStyle, INLINE_FRACTION_SCALE, Item, LIMIT_GAP,
-    MathBox, MathMeasure, RULE, SCRIPT_SCALE, SUBSCRIPT_DROP, SUM_LIMIT_GAP, SUPERSCRIPT_RAISE,
-    layout,
-};
+use ryn_math::layout::{GlyphStyle, Item, MathBox, MathMeasure, PathStep, layout};
+
+/// An em of 20 px. A letter of `Fake` is 10 px wide, 16 px above and 4 px below its line.
+const SIZE: f32 = 20.0;
 
 struct Fake;
 
@@ -15,8 +14,6 @@ impl MathMeasure for Fake {
         (size * 0.8, size * 0.2)
     }
 }
-
-const SIZE: f32 = 20.0;
 
 fn draw(source: &str) -> MathBox {
     let formula = ryn_math::parse(source).expect("a formula");
@@ -46,6 +43,20 @@ fn rules(b: &MathBox) -> Vec<(f32, f32, f32, f32)> {
         .filter_map(|item| match item {
             Item::Rule(r) => Some((r.x, r.y, r.width, r.height)),
             _ => None,
+        })
+        .collect()
+}
+
+fn path_points(item: &Item) -> Vec<(f32, f32)> {
+    let Item::Path(shape) = item else {
+        return Vec::new();
+    };
+    shape
+        .steps
+        .iter()
+        .map(|step| match *step {
+            PathStep::MoveTo(x, y) | PathStep::LineTo(x, y) => (x, y),
+            PathStep::CurveTo(.., x, y) => (x, y),
         })
         .collect()
 }
@@ -173,32 +184,21 @@ fn a_minus_sign_before_its_operand_has_no_space_and_draws_as_a_minus() {
 fn an_inline_fraction_has_its_parts_at_80_percent_and_its_bar_on_the_axis() {
     let b =
         draw("<math><mfrac><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac></math>");
-    let part = SIZE * INLINE_FRACTION_SCALE;
-    assert!(near(glyph(&b, "x").3, part));
-    assert!(near(glyph(&b, "2").3, part));
-    let bars = rules(&b);
-    assert_eq!(bars.len(), 1, "{bars:?}");
-    let (_, y, width, height) = bars[0];
-    let rule = (RULE * SIZE).max(1.0);
-    assert!(near(height, rule));
-    assert!(near(y + height / 2.0, -AXIS * SIZE), "{y}");
-    let numerator = glyph(&b, "1").1 + 0.5 * part - glyph(&b, "x").1;
-    assert!(
-        near(width, numerator + 2.0 * FRACTION_OVERHANG * SIZE),
-        "{width}"
-    );
-    let numerator_baseline = glyph(&b, "x").2;
-    assert!(near(
-        numerator_baseline + 0.2 * part,
-        y - FRACTION_GAP * SIZE
-    ));
-    let denominator_baseline = glyph(&b, "2").2;
-    assert!(near(
-        denominator_baseline - 0.8 * part,
-        y + height + FRACTION_GAP * SIZE
-    ));
-    assert!(near(b.ascent, -(numerator_baseline - 0.8 * part)));
-    assert!(near(b.descent, denominator_baseline + 0.2 * part));
+    let (x, one, two) = (glyph(&b, "x"), glyph(&b, "1"), glyph(&b, "2"));
+    assert!(near(x.3, 16.0) && near(two.3, 16.0), "{x:?} {two:?}");
+    let [(left, top, width, height)] = rules(&b)[..] else {
+        panic!("one bar: {:?}", rules(&b));
+    };
+    assert!(near(height, 1.1), "{height}");
+    assert!(near(top + height / 2.0, -5.4), "{top}");
+    let end = one.1 + 8.0;
+    assert!(near(x.1 - left, 2.4), "{left} {x:?}");
+    assert!(near(left + width - end, 2.4), "{left} {width} {one:?}");
+    assert!(near(two.1 + 4.0, left + width / 2.0), "{two:?}");
+    assert!(near(x.2 + 3.2, top - 2.0), "{x:?} {top}");
+    assert!(near(two.2 - 12.8, top + height + 2.0), "{two:?} {top}");
+    assert!(near(b.ascent, 12.8 - x.2), "{}", b.ascent);
+    assert!(near(b.descent, two.2 + 3.2), "{}", b.descent);
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn a_display_fraction_has_its_parts_at_the_size_of_the_text() {
     let b = draw(
         "<math display=\"block\"><mfrac><mfrac><mi>a</mi><mi>b</mi></mfrac><mi>c</mi></mfrac></math>",
     );
-    assert!(near(glyph(&b, "a").3, SIZE * INLINE_FRACTION_SCALE));
+    assert!(near(glyph(&b, "a").3, 16.0));
     assert!(near(glyph(&b, "c").3, SIZE));
 }
 
@@ -216,30 +216,30 @@ fn a_display_fraction_has_its_parts_at_the_size_of_the_text() {
 fn a_superscript_is_raised_and_a_subscript_lowered_at_71_percent() {
     let b = draw("<math><msup><mi>x</mi><mn>2</mn></msup></math>");
     let two = glyph(&b, "2");
-    assert!(near(two.3, SIZE * SCRIPT_SCALE));
-    assert!(near(two.2, -SUPERSCRIPT_RAISE * SIZE), "{}", two.2);
+    assert!(near(two.3, 14.2));
+    assert!(near(two.2, -7.2), "{}", two.2);
     assert!(two.1 >= 0.5 * SIZE);
     let b = draw("<math><msub><mi>x</mi><mi>i</mi></msub></math>");
     let i = glyph(&b, "i");
-    assert!(near(i.2, SUBSCRIPT_DROP * SIZE), "{}", i.2);
+    assert!(near(i.2, 4.0), "{}", i.2);
     let b = draw("<math><msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup></math>");
     assert!(glyph(&b, "i").1 == glyph(&b, "2").1);
     assert!(glyph(&b, "2").2 < 0.0 && glyph(&b, "i").2 > 0.0);
+    for script in ["msup", "msub"] {
+        let b = draw(&format!(
+            "<math><{script}><mi>x</mi><mn>2</mn></{script}><mi>y</mi></math>"
+        ));
+        let (two, y) = (glyph(&b, "2"), glyph(&b, "y"));
+        assert!(two.1 + 7.1 < y.1, "{script}: {two:?} {y:?}");
+    }
 }
 
 #[test]
 fn a_square_root_has_a_sign_and_a_bar_over_its_content() {
     let b = draw("<math><msqrt><mi>x</mi><mo>+</mo><mn>1</mn></msqrt></math>");
-    let paths: Vec<_> = b
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            Item::Path(path) => Some(path),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(paths.len(), 1);
-    assert!(paths[0].stroke.is_some());
+    let signs: Vec<_> = b.items.iter().map(path_points).collect();
+    let signs: Vec<_> = signs.iter().filter(|points| !points.is_empty()).collect();
+    assert_eq!(signs.len(), 1);
     let bars = rules(&b);
     assert_eq!(bars.len(), 1);
     let (bar_x, bar_y, bar_width, _) = bars[0];
@@ -247,11 +247,12 @@ fn a_square_root_has_a_sign_and_a_bar_over_its_content() {
     let one = glyph(&b, "1");
     assert!(bar_x <= x.1);
     assert!(bar_x + bar_width >= one.1 + 0.5 * SIZE);
-    assert!(near(
-        bar_y,
-        -(0.8 * SIZE + 0.1 * SIZE + (RULE * SIZE).max(1.0))
-    ));
+    assert!(near(bar_y, -(16.0 + 2.0 + 1.1)), "{bar_y}");
     assert!(near(b.ascent, -bar_y));
+    let foot = signs[0].iter().map(|p| p.1).fold(f32::MIN, f32::max);
+    assert!((foot - 4.0).abs() < 1.0, "the foot of the sign: {foot}");
+    let end = signs[0][signs[0].len() - 1];
+    assert!((end.0 - bar_x).abs() < 1.0 && (end.1 - bar_y).abs() < 1.0);
     let tall = draw("<math><msqrt><mfrac><mi>a</mi><mi>b</mi></mfrac></msqrt></math>");
     assert!(tall.ascent + tall.descent > b.ascent + b.descent);
 }
@@ -284,22 +285,49 @@ fn a_matrix_has_centred_columns_and_fences_that_grow_to_its_height() {
     assert!(ten.1 >= a.1 + 0.5 * SIZE + SIZE - 0.01);
     assert!(near(c.2 - 0.8 * SIZE - (a.2 + 0.2 * SIZE), 0.2 * SIZE));
     let middle = (a.2 - 0.8 * SIZE + c.2 + 0.2 * SIZE) / 2.0;
-    assert!(near(middle, -AXIS * SIZE), "{middle}");
-    assert!(glyphs(&b).iter().all(|g| g.0 != "(" && g.0 != ")"));
-    let fences: Vec<_> = b
-        .items
-        .iter()
-        .filter(|item| matches!(item, Item::Path(_)))
-        .collect();
-    assert_eq!(fences.len(), 2);
-    assert!(b.ascent + b.descent >= 2.2 * SIZE);
+    assert!(near(middle, -5.4), "{middle}");
 }
 
 #[test]
-fn a_fence_around_one_line_is_its_glyph() {
-    let b = draw("<math><mrow><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>");
-    assert!(glyphs(&b).iter().any(|g| g.0 == "("));
-    assert!(!b.items.iter().any(|item| matches!(item, Item::Path(_))));
+fn a_fence_grows_to_the_height_of_a_matrix_and_stays_beside_it() {
+    for (open, close) in [
+        ("(", ")"),
+        ("[", "]"),
+        ("{", "}"),
+        ("|", "|"),
+        ("\u{2016}", "\u{2016}"),
+        ("\u{27E8}", "\u{27E9}"),
+        ("\u{230A}", "\u{230B}"),
+        ("\u{2308}", "\u{2309}"),
+    ] {
+        let b = draw(&format!(
+            "<math><mrow><mo>{open}</mo><mtable><mtr><mtd><mi>a</mi></mtd></mtr>\
+             <mtr><mtd><mi>c</mi></mtd></mtr></mtable><mo>{close}</mo></mrow></math>"
+        ));
+        let (a, c) = (glyph(&b, "a"), glyph(&b, "c"));
+        assert_eq!(glyphs(&b).len(), 2, "{open}: {:?}", b.items);
+        let points = b.items.iter().flat_map(|item| match item {
+            Item::Rule(r) => vec![(r.x, r.y), (r.x + r.width, r.y + r.height)],
+            _ => path_points(item),
+        });
+        let (left, right): (Vec<_>, Vec<_>) = points.partition(|p| p.0 < a.1);
+        for side in [left, right] {
+            let edge = |of: fn(&(f32, f32)) -> f32| {
+                side.iter()
+                    .map(of)
+                    .fold((f32::MAX, f32::MIN), |(low, high), v| {
+                        (low.min(v), high.max(v))
+                    })
+            };
+            let ((from, to), (top, foot)) = (edge(|p| p.0), edge(|p| p.1));
+            assert!(from >= 0.0 && to <= b.width, "{open}: {from} to {to}");
+            assert!(to <= a.1 || from >= a.1 + 10.0, "{open}: {from} to {to}");
+            let (over, under) = (a.2 - 16.0 - top, foot - (c.2 + 4.0));
+            assert!((-1.0..4.0).contains(&over), "{open}: {top} {a:?}");
+            assert!((-1.0..4.0).contains(&under), "{open}: {foot} {c:?}");
+            assert!(b.ascent >= -top && b.descent >= foot, "{open}");
+        }
+    }
 }
 
 #[test]
@@ -311,10 +339,10 @@ fn a_sum_in_a_display_formula_is_twice_the_text_with_its_limits_below_and_above(
     let sum = glyph(&b, "\u{2211}");
     assert!(near(sum.3, 2.0 * SIZE));
     let n = glyph(&b, "n");
-    assert!(near(n.3, SIZE * SCRIPT_SCALE));
+    assert!(near(n.3, 14.2));
     assert!(n.2 < sum.2 - 2.0 * 0.8 * SIZE * 0.5, "{n:?} {sum:?}");
     let middle = sum.1 + SIZE * 0.5;
-    assert!(near(n.1 + 0.27 * SIZE * SCRIPT_SCALE, middle));
+    assert!(near(n.1 + 0.27 * 14.2, middle));
     let b = draw("<math><munderover><mo>\u{2211}</mo><mi>i</mi><mi>n</mi></munderover></math>");
     let sum = glyph(&b, "\u{2211}");
     assert!(near(sum.3, SIZE));
@@ -386,7 +414,7 @@ fn the_limits_of_a_sum_and_of_a_product_have_equal_gaps_of_ink() {
                     .map(|g| ink(g).0)
                     .fold(f32::MAX, f32::min);
                 let (gap_over, gap_under) = (sign.0 - over_ink.1, under_top - sign.1);
-                let gap = SUM_LIMIT_GAP * SIZE;
+                let gap = 4.0;
                 assert!(
                     near(gap_over, gap) && near(gap_under, gap),
                     "{over} over {under}: {gap_over} over the sign, {gap_under} under it"
@@ -400,11 +428,8 @@ fn the_limits_of_a_sum_and_of_a_product_have_equal_gaps_of_ink() {
 fn the_script_under_lim_stands_under_the_box_of_the_word() {
     let b = draw("<math display=\"block\"><munder><mi>lim</mi><mi>n</mi></munder></math>");
     let (lim, n) = (glyph(&b, "lim"), glyph(&b, "n"));
-    let ascent = 0.8 * SIZE * SCRIPT_SCALE;
-    assert!(
-        near(n.2 - lim.2, (0.2 + LIMIT_GAP) * SIZE + ascent),
-        "{n:?}"
-    );
+    let gap = (n.2 - 0.8 * 14.2) - (lim.2 + 4.0);
+    assert!(near(gap, 2.0), "{gap}");
 }
 
 fn bar_over(source: &str, first: &str, last: &str) -> (f32, f32) {
@@ -469,6 +494,23 @@ fn a_bar_that_may_not_stretch_stays_a_glyph() {
 }
 
 #[test]
+fn an_accent_stands_over_the_middle_of_its_letter() {
+    let accent = |base: &str| {
+        let b = draw(&format!(
+            "<math><mover accent=\"true\">{base}<mo>^</mo></mover></math>"
+        ));
+        let hat = glyph(&b, "^");
+        assert!(b.ascent >= 0.8 * hat.3 - hat.2, "{hat:?}");
+        (hat.1 + 0.25 * hat.3 - b.width / 2.0, hat.2, b.ascent)
+    };
+    let (off, y, _) = accent("<mi>x</mi>");
+    assert!(off.abs() < 1.0, "{off}");
+    assert!(y < 0.0 && y > -16.0, "{y}");
+    let (_, over_fraction, _) = accent("<mfrac><mi>a</mi><mi>b</mi></mfrac>");
+    assert!(over_fraction < y - 5.0, "{over_fraction}");
+}
+
+#[test]
 fn an_integral_in_a_display_formula_is_2_3_times_the_text_with_its_limits_at_the_side() {
     let b = draw(
         "<math display=\"block\"><msubsup><mo>\u{222B}</mo><mn>0</mn><mn>1</mn></msubsup><mi>x</mi></math>",
@@ -483,12 +525,39 @@ fn an_integral_in_a_display_formula_is_2_3_times_the_text_with_its_limits_at_the
 
 #[test]
 fn a_box_scales_to_a_width() {
-    let b = draw("<math><mi>x</mi><mo>+</mo><mn>1</mn></math>");
-    let half = b.scaled(0.5);
-    assert!(near(half.width, b.width * 0.5));
-    assert!(near(half.ascent, b.ascent * 0.5));
-    assert!(near(glyph(&half, "x").3, glyph(&b, "x").3 * 0.5));
-    assert!(near(glyph(&half, "1").1, glyph(&b, "1").1 * 0.5));
+    let source = "<math display=\"block\"><mi>x</mi><mo>+</mo><mfrac><msqrt><mi>y</mi></msqrt><mn>2</mn></mfrac>\
+                  <mo>(</mo><mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd></mtr>\
+                  </mtable><mo>)</mo></math>";
+    let formula = ryn_math::parse(source).expect("a formula");
+    let numbers = |b: &MathBox| {
+        let mut out = vec![b.width, b.ascent, b.descent];
+        for item in &b.items {
+            match item {
+                Item::Glyphs(g) => out.extend([g.x, g.y, g.size]),
+                Item::Rule(r) => out.extend([r.x, r.y, r.width, r.height]),
+                Item::Path(shape) => {
+                    out.extend(shape.stroke);
+                    for step in &shape.steps {
+                        match *step {
+                            PathStep::MoveTo(x, y) | PathStep::LineTo(x, y) => out.extend([x, y]),
+                            PathStep::CurveTo(a, b, c, d, x, y) => out.extend([a, b, c, d, x, y]),
+                        }
+                    }
+                }
+            }
+        }
+        out
+    };
+    let small = numbers(&layout(&formula, SIZE, &Fake));
+    let large = layout(&formula, 2.0 * SIZE, &Fake);
+    let scaled = numbers(&large.scaled(0.5));
+    assert_eq!(scaled.len(), small.len());
+    for (at, (scaled, small)) in scaled.iter().zip(&small).enumerate() {
+        assert!(near(*scaled, *small), "number {at}: {scaled} {small}");
+    }
+    for (_, _, _, height) in rules(&large.scaled(0.1)) {
+        assert!(near(height, 1.0), "a thin line still shows: {height}");
+    }
 }
 
 #[test]
@@ -524,9 +593,11 @@ fn a_fence_around_one_line_is_its_glyph_whatever_the_axis() {
         "<math><mi>n</mi><mo>(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo>)</mo></math>",
     )
     .expect("a formula");
-    let b = layout(&formula, SIZE, &LowAxis);
-    assert!(glyphs(&b).iter().any(|g| g.0 == "("), "{:?}", b.items);
-    assert!(!b.items.iter().any(|item| matches!(item, Item::Path(_))));
+    for measure in [&Fake as &dyn MathMeasure, &LowAxis] {
+        let b = layout(&formula, SIZE, measure);
+        assert!(glyphs(&b).iter().any(|g| g.0 == "("), "{:?}", b.items);
+        assert!(!b.items.iter().any(|item| matches!(item, Item::Path(_))));
+    }
 }
 
 #[test]

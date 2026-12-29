@@ -82,5 +82,5 @@ fn sec_a_document_over_its_limit_has_no_notice_and_stays_out_of_the_check_file()
     assert!(kept < 4096, "the check file has {kept} bytes");
     let requests = http.requests();
     assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].limit, DOCUMENT_BYTES);
+    assert_eq!(requests[0].limit, 64 * 1024);
 }

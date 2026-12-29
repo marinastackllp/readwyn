@@ -83,7 +83,7 @@ pub enum Kind {
 
 enum Request {
     File { path: PathBuf, kind: Kind, max: u32 },
-    Made(Texture),
+    Made(Box<dyn FnOnce() -> Texture + Send>),
 }
 
 #[derive(Default)]
@@ -111,8 +111,9 @@ impl Textures {
         i
     }
 
-    pub fn made(&mut self, texture: Texture) -> usize {
-        self.requests.push(Request::Made(texture));
+    /// `draw` runs in [`Textures::finish`] only.
+    pub fn made(&mut self, draw: impl FnOnce() -> Texture + Send + 'static) -> usize {
+        self.requests.push(Request::Made(Box::new(draw)));
         self.requests.len() - 1
     }
 
@@ -128,7 +129,7 @@ impl Textures {
         self.requests
             .into_par_iter()
             .map(|r| match r {
-                Request::Made(t) => t,
+                Request::Made(draw) => draw(),
                 Request::File { path, kind, max } => match read_packed(&path, &kind, max)
                     .map(Ok)
                     .unwrap_or_else(|| decode(&path, &kind, max))

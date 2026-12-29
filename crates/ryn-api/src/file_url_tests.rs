@@ -15,6 +15,11 @@ fn a_url_of_the_system_gives_its_path() {
         file_url_path("file:///tmp/%C3%A9t%C3%A9.epub"),
         Some(PathBuf::from("/tmp/été.epub"))
     );
+    assert_eq!(
+        file_url_path("file:///tmp/100%.epub"),
+        Some(PathBuf::from("/tmp/100%.epub")),
+        "a broken escape stays"
+    );
 }
 
 #[cfg(unix)]
@@ -23,15 +28,6 @@ fn other_urls_name_no_file_of_this_computer() {
     assert_eq!(file_url_path("readwyn://server"), None);
     assert_eq!(file_url_path("file://other-host/tmp/a.epub"), None);
     assert_eq!(file_url_path("file:///tmp/a%00.epub"), None);
-}
-
-#[cfg(unix)]
-#[test]
-fn a_broken_escape_stays_as_it_is() {
-    assert_eq!(
-        file_url_path("file:///tmp/100%.epub"),
-        Some(PathBuf::from("/tmp/100%.epub"))
-    );
 }
 
 #[cfg(unix)]

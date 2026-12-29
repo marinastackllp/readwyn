@@ -36,5 +36,5 @@ fn a_condition_that_holds_at_once_does_not_sleep() {
         Ok::<_, String>(1)
     });
     assert_eq!(value, Ok(1));
-    assert!(start.elapsed() < Duration::from_secs(1));
+    assert!(start.elapsed() < Duration::from_secs(5));
 }

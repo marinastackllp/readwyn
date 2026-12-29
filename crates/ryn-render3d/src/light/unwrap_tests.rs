@@ -112,12 +112,12 @@ fn the_budget_scales_the_density_down() {
         &[UnwrapMesh {
             positions: &mesh.positions,
             indices: &mesh.indices,
-            density: 100.0,
+            density: 25.0,
         }],
-        256 * 256,
+        64 * 64,
     );
     assert!(u.scale < 0.3, "{}", u.scale);
-    assert!(u.width as u64 * u.height as u64 <= 256 * 256);
+    assert!(u.width as u64 * u.height as u64 <= 64 * 64);
 }
 
 #[test]

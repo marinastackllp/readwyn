@@ -1,55 +1,21 @@
 use super::*;
+use crate::test_tree::{self, note_of, picture, resolver, texts_and_cells};
 use ryn_api::{Formula, ListPlace, StyledRun};
 
-fn no_style_sheet(_: &str) -> Option<String> {
-    None
-}
-
-fn no_link(_: &str) -> Option<ryn_api::LinkTarget> {
-    None
-}
-
-fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
-    None
-}
-
-fn an_image(src: &str) -> Option<ImageInfo> {
-    Some(ImageInfo {
-        path: PathBuf::from(src),
-        width: Some(10),
-        height: Some(10),
-    })
-}
-
 fn chapter(body: &str) -> Built {
-    let resolver = Resolver {
-        style_sheet: &no_style_sheet,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &an_image,
-    };
-    build_chapter(body, &resolver)
-}
-
-fn texts(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
-    blocks
-        .iter()
-        .flat_map(|b| match b {
-            RenderBlock::Text(t) => vec![t],
-            RenderBlock::Table { rows, .. } => rows.iter().flatten().flatten().collect(),
-            _ => Vec::new(),
-        })
-        .collect()
+    build_chapter(
+        body,
+        &Resolver {
+            image: &picture(10, 10),
+            ..resolver()
+        },
+    )
 }
 
 fn runs(blocks: &[RenderBlock]) -> Vec<&StyledRun> {
-    texts(blocks)
+    texts_and_cells(blocks)
         .into_iter()
-        .flat_map(|t| &t.inlines)
-        .filter_map(|i| match i {
-            Inline::Text(run) => Some(run),
-            Inline::LineBreak => None,
-        })
+        .flat_map(test_tree::runs)
         .collect()
 }
 
@@ -185,7 +151,7 @@ fn a_display_formula_is_a_block_of_its_own() {
         "<html><body><p>Before <math display=\"block\"><mi>a</mi><mo>=</mo><mi>b</mi></math> after</p></body></html>",
     );
     assert!(built.formulas[0].block);
-    let blocks: Vec<String> = texts(&built.blocks)
+    let blocks: Vec<String> = texts_and_cells(&built.blocks)
         .iter()
         .map(|t| {
             t.inlines
@@ -207,7 +173,10 @@ fn the_text_after_a_display_formula_in_its_paragraph_has_no_indent() {
          <p>Before <math display=\"block\"><mi>a</mi></math> after</p><p>Next</p>\
          <p>Ends with <math display=\"block\"><mi>b</mi></math></p><p>Indented</p></body></html>",
     );
-    let indents: Vec<f32> = texts(&built.blocks).iter().map(|t| t.text_indent).collect();
+    let indents: Vec<f32> = texts_and_cells(&built.blocks)
+        .iter()
+        .map(|t| t.text_indent)
+        .collect();
     assert_eq!(indents, [1.5, 1.5, 0.0, 1.5, 1.5, 1.5, 1.5]);
 }
 
@@ -223,7 +192,7 @@ fn a_block_knows_the_list_items_that_hold_it() {
         items,
         ordered,
     };
-    let lists: Vec<Vec<ListPlace>> = texts(&built.blocks)
+    let lists: Vec<Vec<ListPlace>> = texts_and_cells(&built.blocks)
         .iter()
         .map(|t| t.lists.clone())
         .collect();
@@ -312,7 +281,7 @@ fn the_cells_of_a_table_in_a_cell_are_separate_texts() {
             vec!["Next"]
         ]
     );
-    assert_eq!(texts(&built.blocks)[0].space_after, 0.6);
+    assert_eq!(texts_and_cells(&built.blocks)[0].space_after, 0.6);
 }
 
 #[test]
@@ -323,7 +292,7 @@ fn the_padding_of_empty_cells_of_a_table_in_a_cell_does_not_add_up() {
              <table><tr><td>A<table><tr>{cells}</tr></table></td></tr></table><p>Two.</p>\
              </body></html>"
         ));
-        let texts = texts(&built.blocks);
+        let texts = texts_and_cells(&built.blocks);
         texts.last().expect("a block").space_before
     };
     assert_eq!(space(&"<td></td>".repeat(4)), space("<td></td>"));
@@ -406,7 +375,7 @@ fn a_table_without_end_tags_is_the_table_with_its_end_tags() {
 
 #[test]
 fn a_long_table_without_end_tags_keeps_each_cell() {
-    let rows = MAX_DEPTH;
+    let rows = 100;
     let table: String = (0..rows).map(|n| format!("<tr><td>A{n}<td>B{n}")).collect();
     let built = chapter(&format!("<html><body><table>{table}</table></body></html>"));
     let expected: Vec<Vec<Vec<String>>> = (0..rows)
@@ -435,15 +404,10 @@ fn a_picture_in_a_link_keeps_the_target_and_the_note_of_the_link() {
         ..LinkTarget::default()
     };
     let resolver = Resolver {
-        style_sheet: &no_style_sheet,
         link: &|_| Some(target.clone()),
-        footnote: &|href, _| {
-            Some(ryn_formats::NoteText {
-                text: format!("The note {href}."),
-                ..Default::default()
-            })
-        },
-        image: &an_image,
+        footnote: &note_of,
+        image: &picture(10, 10),
+        ..resolver()
     };
     let built = build_chapter(
         "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\

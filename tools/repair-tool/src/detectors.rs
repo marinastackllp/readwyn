@@ -797,14 +797,6 @@ pub const WINDOWS_CLIPPY: [&str; 6] = [
 const WINDOWS_CLIPPY_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 pub fn windows_clippy(context: &Context, host_full: Option<&str>) -> Outcome {
-    windows_clippy_within(context, host_full, WINDOWS_CLIPPY_LIMIT)
-}
-
-pub fn windows_clippy_within(
-    context: &Context,
-    host_full: Option<&str>,
-    limit: Duration,
-) -> Outcome {
     let mut outcome = Outcome::default();
     let command = WINDOWS_CLIPPY.join(" ");
     let not_run = |outcome: &mut Outcome, why: Why| {
@@ -819,7 +811,7 @@ pub fn windows_clippy_within(
         &context.logs,
         "windows-clippy",
         &WINDOWS_CLIPPY,
-        limit,
+        WINDOWS_CLIPPY_LIMIT,
     );
     outcome.ran("windows-clippy", "windows", ended.seconds);
     if ended.passed() {
@@ -836,7 +828,10 @@ pub fn windows_clippy_within(
         return outcome;
     }
     if !ended.completed() {
-        not_run(&mut outcome, Why::machine(ended.why_not_run(limit)));
+        not_run(
+            &mut outcome,
+            Why::machine(ended.why_not_run(WINDOWS_CLIPPY_LIMIT)),
+        );
         return outcome;
     }
     let errors = ended.text.lines().any(|l| l.starts_with("error"));
@@ -916,12 +911,28 @@ pub(crate) fn workspace_members(tree: &Path) -> Result<Vec<parse::Member>, Strin
     parse::members(&String::from_utf8_lossy(&done.stdout))
 }
 
-pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
-    let mut outcome = Outcome::default();
-    let steps = ryn_land::land::QUICK
+type Step = (&'static str, &'static [&'static str]);
+
+fn shell_command(words: &[&str]) -> String {
+    words
         .iter()
-        .chain(ryn_land::land::GATE.iter())
-        .chain(std::iter::once(&ryn_land::daily::DAILY_STEP));
+        .map(|w| ryn_api::command_line::shell_word(w))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
+    let steps = [
+        &ryn_land::land::QUICK[..],
+        &ryn_land::land::GATE,
+        &[ryn_land::daily::DAILY_STEP],
+    ]
+    .concat();
+    gate_of(context, host_full, &steps)
+}
+
+fn gate_of(context: &Context, host_full: Option<&str>, steps: &[Step]) -> Outcome {
+    let mut outcome = Outcome::default();
     if let Some(why) = host_full {
         outcome.not_run(
             "gate",
@@ -937,11 +948,7 @@ pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
     let mut synced = true;
     let mut seconds = 0;
     for (name, words) in steps {
-        let command = words
-            .iter()
-            .map(|w| ryn_api::command_line::shell_word(w))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let command = shell_command(words);
         let in_box = words.first() == Some(&"tools/readwyn-linux");
         if in_box && !synced {
             completed = false;
@@ -1047,19 +1054,10 @@ fn failed_tests(
             continue;
         };
         let filter = format!("binary_id({binary}) & test(={name})");
-        let words = [
-            "tools/readwyn-linux",
-            "box",
-            "cargo",
-            "nextest",
-            "run",
-            "--profile",
-            "container",
-            "--workspace",
-            "-E",
-            filter.as_str(),
-        ];
-        let alone_command = format!("{} '{filter}'", words[..9].join(" "));
+        let mut words: Vec<&str> = ryn_land::daily::DAILY_STEP.1.to_vec();
+        words.pop();
+        words.push(&filter);
+        let alone_command = shell_command(&words);
         let mut seen = Observation::new("gate", Kind::Fault, "linux", test, &alone_command)
             .with_output(output);
         if n < MOST_RUNS_ALONE && tests.len() <= MOST_RUNS_ALONE {

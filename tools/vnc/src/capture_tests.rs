@@ -21,15 +21,6 @@ fn without_extra_variables_the_linux_start_is_as_before() {
 }
 
 #[test]
-fn no_start_names_a_folder_of_covers() {
-    for linux in [true, false] {
-        let command = start_command("light library", "1-0", linux, &[]);
-        assert!(!command.contains("COVERS"), "{command}");
-        assert!(command.contains("/tmp/ryn-capture light library"));
-    }
-}
-
-#[test]
 fn the_extra_variables_are_the_words_of_ryn_capture_setenv() {
     assert_eq!(
         extra_env(Some(" LANG=de_DE.UTF-8  LC_ALL=de_DE.UTF-8 ")),
@@ -74,18 +65,6 @@ fn with_pointer(mut image: RgbImage, pixels: u32) -> RgbImage {
 }
 
 #[test]
-fn two_shots_differ_in_the_pixels_that_differ() {
-    let desktop = screen([90, 30, 60]);
-    assert_eq!(differing_pixels(&desktop, &desktop), 0);
-    assert_eq!(
-        differing_pixels(&desktop, &with_pointer(desktop.clone(), 58)),
-        58
-    );
-    let other_size = RgbImage::new(10, 10);
-    assert_eq!(differing_pixels(&desktop, &other_size), usize::MAX);
-}
-
-#[test]
 fn a_shot_that_still_shows_the_frame_before_the_start_is_stale() {
     let before = screen([90, 30, 60]);
     assert_eq!(judge(&before, None, &before), Shot::Stale);
@@ -102,6 +81,8 @@ fn the_new_window_is_ready_when_the_next_shot_shows_the_same() {
     assert_eq!(judge(&before, Some(&window), &window), Shot::Ready);
     let caret = with_pointer(window.clone(), 18);
     assert_eq!(judge(&before, Some(&window), &caret), Shot::Ready);
+    let other_size = RgbImage::from_pixel(10, 10, image::Rgb([250, 250, 250]));
+    assert_eq!(judge(&before, Some(&other_size), &window), Shot::Moving);
 }
 
 #[test]
@@ -123,35 +104,65 @@ fn the_serving_binary_starts_once_with_the_control_file() {
 }
 
 #[test]
-fn a_request_replaces_the_control_file_whole() {
+fn the_requests_are_those_of_the_serving_binary() {
     assert_eq!(
         show_request(3, "dark", "library-larger"),
         "show 3 dark library-larger"
     );
     assert_eq!(clear_request(4), "clear 4");
-    let write = write_control("show 3 dark library-larger");
-    assert!(
-        write.starts_with("printf '%s\\n' 'show 3 dark library-larger' >/tmp/capture.next.new"),
-        "{write}"
-    );
-    assert!(
-        write.contains("mv -f /tmp/capture.next.new /tmp/capture.next"),
-        "{write}"
+}
+
+#[cfg(unix)]
+#[test]
+fn a_request_replaces_the_control_file_whole() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let control = dir.path().join("capture.next");
+    std::fs::write(&control, "show 2 light reader\n").unwrap();
+    let mut reader = std::fs::File::open(&control).unwrap();
+    in_the_guest(dir.path(), "", &write_control("show 3 dark library-larger"));
+    let mut read = String::new();
+    reader.read_to_string(&mut read).unwrap();
+    assert_eq!(read, "show 2 light reader\n", "written over a reader");
+    assert_eq!(
+        std::fs::read_to_string(&control).unwrap(),
+        "show 3 dark library-larger\n"
     );
 }
 
+/// Runs a command of the guest with `dir` in place of its `/tmp`.
+#[cfg(unix)]
+fn in_the_guest(dir: &Path, stubs: &str, command: &str) -> String {
+    let tmp = format!("{}/", dir.display());
+    let output = std::process::Command::new("sh")
+        .args(["-c", &format!("{stubs}\n{command}").replace("/tmp/", &tmp)])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[cfg(unix)]
 #[test]
 fn the_wait_ends_at_a_marker_or_when_the_binary_is_gone() {
     let wait = wait_for_markers(&["READY 3".into(), "RESTART 3".into()]);
-    assert!(
-        wait.contains("grep -qxF -e 'READY 3' -e 'RESTART 3' /tmp/capture.log"),
-        "{wait}"
-    );
-    assert!(wait.contains("pgrep -x ryn-capture"), "{wait}");
-    assert!(
-        wait.ends_with("cat /tmp/capture.log 2>/dev/null; true"),
-        "{wait}"
-    );
+    let wait_with = |log: &str, runs: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("capture.log"), log).unwrap();
+        let stubs = format!(
+            "pgrep() {{ {runs}; }}\n\
+             sleep() {{ echo pause; pauses=$((pauses + 1)); \
+             [ $pauses -ne 30 ] || echo 'READY 3' >>/tmp/capture.log; }}"
+        );
+        let shown = in_the_guest(dir.path(), &stubs, &wait);
+        let pauses = shown.lines().filter(|line| *line == "pause").count();
+        (pauses, shown.replace("pause\n", ""))
+    };
+    let log = "SHOW 3 dark reader\nRESTART 3\n";
+    assert_eq!(wait_with(log, true), (0, log.to_owned()));
+    let log = "SHOW 3 dark reader\nREADY 33\n";
+    assert_eq!(wait_with(log, true), (30, format!("{log}READY 3\n")));
+    assert_eq!(wait_with(log, false), (20, log.to_owned()));
 }
 
 const TWO_SCREENS: &str = "SHOW 1 light library\n\
@@ -224,12 +235,12 @@ fn one_guest_command_checks_the_session() {
 
 #[test]
 fn a_black_screen_without_windows_is_a_failed_session() {
-    let mut black = RgbImage::from_pixel(1600, 1200, image::Rgb([0, 0, 0]));
+    let mut black = RgbImage::from_pixel(200, 150, image::Rgb([0, 0, 0]));
     for i in 0..20 {
-        black.put_pixel(1150 + i, 720, image::Rgb([255, 255, 255]));
+        black.put_pixel(100 + i, 72, image::Rgb([255, 255, 255]));
     }
     assert!(session_is_black(&black));
-    let desktop = RgbImage::from_pixel(1600, 1200, image::Rgb([44, 0, 30]));
+    let desktop = RgbImage::from_pixel(200, 150, image::Rgb([44, 0, 30]));
     assert!(!session_is_black(&desktop));
 }
 

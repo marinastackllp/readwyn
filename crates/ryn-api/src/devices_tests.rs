@@ -45,25 +45,20 @@ fn a_backup_is_of_the_e_reader_whose_id_starts_with_its_device() {
 
 #[test]
 fn the_kind_of_a_device_comes_from_its_key() {
-    assert_eq!(DeviceKind::of_key("kindle:6f1d"), DeviceKind::Kindle);
-    assert_eq!(DeviceKind::of_key("kobo:6f1d"), DeviceKind::Kobo);
-
-    assert_eq!(DeviceKind::Kindle.maker(), "Kindle");
-    assert_eq!(
-        DeviceFileFormat::of_path("documents/Emma - Austen.mobi"),
-        DeviceFileFormat::Mobi
-    );
-    assert_eq!(DeviceFileFormat::Mobi.label(), "MOBI");
-}
-
-#[test]
-fn an_android_tolino_has_its_own_key_and_name() {
-    assert_eq!(DeviceKind::of_key("tolino:6f1d"), DeviceKind::AndroidTolino);
-    assert_eq!(DeviceKind::AndroidTolino.maker(), "Tolino");
-    assert_eq!(
-        serde_json::to_string(&DeviceKind::AndroidTolino).unwrap(),
-        "\"android-tolino\""
-    );
+    for (key, kind, maker, json) in [
+        ("kindle:6f1d", DeviceKind::Kindle, "Kindle", "\"kindle\""),
+        ("kobo:6f1d", DeviceKind::Kobo, "Kobo", "\"kobo\""),
+        (
+            "tolino:6f1d",
+            DeviceKind::AndroidTolino,
+            "Tolino",
+            "\"android-tolino\"",
+        ),
+    ] {
+        assert_eq!(DeviceKind::of_key(key), kind);
+        assert_eq!(kind.maker(), maker);
+        assert_eq!(serde_json::to_string(&kind).unwrap(), json);
+    }
 }
 
 #[test]
@@ -181,6 +176,11 @@ fn the_format_of_a_device_file_comes_from_its_name() {
         DeviceFileFormat::Cbz
     );
     assert_eq!(DeviceFileFormat::Cbz.label(), "CBZ");
+    assert_eq!(
+        DeviceFileFormat::of_path("documents/Emma - Austen.mobi"),
+        DeviceFileFormat::Mobi
+    );
+    assert_eq!(DeviceFileFormat::Mobi.label(), "MOBI");
 }
 
 #[test]

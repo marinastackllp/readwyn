@@ -108,12 +108,16 @@ fn the_next_change_of_a_rule_is_later_at_the_end_of_a_year() {
         "AAA0BBB,M3.2.0,365",
     ] {
         let zone = zone(Some(rule));
-        for utc in JANUARY - 90_000..JANUARY + 90_000 {
-            let change = zone.next_change(utc);
-            assert!(
-                change.is_none_or(|change| change > utc),
-                "{rule}: {change:?} at {utc}"
-            );
+        // Each rule changes at a full hour.
+        for hour in -25..=25 {
+            for second in -2..=2 {
+                let utc = JANUARY + hour * 3600 + second;
+                let change = zone.next_change(utc);
+                assert!(
+                    change.is_none_or(|change| change > utc),
+                    "{rule}: {change:?} at {utc}"
+                );
+            }
         }
     }
 }

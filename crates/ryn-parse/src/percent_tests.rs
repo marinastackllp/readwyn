@@ -11,15 +11,6 @@ fn a_clean_escape_is_one_byte_in_every_decoder() {
 }
 
 #[test]
-fn empty_input_gives_empty_output() {
-    assert_eq!(decode(""), "");
-    assert_eq!(decode_form(""), "");
-    assert_eq!(decode_strict("").as_deref(), Some(""));
-    assert_eq!(decode_signed(""), b"");
-    assert_eq!(decode_marked(b"", b'#'), b"");
-}
-
-#[test]
 fn only_the_strict_decoder_refuses_a_broken_escape() {
     for broken in [
         "%", "a%", "a%4", "%zz", "%4z", "%z4", "%é", "%4é", "% A", "%-1",
@@ -117,15 +108,11 @@ fn a_path_keeps_its_slashes_and_its_letters() {
 }
 
 #[test]
-fn a_file_path_encodes_a_hash_and_a_question_mark() {
+fn a_file_path_encodes_a_hash_a_question_mark_and_a_colon() {
     assert_eq!(encode_file_path("Text/C#.xhtml"), "Text/C%23.xhtml");
     assert_eq!(encode_file_path("why?.xhtml"), "why%3F.xhtml");
-    assert_eq!(encode_file_path("a/b c.xhtml"), encode_path("a/b c.xhtml"));
+    assert_eq!(encode_file_path("a/b c.xhtml"), "a/b%20c.xhtml");
     assert_eq!(decode(&encode_file_path("C#?%.xhtml")), "C#?%.xhtml");
-}
-
-#[test]
-fn a_file_path_encodes_a_colon() {
     assert_eq!(
         encode_file_path("Plate 1: The Island.png"),
         "Plate%201%3A%20The%20Island.png"

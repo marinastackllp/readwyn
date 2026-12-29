@@ -137,14 +137,6 @@ pub fn prepare_sources(files: &[PathBuf], work: &Path) -> Result<Vec<PathBuf>, S
     Ok(prepared)
 }
 
-pub fn make_libraries(
-    home: &Path,
-    sources: &[PathBuf],
-    sizes: &[usize],
-) -> Result<Vec<LibraryInfo>, String> {
-    make_libraries_with(home, sources, sizes, Options::default())
-}
-
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
     pub genres: bool,

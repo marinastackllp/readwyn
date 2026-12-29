@@ -16,10 +16,16 @@ pub fn render_size(svg: &str, width: u32, height: u32) -> Result<RgbaImage, Stri
         height as f32 / size.height(),
     );
     resvg::render(&tree, transform, &mut pixmap.as_mut());
-    let mut image = RgbaImage::new(width, height);
-    for (pixel, out) in pixmap.pixels().iter().zip(image.pixels_mut()) {
-        let c = pixel.demultiply();
-        *out = Rgba([c.red(), c.green(), c.blue(), c.alpha()]);
+    let mut image = RgbaImage::from_raw(width, height, pixmap.take())
+        .ok_or_else(|| "an image of another size".to_owned())?;
+    for pixel in image.pixels_mut() {
+        let [red, green, blue, alpha] = pixel.0;
+        if (1..255).contains(&alpha)
+            && let Some(c) = tiny_skia::PremultipliedColorU8::from_rgba(red, green, blue, alpha)
+        {
+            let c = c.demultiply();
+            *pixel = Rgba([c.red(), c.green(), c.blue(), alpha]);
+        }
     }
     Ok(image)
 }
@@ -39,30 +45,27 @@ pub fn blur(values: &[f64], width: usize, height: usize, sigma: f64) -> Vec<f64>
     if sigma <= 0.0 {
         return values.to_vec();
     }
-    let radius = (3.0 * sigma).ceil() as isize;
-    let kernel: Vec<f64> = (-radius..=radius)
-        .map(|i| (-(i * i) as f64 / (2.0 * sigma * sigma)).exp())
+    let radius = (3.0 * sigma).ceil() as usize;
+    let kernel: Vec<f64> = (0..=2 * radius)
+        .map(|i| i as f64 - radius as f64)
+        .map(|d| (-(d * d) / (2.0 * sigma * sigma)).exp())
         .collect();
     let total: f64 = kernel.iter().sum();
     let kernel: Vec<f64> = kernel.iter().map(|k| k / total).collect();
     let pass = |src: &[f64], horizontal: bool| -> Vec<f64> {
+        let (step, length) = if horizontal {
+            (1, width)
+        } else {
+            (width, height)
+        };
         let mut out = vec![0.0; src.len()];
-        for y in 0..height {
-            for x in 0..width {
-                let mut sum = 0.0;
-                for (k, w) in kernel.iter().enumerate() {
-                    let d = k as isize - radius;
-                    let (sx, sy) = if horizontal {
-                        (x as isize + d, y as isize)
-                    } else {
-                        (x as isize, y as isize + d)
-                    };
-                    if sx >= 0 && sy >= 0 && (sx as usize) < width && (sy as usize) < height {
-                        sum += w * src[sy as usize * width + sx as usize];
-                    }
-                }
-                out[y * width + x] = sum;
-            }
+        for (at, out) in out.iter_mut().enumerate() {
+            let place = at / step % length;
+            let before = place.min(radius);
+            let after = (length - 1 - place).min(radius);
+            let part = &kernel[radius - before..=radius + after];
+            let from = src[at - before * step..].iter().step_by(step);
+            *out = part.iter().zip(from).map(|(w, value)| w * value).sum();
         }
         out
     };

@@ -80,11 +80,12 @@ fn all_annotations_copy_with_the_book_and_chapter_headings() {
 }
 
 #[test]
-fn the_highlights_without_a_known_chapter_have_their_own_heading_after_the_chapters() {
+fn the_highlights_without_a_chapter_and_those_not_in_this_copy_come_last_under_their_headings() {
     let mut book = middlemarch();
     let mut no_title = in_copy("The chapter has no title.", None, None);
     no_title.chapter_index = Some(0);
     book.annotations = vec![
+        plain("Elsewhere.", None, None),
         no_title,
         in_copy("First without a chapter.", None, None),
         in_copy("One.", None, Some("Chapter 40")),
@@ -94,7 +95,7 @@ fn the_highlights_without_a_known_chapter_have_their_own_heading_after_the_chapt
             None,
             PageNumber::Estimated { page: 12, of: 400 },
         ),
-        plain("Elsewhere.", None, None),
+        plain("Other edition.", Some("Kept."), None),
     ];
     let export = export_highlights(&book, ExportFormat::Markdown);
     assert_eq!(
@@ -103,46 +104,14 @@ fn the_highlights_without_a_known_chapter_have_their_own_heading_after_the_chapt
          ## Chapter 40\n\n> One.\n\n\
          ## Chapter not known\n\n> First without a chapter.\n\n\
          > Second without a chapter.\n>\n> — ~p. 12\n\n\
-         ## Not found in this copy\n\n> Elsewhere.\n"
+         ## Not found in this copy\n\n> Elsewhere.\n\n> Other edition.\n\n- Kept.\n"
     );
     assert_eq!(
         annotations_copy_text("Dune", &[], &book.annotations),
         "Dune\n\n“The chapter has no title.”\n\n## Chapter 40\n\n“One.”\n\n\
          ## Chapter not known\n\n“First without a chapter.”\n\n\
          “Second without a chapter.” (~p. 12)\n\n\
-         ## Not found in this copy\n\n“Elsewhere.”\n"
-    );
-}
-
-#[test]
-fn copy_all_puts_the_highlights_that_are_not_in_this_copy_last_under_their_own_heading() {
-    let all = [
-        plain("Elsewhere.", None, None),
-        in_copy("One.", None, Some("Book One")),
-        in_copy("Two.", None, Some("Book Two")),
-        plain("Other edition.", Some("Kept."), None),
-    ];
-    assert!(all[0].is_unplaced() && all[3].is_unplaced());
-    assert_eq!(
-        annotations_copy_text("Dune", &[], &all),
-        "Dune\n\n## Book One\n\n“One.”\n\n## Book Two\n\n“Two.”\n\n\
          ## Not found in this copy\n\n“Elsewhere.”\n\n“Other edition.”\n\nKept.\n"
-    );
-}
-
-#[test]
-fn an_export_puts_the_highlights_that_are_not_in_this_copy_last_under_their_own_heading() {
-    let mut book = middlemarch();
-    book.annotations
-        .push(plain("A line of another edition.", None, None));
-    let export = export_highlights(&book, ExportFormat::PlainText);
-    assert!(
-        export.text.ends_with(
-            "“Well wadded with stupidity.” (~22%)\n\n\
-             Not found in this copy\n\n“A line of another edition.”\n"
-        ),
-        "{}",
-        export.text
     );
 }
 
@@ -309,6 +278,9 @@ fn a_query_matches_inside_words_without_regard_to_case() {
     assert!(!matches_query("villé", "ville"));
     assert!(matches_query("அறம் ஒரு கதை", "ஒரு"));
     assert!(!matches_query("anything", ""));
+    assert!(matches_query("ΛΌΓΟΣ", "λόγος"));
+    assert!(matches_query("ςοφια", "ΣΟΦΙΑ"));
+    assert!(matches_query("Ο ΛΟΓΟΣ ΤΗΣ ΚΑΡΔΙΑΣ", "λογος της"));
 }
 
 #[test]

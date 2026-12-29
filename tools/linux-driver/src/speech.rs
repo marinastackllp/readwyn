@@ -478,7 +478,7 @@ fn push_to(seats: &Seats, instance: &str, text: &str, path: &str) -> Result<()> 
     let mut result = Err(String::new());
     for attempt in 0..3 {
         if attempt > 0 {
-            std::thread::sleep(Duration::from_secs(5));
+            ryn_incus::pause(Duration::from_secs(5));
         }
         result = push_text_once(seats, instance, text, path);
         if result.is_ok() {
@@ -525,7 +525,7 @@ fn job_state(seats: &Seats, instance: &str, unit: &str) -> Result<String> {
         .map(|s| s.trim().to_owned())
 }
 
-const JOB_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 10_000 });
+const JOB_PAUSE: Duration = Duration::from_secs(10);
 
 fn job_end(seats: &Seats, instance: &str, unit: &str) -> Result<String> {
     // An empty answer is no status: a cut connection can give it, or the unit is between its end
@@ -534,7 +534,7 @@ fn job_end(seats: &Seats, instance: &str, unit: &str) -> Result<String> {
     let mut empty = 0;
     let mut failed = 0;
     loop {
-        std::thread::sleep(JOB_PAUSE);
+        ryn_incus::pause(JOB_PAUSE);
         let now = match job_state(seats, instance, unit) {
             Ok(now) => {
                 failed = 0;
@@ -678,10 +678,10 @@ fn device_disk(seats: &Seats, name: &str) -> Result<String> {
         let disk = out.trim();
         if disk.starts_with("/dev/") {
             // udev makes the partitions after the disk.
-            std::thread::sleep(Duration::from_secs(2));
+            ryn_incus::pause(Duration::from_secs(2));
             return Ok(disk.to_owned());
         }
-        std::thread::sleep(Duration::from_secs(1));
+        ryn_incus::pause(Duration::from_secs(1));
     }
     Err(format!("the disk of {name} did not show in the VM"))
 }
@@ -899,7 +899,7 @@ fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
                 let names = &names;
                 scope.spawn(move || {
                     // Eight connections at once make the server drop some.
-                    std::thread::sleep(Duration::from_secs(3 * u64::from(seat)));
+                    ryn_incus::pause(Duration::from_secs(3 * u64::from(seat)));
                     let result = detached(
                         seats,
                         &seats.vm,
@@ -938,7 +938,7 @@ fn retried<T>(mut step: impl FnMut() -> Result<T>) -> Result<T> {
     let mut last = None;
     for attempt in 0..3 {
         if attempt > 0 {
-            std::thread::sleep(Duration::from_secs(10));
+            ryn_incus::pause(Duration::from_secs(10));
         }
         match step() {
             Ok(value) => return Ok(value),
@@ -1014,7 +1014,7 @@ fn new_usb_disk(seats: &Seats, before: &[String]) -> Result<String> {
     for _ in 0..60 {
         if let Some(disk) = usb_disks(seats)?.into_iter().find(|d| !before.contains(d)) {
             // udev makes the partitions after the disk.
-            std::thread::sleep(Duration::from_secs(2));
+            ryn_incus::pause(Duration::from_secs(2));
             let used = seats.incus.sh_output_retry(
                 &seats.vm,
                 None,
@@ -1039,7 +1039,7 @@ fn new_usb_disk(seats: &Seats, before: &[String]) -> Result<String> {
                 disk
             });
         }
-        std::thread::sleep(Duration::from_secs(1));
+        ryn_incus::pause(Duration::from_secs(1));
     }
     Err("the new USB disk did not show in the VM".into())
 }
@@ -1399,7 +1399,7 @@ fn run_check(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Resu
         if started.is_ok() {
             break;
         }
-        std::thread::sleep(Duration::from_secs(10));
+        ryn_incus::pause(Duration::from_secs(10));
         started = begin(seats, seat, check, run);
     }
     let mut started = started?;

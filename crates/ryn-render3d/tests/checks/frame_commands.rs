@@ -71,7 +71,18 @@ fn picture(split: bool) -> Image {
 fn a_frame_in_several_command_buffers_draws_the_same_picture() {
     let (one, several) = (picture(false), picture(true));
     assert!(one.rgba.iter().any(|&c| c > 40), "the picture is black");
-    assert!(one.rgba == several.rgba);
+    let different: Vec<usize> = (0..one.rgba.len() / 4)
+        .filter(|i| one.rgba[4 * i..][..4] != several.rgba[4 * i..][..4])
+        .collect();
+    if let Some(&first) = different.first() {
+        let (x, y) = (first as u32 % W, first as u32 / W);
+        panic!(
+            "{} pixels differ, first at {x},{y}: {:?} in one command buffer, {:?} in several",
+            different.len(),
+            one.pixel(x, y),
+            several.pixel(x, y)
+        );
+    }
 }
 
 fn gpu_ms(command_buffer: &CommandBufferRef) -> f64 {

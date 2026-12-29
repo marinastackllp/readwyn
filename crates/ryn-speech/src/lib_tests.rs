@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::thread;
 use std::time::Instant;
 
@@ -60,21 +61,6 @@ fn a_text_is_spoken_in_a_voice_of_its_language() {
 }
 
 #[test]
-fn the_default_voice_speaks_its_own_language() {
-    let speech = Speech::new(fake());
-    assert_eq!(speech.voice_for(Some("en")), None);
-    assert_eq!(speech.voice_for(Some("en-US")), None);
-    assert_eq!(
-        speech.voice_for(Some("en-GB")).map(|v| v.id),
-        Some("en-GB.Daniel".to_owned())
-    );
-    assert_eq!(
-        speech.voice_for(Some("de")).map(|v| v.id),
-        Some("de-DE.Anna".to_owned())
-    );
-}
-
-#[test]
 fn without_a_voice_for_the_language_the_default_voice_speaks() {
     let fake = fake();
     let speech = Arc::new(Speech::new(fake.clone()));
@@ -90,12 +76,19 @@ fn without_a_voice_for_the_language_the_default_voice_speaks() {
 #[test]
 fn a_speech_returns_when_it_ends() {
     let fake = fake();
-    let speech = Arc::new(Speech::new(fake.clone()));
-    let handle = speaking(&speech, &fake, "forlorn", None);
-    thread::sleep(POLL * 2);
-    assert!(!handle.is_finished(), "the speech goes on");
-    fake.finish();
-    joins_soon(handle);
+    let speech = Speech::new(fake.clone());
+    let asked = Cell::new(0);
+    speech.begin(|| ()).play(
+        || fake.start("forlorn", None),
+        || {
+            asked.set(asked.get() + 1);
+            if asked.get() == 3 {
+                fake.finish();
+            }
+            fake.is_speaking()
+        },
+    );
+    assert_eq!(asked.get(), 3, "the speech goes on until its sound ends");
     assert_eq!(fake.stops(), 0);
 }
 

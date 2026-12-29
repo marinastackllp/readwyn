@@ -25,28 +25,39 @@ fn books(n: usize) -> Vec<Library3dBook> {
         .collect()
 }
 
-fn built(n: usize, cell: &'static OnceLock<Library3d>) -> &'static Library3d {
-    cell.get_or_init(|| Library3d::new(&books(n), Tier::for_count(n)))
+fn built(tier: Tier, books: &[Library3dBook]) -> Library3d {
+    let lib = Library3d::new(books, tier);
+    assert_eq!(lib.tier, tier);
+    lib
+}
+
+/// The thickest spines, so that few books fill many bays.
+fn thick(n: usize) -> Vec<Library3dBook> {
+    let mut books = books(n);
+    for book in &mut books {
+        book.pages = Some(2_000);
+    }
+    books
 }
 
 fn nook() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    built(60, &CELL)
+    CELL.get_or_init(|| built(Tier::Nook, &books(60)))
 }
 
 fn home() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    built(1_100, &CELL)
+    CELL.get_or_init(|| built(Tier::Home, &thick(200)))
 }
 
 fn gallery() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    built(1_500, &CELL)
+    CELL.get_or_init(|| built(Tier::Gallery, &thick(400)))
 }
 
 fn hall() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    built(6_000, &CELL)
+    CELL.get_or_init(|| built(Tier::Hall, &thick(1_600)))
 }
 
 fn all() -> [&'static Library3d; 4] {
@@ -60,14 +71,6 @@ fn row_of(lib: &Library3d, slot: usize) -> Vec<usize> {
         .collect();
     row.sort_by(|a, c| lib.books[*a].x.total_cmp(&lib.books[*c].x));
     row
-}
-
-#[test]
-fn the_tiers_of_the_tests() {
-    assert_eq!(nook().tier, Tier::Nook);
-    assert_eq!(home().tier, Tier::Home);
-    assert_eq!(gallery().tier, Tier::Gallery);
-    assert_eq!(hall().tier, Tier::Hall);
 }
 
 #[test]

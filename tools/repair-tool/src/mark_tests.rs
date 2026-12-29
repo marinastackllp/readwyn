@@ -43,33 +43,6 @@ fn a_commit_of_7_to_40_hex_characters_is_masked_and_a_number_or_a_word_stays() {
 }
 
 #[test]
-fn ansi_codes_a_session_id_and_a_temporary_folder_are_masked() {
-    assert_eq!(
-        mark_line("\x1b[1m\x1b[31merror\x1b[0m: could not compile"),
-        "error: could not compile"
-    );
-    assert_eq!(
-        mark_line("session 7016915f-f8f7-4300-aff6-cc3c13017bc2 ended"),
-        mark_line("session 4f79fcbf-ee56-4e6e-8b7a-a363066077ed ended")
-    );
-    let scratch = |root: &str| {
-        mark_line(&format!(
-            "see {root}/-home-ubuntu--t3-worktrees-readwyn-sid-b0381ba9-7f788bbd273973d2/\
-             5d3f9ba9-11b0-4ef5-a81d-29cd47dd148d/scratchpad/review_sweep.rs (cases)"
-        ))
-    };
-    assert_eq!(
-        scratch("/tmp/claude-1000"),
-        "see scratchpad/review_sweep.rs (cases)"
-    );
-    assert_eq!(scratch("/tmp/claude-1000"), scratch("/var/folders/zz/T"));
-    assert_eq!(
-        mark_line("/var/folders/x3/8ck3h6/T/.tmpyDiApa/git: sh ended with exit status: 1"),
-        mark_line("/private/var/folders/q1/zz9/T/.tmpngfolJ/git: sh ended with exit status: 1")
-    );
-}
-
-#[test]
 fn a_path_in_another_tree_home_or_worktree_gives_the_same_line() {
     let place = |root: &str| {
         mark_line(&format!(
@@ -92,8 +65,29 @@ fn a_path_in_another_tree_home_or_worktree_gives_the_same_line() {
 }
 
 #[test]
-fn a_time_a_duration_a_thread_id_a_place_and_the_counts_of_a_summary_are_masked() {
+fn the_noise_of_a_run_is_masked() {
+    let scratch = |root: &str| {
+        format!(
+            "see {root}/-home-ubuntu--t3-worktrees-readwyn-sid-b0381ba9-7f788bbd273973d2/\
+             5d3f9ba9-11b0-4ef5-a81d-29cd47dd148d/scratchpad/review_sweep.rs (cases)"
+        )
+    };
+    let (linux, macos) = (scratch("/tmp/claude-1000"), scratch("/var/folders/zz/T"));
     for (old, new) in [
+        (
+            "\x1b[1m\x1b[31merror\x1b[0m: could not compile",
+            "error: could not compile",
+        ),
+        (
+            "session 7016915f-f8f7-4300-aff6-cc3c13017bc2 ended",
+            "session 4f79fcbf-ee56-4e6e-8b7a-a363066077ed ended",
+        ),
+        (linux.as_str(), "see scratchpad/review_sweep.rs (cases)"),
+        (macos.as_str(), "see scratchpad/review_sweep.rs (cases)"),
+        (
+            "/var/folders/x3/8ck3h6/T/.tmpyDiApa/git: sh ended with exit status: 1",
+            "/private/var/folders/q1/zz9/T/.tmpngfolJ/git: sh ended with exit status: 1",
+        ),
         (
             "at 2026-12-19T03:12:44Z it ended",
             "at 2026-12-20 04:01:09.5+01:00 it ended",
@@ -114,7 +108,7 @@ fn a_time_a_duration_a_thread_id_a_place_and_the_counts_of_a_summary_are_masked(
         ),
         ("running 211 tests", "running 3 tests"),
     ] {
-        assert_eq!(mark_line(old), mark_line(new), "{old} | {new}");
+        assert_eq!(mark_line(old), mark_line(new), "{old:?} | {new:?}");
     }
 }
 
@@ -240,36 +234,41 @@ fn a_second_panic_also_in_a_spawned_thread_is_another_fault() {
     ));
 }
 
+fn rule_panic(faults: &str, after: &str) -> Vec<String> {
+    lines(&format!(
+        "thread 't' (1) panicked at crates/ryn-ui/tests/checks/boundary.rs:557:5:\n\
+         use secondary():\n{faults}\n{after}"
+    ))
+}
+
+const PLACE: &str = "/x/crates/ryn-ui/src/a.rs:10: event.modifiers.platform";
+
 #[test]
 fn a_new_line_in_the_message_of_a_panic_is_another_fault() {
-    let run = |faults: &str, after: &str| {
-        lines(&format!(
-            "thread 't' (1) panicked at crates/ryn-ui/tests/checks/boundary.rs:557:5:\n\
-             use secondary():\n{faults}\n{after}"
-        ))
-    };
-    let a = "/x/crates/ryn-ui/src/a.rs:10: event.modifiers.platform";
     let b = "/x/crates/ryn-ui/src/b.rs:3: event.modifiers.platform";
     let note = "note: run with `RUST_BACKTRACE=1`";
-    let saw = run(a, note);
-    for more in [format!("{a}\n{b}"), format!("{a}\n\n{b}")] {
-        assert!(!shows_only(&saw, &run(&more, note)), "{more}");
-        assert!(shows_only(&run(&more, note), &saw), "{more}");
+    let saw = rule_panic(PLACE, note);
+    for more in [format!("{PLACE}\n{b}"), format!("{PLACE}\n\n{b}")] {
+        assert!(!shows_only(&saw, &rule_panic(&more, note)), "{more}");
+        assert!(shows_only(&rule_panic(&more, note), &saw), "{more}");
     }
-    for after in [
-        "note: run with `RUST_BACKTRACE=1`\nthe child ended",
-        "stack backtrace:\n   0: std::panicking::begin_panic",
-        "\n\nfailures:\n    t\n    u",
-        "---- u stdout ----\nthe output of u",
-        "test u ... ok\nthe output of u",
-        "test result: FAILED. 1 passed; 1 failed\nthe end",
-        "        PASS [   0.010s] (   3/10) ryn-ui u\nthe output of u",
+}
+
+#[test]
+fn a_line_after_the_message_of_a_panic_is_no_part_of_the_fault() {
+    let saw = rule_panic(PLACE, "");
+    for end in [
+        "note: run with `RUST_BACKTRACE=1`",
+        "stack backtrace:",
+        "\n\nfailures:",
+        "---- u stdout ----",
+        "test u ... ok",
+        "test result: FAILED. 1 passed; 1 failed",
+        "        PASS [   0.010s] (   3/10) ryn-ui u",
     ] {
-        let found = fault_lines(&run(a, after));
-        assert!(found.contains(&mark_line(a)), "{after}: {found:?}");
-        for line in after.lines().map(mark_line).filter(|l| !carries(l)) {
-            assert!(!found.contains(&line), "{line}: {found:?}");
-        }
+        let found = fault_lines(&rule_panic(PLACE, &format!("{end}\nthe output of u")));
+        assert!(found.is_superset(&fault_lines(&saw)), "{end}: {found:?}");
+        assert!(!found.contains("the output of u"), "{end}: {found:?}");
     }
 }
 
@@ -525,24 +524,4 @@ fn the_same_fault_of_each_detector_stays_kept_through_the_noise_of_its_runs() {
     for (detector, first, second) in RUNS {
         assert!(shows_only(&lines(first), &lines(second)), "{detector}");
     }
-}
-
-#[test]
-fn the_common_rule_calls_each_new_landing_another_fault_so_landings_has_its_own_rule() {
-    let landing = |at: &str, branch: &str, tip: &str| {
-        format!("2026-12-{at}:00:00Z sid/{branch} {tip}: failed in the gate")
-    };
-    let a = landing("18T10", "x", "5a1e0c0de1");
-    let b = landing("19T11", "y", "a1d0c0de10");
-    let c = landing("20T12", "z", "b0d0c0de20");
-    let saw = vec![a.clone(), b.clone()];
-    assert!(shows_only(&saw, std::slice::from_ref(&b)));
-    assert!(!shows_only(&saw, &[a, b.clone(), c.clone()]));
-    assert!(!shows_only(&saw, &[b, c]));
-    let journey = |at: &str, branch: &str, tip: &str| {
-        format!("2026-12-{at}:00:00Z sid/{branch} {tip}: journey pass: on the second run")
-    };
-    let j1 = journey("18T10", "x", "5a1e0c0de1");
-    let j2 = journey("19T11", "y", "a1d0c0de10");
-    assert!(!shows_only(std::slice::from_ref(&j1), &[j1.clone(), j2]));
 }

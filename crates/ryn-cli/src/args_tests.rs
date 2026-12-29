@@ -40,6 +40,8 @@ fn the_options_of_every_command_go_anywhere() {
     assert_eq!(parsed.library.as_deref(), Some("Work"));
     let parsed = parse_line("books --library=Work").unwrap();
     assert_eq!(parsed.library.as_deref(), Some("Work"));
+    let search = call("books --search=a=b");
+    assert_eq!(search.values, vec![("--search", "a=b".to_owned())]);
 }
 
 #[test]

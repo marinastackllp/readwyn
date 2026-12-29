@@ -52,7 +52,3 @@ fn advise(file: &File, len: u64) {
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
 fn advise(_file: &File, _len: u64) {}
-
-#[cfg(test)]
-#[path = "fs_read_ahead_tests.rs"]
-mod tests;

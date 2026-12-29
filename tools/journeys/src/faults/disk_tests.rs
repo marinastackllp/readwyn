@@ -121,10 +121,20 @@ fn the_reserve_holds_the_first_steps_and_not_the_long_book() {
     };
     let path = root.join("tools/journeys/journeys/fault-disk.json");
     let journey = crate::journey::Journey::read(&path).unwrap();
-    let size = |name: &str| {
-        let book = journey.books.iter().find(|book| book.file == name).unwrap();
-        crate::books::bytes_of(book).len() as u64
+    let book = |name: &str| {
+        journey
+            .books
+            .iter()
+            .find(|b| b.file == name)
+            .unwrap()
+            .clone()
     };
-    assert!(4 * size("harbour-lights.cbz") < RESERVE);
-    assert!(size("the-long-voyage.mobi") > 2 * RESERVE);
+    let size = |book: &crate::journey::Book| crate::books::bytes_of(book).len() as u64;
+    assert!(4 * size(&book("harbour-lights.cbz")) < RESERVE);
+    let long = book("the-long-voyage.mobi");
+    let tenth = crate::journey::Book {
+        chapters: long.chapters / 10,
+        ..long
+    };
+    assert!(10 * size(&tenth) > 2 * RESERVE);
 }

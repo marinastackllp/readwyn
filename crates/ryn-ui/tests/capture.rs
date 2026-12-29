@@ -275,14 +275,14 @@ impl Request {
             size(px(960.), px(640.))
         } else if screen == "reader-wide" {
             size(px(1920.), px(1000.))
-        } else if let Some(width) = contents_case_width(&screen) {
-            size(px(width), px(800.))
-        } else if screen.starts_with("edit-section")
-            || screen.starts_with("edit-many")
+        } else if screen == "reader-contents-narrow-margins" {
+            size(px(974.), px(800.))
+        } else if screen.starts_with("edit-many")
             || matches!(
                 screen.as_str(),
                 "edit"
                     | "edit-more"
+                    | "edit-section"
                     | "edit-voice"
                     | "edit-spine"
                     | "merge"
@@ -291,6 +291,8 @@ impl Request {
             )
         {
             size(px(1280.), px(880.))
+        } else if screen == "review-to-adding" {
+            size(px(1280.), px(1000.))
         } else if screen == "review" {
             size(px(1280.), px(840.))
         } else if screen == "notebook" {
@@ -321,19 +323,6 @@ impl Request {
             larger,
             window_size,
         }
-    }
-}
-
-/// 974 px: the column does not fit right of the panel and gets narrower.
-/// 1127 px: the column of one page fits, with under 32 px of ground left of the sheet.
-/// 1040 px: the column of Narrow margins does not fit, but the one of Medium margins does.
-fn contents_case_width(screen: &str) -> Option<f32> {
-    match screen {
-        "reader-contents-narrow-margins" | "reader-contents-curl" => Some(974.),
-        "reader-contents-one-page" => Some(1127.),
-        "reader-contents-one-page-narrow-margins" => Some(1040.),
-        "reader-contents-slide" => Some(1100.),
-        _ => None,
     }
 }
 
@@ -762,7 +751,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             })
             .await;
         }
-        "review-long" | "review-to" | "review-kindle-collections" => {
+        "review-long" | "review-to" | "review-to-adding" | "review-kindle-collections" => {
             wait_for(cx, window, "the review", |v, _| {
                 v.state.sync.dialog.is_some()
             })
@@ -1059,7 +1048,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             })
             .await;
         }
-        "notebook" | "notebook-rest" | "notebook-long" => {
+        "notebook" | "notebook-long" => {
             wait_for(cx, window, "the notebook", |v, _| {
                 v.annotation_input(2).is_some()
             })
@@ -1176,9 +1165,6 @@ fn pointer_spot(screen: &str, viewport: gpui::Size<gpui::Pixels>) -> gpui::Point
 /// The reader, the comic reader, and the 3D library get no move: it shows the bars or turns the
 /// view.
 fn settle_pointer(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen: &str) {
-    if screen.starts_with("book-menu-rest-") {
-        return;
-    }
     let library = window
         .update(cx, |view, _, _| {
             view.reader.is_none() && view.comic.is_none() && view.library3d.is_none()

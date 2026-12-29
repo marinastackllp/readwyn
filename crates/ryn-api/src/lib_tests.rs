@@ -31,25 +31,19 @@ fn strip_of(status: Option<ReadingStatus>, percent: Option<f32>) -> CoverStrip {
 #[test]
 fn each_status_has_its_own_strip_under_the_cover() {
     use ReadingStatus::*;
-    assert_eq!(strip_of(Some(ToRead), None), CoverStrip::Track);
-    assert_eq!(strip_of(Some(NextUp), None), CoverStrip::NextDot);
+    for percent in [None, Some(35.0)] {
+        assert_eq!(strip_of(Some(ToRead), percent), CoverStrip::Track);
+        assert_eq!(strip_of(Some(NextUp), percent), CoverStrip::NextDot);
+        assert_eq!(strip_of(Some(Read), percent), CoverStrip::Finished);
+    }
     assert_eq!(
         strip_of(Some(CurrentlyReading), Some(22.0)),
         CoverStrip::Reading(StripFill::Percent(22.0))
     );
-    assert_eq!(strip_of(Some(Read), None), CoverStrip::Finished);
     assert_eq!(
         strip_of(Some(DidNotFinish), Some(35.0)),
         CoverStrip::Stopped(StripFill::Percent(35.0))
     );
-}
-
-#[test]
-fn a_book_that_is_not_being_read_ignores_its_progress() {
-    use ReadingStatus::*;
-    assert_eq!(strip_of(Some(ToRead), Some(40.0)), CoverStrip::Track);
-    assert_eq!(strip_of(Some(NextUp), Some(40.0)), CoverStrip::NextDot);
-    assert_eq!(strip_of(Some(Read), Some(40.0)), CoverStrip::Finished);
 }
 
 #[test]
@@ -88,27 +82,22 @@ fn a_library_name_must_be_new_and_not_empty() {
         name: name.into(),
         data_folder: PathBuf::from("/tmp").join(name),
     };
-    let libraries = [library("a", "My library"), library("b", "Comics")];
+    let libraries = [
+        library("a", "My library"),
+        library("b", "Comics"),
+        library("c", "B\u{fc}cher"),
+    ];
     assert!(!library_name_free("", &libraries, None));
     assert!(!library_name_free("   ", &libraries, None));
     assert!(!library_name_free("my library", &libraries, None));
     assert!(!library_name_free(" MY LIBRARY ", &libraries, None));
     assert!(library_name_free("Poetry", &libraries, None));
+    assert!(!library_name_free("Bu\u{308}cher", &libraries, None));
+    assert!(library_name_free("Bucher", &libraries, None));
     let own = LibraryId("a".into());
     assert!(library_name_free("my Library", &libraries, Some(&own)));
     assert!(!library_name_free("comics", &libraries, Some(&own)));
     assert!(!library_name_free(" ", &libraries, Some(&own)));
-}
-
-#[test]
-fn a_library_name_in_the_other_form_of_an_accented_letter_is_taken() {
-    let libraries = [LibraryInfo {
-        id: LibraryId("a".into()),
-        name: "B\u{fc}cher".into(),
-        data_folder: PathBuf::from("/tmp/a"),
-    }];
-    assert!(!library_name_free("Bu\u{308}cher", &libraries, None));
-    assert!(library_name_free("Bucher", &libraries, None));
 }
 
 #[test]
@@ -199,24 +188,27 @@ fn the_page_of_a_percent_is_an_estimate_from_one_to_the_last_page() {
 }
 
 #[test]
-fn the_main_button_of_a_book_reads_continues_reads_privately_or_opens() {
+fn the_main_button_of_a_book_says_what_a_click_does() {
     use PrimaryAction::*;
-    assert_eq!(PrimaryAction::of(true, true, None), Read);
-    assert_eq!(PrimaryAction::of(true, true, Some(0.0)), Read);
-    assert_eq!(PrimaryAction::of(true, true, Some(34.0)), ContinueReading);
-    assert_eq!(PrimaryAction::of(true, false, Some(34.0)), ReadPrivately);
-    assert_eq!(PrimaryAction::of(false, true, Some(34.0)), Open);
-    assert_eq!(PrimaryAction::of(false, false, None), Open);
+    for (readable, keeps, percent, action) in [
+        (true, true, None, Read),
+        (true, true, Some(0.0), Read),
+        (true, true, Some(34.0), ContinueReading),
+        (true, true, Some(100.0), ReadAgain),
+        (true, false, Some(34.0), ReadPrivately),
+        (true, false, Some(100.0), ReadPrivately),
+        (false, true, Some(34.0), Open),
+        (false, true, Some(100.0), Open),
+        (false, false, None, Open),
+    ] {
+        assert_eq!(
+            PrimaryAction::of(readable, keeps, percent),
+            action,
+            "readable {readable}, keeps {keeps}, {percent:?} %"
+        );
+    }
     assert_eq!(ContinueReading.label(), "Continue reading");
-}
-
-#[test]
-fn the_main_button_of_a_finished_book_reads_again() {
-    use PrimaryAction::*;
-    assert_eq!(PrimaryAction::of(true, true, Some(100.0)), ReadAgain);
     assert_eq!(ReadAgain.label(), "Read again");
-    assert_eq!(PrimaryAction::of(true, false, Some(100.0)), ReadPrivately);
-    assert_eq!(PrimaryAction::of(false, true, Some(100.0)), Open);
 }
 
 #[test]
@@ -269,38 +261,16 @@ fn a_newer_target_and_progress_that_moves_back_start_unticked() {
 }
 
 #[test]
-fn stored_device_options_without_merge_merge() {
+fn stored_device_options_without_a_key_take_its_default() {
     let options: DeviceOptions =
         serde_json::from_str(r#"{"skip_finished_when_reopened":true,"convert_to_kepub":false}"#)
             .unwrap();
-    assert!(options.merge);
     assert!(options.skip_finished_when_reopened);
-    let device: DeviceInfo = serde_json::from_str(
-        r#"{"name":"KOBOeReader","mount_point":"/Volumes/KOBOeReader","model":null,"firmware":null,"art":null}"#,
-    )
-    .unwrap();
-    assert_eq!(device.connection, DeviceConnection::Usb);
-    assert!(!device.writing);
-}
-
-#[test]
-fn stored_device_options_without_a_kindle_content_type_send_books_as_ebok() {
-    let options: DeviceOptions =
-        serde_json::from_str(r#"{"skip_finished_when_reopened":true,"convert_to_kepub":false}"#)
-            .unwrap();
-    assert_eq!(options.kindle_content_type, KindleContentType::Ebok);
-    let personal = DeviceOptions {
-        kindle_content_type: KindleContentType::Pdoc,
-        ..DeviceOptions::default()
-    };
-    let json = serde_json::to_value(personal).unwrap();
-    assert_eq!(json["kindle_content_type"], "pdoc");
-    assert_eq!(
-        serde_json::from_value::<DeviceOptions>(json).unwrap(),
-        personal
+    assert!(
+        options.merge,
+        "a sync without the merge deletes on the e-reader"
     );
-    assert_eq!(KindleContentType::Ebok.code(), b"EBOK");
-    assert_eq!(KindleContentType::Pdoc.code(), b"PDOC");
+    assert_eq!(options.kindle_content_type, KindleContentType::Ebok);
 }
 
 #[test]

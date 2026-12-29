@@ -1,92 +1,49 @@
-use std::fs;
-use std::io::Write;
-use std::path::Path;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use crate::book::open;
+use ryn_fixtures::plain_book::{epub, package};
 
-use ryn_reader::ReaderDoc;
-
-const PRESENT: usize = 4_000;
-const MISSING: usize = 4_000;
-const FOLDER: usize = 300;
-const LIMIT: Duration = Duration::from_secs(30);
-
-fn write_book(path: &Path) {
-    let folder = "d".repeat(FOLDER);
-    let mut manifest = String::with_capacity((PRESENT + MISSING) * (FOLDER + 96));
-    let mut spine = String::with_capacity((PRESENT + MISSING) * 32);
-    for i in 0..PRESENT {
-        manifest.push_str(&format!(
-            "<item id=\"c{i}\" href=\"{folder}/c{i:05}.xhtml\" media-type=\"application/xhtml+xml\"/>"
-        ));
-        spine.push_str(&format!("<itemref idref=\"c{i}\"/>"));
-    }
-    for i in 0..MISSING {
-        manifest.push_str(&format!(
-            "<item id=\"m{i}\" href=\"{folder}/m{i:05}.xhtml\" media-type=\"application/xhtml+xml\"/>"
-        ));
-        spine.push_str(&format!("<itemref idref=\"m{i}\"/>"));
-    }
-    let opf = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-         <package xmlns=\"http://www.idpf.org/2007/opf\" version=\"2.0\" unique-identifier=\"uid\">\
-         <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\
-         <dc:identifier id=\"uid\">urn:uuid:00000000-0000-4000-8000-000000000901</dc:identifier>\
-         <dc:title>Missing chapters</dc:title><dc:language>en</dc:language></metadata>\
-         <manifest>{manifest}</manifest><spine>{spine}</spine></package>"
+fn book(size: usize) -> Vec<u8> {
+    let folder = "d".repeat(100);
+    let present: Vec<String> = (0..size).map(|i| format!("{folder}/c{i}.xhtml")).collect();
+    let missing: Vec<String> = (0..size).map(|i| format!("{folder}/m{i}.xhtml")).collect();
+    let spine = || {
+        let names = present.iter().chain(&missing).map(String::as_str);
+        names.chain(["last.xhtml"])
+    };
+    let nav = format!(
+        "<nav epub:type=\"toc\"><ol>{}</ol></nav>",
+        "<li><a href=\"last.xhtml\">Last</a></li>".repeat(size)
     );
-
-    let file = std::io::BufWriter::new(fs::File::create(path).unwrap());
-    let mut zip = zip::ZipWriter::new(file);
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    zip.start_file("mimetype", stored).unwrap();
-    zip.write_all(b"application/epub+zip").unwrap();
-    zip.start_file("META-INF/container.xml", stored).unwrap();
-    zip.write_all(
-        b"<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
-    )
-    .unwrap();
-    zip.start_file("OEBPS/content.opf", stored).unwrap();
-    zip.write_all(opf.as_bytes()).unwrap();
-    for i in 0..PRESENT {
-        zip.start_file(format!("OEBPS/{folder}/c{i:05}.xhtml"), stored)
-            .unwrap();
-        write!(
-            zip,
-            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>Chapter {i}.</p></body></html>"
-        )
-        .unwrap();
-    }
-    zip.finish().unwrap();
+    let links = format!(
+        "<p>{}</p>",
+        "<a href=\"../last.xhtml\">last</a> ".repeat(size)
+    );
+    let mut files: Vec<(&str, String)> = present
+        .iter()
+        .map(|name| (name.as_str(), "<p>Text.</p>".to_owned()))
+        .collect();
+    files[0].1 = links;
+    files.push(("last.xhtml", "<p>The last chapter.</p>".to_owned()));
+    files.push(("nav.xhtml", nav));
+    files.push(("c.opf", package(spine().chain(["nav.xhtml"]), spine())));
+    epub(&files)
 }
 
 #[test]
 fn sec_a_long_spine_of_missing_files_opens_in_bounded_time() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("missing-chapters.epub");
-    write_book(&path);
-    let images = dir.path().join("images");
-
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let started = Instant::now();
-        let opened = ReaderDoc::open(&path, &images).map(|doc| doc.chapters().len());
-        let _ = sender.send((opened.ok(), started.elapsed()));
-    });
-
-    match receiver.recv_timeout(LIMIT) {
-        Ok((chapters, _)) => assert_eq!(
-            chapters,
-            Some(PRESENT + MISSING),
-            "the book opens with its whole spine"
-        ),
-        Err(mpsc::RecvTimeoutError::Timeout) => panic!(
-            "the reader did not open a book of {PRESENT} chapters and {MISSING} spine items \
-             without a file within {LIMIT:?}: ReaderDoc::open looks up each spine path with \
-             BookText::chapter_path, which compares a path that is not a chapter with every \
-             chapter path (same_path), so the open takes missing paths times chapters"
-        ),
-        Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the open of the book panicked"),
-    }
+    ryn_test_rules::cpu::assert_linear(
+        "the open of a book with a long spine, of which half has no file",
+        200,
+        |size| (book(size), size),
+        |(book, size)| {
+            let (_dir, doc) = open(&book);
+            let last = 2 * size;
+            assert_eq!(doc.chapters().len(), last + 1);
+            assert_eq!(doc.chapter_lengths().len(), last + 1);
+            assert_eq!(doc.chapter_index("last.xhtml"), Some(last));
+            assert_eq!(doc.chapter_index(&doc.chapters()[size]), None);
+            assert_eq!(doc.toc().len(), size);
+            assert!(doc.toc().iter().all(|entry| entry.chapter as usize == last));
+            doc.chapter(0).unwrap();
+        },
+    );
 }

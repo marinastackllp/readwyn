@@ -2,22 +2,24 @@ use super::*;
 
 #[cfg(unix)]
 #[test]
-fn a_blob_that_links_to_an_endless_device_fails_and_reads_nothing() {
+fn a_file_that_is_no_regular_file_fails_and_does_not_wait() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("book.mobi");
-    std::os::unix::fs::symlink("/dev/urandom", &path).unwrap();
-    assert!(matches!(convert_stored(&path), Ok(Outcome::Failed(_))));
-}
-
-#[cfg(unix)]
-#[test]
-fn a_named_pipe_without_a_writer_fails_and_does_not_wait() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("book.mobi");
+    let endless = dir.path().join("endless.mobi");
+    std::os::unix::fs::symlink("/dev/urandom", &endless).unwrap();
+    let pipe = dir.path().join("pipe.mobi");
     let status = std::process::Command::new("mkfifo")
-        .arg(&path)
+        .arg(&pipe)
         .status()
         .unwrap();
     assert!(status.success());
-    assert!(matches!(convert_stored(&path), Ok(Outcome::Failed(_))));
+    for path in [endless, pipe] {
+        assert!(
+            matches!(
+                convert_stored(&path),
+                Ok(Outcome::Failed(ConversionFailure::FileDoesNotRead))
+            ),
+            "{}",
+            path.display()
+        );
+    }
 }

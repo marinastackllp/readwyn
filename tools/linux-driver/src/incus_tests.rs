@@ -56,7 +56,7 @@ fn the_waits_for_an_agent_that_never_answers_end() {
     if std::env::var_os(CHILD).is_some() {
         let start = Instant::now();
         let incus = Incus::named("fake");
-        let limit = Duration::from_secs(1);
+        let limit = Duration::from_millis(100);
         assert!(incus.wait_agent("vm", limit).is_err());
         assert!(!crate::session_ready(&incus, &crate::config(), limit));
         assert!(start.elapsed() < Duration::from_secs(30));

@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use ryn_api::conversion::ConversionFailure;
 use ryn_api::{AnnotationKind, BookId, Format, HighlightColor, Timestamp};
@@ -6,10 +7,14 @@ use ryn_store::StepClock;
 use ryn_store::{BlobRef, Event, Store};
 
 fn open(dir: &Path) -> Store {
+    open_at(dir, StepClock::at(1_700_000_000_000, 1000))
+}
+
+fn open_at(dir: &Path, time: Arc<StepClock>) -> Store {
     Store::open(
         &dir.join("library"),
         &dir.join("cache").join("index.db"),
-        StepClock::at(1_700_000_000_000, 1000),
+        time,
         "owner-1",
     )
     .unwrap()
@@ -158,17 +163,24 @@ fn reading_file(store: &Store) -> String {
 
 #[test]
 fn a_mobi_added_after_the_epub_3_does_not_change_the_reading_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = open(dir.path());
-    added(&mut store);
-    let epub = add_epub3(&mut store);
-    assert_eq!(reading_file(&store), epub.hash);
-    add_mobi(&mut store);
-    assert_eq!(
-        reading_file(&store),
-        epub.hash,
-        "the reader leaves the EPUB 3 that it read for the conversion of the MOBI"
-    );
+    for (what, step, change) in [
+        ("the clock went on", 1000, 0),
+        ("the clock went back", 0, -86_400),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let time = StepClock::at(1_700_000_000_000, step);
+        let mut store = open_at(dir.path(), time.clone());
+        added(&mut store);
+        let epub = add_epub3(&mut store);
+        assert_eq!(reading_file(&store), epub.hash, "{what}");
+        time.advance(change);
+        add_mobi(&mut store);
+        assert_eq!(
+            reading_file(&store),
+            epub.hash,
+            "{what}: the reader leaves the EPUB 3 that it read for the conversion of the MOBI"
+        );
+    }
 }
 
 #[test]
@@ -183,28 +195,6 @@ fn an_epub_3_added_after_the_mobi_does_not_change_the_reading_file() {
         reading_file(&store),
         converted.hash,
         "the reader leaves the conversion of the MOBI that it read for the new EPUB 3"
-    );
-}
-
-#[test]
-fn a_mobi_added_after_the_clock_went_back_does_not_change_the_reading_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let time = StepClock::at(1_700_000_000_000, 0);
-    let mut store = Store::open(
-        &dir.path().join("library"),
-        &dir.path().join("cache").join("index.db"),
-        time.clone(),
-        "owner-1",
-    )
-    .unwrap();
-    added(&mut store);
-    let epub = add_epub3(&mut store);
-    time.advance(-86_400);
-    add_mobi(&mut store);
-    assert_eq!(
-        reading_file(&store),
-        epub.hash,
-        "the clock that went back moved the reader to the conversion of the MOBI"
     );
 }
 

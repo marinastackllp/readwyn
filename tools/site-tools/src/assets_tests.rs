@@ -134,21 +134,24 @@ fn a_subset_keeps_the_characters_and_the_features_of_the_pages() {
         ] {
             assert!(tables.contains(needed), "{name}: no {needed}");
         }
-        let web = woff2(&out).unwrap();
-        assert_eq!(&web[..4], b"wOF2", "{name}: not WOFF2");
-        let decoded = woofwoof::decompress(&web).expect("the WOFF2 decodes");
-        let decoded = FontRef::new(&decoded).unwrap();
-        assert_eq!(
-            mapped(&decoded),
-            expected,
-            "{name}: the characters of the WOFF2"
-        );
-        assert_eq!(
-            table_tags(&decoded),
-            tables,
-            "{name}: the tables of the WOFF2"
-        );
     }
+}
+
+#[test]
+fn the_woff2_file_of_a_font_keeps_its_characters_and_its_tables() {
+    let src = repo().join("crates/ryn-ui/assets/fonts");
+    let smallest = FONTS
+        .iter()
+        .map(|(_, name, _, _)| std::fs::read(src.join(format!("{name}.ttf"))).unwrap())
+        .min_by_key(Vec::len)
+        .unwrap();
+    let ttf = subset(&smallest).unwrap();
+    let web = woff2(&ttf).unwrap();
+    assert_eq!(&web[..4], b"wOF2");
+    let decoded = woofwoof::decompress(&web).expect("the WOFF2 decodes");
+    let (font, decoded) = (FontRef::new(&ttf).unwrap(), FontRef::new(&decoded).unwrap());
+    assert_eq!(mapped(&decoded), mapped(&font));
+    assert_eq!(table_tags(&decoded), table_tags(&font));
 }
 
 fn positions(ttf: &[u8], text: &str, features: &str) -> Vec<(i32, i32, i32)> {

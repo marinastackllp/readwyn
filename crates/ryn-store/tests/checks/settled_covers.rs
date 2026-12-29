@@ -1,41 +1,7 @@
-use std::sync::Arc;
+use ryn_api::CoverOrigin;
+use ryn_store::{BlobRef, Event, HealthRow, Store};
 
-use ryn_api::{BookId, CoverOrigin, Timestamp};
-use ryn_store::{BlobRef, Event, HealthRow, Store, SystemClock};
-
-const BOOK: BookId = BookId(1);
-
-fn library() -> (tempfile::TempDir, Store) {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(
-        &dir.path().join("data"),
-        &dir.path().join("cache/index.db"),
-        Arc::new(SystemClock),
-        "owner-1",
-    )
-    .unwrap();
-    store
-        .append(vec![Event::BookAdded {
-            book: BOOK,
-            title: "Middlemarch".into(),
-            authors: vec!["George Eliot".into()],
-            added_at: Timestamp(500),
-        }])
-        .unwrap();
-    (dir, store)
-}
-
-fn set(store: &mut Store, bytes: &[u8], origin: Option<CoverOrigin>) -> BlobRef {
-    let blob = store.put_blob_bytes(bytes, "jpg").unwrap();
-    store
-        .append(vec![Event::CoverSet {
-            book: BOOK,
-            cover: Some(blob.clone()),
-            origin,
-        }])
-        .unwrap();
-    blob
-}
+use super::cover_origin::{BOOK, library, set};
 
 fn settle(store: &mut Store, cover: &BlobRef) {
     store

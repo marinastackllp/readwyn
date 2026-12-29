@@ -18,7 +18,6 @@ test-threads = 24
 default-filter = """
 not (
     (binary_id(ryn-render3d::checks) & test(/^(culling|exposure|far_detail|grade|lens|light|materials|occlusion|pages|reflections|render|spine_images|spines)::/))
-  | (package(ryn-render3d) & test(/^wgpu_backend::gpu::/))
   | (binary_id(ryn-scene3d::checks) & test(/^hand::/))
   | (binary_id(ryn-scene3d::checks) & test(/^realism::(the_planks_of_the_test_are_the_planks_of_the_shader|the_floor_is_darker_at_the_foot_of_each_thing|the_edges_do_not_shimmer_in_a_slow_pan)$/))
   | (binary_id(ryn-scene3d::checks) & test(=read::the_seated_view_has_no_black_band_at_the_bottom))

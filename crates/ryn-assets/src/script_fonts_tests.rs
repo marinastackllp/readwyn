@@ -229,13 +229,19 @@ fn a_script_without_files_has_no_font() {
 }
 
 #[test]
-fn each_file_of_the_table_of_the_app_has_an_address_under_fonts() {
+fn each_script_of_the_app_has_files_with_an_address_under_fonts() {
     for file in crate::script_fonts_table::FILES {
         assert_eq!(file.sha256.len(), 64, "{}", file.name);
-        assert!(file.url().ends_with(&format!("/fonts/{}", file.sha256)));
+        assert_eq!(
+            file.url(),
+            format!("https://downloads.readwyn.com/fonts/{}", file.sha256)
+        );
     }
     for script in Script::ALL {
-        let _ = size_of(crate::script_fonts_table::FILES, script);
+        for serif in [false, true] {
+            let families = families_of(crate::script_fonts_table::FILES, script, serif);
+            assert_eq!(families.len(), 1, "{script:?}, serif {serif}: {families:?}");
+        }
     }
 }
 

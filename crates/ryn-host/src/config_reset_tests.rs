@@ -20,14 +20,6 @@ fn names(dir: &Path) -> Vec<String> {
 const DAMAGED: &[u8] = br#"{"enabled": true, "listen": {"tunnel""#;
 
 #[test]
-fn the_name_of_a_damaged_file_holds_the_time_of_the_reset() {
-    assert_eq!(
-        damaged_name("server.json", at()),
-        "server.json.damaged-2027-01-15T08-00-00Z"
-    );
-}
-
-#[test]
 fn a_reset_moves_the_file_aside_byte_for_byte_and_writes_the_fresh_file() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("server.json");

@@ -1,18 +1,21 @@
-use std::io::Write;
-
+use crate::book::open;
 use ryn_api::{
     Annotation, AnnotationKind, BlockRole, HighlightColor, Inline, RenderBlock, StyledRun,
     TextAlignment, TextBlock,
 };
+use ryn_fixtures::plain_book;
 use ryn_reader::ReaderDoc;
 
 fn showcase() -> (tempfile::TempDir, ReaderDoc) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("book.epub");
     let spec = ryn_fixtures::books::showcase("Piranesi", "Susanna Clarke");
-    std::fs::write(&path, ryn_fixtures::books::epub(&spec)).unwrap();
-    let doc = ReaderDoc::open(&path, &dir.path().join("images")).unwrap();
-    (dir, doc)
+    open(&ryn_fixtures::books::epub(&spec))
+}
+
+fn chapter_book(chapter: &str) -> (tempfile::TempDir, ReaderDoc) {
+    open(&plain_book::epub(&[
+        ("a.xhtml", chapter),
+        ("s.css", "p { text-indent: 2em }"),
+    ]))
 }
 
 fn text_blocks(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
@@ -140,7 +143,7 @@ fn the_tree_keeps_headings_emphasis_quotes_lists_images_and_tables() {
 
 #[test]
 fn the_note_of_a_reference_has_the_words_of_its_formulas() {
-    let (_dir, doc) = zip_book(
+    let (_dir, doc) = chapter_book(
         "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
          <p>See<a epub:type=\"noteref\" href=\"#n1\">1</a>.</p>\
          <aside epub:type=\"footnote\" id=\"n1\"><p>Because \
@@ -165,13 +168,13 @@ fn the_note_of_a_reference_has_the_words_of_its_formulas() {
 
 #[test]
 fn a_link_of_many_runs_sends_the_formulas_of_its_note_a_limited_number_of_times() {
-    let link = "<b>a</b><i>b</i>".repeat(1_000);
-    let sum = "<mi>x</mi><mo>+</mo>".repeat(130);
-    let (_dir, doc) = zip_book(&format!(
+    let link = "<b>a</b><i>b</i>".repeat(50);
+    let spaces = "<mspace/>".repeat(3_500);
+    let (_dir, doc) = chapter_book(&format!(
         "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
          <p>See <a epub:type=\"noteref\" href=\"#n1\">{link}</a>.</p>\
          <aside epub:type=\"footnote\" id=\"n1\"><p>Because \
-         <math>{sum}<mn>1</mn></math>.</p></aside></body></html>"
+         <math><mn>1</mn>{spaces}</math>.</p></aside></body></html>"
     ));
     let chapter = doc.chapter(0).unwrap();
     let links: Vec<_> = text_blocks(&chapter.blocks)
@@ -179,17 +182,19 @@ fn a_link_of_many_runs_sends_the_formulas_of_its_note_a_limited_number_of_times(
         .flat_map(runs)
         .filter_map(|r| r.link.clone())
         .collect();
-    assert_eq!(links.len(), 2_000);
+    assert_eq!(links.len(), 100);
     assert_eq!(links[0].note_formulas.len(), 1);
+    let limit = 4 * 1024 * 1024;
+    assert!(links.len() * links[0].note_formulas[0].mathml.len() > limit);
     assert!(links.iter().all(|l| l.footnote == links[0].footnote));
     let sent = links.iter().flat_map(|l| &l.note_formulas);
     let sent: usize = sent.map(|f| f.mathml.len()).sum();
-    assert!(sent <= 4 * 1024 * 1024, "{sent} bytes of MathML");
+    assert!(sent <= limit, "{sent} bytes of MathML");
 }
 
 #[test]
 fn a_short_link_to_no_note_goes_to_its_place() {
-    let (_dir, doc) = zip_book(
+    let (_dir, doc) = chapter_book(
         "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
          <h3 id=\"c3\">3</h3>\
          <p>The boat <span id=\"page_245\" epub:type=\"pagebreak\"></span>left the \
@@ -222,7 +227,7 @@ fn a_short_link_to_no_note_goes_to_its_place() {
 
 #[test]
 fn a_short_number_opens_a_note_in_body_text_only_if_the_note_links_back() {
-    let (_dir, doc) = zip_book(
+    let (_dir, doc) = chapter_book(
         "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
          <p>Verses <a href=\"#v1\">1</a> <a href=\"#v2\">2</a> <a href=\"#v3\">3</a></p>\
          <p>In the beginning <span id=\"v1\"></span>the text goes on.</p>\
@@ -340,34 +345,9 @@ fn the_table_of_contents_comes_from_the_ncx() {
     );
 }
 
-fn zip_book(chapter: &str) -> (tempfile::TempDir, ReaderDoc) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("b.epub");
-    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
-    let options = zip::write::SimpleFileOptions::default();
-    for (name, content) in [
-        (
-            "META-INF/container.xml",
-            "<container><rootfiles><rootfile full-path=\"c.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
-        ),
-        (
-            "c.opf",
-            "<package><manifest><item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
-        ),
-        ("a.xhtml", chapter),
-        ("s.css", "p { text-indent: 2em }"),
-    ] {
-        zip.start_file(name, options).unwrap();
-        zip.write_all(content.as_bytes()).unwrap();
-    }
-    zip.finish().unwrap();
-    let doc = ReaderDoc::open(&path, &dir.path().join("img")).unwrap();
-    (dir, doc)
-}
-
 #[test]
 fn line_breaks_preformatted_text_and_hidden_elements() {
-    let (_dir, doc) = zip_book(
+    let (_dir, doc) = chapter_book(
         "<html><body><p>Roses are red,<br/>\n violets   are blue.</p>\
          <pre>line one\nline  two</pre>\
          <p style=\"display:none\">Hidden.</p><p hidden=\"hidden\">Also hidden.</p>\
@@ -440,7 +420,7 @@ fn highlights_are_placed_by_their_anchors() {
 
 #[test]
 fn a_link_that_leaves_the_book_keeps_its_address() {
-    let (_dir, doc) = zip_book(
+    let (_dir, doc) = chapter_book(
         "<html><body><p>Ask <a href=\"https://example.com/tides?day=1\">the tide office</a>, \
          <a href=\"HTTP://example.com\">the old office</a>, or \
          <a href=\"mailto:keeper@example.com\">the keeper</a>. \
@@ -492,7 +472,7 @@ fn a_link_that_leaves_the_book_keeps_its_address() {
 
 #[test]
 fn a_chapter_with_a_reversed_list_keeps_its_linked_style_sheet() {
-    let (_dir, doc) = zip_book(
+    let (_dir, doc) = chapter_book(
         "<html><head><link rel=\"stylesheet\" href=\"s.css\"/></head><body><p>Top two</p>\
          <ol reversed=\"\"><li>Second</li><li>First</li></ol></body></html>",
     );

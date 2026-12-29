@@ -1280,7 +1280,3 @@ macro_rules! define_backend {
 }
 
 backend_calls!(define_backend);
-
-#[cfg(all(test, feature = "test-support"))]
-#[path = "calls_tests.rs"]
-mod tests;

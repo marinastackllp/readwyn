@@ -1,20 +1,29 @@
 use super::*;
 
 #[test]
-fn the_page_of_a_download_names_its_file_on_the_same_host() {
-    let page = r#"<html><head><meta http-equiv="refresh" content="0; url=/ebooks/a/b/downloads/a_b.epub?download-token=1.ab" /></head></html>"#;
-    assert_eq!(
-        refresh_target(
-            page,
-            "https://standardebooks.org/ebooks/a/b/downloads/a_b.epub"
+fn the_page_of_a_download_names_the_address_of_its_file() {
+    let refresh = |to: &str| {
+        format!(r#"<html><head><meta http-equiv="refresh" content="0; url={to}" /></head></html>"#)
+    };
+    let cases = [
+        (
+            refresh("/ebooks/a_b.epub?download-token=1.ab"),
+            Some("https://standardebooks.org/ebooks/a_b.epub?download-token=1.ab"),
         ),
-        Some("https://standardebooks.org/ebooks/a/b/downloads/a_b.epub?download-token=1.ab".into())
-    );
-}
-
-#[test]
-fn a_page_without_a_refresh_names_no_file() {
-    assert_eq!(refresh_target("<html></html>", "https://x.org/a"), None);
+        (
+            refresh("/a_b.epub?a=1&amp;b=2"),
+            Some("https://standardebooks.org/a_b.epub?a=1&b=2"),
+        ),
+        (
+            refresh("https://example.org/a_b.epub"),
+            Some("https://example.org/a_b.epub"),
+        ),
+        ("<html></html>".to_owned(), None),
+    ];
+    for (page, file) in cases {
+        let named = refresh_target(&page, "https://standardebooks.org/ebooks/a_b.epub");
+        assert_eq!(named.as_deref(), file, "{page}");
+    }
 }
 
 #[test]

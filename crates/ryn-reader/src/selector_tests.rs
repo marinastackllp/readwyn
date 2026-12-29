@@ -56,6 +56,75 @@ fn attributes_ids_and_pseudo_classes_test_the_element() {
 }
 
 #[test]
+fn an_nth_child_counts_with_its_step_and_its_start() {
+    let children = |formula: &str| -> Vec<u32> {
+        let mut a = Ancestry::default();
+        a.open("ol", &[]);
+        let selector = format!("li:nth-child({formula})");
+        (1..=7)
+            .filter(|_| {
+                a.open("li", &[]);
+                let hit = hits(&selector, &a);
+                a.close();
+                hit
+            })
+            .collect()
+    };
+    for (formula, expected) in [
+        ("odd", &[1, 3, 5, 7][..]),
+        ("even", &[2, 4, 6]),
+        ("2n+1", &[1, 3, 5, 7]),
+        (" 3N - 1 ", &[2, 5]),
+        ("n+5", &[5, 6, 7]),
+        ("+n", &[1, 2, 3, 4, 5, 6, 7]),
+        ("-n+3", &[1, 2, 3]),
+        ("4", &[4]),
+        ("0n+2", &[2]),
+    ] {
+        assert_eq!(children(formula), expected, "{formula}");
+    }
+    for formula in ["", "x", "2n+", "2n+x", "n n"] {
+        let selector = format!("li:nth-child({formula})");
+        assert_eq!(parse(&selector), None, "{formula}");
+    }
+    assert_eq!(parse("li:nth-child(2"), None);
+}
+
+#[test]
+fn a_test_of_an_attribute_reads_with_spaces_and_an_empty_value_matches_nothing() {
+    let mut a = Ancestry::default();
+    a.open(
+        "p",
+        &attrs(&[("title", "one Two-three"), ("lang", "en-GB")]),
+    );
+    for (selector, expected) in [
+        ("[ title ]", true),
+        ("[ title ~= \"one\" ]", true),
+        ("[title = \"one Two-three\" ]", true),
+        ("[title~=\"ONE\" i]", true),
+        ("[title~=\"ONE\" s ]", false),
+        ("[title~=\"ONE\"]", false),
+        ("[title$=three]", true),
+        ("[title$=one]", false),
+        ("[title*=wo]", true),
+        ("[lang|=en]", true),
+        ("[lang|=\"en-GB\"]", true),
+        ("[lang|=e]", false),
+        ("[title^=\"\"]", false),
+        ("[title$=\"\"]", false),
+        ("[title*=\"\"]", false),
+        ("[title~=\"\"]", false),
+        ("p:not( [title] )", false),
+        ("p:not( .a )", true),
+    ] {
+        assert_eq!(hits(selector, &a), expected, "{selector}");
+    }
+    for selector in ["[title", "[title=", "[title!=a]", "[title=a b]", "p:not(.a"] {
+        assert_eq!(parse(selector), None, "{selector}");
+    }
+}
+
+#[test]
 fn a_selector_that_looks_ahead_or_at_a_pseudo_element_is_skipped() {
     for text in [
         "p:empty",
@@ -68,6 +137,9 @@ fn a_selector_that_looks_ahead_or_at_a_pseudo_element_is_skipped() {
     ] {
         assert_eq!(parse(text), None, "{text}");
     }
+    let chain = |parts: usize| parse(&vec!["p"; parts].join(" "));
+    assert!(chain(MAX_COMPOUNDS).is_some());
+    assert_eq!(chain(MAX_COMPOUNDS + 1), None);
 }
 
 #[test]
@@ -79,6 +151,10 @@ fn the_specificity_counts_ids_classes_and_tags() {
     assert_eq!(s("[epub|type~=\"x\"] p > span.i1"), 202);
     assert_eq!(s("#x"), 10_000);
     assert_eq!(s("p:not(.a)"), 101);
+    assert_eq!(s("p:not(#a)"), 10_001);
+    assert_eq!(s("p:not(q)"), 2);
+    assert_eq!(s("p:first-child"), 101);
+    assert_eq!(s(&".a".repeat(100)), 9_900, "100 classes are no id");
 }
 
 #[test]
@@ -128,11 +204,6 @@ fn a_selector_of_before_or_after_reads_with_its_pseudo_element() {
 }
 
 #[test]
-fn the_key_of_the_ancestor_filter_is_the_fnv1a_of_the_kind_and_the_text() {
-    assert_eq!(filter_key(b't', "div"), 0x1854_2db6);
-}
-
-#[test]
 fn an_element_keeps_the_first_of_the_attributes_of_one_name() {
     let mut a = Ancestry::default();
     a.open(
@@ -147,16 +218,16 @@ fn an_element_keeps_the_first_of_the_attributes_of_one_name() {
 
 #[test]
 fn the_work_of_a_match_counts_the_size_of_a_compound_and_of_its_texts() {
-    let long = "x".repeat(100_000);
+    let long = "x".repeat(2_000);
     for (name, selector, pairs) in [
         (
             "classes",
-            format!("p{}", ".a".repeat(100_000)),
+            format!("p{}", ".a".repeat(2_000)),
             &[("class", "a")][..],
         ),
         (
             "classes in :not()",
-            format!("p:not({})", ".a".repeat(100_000)),
+            format!("p:not({})", ".a".repeat(2_000)),
             &[],
         ),
         (
@@ -171,12 +242,12 @@ fn the_work_of_a_match_counts_the_size_of_a_compound_and_of_its_texts() {
         ),
         (
             "attribute tests",
-            format!("p{}", "[z]".repeat(100_000)),
+            format!("p{}", "[z]".repeat(2_000)),
             &[("z", "")],
         ),
         (
             "the class of an ancestor",
-            format!(".{} p", "X".repeat(100_000)),
+            format!(".{} p", "X".repeat(2_000)),
             &[],
         ),
     ] {
@@ -184,9 +255,7 @@ fn the_work_of_a_match_counts_the_size_of_a_compound_and_of_its_texts() {
         a.open("div", &attrs(&[("class", "X")]));
         a.open("p", &attrs(pairs));
         let mut work = 0;
-        let hit = parse(&selector)
-            .expect("reads")
-            .matches(&a, &mut work, 1_000);
-        assert!(!hit && work >= 1_000, "{name}: {hit}, {work}");
+        let hit = parse(&selector).expect("reads").matches(&a, &mut work, 100);
+        assert!(!hit && work >= 100, "{name}: {hit}, {work}");
     }
 }

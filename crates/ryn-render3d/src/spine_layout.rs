@@ -414,8 +414,12 @@ pub(crate) fn spine_text<S: SpineSurface>(
         )
     });
     let author_len = author_line.as_ref().map_or(0.0, |l| l.width());
-    let gap = (length * 0.06).max(6.0);
-    let title_len = length - author_len - if author_line.is_some() { gap } else { 0.0 };
+    let gap = if author_line.is_some() {
+        (length * 0.06).max(6.0)
+    } else {
+        0.0
+    };
+    let title_len = length - author_len - gap;
     let max_size =
         (w_mm * 0.52).min(if h_mm > 220.0 { 13.0 } else { 10.5 }) * (0.72 + 0.28 * rand(seed, 25));
     let mut size = fit(

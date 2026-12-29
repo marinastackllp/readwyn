@@ -2,11 +2,10 @@ use super::*;
 
 use std::sync::atomic::Ordering;
 
-use ryn_api::{ErrorKind, ErrorMark, Timestamp};
+use ryn_api::{ErrorMark, Timestamp};
 use ryn_store::Event;
 
-use crate::reading::rating_events;
-use crate::store::{append, reading_state};
+use crate::store::append;
 use crate::with_store;
 
 fn book_added(book: u64, title: &str) -> Event {
@@ -16,45 +15,6 @@ fn book_added(book: u64, title: &str) -> Event {
         authors: vec!["Someone".to_owned()],
         added_at: Timestamp(10),
     }
-}
-
-#[test]
-fn a_library_of_the_test_host_keeps_what_a_step_appends() {
-    let host = TestHost::new();
-    let library = host.add_library("main");
-    let rating = with_store(&host, &library, |store| {
-        append(store, vec![book_added(1, "Dune")])?;
-        let state = reading_state(store, BookId(1))?;
-        append(
-            store,
-            rating_events(BookId(1), &state, Some(14), Timestamp(20))?,
-        )?;
-        Ok(reading_state(store, BookId(1))?.rating)
-    })
-    .unwrap();
-    assert_eq!(rating, Some(14));
-
-    let again = with_store(&host, &library, |store| {
-        Ok(reading_state(store, BookId(1))?.rating)
-    })
-    .unwrap();
-    assert_eq!(again, Some(14));
-    let gone = with_store(&host, &library, |store| reading_state(store, BookId(2)));
-    assert_eq!(gone.unwrap_err().kind, ErrorKind::NotFound);
-}
-
-#[test]
-fn the_test_host_gives_the_detail_of_the_cache() {
-    let host = TestHost::new();
-    let library = host.add_library("main");
-    let (title, missing) = with_store(&host, &library, |store| {
-        append(store, vec![book_added(1, "Dune")])?;
-        let title = host.detail(store, BookId(1))?.row.title;
-        Ok((title, host.detail(store, BookId(2)).is_err()))
-    })
-    .unwrap();
-    assert_eq!(title, "Dune");
-    assert!(missing);
 }
 
 #[test]

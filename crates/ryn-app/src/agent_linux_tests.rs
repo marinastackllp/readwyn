@@ -14,37 +14,35 @@ fn process(proc: &Path, pid: u32, exe: &str, args: &[&str]) {
 
 #[test]
 fn the_app_is_a_process_of_this_binary_without_server() {
-    let proc = std::env::temp_dir().join(format!("ryn-proc-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&proc);
-    std::fs::create_dir_all(&proc).unwrap();
-    process(&proc, 10, "/usr/bin/readwyn", &["--server"]);
-    process(&proc, 11, "/usr/bin/readwyn", &["--server"]);
-    process(&proc, 12, "/usr/bin/ryn-check", &["status"]);
-    process(&proc, 13, "/usr/bin/readwyn (deleted)", &[]);
+    let proc = tempfile::tempdir().unwrap();
+    let proc = proc.path();
+    process(proc, 10, "/usr/bin/readwyn", &["--server"]);
+    process(proc, 11, "/usr/bin/readwyn", &["--server"]);
+    process(proc, 12, "/usr/bin/ryn-check", &["status"]);
+    process(proc, 13, "/usr/bin/readwyn (deleted)", &[]);
     process(
-        &proc,
+        proc,
         14,
         "/usr/bin/readwyn",
         &["--open", "readwyn://server"],
     );
-    process(&proc, 15, "/usr/bin/readwyn", &["--cli", "books"]);
-    process(&proc, 16, "/usr/bin/readwyn", &["--cli-host"]);
+    process(proc, 15, "/usr/bin/readwyn", &["--cli", "books"]);
+    process(proc, 16, "/usr/bin/readwyn", &["--cli-host"]);
     process(
-        &proc,
+        proc,
         17,
         "/usr/bin/readwyn",
         &["--start-failed", "Readwyn could not start", "No window."],
     );
-    process(&proc, 18, "/usr/bin/readwyn", &["--svg-images"]);
+    process(proc, 18, "/usr/bin/readwyn", &["--svg-images"]);
     std::fs::create_dir_all(proc.join("self")).unwrap();
     std::fs::write(proc.join("uptime"), "1").unwrap();
     // SAFETY: getuid has no preconditions.
     let uid = unsafe { libc::getuid() };
     let exe = Path::new("/usr/bin/readwyn");
-    assert_eq!(app_processes(&proc, exe, uid, 10), [13, 14]);
-    assert!(app_processes(&proc, Path::new("/opt/readwyn"), uid, 10).is_empty());
-    assert!(app_processes(&proc, exe, uid + 1, 10).is_empty());
-    let _ = std::fs::remove_dir_all(&proc);
+    assert_eq!(app_processes(proc, exe, uid, 10), [13, 14]);
+    assert!(app_processes(proc, Path::new("/opt/readwyn"), uid, 10).is_empty());
+    assert!(app_processes(proc, exe, uid + 1, 10).is_empty());
 }
 
 fn start_time(proc: &Path, pid: u32, ticks: u64) {
@@ -86,10 +84,6 @@ fn the_buttons_of_a_notification_answer_the_request() {
     );
     assert_eq!(answer_of_action("default"), Some((Answer::Open, None)));
     assert_eq!(answer_of_action("__closed"), None);
-    assert_eq!(
-        ryn_parse::escape::text("Tom & Jerry <3"),
-        "Tom &amp; Jerry &lt;3"
-    );
 }
 
 #[test]
@@ -292,30 +286,41 @@ fn the_icon_is_the_mark() {
     );
     assert!(svg.contains("d=\"M17 4H47"), "{svg}");
     let pixels = mark_argb(16, [1, 2, 3]);
-    assert_eq!(pixels.len(), 16 * 16 * 4);
-    let alpha = |x: usize, y: usize| pixels[(y * 16 + x) * 4];
-    assert_eq!(alpha(8, 6), 255);
-    assert_eq!(alpha(0, 0), 0);
-    assert_eq!(alpha(8, 14), 0);
-    assert_eq!(&pixels[(6 * 16 + 8) * 4 + 1..][..3], [1, 2, 3]);
+    let (pixels, _) = pixels.as_chunks::<4>();
+    assert!(pixels.iter().all(|[_, rgb @ ..]| *rgb == [1, 2, 3]));
+    let rows: Vec<String> = pixels
+        .chunks(16)
+        .map(|row| row.iter().map(|p| if p[0] > 108 { '#' } else { '.' }))
+        .map(Iterator::collect)
+        .collect();
+    // The bookmark of `mark.svg`, drawn on a grid of 16 by 16 with another program.
+    let mut mark = vec!["................"];
+    mark.extend(["....########...."; 11]);
+    mark.extend(["....##.##.##....", "....#......#...."]);
+    mark.extend(["................"; 2]);
+    assert_eq!(rows, mark);
+    let alpha = |x: usize, y: usize| pixels[y * 16 + x][0];
+    assert_eq!((alpha(8, 6), alpha(8, 14)), (255, 0), "no trace of an edge");
 }
 
 #[test]
 fn the_dot_is_a_valid_png() {
     let png = live_dot_png();
-    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-    let mut at = 8;
-    let mut kinds = Vec::new();
-    while at < png.len() {
-        let len = ryn_parse::bytes::be_u32(&png, at).unwrap() as usize;
-        let body = &png[at + 4..at + 8 + len];
-        let crc = ryn_parse::bytes::be_u32(&png, at + 8 + len).unwrap();
-        assert_eq!(crc32(body), crc);
-        kinds.push(String::from_utf8_lossy(&body[..4]).into_owned());
-        at += 12 + len;
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png))
+        .read_info()
+        .unwrap();
+    let mut rgba = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut rgba).unwrap();
+    assert_eq!((info.width, info.height), (16, 16));
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    let (pixels, _) = rgba.as_chunks::<4>();
+    let green = |alpha| [0x28, 0xc8, 0x40, alpha];
+    assert_eq!(pixels[8 * 16 + 8], green(255), "the middle");
+    for (corner, at) in [("top left", 0), ("top right", 15), ("bottom right", 255)] {
+        assert_eq!(pixels[at], green(0), "{corner}");
     }
-    assert_eq!(kinds, ["IHDR", "IDAT", "IEND"]);
-    assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    let shown = pixels.iter().filter(|pixel| pixel[3] > 127).count();
+    assert!((45..=56).contains(&shown), "a disc of radius 4: {shown}");
 }
 
 #[test]

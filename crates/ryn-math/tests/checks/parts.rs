@@ -141,11 +141,42 @@ fn the_formula_part_says_the_description_and_keeps_the_structure() {
 }
 
 #[test]
-fn each_role_has_a_name_from_the_table_of_words() {
-    for role in Role::ALL {
-        assert!(!role.word().text().is_empty(), "{role:?}");
-    }
-    assert_eq!(Role::Numerator.word().text(), "numerator");
+fn each_role_has_a_name_of_its_own() {
+    let names: Vec<String> = Role::ALL
+        .iter()
+        .map(|r| format!("{r:?}: {}", r.word().text()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Math: math",
+            "Row: group",
+            "Identifier: identifier",
+            "Number: number",
+            "Operator: operator",
+            "Text: text",
+            "Fraction: fraction",
+            "Numerator: numerator",
+            "Denominator: denominator",
+            "SquareRoot: square root",
+            "Root: root",
+            "Radicand: under the root",
+            "Index: index",
+            "Scripted: with scripts",
+            "Base: base",
+            "Subscript: subscript",
+            "Superscript: superscript",
+            "Underscript: below",
+            "Overscript: above",
+            "PreSubscript: left subscript",
+            "PreSuperscript: left superscript",
+            "Fenced: fenced group",
+            "Table: table",
+            "TableRow: row",
+            "TableCell: cell",
+            "Enclosed: enclosed",
+        ]
+    );
 }
 
 #[test]

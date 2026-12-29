@@ -21,10 +21,10 @@ fn after_a_new_package_replaced_the_running_app_the_server_starts_from_the_new_f
     let home = tempfile::tempdir().unwrap();
     let program = home.path().join("readwyn");
     let started = home.path().join("started");
-    let script = format!(
-        "#!/bin/sh\nprintf '%s' \"$*\" > '{0}.part' && mv '{0}.part' '{0}'\n",
-        started.display()
-    );
+    let pipe = std::ffi::CString::new(started.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: the path lives until the call returns.
+    assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+    let script = format!("#!/bin/sh\nprintf '%s' \"$*\" > '{}'\n", started.display());
     ryn_test_rules::script::write(&program, &script);
     let running = home.path().join("readwyn (deleted)");
     let entry = home.path().join("autostart/server.desktop");
@@ -34,9 +34,10 @@ fn after_a_new_package_replaced_the_running_app_the_server_starts_from_the_new_f
     let entry = std::fs::read_to_string(&entry).unwrap();
     let exec = format!("\nExec={} --server\n", program.display());
     assert!(entry.contains(&exec), "{entry}");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while !started.exists() && std::time::Instant::now() < deadline {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    assert_eq!(std::fs::read_to_string(&started).unwrap(), "--server");
+    let (said, arguments) = std::sync::mpsc::channel();
+    std::thread::spawn(move || said.send(std::fs::read_to_string(&started).unwrap()));
+    let arguments = arguments
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("the server did not start");
+    assert_eq!(arguments, "--server");
 }

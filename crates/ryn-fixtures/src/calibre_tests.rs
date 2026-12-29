@@ -2,9 +2,9 @@ use super::*;
 
 #[test]
 fn standard_library_has_books_files_and_custom_columns() {
-    let dir = std::env::temp_dir().join(format!("ryn-fixtures-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    let books = write_standard_library(&dir);
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    let books = write_standard_library(dir);
     let conn = Connection::open(dir.join("metadata.db")).unwrap();
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
@@ -24,9 +24,6 @@ fn standard_library_has_books_files_and_custom_columns() {
             .is_file()
     );
     assert!(dir.join("Frank Herbert/Dune (1)/cover.jpg").is_file());
-    // Windows does not remove a file that a connection holds open.
-    drop(conn);
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// The task `finding-04` of `tools/linux-driver/speech/tasks.json` goes on reading this book and

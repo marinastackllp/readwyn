@@ -9,6 +9,7 @@ const CALLS: &str = "calls";
 
 fn commands_with_a_list(test: &str, list: Option<&str>) -> Option<PathBuf> {
     if let Some(folder) = std::env::var_os(FOLDER) {
+        ryn_incus::skip_pauses();
         return Some(PathBuf::from(folder));
     }
     let dir = tempfile::tempdir().unwrap();

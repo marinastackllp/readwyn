@@ -1,7 +1,8 @@
 //! The files of `tests/fixtures/log-v1` are frozen: never write them again. The shape of version 1
 //! must always read.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use ryn_api::{BookId, Format, LibraryId, ReadOutcome, ReadingStatus, SeriesRef, Timestamp};
 use ryn_store::{BlobRef, Event, log};
@@ -161,18 +162,6 @@ fn expected() -> Vec<Event> {
     ]
 }
 
-const FIXTURE: &str = "tests/fixtures/log-v1/000001.jsonl";
-
-#[test]
-fn version_1_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    assert!(segment.records.iter().all(|r| r.by == OWNER));
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, expected());
-}
-
 fn expected_annotations() -> Vec<Event> {
     let book = BookId(42);
     let at = Timestamp(1_700_000_000_000);
@@ -202,19 +191,6 @@ fn expected_annotations() -> Vec<Event> {
     ]
 }
 
-const ANNOTATION_FIXTURE: &str = "tests/fixtures/log-v1/000002.jsonl";
-
-#[test]
-fn version_1_annotation_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(ANNOTATION_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, expected_annotations());
-}
-
-const CONTEXT_FIXTURE: &str = "tests/fixtures/log-v1/000003.jsonl";
-
 fn expected_context() -> Vec<Event> {
     let at = Timestamp(1_700_000_000_000);
     vec![Event::AnnotationSet {
@@ -240,16 +216,6 @@ fn expected_context() -> Vec<Event> {
         location: None,
     }]
 }
-
-#[test]
-fn version_1_annotation_records_with_context_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(CONTEXT_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, expected_context());
-}
-
-const ANCHOR_FIXTURE: &str = "tests/fixtures/log-v1/000004.jsonl";
 
 fn expected_anchor() -> Vec<Event> {
     let at = Timestamp(1_700_000_000_000);
@@ -292,16 +258,6 @@ fn expected_anchor() -> Vec<Event> {
     }]
 }
 
-#[test]
-fn version_1_annotation_records_with_an_anchor_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(ANCHOR_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, expected_anchor());
-}
-
-const DURABLE_ANCHOR_FIXTURE: &str = "tests/fixtures/log-v1/000005.jsonl";
-
 fn expected_durable_anchor() -> Vec<Event> {
     let at = Timestamp(1_700_000_000_000);
     vec![Event::AnnotationSet {
@@ -338,36 +294,6 @@ fn expected_durable_anchor() -> Vec<Event> {
         }),
     }]
 }
-
-#[test]
-fn version_1_annotation_records_with_a_durable_anchor_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(DURABLE_ANCHOR_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, expected_durable_anchor());
-}
-
-const READING_POSITION_FIXTURE: &str = "tests/fixtures/log-v1/000006.jsonl";
-
-#[test]
-fn version_1_reading_position_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(READING_POSITION_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(
-        events,
-        vec![Event::ReadingPositionSet {
-            book: BookId(42),
-            chapter: "OEBPS/text/அறம் 1.xhtml".into(),
-            offset: 1234,
-            at: Timestamp(1_700_000_000_000),
-        }]
-    );
-}
-
-const MAC_HIGHLIGHT_FIXTURE: &str = "tests/fixtures/log-v1/000007.jsonl";
 
 fn expected_mac_highlight() -> Vec<Event> {
     let at = Timestamp(1_700_000_000_000);
@@ -406,17 +332,6 @@ fn expected_mac_highlight() -> Vec<Event> {
     }]
 }
 
-#[test]
-fn version_1_mac_highlight_records_with_a_colour_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(MAC_HIGHLIGHT_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, expected_mac_highlight());
-}
-
-const DEVICE_FIXTURE: &str = "tests/fixtures/log-v1/000009.jsonl";
-
 fn expected_device() -> Vec<Event> {
     vec![
         Event::DeviceRegistered {
@@ -433,164 +348,61 @@ fn expected_device() -> Vec<Event> {
     ]
 }
 
-#[test]
-fn version_1_device_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(DEVICE_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, expected_device());
+fn reading_position_events() -> Vec<Event> {
+    vec![Event::ReadingPositionSet {
+        book: BookId(42),
+        chapter: "OEBPS/text/அறம் 1.xhtml".into(),
+        offset: 1234,
+        at: Timestamp(1_700_000_000_000),
+    }]
 }
 
-const CONVERSION_FIXTURE: &str = "tests/fixtures/log-v1/000010.jsonl";
-
-#[test]
-fn version_1_conversion_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(CONVERSION_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(
-        events,
-        vec![
-            Event::ConversionAdded {
-                book: BookId(42),
-                source: blob('f', "mobi"),
-                blob: blob('e', "epub"),
-                size: 123_456,
-                converter: 1,
-                notes: Vec::new(),
-            },
-            Event::ConversionFailed {
-                book: BookId(42),
-                source: blob('d', "zip"),
-                converter: 1,
-                reason: ryn_api::conversion::ConversionFailure::Damaged,
-            },
-        ]
-    );
-}
-
-const NOT_NEEDED_FIXTURE: &str = "tests/fixtures/log-v1/000011.jsonl";
-
-#[test]
-fn version_1_conversion_not_needed_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(NOT_NEEDED_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(
-        events,
-        vec![Event::ConversionNotNeeded {
+fn conversion_events() -> Vec<Event> {
+    vec![
+        Event::ConversionAdded {
             book: BookId(42),
-            source: blob('c', "epub"),
+            source: blob('f', "mobi"),
+            blob: blob('e', "epub"),
+            size: 123_456,
             converter: 1,
-        }]
-    );
+            notes: Vec::new(),
+        },
+        Event::ConversionFailed {
+            book: BookId(42),
+            source: blob('d', "zip"),
+            converter: 1,
+            reason: ryn_api::conversion::ConversionFailure::Damaged,
+        },
+    ]
 }
 
-const WORDS_FIXTURE: &str = "tests/fixtures/log-v1/000012.jsonl";
-
-#[test]
-fn version_1_my_words_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(WORDS_FIXTURE);
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(
-        events,
-        vec![
-            Event::WordSaved {
-                term: "forlornness".into(),
-                library: LibraryId("lib-1".into()),
-                book: BookId(42),
-                saved_at: Timestamp(1_791_100_000_000),
-            },
-            Event::WordSaved {
-                term: "Perfunctory".into(),
-                library: LibraryId("lib-1".into()),
-                book: BookId(42),
-                saved_at: Timestamp(1_791_100_001_000),
-            },
-            Event::WordRemoved {
-                term: "perfunctory".into(),
-            },
-        ]
-    );
-    let written: Vec<String> = events
-        .iter()
-        .zip(903..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_791_100_002_000), OWNER, event))
-        .collect();
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
+fn conversion_not_needed_events() -> Vec<Event> {
+    vec![Event::ConversionNotNeeded {
+        book: BookId(42),
+        source: blob('c', "epub"),
+        converter: 1,
+    }]
 }
 
-#[test]
-fn each_record_of_the_frozen_segments_has_its_own_sequence_number() {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/log-v1");
-    let mut seen = std::collections::BTreeMap::new();
-    for entry in std::fs::read_dir(&fixtures).unwrap() {
-        let path = entry.unwrap().path();
-        if !path.extension().is_some_and(|e| e == "jsonl") {
-            continue;
-        }
-        for record in log::read_segment(&path).unwrap().records {
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            if let Some(other) = seen.insert(record.seq, name.clone()) {
-                panic!("seq {} is in {other} and in {name}", record.seq);
-            }
-        }
-    }
+fn my_words_events() -> Vec<Event> {
+    vec![
+        Event::WordSaved {
+            term: "forlornness".into(),
+            library: LibraryId("lib-1".into()),
+            book: BookId(42),
+            saved_at: Timestamp(1_791_100_000_000),
+        },
+        Event::WordSaved {
+            term: "Perfunctory".into(),
+            library: LibraryId("lib-1".into()),
+            book: BookId(42),
+            saved_at: Timestamp(1_791_100_001_000),
+        },
+        Event::WordRemoved {
+            term: "perfunctory".into(),
+        },
+    ]
 }
-
-#[test]
-fn a_log_of_every_frozen_segment_loads_and_devices_read_back() {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/log-v1");
-    let data = tempfile::tempdir().unwrap();
-    let log_dir = data.path().join("log");
-    std::fs::create_dir_all(&log_dir).unwrap();
-    for entry in std::fs::read_dir(&fixtures).unwrap() {
-        let entry = entry.unwrap();
-        if !entry.path().extension().is_some_and(|e| e == "jsonl") {
-            continue;
-        }
-        std::fs::copy(entry.path(), log_dir.join(entry.file_name())).unwrap();
-    }
-    let store = ryn_store::Store::open(
-        data.path(),
-        &data.path().join("cache/index.db"),
-        std::sync::Arc::new(ryn_store::SystemClock),
-        OWNER,
-    )
-    .unwrap();
-    let cache = store.cache();
-    assert!(
-        cache
-            .annotation_times(BookId(42))
-            .unwrap()
-            .contains_key("durable-uuid")
-    );
-    let device = cache.registered_device(DEVICE_KEY).unwrap().unwrap();
-    assert_eq!(device.model.as_deref(), Some("Kobo Libra Colour"));
-    assert_eq!(device.volume, "KOBOeReader");
-    assert_eq!(device.first_seen, Timestamp(1_790_000_000_000));
-    assert_eq!(device.name.as_deref(), Some("Bedside Kobo"));
-    assert_eq!(
-        cache.last_sync(DEVICE_KEY).unwrap(),
-        Some(Timestamp(1_792_000_000_000))
-    );
-    assert_eq!(cache.recent_syncs(10).unwrap().len(), 2);
-    assert_eq!(cache.registered_device("kobo:other").unwrap(), None);
-    assert_eq!(
-        cache
-            .device_path(BookId(42), DEVICE_KEY)
-            .unwrap()
-            .as_deref(),
-        Some("Books/A - B.kepub.epub")
-    );
-}
-
-const VOICE_FIXTURE: &str = "tests/fixtures/log-v1/000013.jsonl";
 
 fn voice_events() -> Vec<Event> {
     vec![
@@ -616,23 +428,6 @@ fn voice_events() -> Vec<Event> {
         },
     ]
 }
-
-#[test]
-fn version_1_voice_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(VOICE_FIXTURE);
-    let written: Vec<String> = voice_events()
-        .iter()
-        .zip(906..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_791_800_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, voice_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const BOOK_FACTS_FIXTURE: &str = "tests/fixtures/log-v1/000014.jsonl";
 
 fn book_facts_events() -> Vec<Event> {
     let book = BookId(42);
@@ -676,23 +471,6 @@ fn book_facts_events() -> Vec<Event> {
     ]
 }
 
-#[test]
-fn version_1_book_facts_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(BOOK_FACTS_FIXTURE);
-    let written: Vec<String> = book_facts_events()
-        .iter()
-        .zip(910..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_792_000_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, book_facts_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const SECTION_FIXTURE: &str = "tests/fixtures/log-v1/000015.jsonl";
-
 fn section_events() -> Vec<Event> {
     vec![
         Event::SectionChosen {
@@ -705,23 +483,6 @@ fn section_events() -> Vec<Event> {
         },
     ]
 }
-
-#[test]
-fn version_1_section_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(SECTION_FIXTURE);
-    let written: Vec<String> = section_events()
-        .iter()
-        .zip(920..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_792_100_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, section_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const DEVICE_SYNC_FIXTURE: &str = "tests/fixtures/log-v1/000020.jsonl";
 
 fn device_sync_events() -> Vec<Event> {
     vec![
@@ -755,23 +516,6 @@ fn device_sync_events() -> Vec<Event> {
     ]
 }
 
-#[test]
-fn version_1_device_and_sync_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(DEVICE_SYNC_FIXTURE);
-    let written: Vec<String> = device_sync_events()
-        .iter()
-        .zip(1100..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_792_000_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, device_sync_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const COVER_ORIGIN_FIXTURE: &str = "tests/fixtures/log-v1/000035.jsonl";
-
 fn cover_origin_events() -> Vec<Event> {
     vec![
         Event::CoverSet {
@@ -791,23 +535,6 @@ fn cover_origin_events() -> Vec<Event> {
         },
     ]
 }
-
-#[test]
-fn version_1_cover_records_with_an_origin_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(COVER_ORIGIN_FIXTURE);
-    let written: Vec<String> = cover_origin_events()
-        .iter()
-        .zip(1500..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_793_000_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, cover_origin_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const HEALTH_FIXTURE: &str = "tests/fixtures/log-v1/000041.jsonl";
 
 fn health_events() -> Vec<Event> {
     vec![
@@ -831,23 +558,6 @@ fn health_events() -> Vec<Event> {
         },
     ]
 }
-
-#[test]
-fn version_1_library_health_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(HEALTH_FIXTURE);
-    let written: Vec<String> = health_events()
-        .iter()
-        .zip(1200..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_793_000_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, health_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const SPINE_FIXTURE: &str = "tests/fixtures/log-v1/000043.jsonl";
 
 fn spine_events() -> Vec<Event> {
     vec![
@@ -875,23 +585,6 @@ fn spine_events() -> Vec<Event> {
     ]
 }
 
-#[test]
-fn version_1_spine_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(SPINE_FIXTURE);
-    let written: Vec<String> = spine_events()
-        .iter()
-        .zip(1400..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_793_700_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, spine_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const SETTLED_COVER_FIXTURE: &str = "tests/fixtures/log-v1/000042.jsonl";
-
 fn settled_cover_events() -> Vec<Event> {
     vec![Event::TallerCoverNotFound {
         book: BookId(42),
@@ -899,23 +592,6 @@ fn settled_cover_events() -> Vec<Event> {
         sources: vec!["openlibrary".into(), "google".into()],
     }]
 }
-
-#[test]
-fn version_1_taller_cover_not_found_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(SETTLED_COVER_FIXTURE);
-    let written: Vec<String> = settled_cover_events()
-        .iter()
-        .zip(1300..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_793_500_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, settled_cover_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const BOOKMARK_FIXTURE: &str = "tests/fixtures/log-v1/000044.jsonl";
 
 fn bookmark_events() -> Vec<Event> {
     vec![
@@ -944,8 +620,6 @@ fn bookmark_events() -> Vec<Event> {
     ]
 }
 
-const SMART_SHELF_FIXTURE: &str = "tests/fixtures/log-v1/000045.jsonl";
-
 fn smart_shelf_events() -> Vec<Event> {
     use ryn_api::{SmartCondition, SmartField, SmartMatch, SmartRule, SmartRules};
     vec![
@@ -972,60 +646,11 @@ fn smart_shelf_events() -> Vec<Event> {
     ]
 }
 
-#[test]
-fn version_1_smart_shelf_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(SMART_SHELF_FIXTURE);
-    let written: Vec<String> = smart_shelf_events()
-        .iter()
-        .zip(1600..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_793_900_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, smart_shelf_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-#[test]
-fn version_1_bookmark_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(BOOKMARK_FIXTURE);
-    let written: Vec<String> = bookmark_events()
-        .iter()
-        .zip(1550..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_793_800_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, bookmark_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const NOT_DUPLICATES_UNDONE_FIXTURE: &str = "tests/fixtures/log-v1/000048.jsonl";
-
 fn not_duplicates_undone_events() -> Vec<Event> {
     vec![Event::NotDuplicatesUndone {
         books: vec![BookId(3), BookId(7)],
     }]
 }
-
-#[test]
-fn version_1_not_duplicates_undone_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(NOT_DUPLICATES_UNDONE_FIXTURE);
-    let written: Vec<String> = not_duplicates_undone_events()
-        .iter()
-        .zip(1700..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_794_000_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, not_duplicates_undone_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const SERVICE_FIXTURE: &str = "tests/fixtures/log-v1/000049.jsonl";
 
 fn service_events() -> Vec<Event> {
     vec![
@@ -1063,23 +688,6 @@ fn service_events() -> Vec<Event> {
         },
     ]
 }
-
-#[test]
-fn version_1_reading_service_records_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(SERVICE_FIXTURE);
-    let written: Vec<String> = service_events()
-        .iter()
-        .zip(1800..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_794_100_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, service_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
-}
-
-const OPTIONAL_FIELDS_FIXTURE: &str = "tests/fixtures/log-v1/000050.jsonl";
 
 fn optional_field_events() -> Vec<Event> {
     vec![
@@ -1139,17 +747,174 @@ fn optional_field_events() -> Vec<Event> {
     ]
 }
 
+fn frozen(name: &str) -> PathBuf {
+    ryn_test_rules::tree::source_tree()
+        .expect("the tree of the tests")
+        .join("crates/ryn-store/tests/fixtures/log-v1")
+        .join(name)
+}
+
+fn frozen_segments() -> BTreeSet<String> {
+    std::fs::read_dir(frozen(""))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".jsonl"))
+        .collect()
+}
+
 #[test]
-fn version_1_records_with_optional_fields_still_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(OPTIONAL_FIELDS_FIXTURE);
-    let written: Vec<String> = optional_field_events()
-        .iter()
-        .zip(1900..)
-        .map(|(event, seq)| log::encode_line(seq, Timestamp(1_795_000_000_000), OWNER, event))
-        .collect();
-    let segment = log::read_segment(&path).unwrap();
-    assert!(!segment.discarded_partial);
-    let events: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
-    assert_eq!(events, optional_field_events());
-    assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
+fn every_kind_of_record_of_version_1_still_reads_and_is_written_the_same() {
+    // The number of the first record and the time of the records, if this app writes the same bytes.
+    let segments = [
+        ("000001.jsonl", expected(), None),
+        ("000002.jsonl", expected_annotations(), None),
+        ("000003.jsonl", expected_context(), None),
+        ("000004.jsonl", expected_anchor(), None),
+        ("000005.jsonl", expected_durable_anchor(), None),
+        ("000006.jsonl", reading_position_events(), None),
+        ("000007.jsonl", expected_mac_highlight(), None),
+        ("000009.jsonl", expected_device(), None),
+        ("000010.jsonl", conversion_events(), None),
+        ("000011.jsonl", conversion_not_needed_events(), None),
+        (
+            "000012.jsonl",
+            my_words_events(),
+            Some((903, 1_791_100_002_000)),
+        ),
+        (
+            "000013.jsonl",
+            voice_events(),
+            Some((906, 1_791_800_000_000)),
+        ),
+        (
+            "000014.jsonl",
+            book_facts_events(),
+            Some((910, 1_792_000_000_000)),
+        ),
+        (
+            "000015.jsonl",
+            section_events(),
+            Some((920, 1_792_100_000_000)),
+        ),
+        (
+            "000020.jsonl",
+            device_sync_events(),
+            Some((1100, 1_792_000_000_000)),
+        ),
+        (
+            "000035.jsonl",
+            cover_origin_events(),
+            Some((1500, 1_793_000_000_000)),
+        ),
+        (
+            "000041.jsonl",
+            health_events(),
+            Some((1200, 1_793_000_000_000)),
+        ),
+        (
+            "000042.jsonl",
+            settled_cover_events(),
+            Some((1300, 1_793_500_000_000)),
+        ),
+        (
+            "000043.jsonl",
+            spine_events(),
+            Some((1400, 1_793_700_000_000)),
+        ),
+        (
+            "000044.jsonl",
+            bookmark_events(),
+            Some((1550, 1_793_800_000_000)),
+        ),
+        (
+            "000045.jsonl",
+            smart_shelf_events(),
+            Some((1600, 1_793_900_000_000)),
+        ),
+        (
+            "000048.jsonl",
+            not_duplicates_undone_events(),
+            Some((1700, 1_794_000_000_000)),
+        ),
+        (
+            "000049.jsonl",
+            service_events(),
+            Some((1800, 1_794_100_000_000)),
+        ),
+        (
+            "000050.jsonl",
+            optional_field_events(),
+            Some((1900, 1_795_000_000_000)),
+        ),
+    ];
+    let named: BTreeSet<String> = segments.iter().map(|s| s.0.to_owned()).collect();
+    assert_eq!(named, frozen_segments());
+    for (name, events, writes) in segments {
+        let segment = log::read_segment(&frozen(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(!segment.discarded_partial, "{name}");
+        assert!(segment.records.iter().all(|r| r.by == OWNER), "{name}");
+        let read: Vec<Event> = segment.records.into_iter().map(|r| r.event).collect();
+        assert_eq!(read, events, "{name}");
+        let Some((first, at)) = writes else { continue };
+        let written: String = events
+            .iter()
+            .zip(first..)
+            .map(|(event, seq)| log::encode_line(seq, Timestamp(at), OWNER, event))
+            .collect();
+        assert_eq!(
+            written,
+            std::fs::read_to_string(frozen(name)).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_log_of_every_frozen_segment_loads_and_devices_read_back() {
+    let data = tempfile::tempdir().unwrap();
+    let log_dir = data.path().join("log");
+    std::fs::create_dir_all(&log_dir).unwrap();
+    let mut numbers = BTreeSet::new();
+    for name in frozen_segments() {
+        std::fs::copy(frozen(&name), log_dir.join(&name)).unwrap();
+        for record in log::read_segment(&frozen(&name)).unwrap().records {
+            assert!(
+                numbers.insert(record.seq),
+                "{name}: seq {} again",
+                record.seq
+            );
+        }
+    }
+    let store = ryn_store::Store::open(
+        data.path(),
+        &data.path().join("cache/index.db"),
+        ryn_store::StepClock::at(1_800_000_000_000, 0),
+        OWNER,
+    )
+    .unwrap();
+    let cache = store.cache();
+    assert!(
+        cache
+            .annotation_times(BookId(42))
+            .unwrap()
+            .contains_key("durable-uuid")
+    );
+    let device = cache.registered_device(DEVICE_KEY).unwrap().unwrap();
+    assert_eq!(device.model.as_deref(), Some("Kobo Libra Colour"));
+    assert_eq!(device.volume, "KOBOeReader");
+    assert_eq!(device.first_seen, Timestamp(1_790_000_000_000));
+    assert_eq!(device.name.as_deref(), Some("Bedside Kobo"));
+    assert_eq!(
+        cache.last_sync(DEVICE_KEY).unwrap(),
+        Some(Timestamp(1_792_000_000_000))
+    );
+    assert_eq!(cache.recent_syncs(10).unwrap().len(), 2);
+    assert_eq!(cache.registered_device("kobo:other").unwrap(), None);
+    assert_eq!(
+        cache
+            .device_path(BookId(42), DEVICE_KEY)
+            .unwrap()
+            .as_deref(),
+        Some("Books/A - B.kepub.epub")
+    );
 }
