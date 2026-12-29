@@ -213,8 +213,10 @@ fn a_british_book_speaks_in_a_british_voice_over_an_indian_default() {
     );
 }
 
-/// A British book whose records come from a version of Readwyn that detected no voice.
-fn undetected_book(env: &mut Env, chosen: Option<&str>) -> (LibraryId, BookId, PathBuf) {
+fn book_without_a_detected_voice(
+    env: &mut Env,
+    chosen: Option<&str>,
+) -> (LibraryId, BookId, PathBuf) {
     let library = env.core.create_library("Speech").unwrap().id;
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let epub = ryn_fixtures::books::epub(&spec("Mythos", BRITISH, ""));
@@ -255,7 +257,7 @@ fn undetected_book(env: &mut Env, chosen: Option<&str>) -> (LibraryId, BookId, P
 fn a_book_without_a_detected_voice_is_detected_when_it_speaks_or_shows_its_voice() {
     for speaks in [false, true] {
         let mut env = Env::new();
-        let (library, book, _) = undetected_book(&mut env, None);
+        let (library, book, _) = book_without_a_detected_voice(&mut env, None);
         let speaker = englishes();
         let core = core(&env, &speaker);
         let stored = || core.book(&library, book).unwrap().voice;
@@ -398,7 +400,7 @@ fn away_and_back(file: &Path, while_away: impl FnOnce()) {
 #[test]
 fn a_book_file_that_did_not_read_gives_the_voice_when_it_reads_again() {
     let mut env = Env::new();
-    let (library, book, file) = undetected_book(&mut env, Some("en-AU"));
+    let (library, book, file) = book_without_a_detected_voice(&mut env, Some("en-AU"));
     let speaker = englishes();
     let core = core(&env, &speaker);
 

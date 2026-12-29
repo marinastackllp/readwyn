@@ -4,7 +4,7 @@ use ryn_api::{
     Accent, Appearance, BookId, LibraryId, LineSpacing, PageTurn, ReaderFont, ReaderSettings,
     ReadingPosition, ReadingStatus, RenderBlock, Scheme,
 };
-use ryn_fixtures::books::{BookSpec, cover_jpeg_sized};
+use ryn_fixtures::books::{BookSpec, cbz_sized};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use ryn_store::StepClock;
 
@@ -331,19 +331,6 @@ fn an_unknown_key_of_the_reader_settings_changes_nothing() {
     assert_eq!(env.core.appearance().unwrap(), Appearance::default());
 }
 
-/// Only a comic of more than 100 pages has two pages in one percent.
-fn small_pages(pages: usize) -> Vec<u8> {
-    use std::io::Write;
-    let jpeg = cover_jpeg_sized([240, 230, 200], [40, 60, 120], 16, 24);
-    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for page in 1..=pages {
-        let options = zip::write::SimpleFileOptions::default();
-        zip.start_file(format!("{page:03}.jpg"), options).unwrap();
-        zip.write_all(&jpeg).unwrap();
-    }
-    zip.finish().unwrap().into_inner()
-}
-
 #[test]
 fn a_page_turn_inside_the_same_percent_moves_the_last_read_date() {
     let clock = StepClock::at(START, 1);
@@ -360,7 +347,10 @@ fn a_page_turn_inside_the_same_percent_moves_the_last_read_date() {
         chapter: chapters[0].clone(),
         offset,
     };
-    let file = env.file("comic.cbz", &small_pages(102));
+    let file = env.file(
+        "comic.cbz",
+        &cbz_sized("Night Tram", "Ines Okafor", 102, 16, 24),
+    );
     let comic = env.core.add_books(&lib, &[file]).unwrap().added[0];
     let pages = env.core.open_comic(&lib, comic).unwrap();
 

@@ -59,8 +59,7 @@ struct Stalled {
     output: Arc<Watched>,
     release: mpsc::Sender<()>,
     seek_done: mpsc::Receiver<()>,
-    /// The narrator has the other holder.
-    narrator: Arc<()>,
+    held_by_narrator: Arc<()>,
     _dir: tempfile::TempDir,
 }
 
@@ -107,8 +106,8 @@ fn stalled_seek() -> Stalled {
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let entered = Mutex::new(entered_tx);
     let release = Mutex::new(release_rx);
-    let narrator = Arc::new(());
-    let held = narrator.clone();
+    let held_by_narrator = Arc::new(());
+    let held = held_by_narrator.clone();
     let fetch: Fetch = Arc::new(move |index| {
         let _held = &held;
         if index as usize == far && std::thread::current().name() == Some(SEEK) {
@@ -151,7 +150,7 @@ fn stalled_seek() -> Stalled {
         output,
         release: release_tx,
         seek_done,
-        narrator,
+        held_by_narrator,
         _dir: dir,
     }
 }
@@ -207,7 +206,7 @@ fn a_stop_during_a_seek_stops_the_sound_at_once_and_leaves_the_output_unpaused()
     stop_done.recv_timeout(LONG).expect("the stop ends");
     pause_done.recv_timeout(LONG).expect("the pause ends");
     let start = Instant::now();
-    while Arc::strong_count(&s.narrator) > 1 {
+    while Arc::strong_count(&s.held_by_narrator) > 1 {
         assert!(start.elapsed() < LONG, "the narrator ends");
         std::thread::sleep(Duration::from_millis(1));
     }
