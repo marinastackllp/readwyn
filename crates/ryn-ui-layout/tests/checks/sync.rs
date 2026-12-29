@@ -713,7 +713,9 @@ fn review_of_the_direction_to_the_device(
     let (_, button) = nodes
         .iter()
         .find(|(id, n)| {
-            n.role() == Role::Button && group_of(&nodes, **id).as_deref() == Some(group)
+            n.role() == Role::Button
+                && name(&nodes, n).starts_with("Review")
+                && group_of(&nodes, **id).as_deref() == Some(group)
         })
         .unwrap_or_else(|| panic!("no button in {group:?}"));
     (
@@ -748,23 +750,57 @@ fn the_review_of_a_direction_that_carries_nothing_is_off_for_a_screen_reader() {
 }
 
 #[test]
-fn a_kobo_that_adds_books_opens_no_review_of_the_direction_to_it() {
+fn a_kobo_that_adds_books_opens_a_review_that_says_why_it_does_not_apply() {
     let mut cx = TestAppContext::single();
     let mut fake = sync_fake();
-    fake.sync = Some(preview(1, SyncDirection::ToDevice, vec![]));
+    fake.sync = Some(preview(
+        1,
+        SyncDirection::ToDevice,
+        vec![middlemarch_progress(1)],
+    ));
     fake.contents.as_mut().unwrap().not_yet_added = 2;
-    let (_view, vcx) = open_sync(&mut cx, fake);
+    let (view, vcx) = open_sync(&mut cx, fake);
     let card = bounds(vcx, "sync-to-device-card");
     let (_, disabled, said) = review_of_the_direction_to_the_device(vcx);
     assert!(said.starts_with("5 changes in 4 books. "), "{said:?}");
+    assert!(!disabled, "the button opens the review");
+    let notice = bounds(vcx, "sync-eject-notice");
+    assert!(notice.left() > card.left() && notice.right() < card.right());
+    assert!(notice.bottom() < card.bottom());
     vcx.simulate_click(
         gpui::point(card.right() - gpui::px(40.), card.bottom() - gpui::px(36.)),
         gpui::Modifiers::none(),
     );
     settle(vcx);
-    let dialogs = names_of_role(vcx, Role::Dialog);
-    assert!(dialogs.is_empty(), "a click opens {dialogs:?}");
-    assert!(disabled, "the button is dimmed, and does nothing");
+    assert_eq!(names_of_role(vcx, Role::Dialog), ["Review the sync"]);
+    let reason = "The Kobo adds the books you sent when you eject it.";
+    let nodes = tree(vcx);
+    let said = |n: &Node| {
+        [n.label(), n.value()]
+            .into_iter()
+            .flatten()
+            .any(|words| words.starts_with(reason))
+    };
+    assert!(nodes.values().any(said), "the review gives the reason");
+    let apply = find_node(vcx, Role::Button, "Apply 1 change").expect("the button of the review");
+    assert!(apply.is_disabled(), "the button is dimmed");
+    update(&view, vcx, |v, window, cx| v.apply_sync(window, cx));
+    assert_eq!(
+        names_of_role(vcx, Role::Dialog),
+        ["Review the sync"],
+        "the review stays open"
+    );
+}
+
+#[test]
+fn the_notice_of_a_kobo_that_adds_books_ejects_it() {
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.contents.as_mut().unwrap().not_yet_added = 1;
+    let ejected = fake.ejected.clone();
+    let (_view, vcx) = open_sync(&mut cx, fake);
+    click_on(vcx, "sync-card-eject");
+    assert_eq!(ejected.lock().unwrap().len(), 1);
 }
 
 #[test]

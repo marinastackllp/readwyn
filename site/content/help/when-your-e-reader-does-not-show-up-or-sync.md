@@ -42,9 +42,9 @@ Readwyn writes only to a Kobo with firmware 3.19 to 6.0, after a check of its da
 - "The firmware of this Kobo is older than 3.19 …": update the Kobo.
 - "Readwyn does not know the database of this Kobo …": the firmware is newer than the firmware that Readwyn knows. Device → Readwyn still works.
 
-## Readwyn → Device stays off after you sent books
+## "Apply" is off in Readwyn → Device after you sent books
 
-The card says "The Kobo adds the books you sent when you eject it. Eject it, let it finish, and connect it again to send these changes." A Kobo adds the books that you sent only after the eject, and until then Readwyn writes nothing to its database. [Eject the Kobo](@/help/eject-your-kobo-or-kindle.md), wait until it has added the books, and connect it again.
+The card and the review show a yellow notice, for example "Eject to add 1 book". A Kobo adds the books that you sent only after the eject, and until then Readwyn writes nothing to its database. Click "Eject device" in the notice of the card, wait until the Kobo has added the books, and connect it again. See [Eject your Kobo or Kindle](@/help/eject-your-kobo-or-kindle.md).
 
 ## The review leaves books out
 

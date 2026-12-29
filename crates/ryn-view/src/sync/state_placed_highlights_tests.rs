@@ -41,7 +41,7 @@ fn card(state: &ViewState) -> (DirectionCard, Option<SyncDirection>) {
         kind: DeviceKind::Kobo,
         lacks: &[],
         library: "the library",
-        adding: false,
+        books_to_add: 0,
         shares_no_book: false,
         placed_highlights: state.sync.placed_highlights_of(&mount()),
         count_failed: None,

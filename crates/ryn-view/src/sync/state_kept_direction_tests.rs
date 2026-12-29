@@ -174,3 +174,35 @@ fn a_direction_that_did_not_show_turns_nothing() {
     assert_eq!(shown.tab_direction(), SyncDirection::FromDevice);
     assert!(!sync.finish_turn());
 }
+
+#[test]
+fn a_kobo_that_adds_books_gets_no_apply_from_the_other_tab_of_the_review() {
+    let library = LibraryId("main".to_owned());
+    let device = PathBuf::from("/reader");
+    let mut sync = SyncState {
+        devices: vec![DeviceInfo {
+            mount_point: device.clone(),
+            ..Default::default()
+        }],
+        device_contents: Some(DeviceContents {
+            not_yet_added: 1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    sync.apply_preview(reply(1, SyncDirection::FromDevice), device.clone());
+    assert_eq!(sync.review_waits(), None, "this direction writes no Kobo");
+    assert!(sync.can_apply_review());
+
+    sync.apply_preview(reply(2, SyncDirection::ToDevice), device);
+    let reason = sync.review_waits().expect("the review gives the reason");
+    assert_eq!(reason.title, "Eject to add 1 book");
+    assert!(!sync.can_apply_review());
+    assert!(sync.apply_sync_request(Some(library.clone())).is_none());
+    assert!(sync.dialog.is_some(), "the review stays open");
+
+    sync.device_contents = Some(DeviceContents::default());
+    assert_eq!(sync.review_waits(), None);
+    assert!(sync.can_apply_review());
+    assert!(sync.apply_sync_request(Some(library)).is_some());
+}

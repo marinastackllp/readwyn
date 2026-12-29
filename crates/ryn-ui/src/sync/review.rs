@@ -40,6 +40,14 @@ impl LibraryWindow {
         if let Some(notice) = dialog.notice() {
             body = body.child(crate::sync::notice::sync_notice(t, notice));
         }
+        if let Some(waits) = self.state.sync.review_waits() {
+            let (title, text) = (&waits.title, &waits.text);
+            body = body.child(
+                ui::notice_strong_of(t, ui::NoticeKind::Warn, Icon::Eject, title, text)
+                    .mt(px(10.))
+                    .mb(px(8.)),
+            );
+        }
         let groups = dialog.groups();
         if view::sides_agree(&dialog.preview) {
             body = body.child(ui::sm(t).py(px(16.)).child(ryn_text::text!(
@@ -115,7 +123,7 @@ impl LibraryWindow {
                 apply: "sync-apply",
                 summary: view::ticked_summary(checked, dialog.change_count()),
                 apply_label: state::apply_label(checked),
-                enabled: dialog.can_apply(),
+                enabled: self.state.sync.can_apply_review(),
             },
             cx.listener(|this, _: &ClickEvent, window, cx| this.close_sync(window, cx)),
             cx.listener(|this, _: &ClickEvent, window, cx| this.apply_sync(window, cx)),

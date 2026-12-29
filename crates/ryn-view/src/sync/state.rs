@@ -11,8 +11,8 @@ use ryn_api::{
 use crate::asks::Asks;
 use crate::state::{Screen, ViewState};
 use crate::sync::{
-    AppliedSync, ServiceRow, applied_message, device_card_line, device_card_spoken,
-    device_menu_sync_line, maker_of, service_row,
+    AppliedSync, EjectNotice, ServiceRow, applied_message, device_card_line, device_card_spoken,
+    device_menu_sync_line, eject_notice, maker_of, service_row,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -606,6 +606,26 @@ impl SyncState {
             .is_some_and(DeviceContents::adding_books)
     }
 
+    pub fn device_books_to_add(&self) -> u32 {
+        self.device_contents
+            .as_ref()
+            .map_or(0, DeviceContents::books_to_add)
+    }
+
+    pub fn review_waits(&self) -> Option<EjectNotice> {
+        let dialog = self.dialog.as_ref()?;
+        let shown = self.device().map(|d| &d.mount_point);
+        let waits = dialog.preview.direction == SyncDirection::ToDevice
+            && dialog.change_count() > 0
+            && dialog.device.as_ref() == shown
+            && self.device_adding_books();
+        waits.then(|| eject_notice(self.device_books_to_add(), &self.dialog_maker()))
+    }
+
+    pub fn can_apply_review(&self) -> bool {
+        self.review_waits().is_none() && self.dialog.as_ref().is_some_and(SyncDialog::can_apply)
+    }
+
     pub fn on_device(&self, book: BookId) -> bool {
         self.device_contents
             .as_ref()
@@ -798,7 +818,7 @@ impl SyncState {
         library: Option<LibraryId>,
     ) -> Option<(ApplySyncRequest, AppliedSummary)> {
         let waits = |d: &SyncDialog| d.reads_again || d.tab_direction() != d.preview.direction;
-        if self.dialog.as_ref().is_some_and(waits) {
+        if self.dialog.as_ref().is_some_and(waits) || self.review_waits().is_some() {
             return None;
         }
         let (Some(library), Some(dialog)) = (library, self.close_review()) else {
