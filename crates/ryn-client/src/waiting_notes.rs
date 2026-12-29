@@ -42,10 +42,13 @@ pub(crate) struct WaitingNotes {
     typed_now: Mutex<Vec<WaitingNote>>,
 }
 
-/// One text for each of `old`, the newest one: an earlier session can have the same text.
+/// One text for each of `old`. An earlier session can have the same text: if no note is equal to the
+/// old one, the newest one with its text goes, because a later save can have changed `replaces`.
 fn remove_each(notes: &mut Vec<WaitingNote>, old: &[WaitingNote]) {
     for old in old {
-        if let Some(at) = notes.iter().rposition(|note| note.has_text_of(old)) {
+        let equal = notes.iter().rposition(|note| note == old);
+        let with_its_text = || notes.iter().rposition(|note| note.has_text_of(old));
+        if let Some(at) = equal.or_else(with_its_text) {
             notes.remove(at);
         }
     }

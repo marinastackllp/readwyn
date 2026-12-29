@@ -710,3 +710,17 @@ fn an_older_review_shows_beside_a_newer_one_that_waits() {
         assert_eq!(texts(&app), wanted, "is_over: {is_over}");
     }
 }
+
+/// The older one can replace the review of the library, but its user did not see the newer one.
+#[test]
+fn of_two_waiting_reviews_with_one_text_the_newer_one_stays() {
+    let mut app = App::new();
+    app.set_review(Some("New"));
+    app.quit_with(&app.typed_review(Some("one"), &[Some("New")]));
+    let newer = app.typed_review(Some("one"), &[Some("Old"), Some("one")]);
+    app.mac.client.keep_undecided_review(&newer, &[]).unwrap();
+    app.start_again();
+    assert_eq!(app.review().as_deref(), Some("New"));
+    assert_eq!(app.in_the_file(), from_ref(&newer));
+    assert_eq!(app.undecided(), [newer], "the page shows it");
+}
