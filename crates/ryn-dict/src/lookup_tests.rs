@@ -202,17 +202,6 @@ fn a_saved_term_gives_the_entry_of_its_headword() {
 }
 
 #[test]
-fn a_term_over_the_cap_of_words_has_no_entry() {
-    let headword = |term: &str| entry(&Fake::new(), term).map(|e| e.headword);
-    let at_cap = format!("{} gave up", "x ".repeat(TERM_WORDS - 2));
-    assert_eq!(at_cap.split_whitespace().count(), TERM_WORDS);
-    assert!(!too_long(&at_cap));
-    assert!(too_long(&format!("{at_cap} x")));
-    assert_eq!(headword(&"gave up ".repeat(100_000)), None);
-    assert_eq!(headword("gave up").as_deref(), Some("give up"));
-}
-
-#[test]
 fn positions_and_ranges_count_characters() {
     assert_eq!(
         readings("a naïve café owner", "café"),

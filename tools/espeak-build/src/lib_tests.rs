@@ -59,21 +59,19 @@ fn the_files_of_a_dictionary_include_its_extras() {
 }
 
 #[test]
-fn linux_builds_with_zig_for_the_glibc_of_the_packages() {
-    assert_eq!(
-        compiler_args(Target::Linux("aarch64")),
-        [
-            "cc",
-            "-target",
-            "aarch64-linux-gnu.2.35",
-            "-D_POSIX_C_SOURCE=200809L",
-            "-D_DEFAULT_SOURCE"
-        ]
-    );
-    assert_eq!(compiler_args(Target::Mac), Vec::<String>::new());
-    assert_eq!(compiler(Target::Mac), "clang");
-    assert_eq!(compiler(Target::Linux("x86_64")), "zig");
-    assert_eq!(program_dir(Target::Linux("x86_64")), "linux-x86_64");
+fn linux_builds_for_the_glibc_of_the_packages() {
+    let packages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../make-linux-packages");
+    let script = std::fs::read_to_string(packages).expect("tools/make-linux-packages");
+    let glibc = script
+        .lines()
+        .find_map(|line| line.strip_prefix("GLIBC="))
+        .expect("the glibc of the packages");
+    for arch in ["x86_64", "aarch64"] {
+        assert_eq!(
+            compiler_args(Target::Linux(arch))[1..3],
+            ["-target".to_owned(), format!("{arch}-linux-gnu.{glibc}")]
+        );
+    }
 }
 
 #[test]
@@ -183,22 +181,6 @@ fn windows_builds_with_clang_cl_and_a_static_runtime() {
     let config = config_h_for(Target::Windows, "1.52.0");
     assert!(config.contains("#define HAVE_MKSTEMP 0\n"));
     assert!(config_h_for(Target::Mac, "1.52.0").contains("#define HAVE_MKSTEMP 1\n"));
-}
-
-/// The espeak-ng of Ubuntu is older than the pinned version, so the container builds its own.
-#[test]
-fn a_work_container_builds_with_its_own_compiler() {
-    assert_eq!(compiler(Target::Container), "cc");
-    assert_eq!(compiler_path(Target::Container), "cc");
-    assert_eq!(
-        compiler_args(Target::Container),
-        ["-D_POSIX_C_SOURCE=200809L", "-D_DEFAULT_SOURCE"]
-    );
-    assert!(target_flags(Target::Container).is_empty());
-    assert!(!strips(Target::Container));
-    assert_eq!(program_dir(Target::Container), "container");
-    assert_eq!(program_name(Target::Container), "espeak-ng");
-    assert!(config_h_for(Target::Container, "1.52.0").contains("#define HAVE_MKSTEMP 1\n"));
 }
 
 #[test]

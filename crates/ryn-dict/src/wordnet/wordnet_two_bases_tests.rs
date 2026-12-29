@@ -51,7 +51,7 @@ fn a_form_of_two_headwords_shows_both() {
 
 #[test]
 fn sec_a_form_of_many_headwords_shows_a_bounded_number() {
-    let words: Vec<String> = (0..100).map(|n| format!("base{n}")).collect();
+    let words: Vec<String> = (0..BASES + 2).map(|n| format!("base{n}")).collect();
     let words: Vec<(&str, &str, Option<&str>)> = words
         .iter()
         .map(|word| (word.as_str(), "n", Some("shape")))

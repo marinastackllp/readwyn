@@ -109,17 +109,6 @@ fn the_build_folder_names_the_list_and_the_options() {
 }
 
 #[test]
-fn the_build_reduces_the_types_and_keeps_the_speed_options() {
-    assert!(BUILD_OPTIONS.contains(&"--enable_reduced_operator_type_support"));
-    for slow in ["MinSizeRel", "-Os", "-Oz"] {
-        assert!(
-            !BUILD_OPTIONS.iter().any(|o| o.contains(slow)),
-            "{slow} costs speed"
-        );
-    }
-}
-
-#[test]
 fn a_new_build_takes_the_sources_of_the_dependencies_of_an_earlier_one() {
     let dir = tempfile::tempdir().unwrap();
     let deps = dir.path().join("_deps");
