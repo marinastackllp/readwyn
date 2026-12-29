@@ -1,14 +1,21 @@
-use super::format_index;
+use super::*;
 
 #[test]
-fn a_usual_index_is_written_as_before() {
-    assert_eq!(format_index(3.0), "3");
-    assert_eq!(format_index(-0.0), "0");
-    assert_eq!(format_index(1.5), "1.5");
-}
-
-#[test]
-fn a_whole_number_past_the_range_of_i64_keeps_its_value() {
-    assert_eq!(format_index(1e19), "10000000000000000000");
-    assert_eq!(format_index(-1e19), "-10000000000000000000");
+fn a_new_book_holds_its_place_in_the_series() {
+    for (index, position) in [
+        (3.0, "3"),
+        (-0.0, "0"),
+        (1.5, "1.5"),
+        (1e19, "10000000000000000000"),
+        (-1e19, "-10000000000000000000"),
+    ] {
+        let book = NewBook {
+            series: Some(("Zoo".into(), index)),
+            ..NewBook::default()
+        };
+        let series = &metadata(&book, &[], &[]).properties[0];
+        assert_eq!(series.value, "Zoo");
+        let place = ("group-position".to_owned(), position.to_owned(), None);
+        assert!(series.refines.contains(&place), "{index}: {series:?}");
+    }
 }

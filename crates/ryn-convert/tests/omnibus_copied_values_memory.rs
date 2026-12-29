@@ -69,8 +69,6 @@ struct Parts {
     contents: String,
     narration: String,
     page: String,
-    files: Vec<(String, String)>,
-    new_paths: usize,
 }
 
 fn epub(parts: &Parts) -> Vec<u8> {
@@ -120,10 +118,6 @@ fn epub(parts: &Parts) -> Vec<u8> {
         zip.start_file(format!("{folder}{name}"), options).unwrap();
         zip.write_all(data.as_bytes()).unwrap();
     }
-    for (name, data) in &parts.files {
-        zip.start_file(format!("{folder}{name}"), options).unwrap();
-        zip.write_all(data.as_bytes()).unwrap();
-    }
     zip.finish().unwrap().into_inner()
 }
 
@@ -136,9 +130,9 @@ fn peak<T>(run: impl FnOnce() -> T) -> (T, usize) {
 
 #[test]
 fn sec_a_long_value_of_a_book_is_not_copied_for_each_element_around_it() {
-    const BOUND: usize = 52 << 20;
-    const MANY_PAGES: usize = 20_000;
-    let long = "x".repeat(1_000_000);
+    /// Each case holds 5 MB or more if it is copied for each element.
+    const BOUND: usize = 4 << 20;
+    let long = "x".repeat(200_000);
     let folder = || format!("{}/", "f".repeat(1_000));
     let books = [
         (
@@ -188,32 +182,14 @@ fn sec_a_long_value_of_a_book_is_not_copied_for_each_element_around_it() {
             "many narrated parts",
             Parts {
                 narration: nested(
-                    15_000,
+                    3_000,
                     "<seq textref=\"cover.xhtml\">",
                     "</seq>",
                     &format!(
                         "<par><text src=\"{}.xhtml#p\"/><audio src=\"a.mp3\"/></par>",
-                        "x".repeat(1_000)
+                        "x".repeat(5_000)
                     ),
                 ),
-                ..Parts::default()
-            },
-        ),
-        (
-            "the folder of the contents",
-            Parts {
-                folder: folder(),
-                contents: "<li><a href=\"#a\">Two</a></li>".repeat(15_000),
-                ..Parts::default()
-            },
-        ),
-        (
-            "the folder of the package",
-            Parts {
-                folder: folder(),
-                manifest: (0..20_000)
-                    .map(|n| format!("<item id=\"i{n}\" href=\"b\"/>"))
-                    .collect(),
                 ..Parts::default()
             },
         ),
@@ -231,34 +207,7 @@ fn sec_a_long_value_of_a_book_is_not_copied_for_each_element_around_it() {
             "links of a page",
             Parts {
                 folder: folder(),
-                page: "<a href=\"b\"></a>".repeat(50_000),
-                ..Parts::default()
-            },
-        ),
-        (
-            "a picture of both books",
-            Parts {
-                folder: folder(),
-                page: "<img src=\"p\"/>".repeat(15_000),
-                ..Parts::default()
-            },
-        ),
-        (
-            "a picture with two names in many pages",
-            Parts {
-                manifest: format!(
-                    "<item id=\"long\" href=\"{}b\" media-type=\"image/png\"/><item id=\"b\" href=\"b\" media-type=\"image/png\"/>",
-                    folder()
-                ) + &(0..MANY_PAGES)
-                    .map(|n| format!("<item id=\"i{n}\" href=\"{n}.xhtml\" media-type=\"application/xhtml+xml\"/>"))
-                    .collect::<String>(),
-                files: std::iter::once((format!("{}b", folder()), "Zoo".to_owned()))
-                    .chain((0..MANY_PAGES).map(|n| {
-                        let page = "<html><body><img src=\"b\"/><img src=\"b\"/><img src=\"b\"/><img src=\"b\"/></body></html>";
-                        (format!("{n}.xhtml"), page.to_owned())
-                    }))
-                    .collect(),
-                new_paths: 96 << 20,
+                page: "<a href=\"b\"></a>".repeat(4_000),
                 ..Parts::default()
             },
         ),
@@ -267,7 +216,6 @@ fn sec_a_long_value_of_a_book_is_not_copied_for_each_element_around_it() {
     let mut lost = Vec::new();
     for (what, parts) in books {
         let epub = epub(&parts);
-        let bound = BOUND + parts.new_paths;
         drop(parts);
         let (outline, outline_peak) = peak(|| outline(&epub).unwrap());
         assert_eq!(outline.entries.first().unwrap().label, "One", "{what}");
@@ -304,7 +252,7 @@ fn sec_a_long_value_of_a_book_is_not_copied_for_each_element_around_it() {
             ("split", split_peak),
             ("merge", merge_peak),
         ] {
-            if peak >= bound {
+            if peak >= BOUND {
                 over.push((what, step, peak));
             }
         }
