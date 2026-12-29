@@ -20,8 +20,6 @@ macro_rules! daily {
             " | (binary_id(ryn-library3d::checks) & test(=reading::the_way_to_a_place_to_read_goes_through_no_solid))",
             " | (binary_id(ryn-make-brand::bin/ryn-make-brand) & test(=covers::tests::the_covers_are_the_committed_files))",
             " | (binary_id(ryn-make-brand::bin/ryn-make-brand) & test(=tests::the_committed_large_app_icons_are_what_the_program_makes))",
-            " | (binary_id(ryn-metadata::checks) & test(=cap_cover_huge_images::sec_a_cover_over_the_decode_limit_decodes_at_a_reduced_size))",
-            " | (binary_id(ryn-metadata::checks) & test(=covers::the_cap_keeps_the_aspect_ratio_of_a_wide_or_a_tall_cover))",
             " | (binary_id(ryn-quicklook::checks) & test(=preview::the_header_gives_the_size_of_each_cover_of_the_corpus))",
             " | (binary_id(ryn-render3d::checks) & test(=docs::the_documentation_of_the_crate_has_no_warning))",
             " | (binary_id(ryn-scene3d) & test(=art::tests::every_artwork_differs_from_the_others))",

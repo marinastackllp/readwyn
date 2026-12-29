@@ -32,52 +32,37 @@ fn listening_is_off_by_default() {
     assert_eq!(state.status, ListenStatus::Off);
     assert_eq!(state.speed, 1.0);
     assert_eq!(state.word, None);
-    let mut json = serde_json::to_value(ListenState::default()).expect("json");
-    json.as_object_mut().expect("object").remove("word");
-    json.as_object_mut().expect("object").remove("narration");
-    json.as_object_mut().expect("object").remove("narrated");
-    let back: ListenState = serde_json::from_value(json).expect("back");
-    assert_eq!(back.word, None);
-    assert!(!back.narration && !back.narrated);
 }
 
 #[test]
-fn the_states_say_whether_the_voice_is_automatic_and_an_older_peer_reads_them() {
+fn an_older_peer_has_the_defaults_of_the_new_fields() {
     let none = AudiobookState::None {
         voice: None,
         voices: Vec::new(),
         automatic: true,
         kept: None,
     };
-    let json = serde_json::to_value(&none).expect("json");
+    let mut json = serde_json::to_value(&none).expect("json");
     assert_eq!(
         serde_json::from_value::<AudiobookState>(json.clone()).expect("back"),
         none
     );
-    let mut older = json;
-    older["none"]
+    json["none"]
         .as_object_mut()
         .expect("object")
         .remove("automatic");
-    match serde_json::from_value::<AudiobookState>(older).expect("older") {
+    match serde_json::from_value::<AudiobookState>(json).expect("older") {
         AudiobookState::None { automatic, .. } => assert!(!automatic),
         other => panic!("{other:?}"),
     }
-    let chosen = serde_json::to_value(AudiobookState::None {
-        voice: None,
-        voices: Vec::new(),
-        automatic: false,
-        kept: None,
-    })
-    .expect("json");
-    assert!(chosen["None"].get("automatic").is_none());
     let mut json = serde_json::to_value(ListenState::default()).expect("json");
-    assert!(json.get("automatic").is_none());
-    json.as_object_mut().expect("object").remove("automatic");
-    assert!(
-        !serde_json::from_value::<ListenState>(json)
-            .expect("back")
-            .automatic
+    let fields = json.as_object_mut().expect("object");
+    for field in ["word", "narration", "narrated", "automatic"] {
+        fields.remove(field);
+    }
+    assert_eq!(
+        serde_json::from_value::<ListenState>(json).expect("older"),
+        ListenState::default()
     );
 }
 

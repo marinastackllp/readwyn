@@ -9,9 +9,16 @@ pub fn volume_of(path: &Path) -> Option<String> {
     }
     #[cfg(not(windows))]
     {
-        let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-        volume_of_real(&real)
+        volume_of_resolved(path, |path| std::fs::canonicalize(path))
     }
+}
+
+#[cfg(not(windows))]
+fn volume_of_resolved(
+    path: &Path,
+    resolve: impl FnOnce(&Path) -> std::io::Result<std::path::PathBuf>,
+) -> Option<String> {
+    volume_of_real(&resolve(path).unwrap_or_else(|_| path.to_owned()))
 }
 
 #[cfg_attr(windows, allow(dead_code))]

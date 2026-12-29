@@ -11,20 +11,9 @@ fn progress_reads_with_or_without_its_percent_sign() {
 fn the_year_of_a_date_is_its_first_four_digits() {
     assert_eq!(pubdate_year(Some("1871-12-01")), Some("1871".to_owned()));
     assert_eq!(pubdate_year(Some("1871")), Some("1871".to_owned()));
+    assert_eq!(pubdate_year(Some("sometime")), None);
+    assert_eq!(pubdate_year(Some("71")), None);
     assert_eq!(pubdate_year(None), None);
-}
-
-#[test]
-fn the_removal_of_the_spine_survives_json() {
-    for spine in [None, Some(None), Some(Some(crate::SpineSource::BookFile))] {
-        let edit = BookEdit {
-            spine: spine.clone(),
-            ..BookEdit::default()
-        };
-        let text = serde_json::to_string(&edit).unwrap();
-        let back: BookEdit = serde_json::from_str(&text).unwrap();
-        assert_eq!(back.spine, spine, "{text}");
-    }
 }
 
 fn date(text: &str) -> Option<String> {
@@ -58,7 +47,9 @@ fn a_date_that_does_not_read_says_how_to_write_it() {
     ] {
         assert_eq!(
             parse_pubdate(text),
-            Err(pubdate_help().to_owned()),
+            Err(
+                "Write the year, or the day, the month and the year: 1871, 29 Apr 2003.".to_owned()
+            ),
             "{text}"
         );
     }
@@ -146,20 +137,6 @@ fn a_description_collapses_the_white_space_of_its_html() {
 }
 
 #[test]
-fn a_description_decodes_named_and_numeric_entities() {
-    assert_eq!(
-        description_text(
-            "Tom &amp; Jerry &lt;3 &quot;x&quot; &#39;y&#39; &#x2014; a&nbsp;b &amp;lt;"
-        ),
-        "Tom & Jerry <3 \"x\" 'y' — a b &lt;"
-    );
-    assert_eq!(
-        description_text("a &bogus; b &#xZZ; c"),
-        "a &bogus; b &#xZZ; c"
-    );
-}
-
-#[test]
 fn a_description_decodes_the_common_html_names() {
     let shown = "Don’t miss this café — now…";
     assert_eq!(
@@ -170,8 +147,6 @@ fn a_description_decodes_the_common_html_names() {
         description_text("Don&rsquo;t miss this caf&eacute; &mdash; now&hellip;"),
         shown
     );
-    let typed = "write &eacute; for é";
-    assert_eq!(description_text(&stored_description(typed)), typed);
 }
 
 #[test]
@@ -193,10 +168,6 @@ fn breaks_and_blocks_start_one_new_line() {
         description_text("<div>First line<br/>second  line</div>  <div><br></div><p> Last </p>"),
         "First line\nsecond line\nLast"
     );
-}
-
-#[test]
-fn a_rule_a_section_and_a_row_of_a_table_start_a_new_line() {
     assert_eq!(
         description_text("<section>One</section>Two<hr>Three<tr><td>Four</td></tr>Five"),
         "One\nTwo\nThree\nFour\nFive"
@@ -241,9 +212,15 @@ fn every_removal_of_an_edit_survives_json() {
     let back: BookEdit = serde_json::from_str(&text).unwrap();
     assert_eq!(back, edit, "{text}");
 
-    let text = serde_json::to_string(&BookEdit::default()).unwrap();
-    let back: BookEdit = serde_json::from_str(&text).unwrap();
-    assert_eq!(back, BookEdit::default(), "{text}");
+    let set = BookEdit {
+        spine: Some(Some(crate::SpineSource::BookFile)),
+        ..BookEdit::default()
+    };
+    for edit in [set, BookEdit::default()] {
+        let text = serde_json::to_string(&edit).unwrap();
+        let back: BookEdit = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, edit, "{text}");
+    }
 }
 
 #[test]

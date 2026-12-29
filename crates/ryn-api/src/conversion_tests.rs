@@ -24,11 +24,11 @@ fn a_code_of_a_newer_version_shows_a_general_message() {
     let failure: ConversionFailure =
         serde_json::from_value(serde_json::json!({"code": "too-new"})).unwrap();
     assert_eq!(failure, ConversionFailure::Other);
-    assert_eq!(failure.message(), ryn_text::text!("conversion-other"));
+    assert_eq!(failure.message(), "the file did not convert");
     let note: ConversionNote =
         serde_json::from_value(serde_json::json!({"code": "too-new", "page": 4})).unwrap();
     assert_eq!(note, ConversionNote::Other);
-    assert_eq!(note.message(), ryn_text::text!("conversion-note-other"));
+    assert_eq!(note.message(), "a part of the book did not convert");
 }
 
 #[test]
@@ -53,6 +53,7 @@ fn each_code_shows_its_message_with_its_values() {
         ConversionNote::ImagesOverLimit { count: 7 },
         ConversionNote::Other,
     ];
+    let mut messages = std::collections::BTreeSet::new();
     for note in notes {
         let message = note.message();
         assert!(!message.contains("conversion-"), "{note:?}: {message}");
@@ -67,15 +68,17 @@ fn each_code_shows_its_message_with_its_values() {
             | ConversionNote::ImagesOverLimit { .. } => assert!(message.contains('7')),
             _ => {}
         }
+        assert!(messages.insert(message.clone()), "two notes say: {message}");
     }
-    for failure in [
-        ConversionFailure::FileDoesNotRead,
-        ConversionFailure::ConverterFailed,
-        ConversionFailure::Damaged,
-        ConversionFailure::Drm,
-        ConversionFailure::Unsupported,
-        ConversionFailure::Other,
+    for (failure, words) in [
+        (ConversionFailure::FileDoesNotRead, "not a whole book"),
+        (ConversionFailure::ConverterFailed, "converter failed"),
+        (ConversionFailure::Damaged, "is damaged"),
+        (ConversionFailure::Drm, "DRM"),
+        (ConversionFailure::Unsupported, "this kind of file"),
+        (ConversionFailure::Other, "did not convert"),
     ] {
-        assert!(!failure.message().contains("conversion-"), "{failure:?}");
+        let message = failure.message();
+        assert!(message.contains(words), "{failure:?}: {message}");
     }
 }

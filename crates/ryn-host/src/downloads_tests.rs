@@ -21,7 +21,7 @@ impl ryn_http::HttpClient for Busy {
     }
 }
 
-fn wanted(body: &[u8]) -> Wanted {
+pub(super) fn wanted(body: &[u8]) -> Wanted {
     Wanted {
         name: "a.bin".to_owned(),
         url: "https://example.test/a".to_owned(),
@@ -30,7 +30,7 @@ fn wanted(body: &[u8]) -> Wanted {
     }
 }
 
-fn job() -> Job {
+pub(super) fn job() -> Job {
     Job {
         stop: Arc::new(AtomicBool::new(false)),
         state: Arc::new(Mutex::new(DictionaryState::NotDownloaded)),
@@ -110,8 +110,10 @@ fn a_download_that_waits_for_the_lock_stops_when_the_user_stops_it() {
     let held = hold(&lock, &AtomicBool::new(false))
         .expect("the lock file opens")
         .expect("the lock is free");
+    assert!(held._file.is_some(), "the file system has locks");
     let second = hold(&lock, &AtomicBool::new(true)).expect("the lock file opens");
-    if held._file.is_some() {
-        assert!(second.is_none(), "the stopped download did not stop");
-    }
+    assert!(second.is_none(), "the stopped download did not stop");
+    drop(held);
+    let third = hold(&lock, &AtomicBool::new(false)).expect("the lock file opens");
+    assert!(third.is_some(), "the lock is free after the first download");
 }

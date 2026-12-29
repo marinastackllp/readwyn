@@ -18,7 +18,7 @@ fn wait(what: &str, done: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(10);
     while !done() {
         assert!(Instant::now() < end, "{what}");
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -50,12 +50,40 @@ fn a_stop_reaches_its_run_and_not_the_next_one() {
     wait("the stop", || stop.load(Ordering::SeqCst));
     first.end(Some("a failure of the stop"));
     assert_eq!(work.elsewhere::<u32>(), None);
-    let second = work.share(|| 1, Arc::clone(&next));
+    let states = Arc::new(AtomicU32::new(0));
+    let asked = states.clone();
+    let second = work.share(
+        move || {
+            asked.fetch_add(1, Ordering::SeqCst);
+            1
+        },
+        Arc::clone(&next),
+    );
     assert_eq!(work.elsewhere(), Some(Elsewhere::Runs(1)));
-    std::thread::sleep(STEP * 2);
+    wait("two looks at the stop", || {
+        states.load(Ordering::SeqCst) > 2 || next.load(Ordering::SeqCst)
+    });
     second.end(None);
     drop(lock);
     assert!(!next.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_stop_that_waits_returns_after_the_end_of_the_work_or_at_its_limit() {
+    let (_dir, work) = work();
+    let stop = Arc::new(AtomicBool::new(false));
+    let lock = hold_of(&work);
+    let sharing = work.share(|| 1, stop.clone());
+    work.stop_and_wait(Duration::ZERO);
+    assert!(work.is_held(), "the work still runs at the limit");
+    let worker = std::thread::spawn(move || {
+        wait("the stop", || stop.load(Ordering::SeqCst));
+        sharing.end(None);
+        drop(lock);
+    });
+    work.stop_and_wait(Duration::from_secs(10));
+    assert!(!work.is_held(), "the work ended before the return");
+    worker.join().expect("the work");
 }
 
 #[test]

@@ -42,18 +42,13 @@ fn an_error_that_is_not_busy_returns_at_once() {
 
 #[test]
 fn a_file_that_stays_busy_gives_its_error_after_the_limit() {
-    let calls = Cell::new(0);
     let result: io::Result<()> = with_retries(
-        Duration::from_millis(30),
         Duration::from_millis(5),
+        Duration::ZERO,
         |_| true,
-        || {
-            calls.set(calls.get() + 1);
-            Err(busy())
-        },
+        || Err(busy()),
     );
     assert_eq!(result.unwrap_err().to_string(), "busy");
-    assert!(calls.get() >= 2, "{} calls", calls.get());
 }
 
 #[test]

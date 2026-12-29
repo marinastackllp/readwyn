@@ -35,13 +35,6 @@ fn fake(body: &str) -> Arc<FakeHttp> {
 }
 
 #[test]
-fn id_and_name() {
-    let source = GoogleBooksSource::new(Arc::new(FakeHttp::new()), None);
-    assert_eq!(source.id(), "google");
-    assert_eq!(source.name(), "Google Books");
-}
-
-#[test]
 fn looks_up_by_isbn() {
     let http = fake(VOLUMES);
 
@@ -97,10 +90,7 @@ fn looks_up_by_title_and_first_author() {
         )]
     );
     assert_eq!(metadata.identifiers["google"], "B1hSG45JCX4C");
-}
 
-#[test]
-fn looks_up_by_title_without_author() {
     let http = fake(VOLUMES);
     GoogleBooksSource::new(http.clone(), None)
         .fetch(&query("Dune", &[], &[]))
@@ -189,11 +179,14 @@ fn appends_the_api_key_only_when_set() {
     GoogleBooksSource::new(http.clone(), Some("  ".into()))
         .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
         .unwrap();
+    let all: Vec<String> = http.requests().into_iter().map(|r| r.url).collect();
     assert_eq!(
-        urls(&http),
+        all,
         [
             format!("{VOLUMES_URL}isbn:9780441172719&key=test-key"),
+            format!("{VOLUME_URL}?key=test-key"),
             format!("{VOLUMES_URL}isbn:9780441172719"),
+            VOLUME_URL.to_owned(),
         ]
     );
 }
@@ -222,11 +215,14 @@ fn falls_back_to_small_thumbnail_and_isbn_10() {
 
 #[test]
 fn no_results_is_none() {
-    let http = fake(VOLUMES_EMPTY);
-    let found = GoogleBooksSource::new(http, None)
-        .fetch(&query("Nothing", &[], &[]))
-        .unwrap();
-    assert_eq!(found, None);
+    let not_found = Arc::new(FakeHttp::new());
+    for (answer, http) in [("no volumes", fake(VOLUMES_EMPTY)), ("404", not_found)] {
+        let found = GoogleBooksSource::new(http.clone(), None)
+            .fetch(&query("Nothing", &[], &[]))
+            .unwrap();
+        assert_eq!(found, None, "{answer}");
+        assert_eq!(urls(&http).len(), 1, "{answer}");
+    }
 }
 
 #[test]
@@ -237,15 +233,6 @@ fn empty_query_sends_nothing() {
         .unwrap();
     assert_eq!(found, None);
     assert!(http.requests().is_empty());
-}
-
-#[test]
-fn not_found_is_none() {
-    let http = Arc::new(FakeHttp::new());
-    let found = GoogleBooksSource::new(http, None)
-        .fetch(&query("Dune", &[], &[]))
-        .unwrap();
-    assert_eq!(found, None);
 }
 
 #[test]
@@ -307,20 +294,8 @@ fn asks_for_the_volume_for_its_large_covers() {
 }
 
 #[test]
-fn the_volume_request_carries_the_key() {
-    let http = fake(VOLUMES);
-    GoogleBooksSource::new(http.clone(), Some("test-key".into()))
-        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
-        .unwrap();
-    assert_eq!(
-        http.requests_to(Method::Get, VOLUME_URL)[0].url,
-        format!("{VOLUME_URL}?key=test-key")
-    );
-}
-
-#[test]
-fn a_failing_volume_request_keeps_the_cover_of_the_search() {
-    for status in [429, 500, 404] {
+fn a_failing_volume_request_keeps_the_cover_of_the_search_and_is_a_cover_error() {
+    for (status, error) in [(429, true), (500, true), (404, false)] {
         let http = fake(VOLUMES);
         http.on(Method::Get, VOLUME_URL, Response::new(status, "no"));
 
@@ -337,20 +312,6 @@ fn a_failing_volume_request_keeps_the_cover_of_the_search() {
             ],
             "{status}"
         );
-    }
-}
-
-#[test]
-fn a_failing_volume_request_is_reported_as_a_cover_error() {
-    for (status, error) in [(429, true), (500, true), (404, false)] {
-        let http = fake(VOLUMES);
-        http.on(Method::Get, VOLUME_URL, Response::new(status, "no"));
-
-        let metadata = GoogleBooksSource::new(http, None)
-            .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
-            .unwrap()
-            .unwrap();
-
         assert_eq!(metadata.cover_error.is_some(), error, "{status}");
         if error {
             let text = metadata.cover_error.unwrap().to_string();

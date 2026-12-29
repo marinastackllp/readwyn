@@ -43,17 +43,19 @@ fn copy_all_words_lists_each_headword_with_its_terms() {
 }
 
 #[test]
-fn keys_ignore_case_spacing_and_curly_apostrophes() {
-    assert_eq!(word_key("Perfunctory"), word_key("perfunctory"));
-    assert_eq!(word_key(" gave  up "), "gave up");
-    assert_eq!(word_key("Dorothea’s"), "dorothea's");
+fn a_word_has_one_key_in_each_of_its_spellings() {
+    for (written, key) in [
+        ("Perfunctory", "perfunctory"),
+        (" gave  up ", "gave up"),
+        ("Dorothea’s", "dorothea's"),
+        ("Won\u{AD}der\u{AD}ful", "wonderful"),
+    ] {
+        assert_eq!(word_key(written), key);
+    }
+    for (composed, decomposed) in [("résumé", "Re\u{301}sume\u{301}"), ("\u{1F0}", "J\u{30C}")] {
+        assert_eq!(word_key(composed), word_key(decomposed));
+    }
     assert_ne!(word_key("forlorn"), word_key("forlornness"));
-}
-
-#[test]
-fn a_composed_and_a_decomposed_term_have_one_key() {
-    assert_eq!(word_key("Re\u{301}sume\u{301}"), word_key("résumé"));
-    assert_eq!(word_key("J\u{30C}"), word_key("\u{1F0}"));
 }
 
 fn group(headword: &str, terms: &[&str]) -> WordGroup {
@@ -99,9 +101,4 @@ fn a_search_keeps_the_matching_terms_and_the_groups_of_matching_headwords() {
     assert!(words.matching("nothing").groups.is_empty());
     assert_eq!(words.matching("  ").groups.len(), 4);
     assert_eq!(words.matching("ily").total, 5);
-}
-
-#[test]
-fn the_key_of_a_word_with_soft_hyphens_is_the_key_of_the_word() {
-    assert_eq!(word_key("Won\u{AD}der\u{AD}ful"), "wonderful");
 }

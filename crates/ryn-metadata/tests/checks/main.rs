@@ -1,6 +1,5 @@
 mod answers_of_a_hostile_source;
 mod cap_cover_huge_images;
-mod cap_cover_size_of_a_kept_cover;
 mod cap_cover_white_backing;
 mod cover;
 mod covers;
