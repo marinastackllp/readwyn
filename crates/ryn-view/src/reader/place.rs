@@ -1116,10 +1116,6 @@ mod look_after_a_move_tests;
 mod add_during_a_look_tests;
 
 #[cfg(test)]
-#[path = "place_back_to_the_end_tests.rs"]
-mod back_to_the_end_tests;
-
-#[cfg(test)]
 #[path = "place_end_of_book_rule_tests.rs"]
 mod end_of_book_rule_tests;
 

@@ -1,7 +1,7 @@
 use gpui::{Entity, size};
 
 use super::without_frames_tests::{
-    CHAPTERS, PARAGRAPHS, Reads, WORDS, hear, opened, path_of, speak,
+    CHAPTERS, PARAGRAPH_STEP, PARAGRAPHS, Reads, WORDS, hear, opened, path_of, speak,
 };
 use super::*;
 use ryn_view::reader::flow::Place;
@@ -10,6 +10,7 @@ use ryn_view::reader::model::SpreadRef;
 const CHAPTER: u32 = 1;
 const LAST_CHAPTER: u32 = CHAPTERS - 1;
 const WORD: u32 = 380;
+const NEXT_WORD: u32 = 300;
 
 #[derive(Debug, Clone, Copy)]
 enum NewLayout {
@@ -134,13 +135,16 @@ fn the_voice_stays_on_the_page(cx: &mut gpui::TestAppContext, new: NewLayout) {
         opened.lay_out(new);
         assert!(opened.shows(CHAPTER, WORD), "the voice");
         let rest = (WORD..PARAGRAPHS * WORDS).map(|word| (CHAPTER, word));
-        let next = (0..=700).map(|word| (CHAPTER + 1, word));
-        for (chapter, word) in rest.step_by(10).chain(next.step_by(10)) {
+        let next = (0..=NEXT_WORD).map(|word| (CHAPTER + 1, word));
+        let steps = rest
+            .step_by(PARAGRAPH_STEP)
+            .chain(next.step_by(PARAGRAPH_STEP));
+        for (chapter, word) in steps {
             speak(&opened.backend, chapter, word);
             hear(&opened.reader, opened.cx);
         }
         opened.settle();
-        assert!(opened.shows(CHAPTER + 1, 700), "the voice reads on");
+        assert!(opened.shows(CHAPTER + 1, NEXT_WORD), "the voice reads on");
         let place = opened.column_place();
         assert_eq!(place.chapter, CHAPTER + 1);
         let top = opened

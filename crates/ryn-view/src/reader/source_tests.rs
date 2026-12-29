@@ -65,7 +65,7 @@ fn an_attached_file_becomes_a_book_of_the_library_at_the_same_place() {
     let file = file();
     let mut model = ReaderModel::for_file(file.clone(), book(2), ReaderSettings::default());
     assert!(model.doc.private);
-    assert_eq!(model.doc.file, Some(file));
+    assert_eq!(model.doc.file.as_ref(), Some(&file));
     model.place.spread.chapter = 1;
     let read = ReaderBook {
         opened_from_device: None,
@@ -85,7 +85,10 @@ fn an_attached_file_becomes_a_book_of_the_library_at_the_same_place() {
         position: None,
         ..book(2)
     };
+    let store_of_the_add = file.place.attached().next();
     assert!(model.attach(LibraryId("home".into()), added, false));
+    model.place.order.next();
+    assert!(!store_of_the_add.is_newest(), "one order of stores");
     assert_eq!(model.doc.source, Source::Library(LibraryId("home".into())));
     assert_eq!(model.doc.spent_file, Some(FileId(3)));
     assert!(model.doc.file.is_none());
