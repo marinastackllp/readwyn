@@ -339,8 +339,8 @@ fn building_the_highlights_again_keeps_the_open_note_editor_the_context_and_the_
         editor.update(cx, |input, cx| input.set_text("Not saved yet.", cx));
         v.hover_highlight(Some(1), cx);
     });
-    update(&view, vcx, |v, w, cx| {
-        v.set_book_tab(BookTab::Highlights, w, cx)
+    update(&view, vcx, |v, _, cx| {
+        v.set_highlight_colour(0, HighlightColor::Green, cx)
     });
     update(&view, vcx, |v, _, cx| {
         let editor = v.annotation_editor(1).expect("the note editor stays open");
@@ -491,30 +491,12 @@ fn a_drag_over_a_note_selects_its_words_and_a_click_opens_its_editor() {
     });
 }
 
-fn open_notebook(
-    cx: &mut TestAppContext,
-    words: bool,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, two_saved_words(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Notebook, cx);
-        if words {
-            v.set_notebook_view(NotebookView::Words, cx);
-        }
-    });
-    settle(vcx);
-    (view, vcx)
-}
-
 fn open_highlights(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_with(cx, fake);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    settle(vcx);
     (view, vcx)
 }
 
@@ -535,7 +517,7 @@ fn open_tea_editor(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 #[test]
 fn the_views_of_the_notebook_are_one_tab_stop_that_the_arrows_move() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_notebook(&mut cx, false);
+    let (view, vcx) = open_highlights(&mut cx, two_saved_words());
     assert!(
         press_until(vcx, "tab", 60, |r, n| r == Role::Tab
             && n.starts_with("Highlights")),
@@ -580,55 +562,48 @@ fn the_views_of_the_notebook_are_one_tab_stop_that_the_arrows_move() {
         NotebookView::Highlights,
         "← shows Highlights again"
     );
+    let nodes = tree(vcx);
+    let (words, _) = find_with_id(&nodes, Role::Tab, "My Words").expect("the tab My Words");
+    a11y_press(vcx, words);
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.notebook.view),
+        NotebookView::Words,
+        "a press shows My Words"
+    );
 }
 
 #[test]
 fn a_word_says_its_headword_and_its_remove_says_which_word() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_notebook(&mut cx, true);
-    assert!(
-        press_until(vcx, "tab", 60, |_, n| n.starts_with("forlorn")),
-        "Tab reaches the word forlorn"
-    );
-    assert_eq!(focused(vcx), Some((Role::ListItem, "forlorn".to_owned())));
-    press(vcx, "tab");
+    let (_view, vcx) = open_words(&mut cx);
+    assert!(tab_to(vcx, "forlorn", 60), "Tab reaches the word forlorn");
+    let word = focused_node(vcx).expect("the focus");
     assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Remove forlorn".to_owned()))
+        (word.role(), word.description()),
+        (Role::ListItem, Some("Tab goes to Remove."))
     );
+    let remove = Some((Role::Button, "Remove forlorn".to_owned()));
+    press(vcx, "tab");
+    assert_eq!(focused(vcx), remove);
     press(vcx, "tab");
     assert_eq!(
         focused(vcx),
         Some((Role::ListItem, "melancholy".to_owned()))
     );
-}
-
-#[test]
-fn shift_tab_from_a_word_reaches_the_remove_of_the_word_before() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_notebook(&mut cx, true);
-    assert!(
-        press_until(vcx, "tab", 60, |_, n| n.starts_with("melancholy")),
-        "Tab reaches the word melancholy"
-    );
     press(vcx, "shift-tab");
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Remove forlorn".to_owned()))
-    );
+    assert_eq!(focused(vcx), remove, "Shift-Tab goes back");
 }
 
 #[test]
 fn after_remove_the_focus_goes_to_a_word_and_a_live_status_says_which_word_went() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_notebook(&mut cx, true);
+    let (_view, vcx) = open_words(&mut cx);
     assert!(
         press_until(vcx, "tab", 60, |r, n| r == Role::Button
             && n.starts_with("Remove")),
         "Tab reaches the first Remove"
     );
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(
         focused(vcx),
         Some((Role::ListItem, "melancholy".to_owned())),
@@ -657,14 +632,12 @@ fn a_guest_sees_the_words_and_no_remove() {
         let removed = fake.removed_words.clone();
         let (view, vcx) = open_with(&mut cx, fake);
         update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-        settle(vcx);
         let tabs = with_role(&tree(vcx), Role::Tab).len();
         assert_eq!(tabs, if level.can_save() { 2 } else { 1 });
         if level.can_save() {
             update(&view, vcx, |v, _, cx| {
                 v.set_notebook_view(NotebookView::Words, cx)
             });
-            settle(vcx);
         }
         assert!(key_to(vcx, "tab", "forlorn", 60), "Tab reaches forlorn");
         let said = focused_node(vcx).and_then(|n| n.description().map(str::to_owned));
@@ -674,7 +647,6 @@ fn a_guest_sees_the_words_and_no_remove() {
             .filter(|n| n.role() == Role::Button && name(&nodes, n).starts_with("Remove"))
             .count();
         update(&view, vcx, |v, _, cx| v.remove_word_group(0, cx));
-        settle(vcx);
         let removed = removed.lock().unwrap().len();
         (buttons, said, removed)
     };
@@ -686,7 +658,7 @@ fn a_guest_sees_the_words_and_no_remove() {
 #[test]
 fn the_tab_my_words_counts_the_words_that_show() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_notebook(&mut cx, true);
+    let (_view, vcx) = open_words(&mut cx);
     let nodes = tree(vcx);
     let tab = nodes
         .values()
@@ -754,33 +726,30 @@ fn the_actions_of_a_highlight_say_which_highlight_and_the_delete_says_its_note()
     );
 }
 
-fn press_deletes(row: &str, pick: &dyn Fn(&str) -> bool) -> Option<bool> {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_highlights(&mut cx, highlights_fake());
+fn press_deletes(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    row: &str,
+    pick: &dyn Fn(&str) -> bool,
+) -> bool {
     let nodes = tree(vcx);
-    let row = nodes
+    let list_item = nodes
         .iter()
         .find(|(_, n)| n.role() == Role::ListItem && name(&nodes, n).starts_with(row))
         .map(|(id, _)| *id)
         .expect("the row");
-    let id = std::iter::once(row)
-        .chain(inside(&nodes, row))
-        .find(|id| pick(&name(&nodes, &nodes[id])))?;
+    let id = std::iter::once(list_item)
+        .chain(inside(&nodes, list_item))
+        .find(|id| pick(&name(&nodes, &nodes[id])))
+        .expect("the part of the row");
     a11y_press(vcx, id);
     let said = view.read_with(vcx, |v, _| v.state.notices.message.clone());
-    Some(said.is_some_and(|m| m.contains("deleted")))
+    said.is_some_and(|m| m.contains("deleted"))
 }
 
 #[test]
 fn a_press_of_delete_on_a_row_at_rest_deletes_the_highlight_and_other_presses_do_not() {
-    for row in ["Gulls", "The log book"] {
-        assert_eq!(
-            press_deletes(row, &|n| n.starts_with("Delete highlight")),
-            Some(true),
-            "the press of Delete highlight of {row:?} deletes it"
-        );
-    }
-    for (row, part) in [
+    let parts = [
         (
             "Gulls",
             "Gulls settled on the gallery rail and watched the water.",
@@ -790,11 +759,21 @@ fn a_press_of_delete_on_a_row_at_rest_deletes_the_highlight_and_other_presses_do
             "The log book lay open on the table beside a cold cup of tea.",
         ),
         ("The log book", "Ask about the tea"),
-    ] {
-        assert_eq!(
-            press_deletes(row, &|n| n == part),
-            Some(false),
-            "a press of {part:?} deletes nothing"
+    ];
+    for row in ["Gulls", "The log book"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_highlights(&mut cx, highlights_fake());
+        for (row, part) in parts.iter().filter(|(of, _)| *of == row) {
+            assert!(
+                !press_deletes(&view, vcx, row, &|n| n == *part),
+                "a press of {part:?} deletes nothing"
+            );
+        }
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_highlights(&mut cx, highlights_fake());
+        assert!(
+            press_deletes(&view, vcx, row, &|n| n.starts_with("Delete highlight")),
+            "the press of Delete highlight of {row:?} deletes it"
         );
     }
 }
@@ -819,40 +798,41 @@ fn shift_tab_from_after_the_list_reaches_the_actions_of_the_last_highlight() {
 }
 
 #[test]
-fn escape_closes_the_note_editor_and_the_focus_goes_back_to_the_highlight() {
+fn escape_and_cancel_close_the_note_editor_and_the_focus_goes_back_to_the_highlight() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlights(&mut cx, highlights_fake());
-    open_tea_editor(&view, vcx);
-    press(vcx, "escape");
-    assert!(
-        view.read_with(vcx, |v, _| v.annotation_editor(0).is_none()),
-        "Escape closes the editor"
-    );
-    let now = focused(vcx);
-    assert!(
-        now.as_ref()
-            .is_some_and(|(r, n)| *r == Role::ListItem && n.starts_with("The log book")),
-        "the focus is on the highlight: {now:?}"
-    );
-}
-
-#[test]
-fn cancel_gives_the_focus_back_to_the_highlight() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_highlights(&mut cx, highlights_fake());
-    open_tea_editor(&view, vcx);
-    assert!(
-        press_until(vcx, "tab", 3, |r, n| r == Role::Button && n == "Cancel"),
-        "Tab reaches Cancel"
-    );
-    press(vcx, "enter");
-    assert!(view.read_with(vcx, |v, _| v.annotation_editor(0).is_none()));
-    let now = focused(vcx);
-    assert!(
-        now.as_ref()
-            .is_some_and(|(r, n)| *r == Role::ListItem && n.starts_with("The log book")),
-        "the focus is on the highlight: {now:?}"
-    );
+    tab_to_highlight(vcx, "The log book");
+    for way in ["escape", "cancel"] {
+        assert!(
+            press_until(vcx, "tab", 3, |r, n| r == Role::Button
+                && n.starts_with("Edit note")),
+            "Tab reaches Edit note"
+        );
+        press(vcx, "enter");
+        assert!(
+            view.read_with(vcx, |v, _| v.annotation_editor(0).is_some()),
+            "Return on Edit note opens the editor"
+        );
+        if way == "cancel" {
+            assert!(
+                press_until(vcx, "tab", 3, |r, n| r == Role::Button && n == "Cancel"),
+                "Tab reaches Cancel"
+            );
+            press(vcx, "enter");
+        } else {
+            press(vcx, way);
+        }
+        assert!(
+            view.read_with(vcx, |v, _| v.annotation_editor(0).is_none()),
+            "{way} closes the editor"
+        );
+        let now = focused(vcx);
+        assert!(
+            now.as_ref()
+                .is_some_and(|(r, n)| *r == Role::ListItem && n.starts_with("The log book")),
+            "{way}: the focus is on the highlight: {now:?}"
+        );
+    }
 }
 
 #[test]
@@ -869,7 +849,6 @@ fn save_note_gives_the_focus_back_to_the_highlight_and_says_that_the_note_is_sav
         });
     });
     press(vcx, "enter");
-    settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.annotation_editor(0).is_none()));
     let node = focused_node(vcx).expect("a focused node");
     assert_eq!(node.role(), Role::ListItem);
@@ -896,7 +875,6 @@ fn after_a_delete_the_focus_goes_to_the_next_highlight_and_the_toast_says_the_no
         "Tab reaches the delete"
     );
     press(vcx, "enter");
-    settle(vcx);
     let now = focused(vcx);
     assert!(
         now.as_ref()
@@ -953,12 +931,18 @@ fn return_on_a_highlight_gives_the_focus_to_its_first_action() {
 }
 
 fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open_with(cx, two_saved_words());
+    open_words_of(cx, two_saved_words())
+}
+
+fn open_words_of(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open_with(cx, fake);
     update(&view, vcx, |v, _, cx| {
         v.go(Screen::Notebook, cx);
         v.set_notebook_view(NotebookView::Words, cx);
     });
-    settle(vcx);
     (view, vcx)
 }
 
@@ -968,11 +952,7 @@ fn a_word_that_a_command_removes_leaves_the_open_list() {
     let fake = two_saved_words();
     let removed = fake.removed_words.clone();
     let term = fake.words.groups[0].terms[0].term.clone();
-    let (view, vcx) = open_with(&mut cx, fake);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Notebook, cx);
-        v.set_notebook_view(NotebookView::Words, cx);
-    });
+    let (view, vcx) = open_words_of(&mut cx, fake);
     let listed = |vcx: &mut VisualTestContext| {
         view.read_with(vcx, |v, _| {
             let words = v.state.notebook.words.as_ref().expect("the words show");
@@ -1039,75 +1019,34 @@ fn the_arrow_keys_move_between_the_words() {
 fn the_book_rows_of_the_notebook_say_which_one_is_chosen() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_words(&mut cx);
-    let nodes = tree(vcx);
-    let state = |start: &str| {
-        nodes
-            .values()
-            .find(|n| n.role() == Role::Button && name(&nodes, n).starts_with(start))
-            .and_then(Node::toggled)
+    let chosen = |vcx: &mut VisualTestContext, start: &str| {
+        let nodes = tree(vcx);
+        find_with_id(&nodes, Role::Button, start).and_then(|(_, row)| row.toggled())
     };
-    assert_eq!(state("All books"), Some(Toggled::True));
-    assert_eq!(state("Walden"), Some(Toggled::False));
+    assert_eq!(chosen(vcx, "All books"), Some(Toggled::True));
+    assert_eq!(chosen(vcx, "Walden"), Some(Toggled::False));
+    press_button(vcx, "Walden");
+    assert_eq!(chosen(vcx, "All books"), Some(Toggled::False));
+    assert_eq!(chosen(vcx, "Walden"), Some(Toggled::True));
 }
 
 #[test]
-fn the_export_menu_of_the_notebook_has_a_name() {
+fn export_of_the_notebook_says_that_its_menu_is_open_and_the_menu_has_a_name() {
     let mut cx = TestAppContext::single();
-    let mut book = detail(row(3, "The Keeper's Almanac", &["Wren Ashdown"]));
-    book.row.highlights = 1;
-    let mut tea = highlight("tea", "The Lamp Room");
-    tea.page = Some(PageNumber::Print("1".into()));
-    book.annotations = vec![tea];
-    let (view, vcx) = open_with(&mut cx, Fake::new(vec![book]));
-    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(3), cx));
-    update(&view, vcx, |v, _, cx| {
-        v.toggle_menu(Menu::NotebookExport, cx)
-    });
-    let nodes = tree(vcx);
-    let menus: Vec<Option<&str>> = nodes
-        .values()
-        .filter(|n| n.role() == Role::Menu)
-        .map(Node::label)
-        .collect();
-    assert_eq!(menus, [Some(ryn_text::text!("notebook-export"))]);
-}
-
-#[test]
-fn export_of_the_notebook_says_that_its_menu_is_open() {
-    let mut cx = TestAppContext::single();
-    let mut book = detail(row(3, "The Keeper's Almanac", &["Wren Ashdown"]));
-    book.row.highlights = 1;
-    book.annotations = vec![highlight("tea", "The Lamp Room")];
-    let (view, vcx) = open_with(&mut cx, Fake::new(vec![book]));
-    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(3), cx));
+    let (view, vcx) = open_highlights(&mut cx, highlights_fake());
     let button = ryn_text::text!("notebook-export");
     assert_eq!(button_expanded(vcx, button), Some(false));
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(Menu::NotebookExport, cx)
     });
     assert_eq!(button_expanded(vcx, button), Some(true));
-}
-
-#[test]
-fn a_word_says_that_tab_goes_to_its_remove_button() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, two_saved_words());
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Notebook, cx);
-        v.set_notebook_view(NotebookView::Words, cx);
-    });
-    settle(vcx);
-    assert!(key_to(vcx, "tab", "forlorn", 60), "Tab reaches forlorn");
-    let node = focused_node(vcx).expect("the focus");
-    assert_eq!(node.role(), Role::ListItem);
-    assert_eq!(node.description(), Some("Tab goes to Remove."));
-    press(vcx, "tab");
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Remove forlorn".to_owned()))
-    );
+    let nodes = tree(vcx);
+    let menus: Vec<Option<&str>> = nodes
+        .values()
+        .filter(|n| n.role() == Role::Menu)
+        .map(Node::label)
+        .collect();
+    assert_eq!(menus, [Some(button)]);
 }
 
 #[test]
@@ -1145,72 +1084,30 @@ fn escape_on_the_notebook_shows_the_library() {
 
 #[test]
 fn a_press_of_a_control_of_a_highlight_at_rest_does_only_its_action() {
-    let pressed = |control: &str| -> (Vec<String>, Vec<String>) {
+    let presses: [(&str, &[&str], &[usize]); 5] = [
+        ("p. 2", &["tea", "gulls"], &[]),
+        ("Add note: “Gulls", &["tea", "gulls"], &[1]),
+        ("Edit note: “The log book", &["tea", "gulls"], &[0]),
+        ("Show in book: “Gulls", &["tea", "gulls"], &[]),
+        ("Delete highlight: “Gulls", &["tea"], &[]),
+    ];
+    for (control, kept, editing) in presses {
         let mut cx = TestAppContext::single();
-        cx.update(|cx| {
-            ryn_ui::install(cx);
-            ryn_ui::theme::apply(Appearance::default(), cx);
-        });
-        let store = std::sync::Arc::new(highlights_fake());
-        let backend = store.clone();
-        let (view, vcx) =
-            cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
-        vcx.simulate_resize(gpui::size(px(1280.), px(800.)));
-        vcx.update(|window, _| window.set_a11y_forced(true));
-        update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-        settle(vcx);
-        let nodes = tree(vcx);
-        let id = find_with_id(&nodes, Role::Button, control)
-            .map(|(id, _)| id)
-            .unwrap_or_else(|| {
-                panic!(
-                    "no button {control:?} in {:?}",
-                    names_of(&nodes, Role::Button)
-                )
-            });
-        vcx.update(|window, cx| {
-            window.a11y_perform(
-                gpui::accesskit::ActionRequest {
-                    action: gpui::accesskit::Action::Click,
-                    target_tree: gpui::accesskit::TreeId::ROOT,
-                    target_node: id,
-                    data: None,
-                },
-                cx,
-            )
-        });
-        settle(vcx);
-        let kept = store.details.lock().unwrap()[0]
+        let fake = highlights_fake();
+        let details = fake.details.clone();
+        let (view, vcx) = open_highlights(&mut cx, fake);
+        press_button(vcx, control);
+        let ids: Vec<String> = details.lock().unwrap()[0]
             .annotations
             .iter()
             .map(|a| a.id.clone())
             .collect();
-        let editing = (0..2)
+        assert_eq!(ids, kept, "{control}: the highlights in the store");
+        let open: Vec<usize> = (0..2)
             .filter(|i| view.read_with(vcx, |v, _| v.annotation_editor(*i).is_some()))
-            .map(|i| i.to_string())
             .collect();
-        (kept, editing)
-    };
-    let both = vec!["tea".to_owned(), "gulls".to_owned()];
-    let presses = [
-        pressed("p. 2"),
-        pressed("Add note: “Gulls"),
-        pressed("Edit note: “The log book"),
-        pressed("Show in book: “Gulls"),
-        pressed("Delete highlight: “Gulls"),
-    ];
-    assert_eq!(
-        presses,
-        [
-            (both.clone(), vec![]),
-            (both.clone(), vec!["1".to_owned()]),
-            (both.clone(), vec!["0".to_owned()]),
-            (both, vec![]),
-            (vec!["tea".to_owned()], vec![]),
-        ],
-        "the highlights in the store and the open note editors after each press: the page \
-         link, Add note, Edit note, Show in book, and Delete highlight"
-    );
+        assert_eq!(open, editing, "{control}: the open note editors");
+    }
 }
 
 #[test]
@@ -1234,9 +1131,7 @@ fn the_line_of_a_word_and_the_numbers_of_its_senses_are_those_of_the_board() {
     });
     let line = bounds(vcx, "word-term forlorn");
     assert_eq!(f(line.size.height), 20., "{line:?}");
-    let head = bounds(vcx, "word-head 0");
-    vcx.simulate_click(head.center(), gpui::Modifiers::none());
-    settle(vcx);
+    click_on(vcx, "word-head 0");
     let number = bounds(vcx, "sense-number");
     let text = bounds(vcx, "sense-text");
     assert_eq!(f(number.size.width), 12., "{number:?}");
@@ -1323,11 +1218,7 @@ fn my_words_follow_a_dictionary_that_gets_ready_while_they_show() {
     let mut fake = two_saved_words();
     fake.dictionaries = vec![wordnet(DictionaryState::NotDownloaded)];
     let next = fake.next_dictionaries.clone();
-    let (view, vcx) = open_with(&mut cx, fake);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Notebook, cx);
-        v.set_notebook_view(NotebookView::Words, cx);
-    });
+    let (_view, vcx) = open_words_of(&mut cx, fake);
     settle(vcx);
     assert!(shows_words(vcx, "No dictionary is ready"));
 
@@ -1356,7 +1247,6 @@ fn highlights_that_do_not_load_say_so_and_load_with_try_again() {
         v.select_library(LibraryId("work".into()), cx);
         v.go(Screen::Notebook, cx);
     });
-    settle(vcx);
     assert!(!shows_words(vcx, "No highlights yet"));
     assert!(shows_words(vcx, "The highlights did not load"));
 
@@ -1373,11 +1263,7 @@ fn words_that_do_not_load_say_so_and_load_with_try_again() {
     let fake = two_saved_words();
     let fails = fake.words_fail.clone();
     *fails.lock().unwrap() = true;
-    let (view, vcx) = open_with(&mut cx, fake);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Notebook, cx);
-        v.set_notebook_view(NotebookView::Words, cx);
-    });
+    let (_view, vcx) = open_words_of(&mut cx, fake);
     settle(vcx);
     assert!(!shows_words(vcx, "Loading…"));
     assert!(shows_words(vcx, "The words did not load"));
@@ -1395,11 +1281,7 @@ fn words_that_do_not_load_again_give_no_toast_over_the_library() {
     let fake = two_saved_words();
     let fails = fake.words_fail.clone();
     *fails.lock().unwrap() = true;
-    let (view, vcx) = open_with(&mut cx, fake);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Notebook, cx);
-        v.set_notebook_view(NotebookView::Words, cx);
-    });
+    let (view, vcx) = open_words_of(&mut cx, fake);
     let message =
         |vcx: &VisualTestContext| view.read_with(vcx, |v, _| v.state.notices.message.clone());
     assert!(message(vcx).is_some(), "the visit says why");
@@ -1426,11 +1308,7 @@ fn words_that_did_not_load_come_when_the_other_computer_is_back() {
     fake.connection = away(LinkState::Unreachable);
     let (fails, next) = (fake.words_fail.clone(), fake.next_connection.clone());
     *fails.lock().unwrap() = true;
-    let (view, vcx) = open_with(&mut cx, fake);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Notebook, cx);
-        v.set_notebook_view(NotebookView::Words, cx);
-    });
+    let (_view, vcx) = open_words_of(&mut cx, fake);
     settle(vcx);
     assert!(!shows_words(vcx, "forlorn"));
 

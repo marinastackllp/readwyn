@@ -6,10 +6,7 @@ use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::{DeveloperKeyState, ErrorKind, ServiceKey};
 use ryn_core::{Core, MemorySecrets, SecretStore, Services};
-use ryn_http::{Method, Response};
 use ryn_store::StepClock;
-
-const GR: &str = "https://www.goodreads.com";
 
 const FAULT: &str = "The secret store did not answer.";
 
@@ -87,24 +84,6 @@ fn core_with(env: &Env, secrets: &Arc<FlakySecrets>) -> Core {
     .unwrap()
 }
 
-fn fake_goodreads(env: &Env) {
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/oauth/request_token"),
-        Response::ok("oauth_token=req-token&oauth_token_secret=req-secret"),
-    );
-    env.http.on(
-        Method::Post,
-        &format!("{GR}/oauth/access_token"),
-        Response::ok("oauth_token=user-token&oauth_token_secret=user-secret"),
-    );
-    env.http.on(
-        Method::Get,
-        &format!("{GR}/api/auth_user"),
-        Response::ok(r#"<?xml version="1.0"?><GoodreadsResponse><user id="4242"><name>R</name></user></GoodreadsResponse>"#),
-    );
-}
-
 fn saved_key() -> ServiceKey {
     ServiceKey {
         key: "saved-key".to_owned(),
@@ -133,7 +112,7 @@ fn consumer_keys(env: &Env) -> Vec<String> {
 }
 
 fn connected_with_the_saved_key(env: &mut Env, secrets: &Arc<FlakySecrets>) {
-    fake_goodreads(env);
+    env.on_goodreads();
     env.core = core_with(env, secrets);
     env.core.set_service_key("goodreads", &saved_key()).unwrap();
     env.core.begin_connect("goodreads").unwrap();
@@ -148,7 +127,7 @@ fn stored(secrets: &FlakySecrets, key: &str) -> Option<String> {
 #[test]
 fn a_saved_key_that_does_not_read_at_the_start_gives_the_fault_until_it_reads() {
     let mut env = Env::new();
-    let library = env.imported();
+    let library = env.core.create_library("Home").unwrap().id;
     let secrets = Arc::new(FlakySecrets::default());
     connected_with_the_saved_key(&mut env, &secrets);
 
@@ -210,7 +189,7 @@ fn a_key_saved_while_the_saved_key_does_not_read_keeps_the_account() {
 #[test]
 fn an_account_that_can_never_be_decrypted_again_stays_in_the_list_and_connects_again() {
     let mut env = Env::new();
-    let library = env.imported();
+    let library = env.core.create_library("Home").unwrap().id;
     let secrets = Arc::new(FlakySecrets::default());
     connected_with_the_saved_key(&mut env, &secrets);
     for key in ["goodreads.credentials", "goodreads.started-connection"] {
@@ -308,10 +287,10 @@ fn key_of_a_new_connection(env: &Env) -> Option<String> {
 }
 
 #[test]
-fn a_core_that_takes_the_libraries_back_uses_the_developer_key_that_is_saved_now() {
+fn a_core_that_gets_the_libraries_uses_the_developer_key_that_is_saved_now() {
     let mut env = Env::new();
     let secrets = Arc::new(FlakySecrets::default());
-    fake_goodreads(&env);
+    env.on_goodreads();
     env.core = core_with(&env, &secrets);
 
     next_holder(&env, &secrets, |other| {
@@ -339,18 +318,13 @@ fn a_core_that_takes_the_libraries_back_uses_the_developer_key_that_is_saved_now
     let info = env.core.services().unwrap();
     assert_eq!(info[0].developer_key, DeveloperKeyState::Configured);
     assert_eq!(key_of_a_new_connection(&env).as_deref(), Some("test-key"));
-}
 
-#[test]
-fn a_core_that_waited_for_the_libraries_uses_the_developer_key_that_is_saved_now() {
-    let mut env = Env::new();
-    let secrets = Arc::new(FlakySecrets::default());
-    connected_with_the_saved_key(&mut env, &secrets);
+    env.core.set_service_key("goodreads", &saved_key()).unwrap();
     let waiting = core_with(&env, &secrets);
     env.core.set_service_key("goodreads", &other_key()).unwrap();
     env.core.release_libraries();
-
     waiting.hold_libraries();
     waiting.begin_connect("goodreads").unwrap();
-    assert_eq!(consumer_keys(&env).pop().as_deref(), Some("other-key"));
+    let key = consumer_keys(&env).pop();
+    assert_eq!(key.as_deref(), Some("other-key"), "a core that waited");
 }

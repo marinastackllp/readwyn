@@ -5,16 +5,19 @@ fn run(source: &str, content: &str) -> PageContent {
 }
 
 fn run_with(source: &str, content: &str, cache: &FontCache) -> PageContent {
+    run_after(source, content, cache, |_| ())
+}
+
+fn run_after(
+    source: &str,
+    content: &str,
+    cache: &FontCache,
+    spend: impl FnOnce(&mut Interpreter),
+) -> PageContent {
     let doc = Document::load(source.as_bytes()).unwrap();
     let pages = doc.pages();
-    let page = Page {
-        dict: pages[0].dict,
-        resources: pages[0].resources,
-        id: pages[0].id,
-        area: pages[0].area,
-        rotate: pages[0].rotate,
-    };
     let mut interpreter = Interpreter::new(&doc, cache, 600.0, 800.0);
+    spend(&mut interpreter);
     let font = cache.get(&doc, &Object::Ref(9, 0));
     let state = GraphicsState {
         ctm: view_matrix([0.0, 0.0, 600.0, 800.0], 0).0,
@@ -28,7 +31,7 @@ fn run_with(source: &str, content: &str, cache: &FontCache) -> PageContent {
         rise: 0.0,
         render_mode: 0,
     };
-    interpreter.run(content.as_bytes(), page.resources, state.clone(), 0);
+    interpreter.run(content.as_bytes(), pages[0].resources, state.clone(), 0);
     interpreter.flush_accent(&state);
     interpreter.flush();
     interpreter.out
@@ -92,6 +95,85 @@ fn the_ctm_scales_and_rotates_text() {
     assert!((page.spans[0].baseline - 200.0).abs() < 1e-6);
     assert_eq!(page.spans[0].rotation, 0);
     assert_eq!(page.spans[1].rotation, 270);
+}
+
+#[test]
+fn each_text_operator_moves_the_letters_as_the_specification_says() {
+    for (what, content, places) in [
+        (
+            "TL and T*",
+            "14 TL (A) Tj T* (A) Tj",
+            &[(72.0, 100.0), (72.0, 114.0)][..],
+        ),
+        (
+            "TD",
+            "(A) Tj 5 -14 TD (A) Tj",
+            &[(72.0, 100.0), (77.0, 114.0)],
+        ),
+        (
+            "TD and T*",
+            "0 -14 TD (A) Tj T* (A) Tj",
+            &[(72.0, 114.0), (72.0, 128.0)],
+        ),
+        (
+            "the apostrophe",
+            "14 TL (A) Tj (A) '",
+            &[(72.0, 100.0), (72.0, 114.0)],
+        ),
+        (
+            "the quotation mark",
+            "14 TL (A) Tj 0 30 (AA) \"",
+            &[(72.0, 100.0), (72.0, 114.0), (109.22, 114.0)],
+        ),
+        (
+            "Tm and T*",
+            "14 TL 1 0 0 1 90 600 Tm (A) Tj T* (A) Tj",
+            &[(90.0, 200.0), (90.0, 214.0)],
+        ),
+        (
+            "Ts",
+            "(A) Tj 0 -30 Td 5 Ts (A) Tj",
+            &[(72.0, 100.0), (72.0, 125.0)],
+        ),
+        ("Tc", "30 Tc (AA) Tj", &[(72.0, 100.0), (109.22, 100.0)]),
+        ("Tw", "30 Tw (A A) Tj", &[(72.0, 100.0), (111.72, 100.0)]),
+        (
+            "Tz",
+            "200 Tz (A) Tj [-3000 (A)] TJ",
+            &[(72.0, 100.0), (146.44, 100.0)],
+        ),
+        (
+            "BT",
+            "0 -50 Td ET BT 72 600 Td (A) Tj 0 -9 Td (A) Tj",
+            &[(72.0, 200.0), (72.0, 209.0)],
+        ),
+    ] {
+        let page = run(DOC, &format!("BT /F1 10 Tf 72 700 Td {content} ET"));
+        let letters = page.spans.iter().flat_map(|s| {
+            let starts = s.text.chars().zip(&s.starts).filter(|(c, _)| *c != ' ');
+            starts.map(|(_, x)| (f64::from(*x), s.baseline))
+        });
+        let found: Vec<(f64, f64)> = letters.collect();
+        let near = |(a, b): (&(f64, f64), &(f64, f64))| {
+            (a.0 - b.0).abs() < 1e-4 && (a.1 - b.1).abs() < 1e-4
+        };
+        assert!(
+            found.len() == places.len() && found.iter().zip(places).all(near),
+            "{what}: {found:?}, not {places:?}"
+        );
+    }
+}
+
+#[test]
+fn words_that_a_scan_hides_are_marked() {
+    for (mode, invisible) in [(0, false), (2, false), (3, true), (7, true)] {
+        let page = run(
+            DOC,
+            &format!("BT /F1 10 Tf {mode} Tr 72 700 Td (Word) Tj ET"),
+        );
+        assert_eq!(page.spans[0].text, "Word");
+        assert_eq!(page.spans[0].invisible, invisible, "{mode} Tr");
+    }
 }
 
 #[test]
@@ -196,14 +278,21 @@ fn records_images_and_rules() {
     let page = run(
         DOC,
         "q 100 0 0 50 72 600 cm /Im Do Q 72 500 m 300 500 l S \
-             10 10 200 100 re f BI /W 1 /H 1 /BPC 8 /CS /G ID \x7f EI",
+             10 10 200 100 re f 72 400 200 1 re f 72 450 200 1 re n BI /W 1 /H 1 /BPC 8 /CS /G ID \x7f EI",
     );
     assert_eq!(page.images.len(), 2);
     let image = &page.images[0];
     assert_eq!(image.source, ImageSource::XObject(11));
     assert!((image.y0 - 150.0).abs() < 1e-6 && (image.y1 - 200.0).abs() < 1e-6);
-    assert_eq!(page.rules.len(), 1);
-    assert!((page.rules[0].y0 - 300.0).abs() < 1e-6);
+    let rules: Vec<_> = page
+        .rules
+        .iter()
+        .map(|r| [r.x0, r.y0, r.x1, r.y1])
+        .collect();
+    assert_eq!(
+        rules,
+        [[72.0, 300.0, 300.0, 300.0], [72.0, 399.0, 272.0, 400.0]]
+    );
     assert_eq!(page.inline_images[0].1, b"\x7f");
     assert_eq!(page.images[1].source, ImageSource::Inline(0));
 }
@@ -230,6 +319,90 @@ fn an_inline_image_ends_at_an_ei_directly_after_the_end_mark_of_its_ascii_data()
     }
     let page = run(DOC, "BI /W 5 /H 1 /BPC 8 /CS /G ID a>EI b EI");
     assert_eq!(page.inline_images[0].1, b"a>EI b");
+}
+
+#[test]
+fn a_font_without_an_object_number_loads_once() {
+    let source = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+         2 0 obj << /Type /Pages /Kids [3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
+         3 0 obj << /Type /Page /Resources << /Font << /F1 << /Subtype /Type1 >> >> >> \
+         /Contents 4 0 R >> endobj\n\
+         4 0 obj << /Length 45 >>\nstream\n\
+         BT /F1 10 Tf /F1 10 Tf 72 700 Td (Hello) Tj ET\nendstream endobj\n\
+         5 0 obj << /Subtype /Type1 /Encoding << /Differences [72 /J] >> >> endobj\n";
+    let doc = Document::load(source.as_bytes()).unwrap();
+    let pages = doc.pages();
+    let cache = FontCache::default();
+    let shown = || page_content(&doc, &cache, &pages[0]).spans[0].text.clone();
+    assert_eq!(shown(), "Hello");
+    let other = doc.object(5).as_dict().unwrap();
+    let other = Arc::new(Font::load_with(&doc, other, &cache.streams));
+    for font in cache.direct.lock().values_mut() {
+        *font = other.clone();
+    }
+    assert_eq!(shown(), "Jello", "the page does not use the loaded font");
+}
+
+#[test]
+fn sec_the_contents_of_a_page_end_at_their_limit() {
+    let doc = Document::load(
+        b"%PDF-1.4\n1 0 obj << /Contents [2 0 R 3 0 R 2 0 R 2 0 R 2 0 R] >> endobj\n\
+          2 0 obj << /Length 4 >>\nstream\n1 w \nendstream endobj\n\
+          3 0 obj << /Length 4 /Filter /None >>\nstream\n2 w \nendstream endobj\n",
+    )
+    .unwrap();
+    let page = doc.object(1).as_dict().unwrap();
+    let joined = |limit| String::from_utf8(joined_contents_within(&doc, page, limit)).unwrap();
+    assert_eq!(joined(1_000), "1 w \n1 w \n1 w \n1 w \n");
+    assert_eq!(joined(12), "1 w \n1 w \n1 \n");
+    assert_eq!(joined(10), "1 w \n1 w \n");
+    assert_eq!(joined(2), "1 \n");
+}
+
+#[test]
+fn sec_the_inline_images_of_a_page_share_one_limit_of_bytes() {
+    let image = "BI /W 1 /H 1 /BPC 8 /CS /G ID abcd EI ";
+    let page = run_after(
+        DOC,
+        &image.repeat(3),
+        &FontCache::default(),
+        |interpreter| {
+            interpreter.inline_bytes = MAX_INLINE_IMAGE_BYTES - 8;
+        },
+    );
+    assert_eq!(page.inline_images.len(), 2);
+    assert_eq!(page.images.len(), 2);
+}
+
+#[test]
+fn sec_the_forms_of_a_page_and_of_a_document_have_limits() {
+    let form = "BT /F1 10 Tf 72 700 Td (a) Tj ET";
+    let source = DOC.replace("/XObject <<", "/XObject << /Fm 12 0 R")
+        + &format!(
+            "12 0 obj << /Subtype /Form /Length {} >>\nstream\n{form}\nendstream endobj\n",
+            form.len()
+        );
+    let content = "/Fm Do 1 0 0 1 0 -20 cm ".repeat(4);
+    let forms = |spent_runs: usize, spend: &dyn Fn(&mut Interpreter)| {
+        let cache = FontCache::default();
+        cache.form_runs.store(spent_runs, Ordering::Relaxed);
+        run_after(&source, &content, &cache, spend).spans.len()
+    };
+    assert_eq!(forms(0, &|_| ()), 4);
+    assert_eq!(forms(0, &|page| page.form_runs = MAX_FORM_RUNS - 3), 3);
+    assert_eq!(forms(0, &|page| page.form_bytes = MAX_FORM_BYTES - 1), 1);
+    assert_eq!(forms(MAX_DOCUMENT_FORM_RUNS - 2, &|_| ()), 2);
+}
+
+#[test]
+fn a_form_that_draws_itself_runs_once() {
+    let form = "BT /F1 10 Tf 72 700 Td (a) Tj ET 1 0 0 1 0 -20 cm /Fm Do";
+    let source = DOC.replace("/XObject <<", "/XObject << /Fm 12 0 R")
+        + &format!(
+            "12 0 obj << /Subtype /Form /Length {} >>\nstream\n{form}\nendstream endobj\n",
+            form.len()
+        );
+    assert_eq!(run(&source, "/Fm Do").spans.len(), 1);
 }
 
 #[test]
@@ -302,7 +475,7 @@ fn a_spent_content_budget_of_the_document_runs_no_more_forms() {
     assert!(page.spans.is_empty());
 }
 
-fn texts(content: &str) -> Vec<String> {
+pub(super) fn texts(content: &str) -> Vec<String> {
     let spans = run(DOC, content).spans;
     spans.into_iter().map(|span| span.text).collect()
 }

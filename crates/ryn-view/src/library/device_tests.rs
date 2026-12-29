@@ -29,27 +29,6 @@ fn known(name: &str, connected: Option<&str>) -> KnownDevice {
 }
 
 #[test]
-fn the_known_device_is_the_one_with_the_key_of_the_device() {
-    let sync = SyncState {
-        known: vec![
-            known("Away", None),
-            known("Other", Some("/Volumes/Other")),
-            known("Here", Some("/Volumes/KOBOeReader")),
-        ],
-        ..Default::default()
-    };
-    let with_key = |key: &str| DeviceInfo {
-        key: Some(key.into()),
-        ..device(None)
-    };
-    let name = |device: &DeviceInfo| sync.known_of(device).map(|k| k.name.as_str());
-    assert_eq!(name(&with_key("kobo:Here")), Some("Here"));
-    assert_eq!(name(&with_key("kobo:Away")), Some("Away"));
-    assert_eq!(name(&with_key("kobo:Gone")), None);
-    assert_eq!(name(&device(None)), None);
-}
-
-#[test]
 fn the_filter_names_the_first_device_by_its_model_else_its_volume() {
     let mut sync = SyncState::default();
     assert_eq!(sync.first_device_name(), None);

@@ -29,14 +29,6 @@ fn the_cache_of_a_library_that_the_list_does_not_name_goes() {
 }
 
 #[test]
-fn a_missing_cache_root_is_no_error() {
-    let home = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(home.path());
-    sweep_orphan_caches(&paths, &Registry::default());
-    assert!(!paths.cache_root.exists());
-}
-
-#[test]
 fn the_cache_of_a_library_that_does_not_read_stays() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(home.path());

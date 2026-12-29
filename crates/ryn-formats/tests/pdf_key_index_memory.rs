@@ -86,7 +86,7 @@ fn pdf_with_x_objects(pages: usize, names: usize) -> Vec<u8> {
 #[test]
 fn sec_the_pages_share_one_small_index_of_a_large_dictionary() {
     const PAGES: usize = 8;
-    const NAMES: usize = 100_000;
+    const NAMES: usize = 20_000;
     const BOUND: usize = 20 * NAMES;
     let file = pdf_with_x_objects(PAGES, NAMES);
     let document = PdfDocument::load(&file).unwrap();

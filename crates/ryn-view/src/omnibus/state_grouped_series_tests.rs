@@ -1,30 +1,16 @@
 use super::*;
-use ryn_api::{Format, SeriesGroup, SeriesRef, Timestamp};
+use crate::book::tests::middlemarch;
+use ryn_api::{SeriesGroup, SeriesRef};
 
 fn book(id: u64, index: f64) -> BookRow {
     BookRow {
         id: BookId(id),
         title: format!("The Expanse {id}"),
-        authors: vec!["James S. A. Corey".into()],
         series: Some(SeriesRef {
             name: "The Expanse".into(),
             index,
         }),
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..middlemarch().row
     }
 }
 
@@ -49,45 +35,22 @@ fn grouped_library(rows: Vec<BookRow>) -> ViewState {
 }
 
 #[test]
-fn a_selected_series_tile_can_merge_its_books() {
-    let tile = series_tile();
-    let mut state = grouped_library(vec![tile.clone()]);
-    state.toggle_series_selection(&tile);
-    assert_eq!(
-        state.selection_bar_count(),
-        Some(3),
-        "the selection bar counts the three books of the series"
-    );
-    assert!(
-        state.selection_merges(),
-        "three selected EPUB books of a series tile cannot merge: \
-         \"Merge into one book…\" is off and says \"Each book needs an EPUB\""
-    );
-    let (target, rows) = state
-        .open_merge_request()
-        .expect("\"Merge into one book…\" opens no sheet for the selected series");
-    assert_eq!(target.books, vec![BookId(1), BookId(2), BookId(3)]);
-    assert_eq!(rows.len(), 3);
-}
-
-#[test]
 fn a_series_tile_and_a_book_merge_all_selected_books() {
     let tile = series_tile();
-    let mut other = book(4, 0.0);
-    other.series = None;
-    other.title = "Persepolis Rising".into();
+    let other = BookRow {
+        series: None,
+        title: "Persepolis Rising".into(),
+        ..book(4, 0.0)
+    };
     let mut state = grouped_library(vec![tile.clone(), other]);
     state.toggle_series_selection(&tile);
-    state.selection.toggle(BookId(4));
-    assert_eq!(state.selection_bar_count(), Some(4));
-    let (target, rows) = state
-        .open_merge_request()
-        .expect("four selected EPUB books can merge");
-    assert_eq!(
-        target.books,
-        vec![BookId(1), BookId(2), BookId(3), BookId(4)],
-        "the merge of four selected books takes only the first book of the series \
-         and the other book"
-    );
-    assert_eq!(rows.len(), 4);
+    for (selected, books) in [("the tile", 3), ("the tile and a book", 4)] {
+        assert_eq!(state.selection_bar_count(), Some(books), "{selected}");
+        assert!(state.selection_merges(), "{selected}");
+        let (target, rows) = state.open_merge_request().expect(selected);
+        let ids: Vec<BookId> = (1..=books as u64).map(BookId).collect();
+        assert_eq!(target.books, ids, "{selected}");
+        assert_eq!(rows.len(), ids.len(), "{selected}");
+        state.selection.toggle(BookId(4));
+    }
 }

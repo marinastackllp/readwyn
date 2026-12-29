@@ -157,15 +157,6 @@ fn a_change_names_its_sizes_and_its_source() {
     assert_eq!(kept_reason(&CoverKept::Failed(busy.into())), busy);
 }
 
-#[test]
-fn the_toast_after_the_review_counts_the_covers_that_stayed() {
-    assert_eq!(applied_message(3, 3), "Replaced 3 covers.");
-    assert_eq!(
-        applied_message(2, 3),
-        "Replaced 2 covers. 1 cover changed since the search and stays."
-    );
-}
-
 pub(super) fn job(id: u64, state: JobState, message: Option<&str>) -> Job {
     Job {
         id: JobId(id),
@@ -203,7 +194,17 @@ fn a_started_run_replaces_the_old_run_and_the_old_entry_of_its_job() {
     let mut jobs = vec![job(7, JobState::Done, Some("old")), other.clone()];
     let started = job(7, JobState::Running, None);
     run.apply_started(started.clone(), &mut jobs);
-    assert_eq!(run, FindCovers::started(&started));
+    assert_eq!(
+        run,
+        FindCovers {
+            job: Some(JobId(7)),
+            library: Some(LibraryId("l".into())),
+            found: None,
+            reviewing: false,
+            replacing: false,
+            unticked: HashSet::new(),
+        }
+    );
     assert_eq!(jobs, [other, started]);
 }
 
@@ -254,14 +255,6 @@ fn a_run_that_ended_or_stopped_asks_for_what_it_found() {
 }
 
 #[test]
-fn only_the_current_run_waits_for_its_reply() {
-    let run = reviewing_run();
-    assert!(run.waits_for(JobId(1)));
-    assert!(!run.waits_for(JobId(2)));
-    assert!(!FindCovers::default().waits_for(JobId(1)));
-}
-
-#[test]
 fn a_run_with_changes_keeps_them_and_a_run_without_changes_ends_with_a_toast() {
     let mut run = FindCovers {
         job: Some(JobId(1)),
@@ -279,12 +272,12 @@ fn a_run_with_changes_keeps_them_and_a_run_without_changes_ends_with_a_toast() {
 
     let mut empty = found();
     empty.changes.clear();
-    let toast = none_message(&empty);
+    let toast = "No better covers for these 2 books. 1 cover that you chose stays.";
     assert_eq!(
         run.apply_found(JobId(1), empty),
         CoversFound {
             load_health: true,
-            toast: Some(toast),
+            toast: Some(toast.into()),
         }
     );
     assert_eq!(run, FindCovers::default());
@@ -293,6 +286,8 @@ fn a_run_with_changes_keeps_them_and_a_run_without_changes_ends_with_a_toast() {
 #[test]
 fn the_found_covers_of_an_older_run_change_nothing() {
     let mut run = reviewing_run();
+    assert!(run.waits_for(JobId(1)));
+    assert!(!run.waits_for(JobId(2)));
     let mut empty = found();
     empty.changes.clear();
     assert_eq!(run.apply_found(JobId(2), empty), CoversFound::default());
@@ -327,17 +322,25 @@ fn replace_needs_a_run_and_a_ticked_book() {
 }
 
 #[test]
-fn a_replace_ends_the_run_and_gives_the_toast() {
-    let mut run = reviewing_run();
-    assert_eq!(
-        run.apply_replaced(JobId(1), Ok(2), 3),
-        Ok(ReviewSaved {
-            toast: "Replaced 2 covers. 1 cover changed since the search and stays.".into(),
-            refresh: true,
-            load_health: true,
-        })
-    );
-    assert_eq!(run, FindCovers::default());
+fn a_replace_ends_the_run_and_counts_the_covers_that_stayed() {
+    for (replaced, toast) in [
+        (3, "Replaced 3 covers."),
+        (
+            2,
+            "Replaced 2 covers. 1 cover changed since the search and stays.",
+        ),
+    ] {
+        let mut run = reviewing_run();
+        assert_eq!(
+            run.apply_replaced(JobId(1), Ok(replaced), 3),
+            Ok(ReviewSaved {
+                toast: toast.into(),
+                refresh: true,
+                load_health: true,
+            })
+        );
+        assert_eq!(run, FindCovers::default());
+    }
 }
 
 #[test]

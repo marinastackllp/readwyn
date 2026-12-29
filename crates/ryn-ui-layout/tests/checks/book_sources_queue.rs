@@ -180,7 +180,6 @@ fn the_page_takes_the_toast_of_a_fault_away() {
     let error = shown_error(&view, vcx).expect("the fault");
     assert!(error.contains("did not download"), "{error}");
     update(&view, vcx, |v, _, cx| v.open_book_source(cx));
-    settle(vcx);
     assert_eq!(shown_error(&view, vcx), None, "the notice says it");
     bounds(vcx, "source-notice");
 }

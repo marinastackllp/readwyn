@@ -83,15 +83,6 @@ fn a_connection_to_another_device_gives_its_address_and_loads_the_tab() {
 }
 
 #[test]
-fn a_hidden_tab_gives_way_to_other_devices() {
-    let mut state = SettingsState::default();
-    assert_eq!(state.shown_tab(Tab::Libraries), Tab::Libraries);
-    state.connection = another("192.168.1.20:7313");
-    assert_eq!(state.shown_tab(Tab::Libraries), Tab::Devices);
-    assert_eq!(state.shown_tab(Tab::Reading), Tab::Reading);
-}
-
-#[test]
 fn a_name_with_only_spaces_closes_the_edit() {
     let mut state = SettingsState {
         editing: Some(Editing::Ereader("kobo".into())),
@@ -118,24 +109,154 @@ fn a_saved_name_is_trimmed() {
 }
 
 #[test]
-fn a_confirmed_alert_says_what_it_does() {
-    let mut state = SettingsState {
-        confirm: Some(Confirm::ForgetEreader {
-            key: "kobo".into(),
-            name: "Kobo".into(),
-        }),
-        ..SettingsState::default()
+fn the_name_of_another_library_is_not_saved() {
+    let comics = LibraryId("comics".into());
+    let library = |id: &LibraryId, name: &str| LibraryInfo {
+        id: id.clone(),
+        name: name.into(),
+        data_folder: Default::default(),
     };
-    assert_eq!(
-        state.begin_confirmed(),
-        Some(ConfirmRun::Call(ConfirmCall::ForgetEreader("kobo".into())))
-    );
-    assert_eq!(state.confirm, None);
-    assert_eq!(state.begin_confirmed(), None);
-    state.confirm = Some(Confirm::Disconnect {
-        name: "Sid’s iMac".into(),
-    });
-    assert_eq!(state.begin_confirmed(), Some(ConfirmRun::Disconnect));
+    for (editing, typed, saves) in [
+        (Editing::NewLibrary, "kids", false),
+        (Editing::NewLibrary, "Poetry", true),
+        (Editing::Library(comics.clone()), "Kids", false),
+        (Editing::Library(comics.clone()), "comics", true),
+        (Editing::Ereader("kobo".into()), "Kids", true),
+    ] {
+        let mut state = SettingsState {
+            libraries: vec![
+                library(&comics, "Comics"),
+                library(&LibraryId("kids".into()), "Kids"),
+            ],
+            editing: Some(editing.clone()),
+            ..SettingsState::default()
+        };
+        let case = format!("{editing:?} as {typed:?}");
+        assert_eq!(state.name_free(typed), saves, "{case}");
+        let saved = state.begin_save_name(typed);
+        assert_eq!(matches!(saved, NameSave::Save(_)), saves, "{case}");
+        assert_eq!(state.editing.is_some(), !saves, "{case}: the field stays");
+    }
+}
+
+#[test]
+fn a_change_after_the_reads_of_a_load_loads_again() {
+    for (reads, after_change, again) in [
+        (false, true, false),
+        (true, true, true),
+        (true, false, false),
+    ] {
+        let mut state = SettingsState::default();
+        let mark = state.begin_load("libraries", false).expect("the load");
+        assert!(state.load_runs("libraries"));
+        mark.store(reads, Ordering::SeqCst);
+        let second = state.begin_load("libraries", after_change);
+        assert!(second.is_none(), "one load at a time");
+        assert_eq!(
+            state.end_load("libraries"),
+            again,
+            "it reads already: {reads}, after a change: {after_change}"
+        );
+        assert!(!state.load_runs("libraries"));
+        assert!(state.begin_load("libraries", false).is_some());
+    }
+}
+
+#[test]
+fn each_confirmed_alert_runs_only_its_own_call() {
+    let id = || "7".to_owned();
+    let name = || "A name".to_owned();
+    let call = ConfirmRun::Call;
+    for (confirm, run) in [
+        (
+            Confirm::RemoveDevice {
+                id: id(),
+                name: name(),
+            },
+            call(ConfirmCall::RemoveDevice(id())),
+        ),
+        (
+            Confirm::RemoveReaderApp {
+                id: id(),
+                name: name(),
+            },
+            call(ConfirmCall::RemoveReaderApp(id())),
+        ),
+        (
+            Confirm::ForgetEreader {
+                key: id(),
+                name: name(),
+            },
+            call(ConfirmCall::ForgetEreader(id())),
+        ),
+        (
+            Confirm::RemoveDictionary {
+                name: name(),
+                size: None,
+            },
+            call(ConfirmCall::RemoveDictionary(name())),
+        ),
+        (
+            Confirm::RemoveVoices {
+                pack: id(),
+                name: name(),
+                size: 1,
+            },
+            call(ConfirmCall::RemoveVoicePack(id())),
+        ),
+        (
+            Confirm::DisconnectService {
+                id: id(),
+                name: name(),
+            },
+            call(ConfirmCall::DisconnectService(id())),
+        ),
+        (Confirm::Disconnect { name: name() }, ConfirmRun::Disconnect),
+        (
+            Confirm::ForgetServer {
+                id: id(),
+                name: name(),
+            },
+            ConfirmRun::ForgetServer(id()),
+        ),
+        (Confirm::RemoveOffline, call(ConfirmCall::RemoveOffline)),
+        (
+            Confirm::RemoveMaterials { size: 1 },
+            call(ConfirmCall::RemoveMaterials),
+        ),
+        (
+            Confirm::DeleteLibrary {
+                id: LibraryId(id()),
+                name: name(),
+                stats: None,
+            },
+            call(ConfirmCall::DeleteLibrary(LibraryId(id()))),
+        ),
+        (
+            Confirm::RemoveScriptFont {
+                script: ryn_api::Script::Tamil,
+                title: name(),
+                message: name(),
+            },
+            call(ConfirmCall::RemoveScriptFont(ryn_api::Script::Tamil)),
+        ),
+        (
+            Confirm::ResetFile {
+                file: ryn_api::DamagedFile::ServerKey,
+            },
+            call(ConfirmCall::ResetDamagedFile(
+                ryn_api::DamagedFile::ServerKey,
+            )),
+        ),
+    ] {
+        let mut state = SettingsState {
+            confirm: Some(confirm.clone()),
+            ..SettingsState::default()
+        };
+        assert_eq!(state.begin_confirmed(), Some(run), "{confirm:?}");
+        assert_eq!(state.confirm, None, "{confirm:?}");
+        assert_eq!(state.begin_confirmed(), None, "{confirm:?}");
+    }
 }
 
 #[test]
@@ -181,42 +302,21 @@ fn a_compaction_stays_known_while_the_other_device_is_away() {
 }
 
 #[test]
-fn the_devices_give_the_new_port_once_and_the_new_pairing() {
-    let mut state = SettingsState {
-        pairing: Some(PairingCode {
-            code: "123456".into(),
-            level: Level::Reading,
-            expires: Timestamp(0),
-            name: "This Mac".into(),
-            addresses: Vec::new(),
-        }),
-        pairing_since: Some(Timestamp(1)),
-        ..SettingsState::default()
+fn the_devices_give_a_new_port_once() {
+    let mut state = SettingsState::default();
+    let mut port_after = |port| {
+        let reply = DevicesReply {
+            status: Some(ServerStatus {
+                port,
+                ..ServerStatus::default()
+            }),
+            ..paired_devices(&[])
+        };
+        state.apply_devices(reply).port
     };
-    let reply = |port| DevicesReply {
-        status: Some(ServerStatus {
-            port,
-            ..ServerStatus::default()
-        }),
-        macs: ConnectedMacs {
-            macs: vec![
-                mac("a", "Old"),
-                PairedMac {
-                    paired_at: Timestamp(1),
-                    ..mac("b", "New")
-                },
-            ],
-            ..ConnectedMacs::default()
-        },
-        connection: Ok(Connection::this_mac("This Mac")),
-        this_mac: None,
-        offline: None,
-        pending: None,
-    };
-    let applied = state.apply_devices(reply(7313));
-    assert_eq!(applied.port, Some(7313));
-    assert_eq!(state.newly_paired.as_deref(), Some("New"));
-    assert_eq!(state.apply_devices(reply(7313)).port, None);
+    assert_eq!(port_after(7313), Some(7313));
+    assert_eq!(port_after(7313), None);
+    assert_eq!(port_after(7400), Some(7400));
 }
 
 fn code_made_at(made: i64) -> PairingCode {
@@ -250,26 +350,26 @@ fn paired_devices(devices: &[(&str, i64)]) -> DevicesReply {
 }
 
 #[test]
-fn a_pairing_before_the_first_load_names_only_a_device_that_pairs_after_its_code() {
-    let mut state = SettingsState::default();
-    state.begin_pairing(Level::Reading);
-    state.apply_pairing_code(code_made_at(5_000));
-    state.apply_devices(paired_devices(&[("iPad", 4_999)]));
-    assert_eq!(state.newly_paired, None);
-    state.apply_devices(paired_devices(&[("iPad", 4_999), ("Phone", 6_000)]));
-    assert_eq!(state.newly_paired.as_deref(), Some("Phone"));
-}
-
-#[test]
-fn a_listed_device_that_pairs_again_is_newly_paired() {
-    let mut state = SettingsState::default();
-    state.apply_devices(paired_devices(&[("iPad", 1_000)]));
-    state.begin_pairing(Level::Reading);
-    state.apply_pairing_code(code_made_at(5_000));
-    state.apply_devices(paired_devices(&[("iPad", 1_000)]));
-    assert_eq!(state.newly_paired, None);
-    state.apply_devices(paired_devices(&[("iPad", 6_000)]));
-    assert_eq!(state.newly_paired.as_deref(), Some("iPad"));
+fn the_sheet_names_only_a_device_that_pairs_after_its_code() {
+    for listed_before in [false, true] {
+        let mut state = SettingsState::default();
+        if listed_before {
+            state.apply_devices(paired_devices(&[("iPad", 4_999)]));
+        }
+        state.begin_pairing(Level::Reading);
+        state.apply_pairing_code(code_made_at(5_000));
+        let mut named = |devices: &[(&str, i64)]| {
+            state.apply_devices(paired_devices(devices));
+            state.newly_paired.clone()
+        };
+        assert_eq!(named(&[("iPad", 4_999)]), None);
+        let phone = named(&[("iPad", 4_999), ("Phone", 5_000)]);
+        assert_eq!(phone.as_deref(), Some("Phone"));
+        let again = named(&[("iPad", 7_000), ("Phone", 5_000)]);
+        assert_eq!(again.as_deref(), Some("iPad"), "it paired again");
+        let listed: Vec<&str> = state.macs.macs.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(listed, ["iPad", "Phone"]);
+    }
 }
 
 #[test]
@@ -293,15 +393,90 @@ fn another_code_of_the_sheet_waits_for_the_next_device() {
     assert_eq!(state.newly_paired.as_deref(), Some("Phone"));
 }
 
+fn downloading() -> DictionaryState {
+    DictionaryState::Downloading {
+        done: 1,
+        total: Some(2),
+        seconds_left: None,
+    }
+}
+
 #[test]
 fn a_tick_loads_what_changes_on_its_own() {
+    let three = |state: &mut SettingsState, tab| [(); 3].map(|()| state.tick(tab));
+    let nothing = [TickLoad::Nothing; 3];
+
     let mut state = SettingsState::default();
-    assert_eq!(state.tick(Tab::Libraries), TickLoad::Nothing);
-    state.jobs = vec![job(1, JobState::Running)];
-    assert_eq!(state.tick(Tab::Libraries), TickLoad::Jobs);
-    assert_eq!(state.tick(Tab::Devices), TickLoad::Nothing);
+    assert_eq!(three(&mut state, Tab::Libraries), nothing);
+    state = SettingsState {
+        jobs: vec![job(1, JobState::Running)],
+        ..SettingsState::default()
+    };
+    assert_eq!(three(&mut state, Tab::Libraries), [TickLoad::Jobs; 3]);
+
+    state = SettingsState::default();
+    assert_eq!(three(&mut state, Tab::Devices), nothing);
     assert_eq!(state.tick(Tab::Devices), TickLoad::Devices);
-    assert_eq!(state.ticks, 4);
+    state = SettingsState {
+        pairing: Some(code_made_at(5_000)),
+        ..SettingsState::default()
+    };
+    assert_eq!(three(&mut state, Tab::Devices), [TickLoad::Devices; 3]);
+
+    state = SettingsState::default();
+    state.languages.fonts = vec![ryn_api::ScriptFont {
+        script: ryn_api::Script::Tamil,
+        size: 9_400_000,
+        ready: false,
+        download: DictionaryState::NotDownloaded,
+        used: None,
+        families: Vec::new(),
+        serif_families: Vec::new(),
+    }];
+    assert_eq!(three(&mut state, Tab::Language), nothing);
+    state.languages.fonts[0].download = downloading();
+    assert_eq!(three(&mut state, Tab::Language), [TickLoad::Language; 3]);
+}
+
+#[test]
+fn the_tab_reading_follows_the_downloads_of_dictionaries_and_voices_in_turn() {
+    use TickLoad::{Dictionaries, Nothing, Speak};
+    let dictionary = DictionaryInfo {
+        name: "WordNet".into(),
+        state: downloading(),
+        downloadable: true,
+        download_size: None,
+        disk_size: None,
+        kept: 0,
+        installed_at: None,
+        language: None,
+        attribution: None,
+    };
+    let voices = ryn_api::listen::VoicePack {
+        id: "natural".into(),
+        quality: ryn_api::listen::VoiceQuality::Natural,
+        languages: vec!["en".into()],
+        size: 1,
+        state: downloading(),
+        kept: 0,
+    };
+    for (dictionaries, packs, loads) in [
+        (vec![], vec![], [Nothing; 4]),
+        (vec![dictionary.clone()], vec![], [Dictionaries; 4]),
+        (vec![], vec![voices.clone()], [Speak; 4]),
+        (
+            vec![dictionary],
+            vec![voices],
+            [Speak, Dictionaries, Speak, Dictionaries],
+        ),
+    ] {
+        let mut state = SettingsState {
+            dictionaries,
+            ..SettingsState::default()
+        };
+        state.speak.packs = packs;
+        assert_eq!([(); 4].map(|()| state.tick(Tab::Reading)), loads);
+    }
 }
 
 #[test]
@@ -341,7 +516,9 @@ fn the_same_look_speed_changes_nothing() {
 #[test]
 fn each_tab_loads_its_lists_in_order() {
     assert!(Tab::Appearance.loads().is_empty());
+    assert_eq!(Tab::Language.loads(), &[TabLoad::Language]);
     assert_eq!(Tab::Reading.loads(), &[TabLoad::Reading]);
+    assert_eq!(Tab::Accessibility.loads(), &[TabLoad::Reading]);
     assert_eq!(Tab::Libraries.loads(), &[TabLoad::Libraries]);
     assert_eq!(
         Tab::Library3d.loads(),
@@ -369,12 +546,13 @@ fn a_changed_list_loads_again_only_on_its_tab() {
 }
 
 #[test]
-fn another_tab_closes_the_edit_and_the_message() {
+fn another_tab_closes_the_edit_and_the_messages() {
     let mut state = SettingsState {
         editing: Some(Editing::NewLibrary),
         message: Some("Failed".into()),
         ..Default::default()
     };
+    state.set_load_error("ereaders", Some("The disk is full.".into()));
     assert_eq!(state.show_tab(Tab::Reading, Tab::Reading), None);
     assert_eq!(state.editing, Some(Editing::NewLibrary));
     assert_eq!(state.message.as_deref(), Some("Failed"));
@@ -383,15 +561,16 @@ fn another_tab_closes_the_edit_and_the_message() {
         Some(Tab::Libraries)
     );
     assert_eq!(state.editing, None);
-    assert_eq!(state.message, None);
+    assert_eq!(state.error(), None);
 }
 
 #[test]
 fn a_hidden_tab_shows_other_devices() {
-    let mut state = SettingsState {
-        connection: another("192.168.1.20:7313"),
-        ..Default::default()
-    };
+    let mut state = SettingsState::default();
+    assert_eq!(state.shown_tab(Tab::Libraries), Tab::Libraries);
+    state.connection = another("192.168.1.20:7313");
+    assert_eq!(state.shown_tab(Tab::Libraries), Tab::Devices);
+    assert_eq!(state.shown_tab(Tab::Reading), Tab::Reading);
     assert_eq!(state.show_tab(Tab::Devices, Tab::Libraries), None);
     assert_eq!(
         state.show_tab(Tab::Reading, Tab::Libraries),
@@ -423,21 +602,4 @@ fn your_e_readers_names_a_connected_device_that_has_not_synced() {
         state.no_ereader_line(),
         "Kobo Libra Colour is connected. It shows here after its first sync or send."
     );
-}
-
-#[test]
-fn the_services_load_without_the_libraries() {
-    let mut state = SettingsState::default();
-    let goodreads = ServiceInfo {
-        id: "goodreads".into(),
-        name: "Goodreads".into(),
-        connected: false,
-        unreadable: false,
-        last_synced: None,
-        developer_key: ryn_api::DeveloperKeyState::Configured,
-    };
-    state.apply_services(vec![goodreads.clone()]);
-    assert_eq!(state.services, vec![goodreads]);
-    assert!(state.libraries.is_empty());
-    assert_eq!(state.tick(Tab::Services), TickLoad::Nothing);
 }

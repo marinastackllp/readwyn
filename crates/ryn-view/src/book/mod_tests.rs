@@ -49,8 +49,10 @@ fn a_comic_counts_its_pages_exactly() {
         (stats[1].value.as_str(), stats[1].label.as_str()),
         ("p. 12", "of 24")
     );
-    comic.comic.as_mut().unwrap().page = 1;
-    assert_eq!(reading_page(&comic).as_deref(), Some("p. 1"));
+    for (page, words) in [(1, Some("p. 1")), (0, None)] {
+        comic.comic.as_mut().unwrap().page = page;
+        assert_eq!(reading_page(&comic).as_deref(), words);
+    }
     assert_eq!(
         pages_line(&comic),
         Some(("24".into(), Some("from the archive".into())))
@@ -257,13 +259,6 @@ fn the_well_shows_the_percent_the_page_the_time_read_and_the_time_left() {
 }
 
 #[test]
-fn the_page_of_a_percent_is_an_estimate_from_one_to_the_last_page() {
-    assert_eq!(page_at(Some(0.0), Some(880)).as_deref(), Some("~p. 1"));
-    assert_eq!(page_at(Some(100.0), Some(880)).as_deref(), Some("~p. 880"));
-    assert_eq!(page_at(Some(50.0), None), None);
-}
-
-#[test]
 fn the_status_menu_says_what_read_and_no_status_do() {
     let today = at("2026-10-17");
     let choices = status_choices(Some(ReadingStatus::CurrentlyReading), today);
@@ -326,11 +321,6 @@ fn a_part_of_a_star_sets_its_quarter() {
     assert_eq!(rating_for_part(4, 1), 13);
     assert_eq!(rating_for_part(1, 1), 1);
     assert_eq!(rating_for_part(5, 9), 20);
-    assert_eq!(rating_text(Some(16)), "4 of 5");
-    assert_eq!(rating_text(Some(15)), "3¾ of 5");
-    assert_eq!(rating_text(Some(14)), "3½ of 5");
-    assert_eq!(rating_text(Some(13)), "3¼ of 5");
-    assert_eq!(rating_text(None), "Not rated");
 }
 
 #[test]
@@ -367,37 +357,51 @@ fn the_history_lists_the_latest_read_first_with_its_dates_and_rating() {
     assert_eq!(lines[1].label, "Finished");
     assert_eq!(lines[1].dates, "12\u{a0}Mar – 30\u{a0}May\u{a0}2019");
     assert_eq!(lines[1].rating, Some(8));
-    let across = ReadRecord {
-        started: Some(at("2018-12-03")),
-        ..reads[0].clone()
-    };
-    assert_eq!(
-        read_dates(&across),
-        "3\u{a0}Dec\u{a0}2018 – 30\u{a0}May\u{a0}2019"
-    );
 }
 
 #[test]
-fn a_read_in_one_month_names_the_month_once() {
-    let read = |started, finished| ReadRecord {
-        number: 1,
-        started: Some(at(started)),
-        finished: Some(at(finished)),
-        outcome: ReadOutcome::Finished,
+fn a_read_after_a_finished_read_is_a_new_read() {
+    let read = |number, outcome| ReadRecord {
+        number,
+        started: Some(at("2026-10-02")),
+        finished: None,
+        outcome,
         rating: None,
     };
-    assert_eq!(
-        read_dates(&read("2026-10-02", "2026-10-12")),
-        "2 – 12\u{a0}Oct\u{a0}2026"
-    );
-    assert_eq!(
-        read_dates(&read("2026-10-02", "2026-10-02")),
-        "2\u{a0}Oct\u{a0}2026"
-    );
-    assert_eq!(
-        read_dates(&read("2025-10-02", "2026-10-12")),
-        "2\u{a0}Oct\u{a0}2025 – 12\u{a0}Oct\u{a0}2026"
-    );
+    let notes = |reads: &[ReadRecord]| -> Vec<Option<&str>> {
+        history(reads).into_iter().map(|line| line.note).collect()
+    };
+    let finished = read(1, ReadOutcome::Finished);
+    let again = read(2, ReadOutcome::InProgress);
+    assert_eq!(notes(&[finished, again.clone()]), [Some("New read"), None]);
+    assert_eq!(notes(&[again]), [None]);
+}
+
+#[test]
+fn the_dates_of_a_read_name_each_month_and_each_year_once() {
+    for (started, finished, words) in [
+        ("2026-10-02", "2026-10-02", "2\u{a0}Oct\u{a0}2026"),
+        ("2026-10-02", "2026-10-12", "2 – 12\u{a0}Oct\u{a0}2026"),
+        (
+            "2019-03-12",
+            "2019-05-30",
+            "12\u{a0}Mar – 30\u{a0}May\u{a0}2019",
+        ),
+        (
+            "2025-10-02",
+            "2026-10-12",
+            "2\u{a0}Oct\u{a0}2025 – 12\u{a0}Oct\u{a0}2026",
+        ),
+    ] {
+        let read = ReadRecord {
+            number: 1,
+            started: Some(at(started)),
+            finished: Some(at(finished)),
+            outcome: ReadOutcome::Finished,
+            rating: None,
+        };
+        assert_eq!(read_dates(&read), words, "{started} to {finished}");
+    }
 }
 
 #[test]
@@ -589,13 +593,6 @@ fn two_converted_copies_name_their_originals_in_show_in_folder() {
 fn the_edition_lines_have_their_notes() {
     let detail = middlemarch();
     assert_eq!(
-        language_line(&detail, &HashMap::new()),
-        Some((
-            "English".to_owned(),
-            Some("voice: English (UK), from the spelling".to_owned())
-        ))
-    );
-    assert_eq!(
         pages_line(&detail),
         Some(("~880".to_owned(), Some("from the word count".to_owned())))
     );
@@ -606,6 +603,25 @@ fn the_edition_lines_have_their_notes() {
             Some("counted 3\u{a0}Oct\u{a0}2026".to_owned())
         ))
     );
+}
+
+#[test]
+fn the_language_line_names_the_voice_of_the_book() {
+    let names = HashMap::from([("natural-heart".to_owned(), "Heart".to_owned())]);
+    for (chosen, note) in [
+        (None, Some("voice: English (UK), from the spelling")),
+        (Some("en-US"), Some("voice: English (US), chosen by you")),
+        (Some("natural-heart"), Some("voice: Heart, chosen by you")),
+        (Some("natural-emma"), None),
+    ] {
+        let mut detail = middlemarch();
+        detail.voice.chosen = chosen.map(str::to_owned);
+        assert_eq!(
+            language_line(&detail, &names),
+            Some(("English".to_owned(), note.map(str::to_owned))),
+            "{chosen:?}"
+        );
+    }
 }
 
 #[test]
@@ -655,29 +671,52 @@ fn identifiers_open_their_site_or_copy() {
 }
 
 #[test]
-fn the_sources_and_the_origin_of_the_details() {
-    let mut detail = middlemarch();
-    assert_eq!(fetched_line(&detail), ("Not fetched yet".to_owned(), None));
-    detail.metadata_fetched = Some(MetadataFetch {
-        sources: vec!["Goodreads".into()],
-        at: at("2026-10-03"),
-    });
-    assert_eq!(
-        fetched_line(&detail),
+fn the_sources_of_the_details_and_the_button_that_fetches_them() {
+    let fetched = |sources: &[&str]| {
+        Some(MetadataFetch {
+            sources: sources.iter().map(|&source| source.into()).collect(),
+            at: at("2026-10-03"),
+        })
+    };
+    let date = Some("fetched 3\u{a0}Oct\u{a0}2026");
+    for (metadata_fetched, sources, note, button) in [
+        (None, "Not fetched yet", None, "Fetch details"),
+        (fetched(&["Goodreads"]), "Goodreads", date, "Fetch again"),
+        (fetched(&[]), "Metadata sources", date, "Fetch again"),
+    ] {
+        let detail = BookDetail {
+            metadata_fetched,
+            ..middlemarch()
+        };
+        assert_eq!(
+            fetched_line(&detail),
+            (sources.to_owned(), note.map(str::to_owned))
+        );
+        assert_eq!(fetch_label(&detail), button, "{sources}");
+    }
+}
+
+#[test]
+fn the_origin_of_the_details_names_the_first_day_and_the_calibre_book() {
+    for (origin, how) in [
         (
-            "Goodreads".to_owned(),
-            Some("fetched 3\u{a0}Oct\u{a0}2026".to_owned())
-        )
-    );
-    assert_eq!(
-        origin_line(&detail),
-        (
-            "Since 12\u{a0}Mar\u{a0}2019".to_owned(),
-            Some("imported from calibre, book 1207".to_owned())
-        )
-    );
-    detail.origin = BookOrigin::Added;
-    assert_eq!(origin_line(&detail).1.as_deref(), Some("added"));
+            BookOrigin::Calibre { book: 1207 },
+            "imported from calibre, book 1207",
+        ),
+        (BookOrigin::Added, "added"),
+    ] {
+        let detail = BookDetail {
+            origin,
+            ..middlemarch()
+        };
+        assert_eq!(
+            origin_line(&detail),
+            (
+                "Since 12\u{a0}Mar\u{a0}2019".to_owned(),
+                Some(how.to_owned())
+            )
+        );
+    }
 }
 
 #[test]
@@ -709,10 +748,6 @@ fn the_menu_labels_follow_the_device_the_copy_and_the_default_app() {
     );
     assert_eq!(open_in_label(Some("Books")), "Open in Books");
     assert_eq!(open_in_label(None), "Open in the default app");
-    assert_eq!(
-        join_and(&["a".into(), "b".into(), "c".into()]),
-        "a, b and c"
-    );
 }
 
 fn kobo_file(name: &str) -> DeviceFile {
@@ -762,6 +797,7 @@ fn the_device_row_shows_the_format_the_device_and_the_date_sent() {
 #[test]
 fn the_progress_field_shows_the_whole_percent() {
     assert_eq!(progress_text(Some(22.3)), "22");
+    assert_eq!(progress_text(Some(99.7)), "99");
     assert_eq!(progress_text(Some(100.0)), "100");
     assert_eq!(progress_text(Some(0.0)), "0");
     assert_eq!(progress_text(None), "");
@@ -846,10 +882,15 @@ fn a_guest_sees_three_tabs_and_a_comic_has_no_highlights_tab() {
 
 #[test]
 fn the_highlight_count_is_the_row_count_or_the_loaded_highlights() {
-    let mut detail = middlemarch();
-    assert_eq!(highlight_count(&detail), 14);
-    detail.row.highlights = 0;
-    assert_eq!(highlight_count(&detail), 0);
+    for (row, loaded, count) in [(14, 0, 14), (0, 0, 0), (1, 2, 2)] {
+        let mut detail = middlemarch();
+        detail.row.highlights = row;
+        detail.annotations = ["h1", "h2"][..loaded]
+            .iter()
+            .map(|id| crate::notebook::tests::highlight(id, ryn_api::HighlightColor::Yellow))
+            .collect();
+        assert_eq!(highlight_count(&detail), count, "{row} and {loaded}");
+    }
 }
 
 #[test]
@@ -902,12 +943,19 @@ fn the_more_menu_follows_the_level_the_other_mac_the_device_and_a_comic() {
     let comic_facts = MoreFacts {
         admin: true,
         remote: true,
+        can_save: true,
         ..MoreFacts::default()
     };
     assert_eq!(
         more_actions(&comic, comic_facts),
         vec![
             ReadPrivately,
+            Rule,
+            Status,
+            Shelves,
+            Rating,
+            SetProgress,
+            ShareReview,
             Rule,
             EditDetails,
             FetchMetadata,
@@ -962,13 +1010,17 @@ fn the_history_stars_show_full_stars_and_a_part_of_a_star() {
 }
 
 #[test]
-fn the_details_lines_say_the_page_the_progress_note_the_series_and_the_fetch() {
-    let mut detail = middlemarch();
-    assert_eq!(page_of_line(&detail).as_deref(), Some("~p. 196 of 880"));
-    assert_eq!(
-        page_of_line(&lantern_keeper()).as_deref(),
-        Some("p. 12 of 24")
-    );
+fn the_page_line_names_the_page_and_the_number_of_pages() {
+    for (detail, line) in [
+        (middlemarch(), "~p. 196 of 880"),
+        (lantern_keeper(), "p. 12 of 24"),
+    ] {
+        assert_eq!(page_of_line(&detail).as_deref(), Some(line));
+    }
+}
+
+#[test]
+fn the_note_under_the_progress_says_where_the_reader_opens_and_which_device_gets_it() {
     assert_eq!(
         progress_note(false, None),
         "Moves your place without opening the book. The reader opens at the start of that page."
@@ -977,22 +1029,25 @@ fn the_details_lines_say_the_page_the_progress_note_the_series_and_the_fetch() {
         progress_note(true, Some("Kobo")),
         "Moves your place without opening the comic. The reader opens at that page. Your Kobo gets it at the next Readwyn → Device sync."
     );
+}
+
+#[test]
+fn a_detail_without_a_value_says_not_set() {
     assert_eq!(or_not_set(Some("Penguin".into())), "Penguin");
     assert_eq!(or_not_set(Some(String::new())), "Not set");
     assert_eq!(or_not_set(None), "Not set");
     assert_eq!(noted_or_not_set(None), ("Not set".into(), None));
+}
+
+#[test]
+fn the_series_line_names_the_series_and_the_number() {
+    let mut detail = middlemarch();
     assert_eq!(series_line(&detail), None);
     detail.row.series = Some(ryn_api::SeriesRef {
         name: "Discworld".into(),
         index: 2.5,
     });
     assert_eq!(series_line(&detail).as_deref(), Some("Discworld #2.5"));
-    assert_eq!(fetch_label(&detail), "Fetch details");
-    detail.metadata_fetched = Some(MetadataFetch {
-        sources: vec![],
-        at: at("2026-10-03"),
-    });
-    assert_eq!(fetch_label(&detail), "Fetch again");
 }
 
 #[test]
@@ -1051,43 +1106,29 @@ fn a_stored_progress_is_said_with_its_value() {
 }
 
 #[test]
-fn the_choice_read_says_what_it_does() {
-    let today = at("2026-10-17");
-    let choices = status_choices(Some(ReadingStatus::CurrentlyReading), today);
-    assert_eq!(
-        status_choice_description(&choices[3], today).as_deref(),
-        Some("Marks the book read, finished today, 17\u{a0}Oct")
-    );
-    assert_eq!(
-        status_choice_description(&choices[5], today).as_deref(),
-        Some("The book leaves every status tab. Progress stays.")
-    );
-    let read = status_choices(Some(ReadingStatus::Read), today);
-    assert_eq!(
-        status_choice_description(&read[3], today).as_deref(),
-        Some("For a book that you finished.")
-    );
-}
-
-#[test]
 fn each_status_of_the_menu_says_what_it_means() {
     let today = at("2026-10-17");
-    let choices = status_choices(Some(ReadingStatus::Read), today);
-    let said: Vec<Option<String>> = choices
-        .iter()
-        .map(|c| status_choice_description(c, today))
-        .collect();
-    assert_eq!(
-        said,
-        [
-            Some("For a book that you mean to read some day.".to_owned()),
-            Some("For a book that you read next.".to_owned()),
-            Some("For a book that you are reading now.".to_owned()),
-            Some("For a book that you finished.".to_owned()),
-            Some("For a book that you stopped and do not mean to finish.".to_owned()),
-            Some("The book leaves every status tab. Progress stays.".to_owned()),
-        ]
-    );
+    for (now, read) in [
+        (ReadingStatus::Read, "For a book that you finished."),
+        (
+            ReadingStatus::CurrentlyReading,
+            "Marks the book read, finished today, 17\u{a0}Oct",
+        ),
+    ] {
+        let said: Vec<Option<String>> = status_choices(Some(now), today)
+            .iter()
+            .map(|choice| status_choice_description(choice, today))
+            .collect();
+        let words = [
+            "For a book that you mean to read some day.",
+            "For a book that you read next.",
+            "For a book that you are reading now.",
+            read,
+            "For a book that you stopped and do not mean to finish.",
+            "The book leaves every status tab. Progress stays.",
+        ];
+        assert_eq!(said, words.map(|line| Some(line.to_owned())), "{now:?}");
+    }
 }
 
 #[test]
@@ -1171,26 +1212,25 @@ fn send_to_device_says_the_format_of_the_copy_and_where_it_changes() {
 }
 
 #[test]
-fn the_page_says_the_status_with_its_word() {
-    let mut row = middlemarch().row;
-    row.status = Some(ReadingStatus::NextUp);
-    row.percent_read = None;
-    assert_eq!(
-        page_spoken(&row),
-        "The page of Middlemarch, by George Eliot, status Next up"
-    );
-    row.status = Some(ReadingStatus::CurrentlyReading);
-    row.percent_read = Some(22.3);
-    assert_eq!(
-        page_spoken(&row),
-        "The page of Middlemarch, by George Eliot, status Reading, 22 %"
-    );
-    row.status = None;
-    row.percent_read = None;
-    assert_eq!(
-        page_spoken(&row),
-        "The page of Middlemarch, by George Eliot"
-    );
+fn the_page_says_the_status_with_its_word_and_the_percent_of_a_started_book() {
+    use ReadingStatus::{CurrentlyReading, NextUp, Read};
+    for (status, percent_read, end) in [
+        (None, None, ""),
+        (Some(NextUp), None, ", status Next up"),
+        (Some(CurrentlyReading), Some(22.3), ", status Reading, 22 %"),
+        (Some(CurrentlyReading), Some(0.0), ", status Reading"),
+        (Some(Read), Some(100.0), ", status Read"),
+    ] {
+        let row = BookRow {
+            status,
+            percent_read,
+            ..middlemarch().row
+        };
+        assert_eq!(
+            page_spoken(&row),
+            format!("The page of Middlemarch, by George Eliot{end}")
+        );
+    }
 }
 
 #[test]

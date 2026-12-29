@@ -1,12 +1,13 @@
 use crate::support;
 
-use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::support::Env;
+use crate::support::groups::{groups, pairs_of};
 use ryn_api::calls::*;
 use ryn_api::health::{
     AddAction, AddChoice, BookMerge, Check, DetailField, FieldPick, FixChange, FixField, FixRequest,
@@ -14,6 +15,7 @@ use ryn_api::health::{
 use ryn_api::*;
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
+use ryn_store::StepClock;
 use ryn_view::book::BookChange;
 use ryn_view::book::actions::{
     begin_delete_shown, begin_highlight_edit, begin_undo_delete, remove_book, send_field_change,
@@ -78,61 +80,6 @@ struct Setup {
 }
 
 impl Setup {
-    fn of_app(app: &App) -> Setup {
-        let settings = Settings::of_app(app);
-        let (core, files) = (&app.env.core, &app.files);
-        let words = ["quay", "lamp"].map(str::to_owned);
-        core.remove_words(&words).unwrap();
-        let library = core.create_library("Home").unwrap().id;
-        let books = added(core, &library, files);
-        let [first, second, third] = books;
-        let highlight = |book, start| {
-            let new = NewHighlight {
-                chapter: 0,
-                start,
-                end: start + 12,
-                color: HighlightColor::Yellow,
-                note: None,
-            };
-            core.create_highlight(&library, book, &new).unwrap()
-        };
-        let highlights = [highlight(first, 0), highlight(first, 40)];
-        let deleted = highlight(first, 80);
-        core.delete_highlight(&library, first, &deleted.id).unwrap();
-        highlight(second, 120);
-        let chapter = core.open_reader(&library, first).unwrap().chapters[0].clone();
-        core.close_reader(&library, first).unwrap();
-        let place = |offset| ReadingPosition {
-            chapter: chapter.clone(),
-            offset,
-        };
-        let bookmark = core.add_bookmark(&library, first, &place(0)).unwrap().id;
-        core.set_shelf(&library, first, "Sea", true).unwrap();
-        core.set_shelf(&library, third, "Sea", true).unwrap();
-        core.set_shelf(&library, second, "Kept", true).unwrap();
-        core.set_rating(&library, second, Some(8)).unwrap();
-        core.save_word("quay", &library, first).unwrap();
-        let smart = core.save_smart_shelf(&library, None, "At sea", &on_shelf("Sea"));
-        let case = FixRequest::Case { book: None };
-        let fix = core.preview_fix(&library, &case).unwrap().changes;
-        assert!(fix.iter().any(|change| change.book == third), "{fix:?}");
-        let covers = ended(core, &core.start_find_covers(&library, &books).unwrap());
-        let details = ended(core, &core.start_fetch_details(&library, &books).unwrap());
-        Setup {
-            covers,
-            details,
-            settings,
-            chapter,
-            highlights,
-            deleted,
-            bookmark,
-            smart: smart.unwrap().id,
-            fix,
-            library,
-            books,
-        }
-    }
-
     fn target(&self) -> BookTarget {
         BookTarget {
             library: self.library.clone(),
@@ -314,39 +261,6 @@ struct Settings {
 }
 
 impl Settings {
-    fn of_app(app: &App) -> Settings {
-        let (core, paths) = (&app.env.core, &app.env.paths);
-        for font in core.reader_fonts().unwrap().fonts {
-            core.remove_reader_font(font.id, None).unwrap();
-        }
-        core.rename_device(KOBO, None).unwrap();
-        core.disconnect_service(GOODREADS).unwrap();
-        core.remove_service_key(GOODREADS).unwrap();
-        for library in core.libraries().unwrap() {
-            if library.id != app.empty {
-                core.delete_library(&library.id).unwrap();
-            }
-        }
-        let _ = std::fs::remove_file(paths.settings_file());
-        let folder = paths.crash_reports_folder();
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("readwyn-2026-01-01-00-00-00-1.txt");
-        std::fs::write(&path, "a crash").unwrap();
-        core.begin_connect(GOODREADS).unwrap();
-        Settings {
-            library: app.empty.clone(),
-            other_library: core.create_library("Other").unwrap().id,
-            font: core.add_reader_font(&app.font).unwrap().font.id,
-            font_file: app.font.clone(),
-            crash: CrashReport { path },
-            reader: StoreOrder::default(),
-            appearance: StoreOrder::default(),
-            library_3d: StoreOrder::default(),
-            libraries: StoreOrder::default(),
-        }
-    }
-
     fn in_order(
         order: &StoreOrder,
         stores: &OpenStores,
@@ -366,19 +280,6 @@ impl Settings {
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
     ) -> Run {
         run(stores.begin_change(Touched::default(), work))
-    }
-}
-
-fn ended(core: &dyn Backend, job: &Job) -> JobId {
-    let began = Instant::now();
-    loop {
-        let all = core.jobs().unwrap();
-        let this = all.iter().find(|one| one.id == job.id).unwrap();
-        if this.state == JobState::Done {
-            return this.id;
-        }
-        assert!(began.elapsed() < Duration::from_secs(60), "{this:?}");
-        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -721,6 +622,10 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
             move |backend, library, book| backend.delete_highlight(library, book, &id),
         )
     }),
+    // After both deletes: between them, each order would end with a delete.
+    ("undo of the delete of highlight 1", |s, o| {
+        run(begin_undo_delete(o, s.undo(&s.highlights[0])))
+    }),
     ("reader: new bookmark", |s, o| {
         let chapter = s.chapter.clone();
         s.in_reader(o, s.mark(), move |backend, library, book| {
@@ -953,16 +858,172 @@ fn without_ids_and_times(value: &mut serde_json::Value) {
     }
 }
 
-/// One app for each thread: a new library is much faster than a new app.
-struct App {
-    env: Env,
-    files: Vec<PathBuf>,
-    empty: LibraryId,
-    font: PathBuf,
+/// Without the shapes of the letters, the checks of the font take much less time.
+fn small_font() -> Vec<u8> {
+    let mut font = support::renamed("Booker");
+    let tables = usize::from(u16::from_be_bytes([font[4], font[5]]));
+    for record in font[12..12 + 16 * tables].chunks_mut(16) {
+        let length = &mut record[12..];
+        if length[2] >= 16 {
+            length.copy_from_slice(&[0, 0, 0, 4]);
+        }
+    }
+    font
 }
 
-impl App {
-    fn new() -> App {
+fn found_on_google(env: &Env) {
+    let volumes = ["Harbour Lights", "The Last Pilot"].map(|title| {
+        serde_json::json!({ "id": "g1", "volumeInfo": {
+            "title": title,
+            "description": format!("About {title}"),
+            "imageLinks": { "thumbnail": COVER },
+        } })
+    });
+    env.http.on(
+        Method::Get,
+        "https://www.googleapis.com/books/v1/volumes?q=",
+        Response::ok(serde_json::json!({ "items": volumes }).to_string()),
+    );
+    let cover = books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], 100, 150);
+    env.http.on(Method::Get, COVER, Response::ok(cover));
+}
+
+trait State: Sized + 'static {
+    fn new(env: &Env, library: LibraryId) -> Self;
+    fn stored(&self, env: &Env) -> Vec<String>;
+}
+
+impl State for Settings {
+    fn new(env: &Env, library: LibraryId) -> Settings {
+        let (core, paths) = (&env.core, &env.paths);
+        let folder = paths.crash_reports_folder();
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("readwyn-2026-01-01-00-00-00-1.txt");
+        std::fs::write(&path, "a crash").unwrap();
+        let font_file = env.file("Booker.ttf", &small_font());
+        Settings {
+            library,
+            other_library: core.create_library("Other").unwrap().id,
+            font: core.add_reader_font(&font_file).unwrap().font.id,
+            font_file,
+            crash: CrashReport { path },
+            reader: StoreOrder::default(),
+            appearance: StoreOrder::default(),
+            library_3d: StoreOrder::default(),
+            libraries: StoreOrder::default(),
+        }
+    }
+
+    fn stored(&self, env: &Env) -> Vec<String> {
+        let core = &env.core;
+        let file = std::fs::read(env.paths.settings_file()).unwrap_or_default();
+        let mut file = serde_json::from_slice(&file).unwrap_or_default();
+        without_ids_and_times(&mut file);
+        let fonts = std::fs::read_dir(env.paths.fonts_dir()).unwrap();
+        let mut fonts: Vec<_> = fonts.map(|font| font.unwrap().file_name()).collect();
+        fonts.sort();
+        let devices = core.known_devices().unwrap();
+        let devices: Vec<_> = devices.iter().map(|device| &device.custom_name).collect();
+        let goodreads = &core.services().unwrap()[0];
+        let goodreads = (goodreads.connected, goodreads.developer_key);
+        let libraries = core.libraries().unwrap();
+        let libraries: Vec<_> = libraries.iter().map(|library| &library.name).collect();
+        let crash = core.crash_report().unwrap();
+        let rest = format!("{fonts:?} {devices:?} {goodreads:?} {libraries:?} {crash:?}");
+        vec![file.to_string(), rest]
+    }
+}
+
+impl State for Setup {
+    fn new(env: &Env, empty: LibraryId) -> Setup {
+        let core = &env.core;
+        let settings = Settings::new(env, empty);
+        let library = env.home_library();
+        let books = added(core, &library, &files(env));
+        let [first, second, third] = books;
+        let highlight = |book, start| {
+            let new = NewHighlight {
+                chapter: 0,
+                start,
+                end: start + 12,
+                color: HighlightColor::Yellow,
+                note: None,
+            };
+            core.create_highlight(&library, book, &new).unwrap()
+        };
+        let highlights = [highlight(first, 0), highlight(first, 40)];
+        let deleted = highlight(first, 80);
+        core.delete_highlight(&library, first, &deleted.id).unwrap();
+        highlight(second, 120);
+        let chapter = core.open_reader(&library, first).unwrap().chapters[0].clone();
+        core.close_reader(&library, first).unwrap();
+        let start = ReadingPosition {
+            chapter: chapter.clone(),
+            offset: 0,
+        };
+        let bookmark = core.add_bookmark(&library, first, &start).unwrap().id;
+        core.set_shelf(&library, first, "Sea", true).unwrap();
+        core.set_shelf(&library, third, "Sea", true).unwrap();
+        core.set_shelf(&library, second, "Kept", true).unwrap();
+        core.set_rating(&library, second, Some(8)).unwrap();
+        core.save_word("quay", &library, first).unwrap();
+        let smart = core.save_smart_shelf(&library, None, "At sea", &on_shelf("Sea"));
+        let case = FixRequest::Case { book: None };
+        let fix = core.preview_fix(&library, &case).unwrap().changes;
+        assert!(fix.iter().any(|change| change.book == third), "{fix:?}");
+        let ended = |job: ApiResult<Job>| {
+            let job = support::ended_job(core, job.unwrap().id);
+            assert_eq!(job.state, JobState::Done);
+            job.id
+        };
+        Setup {
+            covers: ended(core.start_find_covers(&library, &books)),
+            details: ended(core.start_fetch_details(&library, &books)),
+            settings,
+            chapter,
+            highlights,
+            deleted,
+            bookmark,
+            smart: smart.unwrap().id,
+            fix,
+            library,
+            books,
+        }
+    }
+
+    fn stored(&self, env: &Env) -> Vec<String> {
+        let (core, library) = (&env.core, &self.library);
+        let checks = [Check::MissingDetails, Check::Case, Check::SmallCover];
+        let findings = checks.map(|check| core.health_findings(library, check).unwrap());
+        let parts = [
+            serde_json::to_value(self.books.map(|book| core.book(library, book).ok())),
+            serde_json::to_value(core.facets(library).unwrap()),
+            serde_json::to_value(core.library_health(library).unwrap()),
+            serde_json::to_value(findings),
+            serde_json::to_value(core.my_words(None).unwrap()),
+        ];
+        let folder = core.libraries().unwrap();
+        let folder = folder.iter().find(|one| one.id == *library).unwrap();
+        let folder = folder.data_folder.to_str().unwrap();
+        let text = |part: serde_json::Result<serde_json::Value>| {
+            let mut part = part.unwrap();
+            without_ids_and_times(&mut part);
+            part.to_string().replace(folder, "").replace(&library.0, "")
+        };
+        let mut stored: Vec<_> = parts.into_iter().map(text).collect();
+        stored.extend(self.settings.stored(env));
+        stored
+    }
+}
+
+struct Start<S> {
+    env: Env,
+    state: S,
+    saved: PathBuf,
+}
+
+impl<S: State> Start<S> {
+    fn new() -> Start<S> {
         let mut env = Env::new();
         let empty = env.core.create_library("Empty").unwrap();
         let kobo = ryn_store::Event::DeviceRegistered {
@@ -985,109 +1046,38 @@ impl App {
                 Response::ok("oauth_token=token&oauth_token_secret=secret"),
             );
         }
-        App {
-            files: files(&env),
-            empty: empty.id,
-            font: env.file("Booker.ttf", &support::renamed("Booker")),
-            env,
+        let state = S::new(&env, empty.id);
+        // The open of each library makes its cache.
+        env.core.known_devices().unwrap();
+        env.core.close_all();
+        let saved = env.dir.path().join("saved");
+        support::copy_folder(&env.home(), &saved);
+        Start { env, state, saved }
+    }
+
+    fn again(&mut self) {
+        let env = &mut self.env;
+        env.core.close_all();
+        std::fs::remove_dir_all(env.home()).unwrap();
+        support::copy_folder(&self.saved, &env.home());
+        env.secrets = Arc::default();
+        let later = StepClock::at(support::START + 10_000_000, 1000);
+        let (paths, dictionaries) = (&env.paths, &env.dictionaries);
+        env.core = Env::core_with_clock(paths, &env.http, &env.secrets, dictionaries, later);
+        env.core.continue_handed_jobs();
+        env.core.begin_connect(GOODREADS).unwrap();
+    }
+
+    fn stored_after(&mut self, changes: &[Begin<S>], last_first: bool) -> Vec<String> {
+        self.again();
+        let begin = |change: &Begin<S>| change(&self.state, &OpenStores::default());
+        let mut runs: Vec<Run> = changes.iter().map(begin).collect();
+        if last_first {
+            runs.reverse();
         }
+        runs.iter().for_each(|run| run(&self.env.core));
+        self.state.stored(&self.env)
     }
-}
-
-fn found_on_google(env: &Env) {
-    let volumes = ["Harbour Lights", "The Last Pilot"].map(|title| {
-        serde_json::json!({ "id": "g1", "volumeInfo": {
-            "title": title,
-            "description": format!("About {title}"),
-            "imageLinks": { "thumbnail": COVER },
-        } })
-    });
-    env.http.on(
-        Method::Get,
-        "https://www.googleapis.com/books/v1/volumes?q=",
-        Response::ok(serde_json::json!({ "items": volumes }).to_string()),
-    );
-    let cover = books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], 100, 150);
-    env.http.on(Method::Get, COVER, Response::ok(cover));
-}
-
-trait State: 'static {
-    fn new(app: &App) -> Self;
-    fn stored(&self, app: &App) -> Vec<String>;
-    fn end(self, app: &App);
-}
-
-impl State for Settings {
-    fn new(app: &App) -> Settings {
-        Settings::of_app(app)
-    }
-
-    fn stored(&self, app: &App) -> Vec<String> {
-        let core = &app.env.core;
-        let file = std::fs::read(app.env.paths.settings_file()).unwrap_or_default();
-        let mut file = serde_json::from_slice(&file).unwrap_or_default();
-        without_ids_and_times(&mut file);
-        let fonts = core.reader_fonts().unwrap().fonts;
-        let fonts: Vec<_> = fonts.iter().map(|font| font.id).collect();
-        let devices = core.known_devices().unwrap();
-        let devices: Vec<_> = devices.iter().map(|device| &device.custom_name).collect();
-        let goodreads = &core.services().unwrap()[0];
-        let goodreads = (goodreads.connected, goodreads.developer_key);
-        let libraries = core.libraries().unwrap();
-        let libraries: Vec<_> = libraries.iter().map(|library| &library.name).collect();
-        let crash = core.crash_report().unwrap();
-        let rest = format!("{fonts:?} {devices:?} {goodreads:?} {libraries:?} {crash:?}");
-        vec![file.to_string(), rest]
-    }
-
-    fn end(self, _: &App) {}
-}
-
-impl State for Setup {
-    fn new(app: &App) -> Setup {
-        Setup::of_app(app)
-    }
-
-    fn stored(&self, app: &App) -> Vec<String> {
-        let (core, library) = (&app.env.core, &self.library);
-        let checks = [Check::MissingDetails, Check::Case, Check::SmallCover];
-        let findings = checks.map(|check| core.health_findings(library, check).unwrap());
-        let parts = [
-            serde_json::to_value(self.books.map(|book| core.book(library, book).ok())),
-            serde_json::to_value(core.facets(library).unwrap()),
-            serde_json::to_value(core.library_health(library).unwrap()),
-            serde_json::to_value(findings),
-            serde_json::to_value(core.my_words(None).unwrap()),
-        ];
-        let folder = core.libraries().unwrap();
-        let folder = folder.iter().find(|one| one.id == *library).unwrap();
-        let folder = folder.data_folder.to_str().unwrap();
-        let text = |part: serde_json::Result<serde_json::Value>| {
-            let mut part = part.unwrap();
-            without_ids_and_times(&mut part);
-            part.to_string().replace(folder, "").replace(&library.0, "")
-        };
-        let mut stored: Vec<_> = parts.into_iter().map(text).collect();
-        stored.extend(self.settings.stored(app));
-        stored
-    }
-
-    fn end(self, app: &App) {
-        app.env.core.delete_library(&self.library).unwrap();
-    }
-}
-
-fn stored_after<S: State>(app: &App, changes: &[Begin<S>], last_first: bool) -> Vec<String> {
-    let state = S::new(app);
-    let begin = |change: &Begin<S>| change(&state, &OpenStores::default());
-    let mut runs: Vec<Run> = changes.iter().map(begin).collect();
-    if last_first {
-        runs.reverse();
-    }
-    runs.iter().for_each(|run| run(&app.env.core));
-    let stored = state.stored(app);
-    state.end(app);
-    stored
 }
 
 fn newer_waits_for_older<S>(state: &S, older: Begin<S>, newer: Begin<S>) -> bool {
@@ -1097,47 +1087,13 @@ fn newer_waits_for_older<S>(state: &S, older: Begin<S>, newer: Begin<S>) -> bool
     library.0.into_inner() == 2
 }
 
-/// Each two changes that can go `together` share a group. A group cannot hide a wrong order: a
-/// change that replaces the result of two others does so in one of the two orders only.
-fn groups(count: usize, together: impl Fn(usize, usize) -> bool) -> Vec<Vec<usize>> {
-    let all = (0..count).flat_map(|one| (one + 1..count).map(move |other| (one, other)));
-    let mut left: BTreeSet<_> = all.filter(|(one, other)| together(*one, *other)).collect();
-    let pair = |one: usize, other: usize| (one.min(other), one.max(other));
-    let mut groups = Vec::new();
-    while let Some((one, other)) = left.first().copied() {
-        let mut group = vec![one, other];
-        while let Some((_, next)) = (0..count)
-            .filter(|new| !group.contains(new))
-            .filter(|new| {
-                group.iter().all(|one| {
-                    let (a, b) = pair(*one, *new);
-                    together(a, b)
-                })
-            })
-            .map(|new| {
-                let new_pairs = group.iter().filter(|one| left.contains(&pair(**one, new)));
-                (new_pairs.count(), new)
-            })
-            .filter(|(new_pairs, _)| *new_pairs > 0)
-            .max_by_key(|(new_pairs, new)| (*new_pairs, Reverse(*new)))
-        {
-            group.push(next);
-        }
-        group.sort_unstable();
-        left.retain(|(one, other)| !(group.contains(one) && group.contains(other)));
-        groups.push(group);
-    }
-    groups
-}
-
 type Changes<S> = &'static [(&'static str, Begin<S>)];
 
-fn groups_that_do_not_wait<S: State>(changes: Changes<S>) -> Vec<Vec<usize>> {
-    let state = S::new(&App::new());
+fn groups_that_do_not_wait<S: State>(state: &S, changes: Changes<S>) -> Vec<Vec<usize>> {
     let mut free = BTreeSet::new();
     for (one, older) in changes.iter().enumerate() {
         for (other, newer) in changes.iter().enumerate().skip(one + 1) {
-            if !newer_waits_for_older(&state, older.1, newer.1) {
+            if !newer_waits_for_older(state, older.1, newer.1) {
                 free.insert((one, other));
             }
         }
@@ -1145,10 +1101,10 @@ fn groups_that_do_not_wait<S: State>(changes: Changes<S>) -> Vec<Vec<usize>> {
     groups(changes.len(), |one, other| free.contains(&(one, other)))
 }
 
-fn differences<S: State>(app: &App, changes: Changes<S>, group: &[usize]) -> Vec<String> {
+fn differences<S: State>(app: &mut Start<S>, changes: Changes<S>, group: &[usize]) -> Vec<String> {
     let begins: Vec<_> = group.iter().map(|at| changes[*at].1).collect();
-    let first = stored_after(app, &begins, false);
-    let second = stored_after(app, &begins, true);
+    let first = app.stored_after(&begins, false);
+    let second = app.stored_after(&begins, true);
     let names: Vec<_> = group.iter().map(|at| changes[*at].0).collect();
     let parts = first.iter().zip(&second);
     parts
@@ -1157,29 +1113,9 @@ fn differences<S: State>(app: &App, changes: Changes<S>, group: &[usize]) -> Vec
         .collect()
 }
 
-fn wrong_groups<S: State>(changes: Changes<S>, groups: &[Vec<usize>]) -> Vec<String> {
-    let app = App::new();
-    let wrong_group = |group: &Vec<usize>| {
-        let of_group = differences(&app, changes, group);
-        if of_group.is_empty() {
-            return of_group;
-        }
-        let pairs = group.iter().enumerate();
-        let pairs = pairs.flat_map(|(at, one)| group[at + 1..].iter().map(|other| [*one, *other]));
-        let of_pairs: Vec<_> = pairs
-            .flat_map(|pair| differences(&app, changes, &pair))
-            .collect();
-        if of_pairs.is_empty() {
-            of_group
-        } else {
-            of_pairs
-        }
-    };
-    groups.iter().flat_map(wrong_group).collect()
-}
-
 /// They take back what no change before them did, or add what is there.
-const NO_CHANGE: [&str; 7] = [
+const NO_CHANGE: [&str; 8] = [
+    "undo of the delete of highlight 1",
     "undo of not duplicates",
     "shown finding of book 1",
     "narration of book 1",
@@ -1189,12 +1125,35 @@ const NO_CHANGE: [&str; 7] = [
     "removed 3D materials",
 ];
 
-fn that_change_nothing<S: State>(changes: &'static [(&str, Begin<S>)]) -> Vec<&'static str> {
-    let app = App::new();
-    let before = stored_after::<S>(&app, &[], false);
-    let changes = changes.iter().filter(|(name, _)| !NO_CHANGE.contains(name));
-    let same = changes.filter(|(_, change)| stored_after(&app, &[*change], false) == before);
-    same.map(|(name, _)| *name).collect()
+fn that_change_nothing<S: State>(changes: Changes<S>) -> Vec<&'static str> {
+    let mut app = Start::new();
+    let mut left: Vec<usize> = (0..changes.len())
+        .filter(|at| !NO_CHANGE.contains(&changes[*at].0))
+        .collect();
+    let mut same = Vec::new();
+    for group in groups_that_do_not_wait(&app.state, changes) {
+        let (now, later) = left.into_iter().partition(|at| group.contains(at));
+        left = later;
+        if now.is_empty() {
+            continue;
+        }
+        app.again();
+        let mut before = app.state.stored(&app.env);
+        for at in now {
+            let change = changes[at].1;
+            change(&app.state, &OpenStores::default())(&app.env.core);
+            let after = app.state.stored(&app.env);
+            if after == before {
+                same.push(at);
+            }
+            before = after;
+        }
+    }
+    // Another change of its group can take its effect: then the change runs alone.
+    let alone = left.into_iter().chain(same);
+    let start = app.stored_after(&[], false);
+    let same = alone.filter(|at| app.stored_after(&[changes[*at].1], false) == start);
+    same.map(|at| changes[at].0).collect()
 }
 
 #[test]
@@ -1203,21 +1162,26 @@ fn each_change_of_a_library_changes_what_is_stored() {
     assert_eq!(that_change_nothing(SETTINGS), [""; 0]);
 }
 
-fn check_pairs<S: State>(changes: Changes<S>) {
-    let groups = groups_that_do_not_wait(changes);
+fn check_pairs<S: State>(changes: Changes<S>, part: usize, parts: usize) {
+    let mut app = Start::new();
+    let groups = groups_that_do_not_wait(&app.state, changes);
     assert!(
         !groups.is_empty(),
         "each change waits for each other change"
     );
-    let wrong: Vec<String> = std::thread::scope(|scope| {
-        let part = groups.chunks(groups.len().div_ceil(4));
-        let runs: Vec<_> = part
-            .map(|part| scope.spawn(|| wrong_groups(changes, part)))
-            .collect();
-        runs.into_iter()
-            .flat_map(|run| run.join().unwrap())
-            .collect()
-    });
+    let mut wrong = Vec::new();
+    for group in groups.iter().skip(part).step_by(parts) {
+        let of_group = differences(&mut app, changes, group);
+        if !of_group.is_empty() {
+            let pairs = pairs_of(group).flat_map(|pair| differences(&mut app, changes, &pair));
+            let of_pairs: Vec<_> = pairs.collect();
+            wrong.extend(if of_pairs.is_empty() {
+                of_group
+            } else {
+                of_pairs
+            });
+        }
+    }
     assert!(
         wrong.is_empty(),
         "{} wrong:\n{}",
@@ -1244,11 +1208,26 @@ fn each_two_changes_that_do_not_wait_are_in_a_group() {
 }
 
 #[test]
-fn two_changes_of_a_library_that_do_not_wait_store_the_same_in_each_order() {
-    check_pairs(CHANGES);
+fn two_changes_of_a_library_that_do_not_wait_store_the_same_in_each_order_part_1() {
+    check_pairs(CHANGES, 0, 4);
+}
+
+#[test]
+fn two_changes_of_a_library_that_do_not_wait_store_the_same_in_each_order_part_2() {
+    check_pairs(CHANGES, 1, 4);
+}
+
+#[test]
+fn two_changes_of_a_library_that_do_not_wait_store_the_same_in_each_order_part_3() {
+    check_pairs(CHANGES, 2, 4);
+}
+
+#[test]
+fn two_changes_of_a_library_that_do_not_wait_store_the_same_in_each_order_part_4() {
+    check_pairs(CHANGES, 3, 4);
 }
 
 #[test]
 fn two_changes_of_the_settings_that_do_not_wait_store_the_same_in_each_order() {
-    check_pairs(SETTINGS);
+    check_pairs(SETTINGS, 0, 1);
 }

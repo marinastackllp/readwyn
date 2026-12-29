@@ -11,6 +11,19 @@ fn decodes_simple_font_differences() {
 }
 
 #[test]
+fn decodes_the_mac_encoding_of_a_simple_font() {
+    for encoding in [
+        "/MacRomanEncoding",
+        "<< /BaseEncoding /MacRomanEncoding /Differences [65 /B] >>",
+    ] {
+        let source = format!("%PDF-1.4\n1 0 obj << /Subtype /Type1 /Encoding {encoding} >> endobj");
+        let doc = Document::load(source.as_bytes()).unwrap();
+        let font = Font::load(&doc, doc.object(1).as_dict().unwrap(), &mut HashMap::new());
+        assert_eq!(font.decode(b"caf\x8E", usize::MAX), "café", "{encoding}");
+    }
+}
+
+#[test]
 fn a_glyph_name_that_holds_its_code_keeps_the_text_of_the_code() {
     let doc_bytes = b"%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type3 \
             /Encoding << /Differences [65 /a65 /a66 /a1] >> >> endobj";
@@ -31,16 +44,27 @@ fn the_pages_of_a_document_share_their_fonts() {
     .unwrap();
     let resources = doc.resolve(&Object::Ref(1, 0)).as_dict();
     let mut fonts = DocumentFonts::default();
+    let mut loaded = Vec::new();
     for _ in 0..2 {
         let text = page_text_in(
             &doc,
-            b"BT /F 12 Tf (a) Tj /G 12 Tf (b) Tj ET",
+            b"BT /F 12 Tf /F 12 Tf (a) Tj /G 12 Tf (b) Tj ET",
             resources,
             &mut fonts,
         );
         assert_eq!(text.trim(), "ab");
+        let mut held: Vec<Rc<Font>> = fonts.fonts.values().cloned().collect();
+        held.sort_unstable_by_key(Rc::as_ptr);
+        loaded.push(held);
     }
-    assert_eq!(fonts.fonts.len(), 2);
+    assert_eq!(loaded[0].len(), 2);
+    assert!(
+        loaded[0]
+            .iter()
+            .zip(&loaded[1])
+            .all(|(a, b)| Rc::ptr_eq(a, b)),
+        "the second page loaded a font again"
+    );
     assert_eq!(fonts.cmaps.len(), 1);
 }
 
@@ -118,4 +142,55 @@ fn an_identity_encoding_has_codes_of_two_bytes() {
         let font = Font::load(&doc, dict, &mut HashMap::new());
         assert_eq!(font.decode(b"\x00\x03\x00\x03", usize::MAX), "AA", "{code}");
     }
+}
+
+const FORM: &str = "%PDF-1.4\n1 0 obj << /XObject << /X 2 0 R >> >> endobj\n\
+     2 0 obj << /Subtype /Form /Length 11 >>\nstream\nBT (ab) Tj \nendstream endobj";
+
+#[test]
+fn sec_the_text_of_a_page_stops_at_its_limit() {
+    let doc = Document::load(FORM.as_bytes()).unwrap();
+    let mut extractor = Extractor {
+        doc: &doc,
+        out: "a".repeat(MAX_PAGE_TEXT - 6),
+        fonts: DocumentFonts::default(),
+        form_stack: Vec::new(),
+        form_runs: 0,
+        form_bytes: 0,
+        failed_forms: HashSet::new(),
+    };
+    let resources = doc.object(1).as_dict();
+    extractor.run("/X Do T* ".repeat(9).as_bytes(), resources, 0);
+    assert_eq!(&extractor.out[MAX_PAGE_TEXT - 6..], " ab \na");
+    assert_eq!(
+        extractor.form_runs, 2,
+        "a form ran without room for its text"
+    );
+}
+
+#[test]
+fn sec_the_forms_of_a_page_and_of_a_document_have_limits() {
+    let doc = Document::load(FORM.as_bytes()).unwrap();
+    let text = |runs: usize, fonts: DocumentFonts| {
+        let content = "/X Do ".repeat(runs);
+        let resources = doc.object(1).as_dict();
+        let mut fonts = fonts;
+        let text = page_text_in(&doc, content.as_bytes(), resources, &mut fonts);
+        text.split_whitespace().count()
+    };
+    assert_eq!(text(3, DocumentFonts::default()), 3);
+    assert_eq!(
+        text(MAX_FORM_RUNS + 9, DocumentFonts::default()),
+        MAX_FORM_RUNS
+    );
+    let after_the_pages_before = DocumentFonts {
+        form_runs: MAX_DOCUMENT_FORM_RUNS - 2,
+        ..DocumentFonts::default()
+    };
+    assert_eq!(text(3, after_the_pages_before), 2);
+    let after_large_pages = DocumentFonts {
+        decoded: MAX_DOCUMENT_CONTENT - 1,
+        ..DocumentFonts::default()
+    };
+    assert_eq!(text(3, after_large_pages), 1);
 }

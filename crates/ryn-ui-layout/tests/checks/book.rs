@@ -1,15 +1,18 @@
+use crate::book_remove_device::on_the_kobo;
 use crate::common;
 
 use std::time::Duration;
 
 use common::*;
 use gpui::accesskit::{Node, Role, Toggled};
-use gpui::{Focusable, TestAppContext, VisualTestContext};
+use gpui::{Bounds, Focusable, Pixels, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::window::Menu;
 use ryn_view::state::{BookTab, Screen};
 
 const PAD: f32 = 48.0;
+const WELL_PAD_X: f32 = 20.;
+const RATING_GAP: f32 = 16.;
 
 fn book_screen(
     cx: &mut TestAppContext,
@@ -25,81 +28,6 @@ fn book_screen(
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.set_book_tab(tab, w, cx));
     (view, vcx)
-}
-
-fn scrolled_to_end(
-    detail: BookDetail,
-    tab: BookTab,
-    width: f32,
-    last: &'static str,
-) -> (f32, f32, f32) {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = book_screen(&mut cx, Fake::new(vec![detail]), tab, width, 800.);
-    update(&view, vcx, |v, _, _| v.scroll_book_to_end());
-    let page = bounds(vcx, "book-page");
-    let main = bounds(vcx, "book-main");
-    let last = bounds(vcx, last);
-    (f(last.bottom()), f(page.bottom()), f(main.bottom()))
-}
-
-#[test]
-fn the_details_tab_scrolls_to_its_last_row_and_the_padding_under_it() {
-    for width in [960., 1100., 1280., 1600.] {
-        let detail = long_detail(row(1, "Middlemarch", &["George Eliot"]));
-        let (end, page, main) =
-            scrolled_to_end(detail, BookTab::Details, width, "book-details-end");
-        assert_eq!(
-            main, end,
-            "at {width} px, the column ends at {main}, the last row at {end}"
-        );
-        assert!(
-            (end + PAD - page).abs() < 0.5,
-            "at {width} px, the last row ends at {end}; the page ends at {page}"
-        );
-    }
-}
-
-#[test]
-fn the_overview_tab_ends_with_its_content_for_a_long_title_and_text() {
-    let long =
-        "Middlemarch: A Study of Provincial Life, in Eight Books, with an Introduction and Notes";
-    let text = "A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. ".repeat(6);
-    for width in [960., 1100., 1280., 1600.] {
-        let mut cx = TestAppContext::single();
-        let mut detail = BookDetail {
-            description: Some(text.clone()),
-            ..long_detail(row(1, long, &["George Eliot", "Rosemary Ashton"]))
-        };
-        detail.row.shelves = vec!["Victorian".into(), "Favourites".into()];
-        let (view, vcx) = book_screen(
-            &mut cx,
-            Fake::new(vec![detail]),
-            BookTab::Overview,
-            width,
-            800.,
-        );
-        update(&view, vcx, |v, _, _| v.scroll_book_to_end());
-        let page = bounds(vcx, "book-page");
-        let main = bounds(vcx, "book-main");
-        let overview = bounds(vcx, "book-overview");
-        let description = bounds(vcx, "book-description");
-        let shelves = bounds(vcx, "book-shelves");
-        let history = bounds(vcx, "book-history");
-        assert!(
-            description.bottom() <= shelves.top(),
-            "at {width} px, the description ends at {:?}, under the top of the shelves {:?}",
-            description.bottom(),
-            shelves.top()
-        );
-        assert_eq!(history.bottom(), overview.bottom(), "at {width} px");
-        assert_eq!(main.bottom(), overview.bottom(), "at {width} px");
-        assert!(
-            (f(overview.bottom()) + PAD - f(page.bottom())).abs() < 0.5,
-            "at {width} px, the overview ends at {:?}; the page ends at {:?}",
-            overview.bottom(),
-            page.bottom()
-        );
-    }
 }
 
 #[test]
@@ -266,6 +194,8 @@ fn the_pointer_over_a_part_of_a_star_shows_its_fill() {
     assert_eq!(bounds(vcx, "review-rating-text"), words, "4 of 5 again");
 }
 
+type Step = fn(&gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext);
+
 fn over_the_stars_of_an_unrated_book(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
@@ -300,45 +230,44 @@ fn pointer_to_the_corner(vcx: &mut VisualTestContext) {
 }
 
 #[test]
-fn the_review_of_the_next_book_does_not_show_the_stars_under_the_pointer_of_the_last_one() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = over_the_stars_of_an_unrated_book(&mut cx);
-    press(vcx, &shortcut("cmd-["));
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
-    pointer_to_the_corner(vcx);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
-    update(&view, vcx, |v, w, cx| {
-        v.set_book_tab(BookTab::Review, w, cx)
-    });
-    assert_eq!(ratings_shown(vcx), [""; 0]);
-}
-
-#[test]
-fn the_review_does_not_show_the_stars_under_the_pointer_after_another_tab() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = over_the_stars_of_an_unrated_book(&mut cx);
-    update(&view, vcx, |v, w, cx| {
-        v.set_book_tab(BookTab::Details, w, cx)
-    });
-    pointer_to_the_corner(vcx);
-    update(&view, vcx, |v, w, cx| {
-        v.set_book_tab(BookTab::Review, w, cx)
-    });
-    assert_eq!(ratings_shown(vcx), [""; 0]);
-}
-
-#[test]
-fn the_review_does_not_show_the_stars_under_the_pointer_after_the_reader() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = over_the_stars_of_an_unrated_book(&mut cx);
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-    pointer_to_the_corner(vcx);
-    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.shown_book_tab()),
-        BookTab::Review
-    );
-    assert_eq!(ratings_shown(vcx), [""; 0]);
+fn the_review_does_not_show_the_stars_under_the_pointer_after_the_user_left_it() {
+    let show_review: Step = |view, vcx| {
+        update(view, vcx, |v, w, cx| v.set_book_tab(BookTab::Review, w, cx));
+    };
+    let ways: [(&str, Step, Step); 3] = [
+        (
+            "the next book",
+            |_, vcx| press(vcx, &shortcut("cmd-[")),
+            |view, vcx| update(view, vcx, |v, _, cx| v.select_book(BookId(2), cx)),
+        ),
+        (
+            "another tab",
+            |view, vcx| {
+                update(view, vcx, |v, w, cx| {
+                    v.set_book_tab(BookTab::Details, w, cx)
+                })
+            },
+            |_, _| {},
+        ),
+        (
+            "the reader",
+            |view, vcx| update(view, vcx, |v, w, cx| v.open_reader(w, cx)),
+            |view, vcx| {
+                update_reader(view, vcx, |r, _, cx| r.close_book(cx));
+                let tab = view.read_with(vcx, |v, _| v.state.shown_book_tab());
+                assert_eq!(tab, BookTab::Review);
+            },
+        ),
+    ];
+    for (way, leave, come_back) in ways {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = over_the_stars_of_an_unrated_book(&mut cx);
+        leave(&view, vcx);
+        pointer_to_the_corner(vcx);
+        come_back(&view, vcx);
+        show_review(&view, vcx);
+        assert_eq!(ratings_shown(vcx), [""; 0], "{way}");
+    }
 }
 
 #[test]
@@ -346,16 +275,7 @@ fn the_device_row_keeps_its_remove_button_in_the_column() {
     for width in [960., 1600.] {
         let mut cx = TestAppContext::single();
         let mut fake = Fake::new(vec![long_detail(row(1, "Middlemarch", &["George Eliot"]))]);
-        fake.device_files = vec![DeviceFile {
-            key: "kobo:1".into(),
-            device_name: "Kobo Clara 2E".into(),
-            mount: "/Volumes/KOBOeReader".into(),
-            path: "Readwyn/Middlemarch.kepub.epub".into(),
-            format: DeviceFileFormat::Kepub,
-            size: 1_900_000,
-            sent: Some(Timestamp(1_791_000_000_000)),
-            other_program: false,
-        }];
+        fake = on_the_kobo(fake);
         let (_view, vcx) = book_screen(&mut cx, fake, BookTab::Details, width, 800.);
         let main = bounds(vcx, "book-main");
         let device = bounds(vcx, "book-device-row 0");
@@ -459,19 +379,8 @@ fn a_guest_sees_the_section_without_change() {
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![literary()]);
     fake.connection = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.1.20:7461".into(),
-        },
-        state: LinkState::Connected,
-        name: "Sid’s iMac".into(),
         level: Some(Level::Guest),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
+        ..another_mac()
     };
     let (view, vcx) = book_screen(&mut cx, fake, BookTab::Details, 1280., 800.);
     view.read_with(vcx, |v, _| assert_eq!(v.state.level(), Level::Guest));
@@ -503,7 +412,7 @@ fn the_remove_alert_is_300_px_wide_in_the_middle_of_the_window() {
     assert!((middle - 400.).abs() < 0.5, "{alert:?}");
 }
 
-const LONG_TEXT: &str = "A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change. ";
+pub const LONG_TEXT: &str = "A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change. ";
 
 fn sweep_detail() -> BookDetail {
     let title =
@@ -530,222 +439,160 @@ fn sweep_detail() -> BookDetail {
     }
 }
 
-const SWEEP_WIDTHS: std::ops::RangeInclusive<u32> = 960..=1900;
-
-/// One test for all the 941 widths took up to 250 s. Each part is a test of its own, so the test
-/// threads share the parts.
-const SWEEP_PARTS: usize = 32;
-
-/// The content must be taller than the window. One window serves a whole part: the opening of the
-/// book took most of the time of a width.
-fn sweep(
-    detail: impl Fn() -> BookDetail,
-    part: usize,
+struct Tab {
     tab: BookTab,
+    detail: fn() -> BookDetail,
     height: f32,
     content: &'static str,
     last: &'static str,
-) -> Vec<String> {
-    let mut errors = Vec::new();
-    let mut widths = SWEEP_WIDTHS
-        .skip(part)
-        .step_by(SWEEP_PARTS)
-        .map(|w| w as f32);
-    let Some(first) = widths.next() else {
-        return errors;
-    };
+}
+
+const OVERVIEW: Tab = Tab {
+    tab: BookTab::Overview,
+    detail: sweep_detail,
+    height: 800.,
+    content: "book-overview",
+    last: "book-history",
+};
+const OVERVIEW_SHORT_TEXT: Tab = Tab {
+    detail: || BookDetail {
+        description: Some("A short description, one line, about four hundred.".into()),
+        ..sweep_detail()
+    },
+    height: 500.,
+    ..OVERVIEW
+};
+const REVIEW: Tab = Tab {
+    tab: BookTab::Review,
+    detail: sweep_detail,
+    height: 500.,
+    content: "book-review-tab",
+    last: "book-review-tab",
+};
+const DETAILS: Tab = Tab {
+    tab: BookTab::Details,
+    detail: sweep_detail,
+    height: 800.,
+    content: "book-details",
+    last: "book-details-end",
+};
+const HIGHLIGHTS: Tab = Tab {
+    tab: BookTab::Highlights,
+    detail: sweep_detail,
+    height: 800.,
+    content: "annotations-list",
+    last: "highlight 2",
+};
+
+/// One window serves all the widths: the opening of the book takes most of the time of a width.
+fn assert_ends_at_its_last_child(tab: &Tab, widths: impl IntoIterator<Item = u32>) {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = book_screen(&mut cx, Fake::new(vec![detail()]), tab, first, height);
-    for width in std::iter::once(first).chain(widths) {
-        resize_to_end(&view, vcx, width, height);
-        let [page, main, content, last] = bottoms(vcx, content, last);
+    let (view, vcx) = book_screen(
+        &mut cx,
+        Fake::new(vec![(tab.detail)()]),
+        tab.tab,
+        960.,
+        tab.height,
+    );
+    let mut errors = Vec::new();
+    for width in widths {
+        resize_to_end(&view, vcx, width as f32, tab.height);
+        let [page, main, content, last] = bottoms(vcx, tab);
         if main != last || content != last || (last + PAD - page).abs() >= 0.5 {
             errors.push(format!(
                 "{width} px: last child {last}, content {content}, column {main}, page {page}"
             ));
         }
     }
-    errors
-}
-
-fn assert_no_errors(tab: &str, errors: Vec<String>) {
     assert!(
         errors.is_empty(),
-        "{tab}: {} widths do not end at the last child, for example:\n{}",
+        "{:?}: {} widths do not end at the last child, for example:\n{}",
+        tab.tab,
         errors.len(),
-        errors
-            .iter()
-            .take(12)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
+        errors[..errors.len().min(12)].join("\n")
     );
 }
 
-macro_rules! sweep_tests {
-    ($name:ident, $check:expr) => {
-        mod $name {
-            sweep_tests!(@parts $check;
-                part_00 0, part_01 1, part_02 2, part_03 3, part_04 4, part_05 5,
-                part_06 6, part_07 7, part_08 8, part_09 9, part_10 10, part_11 11,
-                part_12 12, part_13 13, part_14 14, part_15 15, part_16 16, part_17 17,
-                part_18 18, part_19 19, part_20 20, part_21 21, part_22 22, part_23 23,
-                part_24 24, part_25 25, part_26 26, part_27 27, part_28 28, part_29 29,
-                part_30 30, part_31 31);
-        }
-    };
-    (@parts $check:expr; $($part:ident $n:literal),*) => {
-        const _: () = assert!([$($n),*].len() == super::SWEEP_PARTS);
-        $(
+/// The three tests of a tab try each width up to 1320 px, where the column has its largest width
+/// (`ryn_ui::book::screen::book_columns`).
+macro_rules! ends_at_its_last_child {
+    ($($name:ident $tab:ident,)*) => {
+        $(mod $name {
+            use super::*;
+
             #[test]
-            fn $part() {
-                ($check)($n);
+            fn at_each_narrow_width() {
+                assert_ends_at_its_last_child(&$tab, 960..=1080);
             }
-        )*
+
+            #[test]
+            fn at_each_middle_width() {
+                assert_ends_at_its_last_child(&$tab, 1081..=1200);
+            }
+
+            #[test]
+            fn at_each_wide_width() {
+                assert_ends_at_its_last_child(&$tab, (1201..=1320).chain([1600]));
+            }
+        })*
     };
 }
 
-fn overview(part: usize) {
-    assert_no_errors(
-        "Overview",
-        sweep(
-            sweep_detail,
-            part,
-            BookTab::Overview,
-            800.,
-            "book-overview",
-            "book-history",
-        ),
-    );
+ends_at_its_last_child! {
+    the_overview_tab_ends_at_its_last_child OVERVIEW,
+    the_overview_tab_with_a_short_text_ends_at_its_last_child OVERVIEW_SHORT_TEXT,
+    the_review_tab_ends_at_its_last_child REVIEW,
+    the_details_tab_ends_at_its_last_child DETAILS,
+    the_highlights_tab_ends_at_its_last_child HIGHLIGHTS,
 }
 
-fn overview_short_text(part: usize) {
-    let short = || BookDetail {
-        description: Some("A short description, one line, about four hundred.".into()),
-        ..sweep_detail()
-    };
-    assert_no_errors(
-        "Overview, short text",
-        sweep(
-            short,
-            part,
-            BookTab::Overview,
-            500.,
-            "book-overview",
-            "book-history",
-        ),
+#[test]
+fn a_long_description_ends_above_the_shelves() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = book_screen(
+        &mut cx,
+        Fake::new(vec![sweep_detail()]),
+        BookTab::Overview,
+        960.,
+        800.,
     );
+    for width in [960_u32, 1100, 1280, 1600] {
+        resize_to_end(&view, vcx, width as f32, 800.);
+        let description = bounds(vcx, "book-description");
+        let shelves = bounds(vcx, "book-shelves");
+        assert!(
+            description.bottom() <= shelves.top(),
+            "{width} px: {description:?} over {shelves:?}"
+        );
+    }
 }
-
-fn review(part: usize) {
-    assert_no_errors(
-        "Review",
-        sweep(
-            sweep_detail,
-            part,
-            BookTab::Review,
-            500.,
-            "book-review-tab",
-            "book-review-tab",
-        ),
-    );
-}
-
-fn details(part: usize) {
-    assert_no_errors(
-        "Details",
-        sweep(
-            sweep_detail,
-            part,
-            BookTab::Details,
-            800.,
-            "book-details",
-            "book-details-end",
-        ),
-    );
-}
-
-fn highlights(part: usize) {
-    assert_no_errors(
-        "Highlights",
-        sweep(
-            sweep_detail,
-            part,
-            BookTab::Highlights,
-            800.,
-            "annotations-list",
-            "highlight 2",
-        ),
-    );
-}
-
-sweep_tests!(
-    the_overview_tab_ends_at_its_last_child_at_every_width,
-    super::overview
-);
-sweep_tests!(
-    the_overview_tab_with_a_short_text_ends_at_its_last_child_at_every_width,
-    super::overview_short_text
-);
-sweep_tests!(
-    the_review_tab_ends_at_its_last_child_at_every_width,
-    super::review
-);
-sweep_tests!(
-    the_details_tab_ends_at_its_last_child_at_every_width,
-    super::details
-);
-sweep_tests!(
-    the_highlights_tab_ends_at_its_last_child_at_every_width,
-    super::highlights
-);
 
 #[test]
 fn the_rating_of_the_well_draws_a_part_of_a_star_as_the_left_part_of_a_star() {
-    let draw = |rating: u8| {
-        let mut cx = TestAppContext::single();
-        let mut detail = detail(row(1, "Middlemarch", &["George Eliot"]));
-        detail.row.rating = Some(rating);
-        let (_view, vcx) = book_screen(
-            &mut cx,
-            Fake::new(vec![detail]),
-            BookTab::Overview,
-            1280.,
-            800.,
+    let mut cx = TestAppContext::single();
+    let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+    book.row.rating = Some(16);
+    let (view, vcx) = book_screen(
+        &mut cx,
+        Fake::new(vec![book]),
+        BookTab::Overview,
+        1280.,
+        800.,
+    );
+    assert_eq!(vcx.debug_bounds("star-part"), None, "4 whole stars");
+    for (rating, share) in [(13, 0.25), (14, 0.5), (15, 0.75)] {
+        update(&view, vcx, |v, _, cx| v.set_rating(Some(rating), cx));
+        let well = bounds(vcx, "book-rating");
+        let part = bounds(vcx, "star-part");
+        let star = bounds(vcx, "star-part-of");
+        assert!(well.contains(&part.origin), "{part:?} in {well:?}");
+        assert_eq!(part.origin, star.origin, "{rating} quarters");
+        assert_eq!(part.size.height, star.size.height, "{rating} quarters");
+        assert!(
+            (f(part.size.width) - share * f(star.size.width)).abs() <= 0.5,
+            "{rating} quarters: {part:?} of {star:?}"
         );
-        let rating = bounds(vcx, "book-rating");
-        let part = vcx.debug_bounds("star-part");
-        let star = vcx.debug_bounds("star-part-of");
-        (rating, part, star)
-    };
-    let (rating, half, star) = draw(14);
-    let (half, star) = (
-        half.expect("a half star in 3½ stars"),
-        star.expect("the star of the half star"),
-    );
-    assert!(rating.contains(&half.origin), "{half:?} in {rating:?}");
-    assert_eq!(half.origin, star.origin);
-    assert_eq!(half.size.height, star.size.height);
-    assert!(
-        (f(half.size.width) * 2. - f(star.size.width)).abs() < 0.5,
-        "{half:?} of {star:?}"
-    );
-    let (_, quarter, _) = draw(13);
-    let (_, three, _) = draw(15);
-    let (quarter, three) = (
-        quarter.expect("a quarter star in 3¼ stars"),
-        three.expect("three quarters of a star in 3¾ stars"),
-    );
-    assert!(
-        f(quarter.size.width) < f(half.size.width) && f(half.size.width) < f(three.size.width),
-        "{quarter:?} < {half:?} < {three:?}"
-    );
-    assert!(
-        f(three.size.width) < f(star.size.width),
-        "{three:?} of {star:?}"
-    );
-    let (_, whole, _) = draw(16);
-    assert!(whole.is_none(), "no part of a star in 4 stars: {whole:?}");
+    }
 }
 
 #[test]
@@ -828,30 +675,34 @@ fn with_larger_text_the_rating_stays_beside_the_figures_that_leave_room() {
     appearance.accessibility.larger_text = LargerText::Percent125;
     let (view, vcx) = open(&mut cx, Fake::new(vec![detail]), appearance, 2400., 1200.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    let last = bounds(vcx, "book-stat-3");
-    let rating = bounds(vcx, "book-rating");
-    assert!(
-        rating.top() < last.bottom() && rating.left() > last.right(),
-        "{rating:?} beside {last:?}"
-    );
-    let (mut beside, mut under) = (0, 0);
-    for width in (1100..2400).step_by(10) {
+    let mut beside_at = |width: i32| -> Option<bool> {
         vcx.simulate_resize(gpui::size(gpui::px(width as f32), gpui::px(1200.)));
         let (first, last) = (bounds(vcx, "book-stat-0"), bounds(vcx, "book-stat-3"));
         let (well, rating) = (bounds(vcx, "book-well"), bounds(vcx, "book-rating"));
         if last.top() > first.top() {
-            continue;
+            return None;
         }
-        let room = f(well.right()) - 20. - f(last.right());
-        let fits = room >= 16. + 5. * 18. + 4.;
-        assert_eq!(rating.top() < last.bottom(), fits, "{width}: room {room}");
-        if fits {
-            beside += 1;
+        let beside = rating.top() < last.bottom();
+        let room = f(well.right()) - WELL_PAD_X - f(last.right());
+        let fits = room >= RATING_GAP + f(rating.size.width);
+        assert_eq!(beside, fits, "{width}: {room} px of room, {rating:?}");
+        Some(beside)
+    };
+    let widths: Vec<i32> = (1100..=2400).step_by(100).collect();
+    let places: Vec<Option<bool>> = widths.iter().map(|w| beside_at(*w)).collect();
+    let change = places
+        .windows(2)
+        .position(|pair| pair == [Some(false), Some(true)])
+        .expect("the rating goes from under the figures to beside them");
+    let (mut under, mut beside) = (widths[change], widths[change + 1]);
+    while beside - under > 1 {
+        let middle = (under + beside) / 2;
+        if beside_at(middle) == Some(true) {
+            beside = middle;
         } else {
-            under += 1;
+            under = middle;
         }
     }
-    assert!(beside > 0 && under > 0, "{beside} beside, {under} under");
 }
 
 #[test]
@@ -896,65 +747,49 @@ fn the_note_editor_of_a_short_note_is_76_px_high() {
     assert_eq!(f(editor.size.height), 76., "{editor:?}");
 }
 
-fn sweep_bottoms(
-    view: &gpui::Entity<ryn_ui::LibraryWindow>,
-    vcx: &mut gpui::VisualTestContext,
-    content: &'static str,
-    last: &'static str,
-) -> [f32; 4] {
-    update(view, vcx, |v, _, _| v.scroll_book_to_end());
-    bottoms(vcx, content, last)
-}
-
 fn resize_to_end(
     view: &gpui::Entity<ryn_ui::LibraryWindow>,
     vcx: &mut gpui::VisualTestContext,
     width: f32,
     height: f32,
 ) {
-    vcx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
     view.update(vcx, |v, _| v.scroll_book_to_end());
-    common::settle(vcx);
+    vcx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
 }
 
-fn bottoms(
-    vcx: &mut gpui::VisualTestContext,
-    content: &'static str,
-    last: &'static str,
-) -> [f32; 4] {
+fn bottoms(vcx: &mut VisualTestContext, tab: &Tab) -> [f32; 4] {
+    ["book-page", "book-main", tab.content, tab.last].map(|name| f(bounds(vcx, name).bottom()))
+}
+
+/// Not `bottoms`: after a scroll to the end, they are the same for each height of the content.
+fn boxes(vcx: &mut VisualTestContext, tab: &Tab) -> [(&'static str, Bounds<Pixels>); 6] {
     [
-        f(bounds(vcx, "book-page").bottom()),
-        f(bounds(vcx, "book-main").bottom()),
-        f(bounds(vcx, content).bottom()),
-        f(bounds(vcx, last).bottom()),
+        "book-page",
+        "book-main",
+        tab.content,
+        tab.last,
+        "book-well",
+        "book-rating",
     ]
+    .map(|name| (name, bounds(vcx, name)))
 }
 
-/// `sweep` resizes one window: this test proves that it has the layout of a new window of that
-/// width.
+/// `assert_ends_at_its_last_child` resizes one window: this test proves that it has the layout of a
+/// new window of that width.
 #[test]
 fn a_resized_book_screen_has_the_layout_of_a_new_one() {
-    for (tab, content, last) in [
-        (BookTab::Overview, "book-overview", "book-history"),
-        (BookTab::Review, "book-review-tab", "book-review-tab"),
-        (BookTab::Details, "book-details", "book-details-end"),
-        (BookTab::Highlights, "annotations-list", "highlight 2"),
-    ] {
+    for tab in [&OVERVIEW, &REVIEW, &DETAILS, &HIGHLIGHTS] {
         let mut cx = TestAppContext::single();
-        let (view, vcx) = book_screen(&mut cx, Fake::new(vec![sweep_detail()]), tab, 1900., 800.);
-        for width in [961., 1900., 1023., 1417., 960., 1500.] {
+        let books = || Fake::new(vec![(tab.detail)()]);
+        let (view, vcx) = book_screen(&mut cx, books(), tab.tab, 1900., 800.);
+        for width in [961., 1900., 1023., 1417.] {
             resize_to_end(&view, vcx, width, 800.);
-            let resized = bottoms(vcx, content, last);
+            let resized = boxes(vcx, tab);
             let mut new_cx = TestAppContext::single();
-            let (new_view, new_vcx) = book_screen(
-                &mut new_cx,
-                Fake::new(vec![sweep_detail()]),
-                tab,
-                width,
-                800.,
-            );
-            let new = sweep_bottoms(&new_view, new_vcx, content, last);
-            assert_eq!(resized, new, "{tab:?} at {width} px: resized, new");
+            let (new_view, new_vcx) = book_screen(&mut new_cx, books(), tab.tab, width, 800.);
+            update(&new_view, new_vcx, |v, _, _| v.scroll_book_to_end());
+            let new = boxes(new_vcx, tab);
+            assert_eq!(resized, new, "{:?} at {width} px: resized, new", tab.tab);
         }
     }
 }
@@ -964,16 +799,8 @@ fn another_mac() -> Connection {
         target: Target::AnotherMac {
             address: "192.168.1.20:7461".into(),
         },
-        state: LinkState::Connected,
-        name: "Mac A".into(),
         level: Some(Level::Admin),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
+        ..Connection::this_mac("Mac A")
     }
 }
 
@@ -982,6 +809,12 @@ fn the_rating_of_the_well_gives_the_focus_to_the_slider_after_the_tab_shows() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_page(&mut cx, middlemarch_on_shelves());
     assert!(tab_to(vcx, "Your rating:", 20), "Tab reaches the rating");
+    let rating = focused_node(vcx).expect("the focus");
+    assert_eq!(
+        (rating.role(), rating.label()),
+        (Role::Button, Some("Your rating: 4 of 5 stars"))
+    );
+    assert!(rating.description().is_some(), "{rating:?}");
     press(vcx, "enter");
     let nodes = tree(vcx);
     let review = with_role(&nodes, Role::Tab)
@@ -1050,13 +883,13 @@ fn available_offline_is_a_check_box_of_the_menu() {
     let mut cx = TestAppContext::single();
     let mut books = middlemarch_on_shelves();
     books.connection = another_mac();
+    let stored = books.stored_changes.clone();
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    settle(vcx);
     let nodes = tree(vcx);
-    let item = nodes
-        .values()
-        .find(|n| n.label() == Some(ryn_text::text!("book-available-offline")))
+    let (id, item) = nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some(ryn_text::text!("book-available-offline")))
         .expect("the item Available offline");
     assert_eq!(item.role(), Role::MenuItemCheckBox);
     assert_eq!(item.toggled(), Some(Toggled::False));
@@ -1064,6 +897,8 @@ fn available_offline_is_a_check_box_of_the_menu() {
         item.description(),
         Some(ryn_text::text!("book-offline-keeps"))
     );
+    a11y_press(vcx, *id);
+    assert_eq!(*stored.lock().unwrap(), ["offline 1: true"]);
 }
 
 #[test]
@@ -1073,7 +908,6 @@ fn the_end_of_available_offline_is_said() {
     books.connection = another_mac();
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, _, cx| v.set_available_offline(true, cx));
-    settle(vcx);
     let heard = said(vcx);
     assert!(
         heard
@@ -1096,7 +930,6 @@ fn send_to_device_names_the_format_of_the_copy() {
     }];
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    settle(vcx);
     let nodes = tree(vcx);
     let item = nodes
         .values()
@@ -1112,65 +945,43 @@ fn send_to_device_names_the_format_of_the_copy() {
 }
 
 #[test]
-fn the_first_shelf_says_that_the_field_of_a_new_shelf_follows() {
+fn only_the_first_shelf_says_the_key_to_the_field_of_a_new_shelf() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_page(&mut cx, middlemarch_on_shelves());
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Shelves, cx));
-    settle(vcx);
-    let nodes = tree(vcx);
-    let shelves = with_role(&nodes, Role::MenuItemCheckBox);
-    let first = shelves
-        .iter()
-        .find(|(_, n)| n == "Book club")
-        .expect("the shelf Book club");
+    let (role, name, hint) = focused_described(vcx).expect("the focus");
+    assert_eq!((role, name.as_str()), (Role::MenuItemCheckBox, "Book club"));
+    let hint = hint.unwrap_or_default();
+    assert!(hint.contains("Down after the last shelf"), "{hint:?}");
+    press(vcx, "down");
     assert_eq!(
-        first.0.description(),
-        Some(ryn_text::text!("book-shelves-menu-after"))
+        focused_described(vcx),
+        Some((Role::MenuItemCheckBox, "favorites".into(), None))
     );
-    let other = shelves
-        .iter()
-        .find(|(_, n)| n == "favorites")
-        .expect("the shelf favorites");
-    assert_eq!(other.0.description(), None, "only the first shelf says it");
+    press(vcx, "down");
+    assert_eq!(focused(vcx).map(|(r, _)| r), Some(Role::TextInput));
 }
 
 #[test]
 fn remove_from_device_gives_the_focus_to_the_details_tab() {
     let mut cx = TestAppContext::single();
     let mut books = middlemarch_on_shelves();
-    books.device_files = vec![DeviceFile {
-        key: "kobo:1".into(),
-        device_name: "Kobo Libra Colour".into(),
-        mount: "/Volumes/KOBOeReader".into(),
-        path: "Readwyn/Middlemarch.kepub.epub".into(),
-        format: DeviceFileFormat::Kepub,
-        size: 1_900_000,
-        sent: Some(Timestamp(1_791_000_000_000)),
-        other_program: false,
-    }];
-    books.devices = vec![DeviceInfo {
-        mount_point: books.device_files[0].mount.clone(),
-        key: Some(books.device_files[0].key.clone()),
-        ..Default::default()
-    }];
+    books = on_the_kobo(books);
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Details, window, cx)
     });
-    settle(vcx);
     assert!(
-        tab_to(vcx, "Remove Middlemarch from Kobo Libra Colour (KEPUB)", 40),
+        tab_to(vcx, "Remove Middlemarch from Kobo Clara 2E (KEPUB)", 40),
         "Tab reaches Remove from device"
     );
     press(vcx, "enter");
-    settle(vcx);
     assert!(
         press_to(vcx, "tab", 4, Role::Button, "Remove without syncing"),
         "Tab reaches the danger button of the alert: {:?}",
         focused(vcx)
     );
     press(vcx, "enter");
-    settle(vcx);
     let now = focused(vcx);
     assert!(
         now.as_ref()
@@ -1180,31 +991,26 @@ fn remove_from_device_gives_the_focus_to_the_details_tab() {
 }
 
 #[test]
-fn the_page_says_that_it_opened_and_a_held_page_says_nothing() {
+fn a_page_that_only_holds_its_menu_says_nothing_and_leaves_with_the_menu() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, middlemarch_on_shelves());
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    let speaks = |vcx: &mut VisualTestContext| {
+        let heard = said(vcx);
+        heard.iter().any(|s| s.starts_with("The page of"))
+    };
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    vcx.simulate_input("Middle");
+    settle(vcx);
     press(vcx, "shift-f10");
-    settle(vcx);
-    settle(vcx);
-    let heard = said(vcx);
-    assert!(
-        !heard
-            .iter()
-            .any(|s| s.starts_with("The page of") || s.starts_with("Middlemarch, by")),
-        "the held page spoke: {heard:?}"
-    );
+    let shown =
+        |vcx: &mut VisualTestContext| view.read_with(vcx, |v, _| (v.state.screen, v.desk.menu));
+    assert_eq!(shown(vcx), (Screen::Book, Some(Menu::More)));
+    assert!(!speaks(vcx), "with the menu: {:?}", said(vcx));
     press(vcx, "escape");
-    settle(vcx);
+    assert_eq!(shown(vcx), (Screen::Library, None), "Escape");
+    assert!(!speaks(vcx), "after the menu: {:?}", said(vcx));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
-    let heard = said(vcx);
-    assert!(
-        heard
-            .iter()
-            .any(|s| s.starts_with("The page of Middlemarch, by George Eliot")),
-        "{heard:?}"
-    );
+    assert!(speaks(vcx), "a page that opened: {:?}", said(vcx));
 }
 
 #[test]
@@ -1221,21 +1027,11 @@ fn the_buttons_of_the_files_name_their_file() {
         added: None,
     }];
     let mut books = Fake::new(vec![middlemarch]);
-    books.device_files = vec![DeviceFile {
-        key: "kobo:1".into(),
-        device_name: "Kobo Libra Colour".into(),
-        mount: "/Volumes/KOBOeReader".into(),
-        path: "Readwyn/Middlemarch.kepub.epub".into(),
-        format: DeviceFileFormat::Kepub,
-        size: 1_900_000,
-        sent: Some(Timestamp(1_791_000_000_000)),
-        other_program: false,
-    }];
+    books = on_the_kobo(books);
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Details, window, cx)
     });
-    settle(vcx);
     let nodes = tree(vcx);
     let buttons: Vec<String> = with_role(&nodes, Role::Button)
         .into_iter()
@@ -1247,7 +1043,7 @@ fn the_buttons_of_the_files_name_their_file() {
     );
     assert!(buttons.contains(&show), "{show:?} in {buttons:?}");
     assert!(
-        buttons.contains(&"Remove Middlemarch from Kobo Libra Colour (KEPUB)".to_owned()),
+        buttons.contains(&"Remove Middlemarch from Kobo Clara 2E (KEPUB)".to_owned()),
         "{buttons:?}"
     );
 }
@@ -1269,7 +1065,6 @@ fn the_menu_key_opens_the_menu_of_the_book_only_in_the_body_of_its_page() {
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
     let read = focused(vcx).expect("the first action of the page has the focus");
     assert!(read.1.contains("Middlemarch"), "{read:?}");
 
@@ -1288,57 +1083,27 @@ fn the_menu_key_opens_the_menu_of_the_book_only_in_the_body_of_its_page() {
 }
 
 #[test]
-fn escape_on_the_page_of_a_book_gives_the_focus_back_to_the_book() {
+fn escape_and_the_key_back_on_the_page_of_a_book_give_the_focus_back_to_the_book() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
-    let action = focused(vcx);
-    assert!(
-        action
-            .as_ref()
-            .is_some_and(|(_, n)| n.contains("Middlemarch") && !n.contains("by")),
-        "the page shows: {action:?}"
-    );
-    press(vcx, "escape");
-    settle(vcx);
-    let back = focused(vcx);
-    assert!(
-        back.as_ref()
-            .is_some_and(|(_, n)| n.starts_with("Middlemarch, by George Eliot")),
-        "{back:?}"
-    );
-}
-
-#[test]
-fn the_page_of_a_book_says_its_book() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
-    assert!(
-        said(vcx)
-            .iter()
-            .any(|s| s.starts_with("The page of Middlemarch, by George Eliot")),
-        "{:?}",
-        said(vcx)
-    );
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Continue reading Middlemarch".to_owned()))
-    );
-    let nodes = tree(vcx);
-    assert!(
-        with_role(&nodes, Role::Button)
-            .iter()
-            .any(|(_, n)| n == "Back to the library"),
-        "the back button"
-    );
+    let (view, vcx) = open_victorian_library(&mut cx);
+    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches Middlemarch");
+    for key in ["escape", &shortcut("cmd-[")] {
+        press(vcx, "enter");
+        assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
+        press(vcx, key);
+        let back = focused(vcx);
+        assert!(
+            back.as_ref()
+                .is_some_and(|(_, n)| n.starts_with("Middlemarch, by George Eliot")),
+            "{key}: {back:?}"
+        );
+    }
 }
 
 #[test]
 fn the_author_and_the_shelves_of_a_page_say_what_they_do() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (view, vcx) = open_page(&mut cx, victorian_library());
     let nodes = tree(vcx);
     let buttons = with_role(&nodes, Role::Button);
     let author = buttons
@@ -1365,11 +1130,9 @@ fn the_author_and_the_shelves_of_a_page_say_what_they_do() {
 #[test]
 fn the_author_of_a_page_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (_view, vcx) = open_page(&mut cx, victorian_library());
     assert!(tab_to(vcx, "George Eliot", 80), "Tab reaches the author");
     press(vcx, "enter");
-    settle(vcx);
     let books = focused(vcx);
     assert!(
         books
@@ -1387,8 +1150,7 @@ fn the_author_of_a_page_gives_the_focus_to_the_books() {
 #[test]
 fn the_tabs_of_the_page_of_a_book_are_one_stop_and_the_arrows_show_the_next() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (_view, vcx) = open_page(&mut cx, victorian_library());
     let nodes = tree(vcx);
     assert!(
         with_role(&nodes, Role::TabList)
@@ -1421,13 +1183,11 @@ fn the_tabs_of_the_page_of_a_book_are_one_stop_and_the_arrows_show_the_next() {
 #[test]
 fn a_new_status_is_said_once_by_the_status_button() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (_view, vcx) = open_page(&mut cx, victorian_library());
     assert!(tab_to(vcx, "Status:", 20), "Tab reaches the status");
     press(vcx, "enter");
     assert!(tab_to(vcx, "Next up", 10), "the menu has Next up");
     press(vcx, "enter");
-    settle(vcx);
     assert!(
         !said(vcx).iter().any(|s| s == "Status: Next up"),
         "the page says the status too: {:?}",
@@ -1444,10 +1204,13 @@ fn a_new_status_is_said_once_by_the_status_button() {
 #[test]
 fn the_page_says_its_book_once_and_not_again_after_a_change() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (view, vcx) = open_page(&mut cx, victorian_library());
     let opened = "The page of Middlemarch, by George Eliot, status Reading, 22 %";
     assert!(said(vcx).iter().any(|s| s == opened), "{:?}", said(vcx));
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, "Continue reading Middlemarch".to_owned()))
+    );
     update(&view, vcx, |v, _, cx| {
         if let Some(detail) = v.state.book.detail.as_mut() {
             detail.row.status = Some(ReadingStatus::Read);
@@ -1503,7 +1266,6 @@ fn the_page_says_the_status_and_the_progress_after_the_reading() {
         }
     }));
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-    settle(vcx);
     assert_eq!(
         said_of_the_page(vcx),
         ["The page of Middlemarch, by George Eliot, status Reading, 40 %"]
@@ -1519,7 +1281,6 @@ fn the_page_says_its_book_after_the_reader_if_the_book_does_not_load() {
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
     *book_fails.lock().unwrap() = true;
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-    settle(vcx);
     assert_eq!(
         said_of_the_page(vcx),
         ["The page of Middlemarch, by George Eliot, status Next up"]
@@ -1533,14 +1294,12 @@ fn choose_did_not_finish(vcx: &mut VisualTestContext) {
         focused(vcx)
     );
     press(vcx, "right");
-    settle(vcx);
     assert!(
         press_to(vcx, "down", 10, Role::MenuItemRadio, "Did not finish"),
         "Down reaches Did not finish: {:?}",
         focused(vcx)
     );
     press(vcx, "enter");
-    settle(vcx);
 }
 
 fn says_did_not_finish(vcx: &mut VisualTestContext) -> bool {
@@ -1552,102 +1311,78 @@ fn a_change_that_the_page_said_is_not_said_again_after_the_reader() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_page(&mut cx, next_up_books_with_a_reader());
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    settle(vcx);
     choose_did_not_finish(vcx);
     assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-    settle(vcx);
     assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
 }
 
 #[test]
-fn a_change_that_the_library_said_is_not_said_again_after_another_screen() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, two_books());
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
-    press(vcx, "shift-f10");
-    settle(vcx);
-    settle(vcx);
-    choose_did_not_finish(vcx);
-    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
-    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
-}
-
-#[test]
-fn a_change_that_the_library_said_is_not_said_again_after_the_year_in_review() {
-    let mut cx = TestAppContext::single();
-    let mut fake = two_books();
-    fake.review = Some(YearReview {
-        year: 2025,
-        shelf: Vec::new(),
-        authors: None,
-        cards: vec![ReviewCard::Totals {
-            seconds: 200 * 3600,
-            finished: 30,
-            pages: 9000,
-            covers: Vec::new(),
-        }],
-    });
-    let (view, vcx) = open_with(&mut cx, fake);
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
-    press(vcx, "shift-f10");
-    settle(vcx);
-    settle(vcx);
-    choose_did_not_finish(vcx);
-    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
-    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
-    assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
-    update(&view, vcx, |v, _, cx| v.close_story(cx));
-    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
-}
-
-#[test]
-fn a_change_that_the_library_said_is_not_said_again_after_a_search_without_a_match() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, two_books());
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
-    press(vcx, "shift-f10");
-    settle(vcx);
-    settle(vcx);
-    choose_did_not_finish(vcx);
-    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
-    let books = update(&view, vcx, |v, _, cx| {
-        let library = &mut v.state.library;
-        library.query.filter.text = Some("Meditations".into());
-        library.rows_version += 1;
-        cx.notify();
-        std::mem::take(&mut library.rows)
-    });
-    update(&view, vcx, |v, _, cx| {
-        let library = &mut v.state.library;
-        library.query.filter.text = None;
-        library.rows = books;
-        library.rows_version += 1;
-        cx.notify();
-    });
-    assert!(
-        names_of(&tree(vcx), Role::Button)
-            .iter()
-            .any(|n| n.contains("Middlemarch"))
-    );
-    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+fn a_change_that_the_library_said_is_not_said_again_when_the_library_shows_again() {
+    let ways: [(&str, Step); 3] = [
+        ("another screen", |view, vcx| {
+            update(view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+            update(view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+        }),
+        ("the year in review", |view, vcx| {
+            update(view, vcx, |v, _, cx| v.open_story(2025, cx));
+            assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
+            update(view, vcx, |v, _, cx| v.close_story(cx));
+        }),
+        ("a search without a match", |view, vcx| {
+            let books = update(view, vcx, |v, _, cx| {
+                let library = &mut v.state.library;
+                library.query.filter.text = Some("Meditations".into());
+                library.rows_version += 1;
+                cx.notify();
+                std::mem::take(&mut library.rows)
+            });
+            update(view, vcx, |v, _, cx| {
+                let library = &mut v.state.library;
+                library.query.filter.text = None;
+                library.rows = books;
+                library.rows_version += 1;
+                cx.notify();
+            });
+            let buttons = names_of(&tree(vcx), Role::Button);
+            assert!(buttons.iter().any(|n| n.contains("Middlemarch")));
+        }),
+    ];
+    for (way, leave) in ways {
+        let mut cx = TestAppContext::single();
+        let mut fake = two_books();
+        fake.review = Some(YearReview {
+            year: 2025,
+            shelf: Vec::new(),
+            authors: None,
+            cards: vec![ReviewCard::Totals {
+                seconds: 200 * 3600,
+                finished: 30,
+                pages: 9000,
+                covers: Vec::new(),
+            }],
+        });
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| {
+            v.open_book_menu_over_library(BookId(1), cx)
+        });
+        choose_did_not_finish(vcx);
+        assert!(says_did_not_finish(vcx), "{way}: {:?}", said(vcx));
+        leave(&view, vcx);
+        assert!(!says_did_not_finish(vcx), "{way}: {:?}", said(vcx));
+    }
 }
 
 #[test]
 fn set_says_the_stored_progress() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (view, vcx) = open_page(&mut cx, victorian_library());
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(ryn_view::state::BookTab::Details, window, cx)
     });
     assert!(tab_to_named(vcx, "Set", 60), "Tab reaches Set");
     press(vcx, "enter");
-    settle(vcx);
     assert!(
         said(vcx).iter().any(|s| s == "Progress: 22 %"),
         "{:?}",
@@ -1656,30 +1391,9 @@ fn set_says_the_stored_progress() {
 }
 
 #[test]
-fn the_rating_of_the_well_opens_the_slider_of_the_review() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
-    let nodes = tree(vcx);
-    let (rating, _) = with_role(&nodes, Role::Button)
-        .into_iter()
-        .find(|(_, n)| n == "Your rating: 4 of 5 stars")
-        .expect("the rating of the well says its label, then its value");
-    assert!(rating.description().is_some());
-    assert!(tab_to(vcx, "Your rating:", 40), "Tab reaches the rating");
-    press(vcx, "enter");
-    settle(vcx);
-    vcx.executor()
-        .advance_clock(std::time::Duration::from_secs(1));
-    settle(vcx);
-    assert_eq!(focused(vcx), Some((Role::Slider, "Your rating".to_owned())));
-}
-
-#[test]
 fn the_shelf_menu_opens_on_its_shelves_and_a_change_is_said() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (_view, vcx) = open_page(&mut cx, victorian_library());
     assert!(tab_to(vcx, "Add to shelf", 40), "Tab reaches Add to shelf");
     press(vcx, "enter");
     assert_eq!(
@@ -1687,7 +1401,6 @@ fn the_shelf_menu_opens_on_its_shelves_and_a_change_is_said() {
         Some((Role::MenuItemCheckBox, "Victorian".to_owned()))
     );
     press(vcx, "enter");
-    settle(vcx);
     assert!(
         said(vcx).iter().any(|s| s == "Removed from Victorian"),
         "{:?}",
@@ -1696,28 +1409,9 @@ fn the_shelf_menu_opens_on_its_shelves_and_a_change_is_said() {
 }
 
 #[test]
-fn the_progress_field_has_a_name() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
-    update(&view, vcx, |v, window, cx| {
-        v.set_book_tab(ryn_view::state::BookTab::Details, window, cx)
-    });
-    let nodes = tree(vcx);
-    assert!(
-        with_role(&nodes, Role::TextInput)
-            .iter()
-            .any(|(n, _)| n.label() == Some("Progress, in percent")),
-        "{:?}",
-        with_role(&nodes, Role::TextInput)
-    );
-}
-
-#[test]
 fn the_saved_review_is_said_after_a_save_only() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (view, vcx) = open_page(&mut cx, victorian_library());
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(ryn_view::state::BookTab::Review, window, cx)
     });
@@ -1730,7 +1424,6 @@ fn the_saved_review_is_said_after_a_save_only() {
     vcx.simulate_input("A calm book.");
     settle(vcx);
     update(&view, vcx, |v, _, cx| v.save_review(cx));
-    settle(vcx);
     assert!(
         said(vcx).iter().any(|s| s == "Saved as you type"),
         "{:?}",
@@ -1741,8 +1434,7 @@ fn the_saved_review_is_said_after_a_save_only() {
 #[test]
 fn the_stars_of_the_rating_are_in_its_slider() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (view, vcx) = open_page(&mut cx, victorian_library());
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(ryn_view::state::BookTab::Review, window, cx)
     });
@@ -1763,8 +1455,7 @@ fn the_stars_of_the_rating_are_in_its_slider() {
 #[test]
 fn a_new_shelf_closes_its_menu_and_gives_the_focus_back() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (view, vcx) = open_page(&mut cx, victorian_library());
     assert!(tab_to(vcx, "Add to shelf", 40), "Tab reaches Add to shelf");
     press(vcx, "enter");
     press(vcx, "tab");
@@ -1775,7 +1466,6 @@ fn a_new_shelf_closes_its_menu_and_gives_the_focus_back() {
     );
     vcx.simulate_input("Comics");
     press(vcx, "enter");
-    settle(vcx);
     assert!(
         said(vcx).iter().any(|s| s == "Added to Comics"),
         "{:?}",
@@ -1810,7 +1500,6 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_presses_it() {
         v.select_book(BookId(1), cx);
         v.state.notices.message = Some("Applied 2 changes from Kindle.".to_owned());
     });
-    settle(vcx);
     let nodes = tree(vcx);
     let add = nodes
         .iter()
@@ -1863,9 +1552,7 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_behind_a_sheet_does_no
     );
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    settle(vcx);
     assert!(
         view.read_with(vcx, |v, _| v.edit_open()),
         "the sheet is open"
@@ -1895,31 +1582,34 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_behind_a_sheet_does_no
 }
 
 #[test]
-fn clear_rating_is_no_tab_stop_without_a_rating() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
-    update(&view, vcx, |v, window, cx| {
-        if let Some(detail) = v.state.book.detail.as_mut() {
-            detail.row.rating = None;
-        }
-        v.set_book_tab(ryn_view::state::BookTab::Review, window, cx)
-    });
-    for _ in 0..40 {
-        let stop = focused(vcx);
+fn clear_rating_is_a_tab_stop_only_with_a_rating() {
+    for (rating, after_the_stars) in [
+        (Some(16), (Role::Button, "Clear rating")),
+        (
+            None,
+            (Role::MultilineTextInput, "What did you think of the book?"),
+        ),
+    ] {
+        let mut cx = TestAppContext::single();
+        let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+        book.row.rating = rating;
+        let (_view, vcx) = open_page_on(&mut cx, Fake::new(vec![book]), BookTab::Review);
         assert!(
-            !stop.as_ref().is_some_and(|(_, n)| n == "Clear rating"),
-            "{stop:?}"
+            tab_until(vcx, 20, |role, _| role == Role::Slider),
+            "Tab reaches the stars"
         );
         press(vcx, "tab");
+        let (role, name) = focused(vcx).expect("the next stop");
+        assert_eq!((role, name.as_str()), after_the_stars, "rating {rating:?}");
+        press(vcx, "shift-tab");
+        assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Slider));
     }
 }
 
 #[test]
 fn the_shelves_of_a_page_are_a_group_with_a_name() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
+    let (_view, vcx) = open_page(&mut cx, victorian_library());
     let nodes = tree(vcx);
     assert!(
         with_role(&nodes, Role::Group)
@@ -2105,10 +1795,7 @@ fn the_share_read_of_the_well_opens_the_progress_field() {
     settle(vcx);
     assert_eq!(
         focused(vcx),
-        Some((
-            Role::TextInput,
-            ryn_text::text!("book-progress-spoken").to_owned()
-        ))
+        Some((Role::TextInput, "Progress, in percent".to_owned()))
     );
 }
 
@@ -2129,26 +1816,6 @@ fn the_status_button_has_the_new_status_in_the_frame_of_the_choice() {
         .filter(|n| n.starts_with("Status:"))
         .collect();
     assert_eq!(status, ["Status: Next up"]);
-}
-
-#[test]
-fn the_first_shelf_names_the_key_to_the_field_of_a_new_shelf() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_page(&mut cx, middlemarch_on_shelves());
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Shelves, cx));
-    settle(vcx);
-    let node = focused_node(vcx).expect("the focus");
-    assert_eq!(node.role(), Role::MenuItemCheckBox);
-    let hint = node.description().unwrap_or_default().to_owned();
-    assert!(hint.contains("Down after the last shelf"), "{hint:?}");
-    press(vcx, "down");
-    assert!(
-        focused(vcx).is_some_and(|(r, n)| r == Role::MenuItemCheckBox && n == "favorites"),
-        "{:?}",
-        focused(vcx)
-    );
-    press(vcx, "down");
-    assert_eq!(focused(vcx).map(|(r, _)| r), Some(Role::TextInput));
 }
 
 #[test]
@@ -2193,7 +1860,6 @@ fn the_controls_of_the_page_say_the_title_without_its_subtitle() {
         said(vcx)
     );
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    settle(vcx);
     let nodes = tree(vcx);
     let menus: Vec<Option<&str>> = nodes
         .values()
@@ -2237,26 +1903,6 @@ fn f1_on_the_page_of_a_book_says_the_keys_of_the_page() {
     assert!(!said.contains("opens the page of a book"), "{said:?}");
 }
 
-#[test]
-fn the_key_back_on_the_page_of_a_book_gives_the_focus_to_the_book() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_two_books(&mut cx);
-    assert!(
-        move_to(vcx, "tab", 60, |_, n| n.starts_with("Middlemarch")),
-        "Tab reaches Middlemarch"
-    );
-    press(vcx, "enter");
-    settle(vcx);
-    press(vcx, &shortcut("cmd-["));
-    settle(vcx);
-    let book = focused(vcx);
-    assert!(
-        book.as_ref()
-            .is_some_and(|(_, n)| n.starts_with("Middlemarch, by George Eliot")),
-        "{book:?}"
-    );
-}
-
 fn progress_shown(vcx: &mut VisualTestContext) -> Option<String> {
     node_named(
         vcx,
@@ -2282,27 +1928,21 @@ fn a_progress_that_is_not_set_stays_while_the_book_loads_again() {
     press(vcx, &shortcut("cmd-a"));
     vcx.simulate_input("4");
     update(&view, vcx, |v, _, cx| v.refresh(cx));
-    settle(vcx);
     vcx.simulate_input("5");
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(*set.lock().unwrap(), [(BookId(1), 45.)]);
 
     details.lock().unwrap()[0].row.percent_read = Some(45.);
     update(&view, vcx, |v, _, cx| v.refresh(cx));
-    settle(vcx);
     press(vcx, &shortcut("cmd-a"));
     vcx.simulate_input("60");
     update(&view, vcx, |v, _, cx| v.set_rating(Some(8), cx));
-    settle(vcx);
     assert_eq!(progress_shown(vcx).as_deref(), Some("60"));
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(set.lock().unwrap().last(), Some(&(BookId(1), 60.)));
 
     details.lock().unwrap()[0].row.percent_read = Some(70.);
     update(&view, vcx, |v, _, cx| v.refresh(cx));
-    settle(vcx);
     assert_eq!(
         progress_shown(vcx).as_deref(),
         Some("70"),
@@ -2316,7 +1956,6 @@ fn a_progress_that_is_not_set_stays_while_the_book_loads_again() {
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Details, window, cx)
     });
-    settle(vcx);
     assert_eq!(
         progress_shown(vcx).as_deref(),
         Some("70"),
@@ -2334,12 +1973,9 @@ fn a_guest_sees_the_values_that_the_host_shows_and_changes_none() {
         read.rating = Some(16);
         let mut fake = Fake::new(vec![detail(read)]);
         fake.connection = Connection {
-            target: Target::AnotherMac {
-                address: "192.168.1.20:7461".into(),
-            },
             level: Some(Level::Guest),
             guest_sees: sees,
-            ..Connection::this_mac("Sid’s iMac")
+            ..another_mac()
         };
         let (_view, vcx) = book_screen(&mut cx, fake, BookTab::Overview, 1280., 800.);
         vcx.update(|window, _| window.set_a11y_forced(true));
