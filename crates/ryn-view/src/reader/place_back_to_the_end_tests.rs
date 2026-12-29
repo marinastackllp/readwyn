@@ -356,8 +356,17 @@ fn assert_not_read(model: &mut ReaderModel, geometry: Geometry, what: &str) {
     assert_ne!(at_quit(model), at(END.0, END.1), "{what}");
 }
 
+fn assert_read_if(read: bool, model: &mut ReaderModel, geometry: Geometry, what: &str) {
+    if read {
+        frame(model, geometry);
+        assert_read(model, geometry, what);
+    } else {
+        assert_not_read(model, geometry, what);
+    }
+}
+
 #[test]
-fn page_turns_to_the_kept_page_in_a_new_layout_do_not_read_the_book() {
+fn page_turns_to_the_kept_page_in_a_new_layout_keep_the_end_only_in_a_look() {
     let [two, one, ..] = shapes();
     for (from, to) in [(two, two), (two, one), (one, one)] {
         for why in [KeptFor::Look, KeptFor::Jump] {
@@ -372,13 +381,13 @@ fn page_turns_to_the_kept_page_in_a_new_layout_do_not_read_the_book() {
                 frame(&mut model, to.2);
             }
             assert!(!model.at_last_spread(), "{what}: pages follow");
-            assert_not_read(&mut model, to.2, &what);
+            assert_read_if(why == KeptFor::Look, &mut model, to.2, &what);
         }
     }
 }
 
 #[test]
-fn a_jump_to_the_kept_page_without_back_does_not_read_the_book() {
+fn a_jump_to_the_kept_page_without_back_keeps_the_end_only_if_the_stored_place_stayed() {
     let ways: [(&str, Move); 3] = [
         ("the slider", |m| m.go_to(1, 35)),
         ("the End key", |m| m.go_to(1, 40)),
@@ -397,7 +406,9 @@ fn a_jump_to_the_kept_page_without_back_does_not_read_the_book() {
                         frame(&mut model, shape.2);
                     }
                     go(&mut model);
-                    assert_not_read(&mut model, shape.2, &what);
+                    let never_left = way == "the End key" && frames == 0;
+                    let read = why == KeptFor::Look || never_left;
+                    assert_read_if(read, &mut model, shape.2, &what);
                 }
             }
         }

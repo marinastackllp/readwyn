@@ -95,6 +95,14 @@ pub enum KeptFor {
     Jump,
 }
 
+/// The last turn or scroll, or the open of the book.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arrival {
+    Opened,
+    Moved,
+    Shown,
+}
+
 pub struct ReaderPlace {
     pub spread: SpreadRef,
     /// From the top of the page `spread` to the top of the view.
@@ -117,7 +125,6 @@ pub struct ReaderPlace {
     pub kept_end: Option<u32>,
     pub kept_for: KeptFor,
     pub kept_jump: Option<(u32, u32)>,
-    pub moved_on: bool,
     pub kept_heard: bool,
     pub kept_for_add: Option<ReadingPosition>,
     pub time_left: Option<TimeLeft>,
@@ -140,9 +147,9 @@ pub struct ReaderPlace {
     pub jumped: bool,
     /// It stays after a new layout that shows an earlier spread, so the book stays read.
     pub end: Option<u32>,
-    /// Only in this layout can the last spread become [`Self::end`]: a smaller text or a wider
-    /// window can show the last spread too.
-    pub moved_in: Option<(Option<Geometry>, Option<LayoutKey>)>,
+    /// Only the first layout that shows the place can make the last spread [`Self::end`]: a
+    /// smaller text or a wider window can show the last spread too.
+    pub arrival: Arrival,
 }
 
 pub struct ReaderMarks {
@@ -281,7 +288,6 @@ impl ReaderModel {
                 kept_end: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,
-                moved_on: false,
                 kept_heard: false,
                 kept_for_add: None,
                 time_left: None,
@@ -297,7 +303,7 @@ impl ReaderModel {
                 opening: target.map(|offset| (chapter, offset)),
                 jumped: target.is_some(),
                 end,
-                moved_in: None,
+                arrival: Arrival::Opened,
             },
             marks: ReaderMarks {
                 selection: None,

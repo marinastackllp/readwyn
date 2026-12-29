@@ -13,7 +13,8 @@ use super::folio;
 use super::geometry::Geometry;
 use super::layout::{Measure, Need};
 use super::model::{
-    KeptFor, LayoutKey, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration,
+    Arrival, KeptFor, LayoutKey, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn,
+    turn_duration,
 };
 use super::pages::spread_need;
 use super::source::Source;
@@ -426,20 +427,42 @@ impl ReaderModel {
     }
 
     pub fn at_end_of_book(&self) -> bool {
-        let moved_here = || {
-            let moved_in = self.place.moved_in;
-            !self.place.jumped && moved_in.is_none_or(|layout| layout == self.shown_in())
-        };
-        self.place.end.is_some() || (moved_here() && self.at_last_spread())
+        let arrives = !self.place.jumped && self.place.arrival != Arrival::Shown;
+        self.place.end.is_some() || (arrives && self.at_last_spread())
     }
 
-    pub(super) fn shown_in(&self) -> (Option<Geometry>, Option<LayoutKey>) {
-        (self.pages.geometry, self.pages.layout_key)
+    fn knows_last_spread(&self) -> bool {
+        if let Some(geometry) = self.pages.geometry.filter(|g| g.scroll) {
+            let height = geometry.view_height;
+            return self.column().knows_end(self.column_place(), height);
+        }
+        let after = self
+            .place
+            .spread
+            .page
+            .saturating_add(self.pages.pages_per_spread());
+        let layout = self.pages.layouts.get(&self.place.spread.chapter);
+        layout.is_some_and(|layout| layout.complete || after < layout.pages.len())
+    }
+
+    pub(super) fn is_stored(&self, chapter: u32, offset: u32) -> bool {
+        let path = self.doc.book.chapters.get(chapter as usize);
+        let saved = self.place.saved.as_ref();
+        saved.is_some_and(|s| Some(&s.chapter) == path && s.offset == offset)
+    }
+
+    pub(super) fn keep_stored_end(&mut self, chapter: u32, offset: u32) {
+        if (chapter, offset) == self.end_of_book(true) && self.is_stored(chapter, offset) {
+            self.place.end = Some(offset);
+        }
     }
 
     pub(super) fn keep_end_of_book(&mut self) {
         if self.place.end.is_none() && self.at_end_of_book() {
             self.place.end = self.book_end().map(|(_, _, end)| end);
+        }
+        if self.place.target.is_none() && self.knows_last_spread() {
+            self.place.arrival = Arrival::Shown;
         }
     }
 
@@ -452,9 +475,8 @@ impl ReaderModel {
         self.place.anchor = None;
         self.place.jumped = false;
         self.place.kept_jump = None;
-        self.place.moved_on = true;
         self.place.end = None;
-        self.place.moved_in = Some(self.shown_in());
+        self.place.arrival = Arrival::Moved;
         self.resolve_last_spread();
         self.keep_end_of_book();
         if self
@@ -579,9 +601,6 @@ impl ReaderModel {
 
     pub fn settle(&mut self, scroll: bool) -> bool {
         self.keep_end_of_book();
-        let shown_in = self.shown_in();
-        let same = self.place.moved_in.is_none_or(|layout| layout == shown_in);
-        self.place.moved_in = Some(if same { shown_in } else { (None, None) });
         let page = (self.place.spread, self.at_end_of_book());
         if !scroll || self.place.settled_page != Some(page) {
             self.place.settled_page = Some(page);
@@ -827,7 +846,6 @@ impl ReaderModel {
     pub fn go_to(&mut self, chapter: u32, offset: u32) {
         if self.place.kept_jump != Some((chapter, offset)) {
             self.leave_kept_jump();
-            self.place.moved_on = true;
         }
         self.keep_end_of_book();
         let end = self.place.end;

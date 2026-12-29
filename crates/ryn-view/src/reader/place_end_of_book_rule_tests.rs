@@ -19,6 +19,7 @@ struct Reading {
     model: ReaderModel,
     geometry: Geometry,
     library: Stored,
+    loaded: bool,
 }
 
 fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
@@ -41,6 +42,10 @@ fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
 
 impl Reading {
     fn open(lengths: &[u32], stored: Stored, shape: Shape) -> Reading {
+        Reading::open_with(lengths, stored, shape, true)
+    }
+
+    fn open_with(lengths: &[u32], stored: Stored, shape: Shape, loaded: bool) -> Reading {
         let doc = model(ReaderSettings::default(), 300.0).doc;
         let names = (0..lengths.len()).map(|chapter| format!("c{chapter}.xhtml"));
         let book = ReaderBook {
@@ -55,9 +60,27 @@ impl Reading {
             model: ReaderModel::new(doc.source, book, ReaderSettings::default()),
             geometry: geometry_of(ReadingView::Pages),
             library: stored,
+            loaded,
         };
         reading.use_shape(shape);
         reading
+    }
+
+    fn load(&mut self) {
+        self.loaded = true;
+        self.lay_out();
+        self.frame();
+    }
+
+    fn lay_out(&mut self) {
+        let characters = self.model.doc.settings.font_size.expect("a size") as u32;
+        let lengths = self.model.doc.book.chapter_lengths.clone();
+        for (chapter, length) in (0..).zip(lengths) {
+            if self.loaded || chapter + 1 < self.model.doc.book.chapters.len() as u32 {
+                let pages = pages(length, characters);
+                self.model.pages.layouts.insert(chapter, pages);
+            }
+        }
     }
 
     fn use_shape(&mut self, (shown, characters): Shape) {
@@ -79,10 +102,7 @@ impl Reading {
             scroll: shown == 0,
             ..key(characters as f32)
         });
-        for (chapter, length) in (0..).zip(self.model.doc.book.chapter_lengths.clone()) {
-            let pages = pages(length, characters);
-            self.model.pages.layouts.insert(chapter, pages);
-        }
+        self.lay_out();
         self.frame();
     }
 
@@ -100,6 +120,9 @@ impl Reading {
             model.update_column(self.geometry, &NoMeasure);
         } else {
             model.update_spread_layouts(self.geometry, &NoMeasure);
+        }
+        if model.place.turn.is_some() || model.place.target.is_some() {
+            return;
         }
         model.settle_back();
         if model.settle(self.geometry.scroll) {
@@ -403,28 +426,106 @@ fn a_new_layout_that_shows_the_kept_page_ends_a_look_at_the_end_and_a_jump_below
     }
 }
 
+const MOVES_TO_THE_KEPT_PAGE: [(&str, Act); 5] = [
+    ("a look", |r| r.look((1, 35))),
+    ("the slider", |r| r.go((1, 35))),
+    ("the End key", |r| r.go((1, 40))),
+    ("the contents", |r| r.contents((1, 35))),
+    ("a larger text", |r| r.use_shape((1, 400))),
+];
+
 #[test]
-fn only_a_look_gives_the_end_again_on_the_kept_page() {
-    let ways: [Way; 4] = [
-        ("a look", |r| r.look((1, 35)), true),
-        ("the slider", |r| r.go((1, 35)), false),
-        ("the End key", |r| r.go((1, 40)), false),
-        ("the contents", |r| r.contents((1, 35)), false),
-    ];
+fn each_move_to_the_kept_page_gives_the_end_again_in_a_look_and_none_after_a_jump() {
     for shape in LAYOUTS {
-        for (way, act, reads) in ways {
+        for (way, act) in MOVES_TO_THE_KEPT_PAGE {
             for why in [KeptFor::Look, KeptFor::Jump] {
+                let what = format!("{shape:?}, {way}, {why:?}");
                 let mut reading = finished(shape);
-                reading.jump(why, FAR);
-                act(&mut reading);
-                let reads = reads && why == KeptFor::Look;
+                reading.jump(why, (1, 0));
                 if reading.model.place.back_to.is_none() {
-                    reading.assert_read(reads, &format!("{shape:?}, {way}, {why:?}"));
+                    continue;
+                }
+                act(&mut reading);
+                if (way, why) == ("a look", KeptFor::Jump) {
+                    assert!(reading.model.place.back_to.is_some(), "{what}");
+                    assert!(reading.model.percent() < 100, "{what}");
                 } else {
-                    assert_eq!((way, why), ("a look", KeptFor::Jump), "{shape:?}");
-                    assert!(reading.model.percent() < 100, "{shape:?}");
+                    assert_eq!(reading.model.place.back_to, None, "{what}");
+                    reading.assert_read(why == KeptFor::Look, &what);
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn a_look_from_the_end_stores_no_lower_place_until_stay_here() {
+    let moves: [(&str, Act); 5] = [
+        ("the slider", |r| r.go((0, 65))),
+        ("the contents", |r| r.contents((0, 65))),
+        ("page turns", |r| {
+            r.turn(Direction::Forward);
+            r.turn(Direction::Backward);
+        }),
+        ("the Home key", |r| r.go((0, 0))),
+        ("a new layout", |r| r.use_shape((1, 20))),
+    ];
+    for shape in LAYOUTS {
+        for (way, act) in moves {
+            let mut reading = finished(shape);
+            reading.look(FAR);
+            act(&mut reading);
+            reading.assert_looks(&format!("{shape:?}, {way}"));
+            assert_eq!(at_quit(&mut reading.model), None, "{shape:?}, {way}");
+        }
+    }
+}
+
+const SHAPES_BEFORE_THE_LOAD: [&[Shape]; 5] =
+    [&[], &[ONE], &[TWO], &[(2, 20)], &[(1, 5), (0, 20), (1, 20)]];
+
+#[test]
+fn a_turn_to_the_last_page_counts_when_its_chapter_loads_after_new_layouts() {
+    for shape in [TWO, ONE] {
+        for new in SHAPES_BEFORE_THE_LOAD {
+            let what = format!("{shape:?}, {new:?}");
+            let mut reading = Reading::open_with(&[20, 5], None, shape, false);
+            reading.turn_to(|model| model.place.spread.chapter == 1);
+            new.iter().for_each(|shape| reading.use_shape(*shape));
+            assert!(reading.model.percent() < 100, "{what}: the wait");
+            reading.load();
+            reading.assert_read(true, &what);
+        }
+    }
+}
+
+#[test]
+fn a_turn_to_a_chapter_that_loads_late_does_not_read_its_later_pages() {
+    for shape in [TWO, ONE] {
+        for new in SHAPES_BEFORE_THE_LOAD {
+            let what = format!("{shape:?}, {new:?}");
+            let mut reading = Reading::open_with(&[20, 200], None, shape, false);
+            reading.turn_to(|model| model.place.spread.chapter == 1);
+            new.iter().for_each(|shape| reading.use_shape(*shape));
+            reading.load();
+            reading.assert_read(false, &what);
+            reading.use_shape((shape.0, 400));
+            assert!(reading.model.at_last_spread());
+            reading.assert_read(false, &format!("{what}, larger pages"));
+        }
+    }
+}
+
+#[test]
+fn a_book_that_fits_and_loads_late_is_read_after_new_layouts() {
+    for shape in LAYOUTS {
+        for new in SHAPES_BEFORE_THE_LOAD {
+            let what = format!("{shape:?}, {new:?}");
+            let mut reading = Reading::open_with(&[5], None, shape, false);
+            new.iter().for_each(|shape| reading.use_shape(*shape));
+            assert!(reading.model.percent() < 100, "{what}: the wait");
+            reading.load();
+            reading.assert_read(true, &what);
         }
     }
 }
@@ -468,5 +569,34 @@ fn page_turns_read_the_book_after_a_layout_that_only_showed_its_last_page() {
         reading.assert_read(false, "back");
         reading.turn_to(|model| model.place.end.is_some());
         reading.assert_read(true, "the turn to the last page");
+    }
+}
+
+#[test]
+fn a_finished_book_that_loads_late_stays_read_after_the_end_key() {
+    let ways: [(&str, Act); 4] = [
+        ("End", |r| r.go((1, 40))),
+        ("a new layout, End", |r| {
+            r.use_shape((1, 5));
+            r.go((1, 40));
+        }),
+        ("End, a new layout", |r| {
+            r.go((1, 40));
+            r.use_shape((2, 20));
+        }),
+        ("the slider, End", |r| {
+            r.go((1, 5));
+            r.go((1, 40));
+        }),
+    ];
+    for shape in LAYOUTS {
+        for (way, act) in ways {
+            let what = format!("{shape:?}, {way}");
+            let mut reading = Reading::open_with(&BOOK, at("c1.xhtml", 40), shape, false);
+            act(&mut reading);
+            reading.load();
+            reading.assert_read(true, &what);
+            assert_eq!(at_quit(&mut reading.model), None, "{what}");
+        }
     }
 }

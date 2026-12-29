@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::layout::{ChapterLayout, Line, Measure, Need, Page, PlacedImage};
-use super::model::{ReaderModel, SpreadRef};
+use super::model::{Arrival, ReaderModel, SpreadRef};
 
 /// A page of the view Scroll is a measure of the text, not a sheet: it gives the page numbers, so
 /// they do not change with the height of the window.
@@ -212,6 +212,12 @@ impl Column<'_> {
             (bottom, true) if bottom < height => self.moved(place, bottom - height, height),
             _ => place,
         }
+    }
+
+    pub fn knows_end(&self, place: Place, height: f32) -> bool {
+        let below = height + 1.0;
+        let (bottom, end) = self.reach(place, below);
+        end || bottom >= below
     }
 
     pub fn at_end(&self, place: Place, height: f32) -> bool {
@@ -563,9 +569,8 @@ impl ReaderModel {
         self.place.anchor = None;
         self.place.opening = None;
         self.place.jumped = false;
-        self.place.moved_on = true;
         self.place.end = None;
-        self.place.moved_in = Some(self.shown_in());
+        self.place.arrival = Arrival::Moved;
         self.keep_end_of_book();
         true
     }
@@ -651,6 +656,7 @@ impl ReaderModel {
             self.set_column_place(place);
             self.place.anchor = Some(offset);
             self.place.target = None;
+            self.keep_stored_end(chapter, offset);
         }
     }
 
