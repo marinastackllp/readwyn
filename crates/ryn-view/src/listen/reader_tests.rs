@@ -135,7 +135,13 @@ fn without_a_voice_the_offer_shows_and_its_download_starts_listening() {
     );
     assert!(listen.polls());
     assert!(listen.apply_offer_pack(Some(pack(DictionaryState::Ready))));
+    listen.apply_start(ListenStart::Started(heart()));
+    assert_eq!(listen.offer, None);
+    assert!(listen.bar_shows());
+}
 
+#[test]
+fn a_language_without_voices_says_so_until_the_user_closes_the_offer() {
     let mut none = ReaderListen::default();
     none.begin_open();
     none.apply_start(ListenStart::NoVoice {
@@ -185,12 +191,15 @@ fn the_highlight_is_the_word_that_plays() {
     listen.apply_start(ListenStart::Started(heart()));
     let mut state = playing(2, 10, 40);
     state.word = Some(14..19);
-    listen.apply_state(state);
+    listen.apply_state(state.clone());
     assert_eq!(listen.spoken_word(), Some((2, 14..19)));
     listen.apply_state(playing(2, 10, 40));
     assert_eq!(listen.spoken_word(), None);
+    listen.apply_state(state);
     listen.close();
     assert_eq!(listen.spoken_word(), None);
+    assert!(listen.begin_open());
+    assert_eq!(listen.spoken_word(), None, "the word of the last listening");
 }
 
 #[test]
@@ -260,19 +269,23 @@ fn the_mark_of_a_narration_is_the_whole_part_and_the_page_follows_each_part() {
 
 #[test]
 fn the_start_of_listening_says_its_voice() {
+    let bar = "The player bar is under the page: Tab reaches it after the page number.";
     let narration = ListenState {
         narration: true,
         ..playing(0, 0, 10)
     };
-    assert_eq!(
-        spoken_start(&narration),
-        "Listening with Narration. The player bar is under the page: Tab reaches it after the \
-         page number."
-    );
-    assert_eq!(
-        spoken_start(&ListenState::default()),
-        "Listening. The player bar is under the page: Tab reaches it after the page number."
-    );
+    let voice = ListenState {
+        voice: Some(emma()),
+        automatic: true,
+        ..playing(0, 0, 10)
+    };
+    for (state, started) in [
+        (narration, "Listening with Narration."),
+        (voice, "Listening with Emma, British, Natural."),
+        (ListenState::default(), "Listening."),
+    ] {
+        assert_eq!(spoken_start(&state), format!("{started} {bar}"));
+    }
 }
 
 #[test]
@@ -371,20 +384,6 @@ fn emma() -> VoiceOption {
 }
 
 #[test]
-fn the_start_of_listening_says_the_voice_with_its_accent() {
-    let state = ListenState {
-        voice: Some(emma()),
-        automatic: true,
-        ..playing(0, 0, 10)
-    };
-    assert_eq!(
-        spoken_start(&state),
-        "Listening with Emma, British, Natural. The player bar is under the page: Tab reaches \
-         it after the page number."
-    );
-}
-
-#[test]
 fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     let mut listen = ReaderListen {
         open: true,
@@ -398,6 +397,7 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     };
     let before = listen.poll_mark();
     assert!(before.is_some());
+    listen.state.narration = true;
     assert!(listen.choose_voice("natural-emma", true));
     assert_eq!(
         listen.state.voice.as_ref().map(|v| v.id.as_str()),
@@ -427,6 +427,31 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     assert!(listen.state.automatic);
     listen.choice_failed();
     assert!(listen.poll_mark().is_some());
+}
+
+#[test]
+fn a_choice_of_the_narration_shows_at_once() {
+    let mut listen = ReaderListen {
+        open: true,
+        state: ListenState {
+            voice: Some(heart()),
+            ..playing(0, 0, 10)
+        },
+        ..ReaderListen::default()
+    };
+    let before = listen.poll_mark();
+    listen.choose_narration();
+    assert_eq!(crate::listen::model::chip_label(&listen.state), "Narration");
+    assert!(
+        !listen.poll_is_current(before),
+        "a poll from before the choice gives the chip the old voice again"
+    );
+    assert_eq!(listen.poll_mark(), None);
+    listen.close();
+    assert!(
+        listen.poll_mark().is_some(),
+        "the next listening does not wait for the choice"
+    );
 }
 
 #[test]

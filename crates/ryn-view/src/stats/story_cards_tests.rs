@@ -169,21 +169,6 @@ fn names(review: &YearReview) -> Vec<&'static str> {
 }
 
 #[test]
-fn each_kind_of_card_has_its_place() {
-    let cards = all_cards();
-    for card in &cards {
-        let places = kinds().iter().filter(|is| is(card)).count();
-        assert_eq!(places, 1, "{card:?} has one place in the order");
-    }
-    let review = full();
-    let shown = story_cards(&review)
-        .iter()
-        .filter(|c| matches!(c, StoryCard::Review(_)))
-        .count();
-    assert_eq!(shown, cards.len(), "the story shows each card of the core");
-}
-
-#[test]
 fn a_full_year_has_twenty_cards_in_the_order_of_the_table() {
     assert_eq!(
         names(&full()),
@@ -209,6 +194,16 @@ fn a_full_year_has_twenty_cards_in_the_order_of_the_table() {
             "closing",
             "summary",
         ]
+    );
+    let review = full();
+    let shown = story_cards(&review)
+        .iter()
+        .filter(|card| matches!(card, StoryCard::Review(_)))
+        .count();
+    assert_eq!(
+        shown,
+        all_cards().len(),
+        "the story shows each card of the core once"
     );
 }
 
@@ -254,6 +249,11 @@ fn a_lead_in_goes_with_its_cards() {
         "no top author or genre: no \"Other places\"; no authors: no \"Conversation\"; no \
          shelf: no breather"
     );
+    let nobody = YearReview {
+        authors: authors(0),
+        ..review.clone()
+    };
+    assert_eq!(names(&nobody), names(&review), "no author has a name");
     let empty_shelf = YearReview {
         shelf: vec![ShelfMonth {
             month: 2,
@@ -274,8 +274,8 @@ fn a_lead_in_goes_with_its_cards() {
 fn each_card_has_its_time() {
     let review = full();
     let cards = story_cards(&review);
-    assert_eq!(card_time(&cards[0]), FRAMING_TIME);
-    assert_eq!(card_time(&cards[1]), CARD_TIME);
+    assert_eq!(card_time(&cards[0]), Duration::from_secs(6));
+    assert_eq!(card_time(&cards[1]), Duration::from_secs(10));
     let shelf = cards
         .iter()
         .find(|c| matches!(c, StoryCard::Shelf(_)))
@@ -288,7 +288,7 @@ fn each_card_has_its_time() {
         .iter()
         .find(|c| matches!(c, StoryCard::Authors(_)))
         .expect("the authors");
-    assert_eq!(card_time(authors), CARD_TIME);
+    assert_eq!(card_time(authors), Duration::from_secs(10));
 }
 
 #[test]
@@ -372,6 +372,10 @@ fn the_shelf_names_the_last_book_of_each_month() {
     );
     assert_eq!(shelf_first_month(&shelf), "January");
     assert_eq!(shelf_lines(&shelf).1[0], "That was January.");
+
+    let mut from_may = shelf.clone();
+    from_may[0].books.clear();
+    assert_eq!(shelf_lines(&from_may).1[0], "That was May.");
 }
 
 #[test]
