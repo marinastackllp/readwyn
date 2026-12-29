@@ -46,7 +46,7 @@ fn a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end(
             };
             let start = (LAST_CHAPTER, 360);
             listening_to(cx, Reads::default(), settings, start, |listening| {
-                listening.hear_from_to(LAST_CHAPTER, 360, 600);
+                listening.hear(LAST_CHAPTER, 600);
                 assert_read(listening, LAST * 5 + 4, "the voice turned to the last page");
                 new_layout(listening);
                 for word in (601..LAST).step_by(20) {
@@ -59,34 +59,46 @@ fn a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end(
     }
 }
 
+fn a_new_layout_does_not_unread_a_book_that_the_user_finished(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    for new_layout in NEW_LAYOUTS {
+        let start = (LAST_CHAPTER, 360);
+        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+            turn_to_the_end(listening);
+            assert_eq!(
+                listening.percent(),
+                100,
+                "{view:?}: the user turned to the end"
+            );
+            let start = listening.reader.update(listening.cx, |reader, _| {
+                reader.model.listen.restart_follow();
+                reader.shown_ranges()[0].1.start.div_ceil(5)
+            });
+            listening.hear(LAST_CHAPTER, start);
+            new_layout(listening);
+            for word in (start + 1..LAST).step_by(20) {
+                listening.hear(LAST_CHAPTER, word);
+                assert!(listening.shows(LAST_CHAPTER, word), "{view:?}: {word}");
+                assert_read(listening, LAST * 5 + 4, "the voice reads on");
+            }
+        });
+    }
+}
+
 #[gpui::test]
-fn a_new_layout_does_not_unread_a_book_that_the_user_finished_before_listen(
+fn a_new_layout_does_not_unread_a_book_that_the_user_finished_before_listen_in_the_view_pages(
     cx: &mut gpui::TestAppContext,
 ) {
-    for view in VIEWS {
-        for new_layout in NEW_LAYOUTS {
-            let start = (LAST_CHAPTER, 360);
-            listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-                turn_to_the_end(listening);
-                assert_eq!(
-                    listening.percent(),
-                    100,
-                    "{view:?}: the user turned to the end"
-                );
-                let start = listening.reader.update(listening.cx, |reader, _| {
-                    reader.model.listen.restart_follow();
-                    reader.shown_ranges()[0].1.start.div_ceil(5)
-                });
-                listening.hear(LAST_CHAPTER, start);
-                new_layout(listening);
-                for word in (start + 1..LAST).step_by(20) {
-                    listening.hear(LAST_CHAPTER, word);
-                    assert!(listening.shows(LAST_CHAPTER, word), "{view:?}: {word}");
-                    assert_read(listening, LAST * 5 + 4, "the voice reads on");
-                }
-            });
-        }
-    }
+    a_new_layout_does_not_unread_a_book_that_the_user_finished(cx, ReadingView::Pages);
+}
+
+#[gpui::test]
+fn a_new_layout_does_not_unread_a_book_that_the_user_finished_before_listen_in_the_view_scroll(
+    cx: &mut gpui::TestAppContext,
+) {
+    a_new_layout_does_not_unread_a_book_that_the_user_finished(cx, ReadingView::Scroll);
 }
 
 #[gpui::test]
@@ -129,7 +141,8 @@ fn a_move_back_of_the_user_lowers_the_place_of_a_finished_book(cx: &mut gpui::Te
     for view in VIEWS {
         for (index, move_back) in moves.into_iter().enumerate() {
             listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-                listening.hear_from_to(LAST_CHAPTER, 360, LAST);
+                listening.hear(LAST_CHAPTER, 600);
+                listening.hear(LAST_CHAPTER, LAST);
                 assert_eq!(listening.percent(), 100, "{view:?}");
                 use_lower_window(listening);
                 move_back(listening);
@@ -167,7 +180,7 @@ fn each_animated_turn_of_the_voice_keeps_a_finished_book(cx: &mut gpui::TestAppC
     };
     let start = (LAST_CHAPTER, 360);
     listening_to(cx, Reads::default(), settings, start, |listening| {
-        listening.hear_from_to(LAST_CHAPTER, 360, 440);
+        listening.hear(LAST_CHAPTER, 440);
         use_lower_window(listening);
         let page = |listening: &mut Listening<'_>| {
             listening.reader.read_with(listening.cx, |reader, _| {
