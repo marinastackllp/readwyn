@@ -1,9 +1,8 @@
-use std::path::PathBuf;
-use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::common::write_temp;
 use ryn_api::Format;
-use ryn_formats::{EmbeddedMetadata, FormatError, read_metadata};
+use ryn_formats::read_metadata;
 
 fn mobi_with_exth(kind: u32, payload: &[u8]) -> Vec<u8> {
     let mut out = vec![0u8; 78];
@@ -36,58 +35,35 @@ fn mobi_with_exth(kind: u32, payload: &[u8]) -> Vec<u8> {
     out
 }
 
-fn temp_path(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("ryn-hardening-{}-{name}.mobi", std::process::id()))
+fn many_names() -> Vec<u8> {
+    let letter = |n: usize| b'a' + (n % 26) as u8;
+    let names: Vec<[u8; 3]> = (0..17_000)
+        .map(|n| [letter(n), letter(n / 26), letter(n / 676)])
+        .collect();
+    names.join(&b';')
 }
 
-fn read_metadata_with_timeout(path: PathBuf) -> Option<Result<EmbeddedMetadata, FormatError>> {
-    let (send, receive) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = send.send(read_metadata(&path, Format::Mobi));
-    });
-    receive.recv_timeout(Duration::from_secs(10)).ok()
-}
-
-fn many_distinct_parts() -> Vec<u8> {
-    let mut payload = Vec::with_capacity(200_000 * 6);
-    for i in 0..200_000u32 {
-        if i > 0 {
-            payload.push(b';');
-        }
-        let mut n = i;
-        for _ in 0..5 {
-            payload.push(b'a' + (n % 26) as u8);
-            n /= 26;
-        }
+#[test]
+fn fuzz_mobi_many_subjects_or_authors_give_a_bounded_list_in_bounded_time() {
+    for (what, kind) in [("subjects", 105), ("authors", 100)] {
+        let (_dir, path) = write_temp("book.mobi", &mobi_with_exth(kind, &many_names()));
+        let meta = ryn_test_rules::cpu::within(Duration::from_secs(1), what, move || {
+            read_metadata(&path, Format::Mobi).unwrap()
+        });
+        let list = match kind {
+            105 => meta.subjects,
+            _ => meta.authors,
+        };
+        assert_eq!(list.len(), 1_000, "{what}");
+        assert_eq!(list[..2], ["aaa", "baa"], "{what}");
     }
-    payload
 }
 
 #[test]
-fn fuzz_mobi_many_subjects_read_in_bounded_time() {
-    let path = temp_path("many-subjects");
-    std::fs::write(&path, mobi_with_exth(105, &many_distinct_parts())).unwrap();
-    let result = read_metadata_with_timeout(path)
-        .expect("read_metadata of 200,000 subjects did not finish in 10 s");
-    assert!(result.is_ok(), "read_metadata failed: {result:?}");
-}
-
-#[test]
-fn fuzz_mobi_many_authors_read_in_bounded_time() {
-    let path = temp_path("many-authors");
-    std::fs::write(&path, mobi_with_exth(100, &many_distinct_parts())).unwrap();
-    let result = read_metadata_with_timeout(path)
-        .expect("read_metadata of 200,000 authors did not finish in 10 s");
-    assert!(result.is_ok(), "read_metadata failed: {result:?}");
-}
-
-#[test]
-fn fuzz_mobi_exth_builder_gives_a_readable_file() {
-    let path = temp_path("builder");
-    std::fs::write(&path, mobi_with_exth(105, b"Fiction; History; Fiction")).unwrap();
-    let meta = read_metadata_with_timeout(path)
-        .expect("read_metadata did not finish in 10 s")
-        .expect("a readable MOBI file");
-    assert_eq!(meta.subjects, vec!["Fiction", "History"]);
+fn a_repeated_subject_counts_once_and_the_name_of_the_database_is_the_title() {
+    let book = mobi_with_exth(105, b"Fiction; History; Fiction");
+    let (_dir, path) = write_temp("book.mobi", &book);
+    let meta = read_metadata(&path, Format::Mobi).unwrap();
+    assert_eq!(meta.subjects, ["Fiction", "History"]);
     assert_eq!(meta.title.as_deref(), Some("test"));
 }

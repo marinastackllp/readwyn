@@ -4,6 +4,14 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+fn first_call_ends_by_sigterm(dir: &Path) -> String {
+    let cut = dir.join("cut");
+    format!(
+        "[ -e '{0}' ] || {{ : > '{0}'; kill -TERM $$; }}",
+        cut.display()
+    )
+}
+
 fn stand_in(dir: &Path) -> String {
     let program = dir.join("dc-lease");
     ryn_test_rules::script::write(
@@ -228,7 +236,12 @@ fn a_sigterm_during_a_hold_releases_the_lease_before_the_end() {
     ryn_test_rules::script::write(
         &program,
         &format!(
-            "#!/bin/sh\necho \"$1 $2\" >> '{}'\n[ \"$1\" = run ] && exec sleep 30\nexit 0\n",
+            "#!/bin/sh\n\
+             [ \"$1\" = run ] || {}\n\
+             echo \"$1 $2\" >> '{}'\n\
+             [ \"$1\" = run ] && exec sleep 30\n\
+             exit 0\n",
+            first_call_ends_by_sigterm(dir.path()),
             calls.display()
         ),
     );
@@ -424,10 +437,11 @@ fn run_part_in_a_stand_in_vm(dir: &Path, outcome: &str) -> Command {
              *shasum*) echo 'the stamp' ;;\n\
              *'launchctl bootstrap'*) cp jobs jobs-at-the-start\n\
              \x20   printf 'com.readwyn.journeys.first-books-%s\\n' 1 10 >> jobs; touch started ;;\n\
-             *'launchctl bootout'*) exec sh -c \"$4\" ;;\n\
+             *'launchctl bootout'*) {cut}; exec sh -c \"$4\" ;;\n\
              *outcome.txt*) printf '{outcome}' ;;\n\
              *'tar '*) exit 1 ;;\n\
              esac\n",
+            cut = first_call_ends_by_sigterm(dir),
             dir = dir.display()
         ),
     );

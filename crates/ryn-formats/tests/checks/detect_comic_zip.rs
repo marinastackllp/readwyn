@@ -33,12 +33,17 @@ fn a_package_file_beside_comic_info_and_pages_is_a_comic() {
 }
 
 #[test]
-fn a_zip_with_bookmobi_at_offset_60_is_a_comic() {
-    let name = format!("{}BOOKMOBI-cover.jpg", "a".repeat(30));
-    let bytes = zip_of(&[(name.as_str(), b"page"), ("page-002.jpg", b"page")]);
-    assert_eq!(&bytes[60..68], b"BOOKMOBI");
-    let (_d, path) = write_temp("Palm Shadow.cbz", &bytes);
-    assert_eq!(detect_format(&path), Some(Format::Cbz));
+fn a_zip_with_bookmobi_at_offset_60_is_no_mobi_book() {
+    for (kind, file, format) in [
+        ("jpg", "Palm Shadow.cbz", Format::Cbz),
+        ("txt", "Palm Shadow.oeb", Format::Oeb),
+    ] {
+        let name = format!("{}BOOKMOBI-cover.{kind}", "a".repeat(30));
+        let bytes = zip_of(&[(name.as_str(), b"page"), ("chap01.htm", b"<p>One.</p>")]);
+        assert_eq!(&bytes[60..68], b"BOOKMOBI");
+        let (_d, path) = write_temp(file, &bytes);
+        assert_eq!(detect_format(&path), Some(format), "{file}");
+    }
 }
 
 #[test]

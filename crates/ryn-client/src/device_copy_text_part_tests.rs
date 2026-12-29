@@ -1,29 +1,8 @@
+use super::fake::kindle_copy;
 use super::*;
 
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::kindle_mobi;
-
-fn kindle_copy(base: &Path) -> DeviceCopy {
-    let mount = base.join("mount").join("Kindle");
-    let root = base.join("copies").join("x").join("Kindle");
-    fs::create_dir_all(mount.join("documents")).unwrap();
-    fs::create_dir_all(&root).unwrap();
-    DeviceCopy {
-        mount,
-        root,
-        card: None,
-        on_card: false,
-        hashes: BTreeMap::new(),
-        server: None,
-        backups: base.join("backups"),
-        backup: None,
-        kindle: true,
-        empty: Default::default(),
-        name_limit: ryn_device::files::MAX_NAME_BYTES,
-        left: LeftOut::default(),
-        listing: false,
-    }
-}
 
 fn spec() -> BookSpec {
     let mut spec = BookSpec::new("Hollow", "Zoo Author");
@@ -34,7 +13,7 @@ fn spec() -> BookSpec {
 #[test]
 fn sec_the_copy_of_a_sparse_book_with_highlights_holds_only_its_text() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path());
+    let mut copy = kindle_copy(base.path(), &[]);
     let relative = "documents/Hollow.mobi";
     let path = copy.mount.join(relative);
     fs::write(&path, kindle_mobi(&spec(), 7)).unwrap();
@@ -59,7 +38,7 @@ fn sec_the_copy_of_a_sparse_book_with_highlights_holds_only_its_text() {
 #[test]
 fn sec_a_book_without_a_text_part_is_an_empty_file_in_the_copy() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path());
+    let mut copy = kindle_copy(base.path(), &[]);
     let relative = "documents/Notes.pdf";
     fs::write(copy.mount.join(relative), b"%PDF-1.7 not a Palm database").unwrap();
 
@@ -71,7 +50,7 @@ fn sec_a_book_without_a_text_part_is_an_empty_file_in_the_copy() {
 #[test]
 fn sec_a_book_that_is_no_palm_database_is_an_empty_file_of_the_upload_only() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path());
+    let mut copy = kindle_copy(base.path(), &[]);
     let relative = "documents/Books/Notes.txt";
     fs::create_dir_all(copy.mount.join("documents/Books")).unwrap();
     fs::write(copy.mount.join(relative), b"A short text book.\n").unwrap();
@@ -87,7 +66,7 @@ fn sec_a_book_that_is_no_palm_database_is_an_empty_file_of_the_upload_only() {
 #[test]
 fn sec_the_copy_holds_only_the_sdr_folders_of_the_books() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = kindle_copy(base.path());
+    let mut copy = kindle_copy(base.path(), &[]);
     let documents = copy.mount.join("documents");
     fs::write(documents.join("Hollow.mobi"), kindle_mobi(&spec(), 7)).unwrap();
     fs::create_dir_all(documents.join("Hollow.sdr")).unwrap();

@@ -3,42 +3,15 @@ use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use ryn_api::fault::Fault;
+use ryn_core::MemorySecrets;
 use ryn_core::config::Paths;
-use ryn_core::{MemorySecrets, Services};
-use ryn_store::StepClock;
 use ryn_view::open_stores::{OpenStore, OpenStores, Touched};
+
+#[cfg(unix)]
+use super::fake::superuser;
 
 const SERVER: &str = "0123456789abcdef0123456789abcdef";
 const ADDRESS: &str = "127.0.0.1:1";
-
-fn clock() -> Arc<StepClock> {
-    StepClock::at(1_800_000_000_000, 1000)
-}
-
-fn test_core(paths: &Paths) -> Arc<Core> {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: clock(),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
-}
 
 #[derive(Default)]
 struct HeldSecrets {
@@ -84,7 +57,7 @@ impl Mac {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::for_home(&dir.path().join("home"));
         fs::create_dir_all(&paths.app_support).unwrap();
-        let core = test_core(&paths);
+        let core = fake::core(&paths);
         core.create_library("Here").unwrap();
         Mac {
             _dir: dir,
@@ -122,20 +95,7 @@ impl Mac {
     }
 
     fn start(&self, secrets: Arc<dyn SecretStore>) -> Client {
-        let lock = LibraryLock::try_take(&self.paths.app_support)
-            .unwrap()
-            .unwrap();
-        let server = Server::with_lock(self.core.clone(), clock(), lock, "Mac A".into()).unwrap();
-        Client::new(
-            self.core.clone(),
-            Host::InProcess(server),
-            Identity {
-                mac_id: self.core.device_id().to_owned(),
-                mac_name: "Mac A".into(),
-            },
-            secrets,
-            Arc::new(NoAgent),
-        )
+        fake::client(&self.core, secrets)
     }
 
     fn unread_copies(&self) -> Vec<PathBuf> {
@@ -165,13 +125,6 @@ fn the_other_mac() -> Target {
     Target::AnotherMac {
         address: ADDRESS.into(),
     }
-}
-
-#[cfg(unix)]
-fn superuser() -> bool {
-    // SAFETY: geteuid has no preconditions.
-    let uid = unsafe { libc::geteuid() };
-    uid == 0
 }
 
 #[test]
@@ -305,9 +258,7 @@ fn change_that_waits(client: &Client, then: impl FnOnce(&OpenStores)) -> ApiErro
         scope.spawn(|| older.run(client));
         begins.recv().unwrap();
         let waits = new_library(&stores, "Kids");
-        let changed = scope.spawn(move || waits.run(client));
-        // Without this time, the change can ask for its server only after `then`.
-        std::thread::sleep(Duration::from_millis(100));
+        let changed = crate::waits::spawn_until_it_waits(scope, move || waits.run(client));
         then(&stores);
         drop(ends);
         changed.join().unwrap().unwrap().unwrap_err()

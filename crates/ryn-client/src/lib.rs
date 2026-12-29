@@ -12,6 +12,9 @@ pub mod offline;
 mod sent_notes;
 pub mod start;
 mod waiting_notes;
+#[cfg(test)]
+#[path = "lib_waits_tests.rs"]
+mod waits;
 pub mod wired;
 
 pub use client::{Agent, Client, Host, HostFinder, NoAgent};

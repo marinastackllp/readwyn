@@ -138,7 +138,7 @@ fn in_process(core: &Arc<Core>, lock: LibraryLock) -> ApiResult<Host> {
     Ok(Host::InProcess(server))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "start_socket_owner_tests.rs"]
 mod start_socket_owner_tests;
 

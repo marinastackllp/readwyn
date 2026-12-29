@@ -1,13 +1,5 @@
+use super::tests::word;
 use super::*;
-
-fn word(term: &str) -> Queued {
-    Queued::Word {
-        term: term.into(),
-        library: LibraryId("library".into()),
-        book: BookId(1),
-        at: None,
-    }
-}
 
 #[test]
 fn the_folders_below_the_app_folder_are_the_folders_that_a_write_can_make() {

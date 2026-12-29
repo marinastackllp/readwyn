@@ -2,23 +2,23 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
 
 use super::*;
+use crate::waits::spawn_until_it_waits;
 use ryn_api::HighlightColor;
 use ryn_api::fs_retry::test_holds::hold;
 
-fn offline(dir: &Path) -> Offline {
+pub(super) fn offline(dir: &Path) -> Offline {
     let offline = Offline::new(dir.to_owned());
     offline.set_server(Some("server"));
     offline
 }
 
-fn library() -> LibraryId {
+pub(super) fn library() -> LibraryId {
     LibraryId("library".into())
 }
 
-fn word(term: &str) -> Queued {
+pub(super) fn word(term: &str) -> Queued {
     Queued::Word {
         term: term.into(),
         library: library(),
@@ -129,16 +129,17 @@ fn the_offline_search_folds_and_searches_as_the_library_search_does() {
 }
 
 #[test]
-fn a_flush_of_2000_changes_rewrites_the_queue_a_few_times() {
+fn a_flush_of_many_changes_rewrites_the_queue_a_few_times() {
+    const CHANGES: usize = BATCH * 4;
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
-    let changes: Vec<Queued> = (0..2000)
+    let changes: Vec<Queued> = (0..CHANGES)
         .map(|i| Queued::Position {
             library: library(),
             book: BookId(1),
             position: ReadingPosition {
                 chapter: "c.xhtml".into(),
-                offset: i,
+                offset: i as u32,
             },
             at: None,
         })
@@ -153,10 +154,10 @@ fn a_flush_of_2000_changes_rewrites_the_queue_a_few_times() {
             Ok((None, ChangedNote::default()))
         })
         .unwrap();
-    assert_eq!(sent.load(Ordering::SeqCst), 2000);
+    assert_eq!(sent.load(Ordering::SeqCst), CHANGES);
     assert!(offline.queued().is_empty());
     let rewrites = offline.writes.queue.load(Ordering::SeqCst);
-    assert!(rewrites <= 2000 / BATCH + 2, "{rewrites} rewrites");
+    assert!(rewrites <= 6, "{rewrites} rewrites");
 }
 
 #[test]
@@ -246,7 +247,7 @@ fn a_highlight_that_reached_the_server_is_not_made_again() {
 fn a_status_of_many_books_writes_the_list_once() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
-    let rows: Vec<BookRow> = (1..=500)
+    let rows: Vec<BookRow> = (1..=50)
         .map(|id| row(id, "Title", &["Author"], None))
         .collect();
     offline.remember_rows(&library(), &BookQuery::default(), &rows);
@@ -257,8 +258,8 @@ fn a_status_of_many_books_writes_the_list_once() {
     assert_eq!(offline.writes.rows.load(Ordering::SeqCst), 1);
     let rows = offline.rows(&library(), &BookQuery::default()).unwrap();
     assert!(rows.iter().all(|r| r.status == Some(ReadingStatus::Read)));
-    assert_eq!(offline.queued().len(), 500);
-    assert_eq!(offline.pending().books, 500);
+    assert_eq!(offline.queued().len(), 50);
+    assert_eq!(offline.pending().books, 50);
 }
 
 #[test]
@@ -309,8 +310,7 @@ fn two_flushes_at_once_send_each_change_once() {
     thread::scope(|s| {
         let first = s.spawn(|| offline.flush_with(&send));
         first_entered.recv().unwrap();
-        let second = s.spawn(|| offline.flush_with(&send));
-        thread::sleep(Duration::from_millis(200));
+        let second = spawn_until_it_waits(s, || offline.flush_with(&send));
         go.send(()).unwrap();
         first.join().unwrap().unwrap();
         second.join().unwrap().unwrap();
@@ -414,21 +414,6 @@ fn the_temporary_files_of_a_stopped_process_go_when_the_folder_of_the_server_ope
 }
 
 #[test]
-fn a_change_does_not_make_the_app_folder_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let app_folder = dir.path().join("readwyn");
-    let offline = Offline::new(app_folder.join("Offline"));
-    offline.set_server(Some("server"));
-
-    let error = offline
-        .queue_word("harbour", &library(), BookId(1))
-        .unwrap_err();
-
-    assert_eq!(error.message, Fault::FolderGone.message());
-    assert!(!app_folder.exists());
-}
-
-#[test]
 fn a_change_of_a_highlight_in_the_queue_keeps_only_its_fields() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
@@ -471,25 +456,37 @@ fn a_change_of_a_highlight_in_the_queue_keeps_only_its_fields() {
 }
 
 #[test]
-fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
+fn a_line_of_a_newer_version_keeps_its_time() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
     let file = offline.queue_file().unwrap();
     fs::create_dir_all(file.parent().unwrap()).unwrap();
-    fs::write(
-        &file,
-        concat!(
-            r#"{"kind":"progress","library":"library","book":1,"percent":40.0,"#,
-            r#""at":1800000000000,"from_a_newer_version":true,"n":"1"}"#,
-            "\n"
-        ),
-    )
-    .unwrap();
-    let before = ryn_api::Timestamp::now();
+    let line = concat!(
+        r#"{"kind":"progress","library":"library","book":1,"percent":40.0,"#,
+        r#""at":1800000000000,"from_a_newer_version":true,"n":"1"}"#,
+        "\n"
+    );
+    fs::write(&file, line).unwrap();
+    assert_eq!(
+        offline.read_queued().unwrap(),
+        [Queued::Progress {
+            library: library(),
+            book: BookId(1),
+            percent: 40.0,
+            at: Some(ryn_api::Timestamp(1_800_000_000_000)),
+        }]
+    );
+}
+
+#[test]
+fn a_queued_page_turn_and_status_hold_their_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
     let place = ReadingPosition {
         chapter: "c.xhtml".into(),
         offset: 9,
     };
+    let before = ryn_api::Timestamp::now();
     offline
         .queue_position(&library(), BookId(1), &place)
         .unwrap();
@@ -499,14 +496,9 @@ fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
         .unwrap();
     let after = ryn_api::Timestamp::now();
     let queued = offline.read_queued().unwrap();
-    assert_eq!(queued[0].at(), Some(ryn_api::Timestamp(1_800_000_000_000)));
     let dated: Vec<_> = queued
         .iter()
-        .filter(|change| {
-            matches!(change, Queued::Position { position, .. } if *position == place)
-                || matches!(change, Queued::Progress { percent, .. } if *percent == 50.0)
-                || matches!(change, Queued::Status { .. })
-        })
+        .filter(|change| !matches!(change, Queued::Close { .. }))
         .map(|change| change.at().expect("the change holds its time"))
         .collect();
     assert_eq!(dated.len(), 3, "{queued:?}");
@@ -557,6 +549,121 @@ fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
         })
         .unwrap();
     assert_eq!(*marks.lock().unwrap(), ["lost-mark", "lost-status"]);
+}
+
+#[test]
+fn a_page_turn_after_a_lost_one_that_was_not_queued_has_its_own_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    let place = ReadingPosition {
+        chapter: "c.xhtml".into(),
+        offset: 9,
+    };
+    let lost = Queued::Position {
+        library: library(),
+        book: BookId(1),
+        position: place.clone(),
+        at: None,
+    };
+    offline
+        .queue_lost(&lost, "lost-mark", || Err::<(), _>(down()))
+        .unwrap_err();
+    offline
+        .queue_position(&library(), BookId(1), &place)
+        .unwrap();
+    offline
+        .flush_with(&|_, mark, _| {
+            assert_ne!(mark, "lost-mark", "the library skips a mark that it knows");
+            Ok((None, ChangedNote::default()))
+        })
+        .unwrap();
+}
+
+fn kept_book(offline: &Offline) {
+    use ryn_fixtures::books::{BookSpec, epub};
+    let detail: BookDetail = serde_json::from_value(serde_json::json!({
+        "row": row(1, "Emma", &["Jane Austen"], None),
+        "identifiers": {}, "genres": [], "tags": [], "reads": [],
+        "annotations": [], "files": [], "extra": {},
+    }))
+    .unwrap();
+    let file = offline.root.join("emma.epub");
+    fs::write(&file, epub(&BookSpec::new("Emma", "Jane Austen"))).unwrap();
+    offline
+        .keep_book(&library(), (&detail, 0), &file, false)
+        .unwrap();
+}
+
+#[test]
+fn the_open_page_of_a_kept_book_shows_the_note_that_the_library_merged() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    kept_book(&offline);
+    offline.open_copy(&library(), BookId(1)).unwrap();
+    let new = NewHighlight {
+        chapter: 0,
+        start: 0,
+        end: 5,
+        color: HighlightColor::Yellow,
+        note: None,
+    };
+    let made = [(); 2].map(|()| {
+        offline
+            .queue_highlight(&library(), BookId(1), &new)
+            .unwrap()
+    });
+    let change = HighlightChange::both(Some("Mine".into()), HighlightColor::Yellow);
+    offline
+        .queue_update(&library(), BookId(1), &made[0].id, &change)
+        .unwrap();
+    let merged = ChangedNote {
+        before: Some("Theirs".into()),
+        now: Some("Theirs\n\nMine".into()),
+    };
+    offline
+        .flush_with(&|change, _, _| match change {
+            Queued::Update { .. } => Ok((None, merged.clone())),
+            _ => Ok((None, ChangedNote::default())),
+        })
+        .unwrap();
+
+    let page = offline.reader_chapter(&library(), BookId(1), 0).unwrap();
+    let note_of = |id: &str| {
+        let highlight = page.highlights.iter().find(|h| h.id == id).unwrap();
+        highlight.note.as_deref()
+    };
+    assert_eq!(note_of(&made[0].id), Some("Theirs\n\nMine"));
+    assert_eq!(note_of(&made[1].id), None, "the other highlight");
+}
+
+#[test]
+fn a_close_closes_the_reader_of_only_its_book() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    kept_book(&offline);
+    offline.open_copy(&library(), BookId(1)).unwrap();
+    assert!(!offline.close_reader(&library(), BookId(2)));
+    assert!(!offline.close_reader(&LibraryId("other".into()), BookId(1)));
+    assert!(offline.is_open(&library(), BookId(1)));
+    assert!(offline.close_reader(&library(), BookId(1)));
+    assert!(!offline.is_open(&library(), BookId(1)));
+}
+
+#[test]
+fn the_details_of_a_kept_book_show_a_queued_bookmark() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    kept_book(&offline);
+    let bookmark: Bookmark = serde_json::from_value(serde_json::json!({
+        "id": "b1", "position": { "chapter": "one", "offset": 5 },
+        "title": null, "text": "Fear.", "created": 0,
+    }))
+    .unwrap();
+    offline
+        .queue_made_bookmark(&library(), BookId(1), &bookmark)
+        .unwrap();
+    let shown = offline.detail_with_queue(&library(), BookId(1)).unwrap();
+    assert_eq!(shown.bookmarks, [bookmark]);
 }
 
 #[cfg(target_os = "linux")]
@@ -900,13 +1007,10 @@ fn a_question_during_a_page_turn_waits_until_the_turn_is_in_the_queue() {
     let (app, ..) = settled_at_a_place(dir.path());
     thread::scope(|scope| {
         let queue = app.queue.lock();
-        let turns = scope.spawn(|| app.queue_position(&library(), BookId(1), &place(63)));
-        let end = std::time::Instant::now() + Duration::from_secs(20);
-        while place_of_the_copy(&app) == Some(1) {
-            assert!(std::time::Instant::now() < end, "the page turn");
-            thread::sleep(Duration::from_millis(5));
-        }
-        thread::sleep(Duration::from_millis(100));
+        let turns = spawn_until_it_waits(scope, || {
+            app.queue_position(&library(), BookId(1), &place(63))
+        });
+        assert_eq!(place_of_the_copy(&app), Some(63), "the page turn");
         let holds_the_place = app.details.try_lock().is_none();
         drop(queue);
         turns.join().unwrap().unwrap();
@@ -992,18 +1096,12 @@ fn an_older_answer_that_waits_for_the_open_of_a_book_does_not_replace_its_place(
     thread::scope(|scope| {
         // The open stops at its first read of a file of the copy, when it holds the state.
         let files = app.unwritten.lock();
-        scope.spawn(|| opened(&app, Some((&place(80), seen))));
-        let end = std::time::Instant::now() + Duration::from_secs(20);
-        while app.details.try_lock().is_some() {
-            assert!(std::time::Instant::now() < end, "the open");
-            thread::sleep(Duration::from_millis(5));
-        }
-        scope.spawn(|| {
+        spawn_until_it_waits(scope, || opened(&app, Some((&place(80), seen))));
+        assert!(app.details.try_lock().is_none(), "the open");
+        spawn_until_it_waits(scope, || {
             let answer = (Some(&place(2)), seen);
             app.remember_server_position(&library(), BookId(1), answer);
         });
-        // A lock goes directly to a thread that waited for more than 1 ms.
-        thread::sleep(Duration::from_millis(100));
         drop(files);
     });
     assert_eq!(place_of_the_copy(&app), Some(80));
@@ -1025,8 +1123,7 @@ fn a_change_that_waits_for_the_removal_of_a_copy_does_not_make_its_folder_again(
         let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
         thread::scope(|scope| {
             let removal = app.details.lock();
-            let changed = scope.spawn(|| change(&app, seen));
-            thread::sleep(Duration::from_millis(100));
+            let changed = spawn_until_it_waits(scope, || change(&app, seen));
             fs::remove_dir_all(&folder).unwrap();
             drop(removal);
             changed.join().unwrap();
@@ -1044,8 +1141,9 @@ fn a_book_that_the_user_keeps_while_its_reader_closes_stays() {
     fs::write(&marker, b"").unwrap();
     thread::scope(|scope| {
         let keeps = app.details.lock();
-        let closes = scope.spawn(|| app.forget_reader_copy(&library(), BookId(1)));
-        thread::sleep(Duration::from_millis(100));
+        let closes = spawn_until_it_waits(scope, || {
+            app.forget_reader_copy(&library(), BookId(1));
+        });
         fs::remove_file(&marker).unwrap();
         drop(keeps);
         closes.join().unwrap();

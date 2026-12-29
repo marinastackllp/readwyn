@@ -41,6 +41,7 @@ mod offline_refused;
 mod offline_time;
 mod offline_word_keeps_the_date_of_its_save;
 mod offline_word_of_a_removed_book;
+mod one_computer;
 mod quit_with_an_open_book;
 mod reading_time_through_the_switch;
 mod ryn_check_keeps_the_open_book;
