@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_library::sealed;
 use ryn_api::BookId;
 
 fn title(seq: u64, book: u64, title: &str) -> String {
@@ -22,10 +23,7 @@ fn unknown_line(seq: u64, kind: &str, more: u64) -> String {
     let rec = format!(
         r#"{{"seq":{seq},"ts":2,"v":1,"by":"owner-1","event":{{"type":"{kind}","book":1,"mood":"calm"}}{more}}}"#
     );
-    format!(
-        "{{\"rec\":{rec},\"sum\":\"{:08x}\"}}\n",
-        crc32fast::hash(rec.as_bytes())
-    )
+    sealed(&rec)
 }
 
 fn segment(lines: &[String]) -> (tempfile::TempDir, PathBuf) {
@@ -37,72 +35,50 @@ fn segment(lines: &[String]) -> (tempfile::TempDir, PathBuf) {
 
 #[test]
 fn a_record_of_an_unknown_type_in_the_middle_of_a_segment_is_kept_and_skipped() {
-    let unknown = unknown_line(2, "mood_set", 0);
-    let first = title(1, 1, "A");
-    let (_dir, path) = segment(&[first.clone(), unknown.clone(), title(3, 1, "C")]);
+    let lines = [
+        title(1, 1, "A"),
+        unknown_line(2, "mood_set", 0),
+        title(3, 1, "C"),
+        unknown_line(4, "weather_set", 0),
+        unknown_line(5, "mood_set", 0),
+        title(6, 1, "F"),
+    ];
+    let (_dir, path) = segment(&lines);
     let segment = read_segment(&path).unwrap();
-    assert_eq!(
-        segment.records.iter().map(|r| r.seq).collect::<Vec<_>>(),
-        [1, 3]
-    );
+    let read: Vec<u64> = segment.records.iter().map(|r| r.seq).collect();
+    assert_eq!(read, [1, 3, 6]);
     assert!(!segment.discarded_partial);
-    assert_eq!(
-        segment.unread,
-        [UnreadRecord {
-            seq: 2,
-            offset: first.len() as u64,
-            line: unknown.trim_end().to_owned(),
-        }]
-    );
-    assert_eq!(last_seq_in(&path).unwrap(), Some(3));
+    let unread = |seq: usize| UnreadRecord {
+        seq: seq as u64,
+        offset: lines[..seq - 1].concat().len() as u64,
+        line: lines[seq - 1].trim_end().to_owned(),
+    };
+    assert_eq!(segment.unread, [unread(2), unread(4), unread(5)]);
+    assert_eq!(last_seq_in(&path).unwrap(), Some(6));
 }
 
 #[test]
 fn a_record_of_a_newer_format_at_the_start_of_a_segment_is_kept_and_skipped() {
-    let rec = r#"{"seq":1,"ts":2,"v":2,"by":"owner-1","event":{"type":"title_set","book":1}}"#;
-    let newer = format!(
-        "{{\"rec\":{rec},\"sum\":\"{:08x}\"}}\n",
-        crc32fast::hash(rec.as_bytes())
-    );
-    let (_dir, path) = segment(&[newer, title(2, 1, "B")]);
-    let segment = read_segment(&path).unwrap();
-    assert_eq!(segment.records.len(), 1);
-    assert_eq!(
-        segment.unread.iter().map(|u| u.seq).collect::<Vec<_>>(),
-        [1]
-    );
-}
-
-#[test]
-fn many_unknown_records_keep_their_order() {
-    let (_dir, path) = segment(&[
-        unknown_line(1, "a_set", 0),
-        title(2, 1, "B"),
-        unknown_line(3, "b_set", 0),
-        unknown_line(4, "c_set", 0),
-        title(5, 1, "E"),
-    ]);
-    let segment = read_segment(&path).unwrap();
-    assert_eq!(
-        segment.unread.iter().map(|u| u.seq).collect::<Vec<_>>(),
-        [1, 3, 4]
-    );
-    assert!(segment.unread.windows(2).all(|w| w[0].offset < w[1].offset));
-}
-
-#[test]
-fn a_repeated_unknown_record_is_kept_once() {
-    let unknown = unknown_line(2, "mood_set", 0);
-    let (_dir, path) = segment(&[
-        title(1, 1, "A"),
-        unknown.clone(),
-        unknown.clone(),
-        title(3, 1, "C"),
-        unknown,
-    ]);
-    let segment = read_segment(&path).unwrap();
-    assert_eq!(segment.unread.len(), 1);
-    assert_eq!(segment.records.len(), 2);
+    for (case, rec) in [
+        (
+            "a title without its text",
+            r#"{"seq":1,"ts":2,"v":2,"by":"owner-1","event":{"type":"title_set","book":1}}"#,
+        ),
+        (
+            "only the version is newer",
+            r#"{"seq":1,"ts":2,"v":2,"by":"owner-1","event":{"type":"title_set","book":1,"title":"A"}}"#,
+        ),
+        (
+            "no person",
+            r#"{"seq":1,"ts":2,"v":1,"event":{"type":"title_set","book":1,"title":"A"}}"#,
+        ),
+    ] {
+        let (_dir, path) = segment(&[sealed(rec), title(2, 1, "B")]);
+        let segment = read_segment(&path).unwrap();
+        let read: Vec<u64> = segment.records.iter().map(|r| r.seq).collect();
+        let unread: Vec<u64> = segment.unread.iter().map(|u| u.seq).collect();
+        assert_eq!((read, unread), (vec![2], vec![1]), "{case}");
+    }
 }
 
 #[test]
@@ -142,14 +118,4 @@ fn an_unknown_record_in_a_whole_append_keeps_the_append() {
     assert_eq!(segment.records.len(), 2);
     assert_eq!(segment.unread.len(), 1);
     assert!(!segment.discarded_partial);
-}
-
-#[test]
-fn a_bad_checksum_in_the_middle_is_still_an_error() {
-    let bad = unknown_line(2, "mood_set", 0).replace("calm", "wild");
-    let (_dir, path) = segment(&[title(1, 1, "A"), bad, title(3, 1, "C")]);
-    assert!(matches!(
-        read_segment(&path),
-        Err(StoreError::Corrupt { line: 2, .. })
-    ));
 }

@@ -1,27 +1,8 @@
 use super::*;
-use crate::StepClock;
 use crate::log::{
     EVENT_FRAME_BYTES, MAX_RECORD_BYTES, encode_line, fits_in_a_record, read_segment,
 };
-
-fn open(root: &Path) -> Store {
-    Store::open(
-        &root.join("data"),
-        &root.join("cache/index.db"),
-        StepClock::at(1_000_000, 1000),
-        "owner-1",
-    )
-    .unwrap()
-}
-
-fn added(book: u64) -> Event {
-    Event::BookAdded {
-        book: BookId(book),
-        title: format!("Book {book}"),
-        authors: vec!["Somebody".into()],
-        added_at: Timestamp(1),
-    }
-}
+use crate::test_library::{added, dirs, open};
 
 fn notes(book: u64, len: usize) -> Event {
     Event::ExtraSet {
@@ -43,20 +24,20 @@ fn books(store: &Store) -> Vec<(BookId, Option<usize>)> {
 
 #[test]
 fn a_change_that_the_append_took_is_there_after_the_next_open() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = open(dir.path());
-    store.append(vec![added(1)]).unwrap();
+    let d = dirs();
+    let mut store = open(&d);
+    store.append(vec![added(1, "Book")]).unwrap();
     let before = fs::read(store.writer.segment_path()).unwrap();
     let mut taken = Vec::new();
     for change in [
         vec![notes(1, MAX_RECORD_BYTES)],
-        vec![added(2), notes(2, MAX_RECORD_BYTES)],
+        vec![added(2, "Book"), notes(2, MAX_RECORD_BYTES)],
     ] {
         taken.push(store.append(change));
     }
     let shown = books(&store);
     drop(store);
-    let store = open(dir.path());
+    let store = open(&d);
     assert_eq!(books(&store), shown, "the next open lost a change");
 
     assert!(
@@ -66,9 +47,9 @@ fn a_change_that_the_append_took_is_there_after_the_next_open() {
         "the append took a record that the reader leaves out"
     );
     assert_eq!(shown, [(BookId(1), None)]);
-    let segments = fs::read_dir(dir.path().join("data/log")).unwrap().count();
+    let segments = fs::read_dir(d.data.join("log")).unwrap().count();
     assert_eq!(segments, 1);
-    let log = dir.path().join("data/log/000001.jsonl");
+    let log = d.data.join("log/000001.jsonl");
     assert_eq!(fs::read(log).unwrap(), before);
 }
 
@@ -96,6 +77,6 @@ fn an_event_that_fits_is_never_refused() {
     assert!(fits_in_a_record(&notes(1, room)));
     assert!(!fits_in_a_record(&notes(1, room + 1)));
     writer
-        .append(Timestamp(i64::MIN), &[notes(1, room), added(2)])
+        .append(Timestamp(i64::MIN), &[notes(1, room), added(2, "Book")])
         .unwrap();
 }

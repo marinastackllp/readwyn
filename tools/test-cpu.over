@@ -55,10 +55,6 @@ ryn-scene3d::checks scene::the_light_map_of_a_hall_keeps_its_detail
 ryn-scene3d::checks scene::what_glows_at_dusk_keeps_its_falloff
 ryn-search loose::tests::the_fold_of_a_folded_character_is_the_same
 ryn-server::checks protocol::a_paired_mac_sends_large_frames_after_the_hello
-ryn-store store::records_over_the_limit_tests::an_event_that_fits_is_never_refused
-ryn-store store::records_over_the_limit_tests::the_longest_line_that_the_reader_takes_is_written_and_one_byte_more_is_not
-ryn-store store::tests::a_filter_of_a_large_library_reads_each_value_once
-ryn-store store::tests::the_3d_library_of_a_large_library_is_fast
 ryn-sync::checks goodreads_review_bytes_limit::sec_fetch_library_caps_the_bytes_that_it_keeps
 ryn-ui library3d::materials::start_tests::a_download_that_does_not_start_after_an_earlier_yes_shows_the_reason
 ryn-ui library3d::materials::start_tests::a_download_that_does_not_start_shows_the_reason_and_starts_at_the_next_try
