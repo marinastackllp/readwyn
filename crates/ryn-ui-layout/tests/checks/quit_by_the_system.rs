@@ -31,7 +31,6 @@ fn a_quit_by_the_system_asks_first_while_an_import_runs() {
         settle(vcx);
         assert!(alert_open(&view, vcx), "the quit did not ask");
         press(vcx, "escape");
-        settle(vcx);
         assert!(!alert_open(&view, vcx));
     }
 }

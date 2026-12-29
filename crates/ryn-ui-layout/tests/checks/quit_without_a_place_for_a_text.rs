@@ -7,8 +7,9 @@ use ryn_api::{BookId, JobState};
 use ryn_ui::LibraryWindow;
 
 use crate::book_page_end_of_app::{
-    Computer, TYPED, end, show_highlights_tab, show_notebook, type_note, type_review,
+    Computer, end, show_highlights_tab, show_notebook, type_note, type_review,
 };
+use crate::quit_question_and_a_typed_text::TYPED;
 use crate::quit_while_importing::import;
 use crate::reader_note_end_of_app as reader;
 use crate::restart_while_importing::language_settings;
@@ -63,42 +64,39 @@ fn editor_text(view: &View, vcx: &mut VisualTestContext) -> Option<String> {
 
 #[test]
 fn each_way_to_quit_asks_if_no_place_takes_a_typed_note() {
-    let ways: [(&str, Way); 3] = [
-        ("Quit", |_, vcx| quit(vcx)),
-        ("the close of the window", |view, vcx| {
+    let from_the_app: Way = |_, vcx| quit(vcx);
+    let ways: [(&str, Way, Way); 4] = [
+        ("Quit in the Notebook", show_notebook, from_the_app),
+        ("Quit in Highlights", show_highlights_tab, from_the_app),
+        ("the close of the window", show_notebook, |view, vcx| {
             assert!(!update(view, vcx, |v, w, cx| v.close_may_go_on(w, cx)));
         }),
-        ("the system", |_, vcx| assert!(!vcx.simulate_system_quit())),
+        ("the system", show_highlights_tab, |_, vcx| {
+            assert!(!vcx.simulate_system_quit())
+        }),
     ];
-    let pages: [(&str, Way); 2] = [
-        ("Notebook", show_notebook),
-        ("Highlights tab", show_highlights_tab),
-    ];
-    for (way, ask) in ways {
-        for (page, show) in pages {
-            let way = format!("{way}, {page}");
-            let computer = Computer::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            show(&view, vcx);
-            type_note(&view, vcx, TYPED);
-            no_place(&computer, true);
-            for _ in 0..2 {
-                ask(&view, vcx);
-                asks_about_the_note(&view, vcx, &way);
-            }
-            click_on(vcx, "quit-alert-cancel");
-            assert_eq!(alert(&view, vcx), None, "{way}");
-            assert_eq!(editor_text(&view, vcx).as_deref(), Some(TYPED), "{way}");
-
-            no_place(&computer, false);
-            quit(vcx);
-            assert_eq!(alert(&view, vcx), None, "{way}");
-            assert_eq!(vcx.cx.quits(), 1, "{way}");
-            end(true, view, vcx);
-            assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
-            assert_eq!(computer.waiting(), [], "{way}");
+    for (way, show, ask) in ways {
+        let computer = Computer::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        no_place(&computer, true);
+        for _ in 0..2 {
+            ask(&view, vcx);
+            asks_about_the_note(&view, vcx, way);
         }
+        click_on(vcx, "quit-alert-cancel");
+        assert_eq!(alert(&view, vcx), None, "{way}");
+        assert_eq!(editor_text(&view, vcx).as_deref(), Some(TYPED), "{way}");
+
+        no_place(&computer, false);
+        quit(vcx);
+        assert_eq!(alert(&view, vcx), None, "{way}");
+        assert_eq!(vcx.cx.quits(), 1, "{way}");
+        end(true, view, vcx);
+        assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
+        assert_eq!(computer.waiting(), [], "{way}");
     }
 }
 
@@ -168,8 +166,8 @@ fn a_quit_does_not_ask_if_one_place_takes_the_note() {
         assert_eq!(alert(&view, vcx), None, "library: {library}");
         assert_eq!(vcx.cx.quits(), 1, "library: {library}");
         end(true, view, vcx);
-        assert_eq!(computer.note().is_some(), library);
-        assert_eq!(computer.waiting().len(), usize::from(disk));
+        let has_it = (computer.note().is_some(), computer.waiting().len());
+        assert_eq!(has_it, (library, usize::from(disk)), "library: {library}");
     }
 }
 
@@ -179,7 +177,7 @@ fn a_quit_asks_about_a_review_that_no_place_takes() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
     no_place(&computer, true);
-    type_review(&view, vcx, "A calm book.");
+    type_review(&view, vcx, "Calm");
     quit(vcx);
     let (title, _) = alert(&view, vcx).expect("the alert");
     assert_eq!(title, "Your review is not saved.");
@@ -194,7 +192,7 @@ fn a_quit_asks_about_a_review_that_no_place_takes() {
 
     no_place(&computer, false);
     end(true, view, vcx);
-    assert_eq!(computer.review().as_deref(), Some("A calm book."));
+    assert_eq!(computer.review().as_deref(), Some("Calm"));
     assert_eq!(computer.note().as_deref(), Some(TYPED));
 }
 

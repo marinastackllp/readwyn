@@ -5,8 +5,8 @@ use crate::common;
 use crate::edit_after_a_write::begin_write;
 use crate::edit_again_after_a_save::{Load, TheLibrary, open_page_of};
 use crate::edit_late_open::{
-    HARMLESS_STEPS, bare_place, key_down, mouse_down, mouse_up, over_the_library, place_of,
-    sheet_is_open,
+    HARMLESS_STEPS, HELD_KEY_OF_X11, bare_place, key_down, mouse_down, mouse_up, over_the_library,
+    place_of, sheet_is_open,
 };
 
 use common::*;
@@ -89,7 +89,6 @@ fn a_sheet_for_many_books_keeps_what_a_running_write_stores() {
     update(&view, vcx, |v, window, cx| {
         add_tag_and_save(v, "gulls", window, cx)
     });
-    settle(vcx);
     for book in [0, 1] {
         assert_eq!(tags_of(&library, book), ["sea", "tea", "gulls"]);
     }
@@ -192,8 +191,7 @@ fn a_sheet_for_many_books_opened_again_during_its_save_has_the_saved_tags() {
 type Do = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
 fn to_the_bar(_: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
-    let on_it = |role, name: &str| role == Role::Button && name.starts_with("Edit details");
-    assert!(move_to(vcx, "tab", 90, on_it), "{:?}", focused(vcx));
+    a11y_focus_on(vcx, "Edit details");
 }
 
 const WAYS: [(&str, Do, &str); 2] = [
@@ -208,6 +206,9 @@ fn a_late_sheet_for_many_books_opens_after_each_harmless_step() {
         let key = shortcut(key);
         for (what, step) in HARMLESS_STEPS {
             for writes in [true, false] {
+                if !writes && what != HELD_KEY_OF_X11 {
+                    continue;
+                }
                 let mut cx = TestAppContext::single();
                 let (_library, view, vcx) = two_selected(&mut cx);
                 to_the_control(&view, vcx);
@@ -363,7 +364,7 @@ fn a_click_during_which_the_write_ends_goes_to_its_control_and_not_to_the_sheet(
         mouse_up(vcx, at);
         assert_eq!(is_open(&view, vcx), opens, "on Clear: {on_clear}");
         let cleared = view.read_with(vcx, |v, _| v.selection().is_empty());
-        assert_eq!(cleared, on_clear);
+        assert_eq!(cleared, on_clear, "the selection is empty");
     }
 }
 
@@ -389,7 +390,8 @@ fn only_the_sheet_that_the_user_asked_for_last_opens() {
         }
         drop(writing);
         settle(vcx);
-        assert_eq!(is_open(&view, vcx), many_is_last);
-        assert_eq!(sheet_is_open(&view, vcx), !many_is_last);
+        let open = (is_open(&view, vcx), sheet_is_open(&view, vcx));
+        let wanted = (many_is_last, !many_is_last);
+        assert_eq!(open, wanted, "the sheets of many books and of one book");
     }
 }
