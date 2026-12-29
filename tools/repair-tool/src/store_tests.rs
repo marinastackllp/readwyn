@@ -531,7 +531,6 @@ fn a_reader_finds_a_record_that_another_process_moves_during_the_read() {
         let (old, new) = (store.path(from, ID), store.path(to, ID));
         std::fs::rename(&home, &old).unwrap_or_else(|e| panic!("{from}: {e}"));
 
-        // The move comes before the first read, or before the second one.
         for reads_before in [0, 1] {
             let mover = || {
                 let mut reads = 0;

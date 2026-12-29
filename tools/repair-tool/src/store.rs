@@ -629,7 +629,6 @@ fn to_owner(finding: &mut Finding, question: &str, options: Vec<String>) {
 
 type Read<'a> = &'a mut dyn FnMut(&Path) -> Result<Option<Finding>, String>;
 
-/// `None`: no file.
 fn read(path: &Path) -> Result<Option<Finding>, String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
