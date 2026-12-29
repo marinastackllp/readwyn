@@ -17,6 +17,13 @@ impl NewPaths {
         }
     }
 
+    #[cfg(test)]
+    pub fn at_most(bytes: usize) -> NewPaths {
+        NewPaths {
+            left: Cell::new(bytes),
+        }
+    }
+
     pub fn left(&self) -> usize {
         self.left.get()
     }

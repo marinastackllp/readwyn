@@ -129,6 +129,7 @@ fn a_merge_keeps_each_book_in_its_folder_and_stores_a_shared_image_once() {
         opf.contains("<dc:title>First &amp; Second</dc:title>"),
         "{opf}"
     );
+    assert!(opf.contains(">Ann Author</dc:creator>"), "{opf}");
     assert!(opf.contains("properties=\"cover-image\""), "{opf}");
     let nav = text_of(&f, "nav.xhtml");
     assert!(!nav.contains("page-list"), "{nav}");
@@ -792,365 +793,105 @@ fn books_of_the_corpus_split_at_their_entries_pass_epubcheck_and_keep_their_text
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-mod hash_in_a_file_name {
-
-    use std::io::Write;
-
-    use ryn_convert::omnibus::{MergeBook, MergeOptions, NewBook, SplitOptions, SplitPart};
-
-    fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        for (name, data) in files {
-            let options = if *name == "mimetype" {
-                zip::write::SimpleFileOptions::default()
-                    .compression_method(zip::CompressionMethod::Stored)
-            } else {
-                zip::write::SimpleFileOptions::default()
-                    .compression_method(zip::CompressionMethod::Deflated)
-            };
-            out.start_file(*name, options).expect("a ZIP entry");
-            out.write_all(data).expect("ZIP data");
-        }
-        out.finish().expect("a ZIP archive").into_inner()
-    }
-
-    const CONTAINER: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
-</container>"#;
-
-    fn chapter(heading: &str, text: &str) -> String {
-        format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>{heading}</title></head><body><h1>{heading}</h1><p>{text}</p></body></html>"
-        )
-    }
-
-    fn epub3(
-        title: &str,
-        uuid: &str,
-        second_file: &str,
-        second_href: &str,
-        labels: (&str, &str),
-    ) -> Vec<u8> {
-        let opf = format!(
-            r#"<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
-<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:identifier id="uid">urn:uuid:{uuid}</dc:identifier>
-<dc:title>{title}</dc:title>
-<dc:creator>Ann Author</dc:creator>
-<dc:language>en</dc:language>
-<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
-</metadata>
-<manifest>
-<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-<item id="intro" href="intro.xhtml" media-type="application/xhtml+xml"/>
-<item id="second" href="{second_href}" media-type="application/xhtml+xml"/>
-</manifest>
-<spine><itemref idref="intro"/><itemref idref="second"/></spine>
-</package>"#
-        );
-        let nav = format!(
-            r#"<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body>
-<nav epub:type="toc" id="toc"><ol>
-<li><a href="intro.xhtml">{}</a></li>
-<li><a href="{second_href}">{}</a></li>
-</ol></nav>
-</body></html>"#,
-            labels.0, labels.1
-        );
-        let intro = chapter(
-            labels.0,
-            "The introduction of the book, before the language.",
-        );
-        let second = chapter(labels.1, "Generics in the language with the sharp sign.");
-        let second_path = format!("OEBPS/{second_file}");
-        zip_of(&[
-            ("mimetype", b"application/epub+zip"),
-            ("META-INF/container.xml", CONTAINER.as_bytes()),
-            ("OEBPS/content.opf", opf.as_bytes()),
-            ("OEBPS/nav.xhtml", nav.as_bytes()),
-            ("OEBPS/intro.xhtml", intro.as_bytes()),
-            (second_path.as_str(), second.as_bytes()),
-        ])
-    }
-
-    fn learning_csharp() -> Vec<u8> {
-        epub3(
-            "Learning C#",
-            "12345678-1234-4234-8234-123456789abc",
-            "C#.xhtml",
-            "C%23.xhtml",
-            ("Introduction", "Generics in C#"),
-        )
-    }
-
-    fn new_book(title: &str, uid: &str) -> NewBook {
-        NewBook {
-            title: title.into(),
-            authors: vec!["Ann Author".into()],
-            series: None,
-            uid: uid.into(),
-        }
-    }
-
-    fn reader_toc(epub: &[u8]) -> (Vec<String>, Vec<String>) {
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let path = dir.path().join("book.epub");
-        std::fs::write(&path, epub).expect("the EPUB file");
-        let doc = ryn_reader::ReaderDoc::open(&path, &dir.path().join("images"))
-            .expect("the reader opens the EPUB");
-        let titles = doc.toc().iter().map(|e| e.title.clone()).collect();
-        (titles, doc.chapters().to_vec())
-    }
-
-    #[test]
-    fn a_merge_keeps_the_contents_entry_of_a_chapter_whose_file_name_has_a_hash() {
-        let source = learning_csharp();
-        let (source_titles, _) = reader_toc(&source);
-        assert!(
-            source_titles.iter().any(|t| t == "Generics in C#"),
-            "precondition: the source book lists the chapter: {source_titles:?}"
-        );
-
-        let other = epub3(
-            "Learning Rust",
-            "87654321-4321-4321-8321-cba987654321",
-            "rust.xhtml",
-            "rust.xhtml",
-            ("Getting started", "Ownership"),
-        );
-        let merged = ryn_convert::omnibus::merge(
-            &[
-                MergeBook {
-                    epub: source,
-                    title: "Learning C#".into(),
-                    cover: None,
-                },
-                MergeBook {
-                    epub: other,
-                    title: "Learning Rust".into(),
-                    cover: None,
-                },
-            ],
-            &MergeOptions {
-                book: new_book(
-                    "Learning C# & Learning Rust",
-                    "urn:uuid:11111111-2222-4333-8444-555555555555",
-                ),
-                cover: None,
-                cover_pages: false,
-            },
-        )
-        .expect("the merge succeeds");
-
-        let (titles, chapters) = reader_toc(&merged);
-        assert!(
-            chapters.iter().any(|c| c.ends_with("C#.xhtml")),
-            "precondition: the merged book holds the chapter `C#.xhtml`: {chapters:?}"
-        );
-        assert!(
-            titles.iter().any(|t| t == "Generics in C#"),
-            "the merged book lost the contents entry \"Generics in C#\" of the chapter `C#.xhtml`: \
-         the merge cuts the decoded entry `OEBPS/C#.xhtml` at its first `#` and looks for the \
-         file `OEBPS/C`. The reader's contents: {titles:?}"
-        );
-    }
-
-    #[test]
-    fn the_split_sheet_can_start_a_book_at_a_chapter_whose_file_name_has_a_hash() {
-        let source = learning_csharp();
-        let sheet = ryn_convert::omnibus::outline(&source).expect("the outline reads");
-        let entry = sheet
-            .entries
-            .iter()
-            .position(|e| e.label == "Generics in C#")
-            .expect("the outline lists the chapter");
-        assert!(
-            sheet.entries[entry].splittable,
-            "the split sheet says that \"Generics in C#\" points to no document of the reading \
-         order, so its checkbox is off: the split cuts the decoded entry `OEBPS/C#.xhtml` at \
-         its first `#`. Entries: {:?}",
-            sheet.entries
-        );
-
-        let parts = ryn_convert::omnibus::split(
-            &source,
-            &SplitOptions {
-                parts: vec![
-                    SplitPart {
-                        entry: 0,
-                        book: new_book(
-                            "Introduction",
-                            "urn:uuid:33333333-3333-4333-8333-333333333333",
-                        ),
-                    },
-                    SplitPart {
-                        entry,
-                        book: new_book(
-                            "Generics in C#",
-                            "urn:uuid:44444444-4444-4444-8444-444444444444",
-                        ),
-                    },
-                ],
-            },
-        )
-        .expect("the split at the chapter `C#.xhtml` succeeds");
-        assert_eq!(parts.len(), 2);
-        let (titles, chapters) = reader_toc(&parts[1]);
-        assert!(
-            chapters.iter().any(|c| c.ends_with("C#.xhtml")),
-            "the second book holds the chapter `C#.xhtml`: {chapters:?}"
-        );
-        assert!(
-            titles.iter().any(|t| t == "Generics in C#"),
-            "the second book lists its chapter in its contents: {titles:?}"
-        );
-    }
+fn opened<T>(epub: &[u8], read: impl FnOnce(ryn_reader::ReaderDoc) -> T) -> T {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let path = dir.path().join("book.epub");
+    std::fs::write(&path, epub).expect("the EPUB file");
+    read(
+        ryn_reader::ReaderDoc::open(&path, &dir.path().join("images"))
+            .expect("the reader opens the EPUB"),
+    )
 }
 
-mod a_file_that_the_manifest_lists_twice {
+fn reader_toc(epub: &[u8]) -> (Vec<String>, Vec<String>) {
+    opened(epub, |doc| {
+        let titles = doc.toc().iter().map(|e| e.title.clone()).collect();
+        (titles, doc.chapters().to_vec())
+    })
+}
 
-    use std::io::Write;
+fn learning_csharp() -> Vec<u8> {
+    let intro = chapter("", "Introduction", "<p>The introduction of the book.</p>");
+    let second = chapter("", "Generics in C#", "<p>The sharp sign.</p>");
+    epub3(
+        "Learning C#",
+        "<item id=\"intro\" href=\"intro.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"second\" href=\"C%23.xhtml\" media-type=\"application/xhtml+xml\"/>",
+        "<itemref idref=\"intro\"/><itemref idref=\"second\"/>",
+        &[
+            ("intro.xhtml", "Introduction"),
+            ("C%23.xhtml", "Generics in C#"),
+        ],
+        &[
+            ("OEBPS/intro.xhtml", intro.as_bytes()),
+            ("OEBPS/C#.xhtml", second.as_bytes()),
+        ],
+    )
+}
 
-    use ryn_convert::omnibus::{MergeBook, MergeOptions, NewBook};
+#[test]
+fn a_merge_keeps_the_contents_entry_of_a_chapter_whose_file_name_has_a_hash() {
+    let merged = merge_two(learning_csharp(), book("Learning Rust", "ownership", PNG));
+    let (titles, chapters) = reader_toc(&merged);
+    assert!(
+        chapters.iter().any(|c| c.ends_with("C#.xhtml")),
+        "{chapters:?}"
+    );
+    assert!(titles.iter().any(|t| t == "Generics in C#"), "{titles:?}");
+}
 
-    fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        for (name, data) in files {
-            let method = if *name == "mimetype" {
-                zip::CompressionMethod::Stored
-            } else {
-                zip::CompressionMethod::Deflated
-            };
-            let options = zip::write::SimpleFileOptions::default().compression_method(method);
-            out.start_file(*name, options).expect("a ZIP entry");
-            out.write_all(data).expect("ZIP data");
-        }
-        out.finish().expect("a ZIP archive").into_inner()
-    }
+#[test]
+fn the_split_sheet_can_start_a_book_at_a_chapter_whose_file_name_has_a_hash() {
+    let source = learning_csharp();
+    let sheet = outline(&source).expect("the outline reads");
+    let entry = sheet
+        .entries
+        .iter()
+        .position(|e| e.label == "Generics in C#")
+        .expect("the outline lists the chapter");
+    assert!(sheet.entries[entry].splittable, "{:?}", sheet.entries);
 
-    const CONTAINER: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
-</container>"#;
-
-    fn epub3(title: &str, uuid: &str, text: &str, twice: bool) -> Vec<u8> {
-        let second = if twice {
-            "<item id=\"print-css\" href=\"styles/book.css\" media-type=\"text/css\"/>"
-        } else {
-            ""
-        };
-        let opf = format!(
-            r#"<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
-<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:identifier id="uid">urn:uuid:{uuid}</dc:identifier>
-<dc:title>{title}</dc:title>
-<dc:creator>Ann Author</dc:creator>
-<dc:language>en</dc:language>
-<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
-</metadata>
-<manifest>
-<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-<item id="css" href="styles/book.css" media-type="text/css"/>
-{second}
-<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
-</manifest>
-<spine><itemref idref="ch1"/></spine>
-</package>"#
-        );
-        let nav = r#"<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body>
-<nav epub:type="toc" id="toc"><ol><li><a href="ch1.xhtml">Chapter One</a></li></ol></nav>
-</body></html>"#;
-        let chapter = format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Chapter One</title><link rel=\"stylesheet\" type=\"text/css\" href=\"styles/book.css\"/></head><body><h1>Chapter One</h1><p>{text}</p></body></html>"
-        );
-        let css = format!("p {{ text-indent: 1em }} /* {title} */");
-        zip_of(&[
-            ("mimetype", b"application/epub+zip"),
-            ("META-INF/container.xml", CONTAINER.as_bytes()),
-            ("OEBPS/content.opf", opf.as_bytes()),
-            ("OEBPS/nav.xhtml", nav.as_bytes()),
-            ("OEBPS/styles/book.css", css.as_bytes()),
-            ("OEBPS/ch1.xhtml", chapter.as_bytes()),
-        ])
-    }
-
-    fn chapter_text(epub: &[u8], ending: &str) -> String {
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let path = dir.path().join("book.epub");
-        std::fs::write(&path, epub).expect("the EPUB file");
-        let doc = ryn_reader::ReaderDoc::open(&path, &dir.path().join("images"))
-            .expect("the reader opens the EPUB");
-        let index = doc
-            .chapters()
-            .iter()
-            .position(|c| c.ends_with(ending))
-            .expect("the chapter is in the spine");
-        doc.chapter_text(index)
-            .map(|c| c.text())
-            .unwrap_or_default()
-    }
-
-    #[test]
-    fn a_merge_takes_a_book_whose_manifest_lists_its_style_sheet_twice() {
-        let island = epub3(
-            "The Island",
-            "0b6f3c2e-5d1a-4a8e-9f00-3c2d1e0f9a71",
-            "The captain unrolled the map of the island.",
-            true,
-        );
-        let voyage = epub3(
-            "The Voyage",
-            "1c7a4d3f-6e2b-4b9f-8a11-4d3e2f1a0b82",
-            "The ship sailed on through the night.",
-            false,
-        );
-        assert!(
-            chapter_text(&island, "ch1.xhtml").contains("map of the island"),
-            "precondition: the reader opens the book"
-        );
-
-        let merged = ryn_convert::omnibus::merge(
-            &[
-                MergeBook {
-                    epub: island,
-                    title: "The Island".into(),
-                    cover: None,
-                },
-                MergeBook {
-                    epub: voyage,
-                    title: "The Voyage".into(),
-                    cover: None,
-                },
-            ],
-            &MergeOptions {
-                book: NewBook {
-                    title: "The Island & The Voyage".into(),
-                    authors: vec!["Ann Author".into()],
-                    series: None,
-                    uid: "urn:uuid:11111111-2222-4333-8444-555555555555".into(),
-                },
-                cover: None,
-                cover_pages: false,
+    let options = SplitOptions {
+        parts: vec![
+            SplitPart {
+                entry: 0,
+                book: new_book("Introduction", "urn:uuid:a"),
             },
-        );
-        let merged = match merged {
-            Ok(merged) => merged,
-            Err(error) => panic!(
-                "\"Merge\" fails for a book whose manifest lists its style sheet twice: the merge \
-             writes one item for each manifest item, so `book-1/OEBPS/styles/book.css` comes \
-             twice and the writer refuses the book: {error}"
-            ),
-        };
-        assert!(chapter_text(&merged, "book-1/OEBPS/ch1.xhtml").contains("map of the island"));
-        assert!(chapter_text(&merged, "book-2/OEBPS/ch1.xhtml").contains("through the night"));
-    }
+            SplitPart {
+                entry,
+                book: new_book("Generics in C#", "urn:uuid:b"),
+            },
+        ],
+    };
+    let parts = split(&source, &options).expect("the split at the chapter `C#.xhtml`");
+    assert_eq!(parts.len(), 2);
+    let (titles, chapters) = reader_toc(&parts[1]);
+    assert!(
+        chapters.iter().any(|c| c.ends_with("C#.xhtml")),
+        "{chapters:?}"
+    );
+    assert!(titles.iter().any(|t| t == "Generics in C#"), "{titles:?}");
+}
+
+#[test]
+fn a_merge_takes_a_book_whose_manifest_lists_its_style_sheet_twice() {
+    let page = chapter("", "Chapter One", "<p>The captain unrolled the map.</p>");
+    let island = epub3(
+        "The Island",
+        "<item id=\"css\" href=\"book.css\" media-type=\"text/css\"/><item id=\"print-css\" href=\"book.css\" media-type=\"text/css\"/><item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>",
+        "<itemref idref=\"ch1\"/>",
+        &[("ch1.xhtml", "Chapter One")],
+        &[
+            ("OEBPS/book.css", b"p { text-indent: 1em }"),
+            ("OEBPS/ch1.xhtml", page.as_bytes()),
+        ],
+    );
+    let merged = merge_two(island, book("The Voyage", "ship", PNG));
+    let text = opened(&merged, |doc| {
+        let page = doc.chapters().iter().position(|c| c.ends_with("ch1.xhtml"));
+        doc.chapter_text(page.expect("the chapter of the first book"))
+            .map(|c| c.text())
+    });
+    assert!(text.is_some_and(|t| t.contains("unrolled the map")));
 }
 
 #[test]

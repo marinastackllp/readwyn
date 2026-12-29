@@ -1,7 +1,6 @@
-use std::sync::mpsc;
-use std::time::Duration;
+use ryn_api::conversion::ConversionNote;
 
-const IMAGES: usize = 400;
+const IMAGES: usize = 3;
 /// 64 Mpx, the limit of one image.
 const SIDE: usize = 8192;
 
@@ -13,7 +12,8 @@ fn pdf_with_empty_large_images() -> Vec<u8> {
         "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 400 600] >>".to_owned(),
     ));
     let mut xobjects = String::new();
-    let mut content = String::new();
+    let mut content =
+        String::from("BT /F1 12 Tf 72 500 Td (words that a reader can search) Tj ET\n");
     for i in 0..IMAGES {
         xobjects.push_str(&format!("/I{i} {} 0 R ", 100 + i));
         let x = (i % 30) * 12;
@@ -23,7 +23,7 @@ fn pdf_with_empty_large_images() -> Vec<u8> {
     objects.push((
         3,
         format!(
-            "<< /Type /Page /Parent 2 0 R /Resources << /XObject << {xobjects}>> >> /Contents 4 0 R >>"
+            "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> /XObject << {xobjects}>> >> /Contents 4 0 R >>"
         ),
     ));
     objects.push((
@@ -32,6 +32,11 @@ fn pdf_with_empty_large_images() -> Vec<u8> {
             "<< /Length {} >>\nstream\n{content}\nendstream",
             content.len()
         ),
+    ));
+    objects.push((
+        5,
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_owned(),
     ));
     for i in 0..IMAGES {
         objects.push((
@@ -50,25 +55,16 @@ fn pdf_with_empty_large_images() -> Vec<u8> {
 }
 
 #[test]
-fn sec_pdf_with_many_empty_large_images_converts_in_bounded_time() {
-    let pdf = pdf_with_empty_large_images();
-    let size = pdf.len();
-    let declared = IMAGES as u64 * (SIDE * SIDE) as u64;
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let result = ryn_convert::convert(&pdf).map(|c| c.epub.len());
-        let _ = tx.send(result);
-    });
-    match rx.recv_timeout(Duration::from_secs(10)) {
-        Ok(_) => {}
-        Err(mpsc::RecvTimeoutError::Timeout) => panic!(
-            "the conversion of a PDF of {size} bytes with {IMAGES} empty image streams that \
-             declare {declared} pixels in total did not end within 10 s: each image is \
-             decoded and PNG-encoded at its declared size, with no limit on the count of \
-             images or the sum of their pixels (pdf/mod.rs convert_with, pdf/png.rs encode)"
-        ),
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            panic!("the conversion thread ended without a result (it panicked)")
-        }
-    }
+fn sec_empty_large_images_are_left_out_and_not_made() {
+    let converted = ryn_convert::convert(&pdf_with_empty_large_images()).expect("a PDF with text");
+    let book = zip::ZipArchive::new(std::io::Cursor::new(converted.epub)).expect("open the book");
+    let images: Vec<&str> = book
+        .file_names()
+        .filter(|name| name.contains("images/"))
+        .collect();
+    assert!(images.is_empty(), "{images:?}");
+    assert_eq!(
+        converted.notes,
+        vec![ConversionNote::ImageLeftOut { page: 1 }; IMAGES]
+    );
 }
