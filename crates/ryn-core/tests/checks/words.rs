@@ -115,7 +115,7 @@ fn term(text: &str, title: Option<&str>) -> Term {
 #[test]
 fn a_saved_word_shows_in_my_words_after_a_restart() {
     let mut env = env();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.save_word("forlornness", &lib, DUNE).unwrap();
     env.restart();
     let words = env.core.my_words(None).unwrap();
@@ -137,7 +137,7 @@ fn a_saved_word_shows_in_my_words_after_a_restart() {
 #[test]
 fn a_lookup_of_a_saved_word_in_any_case_and_any_book_shows_in_my_words() {
     let env = env();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     let paragraph = "a perfunctory nod";
     let saved = |env: &Env| env.core.look_up(paragraph, 4).unwrap().unwrap().readings[0].saved;
     assert!(!saved(&env));
@@ -156,7 +156,7 @@ fn a_lookup_of_a_saved_word_in_any_case_and_any_book_shows_in_my_words() {
 #[test]
 fn words_group_by_headword_newest_first_and_a_book_narrows_the_list() {
     let env = env();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     env.core.save_word("Perfunctory", &lib, EMMA).unwrap();
     env.core.save_word("forlorn", &lib, EMMA).unwrap();
     env.core.save_word("Dorothea", &lib, DUNE).unwrap();
@@ -207,7 +207,7 @@ fn words_group_by_headword_newest_first_and_a_book_narrows_the_list() {
 #[test]
 fn the_words_of_a_removed_book_stay_without_a_book() {
     let env = env();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     env.core.save_word("forlorn", &lib, EMMA).unwrap();
     env.core.remove_book(&lib, EMMA).unwrap();
     let words = env.core.my_words(None).unwrap();
@@ -220,7 +220,7 @@ fn the_words_of_a_removed_book_stay_without_a_book() {
 #[test]
 fn the_words_of_a_merged_book_go_to_the_kept_book() {
     let env = env();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     env.core.save_word("forlorn", &lib, EMMA).unwrap();
     env.core
         .merge_duplicates(
@@ -273,7 +273,7 @@ fn a_lookup_opens_on_the_first_dictionary_in_the_order_that_has_the_word() {
     assert_eq!(source(&env, 5), "Second");
     env.restart();
     assert_eq!(source(&env, 5), "Second");
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.save_word("forlorn", &lib, DUNE).unwrap();
     let words = env.core.my_words(None).unwrap();
     assert_eq!(words.groups[0].entry.as_ref().unwrap().source, "Second");
@@ -282,7 +282,7 @@ fn a_lookup_opens_on_the_first_dictionary_in_the_order_that_has_the_word() {
 #[test]
 fn a_change_of_my_words_gives_a_new_version() {
     let env = env();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.my_words(None).unwrap();
     let version = || env.core.version(Some(&lib)).unwrap();
     let empty = version();

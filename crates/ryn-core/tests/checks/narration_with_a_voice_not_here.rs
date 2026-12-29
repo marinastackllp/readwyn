@@ -18,10 +18,10 @@ impl Synth for Silent {
 
 #[test]
 fn a_chosen_voice_that_is_not_here_does_not_stop_the_narration() {
-    use ryn_fixtures::narration::{self, Voice};
+    use ryn_fixtures::narration::{self, Audio, Voice};
 
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Books").unwrap().id;
     env.core.set_listening_parts(
         Arc::new(Manual::new(24_000)),
         Arc::new(|_folder: &Path, _spec| Ok(Box::new(Silent) as Box<dyn Synth>)),
@@ -29,7 +29,7 @@ fn a_chosen_voice_that_is_not_here_does_not_stop_the_narration() {
 
     let file = env.file(
         "night-crossing.epub",
-        &narration::epub(&Voice::Tone).unwrap(),
+        &narration::epub_in(&Voice::Tone, Audio::Aac).unwrap(),
     );
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
 

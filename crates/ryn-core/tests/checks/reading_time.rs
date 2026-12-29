@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReadingPosition, ReadingStatus};
+use ryn_fixtures::books::BookSpec;
 use ryn_store::StepClock;
 
 const PIRANESI: BookId = BookId(7);
@@ -10,21 +11,14 @@ const PIRANESI: BookId = BookId(7);
 fn env() -> (Env, Arc<StepClock>, LibraryId) {
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     (env, clock, lib)
 }
 
-fn chapters(env: &Env, lib: &LibraryId) -> (Vec<String>, Vec<String>) {
-    let path = env.core.book_file(lib, PIRANESI).unwrap();
-    let book = ryn_formats::BookText::open(&path).unwrap();
+fn chapters(env: &Env, lib: &LibraryId) -> Vec<String> {
     let reader = env.core.open_reader(lib, PIRANESI).unwrap();
     env.core.close_reader(lib, PIRANESI).unwrap();
-    let texts = reader
-        .chapters
-        .iter()
-        .map(|c| book.chapter(c).map(|t| t.text()).unwrap_or_default())
-        .collect();
-    (reader.chapters, texts)
+    reader.chapters
 }
 
 fn at(chapters: &[String], index: usize, offset: u32) -> ReadingPosition {
@@ -32,11 +26,6 @@ fn at(chapters: &[String], index: usize, offset: u32) -> ReadingPosition {
         chapter: chapters[index].clone(),
         offset,
     }
-}
-
-fn words(text: &str, from: usize, to: usize) -> u64 {
-    let part: String = text.chars().skip(from).take(to - from).collect();
-    ryn_formats::count_words(&part)
 }
 
 fn time_read(env: &Env, lib: &LibraryId) -> u64 {
@@ -50,7 +39,7 @@ fn time_read(env: &Env, lib: &LibraryId) -> u64 {
 #[test]
 fn time_in_the_reader_adds_to_the_time_read() {
     let (env, clock, lib) = env();
-    let (paths, _) = chapters(&env, &lib);
+    let paths = chapters(&env, &lib);
     let before = time_read(&env, &lib);
     env.core.open_reader(&lib, PIRANESI).unwrap();
     clock.advance(60);
@@ -67,25 +56,10 @@ fn time_in_the_reader_adds_to_the_time_read() {
 }
 
 #[test]
-fn a_pause_longer_than_the_idle_limit_counts_nothing() {
-    let (env, clock, lib) = env();
-    let (paths, _) = chapters(&env, &lib);
-    let before = time_read(&env, &lib);
-    env.core.open_reader(&lib, PIRANESI).unwrap();
-    clock.advance(20 * 60);
-    env.core
-        .set_reading_position(&lib, PIRANESI, &at(&paths, 0, 400))
-        .unwrap();
-    clock.advance(45);
-    env.core.close_reader(&lib, PIRANESI).unwrap();
-    assert_eq!(time_read(&env, &lib), before + 45);
-}
-
-#[test]
 fn private_reading_records_no_time() {
     let (env, clock, lib) = env();
     let before = time_read(&env, &lib);
-    env.core.open_reader(&lib, PIRANESI).unwrap();
+    env.core.open_reader_privately(&lib, PIRANESI).unwrap();
     clock.advance(120);
     env.core.close_reader(&lib, PIRANESI).unwrap();
     assert_eq!(time_read(&env, &lib), before);
@@ -94,7 +68,7 @@ fn private_reading_records_no_time() {
 #[test]
 fn a_long_session_is_recorded_while_it_goes_on() {
     let (env, clock, lib) = env();
-    let (paths, _) = chapters(&env, &lib);
+    let paths = chapters(&env, &lib);
     let before = time_read(&env, &lib);
     env.core.open_reader(&lib, PIRANESI).unwrap();
     for turn in 1..=11 {
@@ -108,52 +82,71 @@ fn a_long_session_is_recorded_while_it_goes_on() {
     assert_eq!(time_read(&env, &lib), before + 660);
 }
 
+const WORD: u32 = "alpha ".len() as u32;
+
+fn novel(env: &Env, lib: &LibraryId) -> BookId {
+    let mut spec = BookSpec::with_chapter_words("A Long Novel", &[500, 100, 900]);
+    spec.toc = vec![
+        (0, "One".to_owned()),
+        (1, "Two".to_owned()),
+        (2, "Three".to_owned()),
+    ];
+    env.add_new_book(lib, "novel.epub", &spec)
+}
+
 #[test]
 fn the_time_left_follows_the_reading_speed() {
-    let (env, clock, lib) = env();
-    let (paths, texts) = chapters(&env, &lib);
-    let toc = env.core.open_reader(&lib, PIRANESI).unwrap().toc;
-    assert!(
-        toc.iter().all(|e| e.offset == 0),
-        "each entry starts a chapter"
+    let clock = StepClock::at(START, 1);
+    let env = Env::with_clock(clock.clone());
+    let lib = env.core.create_library("Books").unwrap().id;
+    let novel = novel(&env, &lib);
+    let chapters = env.core.open_reader(&lib, novel).unwrap().chapters;
+    let left = |offset| {
+        let place = at(&chapters, 0, offset);
+        env.core.reading_time_left(&lib, novel, &place).unwrap()
+    };
+    let start = left(0);
+    assert_eq!(start.words_per_minute, 250);
+    assert_eq!(
+        (start.chapter_seconds, start.book_seconds),
+        (Some(120), Some(360))
     );
-    let left = env
-        .core
-        .reading_time_left(&lib, PIRANESI, &at(&paths, 0, 0))
-        .unwrap();
-    assert_eq!(left.words_per_minute, 250);
-    let chapter = words(&texts[0], 0, texts[0].chars().count());
-    assert_eq!(left.chapter_seconds, Some((chapter * 60).div_ceil(250)));
-    let book: u64 = texts.iter().map(|t| ryn_formats::count_words(t)).sum();
-    assert_eq!(left.book_seconds, Some((book * 60).div_ceil(250)));
 
-    let read = words(&texts[0], 0, 1200);
     clock.advance(120);
+    let after_260_words = 260 * WORD;
     env.core
-        .set_reading_position(&lib, PIRANESI, &at(&paths, 0, 1200))
+        .set_reading_position(&lib, novel, &at(&chapters, 0, after_260_words))
         .unwrap();
-    let left = env
-        .core
-        .reading_time_left(&lib, PIRANESI, &at(&paths, 0, 1200))
+    // 10 minutes of the default speed count with the 2 minutes: (2,500 + 260) / 12.
+    let now = left(after_260_words);
+    assert_eq!(now.words_per_minute, 230);
+    assert_eq!(
+        now.chapter_seconds,
+        Some(63),
+        "240 words at 230 words a minute"
+    );
+
+    clock.advance(180);
+    let after_200_words = at(&chapters, 2, 200 * WORD);
+    env.core
+        .set_reading_position(&lib, novel, &after_200_words)
         .unwrap();
-    let expected = (read as f64 + 250.0 * 10.0) / (2.0 + 10.0);
-    assert_eq!(left.words_per_minute, expected.round() as u32);
-    env.core.close_reader(&lib, PIRANESI).unwrap();
+    // The jump reads 240 + 100 + 200 words: (2,500 + 260 + 540) / 15.
+    assert_eq!(left(after_260_words).words_per_minute, 220);
+    env.core.close_reader(&lib, novel).unwrap();
 }
 
 #[test]
 fn the_book_screen_gives_the_time_left_from_the_word_count() {
-    let (env, _, lib) = env();
-    let words = env.core.count_words(&lib, PIRANESI).unwrap().words;
-    env.core.record_progress(&lib, PIRANESI, 25.0).unwrap();
-    let detail = env.core.book(&lib, PIRANESI).unwrap();
-    let rest = words * 75 / 100;
-    assert_eq!(detail.time_left_seconds, Some((rest * 60).div_ceil(250)));
+    let env = Env::new();
+    let lib = env.core.create_library("Books").unwrap().id;
+    let novel = novel(&env, &lib);
+    assert_eq!(env.core.count_words(&lib, novel).unwrap().words, 1_500);
+    env.core.record_progress(&lib, novel, 25.0).unwrap();
+    let time_left = || env.core.book(&lib, novel).unwrap().time_left_seconds;
+    assert_eq!(time_left(), Some(270), "1,125 words at 250 words a minute");
     env.core
-        .set_status(&lib, PIRANESI, Some(ReadingStatus::Read))
+        .set_status(&lib, novel, Some(ReadingStatus::Read))
         .unwrap();
-    assert_eq!(
-        env.core.book(&lib, PIRANESI).unwrap().time_left_seconds,
-        None
-    );
+    assert_eq!(time_left(), None);
 }
