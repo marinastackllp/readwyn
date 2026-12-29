@@ -139,6 +139,7 @@ impl ReaderView {
     }
 
     fn start_listening(&mut self, cx: &mut Context<Self>) {
+        self.finish_turn(cx);
         let (chapter, offset) = self.model.reading_place();
         self.start_listening_at(chapter, offset, false, cx);
     }
@@ -325,6 +326,18 @@ impl ReaderView {
         !read
     }
 
+    /// The user moved ahead on the page of the voice, and a new layout shows that place on a later
+    /// page.
+    fn is_ahead_of(&self, heard: &reader_listen::NewPlace) -> bool {
+        let page = if self.model.shows_spread() {
+            self.shown_ranges()
+        } else {
+            let start = self.model.start_before_layout();
+            start.map(|(of, at)| (of, at..at)).into_iter().collect()
+        };
+        heard.comes_to(&page) && !self.waits_for_voice(heard.place.0, &heard.place.1)
+    }
+
     /// Each poll calls it: the page can answer a word only after its turn or its load ends.
     fn follow_voice(&mut self, cx: &mut Context<Self>) {
         if self.is_turning() {
@@ -336,12 +349,7 @@ impl ReaderView {
         if self.stays_away(&heard) || self.model.listen.is_answered() {
             return;
         }
-        if self.model.shows_spread()
-            && heard.comes_to(&self.shown_ranges())
-            && !self.waits_for_voice(heard.place.0, &heard.place.1)
-        {
-            // The user moved ahead on the page of the voice, and a new layout shows that place on
-            // a later page.
+        if self.is_ahead_of(&heard) {
             self.model.listen.page_moved();
             return;
         }
@@ -411,6 +419,7 @@ impl ReaderView {
     }
 
     fn listen_from_page(&mut self, cx: &mut Context<Self>) {
+        self.finish_turn(cx);
         let (chapter, offset) = self.model.reading_place();
         self.listen_from(chapter, offset, cx);
     }

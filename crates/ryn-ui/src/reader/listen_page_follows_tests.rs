@@ -282,6 +282,36 @@ fn the_page_follows_a_voice_that_leaves_the_new_page_during_the_turn(
     });
 }
 
+#[gpui::test]
+fn the_voice_starts_at_the_new_page_of_a_turn_that_runs(cx: &mut gpui::TestAppContext) {
+    let settings = ReaderSettings {
+        page_turn: PageTurn::Slide,
+        ..in_view(ReadingView::Pages)
+    };
+    listening(cx, settings, (0, 0), |listening| {
+        listening.act(ReaderView::stop_listening);
+        let start_in_a_turn = |listening: &mut Listening<'_>| {
+            listening.reader.update(listening.cx, |reader, cx| {
+                reader.next_page(cx);
+                assert!(reader.is_turning());
+                reader.start_listening(cx);
+                reader.model.current_offset().unwrap()
+            })
+        };
+        let page = start_in_a_turn(listening);
+        listening.cx.run_until_parked();
+        assert!(page > 0);
+        let asked = listening.backend.asked.lock().unwrap().clone().unwrap();
+        assert_eq!((asked.chapter, asked.offset), (path_of(0), page));
+        listening.reader.update(listening.cx, |reader, cx| {
+            reader.next_page(cx);
+            assert!(reader.is_turning());
+            reader.listen_from_page(cx);
+            assert!(!reader.is_turning(), "Listen here");
+        });
+    });
+}
+
 fn the_page_follows_after_a_new_layout(
     cx: &mut gpui::TestAppContext,
     new_layout: impl Fn(&mut Listening<'_>),
@@ -344,6 +374,26 @@ fn a_larger_text_never_takes_the_page_back_to_a_voice_before_the_place_of_the_us
             assert!(listening.shows(1, LAST), "{view:?}: the voice came there");
         });
     }
+}
+
+#[gpui::test]
+fn a_page_that_loads_after_a_larger_text_never_goes_back_to_a_voice_before_it(
+    cx: &mut gpui::TestAppContext,
+) {
+    let settings = in_view(ReadingView::Scroll);
+    listening(cx, settings, (1, LAST - 60), |listening| {
+        listening.act(|reader, cx| reader.go_to(2, 0, cx));
+        listening.reader.update(listening.cx, |reader, _| {
+            reader.model.listen.page_follows();
+        });
+        let before = listening.stored();
+        listening.start_load(2);
+        listening.set(|settings| settings.font_size = Some(30.0));
+        listening.hear(1, LAST - 50);
+        assert_eq!(listening.stored(), before);
+        listening.end_load(2);
+        assert!(listening.shows(2, 0), "the place of the user");
+    });
 }
 
 #[gpui::test]

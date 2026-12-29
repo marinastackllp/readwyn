@@ -21,6 +21,7 @@ pub(super) struct Reads {
     pub(super) voice: Mutex<ListenState>,
     pub(super) stored: Mutex<Option<ReadingPosition>>,
     pub(super) failing: Mutex<Option<u32>>,
+    pub(super) asked: Mutex<Option<ReadingPosition>>,
 }
 
 impl ryn_api::PartialBackend for Reads {
@@ -52,6 +53,11 @@ impl ryn_api::PartialBackend for Reads {
             length: LENGTH,
             ..Default::default()
         })
+    }
+
+    fn listen(&self, request: &ryn_api::ListenRequest) -> ApiResult<ryn_api::ListenStart> {
+        *self.asked.lock().unwrap() = Some(request.from.clone());
+        Ok(ryn_api::ListenStart::Narration)
     }
 
     fn listen_state(&self) -> ApiResult<ListenState> {
