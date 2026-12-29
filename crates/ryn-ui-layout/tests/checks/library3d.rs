@@ -431,7 +431,7 @@ fn book_out(
 }
 
 /// The print of the pages is small: at its full size, a debug build paints it in 270 ms.
-fn text_of_the_book(share: Option<f32>) -> (ReaderBook, RenderChapter) {
+pub fn text_of_the_book(share: Option<f32>) -> (ReaderBook, RenderChapter) {
     PRINT_HEIGHT.store(96, Ordering::Relaxed);
     let chapter = chapter(PROSE, 40, vec![]);
     let mut book = reader_book("A Winter in Ostrava Road", &chapter, 3);
