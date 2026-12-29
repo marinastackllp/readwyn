@@ -87,7 +87,7 @@ pub fn capture_pages(
         if let Some((n, name, b)) = pending {
             let path = out.join(format!("{}.png", name.replace('@', "-")));
             if modified(&path).map_or(true, |written| written <= started) {
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(client.quiet);
                 let shown = client.refresh()?;
                 if shown.is_black() {
                     return Err(io::Error::other("the VNC server sends a black screen"));

@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use ryn_fixtures::{protection, structure};
@@ -21,36 +22,40 @@ impl Rng {
 }
 
 #[test]
-fn sec_random_bytes_under_a_book_name_have_no_preview() {
+fn sec_random_bytes_and_no_bytes_under_a_book_name_have_no_preview() {
     let folder = tempfile::tempdir().unwrap();
     let mut rng = Rng(0x5eed);
     let bytes: Vec<u8> = (0..4096).map(|_| rng.next() as u8).collect();
     for name in ["a.epub", "a.mobi", "a.azw3", "a.cbz", "a.cb7", "a.cbt"] {
         let path = folder.path().join(name);
-        fs::write(&path, &bytes).unwrap();
-        assert!(
-            matches!(read(&path), Err(PreviewError::Unreadable(_))),
-            "{name}"
-        );
+        for content in [&bytes[..], &[]] {
+            fs::write(&path, content).unwrap();
+            assert!(
+                matches!(read(&path), Err(PreviewError::Unreadable(_))),
+                "{name} of {} bytes",
+                content.len()
+            );
+        }
     }
 }
 
-#[test]
-fn sec_an_empty_file_has_no_preview() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("empty.epub");
-    fs::write(&path, b"").unwrap();
-    assert!(read(&path).is_err());
-}
-
+/// `read` gives an error for a panic of its thread, so the test asks the hook.
 #[test]
 fn sec_a_cut_or_changed_book_never_panics() {
+    static PANICS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let earlier = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if std::thread::current().name() == Some("preview") {
+            PANICS.lock().unwrap().push(info.to_string());
+        }
+        earlier(info);
+    }));
     let folder = tempfile::tempdir().unwrap();
     let mut rng = Rng(0xb00c);
     for name in [
-        "source-epubs/meditations-pg2680.epub",
-        "mobi6/crime-and-punishment-pg2554.mobi",
-        "azw3/dracula-pg345.azw3",
+        "pdf/lysistrati-pg17814.epub",
+        "mobi6/the-wonderful-wizard-of-oz-pg55.mobi",
+        "azw3/heart-of-darkness-pg219.azw3",
         "comics/the-lantern-keeper-1.cbz",
         "comics/night-train-to-kyoto-1.cb7",
     ] {
@@ -71,22 +76,15 @@ fn sec_a_cut_or_changed_book_never_panics() {
             }
             fs::write(&path, &damaged).unwrap();
             let _ = read(&path);
+            let panics = std::mem::take(&mut *PANICS.lock().unwrap());
+            assert!(panics.is_empty(), "{name}, round {round}: {panics:?}");
         }
     }
 }
 
 #[test]
 #[cfg(unix)]
-fn sec_a_folder_is_no_book() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("a.epub");
-    fs::create_dir(&path).unwrap();
-    assert!(matches!(read(&path), Err(PreviewError::NotAFile)));
-}
-
-#[test]
-#[cfg(unix)]
-fn sec_a_named_pipe_does_not_stop_the_read() {
+fn sec_a_folder_and_a_named_pipe_are_no_book_and_do_not_stop_the_read() {
     use std::os::unix::ffi::OsStrExt;
 
     let folder = tempfile::tempdir().unwrap();
@@ -97,6 +95,9 @@ fn sec_a_named_pipe_does_not_stop_the_read() {
     let start = Instant::now();
     assert!(matches!(read(&path), Err(PreviewError::NotAFile)));
     assert!(start.elapsed() < Duration::from_secs(1));
+    let directory = folder.path().join("b.epub");
+    fs::create_dir(&directory).unwrap();
+    assert!(matches!(read(&directory), Err(PreviewError::NotAFile)));
 }
 
 #[test]

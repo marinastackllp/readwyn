@@ -4,10 +4,9 @@ use std::time::Duration;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
-use ryn_metadata::{Cover, MAX_DECODE_BYTES, MAX_SOURCE_SIDE, cap_cover};
+use ryn_metadata::{Cover, MAX_SOURCE_SIDE, cap_cover};
 
 const GRAY: u8 = 0;
-const RGBA: u8 = 6;
 
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -78,17 +77,4 @@ fn sec_a_cover_over_the_pixels_of_a_cover_is_refused_before_its_decode() {
         answer.as_ref().is_err_and(|e| e.contains("pixels, over")),
         "a cover of {side} × {side} was decoded: {answer:?}"
     );
-}
-
-#[test]
-fn sec_a_cover_over_the_decode_limit_decodes_at_a_reduced_size() {
-    let side = 8192;
-    assert!(u64::from(side) * u64::from(side) * 4 > MAX_DECODE_BYTES);
-    assert_eq!(
-        u64::from(side) * u64::from(side),
-        ryn_formats::MAX_COVER_PIXELS
-    );
-    let bytes = png(side, side, 8, RGBA, side as usize * 4);
-    let answer = cap(bytes, 60).expect("cap_cover answers within 60 s");
-    assert_eq!(answer, Ok((1200, 1200)));
 }

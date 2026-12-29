@@ -1,92 +1,39 @@
-use super::*;
+use crate::test_tree::{built, runs, texts_and_cells};
 use ryn_api::{MAX_FONT_SCALE, MIN_FONT_SCALE};
 
-fn no_style_sheet(_: &str) -> Option<String> {
-    None
+fn nested(tag: &str, size: &str, inside: &str) -> String {
+    let open = format!("<{tag} style=\"font-size:{size}\">").repeat(100);
+    let close = format!("</{tag}>").repeat(100);
+    format!("{open}{inside}{close}")
 }
 
-fn no_link(_: &str) -> Option<ryn_api::LinkTarget> {
-    None
-}
-
-fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
-    None
-}
-
-fn no_image(_: &str) -> Option<ImageInfo> {
-    None
-}
-
-fn chapter(body: &str) -> Built {
-    let resolver = Resolver {
-        style_sheet: &no_style_sheet,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &no_image,
-    };
-    build_chapter(body, &resolver)
-}
-
-fn texts(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
-    blocks
+#[test]
+fn the_scale_of_100_nested_font_sizes_stays_in_the_limits_of_the_page() {
+    let cell = |inside: String| format!("<table><tr><td>{inside}</td></tr></table>");
+    for (name, html, expected) in [
+        (
+            "small runs",
+            format!("<p>{}</p>", nested("span", "50%", "tiny")),
+            vec![MIN_FONT_SCALE],
+        ),
+        (
+            "large runs of a cell",
+            cell(nested("span", "250%", "a<br/>b")),
+            vec![MAX_FONT_SCALE; 2],
+        ),
+    ] {
+        let built = built(&html);
+        let scales: Vec<f32> = texts_and_cells(&built.blocks)
+            .into_iter()
+            .flat_map(runs)
+            .map(|run| run.style.scale)
+            .collect();
+        assert_eq!(scales, expected, "{name}");
+    }
+    let built = built(&nested("div", "250%", "<p>big</p>"));
+    let scales: Vec<f32> = texts_and_cells(&built.blocks)
         .iter()
-        .flat_map(|b| match b {
-            RenderBlock::Text(t) => vec![t],
-            RenderBlock::Table { rows, .. } => rows.iter().flatten().flatten().collect(),
-            _ => Vec::new(),
-        })
-        .collect()
-}
-
-fn run_scales(blocks: &[RenderBlock]) -> Vec<f32> {
-    texts(blocks)
-        .into_iter()
-        .flat_map(|t| &t.inlines)
-        .filter_map(|i| match i {
-            Inline::Text(run) => Some(run.style.scale),
-            Inline::LineBreak => None,
-        })
-        .collect()
-}
-
-#[test]
-fn the_text_inside_100_nested_spans_of_font_size_250_percent_has_the_largest_scale() {
-    let open = "<span style=\"font-size:250%\">".repeat(100);
-    let close = "</span>".repeat(100);
-    let built = chapter(&format!(
-        "<table><tr><td>{open}a<br/>b{close}</td></tr></table>"
-    ));
-    let scales = run_scales(&built.blocks);
-    assert!(!scales.is_empty(), "the cell has its runs");
-    assert!(
-        scales.iter().all(|s| *s == MAX_FONT_SCALE),
-        "the scales of the runs: {scales:?}"
-    );
-}
-
-#[test]
-fn the_text_inside_100_nested_spans_of_font_size_50_percent_has_the_smallest_scale() {
-    let open = "<span style=\"font-size:50%\">".repeat(100);
-    let close = "</span>".repeat(100);
-    let built = chapter(&format!("<p>{open}tiny{close}</p>"));
-    let scales = run_scales(&built.blocks);
-    assert!(!scales.is_empty(), "the paragraph has its run");
-    assert!(
-        scales.iter().all(|s| *s == MIN_FONT_SCALE),
-        "the scales of the runs: {scales:?}"
-    );
-}
-
-#[test]
-fn a_block_inside_100_nested_divs_of_font_size_250_percent_has_the_largest_scale() {
-    let open = "<div style=\"font-size:250%\">".repeat(100);
-    let close = "</div>".repeat(100);
-    let built = chapter(&format!("{open}<p>big</p>{close}"));
-    let blocks = texts(&built.blocks);
-    assert!(!blocks.is_empty(), "the chapter has its paragraph");
-    assert!(
-        blocks.iter().all(|t| t.scale == MAX_FONT_SCALE),
-        "the scales of the blocks: {:?}",
-        blocks.iter().map(|t| t.scale).collect::<Vec<_>>()
-    );
+        .map(|block| block.scale)
+        .collect();
+    assert_eq!(scales, [MAX_FONT_SCALE], "a large block");
 }

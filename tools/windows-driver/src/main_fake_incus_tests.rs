@@ -7,7 +7,9 @@ use crate::{Incus, capture, devices, job, linux, run, send, testvm, win_vm};
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
 fn folder_of_the_child() -> Option<PathBuf> {
-    std::env::var_os(FOLDER).map(PathBuf::from)
+    let folder = std::env::var_os(FOLDER).map(PathBuf::from)?;
+    ryn_incus::skip_pauses();
+    Some(folder)
 }
 
 fn fake_incus(folder: &Path, body: &str) {
@@ -23,8 +25,8 @@ wait_for() {{
     tries=0
     until [ -e "$1" ]; do
         tries=$((tries + 1))
-        [ $tries -lt 600 ] || exit 9
-        sleep 0.1
+        [ $tries -lt 6000 ] || exit 9
+        sleep 0.01
     done
 }}
 vm=$READWYN_WIN_VM
@@ -414,7 +416,7 @@ fn the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs() {
     );
     let first = driver(dir.path(), VMS[0], TEST);
     while !dir.path().join("sending-1").exists() {
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(5));
     }
     for child in [driver(dir.path(), VMS[1], TEST), first] {
         let out = child.wait_with_output().unwrap();
@@ -438,7 +440,7 @@ fn the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs() {
 fn the_wait_for_an_agent_that_never_answers_ends_with_an_error() {
     if folder_of_the_child().is_some() {
         let waited = within(Duration::from_secs(30), |incus| {
-            incus.wait_agent(&win_vm(), Duration::from_secs(1))
+            incus.wait_agent(&win_vm(), Duration::from_millis(100))
         });
         assert!(matches!(waited, Some(Err(_))), "{waited:?}");
         return;
@@ -452,7 +454,7 @@ fn the_wait_for_an_agent_that_never_answers_ends_with_an_error() {
 }
 
 #[test]
-fn a_dropped_push_into_the_container_goes_again_after_a_moment() {
+fn a_dropped_push_into_the_container_goes_again() {
     if let Some(folder) = folder_of_the_child() {
         let file = folder.join("sync.tar");
         std::fs::write(&file, "tree").unwrap();
@@ -468,10 +470,7 @@ fn a_dropped_push_into_the_container_goes_again_after_a_moment() {
         r#"[ "$1 $2" = "file push" ] || exit 127
 [ -e dropped ] || { : > dropped; exit 1; }"#,
     );
-    passes(
-        dir.path(),
-        "a_dropped_push_into_the_container_goes_again_after_a_moment",
-    );
+    passes(dir.path(), "a_dropped_push_into_the_container_goes_again");
 }
 
 #[test]
@@ -497,11 +496,7 @@ if [ "$4" = drops ]; then
     echo "Error: Lost connection" >&2
     exit 1
 fi
-lines=0
-while [ $lines -lt 4000 ]; do
-    echo "a later line of the errors" >&2
-    lines=$((lines + 1))
-done"#,
+yes "a later line of the errors" | head -n 4000 >&2"#,
     );
     passes(
         dir.path(),

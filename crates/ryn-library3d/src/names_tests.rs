@@ -19,14 +19,10 @@ fn other_forms_of_a_name() {
     assert_eq!(surname("Homer"), "Homer");
     assert_eq!(surname("村上春樹"), "村上春樹");
     assert_eq!(surname("ஜெயமோகன்"), "ஜெயமோகன்");
+    assert_eq!(surname("Terry Pratchett, Neil Gaiman"), "Pratchett");
     assert_eq!(surname("Douglas Preston & Lincoln Child"), "Preston");
     assert_eq!(surname("  "), "");
     assert_eq!(surname("Le Corbusier"), "Corbusier");
-}
-
-#[test]
-fn two_full_names_with_a_comma_between_them_give_the_surname_of_the_first() {
-    assert_eq!(surname("Terry Pratchett, Neil Gaiman"), "Pratchett");
 }
 
 #[test]

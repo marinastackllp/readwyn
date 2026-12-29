@@ -354,7 +354,7 @@ fn image_pool_after(
     build: impl FnOnce() -> Result<i32>,
 ) -> Result<i32> {
     let lock = image_lock(&base.repo)?;
-    if lock.try_lock().is_err() {
+    if lock.0.try_lock().is_err() {
         return Err(
             "another `strangers image` runs in this checkout, or a seat starts: try again later"
                 .into(),
@@ -468,11 +468,23 @@ fn reservation(repo: &Path, index: usize) -> PathBuf {
         .join(format!("{}.code", holder_name(index)))
 }
 
-fn image_lock(repo: &Path) -> Result<std::fs::File> {
+/// A child that another thread starts holds a copy of the open file until it runs its program, so
+/// the close of the file does not end the lock at once.
+struct ImageLock(std::fs::File);
+
+impl Drop for ImageLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn image_lock(repo: &Path) -> Result<ImageLock> {
     let dir = folder(repo).join("holders");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let file = dir.join("image.lock");
-    std::fs::File::create(&file).map_err(|e| format!("{}: {e}", file.display()))
+    std::fs::File::create(&file)
+        .map(ImageLock)
+        .map_err(|e| format!("{}: {e}", file.display()))
 }
 
 fn reservations(repo: &Path) -> Vec<Option<String>> {
@@ -497,7 +509,7 @@ pub fn reserve(repo: &Path, code: &str) -> Result<String> {
         return Ok(holder);
     }
     let lock = image_lock(repo)?;
-    if lock.try_lock_shared().is_err() {
+    if lock.0.try_lock_shared().is_err() {
         return Err("`strangers image` makes the VMs again: wait for its end".into());
     }
     for _ in 0..=HOLDERS {
@@ -726,7 +738,7 @@ fn has_snapshot(incus: &Incus, vm: &str, name: &str) -> Result<bool> {
             return Ok(has_snapshot_in(&String::from_utf8_lossy(&out.stdout), name));
         }
         last = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        std::thread::sleep(Duration::from_secs(5));
+        ryn_incus::pause(Duration::from_secs(5));
     }
     Err(format!("the snapshots of {vm}: {last}"))
 }
@@ -759,7 +771,7 @@ fn wake(incus: &Incus, config: &Config, width: u32, height: u32) -> Result<()> {
         std::thread::sleep(Duration::from_secs(15));
         if session_ready(incus, config, Duration::from_secs(300)) {
             let _ = crate::screen_size(incus, config, width, height);
-            std::thread::sleep(Duration::from_secs(5));
+            ryn_incus::pause(Duration::from_secs(5));
         }
     };
     if draws(look, new_session) {
@@ -781,7 +793,7 @@ fn draws(mut look: impl FnMut() -> String, mut new_session: impl FnMut(&str)) ->
         if dark(&mean) {
             new_session(&mean);
         } else {
-            std::thread::sleep(Duration::from_secs(5));
+            ryn_incus::pause(Duration::from_secs(5));
         }
     }
     false
@@ -1308,7 +1320,7 @@ fn linux_capture(incus: &Incus, vm: &str, mut input: &str, settle_ms: u64) -> Re
         if dropped(&last) != Some(Lost::NotOpened) {
             input = "true";
         }
-        std::thread::sleep(Duration::from_secs(2));
+        ryn_incus::pause(Duration::from_secs(2));
     }
     Err(format!("The computer did not answer ({last}). Try `look`."))
 }
@@ -1381,7 +1393,7 @@ impl mcp::Screen for WindowsScreen {
                 }
                 Err(e) => eprintln!("{WINDOWS_DRIVER}: {e}"),
             }
-            std::thread::sleep(Duration::from_secs(2));
+            ryn_incus::pause(Duration::from_secs(2));
         }
         Err("The computer did not answer. Try `look`.".into())
     }

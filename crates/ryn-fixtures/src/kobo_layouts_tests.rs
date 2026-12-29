@@ -10,8 +10,8 @@ fn columns_in(conn: &Connection, table: &str) -> Vec<String> {
 }
 
 #[test]
-fn every_version_makes_a_database() {
-    for version in 1..=END {
+fn each_version_of_the_firmware_makes_a_database() {
+    for version in FIRMWARE_DATABASE_VERSIONS {
         let conn = Connection::open_in_memory().unwrap();
         KoboLayout::new(version).create_tables(&conn);
         let stored: u32 = conn

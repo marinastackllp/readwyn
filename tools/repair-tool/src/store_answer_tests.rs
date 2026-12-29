@@ -240,7 +240,9 @@ fn command_of(line: &str) -> (String, String, Vec<String>) {
 fn an_answer_keeps_its_text_word_for_word_with_its_time_and_the_question_in_its_note() {
     let (_dir, store) = store();
     let id = "owner-toast-covers-add-to-shelf-any";
-    escalated(&store, id, "owner", "");
+    let mut asked = record(id, "owner", "fault", "escalated", "");
+    asked.options = vec!["A: the first.".into(), "B: the second.".into()];
+    store.save(&asked).expect("save");
     let text = "do A with a switcher that user can press to switch between diff targets";
     let finding = store
         .answer(id, &Decision::Repair, text, NOW, &GOOD)
@@ -250,7 +252,7 @@ fn an_answer_keeps_its_text_word_for_word_with_its_time_and_the_question_in_its_
         note,
         &format!(
             "{NOW}: the answer of the owner: \"{text}\". The question was: Which option is \
-             right? The options were: A: the first; B: the second. The result: repair: {id} is \
+             right? The options were: A: the first.; B: the second. The result: repair: {id} is \
              open again, with 2 new attempts"
         )
     );
@@ -773,41 +775,26 @@ fn git_holds_a_commit_only_in_its_descendants_and_never_in_an_unknown_commit() {
     assert!(git.changes(&branch).expect("changes").files.is_empty());
 }
 
+/// The hashes of the commits with these messages start with the same 7 characters.
+const TWO_ALIKE: [&str; 2] = ["c1779", "c12078"];
+
+fn commit_object(repo: &Path, message: &str) -> String {
+    let text = format!(
+        "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor t <t@t> 1700000000 +0000\n\
+         committer t <t@t> 1700000000 +0000\n\n{message}\n"
+    );
+    std::fs::write(repo.join("commit"), text).expect("write");
+    crate::detect::git(repo, &["hash-object", "-t", "commit", "-w", "commit"]).expect("commit")
+}
+
 #[test]
 fn on_main_refuses_a_short_commit_of_two_commits() {
     let dir = tempfile::tempdir().expect("temp");
     let repo = dir.path();
     crate::detect::git(repo, &["init", "-q", "-b", "main"]).expect("init");
-    let mut stream = String::new();
-    for i in 1..=1500 {
-        let text = format!("c{i}\n");
-        stream.push_str(&format!(
-            "commit refs/heads/main\nmark :{i}\ncommitter t <t@t> 1700000000 +0000\ndata {}\n{text}",
-            text.len()
-        ));
-        if i > 1 {
-            stream.push_str(&format!("from :{}\n", i - 1));
-        }
-        stream.push('\n');
-    }
-    let mut import = std::process::Command::new("git")
-        .args(["fast-import", "--quiet"])
-        .current_dir(repo)
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("fast-import");
-    std::io::Write::write_all(import.stdin.as_mut().expect("stdin"), stream.as_bytes())
-        .expect("stream");
-    drop(import.stdin.take());
-    assert!(import.wait().expect("wait").success());
-    crate::detect::git(repo, &["update-ref", "refs/remotes/origin/main", "main"]).expect("ref");
-    let all = crate::detect::git(repo, &["rev-list", "main"]).expect("rev-list");
-    let mut seen = std::collections::BTreeSet::new();
-    let short = all
-        .lines()
-        .map(|c| &c[..4])
-        .find(|p| !seen.insert(*p))
-        .expect("two commits with the same first 4 digits");
+    let [one, two] = TWO_ALIKE.map(|message| commit_object(repo, message));
+    let short = &one[..7];
+    assert!(two.starts_with(short) && one != two, "{one} {two}");
     let refused = on_main(repo, short).expect_err("ambiguous");
     assert!(refused.contains(&format!("no commit {short}")), "{refused}");
     assert!(refused.contains("ambiguous"), "{refused}");
@@ -945,22 +932,6 @@ fn a_carrier_that_ended_without_a_landing_sends_the_finding_back_to_the_owner() 
         store.reminders(&ended).expect("r"),
         [own("confirmed with no landing")]
     );
-}
-
-#[test]
-fn a_carried_finding_that_goes_to_the_owner_again_has_no_carrier_and_no_reminder() {
-    let (_dir, store, id, carrier) = carried_store();
-    let ended = store
-        .escalate(carrier, "Which?", &[], "t1")
-        .expect("escalate");
-    assert_eq!(store.reminders(&ended).expect("r").len(), 1);
-    let again = store
-        .escalate(id, "Which? (the question of owner-q-any)", &[], "t2")
-        .expect("again");
-    assert_eq!(again.answer, None);
-    assert_eq!(again.carried_by(), None);
-    assert!(store.reminders(&ended).expect("r").is_empty());
-    assert!(store.all_reminders().expect("detect").is_empty());
 }
 
 #[test]
@@ -1187,7 +1158,7 @@ fn a_printed_command_that_is_refused_goes_to_the_owner_and_the_reminder_stops() 
         .expect_err("no test");
     assert!(refused.contains("needs a test"), "{refused}");
     assert_eq!(store.all_reminders().expect("detect"), printed);
-    store
+    let again = store
         .escalate(
             owner,
             &format!("{carrier} landed as {LAND}, but: {refused}"),
@@ -1195,27 +1166,10 @@ fn a_printed_command_that_is_refused_goes_to_the_owner_and_the_reminder_stops() 
             "t3",
         )
         .expect("escalate");
+    assert_eq!(again.answer, None);
+    assert_eq!(again.carried_by(), None);
     assert!(store.reminders(&landed).expect("r").is_empty());
     assert!(store.all_reminders().expect("detect").is_empty());
-}
-
-#[test]
-fn the_note_of_an_answer_ends_the_options_with_one_stop() {
-    let (_dir, store) = store();
-    let id = "owner-toast-covers-add-to-shelf-any";
-    let mut finding = record(id, "owner", "fault", "escalated", "");
-    finding.options = vec!["A: the first.".into(), "B: the second.".into()];
-    store.save(&finding).expect("save");
-    let note = answer(&store, id, Decision::Keep)
-        .expect("keep")
-        .notes
-        .pop()
-        .expect("note");
-    assert!(!note.contains(".."), "{note}");
-    assert!(
-        note.contains("The options were: A: the first.; B: the second. The result:"),
-        "{note}"
-    );
 }
 
 #[test]

@@ -3,12 +3,17 @@ use super::*;
 use crate::host::run_options;
 
 fn two_journeys() -> Vec<(Journey, PathBuf)> {
-    let files = crate::journey_files().unwrap();
-    files
-        .iter()
-        .take(2)
-        .map(|path| (Journey::read(path).unwrap(), path.clone()))
-        .collect()
+    ["first", "second"]
+        .map(|id| {
+            let text = format!(
+                r#"{{"id": "{id}", "about": "A test.", "steps": [{{"name": "start", "start": {{}}}}]}}"#
+            );
+            (
+                Journey::parse(&text).unwrap(),
+                PathBuf::from(format!("{id}.json")),
+            )
+        })
+        .into()
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -117,20 +122,6 @@ fn a_failed_run_fails_the_batch_and_the_other_runs_still_run() {
 }
 
 #[test]
-fn a_first_build_that_fails_gives_not_run_and_no_run() {
-    let (verdict, seen) = holds(3, |part, _| {
-        Ok(match part {
-            Part::Build => Answer::Stop,
-            Part::Run { .. } => Answer::Ran(Verdict::Pass),
-        })
-    });
-    assert_eq!(verdict, Ok(Verdict::NotRun));
-    assert_eq!(seen, vec!["build".to_owned()]);
-    let (verdict, _) = holds(1, |_, _| Err("dc-lease: no such file".to_owned()));
-    assert!(verdict.is_err());
-}
-
-#[test]
 fn a_part_and_an_answer_read_back_from_their_words() {
     for part in [
         Part::Build,
@@ -182,14 +173,6 @@ fn the_stamp_is_the_same_only_for_the_same_install() {
 }
 
 #[test]
-fn a_run_without_an_answer_prints_the_line_that_the_repair_tool_reads() {
-    assert_eq!(
-        not_run_line("first-books-2", "first-books", "the VM did not answer"),
-        "first-books-2: NOT RUN first-books (the VM did not answer)"
-    );
-}
-
-#[test]
 fn no_call_under_a_deadline_ends_after_it() {
     use std::time::Duration;
     let limit = Duration::from_secs(600);
@@ -234,15 +217,25 @@ fn lines_of(
 fn a_first_hold_that_fails_gives_a_not_run_line_for_each_journey_and_round() {
     let journeys = two_journeys();
     let (a, b) = (&journeys[0].0.id, &journeys[1].0.id);
-    let (verdict, lines) = lines_of(2, |_, _| Err("dc-lease: the claim failed".to_owned()));
+    let mut holds = 0;
+    let (verdict, lines) = lines_of(2, |_, _| {
+        holds += 1;
+        Err("dc-lease: the claim failed".to_owned())
+    });
     assert!(verdict.is_err());
+    assert_eq!(holds, 1, "a hold after a claim that failed");
     assert_eq!(lines.len(), 4, "{lines:?}");
     for (line, id) in lines.iter().zip([a, b, a, b]) {
         assert!(line.contains(&format!(": NOT RUN {id} (")), "{line}");
         assert!(line.contains("dc-lease: the claim failed"), "{line}");
     }
-    let (verdict, lines) = lines_of(1, |_, _| Ok(Answer::Stop));
+    let mut holds = 0;
+    let (verdict, lines) = lines_of(1, |_, _| {
+        holds += 1;
+        Ok(Answer::Stop)
+    });
     assert_eq!(verdict, Ok(Verdict::NotRun));
+    assert_eq!(holds, 1, "a hold after a build that failed");
     assert_eq!(lines.len(), 2, "{lines:?}");
 }
 

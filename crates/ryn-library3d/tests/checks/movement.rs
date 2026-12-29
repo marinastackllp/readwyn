@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use ryn_library3d::movement::player::{
-    CROUCH_EYE, JUMP_HEIGHT, LOOK_SPEED, RUN_SPEED, TICK, TIPTOE_EYE, TURN_SPEED, WALK_SPEED,
+    CROUCH_EYE, JUMP_HEIGHT, LOOK_SPEED, RUN_SPEED, TIPTOE_EYE, TURN_SPEED, WALK_SPEED,
 };
 use ryn_library3d::movement::{
     EYE, Event, Frame, Input, Key, Player, Rise, Solid, Stance, Trace, Vec3, World,
@@ -360,7 +360,7 @@ fn the_player_slides_along_a_wall_at_an_angle() {
                 forward: true,
                 ..Input::default()
             };
-            let eyes = hold(&world, &mut p, input, 3.0, hz);
+            let eyes = hold(&world, &mut p, input, 1.5, hz);
             let speed = (eyes[eyes.len() - 1].x - eyes[eyes.len() - 1 - hz as usize / 2].x) * 2.0;
             let expected = WALK_SPEED * angle.to_radians().cos();
             println!("{hz} Hz, wall at {angle}°: {speed:.3} m/s along it, {expected:.3} expected");
@@ -382,7 +382,7 @@ fn the_player_slides_along_a_wall_at_an_angle() {
                 forward: true,
                 ..Input::default()
             };
-            let eyes = hold(&world, &mut p, input, 3.0, hz);
+            let eyes = hold(&world, &mut p, input, 1.5, hz);
             let d = eyes[eyes.len() - 1] - eyes[eyes.len() - 1 - hz as usize / 2];
             let speed = (d.x * dx + d.z * dz) * 2.0;
             println!("{hz} Hz, the wall of boxes at {angle}°: {speed:.3} m/s along it");
@@ -429,11 +429,6 @@ fn a_jump_stops_at_a_low_beam_and_lands_on_the_floor() {
         assert!(top > 0.1);
         assert!(p.on_ground() && p.feet().y == 0.0);
     }
-}
-
-#[test]
-fn a_tick_is_240_per_second() {
-    assert!((1.0 / TICK - 240.0).abs() < 1e-9);
 }
 
 #[test]

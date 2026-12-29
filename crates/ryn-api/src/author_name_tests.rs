@@ -15,17 +15,6 @@ fn a_last_first_name_turns_to_first_last() {
 }
 
 #[test]
-fn a_name_without_a_comma_stays() {
-    assert_eq!(first_name_first("L. Frank Baum"), "L. Frank Baum");
-    assert_eq!(
-        first_name_first("Emperor of Rome Marcus Aurelius"),
-        "Emperor of Rome Marcus Aurelius"
-    );
-    assert_eq!(first_name_first("Unknown"), "Unknown");
-    assert_eq!(first_name_first("村上春樹"), "村上春樹");
-}
-
-#[test]
 fn a_suffix_after_the_comma_stays_at_the_end() {
     assert_eq!(
         first_name_first("Martin Luther King, Jr."),
@@ -43,16 +32,6 @@ fn a_suffix_after_the_comma_stays_at_the_end() {
 }
 
 #[test]
-fn a_name_with_more_commas_or_an_empty_part_stays() {
-    assert_eq!(
-        first_name_first("Grimm, Jacob, Grimm, Wilhelm"),
-        "Grimm, Jacob, Grimm, Wilhelm"
-    );
-    assert_eq!(first_name_first("Plato,"), "Plato,");
-    assert_eq!(first_name_first(", Homer"), ", Homer");
-}
-
-#[test]
 fn the_suffixes_are_known_without_case_and_full_stop() {
     for word in ["Jr.", "jr", "SR", "II", "iii", "IV", "Esq.", "PhD", "M.D."] {
         assert!(is_suffix(word), "{word}");
@@ -63,21 +42,20 @@ fn the_suffixes_are_known_without_case_and_full_stop() {
 }
 
 #[test]
-fn two_full_names_with_a_comma_between_them_stay() {
+fn a_name_that_is_not_last_first_stays() {
     for name in [
-        "Terry Pratchett, Neil Gaiman",
-        "Terry Pratchett, Neil Gaiman, PhD",
-    ] {
-        assert_eq!(first_name_first(name), name);
-    }
-}
-
-#[test]
-fn a_company_or_a_degree_after_the_comma_stays() {
-    for name in [
+        "L. Frank Baum",
+        "Emperor of Rome Marcus Aurelius",
+        "Unknown",
+        "村上春樹",
+        "Grimm, Jacob, Grimm, Wilhelm",
+        "Plato,",
+        ", Homer",
         "Merriam-Webster, Inc.",
         "Jane Doe, MBA",
         "Jane Doe, MBA, PhD",
+        "Terry Pratchett, Neil Gaiman",
+        "Terry Pratchett, Neil Gaiman, PhD",
     ] {
         assert_eq!(first_name_first(name), name);
     }

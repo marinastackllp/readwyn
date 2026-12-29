@@ -6,7 +6,7 @@ The workspace holds the crates of the app in `crates/` and the tools in `tools/`
 
 `tools/readwyn-linux box COMMAND` runs a command on the build server (`tools/linux-driver/src/main.rs`).
 
-The gate is `tools/land` (`tools/land-tool/`). `tools/land-tool/src/daily.rs` lists the daily set: the tests that run each day instead of in the gate. `tools/repo-rules/tests/` checks rules of the repository, and `tools/test-rules/src/lib.rs` has the helpers for skips and time budgets.
+The gate is `tools/land` (`tools/land-tool/`). `tools/land-tool/src/daily.rs` lists the daily set: the tests that run each day instead of in the gate. The step `nextest` of the gate runs the tests of the workspace and of the crates of `vendor/` that have tests of Readwyn (`GATE` in `tools/land-tool/src/land.rs`). `tools/repo-rules/tests/` checks rules of the repository, and `tools/test-rules/src/lib.rs` has the helpers for skips and time budgets.
 
 The fuzz targets are in `fuzz/<crate>/`, and `tools/fuzz` runs them. `.cargo/mutants.toml` configures cargo-mutants.
 
@@ -75,7 +75,6 @@ If several tests are examples of one rule with the same setup, write one test wi
 `tools/land` gives each test of the gate 2 s of CPU time, child processes included. A loaded server also raises the CPU time, so `tools/test-cpu` measures a test that is over the limit a second time, with a limit that a high load raises. If the test is over that limit too, it fails.
 
 - Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs more time, move it to the daily set under the rule of "The gate or the daily set".
-- `tools/test-cpu.over` names the old tests that have no limit. Remove the line of a test that you made cheaper. Do not add a line.
 - `tools/readwyn-linux box cargo nextest run ...` writes the CPU time, the clock time, and the result of each test to `target/test-cpu.tsv` in the work container.
 
 ## Write a test: its file and its name

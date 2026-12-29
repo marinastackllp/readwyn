@@ -1,7 +1,8 @@
 use super::*;
 use ryn_http::{FakeHttp, Method, Response};
 
-const DAY: i64 = CHECK_EVERY;
+const HOUR: i64 = 60 * 60 * 1000;
+const DAY: i64 = 24 * HOUR;
 const START: i64 = 1_800_000_000_000;
 
 fn document(app: &str, server: &str) -> String {
@@ -60,6 +61,14 @@ fn nas(version: &str, platform: &str) -> ServerVersion {
     }
 }
 
+struct Offline;
+
+impl HttpClient for Offline {
+    fn send(&self, _: &Request) -> Result<Response, ryn_http::HttpError> {
+        Err(ryn_http::HttpError::Transport("offline".into()))
+    }
+}
+
 #[test]
 fn a_newer_app_has_a_notice_with_its_download_page() {
     let env = env(&document("0.2.0", "0.2.0"));
@@ -95,19 +104,14 @@ fn the_check_sends_nothing_but_the_app_version() {
 }
 
 #[test]
-fn macos_makes_no_request_and_has_no_notice() {
-    let env = env(&document("0.2.0", "0.2.0"));
-    let check = env.check(START, Platform::MacOs);
-    assert!(check.notices(Some(&nas("0.1.0", "linux"))).is_empty());
-    assert!(env.http.requests().is_empty());
-}
-
-#[test]
-fn windows_makes_no_request_and_has_no_notice() {
-    let env = env(&document("0.2.0", "0.2.0"));
-    let check = env.check(START, Platform::Windows);
-    assert!(check.notices(Some(&nas("0.1.0", "linux"))).is_empty());
-    assert!(env.http.requests().is_empty());
+fn macos_and_windows_make_no_request_and_have_no_notice() {
+    for platform in [Platform::MacOs, Platform::Windows] {
+        let env = env(&document("0.2.0", "0.2.0"));
+        let check = env.check(START, platform);
+        let notices = check.notices(Some(&nas("0.1.0", "linux")));
+        assert!(notices.is_empty(), "{platform:?}: {notices:?}");
+        assert!(env.http.requests().is_empty(), "{platform:?}");
+    }
 }
 
 #[test]
@@ -133,41 +137,15 @@ fn a_failed_check_keeps_the_last_document_and_tries_again_in_an_hour() {
         ..env.check(START + DAY, Platform::Linux)
     };
     assert_eq!(check.notices(None).len(), 1);
-    struct Offline;
-    impl HttpClient for Offline {
-        fn send(&self, _: &Request) -> Result<ryn_http::Response, ryn_http::HttpError> {
-            Err(ryn_http::HttpError::Transport("offline".into()))
-        }
-    }
     let offline = Check {
         http: &Offline,
         ..env.check(START + 2 * DAY, Platform::Linux)
     };
     assert_eq!(offline.notices(None).len(), 1);
-    env.notices(START + 2 * DAY + RETRY_AFTER - 1);
+    env.notices(START + 2 * DAY + HOUR - 1);
     assert_eq!(env.http.requests().len(), 1);
-    env.notices(START + 2 * DAY + RETRY_AFTER);
+    env.notices(START + 2 * DAY + HOUR);
     assert_eq!(env.http.requests().len(), 2);
-}
-
-#[test]
-fn a_check_without_network_leaves_the_file_as_it_was() {
-    let env = env(&document("0.2.0", "0.2.0"));
-    assert_eq!(env.notices(START).len(), 1);
-    let file = env.paths.cache_root.join(CHECK_FILE);
-    let before = std::fs::read(&file).unwrap();
-    struct Offline;
-    impl HttpClient for Offline {
-        fn send(&self, _: &Request) -> Result<ryn_http::Response, ryn_http::HttpError> {
-            Err(ryn_http::HttpError::Transport("offline".into()))
-        }
-    }
-    let offline = Check {
-        http: &Offline,
-        ..env.check(START + 2 * DAY, Platform::Linux)
-    };
-    assert_eq!(offline.notices(None).len(), 1);
-    assert_eq!(std::fs::read(&file).unwrap(), before);
 }
 
 #[test]
@@ -286,23 +264,26 @@ fn the_document_of_the_override_can_name_another_https_download_page() {
 }
 
 #[test]
-fn the_page_of_a_portal_leaves_the_file_as_it_was() {
-    let env = env(&document("0.2.0", "0.2.0"));
-    assert_eq!(env.notices(START).len(), 1);
-    let file = env.paths.cache_root.join(CHECK_FILE);
-    let before = std::fs::read(&file).unwrap();
+fn a_fault_of_the_network_leaves_the_file_as_it_was() {
     let portal = FakeHttp::new();
     portal.on(
         Method::Get,
         LATEST_URL,
         Response::ok(b"<!DOCTYPE html><html><body>Sign in</body></html>".to_vec()),
     );
-    let behind_a_portal = Check {
-        http: &portal,
-        ..env.check(START + 2 * DAY, Platform::Linux)
-    };
-    assert_eq!(behind_a_portal.notices(None).len(), 1);
-    assert_eq!(std::fs::read(&file).unwrap(), before);
+    let faults: [(&str, &dyn HttpClient); 2] = [("offline", &Offline), ("a portal", &portal)];
+    for (fault, http) in faults {
+        let env = env(&document("0.2.0", "0.2.0"));
+        assert_eq!(env.notices(START).len(), 1);
+        let file = env.paths.cache_root.join(CHECK_FILE);
+        let before = std::fs::read(&file).unwrap();
+        let check = Check {
+            http,
+            ..env.check(START + 2 * DAY, Platform::Linux)
+        };
+        assert_eq!(check.notices(None).len(), 1, "{fault}");
+        assert_eq!(std::fs::read(&file).unwrap(), before, "{fault}");
+    }
 }
 
 #[test]

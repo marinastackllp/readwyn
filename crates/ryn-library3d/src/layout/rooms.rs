@@ -193,7 +193,7 @@ pub(crate) fn reading_room(d: &mut Draft, i: usize, side: f64, y: f64, zc: f64, 
             notice_on_front(d, &r, 2.65);
             print_on_side(d, &r, 3.6, -1.0, 1.95, 1.3, 0.9);
             print_on_side(d, &r, 3.3, 1.0, 1.6, 0.6, 0.8);
-            print_on_back(d, &r, -1.55, 1.45, (0.75, 0.95));
+            print_on_back(d, &r, 1.55, 1.45, (0.75, 0.95));
             let _ = table;
         }
         1 => {
@@ -268,7 +268,7 @@ pub(crate) fn reading_room(d: &mut Draft, i: usize, side: f64, y: f64, zc: f64, 
             notice_on_side(d, &r, 3.45, 1.0);
             print_on_side(d, &r, 3.6, -1.0, 1.95, 1.4, 0.95);
             print_on_side(d, &r, 1.3, -1.0, 1.75, 0.5, 0.65);
-            print_on_back(d, &r, -1.4, 1.45, (0.75, 0.95));
+            print_on_back(d, &r, 1.4, 1.45, (0.75, 0.95));
         }
     }
     d.against_wall(

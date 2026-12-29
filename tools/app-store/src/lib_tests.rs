@@ -49,7 +49,7 @@ fn the_token_has_the_header_and_the_claims_of_apple() {
     assert_eq!(header["typ"], "JWT");
     let claims = json(parts[1]);
     assert_eq!(claims["iss"], "issuer-uuid");
-    assert_eq!(claims["aud"], AUDIENCE);
+    assert_eq!(claims["aud"], "appstoreconnect-v1");
     assert_eq!(claims["iat"], 1_700_000_000u64);
     let exp = claims["exp"].as_u64().expect("exp");
     assert!(
@@ -112,13 +112,19 @@ fn received(args: &[&str]) -> (String, String) {
 }
 
 #[test]
-fn a_delete_sends_the_body_that_the_user_gives() {
+fn a_request_sends_the_body_that_the_user_gives() {
     let dir = tempfile::tempdir().expect("dir");
     let file = dir.path().join("body.json");
     std::fs::write(&file, BODY).expect("body.json");
-    for source in ["-", file.to_str().expect("UTF-8")] {
-        let (head, body) = received(&["delete", "/v1/x", source]);
-        assert!(head.starts_with("delete /v1/x "), "{head}");
+    let file = file.to_str().expect("UTF-8");
+    for (method, source) in [
+        ("delete", "-"),
+        ("delete", file),
+        ("patch", "-"),
+        ("post", file),
+    ] {
+        let (head, body) = received(&[method, "/v1/x", source]);
+        assert!(head.starts_with(&format!("{method} /v1/x ")), "{head}");
         assert!(head.contains("authorization: bearer the-token"), "{head}");
         assert_eq!(body, BODY, "{head}");
         assert!(head.contains("content-type: application/json"), "{head}");

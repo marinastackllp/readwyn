@@ -121,7 +121,11 @@ pub fn measure<T>(work: impl FnOnce() -> T) -> (T, Duration) {
     (out, spent().saturating_sub(before))
 }
 
-const PER_RUN_SUM: Duration = Duration::from_millis(250);
+const PER_RUN_SUM: Duration = Duration::from_millis(if cfg!(all(test, not(windows))) {
+    25
+} else {
+    250
+});
 
 /// Windows counts the CPU time of a thread in ticks of about 15.6 ms: one short run can read 0, and
 /// a sum of 250 ms reads within a tenth.

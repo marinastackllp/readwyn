@@ -1,7 +1,6 @@
 //! After a change of the tone, run `cargo run -p ryn-fixtures --bin ryn-make-fixtures --
 //! --narration-audio crates/ryn-fixtures/data/narration` on macOS.
 
-use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
 use ryn_parse::wav::Wav;
@@ -416,20 +415,7 @@ pub fn epub(voice: &Voice) -> Result<Vec<u8>, String> {
 }
 
 pub fn epub_in(voice: &Voice, audio: Audio) -> Result<Vec<u8>, String> {
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
-    let deflated = crate::zip_options();
-    for (path, bytes) in files_in(voice, audio)? {
-        // A real EPUB stores its audio, and the compression of a WAV file costs most of the time.
-        let options = if path == "mimetype" || path.starts_with("OEBPS/audio/") {
-            stored
-        } else {
-            deflated
-        };
-        zip.start_file(path, options).map_err(|e| e.to_string())?;
-        zip.write_all(&bytes).map_err(|e| e.to_string())?;
-    }
-    Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+    files_in(voice, audio).map(crate::structure::archive)
 }
 
 pub fn tone_waves() -> Vec<Vec<u8>> {

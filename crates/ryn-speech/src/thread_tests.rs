@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -18,6 +19,8 @@ impl FailsOnce {
         let (threads, heard) = (self.threads.clone(), self.heard.clone());
         move |commands, state| {
             if threads.fetch_add(1, Ordering::SeqCst) == 0 {
+                // The first text is lost, so the next one finds the thread gone.
+                let _ = commands.recv();
                 return;
             }
             for command in commands {
@@ -113,4 +116,42 @@ fn a_word_that_starts_directly_after_a_stop_counts_as_speaking_until_its_end() {
     open.send(()).unwrap();
     assert_eq!(begins.recv_timeout(limit).as_deref(), Ok("perfunctory"));
     assert!(thread.is_speaking(), "the new word speaks");
+}
+
+thread_local! {
+    /// Its drop at the end of a thread tells that the thread did all its work.
+    static AT_THE_END: RefCell<Option<Sender<()>>> = const { RefCell::new(None) };
+}
+
+#[test]
+fn the_late_end_of_a_failed_thread_does_not_end_a_new_speech() {
+    let limit = Duration::from_secs(10);
+    let (failed, fails) = mpsc::channel();
+    let (go_on, gate) = mpsc::channel::<()>();
+    let (at_the_end, end) = mpsc::channel();
+    let thread = SpeechThread::default();
+    thread.start("forlorn", None, move |commands, _| {
+        AT_THE_END.set(Some(at_the_end));
+        let _ = commands.recv();
+        drop(commands);
+        let _ = failed.send(());
+        let _ = gate.recv();
+    });
+    assert_eq!(fails.recv_timeout(limit), Ok(()));
+    thread.start("perfunctory", None, |_, _| ());
+
+    let (stop_speaking, speaks) = mpsc::channel::<()>();
+    thread.start("laconic", None, move |commands, _| {
+        let _ = commands.recv();
+        let _ = speaks.recv();
+    });
+    assert!(thread.is_speaking(), "the new speech starts");
+    drop(go_on);
+    assert_eq!(
+        end.recv_timeout(limit),
+        Err(mpsc::RecvTimeoutError::Disconnected),
+        "the failed thread ends"
+    );
+    assert!(thread.is_speaking(), "the new speech goes on");
+    drop(stop_speaking);
 }

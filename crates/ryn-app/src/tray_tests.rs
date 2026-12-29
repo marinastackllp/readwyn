@@ -5,14 +5,19 @@ const WM_MOUSEMOVE: u32 = 0x200;
 #[derive(Default)]
 struct Area {
     icon: Cell<bool>,
+    /// Without its version, Windows sends the icon no event of the keyboard.
+    version: Cell<bool>,
 }
 
 impl NotificationArea for Area {
     fn add(&self) -> bool {
+        self.version.set(self.version.get() && self.icon.get());
         !self.icon.replace(true)
     }
 
-    fn set_version(&self) {}
+    fn set_version(&self) {
+        self.version.set(self.icon.get());
+    }
 
     fn modify(&self) -> bool {
         self.icon.get()
@@ -28,7 +33,7 @@ fn an_icon_that_outlived_a_new_taskbar_still_hides() {
     let (icon, area) = (Icon::new(), Area::default());
     icon.refresh(true, &area);
     icon.taskbar_created(true, &area);
-    assert!(area.icon.get());
+    assert!(area.icon.get() && area.version.get());
     icon.refresh(false, &area);
     assert!(!area.icon.get(), "the icon is hidden");
 }
@@ -37,9 +42,10 @@ fn an_icon_that_outlived_a_new_taskbar_still_hides() {
 fn an_icon_that_a_new_explorer_lost_comes_back() {
     let (icon, area) = (Icon::new(), Area::default());
     icon.refresh(true, &area);
+    assert!(area.version.get());
     area.icon.set(false);
     icon.taskbar_created(true, &area);
-    assert!(area.icon.get());
+    assert!(area.icon.get() && area.version.get());
 }
 
 #[test]

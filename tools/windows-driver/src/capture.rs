@@ -87,7 +87,8 @@ fn push_samples(incus: &Incus, vm: &str) -> Result<Vec<(&'static str, &'static s
     Ok(vars)
 }
 
-const MACOS_ONLY: [&str; 2] = ["library-3d-walk", "library-3d-book"];
+/// The materials of these screens are those of macOS (`tools/readwyn-vm`, `push_l3d_assets`).
+const LIBRARY_3D: &str = "library-3d-";
 
 pub fn default_screens(readwyn_vm: &str) -> Result<Vec<String>> {
     let mut out: Vec<String> = readwyn_vm
@@ -96,7 +97,7 @@ pub fn default_screens(readwyn_vm: &str) -> Result<Vec<String>> {
         .and_then(|rest| rest.strip_suffix(r#"}""#))
         .map(|list| {
             list.split_whitespace()
-                .filter(|s| !MACOS_ONLY.contains(s))
+                .filter(|s| !s.starts_with(LIBRARY_3D))
                 .map(str::to_owned)
                 .collect()
         })

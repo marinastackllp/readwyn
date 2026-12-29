@@ -49,20 +49,10 @@ fn a_build_that_works_leaves_only_the_index() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let path = dir.path().join("wordnet.db");
     assert_eq!(build(&mut Cursor::new(cat()), &path), Ok(1));
-    assert!(path.is_file());
-    assert_eq!(temporary_files(dir.path()), Vec::<String>::new());
-    assert!(Index::open_built(&path).expect("the index reads").is_some());
-}
-
-fn temporary_files(dir: &Path) -> Vec<String> {
-    fs::read_dir(dir)
+    let files: Vec<PathBuf> = fs::read_dir(dir.path())
         .expect("the folder reads")
-        .map(|e| {
-            e.expect("an entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| ryn_api::fs_temp::temporary_process(name).is_some())
-        .collect()
+        .map(|e| e.expect("an entry").path())
+        .collect();
+    assert_eq!(files, std::slice::from_ref(&path));
+    assert!(Index::open_built(&path).expect("the index reads").is_some());
 }

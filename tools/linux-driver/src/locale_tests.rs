@@ -64,13 +64,24 @@ fn chinese_has_no_fallback_without_a_region() {
     assert_eq!(env[0].1, "zh_TW");
 }
 
+#[cfg(unix)]
 #[test]
 fn the_locale_is_made_only_if_the_system_does_not_list_it() {
     let script = generate_script(&Locale::parse("ta").unwrap());
-    assert_eq!(
-        script,
-        "locale -a | grep -qx 'ta_IN.utf8' || locale-gen 'ta_IN.UTF-8' >/dev/null"
-    );
+    for (listed, made) in [
+        ("C ta_IN.utf8", ""),
+        ("C ta_IN ta_LK.utf8", "ta_IN.UTF-8\n"),
+    ] {
+        let stubs = format!(
+            "locale() {{ printf '%s\\n' {listed}; }}\nlocale-gen() {{ echo \"$@\" >&2; }}\n"
+        );
+        let output = std::process::Command::new("bash")
+            .args(["-c", &format!("{stubs}{script}")])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{listed}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), made, "{listed}");
+    }
 }
 
 #[test]

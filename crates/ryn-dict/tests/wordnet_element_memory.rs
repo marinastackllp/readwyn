@@ -62,78 +62,71 @@ fn peak_of_install(dictionary: &WordNet, file: &[u8]) -> usize {
     PEAK.load(Ordering::SeqCst) - before
 }
 
-fn file(prefix: &str, item: &str, items: usize, suffix: &str) -> Vec<u8> {
-    let mut data = Vec::with_capacity(prefix.len() + item.len() * items + 1000);
-    data.extend_from_slice(
-        br#"<?xml version="1.0" encoding="UTF-8"?>
-<LexicalResource><Lexicon id="t" language="en">"#,
-    );
-    data.extend_from_slice(prefix.as_bytes());
-    for _ in 0..items {
-        data.extend_from_slice(item.as_bytes());
-    }
-    data.extend_from_slice(suffix.as_bytes());
-    data.extend_from_slice(
-        br#"<LexicalEntry id="zoo"><Lemma writtenForm="zoo" partOfSpeech="n"/><Sense id="zoo-1" synset="park"/></LexicalEntry>
+const HELD_AT_MOST: usize = 8 << 20;
+
+fn file(hostile: &str) -> Vec<u8> {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<LexicalResource><Lexicon id="t" language="en">{hostile}
+<LexicalEntry id="zoo"><Lemma writtenForm="zoo" partOfSpeech="n"/><Sense id="zoo-1" synset="park"/></LexicalEntry>
 <Synset id="park"><Definition>a park of animals</Definition></Synset>
-<Synset id="big">"#,
-    );
-    if prefix.is_empty() {
-        for _ in 0..items {
-            data.extend_from_slice(br#"<SynsetRelation relType="hyponym" target="park"/>"#);
-        }
-    }
-    data.extend_from_slice(
-        b"<Definition>a big set</Definition></Synset></Lexicon></LexicalResource>\n",
-    );
-    data
+</Lexicon></LexicalResource>
+"#
+    )
+    .into_bytes()
 }
 
-fn file_of_a_shared_synset(synsets: usize, definition: &str) -> Vec<u8> {
+fn a_shared_synset(synsets: usize, definition: &str) -> String {
     let synset = format!(r#"<Synset id="shared"><Definition>{definition}</Definition></Synset>"#);
-    let entry = format!(
+    format!(
         r#"<LexicalEntry id="many"><Lemma writtenForm="many" partOfSpeech="n"/>{}</LexicalEntry>{}"#,
         r#"<Sense id="many-1" synset="shared"/>"#.repeat(1000),
         synset.repeat(synsets)
-    );
-    file(&entry, "", 0, "")
-}
-
-fn install_takes_little_memory(data: Vec<u8>) {
-    let file_bytes = data.len();
-    let dir = tempfile::tempdir().unwrap();
-    let dictionary = WordNet::new(dir.path());
-    let peak = peak_of_install(&dictionary, &data);
-    drop(data);
-    assert!(
-        peak < 32 << 20,
-        "the install of a file of {file_bytes} bytes held {peak} bytes"
-    );
-    let entry = dictionary.entry("zoo").expect("the good entry of zoo");
-    assert_eq!(entry.parts[0].senses[0].text, "a park of animals");
+    )
 }
 
 #[test]
 fn sec_a_hostile_file_takes_the_memory_of_the_bounds() {
-    install_takes_little_memory(file_of_a_shared_synset(2_000, "x"));
-    install_takes_little_memory(file_of_a_shared_synset(1, &"x".repeat(60 << 10)));
-    // A list of a million kept texts takes some 56 MB, far over the bound of 32 MB below.
-    const ITEMS: usize = 1_000_000;
+    // The texts of one list are 16 MiB.
+    const TEXTS: usize = 4096;
+    let text = "a".repeat(4 << 10);
+    let forms = format!(r#"<Form writtenForm="{text}"/>"#).repeat(TEXTS);
+    let relations =
+        format!(r#"<SenseRelation relType="derivation" target="{text}"/>"#).repeat(TEXTS);
+    let synset_relations =
+        format!(r#"<SynsetRelation relType="hyponym" target="{text}"/>"#).repeat(TEXTS);
     let cases = [
+        ("300 synsets of one ID", a_shared_synset(300, "x")),
         (
-            r#"<LexicalEntry id="a"><Lemma writtenForm="a" partOfSpeech="n"/>"#,
-            r#"<Form writtenForm="a-form-of-thirty-two-characters"/>"#,
-            r#"<Sense id="a-1" synset="park"/></LexicalEntry>"#,
+            "1000 senses of one long definition",
+            a_shared_synset(1, &"x".repeat(60 << 10)),
         ),
         (
-            r#"<LexicalEntry id="b"><Lemma writtenForm="b" partOfSpeech="n"/><Sense id="b-0" synset="park">"#,
-            r#"<SenseRelation relType="derivation" target="a-target-of-thirty-characters"/>"#,
-            r#"</Sense></LexicalEntry>"#,
+            "the forms of one word",
+            format!(
+                r#"<LexicalEntry id="a"><Lemma writtenForm="a" partOfSpeech="n"/>{forms}<Sense id="a-1" synset="park"/></LexicalEntry>"#
+            ),
         ),
-        // A million relations of one synset.
-        ("", "", ""),
+        (
+            "the relations of one sense",
+            format!(
+                r#"<LexicalEntry id="b"><Lemma writtenForm="b" partOfSpeech="n"/><Sense id="b-0" synset="park">{relations}</Sense></LexicalEntry>"#
+            ),
+        ),
+        (
+            "the relations of one synset",
+            format!(
+                r#"<Synset id="big">{synset_relations}<Definition>a big set</Definition></Synset>"#
+            ),
+        ),
     ];
-    for (prefix, item, suffix) in cases {
-        install_takes_little_memory(file(prefix, item, ITEMS, suffix));
+    for (name, hostile) in cases {
+        let data = file(&hostile);
+        let dir = tempfile::tempdir().unwrap();
+        let dictionary = WordNet::new(dir.path());
+        let peak = peak_of_install(&dictionary, &data);
+        assert!(peak < HELD_AT_MOST, "{name}: the install held {peak} bytes");
+        let entry = dictionary.entry("zoo").expect("the good entry of zoo");
+        assert_eq!(entry.parts[0].senses[0].text, "a park of animals", "{name}");
     }
 }

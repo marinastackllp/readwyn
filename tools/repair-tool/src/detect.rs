@@ -165,6 +165,16 @@ fn machine(dc_lease: String) -> Machine {
     }
 }
 
+/// A child that another thread starts holds a copy of the open file until it runs its program, so
+/// the close of the file does not end the lock at once.
+struct RunLock(File);
+
+impl Drop for RunLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 struct Machine {
     dc_lease: String,
     df: String,
@@ -185,7 +195,8 @@ fn run_detect(
     }
     let lock_path = tree_path.with_extension("lock");
     let lock = File::create(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-    if lock.try_lock().is_err() {
+    let lock = RunLock(lock);
+    if lock.0.try_lock().is_err() {
         return Err(format!(
             "another tools/repair detect runs in {}: wait for its end",
             tree_path.display()

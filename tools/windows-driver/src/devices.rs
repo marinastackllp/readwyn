@@ -7,8 +7,8 @@ use crate::{instance_scratch, ps, scratch, win_vm};
 
 const POOL: &str = "default";
 
-const DISK_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 5_000 });
-const DRIVE_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 10_000 });
+const DISK_PAUSE: Duration = Duration::from_secs(5);
+const DRIVE_PAUSE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Device {
@@ -201,7 +201,7 @@ fn write_into(
     incus.push(&gz, vm, &guest)?;
     let _ = std::fs::remove_file(&gz);
     // The disk shows in the VM a moment after the attach.
-    std::thread::sleep(DISK_PAUSE);
+    ryn_incus::pause(DISK_PAUSE);
     incus.ps(
         vm,
         &write_script(
@@ -258,7 +258,7 @@ pub fn attach(incus: &Incus, device: &Device, vm: &str) -> Result<i32> {
         &format!("source={clone}"),
         "io.bus=usb",
     ])?;
-    std::thread::sleep(DRIVE_PAUSE);
+    ryn_incus::pause(DRIVE_PAUSE);
     // The USB disk of QEMU is a fixed drive: it does not say "removable".
     incus.ps(
         vm,

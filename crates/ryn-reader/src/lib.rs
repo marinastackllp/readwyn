@@ -21,6 +21,10 @@ use ryn_formats::{
 pub mod css;
 mod image;
 pub mod selector;
+#[cfg(test)]
+mod test_book;
+#[cfg(test)]
+mod test_tree;
 mod tree;
 
 pub use tree::ImageInfo;
@@ -62,7 +66,28 @@ const MAX_CHAPTER_NOTE_STEPS: usize = 16_000_000;
 /// The entries after this many are left out. A Bible with an entry for each verse has about 31,000.
 const MAX_TOC_ENTRIES: usize = 100_000;
 
+/// The app uses the default; a test can use smaller limits.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    sheet_bytes: usize,
+    image_bytes: u64,
+    image_files: usize,
+    note_steps: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        Limits {
+            sheet_bytes: css::MAX_CSS_BYTES,
+            image_bytes: MAX_BOOK_IMAGE_BYTES,
+            image_files: MAX_BOOK_IMAGE_FILES,
+            note_steps: MAX_CHAPTER_NOTE_STEPS,
+        }
+    }
+}
+
 pub struct ReaderDoc {
+    limits: Limits,
     file: PathBuf,
     epub: RefCell<Epub>,
     text: BookText,
@@ -154,6 +179,7 @@ impl ReaderDoc {
             }
         }
         let mut doc = ReaderDoc {
+            limits: Limits::default(),
             file: path.to_owned(),
             epub: RefCell::new(epub),
             text,
@@ -373,12 +399,12 @@ impl ReaderDoc {
             return None;
         }
         let text = self
-            .read_charged(css_path, css::MAX_CSS_BYTES as u64, budget)
+            .read_charged(css_path, self.limits.sheet_bytes as u64, budget)
             .ok()?
             .map(|bytes| ryn_formats::decode_text_file(&bytes));
         let mut sheets = self.sheets.borrow_mut();
         let size = text.as_ref().map_or(0, String::len);
-        if sheets.bytes.saturating_add(size) <= css::MAX_CSS_BYTES {
+        if sheets.bytes.saturating_add(size) <= self.limits.sheet_bytes {
             sheets.bytes += size;
             sheets.texts.insert(css_path.to_owned(), text.clone());
         }
@@ -460,10 +486,14 @@ impl ReaderDoc {
         if !fs_temp::holds(&file, &bytes) {
             let room = self.write_room.get().unwrap_or_else(|| {
                 fs_temp::sweep(&self.image_dir);
-                MAX_BOOK_IMAGE_BYTES.saturating_sub(folder_size(&self.image_dir))
+                self.limits
+                    .image_bytes
+                    .saturating_sub(folder_size(&self.image_dir))
             });
             let files_left = self.files_left.get().unwrap_or_else(|| {
-                MAX_BOOK_IMAGE_FILES.saturating_sub(folder_files(&self.image_dir))
+                self.limits
+                    .image_files
+                    .saturating_sub(folder_files(&self.image_dir))
             });
             self.write_room.set(Some(room));
             self.files_left.set(Some(files_left));
@@ -515,7 +545,7 @@ impl ReaderDoc {
             self.style_sheet(&css_path, &css_budget)
         };
         let link = |href: &str| self.link(&path, href);
-        let note_steps = Cell::new(MAX_CHAPTER_NOTE_STEPS);
+        let note_steps = Cell::new(self.limits.note_steps);
         let noterefs: HashSet<&str> = self
             .text
             .chapter(&path)
@@ -660,13 +690,19 @@ impl ReaderDoc {
         if let Some(nav) = epub.nav_document()
             && let Some(bytes) = unless_damaged(epub.read_entry(&nav))?
         {
-            entries = self.resolve_toc(&nav, nav_toc(&ryn_formats::decode_text_file(&bytes)));
+            entries = self.resolve_toc(
+                &nav,
+                nav_toc(&ryn_formats::decode_text_file(&bytes), MAX_TOC_ENTRIES),
+            );
         }
         if entries.is_empty()
             && let Some(ncx) = epub.ncx_document()
             && let Some(bytes) = unless_damaged(epub.read_entry(&ncx))?
         {
-            entries = self.resolve_toc(&ncx, ncx_toc(&ryn_formats::decode_text_file(&bytes)));
+            entries = self.resolve_toc(
+                &ncx,
+                ncx_toc(&ryn_formats::decode_text_file(&bytes), MAX_TOC_ENTRIES),
+            );
         }
         if entries.is_empty() {
             entries = (0..self.spine.len())
@@ -711,7 +747,7 @@ fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
 
 /// EPUB 3 allows a heading without a link (`<li><span>Part One</span><ol>`): it takes the target of
 /// the next link in its item.
-fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
+fn nav_toc(src: &str, max_entries: usize) -> Vec<(String, String, u32)> {
     let mut out: Vec<(String, String, u32)> = Vec::new();
     let mut nav_depth = 0usize;
     let mut toc_at: Option<usize> = None;
@@ -723,7 +759,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
     let mut heading: Option<(String, usize)> = None;
     let mut waiting: Vec<usize> = Vec::new();
     for token in Tokenizer::new(src) {
-        if out.len() >= MAX_TOC_ENTRIES {
+        if out.len() >= max_entries {
             break;
         }
         match token {
@@ -830,7 +866,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
     out
 }
 
-fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
+fn ncx_toc(src: &str, max_entries: usize) -> Vec<(String, String, u32)> {
     let mut out = Vec::new();
     let mut open: Vec<(usize, String, Option<String>)> = Vec::new();
     let mut skipped = 0usize;
@@ -845,7 +881,7 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
             } => match local_name(name).as_str() {
                 "navmap" => in_map = true,
                 "navpoint" if in_map && !self_closing => {
-                    if skipped > 0 || out.len() >= MAX_TOC_ENTRIES {
+                    if skipped > 0 || out.len() >= max_entries {
                         skipped += 1;
                     } else {
                         let depth = bounded_depth(u32::try_from(open.len()).unwrap_or(u32::MAX));
@@ -898,7 +934,7 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
 pub mod fuzz_api {
     pub use crate::tree::build_chapter as tree_build_chapter;
     pub use crate::tree::{ImageInfo, Resolver};
-    pub use ryn_formats::make_anchor;
+    pub use ryn_formats::{NoteText, make_anchor};
 }
 // fuzz_api end
 

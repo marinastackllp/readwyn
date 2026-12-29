@@ -17,27 +17,20 @@ fn a_google_cover_link_becomes_https_without_the_page_curl() {
 }
 
 #[test]
-fn a_cover_link_to_another_host_is_dropped() {
+fn sec_a_cover_link_to_another_host_or_another_path_is_dropped() {
     for url in [
         "HTTP://192.168.1.1/apply.cgi?action=reboot",
-        "https://127.0.0.1:8080/admin?x=1",
-        "https://localhost/a.jpg",
-        "https://books.google.com:8080/a.jpg",
-        "https://user@books.google.com/a.jpg",
-        "https://books.google.com.example.test/a.jpg",
-        "https://googleusercontent.com/a.jpg",
-        "https://evilgoogleusercontent.com/a.jpg",
-        "ftp://books.google.com/a.jpg",
-        "file:///etc/passwd",
-        "books.google.com/a.jpg",
-    ] {
-        assert_eq!(clean_cover_url(url), None, "{url}");
-    }
-}
-
-#[test]
-fn sec_a_cover_link_to_a_file_of_a_user_or_another_path_is_dropped() {
-    for url in [
+        "https://127.0.0.1:8080/books/content?id=x",
+        "https://localhost/books/content?id=x",
+        "https://books.google.com:8080/books/content?id=x",
+        "https://user@books.google.com/books/content?id=x",
+        "https://books.google.com.example.test/books/content?id=x",
+        "https://evilbooks.google.com/books/content?id=x",
+        "ftp://books.google.com/books/content?id=x",
+        "file:///books/content?id=x",
+        "books.google.com/books/content?id=x",
+        "https://googleusercontent.com/c/1",
+        "https://evilgoogleusercontent.com/c/1",
         "https://doc-0k-zoo-docs.googleusercontent.com/docs/securesc/zoo/cover.jpg",
         "https://lh3.googleusercontent.com/a.jpg",
         "http://books.google.com/books/content/../../accounts/Logout?continue=https://zoo.invalid/",

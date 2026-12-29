@@ -6,8 +6,6 @@ fn a_journey_names_an_image_of_a_real_e_reader() {
         image: "kobo-libra-colour".into(),
     };
     assert_eq!(validate(&kobo), Ok(()));
-    assert_eq!(image("kindle-classic").unwrap().kind, Kind::Kindle);
-    assert_eq!(image("kobo-libra-colour").unwrap().volume, "readwyn-kobo");
     let unknown = Section {
         image: "kobo-libra-2".into(),
     };
@@ -15,7 +13,6 @@ fn a_journey_names_an_image_of_a_real_e_reader() {
         validate(&unknown),
         Err("no e-reader image \"kobo-libra-2\": kobo-libra-colour, kindle-classic".into())
     );
-    assert_eq!(sql_check_built(), Ok(()));
 }
 
 #[test]

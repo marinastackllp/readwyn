@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::layout::Layout;
 
+/// The cover has the smallest width of a cover, and a low height, because its scaling takes time.
 pub fn sample(n: u8, title: &str) -> BookSpec {
     BookSpec {
         subtitle: Some(format!("Sample {n}")),
@@ -17,7 +18,7 @@ pub fn sample(n: u8, title: &str) -> BookSpec {
         description: Some("A ferry waits at the pier. Nobody comes.".to_owned()),
         date: Some("1880-01-01".to_owned()),
         subjects: vec!["Adventure".to_owned(), "Sea stories".to_owned()],
-        cover: Some(cover_jpeg_sized([n, 40, 80], [200, n, 10], 600, 900)),
+        cover: Some(cover_jpeg_sized([n, 40, 80], [200, n, 10], 480, 16)),
         ..BookSpec::new(title, "Ada Sample")
     }
 }

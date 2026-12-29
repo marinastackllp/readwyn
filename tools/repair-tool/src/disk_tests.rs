@@ -49,7 +49,7 @@ fn only_a_finding_that_ended_after_a_repair_on_its_branch_gives_its_worktrees() 
         finding("open", State::Open, &["repair/open"]),
         finding("in-repair", State::InRepair, &["repair/in-repair"]),
         finding("never-started", State::Escalated, &[]),
-        finding("other", State::Landed, &["sid/x"]),
+        finding("of-the-owner", State::Landed, &["sid/of-the-owner"]),
     ];
     let made: Vec<(String, Ended)> = ended(&findings)
         .into_iter()
@@ -254,9 +254,9 @@ impl Fixture {
 }
 
 #[test]
-fn the_limit_of_the_cleanup_is_the_limit_of_the_host() {
-    assert_eq!(LIMIT_KIB, host_disk::LIMIT_GIB * KIB_IN_GIB);
-    assert!(crate::usage().contains(&format!("under {} GiB", host_disk::LIMIT_GIB)));
+fn the_help_names_the_limit_of_the_cleanup() {
+    let limit = format!("under {} GiB", LIMIT_KIB / GIB);
+    assert!(crate::usage().contains(&limit), "{limit}");
 }
 
 #[test]
@@ -292,18 +292,6 @@ fn a_landed_repair_worktree_goes_with_its_merged_branch_and_an_open_one_stays() 
     assert!(f.path(0, "open/target/debug/file").exists());
     assert!(cleanup.found.is_empty());
     assert_eq!(cleanup.passed.len(), 1);
-}
-
-#[test]
-fn a_record_of_another_branch_never_removes_a_worktree_of_the_owner() {
-    let f = Fixture::new(
-        &[(1, "x", "x-head", "sid/x"), (0, "x", "x-head", "sid/x")],
-        &["x-head", "refs/heads/sid/x"],
-    );
-    let findings = [finding("x", State::Landed, &["sid/x"])];
-    let cleanup = f.clean(&findings, &[100], false);
-    assert!(f.removals().is_empty(), "{:?}", cleanup.lines);
-    assert!(f.path(1, "x/target/debug/file").exists());
 }
 
 #[test]

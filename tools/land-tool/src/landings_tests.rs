@@ -38,22 +38,11 @@ fn a_line_names_the_failed_tests_and_why_macos_was_not_checked() {
 }
 
 #[test]
-fn a_line_of_a_passed_landing_has_empty_lists() {
-    let checks = [
-        check("fmt", Outcome::Pass, None),
-        check("macos", Outcome::Pass, None),
-    ];
-    assert_eq!(
-        line("t", "sid/x", "abc", &checks, &|_| Vec::new()),
-        "t\tsid/x\tabc\tpass\t-\t-\tpass\t-"
-    );
-}
-
-#[test]
 fn a_line_gives_the_journey_with_its_note() {
     let passed_late = "passed at the second run; the first run: gate-1: FAIL gate at step \
                        \"see the same page\"";
     for (journey, field) in [
+        (check("fmt", Outcome::Pass, None), "pass\t-\t-\tpass\t-"),
         (
             check("journey", Outcome::Pass, None),
             "pass\t-\t-\tpass\tpass",

@@ -48,14 +48,22 @@ fn a_device_frame_gets_the_sample_on_every_channel() {
 
 #[test]
 fn the_clock_plays_in_real_time() {
+    let started = Instant::now();
     let clock = Clock::new();
-    clock.push(1, vec![0.0; CLOCK_RATE as usize]);
-    std::thread::sleep(Duration::from_millis(200));
-    let played = clock.playing().map(|p| p.played).unwrap_or(0);
-    assert!(
-        (2_400..12_000).contains(&played),
-        "{played} samples after 0.2 s"
-    );
+    clock.push(1, vec![0.0; 60 * CLOCK_RATE as usize]);
+    loop {
+        std::thread::sleep(Duration::from_millis(5));
+        let earliest = started.elapsed().as_secs_f64();
+        let played = clock.playing().expect("the clip of 60 s plays").played as f64;
+        let latest = started.elapsed().as_secs_f64();
+        let seconds = played / f64::from(CLOCK_RATE);
+        assert!(seconds <= latest, "{seconds} s played in {latest} s");
+        // The clock moves in steps, so it comes near the real time only after some of them.
+        if seconds >= 0.1 && seconds > earliest * 0.75 {
+            return;
+        }
+        assert!(latest < 30.0, "{seconds} s played in {latest} s");
+    }
 }
 
 #[test]

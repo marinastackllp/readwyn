@@ -129,32 +129,6 @@ fn a_picture_in_a_line_gives_its_text_in_the_line() {
     );
 }
 
-#[test]
-fn a_table_has_a_head_row_in_markdown() {
-    let cell = |text: &str| {
-        vec![TextBlock {
-            inlines: vec![run(text, false, false)],
-            ..TextBlock::default()
-        }]
-    };
-    let chapter = of(vec![RenderBlock::Table {
-        rows: vec![
-            vec![cell("Ship"), cell("Captain")],
-            vec![cell("Pequod"), cell("Ahab")],
-        ],
-        headers: vec![vec![true, true], vec![false, false]],
-        style: ryn_api::TableStyle::default(),
-    }]);
-    assert_eq!(
-        chapter_text(&chapter, Style::Markdown),
-        "| Ship | Captain |\n| --- | --- |\n| Pequod | Ahab |"
-    );
-    assert_eq!(
-        chapter_text(&chapter, Style::Plain),
-        "Ship\tCaptain\nPequod\tAhab"
-    );
-}
-
 fn cells(texts: &[&str]) -> Vec<Vec<TextBlock>> {
     let cell = |text: &&str| {
         vec![TextBlock {

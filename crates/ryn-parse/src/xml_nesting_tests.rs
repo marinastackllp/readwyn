@@ -4,6 +4,7 @@ use super::*;
 fn nested_start_tags_count_and_end_tags_return() {
     assert_eq!(xml_nesting(b"<svg><g><g/></g><g></g></svg>"), 3);
     assert_eq!(xml_nesting(b"<svg/>"), 1);
+    assert_eq!(xml_nesting(b"<svg><g></g><g></g><g></g></svg>"), 2);
 }
 
 #[test]
@@ -27,5 +28,5 @@ fn a_quote_in_a_comment_of_the_document_type_does_not_hide_the_document() {
 #[test]
 fn an_entity_with_elements_counts_for_each_level_of_entities() {
     let text = b"<!DOCTYPE svg [ <!ENTITY e \"<g><g></g></g>\"> ]><svg>&e;</svg>";
-    assert_eq!(xml_nesting(text), 1 + XML_ENTITY_LEVELS * 2);
+    assert_eq!(xml_nesting(text), 21);
 }

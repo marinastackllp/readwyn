@@ -17,6 +17,7 @@ fn the_app_reads_each_field_of_the_epub_file_from_the_list() {
     let folder = Folder::new();
     let mut spec = sample(1, "The Tin Harbour");
     spec.authors.push("Ida Sample".to_owned());
+    spec.cover = Some(cover_jpeg_sized([1, 40, 80], [200, 1, 10], 600, 900));
     let words = spec.word_count();
     let book = folder.book("a.epub", &spec);
     let built = folder.build(std::slice::from_ref(&book)).unwrap();
@@ -76,7 +77,7 @@ fn the_error_names_each_bad_book_with_each_reason() {
     let bare = folder.book("bare.epub", &BookSpec::new("A Lamp for the Ferry", "Ada"));
     let mut spec = sample(2, "The Salt Road");
     spec.language = "und".to_owned();
-    spec.cover = Some(cover_jpeg_sized([1, 1, 1], [2, 2, 2], 479, 700));
+    spec.cover = Some(cover_jpeg_sized([1, 1, 1], [2, 2, 2], 479, 16));
     let narrow = folder.book("narrow.epub", &spec);
     let text = folder.file("text.epub", b"no book");
     let missing = folder.dir.path().join("missing.epub");

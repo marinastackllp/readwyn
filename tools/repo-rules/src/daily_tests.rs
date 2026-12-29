@@ -36,34 +36,44 @@ fn the_daily_set_is_the_text_of_its_macro() {
 }
 
 #[test]
-fn an_entry_names_a_test_or_a_module_of_one_binary() {
-    assert_eq!(
-        entry("(binary_id(p::checks) & test(=m::a_test))"),
-        Some(Entry {
-            binary: "p::checks".to_owned(),
-            path: "m::a_test".to_owned()
-        })
-    );
-    let module = entry("(binary_id(p::bin/p) & test(/^book::sweep::/))").expect("entry");
-    assert_eq!((module.package(), module.name()), ("p", "sweep"));
-    assert_eq!(entry("(package(p) & test(=a))"), None);
-    assert_eq!(entry("(binary_id(p) & test(/a.*/))"), None);
-}
-
-#[test]
-fn an_entry_of_a_test_that_is_gone_breaks_the_rule() {
+fn an_entry_that_names_no_test_or_module_of_its_package_breaks_the_rule() {
     let sources = |package: &str| match package {
         "p" => vec!["fn a_test() {}\nsweep_tests!(sweep, x);".to_owned()],
         _ => Vec::new(),
     };
-    let filter = "(binary_id(p) & test(=m::a_test)) | (binary_id(p::checks) & test(/^b::sweep::/)) \
-                  | (binary_id(p) & test(=m::a_tes)) | (binary_id(q) & test(=a_test)) | package(p)";
-    let faults = entry_faults(filter, &sources);
-    assert_eq!(faults.len(), 3, "{faults:?}");
-    assert!(faults[0].contains("`m::a_tes`"), "{faults:?}");
-    assert!(faults[1].contains("package q"), "{faults:?}");
-    assert!(faults[2].contains("`package(p)`"), "{faults:?}");
-    assert!(entry_faults("none()", &sources).is_empty());
+    for good in [
+        "none()",
+        "(binary_id(p) & test(=m::a_test)) | (binary_id(p::checks) & test(/^b::sweep::/))",
+    ] {
+        assert_eq!(entry_faults(good, &sources), Vec::<String>::new(), "{good}");
+    }
+    for (gone, fault) in [
+        (
+            "(binary_id(p) & test(=m::a_tes))",
+            "names `m::a_tes` of p, and no source of the package p has `a_tes`",
+        ),
+        (
+            "(binary_id(p::bin/p) & test(/^book::swee::/))",
+            "names `book::swee` of p::bin/p, and no source of the package p has `swee`",
+        ),
+        (
+            "(binary_id(q) & test(=a_test))",
+            "names `a_test` of q, and no source of the package q has `a_test`",
+        ),
+        ("package(p)", "`package(p)` is not an entry"),
+        (
+            "(package(p) & test(=a_test))",
+            "`(package(p) & test(=a_test))` is not an entry",
+        ),
+        (
+            "(binary_id(p) & test(/a.*/))",
+            "`(binary_id(p) & test(/a.*/))` is not an entry",
+        ),
+    ] {
+        let faults = entry_faults(gone, &sources);
+        assert_eq!(faults.len(), 1, "{gone}: {faults:?}");
+        assert!(faults[0].contains(fault), "{gone}: {faults:?}");
+    }
 }
 
 #[test]

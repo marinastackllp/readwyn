@@ -77,14 +77,10 @@ fn only_macos() -> Options {
 fn a_run_with_the_pool_closed_by_the_owner_records_one_finding_and_claims_no_vm() {
     let (dir, repo, store) = clone_and_store();
     let (machine, calls) = closed_machine(dir.path());
-    run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
-    assert!(
-        store
-            .dir
-            .join("open")
-            .join("macos-closed-macos-not-run.json")
-            .exists()
-    );
+    let report = run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    let id = "macos-closed-macos-not-run";
+    assert_eq!(report.tally.new, [id]);
+    assert!(store.dir.join("open").join(format!("{id}.json")).exists());
     let open: Vec<_> = std::fs::read_dir(store.dir.join("open"))
         .expect("open")
         .flatten()
@@ -170,13 +166,10 @@ fn a_run_after_a_run_that_did_not_end_releases_the_leases_of_its_tree() {
     );
     assert!(!calls.contains("readwyn-linux-desktop"), "{calls}");
     assert!(report.released.contains(&"readwyn-macos".to_owned()));
-    assert!(
-        store
-            .dir
-            .join("open")
-            .join("detect-run-any-not-run.json")
-            .exists()
-    );
+    let cut = "detect-run-any-not-run";
+    assert!(store.dir.join("open").join(format!("{cut}.json")).exists());
+    let next = run_detect(&repo, &store, &owner, &machine).expect("detect");
+    assert_eq!(next.tally.confirmed, [cut]);
 }
 
 #[test]
@@ -280,14 +273,21 @@ fn a_run_on_a_host_with_a_full_disk_does_not_run_the_driver_of_windows_clippy() 
 
 #[test]
 fn the_report_names_each_list_of_the_tally_on_its_own_line() {
-    let tally = Tally {
-        failed_repairs: vec!["a".into()],
-        named_landings: vec!["b".into()],
-        kept: vec!["c".into(), "d".into()],
-        kept_changed: vec!["e".into()],
-        carried_confirmed: vec!["f (carried by g)".into()],
-        ..Tally::default()
+    let part = |n: u8| {
+        let one = |id: &str| vec![format!("{id}{n}")];
+        Tally {
+            new: one("new"),
+            again: one("again"),
+            failed_repairs: one("a"),
+            confirmed: one("confirmed"),
+            named_landings: one("b"),
+            kept: one("c"),
+            kept_changed: one("e"),
+            carried_confirmed: one("f (carried by g)"),
+        }
     };
+    let mut tally = part(1);
+    tally.extend(part(2));
     let report = Report {
         commit: "c1".into(),
         tally,
@@ -300,12 +300,15 @@ fn the_report_names_each_list_of_the_tally_on_its_own_line() {
     for line in [
         "the detectors of c1:",
         "  owner any: ran in 0 s",
-        "new findings: none",
-        "landed repairs whose fault came back: a",
-        "fixes that the owner named, whose fault came back: b",
-        "found again, kept by the owner: c, d",
-        "kept by the owner, but the fault changed (escalated again): e",
-        "confirmed while carried (no answer needed): f (carried by g)",
+        "new findings: new1, new2",
+        "found again: again1, again2",
+        "landed repairs whose fault came back: a1, a2",
+        "fixes that the owner named, whose fault came back: b1, b2",
+        "confirmed: confirmed1, confirmed2",
+        "found again, kept by the owner: c1, c2",
+        "kept by the owner, but the fault changed (escalated again): e1, e2",
+        "confirmed while carried (no answer needed): f (carried by g)1, f (carried by g)2",
+        "leases released: none",
         "carried findings whose carrier ended:",
         "  carried: f: run this",
         "3 s in all",
@@ -320,6 +323,28 @@ pub(crate) fn land(repo: &Path, subject: &str) -> String {
     git_in(repo, &words);
     git_in(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(repo, &["rev-parse", "--short=10", "HEAD"]).expect("hash")
+}
+
+pub(crate) fn fast_import(repo: &Path, stream: &str) {
+    use std::io::Write;
+    let mut import = std::process::Command::new("git")
+        .args(["fast-import", "--quiet"])
+        .current_dir(repo)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("fast-import");
+    let mut stdin = import.stdin.take().expect("stdin");
+    stdin.write_all(stream.as_bytes()).expect("stream");
+    drop(stdin);
+    assert!(import.wait().expect("wait").success(), "fast-import");
+}
+
+fn land_21_more(repo: &Path) {
+    let commit = "commit refs/heads/main\ncommitter t <t@t> 1800000000 +0000\n\
+                  data <<END\nlanded  x\nEND\n";
+    let first = format!("{commit}from refs/heads/main^0\n\n");
+    fast_import(repo, &(first + &format!("{commit}\n").repeat(20)));
+    git_in(repo, &["update-ref", "refs/remotes/origin/main", "main"]);
 }
 
 fn land_stand_in(repo: &Path, repaired: bool) {
@@ -354,9 +379,7 @@ fn land_check_reads_each_landing_after_its_last_run() {
     let bad = land(&repo, "no record  the merge button");
     let id = format!("land-check-{bad}-any");
     for run in 1..=2 {
-        for _ in 0..21 {
-            land(&repo, "landed  x");
-        }
+        land_21_more(&repo);
         run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
         let state = store.need(&id).expect("the commit without a record").state;
         assert_eq!(state, State::Open, "run {run}");
@@ -381,9 +404,7 @@ fn land_check_reads_the_commit_of_a_landed_repair_again() {
         store
             .landed(&id, &fix, "t", &|_| Ok(crate::store::Changes::default()))
             .expect("landed");
-        for _ in 0..21 {
-            land(&repo, "landed  x");
-        }
+        land_21_more(&repo);
         run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
         let state = if repaired {
             State::Confirmed

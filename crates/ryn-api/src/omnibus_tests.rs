@@ -74,41 +74,45 @@ fn other_books_take_their_titles_and_every_author_once() {
 
 #[test]
 fn a_new_book_runs_to_the_next_checked_entry() {
-    let entry = |words_before| SplitEntry {
-        label: String::new(),
-        depth: 0,
-        words_before,
-        splittable: true,
-        front_page: false,
-    };
-    let outline = SplitOutline {
-        entries: vec![entry(0), entry(100), entry(100), entry(700)],
+    let outline = |words_before: &[u64]| SplitOutline {
+        entries: words_before
+            .iter()
+            .map(|&words_before| SplitEntry {
+                label: String::new(),
+                depth: 0,
+                words_before,
+                splittable: true,
+                front_page: false,
+            })
+            .collect(),
         words: 1000,
         words_per_page: 250,
     };
-    assert_eq!(outline.words_of(1, &[1, 3]), 600);
-    assert_eq!(outline.words_of(3, &[1, 3]), 300);
-    assert_eq!(outline.words_of(0, &[0, 2]), 100);
-    assert_eq!(outline.pages(600), 3);
-}
-
-#[test]
-fn a_new_book_of_only_a_picture_ends_at_the_next_checked_entry() {
-    let entry = |words_before| SplitEntry {
-        label: String::new(),
-        depth: 0,
-        words_before,
-        splittable: true,
-        front_page: false,
-    };
-    let outline = SplitOutline {
-        entries: vec![entry(0), entry(0), entry(700)],
-        words: 1000,
-        words_per_page: 250,
-    };
-    assert_eq!(outline.words_of(0, &[0, 1, 2]), 0);
-    assert_eq!(outline.words_of(1, &[0, 1, 2]), 700);
-    assert_eq!(outline.words_of(0, &[0, 2]), 700);
+    let text = outline(&[0, 100, 100, 700]);
+    let picture_first = outline(&[0, 0, 700]);
+    for (name, outline, from, checked, words) in [
+        ("the second entry", &text, 1, &[1, 3][..], 600),
+        ("the last entry", &text, 3, &[1, 3], 300),
+        (
+            "an entry before an entry of a picture",
+            &text,
+            0,
+            &[0, 2],
+            100,
+        ),
+        ("a picture alone", &picture_first, 0, &[0, 1, 2], 0),
+        (
+            "the text after a picture",
+            &picture_first,
+            1,
+            &[0, 1, 2],
+            700,
+        ),
+        ("a picture with its text", &picture_first, 0, &[0, 2], 700),
+    ] {
+        assert_eq!(outline.words_of(from, checked), words, "{name}");
+    }
+    assert_eq!(text.pages(600), 3);
 }
 
 #[test]

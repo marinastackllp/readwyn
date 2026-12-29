@@ -8,14 +8,6 @@ fn a_volume_holds_the_whole_image_in_whole_mib() {
 }
 
 #[test]
-fn the_clone_is_named_by_the_test_vm() {
-    assert_eq!(
-        clone_name(&KOBO, "readwyn-win-test-1"),
-        "readwyn-win-test-1-kobo"
-    );
-}
-
-#[test]
 fn the_write_finds_the_empty_disk_of_the_volume_size_and_takes_it_offline() {
     let script = write_script(r"C:\work\kindle.img.gz", 1_457_520_640, false);
     assert!(script.contains("$_.Size -eq 1457520640"));

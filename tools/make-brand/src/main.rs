@@ -28,6 +28,8 @@ const ICONSET: [(&str, u32); 10] = [
     ("icon_512x512@2x.png", 1024),
 ];
 
+const APP_ICON_SIZES: [u32; 3] = [svg::CANVAS, 512, 256];
+
 const LINUX_SIZES: [u32; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
 
 const FOLDERS: [&str; 7] = [
@@ -128,7 +130,7 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn run(check: bool) -> Result<Vec<PathBuf>, String> {
+fn run(check: bool, largest_app_icon_px: u32) -> Result<Vec<PathBuf>, String> {
     let out = repo().join("design/brand");
     let rail_icon = repo().join("crates/ryn-ui/assets/icons/mark.svg");
     let mut w = Writer {
@@ -187,21 +189,15 @@ fn run(check: bool) -> Result<Vec<PathBuf>, String> {
         let folder = out.join(format!("app-icon/{name}"));
         let artwork = svg::icon_svg(t);
         w.write(&folder.join(format!("readwyn-{name}.svg")), &artwork)?;
-        w.write(
-            &folder.join(format!("readwyn-{name}-1024.png")),
-            raster::png(&raster::with_shadow(&raster::render(
-                &artwork,
-                svg::CANVAS,
-            )?))?,
-        )?;
-        w.write(
-            &folder.join(format!("readwyn-{name}-512.png")),
-            raster::png(&raster::with_shadow(&raster::render(&artwork, 512)?))?,
-        )?;
-        w.write(
-            &folder.join(format!("readwyn-{name}-256.png")),
-            raster::png(&raster::with_shadow(&raster::render(&artwork, 256)?))?,
-        )?;
+        for size in APP_ICON_SIZES {
+            let path = folder.join(format!("readwyn-{name}-{size}.png"));
+            if size > largest_app_icon_px {
+                w.written.push(path);
+                continue;
+            }
+            let image = raster::with_shadow(&raster::render(&artwork, size)?);
+            w.write(&path, raster::png(&image)?)?;
+        }
         let (background, mark) = svg::layer_svgs(t);
         w.write(&folder.join("icon-composer/background.svg"), background)?;
         w.write(&folder.join("icon-composer/mark.svg"), &mark)?;
@@ -354,8 +350,8 @@ fn write_covers() -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
-        [] => run(false).map(|_| ()),
-        [command] if command == "check" => run(true).and_then(|differ| {
+        [] => run(false, svg::CANVAS).map(|_| ()),
+        [command] if command == "check" => run(true, svg::CANVAS).and_then(|differ| {
             if differ.is_empty() {
                 Ok(())
             } else {

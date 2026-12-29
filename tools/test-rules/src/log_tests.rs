@@ -79,15 +79,15 @@ fn a_log_without_an_exit_line_fails() {
 fn the_result_line_gives_the_sums() {
     assert_eq!(
         summary(
-            "test result: ok. 12 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+            "test result: FAILED. 12 passed; 1 failed; 3 ignored; 2 measured; 5 filtered out; finished in 0.20s"
         ),
         Some(Summary {
-            ok: true,
+            ok: false,
             passed: 12,
-            failed: 0,
+            failed: 1,
             ignored: 3,
-            measured: 0,
-            filtered: 0
+            measured: 2,
+            filtered: 5
         })
     );
     assert_eq!(summary("test a ... ok"), None);
@@ -145,6 +145,7 @@ error: test run failed
             "ryn-core health::tests::opens"
         ]
     );
+    assert!(failed_tests(PASS).is_empty());
 }
 
 #[test]
@@ -176,35 +177,7 @@ fn failed_tests_reads_each_word_of_nextest_for_a_failure() {
 }
 
 #[test]
-fn failed_tests_names_the_binary_of_a_failed_test_of_cargo_test() {
-    let log = "\
-     Running unittests src/lib.rs (target/debug/deps/ryn_api-0123abcd)
-
-running 2 tests
-test child::tests::a ... ok
-test child::tests::b ... FAILED
-     Running tests/checks.rs (target/debug/deps/checks-89ef0123)
-test books::adds ... FAILED
-   Doc-tests ryn_api
-test src/lib.rs - f (line 3) ... FAILED
-";
-    assert_eq!(
-        failed_tests(log),
-        [
-            "ryn_api child::tests::b",
-            "checks books::adds",
-            "ryn_api doc src/lib.rs - f (line 3)"
-        ]
-    );
-}
-
-#[test]
-fn failed_tests_of_a_passed_run_is_empty() {
-    assert!(failed_tests(PASS).is_empty());
-}
-
-#[test]
-fn the_passed_tests_of_cargo_test_have_the_names_of_the_failed_tests() {
+fn a_result_of_cargo_test_has_the_name_of_its_binary_and_test() {
     let log = "\
      Running unittests src/lib.rs (/Users/admin/t/target/debug/deps/ryn_core-0123abcd)
 running 3 tests
@@ -213,9 +186,11 @@ test books::drops ... FAILED
 test books::slow ... ignored
      Running tests/checks/main.rs (target/debug/deps/checks-89abcdef)
 test accessibility::reads ... ok
+test accessibility::writes ... FAILED
     test books::indented ... ok
    Doc-tests ryn_core
 test src/lib.rs - Book (line 3) ... ok
+test src/lib.rs - Shelf (line 9) ... FAILED
 ";
     assert_eq!(
         passed_tests(log),
@@ -225,7 +200,14 @@ test src/lib.rs - Book (line 3) ... ok
             "ryn_core doc src/lib.rs - Book (line 3)",
         ]
     );
-    assert_eq!(failed_tests(log), ["ryn_core books::drops"]);
+    assert_eq!(
+        failed_tests(log),
+        [
+            "ryn_core books::drops",
+            "checks accessibility::writes",
+            "ryn_core doc src/lib.rs - Shelf (line 9)",
+        ]
+    );
 }
 
 #[test]
@@ -618,6 +600,7 @@ fn test_output_takes_the_block_of_the_same_test_in_the_same_binary_of_cargo_test
     ] {
         assert!(failed_tests(&log).contains(&test.to_owned()));
         let out = test_output(&log, test);
+        assert!(failed_block(&out[0]).is_some(), "{test}: {out:?}");
         let panics: Vec<&String> = out.iter().filter(|l| l.contains("panicked at")).collect();
         assert_eq!(panics.len(), 1, "{test}: {out:?}");
         assert!(
@@ -625,27 +608,4 @@ fn test_output_takes_the_block_of_the_same_test_in_the_same_binary_of_cargo_test
             "{test}: {out:?}"
         );
     }
-}
-
-#[test]
-fn test_output_takes_the_block_of_cargo_test() {
-    let log = "\
-     Running tests/checks/main.rs (target/debug/deps/checks-0a1b)
-test books::adds ... FAILED
-
-failures:
-
----- books::adds stdout ----
-thread 'books::adds' panicked at src/books.rs:3:5:
-assertion failed
-
----- books::other stdout ----
-other output
-
-failures:
-";
-    let out = test_output(log, "checks books::adds");
-    assert_eq!(out[0], "---- books::adds stdout ----");
-    assert!(out.iter().any(|l| l.contains("assertion failed")));
-    assert!(!out.iter().any(|l| l.contains("other output")));
 }

@@ -232,7 +232,7 @@ pub(crate) fn run_job_output(incus: &Incus, vm: &str, command: &str) -> Result<(
     let mut heard = Instant::now();
     let mut gone = false;
     let status = loop {
-        std::thread::sleep(LOOK_PAUSE);
+        ryn_incus::pause(LOOK_PAUSE);
         let pulled = incus.pull(vm, &format!("{JOBS}/{id}.done"), &done);
         if pulled == Ok(true) {
             break std::fs::read_to_string(&done)

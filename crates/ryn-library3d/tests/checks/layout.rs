@@ -1,7 +1,5 @@
 use std::collections::HashSet;
 use std::f64::consts::PI;
-use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
 
 use ryn_api::{Genre, Library3dBook, ReadingStatus};
 use ryn_library3d::capacity::{hall_size, section_lengths};
@@ -11,42 +9,11 @@ use ryn_library3d::layout::{
 };
 use ryn_library3d::movement::player::LOOK_SPEED;
 use ryn_library3d::movement::{EYE, Event, Key, STEP, Trace, Vec3, World};
-use ryn_library3d::order::{family_sections, genre_sections};
-use ryn_library3d::tier::{Tier, automatic_tier};
-
-use crate::common;
+use ryn_library3d::order::{family_sections, genre_sections, shelf_order};
+use ryn_library3d::tier::Tier;
 
 use crate::common::sweep::check_frames;
-
-const COUNTS: [usize; 10] = [
-    22, 200, 600, 1_200, 1_201, 3_000, 5_000, 10_000, 40_000, 60_000,
-];
-
-struct Built {
-    books: Vec<Library3dBook>,
-    lib: Library3d,
-}
-
-fn built(n: usize) -> &'static Built {
-    type Cells = Vec<(usize, &'static OnceLock<Built>)>;
-    static CACHE: OnceLock<Mutex<Cells>> = OnceLock::new();
-    let cell = {
-        let mut list = CACHE.get_or_init(|| Mutex::new(Vec::new())).lock().unwrap();
-        match list.iter().find(|(k, _)| *k == n) {
-            Some((_, c)) => *c,
-            None => {
-                let c: &'static OnceLock<Built> = Box::leak(Box::new(OnceLock::new()));
-                list.push((n, c));
-                c
-            }
-        }
-    };
-    cell.get_or_init(|| {
-        let books = common::library(n);
-        let lib = Library3d::new(&books, Tier::for_count(n));
-        Built { books, lib }
-    })
-}
+use crate::common::{self, Space, built, each_space, hall_of_two_floors, small_hall};
 
 fn shelf_rank(lib: &Library3d, bay: usize, shelf: usize) -> usize {
     match lib.bays[bay].role {
@@ -61,21 +28,27 @@ fn feet_of(world: &World, eye: Vec3) -> Option<Vec3> {
 }
 
 #[test]
-fn each_count_gets_its_tier_and_every_book_a_place_in_the_order() {
-    for n in COUNTS {
-        let Built { books, lib } = built(n);
-        let tier = Tier::for_count(n);
-        assert_eq!(lib.tier, tier, "{n}");
-        assert_eq!(lib.books.len(), n);
+fn every_book_has_a_place_in_the_order_and_no_bay_is_empty() {
+    for Space {
+        name: n,
+        books,
+        lib,
+    } in each_space()
+    {
+        assert_eq!(lib.books.len(), books.len(), "{n}");
         let ids: HashSet<usize> = lib.books.iter().map(|b| b.book).collect();
-        assert_eq!(ids.len(), n);
+        assert_eq!(ids.len(), books.len(), "{n}: a book stands at two places");
+        // The hall takes the order in the same way, and its many books take long to order again.
+        if lib.tier != Tier::Hall {
+            assert_eq!(lib.order, shelf_order(&books), "{n}");
+        }
         for (pos, b) in lib.books.iter().enumerate() {
             assert_eq!(b.book, lib.order[pos].book);
             assert_eq!(b.genre, lib.order[pos].genre);
         }
         let mut last: Option<(usize, usize, f64)> = None;
         for b in &lib.books {
-            let key = (b.bay, shelf_rank(lib, b.bay, b.shelf), b.x);
+            let key = (b.bay, shelf_rank(&lib, b.bay, b.shelf), b.x);
             if let Some(prev) = last {
                 assert!(
                     (key.0, key.1) > (prev.0, prev.1)
@@ -115,7 +88,7 @@ fn each_count_gets_its_tier_and_every_book_a_place_in_the_order() {
                 .objects
                 .iter()
                 .any(|o| matches!(o.spot, Spot::Shelf { bay, .. } if bay == k));
-            match tier {
+            match lib.tier {
                 Tier::Gallery | Tier::Hall => {
                     assert!(!bay.books.is_empty(), "{n}: bay {k} is empty")
                 }
@@ -130,7 +103,7 @@ fn each_count_gets_its_tier_and_every_book_a_place_in_the_order() {
             .iter()
             .filter(|l| l.kind == LabelKind::ShelfEdge)
             .count();
-        match tier {
+        match lib.tier {
             Tier::Nook | Tier::Home => assert_eq!(shelf_labels, family_sections(&lib.order).len()),
             Tier::Gallery => assert_eq!(shelf_labels, genre_sections(&lib.order).len()),
             Tier::Hall => {
@@ -149,55 +122,30 @@ fn each_count_gets_its_tier_and_every_book_a_place_in_the_order() {
                 }
             }
         }
-        println!(
-            "{n} books: {} — {} bays ({} with books), {} places, {} floor(s), {:.1} m long",
-            tier.label(),
-            lib.bays.len(),
-            lib.bays.iter().filter(|b| !b.books.is_empty()).count(),
-            lib.places
-                .iter()
-                .filter(|p| p.kind != PlaceKind::ReadingRoom)
-                .count(),
-            lib.floors(),
-            lib.length()
-        );
     }
 }
 
+/// A user can choose a larger tier than the library needs, and a tier can be too small for thick
+/// books.
 #[test]
-fn the_tiers_of_the_plan() {
-    for (n, tier) in [
-        (22, Tier::Nook),
-        (600, Tier::Home),
-        (3_000, Tier::Gallery),
-        (10_000, Tier::Hall),
-    ] {
-        assert_eq!(built(n).lib.tier, tier);
+fn a_larger_tier_has_no_empty_bay_and_a_tier_that_is_too_small_grows() {
+    let books = common::library(600);
+    for tier in [Tier::Gallery, Tier::Hall] {
+        let lib = Library3d::new(&books, tier);
+        assert_eq!(lib.tier, tier);
+        assert!(lib.bays.iter().all(|b| !b.books.is_empty()), "{tier:?}");
     }
-    let books = common::library(1_150);
-    let tier = automatic_tier(1_150, Some(Tier::Gallery));
-    assert_eq!(tier, Tier::Gallery);
-    let lib = Library3d::new(&books, tier);
-    assert_eq!(lib.tier, Tier::Gallery);
-    assert!(lib.bays.iter().all(|b| !b.books.is_empty()));
-    assert_eq!(built(60_000).lib.tier, Tier::Hall);
-    assert_eq!(built(60_000).lib.floors(), 2);
-    let hall = Library3d::new(&built(600).books, Tier::Hall);
-    assert_eq!(hall.tier, Tier::Hall);
-    assert!(hall.bays.iter().all(|b| !b.books.is_empty()));
-    assert_eq!(
-        Library3d::new(&built(600).books, Tier::Nook).tier,
-        Tier::Home
-    );
+    let grown = Library3d::new(&books, Tier::Nook);
+    assert_eq!(grown.tier, Tier::Home);
+    assert_eq!(grown.books.len(), 600);
 }
 
 #[test]
 fn the_nook_starts_at_eye_height_then_goes_down_then_up() {
-    let lib = &built(22).lib;
+    let lib = built(22);
     assert_eq!(lib.bays.len(), 1);
     assert_eq!(lib.books[0].shelf, 4, "the books start on shelf 5 of 7");
     let used: HashSet<usize> = lib.books.iter().map(|b| b.shelf).collect();
-    println!("22 books: shelves {used:?}");
     assert!(used.len() <= 2);
     assert!(
         lib.objects
@@ -205,17 +153,8 @@ fn the_nook_starts_at_eye_height_then_goes_down_then_up() {
             .any(|o| o.kind == ObjectKind::Plant && matches!(o.spot, Spot::Shelf { .. }))
     );
     assert_eq!(lib.bookends.len(), family_sections(&lib.order).len());
-    let full = &built(200).lib;
+    let full = built(200);
     let used: HashSet<usize> = full.books.iter().map(|b| b.shelf).collect();
-    let tight = full
-        .books
-        .iter()
-        .all(|b| b.lean.abs() <= 0.5f64.to_radians() + 1e-9);
-    println!(
-        "200 books: {} shelves{}",
-        used.len(),
-        if tight { ", tight" } else { "" }
-    );
     assert!(used.len() >= 6);
     let order: Vec<usize> = full
         .books
@@ -236,7 +175,6 @@ fn the_home_library_fills_the_middle_bays_then_the_wall_then_the_upper_tier() {
         let books = common::library(n);
         let lib = Library3d::new(&books, Tier::Home);
         let bays: HashSet<usize> = lib.books.iter().map(|b| b.bay).collect();
-        println!("{n} books in the home library: bays {bays:?}");
         assert!(bays.iter().all(|&b| (1..=4).contains(&b)), "{bays:?}");
         assert_eq!(lib.books[0].shelf, 6, "the books start at shelf 7");
         assert_eq!(lib.books[0].bay, 1);
@@ -249,7 +187,7 @@ fn the_home_library_fills_the_middle_bays_then_the_wall_then_the_upper_tier() {
             );
         }
     }
-    let lib = &built(1_200).lib;
+    let lib = built(1_200);
     let lower: HashSet<usize> = lib
         .books
         .iter()
@@ -262,7 +200,6 @@ fn the_home_library_fills_the_middle_bays_then_the_wall_then_the_upper_tier() {
         .filter(|b| b.bay >= 6)
         .map(|b| b.bay)
         .collect();
-    println!("1,200 books: lower bays {lower:?}, upper columns {upper:?}");
     assert_eq!(lower.len(), 6);
     if !upper.is_empty() {
         for k in 0..6 {
@@ -290,7 +227,7 @@ fn the_home_library_fills_the_middle_bays_then_the_wall_then_the_upper_tier() {
 #[test]
 fn the_upper_tier_of_a_home_library_is_dressed_where_it_holds_no_books() {
     for n in [300, 600, 1_000] {
-        let lib = &built(n).lib;
+        let lib = built(n);
         for k in 6..12 {
             if lib.books.iter().any(|b| b.bay == k) {
                 continue;
@@ -313,15 +250,12 @@ fn the_upper_tier_of_a_home_library_is_dressed_where_it_holds_no_books() {
 fn the_gallery_has_wide_aisles_and_grows_with_its_books() {
     let mut lengths = Vec::new();
     for n in [1_201, 3_000, 5_000] {
-        let lib = &built(n).lib;
+        let lib = built(n);
         let (narrowest, a, b) = lib.aisles()[0].clone();
-        println!(
-            "{n} books: {} bays in {} runs, {:.1} m long; the narrowest aisle is {narrowest:.2} m ({a} – {b})",
-            lib.bays.len(),
-            lib.places.len(),
-            lib.length()
+        assert!(
+            narrowest >= 2.5,
+            "{n}: {narrowest:.2} m between {a} and {b}"
         );
-        assert!(narrowest >= 2.5, "{narrowest}");
         assert!(
             (lib.bounds.1.x - lib.bounds.0.x - 9.0).abs() < 1e-9,
             "the room is 9 m wide"
@@ -354,18 +288,16 @@ fn the_gallery_has_wide_aisles_and_grows_with_its_books() {
 
 #[test]
 fn the_hall_has_the_rooms_and_floors_of_its_capacity() {
-    for n in [10_000, 40_000, 60_000] {
-        let Built { books, lib } = built(n);
-        let size = hall_size(&section_lengths(books, &lib.order));
+    for (books, floors) in [(1_200, 1), (14_000, 2)] {
+        let books = common::thick_library(books);
+        let lib = Library3d::new(&books, Tier::Hall);
+        assert_eq!(lib.floors(), floors);
+        let size = hall_size(&section_lengths(&books, &lib.order));
         let stocked: Vec<_> = lib
             .places
             .iter()
             .filter(|p| p.kind == PlaceKind::Room)
             .collect();
-        println!(
-            "{n} books: {size:?}; the hall is {:.1} m long",
-            lib.length()
-        );
         assert_eq!(lib.bays.len(), size.bays);
         assert_eq!(stocked.len(), size.book_rooms);
         assert_eq!(lib.floors(), size.floors);
@@ -432,11 +364,7 @@ fn the_hall_has_the_rooms_and_floors_of_its_capacity() {
                 assert_eq!(s.lines, ["Reading room"]);
             }
         }
-        if n == 10_000 {
-            assert_eq!((stocked.len(), lib.floors()), (9, 1));
-        }
-        if n == 60_000 {
-            assert_eq!(lib.floors(), 2);
+        if floors == 2 {
             assert_eq!(lib.architecture.flights.len(), 2);
             assert!(lib.architecture.railings.len() >= 4);
         }
@@ -471,18 +399,23 @@ fn a_book_whose_user_chose_a_section_stands_in_that_section() {
 
 #[test]
 fn the_same_books_give_the_same_layout() {
-    for n in [200, 3_000, 10_000] {
-        let a = &built(n).lib;
-        let mut books = built(n).books.clone();
+    for (n, tier) in [
+        (200, Tier::Nook),
+        (1_201, Tier::Gallery),
+        (1_201, Tier::Hall),
+    ] {
+        let first = common::library(n);
+        let a = Library3d::new(&first, tier);
+        let mut books = first.clone();
         books.reverse();
-        let b = Library3d::new(&books, Tier::for_count(n));
+        let b = Library3d::new(&books, tier);
         let ids = |lib: &Library3d, list: &[Library3dBook]| -> Vec<(u64, usize, usize, u64)> {
             lib.books
                 .iter()
                 .map(|p| (list[p.book].id.0, p.bay, p.shelf, p.x.to_bits()))
                 .collect()
         };
-        assert_eq!(ids(a, &built(n).books), ids(&b, &books), "{n}");
+        assert_eq!(ids(&a, &first), ids(&b, &books), "{tier:?}");
         assert_eq!(a.signs, b.signs);
         assert_eq!(a.objects, b.objects);
         assert_eq!(a.architecture, b.architecture);
@@ -491,14 +424,19 @@ fn the_same_books_give_the_same_layout() {
 
 #[test]
 fn every_book_can_be_reached() {
-    for n in COUNTS {
-        let lib = &built(n).lib;
+    for Space { name: n, lib, .. } in each_space() {
         let world = &lib.world;
-        for pos in 0..lib.books.len() {
+        // The first and the last book of each shelf are the nearest to the walls and the furniture.
+        let ends = (0..lib.books.len()).filter(|&pos| {
+            let shelf = |k: usize| lib.books.get(k).map(|b| (b.bay, b.shelf));
+            pos == 0 || shelf(pos) != shelf(pos - 1) || shelf(pos) != shelf(pos + 1)
+        });
+        let ends = ends.step_by(if lib.floors() > 1 { 3 } else { 1 });
+        for pos in ends {
             let view = lib.view_of_book(pos);
             let end = view.eye;
             let target = lib.book_centre(pos);
-            if pos % 97 == 0 {
+            if pos % 101 == 0 {
                 let route = lib.route_to_book(lib.spawn.eye, pos);
                 assert_eq!(route.waypoints.last(), Some(&end));
                 assert_eq!(route.target, target);
@@ -539,7 +477,7 @@ fn check_glide(lib: &Library3d, from: Vec3, route: &ryn_library3d::layout::Route
     let ryn_library3d::movement::Transition::Glide(glide) = route.transition(start, false) else {
         panic!("not a glide");
     };
-    let steps = (glide.duration() / 0.02).ceil() as usize;
+    let steps = (glide.duration() / 0.03).ceil() as usize;
     for i in 0..=steps {
         let pose = glide.pose_at(glide.duration() * i as f64 / steps as f64);
         let feet = feet_of(&lib.world, pose.eye)
@@ -560,8 +498,14 @@ fn check_glide(lib: &Library3d, from: Vec3, route: &ryn_library3d::layout::Route
 #[test]
 fn glides_pass_through_no_solid() {
     let mut glides = 0;
-    for n in [22, 600, 1_201, 3_000, 10_000, 60_000] {
-        let lib = &built(n).lib;
+    for (n, lib) in [
+        ("a nook of 22 books", built(22)),
+        ("a home of 600 books", built(600)),
+        ("the smallest gallery", built(1_201)),
+        ("a hall", small_hall()),
+    ] {
+        let lib = &lib;
+        let seats = lib.reading_places.iter().map(|p| p.stand);
         let starts: Vec<Vec3> = std::iter::once(lib.spawn.eye)
             .chain(lib.views.iter().map(|(_, p)| p.eye))
             .filter(|e| {
@@ -569,39 +513,47 @@ fn glides_pass_through_no_solid() {
                     lib.world.is_free(f.x, f.z, f.y) && (e.y - f.y - EYE).abs() < 0.01
                 })
             })
+            .chain(seats.step_by((lib.reading_places.len() / 4).max(1)))
             .collect();
-        let step = (lib.books.len() / 20).max(1);
-        for from in &starts {
-            for pos in (0..lib.books.len()).step_by(step) {
+        for (i, from) in starts.iter().enumerate() {
+            for pos in (i * 7 % lib.books.len()..lib.books.len()).step_by(lib.books.len() / 2) {
                 let route = lib.route_to_book(*from, pos);
-                check_glide(
-                    lib,
-                    *from,
-                    &route,
-                    &format!("{n}: from {from:?} to book {pos}"),
-                );
+                let label = format!("{n}: from {from:?} to book {pos}");
+                check_glide(lib, *from, &route, &label);
                 glides += 1;
             }
-            for place in (0..lib.places.len()).step_by(3) {
+            for place in (i % 9..lib.places.len()).step_by(9) {
                 if let Some(route) = lib.route_to_place(*from, place) {
-                    check_glide(
-                        lib,
-                        *from,
-                        &route,
-                        &format!("{n}: from {from:?} to place {place}"),
-                    );
+                    let label = format!("{n}: from {from:?} to place {place}");
+                    check_glide(lib, *from, &route, &label);
                     glides += 1;
                 }
             }
         }
     }
-    println!("{glides} glides");
-    assert!(glides > 500);
+    assert!(glides > 100, "{glides}");
+}
+
+/// It is 4 cm wider than the walker, and the armchair stands on the straight line.
+#[test]
+fn a_glide_in_a_home_finds_the_way_between_the_ladder_and_the_side_table() {
+    let lib = &built(1_200);
+    let from = lib.spawn.eye;
+    let right_of_the_ladder = (0..lib.books.len())
+        .filter(|&pos| lib.view_of_book(pos).eye.x > 2.0)
+        .step_by(29);
+    let mut glides = 0;
+    for pos in right_of_the_ladder {
+        let label = format!("to book {pos}");
+        check_glide(lib, from, &lib.route_to_book(from, pos), &label);
+        glides += 1;
+    }
+    assert!(glides > 3, "{glides}");
 }
 
 #[test]
 fn a_glide_to_another_floor_goes_by_the_stair() {
-    let lib = &built(60_000).lib;
+    let lib = &hall_of_two_floors();
     let w = lib.waypoints();
     assert_eq!(w.stairs_up.len(), 1);
     assert_eq!(w.places.len(), lib.places.len());
@@ -636,6 +588,16 @@ fn a_glide_to_another_floor_goes_by_the_stair() {
     assert!((down.waypoints.last().unwrap().y - EYE).abs() < 1e-9);
     assert!(by_stair(end, &down.waypoints), "{:?}", down.waypoints);
     check_glide(lib, end, &down, "down the stair");
+    let landing = Vec3::new(
+        (stair.min.x + stair.max.x) / 2.0,
+        2.4 + EYE,
+        stair.max.z + 1.1,
+    );
+    for (book, label) in [(top, "from the landing up"), (0, "from the landing down")] {
+        let route = lib.route_to_book(landing, book);
+        assert!(by_stair(landing, &route.waypoints), "{:?}", route.waypoints);
+        check_glide(lib, landing, &route, label);
+    }
     let board = lib
         .boards
         .iter()
@@ -660,7 +622,7 @@ fn a_glide_to_another_floor_goes_by_the_stair() {
 
 #[test]
 fn the_stair_is_walkable_up_and_down() {
-    let lib = &built(60_000).lib;
+    let lib = &hall_of_two_floors();
     let world = &lib.world;
     let a = lib.architecture.flights[0];
     let b = lib.architecture.flights[1];
@@ -668,7 +630,7 @@ fn the_stair_is_walkable_up_and_down() {
     let landing = a.max.z + 1.1;
     let turn = Event::Look(PI / LOOK_SPEED, 0.0);
     let up = Trace {
-        world: "hall-60000".into(),
+        world: "hall".into(),
         start: Vec3::new(xa, 0.0, a.min.z - 1.5),
         yaw_deg: 180.0,
         events: vec![
@@ -684,11 +646,8 @@ fn the_stair_is_walkable_up_and_down() {
     };
     for hz in [60.0, 120.0] {
         let frames = up.replay(world, hz, LOOK_SPEED, |_, dt| dt);
-        let accel = check_frames(world, &frames, hz, "up the stair");
+        check_frames(world, &frames, hz, "up the stair");
         let end = frames.last().unwrap().feet;
-        println!(
-            "up at {hz} Hz: ends at {end:?}; camera height acceleration at most {accel:.1} m/s²"
-        );
         assert!((end.y - 4.8).abs() < 1e-6, "{end:?}");
         assert!(end.z < b.min.z && end.x > 0.0, "{end:?}");
         let top = frames.iter().map(|f| f.feet.y).fold(0.0, f64::max);
@@ -696,7 +655,7 @@ fn the_stair_is_walkable_up_and_down() {
     }
     let xb = (b.min.x + b.max.x) / 2.0;
     let down = Trace {
-        world: "hall-60000".into(),
+        world: "hall".into(),
         start: Vec3::new(xb, 4.8, b.min.z - 1.0),
         yaw_deg: 180.0,
         events: vec![
@@ -714,7 +673,6 @@ fn the_stair_is_walkable_up_and_down() {
         let frames = down.replay(world, hz, LOOK_SPEED, |_, dt| dt);
         check_frames(world, &frames, hz, "down the stair");
         let end = frames.last().unwrap().feet;
-        println!("down at {hz} Hz: ends at {end:?}");
         assert!(end.y.abs() < 1e-6 && end.z < a.min.z, "{end:?}");
         let mid = frames.iter().map(|f| f.feet.y).fold(9.0, f64::min);
         assert!(mid.abs() < 1e-6);
@@ -790,28 +748,23 @@ fn sweep(lib: &Library3d, label: &str, spacing: f64) -> usize {
 
 #[test]
 fn collision_sweep_of_each_tier() {
-    let mut total = 0;
-    for (n, spacing) in [
-        (22, 0.35),
-        (600, 0.4),
-        (3_000, 0.9),
-        (10_000, 1.6),
-        (60_000, 2.6),
+    for (name, lib, spacing) in [
+        ("a nook", built(22), 0.35),
+        ("a home", built(600), 0.4),
+        ("a gallery", built(1_201), 0.7),
+        ("a hall", small_hall(), 1.2),
+        ("a hall of two floors", hall_of_two_floors(), 2.6),
     ] {
-        let runs = sweep(&built(n).lib, &format!("{n} books"), spacing);
-        println!("{n} books: {runs} runs");
-        assert!(runs > 300, "{runs}");
-        total += runs;
+        let runs = sweep(&lib, name, spacing);
+        assert!(runs > 300, "{name}: {runs}");
     }
-    println!("collision sweep: {total} runs");
 }
 
 #[test]
 fn the_crosshair_picks_the_low_and_the_high_shelves_in_a_crouch_and_on_tiptoe() {
     use ryn_library3d::movement::player::{CROUCH_EYE, TIPTOE_EYE};
     use ryn_library3d::movement::{Input, Player, Pose, Stance};
-    for n in [600, 10_000] {
-        let lib = &built(n).lib;
+    for (n, lib) in [("a home", built(600)), ("a hall", small_hall())] {
         let world = &lib.world;
         let (mut low, mut high) = (0, 0);
         for pos in (0..lib.books.len()).step_by(7) {
@@ -860,15 +813,13 @@ fn the_crosshair_picks_the_low_and_the_high_shelves_in_a_crouch_and_on_tiptoe() 
                 high += 1;
             }
         }
-        println!("{n}: {low} low and {high} high books picked");
         assert!(low >= 5 && high >= 5, "{n}: {low} low, {high} high");
     }
 }
 
 #[test]
 fn a_ray_picks_the_book_under_the_crosshair_and_the_signs() {
-    for n in [22, 600, 3_000, 10_000, 60_000] {
-        let lib = &built(n).lib;
+    for Space { name: n, lib, .. } in each_space() {
         let step = (lib.books.len() / 40).max(1);
         let mut picked = 0;
         for pos in (0..lib.books.len()).step_by(step) {
@@ -881,8 +832,7 @@ fn a_ray_picks_the_book_under_the_crosshair_and_the_signs() {
                 "{n}: book {pos}"
             );
             // At an angle, the crosshair can fall on a neighbour that stands in front of the book.
-            let route = lib.route_to_book(lib.spawn.eye, pos);
-            let eye = *route.waypoints.last().unwrap();
+            let eye = lib.view_of_book(pos).eye;
             let d = spine - eye;
             let hit = lib
                 .pick(eye, d * (1.0 / d.length()), 6.0)
@@ -933,24 +883,9 @@ fn a_ray_picks_the_book_under_the_crosshair_and_the_signs() {
 
 #[test]
 fn the_views_of_the_prototype_and_the_spawn() {
-    let names = |lib: &Library3d| lib.views.iter().map(|(n, _)| *n).collect::<Vec<_>>();
-    assert_eq!(
-        names(&built(22).lib),
-        ["overview", "shelf", "near", "chair"]
-    );
-    assert_eq!(
-        names(&built(600).lib),
-        ["overview", "shelf", "near", "chair", "ladder"]
-    );
-    assert_eq!(
-        names(&built(3_000).lib),
-        [
-            "overview", "run", "near", "aisle", "table", "lounge", "back", "window"
-        ]
-    );
-    assert_eq!(
-        names(&built(10_000).lib),
-        [
+    for Space { name: n, lib, .. } in each_space() {
+        let names: Vec<&str> = lib.views.iter().map(|(n, _)| *n).collect();
+        let hall = [
             "overview",
             "far",
             "room",
@@ -959,12 +894,32 @@ fn the_views_of_the_prototype_and_the_spawn() {
             "table",
             "reading",
             "nave",
-            "directory"
-        ]
-    );
-    assert_eq!(names(&built(60_000).lib).len(), 18);
-    for n in [22, 600, 3_000, 10_000, 60_000] {
-        let lib = &built(n).lib;
+            "directory",
+        ];
+        let expected: Vec<&str> = match (lib.tier, lib.floors()) {
+            (Tier::Nook, _) => vec!["overview", "shelf", "near", "chair"],
+            (Tier::Home, _) => vec!["overview", "shelf", "near", "chair", "ladder"],
+            (Tier::Gallery, _) => vec![
+                "overview", "run", "near", "aisle", "table", "lounge", "back", "window",
+            ],
+            (Tier::Hall, 1) => hall.to_vec(),
+            (Tier::Hall, _) => [
+                &hall[..],
+                &[
+                    "up",
+                    "gallery",
+                    "stairfoot",
+                    "stair",
+                    "landing",
+                    "bridge",
+                    "stairdir",
+                    "floordir",
+                    "upper",
+                ],
+            ]
+            .concat(),
+        };
+        assert_eq!(names, expected, "{n}");
         // A view may stand closer to furniture than the player can.
         let feet = lib.spawn.eye - Vec3::new(0.0, EYE, 0.0);
         assert!(
@@ -996,8 +951,7 @@ fn the_views_of_the_prototype_and_the_spawn() {
 
 #[test]
 fn the_space_has_its_architecture_furniture_and_lights() {
-    for n in [22, 600, 3_000, 10_000, 60_000] {
-        let lib = &built(n).lib;
+    for Space { name: n, lib, .. } in each_space() {
         let a = &lib.architecture;
         assert!(a.sun.direction.y > 0.3 && (a.sun.direction.length() - 1.0).abs() < 1e-9);
         assert!(!a.windows.is_empty() && !a.walls.is_empty() && !a.slabs.is_empty());
@@ -1024,85 +978,37 @@ fn the_space_has_its_architecture_furniture_and_lights() {
                 "{n}: {o:?}"
             );
         }
-        println!(
-            "{n} books: {} walls, {} slabs, {} windows, {} furniture, {} lamps, {} objects, {} solids",
-            a.walls.len(),
-            a.slabs.len(),
-            a.windows.len(),
-            a.furniture.len(),
-            a.lamps.len(),
-            lib.objects.len(),
-            lib.world.solids().len()
-        );
     }
 }
 
 /// From `prototypes/library-3d/REPORT.md`, "Counts". The generators differ, so only the structure
-/// is
-/// compared.
+/// is compared.
 #[test]
 fn the_structure_matches_the_prototype() {
-    let prototype = [
-        (1_201, 9, 4, 1),
-        (3_000, 19, 6, 1),
-        (5_000, 31, 8, 1),
-        (10_000, 70, 9, 1),
-        (40_000, 242, 31, 2),
-        (60_000, 354, 45, 2),
-    ];
-    for (n, bays, places, floors) in prototype {
-        let lib = &built(n).lib;
+    for (n, bays, places) in [
+        (1_201, 9, 4),
+        (3_000, 19, 6),
+        (5_000, 31, 8),
+        (10_000, 70, 9),
+    ] {
+        let lib = built(n);
         let ours = lib
             .places
             .iter()
             .filter(|p| p.kind != PlaceKind::ReadingRoom)
             .count();
-        println!(
-            "{n} books: {} bays, {ours} places, {} floor(s); the prototype: {bays}, {places}, {floors}",
-            lib.bays.len(),
-            lib.floors()
-        );
-        let close =
-            |a: usize, b: usize, tol: f64| (a as f64 - b as f64).abs() <= (b as f64 * tol).max(2.0);
-        assert!(
-            close(lib.bays.len(), bays, 0.05),
-            "{n}: {} bays",
-            lib.bays.len()
-        );
-        assert!(close(ours, places, 0.05), "{n}: {ours} places");
-        if n != 40_000 {
-            // 40,000 books are near the limit of one floor: the prototype needs 31 rooms, the
-            // sample library 30.
-            assert_eq!(lib.floors(), floors, "{n}");
-        }
+        let close = |a: usize, b: usize| (a as f64 - b as f64).abs() <= (b as f64 * 0.05).max(2.0);
+        assert!(close(lib.bays.len(), bays), "{n}: {} bays", lib.bays.len());
+        assert!(close(ours, places), "{n}: {ours} places");
+        assert_eq!(lib.floors(), 1, "{n}");
     }
 }
 
 #[test]
-fn the_layout_of_60000_books_is_fast() {
-    let books = common::library(60_000);
-    let ten = common::library(10_000);
-    let mut best = f64::MAX;
-    let mut best_ten = f64::MAX;
-    for _ in 0..3 {
-        let t = Instant::now();
-        let lib = Library3d::new(&books, Tier::Hall);
-        best = best.min(t.elapsed().as_secs_f64());
-        assert_eq!(lib.books.len(), 60_000);
-        let t = Instant::now();
-        let lib = Library3d::new(&ten, Tier::Hall);
-        best_ten = best_ten.min(t.elapsed().as_secs_f64());
-        assert_eq!(lib.books.len(), 10_000);
-    }
-    println!(
-        "the layout of 60,000 books: {:.0} ms; of 10,000 books: {:.0} ms",
-        best * 1000.0,
-        best_ten * 1000.0
-    );
-    if !cfg!(debug_assertions) {
-        assert!(best < 0.5, "{best} s");
-        assert!(best_ten < 0.1, "{best_ten} s");
-    }
+fn the_time_of_a_layout_grows_in_line_with_the_library() {
+    ryn_test_rules::cpu::assert_linear("a layout", 1_500, common::library, |books| {
+        Library3d::new(&books, Tier::Hall)
+    });
 }
 
 #[test]

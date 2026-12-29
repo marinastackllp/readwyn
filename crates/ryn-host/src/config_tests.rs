@@ -13,10 +13,12 @@ fn write_if_changed_leaves_an_equal_file_alone() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("a.json");
     assert!(write_if_changed(&file, b"one").unwrap());
-    let modified = fs::metadata(&file).unwrap().modified().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    let open = fs::File::options().write(true).open(&file).unwrap();
+    open.set_modified(old).unwrap();
+    drop(open);
     assert!(!write_if_changed(&file, b"one").unwrap());
-    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), modified);
+    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), old);
     assert!(write_if_changed(&file, b"two").unwrap());
 }
 
@@ -63,20 +65,6 @@ fn a_cache_file_makes_its_folders() {
     assert!(write_cache_if_changed(&file, b"one").unwrap());
     assert!(!write_cache_if_changed(&file, b"one").unwrap());
     assert_eq!(fs::read(&file).unwrap(), b"one");
-}
-
-#[test]
-fn settings_that_did_not_read_are_not_saved() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(dir.path());
-    fs::create_dir_all(paths.settings_file()).unwrap();
-    let mut settings = Settings::load(&paths);
-    assert_eq!(settings.reader.font_size, None);
-    settings.reader.font_size = Some(20.0);
-    let error = settings.save(&paths, &[]).unwrap_err();
-    assert_eq!(error.kind, ryn_api::ErrorKind::Io);
-    assert!(paths.settings_file().is_dir());
-    assert_eq!(fs::read_dir(&paths.app_support).unwrap().count(), 1);
 }
 
 #[test]

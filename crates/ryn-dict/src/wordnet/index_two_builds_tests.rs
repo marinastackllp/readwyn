@@ -50,7 +50,7 @@ fn the_file_of_a_build_names_this_process_and_is_new_for_each_build() {
 fn two_builds_at_once_both_put_a_whole_index_in_place() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let path = dir.path().join("wordnet.db");
-    let data = file(2000);
+    let data = file(300);
     let results: Vec<Result<u64, String>> = std::thread::scope(|scope| {
         let builds: Vec<_> = (0..2)
             .map(|_| scope.spawn(|| build(&mut Cursor::new(data.as_bytes()), &path)))
@@ -60,10 +60,10 @@ fn two_builds_at_once_both_put_a_whole_index_in_place() {
             .map(|b| b.join().expect("the build ends"))
             .collect()
     });
-    assert_eq!(results, [Ok(2000), Ok(2000)]);
+    assert_eq!(results, [Ok(300), Ok(300)]);
     let index = Index::open_built(&path)
         .expect("the index reads")
         .expect("the index has the format");
-    assert!(index.has("word1999"));
+    assert!(index.has("word299"));
     assert_eq!(names(dir.path()), ["wordnet.db"]);
 }

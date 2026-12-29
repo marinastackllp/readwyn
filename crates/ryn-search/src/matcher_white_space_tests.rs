@@ -1,3 +1,5 @@
+use ryn_test_rules::cpu::assert_linear;
+
 use super::*;
 
 fn found(text: &str, query: &str) -> Vec<String> {
@@ -43,6 +45,9 @@ fn a_run_of_white_space_in_the_text_is_one_space() {
 
 #[test]
 fn a_long_run_of_white_space_does_not_make_the_scan_slow() {
-    let text = vec![' '; 1_000_000];
-    assert!(find(&[&text], &query_chars(" x")).is_empty());
+    let query = query_chars(" x");
+    let spaces = |size| vec![' '; size];
+    assert_linear("a find in a run of spaces", 2_000, spaces, |text| {
+        assert!(find(&[&text], &query).is_empty());
+    });
 }

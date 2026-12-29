@@ -1,25 +1,24 @@
 use super::*;
 
 #[test]
-fn a_two_letter_code_gets_its_three_letter_code() {
-    assert_eq!(three_letter("pl"), "pol");
-    assert_eq!(three_letter("pl-PL"), "pol");
-    assert_eq!(three_letter(" PL_pl "), "pol");
-    assert_eq!(three_letter("pol"), "pol");
-    assert_eq!(three_letter("tam"), "tam");
-    assert_eq!(three_letter("en-US"), "eng");
-    assert_eq!(three_letter("el"), "ell");
-    assert_eq!(three_letter("ko"), "kor");
-    assert_eq!(three_letter("cs"), "ces");
-    assert_eq!(three_letter("ta"), "tam");
-}
-
-#[test]
-fn a_bibliographic_code_gets_its_terminology_code() {
-    assert_eq!(three_letter("ger"), "deu");
-    assert_eq!(three_letter("fre"), "fra");
-    assert_eq!(three_letter("cze"), "ces");
-    assert_eq!(three_letter("gre"), "ell");
+fn each_form_of_a_code_gets_its_three_letter_code() {
+    for (code, three) in [
+        ("pl", "pol"),
+        ("pl-PL", "pol"),
+        (" PL_pl ", "pol"),
+        ("pol", "pol"),
+        ("en-US", "eng"),
+        ("ta", "tam"),
+        ("ger", "deu"),
+        ("fre", "fra"),
+        ("cze", "ces"),
+        ("gre", "ell"),
+        ("grc", "grc"),
+        ("XX-yy", "xx"),
+        ("", ""),
+    ] {
+        assert_eq!(three_letter(code), three, "{code:?}");
+    }
 }
 
 #[test]
@@ -41,14 +40,6 @@ fn a_stored_code_gets_the_script_and_the_region_of_the_file() {
     assert_eq!(tag("eng", &["English"]), "eng");
     assert_eq!(tag("jpn", &["zh-TW"]), "jpn");
     assert_eq!(tag("zho", &[]), "zho");
-}
-
-#[test]
-fn an_unknown_code_stays_as_its_primary_subtag() {
-    assert_eq!(three_letter("grc"), "grc");
-    assert_eq!(three_letter("XX-yy"), "xx");
-    assert_eq!(three_letter("xx"), "xx");
-    assert_eq!(three_letter(""), "");
 }
 
 #[test]

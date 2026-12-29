@@ -47,7 +47,7 @@ fn read(control: &Path) -> Option<Control> {
 fn own_process(screen: &str) -> bool {
     screen.contains("language-offer")
         || screen.starts_with("reader-text-added")
-        || matches!(screen, "han-forms" | "reader-script-offer")
+        || screen == "reader-script-offer"
 }
 
 pub fn run(control: PathBuf) {

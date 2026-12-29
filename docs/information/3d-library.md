@@ -36,7 +36,7 @@ To measure the frame rate or the GPU time, read `docs/information/performance.md
 
 - The owner decided that the 3D library has bays only for its books and their spare space. Do not fill free walls with empty shelves: use prints, plants, and furniture.
 - If you add trim or panels to the architecture (`crates/ryn-scene3d/src/build/`), run the example `render -- views` of `ryn-scene3d` and look for black faces. A new light-mapped box can turn a face that it touches black in the bake. No test finds each case: `the_light_map_of_a_hall_keeps_its_detail` covers only a light map without room for more charts.
-- If you place furniture in a reading room (`reading_room` in `crates/ryn-library3d/src/layout/rooms.rs`), keep the two lines 2 m left and right of the middle of the room clear in its front part. `HallShape::room_exit` puts fixed way-points there. If a solid covers a way-point, the camera glides through the solid. No test starts a glide inside a reading room.
+- If you place furniture in a reading room (`reading_room` in `crates/ryn-library3d/src/layout/rooms.rs`), keep the two lines 2 m left and right of the middle of the room clear in its front part. `HallShape::room_exit` puts fixed way-points there. If a solid covers a way-point, the camera glides through the solid. `glides_pass_through_no_solid` starts glides at some of the places to read, not in each room.
 
 ## Realism scores
 

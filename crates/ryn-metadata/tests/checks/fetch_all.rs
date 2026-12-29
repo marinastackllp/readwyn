@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use ryn_http::{FakeHttp, Method, Response};
 use ryn_metadata::{
-    GoogleBooksSource, LookupQuery, MetadataError, MetadataSource, OpenLibrarySource, fetch_all,
+    GoogleBooksSource, LookupQuery, Merged, MetadataError, MetadataSource, OpenLibrarySource,
+    fetch_all,
 };
 
 const EDITION: &str = include_str!("../fixtures/openlibrary_edition.json");
@@ -158,11 +159,11 @@ fn all_sources_failing_is_an_error() {
 #[test]
 fn no_source_knowing_the_book_is_an_empty_result() {
     let http = Arc::new(FakeHttp::new());
-    let (merged, errors) = fetch_all(&sources(&http), http.as_ref(), &dune_by_isbn()).unwrap();
-    assert!(errors.is_empty());
-    assert_eq!(merged.description, None);
-    assert_eq!(merged.cover, None);
-    assert!(merged.sources_used.is_empty());
+    for sources in [sources(&http), Vec::new()] {
+        let (merged, errors) = fetch_all(&sources, http.as_ref(), &dune_by_isbn()).unwrap();
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(merged, Merged::default());
+    }
 }
 
 #[test]

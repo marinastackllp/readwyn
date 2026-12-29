@@ -1,14 +1,10 @@
 use super::*;
 
 #[test]
-fn a_script_keeps_every_weight_up_to_the_largest_download() {
-    assert_eq!(kept_weights(0), vec![400, 500, 600]);
-    assert_eq!(kept_weights(LARGEST), vec![400, 500, 600]);
-}
-
-#[test]
-fn a_larger_script_drops_the_medium_weight() {
-    assert_eq!(kept_weights(LARGEST + 1), vec![400, 600]);
+fn only_a_script_over_the_largest_download_drops_the_medium_weight() {
+    assert_eq!(kept_weights(0), [400, 500, 600]);
+    assert_eq!(kept_weights(LARGEST), [400, 500, 600]);
+    assert_eq!(kept_weights(LARGEST + 1), [400, 600]);
 }
 
 #[test]

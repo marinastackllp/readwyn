@@ -1,8 +1,5 @@
-use std::time::Duration;
-
-use ryn_test_rules::cpu::per_run;
-
-use ryn_api::{BookId, Timestamp};
+use ryn_api::{BookId, Format, SeriesRef, Timestamp};
+use ryn_test_rules::cpu::assert_linear;
 
 use super::*;
 
@@ -32,12 +29,6 @@ fn row(id: u64, shelves: Vec<String>) -> BookRow {
 
 fn shelves(count: usize) -> Vec<String> {
     (0..count).map(|i| format!("Collection {i}")).collect()
-}
-
-fn best_time(rows: &[BookRow]) -> Duration {
-    per_run(|| {
-        std::hint::black_box(of_rows(std::hint::black_box(rows)));
-    })
 }
 
 #[test]
@@ -71,13 +62,39 @@ fn sec_facets_count_each_value_of_a_book_once() {
 }
 
 #[test]
+fn each_filter_counts_its_books() {
+    let dune = BookRow {
+        status: Some(ReadingStatus::CurrentlyReading),
+        series: Some(SeriesRef {
+            name: "Dune".into(),
+            index: 1.0,
+        }),
+        languages: vec!["eng".into()],
+        formats: vec![Format::Epub],
+        ..row(1, Vec::new())
+    };
+    let saga = BookRow {
+        status: Some(ReadingStatus::CurrentlyReading),
+        languages: vec!["eng".into(), "fra".into()],
+        formats: vec![Format::Cbz],
+        ..row(2, Vec::new())
+    };
+    let value = |value: &str, count| FacetValue {
+        value: value.into(),
+        count,
+    };
+    let facets = of_rows(&[dune.clone(), dune.clone(), saga]);
+    assert_eq!(facets.statuses, [(ReadingStatus::CurrentlyReading, 3)]);
+    assert_eq!(facets.series, [value("Dune", 2)]);
+    assert_eq!(facets.languages, [value("eng", 3), value("fra", 1)]);
+    assert_eq!(facets.kinds, [(BookKind::Comic, 1), (BookKind::Ebook, 2)]);
+    assert_eq!(of_rows(&[dune]).kinds, [(BookKind::Ebook, 1)]);
+}
+
+#[test]
 fn sec_facets_of_a_book_on_many_shelves_scale_linearly() {
-    let _ = best_time(&[row(1, shelves(2_000))]);
-    let small = best_time(&[row(1, shelves(10_000))]);
-    let large = best_time(&[row(1, shelves(40_000))]);
-    let ratio = large.as_secs_f64() / small.as_secs_f64().max(1e-6);
-    assert!(
-        ratio < 8.0,
-        "4 times the shelves took {ratio:.1} times as long ({small:?}, {large:?})"
-    );
+    let rows = |size| [row(1, shelves(size))];
+    assert_linear("the count of the shelves of a book", 500, rows, |rows| {
+        of_rows(&rows)
+    });
 }

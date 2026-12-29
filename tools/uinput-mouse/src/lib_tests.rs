@@ -21,12 +21,16 @@ fn the_interval_defaults_to_a_hundredth_of_a_second() {
 
 #[test]
 fn wrong_arguments_are_an_error() {
-    assert!(args(&["3", "40", "10"]).is_err());
-    assert!(args(&["3", "4.5", "10", "0"]).is_err());
-    assert!(args(&["x", "40", "10", "0"]).is_err());
-    assert!(args(&["-1", "40", "10", "0"]).is_err());
-    assert!(args(&["3", "40", "10", "0", "-0.1"]).is_err());
-    assert!(args(&["3", "40", "3000000000", "0"]).is_err());
+    for wrong in [
+        &["3", "40", "10"][..],
+        &["3", "4.5", "10", "0"],
+        &["x", "40", "10", "0"],
+        &["-1", "40", "10", "0"],
+        &["3", "40", "10", "0", "-0.1"],
+        &["3", "40", "3000000000", "0"],
+    ] {
+        assert!(args(wrong).is_err(), "{wrong:?}");
+    }
 }
 
 #[test]

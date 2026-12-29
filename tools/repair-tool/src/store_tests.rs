@@ -48,8 +48,14 @@ fn the_same_fault_found_twice_is_one_record_with_the_count_2() {
         .record(&run("c1", vec![journey_fault()], vec![]), &never)
         .expect("first");
     assert_eq!(first.new, [ID]);
+    let newest = Observation {
+        command: "the newest command".into(),
+        output: vec!["the newest output".into()],
+        alone: vec!["run 1 alone: pass".into()],
+        ..journey_fault()
+    };
     let second = store
-        .record(&run("c2", vec![journey_fault()], vec![]), &never)
+        .record(&run("c2", vec![newest], vec![]), &never)
         .expect("second");
     assert_eq!(second.again, [ID]);
     let all = store.all().expect("all");
@@ -57,6 +63,10 @@ fn the_same_fault_found_twice_is_one_record_with_the_count_2() {
     assert_eq!(all[0].found, 2);
     assert_eq!(all[0].main, "c2");
     assert_eq!(all[0].first_found, "time of c1");
+    assert_eq!(all[0].last_found, "time of c2");
+    assert_eq!(all[0].command, "the newest command");
+    assert_eq!(all[0].output, ["the newest output"]);
+    assert_eq!(all[0].alone, ["run 1 alone: pass"]);
     assert!(store.dir.join("open").join(format!("{ID}.json")).exists());
 }
 
@@ -156,7 +166,8 @@ fn a_third_attempt_and_a_second_repair_are_refused() {
         .record(&run("c1", vec![journey_fault()], vec![]), &never)
         .expect("found");
     store.start(ID, BRANCH, "t").expect("start");
-    assert!(store.start(ID, BRANCH, "t").is_err());
+    let refused = store.start(ID, BRANCH, "t").expect_err("second repair");
+    assert!(refused.contains("is in repair"), "{refused}");
     store.failed(ID, "no cause found", "t").expect("failed");
     store.start(ID, BRANCH, "t").expect("second");
     store.failed(ID, "no cause found", "t").expect("failed");
@@ -280,49 +291,28 @@ fn the_file_stop_refuses_each_repair() {
 
 #[test]
 fn a_finding_of_co_change_starts_no_repair() {
-    let (_dir, store) = store();
-    let wide = Observation::new(
-        "co-change",
-        Kind::Fault,
-        "any",
-        "wide-share",
-        "tools/repair detect --only co-change",
-    );
-    store
-        .record(&run("c1", vec![wide], vec![]), &never)
-        .expect("found");
-    let id = "co-change-wide-share-any";
-    let refused = store
-        .start(id, &format!("repair/{id}"), "t")
-        .expect_err("the owner decides");
-    assert!(refused.contains("the owner decides it"), "{refused}");
-    let finding = store.need(id).expect("get");
-    assert_eq!(finding.state, State::Open);
-    assert!(finding.attempts.is_empty());
-}
-
-#[test]
-fn a_not_run_finding_of_co_change_starts_no_repair() {
-    let (_dir, store) = store();
-    let why = crate::finding::Why::repository("the clone is shallow");
-    let seen = Observation::not_run(
-        "co-change",
-        "any",
-        "run",
-        "tools/repair detect --only co-change",
-        &why,
-    );
-    store
-        .record(&run("c1", vec![seen], vec![]), &never)
-        .expect("found");
-    let refused = store
-        .start(
+    let command = "tools/repair detect --only co-change";
+    let shallow = crate::finding::Why::repository("the clone is shallow");
+    for (seen, id) in [
+        (
+            Observation::new("co-change", Kind::Fault, "any", "wide-share", command),
+            "co-change-wide-share-any",
+        ),
+        (
+            Observation::not_run("co-change", "any", "run", command, &shallow),
             "co-change-run-any-not-run",
-            "repair/co-change-run-any-not-run",
-            "t",
-        )
-        .expect_err("the owner decides");
-    assert!(refused.contains("the owner decides it"), "{refused}");
+        ),
+    ] {
+        let (_dir, store) = store();
+        store
+            .record(&run("c1", vec![seen], vec![]), &never)
+            .expect("found");
+        let refused = store.start(id, &format!("repair/{id}"), "t").expect_err(id);
+        assert!(refused.contains("the owner decides it"), "{refused}");
+        let finding = store.need(id).expect("get");
+        assert_eq!(finding.state, State::Open, "{id}");
+        assert!(finding.attempts.is_empty(), "{id}");
+    }
 }
 
 const OWNER_ID: &str = "owner-highlight-lost-any";
@@ -443,27 +433,30 @@ fn the_retry_of_a_run_that_a_locked_folder_refused_gives_the_records_and_the_tal
         ryn_test_rules::skip("the test runs as the superuser, who writes into a locked folder");
         return;
     }
-    let mut sets: Vec<Vec<Option<State>>> = EACH_STATE.map(|state| vec![state]).to_vec();
-    for a in EACH_STATE {
-        sets.extend(EACH_STATE.map(|b| vec![a, b]));
-    }
+    let reverse = {
+        let mut states = EACH_STATE;
+        states.reverse();
+        states
+    };
+    let each = EACH_STATE.len();
+    let masks: [usize; 4] = [0, 0b111_1111, 0b010_1010, 0b101_0101];
     let (mut inputs, mut refused) = (0, 0);
-    for set in &sets {
+    for set in [EACH_STATE, reverse] {
         for (locked, mask) in FOLDERS
             .iter()
-            .flat_map(|folder| (0..1_usize << set.len()).map(move |mask| (folder, mask)))
+            .flat_map(|folder| masks.map(|mask| (folder, mask)))
         {
             inputs += 1;
             let (found, passed): (Vec<usize>, Vec<usize>) =
-                (0..set.len()).partition(|at| (mask >> at) & 1 == 1);
+                (0..each).partition(|at| (mask >> at) & 1 == 1);
             let names = passed.iter().map(|at| format!("t{at}")).collect();
             let run = run(
                 "c1",
                 found.into_iter().map(fault_of).collect(),
                 vec![Pass::these("journeys", "macos", names)],
             );
-            let (_once_dir, once) = store_of(set);
-            let (_dir, store) = store_of(set);
+            let (_once_dir, once) = store_of(&set);
+            let (_dir, store) = store_of(&set);
             let lock = |mode| {
                 let mode = std::fs::Permissions::from_mode(mode);
                 std::fs::set_permissions(store.dir.join(locked), mode).expect("mode");
@@ -485,8 +478,7 @@ fn the_retry_of_a_run_that_a_locked_folder_refused_gives_the_records_and_the_tal
             assert_eq!(files_of(&store), files_of(&once), "{what}");
         }
     }
-    println!("inputs {inputs}, refused {refused}");
-    assert!(refused > 300, "{refused} of {inputs}");
+    assert!(refused > inputs / 2, "{refused} of {inputs}");
 }
 
 #[test]

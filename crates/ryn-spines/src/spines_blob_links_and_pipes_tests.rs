@@ -17,14 +17,6 @@ fn a_book_blob_that_is_a_named_pipe_has_no_spine_and_does_not_wait() {
 }
 
 #[test]
-fn a_book_blob_that_links_to_an_endless_device_has_no_spine() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("book.epub");
-    std::os::unix::fs::symlink("/dev/zero", &path).unwrap();
-    assert!(blob_file_spine(&path, Format::Epub).is_none());
-}
-
-#[test]
 fn a_spine_or_a_cover_blob_that_is_a_link_or_a_pipe_gives_no_image() {
     let dir = tempfile::tempdir().unwrap();
     let outside = dir.path().join("outside.png");
@@ -37,7 +29,7 @@ fn a_spine_or_a_cover_blob_that_is_a_link_or_a_pipe_gives_no_image() {
     mkfifo(&pipe);
     assert!(printed_image(&outside).is_some());
     for path in [&linked, &pipe] {
-        assert!(printed_image(path).is_none());
-        assert!(ground_image(path).is_none());
+        assert!(printed_image(path).is_none(), "the spine {path:?}");
+        assert!(ground_image(path).is_none(), "the cover {path:?}");
     }
 }

@@ -1797,7 +1797,6 @@ mod tests {
 
     #[test]
     fn test_g2p_basic() {
-        let _ = env_logger::try_init();
         let g2p = G2P::new(Language::EnglishUS);
         let (phonemes, _) = g2p.g2p("Hello, world!").unwrap();
         println!("Phonemes: {}", phonemes);
@@ -1836,7 +1835,9 @@ mod tests {
 
     #[test]
     fn test_with_fallback_uses_injected_fallback_for_oov_word() {
-        let g2p = G2P::with_fallback(Language::EnglishUS, Some(Box::new(TestFallback)));
+        // Readwyn: the folder of the data.
+        let g2p = G2P::with_fallback(Language::EnglishUS, crate::data::crate_folder(), Some(Box::new(TestFallback)))
+            .expect("the data of the crate");
 
         let (phonemes, tokens) = g2p.g2p("qzxwv").unwrap();
 
@@ -1846,7 +1847,8 @@ mod tests {
 
     #[test]
     fn test_hyphenated_oov_preserves_unknown_marker_without_fallback() {
-        let g2p = G2P::with_fallback(Language::EnglishUS, None);
+        let g2p = G2P::with_fallback(Language::EnglishUS, crate::data::crate_folder(), None)
+            .expect("the data of the crate");
         let (phonemes, tokens) = g2p.g2p("il-lilly").unwrap();
 
         assert_eq!(phonemes, "❓lˈɪli");
@@ -1855,7 +1857,8 @@ mod tests {
 
     #[test]
     fn test_hyphenated_oov_fallback_receives_merged_word() {
-        let g2p = G2P::with_fallback(Language::EnglishUS, Some(Box::new(HyphenatedFallback)));
+        let g2p = G2P::with_fallback(Language::EnglishUS, crate::data::crate_folder(), Some(Box::new(HyphenatedFallback)))
+            .expect("the data of the crate");
         let (phonemes, tokens) = g2p.g2p("il-lilly").unwrap();
 
         assert_eq!(phonemes, "whole-word-fallback");

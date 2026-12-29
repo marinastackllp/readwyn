@@ -541,7 +541,7 @@ impl Builder<'_> {
         if let Some(&m) = self.mats.by_name.get(&name) {
             return m;
         }
-        let texture = self.tex.made(rug_texture(k));
+        let texture = self.tex.made(move || rug_texture(k));
         let wool = self.mats.list[self.c.wool[k]].clone();
         self.mats.add(
             &name,
