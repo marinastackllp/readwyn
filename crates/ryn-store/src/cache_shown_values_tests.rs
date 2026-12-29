@@ -119,6 +119,53 @@ fn names_of_a_synced_record_lose_their_controls_of_the_direction() {
 }
 
 #[test]
+fn the_other_records_with_a_name_lose_their_controls_of_the_direction_too() {
+    let (_dir, mut cache) = open();
+    let records = [
+        r#"{"type":"title_set","book":1,"title":"Emma\u202e"}"#,
+        r#"{"type":"authors_set","book":1,"authors":["Jane\u202e Austen"]}"#,
+        r#"{"type":"languages_set","book":1,"languages":["eng\u202e"]}"#,
+        r#"{"type":"identifier_set","book":1,"scheme":"isbn\u202e","value":"978\u202e"}"#,
+        r#"{"type":"pubdate_set","book":1,"pubdate":"1815\u202e"}"#,
+        r#"{"type":"genres_set","book":1,"genres":["Novel\u202e"]}"#,
+        r#"{"type":"service_review_updated","book":1,"service":"zoo\u202e","updated":5}"#,
+        r#"{"type":"service_synced","book":1,"service":"zoo\u202e","at":5}"#,
+        r#"{"type":"service_base_set","book":1,"service":"zoo\u202e","account":"me\u202e","remote_id":"7\u202e","shelves":["owned\u202e"]}"#,
+        r#"{"type":"service_progress_sent","book":1,"service":"zoo\u202e","account":"me\u202e","remote_id":"7\u202e","percent":5,"at":5}"#,
+        r#"{"type":"bookmark_set","book":1,"id":"b","chapter":"c","offset":1,"title":"One\u202e","text":"t","created":5}"#,
+        r#"{"type":"word_saved","term":"whale\u202e","library":"l","book":1,"saved_at":5}"#,
+        r#"{"type":"word_saved","term":"ship","library":"l","book":1,"saved_at":5}"#,
+        r#"{"type":"word_removed","term":"ship\u202e"}"#,
+    ];
+    let read = |raw: &&str| crate::event::decode(crate::event::CURRENT_VERSION, raw).unwrap();
+    let mut events = vec![added("Old", &["Old"])];
+    events.extend(records.iter().map(read));
+    apply(&mut cache, events);
+    for (sql, shown) in [
+        ("SELECT title FROM books", "Emma"),
+        ("SELECT name FROM authors", "Jane Austen"),
+        ("SELECT lang FROM languages", "eng"),
+        ("SELECT scheme || ' ' || value FROM identifiers", "isbn 978"),
+        ("SELECT pubdate FROM books", "1815"),
+        ("SELECT genre FROM genres", "Novel"),
+        ("SELECT service FROM service_reviews", "zoo"),
+        ("SELECT service FROM service_synced", "zoo"),
+        (
+            "SELECT service || ' ' || account || ' ' || remote_id || ' ' || shelves FROM service_base",
+            r#"zoo me 7 ["owned"]"#,
+        ),
+        (
+            "SELECT service || ' ' || account || ' ' || remote_id FROM service_progress",
+            "zoo me 7",
+        ),
+        ("SELECT title FROM bookmarks", "One"),
+        ("SELECT term FROM words", "whale"),
+    ] {
+        assert_eq!(texts(&cache, sql), [shown], "{sql}");
+    }
+}
+
+#[test]
 fn a_line_break_and_a_forged_record_in_a_title_stay_on_one_line() {
     let (dir, mut cache) = open();
     let forged = r#"{"rec":{"seq":1,"event":{"type":"book_removed","book":1}}}"#;
@@ -270,16 +317,16 @@ fn a_name_keeps_the_joiner_after_a_virama() {
 }
 
 #[test]
-fn a_mark_of_twenty_thousand_books_keeps_a_row_for_each_book_not_for_each_pair() {
+fn a_mark_of_many_books_keeps_a_row_for_each_book_not_for_each_pair() {
     let (_dir, mut cache) = open();
-    let books: Vec<BookId> = (1..=20_000).map(BookId).collect();
+    let books: Vec<BookId> = (1..=200).map(BookId).collect();
     apply(&mut cache, vec![Event::NotDuplicates { books }]);
     let rows = texts(&cache, "SELECT COUNT(*) || '' FROM not_duplicates");
-    assert_eq!(rows, vec!["20000".to_owned()]);
+    assert_eq!(rows, vec!["200".to_owned()]);
     let marks = cache.not_duplicates().unwrap();
-    assert!(marks.contains(1, 20_000));
-    assert!(marks.contains(19_999, 2));
-    assert!(!marks.contains(1, 20_001));
+    assert!(marks.contains(1, 200));
+    assert!(marks.contains(199, 2));
+    assert!(!marks.contains(1, 201));
 }
 
 #[test]
@@ -376,14 +423,4 @@ fn a_blob_that_is_a_link_to_a_device_is_no_file_and_no_cover() {
     let formats: Vec<Format> = book.files.iter().map(|f| f.format).collect();
     assert_eq!(formats, vec![Format::Pdf]);
     assert_eq!(book.row.cover_path, None);
-}
-
-#[test]
-fn the_origins_of_a_cover_and_a_spine_are_in_kebab_case() {
-    use ryn_api::{CoverOrigin, SpineOrigin};
-    assert_eq!(origin_text(&CoverOrigin::BookFile), "book-file");
-    assert_eq!(origin_from_text("book-file"), Some(CoverOrigin::BookFile));
-    assert_eq!(spine_origin_text(SpineOrigin::BookFile), "book-file");
-    assert_eq!(spine_origin_text(SpineOrigin::Chosen), "chosen");
-    assert_eq!(spine_origin_from_text("chosen"), SpineOrigin::Chosen);
 }

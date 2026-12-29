@@ -98,7 +98,9 @@ fn the_writer_opens_the_same_from_a_list() {
     let listing = list(dir.path()).unwrap();
     let listed = SegmentWriter::open_listed(dir.path(), "owner-1", &listing).unwrap();
     let opened = SegmentWriter::open(dir.path(), "owner-1").unwrap();
-    assert_eq!(listed.segment_path(), opened.segment_path());
+    let next = dir.path().join("000004.jsonl");
+    assert_eq!(listed.segment_path(), next);
+    assert_eq!(opened.segment_path(), next);
     assert_eq!(listed.last_seq(), 6);
     assert_eq!(opened.last_seq(), 6);
 }

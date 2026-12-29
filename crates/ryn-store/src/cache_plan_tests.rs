@@ -28,15 +28,137 @@ fn highlight(book: u64, id: &str, note: Option<&str>) -> Event {
     }
 }
 
-fn plan(cache: &Cache, sql: &str) -> Vec<String> {
+fn steps(cache: &Cache, sql: &str) -> Vec<(i64, i64, String)> {
     let mut stmt = cache
         .conn
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .unwrap();
-    stmt.query_map([], |r| r.get::<_, String>(3))
-        .unwrap()
+    // The plan needs no values for the parameters.
+    stmt.raw_query()
+        .mapped(|r| Ok((r.get(0)?, r.get(1)?, r.get(3)?)))
         .collect::<Result<_, _>>()
         .unwrap()
+}
+
+fn plan(cache: &Cache, sql: &str) -> Vec<String> {
+    steps(cache, sql).into_iter().map(|(.., s)| s).collect()
+}
+
+fn whole_reads_for_each_row(cache: &Cache, sql: &str) -> Vec<String> {
+    let steps = steps(cache, sql);
+    let correlated = |mut parent: i64| {
+        while let Some((_, above, step)) = steps.iter().find(|(id, ..)| *id == parent) {
+            if step.contains("CORRELATED") {
+                return true;
+            }
+            parent = *above;
+        }
+        false
+    };
+    // In a query plan, a scan with the same parent as an earlier scan runs inside the loop of that
+    // scan.
+    let mut loops = Vec::new();
+    let mut found = Vec::new();
+    for (_, parent, step) in steps.iter().filter(|(.., step)| step.starts_with("SCAN")) {
+        if correlated(*parent) || loops.contains(parent) {
+            found.push(step.clone());
+        }
+        loops.push(*parent);
+    }
+    found
+}
+
+#[test]
+fn a_list_reads_no_whole_table_for_each_book() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cache, _) = Cache::open(&dir.path().join("index.db")).unwrap();
+    let filter = Filter::default;
+    let filters = [
+        ("no filter", filter()),
+        (
+            "status",
+            Filter {
+                status: Some(StatusFilter::NoStatus),
+                ..filter()
+            },
+        ),
+        (
+            "shelf",
+            Filter {
+                shelf: Some("owned".into()),
+                ..filter()
+            },
+        ),
+        (
+            "author",
+            Filter {
+                author: Some("Jane Austen".into()),
+                ..filter()
+            },
+        ),
+        (
+            "tag",
+            Filter {
+                tags: vec!["classics".into()],
+                ..filter()
+            },
+        ),
+        (
+            "series",
+            Filter {
+                series: Some("Dune".into()),
+                ..filter()
+            },
+        ),
+        (
+            "language",
+            Filter {
+                language: Some("deu".into()),
+                ..filter()
+            },
+        ),
+        (
+            "kind",
+            Filter {
+                kind: Some(BookKind::Comic),
+                ..filter()
+            },
+        ),
+        (
+            "words",
+            Filter {
+                text: Some("jane emma".into()),
+                ..filter()
+            },
+        ),
+        (
+            "highlighted",
+            Filter {
+                highlighted: true,
+                ..filter()
+            },
+        ),
+    ];
+    for (name, filter) in filters {
+        for sort in SortKey::ALL {
+            let query = BookQuery {
+                sort,
+                filter: filter.clone(),
+                ..BookQuery::default()
+            };
+            let (sql, _) = list_sql(BOOK_COLUMNS, &query, None, &BookScope::default());
+            let found = whole_reads_for_each_row(&cache, &sql);
+            assert!(found.is_empty(), "{name}, {sort:?}: {found:?}");
+        }
+    }
+}
+
+#[test]
+fn the_3d_library_reads_no_whole_table_for_each_book() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cache, _) = Cache::open(&dir.path().join("index.db")).unwrap();
+    let found = whole_reads_for_each_row(&cache, LIBRARY_3D_ROWS);
+    assert!(found.is_empty(), "{found:?}");
 }
 
 #[test]
@@ -49,16 +171,7 @@ fn the_book_of_a_file_comes_from_the_indexes_of_the_blobs() {
         "owner-1",
     )
     .unwrap();
-    let plan = plan(
-        store.cache(),
-        "SELECT f.book FROM formats f JOIN books b ON b.id = f.book
-             WHERE f.blob = 'x' AND b.removed = 0
-             UNION ALL
-             SELECT c.book FROM conversions c JOIN books b ON b.id = c.book
-             WHERE c.blob = 'x' AND b.removed = 0
-             LIMIT 1",
-    )
-    .join("\n");
+    let plan = plan(store.cache(), BOOK_WITH_BLOB).join("\n");
     assert!(plan.contains("formats_blob"), "{plan}");
     assert!(plan.contains("conversions_blob"), "{plan}");
     assert!(!plan.contains("SCAN"), "{plan}");
