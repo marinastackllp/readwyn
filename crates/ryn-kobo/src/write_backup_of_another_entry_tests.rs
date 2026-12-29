@@ -1,21 +1,6 @@
 use super::*;
 
 #[test]
-fn sec_a_folder_in_the_place_of_a_file_gives_the_message_of_the_check() {
-    let base = tempfile::tempdir().unwrap();
-    let from = base.path().join("KoboReader.sqlite");
-    fs::create_dir_all(&from).unwrap();
-    let to = base.path().join("backup.sqlite");
-    let error = copy_durably(&from, &to).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        check_backup_file(&from).unwrap_err().to_string()
-    );
-    assert!(matches!(error, KoboError::Invalid(_)));
-    assert!(!to.exists());
-}
-
-#[test]
 fn a_file_that_grew_after_its_check_is_too_large_and_leaves_no_backup() {
     let base = tempfile::tempdir().unwrap();
     let from = base.path().join("KoboReader.sqlite");
@@ -68,36 +53,53 @@ fn a_failed_backup_removes_only_its_staging_folder() {
     );
 }
 
-#[cfg(unix)]
-#[test]
-fn sec_a_link_in_the_place_of_a_file_gives_the_message_of_the_check() {
-    let base = tempfile::tempdir().unwrap();
-    let target = base.path().join("a file of the Mac");
-    fs::write(&target, b"private").unwrap();
-    let from = base.path().join("KoboReader.sqlite");
-    std::os::unix::fs::symlink(&target, &from).unwrap();
-    let to = base.path().join("backup.sqlite");
-    let error = copy_durably(&from, &to).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        check_backup_file(&from).unwrap_err().to_string()
-    );
-    assert!(!to.exists());
+type Entry = (&'static str, fn(&Path));
+
+fn put_folder(path: &Path) {
+    fs::create_dir_all(path).unwrap();
 }
 
 #[cfg(unix)]
-#[test]
-fn sec_a_pipe_in_the_place_of_a_file_gives_the_message_of_the_check() {
-    let base = tempfile::tempdir().unwrap();
-    let from = base.path().join("KoboReader.sqlite");
-    let name = std::ffi::CString::new(from.as_os_str().as_encoded_bytes()).unwrap();
+fn put_link(path: &Path) {
+    let target = path.with_file_name("a file of the Mac");
+    fs::write(&target, b"private").unwrap();
+    std::os::unix::fs::symlink(&target, path).unwrap();
+}
+
+#[cfg(unix)]
+fn put_pipe(path: &Path) {
+    let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
     // SAFETY: `name` is a path that ends with a zero byte.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
-    let to = base.path().join("backup.sqlite");
-    let error = copy_durably(&from, &to).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        check_backup_file(&from).unwrap_err().to_string()
-    );
-    assert!(!to.exists());
+}
+
+#[test]
+fn sec_an_entry_that_is_no_file_gives_the_message_of_the_check_and_no_backup() {
+    let entries: &[Entry] = &[
+        ("folder", put_folder),
+        #[cfg(unix)]
+        ("link", put_link),
+        #[cfg(unix)]
+        ("pipe", put_pipe),
+    ];
+    for (entry, put) in entries {
+        let base = tempfile::tempdir().unwrap();
+        let from = base.path().join("KoboReader.sqlite");
+        put(&from);
+        let to = base.path().join("backup.sqlite");
+        let expected = text!("kobo-not-a-file-write", path = from.display().to_string());
+        let (send, receive) = std::sync::mpsc::channel();
+        let (source, target) = (from.clone(), to.clone());
+        std::thread::spawn(move || send.send(copy_durably(&source, &target)));
+        let copied = receive
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap_or_else(|_| panic!("the copy of a {entry} waits without an end"));
+        for error in [copied.unwrap_err(), check_backup_file(&from).unwrap_err()] {
+            assert!(
+                matches!(&error, KoboError::Invalid(message) if *message == expected),
+                "{entry}: {error}"
+            );
+        }
+        assert!(!to.exists(), "{entry}");
+    }
 }

@@ -6,23 +6,18 @@ use std::time::Duration;
 
 #[test]
 fn sec_detect_in_does_not_hang_on_a_fifo_driveinfo() {
-    let root = std::env::temp_dir().join(format!(
-        "ryn-kobo-sec-s29-3-{}-fifo-driveinfo",
-        std::process::id()
-    ));
-    let volumes = root.join("Volumes");
+    let root = tempfile::tempdir().unwrap();
+    let volumes = root.path().join("Volumes");
     let card = volumes.join("CARD");
     fs::create_dir_all(&card).unwrap();
     let fifo = card.join("driveinfo.calibre");
-    if fs::symlink_metadata(&fifo).is_err() {
-        let status = std::process::Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .expect("run mkfifo");
-        assert!(status.success(), "mkfifo failed");
-    }
+    let status = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("run mkfifo");
+    assert!(status.success(), "mkfifo failed");
 
-    let roots: Vec<PathBuf> = vec![volumes.clone()];
+    let roots: Vec<PathBuf> = vec![volumes];
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let devices = ryn_kobo::detect_in(&roots);

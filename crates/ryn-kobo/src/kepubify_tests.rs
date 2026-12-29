@@ -8,6 +8,7 @@ fn sentences_keep_their_trailing_whitespace() {
         split("One. Two!  \"Three?\" Four… five"),
         ["One. ", "Two!  ", "\"Three?\" ", "Four… ", "five"]
     );
+    assert_eq!(split("One. Two!  "), ["One. ", "Two!  "]);
     assert_eq!(split("No end"), ["No end"]);
     assert_eq!(split("3.14 is pi."), ["3.14 is pi."]);
 }
@@ -16,7 +17,7 @@ fn sentences_keep_their_trailing_whitespace() {
 fn spans_number_paragraphs_and_sentences_and_keep_the_text() {
     let html = "<html><head><title>T</title><style>p{}</style></head><body>\n\
             <h1>The Title</h1>\n<p>First one. Second <em>with stress</em> and more. Third &amp; last.</p>\n\
-            <p>  Indented.</p><svg><text>No span.</text></svg></body></html>";
+            <svg><text>No span.</text></svg><p>  Indented.</p></body></html>";
     let kepub = convert_chapter(html);
     assert!(kepub.contains("<body><div id=\"book-columns\"><div id=\"book-inner\">\n"));
     assert!(kepub.contains("</div></div></body>"));
@@ -34,14 +35,19 @@ fn spans_number_paragraphs_and_sentences_and_keep_the_text() {
 
 #[test]
 fn markup_without_a_token_is_copied_unchanged() {
-    let html = "<?xml version=\"1.0\"?>\n<!DOCTYPE html>\n<html><body><p>A.</p>\
-            <!-- c --></></body></html><b class=\"x";
+    let head = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+        <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \
+        \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">\n";
+    let html =
+        format!("{head}<html><body><p>A&nbsp;b. </p><!-- c --></></body></html><b class=\"x");
     assert_eq!(
-        convert_chapter(html),
-        "<?xml version=\"1.0\"?>\n<!DOCTYPE html>\n<html><body>\
+        convert_chapter(&html),
+        format!(
+            "{head}<html><body>\
              <div id=\"book-columns\"><div id=\"book-inner\"><p>\
-             <span class=\"koboSpan\" id=\"kobo.1.1\">A.</span></p><!-- c --></>\
+             <span class=\"koboSpan\" id=\"kobo.1.1\">A&nbsp;b. </span></p><!-- c --></>\
              </div></div></body></html><b class=\"x"
+        )
     );
 }
 
