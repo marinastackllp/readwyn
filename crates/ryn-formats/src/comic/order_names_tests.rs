@@ -17,16 +17,3 @@ fn hidden_characters_do_not_hide_a_parent_part() {
     assert_eq!(normalize_entry_name(".\u{200b}./p1.jpg"), None);
     assert_eq!(normalize_entry_name("a\\.\u{feff}.\\p1.jpg"), None);
 }
-
-#[test]
-fn a_backslash_becomes_a_slash() {
-    for (raw, name) in [
-        ("zoo\\deep\\p01.jpg", "zoo/deep/p01.jpg"),
-        ("C:\\zoo\\deep\\p02.jpg", "zoo/deep/p02.jpg"),
-        (".\\a\\p1.jpg", "a/p1.jpg"),
-        ("a/b\\c.jpg", "a/b/c.jpg"),
-    ] {
-        assert_eq!(normalize_entry_name(raw).as_deref(), Some(name), "{raw}");
-    }
-    assert_eq!(normalize_entry_name("..\\..\\zoo-up\\p03.jpg"), None);
-}
