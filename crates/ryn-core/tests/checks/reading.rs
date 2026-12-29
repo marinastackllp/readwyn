@@ -333,3 +333,45 @@ fn the_status_counts_of_a_query_follow_the_other_filters() {
     assert_eq!(all.total, 3);
     assert_eq!(env.core.facets_for(&lib, &Filter::default()).unwrap(), all);
 }
+
+#[test]
+fn a_changed_review_replaces_only_one_that_its_user_saw() {
+    use ryn_api::{ReviewAnswer, ReviewChange};
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let review = || env.core.book(&lib, PIRANESI).unwrap().review;
+    let set = |text: Option<&str>| {
+        let text = text.map(str::to_owned);
+        env.core.set_review(&lib, PIRANESI, text).unwrap();
+    };
+    let change = |text: Option<&str>, replaces: &[Option<&str>]| {
+        let replaces = replaces.iter().map(|text| text.map(str::to_owned));
+        let change = ReviewChange {
+            review: text.map(str::to_owned),
+            replaces: replaces.collect(),
+        };
+        env.core.change_review(&lib, PIRANESI, &change).unwrap()
+    };
+    let other = |text: Option<&str>| ReviewAnswer::Other(text.map(str::to_owned));
+
+    set(Some("New."));
+    for text in [Some("Typed."), Some("  "), None] {
+        assert_eq!(change(text, &[None, Some("Old.")]), other(Some("New.")));
+        assert_eq!(review().as_deref(), Some("New."), "{text:?}");
+    }
+    let seen = [Some("Old."), Some(" New.\n")];
+    assert_eq!(change(Some(" Typed. "), &seen), ReviewAnswer::Stored);
+    assert_eq!(review().as_deref(), Some("Typed."));
+    assert_eq!(change(Some("Typed."), &seen), ReviewAnswer::Stored);
+    assert_eq!(change(None, &[Some("Typed.")]), ReviewAnswer::Stored);
+    assert_eq!(review(), None);
+    assert_eq!(change(Some("Mine."), &[Some("Typed.")]), other(None));
+    assert_eq!(change(Some("Mine."), &[Some("")]), ReviewAnswer::Stored);
+    let long = Some("r".repeat(ryn_api::MAX_REVIEW + 1));
+    let change = ReviewChange {
+        review: long,
+        replaces: vec![Some("Mine.".into())],
+    };
+    assert!(env.core.change_review(&lib, PIRANESI, &change).is_err());
+    assert_eq!(review().as_deref(), Some("Mine."));
+}

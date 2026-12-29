@@ -21,6 +21,7 @@ use ryn_store::StepClock;
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
+use ryn_view::reader::unsaved::{ReviewOutcome, UnsavedNotes};
 
 use crate::one_computer::{WAIT, services};
 
@@ -6644,4 +6645,538 @@ fn an_admin_device_learns_which_files_are_books_of_the_library() {
     a.client.remove_book(&library, added[0]).unwrap();
     let books = b.client.books_with_files(&library, &files).unwrap();
     assert!(books.is_empty(), "{books:?}");
+}
+
+struct ReviewPage<'a> {
+    mac: &'a Mac,
+    state: ryn_view::state::ViewState,
+    unsaved: UnsavedNotes,
+    field: String,
+}
+
+impl<'a> ReviewPage<'a> {
+    fn open(mac: &'a Mac, library: &LibraryId, book: BookId) -> Self {
+        let mut state = ryn_view::state::ViewState::default();
+        state.library.current = Some(library.clone());
+        let mut page = Self {
+            mac,
+            state,
+            unsaved: UnsavedNotes::default(),
+            field: String::new(),
+        };
+        page.show(book);
+        page
+    }
+
+    fn show(&mut self, book: BookId) {
+        use ryn_view::book::{ReviewField, actions};
+        let client = &self.mac.client;
+        self.state.open_book(book);
+        let asked = self.state.detail_request(book).unwrap();
+        let detail = actions::load_detail(client, &asked).unwrap().unwrap();
+        let waiting = actions::load_waiting_reviews(client, &self.unsaved, &asked.target, &detail);
+        self.state.apply_book_detail(&asked, Some(detail.clone()));
+        let state = &mut self.state.book;
+        state.apply_waiting_reviews(&asked, waiting);
+        let library = Some(asked.target.library.clone());
+        let fields = state.apply_detail_fields(library, &detail, &self.field);
+        if let Some(ReviewField::Sync(text) | ReviewField::Set(text)) = fields.review {
+            self.field = text;
+        }
+        (self.unsaved).open_review(&asked.target, &self.state.book.review);
+    }
+
+    fn type_only(&mut self, text: &str) {
+        self.field = text.to_owned();
+        self.state.book.review.edited(text);
+    }
+
+    fn change(&mut self, text: &str) {
+        self.type_only(text);
+        let save = self.begin_save();
+        let result = self.unsaved.review(save.clone()).run(&self.mac.client);
+        self.answer(&save, result);
+    }
+
+    fn begin_save(&mut self) -> ryn_view::book::ReviewSave {
+        let draft = &mut self.state.book.review;
+        let save = draft.save_request(&self.field).unwrap();
+        assert!(draft.begin_save(&save));
+        save
+    }
+
+    fn answer(
+        &mut self,
+        save: &ryn_view::book::ReviewSave,
+        result: ryn_api::ApiResult<ReviewOutcome>,
+    ) {
+        use ryn_view::book::OtherReview;
+        let (book, target) = (&mut self.state.book, &save.target);
+        match result {
+            Ok(ReviewOutcome::Stored) => {
+                book.apply_review_saved(target, &save.text, &self.field);
+            }
+            Ok(ReviewOutcome::NotSent) => {
+                book.review.save_not_sent(target, &self.field);
+            }
+            Ok(ReviewOutcome::Other { review, waiting }) => {
+                let next =
+                    book.apply_other_review(target, &save.text, review, waiting, &self.field);
+                if let OtherReview::Waits { field, waiting } = next {
+                    self.field = field.unwrap_or_else(|| self.field.clone());
+                    let undecided = self.unsaved.take_back(target, save.draft, &waiting);
+                    (self.unsaved).keep_undecided(&self.mac.client, &undecided);
+                }
+            }
+            Err(_) => book.review.save_failed(target),
+        }
+    }
+
+    fn lost_at_a_quit(&self) -> Vec<String> {
+        let texts = self.unsaved.typed_texts(|texts| {
+            let saves = self.state.book.review.unsaved_saves(&self.field);
+            for save in saves.clone() {
+                texts.review(save);
+            }
+            saves
+        });
+        let checked = self.unsaved.check_at_end(&self.mac.client, texts);
+        let lost = checked.lost(&checked.asked).unwrap().into_iter();
+        lost.filter_map(|note| note.text).collect()
+    }
+
+    fn quit(mut self) {
+        for save in self.state.book.review.take_unsaved(&self.field) {
+            self.unsaved.review(save);
+        }
+        let waiting = self.unsaved.stop_at_end(&self.mac.client);
+        assert_eq!(self.mac.client.store_waiting_notes(&waiting), []);
+    }
+}
+
+#[test]
+fn a_step_back_after_a_lost_reply_leaves_no_text_that_the_user_took_back() {
+    for (chooses, saves) in [(true, true), (true, false), (false, false)] {
+        let way = format!("chooses: {chooses}, saves: {saves}");
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        let on_a = || a.client.book(&library, book).unwrap().review;
+        let mut page = ReviewPage::open(&b, &library, book);
+        page.type_only("Typed.");
+        a.client
+            .set_review(&library, book, Some("New.".into()))
+            .unwrap();
+        page.quit();
+        assert_eq!(on_a().as_deref(), Some("New."), "the quit");
+
+        let mut page = ReviewPage::open(&b, &library, book);
+        assert_eq!(page.field, "New.\n\nTyped.");
+        relay.lose_answers();
+        page.change("New.\n\nTyped.x");
+        let lost = Some("New.\n\nTyped.x");
+        assert_eq!(on_a().as_deref(), lost, "only the reply was lost");
+        relay.cut();
+        page.change("New.\n\nTyped.");
+        assert_eq!(on_a().as_deref(), lost, "the library is away");
+        relay.open();
+        b.client.check_connection().unwrap();
+        if saves {
+            page.change("New.");
+            let line = page.state.book.review.line();
+            assert_eq!(line, ryn_view::book::ReviewLine::Saved);
+        } else {
+            if chooses {
+                page.type_only("New.");
+            }
+            page.quit();
+        }
+        assert_eq!(on_a().as_deref(), Some("New."), "{way}");
+        let waiting = b.client.waiting_reviews(&library, book, Some("New."));
+        assert_eq!(waiting.len(), usize::from(!chooses), "{way}");
+    }
+}
+
+#[test]
+fn a_review_of_a_quit_without_the_library_waits_also_if_the_offline_copy_has_it() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let old = Some("Old.".to_owned());
+    a.client.set_review(&library, book, old.clone()).unwrap();
+    let mut page = ReviewPage::open(&b, &library, book);
+    relay.lose_answers();
+    page.change("Old. More.");
+    relay.cut();
+    page.change("Old.");
+    page.quit();
+    let waiting = b.client.waiting_reviews(&library, book, Some("Another."));
+    assert_eq!(waiting.len(), 1, "the review waits for the library");
+    relay.open();
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.store_waiting_notes(&waiting), []);
+    assert_eq!(a.client.book(&library, book).unwrap().review, old);
+}
+
+fn page_with_two_reviews<'a>(
+    a: &Mac,
+    b: &'a Mac,
+    library: &LibraryId,
+    book: BookId,
+) -> ReviewPage<'a> {
+    let mut page = ReviewPage::open(b, library, book);
+    page.type_only("Typed.");
+    let new = Some("New.".into());
+    a.client.set_review(library, book, new).unwrap();
+    page.quit();
+    let page = ReviewPage::open(b, library, book);
+    assert_eq!(page.field, "New.\n\nTyped.");
+    page
+}
+
+#[test]
+fn a_quit_beside_a_save_loses_no_typed_review_that_the_user_put_back() {
+    for runs in [true, false] {
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        let on_a = || a.client.book(&library, book).unwrap().review;
+        let mut page = page_with_two_reviews(&a, &b, &library, book);
+        page.type_only("New.\n\nTyped.x");
+        let save = page.begin_save();
+        let store = page.unsaved.review(save);
+        let client = &b.client;
+        if runs {
+            std::thread::scope(|scope| {
+                let (go, goes) = std::sync::mpsc::channel();
+                *relay.late.lock().unwrap() = Some(goes);
+                let run = scope.spawn(move || store.run(client));
+                wait_until("the library has the text", || {
+                    on_a().as_deref() == Some("New.\n\nTyped.x")
+                });
+                page.type_only("New.\n\nTyped.");
+                let end = scope.spawn(move || page.quit());
+                let file = b.paths.app_support.join("waiting-notes.json");
+                wait_until("the quit wrote the disk", || {
+                    std::fs::read_to_string(&file).unwrap().contains("Typed.x")
+                });
+                go.send(()).unwrap();
+                assert_eq!(run.join().unwrap(), Ok(ReviewOutcome::Stored));
+                end.join().unwrap();
+            });
+        } else {
+            assert_eq!(store.run(client), Ok(ReviewOutcome::Stored));
+            page.type_only("New.\n\nTyped.");
+            page.quit();
+        }
+        assert_eq!(on_a().as_deref(), Some("New."), "runs: {runs}");
+        let page = ReviewPage::open(&b, &library, book);
+        assert_eq!(page.field, "New.\n\nTyped.", "runs: {runs}");
+    }
+}
+
+#[test]
+fn a_repeated_save_replaces_no_review_of_another_computer() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let on_a = || a.client.book(&library, book).unwrap().review;
+    let mut page = ReviewPage::open(&b, &library, book);
+    relay.cut_open_connections();
+    page.change("Typed.");
+    a.client
+        .set_review(&library, book, Some("New.".into()))
+        .unwrap();
+    relay.open();
+    b.client.check_connection().unwrap();
+    page.change("Typed.");
+    assert_eq!(on_a().as_deref(), Some("New."));
+    assert_eq!(page.field, "New.\n\nTyped.");
+    let line = page.state.book.review.line();
+    assert_eq!(line, ryn_view::book::ReviewLine::NotSaved);
+    page.quit();
+    let mut page = ReviewPage::open(&b, &library, book);
+    assert_eq!(page.field, "New.\n\nTyped.");
+    page.change("Typed.");
+    assert_eq!(on_a().as_deref(), Some("Typed."));
+    assert_eq!(b.client.waiting_reviews(&library, book, Some("-")), []);
+}
+
+#[test]
+fn a_step_back_after_a_failed_read_replaces_no_review_of_another_computer() {
+    struct WithoutReads<'a>(&'a Mac, &'a Relay);
+    impl ryn_api::PartialBackend for WithoutReads<'_> {
+        fn book(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ryn_api::ApiResult<ryn_api::BookDetail> {
+            self.1.cut_open_connections();
+            let detail = self.0.client.book(library, book);
+            self.1.open();
+            self.0.client.check_connection().unwrap();
+            detail
+        }
+        fn change_review(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+            change: &ryn_api::ReviewChange,
+        ) -> ryn_api::ApiResult<ryn_api::ReviewAnswer> {
+            self.0.client.change_review(library, book, change)
+        }
+        fn keep_waiting_notes(
+            &self,
+            notes: &[ryn_api::WaitingNote],
+            old: &[ryn_api::WaitingNote],
+        ) -> ryn_api::ApiResult<()> {
+            self.0.client.keep_waiting_notes(notes, old)
+        }
+    }
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let mut page = page_with_two_reviews(&a, &b, &library, book);
+    relay.cut_open_connections();
+    page.change("New.\n\nTyped.x");
+    relay.open();
+    b.client.check_connection().unwrap();
+    let newest = Some("Newest.".into());
+    a.client.set_review(&library, book, newest).unwrap();
+    page.type_only("New.\n\nTyped.");
+    let save = page.begin_save();
+    let result = (page.unsaved.review(save.clone())).run(&WithoutReads(&b, &relay));
+    page.answer(&save, result);
+    let review = a.client.book(&library, book).unwrap().review;
+    assert_eq!(review.as_deref(), Some("Newest."));
+    assert_eq!(page.field, "Newest.\n\nTyped.\n\nNew.");
+    let waiting = b.client.waiting_reviews(&library, book, Some("Newest."));
+    assert_eq!(waiting.len(), 2);
+}
+
+#[test]
+fn a_step_back_replaces_no_review_of_another_field_of_the_app() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let mut one = page_with_two_reviews(&a, &b, &library, book);
+    let mut two = ReviewPage::open(&b, &library, book);
+    two.unsaved = one.unsaved.clone();
+    relay.cut_open_connections();
+    one.change("New.\n\nTyped.x");
+    relay.open();
+    b.client.check_connection().unwrap();
+    two.change("Mine of field two.");
+    one.change("New.\n\nTyped.");
+    let review = a.client.book(&library, book).unwrap().review;
+    assert_eq!(review.as_deref(), Some("Mine of field two."));
+    assert!(
+        one.field.starts_with("Mine of field two."),
+        "{:?}",
+        one.field
+    );
+}
+
+#[test]
+fn a_save_over_the_offline_copy_replaces_no_saved_review_that_the_field_did_not_show() {
+    let (a, b) = (Mac::new("Mac A"), Mac::new("Mac B"));
+    let library = a.library_with(&[1, 3]);
+    let (book, other) = (BookId(1), BookId(3));
+    let relay = Relay::before(&a);
+    b.pair_at(&relay.address, &a, Level::Reading);
+    let on_a = || a.client.book(&library, book).unwrap().review;
+    for leaves in [true, false] {
+        a.client
+            .set_review(&library, book, Some("Old.".into()))
+            .unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        let long = "Old. My long review.";
+        page.change(long);
+        assert_eq!(on_a().as_deref(), Some(long));
+        if leaves {
+            page.show(other);
+        }
+        relay.cut_open_connections();
+        page.show(book);
+        assert_eq!(page.field, "Old.", "leaves: {leaves}");
+        relay.open();
+        b.client.check_connection().unwrap();
+        page.change("Old. One more word.");
+        assert_eq!(on_a().as_deref(), Some(long), "leaves: {leaves}");
+        let both = format!("{long}\n\nOld. One more word.");
+        assert_eq!(page.field, both, "leaves: {leaves}");
+        page.change(&format!("{both}!"));
+        assert_eq!(on_a(), Some(format!("{both}!")), "leaves: {leaves}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refused_review_stays_after_a_cancelled_quit_and_a_step_back_on_a_full_disk() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (new, both) = ("New.", "New.\n\nMy long typed review.");
+    for (is_away, is_full) in [(true, true), (true, false), (false, true), (false, false)] {
+        let way = format!("away: {is_away}, full at the second quit: {is_full}");
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        let write = |text: &str| a.client.set_review(&library, book, Some(text.into()));
+        let folder = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&b.paths.app_support, mode).unwrap();
+        };
+        write("Old.").unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        write(new).unwrap();
+        folder(0o500);
+        if std::fs::write(b.paths.app_support.join("probe"), b"").is_ok() {
+            return ryn_test_rules::skip("the test runs as the superuser");
+        }
+        page.change("My long typed review.");
+        assert_eq!(page.field, both, "{way}");
+        if is_away {
+            relay.cut_open_connections();
+        } else {
+            write("Newest.").unwrap();
+        }
+        page.type_only(&format!("{both}x"));
+        assert_eq!(page.lost_at_a_quit(), [format!("{both}x")], "{way}");
+        page.type_only(both);
+        if !is_full {
+            folder(0o700);
+        }
+        let named: &[&str] = if is_full {
+            &["My long typed review."]
+        } else {
+            &[]
+        };
+        assert_eq!(page.lost_at_a_quit(), named, "{way}");
+        folder(0o700);
+        page.quit();
+        relay.open();
+        b.client.check_connection().unwrap();
+        let review = if is_away { new } else { "Newest." };
+        let shown = format!("{review}\n\nMy long typed review.");
+        assert_eq!(ReviewPage::open(&b, &library, book).field, shown, "{way}");
+    }
+}
+
+#[cfg(unix)]
+fn take_back_on_a_disk_that_fills_after_a_cancelled_quit(waits: bool, lasts: &[&str]) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = |mac: &Mac, mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&mac.paths.app_support, mode).unwrap();
+    };
+    for last in lasts {
+        for is_away in [false, true] {
+            let way = format!("a review waits: {waits}, last: {last:?}, away: {is_away}");
+            let (a, mut b, relay, library, book, _) = behind_a_relay();
+            let on_a = || a.client.book(&library, book).unwrap().review;
+            let write = |text: &str| a.client.set_review(&library, book, Some(text.into()));
+            write("Old.").unwrap();
+            let mut page = ReviewPage::open(&b, &library, book);
+            let mut review = "Old.";
+            if waits {
+                page.type_only("Typed.");
+                write("New.").unwrap();
+                review = "New.";
+                page.quit();
+                b.reopen_app();
+                page = ReviewPage::open(&b, &library, book);
+            }
+            let shown = page.field.clone();
+            assert_eq!(shown.contains("Typed."), waits, "{way}");
+            if is_away {
+                relay.cut_open_connections();
+            }
+            page.type_only(last);
+            assert_eq!(page.lost_at_a_quit(), [""; 0], "{way}");
+            folder(&b, 0o500);
+            if std::fs::write(b.paths.app_support.join("probe"), b"").is_ok() {
+                return ryn_test_rules::skip("the test runs as the superuser");
+            }
+            page.type_only(&shown);
+            page.lost_at_a_quit();
+            page.quit();
+            folder(&b, 0o700);
+            relay.open();
+            for _ in 0..2 {
+                b.reopen_app();
+                b.client.waiting_notes_come_first().unwrap();
+                b.client.store_notes_of_last_run().unwrap();
+                assert_eq!(on_a().as_deref(), Some(review), "{way}");
+                let field = ReviewPage::open(&b, &library, book).field;
+                assert!(field.starts_with(&shown), "{way}: {field:?}");
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_replaces_nothing() {
+    take_back_on_a_disk_that_fills_after_a_cancelled_quit(false, &["Last.", ""]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_ends_no_waiting_review() {
+    take_back_on_a_disk_that_fills_after_a_cancelled_quit(true, &["Last."]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_emptied_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_ends_no_waiting_review()
+{
+    take_back_on_a_disk_that_fills_after_a_cancelled_quit(true, &[""]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_review_of_a_cancelled_quit_waits_also_if_the_disk_is_full_at_the_next_quit() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (a, mut b, relay, library, book, _) = behind_a_relay();
+    let old = Some("Old.".to_owned());
+    a.client.set_review(&library, book, old.clone()).unwrap();
+    let mut page = ReviewPage::open(&b, &library, book);
+    relay.cut_open_connections();
+    page.type_only("Last.");
+    assert_eq!(page.lost_at_a_quit(), [""; 0]);
+    let folder = b.paths.app_support.clone();
+    let set = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode));
+    set(0o500).unwrap();
+    if std::fs::write(folder.join("probe"), b"").is_ok() {
+        return ryn_test_rules::skip("the test runs as the superuser");
+    }
+    assert_eq!(page.lost_at_a_quit(), [""; 0]);
+    page.quit();
+    set(0o700).unwrap();
+    relay.open();
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    b.client.store_notes_of_last_run().unwrap();
+    assert_eq!(a.client.book(&library, book).unwrap().review, old);
+    let field = ReviewPage::open(&b, &library, book).field;
+    assert_eq!(field, "Old.\n\nLast.");
+}
+
+#[test]
+fn a_save_over_the_offline_copy_that_opened_during_a_late_check_replaces_no_newer_review() {
+    let (a, b) = (Mac::new("Mac A"), Mac::new("Mac B"));
+    let library = a.library_with(&[1, 3]);
+    let (book, other) = (BookId(1), BookId(3));
+    let relay = Relay::before(&a);
+    b.pair_at(&relay.address, &a, Level::Reading);
+    let on_a = || a.client.book(&library, book).unwrap().review;
+    let old = Some("Old.".to_owned());
+    a.client.set_review(&library, book, old).unwrap();
+    let long = "Old. My long review.";
+    let mut page = ReviewPage::open(&b, &library, book);
+    page.type_only(long);
+    page.state.book.review.begin_check(long);
+    page.change(long);
+    assert_eq!(on_a().as_deref(), Some(long));
+    let save = page.state.book.review.leave(long).unwrap();
+    assert!(page.state.book.review.begin_save(&save));
+    page.show(other);
+    let result = page.unsaved.review(save.clone()).run(&b.client);
+    page.answer(&save, result);
+    relay.cut_open_connections();
+    page.show(book);
+    assert_eq!(page.field, "Old.");
+    assert_eq!(page.state.book.review.to_save("Old."), None);
+    page.state.book.review.end_check();
+    page.type_only("Old.");
+    relay.open();
+    b.client.check_connection().unwrap();
+    page.change("Old. One more word.");
+    assert_eq!(on_a().as_deref(), Some(long));
+    assert_eq!(page.field, format!("{long}\n\nOld. One more word."));
 }

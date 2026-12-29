@@ -343,3 +343,12 @@ fn the_rows_of_a_highlight_meet_without_a_stripe() {
     let (top, bottom) = mark_row(px(0.), px(26.), px(CONTEXT_MARK_HEIGHT), 2.);
     assert_eq!((top, bottom), (px(0.5), px(25.5)));
 }
+
+#[test]
+fn a_caret_stays_in_the_text_of_the_user_below_a_new_one() {
+    assert_eq!(range_below("mine", "other\n\nmine", 2..4), 9..11);
+    assert_eq!(range_below("\n mine ", "other\n\nmine", 4..7), 9..12);
+    assert_eq!(range_below("mine", "a line of mine", 2..2), 2..2);
+    assert_eq!(range_below("mine", "other", 2..2), 2..2);
+    assert_eq!(range_below("", "other\n", 0..0), 0..0);
+}

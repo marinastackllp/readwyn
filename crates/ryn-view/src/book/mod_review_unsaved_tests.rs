@@ -90,7 +90,11 @@ impl Window {
         if !book.review.begin_save(save) {
             return;
         }
-        if actions::flush_review(&self.mac, &save.target, save.review.clone()).is_ok() {
+        if (self
+            .mac
+            .set_review(&save.target.library, save.target.book, save.review.clone()))
+        .is_ok()
+        {
             book.apply_review_saved(&save.target, &save.text, &self.field);
         } else {
             book.review.save_failed(&save.target);
@@ -273,4 +277,32 @@ fn an_earlier_review_put_back_during_the_check_of_a_quit_is_a_change_also_after_
     assert!(draft.end_check());
     let next = draft.saved(&left.target, "Typed", "");
     assert!(matches!(next, ReviewSaved::Next(save) if save.text == "Old"));
+}
+
+#[test]
+fn a_late_check_of_a_quit_sets_no_text_below_a_field_that_shows_an_older_one() {
+    let library = Some(LibraryId("lib".into()));
+    for save_runs in [false, true] {
+        let mut draft = ReviewDraft::default();
+        draft.load(library.clone(), BookId(1), "Old");
+        assert!(draft.edited("Old and long"));
+        draft.begin_check("Old and long");
+        let save = draft.leave("Old and long").unwrap();
+        assert!(draft.begin_save(&save));
+        draft.load(library.clone(), BookId(2), "");
+        let in_library = [save.clone()];
+        if save_runs {
+            assert_eq!(draft.end_check_of(&in_library), (Vec::new(), true));
+            let shown = draft.load(library.clone(), BookId(1), "Old");
+            assert_eq!(shown.as_deref(), Some("Old and long"));
+        } else {
+            let done = draft.saved(&save.target, &save.text, "");
+            assert_eq!(done, ReviewSaved::Done);
+            let shown = draft.load(library.clone(), BookId(1), "Old");
+            assert_eq!(shown.as_deref(), Some("Old"));
+            assert_eq!(draft.to_save("Old"), None);
+            assert_eq!(draft.end_check_of(&in_library).0, []);
+            assert_eq!(draft.saved, "Old");
+        }
+    }
 }

@@ -268,6 +268,48 @@ pub enum ReviewStep {
     KeepBoth,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ReviewChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    #[serde(default)]
+    pub replaces: Vec<Option<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewAnswer {
+    Stored,
+    Other(Option<String>),
+}
+
+impl ReviewChange {
+    pub fn may_replace(&self, stored: Option<&str>) -> bool {
+        let mut known = self.replaces.iter().chain([&self.review]);
+        known.any(|review| review_text(review.as_deref()) == review_text(stored))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteEnd {
+    InLibrary,
+    BehindNewer,
+    Left,
+}
+
+impl NoteEnd {
+    pub fn of_each(notes: &[WaitingNote], left: &[WaitingNote]) -> Vec<Self> {
+        let end_of = |note| {
+            if left.contains(note) {
+                Self::Left
+            } else {
+                Self::InLibrary
+            }
+        };
+        notes.iter().map(end_of).collect()
+    }
+}
+
 /// The library stores a review without the spaces at its ends, and no empty review.
 pub fn review_text(review: Option<&str>) -> Option<&str> {
     review.map(str::trim).filter(|review| !review.is_empty())
@@ -284,6 +326,20 @@ impl WaitingNote {
             && self.text == other.text
     }
 
+    pub fn is_same_entry(&self, written: &WaitingNote) -> bool {
+        let mut replaces = self.replaces.iter();
+        let is_rest = replaces.all(|text| written.replaces.contains(text));
+        self.has_text_of(written) && (self.highlight.is_some() || is_rest)
+    }
+
+    pub fn until_the_end(&self) -> Self {
+        let mut note = self.clone();
+        if note.highlight.is_none() {
+            (note.replaces).retain(|review| review_text(review.as_deref()).is_none());
+        }
+        note
+    }
+
     fn is_same(&self, one: Option<&str>, other: Option<&str>) -> bool {
         match self.highlight {
             Some(_) => one == other,
@@ -297,11 +353,43 @@ impl WaitingNote {
             ReviewStep::Done
         } else if replaced.any(|review| self.is_same(review.as_deref(), stored)) {
             ReviewStep::Store
-        } else if self.text.is_none() {
+        } else if review_text(self.text.as_deref())
+            .is_none_or(|text| stored.is_some_and(|stored| has_paragraphs(stored, text)))
+        {
             ReviewStep::Done
         } else {
             ReviewStep::KeepBoth
         }
+    }
+
+    pub fn limit_replaces(&mut self) {
+        let mut room = crate::MAX_REVIEW;
+        let mut later = self.replaces.iter().skip(1).rev();
+        let too_much = later.position(|review| {
+            let bytes = review.as_ref().map_or(0, String::len);
+            let has_room = bytes <= room;
+            room = room.saturating_sub(bytes);
+            !has_room
+        });
+        if let Some(newest) = too_much {
+            let end = self.replaces.len() - newest;
+            self.replaces.drain(1..end);
+        }
+    }
+
+    pub fn review_change(&self) -> ReviewChange {
+        ReviewChange {
+            review: self.text.clone(),
+            replaces: self.replaces.clone(),
+        }
+    }
+
+    pub fn is_over(&self, older: &WaitingNote) -> bool {
+        self.highlight.is_none()
+            && older.text.is_some()
+            && older.is_of(&self.library, self.book, None)
+            && (self.replaces.iter())
+                .any(|text| self.is_same(text.as_deref(), older.text.as_deref()))
     }
 
     pub fn change(&self) -> HighlightChange {

@@ -45,9 +45,7 @@ impl ReadingCalls for Core {
 
     fn set_rating(&self, library: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
         self.with_store(library, |store| {
-            let state = ryn_host::store::reading_state(store, book)?;
-            let events = reading::app_rating_events(book, &state, rating, store.now())?;
-            ryn_host::store::append(store, events)
+            reading::set_app_rating(store, book, rating)
         })
     }
 
@@ -57,12 +55,16 @@ impl ReadingCalls for Core {
         book: BookId,
         review: Option<String>,
     ) -> ApiResult<()> {
-        reading::check_review(review.as_deref())?;
-        self.with_store(library, |store| {
-            let state = ryn_host::store::reading_state(store, book)?;
-            let events = reading::review_events(book, &state, review, store.now());
-            ryn_host::store::append(store, events)
-        })
+        self.with_store(library, |store| reading::set_review(store, book, review))
+    }
+
+    fn change_review(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        change: &ryn_api::ReviewChange,
+    ) -> ApiResult<ryn_api::ReviewAnswer> {
+        self.with_store(library, |store| reading::change_review(store, book, change))
     }
 
     fn set_review_spoilers(
@@ -72,9 +74,7 @@ impl ReadingCalls for Core {
         spoilers: bool,
     ) -> ApiResult<()> {
         self.with_store(library, |store| {
-            let state = ryn_host::store::reading_state(store, book)?;
-            let events = reading::spoiler_events(book, &state, spoilers, store.now());
-            ryn_host::store::append(store, events)
+            reading::set_spoilers(store, book, spoilers)
         })
     }
 

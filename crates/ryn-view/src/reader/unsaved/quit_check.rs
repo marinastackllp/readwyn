@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ryn_api::{Backend, ErrorKind, WaitingNote};
+use ryn_api::{Backend, ErrorKind, NoteEnd, WaitingNote};
 
-use super::{Field, Kept, Notes, Page, UnsavedNotes, store_reviews};
+use super::{Field, Kept, NO_REVIEW_FIELD, Notes, Page, UnsavedNotes, drop_decided};
 use crate::book::ReviewSave;
 
 #[derive(Debug, Clone)]
@@ -16,13 +16,14 @@ pub struct TypedTexts {
     listed: u64,
 }
 
-/// The answer of the check about the `asked` texts. The ones that are not `left` have a place.
+/// The answer of the check about the `asked` texts.
 #[derive(Debug, Clone, Default)]
 pub struct Checked {
     pub asked: Vec<WaitingNote>,
     in_library: Vec<Kept>,
     pub reviews_in_library: Vec<ReviewSave>,
     left: Vec<WaitingNote>,
+    behind_newer: Vec<WaitingNote>,
 }
 
 fn has_text(notes: &[WaitingNote], text: &WaitingNote) -> bool {
@@ -39,7 +40,14 @@ impl Checked {
     /// `None`: the user typed another text since.
     pub fn lost(&self, typed: &[WaitingNote]) -> Option<Vec<WaitingNote>> {
         let knows_all = typed.iter().all(|note| has_text(&self.asked, note));
-        let is_lost = |note: &&WaitingNote| note.text.is_some() && has_text(&self.left, note);
+        let is_alone = |note: &WaitingNote| {
+            let mut others = typed.iter().filter(|other| !other.has_text_of(note));
+            !others.any(|newer| newer.is_over(note))
+        };
+        let is_lost = |note: &&WaitingNote| {
+            let waits_alone = has_text(&self.behind_newer, note) && is_alone(note);
+            note.text.is_some() && (has_text(&self.left, note) || waits_alone)
+        };
         knows_all.then(|| typed.iter().filter(is_lost).cloned().collect())
     }
 }
@@ -121,9 +129,21 @@ impl Notes {
         for (at, text) in taken.iter().enumerate() {
             let place = text.place();
             let is_newer = |number| number > texts.listed;
-            self.kept
-                .retain(|kept| is_newer(kept.number) || kept.place() != place);
-            for newer in self.kept.iter_mut().filter(|kept| kept.place() == place) {
+            let is_decided = |kept: &Kept| {
+                let mut over = text.over.iter();
+                text.note.text.is_some() && over.any(|note| note.has_text_of(&kept.note))
+            };
+            self.kept.retain(|kept| {
+                let has_ended = if kept.page == NO_REVIEW_FIELD {
+                    kept.number == text.number || is_decided(kept)
+                } else {
+                    kept.place() == place
+                };
+                is_newer(kept.number) || !has_ended
+            });
+            let has_field = text.page != NO_REVIEW_FIELD;
+            let newer = self.kept.iter_mut().filter(|kept| kept.place() == place);
+            for newer in newer.filter(|_| has_field) {
                 newer.note.replaces.push(text.note.text.clone());
             }
             if !text.is_review() {
@@ -178,16 +198,25 @@ impl UnsavedNotes {
 
     /// Gives the written texts. One write, because the process can end between two.
     pub fn keep_typed_on_disk(&self, backend: &dyn Backend) -> Option<Vec<WaitingNote>> {
+        self.write_typed(backend, WaitingNote::until_the_end)
+    }
+
+    fn write_typed(
+        &self,
+        backend: &dyn Backend,
+        entry: fn(&WaitingNote) -> WaitingNote,
+    ) -> Option<Vec<WaitingNote>> {
         let _disk = self.disk.lock();
         let (typed, written) = {
             let notes = self.notes.lock();
             (notes.typed.clone(), notes.on_disk.clone())
         };
-        if let Err(error) = backend.keep_waiting_notes(&typed, &written) {
+        let entries: Vec<_> = typed.iter().map(entry).collect();
+        if let Err(error) = backend.keep_waiting_notes(&entries, &written) {
             log::warn!("the typed notes are not on the disk: {}", error.message);
             return None;
         }
-        self.notes.lock().on_disk.clone_from(&typed);
+        self.notes.lock().on_disk = entries;
         Some(typed)
     }
 
@@ -221,31 +250,44 @@ impl UnsavedNotes {
         let before = texts.notes.in_libraries(backend);
         texts.drop_old(&self.notes.lock());
         let asked = texts.notes.waiting();
-        store_reviews(backend, texts.reviews.clone());
-        let mut left = backend.store_notes_in_libraries(&asked);
+        let ends = backend.store_notes_in_libraries(&asked);
+        let with_end = |wanted| {
+            let notes = asked.iter().zip(&ends).filter(|(_, end)| **end == wanted);
+            notes.map(|(note, _)| note.clone()).collect::<Vec<_>>()
+        };
+        let mut left = with_end(NoteEnd::Left);
+        let mut behind_newer = with_end(NoteEnd::BehindNewer);
+        let waits = |note| has_text(&left, note) || has_text(&behind_newer, note);
         let kept = texts.notes.in_order().into_iter();
-        let taken = kept.filter(|kept| !has_text(&left, &kept.note));
+        let taken = kept.filter(|kept| !waits(&kept.note));
         let in_library: Vec<Kept> = taken.cloned().collect();
         let stored = Notes {
             kept: in_library.clone(),
             ..Notes::default()
         };
         let now = stored.in_libraries(backend);
+        for kept in in_library.iter().filter(|kept| kept.note.text.is_some()) {
+            drop_decided(backend, &kept.over);
+        }
         (self.notes.lock()).library_took(&texts, &in_library, before, now);
         self.drop_replaced_on_disk(backend, &in_library, &left);
         let mut reviews_in_library = std::mem::take(&mut texts.reviews);
         reviews_in_library.retain(|save| {
             let (library, book) = (&save.target.library, save.target.book);
-            !(left.iter()).any(|note| note.is_of(library, book, None))
+            let mut taken = in_library.iter().map(|kept| &kept.note);
+            taken.any(|note| note.is_of(library, book, None) && note.text == save.review)
         });
         // An earlier check wrote these ones, and they are still there.
         let on_disk = self.notes.lock().on_disk.clone();
-        left.retain(|note| !has_text(&on_disk, note));
+        for waiting in [&mut left, &mut behind_newer] {
+            waiting.retain(|note| !has_text(&on_disk, note));
+        }
         Checked {
             asked,
             in_library,
             reviews_in_library,
             left,
+            behind_newer,
         }
     }
 
@@ -260,7 +302,7 @@ impl UnsavedNotes {
         if waiting.is_empty() {
             return waiting;
         }
-        let is_written = self.keep_typed_on_disk(backend).is_some();
+        let is_written = self.write_typed(backend, WaitingNote::clone).is_some();
         let _turn = self.turn.lock();
         // A write that still runs changes `on_disk` at its end.
         let _disk = self.disk.lock();
@@ -273,7 +315,7 @@ impl UnsavedNotes {
             notes.old_on_disk()
         };
         notes.typed.clear();
-        notes.kept.clear();
+        notes.kept_at_end = std::mem::take(&mut notes.kept);
         notes.stored.clear();
         waiting
     }

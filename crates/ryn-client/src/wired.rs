@@ -1252,15 +1252,29 @@ impl NotebookCalls for Wired {
         notes.to_vec()
     }
 
-    fn store_notes_in_libraries(
-        &self,
-        notes: &[ryn_api::WaitingNote],
-    ) -> Vec<ryn_api::WaitingNote> {
-        notes.to_vec()
+    fn store_notes_in_libraries(&self, notes: &[ryn_api::WaitingNote]) -> Vec<ryn_api::NoteEnd> {
+        ryn_api::NoteEnd::of_each(notes, notes)
     }
 
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
         Ok(())
+    }
+
+    fn keep_undecided_review(
+        &self,
+        _review: &ryn_api::WaitingNote,
+        _over: &[ryn_api::WaitingNote],
+    ) -> ApiResult<()> {
+        not_here()
+    }
+
+    fn waiting_reviews(
+        &self,
+        _library: &LibraryId,
+        _book: BookId,
+        _stored: Option<&str>,
+    ) -> Vec<ryn_api::WaitingNote> {
+        Vec::new()
     }
 
     fn store_notes_of_last_run(&self) -> ApiResult<()> {

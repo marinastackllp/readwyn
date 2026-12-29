@@ -1,7 +1,8 @@
 use std::path::PathBuf;
+use std::slice::from_ref;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, HighlightChange, LibraryId, NewHighlight, WaitingNote};
+use ryn_api::{BookId, HighlightChange, LibraryId, NewHighlight, NoteEnd, WaitingNote};
 use ryn_client::Client;
 
 use crate::other_computer::highlight_with;
@@ -76,6 +77,12 @@ impl App {
     fn review(&self) -> Option<String> {
         let detail = self.mac.client.book(&self.library, self.book);
         detail.unwrap().review
+    }
+
+    fn undecided(&self) -> Vec<WaitingNote> {
+        let review = self.review();
+        let client = &self.mac.client;
+        client.waiting_reviews(&self.library, self.book, review.as_deref())
     }
 
     fn set_review(&self, review: Option<&str>) {
@@ -310,10 +317,11 @@ fn a_check_of_a_quit_that_asks_the_library_writes_nothing_to_the_disk() {
     let app = App::new();
     let typed = [app.typed()];
     app.without_the_library(|client| {
-        assert_eq!(client.store_notes_in_libraries(&typed), typed);
+        assert_eq!(client.store_notes_in_libraries(&typed), [NoteEnd::Left]);
     });
     assert!(!app.file().exists());
-    assert_eq!(app.mac.client.store_notes_in_libraries(&typed), []);
+    let ends = app.mac.client.store_notes_in_libraries(&typed);
+    assert_eq!(ends, [NoteEnd::InLibrary]);
     assert_eq!(app.note().as_deref(), Some(TYPED));
 }
 
@@ -426,6 +434,90 @@ fn a_waiting_review_replaces_no_review_that_the_user_did_not_replace_and_stays_i
         assert_eq!(app.review().as_deref(), Some("From another computer"));
         assert_eq!(app.in_the_file(), typed);
     }
+}
+
+#[test]
+fn a_quit_puts_no_typed_review_over_another_one_and_each_page_gives_it() {
+    let mut app = App::new();
+    app.set_review(Some("New"));
+    let typed = [app.typed_review(Some(TYPED), &[None])];
+    let client = &app.mac.client;
+    client.keep_waiting_notes(&typed, &[]).unwrap();
+    assert_eq!(app.undecided(), [], "the field of the text is open");
+    assert_eq!(client.store_waiting_notes(&typed), []);
+    assert_eq!(app.undecided(), typed, "the window is closed");
+    let other = client.create_library("Other").unwrap().id;
+    assert_eq!(client.waiting_reviews(&other, app.book, Some("New")), []);
+    for _ in 0..2 {
+        app.start_again();
+        assert_eq!(app.review().as_deref(), Some("New"));
+        assert_eq!(app.undecided(), typed);
+    }
+    app.set_review(Some(TYPED));
+    assert_eq!(app.undecided(), []);
+    app.mac.client.keep_waiting_notes(&[], &typed).unwrap();
+    assert_eq!(app.in_the_file(), []);
+}
+
+#[test]
+fn a_typed_review_shows_also_if_the_library_was_away_at_the_quit_and_at_the_start() {
+    let mut app = App::new();
+    app.set_review(None);
+    let typed = app.typed_review(Some(TYPED), &[None, Some(TYPED)]);
+    app.quit_with(&typed);
+    app.start_process();
+    app.without_the_library(|client| {
+        client.store_notes_of_last_run().unwrap();
+    });
+    app.set_review(Some("New"));
+    assert_eq!(app.undecided().len(), 1);
+    assert_eq!(app.undecided()[0].text, typed.text);
+    app.start_again();
+    assert_eq!(app.undecided().len(), 1);
+}
+
+#[test]
+fn a_decision_at_the_quit_takes_the_reviews_that_the_user_saw_out_of_the_file() {
+    for choice in [Some("Mine"), Some("New"), None] {
+        for library_is_away in [false, true] {
+            for is_killed in [false, true] {
+                let way = format!("{choice:?}, away: {library_is_away}, killed: {is_killed}");
+                let mut app = App::new();
+                app.set_review(Some("New"));
+                let seen = ["one", "two"].map(|text| app.typed_review(Some(text), &[None]));
+                app.mac.client.keep_waiting_notes(&seen, &[]).unwrap();
+                app.start_again();
+                assert_eq!(app.undecided(), seen, "{way}");
+                let over = [Some("New"), Some("one"), Some("two")];
+                let decision = app.typed_review(choice, &over);
+                if is_killed {
+                    let client = &app.mac.client;
+                    client.keep_waiting_notes(&[decision], &[]).unwrap();
+                } else if library_is_away {
+                    app.quit_with(&decision);
+                } else {
+                    let client = &app.mac.client;
+                    assert_eq!(client.store_waiting_notes(&[decision]), []);
+                }
+                app.start_again();
+                assert_eq!(app.review().as_deref(), choice, "{way}");
+                assert_eq!(app.in_the_file(), [], "{way}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_decision_that_meets_a_third_review_waits_alone() {
+    let mut app = App::new();
+    app.set_review(Some("New"));
+    app.quit_with(&app.typed_review(Some("one"), &[None]));
+    app.quit_with(&app.typed_review(Some("Mine"), &[Some("New"), Some("one")]));
+    app.set_review(Some("Newest"));
+    app.start_again();
+    assert_eq!(app.review().as_deref(), Some("Newest"));
+    let texts: Vec<_> = app.undecided().into_iter().map(|note| note.text).collect();
+    assert_eq!(texts, [Some("Mine".to_owned())]);
 }
 
 #[test]
@@ -549,4 +641,128 @@ fn a_discarded_text_takes_no_equal_text_of_an_earlier_session_with_it() {
         client.keep_waiting_notes(&[], &earlier).unwrap();
         assert!(!app.file().exists(), "a full disk allows only a removal");
     }
+}
+
+#[test]
+fn a_review_that_the_user_emptied_removes_no_other_one_and_the_older_text_waits_on() {
+    for (review, left) in [("New", 0), ("Newest", 1)] {
+        for library_is_away in [false, true] {
+            let way = format!("{review}, away: {library_is_away}");
+            let mut app = App::new();
+            app.set_review(Some("New"));
+            app.quit_with(&app.typed_review(Some(TYPED), &[None]));
+            app.start_again();
+            app.set_review(Some(review));
+            let emptied = app.typed_review(None, &[Some("New"), Some(TYPED)]);
+            if library_is_away {
+                app.quit_with(&emptied);
+            } else {
+                let client = &app.mac.client;
+                assert_eq!(client.store_waiting_notes(&[emptied]), []);
+            }
+            app.start_again();
+            let kept = (left > 0).then_some(review);
+            assert_eq!(app.review().as_deref(), kept, "{way}");
+            assert_eq!(app.undecided().len(), left, "{way}");
+            assert_eq!(app.in_the_file().len(), left, "{way}");
+        }
+    }
+}
+
+#[test]
+fn an_undecided_review_goes_to_the_disk_in_place_of_the_ones_that_it_is_over() {
+    let app = App::new();
+    app.set_review(Some("New"));
+    let older = app.typed_review(Some("one"), &[None]);
+    let client = &app.mac.client;
+    client.keep_waiting_notes(from_ref(&older), &[]).unwrap();
+    assert_eq!(client.store_waiting_notes(from_ref(&older)), []);
+    let typed = app.typed_review(Some(TYPED), &[Some("Old"), Some("one")]);
+    client.keep_undecided_review(&typed, &[older]).unwrap();
+    assert_eq!(app.in_the_file(), from_ref(&typed));
+    assert_eq!(app.undecided(), [typed], "the page shows it at once");
+}
+
+#[test]
+fn an_older_review_shows_beside_a_newer_one_that_waits() {
+    for is_over in [false, true] {
+        let mut app = App::new();
+        app.set_review(Some("New"));
+        app.quit_with(&app.typed_review(Some("one"), &[Some("New")]));
+        let seen = [Some("Old"), Some("one")];
+        let seen = if is_over { &seen[..] } else { &seen[..1] };
+        app.quit_with(&app.typed_review(Some("two"), seen));
+        let texts = |app: &App| {
+            let notes = app.undecided().into_iter();
+            notes.map(|note| note.text.unwrap()).collect::<Vec<_>>()
+        };
+        let wanted = if is_over {
+            &["two"][..]
+        } else {
+            &["one", "two"]
+        };
+        assert_eq!(texts(&app), wanted, "before the store, is_over: {is_over}");
+        app.start_again();
+        assert_eq!(app.review().as_deref(), Some("New"));
+        assert_eq!(texts(&app), wanted, "is_over: {is_over}");
+    }
+}
+
+#[test]
+fn of_two_waiting_reviews_with_one_text_the_newer_one_stays() {
+    let mut app = App::new();
+    app.set_review(Some("New"));
+    app.quit_with(&app.typed_review(Some("one"), &[Some("New")]));
+    let newer = app.typed_review(Some("one"), &[Some("Old"), Some("one")]);
+    app.mac.client.keep_undecided_review(&newer, &[]).unwrap();
+    app.start_again();
+    assert_eq!(app.review().as_deref(), Some("New"));
+    assert_eq!(app.in_the_file(), from_ref(&newer));
+    assert_eq!(app.undecided(), [newer], "the page shows it");
+}
+
+#[test]
+fn a_store_in_the_library_gives_the_end_of_each_review() {
+    use NoteEnd::{BehindNewer, InLibrary, Left};
+    let app = App::new();
+    let one = app.typed_review(Some("one"), &[Some("Old")]);
+    let two = app.typed_review(Some("two"), &[Some("Old"), Some("one")]);
+    let three = app.typed_review(Some("three"), &[Some("New"), Some("one")]);
+    let typed = [one, two, three];
+    for (review, wanted, stored) in [
+        ("Another", [BehindNewer, Left, Left], "Another"),
+        ("New", [InLibrary, Left, InLibrary], "three"),
+        ("one", [InLibrary, Left, InLibrary], "three"),
+    ] {
+        app.set_review(Some(review));
+        let ends = app.mac.client.store_notes_in_libraries(&typed);
+        assert_eq!(ends, wanted, "{review}");
+        assert_eq!(app.review().as_deref(), Some(stored), "{review}");
+    }
+}
+
+#[test]
+fn a_removal_takes_no_newer_review_with_the_same_text() {
+    let app = App::new();
+    let older = app.typed_review(Some(TYPED), &[Some("Old"), Some("New")]);
+    let newer = app.typed_review(Some(TYPED), &[Some("Newest"), Some(TYPED)]);
+    let client = &app.mac.client;
+    client.keep_waiting_notes(from_ref(&newer), &[]).unwrap();
+    client.keep_waiting_notes(&[], from_ref(&older)).unwrap();
+    assert_eq!(app.in_the_file(), from_ref(&newer));
+    client.keep_waiting_notes(&[], &[newer]).unwrap();
+    assert_eq!(app.in_the_file(), []);
+}
+
+#[test]
+fn a_removal_takes_a_review_that_a_later_save_changed() {
+    let app = App::new();
+    let typed = app.typed_review(Some(TYPED), &[Some("Old"), Some("New")]);
+    let client = &app.mac.client;
+    client.keep_waiting_notes(from_ref(&typed), &[]).unwrap();
+    app.set_review(Some("New"));
+    let changed = app.typed_review(Some(TYPED), &[Some("Old")]);
+    assert_eq!(app.in_the_file(), [changed]);
+    client.keep_waiting_notes(&[], &[typed]).unwrap();
+    assert_eq!(app.in_the_file(), []);
 }

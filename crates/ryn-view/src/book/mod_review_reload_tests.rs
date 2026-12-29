@@ -49,7 +49,9 @@ fn save_review(state: &mut ViewState, backend: &OneBook, field: &str) {
         .review
         .save_request(field)
         .expect("the review changed");
-    actions::flush_review(backend, &save.target, save.review.clone()).expect("the fake saves");
+    backend
+        .set_review(&save.target.library, save.target.book, save.review.clone())
+        .expect("the fake saves");
     state
         .book
         .apply_review_saved(&save.target, &save.text, field);

@@ -1,6 +1,8 @@
 use ryn_text::text;
-use ryn_view::book::{self as view, BookChange, BookTarget, ReviewLine, ReviewSave, ReviewSaved};
-use ryn_view::reader::unsaved::UnsavedNotes;
+use ryn_view::book::{
+    self as view, BookChange, BookTarget, OtherReview, ReviewLine, ReviewSave, ReviewSaved,
+};
+use ryn_view::reader::unsaved::{ReviewOutcome, UnsavedNotes};
 
 use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
 use crate::window::prelude::*;
@@ -188,6 +190,10 @@ impl LibraryWindow {
             )
     }
 
+    pub fn review_input(&self) -> Entity<TextInput> {
+        self.inputs.review.clone()
+    }
+
     fn review_field(&self, t: &Theme, focused: bool, cx: &mut Context<Self>) -> Div {
         let focus = self.inputs.review.focus_handle(cx);
         ui::inp(t, false, focused)
@@ -321,6 +327,7 @@ impl LibraryWindow {
         let store = crate::shared::unsaved_notes(cx).review(save.clone());
         let ReviewSave {
             target: saved,
+            draft,
             text: save,
             ..
         } = save;
@@ -328,18 +335,62 @@ impl LibraryWindow {
             None,
             cx,
             move |backend| store.run(backend),
-            move |view, result, cx| {
-                if let Err(error) = result {
+            move |view, result, cx| match result {
+                Ok(ReviewOutcome::Stored) => view.review_stored(&saved, &save, cx),
+                Ok(ReviewOutcome::NotSent) => view.review_not_sent(&saved, cx),
+                Ok(ReviewOutcome::Other { review, waiting }) => {
+                    let current = view.inputs.review.read(cx).text();
+                    let book = &mut view.state.book;
+                    let next = book.apply_other_review(&saved, &save, review, waiting, &current);
+                    view.review_refused(saved, draft, next, cx);
+                }
+                Err(error) => {
                     view.state.book.review.save_failed(&saved);
                     if !again {
                         view.state.notices.error(error.message);
                     }
                     view.retry_reviews_later(cx);
-                    return;
                 }
-                view.review_stored(&saved, &save, cx);
             },
         );
+    }
+
+    fn review_not_sent(&mut self, target: &BookTarget, cx: &mut Context<Self>) {
+        let current = self.inputs.review.read(cx).text();
+        if self.state.book.review.save_not_sent(target, &current) {
+            self.review_changed(cx);
+        } else {
+            self.retry_reviews_later(cx);
+        }
+        cx.notify();
+    }
+
+    fn review_refused(
+        &mut self,
+        target: BookTarget,
+        draft: u64,
+        next: OtherReview,
+        cx: &mut Context<Self>,
+    ) {
+        match next {
+            OtherReview::Edited => self.review_changed(cx),
+            OtherReview::Next(next) => self.send_review(next, false, cx),
+            OtherReview::Waits { field, waiting } => {
+                if let Some(text) = field {
+                    let input = &self.inputs.review;
+                    input.update(cx, |input, cx| input.sync_text(&text, cx));
+                }
+                let unsaved = crate::shared::unsaved_notes(cx);
+                let undecided = unsaved.take_back(&target, draft, &waiting);
+                self.call_result(
+                    None,
+                    cx,
+                    move |backend| unsaved.keep_undecided(backend, &undecided),
+                    |_, (), _| {},
+                );
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn review_stored(&mut self, saved: &BookTarget, text: &str, cx: &mut Context<Self>) {
@@ -347,6 +398,7 @@ impl LibraryWindow {
         match self.state.book.apply_review_saved(saved, text, &current) {
             ReviewSaved::Edited => self.review_changed(cx),
             ReviewSaved::Next(next) => self.send_review(next, false, cx),
+            ReviewSaved::Done if self.state.book.review.waits_for_decision() => {}
             ReviewSaved::Done if self.state.book.selected == Some(saved.book) => {
                 self.say_on_page(text!("book-review-saved").to_owned());
             }
@@ -355,11 +407,11 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) -> Vec<ReviewSave> {
+    pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) {
         let unsaved = crate::shared::unsaved_notes(cx);
         self.add_typed_reviews(&unsaved, cx);
         let field = self.inputs.review.read(cx).text();
-        self.state.book.review.take_unsaved(&field)
+        self.state.book.review.take_unsaved(&field);
     }
 
     pub(crate) fn add_typed_reviews(&self, texts: &UnsavedNotes, cx: &App) -> Vec<ReviewSave> {

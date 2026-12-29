@@ -1595,6 +1595,12 @@ macro_rules! client_path {
             .keep_later_save($library, $book, None, $review.as_deref())?;
         $client.change_after_queue(|b| b.$method($library, $book, $review))
     }};
+    (changes_review $client:ident $method:ident ($library:expr, $book:expr, $change:expr)) => {{
+        $client
+            .waiting_notes
+            .keep_later_save($library, $book, None, $change.review.as_deref())?;
+        $client.change_after_queue(|b| b.$method($library, $book, $change))
+    }};
     (or_default $client:ident $method:ident ($($arg:expr),*)) => {
         match $client.lib(|b| b.$method($($arg),*)) {
             Err(error) if error.kind == ErrorKind::Network => Ok(Default::default()),
@@ -2748,16 +2754,16 @@ impl NotebookCalls for Client {
     }
 
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
-        self.waiting_notes.change(notes, old)
+        self.waiting_notes.keep_typed(notes, old)
     }
 
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         self.end_waiting_notes(notes)
     }
 
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
         let _shown = self.waiting_notes.shown.lock();
-        self.store_in_libraries(notes).0
+        self.store_in_libraries(notes).ends
     }
 
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
@@ -2765,6 +2771,20 @@ impl NotebookCalls for Client {
             .come_first
             .store(true, std::sync::atomic::Ordering::SeqCst);
         Ok(())
+    }
+
+    fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> {
+        self.waiting_notes
+            .change(std::slice::from_ref(review), over)
+    }
+
+    fn waiting_reviews(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        stored: Option<&str>,
+    ) -> Vec<WaitingNote> {
+        self.waiting_notes.undecided_reviews(library, book, stored)
     }
 
     fn store_notes_of_last_run(&self) -> ApiResult<()> {

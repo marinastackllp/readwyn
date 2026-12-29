@@ -1,4 +1,5 @@
 use crate::*;
+use ryn_api::{NoteEnd, WaitingNote};
 
 impl NotebookCalls for Core {
     fn create_highlight(
@@ -97,28 +98,34 @@ impl NotebookCalls for Core {
         Ok(self.my_words(book)?.matching(query))
     }
 
-    fn keep_waiting_notes(
-        &self,
-        _notes: &[ryn_api::WaitingNote],
-        _old: &[ryn_api::WaitingNote],
-    ) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, _notes: &[WaitingNote], _old: &[WaitingNote]) -> ApiResult<()> {
         // Not UI text: an error for developers: the app does not make this call on the core.
         Err(ApiError::other("waiting notes are not supported"))
     }
 
-    fn store_waiting_notes(&self, notes: &[ryn_api::WaitingNote]) -> Vec<ryn_api::WaitingNote> {
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         notes.to_vec()
     }
 
-    fn store_notes_in_libraries(
-        &self,
-        notes: &[ryn_api::WaitingNote],
-    ) -> Vec<ryn_api::WaitingNote> {
-        notes.to_vec()
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> {
+        NoteEnd::of_each(notes, notes)
     }
 
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
         Ok(())
+    }
+
+    fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> {
+        self.keep_waiting_notes(std::slice::from_ref(review), over)
+    }
+
+    fn waiting_reviews(
+        &self,
+        _library: &LibraryId,
+        _book: BookId,
+        _stored: Option<&str>,
+    ) -> Vec<WaitingNote> {
+        Vec::new()
     }
 
     fn store_notes_of_last_run(&self) -> ApiResult<()> {

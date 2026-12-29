@@ -1676,8 +1676,8 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         notes.to_vec()
     }
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        notes.to_vec()
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<ryn_api::NoteEnd> {
+        ryn_api::NoteEnd::of_each(notes, notes)
     }
     fn delete_highlight(&self, _: &LibraryId, _: BookId, id: &str) -> ApiResult<()> {
         self.deleted.lock().unwrap().push(id.to_owned());

@@ -498,7 +498,8 @@ impl TextInput {
         if text == self.content.as_ref() {
             return;
         }
-        self.selected_range = kept_range(&text, self.selected_range.clone());
+        let range = range_below(&self.content, &text, self.selected_range.clone());
+        self.selected_range = kept_range(&text, range);
         self.content = text.into();
         self.marked_range = None;
         self.caret_ends_row = false;

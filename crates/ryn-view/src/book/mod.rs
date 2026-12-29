@@ -23,11 +23,12 @@ pub use state::{
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ryn_api::{
     BookDetail, BookId, BookOrigin, DeviceFile, DeviceInfo, DeviceKind, DeviceOptions, FileInfo,
     Format, GuestSees, LibraryId, PageNumber, ReadOutcome, ReadRecord, ReadingStatus, ServiceInfo,
-    Timestamp,
+    Timestamp, WaitingNote, join_notes, review_text,
 };
 
 use crate::state::{
@@ -1149,18 +1150,68 @@ pub fn fetch_label(detail: &BookDetail) -> &'static str {
 /// Book IDs repeat across libraries, so a save that waits needs the library too.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewDraft {
+    number: u64,
     pub library: Option<LibraryId>,
     pub book: Option<BookId>,
     pub saved: String,
     pub dirty: bool,
     /// The texts of books that the draft left before their save succeeded. The book of the draft is
     /// never one of them.
-    unsaved: HashMap<(LibraryId, BookId), String>,
+    unsaved: HashMap<(LibraryId, BookId), Left>,
     /// The books with a save that did not succeed yet. The library can hold its text also after a
     /// failure, which can be a lost reply.
     sent: HashMap<(LibraryId, BookId), SentSave>,
     /// The books whose text the late check of a quit has. Not in `sent`: a save can run beside it.
-    in_check: HashSet<(LibraryId, BookId)>,
+    in_check: Option<HashSet<(LibraryId, BookId)>>,
+    pub(crate) waiting: Vec<WaitingNote>,
+    undecided: Option<Undecided>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Left {
+    text: String,
+    saved: String,
+    undecided: Option<Undecided>,
+}
+
+impl Left {
+    fn save(&self, target: BookTarget, draft: u64) -> ReviewSave {
+        let Some(undecided) = &self.undecided else {
+            return ReviewSave::new(target, draft, Some(self.saved.clone()), self.text.clone());
+        };
+        let stored = Some(undecided.stored.clone());
+        let mut save = ReviewSave::new(target, draft, stored, self.text.clone());
+        if self.is_taken_back() {
+            save.review = review_text(Some(&undecided.stored)).map(str::to_owned);
+            save.beside.clone_from(&undecided.waiting);
+        } else {
+            save.over.clone_from(&undecided.waiting);
+        }
+        save
+    }
+
+    fn is_taken_back(&self) -> bool {
+        self.undecided.is_some() && self.text == self.saved
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Undecided {
+    stored: String,
+    waiting: Vec<WaitingNote>,
+}
+
+impl Undecided {
+    fn shown(&self) -> String {
+        let stored = review_text(Some(&self.stored)).map(str::to_owned);
+        let mut texts = (self.waiting.iter()).map(|note| review_text(note.text.as_deref()));
+        texts
+            .try_fold(stored, |shown, text| {
+                Some(join_notes(shown.as_deref(), text))
+            })
+            .flatten()
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1184,9 +1235,27 @@ pub enum ReviewSaved {
     Next(ReviewSave),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OtherReview {
+    Waits {
+        field: Option<String>,
+        waiting: Vec<WaitingNote>,
+    },
+    Edited,
+    Next(ReviewSave),
+}
+
 impl ReviewDraft {
     pub fn is_for(&self, library: Option<&LibraryId>, book: BookId) -> bool {
         self.book == Some(book) && self.library.as_ref() == library
+    }
+
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+
+    pub(crate) fn shows_loaded_text(&self, target: &BookTarget) -> bool {
+        self.is_for(Some(&target.library), target.book) && !self.dirty
     }
 
     pub fn load(
@@ -1195,35 +1264,67 @@ impl ReviewDraft {
         book: BookId,
         stored: &str,
     ) -> Option<String> {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        if self.number == 0 {
+            self.number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+        }
+        let mut waiting = std::mem::take(&mut self.waiting);
+        waiting.retain(|note| {
+            let library = library.as_ref();
+            library.is_some_and(|library| note.is_of(library, book, None))
+        });
+        let undecided = (!waiting.is_empty()).then(|| Undecided {
+            stored: stored.to_owned(),
+            waiting,
+        });
+        let stored = (undecided.as_ref()).map_or_else(|| stored.to_owned(), Undecided::shown);
         let shown = self.saved.trim() == stored.trim();
         if self.is_for(library.as_ref(), book) && (self.dirty || shown) {
+            if !self.dirty {
+                self.undecided = undecided;
+            }
             return None;
         }
-        let unsaved = library
-            .clone()
-            .and_then(|library| self.unsaved.remove(&(library, book)));
-        let text = unsaved.unwrap_or_else(|| stored.to_owned());
+        let key = library.clone().map(|library| (library, book));
+        let unsaved = key.as_ref().and_then(|key| self.unsaved.remove(key));
+        if let (Some(key), None, Some(in_check)) = (&key, &unsaved, &mut self.in_check) {
+            in_check.remove(key);
+        }
+        let shown = unsaved.unwrap_or_else(|| Left {
+            text: stored.clone(),
+            saved: stored,
+            undecided,
+        });
         self.library = library;
         self.book = Some(book);
-        self.saved = stored.to_owned();
-        self.dirty = self.differs(&text);
-        Some(text)
+        self.saved = shown.saved;
+        self.undecided = shown.undecided;
+        self.dirty = self.differs(&shown.text);
+        Some(shown.text)
     }
 
     pub fn leave(&mut self, text: &str) -> Option<ReviewSave> {
         let save = self.save_request(text)?;
         let key = (save.target.library.clone(), save.target.book);
-        self.unsaved.insert(key, save.text.clone());
+        self.unsaved.insert(key, self.left(text));
         Some(save)
     }
 
+    fn left(&self, text: &str) -> Left {
+        Left {
+            text: text.to_owned(),
+            saved: self.saved.clone(),
+            undecided: self.undecided.clone(),
+        }
+    }
+
     pub fn unsaved_saves(&self, field: &str) -> Vec<ReviewSave> {
-        let left = self.unsaved.iter().map(|((library, book), text)| {
+        let left = self.unsaved.iter().map(|((library, book), left)| {
             let target = BookTarget {
                 library: library.clone(),
                 book: *book,
             };
-            ReviewSave::new(target, None, text.clone())
+            left.save(target, self.number)
         });
         left.chain(self.save_request(field)).collect()
     }
@@ -1233,9 +1334,10 @@ impl ReviewDraft {
         let saves = self.unsaved_saves(field);
         self.unsaved.clear();
         self.sent.clear();
-        self.in_check.clear();
+        self.in_check = None;
         self.saved = field.to_owned();
         self.dirty = false;
+        self.undecided = None;
         saves
     }
 
@@ -1248,24 +1350,51 @@ impl ReviewDraft {
         self.dirty
     }
 
+    pub fn waits_for_decision(&self) -> bool {
+        self.undecided.is_some() && !self.dirty
+    }
+
     fn differs(&self, text: &str) -> bool {
         let key = self.library.clone().zip(self.book);
-        let is_sent = |key| self.sent.contains_key(&key) || self.in_check.contains(&key);
+        let in_check = self.in_check.as_ref();
+        let is_sent = |key| {
+            self.sent.contains_key(&key) || in_check.is_some_and(|books| books.contains(&key))
+        };
         text != self.saved || key.is_some_and(is_sent)
     }
 
     pub fn to_save(&self, text: &str) -> Option<String> {
-        (self.book.is_some() && self.differs(text)).then(|| text.to_owned())
+        let is_changed = !self.waits_for_decision() && self.differs(text);
+        (self.book.is_some() && is_changed).then(|| text.to_owned())
     }
 
     pub fn begin_check(&mut self, field: &str) {
         let saves = self.unsaved_saves(field).into_iter();
-        self.in_check = saves.map(|s| (s.target.library, s.target.book)).collect();
+        self.in_check = Some(saves.map(|s| (s.target.library, s.target.book)).collect());
     }
 
     /// `false`: the check was not late, or it had no review.
     pub fn end_check(&mut self) -> bool {
-        !std::mem::take(&mut self.in_check).is_empty()
+        self.in_check.take().is_some_and(|books| !books.is_empty())
+    }
+
+    pub fn end_check_of(&mut self, in_library: &[ReviewSave]) -> (Vec<ReviewSave>, bool) {
+        let mut taken = in_library.to_vec();
+        taken.retain(|save| self.takes_check_of(&save.target));
+        (taken, self.end_check())
+    }
+
+    fn takes_check_of(&self, target: &BookTarget) -> bool {
+        let key = (target.library.clone(), target.book);
+        let has_field = self
+            .in_check
+            .as_ref()
+            .is_none_or(|books| books.contains(&key));
+        let runs = matches!(
+            self.sent.get(&key),
+            Some(SentSave::Runs | SentSave::RunsAgain)
+        );
+        has_field && !(runs && self.unsaved.contains_key(&key))
     }
 
     /// `false` while a save of the book runs.
@@ -1290,6 +1419,7 @@ impl ReviewDraft {
         match key.and_then(|key| self.sent.get(&key)) {
             Some(SentSave::Failed | SentSave::RunsAgain) => ReviewLine::NotSaved,
             _ if self.dirty => ReviewLine::Saving,
+            _ if self.waits_for_decision() => ReviewLine::NotSaved,
             _ => ReviewLine::Saved,
         }
     }
@@ -1299,15 +1429,22 @@ impl ReviewDraft {
             library: self.library.clone()?,
             book: self.book?,
         };
-        let saved = Some(self.saved.clone());
-        Some(ReviewSave::new(target, saved, self.to_save(text)?))
+        Some(self.left(&self.to_save(text)?).save(target, self.number))
+    }
+
+    pub fn save_not_sent(&mut self, target: &BookTarget, current: &str) -> bool {
+        self.sent.remove(&(target.library.clone(), target.book));
+        self.is_for(Some(&target.library), target.book) && self.edited(current)
     }
 
     pub fn saved(&mut self, target: &BookTarget, text: &str, current: &str) -> ReviewSaved {
         let key = (target.library.clone(), target.book);
         self.sent.remove(&key);
         if self.is_for(Some(&target.library), target.book) {
-            self.saved = text.to_owned();
+            if !self.left(text).is_taken_back() {
+                self.saved = text.to_owned();
+                self.undecided = None;
+            }
             self.dirty = current != text;
             return if self.dirty {
                 ReviewSaved::Edited
@@ -1315,16 +1452,99 @@ impl ReviewDraft {
                 ReviewSaved::Done
             };
         }
-        match self.unsaved.get(&key) {
-            Some(newer) if newer != text => {
-                let saved = Some(text.to_owned());
-                ReviewSaved::Next(ReviewSave::new(target.clone(), saved, newer.clone()))
+        match self.unsaved.get_mut(&key) {
+            Some(newer) if newer.text != text => {
+                if newer.undecided.is_none() || newer.saved != text {
+                    newer.saved = text.to_owned();
+                    newer.undecided = None;
+                }
+                ReviewSaved::Next(newer.save(target.clone(), self.number))
             }
             _ => {
                 self.unsaved.remove(&key);
                 ReviewSaved::Done
             }
         }
+    }
+
+    pub(crate) fn other_review(
+        &mut self,
+        target: &BookTarget,
+        sent: &str,
+        review: Option<String>,
+        waiting: Vec<WaitingNote>,
+        current: &str,
+    ) -> OtherReview {
+        let key = (target.library.clone(), target.book);
+        let has_failed = self.sent.remove(&key) == Some(SentSave::RunsAgain);
+        let is_open = self.is_for(Some(&target.library), target.book);
+        let mut left = if is_open {
+            self.left(current)
+        } else if let Some(left) = self.unsaved.get(&key) {
+            left.clone()
+        } else {
+            let field = None;
+            return OtherReview::Waits { field, waiting };
+        };
+        let is_taken_back = left.text == left.saved;
+        let has_sent = waiting.is_empty()
+            && left.undecided.is_some()
+            && !(sent.trim().is_empty() || sent == left.saved);
+        let waiting = if left.text == sent {
+            waiting
+        } else if is_taken_back && !has_failed && !has_sent {
+            left.undecided.map_or_else(Vec::new, |shown| shown.waiting)
+        } else {
+            if has_sent {
+                left.saved = sent.to_owned();
+                left.undecided = None;
+            }
+            return self.after_other_review(target, left, is_open);
+        };
+        if !is_open {
+            self.unsaved.remove(&key);
+            let field = None;
+            return OtherReview::Waits { field, waiting };
+        }
+        let undecided = Undecided {
+            stored: review.unwrap_or_default(),
+            waiting,
+        };
+        let waiting = undecided.waiting.clone();
+        self.saved = undecided.shown();
+        self.undecided = (!waiting.is_empty()).then_some(undecided);
+        self.dirty = false;
+        OtherReview::Waits {
+            field: Some(self.saved.clone()),
+            waiting,
+        }
+    }
+
+    fn after_other_review(
+        &mut self,
+        target: &BookTarget,
+        left: Left,
+        is_open: bool,
+    ) -> OtherReview {
+        let key = (target.library.clone(), target.book);
+        self.sent.insert(key.clone(), SentSave::Failed);
+        if is_open {
+            self.saved = left.saved;
+            self.undecided = left.undecided;
+            self.dirty = true;
+            return OtherReview::Edited;
+        }
+        let save = left.save(target.clone(), self.number);
+        self.unsaved.insert(key, left);
+        OtherReview::Next(save)
+    }
+
+    pub(crate) fn of_library(&self) -> &str {
+        (self.undecided.as_ref()).map_or(&self.saved, |undecided| &undecided.stored)
+    }
+
+    pub(crate) fn waiting_in_field(&self) -> Vec<WaitingNote> {
+        (self.undecided.as_ref()).map_or_else(Vec::new, |undecided| undecided.waiting.clone())
     }
 }
 
@@ -1340,6 +1560,9 @@ mod panic_tests;
 #[cfg(test)]
 #[path = "mod_review_reload_tests.rs"]
 mod review_reload_tests;
+#[cfg(test)]
+#[path = "mod_review_undecided_tests.rs"]
+mod review_undecided_tests;
 #[cfg(test)]
 #[path = "mod_review_unsaved_tests.rs"]
 mod review_unsaved_tests;

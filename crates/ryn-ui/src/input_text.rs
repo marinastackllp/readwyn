@@ -105,6 +105,17 @@ pub(crate) fn mark_text(
     (new_content, marked, selected)
 }
 
+pub(crate) fn range_below(old: &str, new: &str, range: Range<usize>) -> Range<usize> {
+    let typed = old.trim();
+    let above = new.strip_suffix(typed).unwrap_or_default();
+    if typed.is_empty() || !above.ends_with('\n') {
+        return range;
+    }
+    let before = old.len() - old.trim_start().len();
+    let moved = |at: usize| above.len() + at.saturating_sub(before);
+    moved(range.start)..moved(range.end)
+}
+
 pub(crate) fn kept_range(text: &str, range: Range<usize>) -> Range<usize> {
     let keep = |mut at: usize| {
         at = at.min(text.len());

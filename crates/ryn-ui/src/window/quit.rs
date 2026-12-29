@@ -3,7 +3,7 @@ use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::place::LastPlace;
-use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes, store_reviews};
+use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes};
 
 use crate::window::prelude::*;
 
@@ -53,10 +53,9 @@ impl LibraryWindow {
             reader.update(cx, |reader, cx| reader.end_note_at_end(cx));
         }
         self.end_typed_notes_at_end(cx);
-        let reviews = self.end_reviews_at_end(cx);
+        self.end_reviews_at_end(cx);
         let unsaved = crate::shared::unsaved_notes(cx);
         let waiting = unsaved.stop_at_end(self.backend.as_ref());
-        store_reviews(self.backend.as_ref(), reviews);
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
         let stores = crate::shared::open_stores(cx);
         // Else the texts on the disk belong to the next start.

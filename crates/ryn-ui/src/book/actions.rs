@@ -638,14 +638,25 @@ impl LibraryWindow {
         };
         self.wait_for_detail(book, cx);
         let asked = request.clone();
+        let unsaved = crate::shared::unsaved_notes(cx);
         self.call_result(
             None,
             cx,
             move |backend| {
                 let detail = ryn_view::book::actions::load_detail(backend, &request);
-                (detail, ryn_view::edit::writes::why_only_a_copy(backend))
+                let waiting = match &detail {
+                    Ok(Some(detail)) => ryn_view::book::actions::load_waiting_reviews(
+                        backend,
+                        &unsaved,
+                        &request.target,
+                        detail,
+                    ),
+                    _ => Vec::new(),
+                };
+                let only_a_copy = ryn_view::edit::writes::why_only_a_copy(backend);
+                (detail, waiting, only_a_copy)
             },
-            move |view, (detail, only_a_copy): (ApiResult<Option<BookDetail>>, _), cx| {
+            move |view, (detail, waiting, only_a_copy), cx| {
                 let detail = match detail {
                     Ok(detail) => detail,
                     Err(error) => {
@@ -676,6 +687,7 @@ impl LibraryWindow {
                         let Some(detail) = view.state.book.detail.clone() else {
                             return;
                         };
+                        view.state.book.apply_waiting_reviews(&asked, waiting);
                         view.detail_loaded(&detail, cx);
                         if highlights {
                             view.build_highlights(&detail, cx);

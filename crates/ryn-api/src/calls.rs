@@ -205,6 +205,21 @@ ReadingCalls {
             book: copy BookId,
             review: owned Option<String>,
         ) -> ApiResult<()>;
+        Reading changes_review ChangeReview
+        fn change_review(
+            &self,
+            library: by_ref LibraryId,
+            book: copy BookId,
+            change: by_ref ReviewChange,
+        ) -> ApiResult<ReviewAnswer> =
+            match self.book(library, book) {
+                Ok(detail) if !change.may_replace(detail.review.as_deref()) => {
+                    Ok(ReviewAnswer::Other(detail.review))
+                }
+                _ => self
+                    .set_review(library, book, change.review.clone())
+                    .map(|()| ReviewAnswer::Stored),
+            };
         Reading after_queue SetReviewSpoilers
         fn set_review_spoilers(
             &self,
@@ -672,12 +687,20 @@ NotebookCalls {
             Ok(());
         /// Gives the notes that neither the library nor the disk of this computer took.
         fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> = Vec::new();
-        /// Gives the notes that the library did not take. No note goes to the disk of this computer.
-        fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> =
-            self.store_waiting_notes(notes);
+        /// Gives the end of each note. No note goes to the disk of this computer.
+        fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<NoteEnd> =
+            NoteEnd::of_each(notes, &self.store_waiting_notes(notes));
         /// From then on, a library gets its waiting notes before its first book. Only the app calls it:
         /// `readwyn-cli` does not know the pages that the app shows.
         fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());
+        fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> =
+            self.keep_waiting_notes(std::slice::from_ref(review), over);
+        fn waiting_reviews(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+            stored: Option<&str>,
+        ) -> Vec<WaitingNote> = Vec::new();
         /// Does nothing for a library of which the app already shows a book.
         fn store_notes_of_last_run(&self) -> ApiResult<()> = Ok(());
     }

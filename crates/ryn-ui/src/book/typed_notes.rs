@@ -168,8 +168,9 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let had_review = self.state.book.review.end_check();
-        for save in &checked.reviews_in_library {
+        let review = &mut self.state.book.review;
+        let (in_library, had_review) = review.end_check_of(&checked.reviews_in_library);
+        for save in &in_library {
             self.review_stored(&save.target, &save.text, cx);
         }
         if had_review {
