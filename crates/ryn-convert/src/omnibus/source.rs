@@ -239,6 +239,51 @@ fn item_media_type(declared: Option<&str>, full: &str, data: Option<&Vec<u8>>) -
     media_type
 }
 
+fn manifest_items(
+    manifest: &XmlElement,
+    base: &str,
+    files: &BTreeMap<String, Vec<u8>>,
+    paths: &Paths,
+    most_path_bytes: usize,
+) -> (Vec<SourceItem>, bool) {
+    let mut items = Vec::new();
+    let mut backslashes = false;
+    let mut left = most_path_bytes;
+    let elements = manifest.elements().filter(|e| e.local() == "item");
+    for e in elements.take(opf::MAX_FILES) {
+        let (Some(id), Some(href)) = (e.attr("id"), e.attr("href")) else {
+            continue;
+        };
+        if id.trim().len() > opf::MAX_ID_SIZE {
+            continue;
+        }
+        backslashes |= resolve_href(base, href).contains('\\');
+        let full = opf::href_path(base, href);
+        let (full, data) = match paths.get(files, &full) {
+            Some((name, data)) => (name.clone(), Some(data)),
+            None => (full, None),
+        };
+        let Some(rest) = left.checked_sub(full.len()) else {
+            break;
+        };
+        left = rest;
+        items.push(SourceItem {
+            id: id.trim().to_owned(),
+            media_type: item_media_type(e.attr("media-type"), &full, data),
+            full,
+            properties: e
+                .attr("properties")
+                .unwrap_or("")
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+            fallback: e.attr("fallback").map(|f| f.trim().to_owned()),
+            media_overlay: e.attr("media-overlay").map(|o| o.trim().to_owned()),
+        });
+    }
+    (items, backslashes)
+}
+
 fn join_fragment(path: String, fragment: Option<String>) -> String {
     match fragment {
         Some(f) => format!("{path}#{f}"),
@@ -270,43 +315,10 @@ impl Source {
             .ok_or_else(|| ConvertError::corrupt("no package element"))?;
         let base = directory(&opf_full).to_owned();
 
-        let mut items = Vec::new();
-        let mut backslashes = false;
-        let mut left = MAX_PATHS_SIZE;
-        if let Some(manifest) = package.find("manifest") {
-            let elements = manifest.elements().filter(|e| e.local() == "item");
-            for e in elements.take(opf::MAX_FILES) {
-                let (Some(id), Some(href)) = (e.attr("id"), e.attr("href")) else {
-                    continue;
-                };
-                if id.trim().len() > opf::MAX_ID_SIZE {
-                    continue;
-                }
-                backslashes |= resolve_href(&base, href).contains('\\');
-                let full = opf::href_path(&base, href);
-                let (full, data) = match paths.get(&files, &full) {
-                    Some((name, data)) => (name.clone(), Some(data)),
-                    None => (full, None),
-                };
-                let Some(rest) = left.checked_sub(full.len()) else {
-                    break;
-                };
-                left = rest;
-                items.push(SourceItem {
-                    id: id.trim().to_owned(),
-                    media_type: item_media_type(e.attr("media-type"), &full, data),
-                    full,
-                    properties: e
-                        .attr("properties")
-                        .unwrap_or("")
-                        .split_whitespace()
-                        .map(str::to_owned)
-                        .collect(),
-                    fallback: e.attr("fallback").map(|f| f.trim().to_owned()),
-                    media_overlay: e.attr("media-overlay").map(|o| o.trim().to_owned()),
-                });
-            }
-        }
+        let (mut items, backslashes) = package
+            .find("manifest")
+            .map(|manifest| manifest_items(manifest, &base, &files, &paths, MAX_PATHS_SIZE))
+            .unwrap_or_default();
         let listed: HashSet<String> = items.iter().map(|i| i.full.to_ascii_lowercase()).collect();
         let mut used_ids: HashSet<String> = items.iter().map(|i| i.id.clone()).collect();
         let mut n = 0;
@@ -404,13 +416,13 @@ impl Source {
         if let Some(nav) = &nav
             && let Some(doc) = &nav_doc
         {
-            toc = nav_toc(doc, nav);
+            toc = nav_toc(doc, nav, Room::new());
         }
         if toc.is_empty()
             && let Some(ncx) = &ncx
             && let Some((_, bytes)) = paths.get(&files, ncx)
         {
-            toc = ncx_toc(&xml::parse(&decode_text_file(bytes)), ncx);
+            toc = ncx_toc(&xml::parse(&decode_text_file(bytes)), ncx, Room::new());
         }
         // Before `clean_names`: the references hold the paths of the archive.
         let mut references = guide_front_pages(package, &opf_full);
@@ -661,7 +673,7 @@ fn with_children(
     }
 }
 
-fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
+fn nav_toc(doc: &XmlElement, nav_full: &str, mut room: Room) -> Vec<TocEntry> {
     fn list(ol: &XmlElement, base: &str, room: &mut Room) -> Vec<TocEntry> {
         let mut out = Vec::new();
         for li in ol.elements().filter(|e| e.local() == "li") {
@@ -689,14 +701,13 @@ fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
             && e.attr("type")
                 .is_some_and(|t| t.split_whitespace().any(|t| t == "toc"))
     });
-    let mut room = Room::new();
     toc_nav
         .and_then(|n| n.elements().find(|e| e.local() == "ol"))
         .map(|ol| list(ol, nav_full, &mut room))
         .unwrap_or_default()
 }
 
-fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
+fn ncx_toc(doc: &XmlElement, ncx_full: &str, mut room: Room) -> Vec<TocEntry> {
     fn points(e: &XmlElement, base: &str, room: &mut Room) -> Vec<TocEntry> {
         let mut out = Vec::new();
         for p in e.elements().filter(|c| c.local() == "navpoint") {
@@ -722,7 +733,6 @@ fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
         }
         out
     }
-    let mut room = Room::new();
     doc.find("navmap")
         .map(|m| points(m, ncx_full, &mut room))
         .unwrap_or_default()
@@ -885,6 +895,10 @@ mod clean_text_tests;
 #[cfg(test)]
 #[path = "source_lookup_time_tests.rs"]
 mod lookup_time_tests;
+
+#[cfg(test)]
+#[path = "source_long_folder_tests.rs"]
+mod long_folder_tests;
 
 #[cfg(test)]
 #[path = "source_font_obfuscation_tests.rs"]

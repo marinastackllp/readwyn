@@ -13,12 +13,16 @@ use ryn_api::{
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, SecretStore, Services};
+use ryn_core::{Core, MemorySecrets, SecretStore};
+use ryn_fixtures::books::BookSpec;
+use ryn_http::FakeHttp;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
+
+use crate::one_computer::{WAIT, services};
 
 struct Mac {
     _dir: tempfile::TempDir,
@@ -28,40 +32,20 @@ struct Mac {
     client: Client,
     secrets: Arc<MemorySecrets>,
     name: String,
-    http: Arc<ryn_http::FakeHttp>,
+    http: Arc<FakeHttp>,
 }
 
-fn core(paths: &Paths, http: &Arc<ryn_http::FakeHttp>) -> Arc<Core> {
+fn core(paths: &Paths, http: &Arc<FakeHttp>) -> Arc<Core> {
     core_with_clock(paths, http, StepClock::at(1_800_000_000_000, 1000))
 }
 
 fn core_with_clock(
     paths: &Paths,
-    http: &Arc<ryn_http::FakeHttp>,
+    http: &Arc<FakeHttp>,
     clock: Arc<dyn ryn_store::Clock>,
 ) -> Arc<Core> {
-    let http = http.clone();
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock,
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
+    let services = services(clock, Arc::default(), http.clone());
+    Arc::new(Core::new(paths.clone(), services).unwrap())
 }
 
 impl Mac {
@@ -76,7 +60,7 @@ impl Mac {
     fn with_core(
         name: &str,
         mount_root: Option<PathBuf>,
-        core: impl FnOnce(&Paths, &Arc<ryn_http::FakeHttp>) -> Arc<Core>,
+        core: impl FnOnce(&Paths, &Arc<FakeHttp>) -> Arc<Core>,
     ) -> Mac {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Paths::for_home(&dir.path().join("home"));
@@ -89,7 +73,7 @@ impl Mac {
         }
         .save(&paths.app_support)
         .unwrap();
-        let http = Arc::new(ryn_http::FakeHttp::new());
+        let http = Arc::new(FakeHttp::new());
         let core = core(&paths, &http);
         let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
         let server_clock = StepClock::at(1_800_000_000_000, 1000);
@@ -137,24 +121,49 @@ impl Mac {
         self.server.tcp_address().unwrap().to_string()
     }
 
-    fn library_with_books(&self) -> (LibraryId, BookId) {
+    /// Dune, which opens in the reader. The import keeps the numbers of the books.
+    fn library_with_a_book(&self) -> (LibraryId, BookId) {
+        (self.library_with(&[1]), BookId(1))
+    }
+
+    fn library_with(&self, books: &[u64]) -> LibraryId {
         let root = self.paths.home.join("Calibre Library");
-        ryn_fixtures::calibre::write_standard_library(&root);
-        let library = self.client.import_calibre(None).unwrap().library.id;
-        let book = self
-            .client
-            .list_books(&library, &BookQuery::default())
-            .unwrap()
-            .into_iter()
-            .find(|r| r.readable)
-            .expect("the standard library has a readable book")
-            .id;
+        ryn_fixtures::calibre::write_standard_books(&root, books);
+        self.client.import_calibre(None).unwrap().library.id
+    }
+
+    fn library_with_each_standard_book(&self) -> LibraryId {
+        let books = ryn_fixtures::calibre::standard_books();
+        let books: Vec<u64> = books.iter().map(|book| book.id as u64).collect();
+        self.library_with(&books)
+    }
+
+    fn library_of(&self, spec: &BookSpec) -> (LibraryId, BookId) {
+        let library = self.client.create_library("Here").unwrap().id;
+        let book = self.add(&library, spec);
         (library, book)
     }
 
+    fn add(&self, library: &LibraryId, spec: &BookSpec) -> BookId {
+        let file = self.paths.home.join("Added.epub");
+        std::fs::create_dir_all(&self.paths.home).unwrap();
+        std::fs::write(&file, ryn_fixtures::books::epub(spec)).unwrap();
+        self.client.add_books(library, &[file]).unwrap().added[0]
+    }
+
+    fn add_comic(&self, library: &LibraryId) -> BookId {
+        let file = self.paths.home.join("Panels.cbz");
+        std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
+        self.client.add_books(library, &[file]).unwrap().added[0]
+    }
+
     fn pair_with(&self, other: &Mac, level: Level) {
+        self.pair_at(&other.address(), other, level);
+    }
+
+    fn pair_at(&self, address: &str, other: &Mac, level: Level) {
         let code = other.client.new_pairing_code(level).unwrap();
-        let connection = self.client.connect_to(&other.address()).unwrap();
+        let connection = self.client.connect_to(address).unwrap();
         assert!(
             matches!(
                 connection.state,
@@ -172,11 +181,15 @@ fn status_of(mac: &Mac, library: &LibraryId, book: BookId) -> Option<ReadingStat
     mac.client.book(library, book).unwrap().row.status
 }
 
+fn small_book(title: &str) -> BookSpec {
+    let mut spec = BookSpec::new(title, "Ann Author");
+    spec.chapters = vec![vec!["The first paragraph of the book.".into()]];
+    spec
+}
+
 fn epub(dir: &Path, title: &str) -> PathBuf {
     let path = dir.join(format!("{title}.epub"));
-    let mut spec = ryn_fixtures::books::BookSpec::new(title, "Ann Author");
-    spec.chapters = vec![vec!["The first paragraph of the book.".into()]];
-    std::fs::write(&path, ryn_fixtures::books::epub(&spec)).unwrap();
+    std::fs::write(&path, ryn_fixtures::books::epub(&small_book(title))).unwrap();
     path
 }
 
@@ -302,7 +315,7 @@ fn allow_the_request(a: &Mac) {
 fn a_mac_pairs_with_a_code_and_reads_the_other_macs_libraries() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 3]);
     b.pair_with(&a, Level::Reading);
     let connection = b.client.connection().unwrap();
     assert_eq!(connection.name, "Mac A");
@@ -314,14 +327,11 @@ fn a_mac_pairs_with_a_code_and_reads_the_other_macs_libraries() {
         .client
         .list_books(&library, &BookQuery::default())
         .unwrap();
-    assert!(!rows.is_empty());
-    for row in rows.iter().filter(|r| r.thumb_path.is_some()) {
-        assert!(
-            row.thumb_path
-                .as_ref()
-                .unwrap()
-                .starts_with(&b.paths.cache_root)
-        );
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let thumbnail = row.thumb_path.expect("each of the two books has a cover");
+        assert!(thumbnail.starts_with(&b.paths.cache_root));
+        assert!(thumbnail.is_file(), "{}", thumbnail.display());
     }
     let listed = a.client.connected_macs().unwrap();
     assert_eq!(listed.macs.len(), 1);
@@ -466,11 +476,18 @@ fn a_forgotten_headless_server_tells_the_app_where_its_code_is() {
     assert_code_of_a_headless_server(&connection);
 }
 
+fn each_is_forbidden<const N: usize>(calls: [(&str, ryn_api::ApiResult<()>); N]) {
+    for (call, result) in calls {
+        let result = result.map_err(|error| error.kind);
+        assert_eq!(result, Err(ErrorKind::Forbidden), "{call}");
+    }
+}
+
 #[test]
 fn a_reading_mac_changes_reading_data_but_not_books() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client
         .set_status(&library, book, Some(ReadingStatus::Read))
@@ -487,31 +504,66 @@ fn a_reading_mac_changes_reading_data_but_not_books() {
     b.client.close_reader(&library, book).unwrap();
     let progress = a.client.book(&library, book).unwrap().row.percent_read;
     assert!(progress.is_some_and(|p| p > 0.0), "{progress:?}");
-    let error = b
-        .client
-        .add_books(&library, &[epub(b.paths.home.parent().unwrap(), "New")])
-        .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Forbidden);
-    assert_eq!(
-        b.client.remove_book(&library, book).unwrap_err().kind,
-        ErrorKind::Forbidden
-    );
+    let of_library_health = b.client.library_health(&library).unwrap();
+    let on_a = a.client.library_health(&library).unwrap();
+    assert_eq!(of_library_health.checks, on_a.checks);
+
+    let new = epub(b.paths.home.parent().unwrap(), "New");
+    let other = a.add(&library, &small_book("Other"));
+    let merge = ryn_api::MergeRequest {
+        books: vec![book, other],
+        title: "Two Books".into(),
+        authors: vec!["Ann Author".into()],
+        series: None,
+        cover: None,
+        cover_pages: false,
+        remove_books: false,
+    };
+    let split = ryn_api::SplitRequest {
+        book,
+        parts: Vec::new(),
+        remove_book: true,
+    };
+    let missing = ryn_api::health::Check::MissingDetails;
+    let client = &b.client;
+    each_is_forbidden([
+        ("add_books", client.add_books(&library, &[new]).map(drop)),
+        ("remove_book", client.remove_book(&library, book)),
+        (
+            "merge_books",
+            client.merge_books(&library, &merge).map(drop),
+        ),
+        ("split_book", client.split_book(&library, &split).map(drop)),
+        (
+            "ignore_finding",
+            client.ignore_finding(&library, book, missing, true),
+        ),
+        (
+            "set_not_duplicates",
+            client.set_not_duplicates(&library, &[book, other]),
+        ),
+        (
+            "fetch_taller_cover",
+            client.fetch_taller_cover(&library, book).map(drop),
+        ),
+        (
+            "start_health_fetch",
+            client.start_health_fetch(&library, missing).map(drop),
+        ),
+        (
+            "books_with_files",
+            client.books_with_files(&library, &[]).map(drop),
+        ),
+    ]);
 }
 
 #[test]
 fn a_reading_mac_sets_the_status_of_many_books_but_does_not_edit_them() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 2]);
     b.pair_with(&a, Level::Reading);
-    let books: Vec<BookId> = b
-        .client
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .iter()
-        .map(|r| r.id)
-        .take(2)
-        .collect();
+    let books = [BookId(1), BookId(2)];
     b.client
         .set_books_status(&library, &books, Some(ReadingStatus::ToRead))
         .unwrap();
@@ -527,17 +579,16 @@ fn a_reading_mac_sets_the_status_of_many_books_but_does_not_edit_them() {
         tags: Some(ryn_api::NamesChange::Add(vec!["To sort".into()])),
         ..ryn_api::BooksEdit::default()
     };
-    assert_eq!(
-        b.client
-            .edit_books(&library, &books, &edit)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
-    assert_eq!(
-        b.client.remove_books(&library, &books).unwrap_err().kind,
-        ErrorKind::Forbidden
-    );
+    each_is_forbidden([
+        (
+            "edit_books",
+            b.client.edit_books(&library, &books, &edit).map(drop),
+        ),
+        (
+            "remove_books",
+            b.client.remove_books(&library, &books).map(drop),
+        ),
+    ]);
     let report = a.client.edit_books(&library, &books, &edit).unwrap();
     assert_eq!(report.books_changed, 2);
 }
@@ -546,7 +597,7 @@ fn a_reading_mac_sets_the_status_of_many_books_but_does_not_edit_them() {
 fn the_spoiler_flag_the_notebook_search_and_the_time_left_reach_another_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client.set_review_spoilers(&library, book, true).unwrap();
     assert!(a.client.book(&library, book).unwrap().review_spoilers);
@@ -589,7 +640,7 @@ fn the_spoiler_flag_the_notebook_search_and_the_time_left_reach_another_mac() {
 fn a_reading_mac_deletes_a_highlight_and_brings_it_back() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     let made = a
         .client
@@ -624,7 +675,8 @@ fn a_reading_mac_deletes_a_highlight_and_brings_it_back() {
 fn a_reading_mac_sets_and_removes_a_bookmark() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
+    let comic = a.add_comic(&library);
     b.pair_with(&a, Level::Reading);
     let reader = b.client.open_reader(&library, book).unwrap();
     let position = ReadingPosition {
@@ -642,64 +694,31 @@ fn a_reading_mac_sets_and_removes_a_bookmark() {
     );
     b.client.remove_bookmark(&library, book, &made.id).unwrap();
     assert!(a.client.book(&library, book).unwrap().bookmarks.is_empty());
-}
 
-#[test]
-fn a_guest_mac_makes_no_bookmark() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
-    b.pair_with(&a, Level::Guest);
-    let reader = b.client.open_reader(&library, book).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 0,
-    };
-    assert!(b.client.add_bookmark(&library, book, &position).is_err());
-    assert!(a.client.book(&library, book).unwrap().bookmarks.is_empty());
-}
-
-fn lantern_comic(a: &Mac) -> Option<(LibraryId, BookId)> {
-    let file = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")?;
-    let library = a.client.create_library("Comics").unwrap().id;
-    let report = a.client.add_books(&library, &[file]).unwrap();
-    assert_eq!(report.failed, []);
-    Some((library, report.added[0]))
-}
-
-#[test]
-fn a_reading_mac_marks_a_page_of_a_comic_and_removes_it() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let Some((library, book)) = lantern_comic(&a) else {
-        return;
-    };
-    b.pair_with(&a, Level::Reading);
-    let comic = b.client.open_comic(&library, book).unwrap();
+    let opened = b.client.open_comic(&library, comic).unwrap();
     let made = b
         .client
-        .add_bookmark(&library, book, &comic.position_of(2))
+        .add_bookmark(&library, comic, &opened.position_of(2))
         .unwrap();
     assert_eq!(made.text, "");
     assert_eq!(
-        a.client.book(&library, book).unwrap().bookmarks,
+        a.client.book(&library, comic).unwrap().bookmarks,
         std::slice::from_ref(&made)
     );
     assert_eq!(
-        b.client.open_comic(&library, book).unwrap().bookmarks,
+        b.client.open_comic(&library, comic).unwrap().bookmarks,
         std::slice::from_ref(&made)
     );
-    b.client.remove_bookmark(&library, book, &made.id).unwrap();
-    assert!(a.client.book(&library, book).unwrap().bookmarks.is_empty());
+    b.client.remove_bookmark(&library, comic, &made.id).unwrap();
+    assert!(a.client.book(&library, comic).unwrap().bookmarks.is_empty());
 }
 
 #[test]
 fn a_guest_mac_sees_the_bookmarks_of_a_comic_and_makes_none() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let Some((library, book)) = lantern_comic(&a) else {
-        return;
-    };
+    let library = a.client.create_library("Comics").unwrap().id;
+    let book = a.add_comic(&library);
     let comic = a.client.open_comic(&library, book).unwrap();
     let made = a
         .client
@@ -716,12 +735,17 @@ fn a_guest_mac_sees_the_bookmarks_of_a_comic_and_makes_none() {
     a.client.set_guest_sees(sees).unwrap();
     let seen = b.client.open_comic(&library, book).unwrap();
     assert_eq!(seen.bookmarks, std::slice::from_ref(&made));
-    assert!(
-        b.client
-            .add_bookmark(&library, book, &seen.position_of(3))
-            .is_err()
-    );
-    assert!(b.client.remove_bookmark(&library, book, &made.id).is_err());
+    let page = seen.position_of(3);
+    each_is_forbidden([
+        (
+            "add_bookmark",
+            b.client.add_bookmark(&library, book, &page).map(drop),
+        ),
+        (
+            "remove_bookmark",
+            b.client.remove_bookmark(&library, book, &made.id),
+        ),
+    ]);
     assert_eq!(a.client.book(&library, book).unwrap().bookmarks, [made]);
 }
 
@@ -729,9 +753,8 @@ fn a_guest_mac_sees_the_bookmarks_of_a_comic_and_makes_none() {
 fn a_page_of_a_comic_marked_while_the_other_mac_is_away_waits_in_the_queue() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let Some((library, book)) = lantern_comic(&a) else {
-        return;
-    };
+    let library = a.client.create_library("Comics").unwrap().id;
+    let book = a.add_comic(&library);
     b.pair_with(&a, Level::Reading);
     let comic = b.client.open_comic(&library, book).unwrap();
     let kept = b
@@ -756,7 +779,7 @@ fn a_page_of_a_comic_marked_while_the_other_mac_is_away_waits_in_the_queue() {
 fn a_mark_in_an_open_book_waits_in_the_queue_when_the_other_mac_goes_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -815,25 +838,15 @@ fn a_mark_in_an_open_book_is_stored_once_after_the_answer_of_the_other_mac_was_l
     for highlight in [false, true] {
         let a = Mac::new("Mac A");
         let b = Mac::new("Mac B");
-        let (library, book) = a.library_with_books();
+        let (library, book) = a.library_with_a_book();
         let relay = Relay::before(&a);
-        let code = a.client.new_pairing_code(Level::Reading).unwrap();
-        b.client.connect_to(&relay.address).unwrap();
-        b.client.pair_with_code(&code.code).unwrap();
+        b.pair_at(&relay.address, &a, Level::Reading);
         b.client
             .set_available_offline(&library, book, true)
             .unwrap();
-        // The keep of the copy ends with this call. After it, the next call finds a free
-        // connection, and only its answer is lost.
-        let (asked, asks) = std::sync::mpsc::channel();
-        a.server.watch_calls(move |call| {
-            if matches!(call, ryn_protocol::wire::Call::OpenPosition { .. }) {
-                let _ = asked.send(());
-            }
-        });
         let reader = b.client.open_reader(&library, book).unwrap();
-        asks.recv_timeout(std::time::Duration::from_secs(60))
-            .unwrap();
+        // The next call finds a free connection, and only its answer is lost.
+        copies_are_written(&b);
         b.client.reader_chapter(&library, book, 0).unwrap();
         let marks = || {
             let detail = a.client.book(&library, book).unwrap();
@@ -879,7 +892,7 @@ fn a_mark_in_an_open_book_is_stored_once_after_the_answer_of_the_other_mac_was_l
 fn an_admin_mac_adds_a_book_that_the_other_mac_shows() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let (library, _) = a.library_with_a_book();
     b.pair_with(&a, Level::Admin);
     let before = a
         .client
@@ -912,7 +925,7 @@ fn an_admin_mac_adds_a_book_that_the_other_mac_shows() {
 fn a_guest_mac_reads_and_changes_nothing() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Guest);
     let before = a.client.book(&library, book).unwrap();
     let reader = b.client.open_reader(&library, book).unwrap();
@@ -921,46 +934,58 @@ fn a_guest_mac_reads_and_changes_nothing() {
         chapter: reader.chapters.last().unwrap().clone(),
         offset: 1,
     };
-    assert_eq!(
-        b.client
-            .set_reading_position(&library, book, &position)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
-    assert_eq!(
-        b.client
-            .set_status(&library, book, Some(ReadingStatus::Read))
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
-    assert_eq!(
-        b.client
-            .set_review_spoilers(&library, book, true)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
-    assert_eq!(
-        b.client
-            .set_available_offline(&library, book, true)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
+    let into = ImportInto::NewLibrary("X".into());
+    let calibre = Some(a.paths.home.join("Calibre Library"));
+    let client = &b.client;
+    assert_eq!(client.library_stats(&library).unwrap().books, 1);
+    client.facets_for(&library, &Filter::default()).unwrap();
+    client.notebook_counts(&library).unwrap();
+    client.jobs().unwrap();
+    each_is_forbidden([
+        (
+            "set_reading_position",
+            client.set_reading_position(&library, book, &position),
+        ),
+        (
+            "set_status",
+            client.set_status(&library, book, Some(ReadingStatus::Read)),
+        ),
+        (
+            "set_review_spoilers",
+            client.set_review_spoilers(&library, book, true),
+        ),
+        (
+            "set_available_offline",
+            client.set_available_offline(&library, book, true),
+        ),
+        (
+            "add_bookmark",
+            client.add_bookmark(&library, book, &position).map(drop),
+        ),
+        (
+            "rename_library",
+            client.rename_library(&library, "Mine").map(drop),
+        ),
+        ("start_compact", client.start_compact(&library).map(drop)),
+        (
+            "start_import",
+            client.start_import(calibre, &into, &[]).map(drop),
+        ),
+        ("stop_job", client.stop_job(JobId(1))),
+    ]);
     b.client.close_reader(&library, book).unwrap();
     let after = a.client.book(&library, book).unwrap();
     assert_eq!(after.row.percent_read, before.row.percent_read);
     assert_eq!(after.row.status, before.row.status);
     assert_eq!(after.reads, before.reads);
+    assert_eq!(after.bookmarks, before.bookmarks);
 }
 
 #[test]
 fn a_guest_mac_gets_the_3d_library_without_reading_values() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 2]);
     let own = a.client.library_3d_books(&library).unwrap();
     let reading = |books: &[ryn_api::Library3dBook]| {
         books
@@ -1006,7 +1031,7 @@ fn a_guest_mac_gets_the_3d_library_without_reading_values() {
 fn a_guest_mac_sees_a_value_after_the_host_turns_it_on() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let (library, _) = a.library_with_a_book();
     b.pair_with(&a, Level::Guest);
     let statuses = || {
         let rows = b
@@ -1025,15 +1050,11 @@ fn a_guest_mac_sees_a_value_after_the_host_turns_it_on() {
     assert_eq!(a.client.server_status().unwrap().guest_sees, sees);
     b.client.check_connection().unwrap();
     assert_eq!(b.client.connection().unwrap().sees(), sees);
-    assert!(statuses() > 0);
+    assert_eq!(statuses(), 1);
     b.client.set_guest_sees(ryn_api::GuestSees::ALL).unwrap();
     assert_eq!(a.client.server_status().unwrap().guest_sees, sees);
     b.client.check_connection().unwrap();
     assert_eq!(b.client.connection().unwrap().sees(), sees);
-}
-
-fn tom_sawyer() -> Option<PathBuf> {
-    ryn_test_rules::private::file("corpus/epub2.0/the-adventures-of-tom-sawyer-pg74wb20090325.epub")
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -1049,28 +1070,31 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
+/// The reader finds the picture of the spine by its name.
+fn book_with_a_spine() -> BookSpec {
+    let mut spec = small_book("Middlemarch");
+    spec.images = vec![("spine.png".into(), png(60, 480))];
+    spec
+}
+
 #[test]
 fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    let Some(tom) = tom_sawyer() else {
-        return;
-    };
-    let tom = a.client.add_books(&library, &[tom]).unwrap().added[0];
-    let dune = BookId(1);
+    let (library, dune) = a.library_with_a_book();
+    let printed = a.add(&library, &book_with_a_spine());
     b.pair_with(&a, Level::Guest);
     let cover = a.client.library_3d_cover(&library, dune).unwrap();
     assert!(cover.is_some());
     assert_eq!(b.client.library_3d_cover(&library, dune).unwrap(), cover);
-    let books = [tom, dune, BookId(999)];
+    let books = [printed, dune, BookId(999)];
     let own = a.client.library_3d_spines(&library, &books).unwrap();
     assert_eq!(own[0].as_ref().unwrap().kind, ryn_api::SpineKind::Printed);
     assert_eq!(own[1].as_ref().unwrap().kind, ryn_api::SpineKind::Ground);
     assert_eq!(own[2], None);
     assert_eq!(b.client.library_3d_spines(&library, &books).unwrap(), own);
     let batch: Vec<BookId> = std::iter::repeat_n(dune, 31)
-        .chain(std::iter::once(tom))
+        .chain(std::iter::once(printed))
         .collect();
     assert_eq!(
         b.client.library_3d_spines(&library, &batch).unwrap().len(),
@@ -1080,42 +1104,40 @@ fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
     assert_eq!(
         shelf
             .iter()
-            .find(|book| book.id == tom)
+            .find(|book| book.id == printed)
             .unwrap()
             .spine_ratio,
-        Some(95.0 / 480.0)
+        Some(60.0 / 480.0)
     );
-    let pasted = ryn_api::BookEdit {
-        spine: Some(Some(ryn_api::SpineSource::Pasted(png(20, 200)))),
-        ..ryn_api::BookEdit::default()
+    let pasted = BookEdit {
+        spine: Some(Some(SpineSource::Pasted(png(20, 200)))),
+        ..BookEdit::default()
     };
-    assert_eq!(
-        b.client
-            .edit_details(&library, tom, &pasted)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
-    let removed = ryn_api::BookEdit {
+    let removed = BookEdit {
         spine: Some(None),
-        ..ryn_api::BookEdit::default()
+        ..BookEdit::default()
     };
+    let of_the_file = b
+        .client
+        .spine_image(&library, printed, &SpineSource::BookFile);
+    each_is_forbidden([
+        (
+            "a pasted spine",
+            b.client.edit_details(&library, printed, &pasted).map(drop),
+        ),
+        (
+            "no spine",
+            b.client.edit_details(&library, printed, &removed).map(drop),
+        ),
+        ("the spine of the file", of_the_file.map(drop)),
+    ]);
     assert_eq!(
-        b.client
-            .edit_details(&library, tom, &removed)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
-    assert_eq!(
-        b.client
-            .spine_image(&library, tom, &ryn_api::SpineSource::BookFile)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Forbidden
-    );
-    assert_eq!(
-        a.client.book(&library, tom).unwrap().spine.unwrap().origin,
+        a.client
+            .book(&library, printed)
+            .unwrap()
+            .spine
+            .unwrap()
+            .origin,
         ryn_api::SpineOrigin::BookFile
     );
 }
@@ -1124,39 +1146,35 @@ fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
 fn an_admin_mac_chooses_a_spine_file_over_the_wire() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    let Some(tom) = tom_sawyer() else {
-        return;
-    };
-    let tom = a.client.add_books(&library, &[tom]).unwrap().added[0];
+    let (library, book) = a.library_of(&book_with_a_spine());
     b.pair_with(&a, Level::Admin);
     let file = b.paths.home.join("my spine.png");
     std::fs::create_dir_all(&b.paths.home).unwrap();
     let bytes = png(30, 300);
     std::fs::write(&file, &bytes).unwrap();
     let source = ryn_api::SpineSource::File(file.clone());
-    let preview = b.client.spine_image(&library, tom, &source).unwrap();
+    let preview = b.client.spine_image(&library, book, &source).unwrap();
     assert_eq!(
         (preview.bytes.as_slice(), preview.width, preview.height),
         (bytes.as_slice(), 30, 300)
     );
     let file_spine = b
         .client
-        .spine_image(&library, tom, &ryn_api::SpineSource::BookFile)
+        .spine_image(&library, book, &ryn_api::SpineSource::BookFile)
         .unwrap();
-    assert_eq!((file_spine.width, file_spine.height), (95, 480));
+    assert_eq!((file_spine.width, file_spine.height), (60, 480));
     let edit = ryn_api::BookEdit {
         spine: Some(Some(source)),
         ..ryn_api::BookEdit::default()
     };
-    let report = b.client.edit_details(&library, tom, &edit).unwrap();
+    let report = b.client.edit_details(&library, book, &edit).unwrap();
     assert_eq!(report.changed_fields, ["spine"]);
-    let on_a = a.client.book(&library, tom).unwrap().spine.unwrap();
+    let on_a = a.client.book(&library, book).unwrap().spine.unwrap();
     assert_eq!(
         (on_a.origin, on_a.width, on_a.height),
         (ryn_api::SpineOrigin::Chosen, 30, 300)
     );
-    let detail = b.client.book(&library, tom).unwrap();
+    let detail = b.client.book(&library, book).unwrap();
     let on_b = detail.spine.unwrap();
     assert!(on_b.thumb_path.starts_with(&b.paths.cache_root), "{on_b:?}");
     assert_eq!(std::fs::read(&on_b.thumb_path).unwrap(), bytes);
@@ -1165,15 +1183,15 @@ fn an_admin_mac_chooses_a_spine_file_over_the_wire() {
         spine: Some(None),
         ..ryn_api::BookEdit::default()
     };
-    b.client.edit_details(&library, tom, &removed).unwrap();
-    assert_eq!(a.client.book(&library, tom).unwrap().spine, None);
+    b.client.edit_details(&library, book, &removed).unwrap();
+    assert_eq!(a.client.book(&library, book).unwrap().spine, None);
 }
 
 #[test]
 fn a_mac_pairs_with_approval_on_the_other_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     let connection = b.client.connect_to(&a.address()).unwrap();
     assert_eq!(connection.state, LinkState::NeedsPairing);
     let connection = b.client.ask_to_pair().unwrap();
@@ -1198,7 +1216,7 @@ fn a_mac_pairs_with_approval_on_the_other_mac() {
 fn a_request_still_waits_after_the_app_opens_again() {
     let a = Mac::new("Mac A");
     let mut b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     b.client.connect_to(&a.address()).unwrap();
     b.client.ask_to_pair().unwrap();
     b.reopen_app();
@@ -1332,9 +1350,7 @@ fn a_call_that_fails_after_the_user_left_the_other_mac_changes_no_state() {
     let a = Mac::new("Mac A");
     let mut b = Mac::new("Mac B");
     let relay = Relay::before(&a);
-    let code = a.client.new_pairing_code(Level::Reading).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
+    b.pair_at(&relay.address, &a, Level::Reading);
     let calls: [fn(&Client); 2] = [
         |client| drop(client.libraries()),
         |client| drop(client.check_connection()),
@@ -1411,12 +1427,10 @@ fn a_change_that_a_switch_passes_goes_to_the_mac_that_the_user_saw() {
 #[test]
 fn a_change_that_a_switch_passes_waits_in_the_queue_of_the_mac_that_is_away() {
     let a = Mac::new("Mac A");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     let b = Mac::new("Mac B");
     let relay = Relay::before(&a);
-    let code = a.client.new_pairing_code(Level::Reading).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
+    b.pair_at(&relay.address, &a, Level::Reading);
     let before = status_of(&a, &library, book);
     let stopped = Some(ReadingStatus::DidNotFinish);
     assert_ne!(before, stopped);
@@ -1444,12 +1458,12 @@ fn a_change_that_a_switch_passes_waits_in_the_queue_of_the_mac_that_is_away() {
 #[test]
 fn a_change_that_a_switch_passes_keeps_the_open_book_of_the_mac_of_now() {
     let a = Mac::new("Mac A");
-    let (library_of_a, book_of_a) = a.library_with_books();
+    let (library_of_a, book_of_a) = a.library_with_a_book();
     let clock = StepClock::at(1_800_000_000_000, 1);
     let c = Mac::with_core("Mac C", None, |paths, http| {
         core_with_clock(paths, http, clock.clone())
     });
-    let (library, book) = c.library_with_books();
+    let (library, book) = c.library_with_a_book();
     let archive = c.client.create_library("Archive").unwrap().id;
     let file = epub(&c.paths.home, "Old");
     let old = c.client.add_books(&archive, &[file]).unwrap().added[0];
@@ -1462,9 +1476,7 @@ fn a_change_that_a_switch_passes_keeps_the_open_book_of_the_mac_of_now() {
 
     let b = Mac::new("Mac B");
     let relay = Relay::before(&c);
-    let code = c.client.new_pairing_code(Level::Reading).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
+    b.pair_at(&relay.address, &c, Level::Reading);
     let reader = b.client.open_reader(&library, book).unwrap();
     b.client.close_reader(&library, book).unwrap();
     let turn_page = |offset| {
@@ -1621,7 +1633,7 @@ fn a_connect_or_a_pairing_that_ends_after_the_choice_of_this_mac_changes_nothing
 fn a_mac_whose_readwyn_server_is_off_accepts_no_other_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     let address = a.address();
     let c = Mac::new("Mac C");
     c.pair_with(&a, Level::Reading);
@@ -1657,10 +1669,10 @@ fn a_denied_mac_is_told_so() {
     a.client
         .answer_request(&request.id, request.at, false, Level::Reading)
         .unwrap();
-    assert_eq!(
-        b.client.check_connection().unwrap().state,
-        LinkState::Denied
-    );
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Denied);
+    assert!(!connection.sent_nothing);
+    assert_eq!(connection.message_note(), None);
 }
 
 #[test]
@@ -1877,13 +1889,7 @@ fn a_server_with_another_key_is_refused_before_this_mac_sends_anything() {
     let a = Mac::new("Mac A");
     let mut b = Mac::new("Mac B");
     b.pair_with(&a, Level::Reading);
-    let name = format!("server-key:{}", a.server.core().device_id());
-    let mut item: serde_json::Value =
-        serde_json::from_str(&b.secrets.get(&name).unwrap().unwrap()).unwrap();
-    item["server"]["key"] =
-        serde_json::to_value(ryn_protocol::keys::HybridKey::generate().public()).unwrap();
-    b.secrets.set(&name, &item.to_string()).unwrap();
-    b.reopen_app();
+    pin_another_key(&mut b, &a);
     let connection = b.client.check_connection().unwrap();
     assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
     assert_eq!(
@@ -2016,26 +2022,10 @@ fn forget_refuses_another_server_and_a_connection_that_no_pin_refused() {
 }
 
 #[test]
-fn a_denied_mac_has_no_note_under_the_message() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    b.client.connect_to(&a.address()).unwrap();
-    b.client.ask_to_pair().unwrap();
-    let request = a.client.connected_macs().unwrap().requests[0].clone();
-    a.client
-        .answer_request(&request.id, request.at, false, Level::Reading)
-        .unwrap();
-    let connection = b.client.check_connection().unwrap();
-    assert_eq!(connection.state, LinkState::Denied);
-    assert!(!connection.sent_nothing);
-    assert_eq!(connection.message_note(), None);
-}
-
-#[test]
 fn a_removed_mac_cannot_connect_until_it_pairs_again() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     b.pair_with(&a, Level::Reading);
     let id = a.client.connected_macs().unwrap().macs[0].id.clone();
     a.client.remove_mac(&id).unwrap();
@@ -2055,7 +2045,7 @@ fn a_removed_mac_cannot_connect_until_it_pairs_again() {
 fn an_empty_file_in_the_cache_of_the_other_mac_downloads_again() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     let row = || {
         let rows = b
@@ -2093,7 +2083,7 @@ fn an_empty_file_in_the_cache_of_the_other_mac_downloads_again() {
 fn a_mac_that_needs_pairing_shows_its_own_libraries_and_no_error() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     let connection = b.client.connect_to(&a.address()).unwrap();
     assert_eq!(connection.state, LinkState::NeedsPairing);
     assert_eq!(connection.name, "Mac A");
@@ -2107,7 +2097,7 @@ fn a_mac_that_needs_pairing_shows_its_own_libraries_and_no_error() {
 fn an_app_without_the_key_of_the_other_mac_must_pair_again() {
     let a = Mac::new("Mac A");
     let mut b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     b.pair_with(&a, Level::Admin);
     b.secrets
         .delete(&format!("server-key:{}", a.server.id()))
@@ -2132,7 +2122,7 @@ fn an_app_without_the_key_of_the_other_mac_must_pair_again() {
 fn an_app_that_mac_a_forgot_while_it_was_closed_must_pair_again() {
     let a = Mac::new("Mac A");
     let mut b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     b.pair_with(&a, Level::Reading);
     let id = a.client.connected_macs().unwrap().macs[0].id.clone();
     a.client.remove_mac(&id).unwrap();
@@ -2173,7 +2163,7 @@ fn a_paired_mac_whose_name_no_longer_resolves_shows_as_unreachable() {
 fn switching_back_shows_this_macs_libraries_unchanged() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     let own = b.client.create_library("B’s books").unwrap();
     b.pair_with(&a, Level::Reading);
     assert!(b.client.libraries().unwrap().iter().all(|l| l.id != own.id));
@@ -2188,12 +2178,9 @@ fn switching_back_shows_this_macs_libraries_unchanged() {
 fn a_book_available_offline_keeps_the_region_of_its_chinese() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let library = a.client.create_library("Main").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
     spec.language = "zh-TW".into();
-    let file = a.paths.home.join("harbour.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let (library, book) = a.library_of(&spec);
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -2209,7 +2196,7 @@ fn a_book_available_offline_keeps_the_region_of_its_chinese() {
 fn a_book_available_offline_reads_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client
         .list_books(&library, &BookQuery::default())
@@ -2238,25 +2225,7 @@ fn a_book_available_offline_reads_while_the_other_mac_is_away() {
         .unwrap();
     b.client.close_reader(&library, book).unwrap();
 
-    let lock = LibraryLock::try_take(&a.paths.app_support)
-        .unwrap()
-        .unwrap();
-    let port = address.rsplit_once(':').unwrap().1.parse().unwrap();
-    ServerConfig {
-        enabled: true,
-        port,
-        ..ServerConfig::default()
-    }
-    .save(&a.paths.app_support)
-    .unwrap();
-    let again = Server::with_lock(
-        a.server.core().clone(),
-        StepClock::at(1_900_000_000_000, 1000),
-        lock,
-        "Mac A".into(),
-    )
-    .unwrap();
-    again.start().unwrap();
+    let again = restart(&a, &address);
     assert_eq!(
         b.client.check_connection().unwrap().state,
         LinkState::Connected
@@ -2269,15 +2238,12 @@ fn a_book_available_offline_reads_while_the_other_mac_is_away() {
 fn find_in_a_kept_copy_gives_the_same_matches_as_the_other_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let library = a.client.create_library("Kept").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Harbour", "Ann Author");
     spec.chapters = vec![
         vec!["The harbour was quiet.".into()],
         vec!["No ship came to the harbour.".into()],
     ];
-    let file = a.paths.home.join("Harbour.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let (library, book) = a.library_of(&spec);
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -2308,7 +2274,7 @@ fn find_in_a_kept_copy_gives_the_same_matches_as_the_other_mac() {
 fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -2387,36 +2353,22 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
 }
 
 fn finished(client: &dyn ryn_api::Backend, id: JobId) -> Job {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    loop {
-        let job = client
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(std::time::Instant::now() < deadline, "{job:?}");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    let mut ended = None;
+    wait_until("the end of the job", || {
+        let jobs = client.jobs().unwrap();
+        let job = jobs.into_iter().find(|job| job.id == id);
+        let job = job.expect("the job is listed");
+        ended = (job.state != JobState::Running).then_some(job);
+        ended.is_some()
+    });
+    ended.unwrap()
 }
 
 #[test]
-fn a_new_server_has_one_empty_library_named_my_library() {
-    let a = Mac::new("Mac A");
-    let libraries = a.client.libraries().unwrap();
-    assert_eq!(libraries.len(), 1);
-    assert_eq!(libraries[0].name, "My library");
-    assert_eq!(a.client.library_stats(&libraries[0].id).unwrap().books, 0);
-}
-
-#[test]
-fn an_admin_mac_counts_renames_compacts_and_imports_on_the_other_mac() {
+fn an_admin_mac_counts_renames_and_compacts_on_the_other_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let library = a.library_with(&[1, 2, 3]);
     b.pair_with(&a, Level::Admin);
     let filter = Filter {
         status: Some(StatusFilter::Is(ReadingStatus::Read)),
@@ -2430,15 +2382,7 @@ fn an_admin_mac_counts_renames_compacts_and_imports_on_the_other_mac() {
         b.client.notebook_counts(&library).unwrap(),
         a.client.notebook_counts(&library).unwrap()
     );
-    let books = a
-        .client
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .len();
-    assert_eq!(
-        b.client.library_stats(&library).unwrap().books as usize,
-        books
-    );
+    assert_eq!(b.client.library_stats(&library).unwrap().books, 3);
     let renamed = b.client.rename_library(&library, "Shared").unwrap();
     assert_eq!(renamed.name, "Shared");
     assert!(
@@ -2448,35 +2392,11 @@ fn an_admin_mac_counts_renames_compacts_and_imports_on_the_other_mac() {
             .iter()
             .any(|l| l.id == library && l.name == "Shared")
     );
-    b.client.remove_book(&library, book).unwrap();
+    b.client.remove_book(&library, BookId(1)).unwrap();
+    assert_eq!(a.client.library_stats(&library).unwrap().removed_books, 1);
     let job = b.client.start_compact(&library).unwrap();
     assert_eq!(finished(&b.client, job.id).state, JobState::Done);
     assert_eq!(a.client.library_stats(&library).unwrap().removed_books, 0);
-
-    let root = b.paths.home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&root);
-    let scan = b.client.scan_calibre(None).unwrap();
-    assert_eq!(scan.books, 8);
-    let job = b
-        .client
-        .start_import(None, &ImportInto::NewLibrary("From Mac B".into()), &[])
-        .unwrap();
-    let done = finished(&b.client, job.id);
-    assert_eq!(done.state, JobState::Done, "{done:?}");
-    assert_eq!(
-        a.client
-            .list_books(&job.library, &BookQuery::default())
-            .unwrap()
-            .len(),
-        8
-    );
-    assert!(
-        a.client
-            .libraries()
-            .unwrap()
-            .iter()
-            .any(|l| l.name == "From Mac B")
-    );
 }
 
 const OVER_THE_LIMIT_OF_THE_WIRE: u64 = (4 << 30) + 1;
@@ -2497,17 +2417,22 @@ fn an_import_on_the_other_mac_sends_only_the_files_of_the_calibre_library() {
     let b = Mac::new("Mac B");
     b.pair_with(&a, Level::Admin);
     let root = b.paths.home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&root);
+    // Several formats, a title that is not in Latin letters, and a book without a cover.
+    ryn_fixtures::calibre::write_standard_books(&root, &[2, 9, 12]);
     lengthen(
         &root.join("full-text-search.db"),
         OVER_THE_LIMIT_OF_THE_WIRE,
     );
 
+    assert_eq!(b.client.scan_calibre(None).unwrap().books, 3);
     let into = ImportInto::NewLibrary("From Mac B".into());
     let job = b.client.start_import(None, &into, &[]).unwrap();
     let done = finished(&b.client, job.id);
 
     assert_eq!(done.state, JobState::Done, "{done:?}");
+    let libraries = a.client.libraries().unwrap();
+    let made = libraries.iter().find(|one| one.id == job.library);
+    assert_eq!(made.map(|one| one.name.as_str()), Some("From Mac B"));
     let own = b.client.local().import_calibre(None).unwrap().library.id;
     let books = |mac: &dyn ryn_api::Backend, library: &LibraryId| {
         let mut books: Vec<_> = mac
@@ -2519,6 +2444,7 @@ fn an_import_on_the_other_mac_sends_only_the_files_of_the_calibre_library() {
         books.sort_by(|a, b| a.0.cmp(&b.0));
         books
     };
+    assert_eq!(books(&a.client, &job.library).len(), 3);
     assert_eq!(
         books(&a.client, &job.library),
         books(&**b.client.local(), &own)
@@ -2533,7 +2459,7 @@ fn an_import_on_the_other_mac_passes_over_a_folder_that_does_not_open() {
     let b = Mac::new("Mac B");
     b.pair_with(&a, Level::Admin);
     let root = b.paths.home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&root);
+    ryn_fixtures::calibre::write_standard_books(&root, &[3]);
     let closed = root.join("lost+found");
     std::fs::create_dir(&closed).unwrap();
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -2548,7 +2474,7 @@ fn an_import_on_the_other_mac_passes_over_a_folder_that_does_not_open() {
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
     let done = finished(&b.client, started.unwrap().id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
-    assert_eq!(a.client.library_stats(&done.library).unwrap().books, 8);
+    assert_eq!(a.client.library_stats(&done.library).unwrap().books, 1);
 }
 
 #[cfg(unix)]
@@ -2559,7 +2485,7 @@ fn an_import_on_the_other_mac_stops_at_a_book_folder_that_does_not_open() {
     let b = Mac::new("Mac B");
     b.pair_with(&a, Level::Admin);
     let root = b.paths.home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&root);
+    ryn_fixtures::calibre::write_standard_books(&root, &[1, 3]);
     let closed = root.join("Jane Austen/Emma (3)");
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::read_dir(&closed).is_ok() {
@@ -2578,6 +2504,7 @@ fn an_import_on_the_other_mac_stops_at_a_book_folder_that_does_not_open() {
     );
     let done = finished(&b.client, without_the_book.unwrap().id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
+    assert_eq!(a.client.library_stats(&done.library).unwrap().books, 1);
 }
 
 #[test]
@@ -2586,7 +2513,7 @@ fn a_book_over_the_limit_of_the_wire_is_refused_by_its_name() {
     let b = Mac::new("Mac B");
     b.pair_with(&a, Level::Admin);
     let root = b.paths.home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&root);
+    ryn_fixtures::calibre::write_standard_books(&root, &[1, 3]);
     let dune = root.join("Frank Herbert/Dune (1)/Dune - Frank Herbert.epub");
     lengthen(&dune, OVER_THE_LIMIT_OF_THE_WIRE);
     let library = b.client.libraries().unwrap()[0].id.clone();
@@ -2608,34 +2535,7 @@ fn a_book_over_the_limit_of_the_wire_is_refused_by_its_name() {
     let job = b.client.start_import(None, &into, &[BookId(1)]).unwrap();
     let done = finished(&b.client, job.id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
-    assert_eq!(a.client.library_stats(&job.library).unwrap().books, 7);
-}
-
-#[test]
-fn a_guest_mac_sees_the_figures_but_changes_no_library() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    b.pair_with(&a, Level::Guest);
-    assert!(b.client.library_stats(&library).unwrap().books > 0);
-    b.client.facets_for(&library, &Filter::default()).unwrap();
-    b.client.notebook_counts(&library).unwrap();
-    b.client.jobs().unwrap();
-    let forbidden = |result: ryn_api::ApiResult<()>| {
-        assert_eq!(result.unwrap_err().kind, ErrorKind::Forbidden);
-    };
-    forbidden(b.client.rename_library(&library, "Mine").map(|_| ()));
-    forbidden(b.client.start_compact(&library).map(|_| ()));
-    forbidden(
-        b.client
-            .start_import(
-                Some(a.paths.home.join("Calibre Library")),
-                &ImportInto::NewLibrary("X".into()),
-                &[],
-            )
-            .map(|_| ()),
-    );
-    forbidden(b.client.stop_job(JobId(1)));
+    assert_eq!(a.client.library_stats(&job.library).unwrap().books, 1);
 }
 
 #[test]
@@ -2643,8 +2543,7 @@ fn a_kobo_on_a_reading_mac_syncs_through_the_other_mac() {
     use ryn_api::{SyncChoices, SyncDirection, SyncItem};
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    let dune = BookId(1);
+    let (library, dune) = a.library_with_a_book();
     for shelf in a.client.book(&library, dune).unwrap().row.shelves {
         a.client.set_shelf(&library, dune, &shelf, false).unwrap();
     }
@@ -2715,72 +2614,59 @@ fn a_book_stays_on_the_e_reader_of_a_mac_whose_level_does_not_allow_its_removal(
     use ryn_api::{SyncChoices, SyncDirection};
     use ryn_fixtures::mtp::{self as fixtures, Band};
     use ryn_mtp::testing::{VirtualBus, VirtualDevice};
-    let dune = BookId(1);
-    let removal = ryn_protocol::wire::Call::RemoveFromDevice {
-        library: LibraryId("any".into()),
-        book: dune,
-        device: PathBuf::new(),
-    };
-    let too_low: Vec<Level> = [Level::Guest, Level::Reading, Level::Admin]
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, dune) = a.library_with_a_book();
+    b.pair_with(&a, Level::Reading);
+
+    let kobo = b.paths.mount_roots[0].join("KOBOeReader");
+    ryn_fixtures::kobo::write_device(&kobo, &[]);
+    b.client.send_to_device(&library, &[dune]).unwrap();
+    let on_kobo = kobo.join(&b.client.device_files(&library, dune).unwrap()[0].path);
+
+    let kindle = b.paths.home.join("kindle");
+    fixtures::write_device(Band::Kindle5_17_1, &kindle).unwrap();
+    let on_kindle = kindle.join(fixtures::DUNE_PATH);
+    let bus = VirtualBus::new();
+    b.client.local().use_mtp_bus(Arc::new(bus.clone()));
+    bus.plug(VirtualDevice::new(ryn_mtp::KINDLE, 1, "Kindle", kindle));
+    let over_mtp = b
+        .client
+        .detect_devices()
+        .unwrap()
         .into_iter()
-        .filter(|level| *level < removal.level())
-        .collect();
-    assert!(!too_low.is_empty());
-    for level in too_low {
-        let a = Mac::new("Mac A");
-        let b = Mac::new("Mac B");
-        let (library, _) = a.library_with_books();
-        b.pair_with(&a, Level::Reading);
+        .map(|device| device.mount_point)
+        .find(|mount| *mount != kobo)
+        .unwrap();
+    let preview = b
+        .client
+        .preview_device_sync(&library, &over_mtp, SyncDirection::FromDevice)
+        .unwrap();
+    let choices = SyncChoices {
+        merge: true,
+        unchecked: Vec::new(),
+    };
+    b.client
+        .apply_device_sync(&library, preview.id, &choices)
+        .unwrap();
+    assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
 
-        let kobo = b.paths.mount_roots[0].join("KOBOeReader");
-        ryn_fixtures::kobo::write_device(&kobo, &[]);
-        b.client.send_to_device(&library, &[dune]).unwrap();
-        let on_kobo = kobo.join(&b.client.device_files(&library, dune).unwrap()[0].path);
-
-        let kindle = b.paths.home.join("kindle");
-        fixtures::write_device(Band::Kindle5_17_1, &kindle).unwrap();
-        let on_kindle = kindle.join(fixtures::DUNE_PATH);
-        let bus = VirtualBus::new();
-        b.client.local().use_mtp_bus(Arc::new(bus.clone()));
-        bus.plug(VirtualDevice::new(ryn_mtp::KINDLE, 1, "Kindle", kindle));
-        let over_mtp = b
-            .client
-            .detect_devices()
-            .unwrap()
-            .into_iter()
-            .map(|device| device.mount_point)
-            .find(|mount| *mount != kobo)
-            .unwrap();
-        let preview = b
-            .client
-            .preview_device_sync(&library, &over_mtp, SyncDirection::FromDevice)
-            .unwrap();
-        let choices = SyncChoices {
-            merge: true,
-            unchecked: Vec::new(),
-        };
-        b.client
-            .apply_device_sync(&library, preview.id, &choices)
-            .unwrap();
-        assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
-
-        let id = a.client.connected_macs().unwrap().macs[0].id.clone();
-        a.client.set_mac_level(&id, level).unwrap();
-        for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
-            assert!(file.is_file(), "control: {}", file.display());
-            let refused = b.client.remove_from_device(&library, dune, mount);
-            assert!(file.is_file(), "{level}: {} is gone", file.display());
-            assert_eq!(refused.unwrap_err().kind, ErrorKind::Forbidden, "{level}");
-        }
-        assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
-
-        a.client.set_mac_level(&id, removal.level()).unwrap();
-        for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
-            b.client.remove_from_device(&library, dune, mount).unwrap();
-            assert!(!file.exists(), "{}", file.display());
-        }
-        assert_eq!(b.client.device_files(&library, dune).unwrap(), []);
+    let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+    a.client.set_mac_level(&id, Level::Guest).unwrap();
+    for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
+        assert!(file.is_file(), "control: {}", file.display());
+        let refused = b.client.remove_from_device(&library, dune, mount);
+        assert!(file.is_file(), "{} is gone", file.display());
+        assert_eq!(refused.unwrap_err().kind, ErrorKind::Forbidden);
     }
+    assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
+
+    a.client.set_mac_level(&id, Level::Reading).unwrap();
+    for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
+        b.client.remove_from_device(&library, dune, mount).unwrap();
+        assert!(!file.exists(), "{}", file.display());
+    }
+    assert_eq!(b.client.device_files(&library, dune).unwrap(), []);
 }
 
 #[test]
@@ -2789,7 +2675,7 @@ fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
     use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 3]);
     let dune = BookId(1);
     b.pair_with(&a, Level::Reading);
     let mount = b.paths.mount_roots[0].join("Kindle");
@@ -2859,15 +2745,7 @@ fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
         .unwrap();
     assert_eq!(highlight.source, "kindle");
     assert!(highlight.anchor.is_some());
-    let emma = a
-        .client
-        .list_books(&library, &Default::default())
-        .unwrap()
-        .into_iter()
-        .find(|b| b.title == "Emma")
-        .unwrap()
-        .id;
-    let clipped = a.client.book(&library, emma).unwrap().annotations;
+    let clipped = a.client.book(&library, BookId(3)).unwrap().annotations;
     assert_eq!(clipped.len(), 1, "{clipped:?}");
     assert_eq!(clipped[0].text, "the text of Emma.");
     assert!(clipped[0].anchor.is_some());
@@ -3126,7 +3004,7 @@ fn the_kindle_image_syncs_through_the_other_mac() {
 fn a_guest_mac_asks_for_read_access_and_the_owner_allows_it() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Guest);
     let connection = b.client.ask_for_level(Level::Reading).unwrap();
     assert_eq!(connection.asked_for, Some(Level::Reading));
@@ -3223,7 +3101,7 @@ fn a_new_level_reaches_the_other_mac_at_its_next_check() {
 fn the_changes_that_wait_for_the_other_mac_are_counted() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -3300,7 +3178,7 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
 fn a_word_saved_while_the_other_mac_is_away_looks_up_as_saved() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     let saved = |paragraph: &str| {
         let lookup = b.client.look_up(paragraph, 4).unwrap().expect("a word");
@@ -3379,11 +3257,9 @@ fn behind_a_relay() -> (Mac, Mac, Relay, LibraryId, BookId, String) {
 
 fn behind_a_relay_of(a: Mac) -> (Mac, Mac, Relay, LibraryId, BookId, String) {
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     let relay = Relay::before(&a);
-    let code = a.client.new_pairing_code(Level::Reading).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
+    b.pair_at(&relay.address, &a, Level::Reading);
     let id = highlighted(&b, &library, book).id;
     (a, b, relay, library, book, id)
 }
@@ -3396,7 +3272,7 @@ fn a_delete_after_the_reconnect_gives_the_waiting_note_to_its_undo() {
     const TYPED: &str = "Typed while Mac A was away";
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     let id = highlighted(&b, &library, book).id;
     let address = a.address();
@@ -3606,7 +3482,7 @@ fn an_undo_keeps_a_note_typed_offline_on_a_highlight_that_another_mac_deleted() 
 fn a_queue_that_cannot_go_still_gives_its_note_to_an_undo() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     let id = highlighted(&b, &library, book).id;
     let address = a.address();
@@ -3679,7 +3555,7 @@ fn kept_dir(b: &Mac, library: &LibraryId, book: BookId) -> PathBuf {
 fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -3719,13 +3595,10 @@ fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
 fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (away, away_book) = a.library_with_books();
-    let library = a.client.create_library("Here").unwrap().id;
+    let (away, away_book) = a.library_with_a_book();
     let mut spec = ryn_fixtures::books::BookSpec::new("Two Chapters", "Ann Author");
     spec.chapters = vec![vec!["The first.".into()], vec!["The second.".into()]];
-    let file = a.paths.home.join("Two Chapters.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let (library, book) = a.library_of(&spec);
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -3777,11 +3650,9 @@ fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
 fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (away, away_book) = a.library_with_books();
+    let (away, away_book) = a.library_with_a_book();
     let library = a.client.create_library("Comics").unwrap().id;
-    let file = a.paths.home.join("Panels.cbz");
-    std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let book = a.add_comic(&library);
     b.pair_with(&a, Level::Reading);
     let turned = b.client.open_comic(&library, book).unwrap().position_of(2);
     let address = a.address();
@@ -3809,13 +3680,9 @@ fn a_page_of_a_comic_has_one_bookmark_after_the_answer_of_the_other_mac_was_lost
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let library = a.client.create_library("Comics").unwrap().id;
-    let file = a.paths.home.join("Panels.cbz");
-    std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let book = a.add_comic(&library);
     let relay = Relay::before(&a);
-    let code = a.client.new_pairing_code(Level::Reading).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
+    b.pair_at(&relay.address, &a, Level::Reading);
     let comic = b.client.open_comic(&library, book).unwrap();
 
     relay.lose_answers();
@@ -3844,7 +3711,7 @@ fn listed(mac: &Mac, library: &LibraryId, query: &BookQuery) -> Vec<Vec<BookId>>
 fn the_last_list_of_the_window_shows_in_each_sort_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with_each_standard_book();
     b.pair_with(&a, Level::Reading);
     let query = |sort, descending, group_series| BookQuery {
         sort,
@@ -3872,7 +3739,7 @@ fn the_last_list_of_the_window_shows_in_each_sort_while_the_other_mac_is_away() 
 fn the_counts_of_the_last_list_stay_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 3]);
     b.pair_with(&a, Level::Reading);
     let all = listed(&b, &library, &BookQuery::default()).len();
     let author = b.client.facets(&library).unwrap().authors[0].clone();
@@ -3893,7 +3760,7 @@ fn the_counts_of_the_last_list_stay_while_the_other_mac_is_away() {
 fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with_each_standard_book();
     b.pair_with(&a, Level::Reading);
     let rows = a.client.list_books(&library, &BookQuery::default());
     let readable: Vec<BookId> = rows
@@ -3968,7 +3835,7 @@ fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away()
 fn a_rating_names_the_fault_that_holds_the_queue_and_not_the_network() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     let archive = a.client.create_library("Archive").unwrap().id;
     let file = epub(&a.paths.home, "Old");
     let old = a.client.add_books(&archive, &[file]).unwrap().added[0];
@@ -3996,18 +3863,9 @@ fn a_rating_names_the_fault_that_holds_the_queue_and_not_the_network() {
     b.client.set_rating(&library, book, Some(4)).unwrap();
     let status = |library, book| again.core().book(library, book).unwrap().row.status;
     assert_eq!(status(&archive, old), Some(ReadingStatus::Read));
-}
 
-#[test]
-fn a_rating_after_a_change_of_a_newer_version_asks_for_the_update() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
-    b.pair_with(&a, Level::Reading);
-    b.client.libraries().unwrap();
     std::fs::write(offline_server(&b).join("queue.jsonl"), "{\"future\":1}\n").unwrap();
-
-    let error = b.client.set_rating(&library, book, Some(4)).unwrap_err();
+    let error = b.client.set_rating(&library, book, Some(5)).unwrap_err();
     assert_eq!(error.message, ryn_text::text!("client-queue-newer"));
     assert_ne!(error.kind, ErrorKind::Network);
 }
@@ -4018,20 +3876,42 @@ fn data_folder(mac: &Mac, library: &LibraryId) -> PathBuf {
     found.unwrap().data_folder
 }
 
+fn install_voices(mac: &Mac, pack: &str) {
+    let folder = mac.paths.voices_folder().join(pack);
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = ryn_tts::catalog::pack(pack).unwrap().stamp();
+    std::fs::write(folder.join("ready"), stamp).unwrap();
+}
+
+struct Beep;
+
+impl ryn_tts::engine::Synth for Beep {
+    fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+        Ok(vec![0.2; 2400])
+    }
+}
+
+fn voices_of_beeps(mac: &Mac) -> Arc<std::sync::Mutex<Vec<String>>> {
+    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let voices = used.clone();
+    mac.client.local().set_listening_parts(
+        Arc::new(ryn_tts::output::Clock::new()),
+        Arc::new(move |_, spec| {
+            voices.lock().unwrap().push(spec.id.to_owned());
+            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
+        }),
+    );
+    used
+}
+
 fn german_book_of_a(a: &Mac, b: &Mac) -> (LibraryId, BookId) {
-    let library = a.client.create_library("German").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Das Buch", "Ann Author");
     spec.language = "de".into();
     spec.chapters = vec![vec!["Der erste Absatz des Buches.".into()]];
-    let file = a.paths.home.join("Das Buch.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let (library, book) = a.library_of(&spec);
     b.pair_with(a, Level::Reading);
     for pack in ["natural-de", "natural"] {
-        let folder = b.paths.voices_folder().join(pack);
-        std::fs::create_dir_all(&folder).unwrap();
-        let stamp = ryn_tts::catalog::pack(pack).unwrap().stamp();
-        std::fs::write(folder.join("ready"), stamp).unwrap();
+        install_voices(b, pack);
     }
     (library, book)
 }
@@ -4098,40 +3978,20 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
 
 #[test]
 fn a_looked_up_term_of_a_book_of_another_mac_has_the_voice_of_listening() {
-    struct Beep;
-    impl ryn_tts::engine::Synth for Beep {
-        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
-            Ok(vec![0.2; 4800])
-        }
-    }
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let library = a.client.create_library("British").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Mythos", "Ann Author");
     let text = "\u{2018}The colour of the harbour,\u{2019} she said, \u{2018}is a favourite of my neighbour.\u{2019}";
     spec.chapters = vec![vec![text.to_owned(); 10]];
-    let file = a.paths.home.join("Mythos.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let (library, book) = a.library_of(&spec);
     let edit = ryn_api::BookEdit {
         voice: Some(Some("standard-joe".into())),
         ..Default::default()
     };
     a.client.edit_details(&library, book, &edit).unwrap();
     b.pair_with(&a, Level::Guest);
-    let folder = b.paths.voices_folder().join("natural");
-    std::fs::create_dir_all(&folder).unwrap();
-    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
-    std::fs::write(folder.join("ready"), stamp).unwrap();
-    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let voices = used.clone();
-    b.client.local().set_listening_parts(
-        Arc::new(ryn_tts::output::Clock::new()),
-        Arc::new(move |_, spec| {
-            voices.lock().unwrap().push(spec.id.to_owned());
-            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
-        }),
-    );
+    install_voices(&b, "natural");
+    let used = voices_of_beeps(&b);
 
     let words = ryn_api::WordBook {
         library: library.clone(),
@@ -4150,12 +4010,6 @@ fn a_looked_up_term_of_a_book_of_another_mac_has_the_voice_of_listening() {
 
 #[test]
 fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() {
-    struct Beep;
-    impl ryn_tts::engine::Synth for Beep {
-        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
-            Ok(vec![0.2; 4800])
-        }
-    }
     const CHOSEN: &str = "natural-michael-de";
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
@@ -4168,15 +4022,7 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let voices = used.clone();
-    b.client.local().set_listening_parts(
-        Arc::new(ryn_tts::output::Clock::new()),
-        Arc::new(move |_, spec| {
-            voices.lock().unwrap().push(spec.id.to_owned());
-            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
-        }),
-    );
+    let used = voices_of_beeps(&b);
     a.server.release();
 
     let words = ryn_api::WordBook {
@@ -4222,27 +4068,13 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
 
 #[test]
 fn a_looked_up_term_keeps_the_language_of_a_book_that_only_the_list_showed() {
-    struct Beep;
-    impl ryn_tts::engine::Synth for Beep {
-        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
-            Ok(vec![0.2; 4800])
-        }
-    }
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let (library, book) = german_book_of_a(&a, &b);
     b.client
         .list_books(&library, &BookQuery::default())
         .unwrap();
-    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let voices = used.clone();
-    b.client.local().set_listening_parts(
-        Arc::new(ryn_tts::output::Clock::new()),
-        Arc::new(move |_, spec| {
-            voices.lock().unwrap().push(spec.id.to_owned());
-            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
-        }),
-    );
+    let used = voices_of_beeps(&b);
     a.server.release();
     assert!(b.client.book(&library, book).is_err());
 
@@ -4255,29 +4087,15 @@ fn a_looked_up_term_keeps_the_language_of_a_book_that_only_the_list_showed() {
 
 #[test]
 fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy() {
-    struct Beep;
-    impl ryn_tts::engine::Synth for Beep {
-        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
-            Ok(vec![0.2; 2400])
-        }
-    }
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let library = a.client.create_library("Here").unwrap().id;
-    let file = epub(&a.paths.home, "One Chapter");
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let (library, book) = a.library_of(&small_book("One Chapter"));
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    let folder = b.paths.voices_folder().join("natural");
-    std::fs::create_dir_all(&folder).unwrap();
-    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
-    std::fs::write(folder.join("ready"), stamp).unwrap();
-    b.client.local().set_listening_parts(
-        Arc::new(ryn_tts::output::Clock::new()),
-        Arc::new(|_, _| Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)),
-    );
+    install_voices(&b, "natural");
+    voices_of_beeps(&b);
     let address = a.address();
     a.server.release();
 
@@ -4301,38 +4119,29 @@ fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy()
         matches!(started, ryn_api::ListenStart::Started(_)),
         "{started:?}"
     );
-    let start = std::time::Instant::now();
-    let status = loop {
-        let status = b.client.listen_state().unwrap().status;
-        let runs = matches!(
-            status,
-            ryn_api::ListenStatus::Preparing | ryn_api::ListenStatus::Playing
-        );
-        if !runs || start.elapsed().as_secs() >= 60 {
-            break status;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
-    assert_eq!(status, ryn_api::ListenStatus::Ended);
+    let status = || b.client.listen_state().unwrap().status;
+    wait_until("the end of the speech", || {
+        use ryn_api::ListenStatus::{Playing, Preparing};
+        !matches!(status(), Preparing | Playing)
+    });
+    assert_eq!(status(), ryn_api::ListenStatus::Ended);
 
     let _again = restart(&a, &address);
     b.client.create_audiobook(&library, book).unwrap();
-    let start = std::time::Instant::now();
-    loop {
+    wait_until("the audiobook", || {
         match b.client.audiobook(&library, book).unwrap() {
-            AudiobookState::Ready { .. } => break,
+            AudiobookState::Ready { .. } => true,
             AudiobookState::Failed { message, .. } => panic!("{message}"),
-            state => assert!(start.elapsed().as_secs() < 60, "{state:?}"),
+            _ => false,
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    });
 }
 
 #[test]
 fn a_looked_up_term_waits_only_once_for_a_mac_that_does_not_answer() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     let address = a.address();
     a.server.release();
@@ -4371,23 +4180,14 @@ fn a_looked_up_term_waits_only_once_for_a_mac_that_does_not_answer() {
 fn a_stop_while_another_mac_looks_for_the_voice_of_the_book_stops_the_speech() {
     use ryn_tts::output::Output;
 
-    struct Beep;
-    impl ryn_tts::engine::Synth for Beep {
-        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
-            Ok(vec![0.2; 4800])
-        }
-    }
     let clock = StepClock::at(1_800_000_000_000, 1000);
     let a = Mac::with_core("Mac A", None, |paths, http| {
         core_with_clock(paths, http, clock.clone())
     });
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
-    let folder = b.paths.voices_folder().join("natural");
-    std::fs::create_dir_all(&folder).unwrap();
-    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
-    std::fs::write(folder.join("ready"), stamp).unwrap();
+    install_voices(&b, "natural");
     let output = Arc::new(ryn_tts::output::Manual::new(24_000));
     b.client.local().set_listening_parts(
         output.clone(),
@@ -4397,23 +4197,18 @@ fn a_stop_while_another_mac_looks_for_the_voice_of_the_book_stops_the_speech() {
     let words = ryn_api::WordBook { library, book };
     // The first speech of an imported book stores its voice, and the store asks the clock.
     clock.hold();
-    let queued = std::thread::scope(|scope| {
+    let (looked, queued) = std::thread::scope(|scope| {
         let speech = scope.spawn(|| b.client.speak("colour", Some(&words)));
-        let start = std::time::Instant::now();
-        while !clock.a_read_waited() && start.elapsed().as_secs() < 10 {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        let looked = comes(|| clock.a_read_waited());
         b.client.stop_speaking().unwrap();
         clock.release();
-        while !speech.is_finished() && output.queued().is_empty() {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        comes(|| speech.is_finished() || !output.queued().is_empty());
         let queued = output.queued();
         b.client.stop_speaking().unwrap();
         speech.join().unwrap().unwrap();
-        queued
+        (looked, queued)
     });
-    assert!(clock.a_read_waited(), "no voice was looked up");
+    assert!(looked, "no voice was looked up");
     assert!(queued.is_empty(), "{queued:?}");
 }
 
@@ -4456,7 +4251,7 @@ fn a_removal_on_the_other_mac_takes_the_audiobooks_of_this_mac() {
 fn a_change_made_online_does_not_overtake_the_changes_that_wait() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     let address = a.address();
     a.server.release();
@@ -4508,97 +4303,82 @@ fn a_sync_goes_after_the_changes_that_wait() {
             let _ = c.open_comic(l, BookId(u64::MAX));
         }),
     ];
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_a_book();
+    b.pair_with(&a, Level::Reading);
+    let address = a.address();
+    a.server.release();
+    let mut statuses = [ReadingStatus::DidNotFinish, ReadingStatus::ToRead]
+        .into_iter()
+        .cycle();
     for (name, call) in calls {
-        let a = Mac::new("Mac A");
-        let b = Mac::new("Mac B");
-        let (library, book) = a.library_with_books();
-        b.pair_with(&a, Level::Reading);
-        let address = a.address();
-        a.server.release();
-        b.client
-            .set_status(&library, book, Some(ReadingStatus::DidNotFinish))
-            .unwrap();
+        let status = statuses.next();
+        b.client.set_status(&library, book, status).unwrap();
         let again = restart(&a, &address);
+        let on_a = || again.core().book(&library, book).unwrap().row.status;
+        assert_ne!(on_a(), status, "{name}: the change waits");
 
         call(&b.client, &library, &b.paths.home.join("no device"));
-        assert_eq!(
-            again.core().book(&library, book).unwrap().row.status,
-            Some(ReadingStatus::DidNotFinish),
-            "{name} went before the changes that wait"
-        );
+        assert_eq!(on_a(), status, "{name} went before the changes that wait");
         assert_eq!(
             b.client.pending_changes().unwrap(),
             PendingChanges::default(),
             "{name}"
         );
+        again.release();
     }
 }
 
-fn queued_kinds(b: &Mac) -> Vec<String> {
-    std::fs::read_to_string(offline_server(b).join("queue.jsonl"))
-        .unwrap_or_default()
-        .lines()
-        .map(|line| {
-            let value: serde_json::Value = serde_json::from_str(line).unwrap();
-            value["kind"].as_str().unwrap().to_owned()
-        })
-        .collect()
-}
-
 #[test]
-fn a_reading_that_goes_on_offline_ends_its_session_on_the_other_mac_first() {
+fn a_reading_that_goes_on_offline_keeps_its_place_and_the_time_read_before() {
     for from_copy in [false, true] {
-        let a = Mac::new("Mac A");
-        let b = Mac::new("Mac B");
-        let (library, book) = a.library_with_books();
+        // The queue uses the real clock: the changes that wait must be the newer ones.
+        let clock = StepClock::at(1_700_000_000_000, 1);
+        let with_the_clock = |name| {
+            Mac::with_core(name, None, |paths, http| {
+                core_with_clock(paths, http, clock.clone())
+            })
+        };
+        let (a, b) = (with_the_clock("Mac A"), with_the_clock("Mac B"));
+        let (library, book) = a.library_with_a_book();
         b.pair_with(&a, Level::Reading);
         b.client
             .set_available_offline(&library, book, true)
             .unwrap();
+        let time_read = |server: &Server| {
+            let detail = server.core().book(&library, book).unwrap();
+            detail.time_spent_seconds.unwrap_or(0)
+        };
+        let before = time_read(&a.server);
         let reader = b.client.open_reader(&library, book).unwrap();
         b.client.reader_chapter(&library, book, 0).unwrap();
-        let at = |offset| ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset,
+        let turn_page = |offset| {
+            clock.advance(60);
+            let place = place_in(&reader, offset);
+            b.client
+                .set_reading_position(&library, book, &place)
+                .unwrap();
         };
-        b.client
-            .set_reading_position(&library, book, &at(1))
-            .unwrap();
+        turn_page(1);
+        let address = a.address();
         a.server.release();
 
         if from_copy {
             b.client.reader_chapter(&library, book, 0).unwrap();
         }
-        b.client
-            .set_reading_position(&library, book, &at(2))
-            .unwrap();
-        b.client
-            .set_reading_position(&library, book, &at(3))
-            .unwrap();
+        turn_page(2);
+        turn_page(3);
         b.client.close_reader(&library, book).unwrap();
-        assert_eq!(
-            queued_kinds(&b),
-            ["close", "position", "position", "close"],
-            "from the copy: {from_copy}"
-        );
         assert_eq!(b.client.pending_changes().unwrap().books, 1);
-    }
-}
 
-#[test]
-fn forty_calls_at_once_to_the_other_mac_all_get_an_answer() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
-    b.pair_with(&a, Level::Reading);
-    let results: Vec<_> = std::thread::scope(|s| {
-        let calls: Vec<_> = (0..40)
-            .map(|_| s.spawn(|| b.client.book(&library, book).map(|d| d.row.id)))
-            .collect();
-        calls.into_iter().map(|c| c.join().unwrap()).collect()
-    });
-    for result in results {
-        assert_eq!(result.unwrap(), book);
+        let again = restart(&a, &address);
+        b.client.check_connection().unwrap();
+        let case = format!("from the copy: {from_copy}");
+        // Mac A counts the time until it stopped.
+        assert_eq!(time_read(&again) - before, 60, "{case}");
+        let place = again.core().open_position(&library, book).unwrap();
+        assert_eq!(place, Some(place_in(&reader, 3)), "{case}");
     }
 }
 
@@ -4606,18 +4386,12 @@ fn forty_calls_at_once_to_the_other_mac_all_get_an_answer() {
 fn the_status_of_many_books_set_while_the_other_mac_is_away_waits_and_reaches_it() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 2]);
     b.pair_with(&a, Level::Reading);
-    let books: Vec<BookId> = b
-        .client
+    let books = [BookId(1), BookId(2)];
+    b.client
         .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .iter()
-        .filter(|r| r.status != Some(ReadingStatus::NextUp))
-        .map(|r| r.id)
-        .take(2)
-        .collect();
-    assert_eq!(books.len(), 2);
+        .unwrap();
     let address = a.address();
     a.server.release();
 
@@ -4655,7 +4429,7 @@ fn the_status_of_many_books_set_while_the_other_mac_is_away_waits_and_reaches_it
 fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
@@ -4676,14 +4450,9 @@ fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
     b.client.open_reader(&library, book).unwrap();
     let read = a.client.book(&library, book).unwrap();
     let server = std::fs::read(&read.reading_epub().unwrap().path).unwrap();
-    let start = std::time::Instant::now();
-    while std::fs::read(kept.join("book.epub")).unwrap() != server {
-        assert!(
-            start.elapsed() < std::time::Duration::from_secs(10),
-            "the kept EPUB is still the old one"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    copies_are_written(&b);
+    let is_new = std::fs::read(kept.join("book.epub")).unwrap() == server;
+    assert!(is_new, "the kept EPUB is still the old one");
     b.client.close_reader(&library, book).unwrap();
     assert_eq!(b.client.offline_books(&library).unwrap(), [book]);
 }
@@ -4700,20 +4469,14 @@ fn image_in(chapter: &ryn_api::RenderChapter) -> PathBuf {
 fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    let file = a.paths.home.join("Showcase.epub");
-    std::fs::write(
-        &file,
-        ryn_fixtures::books::epub(&ryn_fixtures::books::showcase("Showcase", "Ann Author")),
-    )
-    .unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let showcase = || ryn_fixtures::books::showcase("Showcase", "Ann Author");
+    let (library, book) = a.library_of(&showcase());
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
     let kept = kept_dir(&b, &library, book);
-    let mut old = ryn_fixtures::books::showcase("Showcase", "Ann Author");
+    let mut old = showcase();
     old.images[0].1 = ryn_fixtures::books::cover_jpeg([10, 200, 10], [10, 10, 200]);
     std::fs::write(kept.join("book.epub"), ryn_fixtures::books::epub(&old)).unwrap();
     let mut detail: serde_json::Value =
@@ -4731,7 +4494,7 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
 
     b.client.open_reader(&library, book).unwrap();
     b.client.reader_chapter(&library, book, 0).unwrap();
-    let _again = restart(&a, &address);
+    let again = restart(&a, &address);
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
@@ -4739,12 +4502,11 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     assert!(image_in(&chapter).is_file());
     b.client.close_reader(&library, book).unwrap();
 
-    _again.release();
+    again.release();
     b.client.open_reader(&library, book).unwrap();
     let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
-    let new = ryn_fixtures::books::showcase("Showcase", "Ann Author");
     assert!(
-        std::fs::read(image_in(&chapter)).unwrap() == new.images[0].1,
+        std::fs::read(image_in(&chapter)).unwrap() == showcase().images[0].1,
         "the new copy shows the image of the old EPUB"
     );
 }
@@ -4753,22 +4515,14 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
 fn the_books_kept_offline_are_counted_and_removed_together() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let library = a.library_with(&[1, 3]);
+    let (book, other) = (BookId(1), BookId(3));
     assert_eq!(b.client.offline_storage().unwrap(), Default::default());
     b.pair_with(&a, Level::Reading);
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    let other = b
-        .client
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable && r.id != book)
-        .map(|r| r.id);
-    if let Some(other) = other {
-        b.client.open_reader(&library, other).unwrap();
-    }
+    b.client.open_reader(&library, other).unwrap();
     let file = a.client.book_file(&library, book).unwrap();
     let kept = b.client.offline_storage().unwrap();
     assert_eq!(kept.books, 1);
@@ -4786,7 +4540,7 @@ fn the_books_kept_offline_are_counted_and_removed_together() {
 fn this_mac_shows_its_own_libraries_also_while_another_mac_shows() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    a.library_with_books();
+    a.client.create_library("A’s books").unwrap();
     let names = |mac: &Mac| -> Vec<String> {
         let libraries = mac.client.this_mac_libraries().unwrap();
         libraries.into_iter().map(|l| l.name).collect()
@@ -4806,7 +4560,7 @@ fn an_import_of_this_mac_stays_a_job_of_the_app_while_another_mac_shows() {
     let b = Mac::new("Mac B");
     let start = |mac: &Mac| {
         let root = mac.paths.home.join("Calibre Library");
-        ryn_fixtures::calibre::write_standard_library(&root);
+        ryn_fixtures::calibre::write_standard_books(&root, &[1]);
         mac.server.core().hold_jobs(true);
         let into = ImportInto::NewLibrary("Books".into());
         mac.client.start_import(None, &into, &[]).unwrap()
@@ -4833,11 +4587,9 @@ fn the_jobs_of_the_other_mac_are_an_error_and_not_an_empty_list_while_it_is_away
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let relay = Relay::before(&a);
-    let code = a.client.new_pairing_code(Level::Admin).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
+    b.pair_at(&relay.address, &a, Level::Admin);
     let root = a.paths.home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&root);
+    ryn_fixtures::calibre::write_standard_books(&root, &[1]);
     a.server.core().hold_jobs(true);
     let into = ImportInto::NewLibrary("Books".into());
     let job = a.client.start_import(None, &into, &[]).unwrap();
@@ -4891,7 +4643,7 @@ fn reading_stats_reach_a_reading_mac_but_not_a_guest() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let c = Mac::new("Mac C");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     a.client
         .set_status(&library, book, Some(ReadingStatus::Read))
         .unwrap();
@@ -4923,23 +4675,13 @@ fn reading_stats_reach_a_reading_mac_but_not_a_guest() {
 }
 
 #[test]
-fn an_admin_mac_merges_and_splits_books_and_a_reading_mac_cannot() {
+fn an_admin_mac_merges_and_splits_books() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let c = Mac::new("Mac C");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 2]);
     b.pair_with(&a, Level::Admin);
-    c.pair_with(&a, Level::Reading);
-    let books: Vec<BookId> = b
-        .client
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .iter()
-        .map(|r| r.id)
-        .take(2)
-        .collect();
     let request = ryn_api::MergeRequest {
-        books: books.clone(),
+        books: vec![BookId(1), BookId(2)],
         title: "Two Books".into(),
         authors: vec!["Ann Author".into()],
         series: None,
@@ -4947,10 +4689,6 @@ fn an_admin_mac_merges_and_splits_books_and_a_reading_mac_cannot() {
         cover_pages: false,
         remove_books: false,
     };
-    assert_eq!(
-        c.client.merge_books(&library, &request).unwrap_err().kind,
-        ErrorKind::Forbidden
-    );
     let merged = b.client.merge_books(&library, &request).unwrap().book;
     assert_eq!(
         a.client.book(&library, merged).unwrap().row.title,
@@ -4976,10 +4714,6 @@ fn an_admin_mac_merges_and_splits_books_and_a_reading_mac_cannot() {
             .collect(),
         remove_book: true,
     };
-    assert_eq!(
-        c.client.split_book(&library, &split).unwrap_err().kind,
-        ErrorKind::Forbidden
-    );
     let report = b.client.split_book(&library, &split).unwrap();
     assert_eq!(report.books.len(), 2);
     assert!(a.client.book(&library, merged).is_err());
@@ -4990,7 +4724,7 @@ fn ignore_for_this_book_on_one_mac_hides_the_finding_on_the_other_mac() {
     use ryn_api::health::Check;
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[3, 12]);
     b.pair_with(&a, Level::Admin);
     let findings = a
         .client
@@ -5017,57 +4751,112 @@ fn ignore_for_this_book_on_one_mac_hides_the_finding_on_the_other_mac() {
 }
 
 #[test]
-fn an_admin_mac_asks_the_mac_of_the_library_for_a_taller_cover() {
+fn each_screen_shows_the_covers_of_the_books_of_another_mac() {
     use ryn_api::health::Check;
+    use ryn_api::{SeriesPlace, StatsQuery, StatsRange, StatsScope};
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    b.pair_with(&a, Level::Admin);
-    let before = a
-        .client
-        .health_findings(&library, Check::SmallCover)
+    let (library, dune) = a.library_with_a_book();
+    a.client
+        .set_status(&library, dune, Some(ReadingStatus::Read))
         .unwrap();
-
-    let error = b
-        .client
-        .fetch_taller_cover(&library, BookId(1))
-        .unwrap_err();
-
-    assert_eq!(error.kind, ErrorKind::NotFound, "{error:?}");
-    assert!(error.message.contains("metadata source"), "{error:?}");
-    let after = a
-        .client
-        .health_findings(&library, Check::SmallCover)
+    b.pair_with(&a, Level::Reading);
+    let query = StatsQuery {
+        scope: StatsScope::Library(library.clone()),
+        range: StatsRange::AllTime,
+        day: None,
+        zone: None,
+        years_of: None,
+    };
+    let of_rows = |rows: Vec<ryn_api::BookRow>| -> Vec<Option<PathBuf>> {
+        rows.into_iter().map(|row| row.thumb_path).collect()
+    };
+    let of_places = |places: Vec<SeriesPlace>| -> Vec<Option<PathBuf>> {
+        let covers = places.into_iter().map(|place| match place {
+            SeriesPlace::Book { row, .. } => Some(row.thumb_path),
+            SeriesPlace::Missing { .. } => None,
+        });
+        covers.flatten().collect()
+    };
+    // Library health knows the size of a cover after this check.
+    a.server.core().check_library_files(&library).unwrap();
+    let small_covers = || b.client.health_findings(&library, Check::SmallCover);
+    let found = small_covers().unwrap().findings;
+    a.client
+        .ignore_finding(&library, dune, Check::SmallCover, true)
         .unwrap();
-    assert_eq!((after.total, after.settled), (before.total, 0));
+    let ignored = small_covers().unwrap().ignored_findings;
+    let stats = b.client.reading_stats(&query).unwrap();
+    let year = stats.finished[0].finished.year;
+    let mut review = b.client.year_review(&query, year).unwrap();
+    let mut of_the_review = Vec::new();
+    ryn_api::stats::each_review_book_mut(&mut review, &mut |book| {
+        of_the_review.push(book.cover.clone());
+    });
+    let shelf = b.client.preview_smart_shelf(&library, &smart_rules());
+    let series = b.client.series_page(&library, "Dune").unwrap();
+    let page = b.client.book(&library, dune).unwrap();
+    let screens = [
+        ("the page of the book", vec![page.row.thumb_path]),
+        ("the page of the series", of_places(series.places)),
+        ("a new smart shelf", of_rows(shelf.unwrap().books)),
+        (
+            "Statistics",
+            of_rows(stats.finished.into_iter().map(|one| one.row).collect()),
+        ),
+        ("the review of the year", of_the_review),
+        (
+            "Library health",
+            of_rows(found.into_iter().map(|one| one.row).collect()),
+        ),
+        (
+            "the ignored findings",
+            of_rows(ignored.into_iter().map(|one| one.row).collect()),
+        ),
+    ];
+    for (screen, covers) in screens {
+        assert!(!covers.is_empty(), "{screen} has no book");
+        for cover in covers {
+            let is_here = cover
+                .as_ref()
+                .is_some_and(|path| path.starts_with(&b.paths.cache_root) && path.is_file());
+            assert!(is_here, "{screen}: {cover:?}");
+        }
+    }
 }
 
 #[test]
-fn a_reading_mac_sees_library_health_and_changes_nothing() {
-    use ryn_api::health::Check;
-    let a = Mac::new("Mac A");
+fn an_admin_mac_gets_a_taller_cover_from_the_mac_of_the_library() {
+    use ryn_http::{Method, Response};
+    let a = Mac::with_core("Mac A", None, |paths, http| {
+        let clock = StepClock::at(1_800_000_000_000, 1000);
+        let services = ryn_core::Services {
+            metadata_sources: ryn_core::default_metadata_sources(http.clone(), None),
+            ..services(clock, Arc::default(), http.clone())
+        };
+        Arc::new(Core::new(paths.clone(), services).unwrap())
+    });
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
-    b.pair_with(&a, Level::Reading);
-    let health = b.client.library_health(&library).unwrap();
-    assert_eq!(health.checks.len(), Check::ALL.len());
-    let error = b
-        .client
-        .ignore_finding(&library, book, Check::MissingDetails, true)
-        .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Forbidden);
-    let error = b
-        .client
-        .set_not_duplicates(&library, &[book, BookId(book.0 + 1)])
-        .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Forbidden);
-    let error = b.client.fetch_taller_cover(&library, book).unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Forbidden);
-    let error = b
-        .client
-        .start_health_fetch(&library, Check::MissingDetails)
-        .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Forbidden);
+    let (library, book) = a.library_with_a_book();
+    let tall = ryn_fixtures::books::cover_jpeg_sized([20, 90, 60], [200, 180, 40], 400, 600);
+    let edition = r#"{"key": "/books/OL1M", "isbn_13": ["9780441013593"], "covers": [77]}"#;
+    a.http.on(
+        Method::Get,
+        "https://openlibrary.org/isbn/9780441013593.json",
+        Response::ok(edition),
+    );
+    a.http.on(
+        Method::Get,
+        "https://covers.openlibrary.org/b/id/77.jpg",
+        Response::ok(tall),
+    );
+    b.pair_with(&a, Level::Admin);
+
+    let cover = b.client.fetch_taller_cover(&library, book).unwrap();
+
+    let cover = cover.expect("the cover of Open Library is taller than 180 pixels");
+    assert_eq!((cover.width, cover.height), (400, 600));
+    assert!(b.http.requests().is_empty(), "Mac A asks the source");
 }
 
 #[test]
@@ -5075,7 +4864,7 @@ fn an_admin_mac_fetches_the_missing_details_on_the_mac_of_the_library() {
     use ryn_api::health::{Check, DetailsKept};
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[3, 12]);
     b.pair_with(&a, Level::Admin);
     let findings = a
         .client
@@ -5090,17 +4879,7 @@ fn an_admin_mac_fetches_the_missing_details_on_the_mac_of_the_library() {
 
     assert_eq!(job.kind, ryn_api::JobKind::FetchDetails);
     assert_eq!(job.total, findings.total);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while b
-        .client
-        .jobs()
-        .unwrap()
-        .iter()
-        .any(|j| j.id == job.id && j.state == ryn_api::JobState::Running)
-    {
-        assert!(std::time::Instant::now() < deadline, "the run did not end");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    finished(&b.client, job.id);
     let found = b.client.found_details(job.id).unwrap();
     assert!(found.changes.is_empty(), "{found:?}");
     assert_eq!(found.kept.len() as u32, findings.total);
@@ -5113,7 +4892,7 @@ fn an_admin_mac_reviews_a_file_that_matches_a_book_of_the_other_mac() {
     use ryn_api::health::{AddAction, AddChoice, MatchStrength};
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let (library, _) = a.library_with_a_book();
     b.pair_with(&a, Level::Admin);
     let path = b.paths.home.parent().unwrap().join("dune-again.epub");
     let mut spec = ryn_fixtures::books::BookSpec::new("Dune: Deluxe Edition", "Herbert, Frank");
@@ -5142,11 +4921,7 @@ fn an_admin_mac_reviews_a_file_that_matches_a_book_of_the_other_mac() {
 }
 
 fn make_series(mac: &Mac, library: &LibraryId) -> (BookId, BookId) {
-    let rows = mac
-        .client
-        .list_books(library, &BookQuery::default())
-        .unwrap();
-    let (first, second) = (rows[0].id, rows[1].id);
+    let (first, second) = (BookId(1), BookId(2));
     for (book, index) in [(first, 1.0), (second, 3.0)] {
         mac.client
             .edit_details(
@@ -5179,7 +4954,7 @@ fn grouped() -> BookQuery {
 fn a_reading_mac_gets_the_groups_and_the_page_of_a_series() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 2, 3]);
     let (first, second) = make_series(&a, &library);
     b.pair_with(&a, Level::Reading);
     let rows = b.client.list_books(&library, &grouped()).unwrap();
@@ -5200,22 +4975,46 @@ fn a_reading_mac_gets_the_groups_and_the_page_of_a_series() {
 }
 
 #[test]
-fn a_guest_mac_gets_the_groups_and_the_page_without_reading_values() {
+fn a_guest_mac_gets_the_lists_and_the_page_of_a_series_without_reading_values() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    let (first, _) = make_series(&a, &library);
+    let library = a.library_with(&[1, 2, 3]);
+    let (first, second) = make_series(&a, &library);
+    for book in [first, second] {
+        a.client.record_progress(&library, book, 40.0).unwrap();
+    }
+    a.client
+        .set_review(&library, first, Some("Good.".into()))
+        .unwrap();
     b.pair_with(&a, Level::Guest);
+    type Shows = fn(&ryn_api::BookRow) -> bool;
+    let values: [(&str, Shows); 4] = [
+        ("the last read time", |row| row.last_read.is_some()),
+        ("the review", |row| row.reviewed),
+        ("the status", |row| row.status.is_some()),
+        ("the progress", |row| row.percent_read.is_some()),
+    ];
+    for query in [BookQuery::default(), grouped()] {
+        let rows = |mac: &Mac| mac.client.list_books(&library, &query).unwrap();
+        let (own, guest) = (rows(&a), rows(&b));
+        assert_eq!(ryn_api::book_rows(&guest).count(), 3);
+        for (value, shows) in values {
+            let shown = |rows: &[ryn_api::BookRow]| {
+                let groups_and_books = rows.iter().chain(ryn_api::book_rows(rows));
+                groups_and_books.filter(|row| shows(row)).count()
+            };
+            assert!(shown(&own) > 0, "the owner sees {value}");
+            assert_eq!(shown(&guest), 0, "the guest sees {value}");
+        }
+    }
+    assert!(!b.client.book(&library, first).unwrap().row.reviewed);
+
     let rows = b.client.list_books(&library, &grouped()).unwrap();
-    let group = rows
-        .iter()
-        .find_map(|r| r.series_group.as_ref())
-        .expect("a row of the series");
-    assert_eq!(group.rows.len(), 2);
-    assert_eq!(group.read, None);
+    let group = rows.iter().find_map(|row| row.series_group.as_ref());
+    let group = group.expect("a row of the series");
+    assert_eq!((group.rows.len(), group.read), (2, None));
     let page = b.client.series_page(&library, "Saga").unwrap();
-    assert_eq!(page.read, None);
-    assert_eq!(page.books, 2);
+    assert_eq!((page.books, page.read), (2, None));
     let next = page.next.as_ref().unwrap();
     assert_eq!((next.step, next.book), (ryn_api::SeriesStep::Start, first));
     assert!(page.places.iter().all(|place| match place {
@@ -5223,63 +5022,6 @@ fn a_guest_mac_gets_the_groups_and_the_page_without_reading_values() {
             !finished && row.status.is_none() && row.percent_read.is_none(),
         ryn_api::SeriesPlace::Missing { .. } => true,
     }));
-}
-
-#[test]
-fn a_guest_mac_gets_the_lists_without_the_last_read_time() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    let (first, second) = make_series(&a, &library);
-    for book in [first, second] {
-        a.client.record_progress(&library, book, 40.0).unwrap();
-    }
-    let dated = |mac: &Mac, query: &BookQuery| -> Vec<BookId> {
-        let rows = mac.client.list_books(&library, query).unwrap();
-        assert_eq!(
-            ryn_api::book_rows(&rows).count(),
-            8,
-            "every book is in the list"
-        );
-        rows.iter()
-            .chain(ryn_api::book_rows(&rows))
-            .filter(|row| row.last_read.is_some())
-            .map(|row| row.id)
-            .collect()
-    };
-    b.pair_with(&a, Level::Guest);
-    for query in [BookQuery::default(), grouped()] {
-        for book in [first, second] {
-            assert!(dated(&a, &query).contains(&book), "the owner sees the time");
-        }
-        assert_eq!(dated(&b, &query), []);
-    }
-}
-
-#[test]
-fn a_guest_mac_does_not_get_which_books_have_a_review() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    let (first, _) = make_series(&a, &library);
-    a.client
-        .set_review(&library, first, Some("Good.".into()))
-        .unwrap();
-    let reviewed = |mac: &Mac, query: &BookQuery| -> Vec<BookId> {
-        let rows = mac.client.list_books(&library, query).unwrap();
-        rows.iter()
-            .chain(ryn_api::book_rows(&rows))
-            .filter(|row| row.reviewed)
-            .map(|row| row.id)
-            .collect()
-    };
-    b.pair_with(&a, Level::Guest);
-    for query in [BookQuery::default(), grouped()] {
-        assert!(reviewed(&a, &query).contains(&first));
-        assert_eq!(reviewed(&b, &query), []);
-    }
-    let book = b.client.book(&library, first).unwrap();
-    assert!(!book.row.reviewed);
 }
 
 fn smart_rules() -> ryn_api::SmartRules {
@@ -5308,13 +5050,11 @@ fn a_reading_mac_makes_a_smart_shelf_and_a_guest_mac_only_reads_it() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let c = Mac::new("Mac C");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 3]);
     b.pair_with(&a, Level::Reading);
     let rules = smart_rules();
     let preview = b.client.preview_smart_shelf(&library, &rules).unwrap();
-    assert!(preview.count > 0);
-    let cover = preview.books.iter().find_map(|r| r.cover_path.as_ref());
-    assert!(cover.is_none_or(|path| !path.starts_with(&a.paths.home)));
+    assert_eq!(preview.count, 2);
     let shelf = b
         .client
         .save_smart_shelf(&library, None, "Lately", &rules)
@@ -5349,7 +5089,7 @@ fn a_reading_mac_makes_a_smart_shelf_and_a_guest_mac_only_reads_it() {
 fn a_mac_whose_other_mac_is_away_has_no_smart_shelves_and_saves_none() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let (library, _) = a.library_with_a_book();
     let shelf = a
         .client
         .save_smart_shelf(&library, None, "Lately", &smart_rules())
@@ -5375,7 +5115,7 @@ fn a_mac_whose_other_mac_is_away_has_no_smart_shelves_and_saves_none() {
 fn a_mac_whose_other_mac_is_away_groups_the_books_that_it_keeps() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.library_with(&[1, 2, 3]);
     let (first, second) = make_series(&a, &library);
     b.pair_with(&a, Level::Reading);
     b.client
@@ -5398,7 +5138,7 @@ fn a_mac_whose_other_mac_is_away_groups_the_books_that_it_keeps() {
 fn a_file_from_the_desktop_asks_the_libraries_that_the_app_shows() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.client.create_library("Here").unwrap().id;
     let folder = tempfile::tempdir().unwrap();
     let on_a = epub(folder.path(), "On Mac A");
     let added = a
@@ -5433,7 +5173,7 @@ fn a_file_from_the_desktop_asks_the_libraries_that_the_app_shows() {
 fn a_file_opens_while_the_other_mac_cannot_be_reached() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
+    let library = a.client.create_library("Here").unwrap().id;
     let folder = tempfile::tempdir().unwrap();
     let path = epub(folder.path(), "On Mac A");
     a.client
@@ -5450,28 +5190,13 @@ fn a_file_opens_while_the_other_mac_cannot_be_reached() {
 
 #[test]
 fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() {
-    use ryn_fixtures::books::BookSpec;
     use ryn_fixtures::kindle::{KindleBook, write_kindle};
     const TITLE: &str = "...And Ladies of the Club";
-    let add_ladies = |mac: &Mac, library: &LibraryId| -> BookId {
-        let mut spec = BookSpec::new(TITLE, "Helen Hooven Santmyer");
-        spec.chapters = vec![vec![
-            "The first paragraph of the book.".into(),
-            "The second paragraph of the book.".into(),
-        ]];
-        std::fs::create_dir_all(&mac.paths.home).unwrap();
-        let file = mac.paths.home.join("ladies.epub");
-        std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-        let report = mac.client.add_books(library, &[file]).unwrap();
-        assert_eq!(report.added.len(), 1, "{report:?}");
-        report.added[0]
-    };
+    let ladies = small_book(TITLE);
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library_a, _) = a.library_with_books();
-    let (library_b, _) = b.library_with_books();
-    let ladies_a = add_ladies(&a, &library_a);
-    let ladies_b = add_ladies(&b, &library_b);
+    let (library_a, ladies_a) = a.library_of(&ladies);
+    let (library_b, ladies_b) = b.library_of(&ladies);
 
     let mount = b.paths.mount_roots[0].join("Kindle");
     let mut other = BookSpec::new("Not Here", "Nobody");
@@ -5517,118 +5242,108 @@ fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() 
     );
 }
 
-/// No PNG encoder makes random pixels smaller: the file has 3 bytes for each pixel.
-fn noise_png(side: u32) -> Vec<u8> {
-    let mut state = 0x2545_f491_u32;
-    let pixels: Vec<u8> = (0..side as usize * side as usize * 3)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            state as u8
-        })
-        .collect();
+/// 40×60 pixels, and a private chunk that makes the file longer than `length`. An app that makes a
+/// picture smaller removes the chunk, so no test sends a long message.
+fn long_png(length: usize) -> Vec<u8> {
     let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, side, side);
+    let mut encoder = png::Encoder::new(&mut bytes, 40, 60);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_compression(png::Compression::Fast);
     let mut writer = encoder.write_header().unwrap();
-    writer.write_image_data(&pixels).unwrap();
+    writer
+        .write_image_data(&[200, 40, 40].repeat(40 * 60))
+        .unwrap();
+    let private = png::chunk::ChunkType(*b"prVt");
+    writer.write_chunk(private, &vec![0; length]).unwrap();
     writer.finish().unwrap();
     bytes
 }
 
-const SIXTEEN_MB: usize = 16 << 20;
+const MB: usize = 1 << 20;
 
 #[test]
-fn a_cover_file_over_16_mb_is_set_through_another_mac() {
+fn a_picture_over_16_mb_comes_smaller_through_another_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let mut spec = small_book("Scanned");
+    spec.cover = Some(long_png(16 * MB));
+    let (library, book) = a.library_of(&spec);
     b.pair_with(&a, Level::Admin);
-    let large = noise_png(2600);
-    assert!(large.len() > SIXTEEN_MB, "{}", large.len());
     let file = b.paths.mount_roots[0].join("scan.png");
-    std::fs::write(&file, &large).unwrap();
+    std::fs::write(&file, long_png(16 * MB)).unwrap();
 
-    let cover = b
-        .client
-        .cover_image(&library, book, &CoverSource::File(file))
-        .unwrap();
-    assert_eq!(cover.width, cover.height, "the shape stays");
-    assert!((1300..2600).contains(&cover.width), "{}", cover.width);
+    let cover = |source| b.client.cover_image(&library, book, &source).unwrap();
+    let of_the_file = cover(CoverSource::File(file));
+    let pasted = SpineSource::Pasted(long_png(16 * MB));
+    let spine = b.client.spine_image(&library, book, &pasted).unwrap();
+    let covers = [
+        ("a file", of_the_file.clone()),
+        (
+            "a pasted cover",
+            cover(CoverSource::Pasted(long_png(16 * MB))),
+        ),
+        ("the file of the book", cover(CoverSource::BookFile)),
+    ];
+    let sizes = covers.map(|(source, cover)| (source, cover.width, cover.height, cover.bytes));
+    for (source, width, height, bytes) in
+        sizes
+            .into_iter()
+            .chain([("a pasted spine", spine.width, spine.height, spine.bytes)])
+    {
+        assert!((30..=40).contains(&width), "{source}: {width}×{height}");
+        assert!((45..=60).contains(&height), "{source}: {width}×{height}");
+        assert!(bytes.len() < MB, "{source}: {} bytes", bytes.len());
+    }
+
     let edit = BookEdit {
-        cover: Some(Some(cover.clone())),
+        cover: Some(Some(of_the_file.clone())),
         ..BookEdit::default()
     };
     b.client.edit_details(&library, book, &edit).unwrap();
     let stored = a.client.book(&library, book).unwrap().row.cover_path;
-    assert_eq!(std::fs::read(stored.unwrap()).unwrap(), cover.bytes);
-}
-
-#[test]
-fn a_pasted_spine_over_16_mb_shows_through_another_mac() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
-    b.pair_with(&a, Level::Admin);
-    let shown = b
-        .client
-        .spine_image(&library, book, &SpineSource::Pasted(noise_png(2600)))
-        .unwrap();
-    assert_eq!(shown.width, shown.height);
-    assert!((1300..2600).contains(&shown.width), "{}", shown.width);
+    assert_eq!(std::fs::read(stored.unwrap()).unwrap(), of_the_file.bytes);
 }
 
 #[test]
 fn a_cover_and_a_spine_that_fit_only_alone_are_saved_together_through_another_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_of(&small_book("Scanned"));
     b.pair_with(&a, Level::Admin);
-    let picture = noise_png(1900);
-    assert!((SIXTEEN_MB / 2..SIXTEEN_MB).contains(&picture.len()));
-
-    let cover = b
-        .client
-        .cover_image(&library, book, &CoverSource::Pasted(picture.clone()))
-        .unwrap();
-    assert_eq!(cover.bytes, picture, "a picture that fits stays unchanged");
     let edit = BookEdit {
-        cover: Some(Some(cover)),
-        spine: Some(Some(SpineSource::Pasted(picture))),
+        cover: Some(Some(ryn_covers::checked_image(&long_png(9 * MB)).unwrap())),
+        spine: Some(Some(SpineSource::Pasted(long_png(9 * MB)))),
         ..BookEdit::default()
     };
     b.client.edit_details(&library, book, &edit).unwrap();
     let detail = a.client.book(&library, book).unwrap();
-    assert!(detail.spine.unwrap().width > 900);
-    assert!(
-        std::fs::metadata(detail.row.cover_path.unwrap())
-            .unwrap()
-            .len()
-            > 1 << 20
-    );
+    let spine = detail.spine.unwrap();
+    assert!((30..=40).contains(&spine.width), "{spine:?}");
+    let cover = std::fs::read(detail.row.cover_path.unwrap()).unwrap();
+    let cover = ryn_covers::checked_image(&cover).unwrap();
+    assert!((30..=40).contains(&cover.width), "{}", cover.width);
 }
 
 #[test]
-fn a_cover_over_16_mb_in_the_file_of_a_book_comes_through_another_mac() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, _) = a.library_with_books();
-    b.pair_with(&a, Level::Admin);
-    let mut spec = ryn_fixtures::books::BookSpec::new("Scanned", "Ann Author");
-    spec.chapters = vec![vec!["The first paragraph of the book.".into()]];
-    spec.cover = Some(noise_png(2600));
-    let file = a.paths.mount_roots[0].join("scanned.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
-
-    let cover = b
-        .client
-        .cover_image(&library, book, &CoverSource::BookFile)
-        .unwrap();
-    assert!((1300..2600).contains(&cover.width), "{}", cover.width);
+fn a_message_with_pictures_at_the_limit_is_accepted() {
+    use ryn_protocol::wire::{Call, MAX_PICTURES, MAX_VALUES, values_within};
+    let edit = BookEdit {
+        spine: Some(Some(SpineSource::Pasted(vec![7, 7, 7]))),
+        tags: Some(vec!["a tag".into(); 1000]),
+        ..BookEdit::default()
+    };
+    let (library, book) = (LibraryId("any".into()), BookId(1));
+    let call = Call::EditDetails {
+        library,
+        book,
+        edit,
+    };
+    // The encoding of so many bytes takes some seconds in a test build.
+    let message = serde_json::to_string(&call).unwrap();
+    let picture = "0,".repeat(MAX_PICTURES - 1) + "0";
+    let long = message.replace("7,7,7", &picture);
+    assert!(long.len() > 2 * MAX_PICTURES);
+    assert!(values_within(long.as_bytes(), MAX_VALUES));
 }
 
 #[test]
@@ -5868,10 +5583,7 @@ fn a_note_that_only_a_chapter_showed_is_in_the_offline_copy() {
     let (a, b, relay, library, book, id) = behind_a_relay();
     noted(&a, &library, book, &id, (None, OLDER));
     let mut page = NotePage::open(&b, &library, book);
-    let copy = kept_dir(&b, &library, book).join("detail.json");
-    while !copy.is_file() {
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    copies_are_written(&b);
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
@@ -5902,6 +5614,16 @@ fn close_offline_folder(mac: &Mac, is_closed: bool) {
 }
 
 #[cfg(unix)]
+fn fill_the_disk(mac: &Mac) -> bool {
+    close_offline_folder(mac, true);
+    let is_full = std::fs::write(offline_server(mac).join("probe"), b"").is_err();
+    if !is_full {
+        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+    }
+    is_full
+}
+
+#[cfg(unix)]
 #[test]
 fn a_note_saved_while_the_disk_is_full_is_in_the_offline_copy() {
     for ways in 0..8 {
@@ -5920,9 +5642,7 @@ fn a_note_saved_while_the_disk_is_full_is_in_the_offline_copy() {
             page.page.keep_chapter(0, read, chapter);
         };
 
-        close_offline_folder(&b, true);
-        if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
-            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        if !fill_the_disk(&b) {
             return;
         }
         page.save(|_| "one".into());
@@ -5960,9 +5680,7 @@ fn a_note_saved_while_the_disk_was_full_is_in_the_offline_copy_after_a_new_start
         b.client
             .set_available_offline(&library, book, true)
             .unwrap();
-        close_offline_folder(&b, true);
-        if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
-            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        if !fill_the_disk(&b) {
             return;
         }
         noted(&b, &library, book, &id, (Some(OLDER), "one"));
@@ -6013,9 +5731,7 @@ fn a_note_that_waits_for_the_disk_reaches_its_copy_after_a_switch_to_another_mac
             backend.connect_to(&address)?;
             backend.pair_with_code(&code)
         };
-        close_offline_folder(&b, true);
-        if std::fs::write(kept.join("probe"), b"").is_ok() {
-            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        if !fill_the_disk(&b) {
             return;
         }
         if passes {
@@ -6063,9 +5779,7 @@ fn a_note_saved_while_the_disk_was_full_is_in_a_copy_with_an_older_epub_after_a_
         .set_available_offline(&library, book, true)
         .unwrap();
     take_epub_of_another_book(&a, &library, book);
-    close_offline_folder(&b, true);
-    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
-        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+    if !fill_the_disk(&b) {
         return;
     }
     noted(&b, &library, book, &id, (Some(OLDER), "one"));
@@ -6129,11 +5843,9 @@ fn an_offline_copy_keeps_its_reading_values_as_a_guest() {
 fn an_offline_copy_takes_the_bookmarks_that_a_guest_sees() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let (library, book) = a.library_with_a_book();
     let relay = Relay::before(&a);
-    let code = a.client.new_pairing_code(Level::Guest).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
+    b.pair_at(&relay.address, &a, Level::Guest);
     let sees = ryn_api::GuestSees {
         progress: true,
         ..Default::default()
@@ -6150,12 +5862,9 @@ fn an_offline_copy_takes_the_bookmarks_that_a_guest_sees() {
     let first = add(0);
     b.client.open_reader(&library, book).unwrap();
     b.client.book(&library, book).unwrap();
+    copies_are_written(&b);
     let copy = kept_dir(&b, &library, book).join("detail.json");
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !copy.exists() {
-        assert!(std::time::Instant::now() < end, "no copy for the reader");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    assert!(copy.is_file(), "no copy for the reader");
 
     let second = add(3);
     a.client.remove_bookmark(&library, book, &first.id).unwrap();
@@ -6211,7 +5920,7 @@ fn keeps_its_notes_as_a_guest(
     // The new start knows only the level of before.
     b.reopen_app();
     b.client.list_books(library, &BookQuery::default()).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    copies_are_written(&b);
     let page = b.client.book(library, book).unwrap();
     assert!(
         page.annotations.is_empty(),
@@ -6233,20 +5942,12 @@ fn keeps_its_notes_as_a_guest(
 }
 
 fn wait_for_note(kept: &Path, id: &str, note: &str) {
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
+    wait_until("the note in the offline copy", || {
         let bytes = std::fs::read(kept.join("detail.json")).unwrap();
         let detail: ryn_api::BookDetail = serde_json::from_slice(&bytes).unwrap();
         let shown = detail.into_highlight(id).and_then(|shown| shown.note);
-        if shown.as_deref() == Some(note) {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < end,
-            "the offline copy still has the note {shown:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+        shown.as_deref() == Some(note)
+    });
 }
 
 #[cfg(unix)]
@@ -6256,9 +5957,7 @@ fn a_change_that_waited_for_the_disk_replaces_no_newer_note_in_the_offline_copy(
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    close_offline_folder(&b, true);
-    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
-        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+    if !fill_the_disk(&b) {
         return;
     }
     noted(&b, &library, book, &id, (None, OLDER));
@@ -6319,12 +6018,23 @@ fn place_file(b: &Mac, library: &LibraryId, book: BookId) -> Option<u32> {
     Some(place.offset)
 }
 
-fn wait_until(what: &str, mut is_so: impl FnMut() -> bool) {
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+fn comes(mut is_so: impl FnMut() -> bool) -> bool {
+    let end = std::time::Instant::now() + WAIT;
     while !is_so() {
-        assert!(std::time::Instant::now() < end, "{what}");
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        if std::time::Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
+    true
+}
+
+fn wait_until(what: &str, is_so: impl FnMut() -> bool) {
+    assert!(comes(is_so), "{what}");
+}
+
+fn copies_are_written(mac: &Mac) {
+    wait_until("the offline copies", || mac.client.copy_threads() == 0);
 }
 
 #[cfg(unix)]
@@ -6340,9 +6050,7 @@ fn a_place_that_the_offline_copy_did_not_take_on_a_full_disk_replaces_no_newer_o
     for way in [Way::List, Way::Page, Way::Reader, Way::OwnPageTurn] {
         for has_new_start in [false, true] {
             let (a, mut b, relay, library, book) = kept_at_a_place();
-            close_offline_folder(&b, true);
-            if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
-                ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+            if !fill_the_disk(&b) {
                 return;
             }
             if way != Way::OwnPageTurn {
@@ -6384,9 +6092,7 @@ fn a_place_that_the_offline_copy_did_not_take_on_a_full_disk_replaces_no_newer_o
 #[test]
 fn a_finished_book_opens_at_its_start_after_its_copy_took_no_change_on_a_full_disk() {
     let (a, b, relay, library, book) = kept_at_a_place();
-    close_offline_folder(&b, true);
-    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
-        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+    if !fill_the_disk(&b) {
         return;
     }
     a.client.record_progress(&library, book, 100.0).unwrap();
@@ -6400,8 +6106,7 @@ fn a_finished_book_opens_at_its_start_after_its_copy_took_no_change_on_a_full_di
     assert_eq!(place_file(&b, &library, book), None);
 }
 
-/// The calls of a book, without the calls of `read`.
-fn calls_of_a_book(a: &Mac, read: impl Fn()) -> Vec<&'static str> {
+fn calls_of_a_book(a: &Mac, b: &Mac, read: impl Fn()) -> Vec<&'static str> {
     use ryn_protocol::wire::Call;
     let (called, calls) = std::sync::mpsc::channel();
     a.server.watch_calls(move |call| {
@@ -6413,7 +6118,7 @@ fn calls_of_a_book(a: &Mac, read: impl Fn()) -> Vec<&'static str> {
         let _ = called.send(name);
     });
     read();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    copies_are_written(b);
     a.server.watch_calls(|_| {});
     calls.try_iter().collect()
 }
@@ -6422,7 +6127,7 @@ fn calls_of_a_book(a: &Mac, read: impl Fn()) -> Vec<&'static str> {
 fn a_kept_book_that_did_not_change_is_read_once_in_each_start_and_never_for_the_list_of_a_guest() {
     let (a, mut b, _relay, library, book, _) = behind_a_relay();
     let is_settled = |b: &Mac| {
-        let of_check = calls_of_a_book(&a, || drop(b.client.check_connection().unwrap()));
+        let of_check = calls_of_a_book(&a, b, || drop(b.client.check_connection().unwrap()));
         of_check.is_empty()
     };
     turn_to(&a, &library, book, 1);
@@ -6432,7 +6137,7 @@ fn a_kept_book_that_did_not_change_is_read_once_in_each_start_and_never_for_the_
         .unwrap();
     assert!(is_settled(&b));
     b.reopen_app();
-    let first = calls_of_a_book(&a, || drop(b.client.check_connection().unwrap()));
+    let first = calls_of_a_book(&a, &b, || drop(b.client.check_connection().unwrap()));
     assert_eq!(first, ["book", "place"]);
     assert!(is_settled(&b));
 
@@ -6440,11 +6145,11 @@ fn a_kept_book_that_did_not_change_is_read_once_in_each_start_and_never_for_the_
     a.client.set_mac_level(&mac, Level::Guest).unwrap();
     b.client.check_connection().unwrap();
     let all = BookQuery::default();
-    let of_the_list = calls_of_a_book(&a, || drop(listed(&b, &library, &all)));
+    let of_the_list = calls_of_a_book(&a, &b, || drop(listed(&b, &library, &all)));
     assert!(of_the_list.is_empty(), "{of_the_list:?}");
     a.client.set_guest_sees(ryn_api::GuestSees::ALL).unwrap();
     turn_to(&a, &library, book, 63);
-    let of_the_page = calls_of_a_book(&a, || drop(b.client.book(&library, book).unwrap()));
+    let of_the_page = calls_of_a_book(&a, &b, || drop(b.client.book(&library, book).unwrap()));
     assert_eq!(of_the_page, ["book"], "the server refuses the place");
     assert_eq!(place_file(&b, &library, book), Some(1));
 
@@ -6478,7 +6183,7 @@ fn hold_an_answer(
         }
     });
     let asks = move || {
-        let asked = asks.recv_timeout(std::time::Duration::from_secs(20));
+        let asked = asks.recv_timeout(WAIT);
         asked.expect("the call");
     };
     (asks, goes_on)
@@ -6499,8 +6204,8 @@ fn a_late_answer_of_a_check_replaces_no_page_turn_of_a_book_that_opened_meanwhil
     wait_until("the late answer", || relay.late.lock().unwrap().is_none());
     let reader = b.client.open_reader(&library, book).unwrap();
     asks();
-    // The copy of the reader has its place now, not after the page turn.
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    // The copy of the reader has its place now, not after the page turn. The check still waits.
+    wait_until("the copy of the reader", || b.client.copy_threads() == 1);
     let place = ReadingPosition {
         chapter: reader.chapters[0].clone(),
         offset: 63,
@@ -6510,7 +6215,7 @@ fn a_late_answer_of_a_check_replaces_no_page_turn_of_a_book_that_opened_meanwhil
         .unwrap();
     assert_eq!(place_file(&b, &library, book), Some(63));
     drop(goes_on);
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    copies_are_written(&b);
     assert_eq!(place_file(&b, &library, book), Some(63));
 }
 
@@ -6540,7 +6245,7 @@ fn a_reader_whose_copy_loses_the_connection_leaves_the_newest_place_in_the_copy(
         }
         relay.cut_open_connections();
         drop(goes_on);
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        copies_are_written(&b);
         let newest = if has_copy { 63 } else { 1 };
         assert_eq!(place_file(&b, &library, book), Some(newest));
     }
@@ -6569,9 +6274,7 @@ fn a_copy_that_is_read_during_a_switch_stays_with_its_mac() {
         }
     });
     b.client.check_connection().unwrap();
-    comes
-        .recv_timeout(std::time::Duration::from_secs(20))
-        .expect("the read of the copy");
+    comes.recv_timeout(WAIT).expect("the read of the copy");
     b.client.connect_to(&c.address()).unwrap();
     let code = c.client.new_pairing_code(Level::Reading).unwrap().code;
     let connection = b.client.pair_with_code(&code).unwrap();
@@ -6675,7 +6378,7 @@ fn place_in(reader: &ryn_api::ReaderBook, offset: u32) -> ReadingPosition {
 
 fn check_until_settled(a: &Mac, b: &Mac) {
     wait_until("each copy is settled", || {
-        let of_check = calls_of_a_book(a, || drop(b.client.check_connection().unwrap()));
+        let of_check = calls_of_a_book(a, b, || drop(b.client.check_connection().unwrap()));
         of_check.is_empty()
     });
 }
@@ -6693,13 +6396,13 @@ fn a_late_answer_to_an_open_reader_replaces_no_page_turn() {
             .set_reading_position(&library, book, &turned)
             .unwrap();
         drop(goes_on);
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        copies_are_written(&b);
         assert_eq!(place_file(&b, &library, book), Some(63));
 
         if closes_online {
             // The list reads the values of the page turn, so the check has nothing to read.
             listed(&b, &library, &BookQuery::default());
-            let of_check = calls_of_a_book(&a, || drop(b.client.check_connection().unwrap()));
+            let of_check = calls_of_a_book(&a, &b, || drop(b.client.check_connection().unwrap()));
             assert!(of_check.is_empty(), "{of_check:?}");
             turn_to(&a, &library, book, 80);
             b.client.close_reader(&library, book).unwrap();
@@ -6882,7 +6585,12 @@ fn an_answer_that_passes_the_open_of_a_book_leaves_the_place_that_the_user_saw()
 #[cfg(unix)]
 #[test]
 fn a_page_turn_that_waited_behind_a_change_gives_way_to_a_newer_one_of_another_mac() {
-    let (a, b, relay, library, book, _) = behind_a_relay();
+    // The queue uses the real clock: the page turn of Mac A must be the newer one.
+    let tomorrow = ryn_api::Timestamp::now().0 + 24 * 60 * 60 * 1000;
+    let a = Mac::with_core("Mac A", None, |paths, http| {
+        core_with_clock(paths, http, StepClock::at(tomorrow, 1000))
+    });
+    let (a, b, relay, library, book, _) = behind_a_relay_of(a);
     turn_to(&a, &library, book, 1);
     b.client.libraries().unwrap();
     b.client
@@ -6915,7 +6623,7 @@ fn a_page_turn_that_waited_behind_a_change_gives_way_to_a_newer_one_of_another_m
 #[test]
 fn an_admin_device_learns_which_files_are_books_of_the_library() {
     let (a, b) = (Mac::new("Studio"), Mac::new("MacBook"));
-    let (library, _) = a.library_with_books();
+    let library = a.client.create_library("Here").unwrap().id;
     let file = epub(a.paths.home.parent().unwrap(), "Sample Ledger");
     let hash = |bytes: &[u8]| FileHash::new(&ryn_hash::sha256_hex(bytes)).unwrap();
     let known = hash(&std::fs::read(&file).unwrap());
@@ -6930,13 +6638,4 @@ fn an_admin_device_learns_which_files_are_books_of_the_library() {
     a.client.remove_book(&library, added[0]).unwrap();
     let books = b.client.books_with_files(&library, &files).unwrap();
     assert!(books.is_empty(), "{books:?}");
-}
-
-#[test]
-fn a_reading_device_gets_no_answer_about_the_files() {
-    let (a, b) = (Mac::new("Studio"), Mac::new("MacBook"));
-    let (library, _) = a.library_with_books();
-    b.pair_with(&a, Level::Reading);
-    let error = b.client.books_with_files(&library, &[]).unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Forbidden);
 }

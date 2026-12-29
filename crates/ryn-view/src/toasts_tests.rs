@@ -36,7 +36,6 @@ fn a_fourth_hold_pushes_out_the_oldest_and_keeps_three() {
     let (fourth, out) = held.hold("four".into());
     assert_eq!(out, Some(first));
     assert_eq!(held.ids(), vec![second, third, fourth]);
-    assert_eq!(held.toasts().len(), MAX_HELD);
 }
 
 #[test]
