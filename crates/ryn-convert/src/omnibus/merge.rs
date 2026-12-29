@@ -92,16 +92,23 @@ fn cover_page(title: &str, image: &str, lang: Option<&str>) -> String {
 }
 
 pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, ConvertError> {
+    merge_within(books, options, &NewPaths::new())
+}
+
+fn merge_within(
+    books: &[MergeBook],
+    options: &MergeOptions,
+    new_paths: &NewPaths,
+) -> Result<Vec<u8>, ConvertError> {
     if books.len() < 2 {
         return Err(ConvertError::Unsupported(
             // Not UI text: a detail of the converter, for developers.
             "a merge needs two or more books".into(),
         ));
     }
-    let new_paths = NewPaths::new();
     let mut sources = books
         .iter()
-        .map(|b| Source::read_with(&b.epub, &new_paths))
+        .map(|b| Source::read_with(&b.epub, new_paths))
         .collect::<Result<Vec<_>, _>>()?;
     let mut package = Package {
         dir: String::new(),
@@ -223,7 +230,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 let text = decode_text_file(source.data(&item.full).map_or(&[][..], |d| d));
                 let mut keep =
                     |path: &str, fragment: Option<&str>| resolve(path, fragment) != Target::Gone;
-                let Some(kept) = overlay::kept(&text, new_full, &mut keep, &new_paths) else {
+                let Some(kept) = overlay::kept(&text, new_full, &mut keep, new_paths) else {
                     continue;
                 };
                 (kept != text).then(|| {
@@ -464,6 +471,10 @@ mod clean_names_tests;
 #[cfg(test)]
 #[path = "merge_first_page_of_pictures_tests.rs"]
 mod first_page_of_pictures_tests;
+
+#[cfg(test)]
+#[path = "merge_long_path_in_many_pages_tests.rs"]
+mod long_path_in_many_pages_tests;
 
 #[cfg(test)]
 #[path = "merge_many_items_of_one_id_tests.rs"]

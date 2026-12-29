@@ -963,11 +963,11 @@ impl<R: Read + Seek> SevenZ<R> {
                     };
                     waiting.insert(i, page);
                 } else {
-                    if spill.is_none() {
-                        spill = Some(tempfile::tempdir()?);
-                    }
-                    let dir = spill.as_ref().map(|d| d.path()).unwrap_or(Path::new("."));
-                    let path = dir.join(format!("{i}.page"));
+                    let dir = match &spill {
+                        Some(dir) => dir,
+                        None => spill.insert(tempfile::tempdir()?),
+                    };
+                    let path = dir.path().join(format!("{i}.page"));
                     let mut file = BufWriter::new(File::create(&path)?);
                     let mut source = Watched::new(Exact::new(reader, page.len));
                     let copied = std::io::copy(&mut source, &mut file);

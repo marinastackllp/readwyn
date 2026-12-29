@@ -4,17 +4,6 @@ use ryn_fixtures::books::{BookSpec, MobiCompression, epub, mobi, oeb, pdf};
 use ryn_formats::detect_format;
 
 #[test]
-fn detects_by_magic_bytes_with_matching_extension() {
-    let spec = BookSpec::new("T", "A");
-    let (_d1, p1) = write_temp("book.epub", &epub(&spec));
-    let (_d2, p2) = write_temp("book.mobi", &mobi(&spec, MobiCompression::PalmDoc));
-    let (_d3, p3) = write_temp("book.pdf", &pdf(&spec));
-    assert_eq!(detect_format(&p1), Some(Format::Epub));
-    assert_eq!(detect_format(&p2), Some(Format::Mobi));
-    assert_eq!(detect_format(&p3), Some(Format::Pdf));
-}
-
-#[test]
 fn magic_bytes_win_over_a_wrong_extension() {
     let spec = BookSpec::new("T", "A");
     let (_d1, p1) = write_temp("book.pdf", &epub(&spec));
@@ -37,6 +26,11 @@ fn falls_back_to_the_extension() {
     assert_eq!(detect_format(&p1), Some(Format::Epub));
     assert_eq!(detect_format(&p2), Some(Format::Mobi));
     assert_eq!(detect_format(&p3), None);
+    assert_eq!(
+        detect_format(&p1.with_file_name("missing.pdf")),
+        Some(Format::Pdf)
+    );
+    assert_eq!(detect_format(&p1.with_file_name("missing")), None);
 }
 
 #[test]
@@ -67,16 +61,6 @@ fn a_file_that_does_not_read_gives_its_error_not_no_book() {
     let folder = dir.path().join("folder.epub");
     std::fs::create_dir(&folder).unwrap();
     assert!(ryn_formats::has_book_signature(&folder).is_err());
-}
-
-#[test]
-fn a_missing_file_uses_the_extension() {
-    let dir = tempfile::tempdir().unwrap();
-    assert_eq!(
-        detect_format(&dir.path().join("missing.pdf")),
-        Some(Format::Pdf)
-    );
-    assert_eq!(detect_format(&dir.path().join("missing")), None);
 }
 
 #[test]
