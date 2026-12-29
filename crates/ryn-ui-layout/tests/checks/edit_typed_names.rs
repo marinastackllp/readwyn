@@ -54,23 +54,23 @@ fn a_click_on_save_saves_the_typed_names_of_each_list() {
     let mut cx = TestAppContext::single();
     let (view, vcx, edits) = sheet_of_one(&mut cx);
     type_in(vcx, "edit-well Authors", "Mira");
-    type_in(vcx, "edit-well Genres", "Classics");
-    type_in(vcx, "edit-well Tags", "Victorian");
+    type_in(vcx, "edit-well Genres", "Epic");
+    type_in(vcx, "edit-well Tags", "Tea");
     click(vcx, "edit-save");
     assert!(!view.read_with(vcx, |v, _| v.edit_open()));
     let edits = edits.lock().unwrap();
     assert_eq!(edits.len(), 1, "one save: {edits:?}");
     let last = |names: &Option<Vec<String>>| names.as_ref().and_then(|n| n.last().cloned());
     assert_eq!(last(&edits[0].1.authors).as_deref(), Some("Mira"));
-    assert_eq!(last(&edits[0].1.tags).as_deref(), Some("Victorian"));
-    assert_eq!(last(&edits[0].1.genres).as_deref(), Some("Classics"));
+    assert_eq!(last(&edits[0].1.tags).as_deref(), Some("Tea"));
+    assert_eq!(last(&edits[0].1.genres).as_deref(), Some("Epic"));
 }
 
 #[test]
 fn return_in_another_field_saves_the_typed_tag() {
     let mut cx = TestAppContext::single();
     let (view, vcx, edits) = sheet_of_one(&mut cx);
-    type_in(vcx, "edit-well Tags", "Victorian");
+    type_in(vcx, "edit-well Tags", "Tea");
     update(&view, vcx, |v, window, cx| {
         let title = v.edit_input("title").expect("the field Title");
         window.focus(&gpui::Focusable::focus_handle(title.read(cx), cx));
@@ -78,14 +78,14 @@ fn return_in_another_field_saves_the_typed_tag() {
     press(vcx, "enter");
     let edits = edits.lock().unwrap();
     assert_eq!(edits.len(), 1, "one save: {edits:?}");
-    assert_eq!(edits[0].1.tags, Some(vec!["Victorian".to_owned()]));
+    assert_eq!(edits[0].1.tags, Some(vec!["Tea".to_owned()]));
 }
 
 #[test]
 fn escape_with_a_typed_tag_asks_first_and_keep_editing_keeps_the_tag() {
     let mut cx = TestAppContext::single();
     let (view, vcx, edits) = sheet_of_one(&mut cx);
-    type_in(vcx, "edit-well Tags", "Victorian");
+    type_in(vcx, "edit-well Tags", "Tea");
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
         assert!(v.edit_open(), "the sheet stays");
@@ -95,7 +95,7 @@ fn escape_with_a_typed_tag_asks_first_and_keep_editing_keeps_the_tag() {
     view.read_with(vcx, |v, _| {
         assert!(v.edit_open() && !v.discard_open());
         let tags = v.edit_form().and_then(|form| form.names(&Field::Tags));
-        assert_eq!(tags, Some(&["Victorian".to_owned()][..]));
+        assert_eq!(tags, Some(&["Tea".to_owned()][..]));
     });
     assert!(edits.lock().unwrap().is_empty());
 }
@@ -123,7 +123,7 @@ fn drop_refused(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bo
 fn a_drop_of_books_does_not_close_the_sheet_with_a_typed_tag() {
     let mut cx = TestAppContext::single();
     let (view, vcx, _) = sheet_of_one(&mut cx);
-    type_in(vcx, "edit-well Tags", "Victorian");
+    type_in(vcx, "edit-well Tags", "Tea");
     drag_a_book(&view, vcx);
     let refused = drop_refused(&view, vcx);
     update(&view, vcx, |v, window, cx| v.drop_files(window, cx));
@@ -157,13 +157,13 @@ fn a_save_of_many_books_saves_the_typed_tag() {
     let fake = Fake::new(numbered_books(2));
     let edits = fake.book_edits.clone();
     let (view, vcx) = sheet_of_many(&mut cx, fake);
-    type_in(vcx, "many-well Tags", "Victorian");
+    type_in(vcx, "many-well Tags", "Tea");
     update(&view, vcx, |v, window, cx| v.save_many(window, cx));
     assert!(view.read_with(vcx, |v, _| v.many_form().is_none()));
     let edits = edits.lock().unwrap();
     assert_eq!(edits.len(), 1, "one save: {edits:?}");
     let tags = format!("{:?}", edits[0].1.tags);
-    assert!(tags.contains("Victorian"), "{tags}");
+    assert!(tags.contains("Tea"), "{tags}");
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn return_in_an_empty_field_of_names_saves_many_books() {
         let fake = Fake::new(numbered_books(2));
         let edits = fake.book_edits.clone();
         let (view, vcx) = sheet_of_many(&mut cx, fake);
-        type_in(vcx, well, "To sort");
+        type_in(vcx, well, "Ox");
         press(vcx, "enter");
         assert!(
             view.read_with(vcx, |v, _| v.many_form().is_some()),
@@ -193,14 +193,11 @@ fn return_in_an_empty_field_of_names_saves_many_books() {
 fn escape_with_a_typed_tag_for_many_books_asks_first() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = sheet_of_many(&mut cx, Fake::new(numbered_books(2)));
-    type_in(vcx, "many-well Tags", "Victorian");
+    type_in(vcx, "many-well Tags", "Tea");
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
         let form = v.many_form().expect("the sheet stays");
-        assert_eq!(
-            form.tags.names.last().map(String::as_str),
-            Some("Victorian")
-        );
+        assert_eq!(form.tags.names.last().map(String::as_str), Some("Tea"));
     });
     bounds(vcx, "many-discard-alert");
 }
@@ -211,9 +208,9 @@ fn escape_reaches_the_sheet_of_many_books_after_the_keyboard_removes_a_name() {
     let (view, vcx) = sheet_of_many(&mut cx, Fake::new(numbered_books(4)));
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
-    type_in(vcx, "many-well Tags", "Victorian");
+    type_in(vcx, "many-well Tags", "Tea");
     press(vcx, "enter");
-    assert!(tab_to(vcx, "Remove Victorian", 60));
+    a11y_focus_on(vcx, "Remove Tea");
     press(vcx, "enter");
     assert!(on_a_field(vcx), "{:?}", focused(vcx));
     press(vcx, "escape");

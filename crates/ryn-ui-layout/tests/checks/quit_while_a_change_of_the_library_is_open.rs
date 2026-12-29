@@ -407,7 +407,7 @@ fn the_end_of_the_app_stores_a_change_of_a_device_or_a_service() {
                 update(&view, vcx, |v, window, cx| {
                     v.start_device_rename(window, cx)
                 });
-                vcx.simulate_input("Bedside Kobo");
+                vcx.simulate_input("Bo");
                 view.update_in(vcx, |v, window, cx| v.save_device_name(window, cx));
                 (view, vcx, stored)
             },
@@ -592,9 +592,9 @@ fn the_end_of_the_app_stores_the_voice_of_a_book() {
         let stored = list_of(&fake.edits, |(_, edit)| format!("{:?}", edit.voice));
         let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
         in_reader(&view, vcx, |r, cx| r.toggle_listen(cx));
-        rest(vcx);
+        settle(vcx);
         click_on(vcx, "listen-voice");
-        rest(vcx);
+        settle(vcx);
         click(vcx, Role::MenuItemRadio, choice);
         (view, vcx, stored)
     }
@@ -630,9 +630,9 @@ fn the_end_of_the_app_stores_the_speed_of_the_listening() {
             };
             let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
             in_reader(&view, vcx, |r, cx| r.toggle_listen(cx));
-            rest(vcx);
+            settle(vcx);
             click_on(vcx, "listen-speed");
-            rest(vcx);
+            settle(vcx);
             click(vcx, Role::MenuItemRadio, "1.5");
             (view, vcx, Box::new(stored))
         },
@@ -860,7 +860,7 @@ fn the_end_of_the_app_stores_the_access_to_a_folder() {
             }];
             let stored = changes(&fake);
             let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-            click(vcx, Role::Button, ryn_text::text!("window-device-access"));
+            click(vcx, Role::Button, "Give access…");
             settle(vcx);
             vcx.simulate_paths_answer(Ok(Some(vec!["/reader".into()])));
             vcx.executor().tick();
