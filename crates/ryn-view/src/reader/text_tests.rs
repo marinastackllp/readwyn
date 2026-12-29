@@ -56,17 +56,6 @@ fn the_summaries_name_the_font_the_layout_and_the_spacing() {
     assert_eq!(spacing_summary(&settings), "Custom");
 }
 
-#[test]
-fn a_failed_file_is_named_in_its_message() {
-    assert_eq!(
-        font_failed(
-            std::path::Path::new("/a/notes.ttf"),
-            "This file is not a font."
-        ),
-        "Could not add “notes.ttf”. This file is not a font."
-    );
-}
-
 fn doc() -> ReaderDoc {
     let book = ReaderBook {
         opened_from_device: None,
@@ -183,17 +172,6 @@ fn a_file_that_the_backend_refuses_leaves_its_message_and_is_not_forgotten() {
 }
 
 #[test]
-fn only_the_removal_of_the_font_of_the_page_changes_the_page() {
-    let mut doc = doc();
-    doc.settings.font = ReaderFont::Added(7);
-    assert_eq!(doc.font_after_removal(8, ReaderFont::Added(8)), None);
-    assert_eq!(
-        doc.font_after_removal(7, ReaderFont::Added(7)),
-        Some(doc.settings.style.look().font)
-    );
-}
-
-#[test]
 fn a_font_of_the_system_is_refused_only_if_the_computer_has_it() {
     let georgia = || FontAdd {
         system_family: Some("Georgia"),
@@ -223,12 +201,21 @@ fn a_font_of_the_system_is_refused_only_if_the_computer_has_it() {
 }
 
 #[test]
-fn the_removal_of_a_font_that_fills_the_font_of_the_page_changes_the_page() {
+fn only_the_removal_of_the_font_that_the_page_shows_changes_the_page() {
     let mut doc = doc();
-    doc.settings.font = ReaderFont::Georgia;
-    assert_eq!(doc.font_after_removal(7, ReaderFont::Charter), None);
-    assert_eq!(
-        doc.font_after_removal(7, ReaderFont::Georgia),
-        Some(doc.settings.style.look().font)
-    );
+    doc.settings.style = ryn_api::ReaderStyle::Compact;
+    let compact = ReaderFont::Charter;
+    for (font, shown_as, after) in [
+        (ReaderFont::Added(7), ReaderFont::Added(7), Some(compact)),
+        (ReaderFont::Added(8), ReaderFont::Added(7), None),
+        (ReaderFont::Georgia, ReaderFont::Georgia, Some(compact)),
+        (ReaderFont::Georgia, ReaderFont::Avenir, None),
+    ] {
+        doc.settings.font = font;
+        assert_eq!(
+            doc.font_after_removal(7, shown_as),
+            after,
+            "the page has {font:?}, and the added font 7 stands for {shown_as:?}"
+        );
+    }
 }

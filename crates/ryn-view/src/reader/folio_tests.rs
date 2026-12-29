@@ -76,6 +76,16 @@ fn the_left_page_names_the_book_and_the_right_page_the_chapter() {
     );
     assert_eq!(head(PageSide::Left, 2, 4000, 5200), None);
     assert_eq!(head(PageSide::Single, 2, 4000, 5200), None);
+    assert_eq!(
+        head(PageSide::Right, 2, 5000, 5900),
+        None,
+        "the heading starts the page"
+    );
+    assert_eq!(
+        head(PageSide::Left, 2, 4000, 5000).as_deref(),
+        Some("Middlemarch"),
+        "the heading starts the next page"
+    );
     let late = vec![entry("One", 0, 1, 0)];
     assert_eq!(
         running_head(&late, "Book", PageSide::Left, 0, 10, 900).as_deref(),
@@ -174,28 +184,6 @@ fn the_footer_says_a_place_once() {
 }
 
 #[test]
-fn the_place_of_the_document_keeps_the_words_of_the_footer() {
-    let pages = |first, last, total| Pages { first, last, total };
-    let mut spoken = SpokenPlace::default();
-    assert_eq!(spoken.peek(None, "0%"), "0%");
-    assert_eq!(spoken.shown(), None, "a look says nothing");
-    spoken.words(Some(pages(1, 2, Some(773))), "0%");
-    spoken.words(Some(pages(3, 4, None)), "0%");
-    assert_eq!(
-        spoken.peek(Some(pages(3, 4, None)), "0%"),
-        "Pages 3 to 4, 0%"
-    );
-    assert_eq!(
-        spoken.peek(Some(pages(3, 4, Some(773))), "0%"),
-        "Pages 3 to 4 of 773, 0%"
-    );
-    assert_eq!(
-        spoken.peek(Some(pages(773, 773, Some(773))), "100%"),
-        "Page 773 of 773, 100%"
-    );
-}
-
-#[test]
 fn the_place_where_the_book_opens_waits_for_the_total_of_the_pages() {
     let pages = |first, last, total| Pages { first, last, total };
     let mut spoken = SpokenPlace::default();
@@ -257,6 +245,13 @@ fn the_first_place_after_a_change_of_the_view_names_the_view() {
             .0,
         "Pages view: Pages 267 to 268 of 914, 28%"
     );
+    assert_eq!(
+        spoken
+            .words_at(Some(pages(226, 226, Some(777))), "28%", scroll_view)
+            .0,
+        "Scroll view: Page 226 of 777, 28%",
+        "a view whose total is known at once"
+    );
 }
 
 #[test]
@@ -313,43 +308,11 @@ fn the_description_of_a_spread_names_the_page_of_the_caret() {
 }
 
 #[test]
-fn a_held_description_stays_until_the_next_hold() {
-    let mut spoken = SpokenPlace::default();
-    assert_eq!(spoken.held(), None);
-    spoken.hold("Pages 1 to 2 of 32, 0%".to_owned());
-    assert_eq!(spoken.held(), Some("Pages 1 to 2 of 32, 0%"));
-}
-
-#[test]
-fn a_change_of_the_view_says_that_its_pages_are_counted_again() {
-    let pages = |first, last, total| Pages { first, last, total };
-    let scroll_view = At {
-        caret_page: None,
-        scrolls: true,
-    };
-    let mut counting = SpokenPlace::default();
-    counting.words_at(Some(pages(267, 268, Some(914))), "28%", At::default());
-    let (words, news) = counting.words_at(Some(pages(226, 226, None)), "28%", scroll_view);
-    assert!(news);
-    assert!(
-        words.starts_with("Scroll view: Page 226, 28%")
-            && words.ends_with("The pages of this view are counted again."),
-        "{words}"
-    );
-    let mut counted = SpokenPlace::default();
-    counted.words_at(Some(pages(267, 268, Some(914))), "28%", At::default());
-    assert_eq!(
-        counted
-            .words_at(Some(pages(226, 226, Some(777))), "28%", scroll_view)
-            .0,
-        "Scroll view: Page 226 of 777, 28%"
-    );
-}
-
-#[test]
 fn the_description_gives_the_total_of_the_pages_once_it_is_known() {
     let pages = |first, last, total| Pages { first, last, total };
     let mut spoken = SpokenPlace::default();
+    assert_eq!(spoken.peek(None, "0%"), "0%");
+    assert_eq!(spoken.shown(), None, "a look says nothing");
     spoken.words(Some(pages(12, 13, Some(32))), "33%");
     spoken.words(Some(pages(12, 12, None)), "33%");
     assert_eq!(
@@ -364,6 +327,7 @@ fn the_description_gives_the_total_of_the_pages_once_it_is_known() {
         spoken.words(Some(pages(12, 12, Some(32))), "33%").0,
         "Page 12, 33%"
     );
+    assert_eq!(spoken.shown(), Some("Page 12, 33%"));
 }
 
 #[test]

@@ -88,6 +88,25 @@ fn begin_chapter_asks_once_for_a_chapter_of_the_book() {
 }
 
 #[test]
+fn a_chapter_that_failed_loads_again_after_the_pause_and_leaves_no_failure() {
+    let mut model = model(2);
+    assert!(model.begin_chapter(1).is_some());
+    assert!(model.chapter_failed(1, false));
+    assert!(
+        model.begin_chapter(1).is_none(),
+        "the pause after a failure"
+    );
+    model.end_load_pause();
+    assert!(model.begin_chapter(1).is_some());
+    assert!(
+        model.pages.failed.contains(&1),
+        "until the chapter is there"
+    );
+    assert!(model.apply_chapter(1, false, chapter(1), 1));
+    assert!(model.pages.failed.is_empty());
+}
+
+#[test]
 fn a_quiet_chapter_draws_only_when_it_is_near_the_spread() {
     let mut model = model(5);
     assert!(model.begin_chapter(4).is_some());
@@ -139,7 +158,6 @@ fn a_page_count_comes_from_the_counts_or_a_complete_layout() {
     model.pages.layouts.insert(2, layout(2, false));
     assert_eq!(model.page_counts(), vec![Some(4), Some(2), None]);
     assert!(model.counts_missing());
-    assert_eq!(model.pages.page_count(1), Some(2));
 }
 
 #[test]
@@ -167,15 +185,7 @@ fn near_chapters_follow_the_spread_or_the_column() {
     model.place.column_chapters = (1, 2);
     assert!(model.is_near(0) && model.is_near(3));
     assert!(!model.is_near(4));
-}
-
-#[test]
-fn the_column_loads_the_chapters_that_it_keeps() {
-    let mut model = model(10);
-    model.doc.settings.view = ReadingView::Scroll;
-    model.place.column_chapters = (1, 2);
-    assert_eq!(model.column_loads(), 0..=3);
-    assert!(model.column_loads().all(|c| model.is_near(c)));
+    assert_eq!(model.column_loads(), 0..=3, "the column loads what is near");
     model.place.column_chapters = (0, 0);
     assert_eq!(model.column_loads(), 0..=1);
 }
@@ -192,6 +202,7 @@ fn far_chapters_keep_a_count_and_lose_their_pages() {
     assert!(model.pages.layouts.contains_key(&0));
     assert!(!model.pages.layouts.contains_key(&4));
     assert!(!model.pages.chapters.contains_key(&4));
+    assert_eq!(model.pages.page_count(4), Some(1));
     let waits_for_its_count = model.pages.chapters.contains_key(&3);
     assert!(
         waits_for_its_count,

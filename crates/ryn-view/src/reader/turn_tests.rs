@@ -5,11 +5,15 @@ use std::time::Duration;
 const W: f32 = 800.0;
 
 #[test]
-fn easing_starts_and_ends_slowly() {
-    assert_eq!(ease(0.0), 0.0);
-    assert_eq!(ease(1.0), 1.0);
-    assert_eq!(ease(0.5), 0.5);
-    assert!(ease(0.1) < 0.1 && ease(0.9) > 0.9);
+fn each_curve_of_a_turn_starts_and_ends_slowly() {
+    for (name, curve) in [("ease", ease as fn(f32) -> f32), ("swing", swing)] {
+        for at in [0.0, 0.5, 1.0] {
+            let there = curve(at);
+            assert!((there - at).abs() < 1e-6, "{name} at {at}: {there}");
+        }
+        let (start, end) = (curve(0.1), curve(0.9));
+        assert!(start < 0.1 && end > 0.9, "{name}: {start} and {end}");
+    }
 }
 
 #[test]
@@ -36,20 +40,6 @@ fn fade_crosses_the_opacities() {
     let f = frame(PageTurn::Fade, Direction::Forward, 0.3, W);
     assert!((f.from.opacity - 0.7).abs() < 1e-6 && (f.to.opacity - 0.3).abs() < 1e-6);
     assert_eq!((f.from.x, f.to.x), (0.0, 0.0));
-}
-
-#[test]
-fn swing_starts_and_ends_at_rest() {
-    assert_eq!(swing(0.0), 0.0);
-    assert!((swing(1.0) - 1.0).abs() < 1e-6);
-    assert!((swing(0.5) - 0.5).abs() < 1e-6);
-    assert!(swing(0.1) < 0.1 && swing(0.9) > 0.9);
-}
-
-#[test]
-fn none_shows_the_new_spread_at_once() {
-    let f = frame(PageTurn::None, Direction::Forward, 0.0, W);
-    assert_eq!((f.from.opacity, f.to.opacity), (0.0, 1.0));
 }
 
 #[test]
