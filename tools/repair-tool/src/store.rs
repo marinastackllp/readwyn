@@ -178,6 +178,24 @@ impl Store {
     }
 
     pub fn all(&self) -> Result<Vec<Finding>, String> {
+        self.all_by(&mut read)
+    }
+
+    /// Another process can move a record to another folder during the read.
+    fn all_by(&self, read: Read) -> Result<Vec<Finding>, String> {
+        loop {
+            let paths = self.paths()?;
+            let mut all = Vec::new();
+            for path in &paths {
+                all.extend(read(path)?);
+            }
+            if self.paths()? == paths {
+                return Ok(all);
+            }
+        }
+    }
+
+    fn paths(&self) -> Result<Vec<PathBuf>, String> {
         let mut all = Vec::new();
         for folder in FOLDERS {
             let dir = self.dir.join(folder);
@@ -188,18 +206,20 @@ impl Store {
                 .filter(|p| p.extension().is_some_and(|e| e == "json"))
                 .collect();
             paths.sort();
-            for path in paths {
-                all.push(read(&path)?);
-            }
+            all.extend(paths);
         }
         Ok(all)
     }
 
     pub fn get(&self, id: &str) -> Result<Option<Finding>, String> {
-        for folder in FOLDERS {
-            let path = self.path(folder, id);
-            if path.exists() {
-                return read(&path).map(Some);
+        self.get_by(id, &mut read)
+    }
+
+    /// Another process can move the record into a folder that the first round has passed.
+    fn get_by(&self, id: &str, read: Read) -> Result<Option<Finding>, String> {
+        for folder in FOLDERS.iter().chain(&FOLDERS) {
+            if let Some(finding) = read(&self.path(folder, id))? {
+                return Ok(Some(finding));
             }
         }
         Ok(None)
@@ -607,9 +627,16 @@ fn to_owner(finding: &mut Finding, question: &str, options: Vec<String>) {
     finding.answer = None;
 }
 
-fn read(path: &Path) -> Result<Finding, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+type Read<'a> = &'a mut dyn FnMut(&Path) -> Result<Option<Finding>, String>;
+
+fn read(path: &Path) -> Result<Option<Finding>, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    };
+    let finding = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Some(finding))
 }
 
 fn new_finding(id: &str, seen: &Observation, run: &Run) -> Finding {

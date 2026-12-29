@@ -3,12 +3,12 @@ use std::time::Duration;
 
 use ryn_formats::Epub;
 
-const ITEMS: usize = 150_000;
-const ITEMREFS: usize = 150_000;
+const ITEMS: usize = 5_000;
+const ITEMREFS: usize = 10_000;
 
-fn write_crafted_epub(path: &std::path::Path) {
-    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    let mut zip = zip::ZipWriter::new(file);
+fn crafted_epub() -> tempfile::NamedTempFile {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut zip = zip::ZipWriter::new(std::io::BufWriter::new(file.reopen().unwrap()));
     let stored =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let deflated = zip::write::SimpleFileOptions::default()
@@ -53,23 +53,16 @@ media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
     .unwrap();
 
     zip.finish().unwrap();
+    file
 }
 
 #[test]
 fn sec_spine_lookup_is_not_quadratic_in_unmatched_itemrefs() {
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-hardening-sec-s12-2-{}-spine-lookup",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("crafted.epub");
-    write_crafted_epub(&path);
-
-    let book = Epub::open(&path).expect("the crafted EPUB opens");
-
+    let file = crafted_epub();
+    let book = Epub::open(file.path()).expect("the crafted EPUB opens");
     let len = ryn_test_rules::cpu::within(
-        Duration::from_secs(10),
-        "spine_documents of many unmatched itemrefs",
+        Duration::from_millis(150),
+        "spine_documents of 5,000 items and 10,000 unmatched itemrefs",
         move || book.spine_documents().len(),
     );
     assert_eq!(len, 0, "no itemref names a manifest item");

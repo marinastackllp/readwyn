@@ -19,13 +19,8 @@ fn a_fastest_finish_that_started_a_year_before_names_that_year() {
     };
     let text = card_text(2026, &card);
     assert_eq!(text.big.as_deref(), Some("370"));
-    let line = text.line.unwrap_or_default();
-    assert!(
-        !line.contains("from 20 to 24 November"),
-        "a read of 370 days reads as a read from 20 to 24 November of one month: {line:?}"
-    );
-    assert!(
-        line.contains("2025"),
-        "the line of a read that started in 2025 does not name 2025: {line:?}"
+    assert_eq!(
+        text.line.as_deref(),
+        Some("880 pages, from 20\u{a0}November\u{a0}2025 to 24\u{a0}November")
     );
 }

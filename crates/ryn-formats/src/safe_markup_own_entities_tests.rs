@@ -106,23 +106,43 @@ fn sec_a_url_in_an_entity_is_checked() {
 
 #[test]
 fn sec_many_references_to_a_long_entity_take_little_time() {
-    let subset = format!("<!ENTITY a \"{}\">", "zoo ".repeat(1_000));
-    let body = format!("<p>{}</p>", "&a;&b;".repeat(300_000));
-    let limit = std::time::Duration::from_secs(5);
-    let out =
-        ryn_test_rules::cpu::within(limit, "600,000 references", move || chapter(&subset, &body));
-    assert!(out.contains("zoo zoo"));
+    let entity = "zoo ".repeat(1_000);
+    let references = "&a;&b;".repeat(10_000);
+    let src = format!("<!DOCTYPE html [<!ENTITY a \"{entity}\">]><p>{references}</p>");
+    let budget = std::time::Duration::from_millis(300);
+    let out = ryn_test_rules::cpu::within(budget, "20,000 references", move || {
+        own_entities::expand_within(&src, 10_000).into_owned()
+    });
+    assert!(
+        out.contains(&format!("<p>{entity}&b;")),
+        "{} bytes",
+        out.len()
+    );
 }
 
 #[test]
 fn sec_entities_of_entities_give_no_large_file() {
-    let mut subset = String::from("<!ENTITY a0 \"zoo zoo zoo \">");
-    for n in 1..2_000 {
-        let value = format!("&a{};", n - 1).repeat(if n < 12 { 10 } else { 1 });
-        subset.push_str(&format!("<!ENTITY a{n} \"{value}\">"));
-    }
-    let body = "&a0;&a1;&a2;&a11;".repeat(50_000);
-    let out = chapter(&subset, &format!("<p>{body}</p>"));
-    assert!(out.contains("zoo zoo zoo"));
-    assert!(out.len() < 8 << 20, "{} bytes", out.len());
+    const LIMIT: usize = 10_000;
+    let ten = |name: &str| format!("&{name};").repeat(10);
+    let subset = format!(
+        "<!ENTITY a \"zoo zoo zoo \"><!ENTITY b \"{}\"><!ENTITY c \"{}\"><!ENTITY d \"{}\">",
+        ten("a"),
+        ten("b"),
+        ten("c")
+    );
+    let html = |body: &str| format!("<!DOCTYPE html [{subset}]><p>{body}</p>");
+    let expanded = |body: &str, limit: usize| {
+        let out = own_entities::expand_within(&html(body), limit).into_owned();
+        out[html("").len() - "</p>".len()..].to_owned()
+    };
+    let zoo = |count: usize| "zoo zoo zoo ".repeat(count) + "</p>";
+    assert_eq!(expanded("&c;", LIMIT), zoo(100));
+    assert_eq!(
+        expanded("&d;", LIMIT),
+        zoo(0),
+        "the value is over its limit"
+    );
+    let out = expanded(&"&c;".repeat(100), LIMIT);
+    assert!(out.len() > LIMIT / 2, "{} bytes", out.len());
+    assert!(out.len() < 2 * LIMIT, "{} bytes", out.len());
 }

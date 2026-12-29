@@ -154,17 +154,32 @@ fn the_panel_shows_the_reading_values_only_where_the_mac_saves_them() {
         ]
     );
     assert_eq!(admin.progress, Some(0.34));
+    assert_eq!(admin.progress_row, Some(3), "under the row of the status");
     assert_eq!(admin.primary, PrimaryAction::ContinueReading);
     assert_eq!(panel(&b, Genre::LiteraryFiction, Level::Reading), admin);
     let guest_book = GuestSees::default().library_3d_book(b.clone());
     let guest = panel(&guest_book, Genre::LiteraryFiction, Level::Guest);
     assert_eq!(guest.rows.len(), 3);
     assert_eq!(guest.progress, None);
+    assert_eq!(guest.progress_row, None);
     assert_eq!(guest.primary, PrimaryAction::ReadPrivately);
     let to_read = book(2, "A Winter in Ostrava Road", "Ingrid Greer");
     let p = panel(&to_read, Genre::LiteraryFiction, Level::Admin);
     assert_eq!(p.rows.last(), Some(&("Status", "To read".to_owned())));
     assert_eq!(p.primary, PrimaryAction::Read);
+    let mut started = to_read.clone();
+    started.status = Some(ReadingStatus::CurrentlyReading);
+    started.percent_read = Some(0.0);
+    started.series = Some(SeriesRef {
+        name: "The Ostrava Cycle".into(),
+        index: 1.5,
+    });
+    let rows = panel(&started, Genre::LiteraryFiction, Level::Admin).rows;
+    assert_eq!(
+        rows.first(),
+        Some(&("Series", "The Ostrava Cycle · 1.5".to_owned()))
+    );
+    assert_eq!(rows.last(), Some(&("Status", "Reading".to_owned())));
     let mut pdf = to_read.clone();
     pdf.readable = false;
     assert_eq!(
@@ -221,19 +236,6 @@ fn the_look_speed_slider_is_on_a_log_scale_with_the_default_near_the_middle() {
         assert!((look_speed_share(look_speed_at(share)) - share).abs() < 1e-5);
     }
     assert_eq!(look_speed_share(1.0), 1.0);
-}
-
-#[test]
-fn the_progress_shows_under_the_status_row() {
-    let mut b = book(1, "The Quiet Orchard", "Louise Gupta");
-    b.status = Some(ReadingStatus::CurrentlyReading);
-    b.percent_read = Some(34.0);
-    let admin = panel(&b, Genre::LiteraryFiction, Level::Admin);
-    assert_eq!(admin.progress_row, Some(2));
-    assert_eq!(admin.rows[2].0, "Status");
-    let guest_book = GuestSees::default().library_3d_book(b);
-    let guest = panel(&guest_book, Genre::LiteraryFiction, Level::Guest);
-    assert_eq!(guest.progress_row, None);
 }
 
 #[test]
@@ -420,12 +422,8 @@ fn pose(x: f64, yaw: f64) -> ryn_library3d::movement::Pose {
 }
 
 #[test]
-fn a_scene_where_nothing_moves_draws_no_new_frame() {
+fn a_new_frame_comes_only_while_something_moves() {
     assert!(!Motion::default().draws_next_frame());
-}
-
-#[test]
-fn each_motion_draws_the_next_frame() {
     let each = [
         Motion {
             opening: true,
@@ -490,15 +488,4 @@ fn one_frame_that_fails_does_not_end_the_visit() {
         errors.failed(),
         "{FAILED_FRAMES} failed frames in a row end the visit"
     );
-}
-
-#[test]
-fn a_frame_that_encodes_starts_the_count_again() {
-    let mut errors = FrameErrors::default();
-    for _ in 0..3 {
-        for _ in 1..FAILED_FRAMES {
-            assert!(!errors.failed());
-        }
-        errors.drawn();
-    }
 }

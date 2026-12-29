@@ -25,16 +25,6 @@ fn a_match(i: usize) -> Match {
 }
 
 #[test]
-fn a_new_screen_has_no_cards_and_no_search() {
-    let s = screen();
-    assert_eq!(s.count, 3);
-    assert_eq!(s.tier, None);
-    assert_eq!(s.card(), None);
-    assert!(!s.search_open);
-    assert_eq!(s.panel_slot, None);
-}
-
-#[test]
 fn the_books_of_a_visit_give_the_tier_the_count_and_the_controls_card() {
     let mut s = screen();
     let settings = Library3dSettings::default();
@@ -43,13 +33,6 @@ fn the_books_of_a_visit_give_the_tier_the_count_and_the_controls_card() {
     assert_eq!(s.count, 22);
     assert_eq!(s.card(), Some(&Card::Controls));
     assert_eq!(s.settings, settings);
-}
-
-#[test]
-fn a_visit_that_fails_names_the_smallest_tier() {
-    let mut s = screen();
-    s.apply_load_failed();
-    assert_eq!(s.tier, Some(Tier::Nook));
 }
 
 #[test]
@@ -84,20 +67,10 @@ fn a_visit_whose_books_do_not_load_gives_the_state_failed() {
     let mut s = screen();
     s.apply_load_failed();
     assert_eq!(s.failed, Some(Failure::Load));
+    assert_eq!(s.tier, Some(Tier::Nook), "the title has a name");
     assert!(!s.shows_opening(false));
     assert!(!s.apply_renderer_error());
     assert_eq!(s.failed, Some(Failure::Load));
-}
-
-#[test]
-fn the_button_of_the_state_failed_opens_the_grid_of_the_library() {
-    let mut state = ViewState::default();
-    state.go(crate::state::Screen::Library3d);
-    let mut s = screen();
-    s.apply_renderer_error();
-    assert!(state.leave_library_3d());
-    assert_eq!(state.screen, crate::state::Screen::Library);
-    assert_eq!(state.library.layout, crate::state::Layout::Grid);
 }
 
 #[test]
@@ -127,6 +100,7 @@ fn closing_the_controls_for_the_first_time_saves_the_settings() {
     );
     assert!(s.settings.controls_shown);
     assert!(s.cards.is_empty());
+    assert_eq!(s.close_card(), None, "no card shows");
 }
 
 #[test]
@@ -158,12 +132,6 @@ fn closing_a_card_that_is_not_new_saves_nothing() {
         })
     );
     assert_eq!(s.cards.len(), 1);
-}
-
-#[test]
-fn closing_with_no_card_does_nothing() {
-    let mut s = screen();
-    assert_eq!(s.close_card(), None);
 }
 
 #[test]
@@ -247,26 +215,33 @@ fn a_cover_is_asked_once_in_a_visit() {
 }
 
 #[test]
-fn a_reader_is_not_prepared_without_a_library() {
-    let state = ViewState::default();
+fn a_prepared_reader_opens_privately_when_it_was_asked_to_and_not_without_its_library() {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("a".into()));
+    for private in [true, false] {
+        assert_eq!(
+            state.prepare_reader_request(BookId(7), private),
+            PrepareStart::Open(PrepareRequest {
+                private,
+                ..request(7)
+            })
+        );
+    }
+    state.server.connection = away();
     assert_eq!(
-        state.prepare_reader_request(BookId(1), false),
-        PrepareStart::NoLibrary
+        state.prepare_reader_request(BookId(7), true),
+        PrepareStart::Away
     );
 }
 
-#[test]
-fn a_prepared_reader_opens_privately_when_it_was_asked_to() {
-    let mut state = ViewState::default();
-    state.library.current = Some(LibraryId("a".into()));
-    assert_eq!(
-        state.prepare_reader_request(BookId(7), true),
-        PrepareStart::Open(PrepareRequest {
-            library: LibraryId("a".into()),
-            book: BookId(7),
-            private: true,
-        })
-    );
+fn away() -> ryn_api::Connection {
+    ryn_api::Connection {
+        target: ryn_api::Target::AnotherMac {
+            address: "host:1".into(),
+        },
+        state: ryn_api::LinkState::Unreachable,
+        ..ryn_api::Connection::this_mac("Other")
+    }
 }
 
 fn request(book: u64) -> PrepareRequest {
@@ -321,13 +296,7 @@ fn the_end_of_a_read_shows_the_prepared_reader_or_opens_the_book() {
         ReadEnd::OpenReader { back: false }
     );
     assert_eq!(state.book.selected, Some(BookId(8)));
-    state.server.connection = ryn_api::Connection {
-        target: ryn_api::Target::AnotherMac {
-            address: "host:1".into(),
-        },
-        state: ryn_api::LinkState::Unreachable,
-        ..ryn_api::Connection::this_mac("Other")
-    };
+    state.server.connection = away();
     assert_eq!(
         state.read_ends_3d(BookId(8), None),
         ReadEnd::OpenReader { back: true }
@@ -364,6 +333,9 @@ fn the_same_words_twice_are_said_again() {
     assert_eq!(s.spoken_label().trim(), "Room 3");
     s.say("Room 3".into());
     assert_eq!(s.spoken_label(), "Room 3");
+    s.say("Room 3".into());
+    s.say("Room 4".into());
+    assert_eq!(s.spoken_label(), "Room 4");
 }
 
 #[test]

@@ -306,6 +306,37 @@ fn a_text_that_the_user_discards_during_the_check_does_not_go_to_the_library() {
 }
 
 #[test]
+fn a_discarded_review_stays_discarded_if_another_book_has_a_review_of_the_same_words() {
+    let review = |book| {
+        let target = BookTarget {
+            book: BookId(book),
+            ..target()
+        };
+        ReviewSave::new(target, None, "Good.".into())
+    };
+    let unsaved = UnsavedNotes::default();
+    let look = |books: &[u64]| {
+        unsaved.typed_texts(|texts| {
+            let reviews: Vec<_> = books.iter().map(|book| review(*book)).collect();
+            for review in &reviews {
+                texts.review(review.clone());
+            }
+            reviews
+        })
+    };
+    let typed = look(&[7, 8]);
+    let library = Acts {
+        before: &|| drop(look(&[8])),
+        during: &|| (),
+        asked: Mutex::default(),
+        reviews: Mutex::default(),
+    };
+    let checked = unsaved.check_at_end(&library, typed);
+    assert_eq!(*library.reviews.lock(), [Some("Good.".to_owned())]);
+    assert_eq!(checked.reviews_in_library, [review(8)]);
+}
+
+#[test]
 fn a_text_that_the_user_types_after_the_check_needs_a_new_check() {
     let unsaved = UnsavedNotes::default();
     let look = |text| {

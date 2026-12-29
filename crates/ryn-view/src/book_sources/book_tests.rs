@@ -28,6 +28,11 @@ fn the_facts_leave_out_what_the_entry_does_not_have() {
     book.year = None;
     book.words = 0;
     assert_eq!(entry_facts(&book), "English");
+}
+
+#[test]
+fn the_page_of_a_book_names_each_author_and_each_translator() {
+    let mut book = entry(1, "a", "A", &[], 1);
     assert_eq!(entry_translators(&book), None);
     book.translators = vec!["Helen Ashdown".to_owned()];
     assert_eq!(
@@ -61,15 +66,24 @@ fn the_page_of_a_book_has_the_button_of_its_state() {
     look(&mut state, running);
     assert_eq!(label(&state, CLOCKS), words("Stop", Some("1.0 of 1.8 MB")));
     assert!(!page_of(&state, CLOCKS).described);
+    assert!(!page_of(&state, CLOCKS).button.is_primary());
     assert_eq!(
         label(&state, HARBOUR),
         words("Don’t download", Some("Waits for 1 other book"))
     );
+    assert!(!page_of(&state, HARBOUR).button.is_primary());
     assert_eq!(
         label(&state, RIVERS),
         words("Try again", Some("The file arrived damaged."))
     );
+    assert!(page_of(&state, RIVERS).is_fault);
     assert_eq!(label(&state, ORCHARDS), words("Read", None));
+    assert!(page_of(&state, ORCHARDS).button.is_primary());
+    look(
+        &mut state,
+        one_book(BookQueueState::Running, QueuedBookState::Waiting),
+    );
+    assert_eq!(label(&state, CLOCKS), words("Don’t download", None));
     look(&mut state, BookQueue::default());
     assert_eq!(label(&state, CLOCKS), words("Download · 1.8 MB", None));
     let entry = state.book_sources.entry(CLOCKS).expect("an entry");
@@ -88,6 +102,8 @@ fn a_stopped_queue_gives_continue_with_its_reason() {
     );
     let reason = Some("The disk is full. Make space on the disk.");
     assert_eq!(label(&state, CLOCKS), words("Continue", reason));
+    assert!(page_of(&state, CLOCKS).button.is_primary());
+    assert!(page_of(&state, CLOCKS).is_fault);
     assert_eq!(page_of(&state, CLOCKS).second, None);
     assert_eq!(label(&state, HARBOUR), words("Continue", reason));
     assert_eq!(
@@ -102,6 +118,7 @@ fn a_stopped_queue_gives_continue_with_its_reason() {
         label(&state, CLOCKS),
         words("Continue", Some("9 books wait."))
     );
+    assert!(!page_of(&state, CLOCKS).is_fault, "the user stopped it");
     look(
         &mut state,
         one_book(BookQueueState::Stopped(BookQueueStop::User), PART),
@@ -142,9 +159,12 @@ fn a_tile_says_its_state_without_a_percent() {
 fn a_tile_shows_only_the_library_of_the_window() {
     let mut state = page();
     look(&mut state, queue(BookQueueState::Running));
+    own(&mut state, &[(3, 9)]);
+    assert_eq!(state.entry_state(ORCHARDS), EntryState::Owned(BookId(9)));
     state.select_library(work());
     assert_eq!(state.screen, crate::state::Screen::BookSources);
     assert_eq!(state.entry_state(CLOCKS), EntryState::Rest);
+    assert_eq!(state.entry_state(ORCHARDS), EntryState::Rest);
     state.select_library(home());
     assert!(matches!(
         state.entry_state(CLOCKS),

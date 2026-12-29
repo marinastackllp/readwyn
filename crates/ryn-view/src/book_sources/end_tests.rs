@@ -54,21 +54,25 @@ fn a_fault_shows_a_toast_only_without_the_notice() {
         (
             ended(11, &[DamagedFile]),
             "Added 11 books to Home library. 1 book did not download. The Grammar of Rivers: the file arrived damaged.",
+            "1 of 12 books did not download. The Grammar of Rivers: the file arrived damaged. The other 11 books are in Home library.",
         ),
         (
             ended(9, &[DamagedFile; 3]),
             "Added 9 books to Home library. 3 books did not download. The Grammar of Rivers: the file arrived damaged.",
+            "3 of 12 books did not download. The Grammar of Rivers: the file arrived damaged. The other 9 books are in Home library.",
         ),
         (
             ended(0, &[DamagedFile; 12]),
+            "None of the 12 books downloaded. The Grammar of Rivers: the file arrived damaged.",
             "None of the 12 books downloaded. The Grammar of Rivers: the file arrived damaged.",
         ),
         (
             ended(0, &[DamagedFile]),
             "The Grammar of Rivers did not download. The file arrived damaged.",
+            "The Grammar of Rivers did not download. The file arrived damaged.",
         ),
     ];
-    for (end, message) in cases {
+    for (end, message, said) in cases {
         let mut state = page();
         elsewhere(&mut state);
         let applied = look(&mut state, end.clone());
@@ -85,7 +89,7 @@ fn a_fault_shows_a_toast_only_without_the_notice() {
         let applied = look(&mut state, end);
         assert_eq!(applied.ends, []);
         assert!(applied.end_shown);
-        assert!(applied.said.is_some());
+        assert_eq!(applied.said.as_deref(), Some(said));
     }
 }
 
@@ -114,7 +118,10 @@ fn a_start_and_a_stop_are_said_once() {
         queue(BookQueueState::Stopped(BookQueueStop::User)),
     );
     assert_eq!(user.fault, None);
-    assert!(user.said.is_some());
+    assert_eq!(
+        user.said.as_deref(),
+        Some("The download stopped. 3 of 12 books are in Home library. 9 books wait.")
+    );
     look(&mut state, queue(BookQueueState::Running));
     let full = queue(BookQueueState::Stopped(BookQueueStop::DiskFull));
     let words = "The download stopped: the disk is full. Make space on the disk. 3 of 12 books are in Home library.";
@@ -151,6 +158,12 @@ fn a_book_that_arrived_shows_no_download_before_the_answer_about_the_files() {
         state.entry_state(CLOCKS),
         EntryState::Owned(ryn_api::BookId(7))
     );
+    own(&mut state, &[]);
+    assert_eq!(
+        state.entry_state(CLOCKS),
+        EntryState::Rest,
+        "the library does not have the file any more"
+    );
 }
 
 #[test]
@@ -162,6 +175,22 @@ fn a_book_that_the_user_took_out_is_at_rest_at_once() {
     let applied = look(&mut state, next);
     assert!(!applied.arrived);
     assert_eq!(state.entry_state(HARBOUR), EntryState::Rest);
+}
+
+#[test]
+fn another_library_shows_no_book_that_failed_or_arrived_in_the_one_before() {
+    let mut state = page();
+    look(&mut state, queue(BookQueueState::Running));
+    look(&mut state, ended(4, &[BookQueueFault::DamagedFile]));
+    state.dismiss_queue();
+    look(&mut state, BookQueue::default());
+    let failed = EntryState::Failed(BookQueueFault::DamagedFile);
+    assert_eq!(state.entry_state(RIVERS), failed);
+    let arrived = EntryState::Present { share: 1.0 };
+    assert_eq!(state.entry_state(CLOCKS), arrived);
+    state.select_library(work());
+    assert_eq!(state.entry_state(RIVERS), EntryState::Rest);
+    assert_eq!(state.entry_state(CLOCKS), EntryState::Rest);
 }
 
 #[test]
@@ -182,13 +211,15 @@ fn an_answer_from_before_the_arrival_does_not_offer_the_book_again() {
 
 /// The window does these steps on its own thread, twice in each second of a download.
 #[test]
-fn the_largest_list_and_a_queue_with_each_of_its_books_stay_quick() {
-    const COUNT: usize = ryn_api::MAX_BOOK_LIST_ENTRIES;
+fn a_large_list_and_a_queue_with_each_of_its_books_stay_quick() {
+    const COUNT: usize = 3_000;
     let mut state = page();
     let books = (0..COUNT).map(|n| entry(n, &format!("book-{n}"), "A book", &["Mystery"], 1));
     let seq = state.book_sources.list_request();
     let list = list(ryn_api::BookListState::Fresh, books.collect());
     state.apply_book_list(seq, Ok(list));
+    let owned: Vec<(usize, u64)> = (0..COUNT).map(|n| (n, n as u64)).collect();
+    own(&mut state, &owned);
     let waits = ryn_api::QueuedBookState::Waiting;
     let mut all = queue(BookQueueState::Running);
     all.books = (0..COUNT)
@@ -197,9 +228,10 @@ fn the_largest_list_and_a_queue_with_each_of_its_books_stay_quick() {
     let mut next = all.clone();
     next.books.remove(0);
     next.libraries[0].added += 1;
-    let start = std::time::Instant::now();
-    look(&mut state, all);
-    assert!(look(&mut state, next).arrived);
-    let took = start.elapsed();
-    assert!(took.as_secs_f32() < 2.0, "{took:?}");
+    let (arrived, took) = ryn_test_rules::cpu::measure(|| {
+        look(&mut state, all);
+        look(&mut state, next).arrived
+    });
+    assert!(arrived);
+    assert!(took < std::time::Duration::from_millis(70), "{took:?}");
 }

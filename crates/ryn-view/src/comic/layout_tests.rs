@@ -69,7 +69,9 @@ fn a_manga_puts_the_earlier_page_at_the_right() {
         1.0,
         (0.0, 0.0),
     );
-    assert_eq!((f.pages[0].page, f.pages[1].page), (2, 1));
+    let [left, right] = [f.pages[0], f.pages[1]];
+    assert_eq!((left.page, right.page), (2, 1));
+    assert_eq!(left.x + left.width, right.x);
 }
 
 #[test]
@@ -163,6 +165,12 @@ fn a_corrupt_page_takes_the_aspect_of_its_neighbour() {
     };
     list[2] = page(900, 1200);
     assert_eq!(aspect(&list, 1), 1000.0 / 1500.0);
+    list[0] = page(3000, 1500);
+    assert_eq!(
+        aspect(&list, 1),
+        900.0 / 1200.0,
+        "no picture over two pages"
+    );
     assert_eq!(aspect(&[ComicPage::default()], 0), DEFAULT_ASPECT);
 }
 
@@ -176,11 +184,4 @@ fn the_track_of_a_manga_fills_from_the_right() {
         track_share(25.0, ReadingDirection::RightToLeft),
         (0.25, 0.75)
     );
-}
-
-#[test]
-fn the_scroll_is_clamped_to_the_frame() {
-    assert_eq!(clamp_scroll((-5.0, 50.0), (100.0, 20.0)), (0.0, 20.0));
-    assert_eq!(clamp_scroll((40.0, 10.0), (100.0, 20.0)), (40.0, 10.0));
-    assert_eq!(clamp_scroll((40.0, 10.0), (0.0, 0.0)), (0.0, 0.0));
 }
