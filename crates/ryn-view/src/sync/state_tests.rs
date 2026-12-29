@@ -384,25 +384,20 @@ fn an_applied_sync_without_a_device_marks_no_direction_card() {
 }
 
 #[test]
-fn an_applied_sync_shows_the_list_again_and_counts_the_device_again() {
-    let mut view = ViewState::default();
-    let follow = view.apply_sync(&library(), SyncReport::default(), summary(None));
-    assert_eq!(
-        follow,
-        SyncApplied {
-            refresh: true,
-            load_device_contents: true,
-            load_words: false,
-        }
-    );
-}
-
-#[test]
-fn an_applied_sync_loads_my_words_again_if_they_show() {
-    let mut view = ViewState::default();
-    view.notebook.words = Some(ryn_api::MyWords::default());
-    let follow = view.apply_sync(&library(), SyncReport::default(), summary(None));
-    assert!(follow.load_words);
+fn an_applied_sync_loads_the_list_the_device_and_my_words_if_they_show() {
+    for words_show in [false, true] {
+        let mut view = ViewState::default();
+        view.notebook.words = words_show.then(ryn_api::MyWords::default);
+        let follow = view.apply_sync(&library(), SyncReport::default(), summary(None));
+        assert_eq!(
+            follow,
+            SyncApplied {
+                refresh: true,
+                load_device_contents: true,
+                load_words: words_show,
+            }
+        );
+    }
 }
 
 fn change(id: u32, book: u64, title: &str, item: ryn_api::SyncItem) -> SyncRow {
@@ -754,6 +749,10 @@ fn the_records_of_a_device_come_from_the_contents_and_the_known_devices() {
     };
     assert_eq!(sync.registered(), None);
     assert_eq!(sync.known_of(&sync.devices[0]), Some(&sync.known[0]));
+    assert!(sync.set_devices(Vec::new()));
+    assert_eq!(sync.known[0].connected, None, "the user took it away");
+    assert!(sync.set_devices(vec![with_key("/Volumes/B", "kobo:1")]));
+    assert_eq!(sync.known, vec![known(Some("/Volumes/B"))]);
     assert_eq!(sync.known_of(&with_key("/Volumes/C", "kobo:2")), None);
     assert_eq!(sync.known_of(&device("/Volumes/A")), None);
 

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use ryn_api::{BookDetail, BookRow, Connection, Format, LinkState, Target, Timestamp};
 
 use super::*;
+use crate::sync::service_review::ServiceReview;
 
 fn library(id: &str) -> LibraryId {
     LibraryId(id.into())
@@ -224,14 +225,67 @@ fn the_switcher_counts_the_books_of_the_current_library_or_names_the_other_devic
     state.library.current = Some(library("a"));
     assert_eq!(state.switcher_line(), "");
     state.library.loaded = true;
-    state.library.facets.total = 412;
-    assert_eq!(state.switcher_line(), "412 books");
-    state.library.facets.total = 0;
-    assert_eq!(state.switcher_line(), "No books yet");
+    for (total, line) in [
+        (412, "412 books"),
+        (1, "1 book"),
+        (1206, "1,206 books"),
+        (0, "No books yet"),
+    ] {
+        state.library.facets.total = total;
+        assert_eq!(state.switcher_line(), line);
+    }
     state.library.library_had_books.insert(library("a"));
     assert_eq!(state.switcher_line(), "No books");
     state.server.connection = another_mac(Level::Reading);
     assert_eq!(state.switcher_line(), "Sid's iMac · Read");
+}
+
+#[test]
+fn a_switch_of_the_library_leaves_nothing_of_the_one_before_on_the_screen() {
+    let mut state = ViewState::default();
+    state.select_library(library("a"));
+    state.set_rows(vec![detail(true).row], Facets::default());
+    state.library.facets.total = 1;
+    state.open_book(BookId(1));
+    state.book.detail = Some(detail(true));
+    state.series.name = Some("Barsetshire".into());
+    state.book.device_files = (Some(BookId(1)), Vec::new());
+    state.book.audiobook = (Some(BookId(1)), None);
+    state.series.page = Some(ryn_api::SeriesPage::default());
+    state.series.from_series = true;
+    state.stats.card = Some(ryn_api::ReviewTeaser {
+        year: 2025,
+        seconds: 3_600,
+        finished: 4,
+        top_author: None,
+        closed: false,
+        covers: Vec::new(),
+    });
+    state.library.query_facets = Some(Facets::default());
+    state.sync.only_on_device = true;
+    state.sync.service_review = Some(ServiceReview::new(
+        library("a"),
+        "goodreads".into(),
+        "Goodreads".into(),
+        1,
+    ));
+
+    state.select_library(library("b"));
+
+    assert!(state.library.rows.is_empty());
+    assert_eq!(state.switcher_line(), "", "the count of its books loads");
+    assert_eq!(state.library.facets, Facets::default());
+    assert_eq!(state.library.query_facets, None);
+    assert_eq!(state.screen, Screen::Library);
+    assert_eq!(state.book.detail, None);
+    let of_book = (state.book.device_files.0, state.book.audiobook.0);
+    assert_eq!(of_book, (None, None), "the other library has a book 1 too");
+    assert_eq!(state.series.name, None);
+    assert_eq!(state.series.page, None);
+    assert!(!state.series.from_series);
+    assert_eq!(state.stats.card, None);
+    assert!(!state.sync.only_on_device);
+    assert_eq!(state.sync.service_review, None);
 }
 
 #[test]

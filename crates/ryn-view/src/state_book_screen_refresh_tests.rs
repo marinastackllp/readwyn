@@ -59,20 +59,9 @@ fn a_status_change_on_the_book_screen_keeps_its_book() {
         asked.generation,
     );
 
-    assert!(
-        state.screen != Screen::Book || state.book.selected == Some(BookId(1)),
-        "the window still shows the book screen, but no book is selected \
-         (selected: {:?}): the book screen shows \"Loading…\" for good after a change that \
-         took the book out of the filters of the list",
-        state.book.selected
-    );
-    if state.screen == Screen::Book {
-        assert_eq!(
-            follow_up.load_detail,
-            Some(BookId(1)),
-            "the book screen stays, but the refresh does not load its book again"
-        );
-    }
+    assert_eq!(state.screen, Screen::Book);
+    assert_eq!(state.book.selected, Some(BookId(1)));
+    assert_eq!(follow_up.load_detail, Some(BookId(1)));
 }
 
 #[test]
@@ -89,17 +78,7 @@ fn a_book_taken_out_of_the_3d_library_survives_a_refresh() {
     let asked = state.refresh_request().expect("a library is open");
     let follow_up = state.apply_refresh(reply(vec![row(1, None)]), asked.generation);
 
-    assert!(
-        state.screen != Screen::Book || state.book.selected == Some(BookId(7)),
-        "the book screen of a book from the 3D library loses its book at the next \
-         refresh (selected: {:?}): it shows \"Loading…\" for good",
-        state.book.selected
-    );
-    if state.screen == Screen::Book {
-        assert_eq!(
-            follow_up.load_detail,
-            Some(BookId(7)),
-            "the book screen stays, but the refresh does not load its book again"
-        );
-    }
+    assert_eq!(state.screen, Screen::Book);
+    assert_eq!(state.book.selected, Some(BookId(7)));
+    assert_eq!(follow_up.load_detail, Some(BookId(7)));
 }

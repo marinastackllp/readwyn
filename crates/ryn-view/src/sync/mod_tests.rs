@@ -69,18 +69,22 @@ fn clara() -> DeviceInfo {
 #[test]
 fn the_direction_cards_count_their_changes_before_a_review() {
     let now = at("2026-10-17T09:12:00Z");
-    let [from, to] = direction_cards(Some(counts((8, 3), (5, 4))), None, &facts("Kobo", &[]), now);
+    let of_calibre = CardFacts {
+        library: "Calibre Library",
+        ..facts("Kobo", &[])
+    };
+    let [from, to] = direction_cards(Some(counts((8, 3), (5, 4))), None, &of_calibre, now);
     assert_eq!(from.title, "Device → Readwyn");
     assert_eq!(
         from.text,
-        "Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo into the library."
+        "Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo into Calibre Library."
     );
     assert_eq!(from.button, "Review 8 changes");
     assert!(!from.done && !from.next);
     assert_eq!(to.button, "Review 5 changes");
     assert_eq!(
         to.text,
-        "Send progress, status, rating, highlights, notes, shelves and My Words from the library to the Kobo."
+        "Send progress, status, rating, highlights, notes, shelves and My Words from Calibre Library to the Kobo."
     );
     let [from, _] = direction_cards(None, None, &facts("Kobo", &[]), now);
     assert_eq!((from.count, from.button.as_str()), (None, "Review"));
@@ -251,6 +255,10 @@ fn a_book_only_on_the_device_shows_its_format_size_and_reading() {
         device_book_facts(&book),
         "EPUB · 2.0 MB · not yet added by the device"
     );
+}
+
+#[test]
+fn the_books_only_on_the_device_have_a_head_and_a_letter_in_the_place_of_a_cover() {
     assert_eq!(initial("Emma"), "E");
     assert_eq!(initial("“The Kobo sampler”"), "T");
     assert_eq!(
@@ -288,10 +296,8 @@ fn a_sync_time_is_local_and_as_near_as_it_is() {
     );
 }
 
-#[test]
-fn a_known_device_shows_its_books_and_its_syncs() {
-    let now = at("2026-10-17T10:00:00Z");
-    let device = KnownDevice {
+fn known_clara() -> KnownDevice {
+    KnownDevice {
         key: "kobo:1".into(),
         name: "Kobo Clara 2E".into(),
         custom_name: None,
@@ -299,14 +305,32 @@ fn a_known_device_shows_its_books_and_its_syncs() {
         volume: "KOBOeReader".into(),
         art: None,
         first_synced: at("2024-03-14T10:00:00Z"),
-        last_synced: Some(at("2026-10-17T09:12:00Z")),
+        last_synced: None,
         books: 34,
         connected: None,
+    }
+}
+
+#[test]
+fn a_known_device_shows_its_books_and_its_syncs() {
+    let now = at("2026-10-17T10:00:00Z");
+    let device = KnownDevice {
+        last_synced: Some(at("2026-10-17T09:12:00Z")),
+        ..known_clara()
     };
     assert_eq!(
         known_device_line(&device, now, |_| 0),
         "34 books synced · syncing since 14\u{a0}Mar\u{a0}2024 · last synced today, 09:12"
     );
+}
+
+#[test]
+fn without_a_device_the_card_names_the_last_one() {
+    let now = at("2026-10-17T10:00:00Z");
+    let device = KnownDevice {
+        last_synced: Some(at("2026-10-17T09:12:00Z")),
+        ..known_clara()
+    };
     assert_eq!(
         no_device_line(std::slice::from_ref(&device), at("2026-10-17T11:12:00Z")),
         "Last: Kobo Clara 2E, 2 h ago"
@@ -314,10 +338,6 @@ fn a_known_device_shows_its_books_and_its_syncs() {
     assert_eq!(
         no_device_line(&[], now),
         "Connect a Kobo or a Kindle with a USB cable"
-    );
-    assert_eq!(
-        service_line(Some(at("2026-10-16T10:00:00Z")), now, |_| 0),
-        "Shelves, ratings, reviews and dates read · last synced yesterday"
     );
 }
 
@@ -455,24 +475,6 @@ fn an_up_to_date_card_still_says_what_it_carries() {
     assert_eq!(
         from.text,
         "Bring progress, highlights, notes and shelves from the Kindle into the library."
-    );
-}
-
-#[test]
-fn the_cards_name_the_open_library() {
-    let now = at("2026-10-17T09:12:00Z");
-    let facts = CardFacts {
-        library: "Calibre Library",
-        ..facts("Kobo", &[])
-    };
-    let [from, to] = direction_cards(Some(counts((8, 3), (5, 4))), None, &facts, now);
-    assert_eq!(
-        from.text,
-        "Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo into Calibre Library."
-    );
-    assert_eq!(
-        to.text,
-        "Send progress, status, rating, highlights, notes, shelves and My Words from Calibre Library to the Kobo."
     );
 }
 
@@ -738,22 +740,6 @@ fn a_change_shows_its_values_its_highlight_or_what_merging_keeps() {
 }
 
 #[test]
-fn a_change_hints_at_a_newer_target_and_at_values_that_move_back() {
-    let now = at("2026-10-17T10:00:00Z");
-    let mut progress = row(SyncItem::Field {
-        field: SyncField::Progress,
-        from: Some("22% · ~p. 196".into()),
-        to: "18%".into(),
-    });
-    progress.moves_back = true;
-    assert_eq!(
-        row_hint(&progress, true, SyncDirection::ToDevice, "Kobo", now),
-        Some(RowHint::Warn(
-            "The Kobo is ahead. This moves it back to 18%. Run Device → Readwyn first to keep 22%."
-                .into()
-        ))
-    );
-#[test]
 fn without_merging_the_review_strikes_out_a_word_and_a_shelf_that_go() {
     let content = |item| row_content(&row(item), false, SyncDirection::ToDevice, "Kobo");
     assert_eq!(
@@ -776,6 +762,22 @@ fn without_merging_the_review_strikes_out_a_word_and_a_shelf_that_go() {
     );
 }
 
+#[test]
+fn a_change_hints_at_a_newer_target_and_at_values_that_move_back() {
+    let now = at("2026-10-17T10:00:00Z");
+    let mut progress = row(SyncItem::Field {
+        field: SyncField::Progress,
+        from: Some("22% · ~p. 196".into()),
+        to: "18%".into(),
+    });
+    progress.moves_back = true;
+    assert_eq!(
+        row_hint(&progress, true, SyncDirection::ToDevice, "Kobo", now),
+        Some(RowHint::Warn(
+            "The Kobo is ahead. This moves it back to 18%. Run Device → Readwyn first to keep 22%."
+                .into()
+        ))
+    );
     let mut rating = row(SyncItem::Field {
         field: SyncField::Rating,
         from: Some("★★★★☆".into()),
@@ -887,6 +889,19 @@ fn the_toast_after_a_sync_names_the_device_and_the_backup() {
         applied_message(SyncDirection::ToDevice, 1, 0, "Kobo Clara 2E", None, None),
         "Applied 1 change to Kobo Clara 2E."
     );
+    assert_eq!(
+        applied_message(SyncDirection::FromDevice, 2, 3, "Kobo Clara 2E", None, None),
+        "Applied 2 changes from Kobo Clara 2E.",
+        "changes and places of highlights"
+    );
+    assert_eq!(
+        applied_message(SyncDirection::FromDevice, 0, 3, "Kobo Clara 2E", None, None),
+        "Found the place of 3 highlights."
+    );
+}
+
+#[test]
+fn a_device_without_a_known_model_is_not_called_a_kobo() {
     assert_eq!(maker_of(&clara()), "Kobo");
     let unknown = DeviceInfo {
         model: None,
@@ -1118,8 +1133,6 @@ fn a_service_row_follows_its_three_states() {
             label: "Add key…".to_owned(),
         }
     );
-    service.unreadable = false;
-    service.developer_key = ryn_api::DeveloperKeyState::NotNeeded;
 }
 
 #[test]

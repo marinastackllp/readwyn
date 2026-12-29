@@ -122,11 +122,29 @@ fn a_file_that_is_no_export_goes_back_to_the_start_with_the_reason() {
         Some("This file is not a Goodreads library export.")
     );
     assert_eq!(import.file_name, None);
-    assert!(
-        view.sync
-            .goodreads_preview_request(PathBuf::from("/d/other.csv"))
-            .is_some()
+    let other = view
+        .sync
+        .goodreads_preview_request(PathBuf::from("/d/other.csv"))
+        .expect("the user can choose another file");
+    let import = |view: &ViewState| view.sync.service_review.as_ref()?.import.clone();
+    assert_eq!(import(&view).unwrap().error, None, "the reason goes");
+
+    let nothing = |seq| GoodreadsPreviewReply {
+        seq,
+        outcome: Ok((
+            Arc::from("Book Id,Title\n"),
+            GoodreadsImportPreview::default(),
+            Vec::new(),
+        )),
+    };
+    view.apply_goodreads_preview(nothing(request.seq));
+    assert_eq!(
+        import(&view).unwrap().export,
+        None,
+        "a late reply of the first file"
     );
+    view.apply_goodreads_preview(nothing(other.seq));
+    assert!(import(&view).unwrap().export.is_some());
 }
 
 #[test]

@@ -49,9 +49,9 @@ fn reading_keep_finished() -> (ViewState, SyncPreviewRequest) {
     (state, asked)
 }
 
-fn apply(state: &mut ViewState) -> Option<(u64, Vec<u32>)> {
-    let (request, _) = state.sync.apply_sync_request(Some(library()))?;
-    Some((request.preview, request.choices.unchecked))
+fn apply(state: &mut ViewState) -> Option<(u64, Vec<u32>, usize)> {
+    let (request, summary) = state.sync.apply_sync_request(Some(library()))?;
+    Some((request.preview, request.choices.unchecked, summary.unticked))
 }
 
 #[test]
@@ -60,9 +60,12 @@ fn apply_waits_for_the_read_of_keep_finished_books() {
     assert_eq!(apply(&mut state), None, "the read replaces this preview");
     let dialog = state.sync.dialog.as_ref().expect("the review stays open");
     assert!(!dialog.is_checked(2));
+    assert!(!dialog.can_apply(), "the button takes no click");
 
     state.apply_sync_preview_reply(&asked, Ok(reply(2)));
-    assert_eq!(apply(&mut state), Some((2, vec![2])));
+    let dialog = state.sync.dialog.as_ref().expect("the review stays open");
+    assert!(dialog.can_apply());
+    assert_eq!(apply(&mut state), Some((2, vec![2], 1)));
 }
 
 #[test]
@@ -70,5 +73,5 @@ fn a_failed_read_of_keep_finished_books_lets_apply_go_on() {
     let (mut state, asked) = reading_keep_finished();
     let lost = ApiError::new(ErrorKind::Network, "The other Mac does not answer.");
     state.apply_sync_preview_reply(&asked, Err(lost));
-    assert_eq!(apply(&mut state), Some((1, vec![2])));
+    assert_eq!(apply(&mut state), Some((1, vec![2], 1)));
 }
