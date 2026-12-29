@@ -37,8 +37,7 @@ fn chapter(text: &str) -> Vec<u8> {
     format!("<html><body><p>{text}</p></body></html>").into_bytes()
 }
 
-/// The directory of the archive then says that the entry `name` holds 10 bytes.
-fn with_a_false_size(mut epub: Vec<u8>, name: &str) -> Vec<u8> {
+fn with_ten_bytes_as_the_size_in_the_directory(mut epub: Vec<u8>, name: &str) -> Vec<u8> {
     let at = (0..epub.len())
         .find(|at| {
             epub[*at..].starts_with(b"PK\x01\x02") && epub[*at + 46..].starts_with(name.as_bytes())
@@ -57,7 +56,11 @@ fn sec_an_entry_over_the_limit_is_left_out_and_the_rest_of_the_book_converts() {
         ("false.jpg", &[0; LIMIT + 1]),
         ("c.xhtml", &page),
     ]);
-    let kepub = converted(&with_a_false_size(epub, "false.jpg"), SMALL).unwrap();
+    let kepub = converted(
+        &with_ten_bytes_as_the_size_in_the_directory(epub, "false.jpg"),
+        SMALL,
+    )
+    .unwrap();
     let names: Vec<&str> = kepub.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["mimetype", "fits.jpg", "c.xhtml"]);
     assert_eq!(kepub[1].1.len(), LIMIT);
