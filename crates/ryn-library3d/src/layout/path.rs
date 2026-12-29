@@ -4,7 +4,6 @@ use std::collections::BinaryHeap;
 use crate::movement::{EYE, Vec3, World};
 
 const CELL: f64 = 0.1;
-/// The room of the glides.
 const MARGIN: f64 = 0.1;
 /// The margin and the cell of each search. The last one finds the way between the ladder and the
 /// side table of a home, which is 4 cm wider than the walker.

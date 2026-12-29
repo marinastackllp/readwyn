@@ -304,27 +304,22 @@ fn fingerprint() -> Vec<u8> {
         out.extend([u8::from(g.panel.is_some()), panel.0, panel.1, panel.2]);
         let rows = SPINE_IMAGE_HEIGHT / 16;
         for band in 0..16 {
-            let mut sum = [0u64; 3];
+            let mut counts = [[0u64; 256]; 3];
             for y in band * rows..(band + 1) * rows {
                 for x in 0..SPINE_IMAGE_WIDTH {
-                    let p = pixel(&g, x, y);
-                    for c in 0..3 {
-                        sum[c] += u64::from(p[c]);
-                    }
+                    let [r, g, b] = pixel(&g, x, y);
+                    counts[0][usize::from(r)] += 1;
+                    counts[1][usize::from(g)] += 1;
+                    counts[2][usize::from(b)] += 1;
                 }
             }
             let n = u64::from(rows * SPINE_IMAGE_WIDTH);
-            let mean = sum.map(|s| s / n);
+            let values = |c: usize| (0u64..).zip(counts[c]);
+            let mean = [0, 1, 2].map(|c| values(c).map(|(v, count)| v * count).sum::<u64>() / n);
             out.extend(mean.map(|m| u8::try_from(m).unwrap_or(u8::MAX)));
-            let mut spread = 0u64;
-            for y in band * rows..(band + 1) * rows {
-                for x in 0..SPINE_IMAGE_WIDTH {
-                    let p = pixel(&g, x, y);
-                    spread += (0..3)
-                        .map(|c| u64::from(p[c]).abs_diff(mean[c]))
-                        .sum::<u64>();
-                }
-            }
+            let spread: u64 = (0..3)
+                .flat_map(|c| values(c).map(move |(v, count)| v.abs_diff(mean[c]) * count))
+                .sum();
             out.push(u8::try_from(spread * 4 / (3 * n)).unwrap_or(u8::MAX));
         }
     }

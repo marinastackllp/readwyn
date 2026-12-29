@@ -286,7 +286,6 @@ fn draw(a: Artwork) -> Vec<u8> {
     out
 }
 
-/// The colour of a pixel of the slot.
 fn painter(a: Artwork) -> impl Fn(u32, u32) -> [u8; 3] {
     let (w, h) = if a.landscape {
         (SLOT_H, SLOT_W)

@@ -263,7 +263,6 @@ pub fn scene(l: &layout::Library3d, books: Vec<BookInstance>, light: Light) -> S
 /// A scene without its textures, which take most of the time of [`scene`].
 pub struct Undrawn {
     pub scene: Scene,
-    /// The name of each material.
     pub names: Vec<String>,
     textures: Textures,
 }

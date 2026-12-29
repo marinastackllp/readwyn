@@ -3,7 +3,7 @@ use std::path::Path;
 use ryn_library3d::Tier;
 use ryn_library3d::materials::MaterialSet;
 use ryn_scene3d::build::placements;
-use ryn_scene3d::{Light, assets};
+use ryn_scene3d::{Library3d, Light, assets};
 
 use crate::support_material_libraries as support;
 
@@ -24,13 +24,13 @@ fn write_model_stubs(folder: &Path) {
     }
 }
 
-fn assert_the_download_has_each_file(tier: Tier) {
+fn assert_the_download_has_each_file(tier: Tier, libraries: impl Iterator<Item = Library3d>) {
     let folder = tempfile::tempdir().expect("temp");
     write_model_stubs(folder.path());
     assets::use_folder(Some(folder.path().to_path_buf()));
     assets::record();
     assets::clear_recorded();
-    for (i, library) in support::libraries(tier).enumerate() {
+    for (i, library) in libraries.enumerate() {
         placements(&library.layout, Light::Day);
         // Of the files, only the view of the windows depends on the light.
         if i == 0 {
@@ -73,23 +73,32 @@ fn assert_the_download_has_each_file(tier: Tier) {
 #[test]
 fn the_download_of_a_nook_has_each_file_of_its_scene() {
     ryn_test_rules::own_process!();
-    assert_the_download_has_each_file(Tier::Nook);
+    assert_the_download_has_each_file(Tier::Nook, support::libraries(Tier::Nook));
 }
 
 #[test]
 fn the_download_of_a_home_has_each_file_of_its_scene() {
     ryn_test_rules::own_process!();
-    assert_the_download_has_each_file(Tier::Home);
+    assert_the_download_has_each_file(Tier::Home, support::libraries(Tier::Home));
 }
 
 #[test]
 fn the_download_of_a_gallery_has_each_file_of_its_scene() {
     ryn_test_rules::own_process!();
-    assert_the_download_has_each_file(Tier::Gallery);
+    assert_the_download_has_each_file(Tier::Gallery, support::libraries(Tier::Gallery));
 }
 
 #[test]
 fn the_download_of_a_hall_has_each_file_of_its_scene() {
     ryn_test_rules::own_process!();
-    assert_the_download_has_each_file(Tier::Hall);
+    assert_the_download_has_each_file(Tier::Hall, support::libraries(Tier::Hall).take(2));
+}
+
+#[test]
+fn the_download_of_a_larger_hall_has_each_file_of_its_scene() {
+    ryn_test_rules::own_process!();
+    let full =
+        std::iter::once_with(|| Library3d::new(crate::library_books::books(5001), Tier::Hall));
+    let libraries = full.chain(support::libraries(Tier::Hall).skip(2));
+    assert_the_download_has_each_file(Tier::Hall, libraries);
 }
