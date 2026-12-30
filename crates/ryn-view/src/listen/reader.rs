@@ -42,6 +42,8 @@ pub struct ReaderListen {
     pub book_voices: BookVoices,
     pub read_only: bool,
     pub next_start_voice: Option<String>,
+    /// Listen began before a page showed, and the voice starts at the top of that page.
+    awaits_page: bool,
     pub followed: Option<(u32, Range<u32>)>,
     /// `followed` is a passage without word times, and the voice is somewhere in it.
     in_passage: bool,
@@ -154,7 +156,18 @@ impl ReaderListen {
         true
     }
 
+    pub fn await_page(&mut self) {
+        self.begin_open();
+        self.state.status = ListenStatus::Preparing;
+        self.awaits_page = true;
+    }
+
+    pub fn awaits_page(&self) -> bool {
+        self.awaits_page
+    }
+
     pub fn begin_start(&mut self) -> Arc<AtomicBool> {
+        self.awaits_page = false;
         if self.stopped.load(Ordering::SeqCst) {
             self.stopped = Arc::default();
         }
@@ -210,7 +223,8 @@ impl ReaderListen {
         let new = (plays || ends_passage)
             && state.end > state.start
             && self.followed.as_ref() != Some(&sentence);
-        if matches!(state.status, ListenStatus::Off) && self.offer.is_none() {
+        let is_off = matches!(state.status, ListenStatus::Off) && !self.awaits_page;
+        if is_off && self.offer.is_none() {
             self.open = false;
         }
         self.state = state;
@@ -334,7 +348,7 @@ impl ReaderListen {
         if !self.open {
             return PlayPause::Start;
         }
-        if !self.bar_shows() {
+        if !self.bar_shows() || self.awaits_page {
             return PlayPause::Nothing;
         }
         match self.state.status {
@@ -354,7 +368,7 @@ impl ReaderListen {
                 DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
             ),
             Some(ListenOffer::NoVoices) => false,
-            None => !matches!(self.state.status, ListenStatus::Off),
+            None => self.awaits_page || !matches!(self.state.status, ListenStatus::Off),
         }
     }
 
@@ -383,6 +397,8 @@ impl ReaderListen {
         self.followed = None;
         self.state = ListenState::default();
         self.choosing = false;
+        self.awaits_page = false;
+        self.next_start_voice = None;
         self.stopped.store(true, Ordering::SeqCst);
     }
 

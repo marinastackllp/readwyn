@@ -451,6 +451,13 @@ impl ReaderModel {
         self.reading_place()
     }
 
+    /// The place that waits for a layout is the end of the book, not the top of a page.
+    pub fn awaits_last_page(&self) -> bool {
+        let chapter = self.place.spread.chapter;
+        let target = self.place.target();
+        target.is_some_and(|offset| self.percent_at(chapter, offset) >= 100)
+    }
+
     pub fn next_spread(&self) -> Option<SpreadRef> {
         let layout = self.pages.layouts.get(&self.place.spread.chapter)?;
         let next = self

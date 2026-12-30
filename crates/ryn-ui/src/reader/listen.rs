@@ -141,6 +141,12 @@ impl ReaderView {
 
     fn start_listening(&mut self, cx: &mut Context<Self>) {
         self.finish_turn(cx);
+        if self.model.awaits_last_page() {
+            self.model.listen.await_page();
+            self.poll_listening(cx);
+            cx.notify();
+            return;
+        }
         let (chapter, offset) = self.model.listen_start();
         self.start_listening_at(chapter, offset, false, cx);
     }
@@ -247,6 +253,15 @@ impl ReaderView {
             return true;
         }
         self.keep_place_without_frame(cx);
+        if self.model.listen.awaits_page() {
+            let shows = self.model.shows_spread();
+            if shows {
+                self.start_listening(cx);
+            }
+            // The start polls again after its reply. A state from before it is off, and would close
+            // the player.
+            return !shows;
+        }
         // The answer of the page to a word can change the way back to the voice.
         let answers = !self.model.listen.is_answered();
         self.follow_voice(cx);
@@ -1356,6 +1371,10 @@ mod finished_book_tests;
 #[cfg(test)]
 #[path = "listen_from_last_page_tests.rs"]
 mod from_last_page_tests;
+
+#[cfg(test)]
+#[path = "listen_before_a_page_tests.rs"]
+mod before_a_page_tests;
 
 #[cfg(test)]
 #[path = "listen_picture_page_tests.rs"]
