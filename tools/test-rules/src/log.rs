@@ -147,18 +147,44 @@ pub fn failed_tests(log: &str) -> Vec<String> {
 }
 
 pub fn passed_tests(log: &str) -> Vec<String> {
-    let mut binary = String::new();
     let mut seen = std::collections::HashSet::new();
     let mut found = Vec::new();
-    for raw in log.lines() {
-        if let Some((test, "ok")) = libtest_line(raw, &mut binary) {
-            let name = format!("{binary} {test}").trim().to_owned();
-            if seen.insert(name.clone()) {
-                found.push(name);
+    for (binary, lines) in runs(log) {
+        if !passes_count(&lines) {
+            continue;
+        }
+        for line in lines {
+            if let Some((test, "ok")) = result_line(line) {
+                let name = format!("{binary} {test}");
+                if seen.insert(name.clone()) {
+                    found.push(name);
+                }
             }
         }
     }
     found
+}
+
+/// Cargo names each binary that did not exit with 0. In the others each test passed, so a line of a
+/// child test process hides no failure there.
+fn passes_count(lines: &[&str]) -> bool {
+    let running: Vec<u64> = lines
+        .iter()
+        .filter_map(|line| running_count(line))
+        .collect();
+    let results: Vec<Summary> = lines.iter().filter_map(|line| summary(line)).collect();
+    let faults: Vec<&&str> = lines
+        .iter()
+        .filter(|line| line.contains(RERUN) || aborts(line))
+        .collect();
+    let whole = |count: u64, sums: &Summary| sums.filtered == 0 && sums.ran() == count;
+    match (&running[..], &results[..]) {
+        ([count, ..], [.., sums]) if sums.ok && faults.is_empty() => whole(*count, sums),
+        ([count], [sums]) if !sums.ok => {
+            whole(*count, sums) && faults.iter().all(|line| line.contains(RERUN))
+        }
+        _ => false,
+    }
 }
 
 fn runs(log: &str) -> Vec<(String, Vec<&str>)> {
@@ -183,7 +209,7 @@ pub fn crashed_binaries(log: &str) -> Vec<(String, Vec<&str>)> {
 }
 
 fn crashed(lines: &[&str]) -> bool {
-    let named = |line: &&str| line.contains("test failed, to rerun pass");
+    let named = |line: &&str| line.contains(RERUN);
     let Some(end) = lines.iter().rposition(named) else {
         return false;
     };
@@ -215,6 +241,9 @@ pub fn ended_binaries(log: &str) -> Vec<String> {
     found
 }
 
+/// Cargo also writes `error: doctest failed, to rerun pass`.
+const RERUN: &str = "test failed, to rerun pass";
+
 const ABORT_LINES: [&str; 4] = [
     "error: test failed",
     "process didn't exit successfully",
@@ -241,9 +270,11 @@ pub fn run_ended(lines: &[&str]) -> bool {
         && sums.failed == 0
         && sums.filtered == 0
         && sums.ran() == *count
-        && !lines
-            .iter()
-            .any(|line| ABORT_LINES.iter().any(|abort| line.contains(abort)))
+        && !lines.iter().any(|line| aborts(line))
+}
+
+fn aborts(line: &str) -> bool {
+    ABORT_LINES.iter().any(|abort| line.contains(abort))
 }
 
 fn running_count(line: &str) -> Option<u64> {

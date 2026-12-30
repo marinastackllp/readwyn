@@ -184,13 +184,21 @@ running 3 tests
 test books::adds ... ok
 test books::drops ... FAILED
 test books::slow ... ignored
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out
+error: test failed, to rerun pass `-p ryn-core --lib`
      Running tests/checks/main.rs (target/debug/deps/checks-89abcdef)
+running 2 tests
 test accessibility::reads ... ok
 test accessibility::writes ... FAILED
     test books::indented ... ok
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+error: test failed, to rerun pass `-p ryn-core --test checks`
    Doc-tests ryn_core
+running 2 tests
 test src/lib.rs - Book (line 3) ... ok
 test src/lib.rs - Shelf (line 9) ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+error: doctest failed, to rerun pass `-p ryn-core --doc`
 ";
     assert_eq!(
         passed_tests(log),
@@ -490,6 +498,61 @@ fn a_joined_line_keeps_a_name_that_holds_the_word_test() {
             let log = format!("   Doc-tests x\ntest {before}{start}{name} ... FAILED\n");
             assert_eq!(failed_tests(&log), [format!("x doc {name}")], "{log}");
         }
+    }
+}
+
+const CHILD_OK: &str = "test a::q ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out
+";
+
+#[test]
+fn a_test_passes_by_name_only_in_a_run_that_ended() {
+    let start = format!("{CHILD_START}{CHILD_OK}");
+    let good = "test a::q ... ok\ntest a::c ... ok\n\n\
+                test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let bad = good.replace("ok. 3 passed; 0 failed", "FAILED. 2 passed; 1 failed");
+    let overflow = "\nthread 'a::q' has overflowed its stack\n\
+                    fatal runtime error: stack overflow, aborting\n";
+    let rerun = "error: test failed, to rerun pass `-p ryn-convert --lib`\n";
+    let signal = "Caused by:\n  process didn't exit successfully: `x` (signal: 6, SIGABRT)\n";
+    let run = RUN_START;
+    for (form, log, passes) in [
+        (
+            "the child passes, the parent crashes",
+            format!("{start}{overflow}{rerun}{signal}"),
+            false,
+        ),
+        ("no line of cargo", format!("{start}{overflow}"), false),
+        (
+            "T14: the ok of the child ends the line of the parent",
+            format!(
+                "{run}test a::c ... ok\ntest a::q ... \nrunning 1 test\n{CHILD_OK}{overflow}{rerun}"
+            ),
+            false,
+        ),
+        (
+            "T22: the child filters nothing out",
+            format!("{run}test a::c ... ok\n\nrunning 1 test\n{good}{overflow}"),
+            false,
+        ),
+        (
+            "a crash after the result",
+            format!("{run}{good}{rerun}{signal}"),
+            false,
+        ),
+        ("no result", format!("{run}test a::q ... ok\n"), false),
+        (
+            "a failed run with a child",
+            format!("{start}{bad}{rerun}"),
+            false,
+        ),
+        ("a good run with a child", format!("{start}{good}"), true),
+        ("a good run", format!("{run}{good}"), true),
+        ("a failed run", format!("{run}{bad}{rerun}"), true),
+    ] {
+        let passed = passed_tests(&log).contains(&"ryn_convert a::q".to_owned());
+        assert_eq!(passed, passes, "{form}: {log}");
     }
 }
 
