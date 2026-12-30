@@ -379,17 +379,20 @@ impl Canvas for Surface {
     }
 
     fn into_bytes(self) -> Vec<u8> {
+        let mut bytes = self.into_rgba();
+        for pixel in bytes.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        bytes
+    }
+
+    fn into_rgba(self) -> Vec<u8> {
         let width = self.pixmap.width() as usize;
         let mirror = self.side == Side::Back;
         let mut bytes = self.pixmap.take();
-        let pixels = bytes.as_chunks_mut::<4>().0;
-        for pixel in pixels.iter_mut() {
-            let [r, g, b, a] = *pixel;
-            *pixel = [b, g, r, a];
-        }
         if mirror {
-            for row in pixels.chunks_exact_mut(width) {
-                row.reverse();
+            for row in bytes.chunks_exact_mut(width * 4) {
+                row.as_chunks_mut::<4>().0.reverse();
             }
         }
         bytes

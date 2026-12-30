@@ -13,30 +13,24 @@ const OFFLINE: &str = "The other computer is offline.";
 
 type Step = fn(&mut TestAppContext, Fake, bool) -> (Entity<LibraryWindow>, &mut VisualTestContext);
 
-const OF_A_BOOK: [(&str, Step); 3] = [
-    ("a new bookmark of a book", |cx, fake, close| {
-        toggle_book_bookmark(cx, fake, Vec::new(), close)
-    }),
-    ("the remove of a bookmark of a book", |cx, fake, close| {
-        let first = ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset: 0,
-        };
-        toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
-    }),
-    ("a saved word", toggle_word),
-];
+const NEW_BOOKMARK: Step = |cx, fake, close| toggle_book_bookmark(cx, fake, Vec::new(), close);
 
-const OF_A_COMIC: [(&str, Step); 2] = [
-    ("a new bookmark of a comic", |cx, fake, close| {
-        toggle_comic_bookmark(cx, fake, comic(ReadingDirection::LeftToRight), close)
-    }),
-    ("the remove of a bookmark of a comic", |cx, fake, close| {
-        let mut comic = comic(ReadingDirection::LeftToRight);
-        comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
-        toggle_comic_bookmark(cx, fake, comic, close)
-    }),
-];
+const NO_BOOKMARK: Step = |cx, fake, close| {
+    let first = ReadingPosition {
+        chapter: "c.xhtml".into(),
+        offset: 0,
+    };
+    toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
+};
+
+const NEW_BOOKMARK_OF_A_COMIC: Step =
+    |cx, fake, close| toggle_comic_bookmark(cx, fake, comic(ReadingDirection::LeftToRight), close);
+
+const NO_BOOKMARK_OF_A_COMIC: Step = |cx, fake, close| {
+    let mut comic = comic(ReadingDirection::LeftToRight);
+    comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
+    toggle_comic_bookmark(cx, fake, comic, close)
+};
 
 fn bookmark(position: ReadingPosition) -> Bookmark {
     Bookmark {
@@ -76,8 +70,10 @@ fn toggle_comic_bookmark(
     *fake.details.lock().unwrap() = vec![comic_detail()];
     fake.comic = Some(comic);
     let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     settle(vcx);
     let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic is open"));
     comic.update(vcx, |c, cx| {
@@ -143,38 +139,86 @@ fn messages(step: Step, fails: bool, close: bool) -> Vec<String> {
     names_of_role(vcx, Role::Alert)
 }
 
-fn each_step_shows(steps: &[(&str, Step)], fails: bool, close: bool, wanted: &[&str]) {
-    for (what, step) in steps {
-        assert_eq!(messages(*step, fails, close), wanted, "{what}");
-    }
+fn assert_offline(shown: Vec<String>) {
+    assert_eq!(shown, [OFFLINE]);
 }
 
 #[test]
-fn a_failed_store_after_the_book_closed_says_so_in_the_window() {
-    each_step_shows(&OF_A_BOOK, true, true, &[OFFLINE]);
+fn a_new_bookmark_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_offline(messages(NEW_BOOKMARK, true, true));
 }
 
 #[test]
-fn a_failed_store_after_the_comic_closed_says_so_in_the_window() {
-    each_step_shows(&OF_A_COMIC, true, true, &[OFFLINE]);
+fn the_remove_of_a_bookmark_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_offline(messages(NO_BOOKMARK, true, true));
 }
 
 #[test]
-fn a_failed_store_in_the_open_book_says_so_in_the_book() {
-    each_step_shows(&OF_A_BOOK, true, false, &[OFFLINE]);
+fn a_new_bookmark_of_a_comic_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_offline(messages(NEW_BOOKMARK_OF_A_COMIC, true, true));
 }
 
 #[test]
-fn a_failed_store_in_the_open_comic_says_so_in_the_comic() {
-    each_step_shows(&OF_A_COMIC, true, false, &[OFFLINE]);
+fn the_remove_of_a_bookmark_of_a_comic_that_is_not_stored_after_the_book_closed_says_so_in_the_window()
+ {
+    assert_offline(messages(NO_BOOKMARK_OF_A_COMIC, true, true));
 }
 
 #[test]
-fn a_store_that_works_after_the_book_closed_shows_no_message() {
-    each_step_shows(&OF_A_BOOK, false, true, &[]);
+fn a_saved_word_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_offline(messages(toggle_word, true, true));
 }
 
 #[test]
-fn a_store_that_works_after_the_comic_closed_shows_no_message() {
-    each_step_shows(&OF_A_COMIC, false, true, &[]);
+fn a_new_bookmark_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_offline(messages(NEW_BOOKMARK, true, false));
+}
+
+#[test]
+fn the_remove_of_a_bookmark_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_offline(messages(NO_BOOKMARK, true, false));
+}
+
+#[test]
+fn a_new_bookmark_of_a_comic_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_offline(messages(NEW_BOOKMARK_OF_A_COMIC, true, false));
+}
+
+#[test]
+fn the_remove_of_a_bookmark_of_a_comic_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_offline(messages(NO_BOOKMARK_OF_A_COMIC, true, false));
+}
+
+#[test]
+fn a_saved_word_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_offline(messages(toggle_word, true, false));
+}
+
+fn assert_silent(shown: Vec<String>) {
+    assert!(shown.is_empty(), "{shown:?}");
+}
+
+#[test]
+fn a_new_bookmark_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NEW_BOOKMARK, false, true));
+}
+
+#[test]
+fn the_remove_of_a_bookmark_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NO_BOOKMARK, false, true));
+}
+
+#[test]
+fn a_new_bookmark_of_a_comic_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NEW_BOOKMARK_OF_A_COMIC, false, true));
+}
+
+#[test]
+fn the_remove_of_a_bookmark_of_a_comic_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NO_BOOKMARK_OF_A_COMIC, false, true));
+}
+
+#[test]
+fn a_saved_word_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(toggle_word, false, true));
 }

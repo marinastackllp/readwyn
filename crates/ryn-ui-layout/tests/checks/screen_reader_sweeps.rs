@@ -144,7 +144,7 @@ fn every_menu_of_the_selection_bar_has_a_name() {
 }
 
 #[test]
-fn every_menu_of_the_sheets_smart_shelf_and_merge_has_the_name_of_its_button() {
+fn every_menu_of_the_sheet_smart_shelf_has_the_name_of_its_button() {
     let mut found = Vec::new();
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(4)));
@@ -160,6 +160,11 @@ fn every_menu_of_the_sheets_smart_shelf_and_merge_has_the_name_of_its_button() {
         found.extend(other_menu_name(vcx, &format!("{menu:?}"), right));
         update(&view, vcx, |v, _, cx| v.close_menu(cx));
     }
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn the_menu_of_the_sheet_merge_has_the_name_of_its_button() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(4)));
     update(&view, vcx, |v, _, cx| {
@@ -168,14 +173,11 @@ fn every_menu_of_the_sheets_smart_shelf_and_merge_has_the_name_of_its_button() {
         v.open_merge(cx);
     });
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::MergeCover, cx));
-    found.extend(other_menu_name(vcx, "the cover of a merge", "Change cover"));
-    assert!(found.is_empty(), "{found:#?}");
+    let found = other_menu_name(vcx, "the cover of a merge", "Change cover");
+    assert_eq!(found, None);
 }
 
-#[test]
-fn every_menu_of_a_book_of_the_notebook_and_of_edit_details_has_a_name() {
-    let mut found = Vec::new();
-    let mut cx = TestAppContext::single();
+fn highlighted_on_a_shelf() -> Fake {
     let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
     book.row.highlights = 1;
     book.annotations = vec![highlight("tea", "Chapter 1")];
@@ -184,7 +186,14 @@ fn every_menu_of_a_book_of_the_notebook_and_of_edit_details_has_a_name() {
         value: "Victorian".into(),
         count: 1,
     }];
-    let (view, vcx) = open_with(&mut cx, books);
+    books
+}
+
+#[test]
+fn every_menu_of_a_book_has_a_name() {
+    let mut found = Vec::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, highlighted_on_a_shelf());
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     found.extend(sweep_window_menus(
         &view,
@@ -206,24 +215,38 @@ fn every_menu_of_a_book_of_the_notebook_and_of_edit_details_has_a_name() {
             ("Colour of a highlight row", Menu::HighlightColour(0)),
         ],
     ));
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn the_menu_of_the_notebook_has_a_name() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, highlighted_on_a_shelf());
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
     update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(1), cx));
-    found.extend(sweep_window_menus(
+    let found = sweep_window_menus(
         &view,
         vcx,
         &[("Export of the Notebook", Menu::NotebookExport)],
-    ));
+    );
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn every_menu_of_edit_details_has_a_name() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, highlighted_on_a_shelf());
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
     update(&view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
-    found.extend(sweep_window_menus(
+    let found = sweep_window_menus(
         &view,
         vcx,
         &[
             ("Language of Edit details", Menu::Language),
             ("Add identifier of Edit details", Menu::AddIdentifier),
         ],
-    ));
+    );
     assert!(found.is_empty(), "{found:#?}");
 }
 
@@ -267,7 +290,7 @@ fn every_menu_of_the_reader_has_a_name() {
         book.annotations = vec![annotation];
     }
     backend.stored_highlights = true;
-    let (view, vcx) = open_with_highlights(&mut cx, backend, vec![placed(5, 19)]);
+    let (view, vcx) = open_short_with_highlights(&mut cx, backend, vec![placed(5, 19)]);
     let mut found = Vec::new();
     update_reader(&view, vcx, |r, _, cx| {
         r.model.place.a11y_caret = Some((0, 40));
@@ -493,7 +516,7 @@ fn alike_descriptions(vcx: &mut VisualTestContext, at: &str, checked: &mut usize
 }
 
 #[test]
-fn no_description_is_as_like_its_name_as_orca_drops_it() {
+fn no_description_of_the_library_is_as_like_its_name_as_orca_drops_it() {
     assert!(
         (similarity(
             "Notebook, 0 highlights, 0 words",
@@ -505,29 +528,43 @@ fn no_description_is_as_like_its_name_as_orca_drops_it() {
     );
     let mut found = Vec::new();
     let mut checked = 0;
-    {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_with(&mut cx, two_books_counted());
-        found.extend(alike_descriptions(vcx, "the library", &mut checked));
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        found.extend(alike_descriptions(vcx, "the page of a book", &mut checked));
-        update(&view, vcx, |v, window, cx| {
-            v.set_book_tab(BookTab::Details, window, cx)
-        });
-        found.extend(alike_descriptions(vcx, "the tab Details", &mut checked));
-    }
-    {
-        let mut cx = TestAppContext::single();
-        let (_view, vcx) = open_with_highlights(&mut cx, two_books_counted(), Vec::new());
-        found.extend(alike_descriptions(vcx, "the reader", &mut checked));
-    }
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books_counted());
+    found.extend(alike_descriptions(vcx, "the library", &mut checked));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    found.extend(alike_descriptions(vcx, "the page of a book", &mut checked));
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Details, window, cx)
+    });
+    found.extend(alike_descriptions(vcx, "the tab Details", &mut checked));
+    assert!(checked > 10, "only {checked} descriptions checked");
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn no_description_of_the_reader_is_as_like_its_name_as_orca_drops_it() {
+    let mut found = Vec::new();
+    let mut checked = 0;
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_short_with_highlights(&mut cx, two_books_counted(), Vec::new());
+    found.extend(alike_descriptions(vcx, "the reader", &mut checked));
+    assert!(checked > 2, "only {checked} descriptions checked");
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn no_description_of_settings_is_as_like_its_name_as_orca_drops_it() {
+    let mut found = Vec::new();
+    let mut checked = 0;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_settings(&mut cx, two_books_counted(), Tab::ALL[0]);
     for tab in Tab::ALL {
-        let mut cx = TestAppContext::single();
-        let (_view, vcx) = open_settings(&mut cx, two_books_counted(), tab);
+        view.update_in(vcx, |v, window, cx| v.show_tab(tab, window, cx));
+        settle(vcx);
         let at = format!("Settings, {}", tab.label());
         found.extend(alike_descriptions(vcx, &at, &mut checked));
     }
-    assert!(checked > 20, "only {checked} descriptions checked");
+    assert!(checked > 5, "only {checked} descriptions checked");
     assert!(found.is_empty(), "{found:#?}");
 }
 
@@ -697,7 +734,8 @@ fn all_n_of_the_genres_gives_the_focus_to_the_first_genre_that_it_showed() {
 fn space_in_each_form_of_the_highlight_dialog_keeps_the_dialog_and_the_page() {
     let mut cx = TestAppContext::single();
     let highlight = placed(5, 19);
-    let (view, vcx) = open_with_highlights(&mut cx, two_books_counted(), vec![highlight.clone()]);
+    let (view, vcx) =
+        open_short_with_highlights(&mut cx, two_books_counted(), vec![highlight.clone()]);
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);
     update_reader(&view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
     let colour = focused(vcx);
@@ -1065,7 +1103,7 @@ fn end_in_the_books_only_on_the_device_goes_to_the_last_and_the_rows_hide_their_
 }
 
 fn open_marked(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, u32) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let middle = chapter.length / 2;
     let mut book = reader_book("Middlemarch", &chapter, 3);
     if let Some(entry) = book.toc.get_mut(1) {
@@ -1083,8 +1121,7 @@ fn open_marked(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
     }];
     let mut backend = two_books_counted();
     backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
     lay_out(&view, vcx);
     (view, vcx, middle)
 }

@@ -54,14 +54,19 @@ impl Drop for Restores {
     }
 }
 
-/// A switch of the server during `work` changes no folder of the offline copies in it.
+/// A switch of the server during `work` changes neither the connection nor the folder of the offline
+/// copies in it.
+pub(crate) fn with_place<T>(place: Place, work: impl FnOnce() -> T) -> T {
+    let _restores = Restores(KEPT.replace(Some(Kept::Known(place))));
+    work()
+}
+
 pub(crate) fn with_offline<T>(offline: PathBuf, work: impl FnOnce() -> T) -> T {
     let place = Place {
         offline: Some(offline),
         ..kept().unwrap_or_default()
     };
-    let _restores = Restores(KEPT.replace(Some(Kept::Known(place))));
-    work()
+    with_place(place, work)
 }
 
 impl ChosenServer for Kept {

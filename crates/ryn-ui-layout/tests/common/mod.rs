@@ -1831,7 +1831,7 @@ impl ryn_api::PartialBackend for Fake {
     ) -> Vec<WaitingNote> {
         let mut waiting = self.waiting_notes.lock().unwrap().clone();
         waiting.retain(|note| {
-            note.is_of(library, book, None) && note.review_step(stored) == ReviewStep::KeepBoth
+            note.is_of(library, book, None) && note.review_step(stored) != ReviewStep::Done
         });
         waiting
     }
@@ -2226,7 +2226,6 @@ pub fn open(
     open_as(cx, backend, appearance, size(px(width), px(height)), false)
 }
 
-/// [`open`] with the accessibility tree from the first frame.
 pub fn open_a11y(
     cx: &mut TestAppContext,
     backend: Fake,
@@ -2446,16 +2445,46 @@ pub const PROSE: &str = "Some discouragement, some faintness of heart at the new
 
 pub fn open_reader(
     cx: &mut TestAppContext,
-    mut fake: Fake,
+    fake: Fake,
     book: ReaderBook,
     chapter: RenderChapter,
     width: f32,
     height: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    fake.reader = Some((book, chapter));
-    let (view, vcx) = open(cx, fake, Appearance::default(), width, height);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    open_reader_as(
+        cx,
+        fake,
+        (book, chapter),
+        size(px(width), px(height)),
+        false,
+    )
+}
+
+pub fn open_reader_a11y(
+    cx: &mut TestAppContext,
+    fake: Fake,
+    book: ReaderBook,
+    chapter: RenderChapter,
+    width: f32,
+    height: f32,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_reader_as(cx, fake, (book, chapter), size(px(width), px(height)), true)
+}
+
+fn open_reader_as(
+    cx: &mut TestAppContext,
+    mut fake: Fake,
+    book: (ReaderBook, RenderChapter),
+    size: Size<Pixels>,
+    a11y: bool,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    fake.reader = Some(book);
+    let (view, vcx) = open_as(cx, fake, Appearance::default(), size, false);
+    update(&view, vcx, |v, w, cx| {
+        w.set_a11y_forced(a11y);
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     assert!(
         view.read_with(vcx, |v, cx| v
             .reader

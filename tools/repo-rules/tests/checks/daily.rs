@@ -1,6 +1,5 @@
-use ryn_repo_rules::crates::workspace;
 use ryn_repo_rules::daily::{self, ELSEWHERE, Entry};
-use ryn_repo_rules::modules::Package;
+use ryn_repo_rules::modules::each_package;
 use ryn_repo_rules::{members, read, root, toml_of, tracked_files};
 
 #[test]
@@ -83,26 +82,12 @@ fn each_test_that_checks_for_the_superuser_runs_as_a_normal_user() {
     let [filter] = filters[..] else {
         panic!("one script of the profile `container` runs the wrapper `normal-user`: {filters:?}")
     };
-    let files = tracked_files(&root);
-    let tests: Vec<Entry> = workspace(&root)
-        .iter()
-        .filter(|member| member.name != "ryn-repo-rules")
-        .flat_map(|member| {
-            let folder = format!("{}/", member.folder);
-            let files: Vec<String> = files
-                .iter()
-                .filter(|f| f.starts_with(&folder) && f.ends_with(".rs"))
-                .cloned()
-                .collect();
-            daily::superuser_entries(&Package {
-                name: &member.name,
-                folder: &member.folder,
-                manifest: &toml_of(&root, &format!("{}/Cargo.toml", member.folder)),
-                files: &files,
-                read: &|file| read(&root, file),
-            })
-        })
-        .collect();
+    let mut tests: Vec<Entry> = Vec::new();
+    each_package(&root, |package| {
+        if package.name != "ryn-repo-rules" {
+            tests.extend(daily::superuser_entries(package));
+        }
+    });
     assert!(
         !tests.is_empty(),
         "no test of crates/ or tools/ checks for the superuser: daily::superuser_tests finds none"

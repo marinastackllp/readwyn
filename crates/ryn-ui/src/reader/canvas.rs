@@ -17,7 +17,7 @@ use ryn_view::reader::layout::{
 use ryn_view::reader::links::PageLink;
 use ryn_view::reader::structure::spoken_formulas;
 
-use super::canvas_a11y::{PageA11y, PageRuns, join_hyphenated, line_pieces};
+use super::canvas_a11y::{PageA11y, PageRuns, ShapedFragment, join_hyphenated, line_pieces};
 use super::shapes::Shapes;
 
 pub(crate) const MONOSPACE: &str = if cfg!(target_os = "macos") {
@@ -112,6 +112,14 @@ fn byte_index(text: &str, chars: usize) -> usize {
 
 type Ink = Option<(f32, f32)>;
 
+/// A layout asks for the width of each word, and a page has few fonts: the search in the list is
+/// cheaper than a hash of the font.
+struct Widths {
+    font: FragmentFont,
+    size: u32,
+    of: HashMap<String, f32>,
+}
+
 /// A frame measures with its line cache, because its paint finds the lines there. The page counts
 /// lay out the whole book between frames, where a line stays in the cache until the next frame
 /// ends: they measure outside it.
@@ -119,7 +127,7 @@ pub struct GpuiMeasure {
     text_system: Arc<WindowTextSystem>,
     family: SharedString,
     spacing: Spacing,
-    widths: RefCell<HashMap<(String, FragmentFont, u32), f32>>,
+    widths: RefCell<Vec<Widths>>,
     metrics: RefCell<HashMap<(FragmentFont, u32), (f32, f32)>>,
     inks: RefCell<HashMap<(String, FragmentFont, u32), Ink>>,
     between_frames: Cell<bool>,
@@ -135,7 +143,7 @@ impl GpuiMeasure {
             text_system: window.text_system().clone(),
             family: SharedString::from(family.to_owned()),
             spacing,
-            widths: RefCell::new(HashMap::new()),
+            widths: RefCell::new(Vec::new()),
             metrics: RefCell::new(HashMap::new()),
             inks: RefCell::new(HashMap::new()),
             between_frames: Cell::new(false),
@@ -171,12 +179,23 @@ impl GpuiMeasure {
 
 impl Measure for GpuiMeasure {
     fn width(&self, text: &str, font: FragmentFont, size: f32) -> f32 {
-        let key = (text.to_owned(), font, size.to_bits());
-        if let Some(width) = self.widths.borrow().get(&key) {
+        let bits = size.to_bits();
+        let is_in = |widths: &Widths| widths.font == font && widths.size == bits;
+        let mut widths = self.widths.borrow_mut();
+        let at = widths.iter().position(is_in).unwrap_or_else(|| {
+            widths.push(Widths {
+                font,
+                size: bits,
+                of: HashMap::new(),
+            });
+            widths.len() - 1
+        });
+        let of = &mut widths[at].of;
+        if let Some(width) = of.get(text) {
             return *width;
         }
         let width = self.measured(text, font, size, |layout| f32::from(layout.width));
-        self.widths.borrow_mut().insert(key, width);
+        of.insert(text.to_owned(), width);
         width
     }
 
@@ -269,17 +288,21 @@ pub struct PageStructure {
     pub book_language: Option<SharedString>,
 }
 
+fn fragment_color(fragment: &Fragment, colors: &PageColors) -> Hsla {
+    if fragment.link.is_some() {
+        colors.link
+    } else {
+        colors.text
+    }
+}
+
 pub fn fragment_run(
     fragment: &Fragment,
     family: &SharedString,
     colors: &PageColors,
     spacing: Spacing,
 ) -> TextRun {
-    let color = if fragment.link.is_some() {
-        colors.link
-    } else {
-        colors.text
-    };
+    let color = fragment_color(fragment, colors);
     let mut text_run = run(
         &fragment.text,
         gpui_font(family, fragment.font, spacing),
@@ -323,7 +346,7 @@ impl IntoElement for PageCanvas {
 }
 
 impl PageCanvas {
-    pub(super) fn shape(&self, fragment: &Fragment, window: &Window) -> ShapedLine {
+    pub(super) fn shape(&self, fragment: &Fragment, window: &Window) -> Rc<ShapedLine> {
         let text_run = fragment_run(fragment, &self.family, &self.colors, self.spacing);
         self.shapes.borrow_mut().shape(
             SharedString::from(fragment.text.clone()),
@@ -365,8 +388,8 @@ impl PageCanvas {
         gap: f32,
         window: &mut Window,
         cx: &mut App,
-    ) -> ShapedLine {
-        let color = fragment_run(fragment, &self.family, &self.colors, self.spacing).color;
+    ) -> Rc<ShapedLine> {
+        let color = fragment_color(fragment, &self.colors);
         let line = self.shape(fragment, window);
         let ascent = f32::from(line.ascent);
         let height = line.ascent + line.descent;
@@ -413,7 +436,7 @@ impl PageCanvas {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let color = fragment_run(fragment, &self.family, &self.colors, self.spacing).color;
+        let color = fragment_color(fragment, &self.colors);
         let x0 = origin.x + px(fragment.x);
         let y0 = origin.y + px(baseline);
         let at = |x: f32, y: f32| point(x0 + px(x), y0 + px(y));
@@ -605,7 +628,7 @@ impl Element for PageCanvas {
                 }
                 continue;
             }
-            let mut shaped: Vec<(&Fragment, Option<ShapedLine>)> = Vec::new();
+            let mut shaped: Vec<ShapedFragment> = Vec::new();
             if let Some(marker) = line.marker.as_ref().filter(|m| m.note) {
                 self.paint_note_label(marker, origin, line.top + line.baseline, window, cx);
             } else if let Some(marker) = &line.marker {

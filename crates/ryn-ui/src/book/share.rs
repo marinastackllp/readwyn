@@ -99,6 +99,7 @@ impl LibraryWindow {
                 cx.notify();
             });
         });
+        self.take_review_share(cx);
         self.book.share = Some(ShareSheet {
             card,
             pictures: Vec::new(),
@@ -110,8 +111,21 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    /// GPUI keeps the pictures in the memory of the graphics device until the app drops them. The
+    /// window that this update holds gets the drop after the update.
+    pub(crate) fn take_review_share(&mut self, cx: &mut Context<Self>) -> Option<ShareSheet> {
+        let mut sheet = self.book.share.take()?;
+        let pictures = std::mem::take(&mut sheet.pictures);
+        cx.defer(move |cx| {
+            for (_, picture) in pictures {
+                cx.drop_image(picture, None);
+            }
+        });
+        Some(sheet)
+    }
+
     fn close_review_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(sheet) = self.book.share.take() else {
+        let Some(sheet) = self.take_review_share(cx) else {
             return;
         };
         window.focus(&self.focus.main);
@@ -279,3 +293,7 @@ impl LibraryWindow {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "share_tests.rs"]
+mod tests;

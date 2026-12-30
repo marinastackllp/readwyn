@@ -24,6 +24,7 @@ use ryn_reading::search::{contexts_in_doc, search_doc};
 use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
+use crate::saved_fields::SavedField;
 use crate::sent_notes::SentNotes;
 
 /// Below `KEPT_MARKS` (`crates/ryn-core/src/queued.rs`): the server must still have the mark of
@@ -57,6 +58,12 @@ pub struct OpenReading {
     pub chapter_lengths: Vec<u32>,
 }
 
+struct Reading {
+    opened: OpenReading,
+    /// The folder with the copy of the reader. The app can show another server at the close.
+    server: Option<PathBuf>,
+}
+
 /// The time of the last write and the length of each file of the details of a book.
 type Written = [Option<(SystemTime, u64)>; 2];
 
@@ -81,6 +88,8 @@ struct CopyPlace {
 struct CopyState {
     /// The count of the changes that the copies of the book got, also from another process.
     changes: u64,
+    /// The last save of each field, with the count of `changes` after it.
+    saved: Vec<(u64, SavedField)>,
     /// The files as this process last wrote or saw them. [`Offline::copy_state`] finds the write of
     /// another process with it.
     written: Written,
@@ -90,6 +99,18 @@ struct CopyState {
     place_changes: PlaceChanges,
     place: Option<CopyPlace>,
     has_place: bool,
+}
+
+impl CopyState {
+    /// `read` as it is after the saves that it can be older than. Another computer can have changed
+    /// each other field.
+    fn with_later_saves(&self, read: &BookDetail, seen: u64) -> BookDetail {
+        let mut detail = read.clone();
+        for (_, saved) in self.saved.iter().filter(|(at, _)| *at > seen) {
+            saved.put_in(&mut detail);
+        }
+        detail
+    }
 }
 
 type CopyStates = HashMap<(LibraryId, BookId), CopyState>;
@@ -115,7 +136,7 @@ pub struct Offline {
     unwritten: Mutex<HashMap<PathBuf, Unwritten>>,
     writes: Writes,
     closed: Mutex<HashSet<(LibraryId, BookId)>>,
-    reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
+    reading: Mutex<HashMap<(LibraryId, BookId), Reading>>,
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
     lost: Mutex<Option<(Queued, String)>>,
     sent_notes: SentNotes,
@@ -440,6 +461,7 @@ impl Offline {
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
+        let detail = &copy.with_later_saves(detail, seen);
         let [kept, screen] = self.detail_files(library, book).map(|file| {
             let old: Option<BookDetail> = file.as_ref().and_then(|file| self.read_file(file));
             (file, old)
@@ -667,6 +689,7 @@ impl Offline {
         }
         let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
+        let detail = &copy.with_later_saves(detail, seen);
         let is_whole = detail.guest_sees.is_none() && !is_older;
         let known = self.detail(library, book);
         let detail = &with_known(detail, is_older, known.as_ref());
@@ -836,8 +859,14 @@ impl Offline {
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
         let annotations = self.with_queued(library, book, detail.annotations.clone());
         let mut open = self.open.lock();
+        let server = self.server.lock().clone();
+        let is_left = server.is_none_or(|server| !dir.starts_with(server));
+        // The later changes of a reader would go into the queue of the new server.
+        if for_reader && is_left {
+            return Err(unavailable());
+        }
         let has_reader = open.as_ref().is_some_and(|open| open.for_reader);
-        if !for_reader && (has_reader || self.is_reading(library, book)) {
+        if !for_reader && (is_left || has_reader || self.is_reading(library, book)) {
             return Ok(reader);
         }
         *open = Some(OpenCopy {
@@ -1191,6 +1220,10 @@ impl Offline {
         let key = (library.clone(), book);
         self.closed.lock().remove(&key);
         self.reopen.lock().remove(&key);
+        let reading = Reading {
+            opened: reading,
+            server: self.dir(),
+        };
         self.reading.lock().insert(key, reading);
         // The page turns of this reader go to the library, not to the queue of an open copy.
         self.open
@@ -1206,9 +1239,13 @@ impl Offline {
     /// has it.
     pub fn reader_closed(&self, library: &LibraryId, book: BookId) {
         let key = (library.clone(), book);
-        self.reading.lock().remove(&key);
+        let reading = self.reading.lock().remove(&key);
         self.reopen.lock().remove(&key);
-        self.forget_reader_copy(library, book);
+        let forget = || self.forget_reader_copy(library, book);
+        match reading.and_then(|reading| reading.server) {
+            Some(server) => crate::chosen_server::with_offline(server, forget),
+            None => forget(),
+        }
     }
 
     pub fn queued_position(&self, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {
@@ -1535,7 +1572,8 @@ impl Offline {
     /// The copy can hold an older EPUB than the one that the reader shows: a place in one is no
     /// place in the other.
     fn copy_as_shown(&self, library: &LibraryId, book: BookId) -> Option<(ReaderDoc, BookDetail)> {
-        let shown = self.reading.lock().get(&(library.clone(), book)).cloned()?;
+        let key = (library.clone(), book);
+        let shown = self.reading.lock().get(&key)?.opened.clone();
         let detail = self.copy_detail(library, book)?;
         let dir = self.book_dir(library, book)?;
         let doc = ReaderDoc::open(&dir.join("book.epub"), &images_dir(&dir, &detail)).ok()?;
@@ -1554,7 +1592,7 @@ impl Offline {
             .reading
             .lock()
             .get(&(library.clone(), book))
-            .is_some_and(|reading| reading.comic);
+            .is_some_and(|reading| reading.opened.comic);
         if comic {
             return Some(Bookmark {
                 id,
@@ -1724,6 +1762,22 @@ impl Offline {
         });
     }
 
+    pub(crate) fn keep_saved(&self, library: &LibraryId, book: BookId, saved: SavedField) {
+        let mut copies = self.details.lock();
+        let copy = self.copy_state(&mut copies, library, book);
+        copy.changes += 1;
+        // The library can open the book at another place now, and no later read shows the change.
+        let moves = std::cell::Cell::new(false);
+        self.change_files(copy, library, book, |detail| {
+            let before = detail.row.clone();
+            saved.put_in(detail);
+            moves.set(moves.get() || row_reading_changed(&before, &detail.row));
+        });
+        copy.has_place &= !moves.get();
+        copy.saved.retain(|(_, old)| !old.is_same_field(&saved));
+        copy.saved.push((copy.changes, saved));
+    }
+
     pub fn keep_sent_highlight(&self, library: &LibraryId, book: BookId, annotation: &Annotation) {
         self.change_details(library, book, None, |detail| {
             add_highlight(&mut detail.annotations, annotation)
@@ -1816,7 +1870,7 @@ impl Offline {
         let reopen: Vec<(LibraryId, BookId)> = self.reopen.lock().iter().cloned().collect();
         for (library, book) in reopen {
             let key = (library.clone(), book);
-            let reading = self.reading.lock().get(&key).cloned();
+            let reading = self.reading.lock().get(&key).map(|r| r.opened.clone());
             let Some(OpenReading { comic, private, .. }) = reading else {
                 self.reopen.lock().remove(&key);
                 continue;

@@ -135,8 +135,8 @@ pub fn show_notebook(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) 
 }
 
 pub fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
-    update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
     update(view, vcx, |v, window, cx| {
+        v.select_book(BOOK, cx);
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
 }
@@ -144,7 +144,8 @@ pub fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestCon
 pub fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
     type_text(vcx, text);
-    let typed = update(view, vcx, |v, _, cx| {
+    settle(vcx);
+    let typed = view.read_with(vcx, |v, cx| {
         let editor = v.annotation_editor(0).expect("the editor is open");
         editor.read(cx).text()
     });
@@ -230,6 +231,32 @@ fn a_review_that_is_not_stored_waits_for_the_next_start(quit: bool) {
         computer.start_again();
         assert_eq!(computer.review().as_deref(), Some(TYPED), "{way}");
     }
+}
+
+#[test]
+fn a_waiting_review_shows_as_not_saved_and_the_window_tries_again() {
+    let computer = Computer::new();
+    computer.set_review("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    computer.fail(true);
+    show_review(&view, vcx);
+    replace_review(vcx, TYPED);
+    end(true, view, vcx);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    let line = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| v.state.book.review.line())
+    };
+    assert_eq!(review_field(&view, vcx), TYPED);
+    assert_eq!(line(&view, vcx), ReviewLine::NotSaved);
+    computer.fail(false);
+    vcx.executor().advance_clock(Duration::from_secs(40));
+    vcx.run_until_parked();
+    assert_eq!(computer.review().as_deref(), Some(TYPED));
+    assert_eq!(computer.waiting(), []);
+    assert_eq!(line(&view, vcx), ReviewLine::Saved);
 }
 
 #[test]

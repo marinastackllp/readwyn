@@ -107,6 +107,14 @@ fn a_quit_asks_about_details_that_the_user_typed_while_the_import_stopped() {
     assert_eq!(vcx.cx.quits(), 1, "nothing is unsaved now");
 }
 
+fn select_both(view: &View, vcx: &mut VisualTestContext) {
+    view.update(vcx, |v, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+}
+
 #[test]
 fn a_restart_asks_about_details_of_many_books_typed_while_the_import_stopped() {
     let mut cx = TestAppContext::single();
@@ -114,17 +122,13 @@ fn a_restart_asks_about_details_of_many_books_typed_while_the_import_stopped() {
     let (view, vcx, jobs) = open_shelf(&mut cx);
     let restarts = count_restarts(vcx);
     let settings = language_settings(settings_cx);
+    select_both(&view, vcx);
     importing(&view, vcx, &jobs);
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        cx.notify();
-    });
     press(vcx, &shortcut("cmd-e"));
     press_button(settings, "Restart now");
     stop_and_quit(&view, vcx);
     click_during_the_stop(vcx, "many-well Tags");
-    type_during_the_stop(vcx, "tea");
+    type_during_the_stop(vcx, "t");
     assert!(stops(&view, vcx), "the stop ended before the user typed");
 
     settle(vcx);
@@ -133,9 +137,24 @@ fn a_restart_asks_about_details_of_many_books_typed_while_the_import_stopped() {
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
         let form = v.many_form().expect("the sheet stays");
-        assert_eq!(form.tags.names, ["tea"]);
+        assert_eq!(form.tags.names, ["t"]);
     });
+    assert!(!stops(&view, vcx), "a later restart asks again");
+}
+
+#[test]
+fn a_restart_asks_about_details_of_many_books_until_the_user_discards_them() {
+    let mut cx = TestAppContext::single();
+    let settings_cx = cx.clone();
+    let (view, vcx, _jobs) = open_shelf(&mut cx);
+    let restarts = count_restarts(vcx);
+    let settings = language_settings(settings_cx);
+    select_both(&view, vcx);
+    press(vcx, &shortcut("cmd-e"));
+    click_on(vcx, "many-well Tags");
+    type_text(vcx, "tea");
     press_button(settings, "Restart now");
+    assert_eq!(restarts.lock().unwrap().len(), 0, "the app ended");
     click(vcx, "many-discard");
     press_button(settings, "Restart now");
     assert_eq!(restarts.lock().unwrap().len(), 1);

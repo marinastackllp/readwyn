@@ -5,10 +5,10 @@ use crate::common;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, TestAppContext, VisualTestContext, px};
+use gpui::{Context, Entity, TestAppContext, VisualTestContext, Window, px};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_ui::reader::ReaderPanel;
+use ryn_ui::reader::{ReaderPanel, ReaderView};
 use ryn_view::state::BookTab;
 
 use crate::reader_note_end_of_app::end;
@@ -41,7 +41,11 @@ impl Offline {
         *backend.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
             id: FileId(9),
             copy: "/cache/opened-files/9/Frankenstein.epub".into(),
-            content: FileContent::Book(reader_book("Frankenstein", &chapter(PROSE, 40, vec![]), 1)),
+            content: FileContent::Book(reader_book(
+                "Frankenstein",
+                &chapter(PROSE, PARAGRAPHS, vec![]),
+                1,
+            )),
         }))));
         let (view, vcx) = open_short_highlighted(cx, backend);
         (view, vcx, offline)
@@ -66,23 +70,38 @@ fn left() -> Vec<Annotation> {
     vec![anchored("left", 5, 19, HighlightColor::Yellow)]
 }
 
+fn open_editor(r: &mut ReaderView, window: &mut Window, cx: &mut Context<ReaderView>) {
+    let highlight = r.model.pages.chapters[&0].highlights[0].clone();
+    r.open_highlight(&highlight, cx);
+    r.edit_note(window, cx);
+}
+
 fn edit(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update_reader(view, vcx, open_editor);
+}
+
+/// [`edit`] and [`type_note`] with one draw of the window.
+fn write_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update_reader(view, vcx, |r, window, cx| {
-        let highlight = r.model.pages.chapters[&0].highlights[0].clone();
-        r.open_highlight(&highlight, cx);
-        r.edit_note(window, cx);
+        open_editor(r, window, cx);
+        r.set_note_text(text, cx);
     });
 }
 
-fn edit_new(
+fn write_first_note(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
-    range: std::ops::Range<u32>,
+    makes_highlight: bool,
 ) {
+    if !makes_highlight {
+        return write_note(view, vcx, TYPED);
+    }
     update_reader(view, vcx, |r, window, cx| {
-        r.select(range, cx);
+        r.select(40..60, cx);
         r.edit_note(window, cx);
     });
+    // The editor of a new highlight opens when the library has the highlight.
+    type_note(view, vcx, TYPED);
 }
 
 fn open_reader_again(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -113,12 +132,7 @@ fn a_save_that_fails_opens_the_editor_again_with_the_text() {
     let (view, vcx, offline) = Offline::open(&mut cx, left());
     for new in [false, true] {
         offline.fail(true);
-        if new {
-            edit_new(&view, vcx, 40..60);
-        } else {
-            edit(&view, vcx);
-        }
-        type_note(&view, vcx, TYPED);
+        write_first_note(&view, vcx, new);
         click_on(vcx, "save-note");
         assert_eq!(offline.newest_note(), None, "new: {new}");
         assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED), "new: {new}");
@@ -135,10 +149,11 @@ fn a_save_that_fails_opens_the_editor_again_with_the_text() {
     }
 }
 
+type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+
 #[test]
 fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
-    type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
-    let ways: [(&str, Way); 6] = [
+    assert_the_next_editor_has_the_text(&[
         ("press beside", |_, vcx| press_beside(vcx)),
         ("jump and back", |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.go_to(0, 2200, cx));
@@ -149,6 +164,12 @@ fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
                 r.toggle_panel(ReaderPanel::Settings, cx)
             })
         }),
+    ]);
+}
+
+#[test]
+fn a_typed_note_whose_store_fails_at_the_close_is_in_the_editor_of_the_next_open() {
+    assert_the_next_editor_has_the_text(&[
         ("close of the book", |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.close_book(cx));
             let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
@@ -164,22 +185,28 @@ fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
             assert_eq!(message.as_deref(), Some(OFFLINE), "the window says it");
             open_reader_again(view, vcx);
         }),
-        ("another file", |view, vcx| {
-            update(view, vcx, |v, _, cx| {
-                v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
-            });
-            assert_eq!(reader_message(view, vcx).as_deref(), Some(OFFLINE));
-            update_reader(view, vcx, |r, _, cx| r.close_book(cx));
-            open_reader_again(view, vcx);
-        }),
-    ];
+    ]);
+}
+
+#[test]
+fn a_typed_note_whose_store_fails_at_the_open_of_a_file_is_in_the_next_editor() {
+    assert_the_next_editor_has_the_text(&[("another file", |view, vcx| {
+        update(view, vcx, |v, _, cx| {
+            v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
+        });
+        assert_eq!(reader_message(view, vcx).as_deref(), Some(OFFLINE));
+        update_reader(view, vcx, |r, _, cx| r.close_book(cx));
+        open_reader_again(view, vcx);
+    })]);
+}
+
+fn assert_the_next_editor_has_the_text(ways: &[(&str, Way)]) {
     let mut cx = TestAppContext::single();
     let (view, vcx, offline) = Offline::open(&mut cx, left());
-    for (typed, end) in ways {
+    for &(typed, end) in ways {
         let before = offline.newest_note();
         offline.fail(true);
-        edit(&view, vcx);
-        type_note(&view, vcx, typed);
+        write_note(&view, vcx, typed);
         end(&view, vcx);
         assert_eq!(editor(&view, vcx), None, "{typed}");
         assert_eq!(offline.newest_note(), before, "{typed}");
@@ -191,24 +218,21 @@ fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
     }
 }
 
-/// In some of the orders, the book page reads the details before the close stores the note.
-#[gpui::test(iterations = 8)]
-fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
-    failed: &mut TestAppContext,
-    stored: &mut TestAppContext,
-) {
-    for (note_fails, cx) in [(true, failed), (false, stored)] {
-        let (view, vcx, offline) = Offline::open(cx, left());
-        offline.fail(note_fails);
-        update(&view, vcx, |v, window, cx| {
-            v.set_book_tab(BookTab::Highlights, window, cx)
-        });
-        edit(&view, vcx);
-        type_note(&view, vcx, TYPED);
+/// In some of the orders, the book page reads the details before the close stores the note. Each
+/// round has its own order.
+fn assert_the_close_shows_its_end(note_fails: bool, rounds: usize) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, offline) = Offline::open(&mut cx, left());
+    offline.fail(note_fails);
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Highlights, window, cx)
+    });
+    for round in 0..rounds {
+        let typed = format!("{TYPED}, round {round}");
+        write_note(&view, vcx, &typed);
         *offline.lists_fail.lock().unwrap() = true;
         update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-        settle(vcx);
-        let (message, note) = view.read_with(vcx, |v, _| {
+        let shown = view.read_with(vcx, |v, _| {
             let row = v.state.book.dialog_annotation(0);
             let note = row.expect("the row of the highlight").note.clone();
             (v.state.notices.message.clone(), note)
@@ -216,10 +240,26 @@ fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
         let expected = if note_fails {
             (Some(OFFLINE.to_owned()), None)
         } else {
-            (Some("The disk is full.".to_owned()), Some(TYPED.to_owned()))
+            (Some("The disk is full.".to_owned()), Some(typed))
         };
-        assert_eq!((message, note), expected, "the note fails: {note_fails}");
+        assert_eq!(shown, expected, "round {round}");
+        *offline.lists_fail.lock().unwrap() = false;
+        update(&view, vcx, |v, window, cx| {
+            v.state.notices.message = None;
+            v.open_reader(window, cx);
+        });
     }
+}
+
+#[test]
+fn the_failure_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close() {
+    assert_the_close_shows_its_end(true, 2);
+}
+
+#[test]
+fn a_stored_note_shows_also_if_the_list_of_books_fails_at_the_close() {
+    // If the row does not follow the store, only the third round fails.
+    assert_the_close_shows_its_end(false, 6);
 }
 
 #[test]
@@ -227,8 +267,7 @@ fn cancel_and_escape_drop_a_note_whose_store_failed() {
     let mut cx = TestAppContext::single();
     let (view, vcx, _offline) = Offline::open(&mut cx, left());
     for escape in [false, true] {
-        edit(&view, vcx);
-        type_note(&view, vcx, TYPED);
+        write_note(&view, vcx, TYPED);
         click_on(vcx, "save-note");
         assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED));
         cancel(&view, vcx, escape);
@@ -247,9 +286,21 @@ fn cancel(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, escape: boo
     }
 }
 
-fn press_beside(vcx: &mut VisualTestContext) {
+pub fn beside_the_editor(vcx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
     let spread = bounds(vcx, "reader-spread");
     let at = gpui::point(spread.right() - px(4.), spread.center().y);
+    // The press area of the page slider reaches over the end of the page.
+    for control in ["reader-track", "reader-next"] {
+        assert!(
+            !bounds(vcx, control).contains(&at),
+            "{control} is at {at:?}"
+        );
+    }
+    at
+}
+
+fn press_beside(vcx: &mut VisualTestContext) {
+    let at = beside_the_editor(vcx);
     vcx.simulate_click(at, gpui::Modifiers::none());
     settle(vcx);
 }
@@ -262,8 +313,7 @@ fn change_in_the_notebook(
 ) {
     let before = offline.newest_note();
     offline.fail(true);
-    edit(view, vcx);
-    type_note(view, vcx, typed);
+    write_note(view, vcx, typed);
     update_reader(view, vcx, |r, _, cx| r.close_book(cx));
     assert_eq!(offline.newest_note(), before);
     offline.fail(false);
@@ -280,15 +330,15 @@ fn change_in_the_notebook(
     open_reader_again(view, vcx);
 }
 
+enum Then {
+    NewerThenBoth,
+    Newer,
+    Both,
+}
+
 #[test]
-fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
-    type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
-    enum Then {
-        NewerThenBoth,
-        Newer,
-        Both,
-    }
-    let ways: [(&str, Way, Then); 5] = [
+fn a_kept_text_that_the_user_leaves_never_replaces_a_newer_note_of_the_notebook() {
+    assert_the_newer_note_stays(&[
         (
             "press beside",
             |_, vcx| press_beside(vcx),
@@ -299,10 +349,23 @@ fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
             |view, vcx| update_reader(view, vcx, |r, _, cx| r.close(cx)),
             Then::NewerThenBoth,
         ),
+    ]);
+}
+
+#[test]
+fn a_kept_text_that_the_user_drops_never_replaces_a_newer_note_of_the_notebook() {
+    assert_the_newer_note_stays(&[
         ("Escape", |view, vcx| cancel(view, vcx, true), Then::Newer),
         ("Cancel", |view, vcx| cancel(view, vcx, false), Then::Newer),
-        ("Save note", |_, vcx| click_on(vcx, "save-note"), Then::Both),
-    ];
+    ]);
+}
+
+#[test]
+fn a_kept_text_that_the_user_saves_stays_with_a_newer_note_of_the_notebook() {
+    assert_the_newer_note_stays(&[("Save note", |_, vcx| click_on(vcx, "save-note"), Then::Both)]);
+}
+
+fn assert_the_newer_note_stays(ways: &[(&str, Way, Then)]) {
     let mut cx = TestAppContext::single();
     let (view, vcx, offline) = Offline::open(&mut cx, left());
     for (way, end, then) in ways {
@@ -328,25 +391,30 @@ fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
     }
 }
 
-#[test]
-fn the_end_of_the_app_stores_both_texts_or_the_changed_text() {
-    for (quit, typed) in [(true, None), (false, Some("Newer, again"))] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, offline) = Offline::open(&mut cx, left());
-        change_in_the_notebook(&view, vcx, &offline, (TYPED, "Newer"));
-        edit(&view, vcx);
-        assert_eq!(editor(&view, vcx).as_deref(), Some(BOTH));
-        if let Some(text) = typed {
-            type_note(&view, vcx, text);
-        }
-        end(quit, view, vcx);
-        let stored = typed.unwrap_or(BOTH);
-        assert_eq!(
-            offline.newest_note().as_deref(),
-            Some(stored),
-            "quit: {quit}"
-        );
+fn note_after_the_end_of_the_app(quit: bool, typed: Option<&str>) -> Option<String> {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, offline) = Offline::open(&mut cx, left());
+    change_in_the_notebook(&view, vcx, &offline, (TYPED, "Newer"));
+    edit(&view, vcx);
+    assert_eq!(editor(&view, vcx).as_deref(), Some(BOTH));
+    if let Some(text) = typed {
+        type_note(&view, vcx, text);
     }
+    end(quit, view, vcx);
+    offline.newest_note()
+}
+
+#[test]
+fn a_quit_stores_both_texts() {
+    let stored = note_after_the_end_of_the_app(true, None);
+    assert_eq!(stored.as_deref(), Some(BOTH));
+}
+
+#[test]
+fn the_close_of_the_window_stores_the_changed_text_of_both() {
+    let changed = Some("Newer, again");
+    let stored = note_after_the_end_of_the_app(false, changed);
+    assert_eq!(stored.as_deref(), changed);
 }
 
 #[test]
@@ -355,12 +423,7 @@ fn cancel_of_the_first_note_after_a_failure_removes_its_highlight() {
     let (view, vcx, offline) = Offline::open(&mut cx, left());
     for escape in [false, true] {
         for new in [false, true] {
-            if new {
-                edit_new(&view, vcx, 40..60);
-            } else {
-                edit(&view, vcx);
-            }
-            type_note(&view, vcx, TYPED);
+            write_first_note(&view, vcx, new);
             click_on(vcx, "save-note");
             assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED));
             assert_eq!(offline.notes().len(), 1 + usize::from(new));
@@ -373,44 +436,49 @@ fn cancel_of_the_first_note_after_a_failure_removes_its_highlight() {
 
 #[test]
 fn a_failed_store_at_the_close_keeps_the_undo_of_a_delete() {
-    for saved in [false, true] {
-        let mut cx = TestAppContext::single();
-        let gulls = anchored("gulls", 40, 60, HighlightColor::Pink);
-        let mut annotations = left();
-        annotations.push(gulls.clone());
-        let (view, vcx, offline) = Offline::open(&mut cx, annotations);
-        let placed = read_reader(&view, vcx, |r| {
-            r.model.pages.chapters[&0].highlights[1].clone()
-        });
-        update_reader(&view, vcx, |r, _, cx| {
-            r.open_highlight(&placed, cx);
-            r.delete_highlight(cx);
-        });
-        edit(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        update_reader(&view, vcx, |r, _, cx| {
-            if saved {
-                r.save_note(cx);
-            }
-            r.close_book(cx);
-        });
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_secs(20));
-        settle(vcx);
-        let message = |vcx: &mut VisualTestContext| {
-            view.read_with(vcx, |v, _| v.state.notices.message.clone())
-        };
-        assert_eq!(message(vcx).as_deref(), Some(OFFLINE), "saved: {saved}");
-        assert!(find_node(vcx, Role::Button, "Undo").is_none());
-        click_on(vcx, "toast-dismiss");
-        assert_eq!(message(vcx).as_deref(), Some("Highlight deleted."));
-        click_on(vcx, "undo-delete");
-        let stored = offline.details.lock().unwrap()[0].annotations.clone();
-        assert_eq!(stored.last(), Some(&gulls));
-        open_reader_again(&view, vcx);
-        edit(&view, vcx);
-        assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED), "the text stays");
-    }
+    assert_the_close_keeps_the_undo(false);
+}
+
+#[test]
+fn a_failed_store_of_a_saved_note_at_the_close_keeps_the_undo_of_a_delete() {
+    assert_the_close_keeps_the_undo(true);
+}
+
+fn assert_the_close_keeps_the_undo(saved: bool) {
+    let mut cx = TestAppContext::single();
+    let gulls = anchored("gulls", 40, 60, HighlightColor::Pink);
+    let mut annotations = left();
+    annotations.push(gulls.clone());
+    let (view, vcx, offline) = Offline::open(&mut cx, annotations);
+    let placed = read_reader(&view, vcx, |r| {
+        r.model.pages.chapters[&0].highlights[1].clone()
+    });
+    update_reader(&view, vcx, |r, _, cx| {
+        r.open_highlight(&placed, cx);
+        r.delete_highlight(cx);
+    });
+    write_note(&view, vcx, TYPED);
+    update_reader(&view, vcx, |r, _, cx| {
+        if saved {
+            r.save_note(cx);
+        }
+        r.close_book(cx);
+    });
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(20));
+    settle(vcx);
+    let message =
+        |vcx: &mut VisualTestContext| view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    assert_eq!(message(vcx).as_deref(), Some(OFFLINE), "saved: {saved}");
+    assert!(find_node(vcx, Role::Button, "Undo").is_none());
+    click_on(vcx, "toast-dismiss");
+    assert_eq!(message(vcx).as_deref(), Some("Highlight deleted."));
+    click_on(vcx, "undo-delete");
+    let stored = offline.details.lock().unwrap()[0].annotations.clone();
+    assert_eq!(stored.last(), Some(&gulls));
+    open_reader_again(&view, vcx);
+    edit(&view, vcx);
+    assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED), "the text stays");
 }
 
 /// No chapter loads after the first page, so only the reply of a store can change a note there.
@@ -427,8 +495,7 @@ fn open_without_a_later_chapter(
 fn a_field_that_opens_before_the_chapter_loads_starts_with_the_stored_note() {
     let mut cx = TestAppContext::single();
     let (view, vcx, library) = open_without_a_later_chapter(&mut cx);
-    edit(&view, vcx);
-    type_note(&view, vcx, TYPED);
+    write_note(&view, vcx, TYPED);
     click_on(vcx, "save-note");
     assert_eq!(library.newest_note().as_deref(), Some(TYPED));
     edit(&view, vcx);
@@ -445,8 +512,7 @@ fn a_field_that_opens_before_the_chapter_loads_starts_with_the_stored_note() {
 fn a_note_saved_on_an_old_page_goes_below_the_newer_note_and_the_page_shows_both() {
     let mut cx = TestAppContext::single();
     let (view, vcx, library) = open_without_a_later_chapter(&mut cx);
-    edit(&view, vcx);
-    type_note(&view, vcx, TYPED);
+    write_note(&view, vcx, TYPED);
     library.details.lock().unwrap()[0].annotations[0].note = Some("Newer".into());
     click_on(vcx, "save-note");
     assert_eq!(library.newest_note().as_deref(), Some(BOTH));
