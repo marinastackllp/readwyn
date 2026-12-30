@@ -142,7 +142,9 @@ fn a_word_count_and_the_accessibility_of_a_file_that_is_gone_give_the_message_of
     let file = env.file("harbour.epub", &ryn_fixtures::books::epub(&spec("Harbour")));
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
     let detail = env.core.book(&lib, book).unwrap();
-    std::fs::remove_file(&detail.publisher_epub().unwrap().path).unwrap();
+    for file in &detail.files {
+        std::fs::remove_file(&file.path).unwrap();
+    }
     for error in [
         env.core.count_words(&lib, book).unwrap_err(),
         env.core.book_accessibility(&lib, book).unwrap_err(),
