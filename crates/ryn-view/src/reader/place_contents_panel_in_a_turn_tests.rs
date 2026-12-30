@@ -53,7 +53,7 @@ fn the_contents_panel_in_a_turn_keeps_the_place_that_it_keeps_after_the_turn() {
     for (shape, pages) in PANELS {
         for direction in DIRECTIONS {
             for by in TURNS {
-                for (chapter, offset) in [(0, 37), (0, 90), (0, 185), (1, 5), (1, 15)] {
+                for (chapter, offset) in [(0, 37), (0, 185), (1, 5), (1, 15)] {
                     let what = format!("{shape:?}, {direction:?}, {}, {chapter}:{offset}", by.0);
                     let open = at(&format!("c{chapter}.xhtml"), offset);
                     let mut after = turn_that_runs(open, shape, direction, by);

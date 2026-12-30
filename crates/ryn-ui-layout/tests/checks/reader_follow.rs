@@ -34,7 +34,7 @@ impl Elsewhere {
         let mut backend = annotated_middlemarch(annotations);
         backend.places_details = true;
         let elsewhere = Elsewhere::of(&backend);
-        let (view, vcx) = open_highlighted(cx, backend);
+        let (view, vcx) = open_short_highlighted(cx, backend);
         (view, vcx, elsewhere)
     }
 
@@ -275,8 +275,10 @@ fn an_open_comic_shows_a_bookmark_that_changes_elsewhere() {
     backend.comic = Some(comic);
     let elsewhere = Elsewhere::of(&backend);
     let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(window, cx);
+    });
     settle(vcx);
     let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic is open"));
     let shown = |vcx: &mut VisualTestContext| comic.read_with(vcx, |c, _| c.shown_bookmarks());

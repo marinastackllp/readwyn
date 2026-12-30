@@ -1,7 +1,5 @@
 use super::*;
 
-use std::time::Duration;
-
 use crate::test_zip::{break_checksums, file_of, stored_zip};
 
 fn item(id: &str, href: &str) -> String {
@@ -47,21 +45,26 @@ fn the_documents_that_fail_count_against_the_budget() {
 
 #[test]
 fn a_path_that_the_book_does_not_have_is_a_lookup() {
-    const PATHS: usize = 1_000;
-    let folder = "d".repeat(200);
-    let names: Vec<String> = (0..PATHS).map(|i| format!("{folder}/c{i}.xhtml")).collect();
-    let text = BookText {
-        chapter_lookup: PathIndex::new(&names),
-        chapter_names: names,
-        ..BookText::default()
+    const PATHS: usize = 60;
+    let book = |paths: usize| {
+        let names: Vec<String> = (0..paths).map(|i| format!("text/c{i}.xhtml")).collect();
+        let missing: Vec<String> = (0..paths).map(|i| format!("text/m{i}.xhtml")).collect();
+        let text = BookText {
+            chapter_lookup: PathIndex::new(&names),
+            chapter_names: names,
+            ..BookText::default()
+        };
+        (text, missing)
     };
-    let missing: Vec<String> = (0..PATHS).map(|i| format!("{folder}/m{i}.xhtml")).collect();
-    let found = ryn_test_rules::cpu::within(
-        Duration::from_millis(300),
-        "the lookups of 1,000 missing paths in 1,000 paths",
-        move || missing.iter().any(|path| text.chapter_path(path).is_some()),
+    let (small, large) = (book(PATHS), book(4 * PATHS));
+    ryn_test_rules::cpu::assert_linear(
+        "the lookups of missing paths",
+        PATHS,
+        |paths| if paths == PATHS { &small } else { &large },
+        |(text, missing)| {
+            assert!(!missing.iter().any(|path| text.chapter_path(path).is_some()));
+        },
     );
-    assert!(!found);
 }
 
 #[test]

@@ -7138,6 +7138,7 @@ dependencies = [
  "ryn-math",
  "ryn-parse",
  "ryn-search",
+ "ryn-test-rules",
  "ryn-text",
  "serde",
  "serde_json",

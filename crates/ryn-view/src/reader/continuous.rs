@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use super::flow::{Place, SCROLL_PAGE_HEIGHT};
+pub use super::held::ReadPoint;
 use super::held::{CaretKeep, ReadPlace};
 use super::layout::PlacedImage;
 use super::model::{ReaderModel, SpreadRef};
@@ -147,9 +148,38 @@ impl ReaderModel {
     /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
     /// Call it before the move.
     pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        let from_page = self.reads_on_from_page(chapter, offset);
+        self.end_ahead_if(from_page || self.is_from_last_read(ReadPoint::text(chapter, offset)))
+    }
+
+    fn reads_on_from_page(&self, chapter: u32, offset: u32) -> bool {
         let here = self.start_before_new_layout();
-        let here = here.unwrap_or_else(|| self.reading_place());
-        self.end_ahead_if(here <= (chapter, offset))
+        here.unwrap_or_else(|| self.reading_place()) <= (chapter, offset)
+    }
+
+    fn is_from_last_read(&self, at: ReadPoint) -> bool {
+        self.place.held.last_read().is_some_and(|last| last <= at)
+    }
+
+    pub fn picture_point(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPoint> {
+        let pages = &self.pages.layouts.get(&chapter)?.pages;
+        let offset = pages.get(picture.page)?.images.get(picture.number)?.offset;
+        let before = pages
+            .iter()
+            .take(picture.page)
+            .map(|page| page.images.len());
+        let number = before.sum::<usize>() + picture.number;
+        Some(ReadPoint::picture(chapter, offset, number))
+    }
+
+    /// Call it after the move of a reading to `at`. `end`: of `end_ahead_of`, if the reading moved.
+    pub fn finish_reading(&mut self, at: ReadPoint, end: Option<ReadPlace>) {
+        self.place.held.read_to(at);
+        if self.place.turn.is_some() {
+            self.place.held.keep_end_after_turn(end);
+        } else {
+            self.keep_end(end);
+        }
     }
 
     /// `None`: a layout shows the place, or no start is known. The place that waits can be the end of
@@ -170,20 +200,26 @@ impl ReaderModel {
     }
 
     pub fn end_ahead_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPlace> {
-        if self.place.target().is_some() {
+        let from_page = if self.place.target().is_some() {
             let start = self.pages.page_start(chapter, picture.page)?;
-            return self.end_ahead_of(chapter, start);
-        }
-        // Pages of pictures can start at the same offset.
-        let SpreadRef { chapter: of, page } = self.place.spread;
-        self.end_ahead_if((of, page) < (chapter, picture.page))
+            self.reads_on_from_page(chapter, start)
+        } else {
+            // Pages of pictures can start at the same offset.
+            let SpreadRef { chapter: of, page } = self.place.spread;
+            (of, page) < (chapter, picture.page)
+        };
+        let at = self.picture_point(chapter, picture);
+        self.end_ahead_if(from_page || at.is_some_and(|at| self.is_from_last_read(at)))
     }
 
     fn end_ahead_if(&self, reads_on: bool) -> Option<ReadPlace> {
         let turn = self.place.turn.map(|turn| turn.direction);
-        self.end_ahead()
-            .or_else(|| self.stored_end())
-            .filter(|_| reads_on && turn != Some(Direction::Backward))
+        let end = if turn == Some(Direction::Backward) {
+            self.place.held.end_after_turn()
+        } else {
+            self.end_ahead().or_else(|| self.stored_end())
+        };
+        end.filter(|_| reads_on)
     }
 
     /// The end of a book that was read before it opened. It is not in `end_ahead`: a voice that
@@ -191,9 +227,7 @@ impl ReaderModel {
     fn stored_end(&self) -> Option<ReadPlace> {
         let read = self.place.held.read()?;
         let (chapter, offset) = (read.chapter, read.offset);
-        // The start of a book that is one chapter of pictures is at `end_of_book` too, with 0 %.
-        let is_end =
-            (chapter, offset) >= self.end_of_book(true) && self.percent_at(chapter, offset) >= 100;
+        let is_end = (chapter, offset) >= self.end_of_book(true);
         is_end.then_some(ReadPlace { end: true, ..read })
     }
 

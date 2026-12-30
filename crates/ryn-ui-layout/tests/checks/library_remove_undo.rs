@@ -278,10 +278,12 @@ fn two_servers_window<'a>(
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
     let backend: Arc<dyn Backend> = Arc::new(servers.clone());
-    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
-    vcx.simulate_resize(size(px(1280.), px(800.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_view(
+        cx,
+        gpui::size(gpui::px(1280.), gpui::px(800.)),
+        true,
+        move |window, cx| LibraryWindow::new(backend, window, cx),
+    );
     (view, vcx)
 }
 

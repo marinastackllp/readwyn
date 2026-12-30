@@ -631,6 +631,14 @@ impl ReaderModel {
             .collect()
     }
 
+    /// The counting has nothing to load or to lay out until the pause of a failed load ends.
+    pub fn counting_waits(&self, ahead: usize) -> bool {
+        !self.pages.paused.is_empty()
+            && self.pages.loading.is_empty()
+            && self.next_count_chapter(false).is_none()
+            && self.chapters_to_count(ahead, false).is_empty()
+    }
+
     pub fn next_count_chapter(&self, moving: bool) -> Option<u32> {
         let count = self.doc.book.chapters.len() as u32;
         let far = || {

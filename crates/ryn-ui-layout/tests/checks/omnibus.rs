@@ -287,8 +287,7 @@ fn merge_sheet(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 880.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 880.);
     update(&view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(2));
         v.state.selection.toggle(BookId(3));
@@ -310,7 +309,7 @@ fn a_click_on_merge_takes_the_author_that_is_still_in_the_field() {
     let merges = fake.merges.clone();
     let (_view, vcx) = merge_sheet(&mut cx, fake);
     click_on(vcx, "merge-authors");
-    vcx.simulate_input("Ann");
+    type_text(vcx, "Ann");
     press_button(vcx, "Merge 2 books");
     let sent = merges.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
@@ -326,14 +325,14 @@ fn return_in_the_title_takes_the_author_that_is_still_in_the_field() {
     assert!(tab_to(vcx, "Remove Anon", 40));
     press(vcx, "enter");
     click_on(vcx, "merge-authors");
-    vcx.simulate_input("Ann");
+    type_text(vcx, "Ann");
     click_on(vcx, "omnibus-field Title");
     press(vcx, &shortcut("cmd-a"));
     press(vcx, "backspace");
     press(vcx, "enter");
     assert!(merges.lock().unwrap().is_empty());
     assert_eq!(merge_authors(&view, vcx), ["Ann"]);
-    vcx.simulate_input("Two Books");
+    type_text(vcx, "Two Books");
     press(vcx, "enter");
     let sent = merges.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
@@ -348,7 +347,7 @@ fn return_in_the_empty_add_author_of_the_merge_sheet_merges() {
     let merges = fake.merges.clone();
     let (view, vcx) = merge_sheet(&mut cx, fake);
     click_on(vcx, "merge-authors");
-    vcx.simulate_input("Ann");
+    type_text(vcx, "Ann");
     press(vcx, "enter");
     assert_eq!(merge_authors(&view, vcx), ["Anon", "Ann"]);
     assert!(merges.lock().unwrap().is_empty());
@@ -365,7 +364,7 @@ fn tab_out_of_add_author_of_the_merge_sheet_adds_the_typed_name() {
         let (view, vcx) = merge_sheet(&mut cx, Fake::new(numbered_books(4)));
         click_on(vcx, "merge-authors");
         let field = focused(vcx);
-        vcx.simulate_input("Ann");
+        type_text(vcx, "Ann");
         press(vcx, key);
         assert_eq!(merge_authors(&view, vcx), ["Anon", "Ann"], "{key}");
         assert_ne!(focused(vcx), field, "{key} moves the focus on");
@@ -375,8 +374,7 @@ fn tab_out_of_add_author_of_the_merge_sheet_adds_the_typed_name() {
 fn split_sheet(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = Fake::new(numbered_books(2));
     fake.outline = Some(outline());
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, _, cx| v.open_split(cx));
     assert!(on_a_field(vcx));
@@ -520,8 +518,7 @@ fn escape_closes_the_merge_sheet_after_the_keyboard_removes_the_last_author() {
 fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
     let mut cx = TestAppContext::single();
     let fake = Fake::new(numbered_books(18));
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 480.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 480.);
     update(&view, vcx, |v, _, cx| {
         for id in 1..=18 {
             v.state.selection.toggle(BookId(id));

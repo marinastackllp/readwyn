@@ -383,7 +383,7 @@ fn every_package_carries_the_command_line_program() {
 }
 
 #[cfg(unix)]
-fn store_build_on(arch: &str) -> (std::process::Output, bool) {
+fn store_build_on(arch: &str, sysctl: &str) -> (std::process::Output, bool) {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("repo");
     let bin = dir.path().join("bin");
@@ -401,6 +401,7 @@ fn store_build_on(arch: &str) -> (std::process::Output, bool) {
     let started = dir.path().join("the build started");
     let fakes = [
         ("uname", format!("#!/bin/sh\necho {arch}\n")),
+        ("sysctl", format!("#!/bin/sh\n{sysctl}\n")),
         (
             "cargo",
             format!("#!/bin/sh\ntouch '{}'\nexit 1\n", started.display()),
@@ -429,13 +430,29 @@ fn store_build_on(arch: &str) -> (std::process::Output, bool) {
 #[cfg(unix)]
 #[test]
 fn the_store_build_refuses_a_mac_without_apple_silicon() {
-    let (output, started) = store_build_on("x86_64");
+    let (output, started) = store_build_on("x86_64", "exit 127");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(2), "{stderr}");
     assert!(!started, "the store build started on x86_64: {stderr}");
-    assert!(stderr.contains("Apple silicon"), "{stderr}");
+    assert!(
+        stderr.contains("this Mac is x86_64; build on a Mac with Apple silicon"),
+        "{stderr}"
+    );
 
-    let (output, started) = store_build_on("arm64");
+    let (output, started) = store_build_on("arm64", "echo 0");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(started, "the store build did not start on arm64: {stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_store_build_in_a_rosetta_shell_names_the_shell_and_not_the_mac() {
+    let sysctl = "[ \"$*\" = '-n sysctl.proc_translated' ] && echo 1";
+    let (output, started) = store_build_on("x86_64", sysctl);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{stderr}");
+    assert!(!started, "the store build started under Rosetta: {stderr}");
+    assert!(stderr.contains("this shell runs under Rosetta"), "{stderr}");
+    assert!(stderr.contains("arch -arm64"), "{stderr}");
+    assert!(!stderr.contains("this Mac is"), "{stderr}");
 }

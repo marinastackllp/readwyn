@@ -100,6 +100,30 @@ mod ticks {
     }
 
     #[test]
+    fn one_chapter_of_pictures_has_an_end_that_is_not_its_start() {
+        let lengths = [0];
+        let end = (0, end_of_chapter(&lengths, 0));
+        assert_ne!(end, (0, 0));
+        assert_eq!(percent_at(&lengths, 0, 0), 0);
+        assert_eq!(percent_at(&lengths, end.0, end.1), 100);
+        assert_eq!(share_at(&lengths, end.0, end.1), 1.0);
+        assert_eq!(place_at_share(1.0, &lengths), end);
+        assert_eq!(place_at_share(0.99, &lengths), (0, 0));
+        assert_eq!(open_place(&lengths, Some(end), None), Some(end));
+        assert_eq!(open_place(&lengths, Some(end), Some(100.0)), Some(end));
+        assert_eq!(open_place(&lengths, Some(end), Some(0.0)), Some((0, 0)));
+        assert_eq!(open_place(&lengths, None, Some(60.0)), None);
+    }
+
+    #[test]
+    fn the_end_of_another_chapter_is_its_length() {
+        assert_eq!(end_of_chapter(&[100, 0], 0), 100);
+        assert_eq!(end_of_chapter(&[100, 0], 1), 0);
+        assert_eq!(end_of_chapter(&[0, 0], 1), 0);
+        assert_eq!(end_of_chapter(&[], 0), 0);
+    }
+
+    #[test]
     fn the_share_counts_the_text_before_the_place() {
         assert_eq!(share_at(&[100, 300], 0, 0), 0.0);
         assert_eq!(share_at(&[100, 300], 1, 100), 0.5);

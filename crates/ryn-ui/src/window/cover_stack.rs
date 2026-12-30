@@ -286,14 +286,7 @@ impl Asset for StackLoader {
                 })
                 .collect();
             let refs: Vec<Option<&RgbaImage>> = pictures.iter().map(Option::as_ref).collect();
-            let mut picture = paint(&refs, &look, scale_milli as f32 / 1000.0);
-            // GPUI draws BGRA.
-            for pixel in picture.pixels_mut() {
-                pixel.0.swap(0, 2);
-            }
-            Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(
-                picture
-            )]))
+            crate::picture::shown(paint(&refs, &look, scale_milli as f32 / 1000.0))
         }
     }
 }

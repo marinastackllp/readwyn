@@ -17,8 +17,8 @@ pub use pending::{
 };
 pub use state::{
     AudiobookApplied, BookState, BookTarget, DetailFields, DetailLoaded, DetailRequest,
-    DeviceFilesRequest, NoteEdit, PendingUndo, RemovedFromDevice, ReviewField, ReviewSave,
-    UndoDelete, deleted_highlight_text,
+    DeviceFilesRequest, NoteEdit, RemovedFromDevice, ReviewField, ReviewSave, UndoDelete,
+    deleted_highlight_text,
 };
 
 use std::collections::HashMap;
@@ -27,8 +27,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ryn_api::{
     BookDetail, BookId, BookOrigin, DeviceFile, DeviceInfo, DeviceKind, DeviceOptions, FileInfo,
-    Format, GuestSees, LibraryId, PageNumber, ReadOutcome, ReadRecord, ReadingStatus, ServiceInfo,
-    Timestamp, WaitingNote, join_notes, review_text,
+    Format, GuestSees, LibraryId, PageNumber, ReadOutcome, ReadRecord, ReadingStatus, ReviewStep,
+    ServiceInfo, Timestamp, WaitingNote, join_notes, review_text,
 };
 
 use crate::state::{
@@ -1166,6 +1166,8 @@ pub struct ReviewDraft {
     in_check: Option<HashMap<(LibraryId, BookId), bool>>,
     pub(crate) waiting: Vec<WaitingNote>,
     undecided: Option<Undecided>,
+    /// The review of the last load that its library did not take yet, below the ones that it replaces.
+    unstored: Vec<WaitingNote>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1276,12 +1278,24 @@ impl ReviewDraft {
             let library = library.as_ref();
             library.is_some_and(|library| note.is_of(library, book, None))
         });
+        let newest =
+            waiting.pop_if(|newest| newest.review_step(Some(stored)) != ReviewStep::KeepBoth);
+        let mut unstored = Vec::new();
+        if let Some(newest) = newest {
+            unstored = waiting
+                .extract_if(.., |older| newest.is_over(older))
+                .collect();
+            unstored.push(newest);
+        }
+        self.unstored.clear();
+        let stored =
+            (unstored.last()).map_or(stored, |note| note.text.as_deref().unwrap_or_default());
         let undecided = (!waiting.is_empty()).then(|| Undecided {
             stored: stored.to_owned(),
             waiting,
         });
         let stored = (undecided.as_ref()).map_or_else(|| stored.to_owned(), Undecided::shown);
-        let shown = self.saved.trim() == stored.trim();
+        let shown = self.saved.trim() == stored.trim() && unstored.is_empty();
         if self.is_for(library.as_ref(), book) && (self.dirty || shown) {
             if !self.dirty {
                 self.undecided = undecided;
@@ -1292,6 +1306,10 @@ impl ReviewDraft {
         let unsaved = key.as_ref().and_then(|key| self.unsaved.remove(key));
         if let (Some(key), None, Some(in_check)) = (&key, &unsaved, &mut self.in_check) {
             in_check.remove(key);
+        }
+        if let (Some(key), None, false) = (&key, &unsaved, unstored.is_empty()) {
+            self.sent.entry(key.clone()).or_insert(SentSave::Failed);
+            self.unstored = unstored;
         }
         let shown = unsaved.unwrap_or_else(|| Left {
             text: stored.clone(),
@@ -1304,6 +1322,10 @@ impl ReviewDraft {
         self.undecided = shown.undecided;
         self.dirty = self.differs(&shown.text);
         Some(shown.text)
+    }
+
+    pub fn unstored(&self) -> &[WaitingNote] {
+        &self.unstored
     }
 
     pub fn leave(&mut self, text: &str) -> Option<ReviewSave> {

@@ -704,8 +704,7 @@ fn open_audiobook_sheet_on(
         &["Wren Ashdown"],
     ))]);
     books.failing_sample = failing_sample;
-    let (view, vcx) = open(cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, books, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, _, cx| {
         let target = v.state.book_target().expect("the book");
@@ -947,8 +946,7 @@ fn the_voice_menu_of_the_player_bar_says_that_it_sets_the_voice_of_the_book() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 4, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(&mut cx, stats_fake(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, stats_fake(), book, chapter, 1280., 800.);
     update_reader(&view, vcx, |r, _, cx| {
         r.model.listen.open = true;
         r.model.listen.voices = vec![british_voice_of(
@@ -1038,6 +1036,7 @@ fn the_voice_sheet_of_a_book_that_another_window_reads_ahead_does_not_open_for_t
     let creating = AudiobookState::Creating {
         percent: 1,
         seconds_left: None,
+        voice_id: String::new(),
         voice: None,
         automatic: false,
     };
@@ -1223,8 +1222,7 @@ fn a_voice_for_a_book_that_the_user_can_only_read_holds_while_the_user_listens()
     let (edits, controls) = (fake.edits.clone(), fake.listen_controls.clone());
     let chapter = chapter(PROSE, 2, vec![]);
     let book = reader_book("Middlemarch", &chapter, 0);
-    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
     let_the_voice_go_on(vcx);
     for (choice, control) in [

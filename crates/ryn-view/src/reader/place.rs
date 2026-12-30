@@ -339,6 +339,10 @@ impl ReaderDoc {
         let lengths = &self.book.chapter_lengths;
         lengths.get(chapter as usize).copied().unwrap_or(0)
     }
+
+    pub fn end_of_chapter(&self, chapter: u32) -> u32 {
+        ryn_api::reading_place::end_of_chapter(&self.book.chapter_lengths, chapter)
+    }
 }
 
 impl ReaderModel {
@@ -519,11 +523,7 @@ impl ReaderModel {
     }
 
     pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
-        let was_end = self.at_end_of_book();
         self.place.held.hear(chapter, read_to);
-        if self.at_end_of_book() && !was_end {
-            self.place.settled_page = None;
-        }
     }
 
     pub fn end_ahead(&self) -> Option<ReadPlace> {
@@ -586,7 +586,8 @@ impl ReaderModel {
             self.place.a11y_caret = None;
         }
         self.place.spread = turn.to;
-        self.place.held.turn(turn.direction == Direction::Forward);
+        let forward = turn.direction == Direction::Forward;
+        self.place.held.finish_turn(forward);
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
@@ -712,11 +713,29 @@ impl ReaderModel {
 
     pub fn settle(&mut self, scroll: bool) -> bool {
         let page = (self.place.spread, self.at_last_spread());
-        if !scroll || self.place.settled_page != Some(page) {
+        if !scroll || self.place.settled_page != Some(page) || self.finish_differs_from_stored() {
             self.place.settled_page = Some(page);
             return true;
         }
         false
+    }
+
+    /// The book can become finished, or unfinished, on the page that settled before.
+    fn finish_differs_from_stored(&self) -> bool {
+        if self.doc.private || self.shows_look() {
+            return false;
+        }
+        let is_finished = |place: &ReadingPosition| {
+            let chapter = self.doc.chapter_numbers.get(&place.chapter);
+            chapter.is_some_and(|chapter| self.percent_at(*chapter, place.offset) == 100)
+        };
+        let stored = self.place.saved.as_ref().is_some_and(is_finished);
+        self.spread_position()
+            .is_some_and(|shown| is_finished(&shown) != stored)
+    }
+
+    fn shows_look(&self) -> bool {
+        self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look
     }
 
     pub fn end_of_text(&self, end: bool) -> (u32, u32) {
@@ -726,7 +745,7 @@ impl ReaderModel {
     pub fn end_of_book(&self, end: bool) -> (u32, u32) {
         let last = self.doc.book.chapters.len().saturating_sub(1) as u32;
         if end {
-            (last, self.doc.chapter_length(last))
+            (last, self.doc.end_of_chapter(last))
         } else {
             (0, 0)
         }
@@ -866,12 +885,12 @@ impl ReaderModel {
         let chapter = u32::try_from(self.doc.book.chapters.len().checked_sub(1)?).ok()?;
         let layout = self.pages.layouts.get(&chapter)?;
         let last = layout.pages.last()?;
-        let end = last.end.max(self.doc.chapter_length(chapter));
+        let end = last.end.max(self.doc.end_of_chapter(chapter));
         Some((chapter, layout.pages.len() - 1, end))
     }
 
     fn place_to_store(&mut self) -> Option<ReadingPosition> {
-        if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
+        if self.shows_look() {
             return self.place.kept_for_add.take();
         }
         self.reach_target();
@@ -1178,6 +1197,10 @@ mod add_during_a_look_tests;
 #[cfg(test)]
 #[path = "place_end_of_book_rule_tests.rs"]
 mod end_of_book_rule_tests;
+
+#[cfg(test)]
+#[path = "place_only_pictures_tests.rs"]
+mod only_pictures_tests;
 
 #[cfg(test)]
 #[path = "place_only_a_move_stores_tests.rs"]

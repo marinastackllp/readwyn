@@ -23,7 +23,7 @@ pub struct FileHash(String);
 
 impl FileHash {
     pub fn new(text: &str) -> Option<FileHash> {
-        let digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+        let digit = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
         (text.len() == 64 && text.bytes().all(digit)).then(|| FileHash(text.to_owned()))
     }
 

@@ -9,6 +9,7 @@ pub mod conn;
 pub mod device;
 pub mod files;
 pub mod offline;
+mod saved_fields;
 mod sent_notes;
 pub mod start;
 mod waiting_notes;

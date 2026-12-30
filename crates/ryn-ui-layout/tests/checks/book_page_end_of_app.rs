@@ -134,16 +134,17 @@ pub fn show_notebook(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) 
 }
 
 pub fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
-    update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
     update(view, vcx, |v, window, cx| {
+        v.select_book(BOOK, cx);
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
 }
 
 pub fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
-    vcx.simulate_input(text);
-    let typed = update(view, vcx, |v, _, cx| {
+    type_text(vcx, text);
+    settle(vcx);
+    let typed = view.read_with(vcx, |v, cx| {
         let editor = v.annotation_editor(0).expect("the editor is open");
         editor.read(cx).text()
     });
@@ -153,7 +154,7 @@ pub fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text
 pub fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
     update(view, vcx, |v, window, cx| v.focus_review(window, cx));
-    vcx.simulate_input(text);
+    type_text(vcx, text);
 }
 
 type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
@@ -220,6 +221,32 @@ fn a_review_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start(
             assert_eq!(computer.review().as_deref(), Some(TYPED), "{way}");
         }
     }
+}
+
+#[test]
+fn a_waiting_review_shows_as_not_saved_and_the_window_tries_again() {
+    let computer = Computer::new();
+    computer.set_review("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    computer.fail(true);
+    show_review(&view, vcx);
+    replace_review(vcx, TYPED);
+    end(true, view, vcx);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    let line = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| v.state.book.review.line())
+    };
+    assert_eq!(review_field(&view, vcx), TYPED);
+    assert_eq!(line(&view, vcx), ReviewLine::NotSaved);
+    computer.fail(false);
+    vcx.executor().advance_clock(Duration::from_secs(40));
+    vcx.run_until_parked();
+    assert_eq!(computer.review().as_deref(), Some(TYPED));
+    assert_eq!(computer.waiting(), []);
+    assert_eq!(line(&view, vcx), ReviewLine::Saved);
 }
 
 #[test]
@@ -301,7 +328,7 @@ fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
                 press(vcx, "secondary-a");
                 press(vcx, "backspace");
             } else {
-                vcx.simulate_input(text);
+                type_text(vcx, text);
             }
             save_note_at_once(&view, vcx, leaves);
             assert_eq!(computer.note(), before, "the store must not have run yet");
@@ -465,7 +492,7 @@ fn the_review_that_the_user_leaves_in_the_field_is_the_review_of_the_library() {
             show_review(&view, vcx);
             press(vcx, "secondary-a");
             press(vcx, "backspace");
-            vcx.simulate_input(wanted.unwrap_or_default());
+            type_text(vcx, wanted.unwrap_or_default());
             if saves {
                 wait_for_the_save(vcx);
                 assert_eq!(computer.review().as_deref(), wanted, "{way}");
@@ -505,7 +532,7 @@ fn a_change_that_the_user_takes_back_after_a_failed_save_decides_nothing() {
 fn replace_review(vcx: &mut VisualTestContext, text: &str) {
     press(vcx, "secondary-a");
     press(vcx, "backspace");
-    vcx.simulate_input(text);
+    type_text(vcx, text);
 }
 
 #[test]

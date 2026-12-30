@@ -8,6 +8,7 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::reader::{ReaderPanel, ReaderView};
 
 use crate::reader_note_end_of_app::end;
+use crate::reader_note_unsaved::beside_the_editor;
 
 /// On the last lines of the right page. The smaller window and the larger text move it to the next
 /// page.
@@ -159,8 +160,8 @@ fn escape_closes_a_panel_that_opened_after_a_selection_with_the_keys() {
 }
 
 #[test]
-fn the_bar_goes_with_the_page_of_its_highlight() {
-    let ways: [(&str, Step); 6] = [
+fn the_bar_goes_with_the_page_of_its_highlight_after_a_change_of_the_layout() {
+    assert_the_bar_goes(&[
         ("one page", |r, _, cx| {
             let settings = ReaderSettings {
                 always_one_page: true,
@@ -182,6 +183,12 @@ fn the_bar_goes_with_the_page_of_its_highlight() {
             };
             r.set_settings(settings, cx)
         }),
+    ]);
+}
+
+#[test]
+fn the_bar_goes_with_the_page_of_its_highlight_after_a_move() {
+    assert_the_bar_goes(&[
         ("page turn", |r, _, cx| r.next_page(cx)),
         ("jump", |r, _, cx| r.go_to(0, 2200, cx)),
         ("find", |r, _, cx| {
@@ -194,11 +201,14 @@ fn the_bar_goes_with_the_page_of_its_highlight() {
             };
             r.set_settings(settings, cx)
         }),
-    ];
+    ]);
+}
+
+fn assert_the_bar_goes(ways: &[(&str, Step)]) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_spread(&mut cx);
     let settings = read_reader(&view, vcx, |r| r.model.doc.settings);
-    for (way, change) in ways {
+    for &(way, change) in ways {
         open_bar(&view, vcx, "right");
         update_reader(&view, vcx, change);
         lay_out(&view, vcx);
@@ -285,8 +295,10 @@ fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
 }
 
 fn type_a_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
-    update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
-    update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
+    update_reader(view, vcx, |r, window, cx| {
+        r.edit_note(window, cx);
+        r.set_note_text(text, cx);
+    });
 }
 
 fn open_another_file(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -298,7 +310,7 @@ fn open_another_file(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) 
 }
 
 fn another_file() -> ApiResult<FileOpening> {
-    let book = reader_book("Frankenstein", &chapter(PROSE, 40, vec![]), 1);
+    let book = reader_book("Frankenstein", &chapter(PROSE, PARAGRAPHS, vec![]), 1);
     Ok(FileOpening::Outside(Box::new(OpenFile {
         id: FileId(9),
         copy: "/cache/opened-files/9/Frankenstein.epub".into(),
@@ -306,18 +318,17 @@ fn another_file() -> ApiResult<FileOpening> {
     })))
 }
 
+type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+
 #[test]
-fn only_cancel_and_escape_drop_a_typed_note() {
-    type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
-    let ways: [(&str, bool, Way); 14] = [
+fn a_press_or_a_move_on_the_page_keeps_a_typed_note() {
+    assert_the_end_of_a_typed_note(&[
         ("press beside", true, |_, vcx| {
-            let spread = bounds(vcx, "reader-spread");
-            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            let at = beside_the_editor(vcx);
             vcx.simulate_click(at, gpui::Modifiers::none());
         }),
         ("right-click beside", true, |_, vcx| {
-            let spread = bounds(vcx, "reader-spread");
-            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            let at = beside_the_editor(vcx);
             vcx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
         }),
         ("button of the next page", true, |_, vcx| {
@@ -326,9 +337,20 @@ fn only_cancel_and_escape_drop_a_typed_note() {
         ("jump", true, |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.go_to(0, 2200, cx))
         }),
+        ("page slider", true, |view, vcx| {
+            click_on(vcx, "reader-track");
+            let page = read_reader(view, vcx, |r| r.model.place.spread.page);
+            assert!(page > 0, "the slider turns the page");
+        }),
         ("find", true, |view, vcx| {
             update_reader(view, vcx, |r, window, cx| r.open_find(window, cx))
         }),
+    ]);
+}
+
+#[test]
+fn each_way_out_of_the_book_keeps_a_typed_note() {
+    assert_the_end_of_a_typed_note(&[
         ("back button", true, |_, vcx| click_on(vcx, "reader-close")),
         ("Go > Back", true, |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.back(cx))
@@ -336,6 +358,12 @@ fn only_cancel_and_escape_drop_a_typed_note() {
         ("Close the Book of the menu", true, |_, vcx| {
             vcx.dispatch_action(ryn_ui::reader::CloseReader)
         }),
+    ]);
+}
+
+#[test]
+fn edit_details_and_open_in_notebook_keep_a_typed_note() {
+    assert_the_end_of_a_typed_note(&[
         ("Edit Details", true, |view, vcx| {
             press(vcx, &shortcut("cmd-e"));
             assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
@@ -344,6 +372,12 @@ fn only_cancel_and_escape_drop_a_typed_note() {
             vcx.dispatch_action(ryn_ui::reader::contents::OpenInNotebook);
             assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
         }),
+    ]);
+}
+
+#[test]
+fn another_file_keeps_a_typed_note() {
+    assert_the_end_of_a_typed_note(&[
         ("dropped files", true, |view, vcx| {
             update(view, vcx, |v, _, cx| {
                 v.drag_files(vec!["/Downloads/Emma.epub".into()], cx)
@@ -353,11 +387,20 @@ fn only_cancel_and_escape_drop_a_typed_note() {
             assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
         }),
         ("another file", true, open_another_file),
+    ]);
+}
+
+#[test]
+fn cancel_and_escape_drop_a_typed_note() {
+    assert_the_end_of_a_typed_note(&[
         ("Cancel", false, |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.cancel_note(cx))
         }),
         ("Escape", false, |_, vcx| press(vcx, "escape")),
-    ];
+    ]);
+}
+
+fn assert_the_end_of_a_typed_note(ways: &[(&str, bool, Way)]) {
     let mut cx = TestAppContext::single();
     let mut backend = annotated_middlemarch(vec![anchored("left", 5, 19, HighlightColor::Yellow)]);
     backend.places_details = true;
@@ -365,7 +408,7 @@ fn only_cancel_and_escape_drop_a_typed_note() {
     let details = backend.details.clone();
     let (view, vcx) = open_short_highlighted(&mut cx, backend);
     let mut faults = Vec::new();
-    for (at, (way, keeps, end)) in (0..).zip(ways) {
+    for (at, &(way, keeps, end)) in (0..).zip(ways) {
         // Cancel and Escape remove a new highlight. The other ways all keep it: a test of one is
         // sufficient.
         let is_new: &[bool] = if !keeps || at == 0 {
@@ -437,40 +480,50 @@ fn show_the_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 }
 
 #[test]
-fn the_end_of_the_app_stores_the_typed_note_but_not_a_cancelled_one() {
-    for (quit, new, escape) in [
-        (true, false, false),
-        (false, true, false),
-        (true, false, true),
-    ] {
-        let mut cx = TestAppContext::single();
-        let left = anchored("left", 5, 19, HighlightColor::Yellow);
-        let backend = annotated_middlemarch(if new { vec![] } else { vec![left] });
-        let details = backend.details.clone();
-        let (view, vcx) = open_short_highlighted(&mut cx, backend);
-        if new {
-            update_reader(&view, vcx, |r, _, cx| r.select(5..19, cx));
-        } else {
-            open_bar(&view, vcx, "left");
-        }
-        type_a_note(&view, vcx, "Read this again");
-        if escape {
-            press(vcx, "escape");
-        }
-        end(quit, view, vcx);
-        let details = details.lock().unwrap();
-        let notes: Vec<_> = details[0]
-            .annotations
-            .iter()
-            .map(|a| a.note.as_deref())
-            .collect();
-        let expected = (!escape).then_some("Read this again");
-        assert_eq!(
-            notes,
-            [expected],
-            "quit: {quit}, new: {new}, escape: {escape}"
-        );
+fn a_quit_stores_the_typed_note() {
+    assert_the_end_stores_the_note(true, false, false);
+}
+
+#[test]
+fn the_close_of_the_window_stores_the_typed_note_of_a_new_highlight() {
+    assert_the_end_stores_the_note(false, true, false);
+}
+
+#[test]
+fn a_quit_does_not_store_a_cancelled_note() {
+    assert_the_end_stores_the_note(true, false, true);
+}
+
+fn assert_the_end_stores_the_note(quit: bool, new: bool, escape: bool) {
+    let mut cx = TestAppContext::single();
+    let left = anchored("left", 5, 19, HighlightColor::Yellow);
+    let backend = annotated_middlemarch(if new { vec![] } else { vec![left] });
+    let details = backend.details.clone();
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
+    let typed = "Read this again";
+    if new {
+        update_reader(&view, vcx, |r, window, cx| {
+            r.select(5..19, cx);
+            r.edit_note(window, cx);
+        });
+        // The editor of a new highlight opens when the library has the highlight.
+        update_reader(&view, vcx, |r, _, cx| r.set_note_text(typed, cx));
+    } else {
+        open_bar(&view, vcx, "left");
+        type_a_note(&view, vcx, typed);
     }
+    if escape {
+        press(vcx, "escape");
+    }
+    end(quit, view, vcx);
+    let details = details.lock().unwrap();
+    let notes: Vec<_> = details[0]
+        .annotations
+        .iter()
+        .map(|a| a.note.as_deref())
+        .collect();
+    let expected = (!escape).then_some(typed);
+    assert_eq!(notes, [expected]);
 }
 
 #[test]
@@ -534,26 +587,39 @@ fn a_press_beside_the_controls_of_the_bars_and_the_contents_ends_the_selection()
 }
 
 #[test]
-fn a_click_on_a_control_beside_the_pages_closes_the_card_and_does_its_action() {
+fn a_click_on_a_control_beside_the_pages_closes_a_selection_and_does_its_action() {
+    assert_a_control_closes_the_card(|r, _, cx| r.select(5..19, cx));
+}
+
+#[test]
+fn a_click_on_a_control_beside_the_pages_closes_a_highlight_and_does_its_action() {
+    assert_a_control_closes_the_card(|r, _, cx| {
+        let left = r.model.pages.placed_highlight(0, "left").cloned();
+        r.open_highlight(&left.expect("the highlight"), cx);
+    });
+}
+
+#[test]
+fn a_click_on_a_control_beside_the_pages_closes_a_footnote_and_does_its_action() {
+    assert_a_control_closes_the_card(|r, _, cx| {
+        let link = LinkTarget {
+            offset: 40,
+            footnote: Some("The note.".into()),
+            ..LinkTarget::default()
+        };
+        r.follow_link(&link, cx);
+    });
+}
+
+#[test]
+fn a_click_on_a_control_beside_the_pages_closes_go_to_page_and_does_its_action() {
+    assert_a_control_closes_the_card(|_, window, cx| {
+        window.dispatch_action(Box::new(ryn_ui::menus::GoToPage), cx)
+    });
+}
+
+fn assert_a_control_closes_the_card(open: Step) {
     type Done = fn(&ReaderView) -> bool;
-    let cards: [(&str, Step); 4] = [
-        ("selection", |r, _, cx| r.select(5..19, cx)),
-        ("highlight", |r, _, cx| {
-            let left = r.model.pages.placed_highlight(0, "left").cloned();
-            r.open_highlight(&left.expect("the highlight"), cx);
-        }),
-        ("footnote", |r, _, cx| {
-            let link = LinkTarget {
-                offset: 40,
-                footnote: Some("The note.".into()),
-                ..LinkTarget::default()
-            };
-            r.follow_link(&link, cx);
-        }),
-        ("Go to page", |_, window, cx| {
-            window.dispatch_action(Box::new(ryn_ui::menus::GoToPage), cx)
-        }),
-    ];
     let is_open = |r: &ReaderView| {
         let marks = &r.model.marks;
         marks.selection.is_some()
@@ -580,28 +646,24 @@ fn a_click_on_a_control_beside_the_pages_closes_the_card_and_does_its_action() {
     update_reader(&view, vcx, |r, _, _| r.model.doc.book.toc[2].offset = 2200);
     redraw(vcx);
     let mut faults = Vec::new();
-    for (card, open) in cards {
-        for (control, contents, done) in controls {
-            update_reader(&view, vcx, |r, window, cx| {
-                r.go_to(0, 0, cx);
-                r.model.doc.book.bookmarks.clear();
-                if r.model.listen.open {
-                    r.toggle_listen(cx);
-                }
-                if contents {
-                    r.toggle_contents(cx);
-                }
-                open(r, window, cx);
-            });
-            let before = read_reader(&view, vcx, |r| (is_open(r), done(r)));
-            assert_eq!(before, (true, false), "{control} over {card}: no click yet");
-            click_on(vcx, control);
-            let (closed, acted) = read_reader(&view, vcx, |r| (!is_open(r), done(r)));
-            if !(closed && acted) {
-                faults.push(format!(
-                    "{control} over {card}: closed {closed}, acted {acted}"
-                ));
+    for (control, contents, done) in controls {
+        update_reader(&view, vcx, |r, window, cx| {
+            r.go_to(0, 0, cx);
+            r.model.doc.book.bookmarks.clear();
+            if r.model.listen.open {
+                r.toggle_listen(cx);
             }
+            if contents {
+                r.toggle_contents(cx);
+            }
+            open(r, window, cx);
+        });
+        let before = read_reader(&view, vcx, |r| (is_open(r), done(r)));
+        assert_eq!(before, (true, false), "{control}: no click yet");
+        click_on(vcx, control);
+        let (closed, acted) = read_reader(&view, vcx, |r| (!is_open(r), done(r)));
+        if !(closed && acted) {
+            faults.push(format!("{control}: closed {closed}, acted {acted}"));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

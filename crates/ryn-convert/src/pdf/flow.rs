@@ -179,6 +179,12 @@ impl Numbers {
     }
 }
 
+/// `pages` can hold each page of the book, so a check of one page must not visit all of them.
+fn repeats_near(pages: &HashSet<usize>, p: usize) -> bool {
+    pages.len() - usize::from(pages.contains(&p)) >= 2
+        && (p.saturating_sub(2)..=p.saturating_add(2)).any(|q| q != p && pages.contains(&q))
+}
+
 /// Returns the page numbers in brackets of each page, which go back into the text at the page
 /// break.
 pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
@@ -332,11 +338,9 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
                 let set_apart = isolated(lines, i, end) || text.chars().any(|c| c.is_ascii_digit());
                 // A running header repeats on nearby pages; a section heading that starts a few
                 // pages does not.
-                let repeated = seen.get(&(key.clone(), height, end)).is_some_and(|pages| {
-                    pages.len() - usize::from(pages.contains(&p)) >= 2
-                        && (p.saturating_sub(2)..=p.saturating_add(2))
-                            .any(|q| q != p && pages.contains(&q))
-                });
+                let repeated = seen
+                    .get(&(key.clone(), height, end))
+                    .is_some_and(|pages| repeats_near(pages, p));
                 if !key.is_empty() && set_apart && repeated && text.chars().count() <= 80 {
                     remove.insert(i);
                     continue;

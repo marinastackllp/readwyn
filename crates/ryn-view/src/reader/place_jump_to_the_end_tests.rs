@@ -10,7 +10,11 @@ use crate::reader::model::{LayoutKey, ReaderModel};
 use crate::reader::source::Source;
 use crate::reader::turn::Direction;
 
-fn book() -> ReaderBook {
+pub(super) fn source() -> Source {
+    Source::Library(LibraryId("a".into()))
+}
+
+pub(super) fn book() -> ReaderBook {
     ReaderBook {
         opened_from_device: None,
         book: BookId(7),
@@ -92,7 +96,7 @@ impl Measure for NoMeasure {
 }
 
 pub(super) fn model(settings: ReaderSettings, page_height: f32) -> ReaderModel {
-    let mut model = ReaderModel::new(Source::Library(LibraryId("a".into())), book(), settings);
+    let mut model = ReaderModel::new(source(), book(), settings);
     model.pages.layouts.insert(0, layout(100, page_height));
     model.pages.layouts.insert(1, layout(40, page_height));
     model

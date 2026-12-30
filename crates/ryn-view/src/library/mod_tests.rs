@@ -734,6 +734,7 @@ fn a_book_says_where_it_is_kept_and_its_audiobook() {
         audiobook: BookAudiobook::of(&ryn_api::AudiobookState::Creating {
             percent: 34,
             seconds_left: None,
+            voice_id: String::new(),
             voice: None,
             automatic: false,
         }),
