@@ -126,7 +126,7 @@ pub fn store_error(error: StoreError) -> ApiError {
         StoreError::Invalid(_) => ErrorKind::Invalid,
         _ => ErrorKind::Other,
     };
-    ApiError::new(kind, error.to_string())
+    ApiError::new(kind, error.message())
 }
 
 /// Never `ErrorKind::Invalid`: another computer takes that kind as the refusal of its queued
