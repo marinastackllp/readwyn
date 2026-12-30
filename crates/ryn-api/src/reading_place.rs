@@ -19,7 +19,7 @@ pub fn percent_at(lengths: &[u32], chapter: u32, offset: u32) -> u64 {
     (before * 100).checked_div(total).unwrap_or(0)
 }
 
-/// Its start and its end are both the offset 0 of the first chapter. Its end is thus the offset 1.
+/// Such a book has no characters: its end is the offset 1, because the offset 0 is its start.
 fn is_one_chapter_of_pictures(lengths: &[u32]) -> bool {
     *lengths == [0]
 }
