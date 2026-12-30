@@ -16,10 +16,7 @@ fn file(offset: Option<u32>) -> FileContent {
         chapters: vec!["c.xhtml".into()],
         chapter_lengths: vec![100],
         toc: Vec::new(),
-        position: offset.map(|offset| ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset,
-        }),
+        position: offset.map(|offset| ReadingPosition::new("c.xhtml".into(), offset)),
         language: None,
         bookmarks: Vec::new(),
         opened_from_device: None,

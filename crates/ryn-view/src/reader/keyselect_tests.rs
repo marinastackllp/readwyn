@@ -230,10 +230,7 @@ fn a_book_that_opens_at_a_place_has_the_caret_there() {
         chapters: vec!["a".into(), "b".into()],
         chapter_lengths: vec![18, 40],
         toc: vec![],
-        position: Some(ryn_api::ReadingPosition {
-            chapter: "b".into(),
-            offset: 12,
-        }),
+        position: Some(ryn_api::ReadingPosition::new("b".into(), 12)),
         language: None,
         bookmarks: vec![],
         opened_from_device: None,

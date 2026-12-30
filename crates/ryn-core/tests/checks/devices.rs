@@ -553,10 +553,7 @@ fn emma_on_kobo(seconds: i64) -> KoboBook {
 fn read_in_the_reader(env: &Env, clock: &StepClock, lib: &LibraryId, book: BookId) {
     let reader = env.core.open_reader(lib, book).unwrap();
     clock.advance(60);
-    let position = ryn_api::ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 40,
-    };
+    let position = ryn_api::ReadingPosition::new(reader.chapters[0].clone(), 40);
     env.core.set_reading_position(lib, book, &position).unwrap();
     clock.advance(120);
     env.core.close_reader(lib, book).unwrap();

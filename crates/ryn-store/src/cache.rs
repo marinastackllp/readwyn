@@ -1176,10 +1176,7 @@ impl Cache {
         let rows = stmt.query_map([book_key(book)], |r| {
             Ok(Bookmark {
                 id: r.get(0)?,
-                position: ryn_api::ReadingPosition {
-                    chapter: r.get(1)?,
-                    offset: r.get::<_, u32>(2)?,
-                },
+                position: ryn_api::ReadingPosition::new(r.get(1)?, r.get::<_, u32>(2)?),
                 title: r.get(3)?,
                 text: r.get(4)?,
                 created: Timestamp(r.get(5)?),
@@ -1222,10 +1219,7 @@ impl Cache {
                 [book_key(book)],
                 |r| {
                     Ok((
-                        ryn_api::ReadingPosition {
-                            chapter: r.get(0)?,
-                            offset: r.get::<_, u32>(1)?,
-                        },
+                        ryn_api::ReadingPosition::new(r.get(0)?, r.get::<_, u32>(1)?),
                         Timestamp(r.get(2)?),
                     ))
                 },

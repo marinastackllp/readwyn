@@ -91,10 +91,7 @@ fn stalled_seek() -> Stalled {
     chapters.extend((count..=far).map(|i| format!("after-{i}.xhtml")));
     let request = ListenRequest {
         source: source.clone(),
-        from: ReadingPosition {
-            chapter: book.chapters[0].clone(),
-            offset: 0,
-        },
+        from: ReadingPosition::new(book.chapters[0].clone(), 0),
         word: false,
         chapters: chapters.clone(),
         language: book.language,
@@ -131,10 +128,7 @@ fn stalled_seek() -> Stalled {
     }
 
     let (done_tx, seek_done) = mpsc::channel();
-    let place = ReadingPosition {
-        chapter: chapters[far].clone(),
-        offset: 0,
-    };
+    let place = ReadingPosition::new(chapters[far].clone(), 0);
     std::thread::Builder::new()
         .name(SEEK.to_owned())
         .spawn(move || {

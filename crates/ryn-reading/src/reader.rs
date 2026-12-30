@@ -311,10 +311,7 @@ impl dyn ReadingHost + '_ {
             && let Some((index, offset)) = place
             && let Some(chapter) = doc.chapters().get(index as usize)
         {
-            position = Some(ReadingPosition {
-                chapter: chapter.clone(),
-                offset,
-            });
+            position = Some(ReadingPosition::new(chapter.clone(), offset));
             opened_from_device = device;
         }
         if again {

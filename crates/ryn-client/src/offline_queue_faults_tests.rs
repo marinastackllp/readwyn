@@ -179,10 +179,7 @@ fn a_queue_that_does_not_read_keeps_the_place_of_the_copy() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(super::epub_file(&dir, &[]), b"the kept copy").unwrap();
     fs::write(dir.join("detail.json"), br#"{"files": []}"#).unwrap();
-    let here = ReadingPosition {
-        chapter: "ch2.xhtml".into(),
-        offset: 900,
-    };
+    let here = ReadingPosition::new("ch2.xhtml".into(), 900);
     offline
         .push(&Queued::Position {
             library: library.clone(),
@@ -198,10 +195,7 @@ fn a_queue_that_does_not_read_keeps_the_place_of_the_copy() {
     let memory = PathBuf::from(format!("/proc/{}/mem", std::process::id()));
     std::os::unix::fs::symlink(&memory, &file).unwrap();
 
-    let server = ReadingPosition {
-        chapter: "ch1.xhtml".into(),
-        offset: 10,
-    };
+    let server = ReadingPosition::new("ch1.xhtml".into(), 10);
     assert_eq!(offline.place_changes_of(&library, book), None);
     offline.remember_server_position(&library, book, (Some(&server), asked));
 

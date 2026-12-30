@@ -501,10 +501,7 @@ fn a_jump_to_a_highlight_goes_to_its_place_in_the_chapter_that_loads() {
 #[test]
 fn a_jump_from_the_old_place_of_a_highlight_stores_its_place_in_the_chapter_that_loads() {
     let jumped = |offset| {
-        let position = ReadingPosition {
-            chapter: "b".into(),
-            offset,
-        };
+        let position = ReadingPosition::new("b".into(), offset);
         let book = ReaderBook {
             position: Some(position),
             ..book()

@@ -19,10 +19,7 @@ fn two_computers() -> (Computer, Computer, LibraryId, BookId) {
 }
 
 fn place(reader: &ReaderBook, chapter: usize) -> ReadingPosition {
-    ReadingPosition {
-        chapter: reader.chapters[chapter].clone(),
-        offset: 1,
-    }
+    ReadingPosition::new(reader.chapters[chapter].clone(), 1)
 }
 
 fn read_to(client: &Client, library: &LibraryId, book: BookId, chapter: usize) -> ReadingPosition {

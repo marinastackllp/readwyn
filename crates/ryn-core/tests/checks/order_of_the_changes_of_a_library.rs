@@ -633,10 +633,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     ("reader: new bookmark", |s, o| {
         let chapter = s.chapter.clone();
         s.in_reader(o, s.mark(), move |backend, library, book| {
-            let place = ReadingPosition {
-                chapter,
-                offset: 60,
-            };
+            let place = ReadingPosition::new(chapter, 60);
             backend.add_bookmark(library, book, &place).map(drop)
         })
     }),
@@ -746,10 +743,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
                 adding: false,
                 spent: None,
                 added: None,
-                position: Some(ReadingPosition {
-                    chapter: s.chapter.clone(),
-                    offset: 60,
-                }),
+                position: Some(ReadingPosition::new(s.chapter.clone(), 60)),
             },
             turn: StoreOrder::default().next(),
         };
@@ -967,10 +961,7 @@ impl State for Setup {
         highlight(second, 120);
         let chapter = core.open_reader(&library, first).unwrap().chapters[0].clone();
         core.close_reader(&library, first).unwrap();
-        let start = ReadingPosition {
-            chapter: chapter.clone(),
-            offset: 0,
-        };
+        let start = ReadingPosition::new(chapter.clone(), 0);
         let bookmark = core.add_bookmark(&library, first, &start).unwrap().id;
         core.set_shelf(&library, first, "Sea", true).unwrap();
         core.set_shelf(&library, third, "Sea", true).unwrap();

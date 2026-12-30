@@ -12,6 +12,12 @@ pub struct ReadingPosition {
     pub offset: u32,
 }
 
+impl ReadingPosition {
+    pub fn new(chapter: String, offset: u32) -> ReadingPosition {
+        ReadingPosition { chapter, offset }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bookmark {
     pub id: String,

@@ -151,10 +151,7 @@ fn a_page_turn_of_a_book_whose_file_does_not_open_holds_back_no_other_change() {
         let detail = other.core.book(library, read).unwrap();
         let file = &detail.reading_epub().unwrap().path;
         let reader = other.core.reader_book(library, read).unwrap();
-        let place = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset: 7,
-        };
+        let place = ReadingPosition::new(reader.chapters[0].clone(), 7);
         let offline = other.offline();
         offline.queue_position(library, read, &place).unwrap();
         offline.queue_status(library, finished, READ).unwrap();

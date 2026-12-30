@@ -58,7 +58,7 @@ impl Plates {
             toc: vec![],
             position: stored
                 .clone()
-                .map(|(chapter, offset)| ReadingPosition { chapter, offset }),
+                .map(|(chapter, offset)| ReadingPosition::new(chapter, offset)),
             language: None,
             bookmarks: vec![],
         };

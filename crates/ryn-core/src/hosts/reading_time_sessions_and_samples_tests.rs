@@ -20,10 +20,7 @@ fn mut_a_short_session_writes_its_time_only_at_the_close() {
         core.set_reading_position(
             &library,
             book,
-            &ReadingPosition {
-                chapter: reader.chapters[0].clone(),
-                offset: turn * 100,
-            },
+            &ReadingPosition::new(reader.chapters[0].clone(), turn * 100),
         )
         .unwrap();
     }
@@ -43,10 +40,7 @@ fn mut_the_reading_speed_counts_the_seconds_of_the_written_sessions() {
     core.set_reading_position(
         &library,
         book,
-        &ReadingPosition {
-            chapter: reader.chapters[1].clone(),
-            offset: 0,
-        },
+        &ReadingPosition::new(reader.chapters[1].clone(), 0),
     )
     .unwrap();
     core.close_reader(&library, book).unwrap();

@@ -431,10 +431,10 @@ fn at_place(chapters: usize, length: u32, place: (u32, u32)) -> ReaderModel {
         chapter_lengths: vec![length; chapters],
         ..doc.book
     };
-    book.position = Some(ryn_api::ReadingPosition {
-        chapter: book.chapters[place.0 as usize].clone(),
-        offset: place.1,
-    });
+    book.position = Some(ryn_api::ReadingPosition::new(
+        book.chapters[place.0 as usize].clone(),
+        place.1,
+    ));
     ReaderModel::new(doc.source, book, doc.settings)
 }
 

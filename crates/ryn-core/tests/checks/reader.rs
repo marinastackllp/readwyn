@@ -135,10 +135,7 @@ fn the_reading_position_is_stored_in_the_log_and_read_after_a_restart() {
     let lib = env.imported_books(&[PIRANESI]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let position = ReadingPosition {
-        chapter: book.chapters[1].clone(),
-        offset: 120,
-    };
+    let position = ReadingPosition::new(book.chapters[1].clone(), 120);
     env.core
         .set_reading_position(&lib, PIRANESI, &position)
         .unwrap();
@@ -202,10 +199,7 @@ fn reading_in_the_reader_records_progress_and_starts_a_read() {
         .unwrap();
     let chapters = env.core.open_reader(&lib, novel).unwrap().chapters;
     let turn = |chapter: usize, offset| {
-        let position = ReadingPosition {
-            chapter: chapters[chapter].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(chapters[chapter].clone(), offset);
         env.core
             .set_reading_position(&lib, novel, &position)
             .unwrap();
@@ -343,10 +337,7 @@ fn a_page_turn_inside_the_same_percent_moves_the_last_read_date() {
     let spec = BookSpec::with_chapter_words("A Long Novel", &[1_000]);
     let novel = env.add_new_book(&lib, "novel.epub", &spec);
     let chapters = env.core.open_reader(&lib, novel).unwrap().chapters;
-    let place = |offset| ReadingPosition {
-        chapter: chapters[0].clone(),
-        offset,
-    };
+    let place = |offset| ReadingPosition::new(chapters[0].clone(), offset);
     let file = env.file(
         "comic.cbz",
         &cbz_sized("Night Tram", "Ines Okafor", 102, 16, 24),

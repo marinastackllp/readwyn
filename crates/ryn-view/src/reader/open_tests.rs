@@ -219,10 +219,7 @@ impl ryn_api::PartialBackend for OneBook {
             chapters: vec!["a".into(), "b".into(), "c".into()],
             chapter_lengths: vec![10, 10, 10],
             toc: vec![],
-            position: Some(ryn_api::ReadingPosition {
-                chapter: "c".into(),
-                offset: 4,
-            }),
+            position: Some(ryn_api::ReadingPosition::new("c".into(), 4)),
             language: None,
             bookmarks: vec![],
         })

@@ -9,10 +9,7 @@ fn a_kept_book_opens_at_its_last_position_and_keeps_the_progress() {
     let (library, book) = a.library_with(&small_book("The Long Road"));
     b.pair_with(&a, Level::Reading);
     let reader = a.client.open_reader(&library, book).unwrap();
-    let last = ReadingPosition {
-        chapter: reader.chapters[1].clone(),
-        offset: 1,
-    };
+    let last = ReadingPosition::new(reader.chapters[1].clone(), 1);
     a.client
         .set_reading_position(&library, book, &last)
         .unwrap();

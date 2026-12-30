@@ -28,10 +28,7 @@ fn a_merge_keeps_the_time_read_of_the_other_book_once() {
         .set_reading_position(
             &lib,
             other,
-            &ReadingPosition {
-                chapter: reader.chapters[0].clone(),
-                offset: 40,
-            },
+            &ReadingPosition::new(reader.chapters[0].clone(), 40),
         )
         .unwrap();
     clock.advance(60);
@@ -69,10 +66,7 @@ fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_her
         .set_reading_position(
             &lib,
             EMMA,
-            &ReadingPosition {
-                chapter: reader.chapters[0].clone(),
-                offset: 40,
-            },
+            &ReadingPosition::new(reader.chapters[0].clone(), 40),
         )
         .unwrap();
     clock.advance(60);

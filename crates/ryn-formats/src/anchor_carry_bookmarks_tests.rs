@@ -18,10 +18,7 @@ fn book(chapters: &[&[&str]]) -> BookText {
 fn carried(book: &BookText, chapter: usize, offset: u32, text: &str) -> (String, u32) {
     let mut bookmarks = [Bookmark {
         id: "one".into(),
-        position: ReadingPosition {
-            chapter: format!("OEBPS/text/chapter{chapter}.xhtml"),
-            offset,
-        },
+        position: ReadingPosition::new(format!("OEBPS/text/chapter{chapter}.xhtml"), offset),
         title: None,
         text: text.into(),
         created: Timestamp(1),

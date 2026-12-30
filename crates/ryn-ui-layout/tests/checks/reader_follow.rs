@@ -125,10 +125,7 @@ fn an_open_reader_shows_a_bookmark_that_changes_elsewhere() {
     elsewhere.change(vcx, |book| {
         book.bookmarks.push(Bookmark {
             id: "elsewhere".into(),
-            position: ReadingPosition {
-                chapter: "c.xhtml".into(),
-                offset: 0,
-            },
+            position: ReadingPosition::new("c.xhtml".into(), 0),
             title: None,
             text: String::new(),
             created: Timestamp::now(),

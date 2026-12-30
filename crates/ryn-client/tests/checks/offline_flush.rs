@@ -60,10 +60,7 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
         chapter_lengths: Vec::new(),
     };
     offline.opened_on_server(&other.library, book, ebook, None);
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 4,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 4);
     offline
         .queue_position(&other.library, book, &position)
         .unwrap();
@@ -88,10 +85,7 @@ fn a_bookmark_made_offline_reaches_the_server_once() {
     other.keep(&offline, book);
     let reader = offline.open_reader(library, book).unwrap();
     let bookmark_at = |offset| {
-        let position = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(reader.chapters[0].clone(), offset);
         offline.queue_bookmark(library, book, &position).unwrap()
     };
     let (made, gone) = (bookmark_at(0), bookmark_at(1));

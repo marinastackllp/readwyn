@@ -1096,10 +1096,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 r.go_to(at - 4, 0, cx);
                                 r.model.doc.book.bookmarks = vec![Bookmark {
                                     id: "far".into(),
-                                    position: ReadingPosition {
-                                        chapter: r.model.doc.book.chapters[at as usize].clone(),
-                                        offset: chapter_for(screen).highlights[0].start,
-                                    },
+                                    position: ReadingPosition::new(r.model.doc.book.chapters[at as usize].clone(), chapter_for(screen).highlights[0].start),
                                     title: Some("Chapter XX".into()),
                                     text: "Our moods are apt".into(),
                                     created: Timestamp::now(),

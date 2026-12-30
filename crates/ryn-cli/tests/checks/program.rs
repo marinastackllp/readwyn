@@ -182,10 +182,7 @@ fn the_reading_stats_take_a_range() {
         let chapters = home.core.open_reader(&library, book).unwrap().chapters;
         for offset in 1..=minutes {
             clock.advance(60);
-            let position = ReadingPosition {
-                chapter: chapters[1].clone(),
-                offset,
-            };
+            let position = ReadingPosition::new(chapters[1].clone(), offset);
             home.core
                 .set_reading_position(&library, book, &position)
                 .unwrap();

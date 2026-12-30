@@ -258,10 +258,9 @@ pub fn carry_bookmarks(book: &BookText, bookmarks: &mut [Bookmark]) {
                         };
                         wanted.stays |= own == Some(at);
                         if wanted.found.len() < 2 {
-                            wanted.found.push(ReadingPosition {
-                                chapter: path.clone(),
-                                offset: *offset as u32,
-                            });
+                            wanted
+                                .found
+                                .push(ReadingPosition::new(path.clone(), *offset as u32));
                         }
                     }
                 }

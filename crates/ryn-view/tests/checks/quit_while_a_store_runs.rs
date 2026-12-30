@@ -87,10 +87,7 @@ fn the_end_waits_for_the_store_that_runs_and_then_runs_each_later_one_in_order()
             adding: false,
             spent: None,
             added: None,
-            position: Some(ReadingPosition {
-                chapter: "c.xhtml".into(),
-                offset: 40,
-            }),
+            position: Some(ReadingPosition::new("c.xhtml".into(), 40)),
         },
         turn: StoreOrder::default().next(),
     };

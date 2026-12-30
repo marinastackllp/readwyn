@@ -1560,10 +1560,7 @@ fn open_sample(
 ) {
     let mut book = reader_book(ryn_fixtures::structure::TITLE, &chapter, 3);
     book.language = Some("en".to_owned());
-    book.position = Some(ReadingPosition {
-        chapter: chapter.path.clone(),
-        offset,
-    });
+    book.position = Some(ReadingPosition::new(chapter.path.clone(), offset));
     let (view, vcx) = open_reader_a11y(cx, two_books(), book, chapter, 1280., 800.);
     (view, vcx)
 }

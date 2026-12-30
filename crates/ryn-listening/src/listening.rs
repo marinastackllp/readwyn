@@ -1058,7 +1058,7 @@ impl Listening {
         let request = ListenRequest {
             source,
             chapters,
-            from: ryn_api::ReadingPosition { chapter, offset },
+            from: ryn_api::ReadingPosition::new(chapter, offset),
             word: true,
             language,
             voice: None,

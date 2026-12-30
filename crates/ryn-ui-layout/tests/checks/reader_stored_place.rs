@@ -41,10 +41,7 @@ impl Reading<'_> {
         let mut book = reader_book("Middlemarch", &chapter, 0);
         book.chapters = (0..chapters).map(path).collect();
         book.chapter_lengths = vec![chapter.length - 1; chapters as usize];
-        book.position = at.map(|(chapter, offset)| ReadingPosition {
-            chapter: path(chapter),
-            offset,
-        });
+        book.position = at.map(|(chapter, offset)| ReadingPosition::new(path(chapter), offset));
         fake.reader = Some((book, chapter));
         let appearance = ryn_api::Appearance::default();
         let (view, vcx) = open(cx, fake, appearance, WIDTH, height);
@@ -127,10 +124,7 @@ impl Reading<'_> {
         let (chapter, offset) = self.top();
         Kept {
             stored: self.stored(),
-            place: offset.map(|offset| ReadingPosition {
-                chapter: path(chapter),
-                offset,
-            }),
+            place: offset.map(|offset| ReadingPosition::new(path(chapter), offset)),
             percent: self.percent(),
         }
     }

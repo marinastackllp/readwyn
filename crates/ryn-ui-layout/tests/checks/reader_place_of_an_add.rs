@@ -54,10 +54,10 @@ fn shown_place(view: &View, vcx: &mut VisualTestContext) -> ReadingPosition {
     view.read_with(vcx, |v, cx| match (&v.reader, &v.comic) {
         (Some(reader), _) => {
             let model = &reader.read(cx).model;
-            ReadingPosition {
-                chapter: model.doc.book.chapters[model.place.spread.chapter as usize].clone(),
-                offset: model.current_offset().expect("the page shows"),
-            }
+            ReadingPosition::new(
+                model.doc.book.chapters[model.place.spread.chapter as usize].clone(),
+                model.current_offset().expect("the page shows"),
+            )
         }
         (_, Some(comic)) => {
             let state = &comic.read(cx).state;
@@ -207,10 +207,7 @@ fn the_place_that_the_library_has_stays_after_an_add_whose_reader_closed() {
     };
     let placed = |fake: &mut Fake| {
         let (book, _) = fake.reader.as_mut().expect("the book");
-        book.position = Some(ReadingPosition {
-            chapter: book.chapters[0].clone(),
-            offset: 3,
-        });
+        book.position = Some(ReadingPosition::new(book.chapters[0].clone(), 3));
     };
     let other_text = |fake: &mut Fake| {
         let (book, _) = fake.reader.as_mut().expect("the book");
@@ -451,10 +448,7 @@ fn assert_the_other_place_stays(is_comic: bool, read: usize) {
     fake.keeps_places = true;
     let other = match (&fake.comic, &fake.reader) {
         (Some(comic), _) => comic.position_of(4),
-        (_, Some((book, _))) => ReadingPosition {
-            chapter: book.chapters[0].clone(),
-            offset: 3000,
-        },
+        (_, Some((book, _))) => ReadingPosition::new(book.chapters[0].clone(), 3000),
         _ => panic!("no book"),
     };
     let (next, positions) = (fake.other_place.clone(), fake.positions.clone());

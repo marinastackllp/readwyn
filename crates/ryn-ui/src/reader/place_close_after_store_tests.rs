@@ -41,10 +41,7 @@ fn the_close_stores_its_place_after_a_store_that_still_runs() {
     ryn_test_rules::own_process!();
     let library = LibraryId("a".into());
     let book = BookId(7);
-    let position = |offset| ReadingPosition {
-        chapter: "c0.xhtml".into(),
-        offset,
-    };
+    let position = |offset| ReadingPosition::new("c0.xhtml".into(), offset);
     let (started, has_started) = channel();
     let (release, go_on) = channel();
     let backend = SlowFirstStore {

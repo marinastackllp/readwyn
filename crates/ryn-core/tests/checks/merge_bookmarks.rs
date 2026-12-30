@@ -6,10 +6,7 @@ use ryn_core::reading_time::SessionOwner;
 
 fn mark(env: &Env, lib: &LibraryId, book: BookId, chapter: usize, offset: u32) -> Bookmark {
     let reader = env.core.open_reader(lib, book).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[chapter].clone(),
-        offset,
-    };
+    let position = ReadingPosition::new(reader.chapters[chapter].clone(), offset);
     let made = env.core.add_bookmark(lib, book, &position).unwrap();
     env.core.close_reader(lib, book).unwrap();
     made

@@ -134,10 +134,10 @@ fn position_of(
     id: BookId,
     found: &ryn_api::BookMatch,
 ) -> ApiResult<ryn_api::ReadingPosition> {
-    Ok(ryn_api::ReadingPosition {
-        chapter: client.reader_chapter(library, id, found.chapter)?.path,
-        offset: found.start,
-    })
+    Ok(ryn_api::ReadingPosition::new(
+        client.reader_chapter(library, id, found.chapter)?.path,
+        found.start,
+    ))
 }
 
 fn stored_position(client: &Client, library: &LibraryId, detail: &BookDetail) -> Value {

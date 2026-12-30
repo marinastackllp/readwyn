@@ -14,10 +14,7 @@ pub(super) fn finished_book<'a>(
     view: ReadingView,
     before_a_frame: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>),
 ) -> Listening<'a> {
-    let end = ryn_api::ReadingPosition {
-        chapter: path_of(LAST_CHAPTER),
-        offset: end_of(&book),
-    };
+    let end = ryn_api::ReadingPosition::new(path_of(LAST_CHAPTER), end_of(&book));
     *book.stored.lock().unwrap() = Some(end.clone());
     let backend = Arc::new(book);
     let (screen, cx) = opened_with(

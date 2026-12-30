@@ -515,10 +515,7 @@ pub(crate) fn sample_bookmark(
 ) -> Bookmark {
     Bookmark {
         id: id.into(),
-        position: ReadingPosition {
-            chapter: chapter.into(),
-            offset,
-        },
+        position: ReadingPosition::new(chapter.into(), offset),
         title: Some(title.into()),
         text: text.into(),
         created,

@@ -45,10 +45,7 @@ impl Reading {
 
     fn turn(&self, seconds: i64, reader: &ReaderBook, chapter: usize, offset: u32) {
         self.clock.advance(seconds);
-        let position = ReadingPosition {
-            chapter: reader.chapters[chapter].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(reader.chapters[chapter].clone(), offset);
         self.b
             .client
             .set_reading_position(&self.library, self.book, &position)

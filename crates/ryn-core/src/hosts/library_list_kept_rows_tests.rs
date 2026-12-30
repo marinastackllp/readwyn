@@ -79,15 +79,8 @@ fn the_kept_rows_follow_each_change_of_a_book() {
 
     let reader = core.open_reader(&library, books[3]).unwrap();
     let chapter = reader.chapters[0].clone();
-    core.set_reading_position(
-        &library,
-        books[3],
-        &ReadingPosition {
-            chapter,
-            offset: 40,
-        },
-    )
-    .unwrap();
+    core.set_reading_position(&library, books[3], &ReadingPosition::new(chapter, 40))
+        .unwrap();
     core.create_highlight(
         &library,
         books[3],

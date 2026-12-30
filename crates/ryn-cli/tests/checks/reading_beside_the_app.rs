@@ -59,10 +59,7 @@ impl App {
 
     fn read_a_minute(&self, index: usize, offset: u32) {
         self.clock.advance(60);
-        let position = ReadingPosition {
-            chapter: self.places[index].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(self.places[index].clone(), offset);
         self.home
             .core
             .set_reading_position(&self.library, self.book, &position)

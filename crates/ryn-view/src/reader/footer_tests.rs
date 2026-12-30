@@ -193,10 +193,7 @@ fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
 fn the_saved_page_is_exact_in_a_laid_out_chapter_and_estimated_elsewhere() {
     let mut model = model(2);
     assert_eq!(model.saved_page(), None);
-    model.doc.book.position = Some(ReadingPosition {
-        chapter: "c1.xhtml".into(),
-        offset: 25,
-    });
+    model.doc.book.position = Some(ReadingPosition::new("c1.xhtml".into(), 25));
     model.pages.counts.insert(0, 4);
     model.pages.counts.insert(1, 3);
     assert_eq!(model.saved_page(), Some(5));

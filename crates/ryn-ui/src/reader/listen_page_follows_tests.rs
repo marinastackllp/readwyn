@@ -192,10 +192,7 @@ pub(super) fn listening_to(
     test: impl FnOnce(&mut Listening<'_>),
 ) {
     let backend = Arc::new(book);
-    let position = ReadingPosition {
-        chapter: path_of(chapter),
-        offset: word * 5,
-    };
+    let position = ReadingPosition::new(path_of(chapter), word * 5);
     let (screen, cx) = opened_at(cx, backend.clone(), settings, Some(position));
     let reader = screen.read_with(cx, |screen, _| screen.reader.clone());
     speak(&backend, chapter, word);

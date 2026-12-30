@@ -64,10 +64,7 @@ fn a_book_that_was_read_without_a_reader_opens_from_its_library_again() {
     assert!(is_connected(client));
 
     let reader = client.open_reader(library, books.beside).unwrap();
-    let turned = ReadingPosition {
-        chapter: reader.chapters[1].clone(),
-        offset: 1,
-    };
+    let turned = ReadingPosition::new(reader.chapters[1].clone(), 1);
     client
         .set_reading_position(library, books.beside, &turned)
         .unwrap();

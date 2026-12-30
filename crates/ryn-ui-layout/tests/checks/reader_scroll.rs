@@ -360,10 +360,7 @@ fn the_book_opens_at_its_stored_place_with_its_line_at_the_top_of_the_view() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 60, vec![]);
     let mut book = book_of(&chapter, 3);
-    let position = ReadingPosition {
-        chapter: "c1.xhtml".into(),
-        offset: 5_000,
-    };
+    let position = ReadingPosition::new("c1.xhtml".into(), 5_000);
     book.position = Some(position.clone());
     let mut fake = fake();
     let positions = fake.positions.clone();

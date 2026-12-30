@@ -73,14 +73,13 @@ pub fn request(
     };
     ListenRequest {
         source,
-        from: ReadingPosition {
-            chapter: book
-                .chapters
+        from: ReadingPosition::new(
+            book.chapters
                 .get(chapter as usize)
                 .cloned()
                 .unwrap_or_default(),
             offset,
-        },
+        ),
         chapters: book.chapters.clone(),
         language: book.language.clone(),
         word,

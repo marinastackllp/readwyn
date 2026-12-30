@@ -150,10 +150,7 @@ fn the_time_left_is_asked_once_and_an_old_answer_is_dropped() {
     model.pages.layouts.insert(0, layout(2, false));
     let request = model.time_left_request().expect("a new spread");
     assert!(model.time_left_request().is_none());
-    let other = ReadingPosition {
-        chapter: "other".into(),
-        offset: 9,
-    };
+    let other = ReadingPosition::new("other".into(), 9);
     let left = TimeLeft {
         chapter_seconds: Some(60),
         ..TimeLeft::default()

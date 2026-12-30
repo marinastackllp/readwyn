@@ -115,10 +115,7 @@ fn a_page_that_the_comic_does_not_have_is_refused() {
     let Some((lib, book, _)) = lantern(&env) else {
         return;
     };
-    let position = ReadingPosition {
-        chapter: "no-such-page.jpg".into(),
-        offset: 0,
-    };
+    let position = ReadingPosition::new("no-such-page.jpg".into(), 0);
     let error = env.core.add_bookmark(&lib, book, &position).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);
     assert!(pages(&env, &lib, book).is_empty());

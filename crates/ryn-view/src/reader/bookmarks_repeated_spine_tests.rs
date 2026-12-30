@@ -15,10 +15,7 @@ fn book() -> ReaderBook {
         language: None,
         bookmarks: vec![Bookmark {
             id: "m".into(),
-            position: ReadingPosition {
-                chapter: "a.xhtml".into(),
-                offset: 7,
-            },
+            position: ReadingPosition::new("a.xhtml".into(), 7),
             title: None,
             text: String::new(),
             created: Timestamp(0),

@@ -43,10 +43,7 @@ impl PartialBackend for Shelf {
 
 fn close(turned_to: Option<u32>, last: Option<u32>) -> BookClose {
     let library = LibraryId("lib".into());
-    let position = |offset| ReadingPosition {
-        chapter: "ch1.xhtml".into(),
-        offset,
-    };
+    let position = |offset| ReadingPosition::new("ch1.xhtml".into(), offset);
     BookClose {
         note: None,
         save: turned_to.map(|offset| PositionRequest {

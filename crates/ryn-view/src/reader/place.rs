@@ -869,10 +869,10 @@ impl ReaderModel {
             return None;
         }
         let offset = self.current_offset()?;
-        let position = ReadingPosition {
-            chapter: self.doc.book.chapters[self.place.spread.chapter as usize].clone(),
+        let position = ReadingPosition::new(
+            self.doc.book.chapters[self.place.spread.chapter as usize].clone(),
             offset,
-        };
+        );
         if self.place.time_left_for.as_ref() == Some(&position) {
             return None;
         }
@@ -892,10 +892,10 @@ impl ReaderModel {
                 (self.place.spread.chapter, offset)
             }
         };
-        Some(ReadingPosition {
-            chapter: self.doc.book.chapters.get(chapter as usize)?.clone(),
+        Some(ReadingPosition::new(
+            self.doc.book.chapters.get(chapter as usize)?.clone(),
             offset,
-        })
+        ))
     }
 
     /// The place of a jump that waits for its layout. An offset outside the chapter is no place in

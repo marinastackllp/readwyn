@@ -69,10 +69,10 @@ fn listen(listening: &Listening, host: &TestHost, book: &Path) {
             library: LibraryId("library".to_owned()),
             book: BookId(1),
         },
-        from: ReadingPosition {
-            chapter: "chapter2.xhtml".to_owned(),
-            offset: before.map(|p| p.text.chars().count() as u32 + 1).sum(),
-        },
+        from: ReadingPosition::new(
+            "chapter2.xhtml".to_owned(),
+            before.map(|p| p.text.chars().count() as u32 + 1).sum(),
+        ),
         word: false,
         chapters: ["chapter1.xhtml", "chapter2.xhtml"]
             .map(str::to_owned)

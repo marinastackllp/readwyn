@@ -317,10 +317,10 @@ impl ReaderModel {
             let layout = self.pages.layouts.get(&here)?;
             (here, layout.pages.get(page)?.start)
         };
-        Some(ReadingPosition {
-            chapter: self.doc.book.chapters.get(chapter as usize)?.clone(),
+        Some(ReadingPosition::new(
+            self.doc.book.chapters.get(chapter as usize)?.clone(),
             offset,
-        })
+        ))
     }
 
     pub fn begin_toggle_bookmark(&mut self) -> Option<BookmarkToggle> {

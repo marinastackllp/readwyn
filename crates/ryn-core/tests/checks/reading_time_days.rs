@@ -24,10 +24,7 @@ fn a_pause_of_more_than_5_minutes_counts_nothing_and_a_night_starts_a_new_day() 
             .set_reading_position(
                 &lib,
                 PIRANESI,
-                &ReadingPosition {
-                    chapter: chapter.clone(),
-                    offset,
-                },
+                &ReadingPosition::new(chapter.clone(), offset),
             )
             .unwrap();
     };

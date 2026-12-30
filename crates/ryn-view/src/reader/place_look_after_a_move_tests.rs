@@ -98,7 +98,7 @@ fn opened(view: ReadingView, stored: Stored) -> ReaderModel {
         view,
         ..ReaderSettings::default()
     };
-    let position = stored.map(|(chapter, offset)| ReadingPosition { chapter, offset });
+    let position = stored.map(|(chapter, offset)| ReadingPosition::new(chapter, offset));
     let ReaderDoc { source, book, .. } = model(settings, 300.0).doc;
     let book = ryn_api::ReaderBook { position, ..book };
     ReaderModel::new(source, book, settings)

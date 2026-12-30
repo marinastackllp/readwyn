@@ -77,10 +77,7 @@ fn reader() -> ReaderModel {
         language: None,
         bookmarks: vec![Bookmark {
             id: "b1".into(),
-            position: ReadingPosition {
-                chapter: "c2.xhtml".into(),
-                offset: 6,
-            },
+            position: ReadingPosition::new("c2.xhtml".into(), 6),
             title: None,
             text: "The second page".into(),
             created: Timestamp(1_700_000_000),

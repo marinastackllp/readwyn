@@ -594,10 +594,10 @@ pub fn open_place(
 ) -> Option<ReadingPosition> {
     let (chapter, offset) =
         ryn_api::notebook::place_in_book(&book.chapters, &book.chapter_lengths, at?, placed)?;
-    Some(ReadingPosition {
-        chapter: book.chapters.get(chapter as usize)?.clone(),
+    Some(ReadingPosition::new(
+        book.chapters.get(chapter as usize)?.clone(),
         offset,
-    })
+    ))
 }
 
 pub fn highlight_rgb(color: HighlightColor) -> u32 {

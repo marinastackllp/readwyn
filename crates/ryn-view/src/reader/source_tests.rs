@@ -70,10 +70,7 @@ fn an_attached_file_becomes_a_book_of_the_library_at_the_same_place() {
     let read = ReaderBook {
         opened_from_device: None,
         book: BookId(44),
-        position: Some(ReadingPosition {
-            chapter: "c0.xhtml".into(),
-            offset: 9,
-        }),
+        position: Some(ReadingPosition::new("c0.xhtml".into(), 9)),
         ..book(2)
     };
     assert!(!model.attach(LibraryId("home".into()), read, false));

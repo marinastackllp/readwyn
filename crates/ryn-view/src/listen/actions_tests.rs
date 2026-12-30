@@ -75,10 +75,7 @@ impl PartialBackend for Controls {
 
 #[test]
 fn listen_from_here_jumps_and_plays_a_paused_voice() {
-    let place = ReadingPosition {
-        chapter: "c.xhtml".into(),
-        offset: 120,
-    };
+    let place = ReadingPosition::new("c.xhtml".into(), 120);
     let backend = Controls::default();
     listen_from(&backend, place.clone(), true).unwrap();
     assert_eq!(
@@ -250,10 +247,7 @@ fn a_voice_that_starts_after_the_user_closed_the_player_stops() {
             library: LibraryId("home".into()),
             book: BookId(7),
         },
-        from: ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset: 0,
-        },
+        from: ReadingPosition::new("c.xhtml".into(), 0),
         chapters: vec!["c.xhtml".into()],
         language: None,
         word: false,

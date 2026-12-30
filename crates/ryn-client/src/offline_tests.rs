@@ -137,10 +137,7 @@ fn a_flush_of_many_changes_rewrites_the_queue_a_few_times() {
         .map(|i| Queued::Position {
             library: library(),
             book: BookId(1),
-            position: ReadingPosition {
-                chapter: "c.xhtml".into(),
-                offset: i as u32,
-            },
+            position: ReadingPosition::new("c.xhtml".into(), i as u32),
             at: None,
         })
         .collect();
@@ -179,10 +176,7 @@ fn a_change_that_reached_the_server_is_not_sent_again_after_a_stop() {
     let position = Queued::Position {
         library: library(),
         book: BookId(1),
-        position: ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset: 7,
-        },
+        position: ReadingPosition::new("c.xhtml".into(), 7),
         at: None,
     };
     for change in [&progress, &status, &position] {
@@ -484,10 +478,7 @@ fn a_line_of_a_newer_version_keeps_its_time() {
 fn a_queued_page_turn_and_status_hold_their_time() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
-    let place = ReadingPosition {
-        chapter: "c.xhtml".into(),
-        offset: 9,
-    };
+    let place = ReadingPosition::new("c.xhtml".into(), 9);
     let before = ryn_api::Timestamp::now();
     offline
         .queue_position(&library(), BookId(1), &place)
@@ -514,10 +505,7 @@ fn a_queued_page_turn_and_status_hold_their_time() {
 fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
-    let place = ReadingPosition {
-        chapter: "c.xhtml".into(),
-        offset: 9,
-    };
+    let place = ReadingPosition::new("c.xhtml".into(), 9);
     let sent = Queued::Position {
         library: library(),
         book: BookId(1),
@@ -557,10 +545,7 @@ fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
 fn a_page_turn_after_a_lost_one_that_was_not_queued_has_its_own_mark() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
-    let place = ReadingPosition {
-        chapter: "c.xhtml".into(),
-        offset: 9,
-    };
+    let place = ReadingPosition::new("c.xhtml".into(), 9);
     let lost = Queued::Position {
         library: library(),
         book: BookId(1),
@@ -775,10 +760,7 @@ fn library_gives(offline: &Offline, place: Option<&ReadingPosition>) {
 
 #[cfg(target_os = "linux")]
 fn place(offset: u32) -> ReadingPosition {
-    ReadingPosition {
-        chapter: "one".into(),
-        offset,
-    }
+    ReadingPosition::new("one".into(), offset)
 }
 
 #[cfg(target_os = "linux")]

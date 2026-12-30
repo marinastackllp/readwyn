@@ -336,10 +336,7 @@ impl dyn ReadingHost + '_ {
                 // Not UI text: the same error.
                 ApiError::invalid(format!("the comic has no page {}", position.chapter))
             })?;
-        Ok(ReadingPosition {
-            chapter: position.chapter.clone(),
-            offset: index as u32,
-        })
+        Ok(ReadingPosition::new(position.chapter.clone(), index as u32))
     }
 
     pub fn comic_book_of(&self, library: &LibraryId, book: BookId) -> ApiResult<ComicBook> {

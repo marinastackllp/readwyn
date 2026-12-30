@@ -528,10 +528,7 @@ fn a_bookmark_without_a_page_goes_nowhere_and_can_go(cx: &mut TestAppContext) {
     let mut book = comic(ReadingDirection::LeftToRight);
     book.position = Some(book.position_of(4));
     let gone = Bookmark {
-        position: ReadingPosition {
-            chapter: "gone.jpg".into(),
-            offset: 99,
-        },
+        position: ReadingPosition::new("gone.jpg".into(), 99),
         ..mark(&book, "gone", 0)
     };
     book.set_bookmarks(vec![gone]);

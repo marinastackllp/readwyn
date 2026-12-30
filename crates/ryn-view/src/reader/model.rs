@@ -193,7 +193,7 @@ impl ReaderModel {
         // The chapter of a stored place can be gone from the book. The open stores no other place.
         let saved = target.and_then(|offset| {
             let chapter = book.chapters.get(chapter as usize)?.clone();
-            Some(ReadingPosition { chapter, offset })
+            Some(ReadingPosition::new(chapter, offset))
         });
         let part_labels: Vec<Option<String>> = (0..book.chapters.len() as u32)
             .map(|chapter| folio::part_label(&book.toc, chapter))

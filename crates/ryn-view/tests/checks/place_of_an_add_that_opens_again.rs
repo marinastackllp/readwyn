@@ -22,10 +22,7 @@ fn home() -> LibraryId {
 }
 
 fn at(offset: u32) -> ReadingPosition {
-    ReadingPosition {
-        chapter: "one".into(),
-        offset,
-    }
+    ReadingPosition::new("one".into(), offset)
 }
 
 fn content(is_comic: bool, position: Option<ReadingPosition>) -> FileContent {

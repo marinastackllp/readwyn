@@ -5,10 +5,7 @@ use ryn_api::{BookId, Bookmark, ErrorKind, LibraryId, ReaderBook, ReadingPositio
 const PIRANESI: BookId = BookId(7);
 
 fn place(reader: &ReaderBook, chapter: usize, offset: u32) -> ReadingPosition {
-    ReadingPosition {
-        chapter: reader.chapters[chapter].clone(),
-        offset,
-    }
+    ReadingPosition::new(reader.chapters[chapter].clone(), offset)
 }
 
 fn marks(env: &Env, lib: &LibraryId) -> Vec<Bookmark> {
@@ -107,10 +104,7 @@ fn a_place_in_no_chapter_of_the_book_is_refused() {
     let env = Env::new();
     let lib = env.imported_books(&[PIRANESI]);
     env.core.open_reader(&lib, PIRANESI).unwrap();
-    let position = ReadingPosition {
-        chapter: "no/such/chapter.xhtml".into(),
-        offset: 0,
-    };
+    let position = ReadingPosition::new("no/such/chapter.xhtml".into(), 0);
     let error = env
         .core
         .add_bookmark(&lib, PIRANESI, &position)

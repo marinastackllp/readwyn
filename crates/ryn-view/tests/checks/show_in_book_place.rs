@@ -63,10 +63,7 @@ fn pages_view() -> Geometry {
 }
 
 fn reading() -> ReadingPosition {
-    ReadingPosition {
-        chapter: "c2.xhtml".into(),
-        offset: 40,
-    }
+    ReadingPosition::new("c2.xhtml".into(), 40)
 }
 
 fn show_in_book(position: Option<ReadingPosition>, private: bool) -> ReaderModel {

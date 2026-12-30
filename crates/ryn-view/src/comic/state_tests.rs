@@ -36,10 +36,7 @@ fn state(pages: usize) -> ComicState {
 }
 
 fn place(page: usize) -> ReadingPosition {
-    ReadingPosition {
-        chapter: format!("p{page}.jpg"),
-        offset: page as u32,
-    }
+    ReadingPosition::new(format!("p{page}.jpg"), page as u32)
 }
 
 #[test]

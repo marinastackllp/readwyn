@@ -275,10 +275,7 @@ fn a_kept_book_whose_details_do_not_read_stays_after_its_reader_closes() {
     let books = tempfile::tempdir().unwrap();
     let old = version(books.path(), "Old", 1);
     let new = version(books.path(), "New", 3);
-    let here = |offset| ReadingPosition {
-        chapter: "one".into(),
-        offset,
-    };
+    let here = |offset| ReadingPosition::new("one".into(), offset);
     for shown in [&old, &new] {
         for refuses in [false, true] {
             let dir = tempfile::tempdir().unwrap();

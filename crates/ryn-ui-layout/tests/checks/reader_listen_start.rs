@@ -21,10 +21,7 @@ fn listen_of_the_book_menu_starts_at_the_reading_position() {
     let chapter = chapter(PROSE, 60, vec![]);
     assert!(chapter.length > PLACE, "{}", chapter.length);
     let mut book = reader_book("Middlemarch", &chapter, 0);
-    book.position = Some(ReadingPosition {
-        chapter: chapter.path.clone(),
-        offset: PLACE,
-    });
+    book.position = Some(ReadingPosition::new(chapter.path.clone(), PLACE));
     let mut fake = middlemarch();
     fake.reader = Some((book, chapter));
     let listens = fake.listens.clone();
@@ -51,10 +48,7 @@ fn listen_of_the_book_menu_starts_at_the_reading_position() {
 fn listen_of_the_book_menu_of_a_finished_book_starts_at_the_top_of_its_last_page() {
     let chapter = chapter(PROSE, 12, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 0);
-    book.position = Some(ReadingPosition {
-        chapter: chapter.path.clone(),
-        offset: chapter.length,
-    });
+    book.position = Some(ReadingPosition::new(chapter.path.clone(), chapter.length));
     let mut fake = middlemarch();
     fake.reader = Some((book, chapter));
     let listens = fake.listens.clone();

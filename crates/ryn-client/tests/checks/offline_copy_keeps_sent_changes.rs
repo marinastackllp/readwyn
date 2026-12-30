@@ -93,10 +93,7 @@ fn highlights_and_bookmarks_sent_from_the_kept_copy_stay_in_the_copy() {
         ..highlight_with(Some("A new one."))
     };
     let new = offline.queue_highlight(library, book, &new).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 0,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 0);
     let bookmark = offline.queue_bookmark(library, book, &position).unwrap();
     offline.queue_delete(library, book, &made.id).unwrap();
     offline.close_reader(library, book);

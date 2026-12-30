@@ -246,10 +246,7 @@ fn a_merge_gives_the_kept_book_the_shelves_the_reads_and_the_highlights_of_both(
     highlight(&env, &lib, kept, 3);
     highlight(&env, &lib, other, 4);
     let reader = env.core.open_reader(&lib, other).unwrap();
-    let position = ryn_api::ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 0,
-    };
+    let position = ryn_api::ReadingPosition::new(reader.chapters[0].clone(), 0);
     let mark = env.core.add_bookmark(&lib, other, &position).unwrap();
     env.core.close_reader(&lib, other).unwrap();
     env.core
@@ -317,10 +314,7 @@ fn the_plan_of_a_merge_names_the_reading_data_that_the_kept_book_gets() {
         .set_review(&lib, other, Some("A second chance.".into()))
         .unwrap();
     let reader = env.core.open_reader(&lib, other).unwrap();
-    let position = ryn_api::ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 0,
-    };
+    let position = ryn_api::ReadingPosition::new(reader.chapters[0].clone(), 0);
     let mark = env.core.add_bookmark(&lib, other, &position).unwrap();
     env.core.close_reader(&lib, other).unwrap();
     assert_eq!(

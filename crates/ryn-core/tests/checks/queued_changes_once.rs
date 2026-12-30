@@ -27,10 +27,7 @@ fn place(core: &Core, lib: &LibraryId, chapter: usize, offset: u32) -> ReadingPo
     let reader = core.open_reader(lib, PIRANESI).expect("the reader");
     core.close_reader(lib, PIRANESI).expect("the close");
     let index = chapter.min(reader.chapters.len() - 1);
-    ReadingPosition {
-        chapter: reader.chapters[index].clone(),
-        offset,
-    }
+    ReadingPosition::new(reader.chapters[index].clone(), offset)
 }
 
 fn highlight(core: &Core, lib: &LibraryId, note: &str) -> Annotation {

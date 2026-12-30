@@ -25,10 +25,7 @@ fn book_of_2000_words() -> BookSpec {
 
 fn end_of(reader: &ReaderBook) -> ReadingPosition {
     let last = reader.chapters.len() - 1;
-    ReadingPosition {
-        chapter: reader.chapters[last].clone(),
-        offset: reader.chapter_lengths[last],
-    }
+    ReadingPosition::new(reader.chapters[last].clone(), reader.chapter_lengths[last])
 }
 
 fn core_with_a_comic() -> (tempfile::TempDir, Arc<StepClock>, Core, LibraryId, BookId) {

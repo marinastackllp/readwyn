@@ -549,10 +549,7 @@ fn a_second_mac_that_opens_and_closes_a_book_does_not_end_the_reading_of_the_fir
         book,
         private: false,
     });
-    let at = |offset| ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset,
-    };
+    let at = |offset| ReadingPosition::new(reader.chapters[0].clone(), offset);
     env.clock.advance(60);
     let _: () = a.ok(Call::SetReadingPosition {
         library: library.clone(),
@@ -598,10 +595,7 @@ fn the_reading_time_of_a_mac_is_written_when_its_last_connection_ends() {
     let _: () = a.ok(Call::SetReadingPosition {
         library: library.clone(),
         book,
-        position: ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset: 5,
-        },
+        position: ReadingPosition::new(reader.chapters[0].clone(), 5),
     });
     drop(a);
     let started = Instant::now();
@@ -689,10 +683,7 @@ fn a_mac_that_comes_back_keeps_counting_the_time_of_its_open_book() {
         book,
         private: false,
     });
-    let at = |offset| ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset,
-    };
+    let at = |offset| ReadingPosition::new(reader.chapters[0].clone(), offset);
     env.clock.advance(60);
     let _: () = a.ok(Call::SetReadingPosition {
         library: library.clone(),

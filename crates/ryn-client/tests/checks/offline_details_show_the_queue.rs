@@ -25,10 +25,7 @@ fn each_page_of_a_kept_book_shows_the_changes_that_wait() {
     client
         .update_highlight(&library, book, &made, &change)
         .unwrap();
-    let place = ReadingPosition {
-        chapter: reader.chapters[1].clone(),
-        offset: 4,
-    };
+    let place = ReadingPosition::new(reader.chapters[1].clone(), 4);
     let bookmark = client.add_bookmark(&library, book, &place).unwrap();
     assert_eq!(client.pending_changes().unwrap().highlights, 1);
 

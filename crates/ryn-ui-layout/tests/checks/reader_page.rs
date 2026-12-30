@@ -751,10 +751,7 @@ fn space_presses_a_control_over_the_page_and_keeps_the_page() {
     type Pressed = fn(&ReaderView) -> bool;
     let mark = Bookmark {
         id: "one".into(),
-        position: ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset: 0,
-        },
+        position: ReadingPosition::new("c.xhtml".into(), 0),
         title: Some("Chapter 1".into()),
         text: "Some discouragement".into(),
         created: Timestamp::now(),
@@ -1478,10 +1475,7 @@ fn a_caret_that_the_screen_reader_puts_in_a_cell_says_the_row_and_the_column() {
     let (day, monday, time) = (cells[0], cells[1], cells[2]);
     let mut book = reader_book(ryn_fixtures::structure::TITLE, &chapter, 3);
     book.language = Some("en".to_owned());
-    book.position = Some(ReadingPosition {
-        chapter: chapter.path.clone(),
-        offset: day,
-    });
+    book.position = Some(ReadingPosition::new(chapter.path.clone(), day));
     let (view, vcx) = open_reader_a11y(&mut cx, middlemarch(), book, chapter, 1280., 800.);
     lay_out_or_stop(&view, vcx);
     update_reader(&view, vcx, |r, _, _| {

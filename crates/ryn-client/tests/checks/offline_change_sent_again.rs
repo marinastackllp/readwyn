@@ -101,10 +101,7 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
     let (other, book) = OtherComputer::with_a_book();
     let (library, core) = (&other.library, &other.core);
     let chapters = core.reader_book(library, book).unwrap().chapters;
-    let place = |chapter: usize, offset| ReadingPosition {
-        chapter: chapters[chapter].clone(),
-        offset,
-    };
+    let place = |chapter: usize, offset| ReadingPosition::new(chapters[chapter].clone(), offset);
     let (here, there) = (place(0, 10), place(1, 1));
     let offline = other.offline();
     let ebook = OpenReading {

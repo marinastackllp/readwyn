@@ -30,10 +30,7 @@ fn set_progress_moves_the_place_where_the_reader_opens() {
     let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let early = ReadingPosition {
-        chapter: book.chapters[0].clone(),
-        offset: 100,
-    };
+    let early = ReadingPosition::new(book.chapters[0].clone(), 100);
     env.core
         .set_reading_position(&lib, PIRANESI, &early)
         .unwrap();
@@ -59,10 +56,7 @@ fn set_progress_moves_the_place_where_the_reader_opens() {
          that Set in the Details tab gave"
     );
 
-    let next = ReadingPosition {
-        chapter: opened_at.chapter.clone(),
-        offset: opened_at.offset + 1,
-    };
+    let next = ReadingPosition::new(opened_at.chapter.clone(), opened_at.offset + 1);
     env.core
         .set_reading_position(&lib, PIRANESI, &next)
         .unwrap();
@@ -90,10 +84,7 @@ fn a_book_closed_on_its_first_page_opens_on_its_first_page() {
         book.chapters.len() >= 2,
         "the test needs a book of chapters"
     );
-    let later = ReadingPosition {
-        chapter: book.chapters.last().unwrap().clone(),
-        offset: 0,
-    };
+    let later = ReadingPosition::new(book.chapters.last().unwrap().clone(), 0);
     env.core
         .set_reading_position(&lib, PIRANESI, &later)
         .unwrap();
@@ -103,10 +94,7 @@ fn a_book_closed_on_its_first_page_opens_on_its_first_page() {
         "the test needs progress well into the book, got {progress:?}"
     );
 
-    let start = ReadingPosition {
-        chapter: book.chapters[0].clone(),
-        offset: 0,
-    };
+    let start = ReadingPosition::new(book.chapters[0].clone(), 0);
     env.core
         .set_reading_position(&lib, PIRANESI, &start)
         .unwrap();
@@ -127,10 +115,7 @@ fn after_set_a_return_to_the_stored_place_sticks() {
     let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let start = ReadingPosition {
-        chapter: book.chapters[0].clone(),
-        offset: 0,
-    };
+    let start = ReadingPosition::new(book.chapters[0].clone(), 0);
     env.core
         .set_reading_position(&lib, PIRANESI, &start)
         .unwrap();
@@ -163,10 +148,7 @@ fn set_of_the_shown_percent_moves_the_place_from_the_start_of_the_book() {
     let lib = env.imported_books(&[PIRANESI]);
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let turn = |chapter: &String| {
-        let position = ReadingPosition {
-            chapter: chapter.clone(),
-            offset: 0,
-        };
+        let position = ReadingPosition::new(chapter.clone(), 0);
         env.core
             .set_reading_position(&lib, PIRANESI, &position)
             .unwrap();
@@ -195,10 +177,7 @@ fn a_book_read_to_its_end_opens_at_its_start() {
     let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let late = ReadingPosition {
-        chapter: book.chapters.last().unwrap().clone(),
-        offset: 0,
-    };
+    let late = ReadingPosition::new(book.chapters.last().unwrap().clone(), 0);
     env.core
         .set_reading_position(&lib, PIRANESI, &late)
         .unwrap();
@@ -224,10 +203,7 @@ fn reading_again_from_the_status_menu_starts_at_zero() {
     let lib = env.imported_books(&[PIRANESI]);
 
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let late = ReadingPosition {
-        chapter: book.chapters.last().unwrap().clone(),
-        offset: 0,
-    };
+    let late = ReadingPosition::new(book.chapters.last().unwrap().clone(), 0);
     env.core
         .set_reading_position(&lib, PIRANESI, &late)
         .unwrap();
@@ -315,10 +291,7 @@ fn a_page_turn_in_a_book_of_pictures_records_progress_and_starts_a_read() {
     let (lib, book) = picture_book(&env);
     let reader = env.core.open_reader(&lib, book).unwrap();
     let turn = |chapter: usize, offset| {
-        let position = ReadingPosition {
-            chapter: reader.chapters[chapter].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(reader.chapters[chapter].clone(), offset);
         env.core
             .set_reading_position(&lib, book, &position)
             .unwrap();
@@ -348,7 +321,7 @@ fn a_book_that_ends_with_pictures_is_finished_at_its_end() {
         let last = reader.chapters.len() - 1;
         let row_after = |chapter: usize, offset| {
             let chapter = reader.chapters[chapter].clone();
-            let position = ReadingPosition { chapter, offset };
+            let position = ReadingPosition::new(chapter, offset);
             let core = &env.core;
             core.set_reading_position(&lib, book, &position).unwrap();
             core.book(&lib, book).unwrap().row
@@ -388,10 +361,10 @@ fn a_book_opens_again_at_a_picture_after_its_last_text() {
             RenderBlock::Image(image) => Some(image.offset),
             _ => None,
         });
-        let position = ReadingPosition {
-            chapter: chapter.clone(),
-            offset: pictures.nth(4).expect("a picture in the middle"),
-        };
+        let position = ReadingPosition::new(
+            chapter.clone(),
+            pictures.nth(4).expect("a picture in the middle"),
+        );
         env.core
             .set_reading_position(&lib, book, &position)
             .unwrap();

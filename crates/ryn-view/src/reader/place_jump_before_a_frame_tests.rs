@@ -206,10 +206,7 @@ fn new_text_settings_before_the_frame_of_a_jump_keep_the_place_of_the_jump() {
 fn a_book_that_closes_before_its_first_frame_keeps_its_stored_place() {
     for chapter in ["c1.xhtml", "gone.xhtml"] {
         for end in ENDS {
-            let position = ReadingPosition {
-                chapter: chapter.into(),
-                offset: 30,
-            };
+            let position = ReadingPosition::new(chapter.into(), 30);
             let book = ReaderBook {
                 position: Some(position),
                 ..model(ReaderSettings::default(), 100.0).doc.book
@@ -226,10 +223,7 @@ fn a_bookmark_of_the_first_page_stays_while_a_jump_waits_for_its_frame() {
     let mut model = reading(ReadingView::Pages);
     model.doc.book.bookmarks = vec![Bookmark {
         id: "first".into(),
-        position: ReadingPosition {
-            chapter: "c0.xhtml".into(),
-            offset: 0,
-        },
+        position: ReadingPosition::new("c0.xhtml".into(), 0),
         title: None,
         text: String::new(),
         created: Timestamp(0),

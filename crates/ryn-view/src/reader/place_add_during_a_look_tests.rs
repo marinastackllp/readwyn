@@ -216,10 +216,7 @@ fn opened_again(view: ReadingView, from: (&str, u32), frames: usize) -> (ReaderM
     } else {
         // A smaller window left it: its page starts inside a spread of this window.
         let mut book = model.doc.book.clone();
-        book.position = Some(ReadingPosition {
-            chapter: from.0.into(),
-            offset: from.1,
-        });
+        book.position = Some(ReadingPosition::new(from.0.into(), from.1));
         assert_eq!(add.leave(FileContent::Book(book)), None);
     }
     let running = model.doc.running_add().expect("the add runs");

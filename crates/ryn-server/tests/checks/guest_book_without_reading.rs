@@ -157,10 +157,7 @@ fn read_library() -> Read {
         core.create_highlight(library, book, &highlight).unwrap();
     }
     let opened = core.open_reader(library, ladies).unwrap();
-    let position = ReadingPosition {
-        chapter: opened.chapters.last().unwrap().clone(),
-        offset: 1,
-    };
+    let position = ReadingPosition::new(opened.chapters.last().unwrap().clone(), 1);
     core.set_reading_position(library, ladies, &position)
         .unwrap();
     core.add_bookmark(library, ladies, &position).unwrap();

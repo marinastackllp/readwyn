@@ -457,10 +457,7 @@ pub(super) fn book_that_opens_at(
     (chapter, offset): (u32, u32),
     test: impl FnOnce(&mut Listening<'_>),
 ) {
-    let place = ryn_api::ReadingPosition {
-        chapter: path_of(chapter),
-        offset,
-    };
+    let place = ryn_api::ReadingPosition::new(path_of(chapter), offset);
     let backend = Arc::new(book);
     *backend.stored.lock().unwrap() = Some(place.clone());
     let (screen, cx) = opened_at(cx, backend.clone(), in_view(view), Some(place));
