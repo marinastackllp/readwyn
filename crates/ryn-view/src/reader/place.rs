@@ -352,11 +352,6 @@ impl ReaderPlace {
 
 impl ReaderDoc {
     pub fn chapter_length(&self, chapter: u32) -> u32 {
-        let lengths = &self.book.chapter_lengths;
-        lengths.get(chapter as usize).copied().unwrap_or(0)
-    }
-
-    pub fn end_of_chapter(&self, chapter: u32) -> u32 {
         ryn_api::reading_place::end_of_chapter(&self.book.chapter_lengths, chapter)
     }
 }
@@ -761,7 +756,7 @@ impl ReaderModel {
     pub fn end_of_book(&self, end: bool) -> (u32, u32) {
         let last = self.doc.book.chapters.len().saturating_sub(1) as u32;
         if end {
-            (last, self.doc.end_of_chapter(last))
+            (last, self.doc.chapter_length(last))
         } else {
             (0, 0)
         }
@@ -901,7 +896,7 @@ impl ReaderModel {
         let chapter = u32::try_from(self.doc.book.chapters.len().checked_sub(1)?).ok()?;
         let layout = self.pages.layouts.get(&chapter)?;
         let last = layout.pages.last()?;
-        let end = last.end.max(self.doc.end_of_chapter(chapter));
+        let end = last.end.max(self.doc.chapter_length(chapter));
         Some((chapter, layout.pages.len() - 1, end))
     }
 

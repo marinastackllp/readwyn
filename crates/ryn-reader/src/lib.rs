@@ -216,10 +216,7 @@ impl ReaderDoc {
     }
 
     pub fn chapter_lengths(&self) -> Vec<u32> {
-        self.spine
-            .iter()
-            .map(|p| self.text.chapter(p).map_or(0, |c| c.len() as u32))
-            .collect()
+        self.text.chapter_ends()
     }
 
     pub fn toc(&self) -> &[TocEntry] {
@@ -557,6 +554,7 @@ impl ReaderDoc {
         let footnote = |href: &str, id: Option<&str>| {
             self.footnote(&path, href, id, noterefs.contains(href), &note_steps)
         };
+        let text = self.text.chapter(&path);
         let image_budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
         let image = |src: &str| self.image(&path, src, &image_budget);
         let resolver = tree::Resolver {
@@ -565,10 +563,10 @@ impl ReaderDoc {
             footnote: &footnote,
             image: &image,
         };
-        let built = tree::build_chapter_with(&html, &resolver, Some(&self.parsed_sheets));
+        let built = tree::build_chapter_with(&html, &resolver, Some(&self.parsed_sheets), text);
         Ok(RenderChapter {
             index: index as u32,
-            length: self.text.chapter(&path).map_or(0, |c| c.len() as u32),
+            length: text.map_or(0, |c| c.len() as u32),
             path,
             blocks: built.blocks,
             highlights: Vec::new(),
@@ -977,3 +975,7 @@ mod png_for_window_tests;
 #[cfg(test)]
 #[path = "lib_read_faults_tests.rs"]
 mod read_faults_tests;
+
+#[cfg(test)]
+#[path = "lib_picture_places_tests.rs"]
+mod picture_places_tests;
