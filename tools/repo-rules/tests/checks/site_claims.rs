@@ -146,3 +146,17 @@ fn the_manual_gives_each_place_that_changes_the_colour_of_a_highlight() {
          \"Highlights\" (crates/ryn-ui/src/book/highlights.rs)"
     );
 }
+
+#[test]
+fn the_manual_says_that_goodreads_takes_a_part_of_a_star() {
+    let Some(root) = root() else { return };
+    let page = read(
+        &root,
+        "site/content/help/sync-your-reading-with-goodreads.md",
+    );
+    assert!(
+        !page.contains("whole stars") && page.contains("3.5 stars goes there as 3.5"),
+        "site/content/help/sync-your-reading-with-goodreads.md: the sync sends a rating in quarter \
+         stars (stars_number in crates/ryn-api/src/rating.rs)"
+    );
+}
