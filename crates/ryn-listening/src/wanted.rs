@@ -1,5 +1,5 @@
 //! The audiobook that the user asked for last, for all processes: a record beside the lock of the
-//! audiobook. A run whose number the record does not name ends.
+//! audiobook. A run ends if the record names a newer request.
 
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
@@ -9,8 +9,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ryn_host::shared_work::SharedWork;
 use serde::{Deserialize, Serialize};
 
-/// A turn takes a few milliseconds, so a longer wait is for a process that hangs.
-const TURN_WAIT: Duration = Duration::from_secs(2);
+/// A process that hangs must not block the others.
+const TURN_WAIT: Duration = Duration::from_secs(1);
 
 const TURN_PAUSE: Duration = Duration::from_millis(5);
 

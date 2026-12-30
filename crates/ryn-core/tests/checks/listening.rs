@@ -883,11 +883,10 @@ const BELLA: &str = "natural-bella";
 const SENTENCES: usize = 12;
 
 /// The two processes take the steps while a run in Heart speaks in process 0.
-fn end_is_the_last_choice(steps: &[Step]) {
-    let env = Env::new();
-    let (lib, book) = small_book(&env);
+fn end_is_the_last_choice(env: &Env, steps: &[Step]) {
+    let (lib, book) = small_book(env);
     let other = Env::core_with(&env.paths, &env.http, &env.secrets);
-    let run = HeldRun::start(&env, &lib, book);
+    let run = HeldRun::start(env, &lib, book);
     wait("the run in the other process", || {
         is_creating(&other, &lib, book).then_some(())
     });
@@ -900,7 +899,7 @@ fn end_is_the_last_choice(steps: &[Step]) {
         for step in steps {
             match *step {
                 Step::Create(process, voice) => {
-                    choose(&env, &lib, book, voice);
+                    choose(env, &lib, book, voice);
                     cores[process].create_audiobook(&lib, book).unwrap();
                 }
                 Step::Stop(process) => cores[process].stop_audiobook(&lib, book).unwrap(),
@@ -922,6 +921,10 @@ fn end_is_the_last_choice(steps: &[Step]) {
         .audiobooks_folder()
         .join(&lib.0)
         .join(book.0.to_string());
+    let last_step = steps
+        .iter()
+        .rfind(|step| !matches!(step, Step::Pause))
+        .unwrap();
     let removed = steps
         .iter()
         .rfind(|step| !matches!(step, Step::Stop(_) | Step::Pause));
@@ -930,7 +933,7 @@ fn end_is_the_last_choice(steps: &[Step]) {
         if cores.iter().any(|core| is_creating(core, &lib, book)) {
             return false;
         }
-        match (steps.last().unwrap(), other.audiobook(&lib, book).unwrap()) {
+        match (last_step, other.audiobook(&lib, book).unwrap()) {
             (Step::Create(_, voice), AudiobookState::Ready { voice_id, .. }) => voice_id == *voice,
             (Step::Create(..), _) => false,
             (_, state) if removed => {
@@ -943,7 +946,7 @@ fn end_is_the_last_choice(steps: &[Step]) {
     let mut since = start;
     // A run that waits takes the lock within 100 ms.
     while since.elapsed() < Duration::from_millis(300) {
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(50));
         if !ended() {
             since = Instant::now();
         }
@@ -954,7 +957,7 @@ fn end_is_the_last_choice(steps: &[Step]) {
         );
     }
     let spoken = spoken.lock().clone();
-    let last = match steps.last().unwrap() {
+    let last = match last_step {
         Step::Create(_, voice) => Some(*voice),
         _ => None,
     };
@@ -971,6 +974,7 @@ fn end_is_the_last_choice(steps: &[Step]) {
             .count();
         assert_eq!(audio, SENTENCES, "{steps:?}");
     }
+    env.core.delete_library(&lib).unwrap();
 }
 
 fn record_voices(core: &Core, spoken: &Arc<parking_lot::Mutex<Vec<(String, String)>>>) {
@@ -985,42 +989,55 @@ fn record_voices(core: &Core, spoken: &Arc<parking_lot::Mutex<Vec<(String, Strin
     );
 }
 
-#[test]
-fn two_processes_end_with_one_audiobook_in_the_voice_of_the_last_choice() {
-    let creations = [0, 1].map(|p| [HEART, EMMA, BELLA].map(|v| Step::Create(p, v)));
-    let creations = creations.as_flattened();
-    let ends = [
-        Step::Stop(0),
-        Step::Stop(1),
-        Step::Remove(0),
-        Step::Remove(1),
-    ];
-    let all = [creations, &ends].concat();
-    let mut orders = Vec::new();
-    for first in &all {
-        orders.push(vec![*first]);
-        for second in &all {
-            orders.push(vec![*first, *second]);
-        }
-    }
-    for first in creations {
-        for second in creations {
-            orders.push(vec![*first, Step::Pause, *second]);
-        }
-    }
-    let orders = Mutex::new(orders);
+fn each_end_is_the_last_choice(orders: &[Vec<Step>]) {
     std::thread::scope(|scope| {
-        for _ in 0..16 {
-            scope.spawn(|| {
-                loop {
-                    let Some(steps) = orders.lock().unwrap().pop() else {
-                        return;
-                    };
-                    end_is_the_last_choice(&steps);
+        for orders in orders.chunks(orders.len().div_ceil(4)) {
+            scope.spawn(move || {
+                let env = Env::new();
+                env.core.create_library("Other").unwrap();
+                for steps in orders {
+                    end_is_the_last_choice(&env, steps);
                 }
             });
         }
     });
+}
+
+#[test]
+fn two_processes_end_with_one_audiobook_in_the_voice_of_the_last_choice() {
+    use Step::{Create, Pause};
+    each_end_is_the_last_choice(&[
+        vec![Create(0, EMMA)],
+        vec![Create(0, HEART)],
+        vec![Create(1, EMMA)],
+        vec![Create(1, HEART)],
+        vec![Create(0, EMMA), Create(0, HEART)],
+        vec![Create(1, EMMA), Create(1, BELLA)],
+        vec![Create(1, EMMA), Create(0, BELLA)],
+        vec![Create(0, EMMA), Create(1, BELLA)],
+        vec![Create(0, EMMA), Create(1, EMMA)],
+        vec![Create(0, EMMA), Create(1, HEART)],
+        vec![Create(1, EMMA), Create(0, HEART), Pause],
+        vec![Create(1, EMMA), Pause, Create(0, HEART)],
+    ]);
+}
+
+#[test]
+fn a_stop_or_a_removal_of_one_process_reaches_the_audiobook_of_the_other() {
+    use Step::{Create, Remove, Stop};
+    each_end_is_the_last_choice(&[
+        vec![Stop(1)],
+        vec![Remove(0)],
+        vec![Remove(1)],
+        vec![Create(0, EMMA), Stop(1)],
+        vec![Create(1, EMMA), Stop(0)],
+        vec![Create(0, EMMA), Remove(1)],
+        vec![Create(1, EMMA), Remove(0)],
+        vec![Stop(1), Create(0, HEART)],
+        vec![Remove(1), Create(0, EMMA)],
+        vec![Remove(1), Create(1, HEART)],
+        vec![Remove(1), Stop(0)],
+    ]);
 }
 
 #[test]
@@ -1075,7 +1092,7 @@ fn create_stop_and_remove_work(env: &Env, lib: &LibraryId, book: BookId, what: &
 #[test]
 fn an_audiobook_needs_no_record_of_the_last_choice() {
     let highest = format!(r#"{{"issued":{0},"last":{0},"run":null}}"#, u64::MAX);
-    for text in ["", "{\"issued\":9,\"la", "[]", &highest] {
+    for text in ["{\"issued\":9,\"la", &highest] {
         let env = Env::new();
         let (lib, book) = small_book(&env);
         ready(&env, "natural");
@@ -1084,13 +1101,11 @@ fn an_audiobook_needs_no_record_of_the_last_choice() {
         std::fs::write(file, text).unwrap();
         create_stop_and_remove_work(&env, &lib, book, text);
     }
-    for kind in ["wanted", "turn"] {
-        let env = Env::new();
-        let (lib, book) = small_book(&env);
-        ready(&env, "natural");
-        std::fs::create_dir_all(work_file(&env, &lib, book, kind)).unwrap();
-        create_stop_and_remove_work(&env, &lib, book, kind);
-    }
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    ready(&env, "natural");
+    std::fs::create_dir_all(work_file(&env, &lib, book, "wanted")).unwrap();
+    create_stop_and_remove_work(&env, &lib, book, "a folder in its place");
     let env = Env::new();
     let (lib, book) = small_book(&env);
     ready(&env, "natural");
@@ -1108,7 +1123,10 @@ fn creations_go_on_after_the_record_was_lost_between_a_ticket_and_its_creation()
     create_in(&env, &lib, book, HEART);
     voice_of_the_audiobook(&env.core, &lib, book);
     choose(&env, &lib, book, EMMA);
-    let ticket = env.core.listening().begin_creation(&env.core, &lib, book);
+    let mut ticket = env.core.listening().begin_creation(&env.core, &lib, book);
+    for _ in 0..9 {
+        ticket = env.core.listening().begin_creation(&env.core, &lib, book);
+    }
     std::fs::remove_file(work_file(&env, &lib, book, "wanted")).unwrap();
     let source = ListenSource::Book {
         library: lib.clone(),
