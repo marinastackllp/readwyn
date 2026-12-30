@@ -25,6 +25,12 @@ pub(super) const REVIEW_RETRY: Duration = Duration::from_secs(ryn_api::server::R
 /// change the slider in silence.
 const RATING_FOCUS_AFTER: Duration = Duration::from_millis(400);
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum PageField {
+    Progress,
+    Rating,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BookLayout {
     pub pad: f32,
@@ -249,6 +255,8 @@ pub(crate) struct BookScreen {
     pub(crate) rating_focus: FocusHandle,
     pub(crate) rating_hover: Option<u8>,
     pub(crate) rating_timer: Task<()>,
+    /// Only for the next frame.
+    pub(crate) focus_field: Option<PageField>,
     pub(crate) focus_tabs: bool,
     pub(crate) offline_said: Task<()>,
     pub(crate) page_focus: FocusHandle,
@@ -299,6 +307,7 @@ impl BookScreen {
             rating_focus: cx.focus_handle().tab_stop(true),
             rating_hover: None,
             rating_timer: Task::ready(()),
+            focus_field: None,
             focus_tabs: false,
             offline_said: Task::ready(()),
             page_focus: cx.focus_handle(),
@@ -1200,32 +1209,48 @@ impl LibraryWindow {
     }
 
     pub(super) fn focus_progress_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_later(PageField::Progress, window, cx);
+    }
+
+    fn focus_rating_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_later(PageField::Rating, window, cx);
+    }
+
+    fn focus_later(&mut self, field: PageField, window: &mut Window, cx: &mut Context<Self>) {
         self.book.rating_timer = cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(RATING_FOCUS_AFTER).await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                if this.state.screen == Screen::Book
-                    && this.state.shown_book_tab() == BookTab::Details
-                {
-                    let field = this.inputs.progress.focus_handle(cx);
-                    window.focus(&field);
-                    cx.notify();
-                }
+            let _ = this.update(cx, |this, cx| {
+                this.book.focus_field = Some(field);
+                cx.notify();
             });
         });
     }
 
-    fn focus_rating_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.book.rating_timer = cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(RATING_FOCUS_AFTER).await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                if this.state.screen == Screen::Book
-                    && this.state.shown_book_tab() == BookTab::Review
-                {
-                    window.focus(&this.book.rating_focus);
-                    cx.notify();
-                }
+    /// `covered`: this frame shows a sheet or an alert, which keeps the focus.
+    pub(crate) fn focus_field_of_page(
+        &mut self,
+        covered: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(field) = self.book.focus_field.take() else {
+            return;
+        };
+        let covered = covered || self.desk.menu.is_some() || self.desk.sidebar_open;
+        if covered || self.state.screen != Screen::Book {
+            return;
+        }
+        let (tab, focus) = match field {
+            PageField::Progress => (BookTab::Details, self.inputs.progress.focus_handle(cx)),
+            PageField::Rating => (BookTab::Review, self.book.rating_focus.clone()),
+        };
+        if self.state.shown_book_tab() == tab {
+            // A change in a frame asks for no new frame.
+            cx.defer_in(window, move |_, window, cx| {
+                window.focus(&focus);
+                cx.notify();
             });
-        });
+        }
     }
 
     fn render_book_tabs(

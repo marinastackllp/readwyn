@@ -993,3 +993,28 @@ fn full_screen_hides_the_bars_and_the_pages_take_the_window() {
         "the bars take their room again"
     );
 }
+
+#[test]
+fn a_comic_that_opens_after_a_click_on_a_figure_of_its_page_ends_the_move_of_the_focus() {
+    let mut seen = Vec::new();
+    for click in [false, true] {
+        let mut cx = TestAppContext::single();
+        let mut fake = Fake::new(vec![comic_detail()]);
+        fake.comic = Some(comic(ReadingDirection::LeftToRight));
+        let (view, vcx) = open_page(&mut cx, fake);
+        if click {
+            crate::edit_key_in_a_sheet::click_on_figure(vcx, "book-stats");
+        }
+        update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+        assert!(view.read_with(vcx, |v, _| v.comic.is_some()));
+        let one = std::time::Duration::from_secs(1);
+        vcx.executor().advance_clock(one);
+        settle(vcx);
+        update_comic(&view, vcx, |c, _, cx| c.close(cx));
+        assert!(view.read_with(vcx, |v, _| v.comic.is_none()));
+        vcx.executor().advance_clock(one);
+        settle(vcx);
+        seen.push(focused(vcx));
+    }
+    assert_eq!(seen[1], seen[0], "with the click, without it");
+}
