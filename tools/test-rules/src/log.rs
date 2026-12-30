@@ -279,7 +279,19 @@ fn libtest_line<'a>(raw: &'a str, binary: &mut String) -> Option<(&'a str, &'a s
         *binary = started;
         return None;
     }
-    raw.strip_prefix("test ")?.rsplit_once(" ... ")
+    result_line(raw)
+}
+
+/// A part of a line of a child test process can stand before the line of the parent. `test (` and
+/// `test -` are in a name: `src/a.rs - test (line 3)`, `a::the_test - should panic`.
+fn result_line(raw: &str) -> Option<(&str, &str)> {
+    let (joined, result) = raw.strip_prefix("test ")?.rsplit_once(" ... ")?;
+    let name = joined
+        .rmatch_indices("test ")
+        .map(|(at, start)| &joined[at + start.len()..])
+        .find(|name| !name.starts_with(['(', '-']))
+        .unwrap_or(joined);
+    Some((name, result))
 }
 
 fn running_binary(rest: &str) -> String {

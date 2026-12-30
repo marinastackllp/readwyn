@@ -339,8 +339,10 @@ fn each_form_of_a_part_of_a_child_before_a_failed_line_ends_no_run() {
         ),
     ];
     for (form, log) in &forms {
-        assert!(
-            !failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+        let joined = ["A:", "E:"].iter().any(|name| form.starts_with(name));
+        assert_eq!(
+            failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+            joined,
             "{form}: {:?}",
             failed_tests(log)
         );
@@ -439,8 +441,9 @@ fn each_form_of_a_hidden_failure_or_a_crash_ends_no_run() {
         ),
     ];
     for (form, log) in &forms {
-        assert!(
-            !failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+        assert_eq!(
+            failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+            form.starts_with("T6:"),
             "{form}: {:?}",
             failed_tests(log)
         );
@@ -463,10 +466,7 @@ failures:
 test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
 "
     );
-    assert_eq!(
-        failed_tests(&glued),
-        ["ryn_convert a::child ... test a::still_fails"]
-    );
+    assert_eq!(failed_tests(&glued), ["ryn_convert a::still_fails"]);
     assert!(ended_binaries(&glued).is_empty());
     let cut = format!(
         "{CHILD_START}\
@@ -476,6 +476,21 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 "
     );
     assert!(ended_binaries(&cut).is_empty());
+}
+
+#[test]
+fn a_joined_line_keeps_a_name_that_holds_the_word_test() {
+    for name in [
+        "src/lib.rs - test (line 3)",
+        "src/lib.rs - f::a_test (line 3) - compile fail",
+        "a::the_test - should panic",
+    ] {
+        for before in ["", "a::child ... ", "a::i ... ignoredtest a::c ... "] {
+            let start = if before.is_empty() { "" } else { "test " };
+            let log = format!("   Doc-tests x\ntest {before}{start}{name} ... FAILED\n");
+            assert_eq!(failed_tests(&log), [format!("x doc {name}")], "{log}");
+        }
+    }
 }
 
 #[test]
