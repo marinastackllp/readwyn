@@ -11,7 +11,7 @@ use crate::images::RecentImages;
 use crate::picture::{self, Fit, PictureFile};
 use crate::theme::{Rgba, Theme, shadows};
 
-const THUMB_RADIUS: f32 = 2.;
+pub const THUMB_RADIUS: f32 = 2.;
 
 /// GPUI draws a picture without mipmaps: the lines and the text of a small cover break into noise,
 /// so it is scaled first.
@@ -275,32 +275,31 @@ impl gpui::RenderOnce for CoverTitle {
     }
 }
 
-pub const COVER_RING_GAP: f32 = 2.0;
-pub const COVER_RING_OUT: f32 = 4.0;
+const RING_GAP: f32 = 2.0;
+const RING_OUT: f32 = 4.0;
 
-/// Two borders, not two spread shadows as in the CSS: GPUI gives every shadow the radius of its
-/// element and paints the last on top.
-/// The caller puts both after the cover in a box of the size of the cover.
-pub fn cover_rings(t: &Theme, color: Rgba) -> [Div; 2] {
-    let ring = |out: f32, color: Rgba, name: &'static str| {
+/// Two borders, not two spread shadows as in the CSS: GPUI gives a shadow the radius of its element.
+/// The parent must be relative and have no border: `absolute` counts from inside a border.
+pub fn gap_rings(radius: f32, gap: Rgba, color: Rgba) -> [Div; 2] {
+    let ring = |out: f32, color: Rgba| {
         div()
-            .debug_selector(move || name.into())
             .absolute()
             .top(px(-out))
             .left(px(-out))
             .right(px(-out))
             .bottom(px(-out))
-            .rounded(px(if t.shape.cover > 0. {
-                t.shape.cover + out
-            } else {
-                0.
-            }))
-            .border(px(COVER_RING_OUT - COVER_RING_GAP))
+            .rounded(px(if radius > 0. { radius + out } else { 0. }))
+            .border(px(RING_OUT - RING_GAP))
             .border_color(c(color))
     };
+    [ring(RING_GAP, gap), ring(RING_OUT, color)]
+}
+
+pub fn cover_rings(t: &Theme, color: Rgba) -> [Div; 2] {
+    let [gap, ring] = gap_rings(t.shape.cover, t.colors.win, color);
     [
-        ring(COVER_RING_GAP, t.colors.win, "cover-ring-gap"),
-        ring(COVER_RING_OUT, color, "cover-ring"),
+        gap.debug_selector(|| "cover-ring-gap".into()),
+        ring.debug_selector(|| "cover-ring".into()),
     ]
 }
 

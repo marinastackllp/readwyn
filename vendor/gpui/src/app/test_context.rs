@@ -891,6 +891,11 @@ impl VisualTestContext {
         self.update(|window, _| window.rendered_frame.debug_bounds.get(selector).copied())
     }
 
+    /// Readwyn: the quads of the last frame, in window pixels.
+    pub fn painted_quads(&mut self) -> Vec<crate::PaintQuad> {
+        self.update(|window, _| window.painted_quads())
+    }
+
     /// Draw an element to the window. Useful for simulating events or actions
     pub fn draw<E>(
         &mut self,

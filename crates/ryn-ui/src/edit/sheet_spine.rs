@@ -44,10 +44,13 @@ impl LibraryWindow {
         };
         let changed = form.changed(&Field::Spine);
         let preview = div()
+            .debug_selector(|| "edit-spine-picture".into())
+            .relative()
             .flex_none()
-            .rounded(px(2.))
             .child(ui::spine_preview(t, file, form.spine_size(), SPINE_HEIGHT))
-            .when(changed, |d| d.shadow(new_image_ring(colors)));
+            .when(changed, |d| {
+                d.children(new_image_rings(t, ui::THUMB_RADIUS))
+            });
         let mut about = div()
             .flex_1()
             .min_w_0()
