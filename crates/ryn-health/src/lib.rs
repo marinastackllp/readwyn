@@ -456,7 +456,7 @@ impl dyn HealthHost + '_ {
         let mut carried = None;
         let (hashes, new_language) = loop {
             let step = self.with_store(library, |store| {
-                let events = match merge::events(self, store, merge, carried.as_ref())? {
+                let mut events = match merge::events(self, store, merge, carried.as_ref())? {
                     merge::Step::Append(events) => events,
                     merge::Step::Find(carry) => return Ok(Err(carry)),
                 };
@@ -467,6 +467,10 @@ impl dyn HealthHost + '_ {
                 let new_language = events
                     .iter()
                     .any(|e| matches!(e, Event::LanguagesSet { .. }));
+                if new_language {
+                    let kept = self.detail(store, merge.keep)?;
+                    events.push(ryn_host::voice::detect_later(&kept));
+                }
                 append(store, events)?;
                 Ok(Ok((hashes, new_language)))
             })?;
@@ -475,15 +479,22 @@ impl dyn HealthHost + '_ {
                 Err(carry) => carried = Some(carry.find()?),
             }
         };
-        let kept = self.book(library, merge.keep)?;
-        let keep_hashes = kept.comic_hashes();
-        let gone: Vec<String> = hashes
-            .into_iter()
-            .filter(|h| !keep_hashes.contains(h))
-            .collect();
-        self.forget_comics(library, &gone);
-        if new_language {
-            self.detect_voice(library, merge.keep)?;
+        // The books are combined: from here on, an error would say that they are not.
+        let forgotten = self.book(library, merge.keep).map(|kept| {
+            let keep_hashes = kept.comic_hashes();
+            let gone: Vec<String> = hashes
+                .into_iter()
+                .filter(|h| !keep_hashes.contains(h))
+                .collect();
+            self.forget_comics(library, &gone);
+        });
+        let detected = if new_language {
+            self.detect_voice(library, merge.keep)
+        } else {
+            Ok(())
+        };
+        for error in [forgotten, detected].into_iter().filter_map(Result::err) {
+            log::warn!("after the merge into book {}: {error}", merge.keep);
         }
         Ok(())
     }
@@ -611,6 +622,10 @@ impl dyn HealthHost + '_ {
         self.add_in_modes(library, &files)
     }
 }
+
+#[cfg(test)]
+#[path = "lib_merge_with_a_failed_end_tests.rs"]
+mod merge_with_a_failed_end_tests;
 
 #[cfg(test)]
 mod test_rows;
