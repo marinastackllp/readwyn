@@ -613,3 +613,54 @@ fn the_voice_read_a_passage_without_word_times_only_when_the_narration_ends() {
     word.status = ListenStatus::Ended;
     assert_eq!(listen.apply_state(word), None, "it read its last word");
 }
+
+#[test]
+fn a_close_ends_the_wait_for_a_page() {
+    let mut listen = ReaderListen::default();
+    listen.await_page();
+    assert!(listen.awaits_page() && listen.polls());
+    listen.close();
+    assert!(!listen.awaits_page());
+}
+
+#[test]
+fn a_failed_start_ends_only_the_status_of_its_own_wait() {
+    let mut listen = ReaderListen::default();
+    listen.await_page();
+    let first = listen.begin_start();
+    listen.close();
+    listen.await_page();
+    listen.start_failed(&first);
+    assert_eq!(listen.state.status, ListenStatus::Preparing);
+
+    let second = listen.begin_start();
+    listen.start_failed(&second);
+    assert_eq!(listen.state.status, ListenStatus::Off);
+
+    listen.state.status = ListenStatus::Ended;
+    listen.start_failed(&second);
+    assert_eq!(listen.state.status, ListenStatus::Ended);
+}
+
+#[test]
+fn the_wait_stops_an_older_start_and_keeps_only_the_speed() {
+    let mut listen = ReaderListen::default();
+    let older = listen.begin_start();
+    listen.state = ListenState {
+        status: ListenStatus::Ended,
+        start: 10,
+        end: 50,
+        narrated: true,
+        speed: 1.5,
+        ..ListenState::default()
+    };
+    listen.await_page();
+    assert!(older.load(Ordering::SeqCst));
+    assert!(!listen.begin_start().load(Ordering::SeqCst));
+    let fresh = ListenState {
+        status: ListenStatus::Preparing,
+        speed: 1.5,
+        ..ListenState::default()
+    };
+    assert_eq!(listen.state, fresh);
+}

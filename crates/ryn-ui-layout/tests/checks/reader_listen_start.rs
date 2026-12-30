@@ -48,6 +48,34 @@ fn listen_of_the_book_menu_starts_at_the_reading_position() {
 }
 
 #[test]
+fn listen_of_the_book_menu_of_a_finished_book_starts_at_the_top_of_its_last_page() {
+    let chapter = chapter(PROSE, 12, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 0);
+    book.position = Some(ReadingPosition {
+        chapter: chapter.path.clone(),
+        offset: chapter.length,
+    });
+    let mut fake = middlemarch();
+    fake.reader = Some((book, chapter));
+    let listens = fake.listens.clone();
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
+    let nodes = tree(vcx);
+    let (listen, _) = find_with_id(&nodes, Role::MenuItem, "Listen").expect("Listen in the menu");
+    a11y_press(vcx, listen);
+    let_the_voice_go_on(vcx);
+
+    let (top, percent) = read_reader(&view, vcx, |r| (r.current_offset().unwrap(), r.percent()));
+    assert_eq!(percent, 100);
+    assert_eq!(asked(&listens), Some(("c.xhtml".to_owned(), top)));
+    assert_eq!(listens.lock().unwrap().len(), 1);
+}
+
+#[test]
 fn listen_in_the_reader_asks_for_the_audiobook_of_a_narrated_book_that_the_user_can_only_read() {
     let chapter = chapter(PROSE, 4, vec![]);
     let mut narrated = detail(row(1, "Middlemarch", &["George Eliot"]));
