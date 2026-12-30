@@ -60,6 +60,7 @@ impl ReaderView {
         let number = request.number;
         let chapter = request.highlight.chapter;
         let range = request.range();
+        let changed = request.target.clone();
         let before = self.beside();
         cx.notify();
         self.call_past_close(
@@ -108,7 +109,7 @@ impl ReaderView {
             },
             |result| {
                 Some(match result {
-                    Ok(_) => Change::HighlightStoredAfterClose,
+                    Ok(_) => Change::HighlightStoredAfterClose(changed),
                     Err(error) => Change::HighlightNotStored(highlights::not_saved_text(&error)),
                 })
             },
@@ -279,6 +280,7 @@ impl ReaderView {
         let id = edit.id.clone();
         let chapter = self.chapter_of(&id);
         let pick = crate::shared::picked_colours(cx).begin(&target, &edit);
+        let changed = target.clone();
         self.call_past_close(
             cx,
             Touched::highlight_edit(&target, &edit.id, &edit.change),
@@ -301,7 +303,7 @@ impl ReaderView {
             },
             |result| {
                 Some(match result {
-                    Ok(_) => Change::HighlightStoredAfterClose,
+                    Ok(_) => Change::HighlightStoredAfterClose(changed),
                     Err(error) => Change::HighlightNotStored(error.message),
                 })
             },

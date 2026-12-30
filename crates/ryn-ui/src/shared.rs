@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
+use ryn_view::book::BookTarget;
 use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::edit::watched::WatchedBackend;
 use ryn_view::open_stores::OpenStores;
@@ -35,7 +36,7 @@ pub enum Change {
     Library3d(ryn_api::Library3dSettings),
     NoteNotStored(String),
     /// The reader that made the change closed before the store ended.
-    HighlightStoredAfterClose,
+    HighlightStoredAfterClose(BookTarget),
     HighlightNotStored(String),
     BookmarkNotStored(String),
     WordNotStored(String),
@@ -111,7 +112,7 @@ pub fn picked_colours(cx: &mut App) -> PickedColours {
 pub(crate) fn publish_note_end(note: &NoteStore, cx: &mut App) {
     let change = match note.failure() {
         Some(why) => Change::NoteNotStored(why),
-        None => Change::HighlightStoredAfterClose,
+        None => Change::HighlightStoredAfterClose(note.target.clone()),
     };
     publish(change, cx);
 }

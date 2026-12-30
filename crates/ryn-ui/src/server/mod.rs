@@ -128,7 +128,9 @@ impl LibraryWindow {
             Change::HighlightUndone { undo, error } => {
                 self.undo_ended_after_close(undo.clone(), error.as_deref(), cx)
             }
-            Change::HighlightStoredAfterClose => self.highlights_changed(cx),
+            Change::HighlightStoredAfterClose(target) => {
+                self.highlight_stored_after_close(target, cx)
+            }
             Change::Server => self.load_server(cx),
             Change::Services => self.load_services(cx),
             Change::ServiceKey(service) => {

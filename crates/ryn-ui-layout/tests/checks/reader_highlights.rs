@@ -4,8 +4,9 @@ use crate::common;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Context, Modifiers, TestAppContext, Window};
+use gpui::{Context, Entity, Modifiers, TestAppContext, VisualTestContext, Window};
 use ryn_api::*;
+use ryn_ui::LibraryWindow;
 use ryn_ui::reader::bookmarks::ContentsTab;
 use ryn_ui::reader::{ReaderPanel, ReaderView};
 use ryn_view::state::{BookTab, Screen};
@@ -795,68 +796,201 @@ fn a_highlight_that_is_stored_after_the_book_closed_shows_no_message() {
     assert_eq!(store_and_close_before_the_reply(false), expected);
 }
 
-/// The colour and the note of each highlight that the window lists, after a slow store of a book
-/// that closed at once.
-fn listed_after_a_slow_store(screen: Screen, store: Act) -> Vec<(HighlightColor, Option<String>)> {
-    let mut cx = TestAppContext::single();
-    let backend = annotated_middlemarch(two_highlights());
-    let slow = backend.slow_highlight.clone();
-    let (view, vcx) = open_short_highlighted(&mut cx, backend);
-    update(&view, vcx, |v, window, cx| match screen {
-        Screen::Notebook => v.open_in_notebook(BookId(1), window, cx),
-        _ => v.set_book_tab(BookTab::Highlights, window, cx),
-    });
-    *slow.lock().unwrap() = Some(vcx.executor());
-    update_reader(&view, vcx, |r, window, cx| {
-        store(r, window, cx);
-        r.close_book(cx);
-    });
-    vcx.executor().advance_clock(Duration::from_secs(1));
-    settle(vcx);
-    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
-    view.read_with(vcx, |v, _| {
-        assert_eq!(v.state.screen, screen);
-        let shown = v.state.shown_highlights().expect("the highlights show");
-        let listed = shown.annotations.iter();
-        listed.map(|a| (a.color, a.note.clone())).collect()
-    })
+type Listed = Vec<(HighlightColor, Option<String>)>;
+
+fn first_bar(r: &mut ReaderView, cx: &mut Context<ReaderView>) {
+    let highlight = r.model.pages.chapters[&0].highlights[0].clone();
+    r.open_highlight(&highlight, cx);
 }
 
-#[test]
-fn a_change_that_is_stored_after_the_book_closed_shows_in_the_lists_of_highlights() {
-    let before: Vec<_> = two_highlights()
-        .into_iter()
-        .map(|a| (a.color, a.note))
-        .collect();
-    let new = |color| {
-        let mut all = before.clone();
-        all.push((color, None));
-        all
-    };
-    let mut coloured = before.clone();
-    coloured[0].0 = HighlightColor::Green;
-    let mut noted = before.clone();
-    noted[0].1 = Some("Read it again.".into());
-    let save_note: Act = |r, window, cx| {
-        let highlight = r.model.pages.chapters[&0].highlights[0].clone();
-        r.open_highlight(&highlight, cx);
-        r.edit_note(window, cx);
-        r.set_note_text("Read it again.", cx);
-        r.save_note(cx);
-    };
-    let cases = [
-        (STORES[0].0, STORES[0].1, new(HighlightColor::Green)),
-        (STORES[2].0, STORES[2].1, coloured),
-        ("a saved note", save_note, noted),
-    ];
+const DELETE: Act = |r, _, cx| {
+    first_bar(r, cx);
+    r.delete_highlight(cx);
+};
+
+const TYPE_NOTE: Act = |r, window, cx| {
+    first_bar(r, cx);
+    r.edit_note(window, cx);
+    r.set_note_text("Read it again.", cx);
+};
+
+const SAVE_NOTE: Act = |r, window, cx| {
+    TYPE_NOTE(r, window, cx);
+    r.save_note(cx);
+};
+
+/// What the user does before the slow store, the change with the slow store, and the list after it.
+fn slow_changes() -> [(&'static str, Option<Act>, Act, Listed); 6] {
+    use HighlightColor::{Green, Pink, Yellow};
+    let noted = || Some("Read it again.".to_owned());
+    [
+        (
+            STORES[0].0,
+            None,
+            STORES[0].1,
+            vec![(Yellow, None), (Pink, None), (Green, None)],
+        ),
+        (
+            STORES[2].0,
+            None,
+            STORES[2].1,
+            vec![(Green, None), (Pink, None)],
+        ),
+        (
+            "a saved note",
+            None,
+            SAVE_NOTE,
+            vec![(Yellow, noted()), (Pink, None)],
+        ),
+        (
+            "a typed note",
+            None,
+            TYPE_NOTE,
+            vec![(Yellow, noted()), (Pink, None)],
+        ),
+        ("a delete", None, DELETE, vec![(Pink, None)]),
+        (
+            "an Undo",
+            Some(DELETE),
+            |r, _, cx| r.undo_delete(cx),
+            vec![(Pink, None), (Yellow, None)],
+        ),
+    ]
+}
+
+type Place = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+
+/// `place` is where the window is below the reader. The book closes before the store ends.
+fn assert_the_list_has_each_late_change(place: Place) {
     let mut wrong = Vec::new();
-    for (what, store, expected) in cases {
-        for screen in [Screen::Book, Screen::Notebook] {
-            let listed = listed_after_a_slow_store(screen, store);
-            if listed != expected {
-                wrong.push((what, screen, listed));
+    for (what, before, change, expected) in slow_changes() {
+        let mut cx = TestAppContext::single();
+        let mut other = detail(row(2, "Emma", &["Jane Austen"]));
+        other.row.highlights = 1;
+        other.annotations = vec![anchored("emma", 5, 19, HighlightColor::Blue)];
+        let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+        book.row.highlights = 2;
+        book.annotations = two_highlights();
+        let mut backend = Fake::new(vec![book, other]);
+        backend.stored_highlights = true;
+        let slow = [
+            backend.slow_highlight.clone(),
+            backend.slow_delete.clone(),
+            backend.slow_restore.clone(),
+        ];
+        let (view, vcx) = open_short_highlighted(&mut cx, backend);
+        place(&view, vcx);
+        if let Some(before) = before {
+            update_reader(&view, vcx, before);
+        }
+        for slow in slow {
+            *slow.lock().unwrap() = Some(vcx.executor());
+        }
+        update_reader(&view, vcx, |r, window, cx| {
+            change(r, window, cx);
+            r.close_book(cx);
+        });
+        assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+        update(&view, vcx, |v, window, cx| {
+            if v.state.screen == Screen::Book && v.state.book.book_tab != BookTab::Highlights {
+                v.set_book_tab(BookTab::Highlights, window, cx);
             }
+        });
+        let listed: Listed = view.read_with(vcx, |v, _| {
+            let shown = v.state.shown_highlights().expect("the highlights show");
+            assert_eq!(shown.book, BookId(1));
+            let listed = shown.annotations.iter();
+            listed.map(|a| (a.color, a.note.clone())).collect()
+        });
+        if listed != expected {
+            wrong.push((what, listed));
         }
     }
     assert!(wrong.is_empty(), "an old list shows: {wrong:#?}");
+}
+
+#[test]
+fn the_open_highlights_tab_shows_a_change_that_is_stored_after_the_book_closed() {
+    assert_the_list_has_each_late_change(|view, vcx| {
+        update(view, vcx, |v, window, cx| {
+            v.set_book_tab(BookTab::Highlights, window, cx)
+        });
+    });
+}
+
+#[test]
+fn the_notebook_shows_a_change_that_is_stored_after_the_book_closed() {
+    assert_the_list_has_each_late_change(|view, vcx| {
+        update(view, vcx, |v, window, cx| {
+            v.open_in_notebook(BookId(1), window, cx)
+        });
+    });
+}
+
+#[test]
+fn a_highlights_tab_that_opens_later_shows_a_change_that_is_stored_after_the_book_closed() {
+    assert_the_list_has_each_late_change(|view, vcx| {
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.screen, Screen::Book);
+            assert_eq!(v.state.book.book_tab, BookTab::Overview);
+            assert!(v.state.book.highlights.is_none(), "the list never opened");
+        });
+    });
+}
+
+#[test]
+fn a_late_change_shows_also_if_the_list_of_another_book_was_open_last() {
+    assert_the_list_has_each_late_change(|view, vcx| {
+        update(view, vcx, |v, window, cx| {
+            v.open_in_notebook(BookId(2), window, cx)
+        });
+        update(view, vcx, |v, _, cx| {
+            v.go(Screen::Book, cx);
+            assert_eq!(v.state.book.selected, Some(BookId(1)));
+            assert_eq!(v.state.book.highlights_book(), Some(BookId(2)));
+        });
+    });
+}
+
+#[test]
+fn a_reader_that_opens_the_book_again_shows_a_change_that_is_stored_after_it_opened() {
+    let mut wrong = Vec::new();
+    for (what, before, change, expected) in slow_changes() {
+        let mut cx = TestAppContext::single();
+        let mut backend = annotated_middlemarch(two_highlights());
+        backend.places_details = true;
+        let slow = [
+            backend.slow_highlight.clone(),
+            backend.slow_delete.clone(),
+            backend.slow_restore.clone(),
+        ];
+        let (view, vcx) = open_short_highlighted(&mut cx, backend);
+        if let Some(before) = before {
+            update_reader(&view, vcx, before);
+        }
+        for slow in slow {
+            *slow.lock().unwrap() = Some(vcx.executor());
+        }
+        // Without a `settle` between the close and the open: the store runs all other work first.
+        view.update_in(vcx, |v, window, cx| {
+            let reader = v.reader.clone().expect("the reader is open");
+            reader.update(cx, |r, cx| {
+                change(r, window, cx);
+                r.close_book(cx);
+            });
+        });
+        view.update_in(vcx, |v, window, cx| v.open_reader(window, cx));
+        settle(vcx);
+        let mut drawn: Listed = read_reader(&view, vcx, |r| {
+            let drawn = r.model.pages.chapters[&0].highlights.iter();
+            drawn.map(|h| (h.color, h.note.clone())).collect()
+        });
+        let mut expected = expected;
+        drawn.sort_by_key(|(color, _)| *color as usize);
+        expected.sort_by_key(|(color, _)| *color as usize);
+        if drawn != expected {
+            wrong.push((what, drawn));
+        }
+    }
+    assert!(wrong.is_empty(), "the page shows old marks: {wrong:#?}");
 }
