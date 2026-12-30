@@ -140,6 +140,21 @@ fn a_book_opens_again_at_the_plate_where_it_closed() {
 }
 
 #[test]
+fn each_page_of_a_plate_opens_again() {
+    for places in [WITHOUT_TEXT, AFTER_TEXT] {
+        let page = |reading: &Plates| reading.model.place.spread.page;
+        let mut reading = Plates::open(places, ReadingView::Pages, None);
+        reading.turn();
+        while !reading.model.at_last_spread() {
+            let again = Plates::open(places, ReadingView::Pages, reading.library.clone());
+            assert_eq!(page(&again), page(&reading), "{places:?}");
+            reading.turn();
+        }
+        assert_eq!(page(&reading) as u32, PLATES - 1, "{places:?}");
+    }
+}
+
+#[test]
 fn a_book_is_read_only_at_its_last_plate() {
     for view in [ReadingView::Pages, ReadingView::Scroll] {
         for places in [WITHOUT_TEXT, AFTER_TEXT] {
