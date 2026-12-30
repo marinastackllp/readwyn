@@ -1,7 +1,9 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use gpui::{AnyElement, Corner, Stateful, anchored, deferred};
 use ryn_api::ExportFormat;
+use ryn_view::book::BookTarget;
 use ryn_view::reader::contents::{
     ContentsRow, HighlightRow, HighlightsApplied, HighlightsTab, contents_rows, load_highlights,
     page_text, spoken_row,
@@ -227,6 +229,27 @@ impl ReaderView {
 
     pub(super) fn highlights_changed(&mut self, chapter: u32, cx: &mut Context<Self>) {
         self.refresh_chapter(chapter, cx);
+        if self.panels.panel == Some(ReaderPanel::Contents) {
+            self.load_highlights(cx);
+        }
+    }
+
+    /// The reader that made the change closed before the store ended, and this one can have read
+    /// its chapters before it.
+    pub(crate) fn highlight_stored_after_close(
+        &mut self,
+        target: &BookTarget,
+        cx: &mut Context<Self>,
+    ) {
+        if self.model.pages.closed || self.model.highlight_target().as_ref() != Some(target) {
+            return;
+        }
+        let pages = &self.model.pages;
+        let read = pages.chapters.keys().chain(&pages.loading);
+        let read: HashSet<u32> = read.copied().collect();
+        for chapter in read {
+            self.refresh_chapter(chapter, cx);
+        }
         if self.panels.panel == Some(ReaderPanel::Contents) {
             self.load_highlights(cx);
         }
