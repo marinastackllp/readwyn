@@ -52,6 +52,10 @@ impl StoreOrder {
         }
     }
 
+    pub fn is_storing(&self) -> bool {
+        !self.begin_read().has_last_choice()
+    }
+
     pub fn last_store_failed(&self) -> bool {
         self.0.failed.load(Ordering::SeqCst)
     }

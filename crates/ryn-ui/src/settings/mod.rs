@@ -618,7 +618,7 @@ impl SettingsWindow {
     pub(super) fn load_ereader_options(&mut self, cx: &mut Context<Self>) {
         self.load_choices(
             ("ereader-options", Self::load_ereader_options),
-            |orders| vec![&orders.device_options, &orders.on_connect],
+            |orders| vec![&orders.device_options.defaults, &orders.on_connect],
             cx,
             settings_actions::load_ereader_options,
             |view, reply, _| view.state.apply_ereader_options(reply),
@@ -717,6 +717,10 @@ impl SettingsWindow {
                 cx.notify();
             }
             Change::Ereaders | Change::EreaderOptions => self.reload_list(TabLoad::Ereaders, cx),
+            Change::DefaultOptions(options) => {
+                self.state.show_default_options(*options);
+                cx.notify();
+            }
             Change::Devices(devices) => {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();

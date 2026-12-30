@@ -175,6 +175,8 @@ pub struct SyncState {
     pub device_options: DeviceOptions,
     /// `Some(None)`: the defaults of Settings › E-readers. `None`: not loaded yet.
     pub options_of: Option<Option<String>>,
+    /// Without a choice whose store is open. The counts that show are for these.
+    pub(crate) stored_options: Option<DeviceOptions>,
     pub devices: Vec<DeviceInfo>,
     pub device_contents: Option<DeviceContents>,
     pub contents_unread: bool,
@@ -276,8 +278,16 @@ impl SyncState {
             return false;
         }
         self.device_options = options;
+        self.stored_options = Some(options);
         self.options_of = Some(key.map(str::to_owned));
         true
+    }
+
+    /// At once, before its store ends: the next choice starts from it.
+    pub fn show_choice(&mut self, chosen: &DeviceOptionsRequest) {
+        if self.shown_key() == chosen.key.as_deref() && self.shown_options().is_some() {
+            self.device_options = chosen.options;
+        }
     }
 
     fn shown_key(&self) -> Option<&str> {

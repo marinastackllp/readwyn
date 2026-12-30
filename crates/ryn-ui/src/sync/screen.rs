@@ -1348,29 +1348,6 @@ impl LibraryWindow {
         self.close_eject_alert(window, cx);
     }
 
-    pub(crate) fn toggle_device_option(&mut self, option: DeviceOption, cx: &mut Context<Self>) {
-        let Some(request) = self.state.sync.device_options_request(option) else {
-            return;
-        };
-        let asked = request.clone();
-        let stores = open_stores(cx);
-        let defaults = &crate::shared::store_orders(cx).device_options;
-        let store = ryn_view::sync::actions::begin_device_option(&stores, defaults, request);
-        self.store(None, cx, store, move |view, options, cx| {
-            if asked.key.is_none() {
-                crate::shared::publish(crate::shared::Change::EreaderOptions, cx);
-            }
-            if view
-                .state
-                .sync
-                .apply_device_options(&asked, options)
-                .load_sync
-            {
-                view.load_sync(cx);
-            }
-        });
-    }
-
     fn disconnect_service(&mut self, service: String, cx: &mut Context<Self>) {
         self.store_change(
             cx,

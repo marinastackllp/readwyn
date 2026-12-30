@@ -487,7 +487,7 @@ impl ViewState {
         key: Option<&str>,
         options: DeviceOptions,
     ) -> DeviceOptionsApplied {
-        let before = self.sync.shown_options();
+        let before = self.sync.shown_options().and(self.sync.stored_options);
         if !self.sync.apply_options_of(key, options) {
             return DeviceOptionsApplied { load_sync: false };
         }

@@ -2,6 +2,7 @@ use ryn_api::Connection;
 pub use ryn_view::server::ServerState;
 use ryn_view::server::{ConnectionFollowUp, QueuedFiles, VersionStep};
 use ryn_view::settings::state::{Tab, tray_hidden};
+use ryn_view::sync::DeviceOptionsRequest;
 
 use crate::window::prelude::*;
 
@@ -121,6 +122,13 @@ impl LibraryWindow {
                         }
                     },
                 );
+            }
+            Change::DefaultOptions(options) => {
+                let (key, options) = (None, *options);
+                self.state
+                    .sync
+                    .show_choice(&DeviceOptionsRequest { key, options });
+                cx.notify();
             }
             // The library window made this change: it shows its devices already.
             Change::Devices(_) => {}

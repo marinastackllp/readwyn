@@ -179,6 +179,7 @@ mod speech_of_a_word;
 mod stats;
 mod switch_with_unsaved_details;
 mod sync;
+mod sync_quick_options;
 mod text_field_menu;
 mod text_field_undo;
 mod text_fields;

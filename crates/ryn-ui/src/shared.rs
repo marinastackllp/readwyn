@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
-use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
+use ryn_api::{
+    Appearance, Backend, Connection, DeviceInfo, DeviceOptions, LibraryId, ReaderSettings,
+};
 use ryn_view::book::BookTarget;
 use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::edit::watched::WatchedBackend;
@@ -10,6 +12,7 @@ use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 use ryn_view::settings::actions::AppearanceStore;
 use ryn_view::store_order::{StoreOrder, StoreRead};
+use ryn_view::sync::option_orders::DeviceOptionOrders;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
@@ -21,6 +24,9 @@ pub enum Change {
     /// Not [`Change::Ereaders`]: with the library on another computer, its full load sends two
     /// copies of the device.
     EreaderOptions,
+    /// A choice for all e-readers, before its store. [`Change::EreaderOptions`] comes after the
+    /// store.
+    DefaultOptions(DeviceOptions),
     Devices(Vec<DeviceInfo>),
     Server,
     HighlightDeleted(Result<Box<DeletedHighlight>, String>),
@@ -137,7 +143,7 @@ pub(crate) fn publish_note_end(note: &NoteStore, cx: &mut App) {
 pub struct StoreOrders {
     pub appearance: StoreOrder,
     pub reader: StoreOrder,
-    pub device_options: StoreOrder,
+    pub device_options: DeviceOptionOrders,
     pub on_connect: StoreOrder,
     pub library3d: StoreOrder,
     pub libraries: StoreOrder,

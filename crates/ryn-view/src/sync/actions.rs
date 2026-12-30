@@ -8,6 +8,7 @@ use ryn_api::{
     ServiceSyncReport, SyncChoices, SyncCounts, SyncDirection, SyncRecord, SyncReport,
 };
 
+use super::option_orders::DeviceOptionOrders;
 use super::service_review::{
     GoodreadsImportRequest, GoodreadsPreviewReply, GoodreadsPreviewRequest, ServicePreviewReply,
     ServicePreviewRequest, ServiceSyncRequest,
@@ -17,7 +18,6 @@ use super::state::{
     SyncPreviewReply, SyncPreviewRequest,
 };
 use crate::open_stores::{OpenStore, OpenStores, Touched};
-use crate::store_order::StoreOrder;
 
 const RECENT: u32 = 5;
 
@@ -282,19 +282,13 @@ pub fn begin_rename_device(stores: &OpenStores, request: DeviceRename) -> OpenSt
 
 pub fn begin_device_option(
     stores: &OpenStores,
-    defaults: &StoreOrder,
+    orders: &DeviceOptionOrders,
     request: DeviceOptionsRequest,
 ) -> OpenStore<ApiResult<DeviceOptions>> {
     let touched = Touched::device_options(request.key.as_deref());
-    // The own options of one e-reader are another value: a choice for the defaults must not replace
-    // their store.
-    let turn = request.key.is_none().then(|| defaults.next());
+    let turn = orders.of(request.key.as_deref()).next();
     stores.begin_change(touched, move |backend| {
-        let store = || toggle_device_option(backend, &request);
-        match turn {
-            Some(turn) => turn.store(store)?,
-            None => store()?,
-        }
+        turn.store(|| toggle_device_option(backend, &request))?;
         Ok(request.options)
     })
 }

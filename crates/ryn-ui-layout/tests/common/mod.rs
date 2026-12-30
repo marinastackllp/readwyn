@@ -1428,6 +1428,7 @@ impl ryn_api::PartialBackend for Fake {
         }))
     }
     fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()> {
+        self.saves()?;
         *self.stored_device_options.lock().unwrap() = Some(options);
         self.stores(format!(
             "keep finished: {}",
