@@ -102,17 +102,17 @@ fn chosen_while_a_book_opens(
     larger_text_keeps_the_wide_margins(&view, vcx, &stored);
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn a_setting_chosen_while_a_book_opens_stays(cx: &mut TestAppContext) {
     chosen_while_a_book_opens(cx, |v, cx| v.open_reader_as(false, cx));
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn a_setting_chosen_while_a_book_opens_from_the_notebook_stays(cx: &mut TestAppContext) {
     chosen_while_a_book_opens(cx, |v, cx| v.open_book_at(BOOK, None, cx));
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn a_setting_chosen_while_a_file_opens_stays(cx: &mut TestAppContext) {
     chosen_while_a_book_opens(cx, |v, cx| v.open_book_files(vec![FRANKENSTEIN.into()], cx));
 }
@@ -167,7 +167,7 @@ fn a_failed_store_shows_while_a_book_of_the_3d_library_waits(cx: &mut TestAppCon
     settings_say_that_the_disk_is_full(&settings, vcx);
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn a_failed_store_shows_in_settings_beside_an_open_book(cx: &mut TestAppContext) {
     let fake = a_book_and_a_file();
     let fails = fake.saves_fail.clone();

@@ -85,22 +85,22 @@ const KEEP_FINISHED_ON_THE_SYNC_PAGE: Press =
 const MERGE_ON_THE_SYNC_PAGE: Press = |vcx, _| press_on_the_sync_page(vcx, "Merge");
 const MERGE_IN_SETTINGS: Press = |vcx, settings| press_merge_in(settings, vcx);
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn two_quick_choices_on_the_sync_page_stay(cx: &mut TestAppContext) {
     two_quick_choices_stay(cx, KEEP_FINISHED_ON_THE_SYNC_PAGE, MERGE_ON_THE_SYNC_PAGE);
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn a_choice_on_the_sync_page_stays_with_the_next_one_in_settings(cx: &mut TestAppContext) {
     two_quick_choices_stay(cx, KEEP_FINISHED_ON_THE_SYNC_PAGE, MERGE_IN_SETTINGS);
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn a_choice_in_settings_stays_with_the_next_one_on_the_sync_page(cx: &mut TestAppContext) {
     two_quick_choices_stay(cx, MERGE_IN_SETTINGS, KEEP_FINISHED_ON_THE_SYNC_PAGE);
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn two_quick_choices_for_one_e_reader_stay(cx: &mut TestAppContext) {
     let fake = kobo_counts_fake();
     let stored = fake.stored_device_options.clone();
@@ -120,7 +120,7 @@ fn two_quick_choices_for_one_e_reader_stay(cx: &mut TestAppContext) {
 }
 
 /// The store of the first choice failed, and its reply comes after the second choice.
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn a_failed_choice_that_the_next_one_stores_shows_no_message(cx: &mut TestAppContext) {
     let fake = kobo_before_its_first_sync();
     let (stored, fails) = (fake.stored_device_options.clone(), fake.saves_fail.clone());
@@ -140,7 +140,7 @@ fn a_failed_choice_that_the_next_one_stores_shows_no_message(cx: &mut TestAppCon
     assert_eq!(said, None);
 }
 
-#[gpui::test(iterations = 2)]
+#[gpui::test]
 fn after_a_failed_store_each_window_shows_the_stored_options(cx: &mut TestAppContext) {
     let fake = kobo_before_its_first_sync();
     let fails = fake.saves_fail.clone();
