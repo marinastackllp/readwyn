@@ -348,10 +348,8 @@ fn a_late_reply_to_a_choice_in_the_wait_does_not_close_the_player(cx: &mut gpui:
     }
 }
 
-#[gpui::test]
-fn a_control_just_after_listen_does_not_close_the_player(cx: &mut gpui::TestAppContext) {
-    let pause: Act = |reader, cx| reader.listen_control(ListenControl::Pause, cx);
-    for control in [FASTER, PICKS_EMMA_AS_A_MEMBER, pause, BACK, PAUSE] {
+fn controls_just_after_listen_keep_the_player(cx: &mut gpui::TestAppContext, controls: &[Act]) {
+    for control in controls {
         let mut listening = finished(cx);
         listening.act(JUMP);
         *listening.backend.voice.lock().unwrap() = ryn_api::ListenState::default();
@@ -370,6 +368,17 @@ fn a_control_just_after_listen_does_not_close_the_player(cx: &mut gpui::TestAppC
         );
         assert_eq!(starts(&listening).len(), 1);
     }
+}
+
+#[gpui::test]
+fn a_choice_just_after_listen_does_not_close_the_player(cx: &mut gpui::TestAppContext) {
+    controls_just_after_listen_keep_the_player(cx, &[FASTER, PICKS_EMMA_AS_A_MEMBER, BACK]);
+}
+
+#[gpui::test]
+fn a_pause_just_after_listen_does_not_close_the_player(cx: &mut gpui::TestAppContext) {
+    let pause: Act = |reader, cx| reader.listen_control(ListenControl::Pause, cx);
+    controls_just_after_listen_keep_the_player(cx, &[pause, PAUSE]);
 }
 
 fn after_a_failed_voice<'a>(cx: &'a mut gpui::TestAppContext) -> Listening<'a> {
