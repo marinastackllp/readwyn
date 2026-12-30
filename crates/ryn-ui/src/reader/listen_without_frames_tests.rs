@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::Entity;
 use ryn_api::{Inline, ListenState, ListenStatus, ReadingPosition, RenderBlock, StyledRun};
@@ -122,6 +123,13 @@ pub(super) struct Screen {
     is_covered: bool,
 }
 
+impl Screen {
+    pub(super) fn cover(&mut self, is_covered: bool, cx: &mut Context<Self>) {
+        self.is_covered = is_covered;
+        cx.notify();
+    }
+}
+
 impl Render for Screen {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let reader = (!self.is_covered).then(|| self.reader.clone());
@@ -164,11 +172,8 @@ pub(super) fn opened_at(
         reader: cx.new(|cx| ReaderView::new(backend, LibraryId("a".into()), book, settings, cx)),
         is_covered: false,
     });
-    for _ in 0..4 {
-        vcx.run_until_parked();
-        vcx.simulate_next_frame();
-        vcx.update(|window, _| window.refresh());
-    }
+    vcx.run_until_parked();
+    vcx.simulate_next_frame();
     vcx.run_until_parked();
     (screen, vcx)
 }
@@ -184,17 +189,32 @@ pub(super) fn speak(backend: &Reads, chapter: u32, word: u32) {
     };
 }
 
-/// A turn measures the real clock, which `advance_clock` does not move.
-pub(super) fn hear(reader: &Entity<ReaderView>, cx: &mut gpui::VisualTestContext) {
-    cx.executor().advance_clock(POLL);
+/// Moves the clock. Each moment draws one frame, as on a display: `advance_clock` draws one after
+/// each task of the moment.
+pub(super) fn pass(cx: &mut gpui::VisualTestContext, time: Duration) {
+    let has_passed = Arc::new(AtomicBool::new(false));
+    let (end, ends) = (cx.executor().timer(time), has_passed.clone());
+    let wait = async move {
+        end.await;
+        ends.store(true, Ordering::SeqCst);
+    };
+    cx.executor().spawn(wait).detach();
     cx.run_until_parked();
+    while !has_passed.load(Ordering::SeqCst) {
+        cx.dispatcher.advance_clock_to_next_delayed();
+        cx.run_until_parked();
+    }
+}
+
+/// A turn measures the real clock, which `pass` does not move.
+pub(super) fn hear(reader: &Entity<ReaderView>, cx: &mut gpui::VisualTestContext) {
+    pass(cx, POLL);
     reader.update(cx, |reader, _| {
         if let Some(turn) = &mut reader.model.place.turn {
             turn.started -= turn.duration;
         }
     });
-    cx.executor().advance_clock(POLL);
-    cx.run_until_parked();
+    pass(cx, POLL);
 }
 
 fn the_place_follows_the_voice(cx: &mut gpui::TestAppContext, settings: ReaderSettings) {
@@ -208,18 +228,14 @@ fn the_place_follows_the_voice(cx: &mut gpui::TestAppContext, settings: ReaderSe
         reader.poll_listening(cx);
     });
     hear(&reader, cx);
-    screen.update(cx, |screen, cx| {
-        screen.is_covered = true;
-        cx.notify();
-    });
+    screen.update(cx, |screen, cx| screen.cover(true, cx));
     cx.run_until_parked();
     for chapter in 0..3 {
         for word in (50..PARAGRAPHS * WORDS).step_by(PARAGRAPH_STEP) {
             speak(&backend, chapter, word);
             hear(&reader, cx);
         }
-        cx.executor().advance_clock(Duration::from_secs(1));
-        cx.run_until_parked();
+        pass(cx, Duration::from_secs(1));
         let last = (chapter, LENGTH - 50..LENGTH - 46);
         let stored = backend.stored.lock().unwrap().clone();
         reader.read_with(cx, |reader, _| {
