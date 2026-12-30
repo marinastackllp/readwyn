@@ -7701,6 +7701,66 @@ fn a_waiting_review_shows_as_not_saved_until_the_library_has_it() {
     }
 }
 
+fn lose_the_reply_of_the_start(
+    a: &Mac,
+    b: &mut Mac,
+    relay: &Relay,
+    (library, book): (&LibraryId, BookId),
+) {
+    let on_a = || a.client.book(library, book).unwrap().review;
+    let old = Some("Old.".to_owned());
+    a.client.set_review(library, book, old).unwrap();
+    let mut page = ReviewPage::open(b, library, book);
+    relay.cut_open_connections();
+    page.type_only("Typed.");
+    page.quit();
+    relay.open();
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    b.client.check_connection().unwrap();
+    relay.lose_answers();
+    b.client.store_notes_of_last_run().unwrap();
+    assert_eq!(on_a().as_deref(), Some("Typed."), "only the reply was lost");
+    relay.cut_open_connections();
+    assert_eq!(ReviewPage::open(b, library, book).field, "Typed.");
+}
+
+#[test]
+fn a_waiting_review_whose_reply_was_lost_does_not_come_back_below_the_edited_review() {
+    let (a, mut b, relay, library, book, _) = behind_a_relay();
+    lose_the_reply_of_the_start(&a, &mut b, &relay, (&library, book));
+    relay.open();
+    b.client.check_connection().unwrap();
+    let mut page = ReviewPage::open(&b, &library, book);
+    assert_eq!(page.field, "Typed.");
+    assert!(!b.paths.app_support.join("waiting-notes.json").exists());
+    page.change("Typed. More.");
+    let review = a.client.book(&library, book).unwrap().review;
+    assert_eq!(review.as_deref(), Some("Typed. More."));
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    b.client.store_notes_of_last_run().unwrap();
+    let page = ReviewPage::open(&b, &library, book);
+    assert_eq!(page.field, "Typed. More.");
+}
+
+#[test]
+fn a_waiting_review_whose_reply_was_lost_stays_if_the_library_has_another_review() {
+    let (a, mut b, relay, library, book, _) = behind_a_relay();
+    lose_the_reply_of_the_start(&a, &mut b, &relay, (&library, book));
+    let new = Some("New.".to_owned());
+    a.client.set_review(&library, book, new).unwrap();
+    relay.open();
+    b.client.check_connection().unwrap();
+    for _ in 0..2 {
+        let page = ReviewPage::open(&b, &library, book);
+        assert_eq!(page.field, "New.\n\nTyped.");
+        b.reopen_app();
+        b.client.waiting_notes_come_first().unwrap();
+        b.client.store_notes_of_last_run().unwrap();
+    }
+}
+
 #[test]
 fn the_offline_copy_has_each_saved_value_of_a_book() {
     let (_a, b, relay, library, book, _) = behind_a_relay();

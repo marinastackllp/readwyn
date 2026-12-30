@@ -333,7 +333,7 @@ fn a_click_on_the_toast_leaves_the_focus_where_it_was() {
         });
         click_on(vcx, part);
         assert_eq!(message(&view, vcx), None, "{part}");
-        vcx.simulate_input(typed);
+        type_text(vcx, typed);
         assert_eq!(text_of_the_field(vcx).as_deref(), Some(typed), "{part}");
     }
     press(vcx, &shortcut("cmd-f"));
@@ -500,10 +500,12 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
     redraw(vcx);
     update(&view, vcx, |v, _, cx| v.send_to_device(cx));
     assert!(shown(&view, vcx).starts_with("Copied to the device."));
-    let during = update(&view, vcx, |v, window, cx| {
+    // `update` lets the eject end before the frame that shows its line.
+    let during = view.update_in(vcx, |v, window, cx| {
         v.eject_device(window, cx);
         v.state.toast()
     });
+    settle(vcx);
     let during = during.map(|t| t.text);
     assert_eq!(during.as_deref(), Some("Ejecting the device…"));
     assert_eq!(*ejected.lock().unwrap(), 1);

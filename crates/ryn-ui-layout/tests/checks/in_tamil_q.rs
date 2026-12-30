@@ -123,8 +123,7 @@ fn the_line_of_the_streak_keeps_its_dot_after_a_word() {
         last: Day::new(2026, 10, 25),
     });
     fake.stats = Some(stats);
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     settle(vcx);
     let nodes = tree(vcx);

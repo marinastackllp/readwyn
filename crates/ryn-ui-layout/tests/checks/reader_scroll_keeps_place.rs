@@ -17,7 +17,7 @@ fn open_book(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, 28, vec![]);
     let book = reader_book("Middlemarch", &chapter, 1);
     let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
     rest(vcx);
@@ -261,7 +261,7 @@ fn back_to_voice_ends_a_kept_place_that_the_voice_read() {
     let listening = fake.listening.clone();
     let (view, vcx) = open_book(&mut cx, fake);
     let (place, voice, below) = listen_down_a_page(&view, vcx, &listening);
-    let far = page_start(&view, vcx, 9);
+    let far = page_start(&view, vcx, 7);
     find(&view, vcx, &[far]);
     step(&view, vcx, true);
     assert_eq!(back_place(&view, vcx), Some((0, place)));
@@ -344,7 +344,7 @@ fn back_to_voice_keeps_a_place_that_the_voice_did_not_read() {
     let listening = fake.listening.clone();
     let (view, vcx) = open_book(&mut cx, fake);
     let (place, _, _) = listen_down_a_page(&view, vcx, &listening);
-    let (far, further) = (page_start(&view, vcx, 9), page_start(&view, vcx, 13));
+    let (far, further) = (page_start(&view, vcx, 7), page_start(&view, vcx, 9));
     find(&view, vcx, &[far, further]);
     step(&view, vcx, true);
     voice_reads(&listening, far);
@@ -413,32 +413,39 @@ fn a_row_of_the_contents_under_the_view_offers_the_way_back() {
 
 type Look = fn(&mut ReaderView, &mut Context<ReaderView>);
 
+fn assert_the_look_stores_the_place(what: &str, look: Look) {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let positions = fake.positions.clone();
+    let (view, vcx) = open_book(&mut cx, fake);
+    find(&view, vcx, &[0]);
+    swipe(vcx, -2_000.);
+    let place = offset(&view, vcx);
+    let last = || positions.lock().unwrap().last().map(|p| p.offset);
+    assert_eq!(last(), Some(0), "{what}: the column still moves");
+    update_reader(&view, vcx, |r, _, cx| look(r, cx));
+    assert_eq!(back_place(&view, vcx), Some((0, place)), "{what}");
+    assert_eq!(last(), Some(place), "{what}");
+    come_to_rest(vcx);
+    assert_eq!(last(), Some(place), "{what}: the look stores no place");
+    update_reader(&view, vcx, |r, _, cx| r.stay_here(cx));
+    come_to_rest(vcx);
+    assert_eq!(last(), Some(0), "{what}: the look is the new place");
+}
+
 #[test]
-fn a_look_before_the_column_rests_stores_the_place_that_it_keeps() {
-    const LOOKS: [(&str, Look); 3] = [
-        ("the next match", |r, cx| r.step_match(true, cx)),
-        ("a link", |r, cx| r.follow_link(&LinkTarget::default(), cx)),
-        ("a search from outside", |r, cx| {
-            r.start_find("some", Some((0, 0)), false, cx)
-        }),
-    ];
-    for (what, look) in LOOKS {
-        let mut cx = TestAppContext::single();
-        let fake = fake();
-        let positions = fake.positions.clone();
-        let (view, vcx) = open_book(&mut cx, fake);
-        find(&view, vcx, &[0]);
-        swipe(vcx, -2_000.);
-        let place = offset(&view, vcx);
-        let last = || positions.lock().unwrap().last().map(|p| p.offset);
-        assert_eq!(last(), Some(0), "{what}: the column still moves");
-        update_reader(&view, vcx, |r, _, cx| look(r, cx));
-        assert_eq!(back_place(&view, vcx), Some((0, place)), "{what}");
-        assert_eq!(last(), Some(place), "{what}");
-        come_to_rest(vcx);
-        assert_eq!(last(), Some(place), "{what}: the look stores no place");
-        update_reader(&view, vcx, |r, _, cx| r.stay_here(cx));
-        come_to_rest(vcx);
-        assert_eq!(last(), Some(0), "{what}: the look is the new place");
-    }
+fn the_next_match_before_the_column_rests_stores_the_place_that_it_keeps() {
+    assert_the_look_stores_the_place("the next match", |r, cx| r.step_match(true, cx));
+}
+
+#[test]
+fn a_link_before_the_column_rests_stores_the_place_that_it_keeps() {
+    assert_the_look_stores_the_place("a link", |r, cx| r.follow_link(&LinkTarget::default(), cx));
+}
+
+#[test]
+fn a_search_from_outside_before_the_column_rests_stores_the_place_that_it_keeps() {
+    assert_the_look_stores_the_place("a search from outside", |r, cx| {
+        r.start_find("some", Some((0, 0)), false, cx)
+    });
 }

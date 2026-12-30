@@ -169,8 +169,7 @@ fn the_device_card_shows_and_says_its_hints() {
         ..Default::default()
     });
     fake.contents.as_mut().expect("the contents").not_yet_added = 1;
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |_, _, cx| cx.notify());
     let hints = bounds(vcx, "device-hints");
     let head = bounds(vcx, "device-card-head");
