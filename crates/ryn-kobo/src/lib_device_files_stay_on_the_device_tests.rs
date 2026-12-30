@@ -4,7 +4,9 @@ use ryn_device::files::find_file;
 use ryn_fixtures::kobo::{KoboBook, write_device};
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
+#[cfg(unix)]
 use std::sync::mpsc;
+#[cfg(unix)]
 use std::time::Duration;
 
 fn fix_device(root: &Path) -> KoboDevice {

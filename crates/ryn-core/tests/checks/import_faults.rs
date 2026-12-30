@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use crate::support::{Env, data_folder, ended_job};
