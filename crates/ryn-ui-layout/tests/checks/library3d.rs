@@ -440,7 +440,7 @@ pub fn text_of_the_book(share: Option<f32>) -> (ReaderBook, RenderChapter) {
     (book, chapter)
 }
 
-fn book_out_in(
+pub fn book_out_in(
     cx: &mut TestAppContext,
     mut fake: Fake,
     share: Option<f32>,

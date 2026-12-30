@@ -2063,6 +2063,18 @@ fn a_picture_in_a_sentence_stands_between_its_words() {
 }
 
 #[test]
+fn a_picture_at_the_end_of_the_last_sentence_does_not_move_the_end_of_its_page() {
+    let mut block = paragraph("his ", 0);
+    block.inlines.push(mark(4, 2.0, 1.0));
+    let mut chapter = chapter(vec![RenderBlock::Text(block)]);
+    chapter.length = 4;
+    let layout = paginate(&chapter, &config(), &FakeMeasure);
+    let page = &layout.pages[0];
+    assert!(page.images[0].in_line);
+    assert_eq!(page.end, chapter.length);
+}
+
+#[test]
 fn a_raised_picture_stands_that_much_over_the_base_of_its_line() {
     for (raise, over) in [(0.5, 5.0), (-0.2, -2.0)] {
         let block = signed("his ", raised_mark(4, 2.0, 1.0, raise), "mark.");

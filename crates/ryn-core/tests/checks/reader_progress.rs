@@ -2,7 +2,9 @@ use crate::reader::four_chapters;
 use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::reading_place::end_of_chapter;
-use ryn_api::{BookId, LibraryId, ReadOutcome, ReaderBook, ReadingPosition, ReadingStatus};
+use ryn_api::{
+    BookId, LibraryId, ReadOutcome, ReaderBook, ReadingPosition, ReadingStatus, RenderBlock,
+};
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 
 const PIRANESI: BookId = BookId(7);
@@ -295,7 +297,7 @@ fn a_book_with_a_percent_and_no_place_opens_at_the_percent() {
     let (lib, book) = picture_book(&env);
     env.core.record_progress(&lib, book, 20.0).unwrap();
     let reader = env.core.open_reader(&lib, book).unwrap();
-    assert_eq!(reader.chapter_lengths, [0; 5]);
+    assert_eq!(reader.chapter_lengths, [1; 5]);
     let place = reader.position.expect("the pictures open at the percent");
     assert_eq!(place.chapter, reader.chapters[1], "the pictures");
 
@@ -312,22 +314,23 @@ fn a_page_turn_in_a_book_of_pictures_records_progress_and_starts_a_read() {
     let env = Env::new();
     let (lib, book) = picture_book(&env);
     let reader = env.core.open_reader(&lib, book).unwrap();
-    let turn = |chapter: usize| {
+    let turn = |chapter: usize, offset| {
         let position = ReadingPosition {
             chapter: reader.chapters[chapter].clone(),
-            offset: 0,
+            offset,
         };
         env.core
             .set_reading_position(&lib, book, &position)
             .unwrap();
         env.core.book(&lib, book).unwrap().row
     };
-    assert_eq!(turn(0).percent_read, None);
-    let row = turn(1);
-    assert_eq!(row.percent_read, Some(25.0));
+    assert_eq!(turn(0, 0).percent_read, None);
+    let row = turn(1, 0);
+    assert_eq!(row.percent_read, Some(20.0));
     assert_eq!(row.status, Some(ReadingStatus::CurrentlyReading));
     assert!(row.last_read.is_some());
-    assert_eq!(turn(4).percent_read, Some(100.0));
+    assert_eq!(turn(4, 0).percent_read, Some(80.0), "the last picture");
+    assert_eq!(turn(4, 1).percent_read, Some(100.0), "the end");
 }
 
 #[test]
@@ -351,11 +354,51 @@ fn a_book_that_ends_with_pictures_is_finished_at_its_end() {
             core.book(&lib, book).unwrap().row
         };
         assert_eq!(row_after(0, 0).percent_read, None, "{what}: the first page");
+        let first = row_after(last, 0).percent_read;
+        let is_book_start = last == 0;
+        assert_eq!(first.is_none(), is_book_start, "{what}: {first:?}");
+        assert!(first.is_none_or(|p| p < 100.0), "{what}: {first:?}");
         let end = end_of_chapter(&reader.chapter_lengths, last as u32);
         let row = row_after(last, end);
         assert_eq!(row.percent_read, Some(100.0), "{what}: the end");
         env.core.close_reader(&lib, book).unwrap();
         let again = env.core.open_reader(&lib, book).unwrap();
         assert_eq!(again.position, None, "{what}: opens again at the start");
+    }
+}
+
+#[test]
+fn a_book_opens_again_at_a_picture_after_its_last_text() {
+    let env = Env::new();
+    let mut spec = BookSpec::new("The Lantern Parade", "Wren Aldous");
+    spec.chapters = vec![vec![], vec!["The lanterns went out.".to_owned()]];
+    spec.images = vec![(
+        "page.jpg".to_owned(),
+        cover_jpeg([200, 30, 30], [30, 30, 200]),
+    )];
+    let picture = "<div><img src=\"../images/page.jpg\"/></div>".to_owned();
+    spec.blocks = vec![(0, 0, picture.repeat(9)), (1, 1, picture.repeat(9))];
+    let lib = env.core.create_library("Library").unwrap().id;
+    let file = env.file("parade.epub", &epub(&spec));
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let reader = env.core.open_reader(&lib, book).unwrap();
+    for (index, chapter) in reader.chapters.iter().enumerate() {
+        let shown = env.core.reader_chapter(&lib, book, index as u32).unwrap();
+        let mut pictures = shown.blocks.iter().filter_map(|block| match block {
+            RenderBlock::Image(image) => Some(image.offset),
+            _ => None,
+        });
+        let position = ReadingPosition {
+            chapter: chapter.clone(),
+            offset: pictures.nth(4).expect("a picture in the middle"),
+        };
+        env.core
+            .set_reading_position(&lib, book, &position)
+            .unwrap();
+        let percent = env.core.book(&lib, book).unwrap().row.percent_read;
+        assert!(percent.is_some_and(|p| p < 100.0), "{percent:?}");
+        env.core.close_reader(&lib, book).unwrap();
+        let again = env.core.open_reader(&lib, book).unwrap();
+        assert_eq!(again.position, Some(position));
     }
 }

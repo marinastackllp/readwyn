@@ -1,5 +1,6 @@
+use std::time::{Duration, Instant};
 #[cfg(target_os = "linux")]
-use std::{collections::BTreeMap, ffi::OsString, sync::Mutex, time::Duration, time::Instant};
+use std::{collections::BTreeMap, ffi::OsString, sync::Mutex};
 
 #[cfg(target_os = "linux")]
 const LIMIT: Duration = Duration::from_secs(60);
@@ -57,7 +58,20 @@ fn switches_of_the_waiting_threads() -> Option<BTreeMap<OsString, String>> {
 
 #[cfg(not(target_os = "linux"))]
 pub fn until_the_other_threads_wait() {
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    std::thread::sleep(Duration::from_millis(100));
+}
+
+/// Takes a file lock that this process held before. Under `cargo test`, another test that starts a
+/// process can hold a copy of the released lock for a moment.
+pub fn until_the_lock_is_free<T>(mut try_take: impl FnMut() -> Option<T>) -> T {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(lock) = try_take() {
+            return lock;
+        }
+        assert!(Instant::now() < deadline, "the lock stays taken");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[cfg(test)]

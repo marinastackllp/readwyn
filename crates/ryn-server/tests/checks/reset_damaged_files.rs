@@ -99,9 +99,9 @@ fn server(paths: &Paths, secrets: Arc<Secrets>) -> Arc<Server> {
         )
         .unwrap(),
     );
-    let lock = LibraryLock::try_take(&paths.app_support)
-        .unwrap()
-        .expect("no other process holds the libraries");
+    let lock = ryn_test_rules::waits::until_the_lock_is_free(|| {
+        LibraryLock::try_take(&paths.app_support).unwrap()
+    });
     let server = Server::with_lock(core, clock(), lock, "Mac A".into()).unwrap();
     server.wait_for_key();
     server

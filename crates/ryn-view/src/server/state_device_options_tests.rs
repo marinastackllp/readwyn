@@ -90,11 +90,13 @@ fn a_settings_change_does_not_put_the_defaults_into_the_device_options() {
         panic!("the options of the Kobo show");
     };
     assert_eq!(request.key.as_deref(), Some(KEY));
-    let Ok(applied) =
-        crate::sync::actions::begin_device_option(&OpenStores::default(), request.clone())
-            .run(&backend)
-            .unwrap()
-    else {
+    let Ok(applied) = crate::sync::actions::begin_device_option(
+        &OpenStores::default(),
+        &Default::default(),
+        request.clone(),
+    )
+    .run(&backend)
+    .unwrap() else {
         panic!("toggle_device_option failed");
     };
     state.sync.apply_device_options(&request, applied);

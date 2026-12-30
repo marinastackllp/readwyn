@@ -535,6 +535,7 @@ impl LibraryWindow {
             book,
         };
         let seq = self.state.book.opens.ask(target.clone());
+        let read = crate::shared::store_orders(cx).reader.begin_read();
         let asked = at.clone();
         self.call(
             Some(ryn_text::text!("notebook-opening-book")),
@@ -544,6 +545,7 @@ impl LibraryWindow {
                 if !view.takes_open(seq, &target, cx) {
                     return;
                 }
+                let settings = crate::shared::settings_of_open(&read, settings, cx);
                 let place = open_place(&book, at.as_ref(), &placed);
                 let backend = view.backend.clone();
                 let private = view.state.apply_prepared_reader(private);
