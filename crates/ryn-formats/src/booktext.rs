@@ -244,6 +244,8 @@ struct Builder<'v> {
     stack: Vec<Open>,
     /// The count of each name in `stack`: a stray end tag then needs no search of a deep stack.
     open_names: HashMap<String, usize>,
+    /// The count of the headings in `stack`.
+    open_headings: usize,
     visit: Option<Visitor<'v>>,
     math: Option<OpenFormula>,
     anchor_names: HashMap<String, Extent>,
@@ -378,10 +380,7 @@ impl Builder<'_> {
                 .or_else(|| attribute(attrs, "aria-label"))
                 .map(str::to_owned)
         });
-        let in_heading = HEADINGS.contains(&name.as_str())
-            || HEADINGS
-                .iter()
-                .any(|h| self.open_names.get(*h).is_some_and(|&count| count > 0));
+        let in_heading = HEADINGS.contains(&name.as_str()) || self.open_headings > 0;
         let in_note = names_note(attrs) || self.stack.last().is_some_and(|open| open.in_note);
         let in_math = self.open_names.get("math").is_some_and(|&count| count > 0);
         let hides = hidden_by_markup(&name, attrs, in_math);
@@ -441,6 +440,7 @@ impl Builder<'_> {
         } else {
             self.open_names.insert(open.name.clone(), 1);
         }
+        self.open_headings += usize::from(HEADINGS.contains(&open.name.as_str()));
         self.stack.push(open);
     }
 
@@ -454,6 +454,7 @@ impl Builder<'_> {
                 if let Some(count) = self.open_names.get_mut(open.name.as_str()) {
                     *count = count.saturating_sub(1);
                 }
+                self.open_headings -= usize::from(HEADINGS.contains(&open.name.as_str()));
             }
             for open in closed.into_iter().rev() {
                 self.finish(open);
@@ -762,6 +763,7 @@ fn build_with(html: &str, visit: Option<Visitor<'_>>, file_text: bool, bytes: bo
         skip: 0,
         stack: Vec::new(),
         open_names: HashMap::new(),
+        open_headings: 0,
         visit,
         math: None,
         anchor_names: HashMap::new(),

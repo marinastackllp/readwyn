@@ -7,7 +7,7 @@ fn assert_builds_in_linear_time(what: &str, size: usize, html: impl Fn(usize) ->
 
 #[test]
 fn sec_deep_nesting_builds_in_bounded_time() {
-    assert_builds_in_linear_time("the tree of nested unclosed <div> elements", 540, |depth| {
+    assert_builds_in_linear_time("the tree of nested unclosed <div> elements", 600, |depth| {
         format!(
             "<html><body>{}</body></html>",
             "<div>x<div><div><div><div>".repeat(depth / 5)
