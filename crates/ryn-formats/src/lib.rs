@@ -159,6 +159,15 @@ pub enum FormatError {
     NoPages,
 }
 
+impl FormatError {
+    pub fn into_error(self, path: &Path) -> ryn_api::ApiError {
+        match self {
+            FormatError::Io(error) => ryn_api::fault::io_error(path, &error),
+            error => ryn_api::ApiError::invalid(error.to_string()),
+        }
+    }
+}
+
 pub fn open_no_wait(path: &Path) -> std::io::Result<std::fs::File> {
     ryn_api::fs_open::read_no_wait(path)
 }

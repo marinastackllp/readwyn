@@ -1011,8 +1011,7 @@ pub fn text_file(detail: &BookDetail) -> ApiResult<(Format, std::path::PathBuf)>
 }
 
 pub(crate) fn count(format: Format, path: &Path) -> ApiResult<WordCountReport> {
-    let words =
-        ryn_formats::word_count(path, format).map_err(|e| ApiError::invalid(e.to_string()))?;
+    let words = ryn_formats::word_count(path, format).map_err(|e| e.into_error(path))?;
     if words == 0 {
         return Err(ApiError::invalid(text!("core-no-text-to-count")));
     }
