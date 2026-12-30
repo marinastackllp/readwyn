@@ -92,27 +92,9 @@ impl LibraryWindow {
         Self::end_editors(self.typed_notes(cx), texts);
     }
 
-    /// A load of the book that was asked before can hold the old note, so each place that shows the
-    /// book loads it again.
     fn typed_note_stored(&mut self, target: &BookTarget, cx: &mut Context<Self>) {
         self.say_in_highlights(ryn_text::text!("book-note-saved").to_owned(), cx);
-        if self.library().as_ref() != Some(&target.library) {
-            return;
-        }
-        let book = target.book;
-        if self.highlight_book() == Some(book) {
-            self.reload_annotations(cx);
-            return;
-        }
-        if self.state.notebook.book == Some(book) {
-            self.show_notebook_book(book, cx);
-        }
-        if self.state.book.is_selected(book) {
-            self.load_detail(book, cx);
-        }
-        if self.state.screen == Screen::Notebook {
-            self.load_notebook_books(cx);
-        }
+        self.highlights_changed(target, cx);
     }
 
     /// The check of a quit is late, and the user can act until its end. Each field whose text it has

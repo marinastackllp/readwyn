@@ -60,6 +60,7 @@ impl ReaderView {
         let number = request.number;
         let chapter = request.highlight.chapter;
         let range = request.range();
+        let changed = request.target.clone();
         let before = self.beside();
         cx.notify();
         self.call_past_close(
@@ -107,10 +108,10 @@ impl ReaderView {
                 cx.notify();
             },
             |result| {
-                let error = result.err()?;
-                Some(Change::HighlightNotStored(highlights::not_saved_text(
-                    &error,
-                )))
+                Some(match result {
+                    Ok(_) => Change::HighlightStoredAfterClose(changed),
+                    Err(error) => Change::HighlightNotStored(highlights::not_saved_text(&error)),
+                })
             },
         );
         true
@@ -181,6 +182,7 @@ impl ReaderView {
                 .await;
             let shown = this.update(cx, |view, cx| {
                 match result {
+                    _ if view.model.pages.closed => return false,
                     Ok(stored) => {
                         if let Some(stored) = stored.flatten() {
                             view.model.note_stored(&stored);
@@ -188,7 +190,6 @@ impl ReaderView {
                         view.model.say(said);
                         view.highlights_changed(chapter, cx);
                     }
-                    Err(_) if view.model.pages.closed => return false,
                     Err(error) => {
                         view.model.doc.notices.show(Notice::failure(error.message));
                         failed(view, &note, cx);
@@ -198,7 +199,7 @@ impl ReaderView {
                 true
             });
             if !shown.unwrap_or(false) {
-                let _ = cx.update(|cx| crate::shared::publish_note_failure(&kept, cx));
+                let _ = cx.update(|cx| crate::shared::publish_note_end(&kept, cx));
             }
         })
         .detach();
@@ -279,6 +280,7 @@ impl ReaderView {
         let id = edit.id.clone();
         let chapter = self.chapter_of(&id);
         let pick = crate::shared::picked_colours(cx).begin(&target, &edit);
+        let changed = target.clone();
         self.call_past_close(
             cx,
             Touched::highlight_edit(&target, &edit.id, &edit.change),
@@ -299,7 +301,12 @@ impl ReaderView {
                 }
                 cx.notify();
             },
-            |result| Some(Change::HighlightNotStored(result.err()?.message)),
+            |result| {
+                Some(match result {
+                    Ok(_) => Change::HighlightStoredAfterClose(changed),
+                    Err(error) => Change::HighlightNotStored(error.message),
+                })
+            },
         );
     }
 
