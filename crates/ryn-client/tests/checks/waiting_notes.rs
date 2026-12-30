@@ -53,13 +53,6 @@ impl App {
         self.mac.client.waiting_notes_come_first().unwrap();
     }
 
-    fn start_again_and_keep_the_file(&mut self) {
-        self.start_process();
-        let bytes = std::fs::read(self.file()).unwrap();
-        self.mac.client.store_notes_of_last_run().unwrap();
-        std::fs::write(self.file(), bytes).unwrap();
-    }
-
     fn typed(&self) -> WaitingNote {
         WaitingNote {
             library: self.library.clone(),
@@ -331,18 +324,25 @@ fn a_stored_note_that_stays_in_the_file_does_not_come_back_after_a_change() {
         (Some(of_others), None, joined.as_str()),
         (None, Some(of_others), of_others),
     ] {
-        for later in [Some(format!("{shown} and more")), None] {
-            let way = format!("{before:?}, {by_others:?}, {later:?}");
+        let more = Some(format!("{shown} and more"));
+        for (later, page_ends_it) in [(more.clone(), false), (None, false), (more, true)] {
+            let way = format!("{before:?}, {by_others:?}, {later:?}, {page_ends_it}");
             let mut app = App::new();
             app.quit_without_the_library();
             if let Some(before) = before {
                 app.set_note(None, before);
             }
-            app.start_again_and_keep_the_file();
+            let waiting = std::fs::read(app.file()).unwrap();
+            app.start_again();
+            std::fs::write(app.file(), &waiting).unwrap();
             if let Some(by_others) = by_others {
                 app.set_note_on_another_computer(TYPED, by_others);
             }
             assert_eq!(app.note().as_deref(), Some(shown), "{way}");
+            assert_eq!(app.in_the_file(), [], "{way}");
+            if !page_ends_it {
+                std::fs::write(app.file(), &waiting).unwrap();
+            }
             let change = HighlightChange::note(later.clone()).over(Some(shown));
             let client = &app.mac.client;
             client
@@ -353,6 +353,18 @@ fn a_stored_note_that_stays_in_the_file_does_not_come_back_after_a_change() {
             assert_eq!(app.note(), later, "{way}");
         }
     }
+}
+
+#[test]
+fn a_waiting_note_that_the_user_typed_again_does_not_come_back_after_a_change() {
+    let mut app = App::new();
+    app.quit_without_the_library();
+    app.start_process();
+    app.without_the_library(|client| client.store_notes_of_last_run().unwrap());
+    app.set_note(None, TYPED);
+    app.set_note(Some(TYPED), "Read this again and more");
+    app.start_again();
+    assert_eq!(app.note().as_deref(), Some("Read this again and more"));
 }
 
 #[test]
