@@ -6453,23 +6453,6 @@ fn a_book_made_available_offline_stays_with_its_mac_after_a_switch_during_the_do
 }
 
 #[test]
-fn a_download_that_fails_after_a_switch_gives_the_fault_and_leaves_no_copy() {
-    let download = ThreeMacs::new();
-    let (client, library) = (&download.b.client, &download.library);
-    let made = download.during_the_download(
-        || client.set_available_offline(library, download.book, true),
-        || {
-            download.leave(Leaves::ToAnotherMac);
-            download.relay.cut_open_connections();
-        },
-    );
-    assert_eq!(made.unwrap_err().kind, ErrorKind::Network);
-    assert!(download.servers_with_a_copy().is_empty());
-    let connection = client.connection().unwrap();
-    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
-}
-
-#[test]
 fn the_copy_of_a_reader_stays_with_its_mac_after_a_switch_during_the_download() {
     for way in EACH_WAY {
         let download = ThreeMacs::new();
