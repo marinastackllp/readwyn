@@ -13,6 +13,7 @@ use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::{MemorySecrets, SecretStore};
 use ryn_fixtures::books::BookSpec;
 use ryn_server::{LibraryLock, Server, ServerConfig};
+use ryn_test_rules::ports::port_to_use_again;
 use serde_json::json;
 
 #[test]
@@ -453,6 +454,7 @@ fn serve(home: &Home, port: u16) -> Arc<Server> {
     let clock = Arc::new(ryn_store::SystemClock);
     let server = Server::with_lock(home.core.clone(), clock, lock, "Computer".into()).unwrap();
     server.start().unwrap();
+    assert_eq!(server.status().listen_error, None);
     server
 }
 
@@ -482,7 +484,7 @@ impl Paired {
         let (there, here) = (Home::new(), Home::new());
         let book = BookId(there.add(&moby()));
         let library = there.core.libraries().unwrap()[0].id.clone();
-        let (server, own) = (serve(&there, 0), serve(&here, 0));
+        let (server, own) = (serve(&there, port_to_use_again()), serve(&here, 0));
         let secrets = Arc::new(MemorySecrets::default());
         let code = client(&there, &server, &secrets)
             .new_pairing_code(Level::Reading)

@@ -5,6 +5,7 @@ use ryn_api::{BookId, Level, LibraryId, LinkState, ReadingPosition};
 use ryn_client::{Client, NoAgent};
 use ryn_server::ServerConfig;
 use ryn_store::StepClock;
+use ryn_test_rules::ports::port_to_use_again;
 
 use crate::one_computer::Home;
 
@@ -95,7 +96,7 @@ fn a_book_that_stays_open_through_the_switch_counts_each_minute_once() {
 #[test]
 fn a_book_that_a_paired_mac_reads_counts_after_the_server_starts_again() {
     let clock = clock();
-    let a = Home::with_clock(&on(0), &clock);
+    let a = Home::with_clock(&on(port_to_use_again()), &clock);
     let server = a.server();
     let address = server.tcp_address().unwrap();
     let owner = a.client(server.clone(), Arc::new(NoAgent));
@@ -167,7 +168,7 @@ fn a_book_without_a_page_turn_before_the_switch_counts_each_minute() {
 #[test]
 fn a_paired_mac_reads_on_without_a_page_turn_and_a_private_reading_leaves_no_trace() {
     let clock = clock();
-    let a = Home::with_clock(&on(0), &clock);
+    let a = Home::with_clock(&on(port_to_use_again()), &clock);
     let mut server = a.server();
     let address = server.tcp_address().unwrap();
     let owner = a.client(server.clone(), Arc::new(NoAgent));
