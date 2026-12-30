@@ -1,6 +1,6 @@
 use futures::channel::oneshot;
 
-use super::toast::not_live;
+use super::toast::{TOAST_WIDTH, not_live};
 use crate::window::desk::{HeldDone, HeldEntry};
 use crate::window::prelude::*;
 
@@ -258,7 +258,6 @@ impl LibraryWindow {
         focus: &FocusHandle,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        const WIDTH: f32 = 640.;
         const PAD_LEFT: f32 = 14.;
         const PAD: f32 = 8.;
         const GAP: f32 = 12.;
@@ -274,7 +273,7 @@ impl LibraryWindow {
             body.family,
             body.size,
             body.weight,
-            WIDTH - PAD_LEFT - PAD - 2. * edge - parts,
+            TOAST_WIDTH - PAD_LEFT - PAD - 2. * edge - parts,
         );
         let spoken = gpui::A11y::new(gpui::Role::Status)
             .label(ryn_text::text!(
@@ -318,8 +317,8 @@ impl LibraryWindow {
             .items_center()
             .gap(px(GAP))
             .min_w_0()
-            .max_w(px(WIDTH))
-            .when(long, |d| d.w(px(WIDTH)))
+            .max_w(px(TOAST_WIDTH))
+            .when(long, |d| d.w(px(TOAST_WIDTH)))
             .rounded(px(12.))
             .pl(px(PAD_LEFT))
             .pr(px(PAD))

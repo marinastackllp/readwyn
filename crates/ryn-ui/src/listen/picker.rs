@@ -23,7 +23,7 @@ use crate::shared::{Change, open_stores};
 use crate::sheet;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, Size, TextStyled, c, list, list_row, row_text};
-use crate::window::toast::TOAST_OVER_SHEET_TOP;
+use crate::window::toast::{TOAST_MARGIN, TOAST_OVER_SHEET_TOP};
 use ryn_text::text;
 use ryn_view::listen::model;
 
@@ -712,6 +712,7 @@ impl Render for VoicePickerSheet {
                     .top(px(TOAST_OVER_SHEET_TOP))
                     .left_0()
                     .right_0()
+                    .px(px(TOAST_MARGIN))
                     .flex()
                     .justify_center()
                     .child(toast_box(t, failure, None, move |window, cx| {

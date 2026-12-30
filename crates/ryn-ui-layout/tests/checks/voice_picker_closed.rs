@@ -11,10 +11,10 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::settings::state::Tab;
 
-type View = Entity<LibraryWindow>;
-type Step = fn(&mut VisualTestContext);
+pub type View = Entity<LibraryWindow>;
+pub type Step = fn(&mut VisualTestContext);
 
-const CHOICE: (Step, &str) = (
+pub const CHOICE: (Step, &str) = (
     |vcx| click(vcx, Role::RadioButton, "Emma, British"),
     "The setting was not saved. The disk is full.",
 );
@@ -27,7 +27,7 @@ const REMOVAL: (Step, &str) = (
     "The voices were not removed. The disk is full.",
 );
 
-fn open_book(cx: &mut TestAppContext, fails: bool) -> (View, &mut VisualTestContext) {
+pub fn open_book(cx: &mut TestAppContext, fails: bool) -> (View, &mut VisualTestContext) {
     let chapter = chapter("吾輩は猫である。", 4, vec![]);
     let mut book = reader_book("吾輩は猫である", &chapter, 0);
     book.language = Some("ja".into());
