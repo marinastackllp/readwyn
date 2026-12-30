@@ -172,27 +172,44 @@ fn each_shape_paints_at_twice_its_size_with_round_corners() {
 
 /// Not on macOS: the antialiasing of Core Graphics differs slightly from tiny-skia.
 #[cfg(not(target_os = "macos"))]
-#[test]
-fn the_pngs_match_their_reference_images() {
-    let write = std::env::var_os("RYN_REVIEW_CARD_WRITE").is_some();
-    for shape in ReviewShape::ALL {
-        for spoilers in [false, true] {
-            let image = paint(&card(REVIEW, spoilers), shape);
-            let path = reference(shape, spoilers);
-            if write {
-                image.save(&path).unwrap();
-                continue;
-            }
-            let expected = image::open(&path)
-                .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-                .to_rgba8();
-            assert!(
-                image == expected,
-                "{shape:?} differs from {}; write it again with RYN_REVIEW_CARD_WRITE=1",
-                path.display()
-            );
-        }
+fn matches_its_reference_image(shape: ReviewShape, spoilers: bool) {
+    let image = paint(&card(REVIEW, spoilers), shape);
+    let path = reference(shape, spoilers);
+    if std::env::var_os("RYN_REVIEW_CARD_WRITE").is_some() {
+        return image.save(&path).unwrap();
     }
+    let expected = image::open(&path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .to_rgba8();
+    assert!(
+        image == expected,
+        "{shape:?} differs from {}; write it again with RYN_REVIEW_CARD_WRITE=1",
+        path.display()
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_portrait_png_matches_its_reference_image() {
+    matches_its_reference_image(ReviewShape::Portrait, false);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_portrait_png_with_spoilers_matches_its_reference_image() {
+    matches_its_reference_image(ReviewShape::Portrait, true);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_wide_png_matches_its_reference_image() {
+    matches_its_reference_image(ReviewShape::Wide, false);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_wide_png_with_spoilers_matches_its_reference_image() {
+    matches_its_reference_image(ReviewShape::Wide, true);
 }
 
 #[test]

@@ -2,7 +2,7 @@ use gpui::Entity;
 use ryn_api::ReadingPosition;
 
 use super::without_frames_tests::{
-    CHAPTERS, PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of, speak,
+    CHAPTERS, PARAGRAPHS, Reads, WORDS, hear, opened_at, pass, path_of, speak,
 };
 use super::*;
 
@@ -37,8 +37,7 @@ impl Listening<'_> {
                 reader.model.pages.layouts.contains_key(&chapter)
             });
             if loaded {
-                self.cx.executor().advance_clock(Duration::from_secs(1));
-                self.cx.run_until_parked();
+                pass(self.cx, Duration::from_secs(1));
                 return;
             }
         }
