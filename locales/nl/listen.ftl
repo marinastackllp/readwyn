@@ -102,6 +102,7 @@ listen-picker-remove-group = { $quality ->
    *[standard] Haal de standaardstemmen weg…
 }
 listen-picker-remove-voice = Haal { $voice } weg…
+listen-voices-not-removed = De stemmen zijn niet weggehaald. { $reason }
 listen-picker-ready = Klaar
 listen-picker-stop-sample = Stop het fragment
 listen-picker-play-sample = Speel fragment af

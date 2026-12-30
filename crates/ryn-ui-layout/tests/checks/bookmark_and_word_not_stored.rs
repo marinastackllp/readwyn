@@ -9,30 +9,54 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-const OFFLINE: &str = "The other computer is offline.";
-
 type Step = fn(&mut TestAppContext, Fake, bool) -> (Entity<LibraryWindow>, &mut VisualTestContext);
 
-const STEPS: [(&str, Step); 5] = [
-    ("a new bookmark of a book", |cx, fake, close| {
-        toggle_book_bookmark(cx, fake, Vec::new(), close)
-    }),
-    ("the remove of a bookmark of a book", |cx, fake, close| {
-        let first = ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset: 0,
-        };
-        toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
-    }),
-    ("a new bookmark of a comic", |cx, fake, close| {
-        toggle_comic_bookmark(cx, fake, comic(ReadingDirection::LeftToRight), close)
-    }),
-    ("the remove of a bookmark of a comic", |cx, fake, close| {
-        let mut comic = comic(ReadingDirection::LeftToRight);
-        comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
-        toggle_comic_bookmark(cx, fake, comic, close)
-    }),
-    ("a saved word", toggle_word),
+const NO_BOOKMARK: &str = "The bookmark was not saved. The other computer is offline.";
+const BOOKMARK_STAYS: &str = "The bookmark was not removed. The other computer is offline.";
+
+const STEPS: [(&str, Step, &str); 6] = [
+    (
+        "a new bookmark of a book",
+        |cx, fake, close| toggle_book_bookmark(cx, fake, Vec::new(), close),
+        NO_BOOKMARK,
+    ),
+    (
+        "the remove of a bookmark of a book",
+        |cx, fake, close| {
+            let first = ReadingPosition {
+                chapter: "c.xhtml".into(),
+                offset: 0,
+            };
+            toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
+        },
+        BOOKMARK_STAYS,
+    ),
+    (
+        "a new bookmark of a comic",
+        |cx, fake, close| {
+            toggle_comic_bookmark(cx, fake, comic(ReadingDirection::LeftToRight), close)
+        },
+        NO_BOOKMARK,
+    ),
+    (
+        "the remove of a bookmark of a comic",
+        |cx, fake, close| {
+            let mut comic = comic(ReadingDirection::LeftToRight);
+            comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
+            toggle_comic_bookmark(cx, fake, comic, close)
+        },
+        BOOKMARK_STAYS,
+    ),
+    (
+        "a saved word",
+        |cx, fake, close| toggle_word(cx, fake, false, close),
+        "The word was not saved. The other computer is offline.",
+    ),
+    (
+        "the remove of a saved word",
+        |cx, fake, close| toggle_word(cx, fake, true, close),
+        "The word was not removed. The other computer is offline.",
+    ),
 ];
 
 fn bookmark(position: ReadingPosition) -> Bookmark {
@@ -114,9 +138,10 @@ pub fn look_up_word(
 fn toggle_word(
     cx: &mut TestAppContext,
     fake: Fake,
+    saved: bool,
     close: bool,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = look_up_word(cx, fake, false);
+    let (view, vcx) = look_up_word(cx, fake, saved);
     update_reader(&view, vcx, |r, _, cx| {
         assert!(r.model.saved_word_request().is_some(), "the word is found");
         r.toggle_saved_word(cx);
@@ -142,18 +167,24 @@ fn messages(step: Step, fails: bool, close: bool) -> Vec<String> {
 
 #[test]
 fn a_failed_store_after_the_book_closed_says_so_in_the_window() {
-    let shown = STEPS.map(|(what, step)| (what, messages(step, true, true)));
-    assert_eq!(shown, STEPS.map(|(what, _)| (what, vec![OFFLINE.into()])));
+    let shown = STEPS.map(|(what, step, _)| (what, messages(step, true, true)));
+    assert_eq!(
+        shown,
+        STEPS.map(|(what, _, message)| (what, vec![message.into()]))
+    );
 }
 
 #[test]
 fn a_failed_store_in_the_open_book_says_so_in_the_book() {
-    let shown = STEPS.map(|(what, step)| (what, messages(step, true, false)));
-    assert_eq!(shown, STEPS.map(|(what, _)| (what, vec![OFFLINE.into()])));
+    let shown = STEPS.map(|(what, step, _)| (what, messages(step, true, false)));
+    assert_eq!(
+        shown,
+        STEPS.map(|(what, _, message)| (what, vec![message.into()]))
+    );
 }
 
 #[test]
 fn a_store_that_works_after_the_book_closed_shows_no_message() {
-    let shown = STEPS.map(|(what, step)| (what, messages(step, false, true)));
-    assert_eq!(shown, STEPS.map(|(what, _)| (what, Vec::new())));
+    let shown = STEPS.map(|(what, step, _)| (what, messages(step, false, true)));
+    assert_eq!(shown, STEPS.map(|(what, _, _)| (what, Vec::new())));
 }

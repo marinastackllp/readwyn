@@ -102,6 +102,7 @@ listen-picker-remove-group = { $quality ->
    *[standard] 標準音声を削除…
 }
 listen-picker-remove-voice = { $voice }を削除…
+listen-voices-not-removed = 音声は削除されませんでした。{ $reason }
 listen-picker-ready = 準備完了
 listen-picker-stop-sample = サンプルを停止
 listen-picker-play-sample = サンプルを再生

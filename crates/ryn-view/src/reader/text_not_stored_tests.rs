@@ -1,6 +1,6 @@
 use super::*;
 use crate::reader::highlights::{colour_not_saved_text, not_deleted_text};
-use crate::reader::place::setting_not_saved;
+use crate::reader::place::{place_not_saved, setting_not_saved};
 use crate::reader::unsaved::note_not_saved_text;
 use ryn_api::ErrorKind;
 use ryn_api::fault::Fault;
@@ -88,6 +88,7 @@ fn a_change_that_is_not_stored_says_so_once_with_each_reason() {
             colour_not_saved_text(&error),
             not_deleted_text(&error),
             note_not_saved_text(&reason),
+            place_not_saved(error.clone()).message,
             setting_not_saved(error).message,
         ];
         for message in messages.iter().chain(&font_messages(&reason)) {

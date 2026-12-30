@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiResult, Backend, BookId, ChangedNote, LibraryId, ReviewAnswer, ReviewStep, WaitingNote,
-    join_notes, review_text,
+    ApiError, ApiResult, Backend, BookId, ChangedNote, LibraryId, ReviewAnswer, ReviewStep,
+    WaitingNote, join_notes, review_text,
 };
 
 use super::highlights::store_highlight;
@@ -681,7 +681,12 @@ impl NoteStore {
 
     pub fn begin(self, stores: &OpenStores) -> OpenStore<ApiResult<Option<WaitingNote>>> {
         let touched = Touched::highlight_edit(&self.target, &self.edit.id, &self.edit.change);
-        stores.begin_change(touched, move |backend| self.run(backend))
+        stores.begin_change(touched, move |backend| {
+            self.run(backend).map_err(|error| ApiError {
+                message: note_not_saved_text(&error.message),
+                ..error
+            })
+        })
     }
 
     /// Gives the note as the library has it now, if the library took the text in this run. It also

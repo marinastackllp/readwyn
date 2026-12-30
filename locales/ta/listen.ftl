@@ -102,6 +102,7 @@ listen-picker-remove-group = { $quality ->
    *[standard] வழக்கமான குரல்களை அகற்று…
 }
 listen-picker-remove-voice = { $voice }-ஐ அகற்று…
+listen-voices-not-removed = குரல்கள் அகற்றப்படவில்லை. { $reason }
 listen-picker-ready = தயார்
 listen-picker-stop-sample = மாதிரியை நிறுத்து
 listen-picker-play-sample = மாதிரியை இயக்கு

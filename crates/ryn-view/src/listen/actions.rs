@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::{
-    ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenRequest,
+    ApiError, ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenRequest,
     ListenStart, ListenState, ReadingPosition, SpeakSettings,
 };
 
@@ -48,8 +48,19 @@ pub fn stop_pack(
 
 pub fn begin_remove_pack(stores: &OpenStores, pack: String) -> OpenStore<ApiResult<()>> {
     stores.begin_change(Touched::default(), move |backend| {
-        backend.remove_voice_pack(&pack)
+        backend.remove_voice_pack(&pack).map_err(voices_not_removed)
     })
+}
+
+fn voices_not_removed(error: ApiError) -> ApiError {
+    // This message already says that the voices stay.
+    if error.message == ryn_text::text!("core-voices-not-removed") {
+        return error;
+    }
+    ApiError {
+        message: ryn_text::text!("listen-voices-not-removed", reason = error.message.as_str()),
+        ..error
+    }
 }
 
 pub fn begin_choose_voice(
@@ -58,7 +69,9 @@ pub fn begin_choose_voice(
     voice: String,
 ) -> OpenStore<ApiResult<()>> {
     stores.begin_change(Touched::speech(), move |backend| {
-        backend.set_language_voice(&language, Some(&voice))
+        backend
+            .set_language_voice(&language, Some(&voice))
+            .map_err(setting_not_saved)
     })
 }
 

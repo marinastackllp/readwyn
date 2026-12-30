@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
-    Annotation, ApiResult, Backend, BookAccessibility, BookDetail, BookId, DeviceFile, ErrorKind,
-    SendReport, WaitingNote,
+    Annotation, ApiError, ApiResult, Backend, BookAccessibility, BookDetail, BookId, DeviceFile,
+    ErrorKind, SendReport, WaitingNote,
 };
 
 use super::dialog::AnnotationsRequest;
@@ -12,6 +12,7 @@ use super::state::{
     BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete, VoiceNameRequest,
 };
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::reader::highlights::colour_not_saved_text;
 use crate::reader::unsaved::UnsavedNotes;
 
 pub fn load_detail(
@@ -185,6 +186,10 @@ pub fn begin_highlight_edit(
     let pick = picked.begin(&target, &edit);
     stores.begin_change_without_limit(touched, move |backend| {
         pick.store(|| save_annotation(backend, &target, edit))
+            .map_err(|error| ApiError {
+                message: colour_not_saved_text(&error),
+                ..error
+            })
     })
 }
 

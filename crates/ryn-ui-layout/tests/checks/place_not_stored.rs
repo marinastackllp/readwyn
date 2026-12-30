@@ -9,7 +9,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-const AWAY: &str = "The drive is away.";
+const AWAY: &str = "Your place was not saved. The drive is away.";
 
 type View = Entity<LibraryWindow>;
 

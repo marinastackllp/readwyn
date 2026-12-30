@@ -102,6 +102,7 @@ listen-picker-remove-group = { $quality ->
    *[standard] Quitar las voces estándares…
 }
 listen-picker-remove-voice = Quitar { $voice }…
+listen-voices-not-removed = No se quitaron las voces. { $reason }
 listen-picker-ready = Listo
 listen-picker-stop-sample = Detener la muestra
 listen-picker-play-sample = Reproducir una muestra

@@ -102,6 +102,7 @@ listen-picker-remove-group = { $quality ->
    *[standard] 移除标准语音…
 }
 listen-picker-remove-voice = 移除 { $voice }…
+listen-voices-not-removed = 未能移除语音。{ $reason }
 listen-picker-ready = 就绪
 listen-picker-stop-sample = 停止试听
 listen-picker-play-sample = 播放试听
