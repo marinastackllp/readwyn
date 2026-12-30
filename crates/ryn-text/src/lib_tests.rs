@@ -102,6 +102,15 @@ fn a_message_missing_in_a_translation_comes_from_english() {
         texts.message_with("library-books", &[("count", 2.into())]),
         "2 books"
     );
+    let texts = Texts::from_sources(
+        &[
+            ("en", &[("a.ftl", "place = Library\nname = Name\n")]),
+            ("fr", &[("a.ftl", "name =\n    .hint = Nom du livre\n")]),
+        ],
+        &["fr", "en"],
+    );
+    assert_eq!(texts.message("place"), "Library");
+    assert_eq!(texts.message("name"), "Name", "only an attribute in French");
 }
 
 #[test]
