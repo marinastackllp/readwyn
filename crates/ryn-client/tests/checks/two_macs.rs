@@ -7425,6 +7425,16 @@ fn a_step_back_replaces_no_review_of_another_field_of_the_app() {
     );
 }
 
+/// The offline copy did not take the last save, for example on a full disk.
+fn with_the_older_copy(mac: &Mac, library: &LibraryId, book: BookId, save: impl FnOnce()) {
+    let books = kept_dir(mac, library, book);
+    let folder = books.parent().unwrap().with_file_name("details");
+    let file = folder.join(format!("{}.json", book.0));
+    let older = std::fs::read(&file).unwrap();
+    save();
+    std::fs::write(&file, older).unwrap();
+}
+
 #[test]
 fn a_save_over_the_offline_copy_replaces_no_saved_review_that_the_field_did_not_show() {
     let (a, b) = (Mac::new("Mac A"), Mac::new("Mac B"));
@@ -7439,7 +7449,7 @@ fn a_save_over_the_offline_copy_replaces_no_saved_review_that_the_field_did_not_
             .unwrap();
         let mut page = ReviewPage::open(&b, &library, book);
         let long = "Old. My long review.";
-        page.change(long);
+        with_the_older_copy(&b, &library, book, || page.change(long));
         assert_eq!(on_a().as_deref(), Some(long));
         if leaves {
             page.show(other);
@@ -7622,13 +7632,16 @@ fn a_save_over_the_offline_copy_that_opened_during_a_late_check_replaces_no_newe
     let mut page = ReviewPage::open(&b, &library, book);
     page.type_only(long);
     page.state.book.review.begin_check(long);
-    page.change(long);
+    with_the_older_copy(&b, &library, book, || page.change(long));
     assert_eq!(on_a().as_deref(), Some(long));
     let save = page.state.book.review.leave(long).unwrap();
     assert!(page.state.book.review.begin_save(&save));
     page.show(other);
-    let result = page.unsaved.review(save.clone()).run(&b.client);
-    page.answer(&save, result);
+    let mut result = None;
+    with_the_older_copy(&b, &library, book, || {
+        result = Some(page.unsaved.review(save.clone()).run(&b.client));
+    });
+    page.answer(&save, result.unwrap());
     relay.cut_open_connections();
     page.show(book);
     assert_eq!(page.field, "Old.");
@@ -7640,4 +7653,143 @@ fn a_save_over_the_offline_copy_that_opened_during_a_late_check_replaces_no_newe
     page.change("Old. One more word.");
     assert_eq!(on_a().as_deref(), Some(long));
     assert_eq!(page.field, format!("{long}\n\nOld. One more word."));
+}
+
+#[test]
+fn a_waiting_review_shows_as_not_saved_until_the_library_has_it() {
+    use ryn_view::book::ReviewLine;
+    // At `loses_reply`, the offline copy has the typed text already, and the library another one.
+    for (typed, loses_reply) in [("Typed.", false), ("", false), ("Old.", true)] {
+        let way = format!("{typed:?}, loses the reply: {loses_reply}");
+        let (a, mut b, relay, library, book, _) = behind_a_relay();
+        let on_a = || a.client.book(&library, book).unwrap().review;
+        let old = Some("Old.".to_owned());
+        a.client.set_review(&library, book, old).unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        if loses_reply {
+            relay.lose_answers();
+            page.change("Old. More.");
+        }
+        relay.cut_open_connections();
+        page.type_only(typed);
+        page.quit();
+        b.reopen_app();
+        b.client.waiting_notes_come_first().unwrap();
+        b.client.store_notes_of_last_run().unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        assert_eq!(page.field, typed, "{way}");
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::NotSaved, "{way}");
+        page.change(typed);
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::NotSaved, "still away: {way}");
+        relay.open();
+        b.client.check_connection().unwrap();
+        page.change(typed);
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::Saved, "{way}");
+        assert_eq!(on_a().unwrap_or_default(), typed, "{way}");
+        assert_eq!(b.client.waiting_reviews(&library, book, Some("-")), []);
+    }
+}
+
+#[test]
+fn the_offline_copy_has_each_saved_value_of_a_book() {
+    let (_a, b, relay, library, book, _) = behind_a_relay();
+    let client = &b.client;
+    let shelf = "Favourites";
+    client.book(&library, book).unwrap();
+    client
+        .set_status(&library, book, Some(ReadingStatus::ToRead))
+        .unwrap();
+    client.set_rating(&library, book, Some(14)).unwrap();
+    client.record_progress(&library, book, 40.).unwrap();
+    client.set_shelf(&library, book, shelf, true).unwrap();
+    client.set_review_spoilers(&library, book, true).unwrap();
+    client
+        .set_review(&library, book, Some("One.".into()))
+        .unwrap();
+    let change = ryn_api::ReviewChange {
+        review: Some(" Two.\n".into()),
+        replaces: vec![Some("One.".into())],
+    };
+    client.change_review(&library, book, &change).unwrap();
+    relay.cut_open_connections();
+    let copy = client.book(&library, book).unwrap();
+    assert_eq!(copy.review.as_deref(), Some("Two."));
+    assert!(copy.row.reviewed && copy.review_spoilers);
+    assert_eq!(copy.row.rating, Some(14));
+    assert_eq!(copy.row.status, Some(ReadingStatus::ToRead));
+    assert_eq!(copy.row.percent_read, Some(40.));
+    assert!(copy.row.shelves.iter().any(|on| on == shelf));
+    relay.open();
+    client.check_connection().unwrap();
+    client
+        .set_books_status(&library, &[book], Some(ReadingStatus::NextUp))
+        .unwrap();
+    client
+        .set_books_shelf(&library, &[book], shelf, false)
+        .unwrap();
+    client.set_review(&library, book, None).unwrap();
+    relay.cut_open_connections();
+    let copy = client.book(&library, book).unwrap();
+    assert_eq!((copy.review, copy.row.reviewed), (None, false));
+    assert_eq!(copy.row.status, Some(ReadingStatus::NextUp));
+    assert!(!copy.row.shelves.iter().any(|on| on == shelf));
+}
+
+#[test]
+fn a_refused_save_gives_the_review_of_the_library_to_the_offline_copy() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    b.client.book(&library, book).unwrap();
+    let new = Some("New.".to_owned());
+    a.client.set_review(&library, book, new.clone()).unwrap();
+    let change = ryn_api::ReviewChange {
+        review: Some("Typed.".into()),
+        replaces: vec![None],
+    };
+    let answer = b.client.change_review(&library, book, &change).unwrap();
+    assert_eq!(answer, ryn_api::ReviewAnswer::Other(new.clone()));
+    relay.cut_open_connections();
+    assert_eq!(b.client.book(&library, book).unwrap().review, new);
+}
+
+#[test]
+fn the_end_of_the_process_during_a_slow_save_loses_no_later_text_of_the_quit() {
+    use ryn_view::book::{BookTarget, NoteEdit};
+    let (a, mut b, relay, library, book, id) = behind_a_relay();
+    let unsaved = UnsavedNotes::default();
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    let typed = |text: &str, opened: Option<&str>| {
+        let change = HighlightChange::note(Some(text.to_owned()));
+        let edit = NoteEdit {
+            id: id.clone(),
+            change,
+        };
+        unsaved.book_page_note(target.clone(), edit, Some(opened.map(str::to_owned)))
+    };
+    b.client.book(&library, book).unwrap();
+    typed("A", None).run(&b.client).unwrap();
+    let slow = typed("B", Some("A"));
+    let (asks, goes_on) = hold_an_answer(&a, &relay, |call| format!("{call:?}").contains("Update"));
+    let file = b.paths.app_support.join("waiting-notes.json");
+    std::thread::scope(|scope| {
+        let runs = scope.spawn(|| slow.run(&b.client).map(drop));
+        asks();
+        typed("A", Some("B"));
+        let quits = scope.spawn(|| unsaved.stop_at_end(&b.client));
+        wait_until("the text on the disk", || file.exists());
+        drop(goes_on);
+        runs.join().unwrap().unwrap();
+        assert_eq!(quits.join().unwrap().len(), 1);
+    });
+    assert_eq!(page_of(&a, &library, book, &id).note.as_deref(), Some("B"));
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    b.client.store_notes_of_last_run().unwrap();
+    assert_eq!(page_of(&b, &library, book, &id).note.as_deref(), Some("A"));
+    assert!(!file.exists());
 }
