@@ -868,6 +868,6 @@ fn the_undo_of_a_delete_ends_after_its_time_under_a_reader() {
         settle(vcx);
         update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
         assert_eq!(toast(vcx), None, "{screen:?}");
-        assert!(view.read_with(vcx, |v, _| v.state.book.pending_undos.is_empty()));
+        assert!(view.read_with(vcx, |v, _| v.state.undos.is_empty()));
     }
 }

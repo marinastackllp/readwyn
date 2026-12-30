@@ -70,6 +70,7 @@ filter = """
 | (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_call_whose_library_does_not_open_leaves_no_library))
 | (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done))
 | (binary_id(ryn-core::checks) & test(=import_faults::a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark))
+| (binary_id(ryn-core::checks) & test(=listening::an_audiobook_is_made_while_the_record_reads_and_takes_no_change))
 | (binary_id(ryn-core::checks) & test(=reader_fonts::a_refused_face_leaves_the_stored_face_that_did_not_read_at_the_add))
 | (binary_id(ryn-core::checks) & test(=jobs_through_the_switch::a_list_of_handed_jobs_that_neither_goes_nor_empties_shows_its_jobs_as_failed))
 | (binary_id(ryn-core::checks) & test(=libraries_list_that_does_not_save::a_new_library_whose_list_does_not_save_leaves_nothing))

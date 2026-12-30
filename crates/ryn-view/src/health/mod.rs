@@ -40,14 +40,7 @@ pub struct HealthState {
     pub asked: Asks,
     pub(crate) findings_asked: Asks,
     pub show_ignored: bool,
-    pub undo: Option<PendingNotDuplicates>,
     fields_save: Option<fields::FieldsSave>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PendingNotDuplicates {
-    pub request: NotDuplicatesRequest,
-    pub message: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -229,14 +222,6 @@ impl HealthState {
 
     pub fn toggle_ignored(&mut self) {
         self.show_ignored = !self.show_ignored;
-    }
-
-    pub fn offer_undo(&mut self, request: NotDuplicatesRequest, message: u64) {
-        self.undo = Some(PendingNotDuplicates { request, message });
-    }
-
-    pub fn take_undo(&mut self) -> Option<NotDuplicatesRequest> {
-        self.undo.take().map(|pending| pending.request)
     }
 
     pub fn open_duplicate_merge(&mut self, index: usize) -> bool {
@@ -461,14 +446,6 @@ impl ViewState {
     pub fn apply_marked_not_duplicates(&mut self) {
         self.notices
             .info(ryn_text::text!("health-rules-marked-not-duplicates"));
-    }
-
-    pub fn health_undo_offered(&self, message: u64) -> bool {
-        self.health
-            .undo
-            .as_ref()
-            .is_some_and(|pending| pending.message == message)
-            && self.notices.message.is_some()
     }
 
     pub fn ignored_toggle(&self, check: Check) -> Option<String> {

@@ -214,6 +214,9 @@ pub enum AudiobookState {
         percent: u32,
         #[serde(default)]
         seconds_left: Option<u64>,
+        /// The voice that the audiobook is made in. `voice` is the voice of the book.
+        #[serde(default)]
+        voice_id: String,
         #[serde(default)]
         voice: Option<VoiceOption>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

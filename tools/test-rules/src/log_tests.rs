@@ -557,6 +557,37 @@ fn a_test_passes_by_name_only_in_a_run_that_ended() {
 }
 
 #[test]
+fn a_child_that_fails_in_a_test_that_passes_is_no_failed_test() {
+    let child = "\nrunning 1 test\ntest a::q ... FAILED\n\nfailures:\n\n---- a::q stdout ----\n\n\
+                 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out\n\n";
+    let good = "test a::q ... ok\ntest a::b ... ok\n\n\
+                test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let bad = good
+        .replace("a::b ... ok", "a::b ... FAILED")
+        .replace("ok. 3 passed; 0 failed", "FAILED. 2 passed; 1 failed");
+    let rerun = "error: test failed, to rerun pass `-p ryn-convert --lib`\n";
+    let start = format!("{RUN_START}test a::c ... ok\n{child}");
+    let passed = format!("{start}{good}");
+    assert_eq!(failed_tests(&passed), [""; 0]);
+    let failed = format!("{start}{bad}{rerun}");
+    let names = ["ryn_convert a::q", "ryn_convert a::b"];
+    assert_eq!(failed_tests(&failed), names);
+    assert_eq!(failed_tests(&format!("{passed}{failed}")), names);
+    assert_eq!(failed_tests(&format!("{failed}{passed}")), names);
+    let crashed = format!("{start}test a::q ... ok\n{rerun}");
+    assert_eq!(failed_tests(&crashed), names[..1]);
+
+    let fail = "        FAIL [   0.100s] (1/2) ryn-core books::adds\n";
+    let output = "  stdout ───\n\n    running 1 test\n    test books::adds ... FAILED\n\n    \
+                  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out\n";
+    let start = " Nextest run ID 0-1 with nextest profile: default\n    Starting 2 tests\n";
+    for nextest in [fail.to_owned(), format!("{start}{fail}{output}{fail}")] {
+        let log = format!("{passed}{nextest}");
+        assert_eq!(failed_tests(&log), ["ryn-core books::adds"], "{log}");
+    }
+}
+
+#[test]
 fn each_run_of_the_doctests_of_a_crate_has_its_own_count() {
     let first = "   Doc-tests x\n\nrunning 2 tests\ntest src/a.rs - a (line 3) ... ok\n\
                  test src/a.rs - b (line 9) ... ok\n\n\

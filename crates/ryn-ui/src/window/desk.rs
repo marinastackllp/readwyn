@@ -82,6 +82,7 @@ pub struct LibraryDesk {
     pub message_seq: u64,
     pub toast_hovered: std::cell::Cell<bool>,
     pub toast_focused: std::cell::Cell<bool>,
+    pub(crate) toast_left: Option<ToastLeft>,
     pub book_cursor: Option<ryn_api::BookId>,
     pub cursor_shown: Option<ryn_api::BookId>,
     pub book_columns: usize,
@@ -116,6 +117,13 @@ pub struct LibraryDesk {
     pub(crate) held: Vec<HeldEntry>,
     pub(crate) late_edit: Option<super::late::LateEdit>,
     pub(crate) mouse_down: Vec<gpui::MouseButton>,
+}
+
+pub(crate) struct ToastLeft {
+    pub(crate) message: u64,
+    pub(crate) place: FocusHandle,
+    pub(crate) surface: FocusHandle,
+    pub(crate) field_acts: u64,
 }
 
 pub(crate) type HeldRun = Box<dyn FnOnce(&dyn ryn_api::Backend) -> ryn_api::ApiResult<()> + Send>;
@@ -210,6 +218,9 @@ pub(crate) struct WindowFocus {
     pub(crate) nav_sync: FocusHandle,
     pub(crate) device_more: FocusHandle,
     pub(crate) toast_eject: FocusHandle,
+    pub(crate) toast_undo: FocusHandle,
+    pub(crate) toast_reveal: FocusHandle,
+    pub(crate) toast_dismiss: FocusHandle,
     pub(crate) sync_directions: [FocusHandle; 2],
     pub(crate) sync_cards: [FocusHandle; 2],
     pub(crate) sync_result: Option<ryn_api::SyncDirection>,

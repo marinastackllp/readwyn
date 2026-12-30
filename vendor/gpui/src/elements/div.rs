@@ -2046,6 +2046,7 @@ impl Interactivity {
                 }
 
                 let mut tab_group = None;
+                let mut trap = None;
                 if self.tab_group {
                     tab_group = self.tab_index;
                 }
@@ -2056,7 +2057,12 @@ impl Interactivity {
                         std::hash::Hash::hash(id, &mut hasher);
                         std::hash::Hasher::finish(&hasher)
                     });
-                    window.next_frame.traps.push(key);
+                    trap = Some(window.next_frame.traps.len());
+                    let start = window.next_frame.tab_stops.paint_index();
+                    window.next_frame.traps.push(crate::tab_stop::TabTrap {
+                        key,
+                        inside: start..start,
+                    });
                 }
                 if let Some(focus_handle) = &self.tracked_focus_handle {
                     // Readwyn: a control (an element with a click listener) that tracks a
@@ -2225,6 +2231,10 @@ impl Interactivity {
                         });
                     });
                 });
+                if let Some(trap) = trap {
+                    window.next_frame.traps[trap].inside.end =
+                        window.next_frame.tab_stops.paint_index();
+                }
                 window.next_frame.a11y.pop(a11y_pushed);
 
                 // Readwyn: the place of the focused element, or of the control that a
