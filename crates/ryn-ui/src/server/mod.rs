@@ -79,7 +79,7 @@ impl LibraryWindow {
                         }
                     });
                 }
-                if let Some(reader) = &self.reader {
+                for reader in self.reader.iter().chain(self.prepared_reader()) {
                     let settings = *settings;
                     reader.update(cx, |reader, cx| {
                         if reader.model.doc.settings != settings {

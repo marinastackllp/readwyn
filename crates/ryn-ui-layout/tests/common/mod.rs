@@ -228,6 +228,7 @@ pub struct Fake {
     pub on_library_stats: OnCall,
     pub on_add_books: OnCall,
     pub on_open_reader: OnCall,
+    pub on_reader_settings: OnCall,
     pub on_store_place: OnCall,
     /// The library then answers with the last place that it stored.
     pub keeps_places: bool,
@@ -444,6 +445,7 @@ impl Fake {
             on_library_stats: Arc::default(),
             on_add_books: Arc::default(),
             on_open_reader: Arc::default(),
+            on_reader_settings: Arc::default(),
             on_store_place: Arc::default(),
             keeps_places: false,
             other_place: Arc::default(),
@@ -1657,11 +1659,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
-        Ok(self
-            .stored_reader
-            .lock()
-            .unwrap()
-            .unwrap_or(self.reader_settings))
+        let stored = *self.stored_reader.lock().unwrap();
+        call_back(&self.on_reader_settings);
+        Ok(stored.unwrap_or(self.reader_settings))
     }
     fn reading_time_left(
         &self,
