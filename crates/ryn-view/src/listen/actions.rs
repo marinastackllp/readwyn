@@ -291,7 +291,6 @@ pub fn audiobook(
     backend.audiobook(library, book)
 }
 
-/// The step before it is done, so its error must not have the sentence of that step.
 fn audiobook_after(
     backend: &dyn Backend,
     library: &LibraryId,

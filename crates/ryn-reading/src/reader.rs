@@ -39,7 +39,6 @@ pub fn format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
     }
 }
 
-/// For a file that no add replaces: an opened file, or an offline copy.
 pub fn copy_format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
     match format_fault(path, &error) {
         Some(fault) => fault.error(),
