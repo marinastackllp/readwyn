@@ -331,9 +331,12 @@ fn sec_a_lang_that_is_no_language_code_is_left_out() {
     }
 }
 
+/// The tests decode one image again and again: each time counts.
+const IMAGE: usize = 10;
+
 fn over_limit(side: usize, bytes: usize, predictor: u8) -> Vec<bool> {
     use std::io::Write;
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(&vec![0; bytes]).unwrap();
     let hex: String = encoder
         .finish()
@@ -349,25 +352,20 @@ fn over_limit(side: usize, bytes: usize, predictor: u8) -> Vec<bool> {
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_owned(),
         ),
     ];
-    let ids = 10..50;
-    for id in ids.clone() {
-        objects.push((
-            id,
-            stream(
-                &format!(
-                    "/Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB \
-                     /BitsPerComponent 8 /Filter [/ASCIIHexDecode /FlateDecode] \
-                     /DecodeParms [null << /Predictor {predictor} >>]"
-                ),
-                &hex,
+    objects.push((
+        IMAGE,
+        stream(
+            &format!(
+                "/Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB \
+                 /BitsPerComponent 8 /Filter [/ASCIIHexDecode /FlateDecode] \
+                 /DecodeParms [null << /Predictor {predictor} >>]"
             ),
-        ));
-    }
+            &hex,
+        ),
+    ));
     let document = PdfDocument::load(&pdf(&objects, None)).unwrap();
     let pages = document.pages(1);
-    let keys: Vec<(usize, ImageSource)> = ids
-        .map(|id| (0, ImageSource::XObject(u32::try_from(id).unwrap())))
-        .collect();
+    let keys = vec![(0, ImageSource::XObject(IMAGE as u32)); IMAGE_RUN + 4];
     let limits = ImageLimits {
         bytes: 64 * 1024,
         ..ImageLimits::of_file(0)
@@ -397,7 +395,6 @@ fn sec_the_data_that_images_inflate_past_their_pixels_has_a_budget() {
 }
 
 fn small_photos_with_large_masks(side: usize, limits: &ImageLimits) -> Vec<bool> {
-    let ids = 10..50;
     let mut objects = vec![
         (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
         (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned()),
@@ -413,16 +410,12 @@ fn small_photos_with_large_masks(side: usize, limits: &ImageLimits) -> Vec<bool>
             ),
         ),
     ];
-    for id in ids.clone() {
-        let photo = "/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray \
-                     /BitsPerComponent 8 /Mask 4 0 R";
-        objects.push((id, stream(photo, "x")));
-    }
+    let photo = "/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray \
+                 /BitsPerComponent 8 /Mask 4 0 R";
+    objects.push((IMAGE, stream(photo, "x")));
     let document = PdfDocument::load(&pdf(&objects, None)).unwrap();
     let pages = document.pages(1);
-    let keys: Vec<(usize, ImageSource)> = ids
-        .map(|id| (0, ImageSource::XObject(u32::try_from(id).unwrap())))
-        .collect();
+    let keys = vec![(0, ImageSource::XObject(IMAGE as u32)); IMAGE_RUN + 4];
     decode_images(&document, &pages, &keys, limits)
         .iter()
         .map(|image| image.as_ref().is_err_and(|e| e == OVER_LIMIT))

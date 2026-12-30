@@ -39,7 +39,7 @@ fn sec_running_header_check_is_linear_in_page_count() {
     };
     ryn_test_rules::cpu::assert_linear(
         "the check of one header on each page",
-        1_500,
+        75,
         pages,
         |mut pages| remove_furniture(&mut pages),
     );

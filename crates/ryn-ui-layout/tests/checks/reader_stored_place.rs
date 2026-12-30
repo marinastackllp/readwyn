@@ -48,8 +48,10 @@ impl Reading<'_> {
         fake.reader = Some((book, chapter));
         let appearance = ryn_api::Appearance::default();
         let (view, vcx) = open(cx, fake, appearance, WIDTH, height);
-        update(&view, vcx, |v, _, cx| v.select_book(ryn_api::BookId(1), cx));
-        update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+        update(&view, vcx, |v, w, cx| {
+            v.select_book(ryn_api::BookId(1), cx);
+            v.open_reader(w, cx);
+        });
         settle(vcx);
         rest(vcx);
         Reading {
@@ -157,40 +159,44 @@ fn scrolled_into_the_last_chapter(reading: &mut Reading) {
 }
 
 #[test]
-fn a_short_last_chapter_keeps_its_stored_place_in_a_higher_window_and_a_smaller_text() {
-    let changes: [(&str, (f32, f32), Act, Act); 3] = [
-        (
-            "a higher window",
-            (19., 450.),
-            |r| r.window(WIDTH, 1300.),
-            |r| r.window(WIDTH, 450.),
-        ),
-        (
-            "full screen",
-            (19., 600.),
-            |r| r.window(WIDTH, 1080.),
-            |r| r.window(WIDTH, 600.),
-        ),
-        (
-            "a smaller text",
-            (26., 800.),
-            |r| r.text(14.),
-            |r| r.text(26.),
-        ),
-    ];
-    for (what, (font_size, height), change, undo) in changes {
-        let mut cx = TestAppContext::single();
-        let shape = (ReadingView::Scroll, font_size, height);
-        let mut reading = Reading::open(&mut cx, shape, SHORT, 2, Some((0, 700)));
-        scrolled_into_the_last_chapter(&mut reading);
-        let (before, top) = (reading.keep(), reading.top());
-        change(&mut reading);
-        assert_eq!(reading.top().0, 0, "{what}: the view shows two chapters");
-        reading.assert_kept(&before, what);
-        undo(&mut reading);
-        reading.assert_kept(&before, &format!("{what}, undone"));
-        assert_eq!(reading.top(), top, "{what}, undone");
-    }
+fn a_short_last_chapter_keeps_its_stored_place_in_a_higher_window() {
+    assert_the_short_chapter_keeps_its_place(
+        (19., 450.),
+        |r| r.window(WIDTH, 1300.),
+        |r| r.window(WIDTH, 450.),
+    );
+}
+
+#[test]
+fn a_short_last_chapter_keeps_its_stored_place_in_full_screen() {
+    assert_the_short_chapter_keeps_its_place(
+        (19., 600.),
+        |r| r.window(WIDTH, 1080.),
+        |r| r.window(WIDTH, 600.),
+    );
+}
+
+#[test]
+fn a_short_last_chapter_keeps_its_stored_place_in_a_smaller_text() {
+    assert_the_short_chapter_keeps_its_place((26., 800.), |r| r.text(14.), |r| r.text(26.));
+}
+
+fn assert_the_short_chapter_keeps_its_place(
+    (font_size, height): (f32, f32),
+    change: Act,
+    undo: Act,
+) {
+    let mut cx = TestAppContext::single();
+    let shape = (ReadingView::Scroll, font_size, height);
+    let mut reading = Reading::open(&mut cx, shape, SHORT, 2, Some((0, 700)));
+    scrolled_into_the_last_chapter(&mut reading);
+    let (before, top) = (reading.keep(), reading.top());
+    change(&mut reading);
+    assert_eq!(reading.top().0, 0, "the view shows two chapters");
+    reading.assert_kept(&before, "changed");
+    undo(&mut reading);
+    reading.assert_kept(&before, "undone");
+    assert_eq!(reading.top(), top, "undone");
 }
 
 #[test]
@@ -226,7 +232,16 @@ fn a_page_of_a_short_last_chapter_keeps_its_stored_place_in_the_view_scroll() {
 }
 
 #[test]
-fn a_book_that_opens_stores_no_place_before_a_move() {
+fn a_book_that_opens_inside_a_page_stores_no_place_before_a_move() {
+    assert_no_place_before_a_move(ReadingView::Pages, 4000);
+}
+
+#[test]
+fn a_book_that_opens_in_the_last_screen_stores_no_place_before_a_move() {
+    assert_no_place_before_a_move(ReadingView::Scroll, 12600);
+}
+
+fn assert_no_place_before_a_move(view: ReadingView, at: u32) {
     let changes: [(&str, Act); 5] = [
         ("the open", |_| {}),
         ("a larger text", |r| r.text(26.)),
@@ -241,21 +256,18 @@ fn a_book_that_opens_stores_no_place_before_a_move() {
             })
         }),
     ];
-    // Inside a page, and in the last screen.
-    for (view, at) in [(ReadingView::Pages, 4000), (ReadingView::Scroll, 12600)] {
-        let mut cx = TestAppContext::single();
-        let shape = (view, 19., 800.);
-        let mut reading = Reading::open(&mut cx, shape, 40, 1, Some((0, at)));
-        let percent = reading.percent();
-        assert_eq!(percent, u64::from(at) * 100 / 12799, "{view:?}, {at}");
-        let before = Kept {
-            stored: vec![],
-            place: None,
-            percent,
-        };
-        for (what, change) in changes {
-            change(&mut reading);
-            reading.assert_kept(&before, &format!("{view:?}, {at}, {what}"));
-        }
+    let mut cx = TestAppContext::single();
+    let shape = (view, 19., 800.);
+    let mut reading = Reading::open(&mut cx, shape, 40, 1, Some((0, at)));
+    let percent = reading.percent();
+    assert_eq!(percent, u64::from(at) * 100 / 12799);
+    let before = Kept {
+        stored: vec![],
+        place: None,
+        percent,
+    };
+    for (what, change) in changes {
+        change(&mut reading);
+        reading.assert_kept(&before, what);
     }
 }

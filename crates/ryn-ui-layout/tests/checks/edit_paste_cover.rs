@@ -11,7 +11,7 @@ fn the_paste_key_in_a_field_of_the_sheet_takes_an_image_as_the_cover() {
     let sources = books.cover_sources.clone();
     let (view, vcx) = open_page(&mut cx, books);
     press(vcx, &shortcut("cmd-e"));
-    vcx.simulate_input("New ");
+    type_text(vcx, "New ");
     settle(vcx);
     let title = view.read_with(vcx, |v, _| v.edit_form().unwrap().values.title.clone());
     assert!(title.contains("New "), "{title:?}");

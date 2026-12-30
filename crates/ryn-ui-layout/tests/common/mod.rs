@@ -6,8 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui::{
-    BackgroundExecutor, Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent,
-    TestAppContext, TouchPhase, VisualTestContext, point, px, size,
+    AppContext as _, BackgroundExecutor, Bounds, Context, Entity, Modifiers, Pixels, Point, Render,
+    ScrollDelta, ScrollWheelEvent, Size, TestAppContext, TouchPhase, VisualContext as _,
+    VisualTestContext, Window, WindowBounds, WindowOptions, point, px, size,
 };
 use ryn_api::health::DetailField;
 use ryn_api::*;
@@ -2225,6 +2226,26 @@ pub fn open(
     width: f32,
     height: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_as(cx, backend, appearance, size(px(width), px(height)), false)
+}
+
+pub fn open_a11y(
+    cx: &mut TestAppContext,
+    backend: Fake,
+    appearance: Appearance,
+    width: f32,
+    height: f32,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_as(cx, backend, appearance, size(px(width), px(height)), true)
+}
+
+fn open_as(
+    cx: &mut TestAppContext,
+    backend: Fake,
+    appearance: Appearance,
+    size: Size<Pixels>,
+    a11y: bool,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     // Without a scene, the 3D library shows the same with a GPU and without one.
     ryn_ui::library3d::draw_no_scene();
     cx.update(|cx| {
@@ -2240,8 +2261,34 @@ pub fn open(
         backend.change_bookmarks(book, |kept| kept.extend(marks));
     }
     let backend = Arc::new(backend);
-    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
-    vcx.simulate_resize(size(px(width), px(height)));
+    open_view(cx, size, a11y, move |window, cx| {
+        LibraryWindow::new(backend, window, cx)
+    })
+}
+
+/// The window has its size and its accessibility tree from its first frame: a change of one of them
+/// draws the window again.
+pub fn open_view<V: Render>(
+    cx: &mut TestAppContext,
+    size: Size<Pixels>,
+    a11y: bool,
+    build: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+) -> (Entity<V>, &mut VisualTestContext) {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(Point::default(), size))),
+        ..Default::default()
+    };
+    let window = cx.before_frame(|cx| {
+        cx.update(|cx| {
+            cx.open_window(options, |window, cx| {
+                window.set_a11y_forced(a11y);
+                cx.new(|cx| build(window, cx))
+            })
+        })
+    });
+    let window = window.expect("a window");
+    let view = window.root(cx).expect("the view of the window");
+    let vcx = VisualTestContext::from_window(*window, cx).into_mut();
     settle(vcx);
     (view, vcx)
 }
@@ -2314,9 +2361,14 @@ pub fn update<R>(
     vcx: &mut VisualTestContext,
     f: impl FnOnce(&mut LibraryWindow, &mut gpui::Window, &mut gpui::Context<LibraryWindow>) -> R,
 ) -> R {
-    let r = view.update_in(vcx, f);
+    let window = vcx.window_handle();
+    let r = vcx.before_frame(|cx| {
+        window.update(cx, |_, window, cx| {
+            view.update(cx, |v, cx| f(v, window, cx))
+        })
+    });
     settle(vcx);
-    r
+    r.expect("the window is open")
 }
 
 pub fn highlight(id: &str, chapter: &str) -> Annotation {
@@ -2396,16 +2448,46 @@ pub const PROSE: &str = "Some discouragement, some faintness of heart at the new
 
 pub fn open_reader(
     cx: &mut TestAppContext,
-    mut fake: Fake,
+    fake: Fake,
     book: ReaderBook,
     chapter: RenderChapter,
     width: f32,
     height: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    fake.reader = Some((book, chapter));
-    let (view, vcx) = open(cx, fake, Appearance::default(), width, height);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    open_reader_as(
+        cx,
+        fake,
+        (book, chapter),
+        size(px(width), px(height)),
+        false,
+    )
+}
+
+pub fn open_reader_a11y(
+    cx: &mut TestAppContext,
+    fake: Fake,
+    book: ReaderBook,
+    chapter: RenderChapter,
+    width: f32,
+    height: f32,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_reader_as(cx, fake, (book, chapter), size(px(width), px(height)), true)
+}
+
+fn open_reader_as(
+    cx: &mut TestAppContext,
+    mut fake: Fake,
+    book: (ReaderBook, RenderChapter),
+    size: Size<Pixels>,
+    a11y: bool,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    fake.reader = Some(book);
+    let (view, vcx) = open_as(cx, fake, Appearance::default(), size, false);
+    update(&view, vcx, |v, w, cx| {
+        w.set_a11y_forced(a11y);
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     assert!(
         view.read_with(vcx, |v, cx| v
             .reader
@@ -2426,9 +2508,14 @@ pub fn update_reader<R>(
     ) -> R,
 ) -> R {
     let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
-    let r = reader.update_in(vcx, f);
+    let window = vcx.window_handle();
+    let r = vcx.before_frame(|cx| {
+        window.update(cx, |_, window, cx| {
+            reader.update(cx, |r, cx| f(r, window, cx))
+        })
+    });
     settle(vcx);
-    r
+    r.expect("the window is open")
 }
 
 pub fn read_reader<R>(

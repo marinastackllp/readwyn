@@ -3,7 +3,9 @@ use std::slice::from_ref;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, HighlightChange, LibraryId, NewHighlight, NoteEnd, WaitingNote};
+use ryn_api::{
+    BookId, HighlightChange, LibraryId, NewHighlight, NoteEnd, ReviewAnswer, WaitingNote,
+};
 use ryn_client::Client;
 
 use crate::other_computer::highlight_with;
@@ -575,6 +577,54 @@ fn a_waiting_review_replaces_no_review_that_the_user_did_not_replace_and_stays_i
         app.start_again();
         assert_eq!(app.review().as_deref(), Some("From another computer"));
         assert_eq!(app.in_the_file(), typed);
+    }
+}
+
+#[test]
+fn a_stored_review_that_stays_in_the_file_does_not_come_back_after_a_change() {
+    let more = Some("Read this again and more");
+    let saves: [fn(&App, Option<&str>); 2] = [App::set_review, |app, later| {
+        let change = app.typed_review(later, &[Some(TYPED)]).review_change();
+        let answer = (app.mac.client).change_review(&app.library, app.book, &change);
+        assert_eq!(answer, Ok(ReviewAnswer::Stored));
+    }];
+    for (n, save) in saves.into_iter().enumerate() {
+        for (later, page_ends_it) in [(more, false), (None, false), (more, true)] {
+            let way = format!("{n}, {later:?}, {page_ends_it}");
+            let mut app = App::new();
+            app.set_review(Some("Old"));
+            app.quit_with(&app.typed_review(Some(TYPED), &[Some("Old")]));
+            let waiting = std::fs::read(app.file()).unwrap();
+            app.start_again();
+            std::fs::write(app.file(), &waiting).unwrap();
+            assert_eq!(app.undecided(), [], "{way}");
+            assert_eq!(app.in_the_file(), [], "{way}");
+            if !page_ends_it {
+                std::fs::write(app.file(), &waiting).unwrap();
+            }
+            save(&app, later);
+            assert_eq!(app.in_the_file(), [], "{way}");
+            app.start_again();
+            assert_eq!(app.review().as_deref(), later, "{way}");
+            assert_eq!(app.undecided(), [], "{way}");
+        }
+    }
+}
+
+#[test]
+fn a_stored_review_that_stays_in_the_file_does_not_wait_if_another_computer_changes_the_review() {
+    let mut app = App::new();
+    app.set_review(Some("Old"));
+    app.quit_with(&app.typed_review(Some(TYPED), &[Some("Old")]));
+    let waiting = std::fs::read(app.file()).unwrap();
+    app.start_again();
+    assert_eq!(app.review().as_deref(), Some(TYPED));
+    std::fs::write(app.file(), &waiting).unwrap();
+    for by_others in ["Old", "New"] {
+        let library = app.mac.server.core();
+        let review = Some(by_others.to_owned());
+        library.set_review(&app.library, app.book, review).unwrap();
+        assert_eq!(app.undecided(), [], "{by_others}");
     }
 }
 

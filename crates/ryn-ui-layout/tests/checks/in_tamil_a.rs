@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use crate::common::*;
+use gpui::TestAppContext;
 use gpui::accesskit::Role;
-use gpui::{TestAppContext, px, size};
 use ryn_api::*;
 use ryn_text::text;
 use ryn_ui::settings::SettingsWindow;
@@ -37,11 +37,12 @@ fn the_buttons_of_a_library_go_under_its_lines() {
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
     let backend = Arc::new(backend);
-    let (_view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(backend, Tab::Libraries, window, cx)
-    });
-    vcx.simulate_resize(size(px(880.), px(900.)));
-    settle(vcx);
+    let (_view, vcx) = open_view(
+        &mut cx,
+        gpui::size(gpui::px(880.), gpui::px(900.)),
+        false,
+        move |window, cx| SettingsWindow::new(backend, Tab::Libraries, window, cx),
+    );
     let name = bounds(vcx, "library-name-1");
     let rename = bounds(vcx, "library-rename-1");
     assert!(
@@ -55,14 +56,13 @@ fn continue_of_a_stopped_audiobook_goes_under_its_line() {
     ryn_test_rules::own_process!();
     in_language("ta");
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         &mut cx,
         Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
         Appearance::default(),
         1280.,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, _, cx| {
         let target = v.state.book_target().expect("the book is on screen");

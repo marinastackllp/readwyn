@@ -145,7 +145,7 @@ fn a_rating_reads_in_stars() {
 fn a_half_star_counts_its_whole_stars() {
     assert_eq!(rating_words(6), "1½ stars");
     let half = |language, stars: &str, whole: i64| {
-        ryn_text::texts_of(language).message_with(
+        ryn_text::texts_of_file(language, "smart.ftl").message_with(
             "smart-rating-stars-half",
             &[("stars", stars.into()), ("whole", whole.into())],
         )

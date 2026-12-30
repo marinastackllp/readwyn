@@ -391,7 +391,7 @@ fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one() {
 #[test]
 fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 1);
     book.bookmarks = vec![mark("one", 0), mark("two", 2000)];
     let (view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);

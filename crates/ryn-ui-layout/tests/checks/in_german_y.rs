@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::common::*;
-use gpui::{TestAppContext, px, size};
+use gpui::TestAppContext;
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
@@ -23,11 +23,12 @@ fn the_separator_dot_of_open_now_stays_on_the_line_of_the_name() {
             );
         });
         let backend = Arc::new(backend);
-        let (_view, vcx) = cx.add_window_view(move |window, cx| {
-            SettingsWindow::new(backend, Tab::Libraries, window, cx)
-        });
-        vcx.simulate_resize(size(px(width), px(900.)));
-        settle(vcx);
+        let (_view, vcx) = open_view(
+            &mut cx,
+            gpui::size(gpui::px(width), gpui::px(900.)),
+            false,
+            move |window, cx| SettingsWindow::new(backend, Tab::Libraries, window, cx),
+        );
         let name = bounds(vcx, "library-name-text-0");
         let dot = bounds(vcx, "library-open-now-dot-0");
         let note = bounds(vcx, "library-open-now-0");

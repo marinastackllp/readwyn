@@ -152,8 +152,7 @@ fn the_review_of_add_books_stays_at_a_switch_and_names_its_library() {
     let mut cx = TestAppContext::single();
     let mut fake = panel();
     fake.libraries.push(library("work", "Work library"));
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     let report = AddReport {
         review: vec![AddMatch {
             path: "/in/Middlemarch.epub".into(),

@@ -2,7 +2,7 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource};
@@ -34,56 +34,98 @@ pub const SYSTEM: &str = if cfg!(target_os = "macos") {
 
 pub struct Texts {
     language: String,
-    bundles: Vec<FluentBundle<FluentResource>>,
-    /// `None`: the message has no text without arguments.
+    chain: Vec<Arc<Messages>>,
+}
+
+struct Messages {
+    bundle: FluentBundle<FluentResource>,
+    /// Each message with a value. `None`: the message has no text without arguments.
     plain: HashMap<String, OnceLock<Option<String>>>,
     errors: Vec<String>,
 }
 
-impl Texts {
-    pub fn from_sources(sources: &[(&str, &[(&str, &str)])], chain: &[&str]) -> Texts {
-        let mut bundles = Vec::new();
+impl Messages {
+    fn read(language: &str, files: &[(&str, &str)]) -> Messages {
         let mut errors = Vec::new();
         let mut plain = HashMap::new();
-        for language in chain {
-            let Some((_, files)) = sources.iter().find(|(name, _)| name == language) else {
-                continue;
-            };
-            let id: LanguageIdentifier = language.parse().unwrap_or_default();
-            let mut bundle = FluentBundle::new_concurrent(vec![id]);
-            bundle.set_use_isolating(false);
-            for (file, source) in *files {
-                let resource = match FluentResource::try_new((*source).to_owned()) {
-                    Ok(resource) => resource,
-                    Err((resource, found)) => {
-                        for error in found {
-                            errors.push(format!("{language}/{file}: {error:?}"));
-                        }
-                        resource
-                    }
-                };
-                for id in message_ids(&resource) {
-                    if !plain.contains_key(id) {
-                        plain.insert(id.to_owned(), OnceLock::new());
-                    }
-                }
-                if let Err(found) = bundle.add_resource(resource) {
+        let id: LanguageIdentifier = language.parse().unwrap_or_default();
+        let mut bundle = FluentBundle::new_concurrent(vec![id]);
+        bundle.set_use_isolating(false);
+        for (file, source) in files {
+            let resource = match FluentResource::try_new((*source).to_owned()) {
+                Ok(resource) => resource,
+                Err((resource, found)) => {
                     for error in found {
                         errors.push(format!("{language}/{file}: {error:?}"));
                     }
+                    resource
+                }
+            };
+            for id in ids_with_a_value(&resource) {
+                plain.entry(id.to_owned()).or_insert_with(OnceLock::new);
+            }
+            if let Err(found) = bundle.add_resource(resource) {
+                for error in found {
+                    errors.push(format!("{language}/{file}: {error:?}"));
                 }
             }
-            bundles.push(bundle);
         }
-        Texts {
-            language: chain
-                .first()
-                .copied()
-                .unwrap_or(DEFAULT_LANGUAGE)
-                .to_owned(),
-            bundles,
+        Messages {
+            bundle,
             plain,
             errors,
+        }
+    }
+
+    /// Each chain ends with English, so the texts of two languages share its messages.
+    fn of_app(language: &'static str) -> Arc<Messages> {
+        static READ: Mutex<Vec<(&str, Arc<Messages>)>> = Mutex::new(Vec::new());
+        let mut read = READ.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((_, messages)) = read.iter().find(|(l, _)| *l == language) {
+            return messages.clone();
+        }
+        let messages = Arc::new(Messages::read(language, files(language)));
+        read.push((language, messages.clone()));
+        messages
+    }
+
+    /// The outer `None`: this language has no value for `id`. The inner `None`: the value does not
+    /// format with `args`.
+    fn format(&self, id: &str, args: &[(&str, Arg<'_>)]) -> Option<Option<String>> {
+        let pattern = self.bundle.get_message(id)?.value()?;
+        let mut fluent_args = FluentArgs::new();
+        fluent_args.set(SYSTEM_ARGUMENT, SYSTEM);
+        for (name, value) in args {
+            fluent_args.set(*name, value.clone());
+        }
+        let mut errors = Vec::new();
+        let text = self
+            .bundle
+            .format_pattern(pattern, Some(&fluent_args), &mut errors);
+        Some(errors.is_empty().then(|| text.into_owned()))
+    }
+}
+
+impl Texts {
+    pub fn from_sources(sources: &[(&str, &[(&str, &str)])], chain: &[&str]) -> Texts {
+        let read = |language: &&str| {
+            let (_, files) = sources.iter().find(|(name, _)| name == language)?;
+            Some(Arc::new(Messages::read(language, files)))
+        };
+        Texts::of_chain(chain, chain.iter().filter_map(read).collect())
+    }
+
+    fn of_app(chosen: &str) -> Texts {
+        let chain = language_chain(Some(chosen), &languages());
+        let messages = chain.iter().map(|language| Messages::of_app(language));
+        Texts::of_chain(&chain, messages.collect())
+    }
+
+    fn of_chain(languages: &[&str], chain: Vec<Arc<Messages>>) -> Texts {
+        let language = languages.first().copied().unwrap_or(DEFAULT_LANGUAGE);
+        Texts {
+            language: language.to_owned(),
+            chain,
         }
     }
 
@@ -92,42 +134,33 @@ impl Texts {
     }
 
     pub fn message<'a>(&'a self, id: &'a str) -> &'a str {
-        let text = self.plain.get(id);
-        let text = text.map(|text| text.get_or_init(|| self.format(id, &[])));
+        let text = self.chain.iter().find_map(|messages| {
+            let text = messages.plain.get(id)?;
+            Some(text.get_or_init(|| messages.format(id, &[]).flatten()))
+        });
         text.and_then(Option::as_deref).unwrap_or(id)
     }
 
     pub fn message_with(&self, id: &str, args: &[(&str, Arg<'_>)]) -> String {
-        self.format(id, args).unwrap_or_else(|| id.to_owned())
+        let text = self.chain.iter().find_map(|m| m.format(id, args)).flatten();
+        text.unwrap_or_else(|| id.to_owned())
     }
 
     pub fn has(&self, id: &str) -> bool {
-        self.bundles.iter().any(|bundle| bundle.has_message(id))
+        self.chain.iter().any(|m| m.bundle.has_message(id))
     }
 
     pub fn errors(&self) -> Vec<String> {
-        self.errors.clone()
-    }
-
-    fn format(&self, id: &str, args: &[(&str, Arg<'_>)]) -> Option<String> {
-        let (bundle, pattern) = self.bundles.iter().find_map(|bundle| {
-            let pattern = bundle.get_message(id)?.value()?;
-            Some((bundle, pattern))
-        })?;
-        let mut fluent_args = FluentArgs::new();
-        fluent_args.set(SYSTEM_ARGUMENT, SYSTEM);
-        for (name, value) in args {
-            fluent_args.set(*name, value.clone());
-        }
-        let mut errors = Vec::new();
-        let text = bundle.format_pattern(pattern, Some(&fluent_args), &mut errors);
-        errors.is_empty().then(|| text.into_owned())
+        let errors = self.chain.iter().flat_map(|m| &m.errors);
+        errors.cloned().collect()
     }
 }
 
-fn message_ids(resource: &FluentResource) -> impl Iterator<Item = &str> {
+fn ids_with_a_value(resource: &FluentResource) -> impl Iterator<Item = &str> {
     resource.entries().filter_map(|entry| match entry {
-        fluent_syntax::ast::Entry::Message(message) => Some(message.id.name),
+        fluent_syntax::ast::Entry::Message(message) => {
+            message.value.as_ref().map(|_| message.id.name)
+        }
         _ => None,
     })
 }
@@ -227,9 +260,19 @@ pub fn files(language: &str) -> &'static [(&'static str, &'static str)] {
         .map_or(&[], |(_, files)| *files)
 }
 
+/// Only the messages of one file, for a check of each language: [`texts_of`] reads every file.
+pub fn texts_of_file(language: &str, file: &str) -> Texts {
+    let files: Vec<_> = files(language)
+        .iter()
+        .copied()
+        .filter(|(name, _)| *name == file)
+        .collect();
+    Texts::from_sources(&[(language, &files)], &[language])
+}
+
 static DECISION: OnceLock<Decision> = OnceLock::new();
 
-static TEXTS: OnceLock<Texts> = OnceLock::new();
+static TEXTS: OnceLock<&Texts> = OnceLock::new();
 
 /// Each process calls it at its start, before its core, its window, and its first [`text!`]: a text
 /// that is made before this call is in English for the life of the process.
@@ -259,21 +302,16 @@ pub fn language() -> &'static str {
 }
 
 pub fn texts() -> &'static Texts {
-    TEXTS.get_or_init(|| {
-        let chain = language_chain(Some(language()), &languages());
-        Texts::from_sources(LOCALES, &chain)
-    })
+    TEXTS.get_or_init(|| texts_of(language()))
 }
 
 pub fn texts_of(language: &str) -> &'static Texts {
-    use std::sync::Mutex;
     static MADE: Mutex<Vec<(String, &'static Texts)>> = Mutex::new(Vec::new());
     let mut made = MADE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some((_, texts)) = made.iter().find(|(l, _)| l == language) {
         return texts;
     }
-    let chain = language_chain(Some(language), &languages());
-    let texts: &'static Texts = Box::leak(Box::new(Texts::from_sources(LOCALES, &chain)));
+    let texts: &'static Texts = Box::leak(Box::new(Texts::of_app(language)));
     made.push((language.to_owned(), texts));
     texts
 }
