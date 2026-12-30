@@ -1,3 +1,4 @@
+use ryn_view::failure::already_said;
 use std::rc::Rc;
 
 use gpui::Modifiers;
@@ -320,6 +321,7 @@ impl LibraryWindow {
             let to_load = (target.clone(), draft.clone());
             view.call_in(
                 Some(text!("many-reading")),
+                |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
                 window,
                 cx,
                 move |backend| {
@@ -511,16 +513,9 @@ impl LibraryWindow {
         }
     }
 
-    fn remove_many_name(
-        &mut self,
-        field: ManyField,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn remove_many_name(&mut self, field: ManyField, index: usize, cx: &mut Context<Self>) {
         if let Some(sheet) = self.many_to_change() {
             sheet.form.remove_name(field, index);
-            window.focus(&sheet.names(field).focus_handle(cx));
         }
         self.many_changed(cx);
     }
@@ -647,6 +642,7 @@ impl LibraryWindow {
         let store = ryn_view::many::actions::begin_selection_status(&stores, target, status);
         self.call(
             None,
+            already_said,
             cx,
             move |backend| store.store(backend),
             move |view, (), cx| {
@@ -697,6 +693,7 @@ impl LibraryWindow {
         let store = ryn_view::many::actions::begin_selection_shelf(&stores, target, shelf, on);
         self.call(
             None,
+            already_said,
             cx,
             move |backend| store.store(backend),
             move |view, (), cx| {
@@ -1478,12 +1475,12 @@ impl LibraryWindow {
             let place = ryn_view::edit::name_place_spoken(&edit_field, index + 1, count);
             let remove = sheet::name_remove(
                 t,
-                format!("many-remove-{field:?}-{index}"),
+                sheet::name_remove_id(&format!("{field:?}"), &form.names(field).names, index),
                 Some(tip.clone()),
             )
             .a11y(gpui::A11y::labeled(gpui::Role::Button, tip).description(place))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.remove_many_name(field, index, window, cx)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.remove_many_name(field, index, cx)
             }));
             let chip = name.clone();
             well = well.child(

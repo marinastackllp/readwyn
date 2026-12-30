@@ -238,24 +238,35 @@ impl SettingsWindow {
                 Some(stored.map(|()| listen::load_speak(backend, None)))
             },
             |view, reply, _| {
-                if let Some(speak) = view.take_result(reply.flatten()) {
+                if let Some(speak) = view.take_result(voices_not_loaded, reply.flatten()) {
                     view.state.apply_speak(speak);
                 }
             },
-            not_done,
+            |reply| after_close(voices_not_loaded, reply, |_| None),
         );
     }
 
     fn play_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.state.speak_sample.toggle(&voice) {
-            Sample::Stop => self.call(cx, listen::stop_sample, |_, (), _| {}),
-            Sample::Play(run) => self.call(
+            Sample::Stop => self.call(
+                |reason| ryn_text::text!("listen-sample-not-stopped", reason = reason),
                 cx,
-                move |backend| Ok(listen::play_sample(backend, &voice)),
+                listen::stop_sample,
+                |_, (), _| {},
+            ),
+            Sample::Play(run) => self.run_past_close(
+                cx,
+                move |backend| {
+                    let played = listen::play_sample(backend, &voice);
+                    Some(played.map_err(not_done(|reason| {
+                        ryn_text::text!("listen-sample-not-played", reason = reason)
+                    })))
+                },
                 move |view, result, _| {
                     view.state.speak_sample.ended(run);
-                    view.take_result(result);
+                    view.take_result(already_said, result);
                 },
+                |reply| after_close(already_said, reply, |()| None),
             ),
         }
         cx.notify();
@@ -275,6 +286,7 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let pack = pack.clone();
                     this.call(
+                        voices_not_loaded,
                         cx,
                         move |backend| listen::download_pack(backend, &pack, None),
                         |view, speak, _| view.state.apply_speak(speak),
@@ -287,6 +299,7 @@ impl SettingsWindow {
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let pack = pack.clone();
                         this.call(
+                            voices_not_loaded,
                             cx,
                             move |backend| listen::stop_pack(backend, &pack, None),
                             |view, speak, _| view.state.apply_speak(speak),
@@ -342,4 +355,8 @@ impl SettingsWindow {
         cx.notify();
         sheet
     }
+}
+
+fn voices_not_loaded(reason: &str) -> String {
+    ryn_text::text!("listen-voices-not-loaded", reason = reason)
 }

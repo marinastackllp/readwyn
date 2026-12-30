@@ -286,7 +286,8 @@ fn the_tab_other_devices_shows_what_this_computer_keeps_of_another_device() {
 
     let applied = state.apply_devices(load_devices(&OtherMac { shown: false }));
     assert_eq!(applied.connection, None);
-    assert_eq!(state.error(), Some("The settings do not read."));
+    let not_loaded = "The settings did not load. The settings do not read.";
+    assert_eq!(state.error(), Some(not_loaded));
     assert!(state.load_errors.contains_key(CONNECTION_LOAD));
     assert_eq!(state.this_mac_libraries, None);
     assert_eq!(state.offline, OfflineBooks::default());

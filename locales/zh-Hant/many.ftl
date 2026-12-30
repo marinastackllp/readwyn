@@ -132,3 +132,5 @@ many-titles-more = { $all }，{ $more }
 many-status-not-saved = 未能儲存書籍的狀態。{ $reason }
 many-shelf-on-not-saved = 未能將書籍加入 { $shelf }。{ $reason }
 many-shelf-off-not-saved = 未能將書籍從 { $shelf } 移除。{ $reason }
+many-details-not-loaded = 無法載入這些書籍的詳細資訊。{ $reason }
+many-not-removed = 書籍未移除。{ $reason }

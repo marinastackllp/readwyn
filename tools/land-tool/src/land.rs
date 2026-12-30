@@ -112,7 +112,10 @@ fn plans(variable: &str, name: &'static str, list: &[(&'static str, &[&str])]) -
     for plan in &mut plans {
         plan.command
             .env(ryn_test_rules::REQUIRE_ALL, "1")
-            .env(ryn_test_rules::TEST_CPU_LIMIT, TEST_CPU_LIMIT_MS);
+            .env(ryn_test_rules::TEST_CPU_LIMIT, TEST_CPU_LIMIT_MS)
+            // The landings build one after the other in one tree: there, the incremental state of
+            // rustc saves more time than the shared cache.
+            .env(ryn_test_rules::INCREMENTAL, "1");
     }
     plans
 }

@@ -70,6 +70,9 @@ omnibus-split-title = Split into books
 omnibus-split-help = Check each entry that starts a new book. A book runs to the next checked entry. Each new book gets the authors of this book, and no cover.
 # The placeholder of the title of a new book.
 omnibus-part-title = Title of the new book
+# The spoken description of an entry after Return on its name: it is ticked now, and the title
+# field stands in the place of the name.
+omnibus-part-checked-spoken = Checked. Tab goes to the title of the new book.
 # The count of a checked entry: "Book 2 · ~120 pages".
 omnibus-split-count = Book { $number } · ~{ $pages }
 omnibus-before-entry = { $entry } comes before the first checked entry: it is in no new book.
@@ -94,3 +97,15 @@ omnibus-part-title-needed = Give the book of “{ $entry }” a title.
 # The status while the app splits.
 omnibus-splitting = Splitting the book
 omnibus-made = Made { $books } from “{ $title }”.
+# The error of the sheet that splits a book.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+omnibus-contents-not-loaded = The contents of the book did not load. { $reason }
+# The error of the sheet that merges books into one.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+omnibus-not-merged = The books were not merged. { $reason }
+# The error of the sheet that splits a book.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+omnibus-not-split = The book was not split. { $reason }

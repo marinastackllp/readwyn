@@ -2,14 +2,19 @@ use super::*;
 
 const COUNT_AHEAD: usize = 4;
 
+fn chapter_not_loaded(reason: &str) -> String {
+    text!("reader-chapter-not-loaded", reason = reason)
+}
+
 impl ReaderView {
     pub(super) fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
-        self.call(
+        self.call_result(
             cx,
             ryn_view::reader::pages::load_dictionaries,
             |view, dictionaries, cx| {
                 view.model.doc.apply_dictionaries(dictionaries);
                 view.follow_offer(cx);
+                true
             },
         );
     }
@@ -18,10 +23,13 @@ impl ReaderView {
         let Some(request) = self.model.doc.voice_request(term) else {
             return;
         };
-        self.call(
+        self.call_result(
             cx,
             move |backend| ryn_view::reader::pages::load_voice(backend, &request),
-            move |view, voice, _| view.model.apply_voice(turn, voice),
+            move |view, voice, _| {
+                view.model.apply_voice(turn, voice);
+                true
+            },
         );
     }
 
@@ -51,7 +59,7 @@ impl ReaderView {
                     view.retry_loads_later(cx);
                     let says = view.model.chapter_failed(index, quiet);
                     if says {
-                        view.show_failure(error);
+                        view.show_failure(chapter_not_loaded, error);
                     }
                     says
                 }
@@ -227,11 +235,9 @@ impl ReaderView {
         let Some((target, starts)) = self.model.page_starts_to_keep() else {
             return;
         };
-        self.call_quietly(
-            cx,
-            move |backend| ryn_view::book::actions::keep_page_starts(backend, &target, &starts),
-            |_, (), _| false,
-        );
+        background::send(&self.backend, cx, move |backend| {
+            ryn_view::book::actions::keep_page_starts(backend, &target, &starts)
+        });
     }
 
     pub(super) fn shown_numbers(&self) -> ShownNumbers {
@@ -274,6 +280,7 @@ impl ReaderView {
     pub(super) fn refresh_chapter(&mut self, index: u32, cx: &mut Context<Self>) {
         let request = self.model.chapter_request(index);
         self.call(
+            chapter_not_loaded,
             cx,
             move |backend| ryn_view::reader::pages::fetch_chapter(backend, &request),
             move |view, (chapter, read), _| view.model.keep_chapter(index, read, chapter),

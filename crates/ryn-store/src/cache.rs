@@ -949,13 +949,42 @@ impl Cache {
         blob: &BlobRef,
         converter: u32,
     ) -> Result<bool, StoreError> {
+        self.no_conversion_stands(book, blob, converter, None)
+    }
+
+    /// As [`Cache::needs_conversion`], but the record that names `lost` does not count. `None`: the
+    /// record of a failed conversion.
+    pub fn needs_conversion_again(
+        &self,
+        book: BookId,
+        blob: &BlobRef,
+        converter: u32,
+        lost: Option<&BlobRef>,
+    ) -> Result<bool, StoreError> {
+        self.no_conversion_stands(book, blob, converter, Some(lost))
+    }
+
+    fn no_conversion_stands(
+        &self,
+        book: BookId,
+        blob: &BlobRef,
+        converter: u32,
+        lost: Option<Option<&BlobRef>>,
+    ) -> Result<bool, StoreError> {
         Ok(self.conn.query_row(
             "SELECT EXISTS (SELECT 1 FROM formats f JOIN books b ON b.id = f.book
              WHERE f.book = ?1 AND f.blob = ?2 AND b.removed = 0
              AND NOT EXISTS (
                 SELECT 1 FROM conversions c WHERE c.book = f.book AND c.source = f.blob
-                    AND (c.blob IS NOT NULL OR c.converter >= ?3)))",
-            params![book_key(book), blob.file_name(), converter as i64],
+                    AND (c.blob IS NOT NULL OR c.converter >= ?3)
+                    AND NOT (?4 AND c.blob IS ?5)))",
+            params![
+                book_key(book),
+                blob.file_name(),
+                converter as i64,
+                lost.is_some(),
+                lost.flatten().map(BlobRef::file_name),
+            ],
             |r| r.get::<_, bool>(0),
         )?)
     }

@@ -13,6 +13,7 @@ use ryn_api::{ApiResult, Backend, BookId, ComicBook, LibraryId, ReaderSettings, 
 use ryn_view::comic::ComicState;
 use ryn_view::comic::layout::{self, Fit, Spread};
 use ryn_view::comic::state::{AHEAD, ComicEscape, ComicFooter, FooterEnd, Pan, TurnButton};
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::reader::place::BookClose;
 use ryn_view::reader::turn::Swipe;
 
@@ -202,6 +203,7 @@ impl ComicView {
 
     fn call<T: Send + 'static>(
         &mut self,
+        failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -209,7 +211,9 @@ impl ComicView {
         background::run(&self.backend, cx, work, |view, result, cx| {
             match result {
                 Ok(value) => done(view, value, cx),
-                Err(error) => view.state.notice = Some(Notice::failure(error.message)),
+                Err(error) => {
+                    view.state.notice = Some(Notice::failure(not_done(failed)(error).message));
+                }
             }
             cx.notify();
         })
@@ -375,6 +379,7 @@ impl ComicView {
         let turn = self.state.order.next();
         let stored = turn.clone();
         self.call(
+            already_said,
             cx,
             move |backend| {
                 turn.store(|| ryn_view::comic::actions::save_position(backend, &request))
@@ -392,11 +397,16 @@ impl ComicView {
             return;
         };
         let page = request.page;
-        self.call(
+        background::run(
+            &self.backend,
             cx,
             move |backend| ryn_view::comic::actions::update_time_left(backend, &request),
-            move |view, left, _| view.state.apply_time_left(left, page),
-        );
+            move |view, left, cx| {
+                view.state.apply_time_left(left, page);
+                cx.notify();
+            },
+        )
+        .detach();
     }
 
     fn load_pages(&mut self, spread: Spread, cx: &mut Context<Self>) {

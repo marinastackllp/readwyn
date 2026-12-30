@@ -138,7 +138,7 @@ fn whole_disk(session: &Session, mount: &Path) -> Option<Owned> {
 pub(super) fn eject(mount: &Path, card: Option<&Path>) -> ApiResult<()> {
     let session = Session::new().ok_or_else(|| {
         log::warn!("an eject: DASessionCreate failed");
-        ApiError::other(text!("core-device-not-ejected"))
+        ApiError::other(text!("core-device-not-ejected")).marked(ryn_api::ErrorMark::SaysWhatFailed)
     })?;
     let disk = whole_disk(&session, mount).ok_or_else(|| {
         ApiError::new(ErrorKind::NotConnected, text!("core-device-not-connected"))

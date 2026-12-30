@@ -4,6 +4,9 @@ use ryn_api::{
     ApiResult, Backend, BookEntry, BookId, BookList, BookQueue, BookQueueControl, BookSource,
     BookSourceCover, FileHash, LibraryId, SourceFile,
 };
+use ryn_text::text;
+
+use crate::failure::not_done;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilesRequest {
@@ -60,8 +63,13 @@ pub fn send_queue(backend: &dyn Backend, request: &QueueRequest) -> ApiResult<Bo
             source,
             books,
             library,
-        } => backend.start_book_downloads(source, books, library)?,
-        QueueRequest::Control(control) => backend.control_book_queue(control)?,
+        } => backend.start_book_downloads(source, books, library),
+        QueueRequest::Control(control) => backend.control_book_queue(control),
     }
-    backend.book_queue()
+    .map_err(not_done(|reason| {
+        text!("book-sources-queue-not-changed", reason = reason)
+    }))?;
+    backend.book_queue().map_err(not_done(|reason| {
+        text!("book-sources-queue-not-loaded", reason = reason)
+    }))
 }

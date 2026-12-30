@@ -494,7 +494,7 @@ fn the_system_voice_speaks_a_short_term_that_the_downloaded_voice_cannot_say() {
             language: Some("deu".into()),
             term: term.into(),
         };
-        speaking_text(pages::load_voice(&env.core, &request).unwrap().as_deref())
+        speaking_text(pages::load_voice(&env.core, &request).as_deref())
     };
     assert_eq!(line("ja"), "Speaking, German", "the system voice");
     assert_eq!(line("auf der anderen Seite stehen"), "Speaking, Anna");
@@ -537,7 +537,7 @@ fn the_line_of_a_looked_up_term_names_the_voice_that_speaks_it() {
         language: Some("eng".into()),
         term: "one".into(),
     };
-    let line = || speaking_text(pages::load_voice(&env.core, &request).unwrap().as_deref());
+    let line = || speaking_text(pages::load_voice(&env.core, &request).as_deref());
     let choose = |voice: Option<&str>| {
         let edit = BookEdit {
             voice: Some(voice.map(str::to_owned)),

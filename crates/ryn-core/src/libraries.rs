@@ -58,7 +58,8 @@ impl Core {
                 // Not UI text: an error for developers: the app names only a library of the list.
                 .ok_or_else(|| ApiError::not_found(format!("no library {library}")))?;
             if registry.libraries.len() == 1 {
-                return Err(ApiError::invalid(text!("core-library-last")));
+                return Err(ApiError::invalid(text!("core-library-last"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed));
             }
             if self.jobs.runs_on(library) {
                 return Err(ApiError::invalid(text!("core-jobs-busy")));
@@ -84,10 +85,9 @@ impl Core {
         ];
         if let Some(folder) = deleted.into_iter().find_map(Result::err) {
             let shown = folder.display().to_string();
-            return Err(ApiError::new(
-                ryn_api::ErrorKind::Io,
-                text!("core-library-folder-stays", folder = shown.as_str()),
-            ));
+            let stays = text!("core-library-folder-stays", folder = shown.as_str());
+            let error = ApiError::new(ryn_api::ErrorKind::Io, stays);
+            return Err(error.marked(ryn_api::ErrorMark::SaysWhatFailed));
         }
         audiobooks
     }

@@ -367,7 +367,7 @@ impl ComicView {
             .child(date_text(bookmark.created, now));
         let remove = (!self.state.private).then(|| {
             let id = id.clone();
-            let quiet = ui::button(("comic-bookmark-remove", index), Kind::Ghost)
+            let quiet = ui::button("comic-bookmark-remove", Kind::Ghost)
                 .size(Size::Small)
                 .icon(Icon::Close)
                 .fitted_icon()
@@ -389,7 +389,12 @@ impl ComicView {
         });
         let (hover_id, open_id) = (id.clone(), id);
         let row = div()
-            .id(("comic-bookmark", index))
+            // The bookmark, not its place: else its button keeps the focus, and the next Return
+            // removes the bookmark that moved up.
+            .id(gpui::SharedString::from(format!(
+                "comic-bookmark-{}",
+                bookmark.id
+            )))
             .debug_selector(move || format!("comic-bookmark-row {index}"))
             .relative()
             .flex()

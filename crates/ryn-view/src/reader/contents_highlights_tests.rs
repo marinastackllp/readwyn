@@ -162,7 +162,7 @@ fn a_reply_of_an_earlier_load_changes_nothing() {
     assert!(tab.waits());
     assert_eq!(
         tab.apply(&second, Err(ApiError::other("gone"))),
-        HighlightsApplied::Failed("gone".into())
+        HighlightsApplied::Failed(ApiError::other("gone"))
     );
     assert!(!tab.waits(), "a failed load ends the wait");
     assert_eq!(tab.not_loaded(), Some("gone"));

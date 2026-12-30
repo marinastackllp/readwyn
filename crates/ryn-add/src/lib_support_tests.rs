@@ -18,6 +18,7 @@ pub(crate) struct TestAddHost {
     pub(crate) host: TestHost,
     pub(crate) fields: AddFields,
     pub(crate) comics: Mutex<Vec<String>>,
+    pub(crate) put_back: Mutex<Vec<BookId>>,
 }
 
 ryn_host::forward_host!(TestAddHost, host);
@@ -28,6 +29,7 @@ impl TestAddHost {
             host: TestHost::new(),
             fields: AddFields::default(),
             comics: Mutex::new(Vec::new()),
+            put_back: Mutex::new(Vec::new()),
         }
     }
 }
@@ -44,6 +46,10 @@ impl AddHost for TestAddHost {
     fn keep_comic(&self, _: &LibraryId, hash: &str, _: &Path, _: &ComicScan) -> ApiResult<()> {
         self.comics.lock().push(hash.to_owned());
         Ok(())
+    }
+
+    fn file_put_back(&self, _: &LibraryId, book: BookId) {
+        self.put_back.lock().push(book);
     }
 
     fn book_file_spine(&self) -> SpineReader {

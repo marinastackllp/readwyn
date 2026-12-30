@@ -77,3 +77,5 @@ covers-gone = { $count ->
    *[other] { $shown } omslagen konden niet worden bewaard. Haal ze opnieuw op.
 }
 covers-not-replaced = De omslagen zijn niet vervangen. { $reason }
+covers-not-loaded = De omslagen konden niet worden geladen. { $reason }
+covers-search-stopped = De zoekopdracht naar omslagen is gestopt. { $reason }

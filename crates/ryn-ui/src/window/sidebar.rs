@@ -666,6 +666,7 @@ impl LibraryWindow {
             allow,
         };
         self.store_change(
+            |reason| ryn_text::text!("server-not-loaded", reason = reason),
             cx,
             Touched::server(),
             move |backend| ryn_view::server::actions::answer_access(backend, &answer),

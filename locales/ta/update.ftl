@@ -5,3 +5,4 @@ update-server-line = { $name }-இல் { $current } உள்ளது. பு
 update-server-line-unnamed = சர்வரில் { $current } உள்ளது. புதிய பேக்கேஜை அங்கே நிறுவவும்; அதன் நூலகங்கள் அப்படியே இருக்கின்றன.
 update-download = பதிவிறக்கு
 update-later = பிறகு
+update-not-loaded = புதுப்பிப்புகள் பற்றிய தகவலை ஏற்ற முடியவில்லை. { $reason }

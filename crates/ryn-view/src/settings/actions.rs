@@ -11,6 +11,9 @@ use ryn_api::{
     ServerStatus, ServiceInfo, StoredFonts,
 };
 
+use ryn_text::text;
+
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 use super::state::{ConfirmCall, Confirmed, Editing, NameRequest, NameSaved};
@@ -163,13 +166,22 @@ pub fn save_name(backend: &dyn Backend, request: &NameRequest) -> ApiResult<Name
     match &request.editing {
         Editing::Library(id) => backend
             .rename_library(id, &request.name)
-            .map(|_| NameSaved::Library),
+            .map(|_| NameSaved::Library)
+            .map_err(not_done(|reason| {
+                ryn_text::text!("settings-libraries-name-not-saved", reason = reason)
+            })),
         Editing::NewLibrary => backend
             .create_library(&request.name)
-            .map(|_| NameSaved::Library),
+            .map(|_| NameSaved::Library)
+            .map_err(not_done(|reason| {
+                ryn_text::text!("settings-libraries-not-created", reason = reason)
+            })),
         Editing::Ereader(key) => backend
             .rename_device(key, Some(&request.name))
-            .map(|()| NameSaved::Ereader),
+            .map(|()| NameSaved::Ereader)
+            .map_err(not_done(|reason| {
+                ryn_text::text!("sync-device-name-not-saved", reason = reason)
+            })),
     }
 }
 
@@ -198,7 +210,9 @@ pub fn begin_confirmed(stores: &OpenStores, call: ConfirmCall) -> OpenStore<ApiR
         | ConfirmCall::RemoveVoicePack(_)
         | ConfirmCall::RemoveOffline => Touched::default(),
     };
-    stores.begin_change(touched, move |backend| confirmed(backend, &call))
+    stores.begin_change(touched, move |backend| {
+        confirmed(backend, &call).map_err(not_done(|reason| not_confirmed_text(&call, reason)))
+    })
 }
 
 pub fn confirmed(backend: &dyn Backend, call: &ConfirmCall) -> ApiResult<Confirmed> {
@@ -234,6 +248,30 @@ pub fn confirmed(backend: &dyn Backend, call: &ConfirmCall) -> ApiResult<Confirm
         ConfirmCall::ResetDamagedFile(file) => backend
             .reset_damaged_file(*file)
             .map(|()| Confirmed::FileReset(*file)),
+    }
+}
+
+fn not_confirmed_text(call: &ConfirmCall, reason: &str) -> String {
+    match call {
+        ConfirmCall::RemoveDevice(_) => text!("settings-devices-not-removed", reason = reason),
+        ConfirmCall::RemoveReaderApp(_) => {
+            text!("settings-reader-apps-not-removed", reason = reason)
+        }
+        ConfirmCall::ForgetEreader(_) => text!("settings-ereaders-not-forgotten", reason = reason),
+        ConfirmCall::RemoveDictionary(_) => {
+            text!("settings-reading-dictionary-not-removed", reason = reason)
+        }
+        ConfirmCall::RemoveVoicePack(_) => text!("listen-voices-not-removed", reason = reason),
+        ConfirmCall::DisconnectService(_) => {
+            text!("sync-service-not-disconnected", reason = reason)
+        }
+        ConfirmCall::RemoveOffline => {
+            text!("settings-devices-offline-not-removed", reason = reason)
+        }
+        ConfirmCall::RemoveMaterials => text!("settings-library3d-not-removed", reason = reason),
+        ConfirmCall::RemoveScriptFont(_) => text!("reader-font-not-removed", reason = reason),
+        ConfirmCall::DeleteLibrary(_) => text!("settings-libraries-not-deleted", reason = reason),
+        ConfirmCall::ResetDamagedFile(_) => text!("settings-file-not-reset", reason = reason),
     }
 }
 

@@ -147,7 +147,7 @@ fn an_add_or_a_remove_gives_the_new_list_or_its_message() {
         "/Users/sid/Books"
     );
     let message = group.apply_folders_reply(Err(ApiError::invalid("no")));
-    assert_eq!(message.as_deref(), Some("no"));
+    assert_eq!(message.as_deref(), Some("The setting was not saved. no"));
     assert_eq!(
         group.shown_folders().unwrap().rows.len(),
         1,

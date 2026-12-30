@@ -201,3 +201,5 @@ edit-dialog-spoken-no-author = Edit details of { $title }
 edit-reader-closed-spoken = The reader closed. Edit details opens over the page of the book.
 edit-dialog-keys = Return in a field saves. More details, after the description, shows the other fields. After Save, Tab goes on to Fetch details and the cover.
 edit-not-saved = The details were not saved. { $reason }
+edit-cover-not-loaded = The cover did not load. { $reason }
+edit-spine-not-loaded = The spine did not load. { $reason }

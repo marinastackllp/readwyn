@@ -32,6 +32,8 @@ pub trait AddHost: Host {
         archive: &Path,
         scan: &ComicScan,
     ) -> ApiResult<()>;
+    /// An open book still reads the damaged file that a good one replaced.
+    fn file_put_back(&self, library: &LibraryId, book: BookId);
     fn book_file_spine(&self) -> SpineReader;
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail>;
     fn add_job(

@@ -26,14 +26,14 @@ pub fn run<V: 'static, T: Send + 'static>(
     })
 }
 
-/// If the view is closed or gone when the reply comes, `closed` gives the change for the windows.
-pub fn run_past_close<V: 'static, T: Send + 'static>(
+/// If the view is closed or gone when the reply comes, `closed` gives the changes for the windows.
+pub fn run_past_close<V: 'static, T: Send + 'static, I: IntoIterator<Item = Change>>(
     backend: &Arc<dyn Backend>,
     cx: &mut Context<V>,
     store: impl FnOnce(&dyn Backend) -> Option<T> + Send + 'static,
     is_open: impl FnOnce(&V) -> bool + 'static,
     done: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
-    closed: impl FnOnce(T) -> Option<Change> + 'static,
+    closed: impl FnOnce(T) -> I + 'static,
 ) {
     let backend = backend.clone();
     cx.spawn(async move |this, cx| {
@@ -48,7 +48,7 @@ pub fn run_past_close<V: 'static, T: Send + 'static>(
                 done(view, reply, cx);
             }
         });
-        if let Some(change) = reply.and_then(closed) {
+        for change in reply.map(closed).into_iter().flatten() {
             let _ = cx.update(|cx| publish(change, cx));
         }
     })

@@ -25,6 +25,7 @@ fn add_reports_progress_for_each_file() {
         &[],
         no_spine,
         &mut |_, _| {},
+        &mut |_| {},
         &mut |progress| seen.push(progress),
     );
     assert_eq!(

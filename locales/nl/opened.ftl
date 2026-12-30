@@ -7,3 +7,4 @@ opened-file-add-failed = ‘{ $title }’ kon niet worden toegevoegd. { $reason 
 opened-review-gone = De bibliotheek heeft al een vergelijkbaar boek. Open het bestand en voeg het opnieuw toe om te kiezen wat er moet gebeuren.
 opened-added-to = Toegevoegd aan { $name }.
 opened-added-not-open = Toegevoegd aan { $name }, maar het boek kon niet worden geopend. { $reason }
+opened-not-closed = Het bestand van het boek is niet gesloten. { $reason }

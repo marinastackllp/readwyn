@@ -1,3 +1,4 @@
+use ryn_api::ApiError;
 use ryn_view::undos::Undo;
 
 use super::desk::ToastLeft;
@@ -312,6 +313,17 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    pub(crate) fn failure(
+        &mut self,
+        error: ApiError,
+        failed: impl FnOnce(&str) -> String,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.notices.failure(error, failed);
+        self.message_shown(cx);
+        cx.notify();
+    }
+
     pub(crate) fn message_shown(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         let is_error = self.state.notices.is_error;
@@ -463,6 +475,7 @@ impl LibraryWindow {
                     message: self.desk.message_seq,
                     place,
                     surface: self.surface_focus(cx),
+                    went_to: window.focused(cx),
                     field_acts: field_acts(window, cx),
                 });
             }
@@ -486,7 +499,8 @@ impl LibraryWindow {
         let surface = self.surface_focus(cx);
         let nowhere = [&surface, &self.focus.welcome, &search]
             .iter()
-            .any(|handle| handle.is_focused(window));
+            .any(|handle| handle.is_focused(window))
+            || left.went_to == window.focused(cx);
         let user_went_on = window.focus_by_user().is_some()
             || field_acts(window, cx) != left.field_acts
             || self.desk.menu.is_some();
@@ -564,10 +578,23 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         if self.focus.toast.contains_focused(window, cx) {
-            let surface = self.surface_focus(cx);
-            let back = back.filter(|back| surface.contains(back, window));
-            window.focus(back.unwrap_or(&surface));
+            self.focus_under_toast(back, window, cx);
         }
+    }
+
+    /// While an alert, a sheet, or a menu is open, `back` and the surface are behind it.
+    pub(crate) fn focus_under_toast(
+        &self,
+        back: Option<&FocusHandle>,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        if window.focus_open_trap() {
+            return;
+        }
+        let surface = self.surface_focus(cx);
+        let back = back.filter(|back| surface.contains(back, window));
+        window.focus(back.unwrap_or(&surface));
     }
 
     /// The root of what the window shows now: the keys work only while the focus is in it.

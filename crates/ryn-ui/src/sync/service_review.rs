@@ -471,6 +471,7 @@ impl LibraryWindow {
         cx.notify();
         self.call(
             None,
+            |reason| ryn_text::text!("sync-changes-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::sync::actions::preview_service_sync(backend, &request),
             |view, reply, _| view.state.apply_service_preview(reply),
@@ -492,6 +493,7 @@ impl LibraryWindow {
         cx.notify();
         self.call(
             None,
+            |reason| ryn_text::text!("sync-not-complete", reason = reason),
             cx,
             move |backend| ryn_view::sync::actions::sync_service(backend, &request),
             move |view, outcome, cx| match outcome {

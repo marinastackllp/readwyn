@@ -290,3 +290,12 @@ health-panel-books = { $count ->
 }
 health-panel-from-book = 來自《{ $title }》
 health-not-merged = 未能合併書籍。{ $reason }
+health-cover-not-fetched = 未取得封面。{ $reason }
+health-fetch-not-loaded = 無法載入找到的詳細資訊。{ $reason }
+health-files-not-checked = 未檢查書籍的檔案。{ $reason }
+health-finding-not-changed = 列表未變更。{ $reason }
+health-mark-not-changed = { -brand-name } 無法儲存這些書籍是否為重複項目。{ $reason }
+health-not-loaded = 無法載入「整理」。{ $reason }
+health-preview-not-loaded = 無法載入變更的預覽。{ $reason }
+health-search-not-started = 搜尋未開始。{ $reason }
+health-fetch-details-stopped = 詳細資訊搜尋已停止。{ $reason }

@@ -111,6 +111,7 @@ impl LibraryWindow {
     fn run_bulk(&mut self, start: BulkStart, cx: &mut Context<Self>) {
         self.call(
             Some(start.busy()),
+            |reason| ryn_text::text!("health-search-not-started", reason = reason),
             cx,
             move |backend| ryn_view::health::actions::start_bulk(backend, &start),
             |view, job: Job, cx| {
@@ -164,6 +165,7 @@ impl LibraryWindow {
                 }
                 DetailsJob::Finished => self.call(
                     None,
+                    |reason| ryn_text::text!("health-fetch-not-loaded", reason = reason),
                     cx,
                     move |backend| ryn_view::health::actions::details_jobs_finished(backend, id),
                     move |view, found: FoundDetails, cx| match view

@@ -24,7 +24,7 @@ pub fn short_reads() -> SmartShelf {
     }
 }
 
-fn library() -> Fake {
+pub fn library() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.facets.shelves = vec![value("Victorian", 18)];
     fake.facets.smart_shelves = vec![short_reads()];

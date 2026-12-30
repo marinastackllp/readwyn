@@ -163,6 +163,31 @@ fn go_to_the_note_washes_the_note_until_a_click_on_the_page() {
 }
 
 #[test]
+fn a_held_space_on_go_to_the_note_does_not_turn_the_page_of_the_note() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_with_note(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| {
+        assert!(r.open_first_footnote(cx));
+    });
+    assert!(tab_to(vcx, "Go to the note", 4), "{:?}", focused(vcx));
+    press(vcx, "space");
+    let spread = |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.model.place.spread);
+    let of_note = spread(vcx);
+    // The note is on the last page: only Shift-Space can turn it.
+    let mut space = gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke::parse("shift-space").unwrap(),
+        is_held: true,
+    };
+    vcx.simulate_event(space.clone());
+    settle(vcx);
+    assert_eq!(spread(vcx), of_note);
+    space.is_held = false;
+    vcx.simulate_event(space);
+    settle(vcx);
+    assert_ne!(spread(vcx), of_note, "a new press turns the page");
+}
+
+#[test]
 fn the_keys_of_the_page_do_not_act_behind_a_footnote() {
     let mut cx = TestAppContext::single();
     let (view, vcx, start) = open_with_note(&mut cx);

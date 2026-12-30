@@ -1237,6 +1237,7 @@ impl LibraryWindow {
         let read = self.begin_options_read(request.key.as_deref(), cx);
         self.call(
             None,
+            |reason| ryn_text::text!("sync-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::sync::actions::load_sync(backend, &request),
             move |view, mut loaded, cx| {
@@ -1251,6 +1252,7 @@ impl LibraryWindow {
     pub(crate) fn device_connected(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
+            |reason| ryn_text::text!("sync-not-loaded", reason = reason),
             cx,
             ryn_view::sync::actions::device_connected,
             |view, action, cx| {
@@ -1302,6 +1304,7 @@ impl LibraryWindow {
         };
         self.call_in(
             Some(ryn_text::text!("sync-screen-ejecting-the-device")),
+            |reason| ryn_text::text!("sync-not-ejected", reason = reason),
             window,
             cx,
             move |backend| {
@@ -1312,7 +1315,9 @@ impl LibraryWindow {
                 view.state.sync.end_eject(&mount);
                 match devices {
                     Ok(devices) => view.ejected(&name, devices, window, cx),
-                    Err(error) => view.state.notices.error(error.message),
+                    Err(error) => view.state.notices.failure(error, |reason| {
+                        ryn_text::text!("sync-not-loaded", reason = reason)
+                    }),
                 }
             },
         );
@@ -1328,34 +1333,37 @@ impl LibraryWindow {
         if self.state.apply_ejected(name, devices) {
             self.devices_changed(cx);
         }
+        let from_card = matches!(self.desk.eject_from.take(), Some(EjectFrom::Card));
         let sync = &self.state.sync;
-        if self.state.screen == Screen::Sync
-            && sync.device().is_none()
-            && sync.dialog.is_none()
-            && !sync.eject_alert
-        {
-            window.focus(&self.focus.sync_focus);
-        }
-        match self.desk.eject_from.take() {
-            Some(EjectFrom::Card) => window.focus(&self.focus.nav_sync),
-            Some(EjectFrom::Toast(Some(back))) => window.focus(&back),
-            Some(EjectFrom::Toast(None)) | None => {}
+        let shows_sync = self.state.screen == Screen::Sync && sync.device().is_none();
+        if (from_card || shows_sync) && !window.trap_open() {
+            window.focus(if from_card {
+                &self.focus.nav_sync
+            } else {
+                &self.focus.sync_focus
+            });
         }
         cx.notify();
     }
 
-    fn close_eject_alert(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    /// The button of the toast that opened the alert is gone, so the alert cannot give the focus
+    /// back to it.
+    fn close_eject_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.eject_alert = false;
+        if let Some(EjectFrom::Toast(Some(back))) = &self.desk.eject_from {
+            window.focus(back);
+        }
         cx.notify();
     }
 
     fn wait_for_eject(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.desk.eject_from = None;
         self.close_eject_alert(window, cx);
+        self.desk.eject_from = None;
     }
 
     fn disconnect_service(&mut self, service: String, cx: &mut Context<Self>) {
         self.store_change(
+            |reason| ryn_text::text!("sync-services-not-loaded", reason = reason),
             cx,
             Touched::service(&service),
             move |backend| ryn_view::sync::actions::disconnect_service(backend, &service),
@@ -1369,6 +1377,7 @@ impl LibraryWindow {
     pub(crate) fn load_services(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
+            |reason| ryn_text::text!("sync-services-not-loaded", reason = reason),
             cx,
             ryn_view::sync::actions::load_services,
             |view, services, _| view.state.sync.apply_services(services),
@@ -1393,6 +1402,7 @@ impl LibraryWindow {
         self.when_chosen(paths, cx, move |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
             view.store_change(
+                |reason| ryn_text::text!("sync-folder-access-not-saved", reason = reason),
                 cx,
                 Touched::folder_access(),
                 move |backend| {

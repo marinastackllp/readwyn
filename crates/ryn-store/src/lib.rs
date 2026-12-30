@@ -82,7 +82,10 @@ impl StoreError {
         use ryn_api::fault::Fault;
         match self {
             StoreError::Io { path, source } => ryn_api::fault::io_error(path, source).message,
-            StoreError::Invalid(reason) => reason.clone(),
+            StoreError::Invalid(reason) => {
+                ::log::warn!("the storage of a library refused a step: {reason}");
+                Fault::FileFailed.message()
+            }
             StoreError::Corrupt { path, line, .. } => {
                 // The words of the parser can quote a note of the user.
                 ::log::warn!("a damaged record: {}, line {line}", path.display());

@@ -151,7 +151,8 @@ fn settings_say_that_the_disk_is_full(
     choose_wide_margins(settings, vcx);
     settle(vcx);
     let said = settings.read_with(vcx, |v, _| v.state.message.clone());
-    assert_eq!(said.unwrap().as_deref(), Some("The disk is full."));
+    let not_saved = "The setting was not saved. The disk is full.";
+    assert_eq!(said.unwrap().as_deref(), Some(not_saved));
 }
 
 #[gpui::test]

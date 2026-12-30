@@ -438,7 +438,9 @@ impl LibraryWindow {
                     Ok(hits) => hits,
                     Err(_) if again => return,
                     Err(error) => {
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("reader-highlights-not-loaded-spoken", reason = reason)
+                        });
                         return;
                     }
                 };
@@ -494,6 +496,7 @@ impl LibraryWindow {
         // No busy status: it would say "Exporting the highlights" before a file is chosen.
         self.call(
             None,
+            |reason| ryn_text::text!("notebook-not-exported", reason = reason),
             cx,
             move |backend| actions::export_notebook_book(backend, &request),
             |this, export, cx| {
@@ -539,6 +542,7 @@ impl LibraryWindow {
         let asked = at.clone();
         self.call(
             Some(ryn_text::text!("notebook-opening-book")),
+            |reason| ryn_text::text!("book-not-opened", reason = reason),
             cx,
             move |backend| actions::open_book_at(backend, &library, book, asked.as_ref()),
             move |view, (book, settings, placed), cx| {

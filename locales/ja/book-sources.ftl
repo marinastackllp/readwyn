@@ -204,3 +204,6 @@ book-sources-added-one-failed = { $title }をダウンロードできません�
 book-sources-waits-for = { $count ->
    *[other] ほかの{ $shown }冊の完了を待機中
 }
+book-sources-not-loaded = ページを読み込めませんでした。{ $reason }
+book-sources-queue-not-changed = ダウンロードは変更されませんでした。{ $reason }
+book-sources-queue-not-loaded = { -brand-name }はダウンロードを確認できませんでした。{ $reason }

@@ -160,10 +160,23 @@ pub enum FormatError {
 }
 
 impl FormatError {
+    /// For a file of a book of the library: the text tells the user to add the book again.
     pub fn into_error(self, path: &Path) -> ryn_api::ApiError {
+        self.into_error_with(path, ryn_text::text!("formats-book-does-not-read"))
+    }
+
+    /// For a file that no add replaces: an opened file, or an offline copy.
+    pub fn into_error_of_copy(self, path: &Path) -> ryn_api::ApiError {
+        self.into_error_with(path, ryn_text::text!("formats-file-does-not-read"))
+    }
+
+    fn into_error_with(self, path: &Path, text: &str) -> ryn_api::ApiError {
         match self {
             FormatError::Io(error) => ryn_api::fault::io_error(path, &error),
-            error => ryn_api::ApiError::invalid(error.to_string()),
+            error => {
+                log::warn!("a book file does not read: {}: {error}", path.display());
+                ryn_api::ApiError::invalid(text)
+            }
         }
     }
 }

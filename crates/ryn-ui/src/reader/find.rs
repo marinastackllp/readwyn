@@ -184,7 +184,10 @@ impl ReaderView {
                     Err(error) => {
                         let latest = view.model.find_failed(serial);
                         if latest {
-                            view.show_failure(error);
+                            view.show_failure(
+                                |reason| text!("reader-search-stopped", reason = reason),
+                                error,
+                            );
                         }
                         return latest;
                     }
@@ -366,7 +369,10 @@ impl ReaderView {
                         view.retry_loads_later(cx);
                         let says = view.model.contexts_failed(rows, serial);
                         if says {
-                            view.show_failure(error);
+                            view.show_failure(
+                                |reason| text!("reader-search-stopped", reason = reason),
+                                error,
+                            );
                         }
                         says
                     }

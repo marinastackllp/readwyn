@@ -77,7 +77,10 @@ fn stores_after_a_full_disk(tab: Tab, slider: Slider) -> Arc<ThisMac> {
     *backend.is_full.lock().unwrap() = true;
     press_end(slider, &view, vcx);
     let message = view.read_with(vcx, |v, _| v.state.message.clone());
-    assert_eq!(message.as_deref(), Some("The disk is full."));
+    assert_eq!(
+        message.as_deref(),
+        Some("The setting was not saved. The disk is full.")
+    );
     let asked = || *backend.asked.lock().unwrap();
     assert_eq!(asked(), 1, "a drag in one stop does not try again");
 

@@ -135,3 +135,6 @@ notebook-words-removed = { $count ->
     [many] Usunięto { $count } słów z grupy „{ $word }” z listy „Moje słowa”.
    *[other] Usunięto { $count } słowa z grupy „{ $word }” z listy „Moje słowa”.
 }
+notebook-not-exported = Zakreślenia nie zostały wyeksportowane. { $reason }
+notebook-word-not-spoken = Słowo nie zostało wymówione. { $reason }
+notebook-words-not-loaded-reason = Nie udało się wczytać słów. { $reason }

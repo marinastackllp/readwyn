@@ -57,3 +57,5 @@ languages-reader-download = Télécharger
 languages-reader-not-now = Pas maintenant
 languages-reader-downloading = { $script } : téléchargement de la police · { $progress }
 languages-reader-retry = Réessayer
+languages-not-loaded = Impossible de charger les langues. { $reason }
+languages-font-not-downloaded = La police de la langue n’a pas été téléchargée. { $reason }

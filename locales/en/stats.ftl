@@ -543,3 +543,11 @@ stats-story-song-artist = Kistol
 stats-story-song-spoken = Music: Bluebonnet by Kistol
 # The words of the card of the shelf for a screen reader: the months of the shelf.
 stats-shelf-spoken = The books of your year, month by month: { $months }.
+# The error of the screen Stats.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+stats-not-loaded = The stats did not load. { $reason }
+# The error of the story of a year.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+stats-story-not-loaded = Your year in books did not load. { $reason }

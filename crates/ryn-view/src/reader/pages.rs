@@ -31,8 +31,8 @@ pub struct ChapterRequest {
     pub reads: Arc<parking_lot::Mutex<u64>>,
 }
 
-pub fn load_dictionaries(backend: &dyn Backend) -> ApiResult<Vec<DictionaryInfo>> {
-    Ok(backend.dictionaries().unwrap_or_default())
+pub fn load_dictionaries(backend: &dyn Backend) -> Vec<DictionaryInfo> {
+    backend.dictionaries().unwrap_or_default()
 }
 
 pub struct VoiceRequest {
@@ -42,11 +42,11 @@ pub struct VoiceRequest {
     pub term: String,
 }
 
-pub fn load_voice(backend: &dyn Backend, request: &VoiceRequest) -> ApiResult<Option<String>> {
-    Ok(backend
+pub fn load_voice(backend: &dyn Backend, request: &VoiceRequest) -> Option<String> {
+    backend
         .book_voice(&request.library, request.book)
         .ok()
-        .and_then(|voice| speaking_voice(backend, &voice, request)))
+        .and_then(|voice| speaking_voice(backend, &voice, request))
 }
 
 fn speaking_voice(

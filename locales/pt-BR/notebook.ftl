@@ -125,3 +125,6 @@ notebook-words-removed = { $count ->
     [many] Removidas de Minhas palavras: { $count } de palavras de { $word }.
    *[other] Removidas de Minhas palavras: { $count } palavras de { $word }.
 }
+notebook-not-exported = Os destaques não foram exportados. { $reason }
+notebook-word-not-spoken = A palavra não foi pronunciada. { $reason }
+notebook-words-not-loaded-reason = Não foi possível carregar as palavras. { $reason }

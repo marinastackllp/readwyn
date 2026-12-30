@@ -56,7 +56,12 @@ fn failed_run(
     settle(vcx);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.state.library.extras.jobs[0].state, JobState::Failed);
-        assert_eq!(v.state.notices.message.as_deref(), Some(LOST));
+        let what = match check {
+            Check::SmallCover => "covers",
+            _ => "details",
+        };
+        let said = format!("The search for {what} stopped. {LOST}");
+        assert_eq!(v.state.notices.message, Some(said));
         assert!(v.state.notices.is_error);
     });
     (view, vcx)

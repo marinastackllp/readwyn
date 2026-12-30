@@ -92,3 +92,5 @@ covers-gone = { $count ->
    *[other] Impossibile salvare { $shown } copertine. Recuperale di nuovo.
 }
 covers-not-replaced = Le copertine non sono state sostituite. { $reason }
+covers-not-loaded = Impossibile caricare le copertine. { $reason }
+covers-search-stopped = La ricerca delle copertine si è interrotta. { $reason }

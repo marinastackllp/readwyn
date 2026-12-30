@@ -258,3 +258,6 @@ library-libraries = { $count ->
 }
 library-offline-count = 오프라인 { $count }권
 library-list-not-updated = 책 목록을 업데이트하지 못했습니다. { $reason }
+library-books-not-added = 책을 추가하지 못했습니다. { $reason }
+library-libraries-not-loaded = 서재를 불러오지 못했습니다. { $reason }
+library-not-all-converted = 일부 책을 변환하지 못했습니다. { $reason }

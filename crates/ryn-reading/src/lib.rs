@@ -3,7 +3,7 @@
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
-use ryn_api::LibraryId;
+use ryn_api::{BookId, LibraryId};
 use ryn_host::Host;
 
 pub mod bookmarks;
@@ -44,6 +44,12 @@ impl dyn ReadingHost + '_ {
         f: impl FnOnce(&mut ryn_store::Store) -> ryn_api::ApiResult<T>,
     ) -> ryn_api::ApiResult<T> {
         ryn_host::with_store(self, library, f)
+    }
+
+    pub fn forget_open(&self, library: &LibraryId, book: BookId) {
+        self.close_reader_book(library, book);
+        let mut comics = self.reading_fields().comic.lock();
+        comics.forget(library, book);
     }
 
     pub fn close_library(&self, library: &LibraryId) {

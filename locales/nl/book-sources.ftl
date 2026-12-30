@@ -233,3 +233,6 @@ book-sources-waits-for = { $count ->
     [one] Wacht op 1 ander boek
    *[other] Wacht op { $shown } andere boeken
 }
+book-sources-not-loaded = De pagina kon niet worden geladen. { $reason }
+book-sources-queue-not-changed = De downloads zijn niet gewijzigd. { $reason }
+book-sources-queue-not-loaded = { -brand-name } kon de downloads niet controleren. { $reason }

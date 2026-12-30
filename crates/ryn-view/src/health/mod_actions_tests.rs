@@ -445,7 +445,7 @@ fn a_failed_run_gives_its_error_or_the_default_error_and_waits_for_what_it_found
     failed.message = Some("no network".into());
     assert_eq!(
         details.job_finished(failed),
-        DetailsJob::Failed("no network".into())
+        DetailsJob::Failed("The search for details stopped. no network".into())
     );
     assert_eq!(details, run(1));
 

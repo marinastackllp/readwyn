@@ -1,6 +1,7 @@
 use crate::common;
 
 use common::*;
+use gpui::accesskit::Role;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -218,7 +219,7 @@ fn escape_reaches_the_sheet_of_many_books_after_the_keyboard_removes_a_name() {
     press(vcx, "enter");
     a11y_focus_on(vcx, "Remove Tea");
     press(vcx, "enter");
-    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Dialog));
     press(vcx, "escape");
     view.read_with(vcx, |v, _| {
         assert!(v.many_form().is_none() || v.discard_open());

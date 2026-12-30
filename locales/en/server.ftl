@@ -340,3 +340,27 @@ server-showing-this-device-libraries = { $system ->
     [mac] Showing the libraries on this Mac.
    *[other] Showing the libraries on this computer.
 }
+# The error of the code that pairs another device.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+server-code-not-made = The code was not made. { $reason }
+# The error if this computer connects again to, or leaves, the library of another computer.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+server-connection-not-changed = The connection was not changed. { $reason }
+# The error of the connection to the library of another computer.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+server-not-connected = { -brand-name } did not connect. { $reason }
+# The error of the state of the server and of the connection.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+server-not-loaded = { -brand-name } could not check the connection. { $reason }
+# The error if the user allows or denies the request of another device.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+server-request-not-answered = The request was not answered. { $reason }
+# The error if this computer asks another computer for access.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+server-request-not-sent = The request was not sent. { $reason }

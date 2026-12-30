@@ -98,13 +98,16 @@ impl LibraryWindow {
         let held = self.held_before_add(library, cx);
         self.call(
             Some(busy),
+            |reason| ryn_text::text!("library-books-not-added", reason = reason),
             cx,
             move |backend| Ok(held.run_then(backend, work)),
             move |view, result, cx| {
                 view.state.end_add();
                 match result {
                     Ok(report) => done(view, report, cx),
-                    Err(error) => view.state.notices.error(error.message),
+                    Err(error) => view.state.notices.failure(error, |reason| {
+                        ryn_text::text!("library-books-not-added", reason = reason)
+                    }),
                 }
             },
         );

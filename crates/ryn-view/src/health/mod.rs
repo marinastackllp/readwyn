@@ -378,7 +378,9 @@ impl ViewState {
         if self.shows_library(asked) {
             self.health.checking_files = false;
         }
-        self.notices.error(error.message);
+        self.notices.failure(error, |reason| {
+            ryn_text::text!("health-files-not-checked", reason = reason)
+        });
     }
 
     /// A reply for another library is stale: book IDs belong to one library, so its buttons would

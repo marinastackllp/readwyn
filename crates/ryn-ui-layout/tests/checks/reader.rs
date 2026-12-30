@@ -1269,7 +1269,7 @@ fn a_chapter_that_fails_to_load_shows_its_error_while_the_book_is_counted() {
     assert_eq!(
         notice,
         Some(ryn_view::reader::source::Notice::failure(
-            "The chapter could not be read."
+            "The chapter did not load. The chapter could not be read."
         ))
     );
     assert!(

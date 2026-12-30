@@ -86,6 +86,7 @@ impl LibraryWindow {
         };
         self.call(
             Some(busy),
+            |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::sync_first::send_again(backend, &request),
             |view, report, cx| {

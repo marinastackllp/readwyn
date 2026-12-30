@@ -103,3 +103,11 @@ covers-gone = { $count ->
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
 # message of core.ftl about the covers.
 covers-not-replaced = The covers were not replaced. { $reason }
+# The error of the sheet that shows the found covers.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+covers-not-loaded = The covers did not load. { $reason }
+# The error of a search for covers that stopped. It can have found covers before.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+covers-search-stopped = The search for covers stopped. { $reason }

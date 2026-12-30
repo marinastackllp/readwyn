@@ -209,3 +209,6 @@ book-sources-added-one-failed = 《{ $title }》未能下載。
 book-sources-waits-for = { $count ->
    *[other] 等待其他 { $shown } 本書先下載
 }
+book-sources-not-loaded = 無法載入此頁面。{ $reason }
+book-sources-queue-not-changed = 下載項目未變更。{ $reason }
+book-sources-queue-not-loaded = { -brand-name } 無法檢查下載項目。{ $reason }

@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{ApiResult, Backend, CommandLine, CommandLineState};
 
+use crate::reader::place::setting_not_saved;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandLineGroup {
     program: Option<CommandLine>,
@@ -139,7 +141,7 @@ impl CommandLineGroup {
                 self.damaged = damaged_message(error);
                 None
             }
-            Err(error) => Some(error.message),
+            Err(error) => Some(setting_not_saved(error).message),
         }
     }
 

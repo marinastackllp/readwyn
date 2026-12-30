@@ -882,7 +882,8 @@ fn a_sample_of_an_audiobook_voice_that_fails_ends() {
     let toast = view.read_with(vcx, |v, _| {
         (v.state.notices.message.clone(), v.state.notices.is_error)
     });
-    assert_eq!(toast, (Some("the voice is gone".to_owned()), true));
+    let said = "The sample did not play. the voice is gone".to_owned();
+    assert_eq!(toast, (Some(said), true));
 }
 
 #[test]
@@ -1326,8 +1327,14 @@ fn a_step_of_the_voice_picker_that_fails_says_why_over_the_sheet() {
             &[(Role::RadioButton, "Emma, British")],
             "The setting was not saved. The disk is full.",
         ),
-        (&[(Role::Button, "Download Joe")], REFUSED),
-        (&[(Role::Button, "Play a sample of Heart")], REFUSED),
+        (
+            &[(Role::Button, "Download Joe")],
+            "The download did not start. The disk is full.",
+        ),
+        (
+            &[(Role::Button, "Play a sample of Heart")],
+            "The sample did not play. The disk is full.",
+        ),
     ];
     let mut cx = TestAppContext::single();
     let (_sheet, vcx) = open_picker_on(&mut cx, Arc::new(RefusingVoices));

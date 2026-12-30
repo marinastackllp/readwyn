@@ -146,3 +146,5 @@ many-titles-more = { $all } { $more }
 many-status-not-saved = புத்தகங்களின் நிலை சேமிக்கப்படவில்லை. { $reason }
 many-shelf-on-not-saved = புத்தகங்கள் { $shelf }-இல் சேர்க்கப்படவில்லை. { $reason }
 many-shelf-off-not-saved = புத்தகங்கள் { $shelf }-இலிருந்து அகற்றப்படவில்லை. { $reason }
+many-details-not-loaded = புத்தகங்களின் விவரங்களை ஏற்ற முடியவில்லை. { $reason }
+many-not-removed = புத்தகங்கள் அகற்றப்படவில்லை. { $reason }

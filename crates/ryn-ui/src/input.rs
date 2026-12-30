@@ -246,6 +246,7 @@ pub struct TextInput {
     bare: bool,
     passes_arrows: bool,
     return_breaks_lines: bool,
+    return_repeats: bool,
     scroll_x: Pixels,
     /// In window coordinates.
     last_caret: Option<Bounds<Pixels>>,
@@ -328,6 +329,7 @@ impl TextInput {
             bare: false,
             passes_arrows: false,
             return_breaks_lines: false,
+            return_repeats: false,
             scroll_x: px(0.),
             last_caret: None,
             reveal_in: None,
@@ -386,6 +388,12 @@ impl TextInput {
 
     pub fn return_breaks_lines(mut self) -> TextInput {
         self.return_breaks_lines = true;
+        self
+    }
+
+    /// Only for a field whose Return changes no data and leaves the focus in the field.
+    pub fn return_repeats(mut self) -> TextInput {
+        self.return_repeats = true;
         self
     }
 
@@ -611,6 +619,18 @@ impl TextInput {
             self.select_to(self.next_boundary(self.cursor_offset()), cx)
         }
         self.replace_text_in_range(None, "", window, cx)
+    }
+
+    fn key_context(&self) -> gpui::KeyContext {
+        let mut context = gpui::KeyContext::default();
+        context.add(CONTEXT);
+        // Not UI text: a value of the key context.
+        if self.return_breaks_lines || self.return_repeats {
+            context.set(gpui::RETURN_REPEATS, "return");
+        } else if self.multiline {
+            context.set(gpui::RETURN_REPEATS, "shift_return");
+        }
+        context
     }
 
     fn submit(&mut self, _: &Submit, window: &mut Window, cx: &mut Context<Self>) {
@@ -1834,7 +1854,7 @@ impl Render for TextInput {
         // A field in a top bar keeps its presses: the bar does not move the window.
         let field = crate::chrome::claim(div())
             .flex()
-            .key_context(CONTEXT)
+            .key_context(self.key_context())
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))

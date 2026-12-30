@@ -229,7 +229,7 @@ fn a_book_that_does_not_load_goes_back_to_the_list_with_the_reason() {
         assert!(v.state.notices.is_error);
         assert_eq!(
             v.state.notices.message.as_deref(),
-            Some("The other computer is offline.")
+            Some("The details of the book did not load. The other computer is offline.")
         );
     });
     let tile = focused(vcx);

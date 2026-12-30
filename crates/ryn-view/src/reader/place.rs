@@ -217,20 +217,19 @@ pub fn save_position(backend: &dyn Backend, request: &PositionRequest) -> ApiRes
 }
 
 pub(crate) fn place_not_saved(error: ApiError) -> ApiError {
-    ApiError {
-        message: ryn_text::text!("reader-place-not-saved", reason = error.message.as_str()),
-        ..error
-    }
+    crate::failure::not_done(|reason| ryn_text::text!("reader-place-not-saved", reason = reason))(
+        error,
+    )
 }
 
 pub fn update_time_left(
     backend: &dyn Backend,
     request: PositionRequest,
-) -> ApiResult<(Option<TimeLeft>, ReadingPosition)> {
+) -> (Option<TimeLeft>, ReadingPosition) {
     let left = backend
         .reading_time_left(&request.library, request.book, &request.position)
         .ok();
-    Ok((left, request.position))
+    (left, request.position)
 }
 
 pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResult<()> {
@@ -240,9 +239,11 @@ pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResul
 }
 
 pub fn setting_not_saved(error: ApiError) -> ApiError {
-    crate::failure::not_done(|reason| ryn_text::text!("reader-setting-not-saved", reason = reason))(
-        error,
-    )
+    crate::failure::not_done(setting_not_saved_text)(error)
+}
+
+pub fn setting_not_saved_text(reason: &str) -> String {
+    ryn_text::text!("reader-setting-not-saved", reason = reason)
 }
 
 /// The book closes after the position is stored: storing it reads the book.

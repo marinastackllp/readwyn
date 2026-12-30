@@ -249,3 +249,27 @@ listen-picker-standard-spoken = Standard voices: { $sizes } for each voice
 # The group Natural of the picker for a screen reader once its download is on this computer.
 listen-picker-natural-ready-spoken = Natural voices: ready
 listen-picker-done = Done
+# The error of Create audiobook, and the line on the page of the book.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-audiobook-not-made = The audiobook was not made. { $reason }
+# The error if the user stops the work on an audiobook.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-audiobook-not-stopped = The audiobook was not stopped. { $reason }
+# The error if an audiobook was started, stopped, or removed, and its new state did not load.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-audiobook-not-loaded = { -brand-name } could not check the audiobook. { $reason }
+# The error of the sample of a voice.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-sample-not-played = The sample did not play. { $reason }
+# The error if the user stops the sample of a voice.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-sample-not-stopped = The sample did not stop. { $reason }
+# The error of a list of voices.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-voices-not-loaded = The voices did not load. { $reason }

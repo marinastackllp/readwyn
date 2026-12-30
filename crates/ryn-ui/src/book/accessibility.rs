@@ -11,6 +11,7 @@ impl LibraryWindow {
         };
         self.call(
             None,
+            |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
             cx,
             {
                 let target = asked.target.clone();

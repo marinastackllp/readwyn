@@ -14,6 +14,7 @@ impl LibraryWindow {
     pub fn load_server(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
+            |reason| ryn_text::text!("server-not-loaded", reason = reason),
             cx,
             ryn_view::server::actions::load_server,
             |view, load, cx| {
@@ -28,6 +29,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
+            |reason| ryn_text::text!("server-request-not-sent", reason = reason),
             cx,
             Touched::default(),
             move |backend| ryn_view::server::actions::ask_for_next_level(backend, level),
@@ -95,6 +97,7 @@ impl LibraryWindow {
                 let read = self.begin_options_read(request.load.key.as_deref(), cx);
                 self.call(
                     None,
+                    |reason| ryn_text::text!("sync-not-loaded", reason = reason),
                     cx,
                     move |backend| {
                         Ok(ryn_view::server::actions::load_ereaders_changed(
@@ -317,6 +320,7 @@ impl LibraryWindow {
     pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
         self.call(
             Some(ryn_text::text!("server-connecting")),
+            |reason| ryn_text::text!("server-not-connected", reason = reason),
             cx,
             ryn_view::server::actions::try_again,
             |view, tried, cx| {
@@ -346,7 +350,11 @@ impl LibraryWindow {
     fn show_this_mac(&mut self, connection: ApiResult<Connection>, cx: &mut Context<Self>) {
         let connection = match connection {
             Ok(connection) => connection,
-            Err(error) => return self.state.notices.error(error.message),
+            Err(error) => {
+                return self.state.notices.failure(error, |reason| {
+                    ryn_text::text!("server-connection-not-changed", reason = reason)
+                });
+            }
         };
         let said = self.state.server.leaves_another_device(&connection);
         self.set_connection(connection, cx);
@@ -365,6 +373,7 @@ impl LibraryWindow {
     ) {
         let answer = self.state.server.pair_answer(id, at, allow);
         self.store_change(
+            |reason| ryn_text::text!("server-not-loaded", reason = reason),
             cx,
             Touched::server(),
             move |backend| ryn_view::server::actions::answer_request(backend, &answer),

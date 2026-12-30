@@ -5,7 +5,7 @@ use ryn_api::{
     AnnotationAnchor, AnnotationContext, AnnotationKind, AnnotationLocation, BookId, Format,
     HighlightColor, ReadingPosition, SyncDirection, Timestamp,
 };
-use ryn_store::{AnnotationCapture, Event};
+use ryn_store::{AnnotationCapture, BlobRef, Event, Store};
 
 use crate::test_library::{added, dirs, open, titles, try_open};
 
@@ -203,6 +203,50 @@ fn mut_needs_conversion_until_the_conversion_is_recorded() {
         }])
         .unwrap();
     assert!(!store.cache().needs_conversion(BookId(1), &mobi, 1).unwrap());
+}
+
+#[test]
+fn only_the_lost_conversion_does_not_count_for_a_conversion_again() {
+    let d = dirs();
+    let mut store = open(&d);
+    let mobi = store.put_blob_bytes(b"mobi book", "mobi").unwrap();
+    let lost = store.put_blob_bytes(b"lost", "epub").unwrap();
+    let other = store.put_blob_bytes(b"other", "epub").unwrap();
+    let source = mobi.clone();
+    let converted = |blob: &BlobRef| Event::ConversionAdded {
+        book: BookId(1),
+        source: source.clone(),
+        blob: blob.clone(),
+        size: 4,
+        converter: 1,
+        notes: Vec::new(),
+    };
+    let again = |store: &Store, lost: Option<&BlobRef>| {
+        let cache = store.cache();
+        cache.needs_conversion_again(BookId(1), &mobi, 1, lost)
+    };
+    let format = Event::FormatAdded {
+        book: BookId(1),
+        format: Format::Mobi,
+        blob: mobi.clone(),
+        size: 9,
+        original_name: None,
+    };
+    store.append(vec![added(1, "Dune"), format]).unwrap();
+    let failed = Event::ConversionFailed {
+        book: BookId(1),
+        source: source.clone(),
+        converter: 1,
+        reason: ryn_api::conversion::ConversionFailure::ConverterFailed,
+    };
+    store.append(vec![failed]).unwrap();
+    assert!(again(&store, None).unwrap());
+    assert!(!store.cache().needs_conversion(BookId(1), &mobi, 1).unwrap());
+    store.append(vec![converted(&lost)]).unwrap();
+    assert!(again(&store, Some(&lost)).unwrap());
+    assert!(!again(&store, None).unwrap());
+    store.append(vec![converted(&other)]).unwrap();
+    assert!(!again(&store, Some(&lost)).unwrap());
 }
 
 #[test]

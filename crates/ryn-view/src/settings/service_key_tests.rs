@@ -95,7 +95,9 @@ fn a_refused_key_keeps_the_sheet_with_the_message_and_a_kept_key_closes_it() {
     assert!(!sheet.busy);
     assert_eq!(
         sheet.error.as_deref(),
-        Some("Goodreads did not accept this key and secret. Check both, then save again.")
+        Some(
+            "The key was not saved. Goodreads did not accept this key and secret. Check both, then save again."
+        )
     );
 
     let request = state.save_request("right", "s").unwrap();

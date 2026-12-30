@@ -108,3 +108,6 @@ notebook-words-removed = { $count ->
     [1] 내 단어장에서 { $word }을(를) 제거했습니다.
    *[other] 내 단어장에서 { $word } 단어 { $count }개를 제거했습니다.
 }
+notebook-not-exported = 하이라이트를 내보내지 못했습니다. { $reason }
+notebook-word-not-spoken = 단어를 읽어 주지 못했습니다. { $reason }
+notebook-words-not-loaded-reason = 단어를 불러오지 못했습니다. { $reason }

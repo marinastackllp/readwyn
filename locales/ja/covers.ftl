@@ -63,3 +63,5 @@ covers-gone = { $count ->
    *[other] { $shown }枚の表紙を保存できませんでした。もう一度取得してください。
 }
 covers-not-replaced = 表紙は置き換えられませんでした。{ $reason }
+covers-not-loaded = 表紙を読み込めませんでした。{ $reason }
+covers-search-stopped = 表紙の検索が停止しました。{ $reason }
