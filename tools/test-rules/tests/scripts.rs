@@ -99,23 +99,27 @@ fn a_script_that_starts_a_tool_names_its_own_checkout() {
 
 #[cfg(target_os = "linux")]
 fn measured(limit: Option<&str>, daily: &str, loops: u32, status: u32) -> (Option<i32>, String) {
-    measured_under_load("0.00", limit, daily, loops, status)
+    let lists = [("land-tool/src/daily.rs", daily)];
+    measured_with(&lists, "0.00", limit, loops, status)
 }
 
+/// `lists`: the text of files below `tools/`.
 #[cfg(target_os = "linux")]
-fn measured_under_load(
+fn measured_with(
+    lists: &[(&str, &str)],
     load: &str,
     limit: Option<&str>,
-    daily: &str,
     loops: u32,
     status: u32,
 ) -> (Option<i32>, String) {
     let root = tree::source_tree().expect("the tree of the tests");
     let dir = tempfile::tempdir().unwrap();
     script::copy(&root.join("tools/test-cpu"), &dir.path().join("test-cpu"));
-    let list = dir.path().join("land-tool/src/daily.rs");
-    std::fs::create_dir_all(list.parent().unwrap()).unwrap();
-    std::fs::write(list, daily).unwrap();
+    std::fs::create_dir_all(dir.path().join("land-tool/src")).unwrap();
+    let empty = ["land-tool/src/daily.rs", "test-cpu.levels", "test-cpu.over"].map(|n| (n, ""));
+    for (name, text) in empty.iter().chain(lists) {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
     std::fs::write(dir.path().join("load"), format!("{load} 0.00 0.00 1/1 1\n")).unwrap();
     let work = format!("i=0; while [ $i -lt {loops} ]; do i=$((i+1)); done; exit {status}");
     let mut command = Command::new(dir.path().join("test-cpu"));
@@ -151,8 +155,25 @@ fn a_test_over_the_cpu_limit_fails_with_its_time_and_the_limit() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn a_test_has_the_limit_of_its_level_until_it_is_in_the_list_of_the_tests_over_it() {
+    let level = |names: &str| format!("# The levels\n2 {names}\n");
+    let gate = |lists: &[(&str, &str)]| measured_with(lists, "0.00", Some("60000"), SOME_WORK, 0);
+    let of_the_test = level("ryn-core::checks one::*");
+    let (status, text) = gate(&[("test-cpu.levels", &of_the_test)]);
+    assert_eq!(status, Some(1), "{text}");
+    assert!(text.contains("the limit is 2 ms"), "{text}");
+    let of_another = level("ryn-core::checks two::*");
+    let (status, text) = gate(&[("test-cpu.levels", &of_another)]);
+    assert_eq!(status, Some(0), "{text}");
+    let over = ("test-cpu.over", "ryn-core::checks one::test\n");
+    let (status, text) = gate(&[("test-cpu.levels", &of_the_test), over]);
+    assert_eq!(status, Some(0), "{text}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn a_loaded_server_raises_the_cpu_limit() {
-    let (status, text) = measured_under_load("1000000.00", Some("2"), "", SOME_WORK, 0);
+    let (status, text) = measured_with(&[], "1000000.00", Some("2"), SOME_WORK, 0);
     assert_eq!(status, Some(0), "{text}");
 }
 
