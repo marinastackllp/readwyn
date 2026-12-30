@@ -288,6 +288,28 @@ fn take_detail(
     }
 }
 
+fn keep_for_reader(
+    offline: &Offline,
+    wired: &Wired,
+    (library, book): (&LibraryId, BookId),
+    position: Option<ReadingPosition>,
+) {
+    let seen = offline.changes_of(library, book);
+    let Ok(detail) = wired.book(library, book) else {
+        return;
+    };
+    offline.remember_detail(library, (&detail, seen));
+    let kept = reading_file(wired, library, &detail)
+        .and_then(|file| offline.keep_book(library, (&detail, seen), &file, true));
+    // After the details: the reading can end meanwhile.
+    if kept.is_ok()
+        && !follow_reading(offline, wired, library, &detail)
+        && let Some(place) = position
+    {
+        offline.remember_first_position(library, book, &place);
+    }
+}
+
 /// `true`: the library answered.
 fn follow_reading(
     offline: &Offline,
@@ -622,6 +644,10 @@ impl Client {
         let remote = self.remote.read();
         let shown = remote.as_ref().is_some_and(|r| r.server_id == server_id);
         shown && self.state.lock().state == LinkState::Connected
+    }
+
+    fn place(&self) -> Place {
+        chosen_server::kept().unwrap_or_else(|| self.place_now())
     }
 
     fn place_now(&self) -> Place {
@@ -1159,7 +1185,7 @@ impl Client {
     fn settle_copies(&self) {
         // Not UI text: the name of a thread.
         const SETTLE_THREAD: &str = "ryn-settle-copies";
-        let place = chosen_server::kept().unwrap_or_else(|| self.place_now());
+        let place = self.place();
         let Some(wired) = place.wired.clone() else {
             return;
         };
@@ -1174,7 +1200,7 @@ impl Client {
             .name(SETTLE_THREAD.into())
             .spawn(move || {
                 // Also after a switch, the answers go to the folder of their server.
-                Kept::Known(place).run(Box::new(|| settle(&offline, &wired, &copies)));
+                chosen_server::with_place(place, || settle(&offline, &wired, &copies));
                 settling.store(false, Ordering::SeqCst);
                 drop(thread);
             });
@@ -2210,6 +2236,26 @@ impl SyncCalls for Client {
 }
 
 impl Client {
+    fn keep_offline(&self, wired: &Wired, library: &LibraryId, book: BookId) -> ApiResult<()> {
+        let connection = self.connection()?;
+        if !connection.effective_level().can_save() {
+            return Err(ApiError::new(
+                ErrorKind::Forbidden,
+                text!("client-guest-needs-read", name = connection.name.as_str()),
+            ));
+        }
+        // Not `Client::book`: the last details while the server is away and an EPUB of the file
+        // cache would make a copy without the reading place.
+        let seen = self.offline.changes_of(library, book);
+        let detail = self.lib(|b| b.book(library, book))?;
+        self.offline.remember_detail(library, (&detail, seen));
+        let file = reading_file(wired, library, &detail)?;
+        self.offline
+            .keep_book(library, (&detail, seen), &file, false)?;
+        follow_reading(&self.offline, wired, library, &detail);
+        Ok(())
+    }
+
     fn open_reader_as(
         &self,
         library: &LibraryId,
@@ -2244,7 +2290,8 @@ impl Client {
                     private,
                     chapter_lengths: reader.chapter_lengths.clone(),
                 };
-                let wired = self.remote_wired();
+                let server = self.place();
+                let wired = server.wired.clone();
                 // Before the first page turn: the thread below can fail or end late.
                 let place = wired
                     .as_ref()
@@ -2258,24 +2305,9 @@ impl Client {
                     let _ = std::thread::Builder::new()
                         .name(OFFLINE_COPY_THREAD.into())
                         .spawn(move || {
-                            let seen = offline.changes_of(&library, book);
-                            let detail = wired.book(&library, book);
-                            if let Ok(detail) = &detail {
-                                offline.remember_detail(&library, (detail, seen));
-                            }
-                            if let Ok(detail) = detail
-                                && let Ok(file) = reading_file(&wired, &library, &detail)
-                                && offline
-                                    .keep_book(&library, (&detail, seen), &file, true)
-                                    .is_ok()
-                            {
-                                // After the details: the reading can end meanwhile.
-                                if !follow_reading(&offline, &wired, &library, &detail)
-                                    && let Some(place) = position
-                                {
-                                    offline.remember_first_position(&library, book, &place);
-                                }
-                            }
+                            chosen_server::with_place(server, || {
+                                keep_for_reader(&offline, &wired, (&library, book), position);
+                            });
                             drop(thread);
                         });
                 }
@@ -3446,29 +3478,17 @@ impl OfflineCalls for Client {
 
     fn set_available_offline(&self, library: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
         self.restored()?;
-        let Some(wired) = self.remote_wired() else {
+        let place = self.place();
+        let Some(wired) = place.wired.clone() else {
             return Err(ApiError::invalid(text!("client-books-always-available")));
         };
-        if !on {
-            return self.offline.forget_book(library, book);
-        }
-        let connection = self.connection()?;
-        if !connection.effective_level().can_save() {
-            return Err(ApiError::new(
-                ErrorKind::Forbidden,
-                text!("client-guest-needs-read", name = connection.name.as_str()),
-            ));
-        }
-        // Not `Client::book`: the last details while the server is away and an EPUB of the file
-        // cache would make a copy without the reading place.
-        let seen = self.offline.changes_of(library, book);
-        let detail = self.lib(|b| b.book(library, book))?;
-        self.offline.remember_detail(library, (&detail, seen));
-        let file = reading_file(&wired, library, &detail)?;
-        self.offline
-            .keep_book(library, (&detail, seen), &file, false)?;
-        follow_reading(&self.offline, &wired, library, &detail);
-        Ok(())
+        chosen_server::with_place(place, || {
+            if on {
+                self.keep_offline(&wired, library, book)
+            } else {
+                self.offline.forget_book(library, book)
+            }
+        })
     }
 
     fn offline_books(&self, library: &LibraryId) -> ApiResult<Vec<BookId>> {

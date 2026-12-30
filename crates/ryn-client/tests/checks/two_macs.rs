@@ -6296,6 +6296,162 @@ fn a_copy_that_is_read_during_a_switch_stays_with_its_mac() {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum Leaves {
+    ToAnotherMac,
+    AndComesBack,
+    ToThisMac,
+}
+
+const EACH_WAY: [Leaves; 3] = [
+    Leaves::ToAnotherMac,
+    Leaves::AndComesBack,
+    Leaves::ToThisMac,
+];
+
+/// Mac B shows Mac A through the relay, and Mac C is paired with it too.
+struct Download {
+    a: Mac,
+    b: Mac,
+    c: Mac,
+    relay: Relay,
+    library: LibraryId,
+    book: BookId,
+}
+
+impl Download {
+    fn new() -> Download {
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        turn_to(&a, &library, book, 63);
+        let c = Mac::new("Mac C");
+        b.pair_with(&c, Level::Reading);
+        let download = Download {
+            a,
+            b,
+            c,
+            relay,
+            library,
+            book,
+        };
+        download.connect(&download.relay.address);
+        download
+    }
+
+    fn connect(&self, address: &str) {
+        let connection = self.b.client.connect_to(address).unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+
+    fn leave(&self, way: Leaves) {
+        match way {
+            Leaves::ToAnotherMac => self.connect(&self.c.address()),
+            Leaves::AndComesBack => {
+                self.connect(&self.c.address());
+                self.connect(&self.relay.address);
+            }
+            Leaves::ToThisMac => drop(self.b.client.use_this_mac().unwrap()),
+        }
+    }
+
+    /// `meanwhile` runs after `start` asked for the file, and before the file comes.
+    fn during<T: Send>(&self, start: impl FnOnce() -> T + Send, meanwhile: impl FnOnce()) -> T {
+        let (asks, goes_on) = hold_an_answer(&self.a, &self.relay, |call| {
+            matches!(call, ryn_protocol::wire::Call::GetFile { .. })
+        });
+        let done = std::thread::scope(|scope| {
+            let started = scope.spawn(start);
+            asks();
+            wait_until("the late answer", || {
+                self.relay.late.lock().unwrap().is_none()
+            });
+            meanwhile();
+            drop(goes_on);
+            started.join().unwrap()
+        });
+        copies_are_written(&self.b);
+        done
+    }
+
+    fn copy_of(&self, mac: &Mac) -> PathBuf {
+        let server = mac.server.core().device_id();
+        let offline = self.b.paths.app_support.join("Offline").join(server);
+        let book = self.book.0.to_string();
+        offline.join(&self.library.0).join("books").join(book)
+    }
+
+    fn servers_with_a_copy(&self) -> Vec<&str> {
+        [&self.a, &self.c]
+            .into_iter()
+            .filter(|mac| self.copy_of(mac).join("book.epub").exists())
+            .map(|mac| mac.name.as_str())
+            .collect()
+    }
+}
+
+#[test]
+fn a_book_made_available_offline_stays_with_its_mac_after_a_switch_during_the_download() {
+    for way in EACH_WAY {
+        let download = Download::new();
+        let (client, library) = (&download.b.client, &download.library);
+        let made = download.during(
+            || client.set_available_offline(library, download.book, true),
+            || download.leave(way),
+        );
+        assert_eq!(made, Ok(()), "{way:?}");
+        assert_eq!(download.servers_with_a_copy(), ["Mac A"], "{way:?}");
+        assert!(!download.copy_of(&download.a).join("for-reader").exists());
+        download.connect(&download.relay.address);
+        assert_eq!(client.offline_books(library).unwrap(), [download.book]);
+    }
+}
+
+#[test]
+fn a_download_that_fails_after_a_switch_gives_the_fault_and_leaves_no_copy() {
+    let download = Download::new();
+    let (client, library) = (&download.b.client, &download.library);
+    let made = download.during(
+        || client.set_available_offline(library, download.book, true),
+        || {
+            download.leave(Leaves::ToAnotherMac);
+            download.relay.cut_open_connections();
+        },
+    );
+    assert_eq!(made.unwrap_err().kind, ErrorKind::Network);
+    assert!(download.servers_with_a_copy().is_empty());
+    let connection = client.connection().unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+}
+
+#[test]
+fn the_copy_of_a_reader_stays_with_its_mac_after_a_switch_during_the_download() {
+    for way in EACH_WAY {
+        let download = Download::new();
+        let (client, library) = (&download.b.client, &download.library);
+        download.during(
+            || client.open_reader(library, download.book).unwrap(),
+            || download.leave(way),
+        );
+        assert_eq!(download.servers_with_a_copy(), ["Mac A"], "{way:?}");
+        let place = std::fs::read(download.copy_of(&download.a).join("position.json")).unwrap();
+        let place: ReadingPosition = serde_json::from_slice(&place).unwrap();
+        assert_eq!(place.offset, 63, "{way:?}");
+    }
+}
+
+#[test]
+fn a_reader_that_closes_after_a_switch_during_the_download_leaves_no_copy() {
+    let download = Download::new();
+    let (client, library) = (&download.b.client, &download.library);
+    download.during(
+        || client.open_reader(library, download.book).unwrap(),
+        || {
+            download.leave(Leaves::ToAnotherMac);
+            let _ = client.close_reader(library, download.book);
+        },
+    );
+    assert!(download.servers_with_a_copy().is_empty());
+}
+
 #[test]
 fn a_page_keeps_the_sent_note_after_the_offline_copy_goes() {
     let (a, b, relay, library, book, id) = behind_a_relay();
