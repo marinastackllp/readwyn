@@ -64,3 +64,6 @@ omnibus-check-an-entry = 請勾選一個項目以開始一本新書。
 omnibus-part-title-needed = 請為「{ $entry }」的書加上書名。
 omnibus-splitting = 正在分割書籍
 omnibus-made = 已從《{ $title }》建立 { $books }。
+omnibus-contents-not-loaded = 無法載入書籍的目錄。{ $reason }
+omnibus-not-merged = 書籍未合併。{ $reason }
+omnibus-not-split = 書籍未分割。{ $reason }

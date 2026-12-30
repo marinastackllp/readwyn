@@ -566,7 +566,9 @@ impl ViewState {
         match result {
             Ok(()) => WordSpeechEnd::Done,
             Err(error) => {
-                self.notices.error(error.message);
+                self.notices.failure(error, |reason| {
+                    ryn_text::text!("notebook-word-not-spoken", reason = reason)
+                });
                 WordSpeechEnd::Failed
             }
         }

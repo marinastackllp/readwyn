@@ -5,3 +5,4 @@ update-server-line = { $name } heeft { $current }. Installeer daar het nieuwe pa
 update-server-line-unnamed = De server heeft { $current }. Installeer daar het nieuwe pakket; zijn bibliotheken blijven behouden.
 update-download = Download
 update-later = Later
+update-not-loaded = De informatie over updates kon niet worden geladen. { $reason }

@@ -92,3 +92,5 @@ covers-gone = { $count ->
    *[other] No se pudieron guardar { $shown } portadas. Vuelve a obtenerlas.
 }
 covers-not-replaced = No se reemplazaron las portadas. { $reason }
+covers-not-loaded = No se pudieron cargar las portadas. { $reason }
+covers-search-stopped = La búsqueda de portadas se detuvo. { $reason }

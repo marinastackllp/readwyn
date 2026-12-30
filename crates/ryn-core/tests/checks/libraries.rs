@@ -517,6 +517,7 @@ fn a_deleted_library_on_a_disk_that_is_away_names_the_folder_that_stays() {
             folder = real.display().to_string()
         )
     );
+    assert_eq!(error.mark, Some(ryn_api::ErrorMark::SaysWhatFailed));
     assert_eq!(names(&env), ["Other"]);
     assert!(away.join("Moved/library.json").is_file());
     assert!(caches.iter().all(|cache| !cache.exists()));

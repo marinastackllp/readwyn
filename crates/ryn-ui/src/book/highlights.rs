@@ -1,3 +1,4 @@
+use ryn_view::failure::already_said;
 use std::borrow::Cow;
 
 use ryn_api::{ExportFormat, HighlightColor};
@@ -791,7 +792,7 @@ impl LibraryWindow {
         let said = ryn_view::book::highlights::colour_saved(colour);
         let stores = open_stores(cx);
         let store = ryn_view::book::actions::begin_highlight_edit(&stores, &picked, target, edit);
-        self.store(None, cx, store, move |view, _, cx| {
+        self.store(None, already_said, cx, store, move |view, _, cx| {
             view.say_in_highlights(said, cx);
             view.reload_annotations(cx)
         });

@@ -107,3 +107,5 @@ covers-gone = { $count ->
    *[other] Nie udało się zapisać { $shown } okładki. Pobierz je ponownie.
 }
 covers-not-replaced = Nie zastąpiono okładek. { $reason }
+covers-not-loaded = Nie udało się wczytać okładek. { $reason }
+covers-search-stopped = Wyszukiwanie okładek zatrzymało się. { $reason }

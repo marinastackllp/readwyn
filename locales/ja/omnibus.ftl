@@ -64,3 +64,6 @@ omnibus-check-an-entry = 新しい本の始まりになる項目にチェック�
 omnibus-part-title-needed = 「{ $entry }」の本にタイトルを付けてください。
 omnibus-splitting = 本を分割中
 omnibus-made = 「{ $title }」から{ $books }を作成しました。
+omnibus-contents-not-loaded = 本の目次を読み込めませんでした。{ $reason }
+omnibus-not-merged = 本は結合されませんでした。{ $reason }
+omnibus-not-split = 本は分割されませんでした。{ $reason }

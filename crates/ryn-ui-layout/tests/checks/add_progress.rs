@@ -207,7 +207,7 @@ fn the_result_of_a_run_waits_for_a_longer_run_and_an_error_shows_at_once() {
     settle(vcx);
 
     add(vcx, Err(ApiError::other("The disk is full.")));
-    assert_eq!(toast(vcx), "The disk is full.");
+    assert_eq!(toast(vcx), "The books were not added. The disk is full.");
     update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
     assert_eq!(toast(vcx), "Adding books…");
     add(vcx, Err(ApiError::other("The disk is full.")));

@@ -187,6 +187,7 @@ impl ReaderView {
 
     fn forget_font(&mut self, id: u64, new_files: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.store(
+            already_said,
             cx,
             Touched::fonts(),
             move |backend| ryn_view::reader::text::forget_font(backend, id, &new_files),
@@ -197,6 +198,7 @@ impl ReaderView {
     fn remove_font(&mut self, id: u64, cx: &mut Context<Self>) {
         self.model.doc.clear_font_error();
         self.store(
+            already_said,
             cx,
             Touched::fonts(),
             move |backend| ryn_view::reader::text::remove_font(backend, id),

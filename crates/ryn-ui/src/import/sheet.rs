@@ -118,6 +118,7 @@ impl LibraryWindow {
         let asked = source.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("import-library-not-read", reason = reason),
             cx,
             move |backend| ryn_view::import::actions::scan_import(backend, source),
             move |view, scan, cx| {
@@ -148,6 +149,7 @@ impl LibraryWindow {
         let libraries = self.state.import_libraries_request();
         self.call(
             None,
+            |reason| ryn_text::text!("library-libraries-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::import::actions::count_libraries(backend, libraries),
             |view, libraries, cx| {
@@ -173,6 +175,7 @@ impl LibraryWindow {
         let asked = request.asked;
         self.call(
             None,
+            |reason| ryn_text::text!("import-not-compared", reason = reason),
             cx,
             move |backend| ryn_view::import::actions::compare_books(backend, request),
             move |view, reply, cx| {
@@ -212,6 +215,7 @@ impl LibraryWindow {
             let Some(folder) = folders.pop() else { return };
             let remember = folder.clone();
             view.store_change(
+                |reason| ryn_text::text!("sync-folder-access-not-saved", reason = reason),
                 cx,
                 Touched::folder_access(),
                 move |backend| ryn_view::import::actions::choose_import_folder(backend, &remember),
@@ -309,7 +313,9 @@ impl LibraryWindow {
                     Ok(job) => job,
                     Err(error) => {
                         sheet.form.starting = false;
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("import-not-started", reason = reason)
+                        });
                         return;
                     }
                 };
@@ -360,6 +366,7 @@ impl LibraryWindow {
     pub(crate) fn stop_job(&mut self, job: JobId, cx: &mut Context<Self>) {
         self.call(
             None,
+            |reason| ryn_text::text!("import-not-stopped", reason = reason),
             cx,
             move |backend| ryn_view::import::actions::stop_job(backend, job),
             |_, (), _| {},

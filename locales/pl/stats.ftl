@@ -446,3 +446,5 @@ stats-story-song-title = Bluebonnet
 stats-story-song-artist = Kistol
 stats-story-song-spoken = Muzyka: Bluebonnet, wykonawca: Kistol
 stats-shelf-spoken = Książki Twojego roku, miesiąc po miesiącu: { $months }.
+stats-not-loaded = Nie udało się wczytać statystyk. { $reason }
+stats-story-not-loaded = Nie udało się wczytać Twojego roku w książkach. { $reason }

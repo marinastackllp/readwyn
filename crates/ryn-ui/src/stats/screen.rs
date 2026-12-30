@@ -206,7 +206,9 @@ impl LibraryWindow {
                 Err(error) => {
                     view.state.stats.fail_count(&asked);
                     if says_error {
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("stats-not-loaded", reason = reason)
+                        });
                     }
                 }
             },

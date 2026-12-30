@@ -232,3 +232,9 @@ import-goodreads-state-imported = { $count ->
     [one] De wijzigingen van 1 boek zijn geïmporteerd uit Goodreads.
    *[other] De wijzigingen van { $count } boeken zijn geïmporteerd uit Goodreads.
 }
+import-device-not-loaded = De boeken van het apparaat konden niet worden geladen. { $reason }
+import-goodreads-not-complete = De import uit Goodreads is niet voltooid. { $reason }
+import-library-not-read = De calibre-bibliotheek is niet gelezen. { $reason }
+import-not-compared = De boeken zijn niet met de bibliotheek vergeleken. { $reason }
+import-not-started = De import is niet gestart. { $reason }
+import-not-stopped = De import is niet gestopt. { $reason }

@@ -115,3 +115,6 @@ notebook-words-removed = { $count ->
     [one] Removed { $word } from My Words.
    *[other] Removed { $count } words of { $word } from My Words.
 }
+notebook-not-exported = The highlights were not exported. { $reason }
+notebook-word-not-spoken = The word was not spoken. { $reason }
+notebook-words-not-loaded-reason = The words did not load. { $reason }

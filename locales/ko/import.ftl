@@ -212,3 +212,9 @@ import-goodreads-left-unticked = 체크하지 않았습니다.
 import-goodreads-state-imported = { $count ->
    *[other] Goodreads에서 책 { $count }권의 변경 사항을 가져왔습니다.
 }
+import-device-not-loaded = 기기의 책을 불러오지 못했습니다. { $reason }
+import-goodreads-not-complete = Goodreads에서 가져오기를 완료하지 못했습니다. { $reason }
+import-library-not-read = calibre 서재를 읽지 못했습니다. { $reason }
+import-not-compared = 책을 서재와 비교하지 못했습니다. { $reason }
+import-not-started = 가져오기를 시작하지 못했습니다. { $reason }
+import-not-stopped = 가져오기를 중단하지 못했습니다. { $reason }

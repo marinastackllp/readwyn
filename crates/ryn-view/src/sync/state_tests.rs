@@ -233,7 +233,7 @@ fn the_reply_of_a_load_that_the_eject_stops_gives_no_toast() {
     state.apply_device_contents_reply(&asked, Err(broken));
     assert_eq!(
         state.notices.message.as_deref(),
-        Some("The device does not read.")
+        Some("The books of the device did not load. The device does not read.")
     );
     assert!(state.notices.is_error);
 }
@@ -1042,7 +1042,8 @@ fn a_service_that_refused_the_access_offers_connect_again() {
         view.sync.services = vec![goodreads.clone()];
         view.apply_connect_begun("goodreads".to_owned());
         view.apply_connect_failed(service, ApiError::new(kind, "It failed."));
-        assert_eq!(view.notices.message.as_deref(), Some("It failed."));
+        let said = "The service was not connected. It failed.";
+        assert_eq!(view.notices.message.as_deref(), Some(said));
         view.sync.service_row(&goodreads, Timestamp(0), |_| 0).label
     };
     assert_eq!(

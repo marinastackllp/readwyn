@@ -2,6 +2,7 @@ use std::sync::atomic::Ordering;
 
 use gpui::Context;
 use ryn_api::{ApiResult, Backend};
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::reader::place::setting_not_saved;
 use ryn_view::store_order::{StoreOrder, StoreTurn};
@@ -37,7 +38,7 @@ impl SettingsWindow {
             }
             let (value, error) = match result {
                 Ok(value) => (Some(value), None),
-                Err(error) => (None, Some(error.message)),
+                Err(error) => (None, Some(error)),
             };
             view.state.set_load_error(name, error);
             if let Some(value) = value {
@@ -91,28 +92,41 @@ impl SettingsWindow {
     /// [`Self::change`].
     pub(super) fn call<T: Send + 'static>(
         &mut self,
+        failed: impl FnOnce(&str) -> String + Send + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        self.state.message = None;
-        cx.notify();
-        background::run(&self.backend, cx, work, move |view, result, cx| {
-            if let Some(value) = view.take_result(result) {
-                done(view, value, cx);
-            }
-            cx.notify();
-        })
-        .detach();
+        self.call_and_tell(failed, cx, work, done, |_| None);
     }
 
-    /// If Settings closes before the end, the library window shows the `failure`.
-    pub(super) fn run_past_close<T: Send + 'static>(
+    /// If Settings closes before the end, the windows get the change of `told`, or the failure.
+    pub(super) fn call_and_tell<T: Send + 'static>(
+        &mut self,
+        failed: impl FnOnce(&str) -> String + Send + 'static,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        told: impl FnOnce(&T) -> Option<Change> + 'static,
+    ) {
+        self.run_past_close(
+            cx,
+            move |backend| Some(work(backend).map_err(not_done(failed))),
+            |view, reply, cx| {
+                if let Some(value) = view.take_result(already_said, reply) {
+                    done(view, value, cx);
+                }
+            },
+            |reply| after_close(already_said, reply, told),
+        );
+    }
+
+    pub(super) fn run_past_close<T: Send + 'static, I: IntoIterator<Item = Change>>(
         &mut self,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> Option<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-        failure: impl FnOnce(T) -> Option<String> + 'static,
+        closed: impl FnOnce(T) -> I + 'static,
     ) {
         self.state.message = None;
         cx.notify();
@@ -125,50 +139,56 @@ impl SettingsWindow {
                 done(view, reply, cx);
                 cx.notify();
             },
-            |reply| failure(reply).map(Change::SettingNotStored),
+            closed,
         );
     }
 
     pub(super) fn change<T: Send + 'static>(
         &mut self,
         touched: Touched,
+        told: Option<Change>,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
+        let work = |backend: &dyn Backend| work(backend).map_err(setting_not_saved);
         let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
-            if let Some(value) = view.take_result(reply) {
+            if let Some(value) = view.take_result(already_said, reply) {
                 done(view, value, cx);
             }
         };
-        self.change_with_reply(touched, cx, work, done, not_saved);
+        self.change_with_reply(touched, cx, work, done, |reply| {
+            after_close(already_said, reply, |_| told)
+        });
     }
 
-    pub(super) fn change_with_reply<T: Send + 'static>(
+    pub(super) fn change_with_reply<T: Send + 'static, I: IntoIterator<Item = Change>>(
         &mut self,
         touched: Touched,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-        failure: impl FnOnce(T) -> Option<String> + 'static,
+        closed: impl FnOnce(T) -> I + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
-        self.run_past_close(cx, move |backend| store.run(backend), done, failure);
+        self.run_past_close(cx, move |backend| store.run(backend), done, closed);
     }
 
-    /// For an action that is not a setting: the library window shows the error without other words.
+    /// The `store` puts the sentence of what was not done on its error.
     pub(super) fn run_store<T: Send + 'static>(
         &mut self,
         store: OpenStore<ApiResult<T>>,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        told: impl FnOnce(&T) -> Option<Change> + 'static,
     ) {
         let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
-            if let Some(value) = view.take_result(reply) {
+            if let Some(value) = view.take_result(already_said, reply) {
                 done(view, value, cx);
             }
         };
-        self.run_past_close(cx, move |backend| store.run(backend), done, not_done);
+        let closed = |reply| after_close(already_said, reply, told);
+        self.run_past_close(cx, move |backend| store.run(backend), done, closed);
     }
 
     /// A newer store holds this choice too, so only the newest one shows its error.
@@ -176,6 +196,7 @@ impl SettingsWindow {
         &mut self,
         touched: Touched,
         turn: StoreTurn,
+        told: Option<Change>,
         cx: &mut Context<Self>,
         store: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
@@ -184,16 +205,21 @@ impl SettingsWindow {
         self.change_with_reply(
             touched,
             cx,
-            move |backend| order.store(|| store(backend)),
+            move |backend| order.store(|| store(backend)).map_err(setting_not_saved),
             move |view, stored, cx| {
                 if stored.is_err() && !turn.is_newest() {
                     return;
                 }
-                if view.take_result(stored).is_some() {
+                if view.take_result(already_said, stored).is_some() {
                     done(view, cx);
                 }
             },
-            move |stored| not_saved(stored).filter(|_| last.is_newest()),
+            move |stored| {
+                if stored.is_err() && !last.is_newest() {
+                    return None;
+                }
+                after_close(already_said, stored, |()| told)
+            },
         );
     }
 
@@ -201,12 +227,13 @@ impl SettingsWindow {
         &mut self,
         touched: Touched,
         turn: StoreTurn,
+        told: Option<Change>,
         cx: &mut Context<Self>,
         store: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         let saved = turn.clone();
-        self.store(touched, turn, cx, store, move |view, cx| {
+        self.store(touched, turn, told, cx, store, move |view, cx| {
             if saved.is_newest() {
                 view.note_applied();
             }
@@ -214,8 +241,12 @@ impl SettingsWindow {
         });
     }
 
-    pub(super) fn take_result<T>(&mut self, result: ApiResult<T>) -> Option<T> {
-        match result {
+    pub(super) fn take_result<T>(
+        &mut self,
+        failed: impl FnOnce(&str) -> String,
+        result: ApiResult<T>,
+    ) -> Option<T> {
+        match result.map_err(not_done(failed)) {
             Ok(value) => Some(value),
             Err(error) => {
                 self.state.message = Some(error.message);
@@ -225,10 +256,25 @@ impl SettingsWindow {
     }
 }
 
-pub(super) fn not_saved<T>(reply: ApiResult<T>) -> Option<String> {
-    Some(setting_not_saved(reply.err()?).message)
+pub(super) fn after_close<T>(
+    failed: impl FnOnce(&str) -> String,
+    reply: ApiResult<T>,
+    told: impl FnOnce(&T) -> Option<Change>,
+) -> Option<Change> {
+    match reply.map_err(not_done(failed)) {
+        Ok(value) => told(&value),
+        Err(error) => Some(Change::SettingNotStored(error.message)),
+    }
 }
 
-pub(super) fn not_done<T>(reply: ApiResult<T>) -> Option<String> {
-    Some(reply.err()?.message)
+/// For a step after which the library window loads again also if the step failed, as with Settings
+/// open.
+pub(super) fn after_close_always<T>(
+    failed: impl FnOnce(&str) -> String,
+    reply: ApiResult<T>,
+    change: Change,
+) -> impl Iterator<Item = Change> {
+    [Some(change), after_close(failed, reply, |_| None)]
+        .into_iter()
+        .flatten()
 }

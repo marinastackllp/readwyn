@@ -24,8 +24,8 @@ fn full_disk(
     (view, vcx, fails)
 }
 
-fn says_the_error(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
-    says(view, vcx, "The disk is full.");
+fn says_the_error(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, not_done: &str) {
+    says(view, vcx, &format!("{not_done} The disk is full."));
 }
 
 fn says_not_saved(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -314,7 +314,7 @@ fn the_merge_sheet_shows_again_with_its_input_if_the_merge_fails() {
         v.merge_now(cx);
         assert!(v.merge_form().is_none(), "the merge runs");
     });
-    says_the_error(&view, vcx);
+    says_the_error(&view, vcx, "The books were not merged.");
     view.read_with(vcx, |v, _| {
         let form = v.merge_form().expect("the sheet shows again");
         assert_eq!(form.title, "The two novels");
@@ -350,7 +350,7 @@ fn the_split_sheet_shows_again_with_its_input_if_the_split_fails() {
         v.split_now(cx);
         assert!(v.split_form().is_none(), "the split runs");
     });
-    says_the_error(&view, vcx);
+    says_the_error(&view, vcx, "The book was not split.");
     view.read_with(vcx, |v, _| {
         let form = v.split_form().expect("the sheet shows again");
         assert_eq!(form.titles[1], "The second part");
@@ -366,12 +366,12 @@ fn the_end_of_the_first_run_and_larger_text_of_the_menu_say_that_they_are_not_sa
     });
     click_on(vcx, "intro-choices-skip");
     assert!(update(&view, vcx, |v, _, _| v.intro.is_none()));
-    says_the_error(&view, vcx);
+    says_the_error(&view, vcx, "The setting was not saved.");
     update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
 
     vcx.dispatch_action(ryn_ui::menus::LargerTextUp);
     settle(vcx);
-    says_the_error(&view, vcx);
+    says_the_error(&view, vcx, "The setting was not saved.");
 }
 
 #[test]

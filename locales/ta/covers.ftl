@@ -77,3 +77,5 @@ covers-gone = { $count ->
    *[other] { $shown } அட்டைப்படங்களைச் சேமிக்க முடியவில்லை. அவற்றை மீண்டும் பெறவும்.
 }
 covers-not-replaced = அட்டைப்படங்கள் மாற்றீடுசெய்யப்படவில்லை. { $reason }
+covers-not-loaded = அட்டைப்படங்களை ஏற்ற முடியவில்லை. { $reason }
+covers-search-stopped = அட்டைப்படங்களுக்கான தேடல் நின்றது. { $reason }

@@ -212,3 +212,5 @@ edit-dialog-spoken-no-author = Editar detalles de “{ $title }”
 edit-reader-closed-spoken = El lector se cerró. Editar detalles se abre sobre la ficha del libro.
 edit-dialog-keys = Retorno en un campo guarda. Más detalles, después de la descripción, muestra los otros campos. Después de Guardar, Tab pasa a Obtener detalles y a la portada.
 edit-not-saved = No se guardaron los detalles. { $reason }
+edit-cover-not-loaded = No se pudo cargar la portada. { $reason }
+edit-spine-not-loaded = No se pudo cargar el lomo. { $reason }

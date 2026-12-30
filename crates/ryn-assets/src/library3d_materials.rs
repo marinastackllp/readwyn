@@ -258,7 +258,7 @@ impl Materials {
                 *state.lock() = DictionaryState::Failed {
                     message: message.clone(),
                 };
-                ApiError::other(message)
+                ApiError::other(message).marked(ryn_api::ErrorMark::SaysWhatFailed)
             })?;
         Ok(())
     }
@@ -289,6 +289,7 @@ impl Materials {
                 None => {
                     log::warn!("the removal of the 3D materials: {}: {e}", folder.display());
                     ApiError::other(text!("core-materials-not-removed"))
+                        .marked(ryn_api::ErrorMark::SaysWhatFailed)
                 }
             }
         })

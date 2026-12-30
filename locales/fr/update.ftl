@@ -5,3 +5,4 @@ update-server-line = Le serveur { $name } a la version { $current }. Installez-y
 update-server-line-unnamed = Le serveur a la version { $current }. Installez-y le nouveau paquet ; ses bibliothèques sont conservées.
 update-download = Télécharger
 update-later = Plus tard
+update-not-loaded = Impossible de charger les informations sur les mises à jour. { $reason }

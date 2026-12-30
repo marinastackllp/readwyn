@@ -64,3 +64,6 @@ omnibus-check-an-entry = 새 책을 시작할 항목을 체크하십시오.
 omnibus-part-title-needed = “{ $entry }” 책의 제목을 입력하십시오.
 omnibus-splitting = 책 분할 중
 omnibus-made = “{ $title }”에서 { $books }을 만들었습니다.
+omnibus-contents-not-loaded = 책의 목차를 불러오지 못했습니다. { $reason }
+omnibus-not-merged = 책을 병합하지 못했습니다. { $reason }
+omnibus-not-split = 책을 분할하지 못했습니다. { $reason }

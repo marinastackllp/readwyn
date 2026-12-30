@@ -138,9 +138,14 @@ impl SettingsWindow {
                     .build(t)
                     .min_w(px(84.))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.call(cx, settings_actions::stop_materials, |view, (), cx| {
-                            view.load_materials(cx)
-                        });
+                        this.call(
+                            |reason| {
+                                ryn_text::text!("shared-download-not-stopped", reason = reason)
+                            },
+                            cx,
+                            settings_actions::stop_materials,
+                            |view, (), cx| view.load_materials(cx),
+                        );
                     })),
                 ),
             MaterialsLine::None(text) => div().child(text),
@@ -197,6 +202,7 @@ impl SettingsWindow {
         self.save(
             Touched::default(),
             turn,
+            None,
             cx,
             move |backend| settings_actions::set_library3d(backend, &settings),
             |_, _| {},

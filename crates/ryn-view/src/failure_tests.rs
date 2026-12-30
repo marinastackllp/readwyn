@@ -93,6 +93,42 @@ impl PartialBackend for Refuses {
     fn merge_duplicates(&self, _: &LibraryId, _: &BookMerge) -> ApiResult<()> {
         self.refuse()
     }
+    fn undo_not_duplicates(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn remove_book(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn remove_books(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn set_available_offline(&self, _: &LibraryId, _: BookId, _: bool) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn create_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn stop_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn download_voice_pack(&self, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn stop_voice_pack_download(&self, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn disconnect_service(&self, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn eject_device(&self, _: &std::path::Path) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn set_language(&self, _: Option<&str>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn download_script_font(&self, _: Script) -> ApiResult<()> {
+        self.refuse()
+    }
 }
 
 fn full() -> Refuses {
@@ -322,4 +358,225 @@ fn a_message_that_says_what_was_not_done_shows_alone() {
         }),
     ];
     assert_eq!(messages, [COMPLETE; 3]);
+}
+
+#[test]
+fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
+    use crate::{book, health, languages, listen, many, sync};
+    let library = LibraryId("home".into());
+    let of_book = target(library.clone());
+    let offline = |on| book::actions::set_available_offline(&full(), &of_book, on).unwrap_err();
+    let marks = said(full(), |s, library| {
+        let books = vec![BOOK];
+        health::actions::begin_undo_not_duplicates(
+            s,
+            health::NotDuplicatesRequest { library, books },
+        )
+    });
+    assert_says(
+        &marks,
+        "Readwyn could not save whether these books are duplicates.",
+    );
+    let language = languages::ChooseRequest {
+        language: Some("ta".into()),
+        download: Some(Script::Tamil),
+    };
+    let not_made = listen::actions::create_audiobook_in(&full(), &library, BOOK, None);
+    let not_stopped = listen::actions::stop_audiobook(&full(), &library, BOOK);
+    for (error, not_done) in [
+        (
+            book::actions::remove_book(&full(), &of_book).unwrap_err(),
+            "The book was not removed.",
+        ),
+        (
+            many::actions::remove_selection(&full(), &books(library)).unwrap_err(),
+            "The books were not removed.",
+        ),
+        (offline(true), "The book was not made available offline."),
+        (
+            offline(false),
+            "The offline copy of the book was not removed.",
+        ),
+        (not_made.unwrap_err(), "The audiobook was not made."),
+        (not_stopped.unwrap_err(), "The audiobook was not stopped."),
+        (
+            listen::actions::download_pack(&full(), "natural", None).unwrap_err(),
+            "The download did not start.",
+        ),
+        (
+            listen::actions::stop_pack(&full(), "natural", None).unwrap_err(),
+            "The download was not stopped.",
+        ),
+        (
+            sync::actions::disconnect_service(&full(), "goodreads").unwrap_err(),
+            "The service was not disconnected.",
+        ),
+        (
+            sync::actions::eject_now(&full(), "/device".as_ref()).unwrap_err(),
+            "The device was not ejected.",
+        ),
+        (
+            languages::actions::choose(&full(), &language)
+                .expect("the language is stored")
+                .unwrap_err(),
+            "The font of the language was not downloaded.",
+        ),
+    ] {
+        assert_says(&error.message, not_done);
+        let mut state = crate::state::ViewState::default();
+        state.finish_call::<()>(
+            None,
+            |why| format!("The list did not load. {why}"),
+            Err(error),
+        );
+        assert_says(&state.notices.message.unwrap_or_default(), not_done);
+    }
+}
+
+#[test]
+fn a_call_that_fails_shows_the_sentence_of_its_caller_before_the_reason() {
+    let mut state = crate::state::ViewState::default();
+    let not_merged = |why: &str| ryn_text::text!("omnibus-not-merged", reason = why);
+    state.finish_call::<()>(None, not_merged, Err(ApiError::other(FULL)));
+    let shown = state.notices.message.take().unwrap_or_default();
+    assert_says(&shown, "The books were not merged.");
+
+    let complete = ApiError::other(COMPLETE).marked(ErrorMark::SaysWhatFailed);
+    state.finish_call::<()>(None, not_merged, Err(complete));
+    assert_eq!(state.notices.message.as_deref(), Some(COMPLETE));
+}
+
+/// The backend whose steps succeed until the call `fails`: the calls after it do not come.
+struct FailsAt(&'static str);
+
+impl FailsAt {
+    fn step<T: Default>(&self, call: &str) -> ApiResult<T> {
+        if call == self.0 {
+            return Err(ApiError::other(FULL));
+        }
+        Ok(T::default())
+    }
+}
+
+impl PartialBackend for FailsAt {
+    fn create_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.step("create")
+    }
+    fn stop_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.step("stop")
+    }
+    fn remove_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.step("remove")
+    }
+    fn audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<AudiobookState> {
+        Err(ApiError::other(FULL))
+    }
+    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+        self.step(match control {
+            ListenControl::Resume => "resume",
+            _ => "control",
+        })
+    }
+    fn listen_state(&self) -> ApiResult<ListenState> {
+        Err(ApiError::other(FULL))
+    }
+    fn remember_folder(&self, _: &std::path::Path, _: FolderUse) -> ApiResult<()> {
+        self.step("remember")
+    }
+    fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
+        Err(ApiError::other(FULL))
+    }
+    fn control_book_queue(&self, _: &BookQueueControl) -> ApiResult<()> {
+        self.step("queue")
+    }
+    fn book_queue(&self) -> ApiResult<BookQueue> {
+        Err(ApiError::other(FULL))
+    }
+}
+
+/// What the window shows if the caller has the sentence of the whole step.
+fn shown<T>(result: ApiResult<T>) -> String {
+    let mut state = crate::state::ViewState::default();
+    let of_the_caller = |why: &str| format!("The step was not done. {why}");
+    state.finish_call(None, of_the_caller, result);
+    state.notices.message.expect("the step fails")
+}
+
+#[test]
+fn a_step_on_an_audiobook_that_is_done_does_not_say_that_it_was_not_done() {
+    use crate::listen::actions::{begin_remove_audiobook, create_audiobook_in, stop_audiobook};
+    let library = LibraryId("home".into());
+    let read = "Readwyn could not check the audiobook.";
+    let remove = |backend: FailsAt| {
+        let store = begin_remove_audiobook(&OpenStores::default(), library.clone(), BOOK);
+        shown(store.run(&backend).expect("the store runs"))
+    };
+    let create = |backend| shown(create_audiobook_in(&backend, &library, BOOK, None));
+    let stop = |backend| shown(stop_audiobook(&backend, &library, BOOK));
+    assert_says(&create(FailsAt("read")), read);
+    assert_says(&stop(FailsAt("read")), read);
+    assert_says(&remove(FailsAt("read")), read);
+    assert_says(&create(FailsAt("create")), "The audiobook was not made.");
+    assert_says(&stop(FailsAt("stop")), "The audiobook was not stopped.");
+    assert_says(&remove(FailsAt("remove")), "The audiobook was not removed.");
+}
+
+#[test]
+fn a_step_of_listen_says_only_what_was_not_done() {
+    use crate::listen::actions::{control, listen, listen_from};
+    let not_followed = "The page did not follow the voice.";
+    let seek = |fails, paused| {
+        let place = ReadingPosition::default();
+        shown(listen_from(&FailsAt(fails), place, paused))
+    };
+    assert_says(
+        &shown(control(&FailsAt("read"), &ListenControl::Pause)),
+        not_followed,
+    );
+    assert_says(&seek("read", false), not_followed);
+    assert_says(&seek("resume", true), "Listening did not start.");
+    assert_says(&seek("control", true), "The step was not done.");
+
+    struct StoppedMeanwhile(std::sync::atomic::AtomicBool);
+    impl PartialBackend for StoppedMeanwhile {
+        fn listen(&self, _: &ListenRequest) -> ApiResult<ListenStart> {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(ListenStart::Narration)
+        }
+        fn listen_control(&self, _: &ListenControl) -> ApiResult<()> {
+            Err(ApiError::other(FULL))
+        }
+    }
+    let backend = StoppedMeanwhile(false.into());
+    let request = ListenRequest {
+        source: ListenSource::File(FileId(1)),
+        chapters: Vec::new(),
+        from: ReadingPosition::default(),
+        word: false,
+        language: None,
+        voice: None,
+    };
+    let late = listen(&backend, &request, &backend.0);
+    assert_says(&shown(late), "Listening did not stop.");
+}
+
+#[test]
+fn a_stored_access_or_a_changed_download_does_not_say_that_it_was_not_done() {
+    use crate::book_sources::actions::{QueueRequest, send_queue};
+    let access = |fails| {
+        let folder = "/device".as_ref();
+        shown(crate::sync::actions::choose_device_access(
+            &FailsAt(fails),
+            folder,
+            folder,
+        ))
+    };
+    assert_says(&access("read"), "The state of the device did not load.");
+    assert_says(&access("remember"), "The step was not done.");
+    let queue = |fails| {
+        let request = QueueRequest::Control(BookQueueControl::EndShown);
+        shown(send_queue(&FailsAt(fails), &request))
+    };
+    assert_says(&queue("read"), "Readwyn could not check the downloads.");
+    assert_says(&queue("queue"), "The downloads were not changed.");
 }

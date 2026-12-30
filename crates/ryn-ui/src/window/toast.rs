@@ -1,3 +1,4 @@
+use ryn_api::ApiError;
 use ryn_view::undos::Undo;
 
 use super::desk::ToastLeft;
@@ -308,6 +309,17 @@ impl LibraryWindow {
 
     pub(crate) fn error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.state.notices.error(message);
+        self.message_shown(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn failure(
+        &mut self,
+        error: ApiError,
+        failed: impl FnOnce(&str) -> String,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.notices.failure(error, failed);
         self.message_shown(cx);
         cx.notify();
     }

@@ -958,6 +958,7 @@ fn the_state_says_while_an_add_of_book_files_runs() {
     assert!(state.adding_books());
     let _ = state.finish_call::<()>(
         Some(ryn_text::text!("import-adding-books")),
+        crate::failure::already_said,
         Err(ApiError::other("no")),
     );
     assert!(!state.adding_books());

@@ -115,3 +115,6 @@ notebook-words-removed = { $count ->
     [one] { $word } aus „Meine Wörter“ entfernt.
    *[other] { $count } Wörter zu { $word } aus „Meine Wörter“ entfernt.
 }
+notebook-not-exported = Die Markierungen wurden nicht exportiert. { $reason }
+notebook-word-not-spoken = Das Wort wurde nicht vorgelesen. { $reason }
+notebook-words-not-loaded-reason = Die Wörter konnten nicht geladen werden. { $reason }

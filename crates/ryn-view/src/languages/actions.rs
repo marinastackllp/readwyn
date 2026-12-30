@@ -1,17 +1,26 @@
 use ryn_api::{ApiResult, Backend, LanguageSetting, Script, ScriptFont, ScriptFontUse};
 
 use super::ChooseRequest;
+use crate::failure::not_done;
+use crate::reader::place::setting_not_saved;
 
 pub fn load(backend: &dyn Backend) -> ApiResult<(LanguageSetting, Vec<ScriptFont>)> {
     Ok((backend.language_setting()?, backend.script_fonts()?))
 }
 
-pub fn choose(backend: &dyn Backend, request: &ChooseRequest) -> ApiResult<()> {
-    backend.set_language(request.language.as_deref())?;
-    if let Some(script) = request.download {
-        backend.download_script_font(script)?;
-    }
-    Ok(())
+/// The inner result is of the font: the language is stored also if the font does not come.
+pub fn choose(backend: &dyn Backend, request: &ChooseRequest) -> ApiResult<ApiResult<()>> {
+    backend
+        .set_language(request.language.as_deref())
+        .map_err(setting_not_saved)?;
+    let Some(script) = request.download else {
+        return Ok(Ok(()));
+    };
+    Ok(backend
+        .download_script_font(script)
+        .map_err(not_done(|reason| {
+            ryn_text::text!("languages-font-not-downloaded", reason = reason)
+        })))
 }
 
 pub fn download(backend: &dyn Backend, script: Script) -> ApiResult<()> {

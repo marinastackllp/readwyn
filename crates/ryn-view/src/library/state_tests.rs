@@ -464,7 +464,8 @@ fn a_conversion_with_a_fault_shows_it_and_loads_the_list_with_the_other_books_ag
     let mut state = ViewState::default();
     let fault = ryn_api::fault::Fault::FileGone;
     assert!(state.apply_convert(Err(fault.error())));
-    assert_eq!(state.notices.message, Some(fault.message()));
+    let said = format!("Not all books were converted. {}", fault.message());
+    assert_eq!(state.notices.message, Some(said));
 }
 
 #[test]

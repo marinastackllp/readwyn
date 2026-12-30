@@ -129,10 +129,10 @@ impl FindCovers {
             return CoversJobEnd::Other;
         }
         if job.state == JobState::Failed {
-            notices.error(
-                job.message
-                    .unwrap_or_else(|| text!("covers-search-error").into()),
-            );
+            notices.error(match job.message {
+                Some(reason) => text!("covers-search-stopped", reason = reason.as_str()),
+                None => text!("covers-search-error").into(),
+            });
             return CoversJobEnd::Failed(job.id);
         }
         CoversJobEnd::Ended(job.id)

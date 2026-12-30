@@ -12,6 +12,7 @@ use ryn_text::text;
 use super::model::{ReaderMarks, ReaderModel};
 use super::selection::{MenuItem, MenuTarget, marked_range, shown_menu_items};
 use crate::download_line::DownloadLine;
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::settings::state::dictionary_line;
 
@@ -848,12 +849,12 @@ pub fn look_up(backend: &dyn Backend, context: &LookupContext) -> ApiResult<Opti
     backend.look_up(&context.paragraph, context.position)
 }
 
-pub fn open_menu(backend: &dyn Backend, context: &LookupContext) -> ApiResult<Option<Lookup>> {
+pub fn open_menu(backend: &dyn Backend, context: &LookupContext) -> Option<Lookup> {
     // A failed lookup still opens the menu, without "Look up".
-    Ok(backend
+    backend
         .look_up(&context.paragraph, context.position)
         .ok()
-        .flatten())
+        .flatten()
 }
 
 pub fn pick_dictionary(
@@ -891,7 +892,11 @@ fn toggle_saved_word(backend: &dyn Backend, request: &SavedWordRequest) -> ApiRe
 
 /// Blocks its thread until the speech ends or stops.
 pub fn speak(backend: &dyn Backend, request: &SpeechRequest) -> ApiResult<()> {
-    backend.speak(&request.term, request.book.as_ref())
+    backend
+        .speak(&request.term, request.book.as_ref())
+        .map_err(not_done(|reason| {
+            ryn_text::text!("notebook-word-not-spoken", reason = reason)
+        }))
 }
 
 pub fn stop_speaking(backend: &dyn Backend) -> ApiResult<()> {
@@ -900,8 +905,18 @@ pub fn stop_speaking(backend: &dyn Backend) -> ApiResult<()> {
 
 pub fn act_on_offer(backend: &dyn Backend, offer: Offer, name: &str) -> ApiResult<()> {
     match offer {
-        Offer::Download | Offer::TryAgain => backend.download_dictionary(name),
-        Offer::Stop => backend.stop_dictionary_download(name),
+        Offer::Download | Offer::TryAgain => {
+            backend
+                .download_dictionary(name)
+                .map_err(not_done(|reason| {
+                    ryn_text::text!("shared-download-not-started", reason = reason)
+                }))
+        }
+        Offer::Stop => backend
+            .stop_dictionary_download(name)
+            .map_err(not_done(|reason| {
+                ryn_text::text!("shared-download-not-stopped", reason = reason)
+            })),
     }
 }
 

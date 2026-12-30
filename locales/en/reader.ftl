@@ -654,12 +654,12 @@ reader-highlight-not-saved = The highlight was not saved. { $reason }
 # voice of Listen, or a closed offer. The word is one of My Words. `$reason` is one or more whole
 # sentences: a message of fault.ftl. For a font, it can also be core-font-unreadable;
 # core-font-not-removed shows alone. For a highlight, a note, a bookmark, a word, the place and the
-# voice, it can also be core-book-gone, core-library-newer, core-library-unread,
-# core-library-unread-nameless, core-libraries-moving, core-call-not-run, core-secret-store-failed,
-# client-other-mac-unreachable, client-bad-answer, client-cant-reach-address, client-not-readwyn,
-# client-did-not-allow-this-mac, client-removed-this-mac, client-not-the-paired,
-# client-waiting-to-allow, client-needs-to-know, server-level-too-low, server-removed-this-mac,
-# server-stopped-sharing or server-call-unknown.
+# voice, it can also be core-book-gone, core-highlight-gone, core-library-newer,
+# core-library-unread, core-library-unread-nameless, core-libraries-moving, core-call-not-run,
+# core-secret-store-failed, client-other-mac-unreachable, client-bad-answer,
+# client-cant-reach-address, client-not-readwyn, client-did-not-allow-this-mac,
+# client-removed-this-mac, client-not-the-paired, client-waiting-to-allow, client-needs-to-know,
+# server-level-too-low, server-removed-this-mac, server-stopped-sharing or server-call-unknown.
 reader-highlight-colour-not-saved = The colour of the highlight was not saved. { $reason }
 reader-highlight-not-deleted = The highlight was not deleted. { $reason }
 reader-highlight-not-restored = The highlight was not restored. { $reason }
@@ -671,6 +671,27 @@ reader-bookmark-not-removed = The bookmark was not removed. { $reason }
 reader-word-not-saved = The word was not saved. { $reason }
 reader-word-not-removed = The word was not removed. { $reason }
 reader-place-not-saved = Your place was not saved. { $reason }
+# The error of a chapter that the reader needs.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-chapter-not-loaded = The chapter did not load. { $reason }
+# The error of the dictionary popover.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-word-not-looked-up = The word was not looked up. { $reason }
+# The error of "Find in book".
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-search-stopped = The search stopped. { $reason }
+# The errors of Listen: a start, or a play after a pause; a stop or a pause; a step to another
+# sentence or another place; another voice; and the page that turns with the voice.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-listen-not-started = Listening did not start. { $reason }
+reader-listen-not-stopped = Listening did not stop. { $reason }
+reader-listen-not-moved = Listening did not move to the other place. { $reason }
+reader-listen-voice-not-changed = The voice was not changed. { $reason }
+reader-listen-not-followed = The page did not follow the voice. { $reason }
 # The popover of a selection.
 reader-selection-add-note = Add note
 reader-selection-private = No highlights in private reading

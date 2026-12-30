@@ -25,10 +25,13 @@ pub(crate) type OnComic<'a> = &'a mut dyn FnMut(&BlobRef, &ComicScan);
 
 pub(crate) type OnProgress<'a> = &'a mut dyn FnMut(AddProgress);
 
+pub(crate) type OnPutBack<'a> = &'a mut dyn FnMut(BookId);
+
 pub type SpineReader = fn(&Path, Format) -> Option<ryn_api::SpinePreview>;
 
 struct Hooks<'a> {
     on_comic: OnComic<'a>,
+    on_put_back: OnPutBack<'a>,
     on_step: &'a mut dyn FnMut(AddStep),
     spine: SpineReader,
 }
@@ -428,6 +431,89 @@ fn keep_blob(
     Ok(())
 }
 
+/// The book has the file of `path` as `source`. If the stored file is gone or damaged, the good one
+/// goes in its place: the errors of a damaged file tell the user to add the book again.
+fn put_back<S: StoreAccess>(
+    store: &mut S,
+    blobs: &BlobStore,
+    path: &Path,
+    format: Format,
+    book: BookId,
+    source: &BlobRef,
+    on_step: &mut dyn FnMut(AddStep),
+) -> ApiResult<bool> {
+    let length = std::fs::metadata(path)
+        .map_err(|e| ryn_host::config::io_error(path, e))?
+        .len();
+    let source_put = !blobs.is_whole(source, length).map_err(store_error)?;
+    if source_put {
+        if blobs
+            .put_file(path, format.extension())
+            .map_err(store_error)?
+            != *source
+        {
+            return Err(ApiError::other(text!("core-file-changed-while-added")));
+        }
+        let reads = epub_read(format, source, path).into_iter().collect();
+        store.with(|store| {
+            let _ = files::keep(store, reads);
+            Ok(())
+        })?;
+    }
+    // The reader reads a converted book only through its conversion.
+    let conversions =
+        store.with(|store| store.cache().conversions_of(book).map_err(store_error))?;
+    let Some(stored) = conversions.into_iter().find(|c| c.source == *source) else {
+        return Ok(source_put);
+    };
+    let is_whole = || match &stored.converted {
+        Some((blob, size)) => blobs.is_whole(blob, *size).map_err(store_error),
+        None => Ok(!source_put || stored.failure.is_none()),
+    };
+    let version = || match &stored.converted {
+        Some((blob, _)) => blobs.version(blob).map_err(store_error),
+        None => Ok(None),
+    };
+    let mut hashed = version()?;
+    if is_whole()? {
+        return Ok(source_put);
+    }
+    let (made, _) = converting(on_step, format, || convert_file(path, format, blobs))?;
+    let lost = stored.converted.as_ref().map(|(blob, _)| blob);
+    if !matches!(&made, Conversion::Converted { blob, .. } if lost != Some(blob)) {
+        return Ok(true);
+    }
+    let mut made = Some(made);
+    for _ in 0..2 {
+        let done = store.with(|store| {
+            let converter = ryn_convert::CONVERTER_VERSION;
+            let cache = store.cache();
+            let still = cache.needs_conversion_again(book, source, converter, lost);
+            if !still.map_err(store_error)? {
+                return Ok(true);
+            }
+            // A hash here would hold the lock while it reads a large file.
+            if version()? != hashed {
+                return Ok(false);
+            }
+            if let Some(made) = made.take() {
+                restore_blobs(store.blobs(), path, format, source, Some(&made), None)?;
+                let event = conversion_event(book, source, made);
+                store.append(vec![event]).map_err(store_error)?;
+            }
+            Ok(true)
+        })?;
+        if done {
+            return Ok(true);
+        }
+        hashed = version()?;
+        if is_whole()? {
+            return Ok(true);
+        }
+    }
+    Err(ApiError::other(text!("core-file-changed-while-added")))
+}
+
 /// The size of the blob, not of the file that the user added: that file can be gone.
 fn stored_size(blobs: &BlobStore, blob: &BlobRef) -> ApiResult<u64> {
     let path = blobs.path(blob);
@@ -463,6 +549,9 @@ fn add_file<S: StoreAccess>(
     let existing =
         store.with(|store| store.cache().book_with_blob(&hashed).map_err(store_error))?;
     if let Some(existing) = existing {
+        if put_back(store, blobs, path, format, existing, &hashed, hooks.on_step)? {
+            (hooks.on_put_back)(existing);
+        }
         return Ok(Added::Existing(existing));
     }
     if let AddMode::Into(book) = mode {
@@ -864,6 +953,7 @@ pub(crate) fn add_files_for<S: StoreAccess>(
     service_schemes: &[&str],
     spine: SpineReader,
     on_comic: OnComic<'_>,
+    on_put_back: OnPutBack<'_>,
     on_progress: OnProgress<'_>,
 ) -> (AddReport, Vec<(PathBuf, Review)>) {
     let mut report = AddReport::default();
@@ -894,6 +984,7 @@ pub(crate) fn add_files_for<S: StoreAccess>(
         let mut on_step = |step: AddStep| on_progress(AddProgress { done, total, step });
         let mut hooks = Hooks {
             on_comic: &mut *on_comic,
+            on_put_back: &mut *on_put_back,
             on_step: &mut on_step,
             spine,
         };
@@ -959,6 +1050,7 @@ impl dyn AddHost + '_ {
             &schemes,
             self.book_file_spine(),
             &mut on_comic,
+            &mut |book| self.file_put_back(library, book),
             &mut on_progress,
         );
         for (hash, archive, scan) in comics {
@@ -1076,3 +1168,7 @@ mod comic_tests;
 #[cfg(test)]
 #[path = "books_pipes_and_faults_of_the_source_tests.rs"]
 mod pipes_and_faults_of_the_source_tests;
+
+#[cfg(test)]
+#[path = "books_put_back_tests.rs"]
+mod put_back_tests;

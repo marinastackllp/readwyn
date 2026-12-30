@@ -383,6 +383,7 @@ fn not_removed(name: &str, folder: &Path, error: &io::Error) -> ApiError {
         None => {
             log::warn!("the removal of a dictionary: {}: {error}", folder.display());
             ApiError::other(text!("core-dictionary-not-removed", name = name))
+                .marked(ryn_api::ErrorMark::SaysWhatFailed)
         }
     }
 }
@@ -519,6 +520,7 @@ impl dyn WordsHost + '_ {
             .map_err(|e| {
                 log::warn!("the thread of a download did not start: {e}");
                 ApiError::other(text!("core-download-cannot-start"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             })?;
         Ok(())
     }

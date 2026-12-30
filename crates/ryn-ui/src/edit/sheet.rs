@@ -668,6 +668,7 @@ impl LibraryWindow {
         };
         self.call(
             busy,
+            |reason| ryn_text::text!("edit-cover-not-loaded", reason = reason),
             cx,
             move |backend| actions::load_cover(backend, &request),
             move |view, image, cx| {
@@ -720,7 +721,9 @@ impl LibraryWindow {
                         if open {
                             view.edit_fetch_failed(&error, &asked, cx);
                         }
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("book-metadata-not-fetched", reason = reason)
+                        });
                     }
                 }
             },

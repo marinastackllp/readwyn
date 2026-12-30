@@ -273,6 +273,7 @@ impl LibraryWindow {
         let (file, copy) = (file.id, file.copy);
         self.call(
             None,
+            |reason| ryn_text::text!("opened-add-failed", reason = reason),
             cx,
             move |backend| {
                 held.run_then(backend, |backend| {
@@ -354,6 +355,7 @@ impl LibraryWindow {
         };
         self.call(
             None,
+            |reason| ryn_text::text!("opened-add-failed", reason = reason),
             cx,
             move |backend| ryn_view::opened::actions::attach_reader(backend, &request),
             move |view, opened, cx| match opened {
@@ -448,6 +450,7 @@ impl LibraryWindow {
     fn close_copy(&mut self, file: FileId, cx: &mut Context<Self>) {
         self.call(
             None,
+            |reason| ryn_text::text!("opened-not-closed", reason = reason),
             cx,
             move |backend| ryn_view::opened::actions::close_copy(backend, file),
             |_, (), _| {},

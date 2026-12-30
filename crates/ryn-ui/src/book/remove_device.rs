@@ -100,6 +100,7 @@ impl LibraryWindow {
         };
         self.call(
             Some(busy),
+            |reason| ryn_text::text!("book-not-removed-from-device", reason = reason),
             cx,
             move |backend| ryn_view::book::sync_first::remove_copy(backend, &request),
             move |view, (), cx| {

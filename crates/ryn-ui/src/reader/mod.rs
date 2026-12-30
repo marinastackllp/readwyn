@@ -60,6 +60,7 @@ pub use ryn_view::reader::geometry::{
 pub use ryn_view::reader::model::{HighlightPopover, SpreadRef};
 
 use ryn_text::text;
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::reader::geometry::{HEAD_HEIGHT, NUMBER_HEIGHT};
 use ryn_view::reader::model::{LayoutKey, ReaderModel, ShownNumbers, Turn};
@@ -589,11 +590,12 @@ impl ReaderView {
 
     fn call<T: Send + 'static>(
         &mut self,
+        failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        self.call_quietly(cx, work, move |view, value, cx| {
+        self.call_quietly(failed, cx, work, move |view, value, cx| {
             done(view, value, cx);
             true
         });
@@ -601,6 +603,7 @@ impl ReaderView {
 
     fn call_quietly<T: Send + 'static>(
         &mut self,
+        failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) -> bool + 'static,
@@ -608,13 +611,14 @@ impl ReaderView {
         self.call_result(cx, work, move |view, result, cx| match result {
             Ok(value) => done(view, value, cx),
             Err(error) => {
-                view.show_failure(error);
+                view.show_failure(failed, error);
                 true
             }
         });
     }
 
-    fn show_failure(&mut self, error: ryn_api::ApiError) {
+    fn show_failure(&mut self, failed: impl FnOnce(&str) -> String, error: ryn_api::ApiError) {
+        let error = not_done(failed)(error);
         self.model
             .doc
             .notices
@@ -624,8 +628,8 @@ impl ReaderView {
     fn call_result<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
-        done: impl FnOnce(&mut Self, ApiResult<T>, &mut Context<Self>) -> bool + 'static,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) -> bool + 'static,
     ) {
         background::run(&self.backend, cx, work, |view, result, cx| {
             if done(view, result, cx) {
@@ -672,19 +676,21 @@ impl ReaderView {
 
     fn store<T: Send + 'static>(
         &mut self,
+        failed: impl FnOnce(&str) -> String + Send + 'static,
         cx: &mut Context<Self>,
         touched: Touched,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let store = open_stores(cx).begin_change(touched, work);
+        let store = open_stores(cx)
+            .begin_change(touched, |backend| work(backend).map_err(not_done(failed)));
         self.store_past_close(
             cx,
             store,
             |view, result, cx| {
                 match result {
                     Ok(value) => done(view, value, cx),
-                    Err(error) => view.show_failure(error),
+                    Err(error) => view.show_failure(already_said, error),
                 }
                 cx.notify();
             },

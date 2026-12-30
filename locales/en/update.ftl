@@ -10,3 +10,7 @@ update-server-line-unnamed = The server has { $current }. Install the new packag
 # The buttons of the notice.
 update-download = Download
 update-later = Later
+# The error of the notices about new versions.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+update-not-loaded = The news about updates did not load. { $reason }

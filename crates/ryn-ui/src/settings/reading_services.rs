@@ -140,6 +140,9 @@ impl SettingsWindow {
                         move |this, _: &ClickEvent, _, cx| {
                             let sid = sid.clone();
                             this.call(
+                                |reason| {
+                                    ryn_text::text!("sync-service-not-connected", reason = reason)
+                                },
                                 cx,
                                 move |backend| settings_actions::begin_connect(backend, sid),
                                 |view, (sid, start), cx| {
@@ -171,7 +174,11 @@ impl SettingsWindow {
         self.change_with_reply(
             Touched::service(&service),
             cx,
-            move |backend| settings_actions::finish_connect(backend, &service),
+            move |backend| {
+                settings_actions::finish_connect(backend, &service).map_err(not_done(|reason| {
+                    ryn_text::text!("sync-service-not-connected", reason = reason)
+                }))
+            },
             move |view, finished: ApiResult<()>, cx| {
                 if let Err(error) = finished {
                     view.state.apply_finish_connect_failed(&asked, error);
@@ -181,7 +188,7 @@ impl SettingsWindow {
                 view.load_services(cx);
                 shared::publish(Change::Services, cx);
             },
-            not_done,
+            |reply| after_close(already_said, reply, |()| Some(Change::Services)),
         );
     }
 }

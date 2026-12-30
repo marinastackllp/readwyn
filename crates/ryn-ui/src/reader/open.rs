@@ -51,6 +51,7 @@ impl LibraryWindow {
         let read = crate::shared::store_orders(cx).reader.begin_read();
         self.call(
             Some(text!("reader-opening")),
+            |reason| text!("book-not-opened", reason = reason),
             cx,
             move |backend| ryn_view::reader::open::open_reader_with(backend, &target, private),
             move |view, (opened, settings), cx| {
