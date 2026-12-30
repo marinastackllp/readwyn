@@ -2,20 +2,25 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use ryn_api::{
-    Accent, DamagedFile, DeveloperKeyState, DictionaryInfo, DictionaryState, Library3dSettings,
-    LibraryInfo, PageTheme, PartialBackend, Script, ScriptFontUse, ServiceInfo, ServiceKey,
+    Accent, ApiError, DamagedFile, DeveloperKeyState, DictionaryInfo, DictionaryState,
+    Library3dSettings, LibraryInfo, PageTheme, PartialBackend, Script, ScriptFontUse, ServiceInfo,
+    ServiceKey,
 };
 
 use super::*;
 use crate::LibraryWindow;
 
 #[derive(Default)]
-struct ThisMac {
+pub(super) struct ThisMac {
     stored: Mutex<Vec<String>>,
+    pub(super) refusal: Mutex<Option<ApiError>>,
 }
 
 impl ThisMac {
     fn keep(&self, choice: impl Into<String>) -> ApiResult<()> {
+        if let Some(refusal) = self.refusal.lock().unwrap().clone() {
+            return Err(refusal);
+        }
         self.stored.lock().unwrap().push(choice.into());
         Ok(())
     }
@@ -222,10 +227,15 @@ impl PartialBackend for ThisMac {
     }
 }
 
-type Choice = fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>);
+pub(super) type Choice = fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>);
 
-fn stored_at_the_end(choices: &[(Choice, &str)], quit: bool) -> Vec<String> {
-    let mut cx = gpui::TestAppContext::single();
+pub(super) fn opened(
+    cx: &mut gpui::TestAppContext,
+) -> (
+    Arc<ThisMac>,
+    WindowHandle<SettingsWindow>,
+    WindowHandle<LibraryWindow>,
+) {
     let backend = Arc::new(ThisMac::default());
     let shared: Arc<dyn Backend> = backend.clone();
     cx.update(|cx| {
@@ -239,7 +249,7 @@ fn stored_at_the_end(choices: &[(Choice, &str)], quit: bool) -> Vec<String> {
     let main = cx.add_window(move |window, cx| LibraryWindow::new(shared, window, cx));
     cx.run_until_parked();
     settings
-        .update(&mut cx, |view, _, cx| {
+        .update(cx, |view, _, cx| {
             view.state.libraries = vec![library("home"), library("kids")];
             view.state.dictionaries = vec![dictionary("a"), dictionary("b")];
             view.state.reader_read = true;
@@ -248,6 +258,12 @@ fn stored_at_the_end(choices: &[(Choice, &str)], quit: bool) -> Vec<String> {
             cx.notify();
         })
         .unwrap();
+    (backend, settings, main)
+}
+
+fn stored_at_the_end(choices: &[(Choice, &str)], quit: bool) -> Vec<String> {
+    let mut cx = gpui::TestAppContext::single();
+    let (backend, settings, main) = opened(&mut cx);
     assert_eq!(backend.stored(), [""; 0], "no choice is made yet");
     settings
         .update(&mut cx, |view, window, cx| {
@@ -298,235 +314,247 @@ fn service_with_a_key() -> ServiceInfo {
     }
 }
 
+pub(super) const SETTINGS: &[(Choice, &str)] = &[
+    (
+        |v, _, cx| {
+            let now = theme::appearance(cx);
+            let accent = Accent::Mint;
+            v.set_appearance(Appearance { accent, ..now }, cx);
+        },
+        "accent Mint",
+    ),
+    (
+        |v, _, cx| {
+            let next = ReaderSettings {
+                page_theme: Some(PageTheme::Sepia),
+                ..v.state.reader
+            };
+            v.set_reader(next, cx);
+        },
+        "page Some(Sepia)",
+    ),
+    (
+        |v, _, cx| v.set_look_speed(0.004, SlidBy::Press, cx),
+        "look speed 0.004",
+    ),
+    (
+        |v, _, cx| {
+            let next = DeviceOptions {
+                merge: true,
+                ..DeviceOptions::default()
+            };
+            v.set_device_options(next, cx);
+        },
+        "merge true",
+    ),
+    (
+        |v, _, cx| v.set_on_connect(OnDeviceConnect::ShowSync, cx),
+        "on connect ShowSync",
+    ),
+    (|v, _, cx| v.move_library(0, 1, cx), "libraries kids home"),
+    (|v, _, cx| v.move_dictionary(0, 1, cx), "dictionaries b a"),
+    (
+        |v, _, cx| v.choose_language(Some("en".into()), cx),
+        "language Some(\"en\")",
+    ),
+    (
+        |v, _, cx| v.set_script_font_use(Script::Tamil, ScriptFontUse::System, cx),
+        "font Tamil System",
+    ),
+    (
+        |v, _, cx| v.remove_script_font(Script::Tamil, cx),
+        "no font Tamil",
+    ),
+    (
+        |v, _, cx| {
+            v.change_command_line_folders(
+                |backend| backend.allow_command_line_folder(Path::new("books")),
+                cx,
+            )
+        },
+        "folder books",
+    ),
+    (
+        |v, _, cx| v.add_speak_language("de".into(), cx),
+        "voices of de",
+    ),
+];
+
 #[test]
 fn the_end_of_the_app_stores_a_setting_whose_store_did_not_run() {
-    each_is_stored_at_the_end(&[
-        (
-            |v, _, cx| {
-                let now = theme::appearance(cx);
-                let accent = Accent::Mint;
-                v.set_appearance(Appearance { accent, ..now }, cx);
-            },
-            "accent Mint",
-        ),
-        (
-            |v, _, cx| {
-                let next = ReaderSettings {
-                    page_theme: Some(PageTheme::Sepia),
-                    ..v.state.reader
-                };
-                v.set_reader(next, cx);
-            },
-            "page Some(Sepia)",
-        ),
-        (
-            |v, _, cx| v.set_look_speed(0.004, SlidBy::Press, cx),
-            "look speed 0.004",
-        ),
-        (
-            |v, _, cx| {
-                let next = DeviceOptions {
-                    merge: true,
-                    ..DeviceOptions::default()
-                };
-                v.set_device_options(next, cx);
-            },
-            "merge true",
-        ),
-        (
-            |v, _, cx| v.set_on_connect(OnDeviceConnect::ShowSync, cx),
-            "on connect ShowSync",
-        ),
-        (|v, _, cx| v.move_library(0, 1, cx), "libraries kids home"),
-        (|v, _, cx| v.move_dictionary(0, 1, cx), "dictionaries b a"),
-        (
-            |v, _, cx| v.choose_language(Some("en".into()), cx),
-            "language Some(\"en\")",
-        ),
-        (
-            |v, _, cx| v.set_script_font_use(Script::Tamil, ScriptFontUse::System, cx),
-            "font Tamil System",
-        ),
-        (
-            |v, _, cx| v.remove_script_font(Script::Tamil, cx),
-            "no font Tamil",
-        ),
-        (
-            |v, _, cx| {
-                v.change_command_line_folders(
-                    |backend| backend.allow_command_line_folder(Path::new("books")),
-                    cx,
-                )
-            },
-            "folder books",
-        ),
-        (
-            |v, _, cx| v.add_speak_language("de".into(), cx),
-            "voices of de",
-        ),
-    ]);
+    each_is_stored_at_the_end(SETTINGS);
 }
+
+pub(super) const NAMES: &[(Choice, &str)] = &[
+    (
+        |v, _, cx| name(v, Editing::NewLibrary, "Comics", cx),
+        "new library Comics",
+    ),
+    (
+        |v, _, cx| name(v, Editing::Library(LibraryId("home".into())), "Novels", cx),
+        "library home is Novels",
+    ),
+    (
+        |v, _, cx| name(v, Editing::Ereader("kobo".into()), "Libra", cx),
+        "e-reader kobo is Some(\"Libra\")",
+    ),
+];
 
 #[test]
 fn the_end_of_the_app_stores_a_name_whose_store_did_not_run() {
-    each_is_stored_at_the_end(&[
-        (
-            |v, _, cx| name(v, Editing::NewLibrary, "Comics", cx),
-            "new library Comics",
-        ),
-        (
-            |v, _, cx| name(v, Editing::Library(LibraryId("home".into())), "Novels", cx),
-            "library home is Novels",
-        ),
-        (
-            |v, _, cx| name(v, Editing::Ereader("kobo".into()), "Libra", cx),
-            "e-reader kobo is Some(\"Libra\")",
-        ),
-    ]);
+    each_is_stored_at_the_end(NAMES);
 }
+
+pub(super) const REMOVALS: &[(Choice, &str)] = &[
+    (
+        |v, _, cx| {
+            let (id, name) = ("mac".into(), "Mac".into());
+            confirm(v, Confirm::RemoveDevice { id, name }, cx)
+        },
+        "no computer mac",
+    ),
+    (
+        |v, _, cx| {
+            let (id, name) = ("app".into(), "App".into());
+            confirm(v, Confirm::RemoveReaderApp { id, name }, cx)
+        },
+        "no reader app app",
+    ),
+    (
+        |v, _, cx| {
+            let (key, name) = ("kobo".into(), "Kobo".into());
+            confirm(v, Confirm::ForgetEreader { key, name }, cx)
+        },
+        "no e-reader kobo",
+    ),
+    (
+        |v, _, cx| {
+            let (name, size) = ("a".into(), None);
+            confirm(v, Confirm::RemoveDictionary { name, size }, cx)
+        },
+        "no dictionary a",
+    ),
+    (
+        |v, _, cx| {
+            let (pack, name, size) = ("pack".into(), "Pack".into(), 1);
+            confirm(v, Confirm::RemoveVoices { pack, name, size }, cx)
+        },
+        "no pack pack",
+    ),
+    (
+        |v, _, cx| {
+            let (id, name) = ("goodreads".into(), "Goodreads".into());
+            confirm(v, Confirm::DisconnectService { id, name }, cx)
+        },
+        "no service goodreads",
+    ),
+    (
+        |v, _, cx| confirm(v, Confirm::RemoveOffline, cx),
+        "no offline books",
+    ),
+    (
+        |v, _, cx| confirm(v, Confirm::RemoveMaterials { size: 1 }, cx),
+        "no 3D materials",
+    ),
+    (
+        |v, _, cx| {
+            let (id, name) = (LibraryId("kids".into()), "kids".into());
+            let stats = None;
+            confirm(v, Confirm::DeleteLibrary { id, name, stats }, cx)
+        },
+        "no library kids",
+    ),
+    (
+        |v, _, cx| {
+            let file = DamagedFile::ReaderApps;
+            confirm(v, Confirm::ResetFile { file }, cx)
+        },
+        "new file ReaderApps",
+    ),
+];
 
 #[test]
 fn the_end_of_the_app_does_a_confirmed_removal_that_did_not_run() {
-    each_is_stored_at_the_end(&[
-        (
-            |v, _, cx| {
-                let (id, name) = ("mac".into(), "Mac".into());
-                confirm(v, Confirm::RemoveDevice { id, name }, cx)
-            },
-            "no computer mac",
-        ),
-        (
-            |v, _, cx| {
-                let (id, name) = ("app".into(), "App".into());
-                confirm(v, Confirm::RemoveReaderApp { id, name }, cx)
-            },
-            "no reader app app",
-        ),
-        (
-            |v, _, cx| {
-                let (key, name) = ("kobo".into(), "Kobo".into());
-                confirm(v, Confirm::ForgetEreader { key, name }, cx)
-            },
-            "no e-reader kobo",
-        ),
-        (
-            |v, _, cx| {
-                let (name, size) = ("a".into(), None);
-                confirm(v, Confirm::RemoveDictionary { name, size }, cx)
-            },
-            "no dictionary a",
-        ),
-        (
-            |v, _, cx| {
-                let (pack, name, size) = ("pack".into(), "Pack".into(), 1);
-                confirm(v, Confirm::RemoveVoices { pack, name, size }, cx)
-            },
-            "no pack pack",
-        ),
-        (
-            |v, _, cx| {
-                let (id, name) = ("goodreads".into(), "Goodreads".into());
-                confirm(v, Confirm::DisconnectService { id, name }, cx)
-            },
-            "no service goodreads",
-        ),
-        (
-            |v, _, cx| confirm(v, Confirm::RemoveOffline, cx),
-            "no offline books",
-        ),
-        (
-            |v, _, cx| confirm(v, Confirm::RemoveMaterials { size: 1 }, cx),
-            "no 3D materials",
-        ),
-        (
-            |v, _, cx| {
-                let (id, name) = (LibraryId("kids".into()), "kids".into());
-                let stats = None;
-                confirm(v, Confirm::DeleteLibrary { id, name, stats }, cx)
-            },
-            "no library kids",
-        ),
-        (
-            |v, _, cx| {
-                let file = DamagedFile::ReaderApps;
-                confirm(v, Confirm::ResetFile { file }, cx)
-            },
-            "new file ReaderApps",
-        ),
-    ]);
+    each_is_stored_at_the_end(REMOVALS);
 }
+
+pub(super) const SERVICES: &[(Choice, &str)] = &[
+    (
+        |v, _, cx| v.finish_connect("goodreads".into(), cx),
+        "service goodreads",
+    ),
+    (
+        |v, window, cx| {
+            v.open_service_key(&service_with_a_key(), window, cx);
+            v.type_service_key("typed", "secret", cx);
+            v.save_service_key(cx);
+        },
+        "key of goodreads: typed",
+    ),
+    (
+        |v, window, cx| {
+            v.open_service_key(&service_with_a_key(), window, cx);
+            v.remove_service_key(cx);
+        },
+        "no key of goodreads",
+    ),
+];
 
 #[test]
 fn the_end_of_the_app_stores_a_change_of_a_service_that_did_not_run() {
-    each_is_stored_at_the_end(&[
-        (
-            |v, _, cx| v.finish_connect("goodreads".into(), cx),
-            "service goodreads",
-        ),
-        (
-            |v, window, cx| {
-                v.open_service_key(&service_with_a_key(), window, cx);
-                v.type_service_key("typed", "secret", cx);
-                v.save_service_key(cx);
-            },
-            "key of goodreads: typed",
-        ),
-        (
-            |v, window, cx| {
-                v.open_service_key(&service_with_a_key(), window, cx);
-                v.remove_service_key(cx);
-            },
-            "no key of goodreads",
-        ),
-    ]);
+    each_is_stored_at_the_end(SERVICES);
 }
+
+pub(super) const SERVER: &[(Choice, &str)] = &[
+    (
+        |v, _, cx| v.server_call(|backend| backend.set_menu_bar_icon(true), cx),
+        "menu bar icon true",
+    ),
+    (|v, _, cx| v.switch_server(true, cx), "server true"),
+    (
+        |v, _, cx| v.answer_call(|backend| backend.set_mac_level("mac", Level::Reading), cx),
+        "level of mac: Reading",
+    ),
+    (
+        |v, _, cx| {
+            v.reader_app_call(
+                |backend| backend.set_reader_app_names(&["reader.example".into()]),
+                cx,
+            )
+        },
+        "reader app names reader.example",
+    ),
+    (
+        |v, _, cx| v.ask_for_level(Level::Admin, cx),
+        "ask for Admin",
+    ),
+];
 
 #[test]
 fn the_end_of_the_app_stores_a_change_of_the_server_that_did_not_run() {
-    each_is_stored_at_the_end(&[
-        (
-            |v, _, cx| v.server_call(|backend| backend.set_menu_bar_icon(true), cx),
-            "menu bar icon true",
-        ),
-        (|v, _, cx| v.switch_server(true, cx), "server true"),
-        (
-            |v, _, cx| v.answer_call(|backend| backend.set_mac_level("mac", Level::Reading), cx),
-            "level of mac: Reading",
-        ),
-        (
-            |v, _, cx| {
-                v.reader_app_call(
-                    |backend| backend.set_reader_app_names(&["reader.example".into()]),
-                    cx,
-                )
-            },
-            "reader app names reader.example",
-        ),
-        (
-            |v, _, cx| v.ask_for_level(Level::Admin, cx),
-            "ask for Admin",
-        ),
-    ]);
+    each_is_stored_at_the_end(SERVER);
 }
+
+pub(super) const CONNECTIONS: &[(Choice, &str)] = &[
+    (
+        |v, _, cx| {
+            v.address_input
+                .update(cx, |input, cx| input.set_text("study.local", cx));
+            v.connect_to_address(cx);
+        },
+        "connect to study.local",
+    ),
+    (|v, _, cx| v.use_this_mac(cx), "this computer"),
+    (
+        |v, _, cx| v.forget_server("study".into(), cx),
+        "no server study",
+    ),
+    (|v, _, cx| v.ask_to_pair(cx), "ask to pair"),
+];
 
 #[test]
 fn the_end_of_the_app_does_a_change_of_the_connection_that_did_not_run() {
-    each_is_stored_at_the_end(&[
-        (
-            |v, _, cx| {
-                v.address_input
-                    .update(cx, |input, cx| input.set_text("study.local", cx));
-                v.connect_to_address(cx);
-            },
-            "connect to study.local",
-        ),
-        (|v, _, cx| v.use_this_mac(cx), "this computer"),
-        (
-            |v, _, cx| v.forget_server("study".into(), cx),
-            "no server study",
-        ),
-        (|v, _, cx| v.ask_to_pair(cx), "ask to pair"),
-    ]);
+    each_is_stored_at_the_end(CONNECTIONS);
 }
 
 #[test]

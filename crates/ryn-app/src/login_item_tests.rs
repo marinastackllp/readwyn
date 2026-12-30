@@ -41,3 +41,9 @@ fn after_a_new_package_replaced_the_running_app_the_server_starts_from_the_new_f
         .expect("the server did not start");
     assert_eq!(arguments, "--server");
 }
+
+#[test]
+fn a_server_that_did_not_start_gets_no_second_sentence() {
+    let error = not_running("no such file");
+    assert_eq!(error.mark, Some(ryn_api::ErrorMark::SaysWhatFailed));
+}

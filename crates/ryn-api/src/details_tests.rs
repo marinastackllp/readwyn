@@ -8,6 +8,30 @@ fn progress_reads_with_or_without_its_percent_sign() {
 }
 
 #[test]
+fn the_key_of_an_identifier_is_the_key_of_itself() {
+    for (scheme, key) in [
+        (" ISBN ", "isbn"),
+        ("КНИГА", "книга"),
+        ("ΣΟΦΟΣ", "σοφος"),
+        ("İD", "i\u{307}d"),
+    ] {
+        assert_eq!(identifier_key(scheme), key);
+        assert_eq!(identifier_key(key), key);
+    }
+}
+
+#[test]
+fn a_stored_scheme_is_found_by_its_own_text_first() {
+    let two = ["КНИГА", "книга"].map(|s| (s.to_owned(), String::new()));
+    let stored = BTreeMap::from(two);
+    for scheme in ["КНИГА", "книга"] {
+        assert_eq!(stored_scheme(&stored, scheme), Some(scheme));
+    }
+    assert_eq!(stored_scheme(&stored, "Книга"), Some("КНИГА"));
+    assert_eq!(stored_scheme(&stored, "isbn"), None);
+}
+
+#[test]
 fn the_year_of_a_date_is_its_first_four_digits() {
     assert_eq!(pubdate_year(Some("1871-12-01")), Some("1871".to_owned()));
     assert_eq!(pubdate_year(Some("1871")), Some("1871".to_owned()));

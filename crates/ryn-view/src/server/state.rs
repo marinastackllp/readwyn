@@ -487,7 +487,7 @@ impl ViewState {
         key: Option<&str>,
         options: DeviceOptions,
     ) -> DeviceOptionsApplied {
-        let before = self.sync.shown_options();
+        let before = self.sync.shown_options().and(self.sync.stored_options);
         if !self.sync.apply_options_of(key, options) {
             return DeviceOptionsApplied { load_sync: false };
         }
@@ -543,6 +543,10 @@ pub fn takes_shows(
 #[cfg(test)]
 #[path = "state_device_options_tests.rs"]
 mod device_options_tests;
+
+#[cfg(test)]
+#[path = "state_counts_after_a_choice_tests.rs"]
+mod counts_after_a_choice_tests;
 
 #[cfg(test)]
 #[path = "state_refused_tests.rs"]

@@ -996,7 +996,7 @@ impl ViewState {
         &mut self,
         libraries: Vec<LibraryInfo>,
         services: ApiResult<Vec<ServiceInfo>>,
-        device_options: ApiResult<DeviceOptions>,
+        device_options: Option<ApiResult<DeviceOptions>>,
     ) -> LibraryLoads {
         let before = self.library.current.clone();
         self.set_libraries(libraries);
@@ -1009,10 +1009,11 @@ impl ViewState {
             Err(error) => self.notices.error(error.message),
         }
         match device_options {
-            Ok(options) => {
+            Some(Ok(options)) => {
                 self.sync.apply_options_of(None, options);
             }
-            Err(error) => self.notices.error(error.message),
+            Some(Err(error)) => self.notices.error(error.message),
+            None => {}
         }
         if self.library.current.is_none() {
             self.library.loaded = true;

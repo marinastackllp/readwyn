@@ -58,7 +58,7 @@ impl LibraryWindow {
         // The user can close the sheet and open it again before the call begins.
         let writing = Written::Books(vec![request.book]);
         let writing = self.state.book.detail_writes.begin(writing);
-        let count = request.count;
+        let fields = request.fields.clone();
         let default_number = request.default_number.clone();
         self.call_result(
             Some(text!("edit-saving")),
@@ -86,7 +86,7 @@ impl LibraryWindow {
                 }
                 let then = view
                     .state
-                    .apply_saved_edit(&report, count, default_number.as_deref());
+                    .apply_saved_edit(&report, &fields, default_number.as_deref());
                 if then.refresh {
                     view.refresh(cx);
                 }

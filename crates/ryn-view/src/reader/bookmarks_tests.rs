@@ -13,6 +13,7 @@ use crate::reader::turn::Direction;
 fn page(start: u32) -> Arc<Page> {
     Arc::new(Page {
         start,
+        end: start,
         ..Page::default()
     })
 }
@@ -271,9 +272,10 @@ fn a_failed_removal_keeps_what_the_library_still_has_and_shows_the_error() {
         let bookmarks = model.doc.book.bookmarks.iter();
         let ids: Vec<&str> = bookmarks.map(|b| b.id.as_str()).collect();
         assert_eq!(ids, left, "the library refuses {refused}");
+        let said = "The bookmark was not removed. gone wrong";
         assert_eq!(
             model.doc.notices.shown(),
-            Some(&crate::reader::source::Notice::failure("gone wrong"))
+            Some(&crate::reader::source::Notice::failure(said))
         );
     }
 }

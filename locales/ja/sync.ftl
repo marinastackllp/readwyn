@@ -443,3 +443,4 @@ sync-service-done-added = { $service }に追加
 sync-service-left-unticked = チェックなし。次回の確認で再び表示されます。
 sync-service-left-changed = 確認の後に変更されました。変更を表示するには、もう一度同期してください。
 sync-service-left-while-syncing = 同期中に変更されました。次回の同期で変更を送信します。
+sync-device-name-not-saved = デバイスの名前は保存されませんでした。{ $reason }

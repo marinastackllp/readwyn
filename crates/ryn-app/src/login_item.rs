@@ -10,6 +10,7 @@ use ryn_api::{ApiError, ApiResult};
 fn not_running(error: impl std::fmt::Display) -> ApiError {
     log::warn!("Readwyn server did not start: {error}");
     ApiError::other(ryn_text::text!("login-item-not-running"))
+        .marked(ryn_api::ErrorMark::SaysWhatFailed)
 }
 
 #[cfg(unix)]
@@ -305,10 +306,12 @@ mod mac {
                     )))
                 }
                 AppServiceEnd::NotStarted => {
-                    Err(ApiError::other(ryn_text::text!("login-item-not-started")))
+                    Err(ApiError::other(ryn_text::text!("login-item-not-started"))
+                        .marked(ryn_api::ErrorMark::SaysWhatFailed))
                 }
                 AppServiceEnd::NotStopped => {
-                    Err(ApiError::other(ryn_text::text!("login-item-not-stopped")))
+                    Err(ApiError::other(ryn_text::text!("login-item-not-stopped"))
+                        .marked(ryn_api::ErrorMark::SaysWhatFailed))
                 }
             }
         }
@@ -453,6 +456,7 @@ impl ryn_client::Agent for LoginItem {
             task.Disable().map_err(|e| {
                 log::warn!("Readwyn server did not stop: {e}");
                 ApiError::other(ryn_text::text!("login-item-not-stopped"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             })?;
         }
         Ok(())

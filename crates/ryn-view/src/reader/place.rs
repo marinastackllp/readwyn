@@ -155,6 +155,13 @@ pub struct ClosingBook {
     pub store: OpenStore<ApiResult<()>>,
 }
 
+pub fn close_failure(place: ApiResult<()>, note: Option<&NoteStore>) -> Option<String> {
+    let place = place.err().map(|error| error.message);
+    let failures = [place, note.and_then(NoteStore::failure)];
+    let text = ryn_text::join_sentences(failures.into_iter().flatten());
+    (!text.is_empty()).then_some(text)
+}
+
 #[derive(Debug, Clone)]
 pub struct BookClose {
     pub note: Option<NoteStore>,
@@ -203,7 +210,16 @@ impl BookClose {
 }
 
 pub fn save_position(backend: &dyn Backend, request: &PositionRequest) -> ApiResult<()> {
-    backend.set_reading_position(&request.library, request.book, &request.position)
+    backend
+        .set_reading_position(&request.library, request.book, &request.position)
+        .map_err(place_not_saved)
+}
+
+pub(crate) fn place_not_saved(error: ApiError) -> ApiError {
+    ApiError {
+        message: ryn_text::text!("reader-place-not-saved", reason = error.message.as_str()),
+        ..error
+    }
 }
 
 pub fn update_time_left(
@@ -223,10 +239,9 @@ pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResul
 }
 
 pub fn setting_not_saved(error: ApiError) -> ApiError {
-    ApiError {
-        message: ryn_text::text!("reader-setting-not-saved", reason = error.message.as_str()),
-        ..error
-    }
+    crate::failure::not_done(|reason| ryn_text::text!("reader-setting-not-saved", reason = reason))(
+        error,
+    )
 }
 
 /// The book closes after the position is stored: storing it reads the book.
@@ -236,9 +251,9 @@ fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()> {
     }
     let stored = match (request.source.library(), request.position, request.added) {
         (_, _, Some(added)) => added.store(backend),
-        (Some(library), Some(position), None) => {
-            backend.set_reading_position(library, request.book, &position)
-        }
+        (Some(library), Some(position), None) => backend
+            .set_reading_position(library, request.book, &position)
+            .map_err(place_not_saved),
         _ => Ok(()),
     };
     if !request.adding {
@@ -336,11 +351,6 @@ impl ReaderPlace {
 
 impl ReaderDoc {
     pub fn chapter_length(&self, chapter: u32) -> u32 {
-        let lengths = &self.book.chapter_lengths;
-        lengths.get(chapter as usize).copied().unwrap_or(0)
-    }
-
-    pub fn end_of_chapter(&self, chapter: u32) -> u32 {
         ryn_api::reading_place::end_of_chapter(&self.book.chapter_lengths, chapter)
     }
 }
@@ -441,6 +451,24 @@ impl ReaderModel {
     pub fn reading_place(&self) -> (u32, u32) {
         let offset = self.place.target().or_else(|| self.current_offset());
         (self.place.spread.chapter, offset.unwrap_or(0))
+    }
+
+    /// At the end of a book in the view Scroll, `current_offset` is the end, not the top of the view.
+    pub fn listen_start(&self) -> (u32, u32) {
+        if self.scrolls()
+            && self.place.target().is_none()
+            && self.at_last_spread()
+            && let Some(offset) = self.column().offset(self.column_place())
+        {
+            return (self.place.spread.chapter, offset);
+        }
+        self.reading_place()
+    }
+
+    pub fn awaits_last_page(&self) -> bool {
+        let chapter = self.place.spread.chapter;
+        let target = self.place.target();
+        target.is_some_and(|offset| self.percent_at(chapter, offset) >= 100)
     }
 
     pub fn next_spread(&self) -> Option<SpreadRef> {
@@ -745,7 +773,7 @@ impl ReaderModel {
     pub fn end_of_book(&self, end: bool) -> (u32, u32) {
         let last = self.doc.book.chapters.len().saturating_sub(1) as u32;
         if end {
-            (last, self.doc.end_of_chapter(last))
+            (last, self.doc.chapter_length(last))
         } else {
             (0, 0)
         }
@@ -885,7 +913,7 @@ impl ReaderModel {
         let chapter = u32::try_from(self.doc.book.chapters.len().checked_sub(1)?).ok()?;
         let layout = self.pages.layouts.get(&chapter)?;
         let last = layout.pages.last()?;
-        let end = last.end.max(self.doc.end_of_chapter(chapter));
+        let end = last.end.max(self.doc.chapter_length(chapter));
         Some((chapter, layout.pages.len() - 1, end))
     }
 

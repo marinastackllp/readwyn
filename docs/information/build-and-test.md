@@ -77,13 +77,13 @@ If several tests are examples of one rule with the same setup, write one test wi
 `tools/land` gives each test of the gate the CPU time of its level (`tools/test-cpu.levels`), child processes included. A loaded server also raises the CPU time, so `tools/test-cpu` measures a test that is over the limit a second time, with a limit that a high load raises. If the test is over that limit too, it fails.
 
 - Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs 2 s or more, move it to the daily set under the rule of "The gate or the daily set".
-- `tools/test-cpu.over` names the tests that are still over the limit of their level. Never add a test to it. If one of its tests gets below that limit, remove its line.
 - `tools/readwyn-linux box cargo nextest run ...` writes the CPU time, the clock time, and the result of each test to `target/test-cpu.tsv` in the work container.
 
 ## Write a test: its file and its name
 
 - Put a test of the public interface of a crate into the one test program of the crate: a module `<module>_<what_it_checks>.rs` that `crates/<crate>/tests/checks/main.rs` includes. Do not add a new file directly in `tests/`: each such file compiles and links as a program of its own, and `tools/repo-rules/tests/checks/manifests.rs` refuses it. If the test needs private items, put it in `<stem>_<what_it_checks>_tests.rs` beside the code.
 - If a test changes a value of its whole process, such as `TZ`, the language (`ryn_text::set_language`), or an added font (`add_font_files`), write `ryn_test_rules::own_process!();` as its first line: under `cargo test`, the tests of a program share one process. Do not use the macro with `#[should_panic]`.
+- If a test takes a file lock that its process held before, such as `LibraryLock` after `Server::release`, use `ryn_test_rules::waits::until_the_lock_is_free`. If the test checks that the lock is free at once, use `ryn_test_rules::own_process!();` and one try.
 - If a test counts allocated bytes with its own `#[global_allocator]`, put it alone in a separate file of `crates/<crate>/tests/`, not in `tests/checks/`. Other tests in the same process would change the count.
 - Start the name of a hardening test with its purpose: `sec_` proves a security rule, `mut_` fails under a mutant that no earlier test caught, and `fuzz_` covers an input that fuzzing found or a place that it made suspect. A regression test of an ordinary fix does not use these prefixes.
 - If you repair a panic that real input can cause, add a test of that input in `<module>_panic_tests.rs` beside the module. No check asks for this test.

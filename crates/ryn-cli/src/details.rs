@@ -47,7 +47,7 @@ pub(crate) fn apply(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let applied = if picks.is_empty() {
         0
     } else {
-        api.apply_found_details(job, &picks)?
+        api.apply_found_details(job, &picks)?.saved
     };
     Ok(Output::Json(json!({
         "job": job.0,
@@ -139,7 +139,7 @@ pub(crate) fn covers_apply(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let replaced = if books.is_empty() {
         0
     } else {
-        api.apply_found_covers(job, &books)?
+        api.apply_found_covers(job, &books)?.saved
     };
     Ok(Output::Json(json!({
         "job": job.0,

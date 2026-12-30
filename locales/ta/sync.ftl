@@ -482,3 +482,4 @@ sync-service-done-added = { $service }-இல் சேர்க்கப்ப�
 sync-service-left-unticked = குறியிடப்படவில்லை. அடுத்த மதிப்பாய்வு இதை மீண்டும் காட்டும்.
 sync-service-left-changed = மதிப்பாய்வுக்குப் பிறகு மாறியது. மாற்றத்தைக் காண மீண்டும் ஒத்திசைக்கவும்.
 sync-service-left-while-syncing = ஒத்திசைவு இயங்கியபோது மாறியது. அடுத்த ஒத்திசைவு மாற்றத்தை அனுப்பும்.
+sync-device-name-not-saved = சாதனத்தின் பெயர் சேமிக்கப்படவில்லை. { $reason }

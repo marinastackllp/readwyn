@@ -594,7 +594,15 @@ impl ChapterLayout {
             || self.pages.last().is_some_and(|p| p.end > offset)
     }
 
+    /// 0 is the start, also of a chapter without text and pictures.
+    pub fn ends_at(&self, offset: u32) -> bool {
+        self.complete && offset > 0 && self.pages.iter().all(|page| page.end <= offset)
+    }
+
     pub fn page_for_offset(&self, offset: u32) -> usize {
+        if self.ends_at(offset) {
+            return self.pages.len().saturating_sub(1);
+        }
         let after = page_holding(self.pages.iter().map(|p| p.start), offset);
         let reached = self.pages.get(after).map_or(0, |p| p.start);
         if reached == offset {
@@ -2080,7 +2088,7 @@ pub fn paginate(
         place_block(&mut pager, block, measure);
     }
     pager.close_page();
-    finish(pager.pages)
+    finish(pager.pages, chapter.length)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2122,10 +2130,11 @@ impl Paginator {
         }
         let count = self.pager.pages.len() - usize::from(!complete);
         self.pager.settled += count;
+        let length = self.chapter.length;
         for page in self.pager.pages.drain(..count) {
             if !(complete && page.is_empty() && !self.done.is_empty()) {
                 self.done
-                    .push(Arc::new(with_offsets(page, &mut self.last_end)));
+                    .push(Arc::new(with_offsets(page, length, &mut self.last_end)));
             }
         }
     }
@@ -3447,8 +3456,9 @@ fn place_row(
 }
 
 /// A picture has the offset of the text after it (`ImageBlock::offset`). So a page of pictures
-/// starts where the last page of text ended: else its place would show the page after it.
-fn with_offsets(mut page: Page, last_end: &mut u32) -> Page {
+/// starts where the last page of text ended: else its place would show the page after it. Each
+/// picture after the last text has its own offset, at `length` or later.
+fn with_offsets(mut page: Page, length: u32, last_end: &mut u32) -> Page {
     let text = page.lines.iter().any(|l| !l.fragments.is_empty());
     let starts = page
         .lines
@@ -3460,28 +3470,35 @@ fn with_offsets(mut page: Page, last_end: &mut u32) -> Page {
         .lines
         .iter()
         .flat_map(|l| &l.fragments)
-        .map(Fragment::end)
-        .chain(page.images.iter().map(|i| i.offset));
+        .map(|f| {
+            let is_empty_line = f.start >= length && f.text.trim().is_empty();
+            if is_empty_line { f.start } else { f.end() }
+        })
+        .chain(
+            page.images
+                .iter()
+                .map(|i| i.offset + u32::from(i.offset >= length && !i.in_line)),
+        );
     page.start = match starts.min() {
         Some(first) if !text && *last_end > 0 => first.min(*last_end),
         Some(first) => first,
         None => *last_end,
     };
     page.end = ends.max().unwrap_or(page.start).max(page.start);
-    if text || *last_end == 0 {
+    if text || *last_end == 0 || page.end > length {
         *last_end = page.end;
     }
     page
 }
 
-fn finish(mut pages: Vec<Page>) -> ChapterLayout {
+fn finish(mut pages: Vec<Page>, length: u32) -> ChapterLayout {
     if pages.len() > 1 && pages.last().is_some_and(Page::is_empty) {
         pages.pop();
     }
     let mut last_end = 0;
     let pages = pages
         .into_iter()
-        .map(|page| Arc::new(with_offsets(page, &mut last_end)))
+        .map(|page| Arc::new(with_offsets(page, length, &mut last_end)))
         .collect();
     ChapterLayout {
         pages,

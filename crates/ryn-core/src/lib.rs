@@ -53,7 +53,8 @@ pub mod crash {
 }
 mod details {
     pub(crate) use ryn_details::details::{
-        book_file_cover, edit_events, edit_events_with_cover, fetch_event, store_cover,
+        book_file_cover, edit_events, edit_events_with_cover, fetch_event, new_languages,
+        store_cover,
     };
 }
 use ryn_device_sync::{device_import, device_sync};

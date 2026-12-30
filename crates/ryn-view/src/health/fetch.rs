@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use ryn_api::health::{
     Check, DetailField, DetailsChange, DetailsKept, FieldPick, FoundDetails, FoundField, FoundValue,
 };
-use ryn_api::{ApiResult, Job, JobId, JobKind, JobState, LibraryId};
+use ryn_api::{ApiResult, AppliedFound, Job, JobId, JobKind, JobState, LibraryId};
 
 use crate::covers::FindCovers;
 pub use crate::covers::running_now;
@@ -134,8 +134,7 @@ impl FetchDetails {
     pub fn apply_saved_details(
         &mut self,
         job: JobId,
-        reply: ApiResult<u32>,
-        ticked: usize,
+        reply: ApiResult<AppliedFound>,
     ) -> ApiResult<super::ReviewSaved> {
         if self.job == Some(job) {
             match &reply {
@@ -143,7 +142,7 @@ impl FetchDetails {
                 Err(_) => self.saving = false,
             }
         }
-        reply.map(|stored| super::ReviewSaved::new(applied_message(stored, ticked)))
+        reply.map(|applied| super::ReviewSaved::new(applied_message(applied)))
     }
 }
 
@@ -518,21 +517,29 @@ pub fn apply_label(ticked: usize) -> String {
     }
 }
 
-pub fn applied_message(stored: u32, ticked: usize) -> String {
-    let done = ryn_text::text!(
+pub fn applied_message(applied: AppliedFound) -> String {
+    let mut message = ryn_text::text!(
         "health-fetch-saved",
-        count = stored,
-        shown = grouped(stored.into())
+        count = applied.saved,
+        shown = grouped(applied.saved.into())
     );
-    match ticked.saturating_sub(stored as usize) {
-        0 => done,
-        n => ryn_text::text!(
+    if applied.changed_since > 0 {
+        message = ryn_text::text!(
             "health-fetch-saved-left-out",
-            saved = done,
-            count = n,
-            shown = grouped(n as u64)
-        ),
+            saved = message,
+            count = applied.changed_since,
+            shown = grouped(applied.changed_since.into())
+        );
     }
+    if applied.covers_gone > 0 {
+        let gone = ryn_text::text!(
+            "health-fetch-covers-gone",
+            count = applied.covers_gone,
+            shown = grouped(applied.covers_gone.into())
+        );
+        message = ryn_text::join_sentences([message, gone]);
+    }
+    message
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest};
+use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest, close_failure};
 
 use super::*;
 
@@ -20,12 +20,11 @@ pub(crate) fn pending_close(
                 .background_executor()
                 .spawn(async move { close.store.store(backend.as_ref()) })
                 .await;
-            if let Err(error) = place {
-                let change = Change::PlaceNotStored(error.message);
+            let failure = close_failure(place, note.as_ref()).map(Change::PlaceNotStored);
+            let stored = note.filter(|note| note.failure().is_none());
+            let stored = stored.map(|note| Change::HighlightStoredAfterClose(note.target));
+            for change in failure.into_iter().chain(stored) {
                 let _ = cx.update(|cx| crate::shared::publish(change, cx));
-            }
-            if let Some(note) = note {
-                let _ = cx.update(|cx| crate::shared::publish_note_end(&note, cx));
             }
         }
     })
@@ -312,11 +311,17 @@ impl ReaderView {
         );
     }
 
-    pub fn set_settings(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
+    /// Without a store: the window where the user chose them stores them.
+    pub(crate) fn use_settings(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
         self.model.use_settings(settings);
         if settings.view == ReadingView::Scroll {
             self.panels.turn_menu = false;
         }
+        cx.notify();
+    }
+
+    pub fn set_settings(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
+        self.use_settings(settings, cx);
         let turn = crate::shared::store_orders(cx).reader.next();
         self.store(
             cx,
@@ -324,7 +329,6 @@ impl ReaderView {
             move |backend| turn.store(|| ryn_view::reader::place::set_settings(backend, settings)),
             |_, (), _| {},
         );
-        cx.notify();
     }
 
     pub fn toggle_panel(&mut self, panel: ReaderPanel, cx: &mut Context<Self>) {
@@ -414,7 +418,9 @@ impl ReaderView {
             self.stop_listening(cx);
         }
         self.popovers.footnote = None;
-        self.popovers.voice_picker = None;
+        if let Some((sheet, _)) = self.popovers.voice_picker.take() {
+            sheet.update(cx, |sheet, _| sheet.leave());
+        }
         self.close_picture();
         self.panels.panel = None;
         self.take_lookup(cx);

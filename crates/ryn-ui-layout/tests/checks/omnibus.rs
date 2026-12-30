@@ -418,39 +418,40 @@ fn escape_closes_the_split_sheet_after_the_parent_of_the_focused_entry_closes() 
 }
 
 #[test]
-fn escape_closes_the_split_sheet_after_the_focused_control_of_an_entry_goes_away() {
-    type Case = (
-        &'static str,
-        fn(&Entity<LibraryWindow>, &mut VisualTestContext),
-    );
-    let cases: [Case; 3] = [
-        ("the label of an entry", |_, vcx| {
-            click_in_row(vcx, "split-row Book Two", 18.);
-            assert!(tab_to_named(vcx, "Prelude", 40));
-            click_in_row(vcx, "split-row Prelude", 44.);
-        }),
-        ("the label of an entry in a closed parent", |_, vcx| {
-            click_in_row(vcx, "split-row Book Two", 18.);
-            assert!(tab_to_named(vcx, "Chapter 2", 40));
-            click_in_row(vcx, "split-row Book Two", 18.);
-        }),
-        ("the title field of an unchecked entry", |view, vcx| {
-            click_in_row(vcx, "split-row Book One", 44.);
-            assert_eq!(checked(view, vcx), [3]);
-        }),
-    ];
-    for (control, take_away) in cases {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = split_sheet(&mut cx);
-        take_away(&view, vcx);
-        assert_ne!(
-            focused(vcx).map(|(role, _)| role),
-            Some(Role::Window),
-            "{control}"
-        );
-        press(vcx, "escape");
-        view.read_with(vcx, |v, _| assert!(v.split_form().is_none(), "{control}"));
-    }
+fn escape_closes_the_split_sheet_after_the_focused_label_of_an_entry_goes_away() {
+    escape_closes_the_split_sheet_after(|_, vcx| {
+        click_in_row(vcx, "split-row Book Two", 18.);
+        assert!(tab_to_named(vcx, "Prelude", 40));
+        click_in_row(vcx, "split-row Prelude", 44.);
+    });
+}
+
+#[test]
+fn escape_closes_the_split_sheet_after_the_parent_of_the_focused_label_closes() {
+    escape_closes_the_split_sheet_after(|_, vcx| {
+        click_in_row(vcx, "split-row Book Two", 18.);
+        assert!(tab_to_named(vcx, "Chapter 2", 40));
+        click_in_row(vcx, "split-row Book Two", 18.);
+    });
+}
+
+#[test]
+fn escape_closes_the_split_sheet_after_the_focused_title_of_an_unchecked_entry_goes_away() {
+    escape_closes_the_split_sheet_after(|view, vcx| {
+        click_in_row(vcx, "split-row Book One", 44.);
+        assert_eq!(checked(view, vcx), [3]);
+    });
+}
+
+fn escape_closes_the_split_sheet_after(
+    take_away: fn(&Entity<LibraryWindow>, &mut VisualTestContext),
+) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = split_sheet(&mut cx);
+    take_away(&view, vcx);
+    assert_ne!(focused(vcx).map(|(role, _)| role), Some(Role::Window));
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert!(v.split_form().is_none()));
 }
 
 #[test]
@@ -514,20 +515,32 @@ fn escape_closes_the_merge_sheet_after_the_keyboard_removes_the_last_author() {
     view.read_with(vcx, |v, _| assert!(v.merge_form().is_none()));
 }
 
-#[test]
-fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
-    let mut cx = TestAppContext::single();
-    let fake = Fake::new(numbered_books(18));
-    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 480.);
+fn cover_menu_at_its_end(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<LibraryWindow>,
+    &mut VisualTestContext,
+    gpui::Bounds<gpui::Pixels>,
+) {
+    let (count, height) = (5, 200.);
+    let fake = Fake::new(numbered_books(count));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., height);
     update(&view, vcx, |v, _, cx| {
-        for id in 1..=18 {
+        for id in 1..=count {
             v.state.selection.toggle(BookId(id));
         }
         v.open_merge(cx);
     });
     press_button(vcx, "Change cover");
     let menu = bounds(vcx, "merge-cover-menu");
-    assert!(f(menu.top()) >= 0. && f(menu.bottom()) <= 480., "{menu:?}");
+    assert!(
+        f(menu.top()) >= 0. && f(menu.bottom()) <= height,
+        "{menu:?}"
+    );
+    assert!(
+        f(menu.size.height) < count as f32 * 28.,
+        "the books do not fit"
+    );
     vcx.simulate_event(ScrollWheelEvent {
         position: menu.center(),
         delta: ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-2000.))),
@@ -535,6 +548,13 @@ fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
         touch_phase: TouchPhase::Moved,
     });
     settle(vcx);
+    (view, vcx, menu)
+}
+
+#[test]
+fn the_cover_menu_of_a_merge_of_many_books_scrolls_to_its_last_item() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, menu) = cover_menu_at_its_end(&mut cx);
     let last = gpui::point(menu.center().x, menu.bottom() - gpui::px(5. + 14.));
     vcx.simulate_click(last, Modifiers::none());
     settle(vcx);
@@ -545,9 +565,12 @@ fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
             MergeCover::None
         );
     });
+}
 
-    press_button(vcx, "Change cover");
-    let menu = bounds(vcx, "merge-cover-menu");
+#[test]
+fn the_cover_menu_of_a_merge_of_many_books_scrolls_to_its_last_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, menu) = cover_menu_at_its_end(&mut cx);
     let over = gpui::point(
         menu.center().x,
         menu.bottom() - gpui::px(5. + 28. + 9. + 14.),
@@ -556,7 +579,7 @@ fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
     settle(vcx);
     view.read_with(vcx, |v, _| {
         let form = v.merge_form().expect("the sheet is open");
-        let book = form.books.last().expect("18 books").id;
+        let book = form.books.last().expect("the books").id;
         assert_eq!(form.cover, MergeCover::Book(book));
     });
 }

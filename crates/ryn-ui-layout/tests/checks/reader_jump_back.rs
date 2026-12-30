@@ -329,3 +329,31 @@ fn the_page_of_the_footer_is_text_while_the_way_back_shows() {
     assert_eq!(way_back(vcx), None);
     assert_eq!(page_role(vcx), Some(Role::Button));
 }
+
+#[test]
+fn go_to_page_by_its_key_shows_in_its_place_while_the_way_back_shows() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_book(&mut cx);
+    press(vcx, &shortcut("alt-cmd-g"));
+    let place = bounds(vcx, "reader-go-to-page-popover");
+    press(vcx, "escape");
+    update_reader(&view, vcx, |r, _, cx| r.open_entry(1, cx));
+    settle(vcx);
+    let back = way_back(vcx);
+    assert!(back.is_some());
+
+    press(vcx, &shortcut("alt-cmd-g"));
+    assert_eq!(bounds(vcx, "reader-go-to-page-popover"), place);
+    let field = Some((Role::TextInput, "Page".to_owned()));
+    assert_eq!(focused_label(vcx), field);
+    press(vcx, "escape");
+    assert!(vcx.debug_bounds("reader-go-to-page-popover").is_none());
+    assert_eq!(way_back(vcx), back);
+
+    press(vcx, &shortcut("alt-cmd-g"));
+    vcx.simulate_input("2");
+    press(vcx, "enter");
+    settle(vcx);
+    let wanted = read_reader(&view, vcx, |r| r.model.page_place(2)).expect("page 2");
+    assert_eq!(caret(&view, vcx), Some(wanted));
+}

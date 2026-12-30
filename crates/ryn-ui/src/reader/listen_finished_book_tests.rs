@@ -18,7 +18,7 @@ pub(super) fn use_larger_text(listening: &mut Listening<'_>) {
 
 const NEW_LAYOUTS: [fn(&mut Listening<'_>); 2] = [use_lower_window, use_larger_text];
 
-fn turn_to_the_end(listening: &mut Listening<'_>) {
+pub(super) fn turn_to_the_end(listening: &mut Listening<'_>) {
     listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
     listening.act(ReaderView::previous_page);
     listening.act(ReaderView::next_page);
@@ -450,7 +450,7 @@ fn finished_book_that_opens_again(
     book_that_opens_at(cx, Reads::default(), view, end, test);
 }
 
-fn book_that_opens_at(
+pub(super) fn book_that_opens_at(
     cx: &mut gpui::TestAppContext,
     book: Reads,
     view: ReadingView,
@@ -737,6 +737,7 @@ fn a_scroll_up_and_down_in_a_last_chapter_that_is_a_picture_stores_the_end(
         short: Some((LAST_CHAPTER, 0)),
         ..Reads::default()
     };
+    let end = only_a_picture.end(LAST_CHAPTER);
     let start = (LAST_CHAPTER - 1, 3060);
     book_that_opens_at(
         cx,
@@ -750,7 +751,7 @@ fn a_scroll_up_and_down_in_a_last_chapter_that_is_a_picture_stores_the_end(
                 reader.scroll_by(-100.0, cx);
                 reader.scroll_by(200.0, cx);
             });
-            assert_end_is_stored(listening, 0);
+            assert_end_is_stored(listening, end);
         },
     );
 }
@@ -763,8 +764,8 @@ fn page_up_and_page_down_before_two_tall_pictures_at_the_end_store_the_end(
         pictures: Some((LAST_CHAPTER, PARAGRAPHS, 2)),
         ..Reads::default()
     };
-    let end = (LAST + 1) * 5;
-    let start = (LAST_CHAPTER, end - 1);
+    let end = two_pictures.end(LAST_CHAPTER);
+    let start = (LAST_CHAPTER, LAST * 5);
     book_that_opens_at(cx, two_pictures, ReadingView::Scroll, start, |listening| {
         listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
         listening.act(|reader, cx| {
@@ -849,6 +850,7 @@ fn a_screen_reader_that_goes_on_to_a_picture_keeps_a_finished_book(
         pictures: Some((LAST_CHAPTER, PARAGRAPHS, 1)),
         ..Reads::default()
     };
+    let end = book.end(LAST_CHAPTER);
     let settings = in_view(ReadingView::Pages);
     listening_to(cx, book, settings, start, |listening| {
         listening.act(ReaderView::stop_listening);
@@ -870,7 +872,7 @@ fn a_screen_reader_that_goes_on_to_a_picture_keeps_a_finished_book(
             reader.reach_picture(LAST_CHAPTER, picture, cx);
         });
         assert!(pages(listening).0 > page, "{view:?}: the picture shows");
-        assert_read(listening, (LAST + 1) * 5, &format!("{view:?}"));
+        assert_read(listening, end, &format!("{view:?}"));
     });
 }
 

@@ -1,5 +1,5 @@
 use crate::window::prelude::*;
-use ryn_view::reader::place::ClosingBook;
+use ryn_view::reader::place::{ClosingBook, close_failure};
 use ryn_view::reader::unsaved::NoteStore;
 
 impl LibraryWindow {
@@ -11,11 +11,12 @@ impl LibraryWindow {
     }
 
     pub fn reload_libraries(&mut self, cx: &mut Context<Self>) {
+        let defaults = self.begin_options_read(None, cx);
         self.call(
             None,
             cx,
             ryn_view::library::actions::reload_libraries,
-            |view, reply, cx| {
+            move |view, reply, cx| {
                 let reply = match reply {
                     Ok(reply) => reply,
                     Err(why) => {
@@ -41,11 +42,12 @@ impl LibraryWindow {
                     view.close_library_sheets(cx);
                 }
                 view.close_books_of(gone, cx);
-                let loads = view.state.apply_libraries(
-                    reply.libraries,
-                    reply.services,
-                    reply.device_options,
-                );
+                let options = view
+                    .takes_options(&defaults, cx)
+                    .then_some(reply.device_options);
+                let loads = view
+                    .state
+                    .apply_libraries(reply.libraries, reply.services, options);
                 crate::shared::publish(
                     crate::shared::Change::CurrentLibrary(view.state.library.current.clone()),
                     cx,
@@ -119,13 +121,19 @@ impl LibraryWindow {
         &mut self,
         place: ApiResult<()>,
         note: Option<&NoteStore>,
+        list: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        self.say_place_not_stored(place, cx);
-        let Some(note) = note else { return };
-        match note.failure() {
-            Some(why) => self.say(why, true, cx),
-            None => self.highlight_stored_after_close(&note.target, cx),
+        match (close_failure(place, note), list) {
+            (Some(why), list) => {
+                let all = ryn_text::join_sentences([why].into_iter().chain(list));
+                self.say(all, true, cx);
+            }
+            (None, Some(list)) => self.state.notices.error_too(&list),
+            (None, None) => {}
+        }
+        if let Some(note) = note.filter(|note| note.failure().is_none()) {
+            self.highlight_stored_after_close(&note.target, cx);
         }
     }
 
@@ -150,7 +158,7 @@ impl LibraryWindow {
                         view.book.close_runs = false;
                         view.refresh_reading_3d(cx);
                         view.reload_stats(cx);
-                        view.close_ended(place, note.as_ref(), cx);
+                        view.close_ended(place, note.as_ref(), None, cx);
                         then(view, cx);
                     },
                 );
@@ -183,8 +191,9 @@ impl LibraryWindow {
                     Ok(reply) => reply,
                     Err(error) => {
                         view.state.refresh_failed(generation);
-                        view.state.notices.error(error.message);
-                        view.close_ended(place, note.as_ref(), cx);
+                        let reason = error.message.as_str();
+                        let list = ryn_text::text!("library-list-not-updated", reason = reason);
+                        view.close_ended(place, note.as_ref(), Some(list), cx);
                         return;
                     }
                 };
@@ -202,7 +211,7 @@ impl LibraryWindow {
                 if follow_up.open_search_result {
                     view.open_search_result(None, cx);
                 }
-                view.close_ended(place, note.as_ref(), cx);
+                view.close_ended(place, note.as_ref(), None, cx);
                 then(view, cx);
             },
         );

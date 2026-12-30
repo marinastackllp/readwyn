@@ -94,3 +94,12 @@ covers-changed-since = { $count ->
     [one] 1 cover changed since the search and stays.
    *[other] { $shown } covers changed since the search and stay.
 }
+# It follows covers-replaced or covers-changed-since if the file of a found cover is gone.
+covers-gone = { $count ->
+    [one] 1 cover could not be saved. Fetch it again.
+   *[other] { $shown } covers could not be saved. Fetch them again.
+}
+# The error of the review of found covers.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
+# message of core.ftl about the covers.
+covers-not-replaced = The covers were not replaced. { $reason }

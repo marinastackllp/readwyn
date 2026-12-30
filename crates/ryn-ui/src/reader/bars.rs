@@ -483,7 +483,7 @@ impl ReaderView {
         let page_line = self.page_line();
         let right = self.model.footer_end_text(back.is_some());
         let start = match &back {
-            Some(back) => Some(self.render_back(back.label(), cx).into_any_element()),
+            Some(back) => Some(self.render_back_with_go_to_page(back.label(), cx)),
             None => page_line.clone().map(|p| self.render_page_button(p, cx)),
         };
         let line = bar::footer_line(

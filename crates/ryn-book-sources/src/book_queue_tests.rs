@@ -799,7 +799,40 @@ fn a_second_process_does_not_run_the_same_queue() {
     app.has_books(&home(), &[1]);
     assert_eq!(server.asked().len(), 1);
 
+    // The thread of the worker can end later than the queue.
+    let _thread = app.sources.fields.queue.0.clone();
     app.sources.fields = Default::default();
+    second.download(&[2]);
+    second.wait_end();
+    second.has_books(&home(), &[1, 2]);
+}
+
+#[test]
+fn another_process_can_download_as_soon_as_the_queue_shows_its_end() {
+    let server = server(&[1, 2]);
+    let app = App::new(&server);
+    // Without a thread: the order of the steps does not depend on the load.
+    let worker = {
+        let (mut held, _) = app.sources.sources().live(true).unwrap();
+        let live = held.as_mut().unwrap();
+        live.works = true;
+        Worker {
+            shared: app.sources.fields.queue.0.clone(),
+            http: app.sources.sources().http(),
+            folder: live.folder.clone(),
+        }
+    };
+    app.download(&[1]);
+    let work = worker.next().unwrap();
+    let outcome = worker.bring(&work);
+    if let Some(live) = worker.shared.live.lock().as_mut() {
+        live.end(&work, outcome);
+    }
+    assert_eq!(app.queue().state, BookQueueState::Ended { shown: false });
+    app.control(BookQueueControl::EndShown);
+
+    let mut second = App::with(&server, app.shelves.clone());
+    second.sources.host.paths = app.sources.host.paths.clone();
     second.download(&[2]);
     second.wait_end();
     second.has_books(&home(), &[1, 2]);

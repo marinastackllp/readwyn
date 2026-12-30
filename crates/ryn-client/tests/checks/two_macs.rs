@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection, CoverSource,
-    ErrorKind, FacetKind, FileContent, FileHash, FileOpening, Filter, HighlightChange,
+    Annotation, AppliedFound, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection,
+    CoverSource, ErrorKind, FacetKind, FileContent, FileHash, FileOpening, Filter, HighlightChange,
     HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
     PendingChanges, ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource,
     StatusFilter, Target, UpdateKind,
@@ -673,6 +673,29 @@ fn a_reading_mac_deletes_a_highlight_and_brings_it_back() {
         .restore_highlight(&library, book, &before[0])
         .unwrap();
     assert_eq!(a.client.book(&library, book).unwrap().annotations, before);
+}
+
+#[test]
+fn an_undo_in_a_kept_book_while_the_other_mac_is_away_gives_a_complete_message() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_a_book();
+    b.pair_with(&a, Level::Reading);
+    let highlight = highlighted(&b, &library, book);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    a.server.release();
+    b.client.open_reader(&library, book).unwrap();
+    let error = b
+        .client
+        .restore_highlight(&library, book, &highlight)
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        ryn_text::text!("client-highlight-cannot-come-back")
+    );
+    assert_eq!(error.mark, Some(ryn_api::ErrorMark::SaysWhatFailed));
 }
 
 #[test]
@@ -3516,9 +3539,9 @@ fn a_queue_that_cannot_go_still_gives_its_note_to_an_undo() {
 }
 
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
-    let lock = LibraryLock::try_take(&a.paths.app_support)
-        .unwrap()
-        .unwrap();
+    let lock = ryn_test_rules::waits::until_the_lock_is_free(|| {
+        LibraryLock::try_take(&a.paths.app_support).unwrap()
+    });
     let port = address.rsplit_once(':').unwrap().1.parse().unwrap();
     ServerConfig {
         enabled: true,
@@ -3553,6 +3576,34 @@ fn kept_dir(b: &Mac, library: &LibraryId, book: BookId) -> PathBuf {
         .join(&library.0)
         .join("books")
         .join(book.0.to_string())
+}
+
+fn epub_in(kept: &Path) -> Option<PathBuf> {
+    let files = std::fs::read_dir(kept).into_iter().flatten().flatten();
+    let mut epubs = files
+        .map(|file| file.path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "epub"));
+    let epub = epubs.next();
+    assert_eq!(epubs.next(), None, "a copy has one EPUB");
+    epub
+}
+
+fn put_older_epub(kept: &Path, epub: &[u8]) {
+    std::fs::remove_file(epub_in(kept).unwrap()).unwrap();
+    let details = kept.join("detail.json");
+    let mut detail: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&details).unwrap()).unwrap();
+    let mut hashes = Vec::new();
+    for file in detail["files"].as_array_mut().unwrap() {
+        let hash = "0".repeat(64);
+        file["content_hash"] = hash.as_str().into();
+        if file["format"] == "epub" {
+            hashes.push(hash);
+        }
+    }
+    std::fs::write(details, serde_json::to_vec(&detail).unwrap()).unwrap();
+    let key = ryn_hash::sha256_hex(hashes.join(" ").as_bytes());
+    std::fs::write(kept.join(format!("book-{}.epub", &key[..16])), epub).unwrap();
 }
 
 #[test]
@@ -4445,23 +4496,13 @@ fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
         .set_available_offline(&library, book, true)
         .unwrap();
     let kept = kept_dir(&b, &library, book);
-    std::fs::write(kept.join("book.epub"), b"an older EPUB").unwrap();
-    let mut detail: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(kept.join("detail.json")).unwrap()).unwrap();
-    for file in detail["files"].as_array_mut().unwrap() {
-        file["content_hash"] = "0".repeat(64).into();
-    }
-    std::fs::write(
-        kept.join("detail.json"),
-        serde_json::to_vec(&detail).unwrap(),
-    )
-    .unwrap();
+    put_older_epub(&kept, b"an older EPUB");
 
     b.client.open_reader(&library, book).unwrap();
     let read = a.client.book(&library, book).unwrap();
     let server = std::fs::read(&read.reading_epub().unwrap().path).unwrap();
     copies_are_written(&b);
-    let is_new = std::fs::read(kept.join("book.epub")).unwrap() == server;
+    let is_new = std::fs::read(epub_in(&kept).unwrap()).unwrap() == server;
     assert!(is_new, "the kept EPUB is still the old one");
     b.client.close_reader(&library, book).unwrap();
     assert_eq!(b.client.offline_books(&library).unwrap(), [book]);
@@ -4488,17 +4529,7 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     let kept = kept_dir(&b, &library, book);
     let mut old = showcase();
     old.images[0].1 = ryn_fixtures::books::cover_jpeg([10, 200, 10], [10, 10, 200]);
-    std::fs::write(kept.join("book.epub"), ryn_fixtures::books::epub(&old)).unwrap();
-    let mut detail: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(kept.join("detail.json")).unwrap()).unwrap();
-    for file in detail["files"].as_array_mut().unwrap() {
-        file["content_hash"] = "0".repeat(64).into();
-    }
-    std::fs::write(
-        kept.join("detail.json"),
-        serde_json::to_vec(&detail).unwrap(),
-    )
-    .unwrap();
+    put_older_epub(&kept, &ryn_fixtures::books::epub(&old));
     let address = a.address();
     a.server.release();
 
@@ -4894,7 +4925,8 @@ fn an_admin_mac_fetches_the_missing_details_on_the_mac_of_the_library() {
     assert!(found.changes.is_empty(), "{found:?}");
     assert_eq!(found.kept.len() as u32, findings.total);
     assert!(found.kept.iter().all(|k| k.reason == DetailsKept::NotFound));
-    assert_eq!(b.client.apply_found_details(job.id, &[]).unwrap(), 0);
+    let applied = b.client.apply_found_details(job.id, &[]).unwrap();
+    assert_eq!(applied, AppliedFound::default());
 }
 
 #[test]
@@ -6429,7 +6461,7 @@ impl ThreeMacs {
     fn servers_with_a_copy(&self) -> Vec<&str> {
         [&self.a, &self.c]
             .into_iter()
-            .filter(|mac| self.copy_of(mac).join("book.epub").exists())
+            .filter(|mac| epub_in(&self.copy_of(mac)).is_some())
             .map(|mac| mac.name.as_str())
             .collect()
     }

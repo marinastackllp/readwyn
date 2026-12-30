@@ -87,43 +87,59 @@ fn each_button_of_the_head_of_a_page_does_its_action() {
     assert!(view.read_with(vcx, |v, _| v.reader.is_some()), "Read");
 }
 
-#[test]
-fn each_item_of_more_actions_does_its_action() {
+fn choose_in_more(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, item: &str) {
+    update(view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
+    press_item(vcx, item);
+    let menu = view.read_with(vcx, |v, _| v.desk.menu);
+    assert_eq!(menu, None, "{item} closes the menu");
+}
+
+fn page_with_a_review(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut book = middlemarch();
     book.review = Some("A calm book.".into());
     let fake = Fake::new(vec![book, detail(row(2, "Persuasion", &["Jane Austen"]))]);
+    open_page(cx, fake)
+}
+
+#[test]
+fn highlights_and_merge_of_more_actions_do_their_actions() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_page(&mut cx, fake);
-    let choose = |vcx: &mut VisualTestContext, item: &str| {
-        update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-        press_item(vcx, item);
-        let menu = view.read_with(vcx, |v, _| v.desk.menu);
-        assert_eq!(menu, None, "{item} closes the menu");
-    };
-    choose(vcx, "Highlights");
+    let (view, vcx) = page_with_a_review(&mut cx);
+    choose_in_more(&view, vcx, "Highlights");
     let tab = view.read_with(vcx, |v, _| v.state.book.book_tab);
     assert_eq!(tab, BookTab::Highlights);
-    for (item, dialog) in [
-        ("Share review", "Share your review"),
-        ("Edit details", "Edit details"),
-        ("Fetch details", "Edit details"),
-    ] {
-        choose(vcx, item);
-        let dialogs = names_of_role(vcx, Role::Dialog);
-        assert!(
-            dialogs.iter().any(|d| d.starts_with(dialog)),
-            "{item}: {dialogs:?}"
-        );
-        for _ in 0..names_of_role(vcx, Role::Dialog).len() {
-            press(vcx, "escape");
-        }
-        assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0], "{item}");
-    }
-    choose(vcx, "Merge with other books");
+    choose_in_more(&view, vcx, "Merge with other books");
     view.read_with(vcx, |v, _| {
         assert_eq!(v.state.screen, Screen::Library);
         assert!(v.selection().len() == 1 && v.selection().contains(BookId(1)));
     });
+}
+
+fn the_item_opens_the_dialog(item: &str, dialog: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = page_with_a_review(&mut cx);
+    choose_in_more(&view, vcx, item);
+    let dialogs = names_of_role(vcx, Role::Dialog);
+    assert!(dialogs.iter().any(|d| d.starts_with(dialog)), "{dialogs:?}");
+    for _ in 0..dialogs.len() {
+        press(vcx, "escape");
+    }
+    assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
+}
+
+#[test]
+fn share_review_of_more_actions_opens_its_sheet() {
+    the_item_opens_the_dialog("Share review", "Share your review");
+}
+
+#[test]
+fn edit_details_of_more_actions_opens_its_sheet() {
+    the_item_opens_the_dialog("Edit details", "Edit details");
+}
+
+#[test]
+fn fetch_details_of_more_actions_opens_its_sheet() {
+    the_item_opens_the_dialog("Fetch details", "Edit details");
 }
 
 #[test]

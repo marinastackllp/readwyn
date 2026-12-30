@@ -32,6 +32,7 @@ pub(crate) struct TestWindowState {
     is_fullscreen: bool,
     pub(crate) minimize_count: usize,
     pub(crate) zoom_count: usize,
+    pub(crate) scale_factor: f32,
 }
 
 #[derive(Clone)]
@@ -83,6 +84,7 @@ impl TestWindow {
             is_fullscreen: false,
             minimize_count: 0,
             zoom_count: 0,
+            scale_factor: 2.0,
         })))
     }
 
@@ -151,7 +153,7 @@ impl PlatformWindow for TestWindow {
     }
 
     fn scale_factor(&self) -> f32 {
-        2.0
+        self.0.lock().scale_factor
     }
 
     fn appearance(&self) -> WindowAppearance {

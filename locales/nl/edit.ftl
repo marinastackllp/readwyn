@@ -200,3 +200,4 @@ edit-dialog-spoken = Wijzig gegevens van { $title }, door { $authors }
 edit-dialog-spoken-no-author = Wijzig gegevens van { $title }
 edit-reader-closed-spoken = De leesweergave is gesloten. ‘Wijzig gegevens’ opent over het boekoverzicht.
 edit-dialog-keys = Met de Return-toets in een veld bewaar je de gegevens. ‘Meer gegevens’, na de beschrijving, toont de andere velden. Na ‘Bewaar’ ga je met de Tab-toets verder naar ‘Haal gegevens op’ en de omslag.
+edit-not-saved = De gegevens zijn niet bewaard. { $reason }
