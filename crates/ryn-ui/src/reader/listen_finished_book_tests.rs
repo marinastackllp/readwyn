@@ -2,6 +2,7 @@ use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, l
 use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of, speak};
 use super::*;
 use ryn_view::reader::continuous::PicturePlace;
+use ryn_view::reader::keyselect::{CaretMove, KeyStep};
 
 pub(super) fn use_lower_window(listening: &mut Listening<'_>) {
     let window = gpui::size(px(1024.0), px(420.0));
@@ -448,6 +449,103 @@ fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_bo
             read_before_the_new_layout(listening, reading);
         });
     });
+}
+
+fn read_first_line_and_leave_it(
+    listening: &mut Listening<'_>,
+    new_layout: fn(&mut Listening<'_>),
+    puts_caret: bool,
+) -> u32 {
+    let (chapter, first) = listening.first_shown();
+    assert_eq!(chapter, LAST_CHAPTER);
+    let line = first + 2;
+    read_line(listening, line, puts_caret);
+    new_layout(listening);
+    assert!(listening.first_shown() > (LAST_CHAPTER, line + 1));
+    assert_eq!(listening.percent(), 100, "no move");
+    line
+}
+
+fn each_reading_after_the_new_layout(
+    cx: &mut gpui::TestAppContext,
+    mut test: impl FnMut(&mut Listening<'_>, fn(&mut Listening<'_>), bool, &str),
+) {
+    for turn in [PageTurn::None, PageTurn::Slide] {
+        for (view, puts_caret) in VIEWS.into_iter().flat_map(|v| CARETS.map(|c| (v, c))) {
+            for (index, new_layout) in NEW_LAYOUTS.into_iter().enumerate() {
+                let what = format!("{view:?}, {turn:?}, layout {index}, caret: {puts_caret}");
+                finished_book_that_opens_again(cx, view, |listening| {
+                    listening.set(|settings| settings.page_turn = turn);
+                    test(listening, new_layout, puts_caret, &what);
+                });
+            }
+        }
+    }
+}
+
+fn end_turn(listening: &mut Listening<'_>) {
+    listening.act(ReaderView::finish_turn);
+}
+
+#[gpui::test]
+fn a_reading_on_from_a_line_that_a_new_layout_moved_away_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    each_reading_after_the_new_layout(cx, |listening, new_layout, puts_caret, what| {
+        let line = read_first_line_and_leave_it(listening, new_layout, puts_caret);
+        for word in line + 1..line + 4 {
+            listening.act(|reader, cx| reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx));
+        }
+        end_turn(listening);
+        assert!(listening.shows(LAST_CHAPTER, line + 3), "{what}");
+        assert_read(listening, (LAST + 1) * 5, what);
+        listening.act(ReaderView::previous_page);
+        end_turn(listening);
+        assert!(listening.percent() < 100, "{what}: a move back of the user");
+    });
+}
+
+#[gpui::test]
+fn a_reading_back_from_a_line_that_a_new_layout_moved_away_lowers_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    each_reading_after_the_new_layout(cx, |listening, new_layout, puts_caret, what| {
+        let line = read_first_line_and_leave_it(listening, new_layout, puts_caret);
+        listening.act(|reader, cx| reader.reach(LAST_CHAPTER, (line - 1) * 5, puts_caret, cx));
+        end_turn(listening);
+        assert!(listening.percent() < 100, "{what}");
+    });
+}
+
+#[gpui::test]
+fn a_reading_from_an_old_line_after_a_move_lowers_a_finished_book(cx: &mut gpui::TestAppContext) {
+    let moves: [fn(&mut ReaderView, &mut Context<ReaderView>); 3] = [
+        |reader, cx| {
+            reader.previous_page(cx);
+            reader.finish_turn(cx);
+            reader.next_page(cx);
+            reader.finish_turn(cx);
+        },
+        |reader, cx| reader.go_to(LAST_CHAPTER, LAST * 5, cx),
+        |reader, _| {
+            let caret = reader.model.move_caret(KeyStep::LineEnd);
+            assert_eq!(caret, CaretMove::Moved);
+        },
+    ];
+    for user_moves in moves {
+        each_reading_after_the_new_layout(cx, |listening, new_layout, puts_caret, what| {
+            let line = read_first_line_and_leave_it(listening, new_layout, puts_caret);
+            listening.act(user_moves);
+            assert!(listening.first_shown() > (LAST_CHAPTER, line + 1), "{what}");
+            read_line_in_turn(listening, line + 1, puts_caret);
+            assert!(listening.percent() < 100, "{what}");
+        });
+    }
+}
+
+fn read_line_in_turn(listening: &mut Listening<'_>, word: u32, puts_caret: bool) {
+    listening.act(|reader, cx| reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx));
+    end_turn(listening);
 }
 
 /// The app can end without a quit: the place must be stored while the page shows 100 %.

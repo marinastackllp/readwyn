@@ -582,7 +582,8 @@ impl ReaderModel {
             self.place.a11y_caret = None;
         }
         self.place.spread = turn.to;
-        self.place.held.turn(turn.direction == Direction::Forward);
+        let forward = turn.direction == Direction::Forward;
+        self.place.held.finish_turn(forward);
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
