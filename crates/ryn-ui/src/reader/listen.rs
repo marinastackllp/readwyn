@@ -141,7 +141,7 @@ impl ReaderView {
 
     fn start_listening(&mut self, cx: &mut Context<Self>) {
         self.finish_turn(cx);
-        let (chapter, offset) = self.model.reading_place();
+        let (chapter, offset) = self.model.listen_start();
         self.start_listening_at(chapter, offset, false, cx);
     }
 
@@ -446,7 +446,7 @@ impl ReaderView {
 
     fn listen_from_page(&mut self, cx: &mut Context<Self>) {
         self.finish_turn(cx);
-        let (chapter, offset) = self.model.reading_place();
+        let (chapter, offset) = self.model.listen_start();
         self.listen_from(chapter, offset, cx);
     }
 
@@ -1352,6 +1352,10 @@ mod narration_tests;
 #[cfg(test)]
 #[path = "listen_finished_book_tests.rs"]
 mod finished_book_tests;
+
+#[cfg(test)]
+#[path = "listen_from_last_page_tests.rs"]
+mod from_last_page_tests;
 
 #[cfg(test)]
 #[path = "listen_picture_page_tests.rs"]

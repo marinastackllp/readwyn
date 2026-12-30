@@ -97,6 +97,13 @@ impl ryn_api::PartialBackend for Reads {
         Ok(ryn_api::ListenStart::Narration)
     }
 
+    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+        if let ListenControl::Seek(place) = control {
+            *self.asked.lock().unwrap() = Some(place.clone());
+        }
+        Ok(())
+    }
+
     fn listen_state(&self) -> ApiResult<ListenState> {
         Ok(self.voice.lock().unwrap().clone())
     }
