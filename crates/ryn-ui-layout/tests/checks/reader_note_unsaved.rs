@@ -191,11 +191,14 @@ fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
     }
 }
 
-#[test]
-fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close() {
-    for note_fails in [true, false] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, offline) = Offline::open(&mut cx, left());
+/// In some of the orders, the book page reads the details before the close stores the note.
+#[gpui::test(iterations = 8)]
+fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
+    failed: &mut TestAppContext,
+    stored: &mut TestAppContext,
+) {
+    for (note_fails, cx) in [(true, failed), (false, stored)] {
+        let (view, vcx, offline) = Offline::open(cx, left());
         offline.fail(note_fails);
         update(&view, vcx, |v, window, cx| {
             v.set_book_tab(BookTab::Highlights, window, cx)

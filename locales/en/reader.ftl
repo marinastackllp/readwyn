@@ -650,8 +650,15 @@ reader-highlight-made-no-text = { $colour } highlight made
 # highlight goes, and the selection comes back. `$reason` is the error.
 reader-highlight-not-saved = The highlight was not saved. { $reason }
 # The error of a change that the library or this computer did not store, in the reader or, after
-# the book closed, in the library window. `$reason` is the error: one or more whole sentences.
-# The setting is the look of the text, the speed or the voice of Listen, or a closed offer.
+# the book closed, in the library window. The setting is the look of the text, the speed or the
+# voice of Listen, or a closed offer. `$reason` is one or more whole sentences: a message of
+# fault.ftl. For a font, it can also be core-font-unreadable; core-font-not-removed shows alone.
+# For a highlight, a note and the voice, it can also be core-book-gone, core-library-newer,
+# core-library-unread, core-library-unread-nameless, core-libraries-moving, core-call-not-run,
+# core-secret-store-failed, client-other-mac-unreachable, client-bad-answer,
+# client-cant-reach-address, client-not-readwyn, client-did-not-allow-this-mac,
+# client-removed-this-mac, client-not-the-paired, client-waiting-to-allow, client-needs-to-know,
+# server-level-too-low, server-removed-this-mac, server-stopped-sharing or server-call-unknown.
 reader-highlight-colour-not-saved = The colour of the highlight was not saved. { $reason }
 reader-highlight-not-deleted = The highlight was not deleted. { $reason }
 reader-note-not-saved = The note was not saved. { $reason }

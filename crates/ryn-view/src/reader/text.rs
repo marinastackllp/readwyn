@@ -93,6 +93,10 @@ pub fn remove_font(backend: &dyn Backend, id: u64) -> ApiResult<()> {
 }
 
 fn font_not_removed(error: ApiError) -> ApiError {
+    // This message already says that the font stays.
+    if error.message == ryn_text::text!("core-font-not-removed") {
+        return error;
+    }
     ApiError {
         message: ryn_text::text!("reader-font-not-removed", reason = error.message.as_str()),
         ..error
@@ -161,6 +165,9 @@ impl ReaderDoc {
     }
 }
 
+#[cfg(test)]
+#[path = "text_not_stored_tests.rs"]
+mod not_stored_tests;
 #[cfg(test)]
 #[path = "text_refused_face_tests.rs"]
 mod refused_face_tests;
