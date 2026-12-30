@@ -100,5 +100,6 @@ covers-gone = { $count ->
    *[other] { $shown } covers could not be saved. Fetch them again.
 }
 # The error of the review of found covers.
-# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
+# message of core.ftl about the covers.
 covers-not-replaced = The covers were not replaced. { $reason }

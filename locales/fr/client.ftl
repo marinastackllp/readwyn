@@ -77,7 +77,7 @@ client-books-always-available = { $system ->
 }
 client-not-offline = Ce livre n’est pas disponible hors ligne. Il s’ouvrira quand sa bibliothèque sera de nouveau disponible.
 client-book-not-open = Le livre n’est pas ouvert. Ouvrez-le de nouveau.
-client-highlight-cannot-come-back = Le surlignage ne peut pas être rétabli tant que l’autre appareil est injoignable. Réessayez quand il sera de nouveau joignable.
+client-highlight-cannot-come-back = Le surlignage ne peut pas être restauré tant que l’autre appareil est injoignable. Réessayez quand il sera de nouveau joignable.
 client-choose-calibre-folder = Choisissez le dossier de la bibliothèque calibre.
 client-folder-empty = { $folder } est vide
 client-file-too-large = Le fichier « { $name } » est trop volumineux pour être envoyé à l’autre appareil : la limite est de { $size } Go.

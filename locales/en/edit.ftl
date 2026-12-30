@@ -288,5 +288,6 @@ edit-reader-closed-spoken = The reader closed. Edit details opens over the page 
 # their own rule of Return as they take the focus (edit-add-name-hint).
 edit-dialog-keys = Return in a field saves. More details, after the description, shows the other fields. After Save, Tab goes on to Fetch details and the cover.
 # The error of Edit details, of a fix of Library Health, and of the review of found details.
-# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
+# message of core.ftl about the book or its details.
 edit-not-saved = The details were not saved. { $reason }

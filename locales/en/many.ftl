@@ -213,7 +213,8 @@ many-undo-spoken = Undo the change of { $field }
 many-titles-and = { $all }, { $title }
 many-titles-more = { $all } { $more }
 # The errors of a change of the ticked books.
-# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
+# message of core.ftl about the shelf.
 many-status-not-saved = The status of the books was not saved. { $reason }
 many-shelf-on-not-saved = The books were not added to { $shelf }. { $reason }
 many-shelf-off-not-saved = The books were not removed from { $shelf }. { $reason }

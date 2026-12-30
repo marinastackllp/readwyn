@@ -703,6 +703,7 @@ sync-service-done-added = Added to { $service }
 sync-service-left-unticked = Not ticked. The next review shows it again.
 sync-service-left-changed = Changed after the review. Sync again to see the change.
 sync-service-left-while-syncing = Changed while the sync ran. The next sync sends the change.
-# The error of Rename… of a device.
-# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+# The error of Rename… of a device. core-device-not-renamed shows alone.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
+# message of core.ftl about the device.
 sync-device-name-not-saved = The name of the device was not saved. { $reason }

@@ -275,7 +275,7 @@ health-fetch-saved-left-out = { $count ->
    *[other] { $saved } 세부 정보 { $shown }개는 저장하지 않았습니다. 필드에 이미 값이 있습니다.
 }
 health-fetch-covers-gone = { $count ->
-   *[other] 표지 { $shown }장을 저장하지 못했습니다. 다시 가져오세요.
+   *[other] 표지 { $shown }장을 저장하지 못했습니다. 다시 받아오십시오.
 }
 health-panel-reading-files = 서재의 파일을 읽는 중: { $left }개 남음.
 health-panel-files-not-read = { $count ->
