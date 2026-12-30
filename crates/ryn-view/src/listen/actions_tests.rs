@@ -119,10 +119,14 @@ fn narration_of_the_voice_chip_sets_the_voice_of_the_book_to_automatic_first() {
     let library = LibraryId("home".into());
     let backend = Chip::default();
     let voice = begin_voice_of_book(&OpenStores::default(), library, BookId(7), None);
-    listen_after(&backend, Some(voice), &ListenControl::Narration).unwrap();
+    listen_after(&backend, Some(voice), &ListenControl::Narration)
+        .reply
+        .unwrap();
     assert_eq!(*backend.0.lock(), ["voice Some(None)", "Narration"]);
     let backend = Chip::default();
-    listen_after(&backend, None, &ListenControl::Narration).unwrap();
+    listen_after(&backend, None, &ListenControl::Narration)
+        .reply
+        .unwrap();
     assert_eq!(*backend.0.lock(), ["Narration"]);
 }
 

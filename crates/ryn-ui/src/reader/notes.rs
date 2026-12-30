@@ -3,7 +3,7 @@ use ryn_view::book::{NoteEdit, UndoDelete};
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
 use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
-use ryn_view::reader::unsaved::{NoteStore, Page, UnsavedNotes};
+use ryn_view::reader::unsaved::{NoteStore, Page, UnsavedNotes, note_not_saved_text};
 
 use super::*;
 
@@ -191,7 +191,8 @@ impl ReaderView {
                         view.highlights_changed(chapter, cx);
                     }
                     Err(error) => {
-                        view.model.doc.notices.show(Notice::failure(error.message));
+                        let message = note_not_saved_text(&error.message);
+                        view.model.doc.notices.show(Notice::failure(message));
                         failed(view, &note, cx);
                     }
                 }
@@ -295,7 +296,8 @@ impl ReaderView {
                         view.highlights_changed(chapter, cx);
                     }
                     Err(error) => {
-                        view.show_failure(error);
+                        let message = highlights::colour_not_saved_text(&error);
+                        view.model.doc.notices.show(Notice::failure(message));
                         view.model.roll_back_color(&id, color);
                     }
                 }
@@ -304,7 +306,9 @@ impl ReaderView {
             |result| {
                 Some(match result {
                     Ok(_) => Change::HighlightStoredAfterClose(changed),
-                    Err(error) => Change::HighlightNotStored(error.message),
+                    Err(error) => {
+                        Change::HighlightNotStored(highlights::colour_not_saved_text(&error))
+                    }
                 })
             },
         );
@@ -341,7 +345,7 @@ impl ReaderView {
                     chapter,
                     undo,
                 })),
-                Err(error) => Err(error.message),
+                Err(error) => Err(highlights::not_deleted_text(&error)),
             },
             Self::delete_ended,
             |deleted| Some(Change::HighlightDeleted(deleted)),

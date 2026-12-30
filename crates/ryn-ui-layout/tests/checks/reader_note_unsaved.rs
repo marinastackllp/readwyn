@@ -9,16 +9,18 @@ use gpui::{Entity, TestAppContext, VisualTestContext, px};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderPanel;
+use ryn_view::state::BookTab;
 
 use crate::reader_note_end_of_app::end;
 
 const TYPED: &str = "Read this again";
-const OFFLINE: &str = "The other computer is offline.";
+const OFFLINE: &str = "The note was not saved. The other computer is offline.";
 const BOTH: &str = "Newer\n\nRead this again";
 
 struct Offline {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
+    lists_fail: Arc<Mutex<bool>>,
     chapter_failures: Arc<Mutex<HashMap<u32, u32>>>,
 }
 
@@ -32,6 +34,7 @@ impl Offline {
         let offline = Offline {
             details: backend.details.clone(),
             fails: backend.update_fails.clone(),
+            lists_fail: backend.lists_fail.clone(),
             chapter_failures: backend.chapter_failures.clone(),
         };
         offline.fail(true);
@@ -185,6 +188,37 @@ fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
         offline.fail(false);
         update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
         assert_eq!(offline.newest_note().as_deref(), Some(typed));
+    }
+}
+
+/// In some of the orders, the book page reads the details before the close stores the note.
+#[gpui::test(iterations = 8)]
+fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
+    failed: &mut TestAppContext,
+    stored: &mut TestAppContext,
+) {
+    for (note_fails, cx) in [(true, failed), (false, stored)] {
+        let (view, vcx, offline) = Offline::open(cx, left());
+        offline.fail(note_fails);
+        update(&view, vcx, |v, window, cx| {
+            v.set_book_tab(BookTab::Highlights, window, cx)
+        });
+        edit(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        *offline.lists_fail.lock().unwrap() = true;
+        update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+        settle(vcx);
+        let (message, note) = view.read_with(vcx, |v, _| {
+            let row = v.state.book.dialog_annotation(0);
+            let note = row.expect("the row of the highlight").note.clone();
+            (v.state.notices.message.clone(), note)
+        });
+        let expected = if note_fails {
+            (Some(OFFLINE.to_owned()), None)
+        } else {
+            (Some("The disk is full.".to_owned()), Some(TYPED.to_owned()))
+        };
+        assert_eq!((message, note), expected, "the note fails: {note_fails}");
     }
 }
 

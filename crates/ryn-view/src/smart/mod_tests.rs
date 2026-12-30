@@ -510,3 +510,14 @@ fn the_panel_waits_from_a_question_until_its_answer() {
     assert!(open.ask().is_none());
     assert!(!open.waits());
 }
+
+#[test]
+fn a_value_of_a_synced_rule_shows_no_hidden_character() {
+    for field in [SmartField::Shelf, SmartField::Language] {
+        let synced = rule(field, SmartCondition::Is, "Vic\u{202e}torian");
+        assert_eq!(
+            chosen_label(&synced, &facets()).as_deref(),
+            Some("Victorian")
+        );
+    }
+}

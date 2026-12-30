@@ -2,6 +2,7 @@
 title = "Track rereads: a history of every time you read a book"
 description = "Readwyn keeps a reading history for each book: every read with its dates, its outcome, and its own rating, so a reread does not overwrite the first time you read it."
 date = 2026-10-31
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -41,7 +42,7 @@ Each finished read keeps the rating the book had when you finished it. Which rea
 - Once you start a reread, changing the stars leaves your earlier reads alone. The reread takes whatever rating the book has when you finish it.
 - If a Goodreads or Kobo sync brings a finish and a rating at the same time, the rating goes to the read it finishes, and your earlier reads keep theirs.
 
-Setting the rating itself (half stars, ⌥-click) is covered in [Ratings and reviews with a spoiler flag](/blog/ratings-and-reviews-with-spoiler-flag/).
+Setting the rating itself (in quarter stars) is covered in [Ratings and reviews with a spoiler flag](/blog/ratings-and-reviews-with-spoiler-flag/).
 
 ## Reads from before Readwyn
 
