@@ -20,12 +20,12 @@ fn sentences(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// Each row holds the parts of one wrong statement about a Kindle: a sentence with all of them
-/// makes it.
-const MISSES_AN_MTP_KINDLE: [&[&str]; 15] = [
-    &["readwyn", " only ", "drive"],
-    &["readwyn", " only ", "disk"],
-    &["readwyn", " only ", "mount"],
+const MISSES_AN_MTP_KINDLE: [&[&str]; 17] = [
+    &["readwyn reads a kindle only"],
+    &["readwyn works with a kindle only"],
+    &["readwyn", "a kindle only when"],
+    &["readwyn", "syncs only with a kindle that"],
+    &["readwyn works only with a kindle"],
     &["readwyn", "does not find", "newest kindles"],
     &["kindles that readwyn does not find"],
     &["readwyn does not find them"],
