@@ -239,10 +239,9 @@ pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResul
 }
 
 pub fn setting_not_saved(error: ApiError) -> ApiError {
-    ApiError {
-        message: ryn_text::text!("reader-setting-not-saved", reason = error.message.as_str()),
-        ..error
-    }
+    crate::failure::not_done(|reason| ryn_text::text!("reader-setting-not-saved", reason = reason))(
+        error,
+    )
 }
 
 /// The book closes after the position is stored: storing it reads the book.

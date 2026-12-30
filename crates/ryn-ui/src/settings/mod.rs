@@ -51,6 +51,7 @@ mod service_key;
 mod speak;
 mod window_size;
 
+use loads::{not_done, not_saved};
 use window_size::{max_height, resize_keep_top};
 
 pub use reader_apps::ReaderAppsView;
@@ -535,8 +536,9 @@ impl SettingsWindow {
     }
 
     fn load_library3d(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("library3d", Self::load_library3d),
+            |orders| vec![&orders.library3d],
             cx,
             settings_actions::load_library3d,
             |view, settings, _| view.state.apply_library3d(settings),
@@ -554,8 +556,9 @@ impl SettingsWindow {
     }
 
     fn load_reading(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("reading", Self::load_reading),
+            |orders| vec![&orders.reader],
             cx,
             settings_actions::load_reading,
             |view, settings, _| view.state.apply_reading(settings),
@@ -565,8 +568,9 @@ impl SettingsWindow {
     }
 
     fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("dictionaries", Self::load_dictionaries),
+            |orders| vec![&orders.dictionaries],
             cx,
             settings_actions::load_dictionaries,
             |view, dictionaries, _| view.state.apply_dictionaries(dictionaries),
@@ -613,8 +617,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_ereader_options(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("ereader-options", Self::load_ereader_options),
+            |orders| vec![&orders.device_options.defaults, &orders.on_connect],
             cx,
             settings_actions::load_ereader_options,
             |view, reply, _| view.state.apply_ereader_options(reply),
@@ -713,6 +718,10 @@ impl SettingsWindow {
                 cx.notify();
             }
             Change::Ereaders | Change::EreaderOptions => self.reload_list(TabLoad::Ereaders, cx),
+            Change::DefaultOptions(options) => {
+                self.state.show_default_options(*options);
+                cx.notify();
+            }
             Change::Devices(devices) => {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
@@ -977,9 +986,9 @@ impl SettingsWindow {
             Editing::Library(_) | Editing::NewLibrary => SettingsList::Libraries,
         };
         let store = settings_actions::begin_save_name(&shared::open_stores(cx), request);
-        self.run_store(
-            store,
+        self.run_past_close(
             cx,
+            move |backend| store.run(backend).map(Result::flatten),
             move |view, saved: ApiResult<NameSaved>, cx| match saved {
                 Ok(saved) => view.run_reload(saved.reload(), cx),
                 Err(error) => {
@@ -993,6 +1002,7 @@ impl SettingsWindow {
                     );
                 }
             },
+            not_done,
         );
         cx.notify();
     }
@@ -1837,6 +1847,10 @@ pub(super) fn one_column(window: &Window) -> bool {
 mod quit_stores_a_choice_tests;
 
 #[cfg(test)]
+#[path = "not_stored_after_close_tests.rs"]
+mod not_stored_after_close_tests;
+
+#[cfg(test)]
 #[path = "switch_keeps_the_server_of_a_change_tests.rs"]
 mod switch_keeps_the_server_of_a_change_tests;
 
@@ -1847,6 +1861,10 @@ mod reload_tests;
 #[cfg(test)]
 #[path = "save_order_tests.rs"]
 mod save_order_tests;
+
+#[cfg(test)]
+#[path = "late_load_tests.rs"]
+mod late_load_tests;
 
 #[cfg(test)]
 #[path = "unread_tests.rs"]

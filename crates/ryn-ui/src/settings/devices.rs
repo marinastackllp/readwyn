@@ -1513,10 +1513,10 @@ impl SettingsWindow {
 
     pub(super) fn switch_server(&mut self, on: bool, cx: &mut Context<Self>) {
         self.state.begin_server_switch(on);
-        self.change(
+        self.change_with_reply(
             Touched::server(),
             cx,
-            move |backend| Ok(actions::set_server_enabled(backend, on)),
+            move |backend| actions::set_server_enabled(backend, on),
             |view, result, cx| {
                 if result.is_ok() {
                     view.note_applied();
@@ -1525,6 +1525,7 @@ impl SettingsWindow {
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
+            not_saved,
         );
         cx.notify();
     }
@@ -1536,15 +1537,16 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(
+        self.change_with_reply(
             Touched::server(),
             cx,
-            move |backend| Ok(work(backend)),
+            work,
             |view, answer, cx| {
                 view.state.apply_answer(answer);
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
+            not_done,
         );
     }
 
@@ -1569,7 +1571,14 @@ impl SettingsWindow {
                     cx.notify();
                 });
             },
-            |switched| switched.show(|connection| connection.ok().map(Change::Connection)),
+            |switched| {
+                switched.show(|connection| {
+                    Some(match connection {
+                        Ok(connection) => Change::Connection(connection),
+                        Err(error) => Change::SettingNotStored(error.message),
+                    })
+                })
+            },
         );
     }
 
@@ -1630,12 +1639,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn ask_for_level(&mut self, level: Level, cx: &mut Context<Self>) {
-        self.change(
-            Touched::default(),
-            cx,
-            move |backend| actions::ask_for_level(backend, level),
-            Self::connection_changed,
-        );
+        let ask = move |backend: &dyn Backend| actions::ask_for_level(backend, level);
+        let store = shared::open_stores(cx).begin_change(Touched::default(), ask);
+        self.run_store(store, cx, Self::connection_changed);
     }
 
     pub(super) fn forget_server(&mut self, id: String, cx: &mut Context<Self>) {

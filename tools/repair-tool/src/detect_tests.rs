@@ -181,13 +181,7 @@ fn a_second_run_in_the_same_tree_stops_also_with_another_state_folder() {
         .expect("tree")
         .with_extension("lock");
     let lock = File::create(&lock_path).expect("lock");
-    // A child that another test thread starts has a copy of the lock handle of the first run until
-    // it starts its program.
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while let Err(e) = lock.try_lock() {
-        assert!(std::time::Instant::now() < deadline, "held: {e:?}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    ryn_test_rules::waits::until_the_lock_is_free(|| lock.try_lock().ok());
     let other = Store::open(&dir.path().join("other-state")).expect("store");
     let second = run_detect(&repo, &other, &only_macos(), &machine);
     let error = second.err().expect("the second run stops");

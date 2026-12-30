@@ -1421,6 +1421,12 @@ impl SettingsState {
         self.on_connect = reply.on_connect;
     }
 
+    pub fn show_default_options(&mut self, options: DeviceOptions) {
+        if self.device_options_read {
+            self.device_options = options;
+        }
+    }
+
     pub fn no_ereader_line(&self) -> String {
         match self.connected_ereaders.first() {
             Some(device) => ryn_text::text!(

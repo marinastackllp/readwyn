@@ -1,6 +1,7 @@
 use ryn_core::config::Paths;
 use ryn_core::{MemorySecrets, Services};
 use ryn_store::StepClock;
+use ryn_test_rules::waits::until_the_lock_is_free;
 
 use super::*;
 
@@ -22,9 +23,7 @@ pub fn core(paths: &Paths) -> Arc<Core> {
 }
 
 pub fn server(core: &Arc<Core>, name: &str) -> Arc<Server> {
-    let lock = LibraryLock::try_take(&core.paths().app_support)
-        .unwrap()
-        .unwrap();
+    let lock = until_the_lock_is_free(|| LibraryLock::try_take(&core.paths().app_support).unwrap());
     Server::with_lock(core.clone(), clock(), lock, name.into()).unwrap()
 }
 

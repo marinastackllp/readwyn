@@ -73,6 +73,15 @@ pub enum KeySaved {
     Refused(String),
 }
 
+impl KeySaved {
+    pub fn refusal(self) -> Option<String> {
+        match self {
+            KeySaved::Kept => None,
+            KeySaved::Refused(message) => Some(message),
+        }
+    }
+}
+
 pub fn save_service_key(backend: &dyn Backend, request: &SaveServiceKey) -> KeyReply {
     KeyReply {
         sheet: request.sheet,

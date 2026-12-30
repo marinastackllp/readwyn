@@ -47,6 +47,7 @@ mod server_settings_through_the_switch;
 mod stats_of_a_zone_without_a_name;
 mod switch;
 mod switch_calls_of_the_window;
+mod switch_that_fails;
 mod take_back_after_the_year_review_card;
 mod two_computers;
 mod two_macs;

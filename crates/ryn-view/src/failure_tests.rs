@@ -248,7 +248,8 @@ fn a_refused_change_of_a_device_says_what_was_not_done() {
     assert_says(&name, "The name of the device was not saved.");
     let option = said(full(), |s, _| {
         let options = DeviceOptions::default();
-        begin_device_option(s, DeviceOptionsRequest { key: None, options })
+        let orders = crate::sync::option_orders::DeviceOptionOrders::default();
+        begin_device_option(s, &orders, DeviceOptionsRequest { key: None, options })
     });
     assert_says(&option, "The setting was not saved.");
 }

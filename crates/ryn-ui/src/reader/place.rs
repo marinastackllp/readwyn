@@ -311,11 +311,17 @@ impl ReaderView {
         );
     }
 
-    pub fn set_settings(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
+    /// Without a store: the window where the user chose them stores them.
+    pub(crate) fn use_settings(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
         self.model.use_settings(settings);
         if settings.view == ReadingView::Scroll {
             self.panels.turn_menu = false;
         }
+        cx.notify();
+    }
+
+    pub fn set_settings(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
+        self.use_settings(settings, cx);
         let turn = crate::shared::store_orders(cx).reader.next();
         self.store(
             cx,
@@ -323,7 +329,6 @@ impl ReaderView {
             move |backend| turn.store(|| ryn_view::reader::place::set_settings(backend, settings)),
             |_, (), _| {},
         );
-        cx.notify();
     }
 
     pub fn toggle_panel(&mut self, panel: ReaderPanel, cx: &mut Context<Self>) {
