@@ -1188,6 +1188,11 @@ fn a_saved_edit_shows_how_many_fields_changed() {
         saved(&[("title", Field::Title), ("tags", Field::Tags)]).as_deref(),
         Some("Saved 2 changes.")
     );
+    let goodreads = Field::Identifier(" GoodReads ".into());
+    assert_eq!(
+        saved(&[("goodreads identifier", goodreads)]).as_deref(),
+        Some("Saved 1 change.")
+    );
 }
 
 #[test]
