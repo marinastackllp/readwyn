@@ -63,7 +63,7 @@ fn down() -> ApiError {
     ApiError::new(ErrorKind::Network, "The other Mac cannot be reached.")
 }
 
-fn row(id: u64, title: &str, authors: &[&str], series: Option<&str>) -> BookRow {
+pub(super) fn row(id: u64, title: &str, authors: &[&str], series: Option<&str>) -> BookRow {
     BookRow {
         id: BookId(id),
         title: title.into(),
@@ -713,6 +713,7 @@ fn a_kept_book_that_cannot_be_deleted_gives_the_fault_and_stays_in_the_list() {
     let book = offline.book_dir(&library(), BookId(1)).unwrap();
     offline.make_folder(&book).unwrap();
     fs::write(book.join("book.epub"), b"epub").unwrap();
+    fs::write(book.join("detail.json"), b"{}").unwrap();
 
     let forget = || offline.forget_book(&library(), BookId(1));
     let forgotten = without_rights_to_delete(&book, forget);
@@ -920,7 +921,7 @@ fn send_all(offline: &Offline) {
     sent.unwrap();
 }
 
-fn opened(offline: &Offline, place: Option<(&ReadingPosition, PlaceChanges)>) {
+pub(super) fn opened(offline: &Offline, place: Option<(&ReadingPosition, PlaceChanges)>) {
     let reading = OpenReading {
         comic: false,
         private: false,
