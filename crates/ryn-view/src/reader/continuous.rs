@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::flow::{Place, SCROLL_PAGE_HEIGHT};
+use super::flow::{Place, SCROLL_PAGE_HEIGHT, has_text, is_blank};
 pub use super::held::ReadPoint;
 use super::held::{CaretKeep, ReadPlace};
 use super::layout::PlacedImage;
@@ -15,6 +15,13 @@ pub enum Reach {
     /// In pixels, down if positive.
     Scroll(f32),
     Go,
+}
+
+/// Where VoiceOver is: it asks the reader to show each line and each picture that it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorAt {
+    Line(u32),
+    Picture(PicturePlace),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,9 +234,7 @@ impl ReaderModel {
     fn stored_end(&self) -> Option<ReadPlace> {
         let read = self.place.held.read()?;
         let (chapter, offset) = (read.chapter, read.offset);
-        // The start of a book that is one chapter of pictures is at `end_of_book` too, with 0 %.
-        let is_end =
-            (chapter, offset) >= self.end_of_book(true) && self.percent_at(chapter, offset) >= 100;
+        let is_end = (chapter, offset) >= self.end_of_book(true);
         is_end.then_some(ReadPlace { end: true, ..read })
     }
 
@@ -347,6 +352,51 @@ impl ReaderModel {
             return None;
         }
         Some((chapter, layout.pages.get(to.page)?.start))
+    }
+
+    pub fn reach_cursor(&mut self, chapter: u32, at: CursorAt) {
+        self.place.a11y_cursor = Some((chapter, at));
+    }
+
+    /// Another chapter is another document, and VoiceOver enters it anew.
+    pub fn leave_cursor_of_other_chapter(&mut self) {
+        let chapter = self.place.spread.chapter;
+        self.place.a11y_cursor = self.place.a11y_cursor.filter(|(of, _)| *of == chapter);
+    }
+
+    /// Where a new reading of VoiceOver starts: at its own cursor if that shows, else at the start of
+    /// what shows. `None`: VoiceOver stays where it is.
+    pub fn cursor_goes_to(&self, shown: &[(u32, Range<u32>)]) -> Option<(u32, CursorAt)> {
+        // The voice of the reader says the text itself.
+        if self.place.turn.is_some() || self.listen.plays() {
+            return None;
+        }
+        let own = self.place.a11y_cursor.filter(|(chapter, at)| {
+            let reach = match at {
+                CursorAt::Line(offset) => self.reach(*chapter, *offset, shown),
+                CursorAt::Picture(picture) => self.reach_picture(*chapter, *picture),
+            };
+            reach == Reach::Shown
+        });
+        own.or_else(|| {
+            let (page, (chapter, offset)) = if self.scrolls() {
+                (self.column_place().page, self.first_line_in_view()?)
+            } else {
+                let SpreadRef { chapter, page } = self.place.spread;
+                (page, (chapter, self.current_offset()?))
+            };
+            let moved = page > 0 || offset > 0 || self.place.a11y_cursor.is_some();
+            let picture = self.picture_without_text(chapter, page);
+            let start = picture.map_or(CursorAt::Line(offset), CursorAt::Picture);
+            moved.then_some((chapter, start))
+        })
+    }
+
+    fn picture_without_text(&self, chapter: u32, page: usize) -> Option<PicturePlace> {
+        let pages = &self.pages.layouts.get(&chapter)?.pages;
+        let shown = pages.get(page).filter(|page| !has_text(page))?;
+        let number = shown.images.iter().position(|i| !i.is_decoration())?;
+        (!self.scrolls() && !is_blank(pages, page)).then_some(PicturePlace { page, number })
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the

@@ -255,6 +255,7 @@ impl Adapter {
         let state = tree.state();
         if let Some(node) = state.focus() {
             if can_be_focused(&node) {
+                let node = context.focus_of(node);
                 return Id::autorelease_return(context.get_or_create_platform_node(node.id()))
                     as *mut _;
             }

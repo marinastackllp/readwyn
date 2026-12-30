@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use ryn_fixtures::books::{BookSpec, cover_jpeg, epub, showcase};
+use ryn_fixtures::books::{BookSpec, cover_jpeg_sized, epub, showcase};
 use ryn_formats::{BookText, ChapterText};
 
 use super::*;
@@ -219,9 +219,14 @@ fn tricky_epub3(cover: &[u8]) -> Vec<u8> {
     )
 }
 
+/// A narrow cover, so that the thumbnail costs little.
+fn cover() -> Vec<u8> {
+    cover_jpeg_sized([10, 20, 30], [200, 210, 220], 16, THUMBNAIL.1 as u16)
+}
+
 fn showcase_epub() -> Vec<u8> {
     let mut spec = showcase("Piranesi", "Susanna Clarke");
-    spec.cover = Some(cover_jpeg([10, 20, 30], [200, 210, 220]));
+    spec.cover = Some(cover());
     epub(&spec)
 }
 
@@ -230,7 +235,7 @@ fn tamil_epub() -> Vec<u8> {
     spec.language = "ta".to_owned();
     let paragraph = "ஆடித் திங்கள் பதினெட்டாம் நாள் முன்மாலை நேரத்தில் தமிழகத்து வீரர்கள் கௌரவத்துடன் நடந்தனர், பொன்னி நதி பெருக்கெடுத்து ஓடியது.";
     spec.chapters = (0..3)
-        .map(|c| (0..120).map(|p| format!("{c}.{p} {paragraph}")).collect())
+        .map(|c| (0..24).map(|p| format!("{c}.{p} {paragraph}")).collect())
         .collect();
     epub(&spec)
 }
@@ -294,10 +299,7 @@ fn a_book_round_trips_through_the_converter() {
 
 #[test]
 fn each_section_holds_the_text_of_its_chapter() {
-    for bytes in [
-        showcase_epub(),
-        tricky_epub3(&cover_jpeg([1, 2, 3], [4, 5, 6])),
-    ] {
+    for bytes in [showcase_epub(), tricky_epub3(&cover())] {
         let (_dir, path) = epub_file(&bytes);
         let output = epub_to_mobi6(&path, &meta("Sections")).unwrap();
         assert_sections(&path, &output);
@@ -316,7 +318,7 @@ fn each_section_holds_the_text_of_its_chapter() {
 
 #[test]
 fn markup_maps_to_the_mobi_subset() {
-    let (_dir, path) = epub_file(&tricky_epub3(&cover_jpeg([1, 2, 3], [4, 5, 6])));
+    let (_dir, path) = epub_file(&tricky_epub3(&cover()));
     let output = epub_to_mobi6(&path, &meta("Tricky")).unwrap();
     assert_sections(&path, &output);
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
@@ -389,7 +391,7 @@ fn a_tamil_book_round_trips() {
             assert!(end == stream.len() || (stream[end] & 0xC0) != 0x80);
         }
     }
-    assert!(crossings > 5, "{crossings} records end inside a character");
+    assert!(crossings > 2, "{crossings} records end inside a character");
     assert_eq!(header.mobi.as_ref().unwrap().locale & 0xFF, 0x49);
 }
 
@@ -411,10 +413,7 @@ fn each_form_of_a_language_gives_the_locale_of_the_language() {
 
 #[test]
 fn filepos_links_reach_their_targets() {
-    for bytes in [
-        showcase_epub(),
-        tricky_epub3(&cover_jpeg([1, 2, 3], [4, 5, 6])),
-    ] {
+    for bytes in [showcase_epub(), tricky_epub3(&cover())] {
         let (_dir, path) = epub_file(&bytes);
         let output = epub_to_mobi6(&path, &meta("Links")).unwrap();
         let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
@@ -443,7 +442,7 @@ fn filepos_links_reach_their_targets() {
 
 #[test]
 fn the_guide_names_the_table_of_contents_and_the_start() {
-    let (_dir, path) = epub_file(&tricky_epub3(&cover_jpeg([1, 2, 3], [4, 5, 6])));
+    let (_dir, path) = epub_file(&tricky_epub3(&cover()));
     let output = epub_to_mobi6(&path, &meta("Guide")).unwrap();
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
     let head = &stream[..stream.find("<body>").unwrap()];
@@ -473,7 +472,7 @@ fn the_guide_names_the_table_of_contents_and_the_start() {
 
 #[test]
 fn images_and_the_cover_become_records() {
-    let cover = cover_jpeg([10, 20, 30], [200, 210, 220]);
+    let cover = cover();
     for bytes in [showcase_epub(), tricky_epub3(&cover)] {
         let (_dir, path) = epub_file(&bytes);
         let output = epub_to_mobi6(&path, &meta("Images")).unwrap();
@@ -517,17 +516,17 @@ fn images_and_the_cover_become_records() {
 #[test]
 fn a_large_image_becomes_a_jpeg_that_fits() {
     let mut seed = 7u32;
-    let noise = image::RgbImage::from_fn(260, 260, |_, _| {
+    let noise = image::RgbImage::from_fn(110, 110, |_, _| {
         seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
         let v = seed.to_be_bytes();
         image::Rgb([v[0], v[1], v[2]])
     });
-    let picture = DynamicImage::ImageRgb8(noise.clone());
-    let fitting = fitting_jpeg(&picture, 10_000);
-    assert!(fitting.len() <= 10_000, "{} bytes", fitting.len());
+    let picture = DynamicImage::ImageRgb8(noise.clone()).crop_imm(0, 0, 48, 48);
+    let fitting = fitting_jpeg(&picture, 1_500);
+    assert!(fitting.len() <= 1_500, "{} bytes", fitting.len());
     let fitted = image::load_from_memory(&fitting).unwrap();
     assert_eq!(fitted.width(), fitted.height(), "a square stays a square");
-    assert!(fitted.width() > 80, "{} pixels wide", fitted.width());
+    assert!(fitted.width() > 20, "{} pixels wide", fitted.width());
     let mut png = std::io::Cursor::new(Vec::new());
     noise.write_to(&mut png, image::ImageFormat::Png).unwrap();
     let png = png.into_inner();

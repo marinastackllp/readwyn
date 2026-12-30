@@ -1083,7 +1083,7 @@ fn tree_home(status: u8) -> (tempfile::TempDir, String) {
 fn run_finish_tree(home: &Path, path: &str) -> std::process::Output {
     Command::new("sh")
         .arg("-c")
-        .arg(finish_tree("c1"))
+        .arg(FINISH_TREE)
         .env("HOME", home)
         .env("PATH", path)
         .output()
@@ -1103,9 +1103,6 @@ fn the_tree_of_the_tests_gets_the_tools_and_the_assets_of_the_3d_library() {
             kept.display()
         );
     }
-    let marker = std::fs::read_to_string(home.path().join("readwyn-check/tree/.repair-commit"))
-        .expect("marker");
-    assert_eq!(marker.trim(), "c1");
 }
 
 #[test]
@@ -1160,14 +1157,14 @@ fn a_vm_without_7zz_gets_it_one_time_and_each_tree_makes_its_espeak_ng() {
 }
 
 #[test]
-fn a_failed_fetch_of_the_crates_writes_no_marker() {
+fn a_failed_fetch_of_the_crates_runs_no_later_step_and_fails() {
     let (home, path) = tree_home(101);
     let out = run_finish_tree(home.path(), &path);
     assert!(!out.status.success(), "{out:?}");
     assert!(
         !home
             .path()
-            .join("readwyn-check/tree/.repair-commit")
+            .join("readwyn-check/dot-tools/epubcheck")
             .exists()
     );
 }
@@ -1209,13 +1206,18 @@ fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
     assert_eq!(names, ["c1"]);
 }
 
-/// The VM reads the whole archive before its status, so an error of `git archive` comes first.
+/// The VM reads the whole pack before its status, so an error of `git` comes first.
 fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
     std::fs::create_dir_all(dir.join("logs")).expect("logs");
     let file = dir.join(ryn_test_rules::private::COMMIT_FILE);
     std::fs::create_dir_all(file.parent().expect("parent")).expect("tools");
     std::fs::write(file, "0".repeat(40)).expect("commit");
     std::fs::write(dir.join("answer"), answer).expect("answer");
+    crate::detect::git(dir, &["init", "-q"]).expect("init");
+    let name = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let commit = ["commit", "-q", "--allow-empty", "-m", "c1"];
+    crate::detect::git(dir, &[&name[..], &commit].concat()).expect("commit");
+    crate::detect::git(dir, &["update-ref", "refs/tags/c1", "HEAD"]).expect("tag");
     let fake = dir.join("dc-lease");
     ryn_test_rules::script::write(
         &fake,
@@ -1223,7 +1225,7 @@ fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
             "#!/bin/sh\ncat >/dev/null\ncase \"$*\" in\n\
              *ryn-disk*) printf 'ryn-disk: free 99999999\\nryn-disk: now 1\\nryn-disk: end\\n';;\n\
              *'{step}'*) cat '{}'; exit;;\n\
-             *'cat {MARKER}'*) echo c1;;\nesac\necho '{}0'\n",
+             esac\necho '{}0'\n",
             dir.join("answer").display(),
             parse::STATUS_LINE
         ),

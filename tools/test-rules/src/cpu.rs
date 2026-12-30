@@ -2,14 +2,15 @@
 //! Give a work about ten times the CPU time of a quiet run under nextest: at a load of about 100, a
 //! work of 2.4 s took 10 s.
 //! `cargo test` runs the tests of a binary as threads of one process, so there only the thread of
-//! the work counts, and the budget holds on the clock too.
+//! the work counts, and the budget holds on the clock too. For a work that waits for the disk, take
+//! [`assert_linear`]: a slow disk goes over the budget.
 
 use std::time::Duration;
 
 /// The T3 server had a load of 30 to 60 on 8 CPUs.
 pub const CLOCK_FACTOR: u32 = 12;
 
-const POLL: Duration = Duration::from_millis(50);
+const POLL: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 50 });
 
 /// The start of a thread and the first pages of its memory can wait on a busy machine.
 pub const LEAST_CLOCK: Duration = Duration::from_secs(60);

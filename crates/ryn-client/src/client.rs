@@ -1184,6 +1184,8 @@ impl Client {
             let seen = self.offline.changes_of(library, book);
             match self.lib(|b| b.book(library, book)) {
                 Ok(detail) => {
+                    let review = detail.review.as_deref();
+                    self.waiting_notes.end_without_reply(library, book, review);
                     if let Some(wired) = self.remote_wired() {
                         take_detail(&self.offline, &wired, library, (&detail, seen));
                     }
@@ -2726,7 +2728,6 @@ impl NotebookCalls for Client {
         if let Some(text) = &change.note {
             self.waiting_notes
                 .keep_later_save(library, book, Some(id), text.as_deref())?;
-            self.waiting_notes.drop_ended();
         }
         if self.offline.is_open(library, book) {
             return self.offline.queue_update(library, book, id, change);
@@ -3015,13 +3016,17 @@ impl DictionaryCalls for Client {
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         self.restored()?;
+        let ticket = self
+            .local
+            .listening()
+            .begin_creation(&*self.local, library, book);
         // An error stops here: the voice of another language would remove the audio of a stopped
         // audiobook.
         let (language, voice) = self.book_language_and_voice(library, book);
         let (language, voice) = (language?, voice?);
         let fetch = self.book_fetch(library, book);
         self.local
-            .create_audiobook_with(library, book, fetch, language.as_deref(), Some(&voice))
+            .create_audiobook_with(ticket, fetch, language.as_deref(), Some(&voice))
     }
 
     fn stop_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {

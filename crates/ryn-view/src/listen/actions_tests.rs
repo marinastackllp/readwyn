@@ -28,6 +28,7 @@ impl PartialBackend for Recorded {
         Ok(AudiobookState::Creating {
             percent: 0,
             seconds_left: None,
+            voice_id: String::new(),
             voice: None,
             automatic: false,
         })
@@ -172,6 +173,7 @@ fn the_reader_knows_the_voice_of_the_book_and_of_its_audiobook() {
         audiobook: AudiobookState::Creating {
             percent: 12,
             seconds_left: None,
+            voice_id: String::new(),
             voice: None,
             automatic: false,
         },

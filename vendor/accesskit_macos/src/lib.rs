@@ -6,6 +6,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod context;
+// Readwyn: the cursor of VoiceOver.
+mod cursor;
 mod filters;
 mod node;
 mod search;

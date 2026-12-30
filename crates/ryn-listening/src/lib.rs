@@ -5,5 +5,6 @@
 
 mod listening;
 mod narration;
+mod wanted;
 
 pub use listening::*;

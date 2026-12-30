@@ -1,4 +1,5 @@
 use ryn_api::test_book_rows::numbered_row as row;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use super::*;
@@ -305,19 +306,29 @@ fn switching_library_clears_filters_and_selection() {
 
 #[test]
 fn new_rows_keep_a_large_selection_quickly() {
-    const MANY: u64 = 20_000;
-    let rows: Vec<BookRow> = (1..=MANY).map(row).collect();
-    let mut state = ViewState::default();
-    state.set_rows(rows.clone(), Facets::default());
-    let order: Vec<BookId> = rows.iter().map(|r| r.id).collect();
-    state.selection.select_all(&order);
-    let ((), spent) =
-        ryn_test_rules::cpu::measure(|| state.set_rows(rows[1..].to_vec(), Facets::default()));
-    assert!(
-        spent < std::time::Duration::from_millis(400),
-        "the new rows took {spent:?} of CPU time"
+    let selected = |many: usize| {
+        let rows: Vec<BookRow> = (1..=many as u64).map(row).collect();
+        let mut state = ViewState::default();
+        state.set_rows(rows.clone(), Facets::default());
+        let order: Vec<BookId> = rows.iter().map(|r| r.id).collect();
+        state.selection.select_all(&order);
+        (RefCell::new(state), rows)
+    };
+    const MANY: usize = 200;
+    let (small, large) = (selected(MANY), selected(4 * MANY));
+    ryn_test_rules::cpu::assert_linear(
+        "new rows with a large selection",
+        MANY,
+        |many| {
+            let (state, rows) = if many == MANY { &small } else { &large };
+            (state, rows[1..].to_vec())
+        },
+        |(state, rows)| {
+            let left = rows.len();
+            state.borrow_mut().set_rows(rows, Facets::default());
+            assert_eq!(state.borrow().selection.len(), left);
+        },
     );
-    assert_eq!(state.selection.len(), rows.len() - 1);
 }
 
 #[test]

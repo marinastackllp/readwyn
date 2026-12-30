@@ -32,20 +32,41 @@ fn many_chapters(chapters: usize) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+fn book(chapters: usize) -> (Vec<(String, String)>, Source) {
+    let mut source = Source::read(&many_chapters(1)).unwrap();
+    let names: Vec<(String, String)> = (1..chapters)
+        .map(|i| (format!("c{i}"), format!("C{i}.XHTML")))
+        .collect();
+    for (id, name) in &names {
+        source.items.push(SourceItem {
+            id: id.clone(),
+            full: name.to_ascii_lowercase(),
+            ..source.items[0].clone()
+        });
+        source.spine.push(SourceSpine {
+            idref: id.clone(),
+            linear: true,
+            properties: None,
+        });
+    }
+    source.index_items();
+    (names, source)
+}
+
 #[test]
 fn a_book_of_many_chapters_finds_each_item_in_linear_time() {
+    const CHAPTERS: usize = 160;
+    let (few, many) = (book(CHAPTERS), book(4 * CHAPTERS));
     ryn_test_rules::cpu::assert_linear(
         "the lookups of each chapter",
-        500,
-        |chapters| (chapters, Source::read(&many_chapters(chapters)).unwrap()),
-        |(chapters, source)| {
-            for i in 0..chapters {
-                let id = format!("c{i}");
-                let item = source.item_at(&format!("C{i}.XHTML")).unwrap();
-                assert_eq!(item.id, id);
-                assert_eq!(source.position(&id), Some(i));
+        CHAPTERS,
+        |chapters| if chapters == CHAPTERS { &few } else { &many },
+        |(names, source)| {
+            for (i, (id, name)) in (1..).zip(names) {
+                assert_eq!(source.item_at(name).map(|item| &item.id), Some(id));
+                assert_eq!(source.position(id), Some(i));
             }
-            assert_eq!(source.spine_items().len(), chapters);
+            assert_eq!(source.spine_items().len(), names.len() + 1);
         },
     );
 }

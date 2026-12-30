@@ -100,14 +100,15 @@ fn a_stop_that_waits_returns_after_the_end_of_the_work_or_at_its_limit() {
     let stop = Arc::new(AtomicBool::new(false));
     let lock = hold_of(&work);
     let sharing = work.share(|| 1, stop.clone());
-    work.stop_and_wait(Duration::ZERO);
+    work.stop();
+    work.wait_for_the_end(Duration::ZERO);
     assert!(work.is_held(), "the work still runs at the limit");
     let worker = std::thread::spawn(move || {
         wait("the stop", || stop.load(Ordering::SeqCst));
         sharing.end(None);
         drop(lock);
     });
-    work.stop_and_wait(Duration::from_secs(10));
+    work.wait_for_the_end(Duration::from_secs(10));
     assert!(!work.is_held(), "the work ended before the return");
     worker.join().expect("the work");
 }

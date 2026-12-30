@@ -145,6 +145,12 @@ impl Window {
         self.next_frame.a11y.reads_on_from(key);
     }
 
+    /// Names the node with the key `key` of the open document as the place for the cursor of
+    /// VoiceOver (`details`), also while text is selected.
+    pub fn a11y_cursor_goes_to(&mut self, key: u64) {
+        self.next_frame.a11y.cursor_goes_to(key);
+    }
+
     /// Does what an assistive technology asks, as if its adapter asked it. Public for tests.
     pub fn a11y_perform(&mut self, request: ActionRequest, cx: &mut App) {
         self.in_user_act(|window| window.a11y_act(request, cx));
@@ -662,9 +668,9 @@ impl Window {
     }
 
     /// Readwyn: the focus of the tab traps (`InteractiveElement::tab_trap`). A new trap
-    /// takes the focus: a focus handle of the app or a text field, else an element that
-    /// asks for the first focus (`InteractiveElement::first_focus`), else its first tab
-    /// stop. A trap that is gone gives the focus back to the element that had it before the
+    /// takes the focus to a tab stop in it: a focus handle of the app or a text field, else
+    /// an element that asks for the first focus (`InteractiveElement::first_focus`), else the
+    /// first one. A trap that is gone gives the focus back to the element that had it before the
     /// trap. Outside the traps, a focus that fell to the window alone goes to the home of
     /// the frame (`Window::set_focus_home`).
     ///
@@ -675,7 +681,7 @@ impl Window {
         let traps = self.next_frame.traps.clone();
         let mut restore = None;
         while let Some((key, back)) = self.trap_stack.last().copied() {
-            if traps.contains(&key) {
+            if traps.iter().any(|trap| trap.key == key) {
                 break;
             }
             self.trap_stack.pop();
@@ -712,11 +718,11 @@ impl Window {
             self.focus = Some(home.id);
             self.redraw_after_draw();
         }
-        let Some(&top) = traps.last() else {
+        let Some(top) = traps.last() else {
             self.focus_outside_traps = self.focus;
             return;
         };
-        if self.trap_stack.last().is_some_and(|(key, _)| *key == top) {
+        if self.trap_stack.last().is_some_and(|(key, _)| *key == top.key) {
             return;
         }
         // The app can move the focus into a sheet as it opens it, before its first frame:
@@ -726,11 +732,13 @@ impl Window {
         } else {
             self.focus
         };
-        self.trap_stack.push((top, back));
-        // A focus that the app put in the trap stays.
+        self.trap_stack.push((top.key, back));
+        // A focus that the app put in the trap stays, but not one on a control over the trap (a
+        // toast): Return would press it, not the button of the alert.
+        let stops = &self.next_frame.tab_stops;
         if self
             .focus
-            .is_some_and(|focus| self.next_frame.tab_stops.contains(&focus))
+            .is_some_and(|focus| stops.contains_in(top, &focus))
         {
             return;
         }
@@ -738,10 +746,9 @@ impl Window {
         // first focus (the chosen item of a menu), else the first tab stop.
         let auto = &self.next_frame.auto_focus_ids;
         let chosen = &self.next_frame.first_focus_ids;
-        let stops = &self.next_frame.tab_stops;
-        let first = match stops.first_preferring(|handle| !auto.contains(&handle.id)) {
+        let first = match stops.first_preferring(top, |handle| !auto.contains(&handle.id)) {
             Some(first) if auto.contains(&first.id) => {
-                stops.first_preferring(|handle| chosen.contains(&handle.id))
+                stops.first_preferring(top, |handle| chosen.contains(&handle.id))
             }
             other => other,
         };

@@ -368,8 +368,7 @@ fn the_offer_shows_in_each_step_until_not_now() {
     );
     assert_ne!(
         offer.text,
-        ryn_text::text_in!(
-            "en",
+        ryn_text::text!(
             "languages-offer",
             language = "தமிழ்",
             script = "Tamil",

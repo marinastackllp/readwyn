@@ -41,7 +41,7 @@ fn sec_a_long_ncx_label_is_cut() {
 
 #[test]
 fn sec_the_labels_of_one_table_of_contents_share_a_budget() {
-    const ENTRIES: u64 = 10_000;
+    const ENTRIES: u64 = (MAX_TOC_LABELS / MAX_TOC_LABEL) as u64 + 100;
     let label = "a".repeat(MAX_TOC_LABEL);
     let (cncx, offsets) = cncx_record(&[&label]);
     let entries: Vec<TestEntry<'_>> = (0..ENTRIES)

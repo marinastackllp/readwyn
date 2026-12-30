@@ -82,22 +82,26 @@ fn deep_nesting_does_not_overflow_the_stack() {
 
 #[test]
 fn fuzz_unmatched_end_tags_after_deep_elements_parse_in_time() {
-    const LEVELS: usize = 10_000;
-    let src = format!(
-        "{}{}<rootfile/>",
-        "<a>".repeat(LEVELS),
-        "</b>".repeat(LEVELS)
-    );
-    let (elements, found) = ryn_test_rules::cpu::within(
-        std::time::Duration::from_millis(700),
-        "the parse of 10,000 open elements and 10,000 end tags that match none",
-        move || {
+    ryn_test_rules::cpu::assert_linear(
+        "the parse of open elements and of as many end tags that match none",
+        400,
+        |levels| {
+            let (open, end) = ("<a>".repeat(levels), "</b>".repeat(levels));
+            (levels, format!("{open}{end}<rootfile/>"))
+        },
+        |(levels, src)| {
             let tree = parse_document(&src);
-            (tree.descendants().len(), tree.find("rootfile").is_some())
+            assert_eq!(
+                tree.descendants().len(),
+                levels + 1,
+                "each start tag is an element"
+            );
+            assert!(
+                tree.find("rootfile").is_some(),
+                "the element after the deep ones is in the tree"
+            );
         },
     );
-    assert_eq!(elements, LEVELS + 1, "each start tag is an element");
-    assert!(found, "the element after the deep ones is in the tree");
 }
 
 #[test]

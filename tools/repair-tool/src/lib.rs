@@ -10,6 +10,7 @@ pub mod finding;
 pub mod kept;
 pub mod macos;
 pub mod mark;
+mod objects;
 pub mod parse;
 pub mod run;
 pub mod store;
