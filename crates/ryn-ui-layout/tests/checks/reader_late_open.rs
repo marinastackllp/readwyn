@@ -28,6 +28,9 @@ fn read(view: &mut LibraryWindow, book: BookId, cx: &mut Context<LibraryWindow>)
     view.open_reader_as(false, cx);
 }
 
+/// If a late answer shows, the test of the notebook fails only in its seventh round.
+const ROUNDS: usize = 12;
+
 type Open = fn(&mut LibraryWindow, &mut Context<LibraryWindow>);
 
 fn close_reader(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -47,7 +50,7 @@ fn answers(fake: &Fake) -> (Arc<Mutex<Files>>, Files) {
 /// The app of the test runs the background calls in a random order, so each round has its own
 /// order. `closed` gives what the backend released, and forgets it.
 fn assert_the_next_book_stays<T: PartialEq + std::fmt::Debug>(
-    (fake, rounds): (Fake, usize),
+    fake: Fake,
     first: Open,
     closed: impl Fn() -> Vec<T>,
     released: &[T],
@@ -55,14 +58,18 @@ fn assert_the_next_book_stays<T: PartialEq + std::fmt::Debug>(
     let mut cx = TestAppContext::single();
     let (files, answers) = answers(&fake);
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    for round in 0..rounds {
+    for round in 0..ROUNDS {
         *files.lock().unwrap() = answers.clone();
         update(&view, vcx, |v, _, cx| {
             first(v, cx);
             read(v, NEXT, cx);
         });
-        assert!(view.read_with(vcx, |v, _| v.comic.is_none()));
-        assert_eq!(read_reader(&view, vcx, |r| r.model.doc.book.book), NEXT);
+        assert!(
+            view.read_with(vcx, |v, _| v.comic.is_none()),
+            "round {round}"
+        );
+        let shown = read_reader(&view, vcx, |r| r.model.doc.book.book);
+        assert_eq!(shown, NEXT, "round {round}");
         assert_eq!(closed(), released, "round {round}: the backend releases it");
         close_reader(&view, vcx);
         closed();
@@ -78,16 +85,15 @@ fn taken<T>(list: &Shared<T>) -> impl Fn() -> Vec<T> + use<T> {
 fn a_book_that_opens_late_does_not_replace_the_next_book() {
     let fake = two_opens();
     let closed = taken(&fake.closed_books);
-    assert_the_next_book_stays((fake, 5), |v, cx| read(v, SLOW, cx), closed, &[SLOW]);
+    assert_the_next_book_stays(fake, |v, cx| read(v, SLOW, cx), closed, &[SLOW]);
 }
 
-/// Fewer than five orders give no late answer from the notebook.
 #[test]
 fn a_book_that_opens_late_from_the_notebook_does_not_replace_the_next_book() {
     let fake = two_opens();
     let closed = taken(&fake.closed_books);
     let from_the_notebook: Open = |v, cx| v.open_book_at(SLOW, None, cx);
-    assert_the_next_book_stays((fake, 5), from_the_notebook, closed, &[SLOW]);
+    assert_the_next_book_stays(fake, from_the_notebook, closed, &[SLOW]);
 }
 
 #[test]
@@ -96,14 +102,14 @@ fn a_comic_that_opens_late_does_not_cover_the_next_book() {
     fake.details.lock().unwrap()[0].row.formats = vec![Format::Cbz];
     fake.comic = Some(one_page_comic());
     let closed = taken(&fake.closed_books);
-    assert_the_next_book_stays((fake, 8), |v, cx| read(v, SLOW, cx), closed, &[SLOW]);
+    assert_the_next_book_stays(fake, |v, cx| read(v, SLOW, cx), closed, &[SLOW]);
 }
 
 #[test]
 fn a_second_open_of_the_same_book_keeps_the_book_open() {
     let fake = two_opens();
     let closed = taken(&fake.closed_books);
-    assert_the_next_book_stays((fake, 8), |v, cx| read(v, NEXT, cx), closed, &[]);
+    assert_the_next_book_stays(fake, |v, cx| read(v, NEXT, cx), closed, &[]);
 }
 
 const FRANKENSTEIN: &str = "/Downloads/Frankenstein.epub";
@@ -142,7 +148,7 @@ fn assert_the_file_shows<T: PartialEq + std::fmt::Debug>(
     let mut cx = TestAppContext::single();
     let (files, answers) = answers(&fake);
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    for round in 0..8 {
+    for round in 0..ROUNDS {
         *files.lock().unwrap() = answers.clone();
         update(&view, vcx, |v, _, cx| opens(v, cx));
         let shows = read_reader(&view, vcx, |r| r.shows_file(file));
@@ -158,7 +164,7 @@ fn a_file_that_opens_late_does_not_replace_the_next_book() {
     let fake = with_files();
     let closed = taken(&fake.files_closed);
     let open_first: Open = |v, cx| open_file(v, FRANKENSTEIN, cx);
-    assert_the_next_book_stays((fake, 8), open_first, closed, &[FILE]);
+    assert_the_next_book_stays(fake, open_first, closed, &[FILE]);
 }
 
 #[test]
