@@ -706,6 +706,7 @@ impl SettingsWindow {
             | Change::HighlightNotStored(_)
             | Change::BookmarkNotStored(_)
             | Change::WordNotStored(_)
+            | Change::SettingNotStored(_)
             | Change::PlaceNotStored(_)
             | Change::HighlightUndone { .. } => {}
             Change::Server => {

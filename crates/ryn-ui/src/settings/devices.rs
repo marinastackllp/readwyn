@@ -1555,7 +1555,7 @@ impl SettingsWindow {
         background::run_past_close(
             &self.backend,
             cx,
-            store,
+            move |backend| store.run(backend),
             |_| true,
             move |view, switched, cx| {
                 switched.show(|connection| {

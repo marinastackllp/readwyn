@@ -651,9 +651,12 @@ reader-highlight-made-no-text = { $colour } highlight made
 reader-highlight-not-saved = The highlight was not saved. { $reason }
 # The error of a change that the library or this computer did not store, in the reader or, after
 # the book closed, in the library window. `$reason` is the error: one or more whole sentences.
+# The setting is the look of the text, the speed or the voice of Listen, or a closed offer.
 reader-highlight-colour-not-saved = The colour of the highlight was not saved. { $reason }
 reader-highlight-not-deleted = The highlight was not deleted. { $reason }
 reader-note-not-saved = The note was not saved. { $reason }
+reader-setting-not-saved = The setting was not saved. { $reason }
+reader-font-not-removed = The font was not removed. { $reason }
 # The popover of a selection.
 reader-selection-add-note = Add note
 reader-selection-private = No highlights in private reading

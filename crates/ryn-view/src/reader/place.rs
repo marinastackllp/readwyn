@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use ryn_api::reading_place::share_at;
 use ryn_api::{
-    ApiResult, Backend, BookId, FileContent, FileId, LibraryId, LinkTarget, PageTurn,
+    ApiError, ApiResult, Backend, BookId, FileContent, FileId, LibraryId, LinkTarget, PageTurn,
     ReaderSettings, ReadingPosition, ReadingView, TimeLeft,
 };
 
@@ -217,7 +217,16 @@ pub fn update_time_left(
 }
 
 pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResult<()> {
-    backend.set_reader_settings(settings)
+    backend
+        .set_reader_settings(settings)
+        .map_err(setting_not_saved)
+}
+
+pub fn setting_not_saved(error: ApiError) -> ApiError {
+    ApiError {
+        message: ryn_text::text!("reader-setting-not-saved", reason = error.message.as_str()),
+        ..error
+    }
 }
 
 /// The book closes after the position is stored: storing it reads the book.
