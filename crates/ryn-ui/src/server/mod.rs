@@ -142,6 +142,7 @@ impl LibraryWindow {
             | Change::HighlightNotStored(why)
             | Change::BookmarkNotStored(why)
             | Change::WordNotStored(why)
+            | Change::SettingNotStored(why)
             | Change::PlaceNotStored(why) => self.say(why.clone(), true, cx),
             Change::Languages => {
                 self.load_languages(cx);

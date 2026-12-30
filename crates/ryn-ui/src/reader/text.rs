@@ -156,10 +156,12 @@ impl ReaderView {
 
     pub fn add_font_files(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.model.doc.clear_font_error();
-        self.store(
+        let store = open_stores(cx).begin_change(Touched::fonts(), move |backend| {
+            ryn_view::reader::text::add_font_files(backend, files)
+        });
+        self.store_past_close(
             cx,
-            Touched::fonts(),
-            move |backend| ryn_view::reader::text::add_font_files(backend, files),
+            store,
             |view, added, cx| {
                 let families = crate::fonts::system_families(cx);
                 let applied = view
@@ -174,6 +176,11 @@ impl ReaderView {
                 if let Some(font) = applied.chosen.map(crate::fonts::place_of) {
                     view.change_settings(|s| s.font = font, cx);
                 }
+                cx.notify();
+            },
+            |added| {
+                let why = ryn_view::reader::text::add_failure(&added)?;
+                Some(Change::SettingNotStored(why))
             },
         );
     }

@@ -60,6 +60,21 @@ pub enum ConversionNote {
 }
 
 impl ConversionNote {
+    pub fn document_mut(&mut self) -> Option<&mut String> {
+        match self {
+            ConversionNote::DocumentTooLarge { document }
+            | ConversionNote::DocumentTooComplex { document }
+            | ConversionNote::BookTooComplex { document }
+            | ConversionNote::DocumentLeftOut { document } => Some(document),
+            ConversionNote::Kf8PartLeftOut
+            | ConversionNote::LinksLeftOut { .. }
+            | ConversionNote::ImageLeftOut { .. }
+            | ConversionNote::ImageMaskLeftOut { .. }
+            | ConversionNote::ImagesOverLimit { .. }
+            | ConversionNote::Other => None,
+        }
+    }
+
     pub fn message(&self) -> String {
         match self {
             ConversionNote::Kf8PartLeftOut => {

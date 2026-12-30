@@ -2,7 +2,7 @@
 title = "Switching from a Kindle to a Kobo: which of your books can come with you"
 description = "Kindle Store books with DRM stay with Amazon. Your own files, the originals of documents you sent, Kindle books with an EPUB download and free classics can move to a Kobo."
 date = 2026-11-11
-updated = 2026-12-05
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -69,7 +69,7 @@ A Kindle gets library books through the Libby app, and [Libby's help](https://he
 
 The Kindle adds every highlight and note to a file "in your library called My Clippings", in the words of the Colorsoft guide, and, with Whispersync for Books on, the highlights of Kindle Store books also sync to your Amazon account. [Where your Kindle highlights are](/blog/export-kindle-highlights/) explains how to copy both out. A book copied by cable is different: the guide syncs highlights only for "personal documents archived in Kindle format", so those highlights exist only on the Kindle. Copy My Clippings.txt from the `documents` folder with the books.
 
-The text is all that a copy gives you. It won't put the marks back into the book on the Kobo, because [each reading app records a highlight as a position in its own copy](/blog/move-highlights-between-reading-apps/). Readwyn can carry them across for a book that you also have in its library as a file without DRM, such as the EPUB download of a Kindle Store book or a book you copied by cable. Its “Device → Readwyn” sync [reads the highlights from the Kindle](/blog/kindle-highlights-in-ebook-library/) and finds each one in the library's EPUB. Send the book to the Kobo with “Send to device”, eject the Kobo so that it adds the book, and connect it again: the “Readwyn → Device” sync then writes the highlights into it, and the review names each highlight that has no place there. This needs a Kindle that the computer mounts as a drive, which rules out the models from 2024 on and a Kindle Scribe with current software.
+The text is all that a copy gives you. It won't put the marks back into the book on the Kobo, because [each reading app records a highlight as a position in its own copy](/blog/move-highlights-between-reading-apps/). Readwyn can carry them across for a book that you also have in its library as a file without DRM, such as the EPUB download of a Kindle Store book or a book you copied by cable. Its “Device → Readwyn” sync [reads the highlights from the Kindle](/blog/kindle-highlights-in-ebook-library/) and finds each one in the library's EPUB. Send the book to the Kobo with “Send to device”, eject the Kobo so that it adds the book, and connect it again: the “Readwyn → Device” sync then writes the highlights into it, and the review names each highlight that has no place there. This works with a Kindle that the computer mounts as a drive, and with one that connects over MTP, such as the models from 2024 on.
 
 Your reading record stays with Amazon. Reading Insights, a page on Amazon's website that [The eBook Reader describes](https://blog.the-ebook-reader.com/2025/01/06/free-prime-ebooks-reading-insights-and-the-neverending-kindle-challenge/), shows how many books you've read each year and your daily and weekly reading streaks, and it belongs to your account, not to the Kindle. If you updated Goodreads shelves from the Kindle, those shelves stay in your Goodreads account.
 

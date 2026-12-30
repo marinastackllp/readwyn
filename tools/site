@@ -5,9 +5,9 @@
 #                                     the posts that are not live
 #   tools/site serve [ZOLA-ARGS...]   serve the site with live reload (zola serve)
 #   tools/site check [OUT]            build for a local server, serve it, and check the pages
-#                                     in headless Chrome (ryn-site check): screenshots at 375
-#                                     and 1440 px, light and dark, into OUT (default
-#                                     target/site-check)
+#                                     in headless Chrome (ryn-site check, needs ImageMagick):
+#                                     screenshots at 375 and 1440 px, light and dark, into OUT
+#                                     (default target/site-check)
 #   tools/site vitals [OUT]           build, serve, and measure the Core Web Vitals of /,
 #                                     /download/, /blog/, /acknowledgements/, and the post POST with Lighthouse
 #                                     (ryn-site vitals) into OUT (default target/site-vitals)

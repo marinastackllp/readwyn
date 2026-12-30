@@ -29,7 +29,7 @@ Nothing goes to Goodreads before you click "Sync". If nothing differs, the sheet
 - A status goes to Goodreads only if your account has an exclusive shelf with its name. Goodreads always has "to-read", "currently-reading", and "read". For "Next up" and "Did not finish", make the exclusive shelves "next-up" and "did-not-finish" on goodreads.com. Without them, the book keeps its status in Readwyn and its shelf on Goodreads.
 - Goodreads gives Readwyn only the first 300 characters of a review. If Readwyn does not have the whole of a long review on Goodreads, your change of that review starts without a tick, with a warning: if you send it, the rest of the review on Goodreads is lost. To get the whole review into Readwyn, see [Import your reviews and shelves from Goodreads](@/help/import-your-reviews-and-shelves-from-goodreads.md).
 - The date read is a day, in the time zone of this computer. Readwyn keeps it only for a book with the status "Read": the date of a book on another Goodreads shelf stays on Goodreads, and comes in when the book goes onto "read" there. A read book without a date read on Goodreads comes in without a date.
-- Goodreads keeps whole stars. A rating of 3.5 stars goes there as 4 stars, and your 3.5 stars stay in Readwyn: the 4 stars never come back.
+- Goodreads keeps parts of a star. A rating of 3.5 stars goes there as 3.5 stars, and comes back as 3.5 stars.
 
 ## Which side wins
 

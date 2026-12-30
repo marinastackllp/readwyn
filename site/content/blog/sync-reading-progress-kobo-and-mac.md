@@ -2,6 +2,7 @@
 title = "Sync your reading progress between a Kobo and a Mac"
 description = "Run Device → Readwyn before Readwyn → Device. A sync copies the sender’s progress even when it’s behind, so the wrong order can move the Kobo back."
 date = 2026-10-31
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -24,7 +25,7 @@ For every book that’s on the Kobo and in your library, a sync carries:
 - **Progress**, with the last-read date. The Kobo keeps it as a whole percent.
 - **Status.** “Reading” becomes reading on the Kobo and “Read” becomes finished. “To read”, “Next up”, and “Did not finish” all go over as unread, and an unread Kobo book comes back as “To read”.
 - **Time read**, the time you spent in the book, from the Kobo to your library only (more in [Kobo time read](/blog/kobo-time-read/)).
-- **Rating.** Readwyn has half stars and the Kobo whole ones, so half a star rounds up.
+- **Rating.** Readwyn has quarter stars and the Kobo whole ones, so a part of a star rounds up.
 
 A book you’ve never opened on the Kobo has nothing to send to the library. Going the other way, it counts as unread at 0%, so any progress the library has goes over as a change.
 

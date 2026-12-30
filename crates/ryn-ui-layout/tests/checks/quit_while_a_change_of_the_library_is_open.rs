@@ -52,7 +52,7 @@ fn opened(
     (view, vcx, stored)
 }
 
-fn click(vcx: &mut VisualTestContext, role: Role, name: &str) {
+pub fn click(vcx: &mut VisualTestContext, role: Role, name: &str) {
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     let nodes = tree(vcx);
