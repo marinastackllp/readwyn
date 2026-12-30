@@ -871,6 +871,14 @@ impl VisualTestContext {
         self.simulate_window_resize(self.window, size)
     }
 
+    /// Readwyn: moves the window to a display with this scale.
+    pub fn simulate_scale_factor(&self, scale_factor: f32) {
+        let mut window = self.test_window(self.window);
+        window.0.lock().scale_factor = scale_factor;
+        let size = window.0.lock().bounds.size;
+        window.simulate_resize(size);
+    }
+
     /// Simulates a refresh of the display: runs the callbacks of `Window::on_next_frame` and draws.
     pub fn simulate_next_frame(&self) {
         self.test_window(self.window).simulate_next_frame();

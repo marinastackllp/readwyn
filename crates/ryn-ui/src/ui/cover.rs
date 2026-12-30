@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
-    Div, Entity, FontWeight, Hsla, Img, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Styled, StyledImage, Window, div, img, px,
+    App, Bounds, Canvas, Div, Entity, FontWeight, Hsla, Img, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Pixels, Styled, StyledImage, Window, div, img, px,
 };
 
 use super::c;
@@ -275,41 +275,37 @@ impl gpui::RenderOnce for CoverTitle {
     }
 }
 
-const RING_GAP: f32 = 2.0;
-const RING_OUT: f32 = 4.0;
-
 /// Two borders, not two spread shadows as in the CSS: GPUI gives a shadow the radius of its element.
-/// The parent must be relative and have no border: `absolute` counts from inside a border.
-pub fn gap_rings(radius: f32, gap: Rgba, color: Rgba) -> [Div; 2] {
-    let ring = |out: f32, color: Rgba| {
-        div()
-            .absolute()
-            .top(px(-out))
-            .left(px(-out))
-            .right(px(-out))
-            .bottom(px(-out))
-            .rounded(px(if radius > 0. { radius + out } else { 0. }))
-            .border(px(RING_OUT - RING_GAP))
-            .border_color(c(color))
+/// They are painted, not laid out: the layout rounds the offset of a box, and the ring then shifts.
+pub fn gap_rings(radius: f32, gap: Rgba, color: Rgba) -> Canvas<()> {
+    let paint = move |ringed: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        // The gap goes 1 px under the ring: edges that only touch inside a pixel show the ground.
+        for (out, width, color) in [(3., 3., gap), (4., 2., color)] {
+            window.paint_quad(gpui::quad(
+                ringed.dilate(px(out)),
+                px(if radius > 0. { radius + out } else { 0. }),
+                // The shader mixes the fill into the inner edge of the border: black makes it grey.
+                c(color).opacity(0.),
+                px(width),
+                c(color),
+                gpui::BorderStyle::Solid,
+            ));
+        }
     };
-    [ring(RING_GAP, gap), ring(RING_OUT, color)]
+    gpui::canvas(|_, _, _| (), paint)
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
 }
 
-pub fn cover_rings(t: &Theme, color: Rgba) -> [Div; 2] {
-    let [gap, ring] = gap_rings(t.shape.cover, t.colors.win, color);
-    [
-        gap.debug_selector(|| "cover-ring-gap".into()),
-        ring.debug_selector(|| "cover-ring".into()),
-    ]
+pub fn cover_rings(t: &Theme, color: Rgba) -> Canvas<()> {
+    gap_rings(t.shape.cover, t.colors.win, color)
 }
 
 #[cfg(test)]
 #[path = "cover_title_tests.rs"]
 mod cover_title_tests;
-
-#[cfg(test)]
-#[path = "cover_ring_tests.rs"]
-mod cover_ring_tests;
 
 #[cfg(test)]
 #[path = "cover_tests.rs"]

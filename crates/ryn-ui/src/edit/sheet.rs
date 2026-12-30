@@ -214,7 +214,7 @@ fn cover_preview(image: &CoverImage) -> Arc<gpui::Image> {
     ))
 }
 
-fn new_image_rings(t: &Theme, radius: f32) -> [Div; 2] {
+fn new_image_rings(t: &Theme, radius: f32) -> gpui::Canvas<()> {
     ui::gap_rings(radius, t.colors.panel, t.colors.accent)
 }
 
@@ -928,7 +928,7 @@ impl LibraryWindow {
             .a11y_hidden()
             .child(cover)
             .when(cover_changed, |d| {
-                d.children(new_image_rings(t, t.shape.cover))
+                d.child(new_image_rings(t, t.shape.cover))
             });
         let open = self.desk.menu == Some(Menu::Cover);
         let change = cover::change_cover(open)

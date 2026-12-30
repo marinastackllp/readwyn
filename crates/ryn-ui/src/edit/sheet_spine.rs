@@ -48,9 +48,7 @@ impl LibraryWindow {
             .relative()
             .flex_none()
             .child(ui::spine_preview(t, file, form.spine_size(), SPINE_HEIGHT))
-            .when(changed, |d| {
-                d.children(new_image_rings(t, ui::THUMB_RADIUS))
-            });
+            .when(changed, |d| d.child(new_image_rings(t, ui::THUMB_RADIUS)));
         let mut about = div()
             .flex_1()
             .min_w_0()

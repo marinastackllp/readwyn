@@ -680,7 +680,7 @@ impl ReaderView {
             .w_full()
             .child(sample)
             .when(on, |d| {
-                d.children(ui::gap_rings(RADIUS, t.colors.panel, t.colors.accent))
+                d.child(ui::gap_rings(RADIUS, t.colors.panel, t.colors.accent))
             });
         let tile =
             div()
