@@ -2427,27 +2427,12 @@ fn build_highlight(
         .chapter_text(index)
         // Not UI text: an error for developers: each chapter has text.
         .ok_or_else(|| ApiError::invalid(format!("chapter {index} has no text")))?;
-    let (mut start, mut end) = (new.start as usize, new.end as usize);
-    if start >= end || end > chapter.len() {
-        // Not UI text: an error for developers: the reader makes no empty highlight.
-        return Err(ApiError::invalid("the selection has no text"));
-    }
-    let selected: Vec<char> = chapter.slice(start..end).chars().collect();
-    let leading = selected.iter().take_while(|c| **c == ' ').count();
-    let trailing = selected.iter().rev().take_while(|c| **c == ' ').count();
-    if leading == selected.len() {
-        // Not UI text: the same error.
-        return Err(ApiError::invalid("the selection has no text"));
-    }
-    start += leading;
-    end -= trailing;
-    let text = chapter.shown_slice(start..end);
-    if text.is_empty() {
-        // Not UI text: the same error.
-        return Err(ApiError::invalid("the selection has no text"));
-    }
+    let (range, text) = chapter
+        .highlighted(new.start as usize..new.end as usize)
+        // Not UI text: an error for developers.
+        .ok_or_else(|| ApiError::invalid("the selection has no text"))?;
     let note = new.note.clone().filter(|n| !n.trim().is_empty());
-    let (context, location) = match doc.capture(index, start..end) {
+    let (context, location) = match doc.capture(index, range.clone()) {
         Some((c, l)) => (Some(c), Some(l)),
         None => (None, None),
     };
@@ -2458,13 +2443,18 @@ fn build_highlight(
         color: new.color,
         text,
         note,
-        chapter_title: doc.chapter_title(index, start as u32),
+        chapter_title: doc.chapter_title(index, range.start as u32),
         chapter_index: Some(index as u32),
-        chapter_progress: start as f32 / chapter.len().max(1) as f32,
+        chapter_progress: range.start as f32 / chapter.len().max(1) as f32,
         created: None,
         modified: None,
         context,
-        anchor: Some(ryn_formats::make_anchor(&path, chapter, start..end, hash)),
+        anchor: Some(ryn_formats::make_anchor(
+            &path,
+            chapter,
+            range.clone(),
+            hash,
+        )),
         location,
         page: None,
     })

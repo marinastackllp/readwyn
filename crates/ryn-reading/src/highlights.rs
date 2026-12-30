@@ -29,32 +29,17 @@ impl dyn ReadingHost + '_ {
             .chapter_text(index)
             // Not UI text: an error for developers: each chapter has text.
             .ok_or_else(|| ApiError::invalid(format!("chapter {index} has no text")))?;
-        let (mut start, mut end) = (new.start as usize, new.end as usize);
-        if start >= end || end > chapter.len() {
-            // Not UI text: an error for developers: the reader makes no empty highlight.
-            return Err(ApiError::invalid("the selection has no text"));
-        }
-        let selected: Vec<char> = chapter.slice(start..end).chars().collect();
-        let leading = selected.iter().take_while(|c| **c == ' ').count();
-        let trailing = selected.iter().rev().take_while(|c| **c == ' ').count();
-        if leading == selected.len() {
-            // Not UI text: the same error.
-            return Err(ApiError::invalid("the selection has no text"));
-        }
-        start += leading;
-        end -= trailing;
-        let text = chapter.shown_slice(start..end);
-        if text.is_empty() {
-            // Not UI text: the same error.
-            return Err(ApiError::invalid("the selection has no text"));
-        }
-        let anchor = ryn_formats::make_anchor(&path, chapter, start..end, &hash);
+        let (range, text) = chapter
+            .highlighted(new.start as usize..new.end as usize)
+            // Not UI text: an error for developers.
+            .ok_or_else(|| ApiError::invalid("the selection has no text"))?;
+        let anchor = ryn_formats::make_anchor(&path, chapter, range.clone(), &hash);
         let (context, location) = doc
-            .capture(index, start..end)
+            .capture(index, range.clone())
             // Not UI text: an error for developers: a highlight in a chapter has a context.
             .ok_or_else(|| ApiError::other("the highlight has no context"))?;
-        let chapter_title = doc.chapter_title(index, start as u32);
-        let progress = start as f32 / chapter.len().max(1) as f32;
+        let chapter_title = doc.chapter_title(index, range.start as u32);
+        let progress = range.start as f32 / chapter.len().max(1) as f32;
         drop(doc);
         let id = uuid::Uuid::new_v4().hyphenated().to_string();
         let note = clean_note(new.note.clone());
