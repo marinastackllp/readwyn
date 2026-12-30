@@ -39,8 +39,7 @@ pub(crate) struct WaitingNotes {
     typed_now: Mutex<Vec<WaitingNote>>,
     /// The IDs of the entries that the start ended. The file can still have them.
     ended: Mutex<HashSet<String>>,
-    /// The IDs of the reviews that the library can have: the reply of the start was lost.
-    without_reply: Mutex<HashSet<String>>,
+    reviews_without_reply: Mutex<HashSet<String>>,
 }
 
 /// Two entries can have the same text, also from two processes: only the ID says which one it is.
@@ -96,7 +95,7 @@ impl WaitingNotes {
             come_first: AtomicBool::new(false),
             typed_now: Mutex::default(),
             ended: Mutex::default(),
-            without_reply: Mutex::default(),
+            reviews_without_reply: Mutex::default(),
         }
     }
 
@@ -236,15 +235,15 @@ impl WaitingNotes {
         book: BookId,
         review: Option<&str>,
     ) {
-        let mut without_reply = self.without_reply.lock();
-        if without_reply.is_empty() {
+        let mut reviews_without_reply = self.reviews_without_reply.lock();
+        if reviews_without_reply.is_empty() {
             return;
         }
         let mut in_library = self.entries();
         in_library.retain(|Entry { id, note }| {
             note.is_of(library, book, None)
                 && note.review_step(review) == ReviewStep::Done
-                && without_reply.remove(id)
+                && reviews_without_reply.remove(id)
         });
         let ids = in_library.into_iter().map(|entry| entry.id);
         self.ended.lock().extend(ids);
@@ -328,7 +327,7 @@ impl Client {
         for (entry, end) in entries.into_iter().zip(ends) {
             let ids = match end {
                 NoteEnd::InLibrary | NoteEnd::BehindNewer => &self.waiting_notes.ended,
-                NoteEnd::NoReply => &self.waiting_notes.without_reply,
+                NoteEnd::NoReply => &self.waiting_notes.reviews_without_reply,
                 NoteEnd::Left => continue,
             };
             ids.lock().insert(entry.id);
