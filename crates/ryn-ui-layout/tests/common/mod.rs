@@ -2011,8 +2011,10 @@ impl ryn_api::PartialBackend for Fake {
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
         self.saves()?;
         self.edits.lock().unwrap().push((book, edit.clone()));
+        let title = edit.title.is_some().then(|| "title".into());
+        let series = edit.series.is_some().then(|| "series".into());
         Ok(EditReport {
-            changed_fields: vec!["title".into()],
+            changed_fields: title.into_iter().chain(series).collect(),
         })
     }
     fn start_health_fetch(
