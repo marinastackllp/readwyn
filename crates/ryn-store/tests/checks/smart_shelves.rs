@@ -537,7 +537,6 @@ fn a_rule_of_a_newer_app_stays_in_the_cache() {
     assert_eq!(store.cache().smart_shelves().unwrap()[0].rules, rules);
 }
 
-/// A clean value would match other books, so only the screen shows the value clean.
 #[test]
 fn a_synced_rule_with_a_hidden_character_keeps_its_value_and_its_books() {
     let d = dirs();
