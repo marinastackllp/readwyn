@@ -21,6 +21,9 @@ pub const REQUIRE_ALL: &str = "RYN_REQUIRE_ALL";
 /// The limit of `tools/test-cpu` for the CPU time of one test, in ms.
 pub const TEST_CPU_LIMIT: &str = "RYN_TEST_CPU_LIMIT";
 
+/// `tools/readwyn-linux box` then builds with the incremental state of rustc.
+pub const INCREMENTAL: &str = "RYN_INCREMENTAL";
+
 pub const SKIP_PREFIX: &str = "skipped: ";
 
 /// A test that cannot run on a platform by design uses `cfg` or `#[ignore = "reason"]` instead.

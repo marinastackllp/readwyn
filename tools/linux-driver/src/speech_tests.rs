@@ -154,7 +154,8 @@ fn the_serial_of_the_usb_disk_of_each_seat_fits_qemu() {
 #[test]
 fn the_build_of_the_checks_comes_whole_into_the_vm() {
     use std::os::unix::fs::PermissionsExt;
-    let root = tempfile::tempdir().unwrap();
+    // Not below `/tmp/`, which the test replaces in each script.
+    let root = tempfile::tempdir_in("/dev/shm").unwrap();
     let path = |name: &str| root.path().join(name);
     let bash = |stubs: &str, script: &str| {
         let script = format!("{stubs}\n{script}")
