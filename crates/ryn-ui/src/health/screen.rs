@@ -957,7 +957,7 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         let book = finding.row.id;
         let row = finding_text(t, finding)
-            .id(("health-ignored-finding", index))
+            .id(("health-ignored-finding", book.0))
             .debug_selector(move || format!("health-ignored-finding {}", book.0));
         if !admin {
             return row;
@@ -987,7 +987,7 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         let book = finding.row.id;
         let row = finding_text(t, finding)
-            .id(("health-finding", index))
+            .id(("health-finding", book.0))
             .debug_selector(move || format!("health-finding {}", book.0));
         if !admin {
             return row;
@@ -1668,7 +1668,13 @@ fn duplicate_group(
     admin: bool,
     cx: &mut Context<LibraryWindow>,
 ) -> Div {
+    let books: Vec<u64> = group.books.iter().map(|book| book.row.id.0).collect();
     let mut head = div()
+        // The books, not the place: else "Not duplicates" keeps the focus, and the next Return
+        // answers for the group that moved up.
+        .id(gpui::SharedString::from(format!(
+            "duplicate-head-{books:?}"
+        )))
         .flex()
         .items_center()
         .gap(px(10.))

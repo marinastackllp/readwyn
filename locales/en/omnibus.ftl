@@ -70,6 +70,9 @@ omnibus-split-title = Split into books
 omnibus-split-help = Check each entry that starts a new book. A book runs to the next checked entry. Each new book gets the authors of this book, and no cover.
 # The placeholder of the title of a new book.
 omnibus-part-title = Title of the new book
+# The spoken description of an entry after Return on its name: it is ticked now, and the title
+# field stands in the place of the name.
+omnibus-part-checked-spoken = Checked. Tab goes to the title of the new book.
 # The count of a checked entry: "Book 2 · ~120 pages".
 omnibus-split-count = Book { $number } · ~{ $pages }
 omnibus-before-entry = { $entry } comes before the first checked entry: it is in no new book.

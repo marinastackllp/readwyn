@@ -49,6 +49,7 @@ omnibus-no-entry-to-split = Dieses Buch hat keinen Eintrag im Inhaltsverzeichnis
 omnibus-split-title = In Bücher aufteilen
 omnibus-split-help = Hake jeden Eintrag ab, mit dem ein neues Buch beginnt. Ein Buch reicht bis zum nächsten abgehakten Eintrag. Jedes neue Buch erhält die Autoren dieses Buchs und kein Cover.
 omnibus-part-title = Titel des neuen Buchs
+omnibus-part-checked-spoken = Abgehakt. Tab führt zum Titel des neuen Buchs.
 omnibus-split-count = Buch { $number } · ~{ $pages }
 omnibus-before-entry = { $entry } steht vor dem ersten abgehakten Eintrag: Dieser Teil ist in keinem neuen Buch.
 omnibus-before-text = Der Text vor dem ersten abgehakten Eintrag ist in keinem neuen Buch.

@@ -974,8 +974,11 @@ fn the_button_of_a_name_says_that_it_removes_it_and_the_removal_is_spoken() {
     );
     assert_eq!(
         focused(vcx),
-        Some((Role::TextInput, "Add author".to_owned())),
-        "the focus goes to the field of the authors"
+        Some((
+            Role::Dialog,
+            "Edit details of Middlemarch, by George Eliot".to_owned()
+        )),
+        "the focus goes to the sheet"
     );
 }
 
@@ -1261,8 +1264,11 @@ fn the_button_of_a_removed_name_stays_in_the_tree_as_the_focus_moves() {
     press(vcx, "enter");
     assert_eq!(
         focused(vcx),
-        Some((Role::TextInput, "Add author".to_owned())),
-        "the focus goes to the field of the authors"
+        Some((
+            Role::Dialog,
+            "Edit details of Middlemarch, by George Eliot".to_owned()
+        )),
+        "the focus goes to the sheet"
     );
     let nodes = tree(vcx);
     let (id, _) = dialog_of_sheet_ref(&nodes);

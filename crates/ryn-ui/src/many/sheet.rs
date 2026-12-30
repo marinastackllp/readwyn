@@ -511,16 +511,9 @@ impl LibraryWindow {
         }
     }
 
-    fn remove_many_name(
-        &mut self,
-        field: ManyField,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn remove_many_name(&mut self, field: ManyField, index: usize, cx: &mut Context<Self>) {
         if let Some(sheet) = self.many_to_change() {
             sheet.form.remove_name(field, index);
-            window.focus(&sheet.names(field).focus_handle(cx));
         }
         self.many_changed(cx);
     }
@@ -1478,12 +1471,12 @@ impl LibraryWindow {
             let place = ryn_view::edit::name_place_spoken(&edit_field, index + 1, count);
             let remove = sheet::name_remove(
                 t,
-                format!("many-remove-{field:?}-{index}"),
+                sheet::name_remove_id(&format!("{field:?}"), &form.names(field).names, index),
                 Some(tip.clone()),
             )
             .a11y(gpui::A11y::labeled(gpui::Role::Button, tip).description(place))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.remove_many_name(field, index, window, cx)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.remove_many_name(field, index, cx)
             }));
             let chip = name.clone();
             well = well.child(

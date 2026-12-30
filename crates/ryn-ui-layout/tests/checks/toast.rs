@@ -610,10 +610,11 @@ fn a_toast_with_undo_shows_for_its_full_time_after_a_slow_call_of_the_window() {
     assert_eq!(shown(&view, vcx), "");
 }
 
-/// The toast is the last in the order of Tab.
-fn shift_tab_to(vcx: &mut VisualTestContext, button: &str) {
+/// The toast is the last in the order of Tab. If the screen changed, Tab goes on from the place of
+/// the control that had the focus.
+pub fn shift_tab_to(vcx: &mut VisualTestContext, button: &str) {
     assert!(
-        press_to(vcx, "shift-tab", 3, Role::Button, button),
+        press_to(vcx, "shift-tab", 40, Role::Button, button),
         "{:?}",
         focused(vcx)
     );
@@ -653,7 +654,7 @@ fn a_busy_line_over_a_toast_hides_its_undo_from_the_pointer_the_keys_and_the_scr
     assert!(find_node(vcx, Role::Button, "Undo").is_some());
 }
 
-fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.state
             .begin_call(Some(ryn_text::text!("book-counting-words")));
@@ -662,7 +663,7 @@ fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext)
     settle(vcx);
 }
 
-fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.state
             .end_call(Some(ryn_text::text!("book-counting-words")));
@@ -671,9 +672,9 @@ fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-type Pressed = Box<dyn Fn() -> usize>;
+pub type Pressed = Box<dyn Fn() -> usize>;
 
-fn a_focused_button_of_a_toast<'a>(
+pub fn a_focused_button_of_a_toast<'a>(
     cx: &'a mut TestAppContext,
     button: &str,
 ) -> (Entity<LibraryWindow>, &'a mut VisualTestContext, Pressed) {
@@ -916,17 +917,24 @@ fn return_on_undo_of_a_held_change_leaves_the_keys_of_the_story_working() {
     assert_eq!(card(&view, vcx), Some(1));
 }
 
-#[test]
-fn the_3d_library_has_the_focus_while_a_busy_line_hides_the_focused_undo() {
-    let mut cx = TestAppContext::single();
+pub fn toast_over_the_3d_library(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = crate::library3d::fake();
     let panel = crate::health::panel();
     fake.health = panel.health;
     fake.details = panel.details;
-    let (view, vcx) = open_with(&mut cx, fake);
+    let (view, vcx) = open_with(cx, fake);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
     update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
     update(&view, vcx, |v, window, cx| v.enter_library_3d(window, cx));
+    (view, vcx)
+}
+
+#[test]
+fn the_3d_library_has_the_focus_while_a_busy_line_hides_the_focused_undo() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_3d_library(&mut cx);
     let before = focused(vcx);
     assert!(before.is_some(), "the scene has the focus");
     shift_tab_to(vcx, "Undo");

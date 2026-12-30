@@ -49,6 +49,7 @@ omnibus-no-entry-to-split = Dit boek heeft geen item in de inhoudsopgave waar he
 omnibus-split-title = Splits in boeken
 omnibus-split-help = Vink elk item aan waarmee een nieuw boek begint. Een boek loopt tot het volgende aangevinkte item. Elk nieuw boek krijgt de auteurs van dit boek en geen omslag.
 omnibus-part-title = Titel van het nieuwe boek
+omnibus-part-checked-spoken = Aangevinkt. Met de Tab-toets ga je naar de titel van het nieuwe boek.
 omnibus-split-count = Boek { $number } · ~{ $pages }
 omnibus-before-entry = { $entry } staat vóór het eerste aangevinkte item en zit in geen enkel nieuw boek.
 omnibus-before-text = De tekst vóór het eerste aangevinkte item zit in geen enkel nieuw boek.

@@ -46,6 +46,7 @@ omnibus-no-entry-to-split = 這本書沒有可用於分割的目錄項目。
 omnibus-split-title = 分割為多本書
 omnibus-split-help = 勾選每個開始一本新書的項目。每本書會延續到下一個勾選的項目。每本新書都沿用這本書的作者，且沒有封面。
 omnibus-part-title = 新書的書名
+omnibus-part-checked-spoken = 已勾選。Tab 可前往新書的書名。
 omnibus-split-count = 第 { $number } 本 · 約 { $pages }
 omnibus-before-entry = { $entry } 位於第一個勾選的項目之前：它不屬於任何新書。
 omnibus-before-text = 第一個勾選的項目之前的文字不屬於任何新書。

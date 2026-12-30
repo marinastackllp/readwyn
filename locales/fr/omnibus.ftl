@@ -52,6 +52,7 @@ omnibus-no-entry-to-split = Ce livre n’a aucune entrée de la table des matiè
 omnibus-split-title = Diviser en livres
 omnibus-split-help = Cochez chaque entrée qui commence un nouveau livre. Un livre va jusqu’à l’entrée cochée suivante. Chaque nouveau livre reçoit les auteurs de ce livre, et aucune couverture.
 omnibus-part-title = Titre du nouveau livre
+omnibus-part-checked-spoken = Entrée cochée. Tab mène au titre du nouveau livre.
 omnibus-split-count = Livre { $number } · ~{ $pages }
 omnibus-before-entry = L’entrée « { $entry } » précède la première entrée cochée : elle ne figure dans aucun nouveau livre.
 omnibus-before-text = Le texte qui précède la première entrée cochée ne figure dans aucun nouveau livre.
