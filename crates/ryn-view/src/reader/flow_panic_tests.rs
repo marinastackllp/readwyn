@@ -37,8 +37,7 @@ fn lay_out_with(model: &mut ReaderModel, scroll: bool) {
     });
 }
 
-/// The view Scroll after a turn back from chapter 1 into chapter 0, which is not loaded.
-fn turned_back_into_a_chapter_that_loads() -> ReaderModel {
+fn scroll_after_a_turn_back_into_a_chapter_that_loads() -> ReaderModel {
     let mut model = model(2, ReadingView::Pages);
     let pages = Geometry {
         scroll: false,
@@ -74,7 +73,7 @@ fn in_time<T: Send + 'static>(what: &str, work: impl FnOnce() -> T + Send + 'sta
 #[test]
 fn the_view_scroll_after_a_turn_back_into_a_chapter_that_loads_shows_its_last_page() {
     let (place, last, shown) = in_time("the view Scroll", || {
-        let mut model = turned_back_into_a_chapter_that_loads();
+        let mut model = scroll_after_a_turn_back_into_a_chapter_that_loads();
         for _ in 0..2 {
             model.update_column(scroll(HEIGHT), &FakeMeasure);
         }
@@ -100,7 +99,7 @@ fn the_view_scroll_after_a_turn_back_into_a_chapter_that_loads_shows_its_last_pa
 fn a_scroll_and_a_drag_before_the_chapter_loads_do_not_move_the_place() {
     for dy in [-50.0, 50.0] {
         let (moved, before, after) = in_time("a scroll", move || {
-            let mut model = turned_back_into_a_chapter_that_loads();
+            let mut model = scroll_after_a_turn_back_into_a_chapter_that_loads();
             let before = model.column_place();
             let moved = model.scroll_by(dy);
             (moved, before, model.column_place())
@@ -109,7 +108,7 @@ fn a_scroll_and_a_drag_before_the_chapter_loads_do_not_move_the_place() {
         assert_eq!(after, before, "a scroll by {dy}");
     }
     let at_edge = in_time("a drag", || {
-        turned_back_into_a_chapter_that_loads().drag_at_chapter_edge(-1.0, HEIGHT)
+        scroll_after_a_turn_back_into_a_chapter_that_loads().drag_at_chapter_edge(-1.0, HEIGHT)
     });
     assert!(at_edge, "no page above is known");
 }
