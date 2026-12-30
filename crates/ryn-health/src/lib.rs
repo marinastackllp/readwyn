@@ -405,8 +405,7 @@ impl dyn HealthHost + '_ {
         self.with_store(library, |store| {
             for book in books {
                 if !store.cache().book_exists(*book).map_err(store_error)? {
-                    // Not UI text: an error for developers: the app names only a book of the check.
-                    return Err(ApiError::not_found(format!("no book {book}")));
+                    return Err(ApiError::not_found(text!("core-book-gone")));
                 }
             }
             append(
@@ -497,8 +496,7 @@ impl dyn HealthHost + '_ {
     ) -> ApiResult<()> {
         self.with_store(library, |store| {
             if !store.cache().book_exists(book).map_err(store_error)? {
-                // Not UI text: an error for developers: the app names only a book of the check.
-                return Err(ApiError::not_found(format!("no book {book}")));
+                return Err(ApiError::not_found(text!("core-book-gone")));
             }
             append(
                 store,

@@ -167,8 +167,7 @@ pub fn live_book(store: &Store, book: BookId) -> ApiResult<BookId> {
     if store.cache().book_exists(live).map_err(store_error)? {
         return Ok(live);
     }
-    // Not UI text: an error for developers: the app names only a book of the list.
-    Err(ApiError::not_found(format!("no book {book}")))
+    Err(ApiError::not_found(text!("core-book-gone")))
 }
 
 pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail> {
@@ -176,8 +175,7 @@ pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail
         .cache()
         .book_without_notes(book, store.blobs())
         .map_err(store_error)?
-        // Not UI text: an error for developers: the app names only a book of the list.
-        .ok_or_else(|| ApiError::not_found(format!("no book {book}")))
+        .ok_or_else(|| ApiError::not_found(text!("core-book-gone")))
 }
 
 #[cfg(test)]
