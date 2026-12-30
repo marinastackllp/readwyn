@@ -6,6 +6,7 @@ use ryn_api::calls::*;
 use ryn_api::{ApiResult, ErrorMark};
 use ryn_client::Agent;
 use ryn_server::{LibraryLock, ServerConfig};
+use ryn_test_rules::waits::until_the_lock_is_free;
 
 use crate::one_computer::Home;
 
@@ -26,7 +27,9 @@ struct NeverAnswers {
 impl Agent for NeverAnswers {
     fn register(&self) -> ApiResult<()> {
         if let Some(folder) = &self.keeps_the_libraries_of {
-            *self.lock.lock().unwrap() = LibraryLock::try_take(folder)?;
+            *self.lock.lock().unwrap() = Some(until_the_lock_is_free(|| {
+                LibraryLock::try_take(folder).unwrap()
+            }));
         }
         Ok(())
     }

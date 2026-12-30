@@ -3539,9 +3539,9 @@ fn a_queue_that_cannot_go_still_gives_its_note_to_an_undo() {
 }
 
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
-    let lock = LibraryLock::try_take(&a.paths.app_support)
-        .unwrap()
-        .unwrap();
+    let lock = ryn_test_rules::waits::until_the_lock_is_free(|| {
+        LibraryLock::try_take(&a.paths.app_support).unwrap()
+    });
     let port = address.rsplit_once(':').unwrap().1.parse().unwrap();
     ServerConfig {
         enabled: true,
