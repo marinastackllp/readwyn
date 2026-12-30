@@ -20,7 +20,8 @@ pub fn letters(text: &str) -> impl Iterator<Item = (usize, &str)> {
 }
 
 pub fn fold_letter(letter: &str, out: &mut String) {
-    if letter.is_ascii() {
+    // The composition of one character changes no fold.
+    if letter.is_ascii() || letter.chars().nth(1).is_none() {
         letter.chars().for_each(|c| fold_char(c, out));
     } else {
         letter.nfc().for_each(|c| fold_char(c, out));

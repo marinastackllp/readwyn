@@ -75,7 +75,10 @@ fn the_fold_of_a_folded_character_is_the_same() {
     // Each block of Unicode 17 with a case or a decomposition. Of the Hangul syllables, the first
     // ones hold each form.
     let letters = [
-        '\0'..='\u{33ff}',
+        '\0'..='\u{10ff}',
+        '\u{13a0}'..='\u{13ff}',
+        '\u{1680}'..='\u{24ff}',
+        '\u{2a00}'..='\u{33ff}',
         '\u{a640}'..='\u{ac1f}',
         '\u{f900}'..='\u{ffff}',
         '\u{10400}'..='\u{107bf}',

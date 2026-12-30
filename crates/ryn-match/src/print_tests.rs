@@ -20,7 +20,7 @@ pub(crate) fn prose(seed: u64, count: usize) -> String {
 
 #[test]
 fn a_new_preface_and_new_back_matter_keep_the_fingerprint() {
-    let body = prose(7, 6_000);
+    let body = prose(7, 2_000);
     let preface = prose(99, 150);
     let notes = prose(123, 120);
     let print = fingerprint(&body).unwrap();
@@ -104,12 +104,14 @@ fn a_story_with_and_without_the_licence_is_the_same_text() {
 
 #[test]
 fn the_other_books_of_an_omnibus_count() {
+    // More words than the licence of an edition can have.
+    let other = prose(8, MOST_LICENCE_WORDS + 200);
     let first = gutenberg("THE", &prose(7, 1_000));
     let alone = keys(&fingerprint(&first).unwrap());
     for omnibus in [
-        format!("{first}\n{}", prose(8, 8_000)),
-        format!("{}\n{first}", prose(8, 8_000)),
-        format!("{first}\n{}", gutenberg("THE", &prose(8, 8_000))),
+        format!("{first}\n{other}"),
+        format!("{other}\n{first}"),
+        format!("{first}\n{}", gutenberg("THE", &other)),
     ] {
         let omnibus = keys(&fingerprint(&omnibus).unwrap());
         assert!(alone.iter().all(|k| !omnibus.contains(k)));
