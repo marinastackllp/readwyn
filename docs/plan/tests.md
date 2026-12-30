@@ -1,6 +1,6 @@
 # Plan: good tests that run fast
 
-State on 2026-12-29: steps 1 to 4 are done, and "The results" gives the numbers. Step 5 is open: the targets must hold for 20 landings in a row. Then delete this plan.
+State on 2026-12-30: step 4 is open again. The step `nextest` holds its target: its median was 144 s in the 20 landings from c7fc410a9 to dd6dfd9d5. The limits of one test do not hold: 135 of 2,177 window tests use more than 300 ms of CPU, and 428 of 10,575 unit tests use more than 50 ms. Some of the 428 use a real file, a real store, or a real server, so their limit is 2 s. Make each other test cheaper, then measure again through `tools/land`, and then delete this plan.
 
 Each test of the workspace gets an audit. If a test is not good, as "A good test" defines it, it is made good in its place. Tests that protect the same promise are merged. The work also removes the causes of a slow gate until the targets hold.
 
@@ -99,7 +99,7 @@ The fastest runs of the tests of `ryn-ui-layout` and of `ryn-core::checks` add u
 | What | Target | Now |
 |---|---|---|
 | The tests of the gate, without the compile, in a quiet run | 60 s at most | 56 s to 61 s |
-| The step `nextest`, compile included, median of 20 landings | 3 minutes at most | 4.5 minutes |
+| The step `nextest`, compile included, median of 20 landings | 3 minutes at most | 144 s |
 | One test of logic | 50 ms of CPU at most | 96 % of the unit tests |
 | One test of a window | 300 ms of CPU at most | 94 % of the window tests |
 | One test in the gate, of any kind | 2 s of CPU at most | All |

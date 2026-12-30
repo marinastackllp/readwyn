@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use ryn_api::BookAccessibility;
+use ryn_parse::clean::clean_value;
 
 use crate::FormatError;
 use crate::markup::Element;
@@ -83,18 +84,20 @@ pub(crate) fn from_package(opf: &Element) -> BookAccessibility {
     let claims: HashSet<&str> = of("dcterms:conformsto").filter_map(|e| e.id).collect();
     let certifier = of("a11y:certifiedby").find(|e| e.refines.is_none_or(|r| claims.contains(r)));
     if let Some(certifier) = certifier {
-        a.certifier = Some(cut(&certifier.value, MAX_VALUE_SIZE));
+        a.certifier = shown_name(&certifier.value);
         let of_certifier = |property: &'static str, may_stand_alone: bool| {
             of(property)
                 .find(|e| match e.refines {
                     None => may_stand_alone,
                     Some(r) => certifier.id == Some(r),
                 })
-                .map(|e| cut(&e.value, MAX_VALUE_SIZE))
+                .map(|e| e.value.as_str())
         };
-        a.certifier_credential = of_certifier("a11y:certifiercredential", true);
-        a.certification_date = of_certifier("dcterms:date", false);
-        a.certifier_report = of_certifier("a11y:certifierreport", true);
+        a.certifier_credential =
+            of_certifier("a11y:certifiercredential", true).and_then(shown_name);
+        a.certification_date = of_certifier("dcterms:date", false).and_then(shown_name);
+        a.certifier_report =
+            of_certifier("a11y:certifierreport", true).map(|report| cut(report, MAX_VALUE_SIZE));
     }
     a
 }
@@ -155,6 +158,10 @@ fn distinct<'v>(values: impl Iterator<Item = &'v str>) -> Vec<String> {
         .take(MAX_VALUES)
         .map(|v| cut(v, MAX_VALUE_SIZE))
         .collect()
+}
+
+fn shown_name(value: &str) -> Option<String> {
+    clean_value(value).map(|name| cut(&name, MAX_VALUE_SIZE))
 }
 
 fn single_spaced(text: &str) -> String {

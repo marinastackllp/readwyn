@@ -86,7 +86,7 @@ impl ComicView {
         background::run_past_close(
             &self.backend,
             cx,
-            store,
+            move |backend| store.run(backend),
             |_| true,
             |view, reply, cx| {
                 done(view, reply);

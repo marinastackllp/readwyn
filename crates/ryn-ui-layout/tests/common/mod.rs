@@ -710,6 +710,7 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("folder {}: {with:?}", folder.display()))
     }
     fn close_language_offer(&self, language: &str) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no offer of {language}"))
     }
     fn dismiss_crash_report(&self, report: &CrashReport) -> ApiResult<()> {
@@ -1613,6 +1614,9 @@ impl ryn_api::PartialBackend for Fake {
         }
     }
     fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+        if matches!(control, ListenControl::Speed(_)) {
+            self.saves()?;
+        }
         self.listen_controls.lock().unwrap().push(control.clone());
         if *control == ListenControl::Stop {
             *self.voice_reads.lock().unwrap() = false;
@@ -1681,6 +1685,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(TimeLeft::default())
     }
     fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<FontAdd> {
+        self.saves()?;
         self.stores(format!("font {}", file.display()))?;
         for (name, id, family, system_family) in [
             ("booker.ttf", 77, "Booker", None),
@@ -1702,6 +1707,7 @@ impl ryn_api::PartialBackend for Fake {
         Err(ApiError::invalid("This file is not a font."))
     }
     fn remove_reader_font(&self, font: u64, _: Option<&[PathBuf]>) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no font {font}"))
     }
     fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {

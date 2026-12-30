@@ -9,6 +9,7 @@ use ryn_view::listen::model::{self, SPEEDS};
 use ryn_view::listen::picker::PickerBook;
 use ryn_view::listen::reader::{self as reader_listen, ListenOffer};
 use ryn_view::reader::continuous::{Reach, ReadBy};
+use ryn_view::reader::place::setting_not_saved;
 
 use crate::job_notice;
 use crate::listen::picker::{PickerEvent, VoicePickerSheet};
@@ -523,6 +524,7 @@ impl ReaderView {
             }
         };
         if is_speed {
+            let work = move |backend: &dyn Backend| work(backend).map_err(setting_not_saved);
             self.store(cx, Touched::listen_speed(), work, done);
         } else {
             self.call(cx, work, done);
@@ -562,13 +564,17 @@ impl ReaderView {
         let stores = open_stores(cx);
         let book = self.model.doc.book.book;
         let store = library.map(|of| listen::begin_voice_of_book(&stores, of, book, voice));
-        self.call(
+        background::run_past_close(
+            &self.backend,
             cx,
-            move |backend| Ok(listen::listen_after(backend, store, &then)),
-            |view, reply, cx| {
-                view.apply_voice_choice(reply);
+            move |backend| Some(listen::listen_after(backend, store, &then)),
+            |view| !view.model.pages.closed,
+            |view, after, cx| {
+                view.apply_voice_choice(after.reply);
                 view.refresh_book_voices(cx);
+                cx.notify();
             },
+            |after| Some(Change::SettingNotStored(after.stored.err()?.message)),
         );
     }
 

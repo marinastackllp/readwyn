@@ -710,8 +710,12 @@ impl NoteStore {
     pub fn failure(&self) -> Option<String> {
         let notes = self.notes.notes.lock();
         let kept = notes.kept.iter().find(|k| k.number == self.number)?;
-        kept.failure.clone()
+        kept.failure.as_deref().map(note_not_saved_text)
     }
+}
+
+pub fn note_not_saved_text(reason: &str) -> String {
+    ryn_text::text!("reader-note-not-saved", reason = reason)
 }
 
 impl ReaderModel {

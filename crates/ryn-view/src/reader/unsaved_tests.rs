@@ -81,7 +81,7 @@ fn a_failed_store_keeps_the_text_also_for_the_next_reader() {
     assert!(note.run(&library(true)).is_err());
     assert_eq!(
         note.failure().as_deref(),
-        Some("The other computer is offline.")
+        Some("The note was not saved. The other computer is offline.")
     );
     assert_eq!(model.reopen_note(&note).as_deref(), Some("typed"));
     drop(model);
