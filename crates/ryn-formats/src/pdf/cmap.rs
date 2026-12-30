@@ -32,7 +32,7 @@ const MAX_CODE_TEXT_UNITS: usize = 256;
 
 /// The most bytes of text that the expansion of the ranges of a CMap makes. A larger CMap is not
 /// expanded.
-const MAX_RANGE_TEXT_BYTES: usize = 8 * 1024 * 1024;
+const MAX_RANGE_TEXT_BYTES: usize = if cfg!(test) { 128 << 10 } else { 8 << 20 };
 
 /// The most codespace ranges of a CMap. Each code of the text checks every one of them; real CMaps
 /// have a few.

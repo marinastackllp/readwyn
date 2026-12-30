@@ -134,10 +134,9 @@ fn ellipsize<E: TextEngine>(
     if line.width() <= length {
         return line;
     }
-    let mut chars: Vec<char> = text.chars().collect();
-    while chars.len() > 1 {
-        chars.pop();
-        let s: String = chars.iter().collect::<String>().trim_end().to_string() + "…";
+    let cuts = text.char_indices().map(|(at, _)| at).skip(1);
+    for cut in cuts.collect::<Vec<_>>().into_iter().rev() {
+        let s = text[..cut].trim_end().to_owned() + "…";
         let line = engine.line(face, size, &s, tracking);
         if line.width() <= length {
             return line;

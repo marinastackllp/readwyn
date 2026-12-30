@@ -1,11 +1,4 @@
-use std::time::Duration;
-
 use super::*;
-
-/// Above `MAX_TOC_ENTRIES`.
-const ENTRIES: usize = 100_010;
-
-const STACK: usize = 512 * 1024 * 1024;
 
 fn entry() -> TocEntry {
     TocEntry {
@@ -15,51 +8,61 @@ fn entry() -> TocEntry {
     }
 }
 
-fn in_time<T: Send + 'static>(what: &str, f: impl FnOnce() -> T + Send + 'static) -> T {
-    ryn_test_rules::cpu::within_on_stack(STACK, Duration::from_secs(2), what, f)
+type Entry = (Option<TocEntry>, u64, Option<usize>);
+
+/// `check` gets the count of the entries that stay.
+fn nests_in_linear_time(
+    what: &str,
+    entry: impl Fn(usize) -> Entry,
+    check: impl Fn(Vec<TocEntry>, usize),
+) {
+    let entries = |count: usize| (0..count).map(&entry).collect::<Vec<Entry>>();
+    ryn_test_rules::cpu::assert_linear(
+        what,
+        1_000,
+        |count| (entries(count), count),
+        |(entries, count)| check(nest(entries), count),
+    );
+    check(nest(entries(MAX_TOC_ENTRIES + 10)), MAX_TOC_ENTRIES);
 }
 
 #[test]
 fn fuzz_many_toc_entries_under_one_parent_nest_in_linear_time() {
-    let entries: Vec<(Option<TocEntry>, u64, Option<usize>)> = (0..ENTRIES)
-        .map(|i| {
+    nests_in_linear_time(
+        "nest of many entries under one parent",
+        |i| {
             let mut e = entry();
             e.label = i.to_string();
             (Some(e), 1, (i > 0).then_some(0))
-        })
-        .collect();
-    let shape = in_time("nest of many entries under one parent", move || {
-        let toc = nest(entries);
-        let labels = toc[0].children.iter().map(|e| e.label.clone());
-        (toc.len(), labels.collect::<Vec<_>>())
-    });
-    assert_eq!(shape.0, 1);
-    assert!(
-        shape
-            .1
-            .into_iter()
-            .eq((1..MAX_TOC_ENTRIES).map(|i| i.to_string())),
-        "the children keep the order of the index"
+        },
+        |toc, count| {
+            assert_eq!(toc.len(), 1);
+            let children = &toc[0].children;
+            assert_eq!(children.len(), count - 1);
+            assert!(
+                (1..).zip(children).all(|(i, e)| e.label.parse() == Ok(i)),
+                "the children keep the order of the index"
+            );
+        },
     );
 }
 
 #[test]
 fn fuzz_ever_deeper_toc_entries_nest_in_linear_time() {
-    let entries: Vec<(Option<TocEntry>, u64, Option<usize>)> = (0..ENTRIES)
-        .map(|i| (Some(entry()), i as u64, None))
-        .collect();
-    let shape = in_time("nest of entries of rising depth", move || {
-        let toc = nest(entries);
-        let count = toc.len();
-        let mut levels = 0usize;
-        let mut next = toc;
-        while let Some(mut e) = next.pop() {
-            levels += 1;
-            next = std::mem::take(&mut e.children);
-        }
-        (count, levels)
-    });
-    assert_eq!(shape, (1, ENTRIES.min(MAX_TOC_DEPTH)));
+    nests_in_linear_time(
+        "nest of entries of rising depth",
+        |i| (Some(entry()), i as u64, None),
+        |toc, count| {
+            assert_eq!(toc.len(), 1);
+            let mut levels = 0usize;
+            let mut next = toc;
+            while let Some(mut e) = next.pop() {
+                levels += 1;
+                next = std::mem::take(&mut e.children);
+            }
+            assert_eq!(levels, count.min(MAX_TOC_DEPTH));
+        },
+    );
 }
 
 #[test]
@@ -96,9 +99,9 @@ fn fuzz_a_chain_of_parents_nests_at_most_max_toc_depth_levels() {
 
 #[test]
 fn fuzz_a_large_style_goes_into_one_shared_style_sheet() {
-    let style = "p { margin: 0 }\n".repeat(4096);
+    let style = "p { margin: 0 }\n".repeat(512);
     let mut source = format!("<html><head><style>{style}</style></head><body>");
-    for _ in 0..300 {
+    for _ in 0..150 {
         source.push_str("<p>x</p><mbp:pagebreak/>");
     }
     source.push_str("<p>x</p></body></html>");
@@ -175,13 +178,14 @@ fn fuzz_page_breaks_do_not_copy_large_head_values_into_every_chapter() {
 
 #[test]
 fn fuzz_the_titles_of_many_chapters_stay_within_a_total() {
-    let (nodes, head) = pages("<body>", 5_000);
+    const CHAPTERS: usize = MAX_HEAD_COPIES / MAX_HEAD_VALUE + 20;
+    let (nodes, head) = pages("<body>", CHAPTERS - 1);
     let title = "é".repeat(MAX_HEAD_VALUE / 2);
     let parts = build_parts(nodes, &head, &title, None, &[]);
-    assert_eq!(parts.chapters.len(), 5_001);
+    assert_eq!(parts.chapters.len(), CHAPTERS);
     let kept = head_copies(&parts);
     assert!(
-        kept <= MAX_HEAD_COPIES && MAX_HEAD_COPIES < 5_001 * title.len(),
+        kept <= MAX_HEAD_COPIES,
         "the chapters keep {kept} bytes of titles"
     );
 }

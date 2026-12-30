@@ -11,11 +11,11 @@ use crate::FormatError;
 
 /// For the dictionaries of one block, which decode at the same time. The largest preset of 7-Zip
 /// has a dictionary of 256 MiB.
-const MAX_DICTIONARY_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_DICTIONARY_BYTES: u64 = if cfg!(test) { 16 << 20 } else { 512 << 20 };
 
 /// `sevenz_rust2` reserves about 100 bytes for each byte of a header that declares many files. A
 /// comic needs about 160 bytes of header for each page.
-const MAX_HEADER_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_HEADER_BYTES: u64 = if cfg!(test) { 64 << 10 } else { 4 << 20 };
 
 /// Each coder has buffers of its own beside its dictionary. `sevenz_rust2` has this limit only
 /// for a block with a BCJ2 coder.

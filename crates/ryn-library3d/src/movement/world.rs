@@ -303,9 +303,22 @@ impl World {
     }
 
     pub fn is_free(&self, x: f64, z: f64, feet_y: f64) -> bool {
-        !self
-            .near(x, z)
-            .any(|s| s.overlaps(x, z, TOLERANCE) && s.blocks(x, z, feet_y))
+        // Each step of a walk asks this many times. `near` costs more, because it gives each solid
+        // once: here, a second check of a solid changes nothing.
+        for cx in cell_range(x - RADIUS, x + RADIUS) {
+            for cz in cell_range(z - RADIUS, z + RADIUS) {
+                let Some(k) = self.cell_index(cx, cz) else {
+                    continue;
+                };
+                for &i in &self.cells[k] {
+                    let s = &self.solids[i as usize];
+                    if s.overlaps(x, z, TOLERANCE) && s.blocks(x, z, feet_y) {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
     }
 
     pub(crate) fn resolve(&self, mut x: f64, mut z: f64, feet_y: f64) -> Option<Resolved> {

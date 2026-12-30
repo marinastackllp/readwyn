@@ -260,7 +260,7 @@ fn a_title_page_shows_the_title_and_the_author_centred_with_wide_margins() {
         author: "Ursula K. Le Guin".into(),
         ..SpineText::default()
     };
-    let (w, h) = (256usize, 385usize);
+    let (w, h) = (192usize, 289usize);
     for (seed, shows_author) in [(0, true), (5, true), (2, false)] {
         let style = SpineStyle {
             seed,

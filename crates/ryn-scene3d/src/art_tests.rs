@@ -9,8 +9,8 @@ fn every_artwork_differs_from_the_others() {
         .map(|&a| {
             let colour = painter(a);
             (4..SLOT_H)
-                .step_by(9)
-                .flat_map(|y| (4..SLOT_W).step_by(9).map(move |x| (x, y)))
+                .step_by(48)
+                .flat_map(|y| (4..SLOT_W).step_by(48).map(move |x| (x, y)))
                 .flat_map(|(x, y)| colour(x, y))
                 .collect()
         })

@@ -122,11 +122,14 @@ fn a_list_counts_down_over_a_page_break() {
 
 #[test]
 fn a_long_list_goes_on_with_the_next_number_in_the_next_chapter() {
-    let note = "word ".repeat(200);
-    let notes: String = (1..=300).map(|n| format!("<li>n{n} {note}</li>")).collect();
+    const NOTES: usize = 30;
+    let note = "word ".repeat(2 * MAX_CHAPTER_TEXT / 5 / NOTES);
+    let notes: String = (1..=NOTES)
+        .map(|n| format!("<li>n{n} {note}</li>"))
+        .collect();
     let chapters = items(&format!("<ol>{notes}</ol>"));
     assert!(chapters.len() > 1, "the size splits the list");
-    let expected: Vec<String> = (1..=300).map(|n| format!("{n}.n{n}")).collect();
+    let expected: Vec<String> = (1..=NOTES).map(|n| format!("{n}.n{n}")).collect();
     assert_eq!(chapters.join(" "), expected.join(" "));
 }
 

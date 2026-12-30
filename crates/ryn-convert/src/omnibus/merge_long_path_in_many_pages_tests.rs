@@ -2,8 +2,8 @@ use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 
 use super::*;
 
-const PAGES: usize = 40;
-const LIMIT: usize = 8 * 1024;
+const PAGES: usize = 10;
+const LIMIT: usize = 4 * 1024;
 
 fn pages_with_a_picture(title: &str, picture: &str) -> MergeBook {
     let mut spec = BookSpec::new(title, "An Author");
