@@ -63,6 +63,7 @@ core-format-already = Het boek heeft al een { $format }-bestand.
 core-no-book-file = { $title } heeft geen boekbestand
 core-no-text-to-count = Het boek heeft geen tekst om te tellen. Het aantal woorden en het aantal pagina’s blijven zoals ze waren.
 core-book-gone = Het boek staat niet meer in de bibliotheek. Kies een ander boek.
+core-highlight-gone = De markering staat niet meer in het boek. Kies een andere markering.
 core-page-too-large = De pagina is te groot om te tonen: { $width } x { $height } pixels. Blader om verder te lezen.
 core-page-damaged = De pagina is beschadigd of is geen afbeelding. Blader om verder te lezen.
 core-page-too-complex = De pagina is te complex om te tonen. Blader om verder te lezen.

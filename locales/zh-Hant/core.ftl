@@ -63,6 +63,7 @@ core-format-already = 這本書已有 { $format } 檔案。
 core-no-book-file = 《{ $title }》沒有書籍檔案
 core-no-text-to-count = 這本書沒有可計算的文字。它的字數和頁數維持不變。
 core-book-gone = 這本書已不在書庫中。請選擇其他書籍。
+core-highlight-gone = 這個螢光標記已不在書中。請選擇其他螢光標記。
 core-page-too-large = 頁面太大，無法顯示：{ $width } x { $height } 像素。請翻頁繼續閱讀。
 core-page-damaged = 此頁面已損毀，或不是影像。請翻頁繼續閱讀。
 core-page-too-complex = 此頁面太複雜，無法顯示。請翻頁繼續閱讀。

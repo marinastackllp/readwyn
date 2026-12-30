@@ -91,6 +91,9 @@ core-no-book-file = { $title } has no book file
 core-no-text-to-count = The book has no text to count. Its word count and page count stay as they were.
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = The book is no longer in the library. Choose another book.
+# Another window or another device deleted the highlight. The message can fill `$reason` of
+# reader-highlight-colour-not-saved and of reader-note-not-saved.
+core-highlight-gone = The highlight is no longer in the book. Choose another highlight.
 core-page-too-large = The page is too large to show: { $width } x { $height } pixels. Turn the page to read on.
 # The placeholder of a comic page whose bytes are no picture that the reader shows.
 core-page-damaged = The page is damaged, or it isn’t a picture. Turn the page to read on.

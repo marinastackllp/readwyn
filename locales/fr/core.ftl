@@ -63,6 +63,7 @@ core-format-already = Le livre a déjà un fichier { $format }.
 core-no-book-file = « { $title } » n’a pas de fichier de livre
 core-no-text-to-count = Le livre n’a pas de texte à compter. Son nombre de mots et son nombre de pages restent inchangés.
 core-book-gone = Le livre n’est plus dans la bibliothèque. Choisissez un autre livre.
+core-highlight-gone = Le surlignage n’est plus dans le livre. Choisissez un autre surlignage.
 core-page-too-large = La page est trop grande pour être affichée : { $width } x { $height } pixels. Tournez la page pour continuer la lecture.
 core-page-damaged = La page est endommagée, ou ce n’est pas une image. Tournez la page pour continuer la lecture.
 core-page-too-complex = La page est trop complexe pour être affichée. Tournez la page pour continuer la lecture.

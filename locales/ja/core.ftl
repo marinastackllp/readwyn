@@ -63,6 +63,7 @@ core-format-already = この本にはすでに{ $format }ファイルがあり�
 core-no-book-file = { $title }には本のファイルがありません
 core-no-text-to-count = この本には数えるテキストがありません。語数とページ数は元のままです。
 core-book-gone = この本はもうライブラリにありません。別の本を選択してください。
+core-highlight-gone = このハイライトはもう本にありません。別のハイライトを選択してください。
 core-page-too-large = ページが大きすぎて表示できません：{ $width }×{ $height }ピクセル。ページをめくって読み進めてください。
 core-page-damaged = このページは壊れているか、画像ではありません。ページをめくって読み進めてください。
 core-page-too-complex = このページは複雑すぎて表示できません。ページをめくって読み進めてください。

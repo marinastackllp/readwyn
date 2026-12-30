@@ -63,6 +63,7 @@ core-format-already = 이 책에는 이미 { $format } 파일이 있습니다.
 core-no-book-file = { $title }에 책 파일이 없습니다
 core-no-text-to-count = 이 책에는 셀 텍스트가 없습니다. 단어 수와 페이지 수는 그대로 유지됩니다.
 core-book-gone = 이 책은 더 이상 서재에 없습니다. 다른 책을 선택하십시오.
+core-highlight-gone = 이 하이라이트는 더 이상 책에 없습니다. 다른 하이라이트를 선택하십시오.
 core-page-too-large = 페이지가 너무 커서 표시할 수 없습니다: { $width } x { $height }픽셀. 페이지를 넘겨 계속 읽으십시오.
 core-page-damaged = 페이지가 손상되었거나 이미지가 아닙니다. 페이지를 넘겨 계속 읽으십시오.
 core-page-too-complex = 페이지가 너무 복잡하여 표시할 수 없습니다. 페이지를 넘겨 계속 읽으십시오.
