@@ -347,3 +347,99 @@ fn a_late_reply_to_a_choice_in_the_wait_does_not_close_the_player(cx: &mut gpui:
         assert!(listening.reader.read_with(listening.cx, open));
     }
 }
+
+#[gpui::test]
+fn a_control_just_after_listen_does_not_close_the_player(cx: &mut gpui::TestAppContext) {
+    let pause: Act = |reader, cx| reader.listen_control(ListenControl::Pause, cx);
+    for control in [FASTER, PICKS_EMMA_AS_A_MEMBER, pause, BACK, PAUSE] {
+        let mut listening = finished(cx);
+        listening.act(JUMP);
+        *listening.backend.voice.lock().unwrap() = ryn_api::ListenState::default();
+        listening.reader.update(listening.cx, |reader, cx| {
+            reader.toggle_listen(cx);
+            assert!(!reader.model.listen.awaits_page());
+            control(reader, cx);
+        });
+        listening.cx.run_until_parked();
+        let listen = |reader: &ReaderView, _: &gpui::App| {
+            (reader.model.listen.open, reader.model.listen.plays())
+        };
+        assert_eq!(
+            listening.reader.read_with(listening.cx, listen),
+            (true, true)
+        );
+        assert_eq!(starts(&listening).len(), 1);
+    }
+}
+
+fn after_a_failed_voice<'a>(cx: &'a mut gpui::TestAppContext) -> Listening<'a> {
+    let mut listening = finished(cx);
+    listening.act(JUMP);
+    listening.act(ReaderView::toggle_listen);
+    listening.hear(1, 70);
+    listening.voice_is(ListenStatus::Failed("No sound.".into()));
+    listening.backend.starts.lock().unwrap().clear();
+    listening
+}
+
+fn presses_play(listening: &mut Listening<'_>, waits: bool) {
+    listening.reader.update(listening.cx, |reader, cx| {
+        if waits {
+            let pages = &mut reader.model.pages;
+            pages.chapters.remove(&LAST_CHAPTER);
+            pages.layouts.remove(&LAST_CHAPTER);
+            pages.paginators.remove(&LAST_CHAPTER);
+            reader.go_to(LAST_CHAPTER, end_of(&Reads::default()), cx);
+        }
+        reader.play_pause(cx);
+        assert_eq!(reader.model.listen.awaits_page(), waits);
+        assert!(
+            reader.tasks.listen_poll.is_none(),
+            "the poll of the old voice"
+        );
+    });
+}
+
+fn space_tries_a_refused_start_again(cx: &mut gpui::TestAppContext, waits: bool) {
+    for has_failed in [false, true] {
+        let mut listening = if has_failed {
+            after_a_failed_voice(cx)
+        } else {
+            finished(cx)
+        };
+        *listening.backend.refuses.lock().unwrap() = true;
+        presses_play(&mut listening, waits);
+        the_page_loads(&mut listening);
+        assert_eq!(starts(&listening), []);
+        *listening.backend.refuses.lock().unwrap() = false;
+        answers(&listening.backend);
+        listening.act(ReaderView::play_pause);
+        assert_eq!(starts(&listening).len(), 1, "failed before: {has_failed}");
+        assert_eq!(state(&mut listening).0, ListenStatus::Preparing);
+    }
+}
+
+#[gpui::test]
+fn space_tries_again_after_a_refused_start(cx: &mut gpui::TestAppContext) {
+    space_tries_a_refused_start_again(cx, false);
+}
+
+#[gpui::test]
+fn space_tries_again_after_a_refused_start_of_the_wait(cx: &mut gpui::TestAppContext) {
+    space_tries_a_refused_start_again(cx, true);
+}
+
+#[gpui::test]
+fn listen_from_a_word_before_the_reply_of_a_start_starts_there(cx: &mut gpui::TestAppContext) {
+    let mut listening = after_a_failed_voice(cx);
+    listening.voice_is(ListenStatus::Ended);
+    listening.backend.controls.lock().unwrap().clear();
+    listening.reader.update(listening.cx, |reader, cx| {
+        reader.play_pause(cx);
+        reader.listen_from(1, 350, cx);
+    });
+    listening.cx.run_until_parked();
+    assert_eq!(*listening.backend.controls.lock().unwrap(), []);
+    let last = starts(&listening).pop();
+    assert_eq!(last, Some(((path_of(1), 350), None)));
+}

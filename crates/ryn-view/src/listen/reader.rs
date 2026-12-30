@@ -44,6 +44,9 @@ pub struct ReaderListen {
     pub next_start_voice: Option<String>,
     /// Listen began before a page showed, and the voice starts at the top of that page.
     awaits_page: bool,
+    /// The last start has no reply yet, so each state of the backend can be from before it.
+    starting: bool,
+    starts: Asks,
     pub followed: Option<(u32, Range<u32>)>,
     /// `followed` is a passage without word times, and the voice is somewhere in it.
     in_passage: bool,
@@ -166,6 +169,7 @@ impl ReaderListen {
             speed: self.state.speed,
             ..ListenState::default()
         };
+        self.starting = false;
         self.awaits_page = true;
     }
 
@@ -188,15 +192,29 @@ impl ReaderListen {
         matches!(control, ListenControl::Speed(_))
     }
 
-    /// `stopped`: of `begin_start`. A later start can prepare its voice already.
-    pub fn start_failed(&mut self, stopped: &AtomicBool) {
-        let is_stopped = stopped.load(Ordering::SeqCst);
-        if !is_stopped && self.state.status == ListenStatus::Preparing {
+    pub fn before_start(&self) -> bool {
+        self.awaits_page || self.starting
+    }
+
+    pub fn start_failed(&mut self, start: u64) {
+        if self.end_start(start) && self.state.status == ListenStatus::Preparing {
             self.state.status = ListenStatus::Off;
         }
     }
 
-    pub fn begin_start(&mut self) -> Arc<AtomicBool> {
+    /// False: the player closed, or a later start began.
+    pub fn end_start(&mut self, start: u64) -> bool {
+        let is_current = self.starting && self.starts.is_latest(start);
+        if is_current {
+            self.starting = false;
+            // No state that the backend was asked for before this reply changes the player.
+            self.polls.end_all();
+            self.choosing = false;
+        }
+        is_current
+    }
+
+    pub fn begin_start(&mut self) -> (u64, Arc<AtomicBool>) {
         if self.awaits_page {
             self.awaits_page = false;
             self.state.status = ListenStatus::Preparing;
@@ -204,7 +222,8 @@ impl ReaderListen {
         if self.stopped.load(Ordering::SeqCst) {
             self.stopped = Arc::default();
         }
-        self.stopped.clone()
+        self.starting = true;
+        (self.starts.ask(), self.stopped.clone())
     }
 
     pub fn apply_start(&mut self, start: ListenStart) {
@@ -238,7 +257,7 @@ impl ReaderListen {
     }
 
     pub fn apply_state(&mut self, state: ListenState) -> Option<NewPlace> {
-        if self.awaits_page {
+        if self.before_start() {
             return None;
         }
         let mut sentence = (
@@ -388,8 +407,11 @@ impl ReaderListen {
         }
         match self.state.status {
             ListenStatus::Playing | ListenStatus::Preparing => PlayPause::Pause,
-            ListenStatus::Failed(_) | ListenStatus::Ended => PlayPause::Start,
-            ListenStatus::Paused | ListenStatus::Off => PlayPause::Resume,
+            ListenStatus::Paused => PlayPause::Resume,
+            ListenStatus::Failed(_) | ListenStatus::Ended | ListenStatus::Off if self.starting => {
+                PlayPause::Nothing
+            }
+            ListenStatus::Failed(_) | ListenStatus::Ended | ListenStatus::Off => PlayPause::Start,
         }
     }
 
@@ -432,6 +454,7 @@ impl ReaderListen {
         self.followed = None;
         self.state = ListenState::default();
         self.choosing = false;
+        self.starting = false;
         self.awaits_page = false;
         self.next_start_voice = None;
         self.stopped.store(true, Ordering::SeqCst);
@@ -468,14 +491,21 @@ impl ReaderListen {
         self.choosing = true;
     }
 
-    pub fn apply_choice(&mut self, state: ListenState) -> Option<NewPlace> {
+    pub fn choice_mark(&self) -> u64 {
+        self.polls.last()
+    }
+
+    pub fn apply_choice(&mut self, choice: u64, state: ListenState) -> Option<NewPlace> {
+        if !self.polls.is_latest(choice) {
+            return None;
+        }
         self.choosing = false;
         self.apply_state(state)
     }
 
     pub fn begin_seek(&mut self) -> u64 {
         self.begin_choice();
-        self.polls.last()
+        self.choice_mark()
     }
 
     /// The old place plays until the seek ends, so only its reply restarts the follow.
@@ -484,23 +514,19 @@ impl ReaderListen {
             return None;
         }
         self.restart_follow();
-        self.apply_choice(state)
+        self.apply_choice(seek, state)
     }
 
-    pub fn seek_failed(&mut self, seek: u64) {
-        if self.polls.is_latest(seek) {
-            self.choice_failed();
+    pub fn choice_failed(&mut self, choice: u64) {
+        if self.polls.is_latest(choice) {
+            self.choosing = false;
         }
-    }
-
-    pub fn choice_failed(&mut self) {
-        self.choosing = false;
     }
 
     /// A state from before the backend had the choice would give the voice chip the old voice
     /// again.
     pub fn poll_mark(&self) -> Option<u64> {
-        (!self.choosing).then_some(self.polls.last())
+        (!self.choosing && !self.before_start()).then_some(self.polls.last())
     }
 
     pub fn poll_is_current(&self, mark: Option<u64>) -> bool {

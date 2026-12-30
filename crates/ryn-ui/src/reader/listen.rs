@@ -1,5 +1,3 @@
-use std::sync::atomic::Ordering;
-
 use ryn_api::{ListenControl, ListenStatus, VoiceQuality};
 use ryn_text::text;
 
@@ -142,6 +140,7 @@ impl ReaderView {
     fn start_listening(&mut self, cx: &mut Context<Self>) {
         self.finish_turn(cx);
         if self.model.awaits_last_page() {
+            self.tasks.listen_poll = None;
             self.model.listen.await_page();
             self.call_result(
                 cx,
@@ -192,8 +191,8 @@ impl ReaderView {
         );
         request.voice = self.model.listen.next_start_voice.take();
         let language = reader_listen::listening_language(&self.model.doc.book);
-        let stopped = self.model.listen.begin_start();
-        let stop = stopped.clone();
+        self.tasks.listen_poll = None;
+        let (listen_start, stop) = self.model.listen.begin_start();
         self.call_result(
             cx,
             move |backend| {
@@ -205,12 +204,12 @@ impl ReaderView {
                 let (start, voices) = match reply {
                     Ok(started) => started,
                     Err(error) => {
-                        view.model.listen.start_failed(&stopped);
+                        view.model.listen.start_failed(listen_start);
                         view.show_failure(error);
                         return true;
                     }
                 };
-                if stopped.load(Ordering::SeqCst) {
+                if !view.model.listen.end_start(listen_start) {
                     return true;
                 }
                 view.model.listen.voices = voices;
@@ -277,8 +276,7 @@ impl ReaderView {
             if starts {
                 self.start_listening(cx);
             }
-            // A start that succeeds polls again after its reply. A state from before it is off, and
-            // would close the player.
+            // A start that succeeds polls again after its reply.
             return !starts;
         }
         // The answer of the page to a word can change the way back to the voice.
@@ -509,18 +507,13 @@ impl ReaderView {
     }
 
     fn listen_from(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
-        let awaits_page = self.model.listen.awaits_page();
         let goes_on = self.model.listen.bar_shows()
-            && !awaits_page
+            && !self.model.listen.before_start()
             && !matches!(
                 self.model.listen.state.status,
                 ListenStatus::Off | ListenStatus::Failed(_)
             );
         if !goes_on {
-            if awaits_page {
-                // Its next poll would read a state from before the start.
-                self.tasks.listen_poll = None;
-            }
             self.start_listening_at(chapter, offset, true, cx);
             return;
         }
@@ -546,7 +539,7 @@ impl ReaderView {
                         }
                     }
                     Err(error) => {
-                        view.model.listen.seek_failed(seek);
+                        view.model.listen.choice_failed(seek);
                         view.show_failure(error);
                     }
                 }
@@ -559,14 +552,7 @@ impl ReaderView {
     fn listen_control(&mut self, control: ListenControl, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
         cx.notify();
-        if self.model.listen.awaits_page() {
-            if self.model.listen.control_in_wait(&control) {
-                let work = move |backend: &dyn Backend| {
-                    listen::control(backend, &control).map_err(setting_not_saved)
-                };
-                // The reply can be a state from before the start, which would close the player.
-                self.store(cx, Touched::listen_speed(), work, |_, _, _| {});
-            }
+        if self.model.listen.awaits_page() && !self.model.listen.control_in_wait(&control) {
             return;
         }
         if control == ListenControl::Pause {
@@ -574,8 +560,10 @@ impl ReaderView {
         }
         let is_speed = matches!(control, ListenControl::Speed(_));
         let work = move |backend: &dyn Backend| listen::control(backend, &control);
-        let done = |view: &mut Self, state, cx: &mut Context<Self>| {
-            if view.model.listen.apply_state(state).is_some() {
+        let mark = self.model.listen.poll_mark();
+        let done = move |view: &mut Self, state, cx: &mut Context<Self>| {
+            let listen = &mut view.model.listen;
+            if listen.poll_is_current(mark) && listen.apply_state(state).is_some() {
                 view.follow_voice(cx);
             }
         };
@@ -619,14 +607,15 @@ impl ReaderView {
         let stores = open_stores(cx);
         let book = self.model.doc.book.book;
         let then = (!self.model.listen.awaits_page()).then_some(then);
+        let choice = self.model.listen.choice_mark();
         let store = library.map(|of| listen::begin_voice_of_book(&stores, of, book, voice));
         background::run_past_close(
             &self.backend,
             cx,
             move |backend| Some(listen::listen_after(backend, store, then.as_ref())),
             |view| !view.model.pages.closed,
-            |view, after, cx| {
-                view.apply_voice_choice(after.reply);
+            move |view, after, cx| {
+                view.apply_voice_choice(choice, after.reply);
                 view.refresh_book_voices(cx);
                 cx.notify();
             },
@@ -634,14 +623,14 @@ impl ReaderView {
         );
     }
 
-    fn apply_voice_choice(&mut self, reply: ApiResult<Option<ryn_api::ListenState>>) {
+    fn apply_voice_choice(&mut self, choice: u64, reply: ApiResult<Option<ryn_api::ListenState>>) {
         match reply {
             Ok(None) => {}
             Ok(Some(state)) => {
-                self.model.listen.apply_choice(state);
+                self.model.listen.apply_choice(choice, state);
             }
             Err(error) => {
-                self.model.listen.choice_failed();
+                self.model.listen.choice_failed(choice);
                 self.model
                     .doc
                     .notices

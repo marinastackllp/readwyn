@@ -453,10 +453,11 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     assert!(!listen.poll_is_current(before));
     assert_eq!(listen.poll_mark(), None);
     assert!(!listen.poll_is_current(listen.poll_mark()));
-    listen.apply_choice(ListenState {
+    let state = ListenState {
         voice: Some(emma()),
         ..playing(0, 0, 10)
-    });
+    };
+    listen.apply_choice(listen.choice_mark(), state);
     let after = listen.poll_mark();
     assert!(after.is_some());
     assert!(listen.poll_is_current(after));
@@ -464,7 +465,7 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     assert!(listen.poll_is_current(after));
     assert!(listen.choose_voice("natural-heart", false));
     assert!(listen.state.automatic);
-    listen.choice_failed();
+    listen.choice_failed(listen.choice_mark());
     assert!(listen.poll_mark().is_some());
 }
 
@@ -567,7 +568,7 @@ fn only_the_reply_of_the_last_seek_moves_the_page() {
     assert_eq!(listen.poll_mark(), None);
     let last = listen.begin_seek();
     assert_eq!(listen.apply_seek(first, playing(1, 0, 9)), None);
-    listen.seek_failed(first);
+    listen.choice_failed(first);
     assert_eq!(listen.poll_mark(), None);
     assert_eq!(
         listen.apply_seek(last, playing(2, 0, 9)),
@@ -578,7 +579,7 @@ fn only_the_reply_of_the_last_seek_moves_the_page() {
     );
     assert!(listen.poll_mark().is_some());
     let failed = listen.begin_seek();
-    listen.seek_failed(failed);
+    listen.choice_failed(failed);
     assert!(listen.poll_mark().is_some());
 }
 
@@ -627,25 +628,25 @@ fn a_close_ends_the_wait_for_a_page() {
 fn a_failed_start_ends_only_the_status_of_its_own_wait() {
     let mut listen = ReaderListen::default();
     listen.await_page();
-    let first = listen.begin_start();
+    let (first, _) = listen.begin_start();
     listen.close();
     listen.await_page();
-    listen.start_failed(&first);
+    listen.start_failed(first);
     assert_eq!(listen.state.status, ListenStatus::Preparing);
 
-    let second = listen.begin_start();
-    listen.start_failed(&second);
+    let (second, _) = listen.begin_start();
+    listen.start_failed(second);
     assert_eq!(listen.state.status, ListenStatus::Off);
 
     listen.state.status = ListenStatus::Ended;
-    listen.start_failed(&second);
+    listen.start_failed(second);
     assert_eq!(listen.state.status, ListenStatus::Ended);
 }
 
 #[test]
 fn the_wait_stops_an_older_start_and_keeps_only_the_speed() {
     let mut listen = ReaderListen::default();
-    let older = listen.begin_start();
+    let (_, older) = listen.begin_start();
     listen.state = ListenState {
         status: ListenStatus::Ended,
         start: 10,
@@ -656,11 +657,89 @@ fn the_wait_stops_an_older_start_and_keeps_only_the_speed() {
     };
     listen.await_page();
     assert!(older.load(Ordering::SeqCst));
-    assert!(!listen.begin_start().load(Ordering::SeqCst));
+    assert!(!listen.begin_start().1.load(Ordering::SeqCst));
     let fresh = ListenState {
         status: ListenStatus::Preparing,
         speed: 1.5,
         ..ListenState::default()
     };
     assert_eq!(listen.state, fresh);
+}
+
+#[test]
+fn a_state_from_before_the_reply_of_a_start_never_changes_the_player() {
+    type Ask = fn(&mut ReaderListen) -> Box<dyn Fn(&mut ReaderListen, ListenState)>;
+    let asks: [(&str, Ask); 3] = [
+        ("a poll or a control", |listen| {
+            let mark = listen.poll_mark();
+            Box::new(move |listen, state| {
+                if listen.poll_is_current(mark) {
+                    listen.apply_state(state);
+                }
+            })
+        }),
+        ("a voice", |listen| {
+            assert!(listen.choose_voice("natural-emma", true));
+            let choice = listen.choice_mark();
+            Box::new(move |listen, state| {
+                listen.apply_choice(choice, state);
+            })
+        }),
+        ("a seek", |listen| {
+            let seek = listen.begin_seek();
+            Box::new(move |listen, state| {
+                listen.apply_seek(seek, state);
+            })
+        }),
+    ];
+    let old = [ListenState::default(), playing(0, 10, 40)];
+    for (what, ask) in asks {
+        for (asked_in_the_start, replies_in_the_start) in
+            [(false, false), (false, true), (true, false), (true, true)]
+        {
+            for state in &old {
+                let mut listen = ReaderListen {
+                    open: true,
+                    voices: vec![heart(), emma()],
+                    ..ReaderListen::default()
+                };
+                let before = (!asked_in_the_start).then(|| ask(&mut listen));
+                let (start, _) = listen.begin_start();
+                let reply = before.unwrap_or_else(|| ask(&mut listen));
+                if replies_in_the_start {
+                    reply(&mut listen, state.clone());
+                }
+                assert!(listen.end_start(start));
+                listen.apply_start(ListenStart::Started(heart()));
+                let started = listen.state.clone();
+                if !replies_in_the_start {
+                    reply(&mut listen, state.clone());
+                }
+                let case = format!("{what}, {asked_in_the_start}, {replies_in_the_start}");
+                assert!(listen.open, "{case}");
+                assert_eq!(listen.state, started, "{case}");
+                assert_eq!(listen.followed, None, "{case}: the old place");
+                assert!(listen.poll_mark().is_some(), "{case}: the polls go on");
+            }
+        }
+    }
+}
+
+#[test]
+fn only_the_reply_of_the_last_start_ends_the_start() {
+    let mut listen = ReaderListen::default();
+    listen.begin_open();
+    let (first, _) = listen.begin_start();
+    let (last, _) = listen.begin_start();
+    assert!(!listen.end_start(first));
+    assert_eq!(listen.poll_mark(), None);
+    assert_eq!(listen.play_pause(), PlayPause::Nothing);
+    assert!(listen.end_start(last));
+    assert!(listen.poll_mark().is_some());
+    let (closed, _) = listen.begin_start();
+    listen.close();
+    assert!(!listen.end_start(closed));
+    let (before_wait, _) = listen.begin_start();
+    listen.await_page();
+    assert!(!listen.end_start(before_wait));
 }
