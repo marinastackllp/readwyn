@@ -69,6 +69,10 @@ fn is_cyrillic(c: char) -> bool {
 
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
+    if text.is_ascii() {
+        text.chars().for_each(|c| fold_char(c, &mut out));
+        return out;
+    }
     for (_, letter) in letters(text) {
         fold_letter(letter, &mut out);
     }

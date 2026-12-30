@@ -46,5 +46,5 @@ fn the_figures_of_a_year_of_a_large_library_take_a_time_in_line_with_its_size() 
 
 #[test]
 fn the_figures_of_all_time_of_a_large_library_take_a_time_in_line_with_its_size() {
-    assert_time_in_line_with_the_size(StatsRange::AllTime, 400);
+    assert_time_in_line_with_the_size(StatsRange::AllTime, 320);
 }

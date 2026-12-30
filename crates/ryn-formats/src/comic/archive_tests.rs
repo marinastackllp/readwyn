@@ -12,7 +12,8 @@ fn corpus(name: &str) -> Option<std::path::PathBuf> {
 }
 
 pub(crate) fn make_cb7(dir: &Path, files: &[(&str, Vec<u8>)]) -> Option<std::path::PathBuf> {
-    make_cb7_with(dir, files, &[])
+    // One thread and a small dictionary: the tests need the format, not a small file.
+    make_cb7_with(dir, files, &["-mx1", "-mmt1"])
 }
 
 fn make_cb7_with(
