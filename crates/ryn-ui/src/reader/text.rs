@@ -594,6 +594,7 @@ impl ReaderView {
     }
 
     fn page_tile(&self, n: usize, page: PageTheme, cx: &mut Context<Self>) -> Stateful<Div> {
+        const RADIUS: f32 = 9.;
         let t = self.theme;
         let on = crate::a11y::page_colour(&self.model.doc.settings, cx) == page;
         let pick = Some(page);
@@ -611,15 +612,6 @@ impl ReaderView {
             }
         };
         let high_contrast = page == PageTheme::HighContrast;
-        let ring = if on {
-            theme::shadows(&[
-                // GPUI paints the last shadow on top: the opposite of CSS.
-                theme::Shadow::new(0., 0., 0., 4., t.colors.accent),
-                theme::Shadow::new(0., 0., 0., 2., t.colors.panel),
-            ])
-        } else {
-            theme::shadows(&[theme::Shadow::new(0., 0., 0., 1., t.colors.ctrl_line)])
-        };
         let mut sample = div()
             .relative()
             .w_full()
@@ -627,9 +619,17 @@ impl ReaderView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(9.))
+            .rounded(px(RADIUS))
             .when(page != PageTheme::App, |d| d.bg(color(paper)))
-            .shadow(ring)
+            .when(!on, |d| {
+                d.shadow(theme::shadows(&[theme::Shadow::new(
+                    0.,
+                    0.,
+                    0.,
+                    1.,
+                    t.colors.ctrl_line,
+                )]))
+            })
             .when(high_contrast, |d| d.border_2().border_color(color(ink)))
             .font_family(crate::theme::ty::PROSE.family)
             .text_size(px(17.))
@@ -650,7 +650,7 @@ impl ReaderView {
                         .bottom_0()
                         .left_0()
                         .w(gpui::relative(0.5))
-                        .rounded_l(px(9.))
+                        .rounded_l(px(RADIUS))
                         .bg(color(paper)),
                 )
                 .child(
@@ -660,7 +660,7 @@ impl ReaderView {
                         .bottom_0()
                         .right_0()
                         .w(gpui::relative(0.5))
-                        .rounded_r(px(9.))
+                        .rounded_r(px(RADIUS))
                         .bg(color(dark.colors.win)),
                 )
                 .child(div().relative().mr(px(1.)).child(light_letter))
@@ -674,6 +674,14 @@ impl ReaderView {
         } else {
             sample.child(text!("reader-aa"))
         };
+        let sample = div()
+            .debug_selector(move || format!("reader-page-sample {n}"))
+            .relative()
+            .w_full()
+            .child(sample)
+            .when(on, |d| {
+                d.child(ui::gap_rings(RADIUS, t.colors.panel, t.colors.accent))
+            });
         let tile =
             div()
                 .id(("page", n))
