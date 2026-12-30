@@ -38,6 +38,20 @@ pub fn not_saved_text(error: &ApiError) -> String {
     )
 }
 
+pub fn colour_not_saved_text(error: &ApiError) -> String {
+    ryn_text::text!(
+        "reader-highlight-colour-not-saved",
+        reason = error.message.as_str()
+    )
+}
+
+pub fn not_deleted_text(error: &ApiError) -> String {
+    ryn_text::text!(
+        "reader-highlight-not-deleted",
+        reason = error.message.as_str()
+    )
+}
+
 const PENDING: &str = "pending-";
 
 pub fn pending_id(number: u64) -> String {

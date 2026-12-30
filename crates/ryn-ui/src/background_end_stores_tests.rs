@@ -11,7 +11,7 @@ use ryn_view::book::state::{BookTarget, NoteEdit};
 use ryn_view::book::{BookChange, BookField};
 use ryn_view::health::DuplicateMergeRequest;
 use ryn_view::health::actions::begin_merge;
-use ryn_view::open_stores::Touched;
+use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::state::ViewState;
 
 use super::*;

@@ -305,3 +305,40 @@ fn each_load_of_an_address_with_a_fragment_ends_with_its_load_event() {
         load(&mut cdp, "S", "http://127.0.0.1:8760/download/").unwrap();
     }
 }
+
+#[cfg(unix)]
+fn stack_two_parts(magick: Option<&str>, height: i64) -> Result<Vec<String>, String> {
+    let dir = tempfile::tempdir().unwrap();
+    let program = dir.path().join("magick");
+    if let Some(script) = magick {
+        ryn_test_rules::script::write(&program, script);
+    }
+    let parts = [0, 1].map(|n| dir.path().join(format!(".part-{n}.png")));
+    for part in &parts {
+        std::fs::write(part, "").unwrap();
+    }
+    stack(program.as_os_str(), &parts, dir.path(), "a.png", height)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_missing_imagemagick_is_an_error_that_names_it() {
+    for height in [9000, 20_000] {
+        let error = stack_two_parts(None, height).unwrap_err();
+        assert!(error.contains("ImageMagick"), "{error}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn only_an_image_that_imagemagick_refuses_for_its_height_stays_in_parts() {
+    let refuses = Some("#!/bin/sh\nexit 1\n");
+    assert_eq!(
+        stack_two_parts(refuses, 16_001).unwrap(),
+        ["a-0.png", "a-1.png"]
+    );
+    let error = stack_two_parts(refuses, 16_000).unwrap_err();
+    assert!(error.contains("a.png"), "{error}");
+    let joins = Some("#!/bin/sh\nexit 0\n");
+    assert_eq!(stack_two_parts(joins, 16_001).unwrap(), ["a.png"]);
+}

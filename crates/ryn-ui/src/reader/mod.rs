@@ -658,7 +658,7 @@ impl ReaderView {
         background::run_past_close(
             &self.backend,
             cx,
-            store,
+            move |backend| store.run(backend),
             |view| !view.model.pages.closed,
             done,
             closed,
@@ -673,14 +673,17 @@ impl ReaderView {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
-        self.call(
+        self.store_past_close(
             cx,
-            move |backend| store.run(backend).transpose(),
-            move |view, reply, cx| {
-                if let Some(value) = reply {
-                    done(view, value, cx);
+            store,
+            |view, result, cx| {
+                match result {
+                    Ok(value) => done(view, value, cx),
+                    Err(error) => view.show_failure(error),
                 }
+                cx.notify();
             },
+            |result| Some(Change::SettingNotStored(result.err()?.message)),
         );
     }
 
