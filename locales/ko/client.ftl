@@ -1,5 +1,6 @@
 client-server-needs-app = { -brand-name } 서버에는 { -brand-name }.app이 필요합니다: macOS는 앱 번들에서 서버를 시작합니다.
 client-server-did-not-start = { -brand-name } 서버가 시작되지 않았습니다. 다시 시도하십시오.
+client-server-stopped = { -brand-name } 서버가 중지되었습니다. { -brand-name }을 종료한 다음 다시 여십시오.
 client-bad-answer = { $name }에서 이 버전의 { -brand-name }이 읽을 수 없는 응답을 보냈습니다. 두 기기 모두에서 { -brand-name }을 업데이트하십시오.
 client-server-did-not-stop = { -brand-name } 서버가 중단되지 않았습니다. 활성 상태 보기에서 서버를 종료하십시오.
 client-server-switch-in-the-app = { -brand-name } 서버는 { -brand-name }에서 켜거나 끄십시오: readwyn-cli는 서재를 보관하지 않습니다.
@@ -8,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] { -brand-name } 서버를 켜려면 “표시할 서재가 있는 기기”에서 “이 컴퓨터”를 선택하십시오.
 }
 client-libraries-held = { $system ->
-    [mac] 다른 프로세스가 이 Mac의 서재를 점유하고 있습니다.
-   *[other] 다른 프로세스가 이 컴퓨터의 서재를 점유하고 있습니다.
+    [mac] 실행 중인 다른 { -brand-name }이 이 Mac의 서재를 사용하고 있습니다.
+   *[other] 실행 중인 다른 { -brand-name }이 이 컴퓨터의 서재를 사용하고 있습니다.
 }
 client-this-mac = { $system ->
     [mac] 이 Mac
@@ -20,7 +21,7 @@ client-enter-address = 상대 기기의 주소를 입력하십시오.
 client-cant-reach = { $name }에 접속할 수 없습니다. { $name }이(가) 켜져 있는지 확인한 다음 다시 시도하십시오.
 client-cant-reach-address = { $address }에 접속할 수 없습니다. 두 기기가 같은 네트워크에 있는지, 그리고 상대 기기에서 { -brand-name } 서버가 켜져 있는지 확인하십시오.
 client-not-readwyn = { $address }에 있는 기기가 { -brand-name } 서버처럼 응답하지 않았습니다. 주소를 확인한 다음 다시 시도하십시오.
-client-socket-of-another-user = { $path }: 다른 사용자의 소켓입니다
+client-socket-of-another-user = 이 컴퓨터의 다른 사용자가 { -brand-name } 서버를 실행하고 있습니다.
 client-user-not-recognized = { -brand-name }이 이미 실행 중이지만 이 프로그램의 사용자를 확인할 수 없었습니다. 이 프로그램을 관리자 권한으로 실행했다면 관리자 권한 없이 실행하십시오.
 client-stopped-answering = 상대 기기가 응답을 멈췄습니다
 client-queue-newer = 상대 기기로 보내기를 기다리는 변경 사항이 더 새로운 버전의 { -brand-name }에서 만들어졌습니다. 이 변경 사항과 그 이후의 변경 사항을 보내려면 { -brand-name }을 업데이트하십시오.

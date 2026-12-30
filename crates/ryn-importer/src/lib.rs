@@ -112,7 +112,11 @@ impl From<ImportError> for ApiError {
             ImportError::NotALibrary(_) => ErrorKind::NotFound,
             _ => ErrorKind::Other,
         };
-        ApiError::new(kind, error.to_string())
+        let message = match &error {
+            ImportError::Store(error) => error.message(),
+            _ => error.to_string(),
+        };
+        ApiError::new(kind, message)
     }
 }
 

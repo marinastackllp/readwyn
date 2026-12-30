@@ -4,9 +4,9 @@ use std::path::{Component, PathBuf};
 use ryn_api::details::stored_description;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
-    AddReport, BookEdit, BookId, BookKind, BookQuery, BooksEdit, Facets, Filter, LibraryId,
-    LibraryInfo, NamesChange, ReadingPosition, ReadingStatus, SeriesRef, SortKey, StatusFilter,
-    library_name_key,
+    AddReport, ApiError, BookEdit, BookId, BookKind, BookQuery, BooksEdit, Facets, Filter,
+    LibraryId, LibraryInfo, NamesChange, ReadingPosition, ReadingStatus, SeriesRef, SortKey,
+    StatusFilter, library_name_key,
 };
 use serde_json::{Value, json};
 
@@ -246,8 +246,12 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     } else {
         api.add_books(&library.id, &files)?
     };
-    report.failed.extend(refused);
-    report.failed.extend(ctx.env.refused_files.iter().cloned());
+    let refused = refused
+        .into_iter()
+        .chain(ctx.env.refused_files.iter().cloned());
+    report
+        .failed
+        .extend(refused.map(|(file, message)| (file, ApiError::invalid(message))));
     decide(api, &library.id, &mut report, action)?;
     Ok(Output::Json(add_report(&report)))
 }
@@ -291,7 +295,7 @@ pub(crate) fn add_report(report: &AddReport) -> Value {
         "duplicates": pairs(&report.duplicates),
         "added_to": pairs(&report.added_to),
         "failed": report.failed.iter()
-            .map(|(file, error)| json!({ "file": file, "error": error }))
+            .map(|(file, error)| json!({ "file": file, "error": error.message }))
             .collect::<Vec<_>>(),
         "skipped": report.skipped.iter()
             .map(|(file, reason)| json!({ "file": file, "reason": json::value(reason) }))

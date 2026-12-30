@@ -348,7 +348,10 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
 
     state.apply_add_review(
         &AddReport {
-            failed: vec![(PathBuf::from("/in/c.epub"), "broken".into())],
+            failed: vec![(
+                PathBuf::from("/in/c.epub"),
+                ryn_api::ApiError::other("broken"),
+            )],
             ..AddReport::default()
         },
         &home,
@@ -364,8 +367,14 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
 fn the_review_says_what_came_in_beside_the_files_that_did_not() {
     let file = |name: &str| PathBuf::from("/in").join(name);
     let failed = vec![
-        (file("b.epub"), "the file is damaged.".into()),
-        (file("c.epub"), "the file is damaged.".into()),
+        (
+            file("b.epub"),
+            ryn_api::ApiError::other("the file is damaged."),
+        ),
+        (
+            file("c.epub"),
+            ryn_api::ApiError::other("the file is damaged."),
+        ),
     ];
     let home = LibraryId("home".into());
     let mut state = ViewState::default();

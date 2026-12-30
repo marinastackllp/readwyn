@@ -55,11 +55,11 @@ pub(crate) fn not_added_sentences(report: &AddReport) -> Vec<String> {
         }
     }
     let failed = &report.failed;
-    if let Some((path, reason)) = failed.first() {
+    if let Some((path, error)) = failed.first() {
         sentences.push(text!(
             "import-failed",
             name = name(path),
-            reason = reason.as_str()
+            reason = error.message.as_str()
         ));
         if failed.len() > 1 {
             sentences.push(text!("import-more-failed", count = failed.len() - 1));

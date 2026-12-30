@@ -63,7 +63,7 @@ fn down() -> ApiError {
     ApiError::new(ErrorKind::Network, "The other Mac cannot be reached.")
 }
 
-fn row(id: u64, title: &str, authors: &[&str], series: Option<&str>) -> BookRow {
+pub(super) fn row(id: u64, title: &str, authors: &[&str], series: Option<&str>) -> BookRow {
     BookRow {
         id: BookId(id),
         title: title.into(),
@@ -712,7 +712,8 @@ fn a_kept_book_that_cannot_be_deleted_gives_the_fault_and_stays_in_the_list() {
     let offline = offline(dir.path());
     let book = offline.book_dir(&library(), BookId(1)).unwrap();
     offline.make_folder(&book).unwrap();
-    fs::write(book.join("book.epub"), b"epub").unwrap();
+    fs::write(epub_file(&book, &[]), b"epub").unwrap();
+    fs::write(book.join("detail.json"), br#"{"files": []}"#).unwrap();
 
     let forget = || offline.forget_book(&library(), BookId(1));
     let forgotten = without_rights_to_delete(&book, forget);
@@ -920,7 +921,7 @@ fn send_all(offline: &Offline) {
     sent.unwrap();
 }
 
-fn opened(offline: &Offline, place: Option<(&ReadingPosition, PlaceChanges)>) {
+pub(super) fn opened(offline: &Offline, place: Option<(&ReadingPosition, PlaceChanges)>) {
     let reading = OpenReading {
         comic: false,
         private: false,
@@ -1195,7 +1196,10 @@ fn a_book_that_the_user_keeps_during_the_removal_of_its_reader_copy_stays() {
         keeps.join().unwrap().unwrap();
     });
     assert_eq!(app.books(&library()), [BookId(1)]);
-    assert_eq!(fs::read(folder.join("book.epub")).unwrap(), b"epub");
+    assert_eq!(
+        fs::read(epub_file(&folder, &detail.files)).unwrap(),
+        b"epub"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -1269,7 +1273,7 @@ fn a_book_that_the_user_keeps_stays_in_each_order_of_the_copy_thread_and_the_clo
                     }]))
                     .unwrap();
                     fs::write(folder.join("detail.json"), to_json(&old).unwrap()).unwrap();
-                    fs::write(folder.join("book.epub"), b"older").unwrap();
+                    fs::write(epub_file(&folder, &old.files), b"older").unwrap();
                 }
             }
 
@@ -1301,7 +1305,7 @@ fn a_book_that_the_user_keeps_stays_in_each_order_of_the_copy_thread_and_the_clo
 
             if order.contains(&KEEP[0]) || before == Before::Kept {
                 assert_eq!(app.books(&library()), [BookId(1)], "{case}");
-                let kept = fs::read(folder.join("book.epub")).unwrap();
+                let kept = fs::read(epub_file(&folder, &detail.files)).unwrap();
                 assert_eq!(kept, b"epub", "{case}");
                 let details = app.copy_detail(&library(), BookId(1));
                 assert_eq!(details.unwrap().files, detail.files, "{case}");
@@ -1881,12 +1885,12 @@ fn a_kept_book_waits_for_another_program_that_holds_its_files() {
     let book = offline.book_dir(&library(), BookId(1)).unwrap();
 
     opened(&offline, None);
-    let copy = hold(&book.join("book.epub"), 2);
+    let copy = hold(&epub_file(&book, &detail.files), 2);
     offline
         .keep_book(&library(), (&detail, 0), &file, true)
         .unwrap();
     assert!(copy.has_ended(), "the copy got only one try");
-    assert_eq!(fs::read(book.join("book.epub")).unwrap(), b"epub");
+    assert_eq!(fs::read(epub_file(&book, &detail.files)).unwrap(), b"epub");
     assert!(offline.books(&library()).is_empty());
 
     let marker = hold(&book.join("for-reader"), 2);

@@ -1,5 +1,6 @@
 client-server-needs-app = O servidor do { -brand-name } requer o { -brand-name }.app: o macOS o inicia a partir do pacote do app.
 client-server-did-not-start = O servidor do { -brand-name } não foi iniciado. Tente novamente.
+client-server-stopped = O servidor do { -brand-name } parou. Encerre o { -brand-name } e abra-⁠o novamente.
 client-bad-answer = { $name } enviou uma resposta que esta versão do { -brand-name } não consegue ler. Atualize o { -brand-name } nos dois dispositivos.
 client-server-did-not-stop = O servidor do { -brand-name } não parou. Encerre-⁠o no Monitor de Atividade.
 client-server-switch-in-the-app = Ative ou desative o servidor do { -brand-name } no { -brand-name }: o readwyn-cli não mantém as bibliotecas.
@@ -8,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] Escolha Este computador em “Mostrar bibliotecas de” para ativar o servidor do { -brand-name }.
 }
 client-libraries-held = { $system ->
-    [mac] Outro processo está usando as bibliotecas deste Mac.
-   *[other] Outro processo está usando as bibliotecas deste computador.
+    [mac] Outra cópia do { -brand-name } está usando as bibliotecas deste Mac.
+   *[other] Outra cópia do { -brand-name } está usando as bibliotecas deste computador.
 }
 client-this-mac = { $system ->
     [mac] Este Mac
@@ -20,7 +21,7 @@ client-enter-address = Digite o endereço do outro dispositivo.
 client-cant-reach = Não é possível contatar { $name }. Verifique se { $name } está ligado e tente novamente.
 client-cant-reach-address = Não é possível contatar { $address }. Verifique se os dois dispositivos estão na mesma rede e se o servidor do { -brand-name } está ativado lá.
 client-not-readwyn = O dispositivo em { $address } não respondeu como o servidor do { -brand-name } responde. Verifique o endereço e tente novamente.
-client-socket-of-another-user = { $path }: o socket pertence a outro usuário
+client-socket-of-another-user = Outro usuário deste computador está executando o servidor do { -brand-name }.
 client-user-not-recognized = O { -brand-name } já está em execução, mas não conseguiu verificar o usuário deste programa. Se este programa estiver sendo executado como administrador, abra-o sem direitos de administrador.
 client-stopped-answering = o outro dispositivo parou de responder
 client-queue-newer = Uma alteração que aguarda o outro dispositivo vem de uma versão mais recente do { -brand-name }. Atualize o { -brand-name } para enviá-⁠la junto com as alterações seguintes.

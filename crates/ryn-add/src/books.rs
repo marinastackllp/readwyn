@@ -879,7 +879,7 @@ pub(crate) fn add_files_for<S: StoreAccess>(
         Ok(blobs) => blobs,
         Err(error) => {
             for (file, _) in files {
-                report.failed.push((file.clone(), error.message.clone()));
+                report.failed.push((file.clone(), error.clone()));
             }
             on_progress(AddProgress {
                 done: total,
@@ -912,7 +912,7 @@ pub(crate) fn add_files_for<S: StoreAccess>(
             Ok(Added::Skipped(reason)) => report.skipped.push((file.clone(), reason)),
             Ok(Added::Review(review)) => reviews.push((file.clone(), review)),
             Ok(Added::Joined(book)) => report.added_to.push((file.clone(), book)),
-            Err(error) => report.failed.push((file.clone(), error.message)),
+            Err(error) => report.failed.push((file.clone(), error)),
         }
         done = done.saturating_add(1);
         on_progress(AddProgress {
@@ -968,9 +968,8 @@ impl dyn AddHost + '_ {
         // SQLite names no cause for a full disk or a missing permission: a probe of the folders
         // finds it.
         if !report.failed.is_empty() {
-            for (_, reason) in &mut report.failed {
-                let error = ApiError::new(ryn_api::ErrorKind::Io, std::mem::take(reason));
-                *reason = self.refine_store_error(library, error).message;
+            for (_, error) in &mut report.failed {
+                *error = self.refine_store_error(library, error.clone());
             }
         }
         Ok((report, reviews))
@@ -1012,8 +1011,7 @@ pub fn text_file(detail: &BookDetail) -> ApiResult<(Format, std::path::PathBuf)>
 }
 
 pub(crate) fn count(format: Format, path: &Path) -> ApiResult<WordCountReport> {
-    let words =
-        ryn_formats::word_count(path, format).map_err(|e| ApiError::invalid(e.to_string()))?;
+    let words = ryn_formats::word_count(path, format).map_err(|e| e.into_error(path))?;
     if words == 0 {
         return Err(ApiError::invalid(text!("core-no-text-to-count")));
     }
