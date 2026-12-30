@@ -134,14 +134,59 @@ pub fn begin_voice_of_book(
     book: BookId,
     voice: Option<String>,
 ) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::voice(&library, book);
+    stores.begin_change_without_limit(touched, move |backend| {
+        store_voice_of_book(backend, &library, book, voice)
+    })
+}
+
+/// It compares the picked voice with the voice that the library has when the store runs: the page
+/// can still show an older one.
+pub fn begin_voice_of_audiobook(
+    stores: &OpenStores,
+    library: LibraryId,
+    book: BookId,
+    picked: String,
+) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::voice(&library, book);
+    stores.begin_change_without_limit(touched, move |backend| {
+        if is_voice_of_book(backend, &library, book, &picked)? {
+            return Ok(());
+        }
+        store_voice_of_book(backend, &library, book, Some(picked))
+    })
+}
+
+fn is_voice_of_book(
+    backend: &dyn Backend,
+    library: &LibraryId,
+    book: BookId,
+    picked: &str,
+) -> ApiResult<bool> {
+    let (AudiobookState::None { voice, .. }
+    | AudiobookState::Failed { voice, .. }
+    | AudiobookState::Creating { voice, .. }
+    | AudiobookState::Ready {
+        book_voice: voice, ..
+    }) = backend.audiobook(library, book)?;
+    if voice.is_none_or(|voice| voice.id != picked) {
+        return Ok(false);
+    }
+    let detail = backend.book(library, book)?;
+    Ok(!super::model::narration_hides_the_voice(&detail))
+}
+
+fn store_voice_of_book(
+    backend: &dyn Backend,
+    library: &LibraryId,
+    book: BookId,
+    voice: Option<String>,
+) -> ApiResult<()> {
     let edit = ryn_api::BookEdit {
         voice: Some(voice),
         ..ryn_api::BookEdit::default()
     };
-    let touched = Touched::voice(&library, book);
-    stores.begin_change_without_limit(touched, move |backend| {
-        backend.edit_details(&library, book, &edit).map(drop)
-    })
+    backend.edit_details(library, book, &edit).map(drop)
 }
 
 pub fn listen_after(
@@ -221,3 +266,7 @@ pub fn begin_remove_audiobook(
 #[cfg(test)]
 #[path = "actions_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actions_voice_of_audiobook_tests.rs"]
+mod voice_of_audiobook_tests;

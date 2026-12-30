@@ -1087,22 +1087,21 @@ fn create_audiobook_asks_for_the_voice_only_when_there_is_a_choice() {
 }
 
 #[test]
-fn the_picked_voice_is_written_only_if_it_is_not_the_voice_of_the_book() {
+fn the_sheet_gives_the_voice_that_it_shows_once() {
     let mut state = shows_book(BookId(1));
     state.apply_audiobook(
         &audiobook_of(BookId(1)),
         no_audiobook(&[("natural-heart", "Heart"), ("standard-cori", "Cori")]),
     );
     assert!(state.book.ask_audiobook_voice(BookId(1)));
-    assert_eq!(state.book.take_audiobook_voice(BookId(1)), Some(None));
+    let picked = state.book.take_audiobook_voice();
+    assert_eq!(picked.as_deref(), Some("natural-heart"));
     assert_eq!(state.book.audiobook_voice, None);
     assert!(state.book.ask_audiobook_voice(BookId(1)));
     state.book.pick_audiobook_voice("standard-cori");
-    assert_eq!(
-        state.book.take_audiobook_voice(BookId(1)),
-        Some(Some("standard-cori".to_owned()))
-    );
-    assert_eq!(state.book.take_audiobook_voice(BookId(1)), None);
+    let picked = state.book.take_audiobook_voice();
+    assert_eq!(picked.as_deref(), Some("standard-cori"));
+    assert_eq!(state.book.take_audiobook_voice(), None);
 }
 
 fn automatic_heart() -> ryn_api::AudiobookState {
@@ -1132,10 +1131,8 @@ fn an_audiobook_writes_the_automatic_voice_only_if_a_narration_hides_it() {
         load(&mut state, book, Some(detail));
         state.apply_audiobook(&audiobook_of(book), automatic_heart());
         let written = written.map(str::to_owned);
-        assert_eq!(state.voice_to_write_for_audiobook(book), written);
-        assert!(state.book.ask_audiobook_voice(book));
-        let picked = state.book.take_audiobook_voice(book);
-        assert_eq!(picked, Some(written), "narrated: {narrated}, {chosen:?}");
+        let writes = state.voice_to_write_for_audiobook(book);
+        assert_eq!(writes, written, "narrated: {narrated}, {chosen:?}");
         guest(&mut state);
         assert_eq!(state.voice_to_write_for_audiobook(book), None);
     }

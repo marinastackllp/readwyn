@@ -207,8 +207,8 @@ fn the_last_of_quick_look_speeds_is_stored(cx: &mut gpui::TestAppContext) {
     let (backend, view, vcx) = opened(cx, Tab::Library3d, ThisMac::default());
     for _ in ROUNDS {
         view.update(vcx, |v, cx| {
-            v.set_look_speed(0.003, cx);
-            v.set_look_speed(0.004, cx);
+            v.set_look_speed(0.003, SlidBy::Press, cx);
+            v.set_look_speed(0.004, SlidBy::Press, cx);
         });
         vcx.run_until_parked();
         assert_eq!(backend.library3d.lock().unwrap().look_speed, 0.004);

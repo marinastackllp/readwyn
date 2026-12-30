@@ -316,7 +316,10 @@ fn the_end_of_the_app_stores_a_setting_whose_store_did_not_run() {
             },
             "page Some(Sepia)",
         ),
-        (|v, _, cx| v.set_look_speed(0.004, cx), "look speed 0.004"),
+        (
+            |v, _, cx| v.set_look_speed(0.004, SlidBy::Press, cx),
+            "look speed 0.004",
+        ),
         (
             |v, _, cx| {
                 let next = DeviceOptions {
