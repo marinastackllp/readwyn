@@ -239,3 +239,16 @@ fn a_certifier_with_only_hidden_characters_is_no_certifier() {
     let a = read("<meta property=\"a11y:certifiedBy\">\u{202e}\u{200b}</meta>");
     assert_eq!(a.certifier, None);
 }
+
+#[test]
+fn the_address_of_the_report_keeps_each_character() {
+    for address in [
+        "https://example.com/\u{1f469}\u{200d}\u{1f4bb}",
+        "https://example.com/a\u{ad}b",
+    ] {
+        let a = read(&format!(
+            "<meta property=\"a11y:certifiedBy\">Zoo</meta><link rel=\"a11y:certifierReport\" href=\"{address}\"/>"
+        ));
+        assert_eq!(a.certifier_report.as_deref(), Some(address));
+    }
+}

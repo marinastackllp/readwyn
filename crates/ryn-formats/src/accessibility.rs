@@ -91,11 +91,13 @@ pub(crate) fn from_package(opf: &Element) -> BookAccessibility {
                     None => may_stand_alone,
                     Some(r) => certifier.id == Some(r),
                 })
-                .and_then(|e| shown_name(&e.value))
+                .map(|e| e.value.as_str())
         };
-        a.certifier_credential = of_certifier("a11y:certifiercredential", true);
-        a.certification_date = of_certifier("dcterms:date", false);
-        a.certifier_report = of_certifier("a11y:certifierreport", true);
+        a.certifier_credential =
+            of_certifier("a11y:certifiercredential", true).and_then(shown_name);
+        a.certification_date = of_certifier("dcterms:date", false).and_then(shown_name);
+        a.certifier_report =
+            of_certifier("a11y:certifierreport", true).map(|report| cut(report, MAX_VALUE_SIZE));
     }
     a
 }
