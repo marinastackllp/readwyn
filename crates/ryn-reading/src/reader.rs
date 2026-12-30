@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::fault::Fault;
-use ryn_api::reading_place::{open_place, percent_at};
+use ryn_api::reading_place::{end_of_chapter, open_place, percent_at};
 use ryn_api::{
     ApiError, ApiResult, BookId, DeviceKind, ErrorKind, LibraryId, ReaderBook, ReadingPosition,
     RenderChapter, Timestamp,
@@ -350,8 +350,9 @@ impl dyn ReadingHost + '_ {
             return Ok(None);
         }
         let lengths = doc.chapter_lengths();
-        let offset = position.offset.min(lengths[index]);
-        Ok(Some(percent_at(&lengths, index as u32, offset) as f32))
+        let index = index as u32;
+        let offset = position.offset.min(end_of_chapter(&lengths, index));
+        Ok(Some(percent_at(&lengths, index, offset) as f32))
     }
 
     pub fn render_chapter(
