@@ -90,9 +90,9 @@ pub struct ListedHighlight<'a> {
 }
 
 /// The order and the headings of each list of highlights: the chapters, then the highlights whose
-/// chapter is not known, then those that this copy does not have. The highlights before the first
-/// chapter title of the book stay first, without a heading. `shows` narrows the list, and moves no
-/// highlight to another group.
+/// chapter is not known, then those that this copy does not have. A highlight with a chapter index
+/// but no title stays first, without a heading, if it comes before the first chapter title. `shows`
+/// narrows the list, and moves no highlight to another group.
 pub fn listed_highlights<'a>(
     annotations: impl IntoIterator<Item = &'a Annotation>,
     shows: impl Fn(&Annotation) -> bool,
