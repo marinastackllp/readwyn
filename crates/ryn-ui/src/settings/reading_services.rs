@@ -168,10 +168,10 @@ impl SettingsWindow {
 
     pub(super) fn finish_connect(&mut self, service: String, cx: &mut Context<Self>) {
         let asked = service.clone();
-        self.change(
+        self.change_with_reply(
             Touched::service(&service),
             cx,
-            move |backend| Ok(settings_actions::finish_connect(backend, &service)),
+            move |backend| settings_actions::finish_connect(backend, &service),
             move |view, finished: ApiResult<()>, cx| {
                 if let Err(error) = finished {
                     view.state.apply_finish_connect_failed(&asked, error);
@@ -181,6 +181,7 @@ impl SettingsWindow {
                 view.load_services(cx);
                 shared::publish(Change::Services, cx);
             },
+            not_done,
         );
     }
 }

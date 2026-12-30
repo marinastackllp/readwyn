@@ -312,7 +312,7 @@ impl ReaderView {
         );
     }
 
-    /// Without a store: the window where the user chose them stores them and shows its error.
+    /// Without a store: the window where the user chose them stores them.
     pub(crate) fn use_settings(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
         self.model.use_settings(settings);
         if settings.view == ReadingView::Scroll {

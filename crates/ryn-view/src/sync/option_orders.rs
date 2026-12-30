@@ -22,7 +22,6 @@ impl DeviceOptionOrders {
     }
 }
 
-/// A read of the options that an e-reader has.
 #[derive(Debug, Clone)]
 pub struct DeviceOptionRead {
     defaults: StoreRead,

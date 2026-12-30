@@ -3,11 +3,12 @@ use std::sync::atomic::Ordering;
 use gpui::Context;
 use ryn_api::{ApiResult, Backend};
 use ryn_view::open_stores::{OpenStore, Touched};
+use ryn_view::reader::place::setting_not_saved;
 use ryn_view::store_order::{StoreOrder, StoreTurn};
 
 use super::SettingsWindow;
 use crate::background;
-use crate::shared::{READ_AGAIN_AFTER, StoreOrders, open_stores, store_orders};
+use crate::shared::{Change, READ_AGAIN_AFTER, StoreOrders, open_stores, store_orders};
 
 pub(super) type Load = (
     &'static str,
@@ -105,6 +106,29 @@ impl SettingsWindow {
         .detach();
     }
 
+    /// If Settings closes before the end, the library window shows the `failure`.
+    pub(super) fn run_past_close<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&dyn Backend) -> Option<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        failure: impl FnOnce(T) -> Option<String> + 'static,
+    ) {
+        self.state.message = None;
+        cx.notify();
+        background::run_past_close(
+            &self.backend,
+            cx,
+            work,
+            |_| true,
+            |view, reply, cx| {
+                done(view, reply, cx);
+                cx.notify();
+            },
+            |reply| failure(reply).map(Change::SettingNotStored),
+        );
+    }
+
     pub(super) fn change<T: Send + 'static>(
         &mut self,
         touched: Touched,
@@ -112,25 +136,39 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let store = open_stores(cx).begin_change(touched, work);
-        self.run_store(store, cx, done);
+        let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
+            if let Some(value) = view.take_result(reply) {
+                done(view, value, cx);
+            }
+        };
+        self.change_with_reply(touched, cx, work, done, not_saved);
     }
 
+    pub(super) fn change_with_reply<T: Send + 'static>(
+        &mut self,
+        touched: Touched,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        failure: impl FnOnce(T) -> Option<String> + 'static,
+    ) {
+        let store = open_stores(cx).begin_change(touched, work);
+        self.run_past_close(cx, move |backend| store.run(backend), done, failure);
+    }
+
+    /// For an action that is not a setting: the library window shows the error without other words.
     pub(super) fn run_store<T: Send + 'static>(
         &mut self,
         store: OpenStore<ApiResult<T>>,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        self.call(
-            cx,
-            move |backend| store.run(backend).transpose(),
-            move |view, reply, cx| {
-                if let Some(value) = reply {
-                    done(view, value, cx);
-                }
-            },
-        );
+        let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
+            if let Some(value) = view.take_result(reply) {
+                done(view, value, cx);
+            }
+        };
+        self.run_past_close(cx, move |backend| store.run(backend), done, not_done);
     }
 
     /// A newer store holds this choice too, so only the newest one shows its error.
@@ -142,11 +180,11 @@ impl SettingsWindow {
         store: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
-        let order = turn.clone();
-        self.change(
+        let (order, last) = (turn.clone(), turn.clone());
+        self.change_with_reply(
             touched,
             cx,
-            move |backend| Ok(order.store(|| store(backend))),
+            move |backend| order.store(|| store(backend)),
             move |view, stored, cx| {
                 if stored.is_err() && !turn.is_newest() {
                     return;
@@ -155,6 +193,7 @@ impl SettingsWindow {
                     done(view, cx);
                 }
             },
+            move |stored| not_saved(stored).filter(|_| last.is_newest()),
         );
     }
 
@@ -184,4 +223,12 @@ impl SettingsWindow {
             }
         }
     }
+}
+
+pub(super) fn not_saved<T>(reply: ApiResult<T>) -> Option<String> {
+    Some(setting_not_saved(reply.err()?).message)
+}
+
+pub(super) fn not_done<T>(reply: ApiResult<T>) -> Option<String> {
+    Some(reply.err()?.message)
 }

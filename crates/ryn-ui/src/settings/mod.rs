@@ -51,6 +51,7 @@ mod service_key;
 mod speak;
 mod window_size;
 
+use loads::{not_done, not_saved};
 use window_size::{max_height, resize_keep_top};
 
 pub use reader_apps::ReaderAppsView;
@@ -981,9 +982,9 @@ impl SettingsWindow {
             Editing::Library(_) | Editing::NewLibrary => SettingsList::Libraries,
         };
         let store = settings_actions::begin_save_name(&shared::open_stores(cx), request);
-        self.run_store(
-            store,
+        self.run_past_close(
             cx,
+            move |backend| store.run(backend).map(Result::flatten),
             move |view, saved: ApiResult<NameSaved>, cx| match saved {
                 Ok(saved) => view.run_reload(saved.reload(), cx),
                 Err(error) => {
@@ -997,6 +998,7 @@ impl SettingsWindow {
                     );
                 }
             },
+            not_done,
         );
         cx.notify();
     }
@@ -1839,6 +1841,10 @@ pub(super) fn one_column(window: &Window) -> bool {
 #[cfg(test)]
 #[path = "quit_stores_a_choice_tests.rs"]
 mod quit_stores_a_choice_tests;
+
+#[cfg(test)]
+#[path = "not_stored_after_close_tests.rs"]
+mod not_stored_after_close_tests;
 
 #[cfg(test)]
 #[path = "switch_keeps_the_server_of_a_change_tests.rs"]

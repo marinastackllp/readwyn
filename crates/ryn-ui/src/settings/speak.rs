@@ -231,10 +231,18 @@ impl SettingsWindow {
 
     pub(super) fn add_speak_language(&mut self, language: String, cx: &mut Context<Self>) {
         let store = listen::begin_add_language(&shared::open_stores(cx), language);
-        self.call(
+        self.run_past_close(
             cx,
-            move |backend| listen::speak_after(backend, &store, None),
-            |view, speak, _| view.state.apply_speak(speak),
+            move |backend| {
+                let stored = store.store(backend);
+                Some(stored.map(|()| listen::load_speak(backend, None)))
+            },
+            |view, reply, _| {
+                if let Some(speak) = view.take_result(reply.flatten()) {
+                    view.state.apply_speak(speak);
+                }
+            },
+            not_saved,
         );
     }
 

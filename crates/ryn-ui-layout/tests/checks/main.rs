@@ -159,6 +159,7 @@ mod screen_reader_press;
 mod screen_reader_sweeps;
 mod scroll;
 mod setting_not_stored;
+mod setting_not_stored_settings_closed;
 mod settings_3d_materials;
 mod settings_appearance;
 mod settings_connection;
