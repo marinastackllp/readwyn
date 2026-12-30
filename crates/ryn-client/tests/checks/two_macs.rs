@@ -3555,6 +3555,34 @@ fn kept_dir(b: &Mac, library: &LibraryId, book: BookId) -> PathBuf {
         .join(book.0.to_string())
 }
 
+fn epub_in(kept: &Path) -> Option<PathBuf> {
+    let files = std::fs::read_dir(kept).into_iter().flatten().flatten();
+    let mut epubs = files
+        .map(|file| file.path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "epub"));
+    let epub = epubs.next();
+    assert_eq!(epubs.next(), None, "a copy has one EPUB");
+    epub
+}
+
+fn put_older_epub(kept: &Path, epub: &[u8]) {
+    std::fs::remove_file(epub_in(kept).unwrap()).unwrap();
+    let details = kept.join("detail.json");
+    let mut detail: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&details).unwrap()).unwrap();
+    let mut hashes = Vec::new();
+    for file in detail["files"].as_array_mut().unwrap() {
+        let hash = "0".repeat(64);
+        file["content_hash"] = hash.as_str().into();
+        if file["format"] == "epub" {
+            hashes.push(hash);
+        }
+    }
+    std::fs::write(details, serde_json::to_vec(&detail).unwrap()).unwrap();
+    let key = ryn_hash::sha256_hex(hashes.join(" ").as_bytes());
+    std::fs::write(kept.join(format!("book-{}.epub", &key[..16])), epub).unwrap();
+}
+
 #[test]
 fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
     let a = Mac::new("Mac A");
@@ -4445,23 +4473,13 @@ fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
         .set_available_offline(&library, book, true)
         .unwrap();
     let kept = kept_dir(&b, &library, book);
-    std::fs::write(kept.join("book.epub"), b"an older EPUB").unwrap();
-    let mut detail: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(kept.join("detail.json")).unwrap()).unwrap();
-    for file in detail["files"].as_array_mut().unwrap() {
-        file["content_hash"] = "0".repeat(64).into();
-    }
-    std::fs::write(
-        kept.join("detail.json"),
-        serde_json::to_vec(&detail).unwrap(),
-    )
-    .unwrap();
+    put_older_epub(&kept, b"an older EPUB");
 
     b.client.open_reader(&library, book).unwrap();
     let read = a.client.book(&library, book).unwrap();
     let server = std::fs::read(&read.reading_epub().unwrap().path).unwrap();
     copies_are_written(&b);
-    let is_new = std::fs::read(kept.join("book.epub")).unwrap() == server;
+    let is_new = std::fs::read(epub_in(&kept).unwrap()).unwrap() == server;
     assert!(is_new, "the kept EPUB is still the old one");
     b.client.close_reader(&library, book).unwrap();
     assert_eq!(b.client.offline_books(&library).unwrap(), [book]);
@@ -4488,17 +4506,7 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     let kept = kept_dir(&b, &library, book);
     let mut old = showcase();
     old.images[0].1 = ryn_fixtures::books::cover_jpeg([10, 200, 10], [10, 10, 200]);
-    std::fs::write(kept.join("book.epub"), ryn_fixtures::books::epub(&old)).unwrap();
-    let mut detail: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(kept.join("detail.json")).unwrap()).unwrap();
-    for file in detail["files"].as_array_mut().unwrap() {
-        file["content_hash"] = "0".repeat(64).into();
-    }
-    std::fs::write(
-        kept.join("detail.json"),
-        serde_json::to_vec(&detail).unwrap(),
-    )
-    .unwrap();
+    put_older_epub(&kept, &ryn_fixtures::books::epub(&old));
     let address = a.address();
     a.server.release();
 
@@ -6429,7 +6437,7 @@ impl ThreeMacs {
     fn servers_with_a_copy(&self) -> Vec<&str> {
         [&self.a, &self.c]
             .into_iter()
-            .filter(|mac| self.copy_of(mac).join("book.epub").exists())
+            .filter(|mac| epub_in(&self.copy_of(mac)).is_some())
             .map(|mac| mac.name.as_str())
             .collect()
     }
