@@ -603,10 +603,12 @@ impl ReaderModel {
             }
         }
         let placed = self.place.placed_caret();
+        let was_end = self.at_end_of_book();
         self.set_column_place(moved);
         self.place.held.turn(dy > 0.0);
         self.move_caret_with_scroll(placed, moves_caret);
         self.keep_reading_position();
+        self.settle_new_end(was_end);
         true
     }
 

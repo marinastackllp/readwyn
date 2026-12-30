@@ -450,6 +450,26 @@ fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_bo
     });
 }
 
+/// The app can end without a quit: the place must be stored while the page shows 100 %.
+#[gpui::test]
+fn a_scroll_up_and_down_at_the_end_stores_the_end(cx: &mut gpui::TestAppContext) {
+    let start = (LAST_CHAPTER, 360);
+    let settings = in_view(ReadingView::Scroll);
+    listening_to(cx, Reads::default(), settings, start, |listening| {
+        listening.act(ReaderView::stop_listening);
+        listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
+        let end = Some((path_of(LAST_CHAPTER), (LAST + 1) * 5));
+        assert_ne!(listening.stored(), end, "a jump does not read the book");
+        listening.act(|reader, cx| {
+            reader.scroll_by(-100.0, cx);
+            reader.scroll_by(200.0, cx);
+        });
+        listening.act(|_, cx| cx.notify());
+        assert_eq!(listening.percent(), 100);
+        assert_eq!(listening.stored(), end);
+    });
+}
+
 #[gpui::test]
 fn a_voice_that_starts_far_before_the_end_reads_a_finished_book_again(
     cx: &mut gpui::TestAppContext,

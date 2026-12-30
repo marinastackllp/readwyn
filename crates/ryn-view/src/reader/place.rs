@@ -512,6 +512,11 @@ impl ReaderModel {
     pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
         let was_end = self.at_end_of_book();
         self.place.held.hear(chapter, read_to);
+        self.settle_new_end(was_end);
+    }
+
+    /// The end can come on the page that settled before it, with a place before the end.
+    pub(super) fn settle_new_end(&mut self, was_end: bool) {
         if self.at_end_of_book() && !was_end {
             self.place.settled_page = None;
         }
