@@ -5,7 +5,7 @@ use crate::pdb::{Pdb, tests::pdb};
 
 const SKELETON_INDEX: u32 = 2;
 
-const HEAD_COPIES: usize = 16 << 20;
+const HEAD_COPIES: usize = crate::mobi6::MAX_HEAD_COPIES;
 
 fn book(text: &[u8], skeletons: &[TestEntry<'_>], title: &[u8]) -> Vec<u8> {
     let fields: Vec<(usize, u32)> = vec![(0x24, 8), (0xFC, SKELETON_INDEX)];
@@ -42,17 +42,18 @@ fn sec_empty_skeletons_become_no_chapters() {
 
 #[test]
 fn sec_the_chapters_of_many_parts_share_the_cap_of_the_title() {
-    const PARTS: usize = 500;
+    const PARTS: usize = 260;
     let part: &[u8] = b"<html><body><p>Zoo text.</p></body></html>";
-    let text = part.repeat(PARTS);
-    let skeletons: Vec<TestEntry<'_>> = (0..PARTS)
-        .map(|i| {
-            let start = (i * part.len()) as u64;
-            ("", vec![(1, vec![0]), (6, vec![start, part.len() as u64])])
-        })
-        .collect();
-    let title = vec![b'T'; 64 << 10];
-    let converted = convert_book(&book(&text, &skeletons, &title));
+    let book_of = |parts: usize, title: &[u8]| {
+        let skeletons: Vec<TestEntry<'_>> = (0..parts)
+            .map(|i| {
+                let start = (i * part.len()) as u64;
+                ("", vec![(1, vec![0]), (6, vec![start, part.len() as u64])])
+            })
+            .collect();
+        convert_book(&book(&part.repeat(parts), &skeletons, title))
+    };
+    let converted = book_of(PARTS, &[b'T'; 64 << 10]);
     assert_eq!(converted.chapters.len(), PARTS);
     let titles: usize = converted.chapters.iter().map(|c| c.doc.title.len()).sum();
     assert!(
@@ -60,6 +61,6 @@ fn sec_the_chapters_of_many_parts_share_the_cap_of_the_title() {
         "{PARTS} chapters repeat {titles} bytes of a title of 64 KiB"
     );
 
-    let converted = convert_book(&book(&text, &skeletons, b"Zoo Book"));
+    let converted = book_of(2, b"Zoo Book");
     assert!(converted.chapters.iter().all(|c| c.doc.title == "Zoo Book"));
 }

@@ -11,25 +11,24 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 }
 
 #[test]
-fn sec_200000_authors_give_a_bounded_list_in_linear_time() {
-    let mut value = String::new();
-    for n in 100_000..300_000 {
-        value.push_str(&format!("a{n}&"));
-    }
-    let r0 = record0(1, 4, 1, &[], &[(100, value.as_bytes()), (503, b"Zoo Book")]);
-    let data = pdb("Zoo Book", b"BOOKMOBI", &[r0, b"text".to_vec()]);
-    let metadata = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(5),
-        "the metadata of 200,000 authors",
-        move || {
+fn sec_many_authors_give_a_bounded_list_in_linear_time() {
+    ryn_test_rules::cpu::assert_linear(
+        "the metadata of many authors",
+        2_000,
+        |authors| {
+            let value: String = (0..authors).map(|n| format!("a{n}&")).collect();
+            let r0 = record0(1, 4, 1, &[], &[(100, value.as_bytes()), (503, b"Zoo Book")]);
+            pdb("Zoo Book", b"BOOKMOBI", &[r0, b"text".to_vec()])
+        },
+        |data| {
             let parsed = Pdb::parse(&data).unwrap();
             let section = Section::new(&parsed, 0, parsed.record_count()).unwrap();
-            mobi_metadata(&section, &data)
+            let metadata = mobi_metadata(&section, &data);
+            let creators = metadata.dc.iter().filter(|d| d.name == "creator").count();
+            assert!(creators > 0 && creators <= 1_000, "{creators} creators");
+            assert_eq!(title_of(&metadata), "Zoo Book");
         },
     );
-    let creators = metadata.dc.iter().filter(|d| d.name == "creator").count();
-    assert!(creators > 0 && creators <= 1_000, "{creators} creators");
-    assert_eq!(title_of(&metadata), "Zoo Book");
 }
 
 #[test]

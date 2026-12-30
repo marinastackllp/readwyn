@@ -5,7 +5,8 @@ pub(crate) fn threads() -> usize {
     static THREADS: LazyLock<usize> = LazyLock::new(|| {
         std::thread::available_parallelism()
             .map_or(4, |n| n.get())
-            .min(16)
+            // The tests run side by side, and most have less work than a thread costs.
+            .min(if cfg!(test) { 2 } else { 16 })
     });
     *THREADS
 }
