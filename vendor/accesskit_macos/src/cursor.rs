@@ -161,6 +161,9 @@ mod cursor_tests {
         assert!(reached.moves_to(2), "a turn back");
         reached.remove(2);
         assert!(reached.moves_to(2), "a new layout has the line again");
+        reached.line(3);
+        reached.remove(3);
+        assert!(reached.moves_to(2), "VoiceOver went from 3 to the document");
         reached.clear();
         assert!(reached.moves_to(2), "VoiceOver was on the document");
     }

@@ -331,7 +331,7 @@ impl ReaderModel {
     }
 
     /// Where a new reading of VoiceOver starts: at its own cursor if that shows, else at the start of
-    /// what shows. `None`: VoiceOver is on no line, so it starts at the first line of the document.
+    /// what shows. `None`: VoiceOver stays where it is.
     pub fn cursor_goes_to(&self, shown: &[(u32, Range<u32>)]) -> Option<(u32, CursorAt)> {
         // The voice of the reader says the text itself.
         if self.place.turn.is_some() || self.listen.plays() {
