@@ -45,6 +45,7 @@ impl ReaderView {
         // After a jump, only the pages up to the spread have a layout: the counting completes the
         // chapter for the document.
         self.model.pages.whole_chapter = window.a11y_collecting();
+        self.model.leave_cursor_of_other_chapter();
         if !window.a11y_collecting() {
             self.paint.chapter_text = None;
             return;

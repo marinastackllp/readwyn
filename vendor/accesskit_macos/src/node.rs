@@ -1363,6 +1363,7 @@ declare_class!(
             crate::log::log(|| format!("perform {} {action}", self.log_name()));
             self.resolve_with_context(|node, tree, context| {
                 if action == ns_string!(SCROLL_TO_VISIBLE_ACTION) {
+                    context.put_cursor(node.id());
                     if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
                         context.do_action(ActionRequest {
                             action: Action::ScrollIntoView,

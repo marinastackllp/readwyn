@@ -248,3 +248,28 @@ fn the_cursor_of_voiceover_goes_to_what_shows_after_a_move_of_the_user() {
         assert_eq!(goes_to(&reading.model), None, "{what}: VoiceOver came");
     }
 }
+
+/// With its cursor on the document, VoiceOver starts at the first line of the chapter.
+#[test]
+fn the_cursor_of_voiceover_goes_to_the_place_of_a_new_document() {
+    for shape in [ONE, TWO, COLUMN] {
+        let goes_to = |model: &ReaderModel| model.cursor_goes_to(&shown_ranges(model));
+        let model = &after(shape, None, &[]).model;
+        let to = goes_to(model);
+        assert!(to.is_some_and(|(_, line)| line > 0), "{shape:?}: {to:?}");
+        assert_eq!(goes_away(model, to), None, "{shape:?}");
+
+        let mut reading = Reading::open(&[200, 200], at("c1.xhtml", 0), shape);
+        reading.frame();
+        assert_eq!(goes_to(&reading.model), None, "{shape:?}: the first line");
+        reading.model.reach_cursor(1, CursorAt::Line(3));
+        turn(&mut reading, Direction::Backward, true);
+        scroll(&mut reading, -900.0, true);
+        reading.model.leave_cursor_of_other_chapter();
+        let to = goes_to(&reading.model);
+        assert!(
+            to.is_some_and(|(of, line)| of == 0 && line > 0),
+            "{shape:?}: {to:?}"
+        );
+    }
+}

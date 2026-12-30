@@ -2,7 +2,7 @@
 // no AppKit type: `crates/ryn-ui-layout/tests/checks/accessibility.rs` includes it with `#[path]`.
 
 use accesskit::Role;
-use accesskit_consumer::{NodeRef, common_filter};
+use accesskit_consumer::{FullNodeId, NodeRef, common_filter};
 
 /// The element of the line where the document wants the cursor of VoiceOver (`details`). The filter
 /// hides the run of the line itself.
@@ -14,15 +14,21 @@ pub(crate) fn asked_line<'a>(document: &NodeRef<'a>) -> Option<NodeRef<'a>> {
 }
 
 /// The element that has the focus for VoiceOver. In a document it is the line that the document asks
-/// for. A selection of the document needs the focus on the document.
-pub(crate) fn focus_of(focus: NodeRef<'_>) -> NodeRef<'_> {
+/// for, else the line that VoiceOver read last: with its cursor on the document itself, a new reading
+/// starts at the first line of the document. A selection of the document needs the focus on the
+/// document.
+pub(crate) fn focus_of<'a>(focus: NodeRef<'a>, read_last: Option<FullNodeId>) -> NodeRef<'a> {
     let selects = focus
         .raw_text_selection()
         .is_some_and(|selection| selection.anchor != selection.focus);
     if focus.role() != Role::Document || selects {
         return focus;
     }
-    asked_line(&focus).unwrap_or(focus)
+    let read_last = || {
+        let line = focus.tree_state.node_by_id(read_last?)?;
+        line.is_descendant_of(&focus).then_some(line)
+    };
+    asked_line(&focus).or_else(read_last).unwrap_or(focus)
 }
 
 #[cfg(test)]
@@ -66,10 +72,11 @@ mod cursor_tests {
         Tree::new(update, true)
     }
 
-    fn cursor(tree: &Tree) -> u64 {
+    fn cursor(tree: &Tree, read_last: Option<u64>) -> u64 {
         let state = tree.state();
         let find = |local: u64| state.node_by_tree_local_id(NodeId(local), TreeId::ROOT);
-        let to = focus_of(state.focus().expect("a focus")).id();
+        let read_last = read_last.and_then(find).map(|node| node.id());
+        let to = focus_of(state.focus().expect("a focus"), read_last).id();
         let all = [WINDOW, BUTTON, PAGE].into_iter().chain(LINES).chain(RUNS);
         all.into_iter()
             .find(|local| find(*local).is_some_and(|node| node.id() == to))
@@ -77,10 +84,19 @@ mod cursor_tests {
     }
 
     #[test]
+    fn the_focus_of_a_document_is_the_line_that_voiceover_read_last() {
+        let page = tree(PAGE, |_| {});
+        assert_eq!(cursor(&page, None), PAGE);
+        assert_eq!(cursor(&page, Some(LINES[1])), LINES[1]);
+        assert_eq!(cursor(&page, Some(BUTTON)), PAGE);
+        assert_eq!(cursor(&tree(BUTTON, |_| {}), Some(LINES[1])), BUTTON);
+    }
+
+    #[test]
     fn the_focus_of_a_document_is_the_line_that_the_document_asks_for() {
         let page = tree(PAGE, |page| page.set_details([NodeId(RUNS[0])]));
-        assert_eq!(cursor(&page), LINES[0]);
-        assert_eq!(cursor(&tree(PAGE, |_| {})), PAGE);
+        assert_eq!(cursor(&page, None), LINES[0]);
+        assert_eq!(cursor(&page, Some(LINES[1])), LINES[0]);
     }
 
     #[test]
@@ -94,12 +110,9 @@ mod cursor_tests {
                 anchor: at(from),
                 focus: at(to),
             };
-            tree(PAGE, |page| {
-                page.set_details([NodeId(RUNS[1])]);
-                page.set_text_selection(selection);
-            })
+            tree(PAGE, |page| page.set_text_selection(selection))
         };
-        assert_eq!(cursor(&selected(1, 1)), LINES[1]);
-        assert_eq!(cursor(&selected(1, 4)), PAGE);
+        assert_eq!(cursor(&selected(1, 1), Some(LINES[1])), LINES[1]);
+        assert_eq!(cursor(&selected(1, 4), Some(LINES[1])), PAGE);
     }
 }

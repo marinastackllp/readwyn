@@ -298,26 +298,35 @@ impl ReaderModel {
         self.place.a11y_cursor = Some((chapter, at));
     }
 
+    /// Another chapter is another document, and VoiceOver enters it anew.
+    pub fn leave_cursor_of_other_chapter(&mut self) {
+        let chapter = self.place.spread.chapter;
+        self.place.a11y_cursor = self.place.a11y_cursor.filter(|(of, _)| *of == chapter);
+    }
+
     /// The start of what shows, if the cursor of VoiceOver is not on it. A new reading starts at that
-    /// cursor and not at the caret: it would store an old place.
+    /// cursor and not at the caret: it would store an old place, or the start of the chapter if
+    /// VoiceOver read nothing of this document yet.
     pub fn cursor_goes_to(&self, shown: &[(u32, Range<u32>)]) -> Option<(u32, u32)> {
         let moves = self.place.turn.is_some() || self.place.target().is_some();
         // The voice of the reader says the text itself.
         if moves || self.listen.plays() {
             return None;
         }
-        let (chapter, at) = self.place.a11y_cursor?;
-        let reach = match at {
-            CursorAt::Line(offset) => self.reach(chapter, offset, shown),
-            CursorAt::Picture(picture) => self.reach_picture(chapter, picture),
-        };
+        let shows = self.place.a11y_cursor.is_some_and(|(chapter, at)| {
+            let reach = match at {
+                CursorAt::Line(offset) => self.reach(chapter, offset, shown),
+                CursorAt::Picture(picture) => self.reach_picture(chapter, picture),
+            };
+            reach == Reach::Shown
+        });
         let start = if self.scrolls() {
             self.first_line_in_view()
         } else {
             let chapter = self.place.spread.chapter;
             self.current_offset().map(|start| (chapter, start))
         };
-        start.filter(|_| reach != Reach::Shown)
+        start.filter(|(_, offset)| !shows && (*offset > 0 || self.place.a11y_cursor.is_some()))
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the
