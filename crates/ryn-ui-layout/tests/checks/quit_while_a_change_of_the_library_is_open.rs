@@ -701,6 +701,9 @@ fn the_end_of_the_app_stores_a_change_of_an_audiobook() {
 
 #[test]
 fn the_end_of_the_app_stores_an_answer_to_a_question() {
+    ryn_test_rules::own_process!();
+    // The reader offers no font for a script that the system can show, and macOS has a Japanese font.
+    ryn_ui::languages::system_fonts::assume(Script::ALL.map(|script| (script, None)).into());
     each_ends_with_its_store_one_time(&[
         (
             "the script of a book",
