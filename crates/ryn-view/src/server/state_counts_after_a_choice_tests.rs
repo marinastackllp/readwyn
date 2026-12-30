@@ -14,8 +14,7 @@ const CHOSEN: DeviceOptions = DeviceOptions {
     ..OLD
 };
 
-/// The counts that show are for the options `OLD`.
-fn with_counts() -> ViewState {
+fn with_counts_for_old() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("main".into()));
     state.sync.devices = vec![DeviceInfo {
@@ -29,7 +28,7 @@ fn with_counts() -> ViewState {
 
 #[test]
 fn the_counts_load_again_after_a_choice_that_showed_before_its_store() {
-    let mut state = with_counts();
+    let mut state = with_counts_for_old();
     state.sync.show_choice(&DeviceOptionsRequest {
         key: None,
         options: CHOSEN,
@@ -41,7 +40,7 @@ fn the_counts_load_again_after_a_choice_that_showed_before_its_store() {
 
 #[test]
 fn the_counts_load_again_after_a_load_that_missed_a_choice() {
-    let mut state = with_counts();
+    let mut state = with_counts_for_old();
     state.sync.options_missed_a_choice();
     assert!(state.apply_ereader_options(None, OLD).load_sync);
 }

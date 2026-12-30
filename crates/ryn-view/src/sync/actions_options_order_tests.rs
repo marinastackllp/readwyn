@@ -21,7 +21,6 @@ impl PartialBackend for Stored {
     }
 }
 
-/// The store runs after a newer choice for the defaults in Settings.
 fn stored_after_a_choice_in_settings(key: Option<&str>) -> Stored {
     let (stored, settings) = (Stored::default(), DeviceOptionOrders::default());
     let request = DeviceOptionsRequest {

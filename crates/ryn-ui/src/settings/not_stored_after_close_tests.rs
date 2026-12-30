@@ -55,7 +55,6 @@ fn settings_shows_each_failure(choices: &[(Choice, &str)]) {
     assert_eq!(in_library.take(), [""; 0]);
 }
 
-/// Settings closes before the stores begin.
 #[track_caller]
 fn the_library_shows_each_failure(choices: &[(Choice, &str)], words: fn(&str) -> &'static str) {
     let mut cx = gpui::TestAppContext::single();
