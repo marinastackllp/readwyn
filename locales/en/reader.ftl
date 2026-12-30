@@ -671,6 +671,27 @@ reader-bookmark-not-removed = The bookmark was not removed. { $reason }
 reader-word-not-saved = The word was not saved. { $reason }
 reader-word-not-removed = The word was not removed. { $reason }
 reader-place-not-saved = Your place was not saved. { $reason }
+# The error of a chapter that the reader needs.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-chapter-not-loaded = The chapter did not load. { $reason }
+# The error of the dictionary popover.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-word-not-looked-up = The word was not looked up. { $reason }
+# The error of "Find in book".
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-search-stopped = The search stopped. { $reason }
+# The errors of Listen: a start, or a play after a pause; a stop or a pause; a step to another
+# sentence or another place; another voice; and the page that turns with the voice.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+reader-listen-not-started = Listening did not start. { $reason }
+reader-listen-not-stopped = Listening did not stop. { $reason }
+reader-listen-not-moved = Listening did not move to the other place. { $reason }
+reader-listen-voice-not-changed = The voice was not changed. { $reason }
+reader-listen-not-followed = The page did not follow the voice. { $reason }
 # The popover of a selection.
 reader-selection-add-note = Add note
 reader-selection-private = No highlights in private reading

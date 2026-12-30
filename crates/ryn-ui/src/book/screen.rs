@@ -606,15 +606,10 @@ impl LibraryWindow {
             if self.state.book.page_starts_of(&target) != Some(&starts) {
                 self.state
                     .apply_page_starts(target.clone(), Some(starts.clone()));
-                self.call(
-                    None,
-                    |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
-                    cx,
-                    move |backend| {
-                        ryn_view::book::actions::keep_page_starts(backend, &target, &starts)
-                    },
-                    |_, (), _| {},
-                );
+                crate::background::send(&self.backend, cx, move |backend| {
+                    ryn_view::book::actions::keep_page_starts(backend, &target, &starts)
+                });
+                cx.notify();
             }
             return;
         }

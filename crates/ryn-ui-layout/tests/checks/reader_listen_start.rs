@@ -239,7 +239,10 @@ fn listen_here_in_a_chapter_that_does_not_load_keeps_the_page_and_says_why() {
     });
     assert_eq!(voice.map(|(chapter, _)| chapter), Some(0));
     assert!(polls, "the bar follows the voice again");
-    assert_eq!(notice.as_deref(), Some("The chapter could not be read."));
+    assert_eq!(
+        notice.as_deref(),
+        Some("Listening did not move to the other place. The chapter could not be read.")
+    );
 }
 
 #[test]

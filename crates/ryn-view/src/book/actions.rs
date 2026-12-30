@@ -281,13 +281,8 @@ pub fn load_page_starts(
 }
 
 /// After an error, the Highlights tab of a later session gives the estimate of the core.
-pub fn keep_page_starts(
-    backend: &dyn Backend,
-    target: &BookTarget,
-    starts: &ryn_api::PageStarts,
-) -> ApiResult<()> {
+pub fn keep_page_starts(backend: &dyn Backend, target: &BookTarget, starts: &ryn_api::PageStarts) {
     let _ = backend.set_reader_page_starts(&target.library, target.book, starts);
-    Ok(())
 }
 
 /// A file that does not read shows as a book without information. A network error stays, so that

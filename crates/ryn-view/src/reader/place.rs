@@ -216,20 +216,19 @@ pub fn save_position(backend: &dyn Backend, request: &PositionRequest) -> ApiRes
 }
 
 pub(crate) fn place_not_saved(error: ApiError) -> ApiError {
-    ApiError {
-        message: ryn_text::text!("reader-place-not-saved", reason = error.message.as_str()),
-        ..error
-    }
+    crate::failure::not_done(|reason| ryn_text::text!("reader-place-not-saved", reason = reason))(
+        error,
+    )
 }
 
 pub fn update_time_left(
     backend: &dyn Backend,
     request: PositionRequest,
-) -> ApiResult<(Option<TimeLeft>, ReadingPosition)> {
+) -> (Option<TimeLeft>, ReadingPosition) {
     let left = backend
         .reading_time_left(&request.library, request.book, &request.position)
         .ok();
-    Ok((left, request.position))
+    (left, request.position)
 }
 
 pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResult<()> {

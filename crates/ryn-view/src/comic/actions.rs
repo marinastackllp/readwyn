@@ -13,13 +13,10 @@ pub fn save_position(backend: &dyn Backend, request: &SavePosition) -> ApiResult
         .map_err(place_not_saved)
 }
 
-pub fn update_time_left(
-    backend: &dyn Backend,
-    request: &TimeLeftRequest,
-) -> ApiResult<Option<TimeLeft>> {
-    Ok(backend
+pub fn update_time_left(backend: &dyn Backend, request: &TimeLeftRequest) -> Option<TimeLeft> {
+    backend
         .reading_time_left(&request.library, request.book, &request.position)
-        .ok())
+        .ok()
 }
 
 pub fn load_page(backend: &dyn Backend, request: &PageRequest) -> ApiResult<PathBuf> {
