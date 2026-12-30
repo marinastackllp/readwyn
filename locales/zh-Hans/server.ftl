@@ -216,6 +216,6 @@ server-showing-this-device-libraries = { $system ->
 server-code-not-made = 配对码未能创建。{ $reason }
 server-connection-not-changed = 连接未更改。{ $reason }
 server-not-connected = { -brand-name } 未连接。{ $reason }
-server-not-loaded = 无法加载连接状态。{ $reason }
+server-not-loaded = { -brand-name } 无法检查连接。{ $reason }
 server-request-not-answered = 未能答复请求。{ $reason }
 server-request-not-sent = 请求未发送。{ $reason }

@@ -248,6 +248,6 @@ server-showing-this-device-libraries = { $system ->
 server-code-not-made = O código não foi criado. { $reason }
 server-connection-not-changed = A conexão não foi alterada. { $reason }
 server-not-connected = { -brand-name } não se conectou. { $reason }
-server-not-loaded = Não foi possível carregar o estado da conexão. { $reason }
+server-not-loaded = O { -brand-name } não conseguiu verificar a conexão. { $reason }
 server-request-not-answered = A solicitação não foi respondida. { $reason }
 server-request-not-sent = A solicitação não foi enviada. { $reason }

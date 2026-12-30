@@ -448,7 +448,7 @@ health-finding-not-changed = The list was not changed. { $reason }
 # The error if the user marks two books as different books, or takes that mark back.
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.
-health-mark-not-changed = The mark of these books was not changed. { $reason }
+health-mark-not-changed = { -brand-name } could not save whether these books are duplicates. { $reason }
 # The error of the screen "Clean up" (health-screen-library-health).
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.

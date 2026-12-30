@@ -216,6 +216,6 @@ server-showing-this-device-libraries = { $system ->
 server-code-not-made = 코드를 만들지 못했습니다. { $reason }
 server-connection-not-changed = 연결을 변경하지 못했습니다. { $reason }
 server-not-connected = { -brand-name }이 연결하지 못했습니다. { $reason }
-server-not-loaded = 연결 상태를 불러오지 못했습니다. { $reason }
+server-not-loaded = { -brand-name }이 연결을 확인하지 못했습니다. { $reason }
 server-request-not-answered = 요청에 응답하지 못했습니다. { $reason }
 server-request-not-sent = 요청을 보내지 못했습니다. { $reason }

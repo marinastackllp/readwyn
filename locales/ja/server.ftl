@@ -216,6 +216,6 @@ server-showing-this-device-libraries = { $system ->
 server-code-not-made = コードは作成されませんでした。{ $reason }
 server-connection-not-changed = 接続は変更されませんでした。{ $reason }
 server-not-connected = { -brand-name }は接続できませんでした。{ $reason }
-server-not-loaded = 接続の状態を読み込めませんでした。{ $reason }
+server-not-loaded = { -brand-name }は接続を確認できませんでした。{ $reason }
 server-request-not-answered = リクエストへの回答は送信されませんでした。{ $reason }
 server-request-not-sent = リクエストは送信されませんでした。{ $reason }

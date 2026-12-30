@@ -868,7 +868,7 @@ fn a_failed_undo_of_not_duplicates_offers_undo_again_in_the_toast_of_the_error()
     for tries in 1..=2 {
         click_on(vcx, "undo-not-duplicates");
         assert_eq!(undone.lock().unwrap().len(), tries);
-        let said = "The mark of these books was not changed. The disk is full.";
+        let said = "Readwyn could not save whether these books are duplicates. The disk is full.";
         assert_eq!(names_of_role(vcx, Role::Alert), [said]);
         assert!(
             vcx.debug_bounds("undo-not-duplicates").is_some(),
@@ -963,7 +963,7 @@ fn a_failed_undo_of_not_duplicates_waits_under_the_toast_of_a_newer_mark() {
     update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
     assert_eq!(
         toast(&view, vcx),
-        says("The mark of these books was not changed. The disk is full.")
+        says("Readwyn could not save whether these books are duplicates. The disk is full.")
     );
     update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
     assert_eq!(*undone.lock().unwrap(), [FIRST, SECOND, FIRST]);

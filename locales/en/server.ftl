@@ -355,7 +355,7 @@ server-not-connected = { -brand-name } did not connect. { $reason }
 # The error of the state of the server and of the connection.
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.
-server-not-loaded = The state of the connection did not load. { $reason }
+server-not-loaded = { -brand-name } could not check the connection. { $reason }
 # The error if the user allows or denies the request of another device.
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.

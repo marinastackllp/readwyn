@@ -373,7 +373,10 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
             health::NotDuplicatesRequest { library, books },
         )
     });
-    assert_says(&marks, "The mark of these books was not changed.");
+    assert_says(
+        &marks,
+        "Readwyn could not save whether these books are duplicates.",
+    );
     let language = languages::ChooseRequest {
         language: Some("ta".into()),
         download: Some(Script::Tamil),

@@ -232,6 +232,6 @@ server-showing-this-device-libraries = { $system ->
 server-code-not-made = குறியீடு உருவாக்கப்படவில்லை. { $reason }
 server-connection-not-changed = இணைப்பு மாற்றப்படவில்லை. { $reason }
 server-not-connected = { -brand-name } இணைக்கவில்லை. { $reason }
-server-not-loaded = இணைப்பின் நிலையை ஏற்ற முடியவில்லை. { $reason }
+server-not-loaded = { -brand-name }-ஆல் இணைப்பைச் சரிபார்க்க முடியவில்லை. { $reason }
 server-request-not-answered = கோரிக்கைக்குப் பதிலளிக்கப்படவில்லை. { $reason }
 server-request-not-sent = கோரிக்கை அனுப்பப்படவில்லை. { $reason }
