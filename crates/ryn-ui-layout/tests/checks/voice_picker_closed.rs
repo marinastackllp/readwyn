@@ -14,19 +14,18 @@ use ryn_view::settings::state::Tab;
 type View = Entity<LibraryWindow>;
 type Step = fn(&mut VisualTestContext);
 
-const STEPS: [(Step, &str); 2] = [
-    (
-        |vcx| click(vcx, Role::RadioButton, "Emma, British"),
-        "The setting was not saved. The disk is full.",
-    ),
-    (
-        |vcx| {
-            click(vcx, Role::Button, "Remove the Natural voices");
-            click(vcx, Role::Button, "Remove");
-        },
-        "The voices were not removed. The disk is full.",
-    ),
-];
+const CHOICE: (Step, &str) = (
+    |vcx| click(vcx, Role::RadioButton, "Emma, British"),
+    "The setting was not saved. The disk is full.",
+);
+
+const REMOVAL: (Step, &str) = (
+    |vcx| {
+        click(vcx, Role::Button, "Remove the Natural voices");
+        click(vcx, Role::Button, "Remove");
+    },
+    "The voices were not removed. The disk is full.",
+);
 
 fn open_book(cx: &mut TestAppContext, fails: bool) -> (View, &mut VisualTestContext) {
     let chapter = chapter("吾輩は猫である。", 4, vec![]);
@@ -96,37 +95,68 @@ fn after_the_picker_of_settings(step: Step, closes_settings: bool) -> [Vec<Strin
     [alerts(vcx), of_settings]
 }
 
-fn only_a_failed_store_gives_an_alert(closes_book: bool) {
+fn only_a_failed_store_gives_an_alert((step, message): (Step, &str), closes_book: bool) {
     in_english_for_tamil();
-    for (step, message) in STEPS {
-        let shown = after_the_picker_of_the_reader(step, true, closes_book);
-        assert_eq!(shown, [message]);
-        let shown = after_the_picker_of_the_reader(step, false, closes_book);
-        assert_eq!(shown, [""; 0], "{message}");
-    }
+    let shown = after_the_picker_of_the_reader(step, true, closes_book);
+    assert_eq!(shown, [message]);
+    let shown = after_the_picker_of_the_reader(step, false, closes_book);
+    assert_eq!(shown, [""; 0], "{message}");
 }
 
 #[test]
-fn a_voice_whose_store_fails_after_the_picker_closed_says_so_in_the_open_book() {
+fn a_choice_that_fails_after_the_picker_closed_says_so_in_the_open_book() {
     ryn_test_rules::own_process!();
-    only_a_failed_store_gives_an_alert(false);
+    only_a_failed_store_gives_an_alert(CHOICE, false);
 }
 
 #[test]
-fn a_voice_whose_store_fails_after_the_picker_and_the_book_closed_says_so_in_the_window() {
+fn a_removal_that_fails_after_the_picker_closed_says_so_in_the_open_book() {
     ryn_test_rules::own_process!();
-    only_a_failed_store_gives_an_alert(true);
+    only_a_failed_store_gives_an_alert(REMOVAL, false);
 }
 
 #[test]
-fn a_voice_whose_store_fails_after_the_picker_of_settings_closed_says_so_in_one_window() {
+fn a_choice_that_fails_after_the_picker_and_the_book_closed_says_so_in_the_window() {
     ryn_test_rules::own_process!();
+    only_a_failed_store_gives_an_alert(CHOICE, true);
+}
+
+#[test]
+fn a_removal_that_fails_after_the_picker_and_the_book_closed_says_so_in_the_window() {
+    ryn_test_rules::own_process!();
+    only_a_failed_store_gives_an_alert(REMOVAL, true);
+}
+
+fn a_failed_store_says_so_in_one_window((step, message): (Step, &str), closes_settings: bool) {
     in_english_for_tamil();
-    for (step, message) in STEPS {
-        let message = vec![message.to_owned()];
-        let open = after_the_picker_of_settings(step, false);
-        assert_eq!(open, [Vec::new(), message.clone()], "Settings stay open");
-        let closed = after_the_picker_of_settings(step, true);
-        assert_eq!(closed, [message, Vec::new()], "Settings closed too");
+    let mut expected = [Vec::new(), vec![message.to_owned()]];
+    if closes_settings {
+        expected.reverse();
     }
+    let shown = after_the_picker_of_settings(step, closes_settings);
+    assert_eq!(shown, expected);
+}
+
+#[test]
+fn a_choice_that_fails_after_the_picker_of_settings_closed_says_so_in_settings() {
+    ryn_test_rules::own_process!();
+    a_failed_store_says_so_in_one_window(CHOICE, false);
+}
+
+#[test]
+fn a_removal_that_fails_after_the_picker_of_settings_closed_says_so_in_settings() {
+    ryn_test_rules::own_process!();
+    a_failed_store_says_so_in_one_window(REMOVAL, false);
+}
+
+#[test]
+fn a_choice_that_fails_after_settings_closed_says_so_in_the_window_of_the_library() {
+    ryn_test_rules::own_process!();
+    a_failed_store_says_so_in_one_window(CHOICE, true);
+}
+
+#[test]
+fn a_removal_that_fails_after_settings_closed_says_so_in_the_window_of_the_library() {
+    ryn_test_rules::own_process!();
+    a_failed_store_says_so_in_one_window(REMOVAL, true);
 }
