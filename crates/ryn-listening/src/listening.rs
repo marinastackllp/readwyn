@@ -1428,6 +1428,11 @@ impl Listening {
                 if let Some(sharing) = sharing {
                     sharing.end(result.as_ref().err().map(String::as_str));
                 }
+                if result.is_ok() {
+                    // A request that holds `jobs` can sleep, and the run of another process waits for
+                    // this lock.
+                    drop(held);
+                }
                 let mut jobs = jobs.lock();
                 if !jobs
                     .get(&key)
