@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
+use ryn_ui::LibraryWindow;
 use ryn_view::state::{BookTab, FacetKind, Screen};
 
 #[test]
@@ -462,4 +463,60 @@ fn each_switch_of_the_library_empties_the_search_field() {
         let opened = view.read_with(vcx, |v, _| v.state.book.selected);
         assert_eq!(opened, None, "{name}: Return in the empty field");
     }
+}
+
+#[test]
+fn a_book_that_the_wheel_moves_out_of_sight_and_back_keeps_the_focus() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(BOOKS)));
+    focus_first_book(&view, vcx);
+    let position = bounds(vcx, "tile 1").center();
+    let book = focused(vcx);
+    for (by, shows) in [(-3000., false), (3000., true)] {
+        vcx.simulate_event(gpui::ScrollWheelEvent {
+            position,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(by))),
+            ..Default::default()
+        });
+        settle(vcx);
+        assert_eq!(vcx.debug_bounds("tile 1").is_some(), shows);
+    }
+    assert_eq!(focused(vcx), book);
+    press(vcx, "right");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.desk.cursor_shown),
+        Some(BookId(2))
+    );
+}
+
+fn scroll_the_focused_book_out_of_sight(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    focus_first_book(view, vcx);
+    let position = bounds(vcx, "tile 1").center();
+    vcx.simulate_event(gpui::ScrollWheelEvent {
+        position,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-3000.))),
+        ..Default::default()
+    });
+    settle(vcx);
+    assert!(vcx.debug_bounds("tile 1").is_none());
+}
+
+#[test]
+fn an_arrow_key_goes_on_from_the_focused_book_that_is_out_of_sight() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(BOOKS)));
+    scroll_the_focused_book_out_of_sight(&view, vcx);
+    press(vcx, "right");
+    let cursor = view.read_with(vcx, |v, _| v.desk.cursor_shown);
+    assert_eq!(cursor, Some(BookId(2)));
+    assert!(vcx.debug_bounds("tile 2").is_some());
+}
+
+#[test]
+fn the_search_shortcut_works_while_the_focused_book_is_out_of_sight() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(BOOKS)));
+    scroll_the_focused_book_out_of_sight(&view, vcx);
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
 }

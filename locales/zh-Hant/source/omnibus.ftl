@@ -49,6 +49,7 @@ omnibus-no-entry-to-split = This book has no contents entry to split at.
 omnibus-split-title = Split into books
 omnibus-split-help = Check each entry that starts a new book. A book runs to the next checked entry. Each new book gets the authors of this book, and no cover.
 omnibus-part-title = Title of the new book
+omnibus-part-checked-spoken = Checked. Tab goes to the title of the new book.
 omnibus-split-count = Book { $number } · ~{ $pages }
 omnibus-before-entry = { $entry } comes before the first checked entry: it is in no new book.
 omnibus-before-text = The text before the first checked entry is in no new book.

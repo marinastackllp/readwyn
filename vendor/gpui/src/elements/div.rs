@@ -1694,6 +1694,13 @@ impl Interactivity {
                     self.auto_focus = true;
                 }
 
+                // Readwyn: a tab trap can have the focus itself, but Tab does not stop at it
+                // (`Window::leave_gone_control`).
+                if self.tab_trap && !self.focusable && self.tracked_focus_handle.is_none() {
+                    self.focusable = true;
+                    self.auto_focus = true;
+                }
+
                 // Ensure we store a focus handle in our element state if we're focusable.
                 // If there's an explicit focus handle we're tracking, use that. Otherwise
                 // create a new handle and store it in the element state, which lives for as
@@ -2062,6 +2069,7 @@ impl Interactivity {
                     window.next_frame.traps.push(crate::tab_stop::TabTrap {
                         key,
                         inside: start..start,
+                        focus: self.tracked_focus_handle.clone(),
                     });
                 }
                 if let Some(focus_handle) = &self.tracked_focus_handle {

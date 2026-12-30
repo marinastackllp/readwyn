@@ -1333,30 +1333,32 @@ impl LibraryWindow {
         if self.state.apply_ejected(name, devices) {
             self.devices_changed(cx);
         }
+        let from_card = matches!(self.desk.eject_from.take(), Some(EjectFrom::Card));
         let sync = &self.state.sync;
-        if self.state.screen == Screen::Sync
-            && sync.device().is_none()
-            && sync.dialog.is_none()
-            && !sync.eject_alert
-        {
-            window.focus(&self.focus.sync_focus);
-        }
-        match self.desk.eject_from.take() {
-            Some(EjectFrom::Card) => window.focus(&self.focus.nav_sync),
-            Some(EjectFrom::Toast(Some(back))) => window.focus(&back),
-            Some(EjectFrom::Toast(None)) | None => {}
+        let shows_sync = self.state.screen == Screen::Sync && sync.device().is_none();
+        if (from_card || shows_sync) && !window.trap_open() {
+            window.focus(if from_card {
+                &self.focus.nav_sync
+            } else {
+                &self.focus.sync_focus
+            });
         }
         cx.notify();
     }
 
-    fn close_eject_alert(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    /// The button of the toast that opened the alert is gone, so the alert cannot give the focus
+    /// back to it.
+    fn close_eject_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.eject_alert = false;
+        if let Some(EjectFrom::Toast(Some(back))) = &self.desk.eject_from {
+            window.focus(back);
+        }
         cx.notify();
     }
 
     fn wait_for_eject(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.desk.eject_from = None;
         self.close_eject_alert(window, cx);
+        self.desk.eject_from = None;
     }
 
     fn disconnect_service(&mut self, service: String, cx: &mut Context<Self>) {

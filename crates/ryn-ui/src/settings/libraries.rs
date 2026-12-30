@@ -550,7 +550,7 @@ impl SettingsWindow {
                 let folder = row.folder.clone();
                 let remove = spoken_button(
                     small_button(
-                        SharedString::from(format!("command-line-remove-{index}")),
+                        SharedString::from(format!("command-line-remove-{}", row.path)),
                         Kind::Ghost,
                         ryn_text::text!("settings-command-line-remove-folder"),
                     )

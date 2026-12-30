@@ -52,6 +52,7 @@ omnibus-no-entry-to-split = Este libro no tiene ninguna entrada de contenido por
 omnibus-split-title = Dividir en libros
 omnibus-split-help = Marca cada entrada que empieza un libro nuevo. Un libro llega hasta la siguiente entrada marcada. Cada nuevo libro recibe los autores de este libro y no tiene portada.
 omnibus-part-title = Título del nuevo libro
+omnibus-part-checked-spoken = Marcada. Tab va al título del nuevo libro.
 omnibus-split-count = Libro { $number } · ~{ $pages }
 omnibus-before-entry = { $entry } va antes de la primera entrada marcada: no está en ningún libro nuevo.
 omnibus-before-text = El texto anterior a la primera entrada marcada no está en ningún libro nuevo.

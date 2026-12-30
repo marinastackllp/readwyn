@@ -670,11 +670,15 @@ impl LibraryWindow {
         t: &Theme,
         (index, (field_width, condition_width)): (usize, (f32, f32)),
         rule: &ryn_api::SmartRule,
-        input: &Entity<TextInput>,
-        field_focus: &FocusHandle,
+        RuleRow {
+            key,
+            input,
+            field_focus,
+            ..
+        }: &RuleRow,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let remove = plain_icon(t, ("smart-remove", index), Icon::Close, REMOVE_WIDTH)
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Button,
@@ -684,6 +688,9 @@ impl LibraryWindow {
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.remove_smart_rule(index, cx)),
             );
         let row = div()
+            // The key, not the place: else "Remove rule 1" keeps the focus, and the next Return
+            // removes the rule that moved up.
+            .id(("smart-rule", *key))
             .debug_selector(move || format!("smart-rule {index}"))
             .flex()
             .items_center()
@@ -949,8 +956,7 @@ impl LibraryWindow {
                 t,
                 (index, widths),
                 rule,
-                &sheet.rows[index].input,
-                &sheet.rows[index].field_focus,
+                &sheet.rows[index],
                 window,
                 cx,
             ));

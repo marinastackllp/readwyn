@@ -54,6 +54,7 @@ use util::{ResultExt, measure};
 use uuid::Uuid;
 
 mod a11y_window;
+pub use a11y_window::RETURN_REPEATS;
 mod prompts;
 mod wheel_scroll;
 
@@ -756,6 +757,9 @@ pub(crate) struct Frame {
     /// (`Window::reveal_focus`). A scroll container that holds it reads it after the paint
     /// of its children.
     pub(crate) focused_bounds: Option<Bounds<Pixels>>,
+    /// Readwyn: the focused element is in an item of a list that draws only the items in
+    /// sight.
+    pub(crate) focus_in_list: bool,
     /// Readwyn: a scroll container of this frame scrolled to the focused element.
     pub(crate) revealed: bool,
 }
@@ -822,6 +826,7 @@ impl Frame {
             first_focus_ids: FxHashSet::default(),
             focus_home: None,
             focused_bounds: None,
+            focus_in_list: false,
             revealed: false,
         }
     }
@@ -847,6 +852,7 @@ impl Frame {
         self.first_focus_ids.clear();
         self.focus_home = None;
         self.focused_bounds = None;
+        self.focus_in_list = false;
         self.revealed = false;
 
         // Readwyn: a test sees only the elements of the last frame.
@@ -1001,8 +1007,16 @@ pub struct Window {
     a11y_title: String,
     /// Readwyn: the nodes that custom elements opened with `a11y_begin`.
     a11y_open: Vec<crate::a11y::Pushed>,
-    /// Readwyn: the open tab traps, with the focus before each one, to give it back.
-    trap_stack: Vec<(u64, Option<FocusId>)>,
+    /// Readwyn: the open tab traps, the last one on top.
+    trap_stack: Vec<a11y_window::OpenTrap>,
+    /// Readwyn: where Tab goes on from, while an element that is no tab stop has the focus of a
+    /// control that went away.
+    focus_place: Option<a11y_window::FocusPlace>,
+    /// Readwyn: the focused item of a list that is out of sight, and the element around it that
+    /// takes its keys.
+    out_of_sight: Option<(FocusId, FocusId)>,
+    /// Readwyn: the last Return or Space that is no repeat, and the focus before it.
+    held_press: Option<(String, Option<FocusId>)>,
     /// Readwyn: the focus at the last frame without a tab trap.
     focus_outside_traps: Option<FocusId>,
     /// Readwyn: the focus state of the window that the adapter has.
@@ -1511,6 +1525,9 @@ impl Window {
             a11y_open: Vec::new(),
             a11y_window_active: None,
             trap_stack: Vec::new(),
+            focus_place: None,
+            out_of_sight: None,
+            held_press: None,
             focus_outside_traps: None,
             zoom: 1.0,
             focus_visible: false,
@@ -1706,7 +1723,9 @@ impl Window {
             return;
         }
 
-        if let Some(handle) = self.rendered_frame.tab_stops.next(self.focus.as_ref()) {
+        let place = self.stop_beside_place(|place| place.after);
+        let stops = &self.rendered_frame.tab_stops;
+        if let Some(handle) = place.or_else(|| stops.next(self.focus.as_ref())) {
             self.focus_visible = true;
             self.reveal_focus = true;
             self.pointer_rests = true;
@@ -1720,7 +1739,9 @@ impl Window {
             return;
         }
 
-        if let Some(handle) = self.rendered_frame.tab_stops.prev(self.focus.as_ref()) {
+        let place = self.stop_beside_place(|place| place.before);
+        let stops = &self.rendered_frame.tab_stops;
+        if let Some(handle) = place.or_else(|| stops.prev(self.focus.as_ref())) {
             self.focus_visible = true;
             self.reveal_focus = true;
             self.pointer_rests = true;
@@ -2669,6 +2690,7 @@ impl Window {
 
         if reused_subtree.contains_focus() {
             self.next_frame.focus = self.focus;
+            self.next_frame.focus_in_list = self.rendered_frame.focus_in_list;
         }
 
         self.next_frame.deferred_draws.extend(
@@ -4290,6 +4312,10 @@ impl Window {
             }
             self.pending_modifier.modifiers = event.modifiers
         } else if let Some(key_down_event) = event.downcast_ref::<KeyDownEvent>() {
+            if self.repeat_does_nothing(key_down_event) {
+                cx.propagate_event = false;
+                return;
+            }
             self.pending_modifier.saw_keystroke = true;
             keystroke = Some(key_down_event.keystroke.clone());
         }
@@ -4521,11 +4547,13 @@ impl Window {
     }
 
     fn focus_node_id_in_rendered_frame(&self, focus_id: Option<FocusId>) -> DispatchNodeId {
+        let tree = &self.rendered_frame.dispatch_tree;
         focus_id
             .and_then(|focus_id| {
-                self.rendered_frame
-                    .dispatch_tree
-                    .focusable_node_id(focus_id)
+                tree.focusable_node_id(focus_id).or_else(|| {
+                    let (_, around) = self.out_of_sight.filter(|(item, _)| *item == focus_id)?;
+                    tree.focusable_node_id(around)
+                })
             })
             .unwrap_or_else(|| self.rendered_frame.dispatch_tree.root_node_id())
     }

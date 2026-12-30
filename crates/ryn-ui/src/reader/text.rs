@@ -382,7 +382,7 @@ impl ReaderView {
         let order = fonts.to_vec();
         let remove = crate::fonts::added_id(font).map(|id| {
             div()
-                .id(("font-remove", index))
+                .id(("font-remove", id))
                 .debug_selector(move || format!("reader-font-remove {index}"))
                 .absolute()
                 .top(px(3.))

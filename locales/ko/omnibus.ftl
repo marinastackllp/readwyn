@@ -46,6 +46,7 @@ omnibus-no-entry-to-split = 이 책에는 분할 기준이 될 목차 항목이 
 omnibus-split-title = 여러 책으로 분할
 omnibus-split-help = 새 책이 시작되는 항목을 모두 체크하십시오. 각 책은 다음에 체크한 항목 바로 앞까지 이어집니다. 새 책에는 이 책의 저자가 지정되며 표지는 없습니다.
 omnibus-part-title = 새 책 제목
+omnibus-part-checked-spoken = 체크되었습니다. Tab 키를 누르면 새 책 제목으로 이동합니다.
 omnibus-split-count = { $number }번 책 · 약 { $pages }
 omnibus-before-entry = { $entry }은(는) 처음 체크한 항목보다 앞에 있으므로 어느 새 책에도 들어가지 않습니다.
 omnibus-before-text = 처음 체크한 항목 앞의 텍스트는 어느 새 책에도 들어가지 않습니다.
