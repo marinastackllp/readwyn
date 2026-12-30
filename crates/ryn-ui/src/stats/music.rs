@@ -78,10 +78,14 @@ pub fn decode(bytes: &'static [u8]) -> Result<Track, String> {
         };
         let channels = decoded.spec().channels().count().max(1);
         decoded.copy_to_vec_interleaved(&mut buffer);
-        frames.extend(buffer.chunks_exact(channels).map(|frame| {
-            let left = frame[0];
-            [left, frame.get(1).copied().unwrap_or(left)]
-        }));
+        if channels == 2 {
+            frames.extend_from_slice(buffer.as_chunks::<2>().0);
+        } else {
+            frames.extend(buffer.chunks_exact(channels).map(|frame| {
+                let left = frame[0];
+                [left, frame.get(1).copied().unwrap_or(left)]
+            }));
+        }
     }
     Ok(Track { frames, rate })
 }

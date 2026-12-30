@@ -288,17 +288,21 @@ pub struct PageStructure {
     pub book_language: Option<SharedString>,
 }
 
+fn fragment_color(fragment: &Fragment, colors: &PageColors) -> Hsla {
+    if fragment.link.is_some() {
+        colors.link
+    } else {
+        colors.text
+    }
+}
+
 pub fn fragment_run(
     fragment: &Fragment,
     family: &SharedString,
     colors: &PageColors,
     spacing: Spacing,
 ) -> TextRun {
-    let color = if fragment.link.is_some() {
-        colors.link
-    } else {
-        colors.text
-    };
+    let color = fragment_color(fragment, colors);
     let mut text_run = run(
         &fragment.text,
         gpui_font(family, fragment.font, spacing),
@@ -385,7 +389,7 @@ impl PageCanvas {
         window: &mut Window,
         cx: &mut App,
     ) -> Rc<ShapedLine> {
-        let color = fragment_run(fragment, &self.family, &self.colors, self.spacing).color;
+        let color = fragment_color(fragment, &self.colors);
         let line = self.shape(fragment, window);
         let ascent = f32::from(line.ascent);
         let height = line.ascent + line.descent;
@@ -432,7 +436,7 @@ impl PageCanvas {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let color = fragment_run(fragment, &self.family, &self.colors, self.spacing).color;
+        let color = fragment_color(fragment, &self.colors);
         let x0 = origin.x + px(fragment.x);
         let y0 = origin.y + px(baseline);
         let at = |x: f32, y: f32| point(x0 + px(x), y0 + px(y));

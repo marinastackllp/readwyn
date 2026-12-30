@@ -24,6 +24,7 @@ Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-ru
 
 ## A new worktree
 
+- Before the first `cargo` command on the host in a new worktree, run `git ls-files -z | xargs -0 touch -c` there. `git cow add` copies a `target/` that can hold a newer build of another commit, and cargo compares only times: it takes that build for a fresh one.
 - Never commit `.design-cache`: it holds the books and covers of the owner. `.gitignore` does not name it. Only `.git/info/exclude` of the owner's clone ignores it, and only as a folder: git sees a symbolic link `.design-cache` in a worktree as a new file. Stage with `git add -A -- . ':!.design-cache'`. In another clone, run `git check-ignore .design-cache/x` before you put a file there.
 - A new worktree has no `.tools/`, because git ignores that folder. If a test or a tool then reports a missing file of `.tools/` ("run tools/fetch-tools"), do not download or build the tools again. Link the folder of the main checkout: `ln -s <main checkout>/.tools .tools`.
 
@@ -73,11 +74,10 @@ If several tests are examples of one rule with the same setup, write one test wi
 
 ### The CPU limit of a test
 
-`tools/land` gives each test of the gate the CPU time of its level, child processes included. `tools/test-cpu.levels` names the level of a program or a module: a unit test without a line there is a test of logic. A loaded server also raises the CPU time, so `tools/test-cpu` measures a test that is over the limit a second time, with a limit that a high load raises. If the test is over that limit too, it fails.
+`tools/land` gives each test of the gate the CPU time of its level (`tools/test-cpu.levels`), child processes included. A loaded server also raises the CPU time, so `tools/test-cpu` measures a test that is over the limit a second time, with a limit that a high load raises. If the test is over that limit too, it fails.
 
-- Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs more time, move it to the daily set under the rule of "The gate or the daily set".
-- If a module of unit tests uses a real file, a real store, a real server, a real process, or a real graphics device, give it a line with the limit 2000 in `tools/test-cpu.levels`.
-- `tools/test-cpu.over` names the tests that are not yet below the limit of their level. Never add a test to it. If you make one of its tests cheaper, remove its line.
+- Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs 2 s or more, move it to the daily set under the rule of "The gate or the daily set".
+- `tools/test-cpu.over` names the tests that are still over the limit of their level. Never add a test to it. If one of its tests gets below that limit, remove its line.
 - `tools/readwyn-linux box cargo nextest run ...` writes the CPU time, the clock time, and the result of each test to `target/test-cpu.tsv` in the work container.
 
 ## Write a test: its file and its name

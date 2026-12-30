@@ -385,4 +385,4 @@ pub fn paint(card: &ReviewCard, shape: ReviewShape) -> image::RgbaImage {
 
 #[cfg(test)]
 #[path = "review_image_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -754,3 +754,9 @@ The changed files: `src/app.rs` and `src/app/test_context.rs`.
 ## The change: a test sees only the elements of the last frame
 
 In GPUI 0.2.2, `VisualTestContext::debug_bounds` also gave an element that a new frame no longer drew. `Frame::clear` (`src/window.rs`) now clears `debug_bounds`. The test is `crates/ryn-ui-layout/tests/checks/drawn_bounds.rs`.
+
+## The change: a test asks whether a window holds a picture
+
+GPUI 0.2.2 keeps each drawn `RenderImage` in the memory of the graphics device until the app calls `App::drop_image`. `Window::holds_image` tells a test whether a window still holds a picture. The test is `crates/ryn-ui/src/book/share_tests.rs`.
+
+The changed file: `src/window.rs`.
