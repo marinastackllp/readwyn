@@ -44,7 +44,7 @@ Fail a review only for a fault that you can show: a broken rule, an input that f
 - Never stop or delete a VM or a container that another session has under a lease.
 - Never read or change the actual library or the stored secrets of a person.
 
-At the end, release each lease of your worktree with `dc-lease release POOL --repo {review_worktree}`. Then run `git cow remove --warm {review_worktree}` in the main checkout.
+At the end, release each lease of your worktree with `dc-lease release POOL --repo {review_worktree}`. Then run `git cow remove {review_worktree}` in the main checkout. Do not add `--warm`: it gives `target/`, which can hold a build without the fix, to each new worktree.
 
 ## Other faults
 

@@ -337,11 +337,11 @@ fn a_landed_repair_worktree_goes_and_its_merged_branch_goes_with_git_branch_d() 
     assert_eq!(rung.removed, [worktree.clone(), review.clone()]);
     assert_eq!(rung.free_kib, Some(20 * GIB));
     let calls = f.calls();
-    for path in [&worktree, &review] {
-        assert!(
-            calls.contains(&format!("cow remove --warm {}", path.display())),
-            "{calls:?}"
-        );
+    for removal in [
+        format!("cow remove --warm {}", worktree.display()),
+        format!("cow remove {}", review.display()),
+    ] {
+        assert!(calls.contains(&removal), "{removal}: {calls:?}");
     }
     assert!(
         calls.contains(&"branch -d repair/owner-x-any".to_owned()),

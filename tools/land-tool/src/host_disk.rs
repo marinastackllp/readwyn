@@ -504,12 +504,12 @@ pub fn remove_worktrees(
                 rung.removed.push(worktree.path.clone());
                 continue;
             }
-            let words: [&OsStr; 4] = [
-                OsStr::new("cow"),
-                OsStr::new("remove"),
-                OsStr::new("--warm"),
-                worktree.path.as_os_str(),
-            ];
+            let mut words = vec![OsStr::new("cow"), OsStr::new("remove")];
+            // The last build of a review can hold altered code.
+            if !branch.ends_with(REVIEW_SUFFIX) {
+                words.push(OsStr::new("--warm"));
+            }
+            words.push(worktree.path.as_os_str());
             match host.git_out(&words, REMOVE_LIMIT) {
                 Ok(_) => {}
                 Err(e @ GitError::TimedOut(_)) => {
