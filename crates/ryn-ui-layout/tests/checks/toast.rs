@@ -915,7 +915,7 @@ fn return_on_undo_of_a_held_change_leaves_the_keys_of_the_story_working() {
 }
 
 #[test]
-fn slash_opens_the_search_of_the_3d_library_while_a_busy_line_hides_the_focused_undo() {
+fn the_3d_library_has_the_focus_while_a_busy_line_hides_the_focused_undo() {
     let mut cx = TestAppContext::single();
     let mut fake = crate::library3d::fake();
     let panel = crate::health::panel();
@@ -925,11 +925,13 @@ fn slash_opens_the_search_of_the_3d_library_while_a_busy_line_hides_the_focused_
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
     update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
     update(&view, vcx, |v, window, cx| v.enter_library_3d(window, cx));
+    let before = focused(vcx);
+    assert!(before.is_some(), "the scene has the focus");
     shift_tab_to(vcx, "Undo");
     count_words_starts(&view, vcx);
-    let library = view.read_with(vcx, |v, _| v.library3d.clone()).unwrap();
-    press(vcx, "/");
-    assert!(library.read_with(vcx, |l, _| l.screen.search_open));
+    assert_eq!(focused(vcx), before, "during the line");
+    count_words_ends(&view, vcx);
+    assert_eq!(focused(vcx), Some((Role::Button, "Undo".to_owned())));
 }
 
 #[test]
