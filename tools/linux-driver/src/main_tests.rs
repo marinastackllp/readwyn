@@ -372,7 +372,7 @@ fn a_capture_build_takes_the_lease_of_the_work_container_only() {
 #[test]
 fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
     let words = cargo_words(&args(&["nextest", "run"]));
-    let script = container_script(&words, "/work/readwyn-private/0123");
+    let script = container_script(&words, "/work/readwyn-private/0123", false);
     let folder = "export TMPDIR=/dev/shm/readwyn-tests/$$ && rm -rf $TMPDIR && \
                   mkdir -m 1777 -p $TMPDIR && ";
     let run = format!(
@@ -385,12 +385,20 @@ fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
     assert!(script.ends_with(parts[2]), "{script}");
     let build = cargo_words(&args(&["build", "-p", "ryn-app"]));
     assert_eq!(
-        container_script(&build, "/work/readwyn-private/0123"),
+        container_script(&build, "/work/readwyn-private/0123", false),
         format!(
             "cd /work/readwyn && export {NO_JITTER} READWYN_PRIVATE=/work/readwyn-private/0123 && \
              cargo build -p ryn-app"
         )
     );
+}
+
+#[test]
+fn an_incremental_build_in_the_container_uses_no_cache() {
+    let build = cargo_words(&args(&["build", "-p", "ryn-app"]));
+    let script = container_script(&build, "/private", true);
+    let variables = "READWYN_PRIVATE=/private RUSTC_WRAPPER= CARGO_INCREMENTAL=1 && cargo build";
+    assert!(script.contains(variables), "{script}");
 }
 
 #[cfg(unix)]
@@ -416,7 +424,7 @@ cat "$TMPDIR/file"
     );
     let path = std::env::var("PATH").unwrap();
     let run = |name: &str| {
-        let script = container_script(&cargo_words(&args(&["test", name])), "/private")
+        let script = container_script(&cargo_words(&args(&["test", name])), "/private", false)
             .replace(TEST_TMP, shm.to_str().unwrap())
             .replace(TREE, tree.to_str().unwrap());
         let mut command = Command::new("bash");
