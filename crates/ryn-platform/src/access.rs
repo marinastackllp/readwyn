@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use base64::Engine;
 use parking_lot::Mutex;
@@ -26,7 +26,8 @@ pub fn user_home() -> Option<PathBuf> {
 
 pub trait Bookmarks: Send + Sync {
     fn create(&self, folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>>;
-    fn open(&self, bookmark: &[u8]) -> Option<Opened>;
+    /// It does not start the access of a folder of `started` again: the system counts each start.
+    fn open(&self, bookmark: &[u8], started: &[PathBuf]) -> Option<Opened>;
     /// The ID of the volume that holds `folder` now. `None`: the system does not tell it.
     fn volume(&self, _folder: &Path) -> Option<String> {
         None
@@ -68,9 +69,9 @@ pub struct FolderAccess {
     file: PathBuf,
     bookmarks: Arc<dyn Bookmarks>,
     selected: Mutex<HashMap<PathBuf, Option<String>>>,
-    /// The folder of each bookmark whose access this process started. Each bookmark has its own
+    /// The folders whose access this process started, for each bookmark. Each bookmark has its own
     /// lock: a disk that does not answer must not block the other folders.
-    opened: Mutex<HashMap<String, Arc<Mutex<Option<PathBuf>>>>>,
+    opened: Mutex<HashMap<String, Arc<Mutex<Vec<PathBuf>>>>>,
 }
 
 impl FolderAccess {
@@ -216,22 +217,21 @@ impl FolderAccess {
                 .or_default()
                 .clone();
             let mut started = started.lock();
-            // Without its folder, the user moved it again, perhaps back to `path`.
-            let known = started.clone().filter(|f| is_in(f) || f.exists());
-            let (folder, stale) = match known {
-                Some(folder) => (folder, false),
-                None => {
-                    let Some(opened) = self.bookmarks.open(&bookmark) else {
-                        continue;
-                    };
-                    *started = Some(opened.folder.clone());
-                    (opened.folder, opened.stale)
-                }
+            if started.iter().any(|folder| is_in(folder)) {
+                open = true;
+                continue;
+            }
+            // The bookmark follows a folder that the user moved, also back to `path`.
+            let Some(opened) = self.bookmarks.open(&bookmark, &started) else {
+                continue;
             };
+            if !started.contains(&opened.folder) {
+                started.push(opened.folder.clone());
+            }
             drop(started);
-            if is_in(&folder) {
-                if stale {
-                    self.renew(&entry.bookmark, &folder, entry.access);
+            if is_in(&opened.folder) {
+                if opened.stale {
+                    self.renew(&entry.bookmark, &opened.folder, entry.access);
                 }
                 open = true;
             }
@@ -263,7 +263,7 @@ impl FolderAccess {
         }
         if changed {
             // Before the save: another thread reads the new bookmark from the file.
-            let started = Arc::new(Mutex::new(Some(folder.to_owned())));
+            let started = Arc::new(Mutex::new(vec![folder.to_owned()]));
             self.opened.lock().insert(new.bookmark, started);
             let _ = self.save(&file);
         }
@@ -290,12 +290,14 @@ fn resolved(path: &Path) -> PathBuf {
 }
 
 pub fn open_in_this_process(paths: &ryn_host::config::Paths, path: &Path) -> bool {
+    static ACCESS: OnceLock<FolderAccess> = OnceLock::new();
     !sandboxed()
-        || FolderAccess::new(
-            paths.app_support.join("access.json"),
-            Arc::new(SystemBookmarks),
-        )
-        .open(path)
+        || ACCESS
+            .get_or_init(|| {
+                let file = paths.app_support.join("access.json");
+                FolderAccess::new(file, Arc::new(SystemBookmarks))
+            })
+            .open(path)
 }
 
 pub fn refused_by_the_sandbox(error: &std::io::Error) -> bool {
@@ -316,8 +318,8 @@ impl Bookmarks for SystemBookmarks {
         mac::create(folder, with)
     }
 
-    fn open(&self, bookmark: &[u8]) -> Option<Opened> {
-        mac::open(bookmark)
+    fn open(&self, bookmark: &[u8], started: &[PathBuf]) -> Option<Opened> {
+        mac::open(bookmark, started)
     }
 
     fn volume(&self, folder: &Path) -> Option<String> {
@@ -327,7 +329,7 @@ impl Bookmarks for SystemBookmarks {
 
 #[cfg(not(target_os = "macos"))]
 mod mac {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use ryn_api::{ApiError, ApiResult, FolderUse};
 
@@ -339,7 +341,7 @@ mod mac {
         )))
     }
 
-    pub fn open(_bookmark: &[u8]) -> Option<super::Opened> {
+    pub fn open(_bookmark: &[u8], _started: &[PathBuf]) -> Option<super::Opened> {
         None
     }
 
@@ -391,7 +393,7 @@ mod mac {
         Ok(data.to_vec())
     }
 
-    pub fn open(bookmark: &[u8]) -> Option<super::Opened> {
+    pub fn open(bookmark: &[u8], started: &[PathBuf]) -> Option<super::Opened> {
         let data = NSData::with_bytes(bookmark);
         let mut stale = Bool::NO;
         // SAFETY: `data` is a bookmark that `create` made; `stale` is a valid out pointer that
@@ -407,13 +409,14 @@ mod mac {
             )
         }
         .ok()?;
+        let folder = PathBuf::from(url.path()?.to_string());
         // SAFETY: the URL comes from a security-scoped bookmark. The access lasts as long
         // as the process.
-        if !unsafe { url.startAccessingSecurityScopedResource() } {
+        if !started.contains(&folder) && !unsafe { url.startAccessingSecurityScopedResource() } {
             return None;
         }
-        url.path().map(|path| super::Opened {
-            folder: PathBuf::from(path.to_string()),
+        Some(super::Opened {
+            folder,
             stale: stale.as_bool(),
         })
     }
