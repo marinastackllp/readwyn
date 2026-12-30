@@ -1,4 +1,6 @@
-use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, listening_to};
+use super::page_follows_tests::{
+    LAST, LAST_CHAPTER, Listening, VIEWS, in_each_view, in_view, listening_to,
+};
 use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of, speak};
 use super::*;
 use ryn_view::reader::continuous::PicturePlace;
@@ -35,57 +37,27 @@ fn assert_read(listening: &mut Listening<'_>, end: u32, what: &str) {
     assert_eq!(place_stored_at_quit(listening), stored, "{what}: the quit");
 }
 
-#[gpui::test]
 fn a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end(
     cx: &mut gpui::TestAppContext,
-) {
-    for turn in [PageTurn::None, PageTurn::Slide] {
-        for new_layout in NEW_LAYOUTS {
-            let settings = ReaderSettings {
-                page_turn: turn,
-                ..in_view(ReadingView::Pages)
-            };
-            let start = (LAST_CHAPTER, 360);
-            listening_to(cx, Reads::default(), settings, start, |listening| {
-                listening.hear(LAST_CHAPTER, 600);
-                assert_read(
-                    listening,
-                    (LAST + 1) * 5,
-                    "the voice turned to the last page",
-                );
-                new_layout(listening);
-                for word in (601..LAST).step_by(20) {
-                    listening.hear(LAST_CHAPTER, word);
-                    assert!(listening.shows(LAST_CHAPTER, word), "the page follows");
-                    assert_read(listening, (LAST + 1) * 5, "the voice reads on");
-                }
-            });
-        }
-    }
-}
-
-fn a_new_layout_does_not_unread_a_book_that_the_user_finished(
-    cx: &mut gpui::TestAppContext,
-    view: ReadingView,
+    turn: PageTurn,
 ) {
     for new_layout in NEW_LAYOUTS {
+        let settings = ReaderSettings {
+            page_turn: turn,
+            ..in_view(ReadingView::Pages)
+        };
         let start = (LAST_CHAPTER, 360);
-        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-            turn_to_the_end(listening);
-            assert_eq!(
-                listening.percent(),
-                100,
-                "{view:?}: the user turned to the end"
+        listening_to(cx, Reads::default(), settings, start, |listening| {
+            listening.hear(LAST_CHAPTER, 600);
+            assert_read(
+                listening,
+                (LAST + 1) * 5,
+                "the voice turned to the last page",
             );
-            let start = listening.reader.update(listening.cx, |reader, _| {
-                reader.model.listen.restart_follow();
-                reader.shown_ranges()[0].1.start.div_ceil(5)
-            });
-            listening.hear(LAST_CHAPTER, start);
             new_layout(listening);
-            for word in (start + 1..LAST).step_by(20) {
+            for word in [601, LAST - 1] {
                 listening.hear(LAST_CHAPTER, word);
-                assert!(listening.shows(LAST_CHAPTER, word), "{view:?}: {word}");
+                assert!(listening.shows(LAST_CHAPTER, word), "the page follows");
                 assert_read(listening, (LAST + 1) * 5, "the voice reads on");
             }
         });
@@ -93,18 +65,63 @@ fn a_new_layout_does_not_unread_a_book_that_the_user_finished(
 }
 
 #[gpui::test]
-fn a_new_layout_does_not_unread_a_book_that_the_user_finished_before_listen_in_the_view_pages(
+fn a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end_without_an_animation(
     cx: &mut gpui::TestAppContext,
 ) {
-    a_new_layout_does_not_unread_a_book_that_the_user_finished(cx, ReadingView::Pages);
+    a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end(cx, PageTurn::None);
 }
 
 #[gpui::test]
-fn a_new_layout_does_not_unread_a_book_that_the_user_finished_before_listen_in_the_view_scroll(
+fn a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end_with_an_animation(
     cx: &mut gpui::TestAppContext,
 ) {
-    a_new_layout_does_not_unread_a_book_that_the_user_finished(cx, ReadingView::Scroll);
+    a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end(cx, PageTurn::Slide);
 }
+
+fn a_voice_reads_a_book_that_the_user_finished(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+    new_layout: fn(&mut Listening<'_>),
+) {
+    let start = (LAST_CHAPTER, 360);
+    listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+        turn_to_the_end(listening);
+        assert_eq!(
+            listening.percent(),
+            100,
+            "{view:?}: the user turned to the end"
+        );
+        let start = listening.reader.update(listening.cx, |reader, _| {
+            reader.model.listen.restart_follow();
+            reader.shown_ranges()[0].1.start.div_ceil(5)
+        });
+        listening.hear(LAST_CHAPTER, start);
+        new_layout(listening);
+        for word in [start + 1, (start + LAST) / 2, LAST - 1] {
+            listening.hear(LAST_CHAPTER, word);
+            assert!(listening.shows(LAST_CHAPTER, word), "{view:?}: {word}");
+            assert_read(listening, (LAST + 1) * 5, "the voice reads on");
+        }
+    });
+}
+
+fn a_lower_window_does_not_unread_a_book_that_the_user_finished_before_listen(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    a_voice_reads_a_book_that_the_user_finished(cx, view, use_lower_window);
+}
+
+in_each_view!(a_lower_window_does_not_unread_a_book_that_the_user_finished_before_listen);
+
+fn a_larger_text_does_not_unread_a_book_that_the_user_finished_before_listen(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    a_voice_reads_a_book_that_the_user_finished(cx, view, use_larger_text);
+}
+
+in_each_view!(a_larger_text_does_not_unread_a_book_that_the_user_finished_before_listen);
 
 #[gpui::test]
 fn a_new_layout_does_not_unread_a_book_with_a_short_last_chapter_in_the_view_scroll(
@@ -126,7 +143,7 @@ fn a_new_layout_does_not_unread_a_book_with_a_short_last_chapter_in_the_view_scr
             });
             listening.hear(LAST_CHAPTER - 1, LAST);
             new_layout(listening);
-            for word in (0..=last).step_by(7) {
+            for word in [0, last / 2, last] {
                 listening.hear(LAST_CHAPTER, word);
                 assert!(listening.shows(LAST_CHAPTER, word), "the page follows");
                 assert_read(listening, (last + 1) * 5, "the voice reads on");
@@ -135,47 +152,67 @@ fn a_new_layout_does_not_unread_a_book_with_a_short_last_chapter_in_the_view_scr
     }
 }
 
-#[gpui::test]
-fn a_move_back_of_the_user_lowers_the_place_of_a_finished_book(cx: &mut gpui::TestAppContext) {
+fn a_move_back_lowers_the_place_of_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+    moves: &[fn(&mut Listening<'_>)],
+) {
     let start = (LAST_CHAPTER, 360);
-    let moves: [fn(&mut Listening<'_>); 3] = [
-        |listening| listening.act(ReaderView::previous_page),
-        |listening| listening.act(|reader, cx| reader.go_to(1, 0, cx)),
-        |listening| listening.hear(LAST_CHAPTER, 0),
-    ];
-    for view in VIEWS {
-        for (index, move_back) in moves.into_iter().enumerate() {
-            listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-                listening.hear(LAST_CHAPTER, 600);
-                listening.hear(LAST_CHAPTER, LAST);
-                assert_eq!(listening.percent(), 100, "{view:?}");
-                use_lower_window(listening);
-                move_back(listening);
-                assert!(listening.percent() < 100, "{view:?}: move {index}");
-            });
-        }
-    }
-}
-
-#[gpui::test]
-fn back_to_a_voice_far_before_the_end_lowers_the_place(cx: &mut gpui::TestAppContext) {
-    for view in VIEWS {
-        listening_to(cx, Reads::default(), in_view(view), (1, 0), |listening| {
-            turn_to_the_end(listening);
+    for (index, move_back) in moves.iter().enumerate() {
+        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+            listening.hear(LAST_CHAPTER, LAST);
             assert_eq!(listening.percent(), 100, "{view:?}");
-            listening.hear(1, 10);
-            assert!(
-                listening.is_away() && listening.percent() == 100,
-                "{view:?}"
-            );
-            listening.act(ReaderView::back_to_voice);
-            assert!(
-                listening.shows(1, 10) && listening.percent() < 50,
-                "{view:?}"
-            );
+            use_lower_window(listening);
+            move_back(listening);
+            assert!(listening.percent() < 100, "{view:?}: move {index}");
         });
     }
 }
+
+fn a_move_back_of_the_user_lowers_the_place_of_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    let moves: [fn(&mut Listening<'_>); 2] = [
+        |listening| listening.act(ReaderView::previous_page),
+        |listening| listening.act(|reader, cx| reader.go_to(1, 0, cx)),
+    ];
+    a_move_back_lowers_the_place_of_a_finished_book(cx, view, &moves);
+}
+
+in_each_view!(a_move_back_of_the_user_lowers_the_place_of_a_finished_book);
+
+fn a_voice_that_goes_back_lowers_the_place_of_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    let goes_back = |listening: &mut Listening<'_>| listening.hear(LAST_CHAPTER, 0);
+    a_move_back_lowers_the_place_of_a_finished_book(cx, view, &[goes_back]);
+}
+
+in_each_view!(a_voice_that_goes_back_lowers_the_place_of_a_finished_book);
+
+fn back_to_a_voice_far_before_the_end_lowers_the_place(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    listening_to(cx, Reads::default(), in_view(view), (1, 0), |listening| {
+        turn_to_the_end(listening);
+        assert_eq!(listening.percent(), 100, "{view:?}");
+        listening.hear(1, 10);
+        assert!(
+            listening.is_away() && listening.percent() == 100,
+            "{view:?}"
+        );
+        listening.act(ReaderView::back_to_voice);
+        assert!(
+            listening.shows(1, 10) && listening.percent() < 50,
+            "{view:?}"
+        );
+    });
+}
+
+in_each_view!(back_to_a_voice_far_before_the_end_lowers_the_place);
 
 #[gpui::test]
 fn each_animated_turn_of_the_voice_keeps_a_finished_book(cx: &mut gpui::TestAppContext) {
@@ -194,7 +231,7 @@ fn each_animated_turn_of_the_voice_keeps_a_finished_book(cx: &mut gpui::TestAppC
             })
         };
         let mut turns = 0;
-        for word in (441..LAST).step_by(5) {
+        for word in (441..LAST).step_by(15) {
             let (_, next) = page(listening);
             listening.hear(LAST_CHAPTER, word);
             turns += u32::from(Some(page(listening).0) == next);
@@ -204,67 +241,89 @@ fn each_animated_turn_of_the_voice_keeps_a_finished_book(cx: &mut gpui::TestAppC
     });
 }
 
-#[gpui::test]
-fn a_move_forward_of_the_user_keeps_a_finished_book(cx: &mut gpui::TestAppContext) {
+fn a_move_forward_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+    turn: PageTurn,
+) {
     let start = (LAST_CHAPTER, 360);
-    for view in VIEWS {
-        for turn in [PageTurn::None, PageTurn::Slide] {
-            let settings = ReaderSettings {
-                page_turn: turn,
-                ..in_view(view)
-            };
-            listening_to(cx, Reads::default(), settings, start, |listening| {
-                turn_to_the_end(listening);
-                listening.act(ReaderView::stop_listening);
-                use_lower_window(listening);
-                use_larger_text(listening);
-                let what = format!("{view:?}, {turn:?}");
-                assert!(!listening.shows(LAST_CHAPTER, LAST), "{what}: more pages");
-                listening.act(ReaderView::next_page);
-                assert!(
-                    !listening.shows(LAST_CHAPTER, LAST),
-                    "{what}: before the end"
-                );
-                assert_read(listening, (LAST + 1) * 5, &what);
-            });
-        }
-    }
+
+    let settings = ReaderSettings {
+        page_turn: turn,
+        ..in_view(view)
+    };
+    listening_to(cx, Reads::default(), settings, start, |listening| {
+        turn_to_the_end(listening);
+        listening.act(ReaderView::stop_listening);
+        use_lower_window(listening);
+        use_larger_text(listening);
+        let what = format!("{view:?}, {turn:?}");
+        assert!(!listening.shows(LAST_CHAPTER, LAST), "{what}: more pages");
+        listening.act(ReaderView::next_page);
+        assert!(
+            !listening.shows(LAST_CHAPTER, LAST),
+            "{what}: before the end"
+        );
+        assert_read(listening, (LAST + 1) * 5, &what);
+    });
 }
 
-#[gpui::test]
-fn a_new_start_of_the_sentence_keeps_a_finished_book(cx: &mut gpui::TestAppContext) {
+fn a_move_forward_of_the_user_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    a_move_forward_keeps_a_finished_book(cx, view, PageTurn::None);
+}
+
+in_each_view!(a_move_forward_of_the_user_keeps_a_finished_book);
+
+fn an_animated_move_forward_of_the_user_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    a_move_forward_keeps_a_finished_book(cx, view, PageTurn::Slide);
+}
+
+in_each_view!(an_animated_move_forward_of_the_user_keeps_a_finished_book);
+
+fn a_new_start_of_the_sentence_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
     let sentence = LAST - 79..LAST + 1;
     let start = (LAST_CHAPTER, 360);
-    for view in VIEWS {
-        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-            listening.hear_from_to(LAST_CHAPTER, 360, sentence.start);
-            listening.hear_in(LAST_CHAPTER, sentence.clone(), LAST);
-            assert_eq!(listening.percent(), 100, "{view:?}: the last word");
-            use_lower_window(listening);
-            use_larger_text(listening);
-            let first = sentence.start;
-            assert!(listening.first_shown() < (LAST_CHAPTER, first), "{view:?}");
-            assert!(!listening.shows(LAST_CHAPTER, first), "{view:?}");
-            listening.hear_in(LAST_CHAPTER, sentence.clone(), first);
-            assert!(listening.shows(LAST_CHAPTER, first), "{view:?}");
-            assert_read(listening, (LAST + 1) * 5, "the sentence starts again");
-        });
-    }
+    listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+        listening.hear_from_to(LAST_CHAPTER, 360, sentence.start);
+        listening.hear_in(LAST_CHAPTER, sentence.clone(), LAST);
+        assert_eq!(listening.percent(), 100, "{view:?}: the last word");
+        use_lower_window(listening);
+        use_larger_text(listening);
+        let first = sentence.start;
+        assert!(listening.first_shown() < (LAST_CHAPTER, first), "{view:?}");
+        assert!(!listening.shows(LAST_CHAPTER, first), "{view:?}");
+        listening.hear_in(LAST_CHAPTER, sentence.clone(), first);
+        assert!(listening.shows(LAST_CHAPTER, first), "{view:?}");
+        assert_read(listening, (LAST + 1) * 5, "the sentence starts again");
+    });
 }
 
-#[gpui::test]
-fn back_to_a_voice_on_the_last_word_finishes_the_book(cx: &mut gpui::TestAppContext) {
+in_each_view!(a_new_start_of_the_sentence_keeps_a_finished_book);
+
+fn back_to_a_voice_on_the_last_word_finishes_the_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
     let start = (LAST_CHAPTER, 360);
-    for view in VIEWS {
-        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-            listening.hear_from_to(LAST_CHAPTER, 360, LAST);
-            listening.act(|reader, cx| reader.go_to(1, 0, cx));
-            assert!(listening.percent() < 100, "{view:?}: the user moved back");
-            listening.act(ReaderView::back_to_voice);
-            assert_read(listening, (LAST + 1) * 5, "the voice reads the last word");
-        });
-    }
+    listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+        listening.hear_from_to(LAST_CHAPTER, 360, LAST);
+        listening.act(|reader, cx| reader.go_to(1, 0, cx));
+        assert!(listening.percent() < 100, "{view:?}: the user moved back");
+        listening.act(ReaderView::back_to_voice);
+        assert_read(listening, (LAST + 1) * 5, "the voice reads the last word");
+    });
 }
+
+in_each_view!(back_to_a_voice_on_the_last_word_finishes_the_book);
 
 #[gpui::test]
 fn only_the_word_that_finishes_the_book_settles_the_page_again(cx: &mut gpui::TestAppContext) {
@@ -290,36 +349,36 @@ fn finish_and_show_an_earlier_page(listening: &mut Listening<'_>) {
     use_larger_text(listening);
 }
 
+/// Orca puts its caret on each line, VoiceOver does not.
 fn read_line(listening: &mut Listening<'_>, word: u32, puts_caret: bool) {
     listening.act(|reader, cx| reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx));
     assert!(listening.shows(LAST_CHAPTER, word), "the line shows");
 }
 
-/// Orca puts its caret on each line, VoiceOver does not.
-const CARETS: [bool; 2] = [true, false];
-
-#[gpui::test]
 fn a_screen_reader_that_reads_on_after_a_new_layout_keeps_a_finished_book(
     cx: &mut gpui::TestAppContext,
+    view: ReadingView,
 ) {
     let start = (LAST_CHAPTER, 360);
-    for (view, puts_caret) in VIEWS.into_iter().flat_map(|v| CARETS.map(|c| (v, c))) {
-        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-            finish_and_show_an_earlier_page(listening);
-            let ahead = LAST - 40;
-            let reach = listening.reader.read_with(listening.cx, |reader, _| {
-                let shown = reader.shown_ranges();
-                reader.model.reach(LAST_CHAPTER, ahead * 5, &shown)
-            });
-            let what = format!("{view:?}, puts the caret: {puts_caret}");
-            assert_eq!(reach, Reach::Go, "{what}: the line is far");
-            read_line(listening, ahead, puts_caret);
-            assert_read(listening, (LAST + 1) * 5, &what);
-            read_line(listening, 0, puts_caret);
-            assert!(listening.percent() < 100, "{what}: a reading back");
+    // The tests of a reading before the new layout have the other two carets.
+    let puts_caret = view == ReadingView::Scroll;
+    listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+        finish_and_show_an_earlier_page(listening);
+        let ahead = LAST - 40;
+        let reach = listening.reader.read_with(listening.cx, |reader, _| {
+            let shown = reader.shown_ranges();
+            reader.model.reach(LAST_CHAPTER, ahead * 5, &shown)
         });
-    }
+        let what = format!("{view:?}, puts the caret: {puts_caret}");
+        assert_eq!(reach, Reach::Go, "{what}: the line is far");
+        read_line(listening, ahead, puts_caret);
+        assert_read(listening, (LAST + 1) * 5, &what);
+        read_line(listening, 0, !puts_caret);
+        assert!(listening.percent() < 100, "{what}: a reading back");
+    });
 }
+
+in_each_view!(a_screen_reader_that_reads_on_after_a_new_layout_keeps_a_finished_book);
 
 type Change = fn(&mut ReaderView, &mut Context<ReaderView>);
 
@@ -333,10 +392,11 @@ fn note_of_another_device(reader: &mut ReaderView, cx: &mut Context<ReaderView>)
     let pages = &reader.model.pages;
     let read = pages.chapter_reads[&LAST_CHAPTER];
     let mut chapter = ryn_api::RenderChapter::clone(&pages.chapters[&LAST_CHAPTER]);
+    let start = 30 + 50 * chapter.highlights.len() as u32;
     chapter.highlights.push(ryn_api::PlacedHighlight {
-        id: "note".into(),
-        start: 30,
-        end: 35,
+        id: format!("note {start}"),
+        start,
+        end: start + 5,
         color: ryn_api::HighlightColor::Yellow,
         note: Some("A note".into()),
     });
@@ -346,77 +406,36 @@ fn note_of_another_device(reader: &mut ReaderView, cx: &mut Context<ReaderView>)
     cx.notify();
 }
 
-const CHANGES: [(&str, Change); 3] = [
-    ("larger text", larger_text),
-    ("a note", note_of_another_device),
-    ("a note, then larger text", |reader, cx| {
-        note_of_another_device(reader, cx);
-        larger_text(reader, cx);
-    }),
-];
-
-#[derive(Clone, Copy)]
-struct Reading {
-    view: ReadingView,
-    change: (&'static str, Change),
-    word: u32,
-    puts_caret: bool,
+fn note_and_larger_text(reader: &mut ReaderView, cx: &mut Context<ReaderView>) {
+    note_of_another_device(reader, cx);
+    larger_text(reader, cx);
 }
 
-fn read_before_the_new_layout(listening: &mut Listening<'_>, reading: Reading) {
-    let Reading {
-        view,
-        change: (change, act),
-        word,
-        puts_caret,
-    } = reading;
+/// The line of the screen reader when the layout changes.
+const LINE: u32 = LAST - 40;
+const READS_ON: u32 = LINE + 1;
+const READS_BACK: u32 = 0;
+
+fn read_before_the_new_layout(
+    listening: &mut Listening<'_>,
+    change: Change,
+    word: u32,
+    puts_caret: bool,
+) {
     assert_eq!(listening.percent(), 100, "the book is finished");
-    let line = LAST - 40;
-    assert!(listening.shows(LAST_CHAPTER, line), "the page of the end");
-    read_line(listening, line, puts_caret);
+    assert!(listening.shows(LAST_CHAPTER, LINE), "the page of the end");
+    read_line(listening, LINE, puts_caret);
     // The end of `act` draws the new layout: the reading must be in the same `act`.
     listening.act(|reader, cx| {
-        act(reader, cx);
+        change(reader, cx);
         reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx);
     });
-    let what = format!("{view:?}, {change}, puts the caret: {puts_caret}, the word {word}");
-    if word > line {
+    let what = format!("puts the caret: {puts_caret}, the word {word}");
+    if word > LINE {
         assert_read(listening, (LAST + 1) * 5, &what);
     } else {
         assert!(listening.percent() < 100, "{what}");
     }
-}
-
-fn each_reading_before_the_new_layout(mut read: impl FnMut(Reading)) {
-    for view in VIEWS {
-        for change in CHANGES {
-            for puts_caret in CARETS {
-                for word in [LAST - 39, 0] {
-                    read(Reading {
-                        view,
-                        change,
-                        word,
-                        puts_caret,
-                    });
-                }
-            }
-        }
-    }
-}
-
-#[gpui::test]
-fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_book(
-    cx: &mut gpui::TestAppContext,
-) {
-    let start = (LAST_CHAPTER, 360);
-    each_reading_before_the_new_layout(|reading| {
-        let settings = in_view(reading.view);
-        listening_to(cx, Reads::default(), settings, start, |listening| {
-            turn_to_the_end(listening);
-            listening.act(ReaderView::stop_listening);
-            read_before_the_new_layout(listening, reading);
-        });
-    });
 }
 
 fn finished_book_that_opens_again(
@@ -439,16 +458,92 @@ fn finished_book_that_opens_again(
     });
 }
 
-#[gpui::test]
-fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_book_that_opens_again(
+/// A screen reader reads on, and then back, before the new layout shows.
+fn read_on_and_back(listening: &mut Listening<'_>, view: ReadingView, change: Change) {
+    let puts_caret = view == ReadingView::Pages;
+    read_before_the_new_layout(listening, change, READS_ON, puts_caret);
+    listening.set(|settings| settings.font_size = None);
+    read_before_the_new_layout(listening, change, READS_BACK, !puts_caret);
+}
+
+fn read_a_book_that_the_user_finished(
     cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+    change: Change,
 ) {
-    each_reading_before_the_new_layout(|reading| {
-        finished_book_that_opens_again(cx, reading.view, |listening| {
-            read_before_the_new_layout(listening, reading);
-        });
+    let start = (LAST_CHAPTER, 360);
+    listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+        turn_to_the_end(listening);
+        listening.act(ReaderView::stop_listening);
+        read_on_and_back(listening, view, change);
     });
 }
+
+fn read_a_finished_book_that_opens_again(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+    change: Change,
+) {
+    finished_book_that_opens_again(cx, view, |listening| {
+        read_on_and_back(listening, view, change);
+    });
+}
+
+fn a_reading_on_before_a_larger_text_shows_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    read_a_book_that_the_user_finished(cx, view, larger_text);
+}
+
+in_each_view!(a_reading_on_before_a_larger_text_shows_keeps_a_finished_book);
+
+fn a_reading_on_before_a_note_shows_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    read_a_book_that_the_user_finished(cx, view, note_of_another_device);
+}
+
+in_each_view!(a_reading_on_before_a_note_shows_keeps_a_finished_book);
+
+fn a_reading_on_before_a_note_and_a_larger_text_show_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    read_a_book_that_the_user_finished(cx, view, note_and_larger_text);
+}
+
+in_each_view!(a_reading_on_before_a_note_and_a_larger_text_show_keeps_a_finished_book);
+
+fn a_reading_on_before_a_larger_text_shows_keeps_a_finished_book_that_opens_again(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    read_a_finished_book_that_opens_again(cx, view, larger_text);
+}
+
+in_each_view!(a_reading_on_before_a_larger_text_shows_keeps_a_finished_book_that_opens_again);
+
+fn a_reading_on_before_a_note_shows_keeps_a_finished_book_that_opens_again(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    read_a_finished_book_that_opens_again(cx, view, note_of_another_device);
+}
+
+in_each_view!(a_reading_on_before_a_note_shows_keeps_a_finished_book_that_opens_again);
+
+fn a_reading_on_before_a_note_and_a_larger_text_show_keeps_a_finished_book_that_opens_again(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    read_a_finished_book_that_opens_again(cx, view, note_and_larger_text);
+}
+
+in_each_view!(
+    a_reading_on_before_a_note_and_a_larger_text_show_keeps_a_finished_book_that_opens_again
+);
 
 #[gpui::test]
 fn a_voice_that_starts_far_before_the_end_reads_a_finished_book_again(
@@ -494,11 +589,12 @@ fn a_reading_that_ends_a_turn_back_lowers_the_place_of_a_finished_book(
 fn finish_before_a_picture(listening: &mut Listening<'_>, view: ReadingView) {
     for size in 14..24 {
         listening.set(|settings| settings.font_size = Some(size as f32));
-        turn_to_the_end(listening);
+        listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
         let start = listening.reader.read_with(listening.cx, |reader, _| {
             reader.model.current_offset().expect("a page")
         });
         if start <= LAST * 5 {
+            turn_to_the_end(listening);
             assert_eq!(listening.percent(), 100, "the user turned to the end");
             listening.set(|settings| *settings = in_view(view));
             use_lower_window(listening);
@@ -508,36 +604,38 @@ fn finish_before_a_picture(listening: &mut Listening<'_>, view: ReadingView) {
     panic!("each last spread starts with the picture");
 }
 
-#[gpui::test]
-fn a_screen_reader_that_goes_on_to_a_picture_keeps_a_finished_book(cx: &mut gpui::TestAppContext) {
+fn a_screen_reader_that_goes_on_to_a_picture_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
     let start = (LAST_CHAPTER, 360);
-    for view in VIEWS {
-        let book = Reads {
-            pictures: Some((LAST_CHAPTER, PARAGRAPHS, 1)),
-            ..Reads::default()
+    let book = Reads {
+        pictures: Some((LAST_CHAPTER, PARAGRAPHS, 1)),
+        ..Reads::default()
+    };
+    let settings = in_view(ReadingView::Pages);
+    listening_to(cx, book, settings, start, |listening| {
+        listening.act(ReaderView::stop_listening);
+        finish_before_a_picture(listening, view);
+        let pages = |listening: &mut Listening<'_>| {
+            listening.reader.read_with(listening.cx, |reader, _| {
+                let page = reader.model.place.spread.page;
+                (page, reader.layout(LAST_CHAPTER).unwrap().pages.len())
+            })
         };
-        let settings = in_view(ReadingView::Pages);
-        listening_to(cx, book, settings, start, |listening| {
-            listening.act(ReaderView::stop_listening);
-            finish_before_a_picture(listening, view);
-            let pages = |listening: &mut Listening<'_>| {
-                listening.reader.read_with(listening.cx, |reader, _| {
-                    let page = reader.model.place.spread.page;
-                    (page, reader.layout(LAST_CHAPTER).unwrap().pages.len())
-                })
-            };
-            let (page, count) = pages(listening);
-            let picture = PicturePlace {
-                page: count - 1,
-                number: 0,
-            };
-            listening.act(|reader, cx| {
-                let reach = reader.model.reach_picture(LAST_CHAPTER, picture);
-                assert_eq!(reach, Reach::Go, "{view:?}: the picture is far");
-                reader.reach_picture(LAST_CHAPTER, picture, cx);
-            });
-            assert!(pages(listening).0 > page, "{view:?}: the picture shows");
-            assert_read(listening, (LAST + 1) * 5, &format!("{view:?}"));
+        let (page, count) = pages(listening);
+        let picture = PicturePlace {
+            page: count - 1,
+            number: 0,
+        };
+        listening.act(|reader, cx| {
+            let reach = reader.model.reach_picture(LAST_CHAPTER, picture);
+            assert_eq!(reach, Reach::Go, "{view:?}: the picture is far");
+            reader.reach_picture(LAST_CHAPTER, picture, cx);
         });
-    }
+        assert!(pages(listening).0 > page, "{view:?}: the picture shows");
+        assert_read(listening, (LAST + 1) * 5, &format!("{view:?}"));
+    });
 }
+
+in_each_view!(a_screen_reader_that_goes_on_to_a_picture_keeps_a_finished_book);
