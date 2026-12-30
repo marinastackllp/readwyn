@@ -10,8 +10,12 @@ const MARGIN: f64 = 0.1;
 const SEARCHES: [(f64, f64); 3] = [(MARGIN, CELL), (0.02, CELL), (0.01, 0.02)];
 
 pub(crate) fn clear(world: &World, x: f64, z: f64, floor_y: f64, margin: f64) -> bool {
-    world.is_free(x, z, floor_y)
-        && [(margin, 0.0), (-margin, 0.0), (0.0, margin), (0.0, -margin)]
+    world.is_free(x, z, floor_y) && clear_around(world, x, z, floor_y, margin)
+}
+
+fn clear_around(world: &World, x: f64, z: f64, floor_y: f64, margin: f64) -> bool {
+    margin == 0.0
+        || [(margin, 0.0), (-margin, 0.0), (0.0, margin), (0.0, -margin)]
             .iter()
             .all(|(dx, dz)| world.is_free(x + dx, z + dz, floor_y))
 }
@@ -203,13 +207,15 @@ impl Reach {
         let nx = ((hi.x - lo.x) / CELL).ceil() as usize + 1;
         let nz = ((hi.z - lo.z) / CELL).ceil() as usize + 1;
         let mut levels = vec![0u8; nx * nz];
+        let mut free = vec![true; nx * nz];
         for (level, margin) in [(1u8, 0.0), (2u8, MARGIN)] {
-            let free: Vec<bool> = (0..nx * nz)
-                .map(|c| {
-                    let (x, z) = (lo.x + (c % nx) as f64 * CELL, lo.z + (c / nx) as f64 * CELL);
-                    clear(world, x, z, floor_y, margin)
-                })
-                .collect();
+            for c in 0..nx * nz {
+                let (x, z) = (lo.x + (c % nx) as f64 * CELL, lo.z + (c / nx) as f64 * CELL);
+                free[c] = match level {
+                    1 => world.is_free(x, z, floor_y),
+                    _ => free[c] && clear_around(world, x, z, floor_y, margin),
+                };
+            }
             let i = ((start.x - lo.x) / CELL)
                 .round()
                 .clamp(0.0, (nx - 1) as f64) as usize;
