@@ -12,13 +12,40 @@ fn luma(p: [u8; 3]) -> u32 {
 }
 
 fn distance(a: [u8; 3], b: [f32; 3]) -> f32 {
-    (0..3).map(|i| (f32::from(a[i]) - b[i]).powi(2)).sum()
+    let [x, y, z] = [0, 1, 2].map(|i| f32::from(a[i]) - b[i]);
+    x * x + y * y + z * z
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ColorGroup {
     pub color: Rgb,
     pub pixels: usize,
+}
+
+/// The first of the nearest centres, or 0 without a centre.
+pub(crate) fn nearest(p: [u8; 3], centres: &[[f32; 3]]) -> usize {
+    let mut best = (0, f32::INFINITY);
+    for (g, centre) in centres.iter().enumerate() {
+        let d = distance(p, *centre);
+        if d < best.1 {
+            best = (g, d);
+        }
+    }
+    best.0
+}
+
+/// Of two colours at the same distance, the one that comes first in the cover.
+fn farthest(pixels: &[[u8; 3]], colours: &[([u8; 3], usize)], centres: &[[f32; 3]]) -> [u8; 3] {
+    let far = |p: [u8; 3]| distance(p, centres[nearest(p, centres)]);
+    let most = colours.iter().map(|c| far(c.0)).fold(0.0, f32::max);
+    let mut of_most = colours.iter().map(|c| c.0).filter(|p| far(*p) == most);
+    match (of_most.next(), of_most.next()) {
+        (Some(only), None) => only,
+        _ => *pixels
+            .iter()
+            .find(|p| far(**p) == most)
+            .expect("the farthest colour is a colour of a pixel"),
+    }
 }
 
 /// The start points are fixed, so that the same cover always gives the same groups. A start point
@@ -28,49 +55,44 @@ pub fn color_groups(pixels: &[[u8; 3]]) -> Vec<ColorGroup> {
     if pixels.is_empty() {
         return Vec::new();
     }
-    let mut by_luma: Vec<[u8; 3]> = pixels.to_vec();
-    by_luma.sort_by_key(|p| (luma(*p), *p));
+    let mut by_luma: Vec<(u32, [u8; 3])> = pixels.iter().map(|p| (luma(*p), *p)).collect();
+    by_luma.sort_unstable();
     let mut centres: Vec<[f32; 3]> = (0..GROUPS)
         .map(|g| {
-            let p = by_luma[(by_luma.len() * (2 * g + 1)) / (2 * GROUPS)];
+            let p = by_luma[(by_luma.len() * (2 * g + 1)) / (2 * GROUPS)].1;
             [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])]
         })
+        .collect();
+    // Many pixels can have one colour, so the rounds measure each colour once, not each pixel.
+    let colours: Vec<([u8; 3], usize)> = by_luma
+        .chunk_by(|a, b| a == b)
+        .map(|same| (same[0].1, same.len()))
         .collect();
     for g in 1..GROUPS {
         let near =
             |c: [f32; 3], d: [f32; 3]| (0..3).map(|i| (c[i] - d[i]).powi(2)).sum::<f32>() < SAME;
         if (0..g).any(|e| near(centres[g], centres[e])) {
-            let farthest = pixels
-                .iter()
-                .map(|p| {
-                    (0..g)
-                        .map(|e| distance(*p, centres[e]))
-                        .fold(f32::MAX, f32::min)
-                })
-                .enumerate()
-                .fold(
-                    (0, -1.0),
-                    |best, (i, d)| if d > best.1 { (i, d) } else { best },
-                );
-            let p = pixels[farthest.0];
+            let p = farthest(pixels, &colours, &centres[..g]);
             centres[g] = [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])];
         }
     }
-    let mut group = vec![0usize; pixels.len()];
+    let mut group = vec![GROUPS; colours.len()];
     let mut sizes = [0usize; GROUPS];
     for _ in 0..ROUNDS {
-        for (i, p) in pixels.iter().enumerate() {
-            group[i] = (0..GROUPS)
-                .min_by(|&a, &b| distance(*p, centres[a]).total_cmp(&distance(*p, centres[b])))
-                .unwrap_or(0);
-        }
+        let mut moved = false;
         let mut sums = [[0f64; 3]; GROUPS];
         sizes = [0; GROUPS];
-        for (i, p) in pixels.iter().enumerate() {
+        for (&(p, count), group) in colours.iter().zip(&mut group) {
+            let nearest = nearest(p, &centres);
+            moved |= *group != nearest;
+            *group = nearest;
             for c in 0..3 {
-                sums[group[i]][c] += f64::from(p[c]);
+                sums[nearest][c] += f64::from(p[c]) * count as f64;
             }
-            sizes[group[i]] += 1;
+            sizes[nearest] += count;
+        }
+        if !moved {
+            break;
         }
         for g in 0..GROUPS {
             if sizes[g] > 0 {

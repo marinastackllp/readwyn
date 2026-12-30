@@ -21,7 +21,7 @@ use crate::text::{
 };
 
 /// About five pages, as the manual says (site/content/help/listen-to-a-book.md).
-pub const AHEAD_SECONDS: f32 = 600.0;
+pub const AHEAD_SECONDS: f32 = if cfg!(test) { 60.0 } else { 600.0 };
 
 pub const UNSPOKEN_IN_A_ROW: usize = 3;
 

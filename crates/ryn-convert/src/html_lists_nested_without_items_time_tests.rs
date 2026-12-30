@@ -1,28 +1,20 @@
+use super::html_nested_elements_around_blocks_time_tests::{
+    LEVELS, empty, linear_in_levels_and_items, nested,
+};
 use super::*;
-
-use std::time::Duration;
-
-/// Below `MAX_DEPTH` (1,024), so the parser keeps each level.
-const DEPTH: usize = 1_000;
-
-const ELEMENTS: usize = 20_000;
 
 #[test]
 fn sec_the_cleaning_of_lists_nested_without_items_ends_in_time() {
-    let mut source = "<ul>".repeat(DEPTH);
-    source.push_str(&"<b/>".repeat(ELEMENTS));
-    source.push_str(&"</ul>".repeat(DEPTH));
-    let nodes = parse(&source);
-    drop(source);
-
-    // A pass over all the elements at each list goes over the budget.
-    let top = ryn_test_rules::cpu::within_on_stack(
-        512 * 1024 * 1024,
-        Duration::from_millis(500),
+    linear_in_levels_and_items(
         "the cleaning of lists nested without items",
-        move || Cleaner::new().clean(nodes).nodes.len(),
+        LEVELS,
+        |levels, items| nested("ul", levels, "", empty("b", items)),
+        |nodes| {
+            let nodes = Cleaner::new().clean(nodes).nodes;
+            assert_eq!(nodes.len(), 1, "the outer list stays one node");
+            nodes
+        },
     );
-    assert_eq!(top, 1, "the outer list stays one node");
 }
 
 #[test]

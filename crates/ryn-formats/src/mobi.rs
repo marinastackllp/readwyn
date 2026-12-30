@@ -216,10 +216,14 @@ pub fn palmdoc_decompress(input: &[u8]) -> Result<Vec<u8>, FormatError> {
                         out.len()
                     )));
                 }
-                // The source can overlap the bytes that the copy writes.
                 let start = out.len() - distance;
-                for k in 0..length {
-                    out.push(out[start + k]);
+                if distance >= length {
+                    out.extend_from_within(start..start + length);
+                } else {
+                    // The source overlaps the bytes that the copy writes.
+                    for k in 0..length {
+                        out.push(out[start + k]);
+                    }
                 }
             }
             0xC0..=0xFF => {

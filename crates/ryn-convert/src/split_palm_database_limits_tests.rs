@@ -13,7 +13,8 @@ fn a_combo_file_whose_kf8_file_needs_too_many_records_is_refused() {
         b"BOUNDARY".to_vec(),
         record0(1, 0, 0, &[], &[]),
     ];
-    records.resize(usize::from(u16::MAX), vec![b'x']);
+    // The KF8 file gets a second copy of each record: it has the resources of the combo file.
+    records.resize(33_000, vec![b'x']);
     let data = pdb("Combo", b"BOOKMOBI", &records);
     assert!(matches!(
         split_combo(&data),

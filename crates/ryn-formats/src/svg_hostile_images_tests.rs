@@ -155,7 +155,7 @@ fn a_large_svg_cover_is_drawn_smaller_within_the_pixels_of_a_cover() {
     let picture = svg_to_png(svg.as_bytes()).unwrap();
     let pixels = u64::from(picture.width) * u64::from(picture.height);
     assert!(pixels <= MAX_SVG_COVER_PIXELS, "{pixels} pixels");
-    assert!(picture.width >= 1600, "{} wide", picture.width);
+    assert!(pixels >= MAX_SVG_COVER_PIXELS * 9 / 10, "{pixels} pixels");
     let ratio = f64::from(picture.height) / f64::from(picture.width);
     assert!((ratio - 1.5).abs() < 0.01, "{ratio}");
 }

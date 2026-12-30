@@ -218,51 +218,52 @@ fn clock(ms: u64, odd: bool) -> String {
 pub type Clips = Vec<(String, u64, u64)>;
 
 fn timed(
+    chapter: usize,
     mut sample_count: impl FnMut(usize, &Part) -> Result<usize, String>,
-) -> Result<Vec<Clips>, String> {
-    let mut chapters = vec![Clips::new(); CHAPTERS.len()];
-    let mut ends = [0; CHAPTERS.len()];
+) -> Result<Clips, String> {
+    let mut clips = Clips::new();
+    let mut end = 0;
     for (index, part) in parts().iter().enumerate() {
-        let end = &mut ends[part.chapter];
-        let begin = *end;
-        *end += sample_count(index, part)?;
-        chapters[part.chapter].push((part.id.clone(), ms(begin), ms(*end)));
+        if part.chapter == chapter {
+            let begin = end;
+            end += sample_count(index, part)?;
+            clips.push((part.id.clone(), ms(begin), ms(end)));
+        }
     }
-    Ok(chapters)
+    Ok(clips)
 }
 
 fn gap() -> usize {
     (GAP * RATE as f32) as usize
 }
 
-fn tone_clips() -> Result<Vec<Clips>, String> {
-    timed(|_, part| Ok(tone_len(&part.text) + gap()))
+fn tone_clips(chapter: usize) -> Result<Clips, String> {
+    timed(chapter, |_, part| Ok(tone_len(&part.text) + gap()))
 }
 
-fn narrate(voice: &Voice) -> Result<Vec<(Vec<u8>, Clips)>, String> {
-    let mut chapters = vec![Vec::new(); CHAPTERS.len()];
-    let clips = timed(|index, part| {
+fn narrate(voice: &Voice, chapter: usize) -> Result<(Vec<u8>, Clips), String> {
+    let mut audio = Vec::new();
+    let clips = timed(chapter, |index, part| {
         let mut samples = match voice {
             Voice::Tone => tone(index, &part.text),
             Voice::Espeak(program) => espeak(program, &part.text)?,
         };
         samples.extend(std::iter::repeat_n(0.0, gap()));
-        chapters[part.chapter].extend_from_slice(&samples);
+        audio.extend_from_slice(&samples);
         Ok(samples.len())
     })?;
-    Ok(chapters.iter().map(|c| wave(c)).zip(clips).collect())
+    Ok((wave(&audio), clips))
 }
 
-fn chapters_in(voice: &Voice, audio: Audio) -> Result<Vec<(Vec<u8>, Clips)>, String> {
+fn chapter_in(voice: &Voice, audio: Audio, chapter: usize) -> Result<(Vec<u8>, Clips), String> {
     // `encode` needs `afconvert` or `lame`, so the coded tone comes from the repository.
-    if *voice == Voice::Tone && audio != Audio::Wav {
-        let files = (0..CHAPTERS.len()).filter_map(|c| tone_file(audio, c));
-        return Ok(files.map(<[u8]>::to_vec).zip(tone_clips()?).collect());
+    if *voice == Voice::Tone
+        && let Some(file) = tone_file(audio, chapter)
+    {
+        return Ok((file.to_vec(), tone_clips(chapter)?));
     }
-    narrate(voice)?
-        .into_iter()
-        .map(|(wav, clips)| Ok((encode(audio, &wav)?, clips)))
-        .collect()
+    let (wav, clips) = narrate(voice, chapter)?;
+    Ok((encode(audio, &wav)?, clips))
 }
 
 fn smil(chapter: usize, clips: &Clips, audio: Audio) -> String {
@@ -335,15 +336,15 @@ fn nav() -> String {
     )
 }
 
-fn package(chapters: &[(Vec<u8>, Clips)], audio: Audio) -> String {
-    let (extension, media_type) = (audio.extension(), audio.media_type());
+fn package(chapters: &[(Vec<u8>, Clips)], audio: [Audio; CHAPTERS.len()]) -> String {
     let duration = |clips: &Clips| clips.last().map_or(0, |c| c.2);
     let total: u64 = chapters.iter().map(|(_, clips)| duration(clips)).sum();
     let mut manifest = String::new();
     let mut durations = String::new();
     let mut spine = String::new();
-    for (i, (_, clips)) in chapters.iter().enumerate() {
+    for (i, ((_, clips), audio)) in chapters.iter().zip(audio).enumerate() {
         let n = i + 1;
+        let (extension, media_type) = (audio.extension(), audio.media_type());
         manifest.push_str(&format!(
             "    <item id=\"c{n}\" href=\"text/chapter{n}.xhtml\" media-type=\"application/xhtml+xml\" media-overlay=\"mo{n}\"/>\n\
              \x20   <item id=\"mo{n}\" href=\"smil/chapter{n}.smil\" media-type=\"application/smil+xml\"/>\n\
@@ -381,7 +382,16 @@ pub fn files(voice: &Voice) -> Result<Vec<(String, Vec<u8>)>, String> {
 }
 
 pub fn files_in(voice: &Voice, audio: Audio) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let chapters = chapters_in(voice, audio)?;
+    files_of(voice, [audio; CHAPTERS.len()])
+}
+
+fn files_of(
+    voice: &Voice,
+    audio: [Audio; CHAPTERS.len()],
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let chapters = (0..CHAPTERS.len())
+        .map(|chapter| chapter_in(voice, audio[chapter], chapter))
+        .collect::<Result<Vec<_>, String>>()?;
     let mut files = vec![
         ("mimetype".to_owned(), b"application/epub+zip".to_vec()),
         (
@@ -400,10 +410,10 @@ pub fn files_in(voice: &Voice, audio: Audio) -> Result<Vec<(String, Vec<u8>)>, S
         ));
         files.push((
             format!("OEBPS/smil/chapter{n}.smil"),
-            smil(i, &clips, audio).into_bytes(),
+            smil(i, &clips, audio[i]).into_bytes(),
         ));
         files.push((
-            format!("OEBPS/audio/chapter{n}.{}", audio.extension()),
+            format!("OEBPS/audio/chapter{n}.{}", audio[i].extension()),
             bytes,
         ));
     }
@@ -418,10 +428,13 @@ pub fn epub_in(voice: &Voice, audio: Audio) -> Result<Vec<u8>, String> {
     files_in(voice, audio).map(crate::structure::archive)
 }
 
+pub fn mixed_epub(voice: &Voice, audio: [Audio; CHAPTERS.len()]) -> Result<Vec<u8>, String> {
+    files_of(voice, audio).map(crate::structure::archive)
+}
+
 pub fn tone_waves() -> Vec<Vec<u8>> {
-    narrate(&Voice::Tone)
-        .map(|chapters| chapters.into_iter().map(|(wav, _)| wav).collect())
-        .unwrap_or_default()
+    let waves = (0..CHAPTERS.len()).map(|chapter| narrate(&Voice::Tone, chapter));
+    waves.flatten().map(|(wav, _)| wav).collect()
 }
 
 pub fn tone_file(audio: Audio, chapter: usize) -> Option<&'static [u8]> {
@@ -471,11 +484,12 @@ pub fn encode(audio: Audio, wav: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub fn clips(voice: &Voice) -> Result<Vec<Clips>, String> {
-    if *voice == Voice::Tone {
-        return tone_clips();
-    }
-    let chapters = narrate(voice)?;
-    Ok(chapters.into_iter().map(|(_, clips)| clips).collect())
+    (0..CHAPTERS.len())
+        .map(|chapter| match voice {
+            Voice::Tone => tone_clips(chapter),
+            Voice::Espeak(_) => Ok(narrate(voice, chapter)?.1),
+        })
+        .collect()
 }
 
 #[cfg(test)]

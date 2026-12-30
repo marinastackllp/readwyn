@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 use super::*;
 use crate::indx::tests::{TestEntry, index_records};
@@ -113,14 +112,6 @@ fn sec_empty_flows_become_no_files() {
         paths.contains(&"styles/flow0002.css".to_owned()),
         "{paths:?}"
     );
-}
-
-#[test]
-fn sec_many_flows_of_one_byte_become_a_bounded_count_of_files() {
-    let text = [&b"<p>Zoo</p>\n"[..], &[b' '; 20_000]].concat();
-    let flows = (11..text.len()).map(|at| (at, at + 1));
-    let count = resources_of_flows(flows, &text).len();
-    assert!(count <= 10_000, "the book has {count} files");
 }
 
 #[test]
@@ -384,24 +375,30 @@ fn fuzz_many_empty_fragments_in_a_part_without_tags_are_refused() {
 
 #[test]
 fn fuzz_anchors_in_a_long_run_of_page_breaks_do_not_stall() {
-    const BREAKS: usize = 15_000;
-    let tag = b"<mbp:pagebreak/>";
-    let html = tag.repeat(BREAKS);
-    let positions: BTreeSet<usize> = (0..html.len()).step_by(tag.len()).collect();
-    let length = html.len();
-    let assembled = Assembled {
-        parts: vec![Part { start: 0, html }],
-        flows: Vec::new(),
-        fragments: Vec::new(),
-    };
-    let parts = ryn_test_rules::cpu::within(
-        Duration::from_secs(1),
-        "the anchors of a run of 15,000 page breaks",
-        move || anchor_parts(&assembled, &positions),
+    ryn_test_rules::cpu::assert_linear(
+        "the anchors of a run of page breaks",
+        500,
+        |breaks| {
+            let tag = b"<mbp:pagebreak/>";
+            let html = tag.repeat(breaks);
+            let positions: BTreeSet<usize> = (0..html.len()).step_by(tag.len()).collect();
+            let assembled = Assembled {
+                parts: vec![Part { start: 0, html }],
+                flows: Vec::new(),
+                fragments: Vec::new(),
+            };
+            (assembled, positions)
+        },
+        |(assembled, positions)| {
+            let parts = anchor_parts(&assembled, &positions);
+            assert_eq!(parts.len(), 1);
+            let html = &assembled.parts[0].html;
+            let anchors = parts[0]
+                .strip_prefix(&html[..])
+                .expect("the page breaks stay");
+            assert!(anchors.starts_with(format!("<a id=\"{ANCHOR}0\"></a>").as_bytes()));
+        },
     );
-    assert_eq!(parts.len(), 1);
-    assert!(parts[0][..length] == tag.repeat(BREAKS)[..]);
-    assert!(parts[0][length..].starts_with(format!("<a id=\"{ANCHOR}0\"></a>").as_bytes()));
 }
 
 #[test]

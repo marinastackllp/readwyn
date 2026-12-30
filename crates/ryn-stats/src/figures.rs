@@ -236,18 +236,16 @@ pub(crate) fn review_years(
 
 fn streaks_in(days: &BTreeMap<i64, u64>, first: i64, last: i64) -> Option<Streak> {
     let mut best: Option<(i64, i64)> = None;
-    let mut run: Option<i64> = None;
-    for d in first..=last + 1 {
-        let read = d <= last && days.get(&d).copied().unwrap_or(0) >= STREAK_SECONDS;
-        match (read, run) {
-            (true, None) => run = Some(d),
-            (false, Some(start)) => {
-                if best.is_none_or(|(a, b)| d - 1 - start > b - a) {
-                    best = Some((start, d - 1));
-                }
-                run = None;
-            }
-            _ => {}
+    let mut run: Option<(i64, i64)> = None;
+    // Only the days with sessions: the first one can be in year 1.
+    for (&day, &seconds) in days.range(first..).take_while(|(day, _)| **day <= last) {
+        if seconds < STREAK_SECONDS {
+            continue;
+        }
+        let start = run.filter(|(_, end)| end + 1 == day).map_or(day, |r| r.0);
+        run = Some((start, day));
+        if best.is_none_or(|(a, b)| day - start > b - a) {
+            best = run;
         }
     }
     best.map(|(a, b)| Streak {

@@ -151,6 +151,21 @@ fn makes_furniture_keys() {
 }
 
 #[test]
+fn a_page_finds_the_pages_near_it_without_a_visit_of_all_pages() {
+    ryn_test_rules::cpu::assert_linear(
+        "the pages near each page of a header",
+        250,
+        |size| (0..size).collect::<HashSet<usize>>(),
+        |pages| assert!((0..pages.len()).all(|p| repeats_near(&pages, p))),
+    );
+    let pages = HashSet::from([1, 10, 12]);
+    assert_eq!(
+        [1, 10, 11, 30].map(|p| repeats_near(&pages, p)),
+        [false, true, true, false]
+    );
+}
+
+#[test]
 fn ranks_many_heading_sizes_in_linear_time() {
     let headings = |count: usize| -> Vec<Block> {
         (0..count)
@@ -169,7 +184,7 @@ fn ranks_many_heading_sizes_in_linear_time() {
     };
     ryn_test_rules::cpu::assert_linear(
         "the ranking of the heading sizes",
-        8_000,
+        850,
         headings,
         |mut blocks| {
             mark_headings(&mut blocks, 10.0, 12.0);

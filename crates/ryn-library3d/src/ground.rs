@@ -1,6 +1,6 @@
 use ryn_api::{Rgb, SPINE_IMAGE_HEIGHT, SPINE_IMAGE_WIDTH};
 
-use crate::spine::{GROUPS, color_groups, cover_color};
+use crate::spine::{GROUPS, color_groups, cover_color, nearest};
 
 pub const RULES_VERSION: u32 = 2;
 
@@ -111,6 +111,12 @@ fn box_weights(len: usize, n: usize) -> Vec<Vec<(usize, f32)>> {
         .collect()
 }
 
+fn add(to: &mut Px, p: Px, weight: f32) {
+    to[0] += p[0] * weight;
+    to[1] += p[1] * weight;
+    to[2] += p[2] * weight;
+}
+
 fn scale(
     rgb: &[u8],
     width: usize,
@@ -122,25 +128,21 @@ fn scale(
 ) -> Vec<Px> {
     let columns = box_weights(x1 - x0, w);
     let mut rows_scaled = vec![[0.0f32; 3]; w * height];
-    for y in 0..height {
+    for (y, scaled) in rows_scaled.chunks_exact_mut(w).enumerate() {
         let row = &rgb[(y * width + x0) * 3..(y * width + x1) * 3];
-        for (i, ws) in columns.iter().enumerate() {
-            let mut p = [0.0f32; 3];
+        for (p, ws) in scaled.iter_mut().zip(&columns) {
             for &(s, wt) in ws {
-                for c in 0..3 {
-                    p[c] += f32::from(row[s * 3 + c]) * wt;
-                }
+                let at = s * 3;
+                let pixel = [row[at], row[at + 1], row[at + 2]].map(f32::from);
+                add(p, pixel, wt);
             }
-            rows_scaled[y * w + i] = p;
         }
     }
     let mut out = vec![[0.0f32; 3]; w * h];
-    for (j, ws) in box_weights(height, h).iter().enumerate() {
-        for &(s, wt) in ws {
-            for i in 0..w {
-                for c in 0..3 {
-                    out[j * w + i][c] += rows_scaled[s * w + i][c] * wt;
-                }
+    for (row, ws) in out.chunks_exact_mut(w).zip(box_weights(height, h)) {
+        for (s, wt) in ws {
+            for (p, &scaled) in row.iter_mut().zip(&rows_scaled[s * w..(s + 1) * w]) {
+                add(p, scaled, wt);
             }
         }
     }
@@ -242,22 +244,16 @@ fn column(rgb: &[u8], width: usize, height: usize) -> Vec<Px> {
     let all: Vec<[u8; 3]> = rows.concat();
     let groups = color_groups(&all);
     let main = cover_color(&all).unwrap_or(Rgb(0, 0, 0));
-    let nearest = |p: [u8; 3]| {
-        (0..groups.len())
-            .min_by_key(|&g| {
-                let c = groups[g].color;
-                (0..3)
-                    .map(|i| (i32::from(p[i]) - i32::from([c.0, c.1, c.2][i])).pow(2))
-                    .sum::<i32>()
-            })
-            .unwrap_or(0)
-    };
+    let centres: Vec<Px> = groups
+        .iter()
+        .map(|g| [g.color.0, g.color.1, g.color.2].map(f32::from))
+        .collect();
     let mut shares: Vec<[f32; GROUPS]> = rows
         .iter()
         .map(|row| {
             let mut share = [0.0; GROUPS];
             for &p in row {
-                share[nearest(p)] += 1.0 / row.len() as f32;
+                share[nearest(p, &centres)] += 1.0 / row.len() as f32;
             }
             share
         })
