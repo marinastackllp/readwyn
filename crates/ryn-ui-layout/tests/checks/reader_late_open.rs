@@ -1,8 +1,10 @@
 use crate::common;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
-use common::*;
+use common::{Shared, *};
 use gpui::{Context, Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -26,63 +28,88 @@ fn read(view: &mut LibraryWindow, book: BookId, cx: &mut Context<LibraryWindow>)
     view.open_reader_as(false, cx);
 }
 
-fn read_next_after(
-    cx: &mut TestAppContext,
-    fake: Fake,
-    first: impl FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>),
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    update(&view, vcx, |v, _, cx| {
-        first(v, cx);
-        read(v, NEXT, cx);
-    });
-    assert!(view.read_with(vcx, |v, _| v.comic.is_none()));
-    assert_eq!(read_reader(&view, vcx, |r| r.model.doc.book.book), NEXT);
-    (view, vcx)
-}
+/// If a late answer shows, the test of the notebook fails only in its seventh round.
+const ROUNDS: usize = 12;
 
 type Open = fn(&mut LibraryWindow, &mut Context<LibraryWindow>);
 
-/// Fewer than five orders give no late answer from the notebook.
-#[gpui::test(iterations = 5)]
-fn a_book_that_opens_late_does_not_replace_the_next_book(
-    library: &mut TestAppContext,
-    notebook: &mut TestAppContext,
+fn close_reader(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update_reader(view, vcx, |r, _, cx| r.close_book(cx));
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+}
+
+type Files = HashMap<PathBuf, FileOpening>;
+
+/// The first open of a file changes its next answer: each round starts with the first answers.
+fn answers(fake: &Fake) -> (Arc<Mutex<Files>>, Files) {
+    let files = fake.files.clone();
+    let answers = files.lock().unwrap().clone();
+    (files, answers)
+}
+
+/// The app of the test runs the background calls in a random order, so each round has its own
+/// order. `closed` gives what the backend released, and forgets it.
+fn assert_the_next_book_stays<T: PartialEq + std::fmt::Debug>(
+    fake: Fake,
+    first: Open,
+    closed: impl Fn() -> Vec<T>,
+    released: &[T],
 ) {
-    let ways: [(&str, &mut TestAppContext, Open); 2] = [
-        ("from the library", library, |v, cx| read(v, SLOW, cx)),
-        ("from the notebook", notebook, |v, cx| {
-            v.open_book_at(SLOW, None, cx)
-        }),
-    ];
-    for (way, cx, open_slow) in ways {
-        let fake = two_opens();
-        let closed = fake.closed_books.clone();
-        read_next_after(cx, fake, open_slow);
-        assert_eq!(
-            *closed.lock().unwrap(),
-            [SLOW],
-            "{way}: the backend releases it"
+    let mut cx = TestAppContext::single();
+    let (files, answers) = answers(&fake);
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
+    for round in 0..ROUNDS {
+        *files.lock().unwrap() = answers.clone();
+        update(&view, vcx, |v, _, cx| {
+            first(v, cx);
+            read(v, NEXT, cx);
+        });
+        assert!(
+            view.read_with(vcx, |v, _| v.comic.is_none()),
+            "round {round}"
         );
+        let shown = read_reader(&view, vcx, |r| r.model.doc.book.book);
+        assert_eq!(shown, NEXT, "round {round}");
+        assert_eq!(closed(), released, "round {round}: the backend releases it");
+        close_reader(&view, vcx);
+        closed();
     }
 }
 
-#[gpui::test(iterations = 8)]
-fn a_comic_that_opens_late_does_not_cover_the_next_book(cx: &mut TestAppContext) {
+fn taken<T>(list: &Shared<T>) -> impl Fn() -> Vec<T> + use<T> {
+    let list = list.clone();
+    move || std::mem::take(&mut *list.lock().unwrap())
+}
+
+#[test]
+fn a_book_that_opens_late_does_not_replace_the_next_book() {
+    let fake = two_opens();
+    let closed = taken(&fake.closed_books);
+    assert_the_next_book_stays(fake, |v, cx| read(v, SLOW, cx), closed, &[SLOW]);
+}
+
+#[test]
+fn a_book_that_opens_late_from_the_notebook_does_not_replace_the_next_book() {
+    let fake = two_opens();
+    let closed = taken(&fake.closed_books);
+    let from_the_notebook: Open = |v, cx| v.open_book_at(SLOW, None, cx);
+    assert_the_next_book_stays(fake, from_the_notebook, closed, &[SLOW]);
+}
+
+#[test]
+fn a_comic_that_opens_late_does_not_cover_the_next_book() {
     let mut fake = two_opens();
     fake.details.lock().unwrap()[0].row.formats = vec![Format::Cbz];
     fake.comic = Some(one_page_comic());
-    let closed = fake.closed_books.clone();
-    read_next_after(cx, fake, |v, cx| read(v, SLOW, cx));
-    assert_eq!(*closed.lock().unwrap(), [SLOW], "the backend releases it");
+    let closed = taken(&fake.closed_books);
+    assert_the_next_book_stays(fake, |v, cx| read(v, SLOW, cx), closed, &[SLOW]);
 }
 
-#[gpui::test(iterations = 8)]
-fn a_second_open_of_the_same_book_keeps_the_book_open(cx: &mut TestAppContext) {
+#[test]
+fn a_second_open_of_the_same_book_keeps_the_book_open() {
     let fake = two_opens();
-    let closed = fake.closed_books.clone();
-    read_next_after(cx, fake, |v, cx| read(v, NEXT, cx));
-    assert_eq!(*closed.lock().unwrap(), []);
+    let closed = taken(&fake.closed_books);
+    assert_the_next_book_stays(fake, |v, cx| read(v, NEXT, cx), closed, &[]);
 }
 
 const FRANKENSTEIN: &str = "/Downloads/Frankenstein.epub";
@@ -111,53 +138,64 @@ fn with_files() -> Fake {
     fake
 }
 
-fn file_shows_after(
-    cx: &mut TestAppContext,
+fn assert_the_file_shows<T: PartialEq + std::fmt::Debug>(
     fake: Fake,
     file: FileId,
-    opens: impl FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>),
+    opens: Open,
+    closed: impl Fn() -> Vec<T>,
+    released: &[T],
 ) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    update(&view, vcx, |v, _, cx| opens(v, cx));
-    assert!(read_reader(&view, vcx, |r| r.shows_file(file)));
+    let mut cx = TestAppContext::single();
+    let (files, answers) = answers(&fake);
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
+    for round in 0..ROUNDS {
+        *files.lock().unwrap() = answers.clone();
+        update(&view, vcx, |v, _, cx| opens(v, cx));
+        let shows = read_reader(&view, vcx, |r| r.shows_file(file));
+        assert!(shows, "round {round}");
+        assert_eq!(closed(), released, "round {round}: the backend releases it");
+        close_reader(&view, vcx);
+        closed();
+    }
 }
 
-#[gpui::test(iterations = 8)]
-fn a_file_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
+#[test]
+fn a_file_that_opens_late_does_not_replace_the_next_book() {
     let fake = with_files();
-    let closed = fake.files_closed.clone();
-    read_next_after(cx, fake, |v, cx| open_file(v, FRANKENSTEIN, cx));
-    assert_eq!(*closed.lock().unwrap(), [FILE], "the backend releases it");
+    let closed = taken(&fake.files_closed);
+    let open_first: Open = |v, cx| open_file(v, FRANKENSTEIN, cx);
+    assert_the_next_book_stays(fake, open_first, closed, &[FILE]);
 }
 
-#[gpui::test(iterations = 8)]
-fn a_book_that_opens_late_does_not_replace_a_file(cx: &mut TestAppContext) {
+#[test]
+fn a_book_that_opens_late_does_not_replace_a_file() {
     let fake = with_files();
-    let closed = fake.closed_books.clone();
-    file_shows_after(cx, fake, FILE, |v, cx| {
+    let closed = taken(&fake.closed_books);
+    let opens: Open = |v, cx| {
         read(v, SLOW, cx);
         open_file(v, FRANKENSTEIN, cx);
-    });
-    assert_eq!(*closed.lock().unwrap(), [SLOW], "the backend releases it");
+    };
+    assert_the_file_shows(fake, FILE, opens, closed, &[SLOW]);
 }
 
-#[gpui::test(iterations = 8)]
-fn a_file_that_opens_late_does_not_replace_the_next_file(cx: &mut TestAppContext) {
+#[test]
+fn a_file_that_opens_late_does_not_replace_the_next_file() {
     let fake = with_files();
-    let closed = fake.files_closed.clone();
-    file_shows_after(cx, fake, DRACULA_FILE, |v, cx| {
+    let closed = taken(&fake.files_closed);
+    let opens: Open = |v, cx| {
         open_file(v, FRANKENSTEIN, cx);
         open_file(v, DRACULA, cx);
-    });
-    assert_eq!(*closed.lock().unwrap(), [FILE], "the backend releases it");
+    };
+    assert_the_file_shows(fake, DRACULA_FILE, opens, closed, &[FILE]);
 }
 
-#[gpui::test(iterations = 8)]
-fn a_second_double_click_on_a_file_that_opens_shows_the_file(cx: &mut TestAppContext) {
-    file_shows_after(cx, with_files(), FILE, |v, cx| {
+#[test]
+fn a_second_double_click_on_a_file_that_opens_shows_the_file() {
+    let opens: Open = |v, cx| {
         open_file(v, FRANKENSTEIN, cx);
         open_file(v, FRANKENSTEIN, cx);
-    });
+    };
+    assert_the_file_shows(with_files(), FILE, opens, Vec::<FileId>::new, &[]);
 }
 
 #[test]

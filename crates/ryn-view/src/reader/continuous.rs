@@ -234,9 +234,7 @@ impl ReaderModel {
     fn stored_end(&self) -> Option<ReadPlace> {
         let read = self.place.held.read()?;
         let (chapter, offset) = (read.chapter, read.offset);
-        // The start of a book that is one chapter of pictures is at `end_of_book` too, with 0 %.
-        let is_end =
-            (chapter, offset) >= self.end_of_book(true) && self.percent_at(chapter, offset) >= 100;
+        let is_end = (chapter, offset) >= self.end_of_book(true);
         is_end.then_some(ReadPlace { end: true, ..read })
     }
 

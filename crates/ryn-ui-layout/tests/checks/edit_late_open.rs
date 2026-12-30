@@ -75,9 +75,9 @@ fn a_book_of_the_library_that_waits_for_its_sheet_does_not_take_the_text_of_the_
     let writing = begin_write(&view, vcx, 1);
     press(vcx, &shortcut("cmd-e"));
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input("mid");
+    type_text(vcx, "mid");
     end_of_the_write(&library, vcx, writing);
-    vcx.simulate_input("dle");
+    type_text(vcx, "dle");
     settle(vcx);
     assert!(!sheet_is_open(&view, vcx));
     view.read_with(vcx, |v, cx| {

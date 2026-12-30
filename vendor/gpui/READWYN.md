@@ -746,6 +746,8 @@ The changed files: `src/window.rs` and `src/window/a11y_window.rs`.
 
 In a test, GPUI 0.2.2 draws a changed window at the end of each update, also after each task of the executor. One window test of Readwyn drew 124 frames, and the draw is almost all of the CPU time of such a test. `run_until_parked` of a test context now runs all ready tasks, then draws one frame of each changed window, and does this again until no task is ready and no window changed. A display does the same: it draws the state between tasks, not each step. An update of the test itself still draws at its end.
 
+`TestAppContext::before_frame` runs an update of the test and draws no frame for it: the next `run_until_parked` runs the ready tasks and then draws one frame. The simulated keys and the simulated events of the mouse use it. A key still draws a frame that waits before GPUI dispatches it (`Window::dispatch_key_event`), so each key of a sequence sees the frame of the key before it.
+
 The change took a window test of `crates/ryn-ui-layout` that opens three windows from 0.45 s to 0.27 s of CPU (2026-12-28).
 
 The changed files: `src/app.rs` and `src/app/test_context.rs`.
@@ -753,3 +755,9 @@ The changed files: `src/app.rs` and `src/app/test_context.rs`.
 ## The change: a test sees only the elements of the last frame
 
 In GPUI 0.2.2, `VisualTestContext::debug_bounds` also gave an element that a new frame no longer drew. `Frame::clear` (`src/window.rs`) now clears `debug_bounds`. The test is `crates/ryn-ui-layout/tests/checks/drawn_bounds.rs`.
+
+## The change: a test asks whether a window holds a picture
+
+GPUI 0.2.2 keeps each drawn `RenderImage` in the memory of the graphics device until the app calls `App::drop_image`. `Window::holds_image` tells a test whether a window still holds a picture. The test is `crates/ryn-ui/src/book/share_tests.rs`.
+
+The changed file: `src/window.rs`.

@@ -17,8 +17,7 @@ fn the_key_of_another_library_closes_the_sheet_share_your_review() {
     book.review = Some("A calm book.".into());
     let mut fake = Fake::new(vec![book]);
     fake.libraries.push(library("work", "Work library"));
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 1200.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| {
         v.set_book_tab(BookTab::Review, w, cx)

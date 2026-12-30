@@ -80,7 +80,7 @@ fn the_first_match_of_a_search_says_its_keys() {
         })
         .collect();
     backend.book_matches.sort_by_key(|m| m.start);
-    let (view, vcx) = open_with_highlights(&mut cx, backend, Vec::new());
+    let (view, vcx) = open_short_with_highlights(&mut cx, backend, Vec::new());
     update_reader(&view, vcx, |r, _, cx| {
         r.start_find("unusual", None, true, cx)
     });

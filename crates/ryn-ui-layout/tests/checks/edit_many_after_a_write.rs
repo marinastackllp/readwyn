@@ -258,7 +258,7 @@ fn a_late_sheet_for_many_books_does_not_open_over_other_work() {
     let works: [(&str, Do); 8] = [
         ("a search", |view, vcx| {
             update(view, vcx, |v, window, cx| v.focus_search(window, cx));
-            vcx.simulate_input("mid");
+            type_text(vcx, "mid");
         }),
         ("a search that the user left", |_, vcx| {
             press(vcx, &shortcut("cmd-f"));

@@ -595,9 +595,7 @@ fn a_press_of_the_screen_reader_on_a_tile_half_out_of_sight_opens_the_book() {
         .zip(titles)
         .map(|(id, title)| long_detail(row(id, title, &["Mara Ellison"])))
         .collect();
-    let (view, vcx) = open(&mut cx, Fake::new(books), Appearance::default(), 974., 600.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, Fake::new(books), Appearance::default(), 974., 600.);
     let nodes = tree(vcx);
     let tile = nodes
         .iter()

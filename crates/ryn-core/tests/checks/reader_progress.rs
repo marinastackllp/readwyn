@@ -1,6 +1,7 @@
 use crate::reader::four_chapters;
 use crate::support::Env;
 use ryn_api::calls::*;
+use ryn_api::reading_place::end_of_chapter;
 use ryn_api::{BookId, LibraryId, ReadOutcome, ReaderBook, ReadingPosition, ReadingStatus};
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 
@@ -267,9 +268,15 @@ fn reading_again_from_the_status_menu_starts_at_zero() {
 }
 
 fn picture_book(env: &Env) -> (LibraryId, BookId) {
+    book_that_ends_with_pictures(env, vec![Vec::new(); 5])
+}
+
+/// A chapter without a paragraph has one picture.
+fn book_that_ends_with_pictures(env: &Env, chapters: Vec<Vec<String>>) -> (LibraryId, BookId) {
     let mut spec = BookSpec::new("The Lantern Parade", "Wren Aldous");
-    spec.chapters = vec![Vec::new(); 5];
-    spec.blocks = (0..5)
+    spec.chapters = chapters;
+    spec.blocks = (0..spec.chapters.len())
+        .filter(|chapter| spec.chapters[*chapter].is_empty())
         .map(|chapter| (chapter, 0, "<img src=\"../images/page.jpg\"/>".to_owned()))
         .collect();
     spec.images = vec![(
@@ -321,4 +328,34 @@ fn a_page_turn_in_a_book_of_pictures_records_progress_and_starts_a_read() {
     assert_eq!(row.status, Some(ReadingStatus::CurrentlyReading));
     assert!(row.last_read.is_some());
     assert_eq!(turn(4).percent_read, Some(100.0));
+}
+
+#[test]
+fn a_book_that_ends_with_pictures_is_finished_at_its_end() {
+    let text = || vec!["The lanterns went out one by one.".to_owned()];
+    let books = [
+        ("one chapter of pictures", vec![vec![]]),
+        ("chapters of pictures", vec![vec![]; 3]),
+        ("pictures after the text", vec![text(), vec![], vec![]]),
+    ];
+    for (what, chapters) in books {
+        let env = Env::new();
+        let (lib, book) = book_that_ends_with_pictures(&env, chapters);
+        let reader = env.core.open_reader(&lib, book).unwrap();
+        let last = reader.chapters.len() - 1;
+        let row_after = |chapter: usize, offset| {
+            let chapter = reader.chapters[chapter].clone();
+            let position = ReadingPosition { chapter, offset };
+            let core = &env.core;
+            core.set_reading_position(&lib, book, &position).unwrap();
+            core.book(&lib, book).unwrap().row
+        };
+        assert_eq!(row_after(0, 0).percent_read, None, "{what}: the first page");
+        let end = end_of_chapter(&reader.chapter_lengths, last as u32);
+        let row = row_after(last, end);
+        assert_eq!(row.percent_read, Some(100.0), "{what}: the end");
+        env.core.close_reader(&lib, book).unwrap();
+        let again = env.core.open_reader(&lib, book).unwrap();
+        assert_eq!(again.position, None, "{what}: opens again at the start");
+    }
 }

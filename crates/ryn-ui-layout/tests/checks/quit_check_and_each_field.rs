@@ -133,34 +133,41 @@ fn an_earlier_note_that_the_user_puts_back_in_the_reader_during_a_late_check_is_
 
 #[test]
 fn an_earlier_review_that_the_user_puts_back_during_a_late_check_is_the_last_one() {
-    for leaves in [false, true] {
-        let computer = Computer::new();
-        computer.set_review("Old.");
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        type_review(&view, vcx, REVIEW);
-        *computer.disk_is_full.lock().unwrap() = true;
-        quit_until(&view, vcx, || computer.review().as_deref() != Some("Old."));
-        vcx.update(|window, cx| {
-            for _ in REVIEW.chars() {
-                window.dispatch_keystroke(gpui::Keystroke::parse("backspace").unwrap(), cx);
-            }
-        });
-        let is_dirty = view.read_with(vcx, |v, _| v.state.book.review.dirty);
-        assert!(is_dirty, "the library has another text");
-        if leaves {
-            view.update_in(vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    assert_the_earlier_review_is_the_last_one(false);
+}
+
+#[test]
+fn an_earlier_review_that_the_user_puts_back_and_leaves_during_a_late_check_is_the_last_one() {
+    assert_the_earlier_review_is_the_last_one(true);
+}
+
+fn assert_the_earlier_review_is_the_last_one(leaves: bool) {
+    let computer = Computer::new();
+    computer.set_review("Old.");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    type_review(&view, vcx, REVIEW);
+    *computer.disk_is_full.lock().unwrap() = true;
+    quit_until(&view, vcx, || computer.review().as_deref() != Some("Old."));
+    vcx.update(|window, cx| {
+        for _ in REVIEW.chars() {
+            window.dispatch_keystroke(gpui::Keystroke::parse("backspace").unwrap(), cx);
         }
-        settle(vcx);
-        assert_eq!(vcx.cx.quits(), 1, "leaves: {leaves}");
-        end(true, view, vcx);
-        assert_eq!(
-            computer.review().as_deref(),
-            Some("Old."),
-            "leaves: {leaves}"
-        );
-        assert_eq!(computer.waiting(), [], "leaves: {leaves}");
+    });
+    let is_dirty = view.read_with(vcx, |v, _| v.state.book.review.dirty);
+    assert!(is_dirty, "the library has another text");
+    if leaves {
+        view.update_in(vcx, |v, _, cx| v.select_book(BookId(2), cx));
     }
+    settle(vcx);
+    assert_eq!(vcx.cx.quits(), 1);
+    end(true, view, vcx);
+    assert_eq!(
+        computer.review().as_deref(),
+        Some("Old."),
+        "leaves: {leaves}"
+    );
+    assert_eq!(computer.waiting(), []);
 }
 
 #[test]
@@ -206,77 +213,86 @@ fn keys_on_the_alert(vcx: &mut VisualTestContext, keys: &[&str]) {
 }
 
 #[test]
-fn the_question_of_an_import_that_started_during_a_late_check_decides_the_quit() {
-    let cases: [(&str, &[&str], bool, usize); 3] = [
-        ("Keep importing", &["escape"], false, 0),
-        ("Keep importing, and a new quit", &["escape"], true, 1),
-        ("Stop and Quit", &["tab", "enter"], false, 1),
-    ];
-    for (answer, keys, quits_again, quits) in cases {
-        let computer = Computer::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        show_highlights_tab(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        *computer.disk_is_full.lock().unwrap() = true;
-        let job = import(&view, vcx, JobState::Running);
-        vcx.executor().set_block_on_ticks(0..=0);
-        view.update_in(vcx, |v, w, cx| {
-            assert!(!v.close_may_go_on(w, cx), "the check did not end yet");
-        });
-        vcx.executor().set_block_on_ticks(1000..=1000);
-        *computer.jobs.lock().unwrap() = vec![job];
-        view.update_in(vcx, |v, w, cx| v.request_quit(w, cx));
-        assert!(alert_open(&view, vcx), "{answer}");
-        computer.jobs.lock().unwrap().clear();
-        keys_on_the_alert(vcx, keys);
-        assert!(!alert_open(&view, vcx), "{answer}");
-        if quits_again {
-            view.update_in(vcx, |v, w, cx| v.request_quit(w, cx));
-        }
-        settle(vcx);
-        assert_eq!(vcx.cx.quits(), quits, "{answer}");
-        assert!(!alert_open(&view, vcx), "{answer}");
-        assert_eq!(computer.note().as_deref(), Some(TYPED), "{answer}");
-        let has_editor = view.read_with(vcx, |v, _| v.annotation_editor(0).is_some());
-        assert!(!has_editor, "{answer}: the page shows the text as stored");
-    }
+fn keep_importing_during_a_late_check_ends_the_quit() {
+    assert_the_answer_decides(&["escape"], false, 0);
 }
 
 #[test]
-fn a_late_check_of_two_pages_loses_no_text_if_the_user_goes_on_with_one_of_them() {
-    let first = format!("{OLD}In the reader");
-    let cases = [
-        ("saves", first.clone(), first.clone()),
-        (
-            "types more and saves",
-            format!("{first} more"),
-            format!("{first} more"),
-        ),
-        ("puts the old text back", "Old.".into(), "Old.".into()),
-    ];
-    for (act, text, wanted) in cases {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, computer) = note_on_both_pages(&mut cx, Some("In the reader"));
-        quit_until(&view, vcx, || {
-            computer
-                .note()
-                .is_some_and(|note| note.contains("In the reader"))
-        });
-        let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
-        vcx.update(|_, cx| {
-            reader.update(cx, |r, cx| {
-                r.set_note_text(&text, cx);
-                r.save_note(cx);
-            });
-        });
-        drop(reader);
-        settle(vcx);
-        assert_eq!(vcx.cx.quits(), 1, "{act}");
-        end(true, view, vcx);
-        let both = format!("{OLD}{TYPED}\n\n{wanted}");
-        assert_eq!(computer.note(), Some(both), "{act}");
+fn a_new_quit_after_keep_importing_during_a_late_check_quits() {
+    assert_the_answer_decides(&["escape"], true, 1);
+}
+
+#[test]
+fn stop_and_quit_during_a_late_check_quits() {
+    assert_the_answer_decides(&["tab", "enter"], false, 1);
+}
+
+fn assert_the_answer_decides(keys: &[&str], quits_again: bool, quits: usize) {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    *computer.disk_is_full.lock().unwrap() = true;
+    let job = import(&view, vcx, JobState::Running);
+    vcx.executor().set_block_on_ticks(0..=0);
+    view.update_in(vcx, |v, w, cx| {
+        assert!(!v.close_may_go_on(w, cx), "the check did not end yet");
+    });
+    vcx.executor().set_block_on_ticks(1000..=1000);
+    *computer.jobs.lock().unwrap() = vec![job];
+    view.update_in(vcx, |v, w, cx| v.request_quit(w, cx));
+    assert!(alert_open(&view, vcx));
+    computer.jobs.lock().unwrap().clear();
+    keys_on_the_alert(vcx, keys);
+    assert!(!alert_open(&view, vcx));
+    if quits_again {
+        view.update_in(vcx, |v, w, cx| v.request_quit(w, cx));
     }
+    settle(vcx);
+    assert_eq!(vcx.cx.quits(), quits);
+    assert!(!alert_open(&view, vcx));
+    assert_eq!(computer.note().as_deref(), Some(TYPED));
+    let has_editor = view.read_with(vcx, |v, _| v.annotation_editor(0).is_some());
+    assert!(!has_editor, "the page shows the text as stored");
+}
+
+#[test]
+fn a_late_check_of_two_pages_loses_no_text_that_the_user_saves_in_the_reader() {
+    assert_the_late_check_loses_no_text("Old. In the reader");
+}
+
+#[test]
+fn a_late_check_of_two_pages_loses_no_text_that_the_user_types_on_in_the_reader() {
+    assert_the_late_check_loses_no_text("Old. In the reader more");
+}
+
+#[test]
+fn a_late_check_of_two_pages_loses_no_text_if_the_user_puts_the_old_text_back_in_the_reader() {
+    assert_the_late_check_loses_no_text("Old.");
+}
+
+fn assert_the_late_check_loses_no_text(text: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = note_on_both_pages(&mut cx, Some("In the reader"));
+    quit_until(&view, vcx, || {
+        computer
+            .note()
+            .is_some_and(|note| note.contains("In the reader"))
+    });
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    vcx.update(|_, cx| {
+        reader.update(cx, |r, cx| {
+            r.set_note_text(text, cx);
+            r.save_note(cx);
+        });
+    });
+    drop(reader);
+    settle(vcx);
+    assert_eq!(vcx.cx.quits(), 1);
+    end(true, view, vcx);
+    let both = format!("{OLD}{TYPED}\n\n{text}");
+    assert_eq!(computer.note(), Some(both));
 }
 
 #[test]
@@ -357,34 +373,32 @@ fn a_question_about_typed_details_ends_the_quit_that_waits_for_a_late_check() {
 }
 
 #[test]
-fn a_text_that_the_user_shortens_or_removes_during_a_late_check_of_two_pages_does_not_come_back() {
-    for (text, wanted) in [("In the reader", Some("In the reader")), ("", None)] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, computer) = note_on_both_pages(&mut cx, Some("In the reader\n\nMore"));
-        quit_until(&view, vcx, || {
-            computer.note().is_some_and(|note| note.contains("More"))
+fn a_text_that_the_user_shortens_during_a_late_check_of_two_pages_does_not_come_back() {
+    assert_the_text_does_not_come_back("Old. In the reader", "Old. Tea\n\nOld. In the reader");
+}
+
+#[test]
+fn a_text_that_the_user_removes_during_a_late_check_of_two_pages_does_not_come_back() {
+    assert_the_text_does_not_come_back("", "Old. Tea");
+}
+
+fn assert_the_text_does_not_come_back(text: &str, kept: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = note_on_both_pages(&mut cx, Some("In the reader\n\nMore"));
+    quit_until(&view, vcx, || {
+        computer.note().is_some_and(|note| note.contains("More"))
+    });
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    vcx.update(|_, cx| {
+        reader.update(cx, |r, cx| {
+            r.set_note_text(text, cx);
+            r.save_note(cx);
         });
-        let text = if text.is_empty() {
-            String::new()
-        } else {
-            format!("{OLD}{text}")
-        };
-        let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
-        vcx.update(|_, cx| {
-            reader.update(cx, |r, cx| {
-                r.set_note_text(&text, cx);
-                r.save_note(cx);
-            });
-        });
-        drop(reader);
-        settle(vcx);
-        end(true, view, vcx);
-        let mut both = format!("{OLD}{TYPED}");
-        if let Some(wanted) = wanted {
-            both.push_str(&format!("\n\n{OLD}{wanted}"));
-        }
-        assert_eq!(computer.note(), Some(both), "the user left {text:?}");
-    }
+    });
+    drop(reader);
+    settle(vcx);
+    end(true, view, vcx);
+    assert_eq!(computer.note().as_deref(), Some(kept));
 }
 
 #[test]

@@ -1,6 +1,7 @@
+use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use gpui::{App, Bounds, Pixels, Point, ShapedLine, SharedString, Window, point, px, size};
 
@@ -63,6 +64,8 @@ struct LineChar {
     offset: Option<u32>,
 }
 
+pub(super) type ShapedFragment<'a> = (&'a Fragment, Option<Rc<ShapedLine>>);
+
 fn x_in(fragment: &Fragment, shape: Option<&ShapedLine>, index: usize) -> f32 {
     match shape {
         Some(line) => f32::from(line.x_for_index(index)),
@@ -78,7 +81,7 @@ fn x_in(fragment: &Fragment, shape: Option<&ShapedLine>, index: usize) -> f32 {
 
 fn text_run(
     line: &Line,
-    shaped: &[(&Fragment, Option<Rc<ShapedLine>>)],
+    shaped: &[ShapedFragment],
     canonical: usize,
     selection: Option<&std::ops::Range<u32>>,
     formulas: &[SpokenFormula],
@@ -233,7 +236,7 @@ fn placed(origin: Point<Pixels>, rect: &Rect) -> Bounds<Pixels> {
 
 pub(super) fn line_pieces(
     line: &Line,
-    shaped: &[(&Fragment, Option<Rc<ShapedLine>>)],
+    shaped: &[ShapedFragment],
     links: &[CanvasLink],
     selection: Option<&std::ops::Range<u32>>,
     formulas: &[SpokenFormula],
@@ -934,7 +937,83 @@ fn page_stamp(pages: &[Arc<Page>], index: usize, structure: Option<&PageStructur
     hasher.finish()
 }
 
+type RunsOfPage = Rc<(PageRuns, Vec<SpokenFormula>)>;
+
+/// It holds no font, size, or spacing: a change of one gives a new layout.
+struct RunsKey {
+    chapter: u32,
+    index: usize,
+    layout: Weak<ChapterLayout>,
+    render: Option<Weak<RenderChapter>>,
+    selection: Option<std::ops::Range<u32>>,
+    links: Vec<PageLink>,
+}
+
+impl RunsKey {
+    fn is_of(
+        &self,
+        canvas: &PageCanvas,
+        text: &ChapterText,
+        index: usize,
+        links: &[CanvasLink],
+    ) -> bool {
+        let render = canvas.structure.as_ref().map(|s| Arc::as_ptr(&s.chapter));
+        self.chapter == text.chapter
+            && self.index == index
+            && self.layout.as_ptr() == Arc::as_ptr(&text.layout)
+            && self.render.as_ref().map(Weak::as_ptr) == render
+            && self.selection == canvas.selection
+            && self.links.iter().eq(links.iter().map(|l| &l.link))
+    }
+}
+
+/// The runs of the pages of the last frames: a frame that changes no page does not make them again.
+#[derive(Default)]
+pub(super) struct KeptRuns(VecDeque<(RunsKey, RunsOfPage)>);
+
+impl KeptRuns {
+    /// A spread and the spread that a turn goes to, or the pages of a small view scroll.
+    const MOST: usize = 6;
+
+    fn keep(&mut self, key: RunsKey, runs: RunsOfPage) {
+        self.0.truncate(Self::MOST - 1);
+        self.0.push_front((key, runs));
+    }
+}
+
 impl PageCanvas {
+    fn runs_of_shown_page(
+        &self,
+        text: &ChapterText,
+        index: usize,
+        page: &Page,
+        links: &[CanvasLink],
+        window: &mut Window,
+    ) -> RunsOfPage {
+        let kept = self
+            .shapes
+            .borrow()
+            .runs
+            .0
+            .iter()
+            .find(|(key, _)| key.is_of(self, text, index, links))
+            .map(|(_, runs)| runs.clone());
+        if let Some(runs) = kept {
+            return runs;
+        }
+        let runs = Rc::new(self.page_runs(text, index, page, links, true, window));
+        let key = RunsKey {
+            chapter: text.chapter,
+            index,
+            layout: Arc::downgrade(&text.layout),
+            render: self.structure.as_ref().map(|s| Arc::downgrade(&s.chapter)),
+            selection: self.selection.clone(),
+            links: links.iter().map(|l| l.link.clone()).collect(),
+        };
+        self.shapes.borrow_mut().runs.keep(key, runs.clone());
+        runs
+    }
+
     pub(super) fn give_structure(
         &self,
         page: &Page,
@@ -1005,7 +1084,7 @@ impl PageCanvas {
         lines
             .iter()
             .map(|line| {
-                let shaped: Vec<(&Fragment, Option<Rc<ShapedLine>>)> = line
+                let shaped: Vec<ShapedFragment> = line
                     .fragments
                     .iter()
                     .chain(&line.hyphen)
@@ -1186,12 +1265,13 @@ impl PageCanvas {
                 window.a11y_end();
                 continue;
             };
-            let (page_runs, page_formulas) = self.page_runs(text, index, page, links, true, window);
+            let kept = self.runs_of_shown_page(text, index, page, links, window);
+            let (page_runs, page_formulas) = &*kept;
             if line_caret.is_none() {
-                line_caret = caret_at_line_start(&page_runs, text.caret);
+                line_caret = caret_at_line_start(page_runs, text.caret);
             }
             let caret_on_page = |caret: Option<u32>| {
-                caret_in(&page_runs, caret).or_else(|| {
+                caret_in(page_runs, caret).or_else(|| {
                     is_blank(&text.layout.pages, index)
                         .then(|| no_text_caret(page, text.chapter, caret))
                         .flatten()
@@ -1208,14 +1288,14 @@ impl PageCanvas {
                     .or_else(|| caret_on_page(cursor_line));
             }
             if index == last {
-                end_run = run_end(&page_runs);
+                end_run = run_end(page_runs);
             }
             window.a11y_begin_moved(&part, local, by);
             PageGift {
                 page,
-                runs: &page_runs,
+                runs: page_runs,
                 links,
-                formulas: &page_formulas,
+                formulas: page_formulas,
                 origin: point(px(0.), px(0.)),
                 bounds: local,
                 chapter: Some(text.chapter),

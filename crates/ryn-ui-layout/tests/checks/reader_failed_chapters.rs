@@ -39,11 +39,13 @@ fn wait_until(
     seconds: u64,
     done: impl Fn(&ReaderView) -> bool,
 ) -> bool {
-    for _ in 0..seconds * 20 {
+    // A long wait looks two times in a second: a message shows for some seconds.
+    let step = if seconds > 10 { 500 } else { 50 };
+    for _ in 0..seconds * 1000 / step {
         if read_reader(view, vcx, |r| done(r)) {
             return true;
         }
-        vcx.executor().advance_clock(Duration::from_millis(50));
+        vcx.executor().advance_clock(Duration::from_millis(step));
         vcx.run_until_parked();
     }
     false
@@ -115,62 +117,69 @@ fn a_chapter_that_never_loads_is_asked_for_rarely_and_says_its_error_once() {
 
 type Act = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
-const BEFORE_THE_LOAD: [(u32, &str, Act); 3] = [
-    (2, "a narrower window", |_, vcx| {
-        vcx.simulate_resize(size(px(1200.), px(800.)))
-    }),
-    (2, "the contents", |view, vcx| {
-        update_reader(view, vcx, |r, _, cx| r.toggle_contents(cx))
-    }),
-    (1, "a larger text", |view, vcx| {
+#[test]
+fn the_last_page_that_loads_late_reads_the_book_also_in_a_narrower_window() {
+    assert_the_late_page_reads_the_book(2, |_, vcx| {
+        vcx.simulate_resize(size(px(1200.), px(800.)));
+    });
+}
+
+#[test]
+fn the_last_page_that_loads_late_reads_the_book_also_beside_the_contents() {
+    assert_the_late_page_reads_the_book(2, |view, vcx| {
+        update_reader(view, vcx, |r, _, cx| r.toggle_contents(cx));
+    });
+}
+
+#[test]
+fn the_last_page_that_loads_late_reads_the_book_also_in_a_larger_text() {
+    assert_the_late_page_reads_the_book(1, |view, vcx| {
         update_reader(view, vcx, |r, _, cx| {
             let settings = ryn_api::ReaderSettings {
                 font_size: Some(19.),
                 ..r.model.doc.settings
             };
-            r.set_settings(settings, cx)
-        })
-    }),
-];
-
-#[test]
-fn the_last_page_that_loads_late_reads_the_book_also_after_a_new_layout() {
-    for (chapters, what, act) in BEFORE_THE_LOAD {
-        let what = format!("{chapters} chapters, {what}");
-        let last = chapters - 1;
-        let mut fake = middlemarch();
-        fake.reader_settings.page_turn = ryn_api::PageTurn::None;
-        fake.chapter_failures.lock().unwrap().insert(last, 3);
-        let positions = fake.positions.clone();
-        let chapter = chapter(PROSE, 2, vec![]);
-        let mut book = reader_book("Middlemarch", &chapter, 0);
-        book.chapters = (0..chapters).map(|i| format!("c{i}.xhtml")).collect();
-        book.chapter_lengths = vec![chapter.length - 1; chapters as usize];
-        let mut cx = TestAppContext::single();
-        fake.reader = Some((book, chapter));
-        let (view, vcx) = open(&mut cx, fake, ryn_api::Appearance::default(), 1280., 800.);
-        update(&view, vcx, |v, _, cx| v.select_book(ryn_api::BookId(1), cx));
-        update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-        settle(vcx);
-        if last > 0 {
-            update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
-            settle(vcx);
-        }
-        let loaded = |r: &ReaderView| r.layout(last).is_some();
-        assert!(!read_reader(&view, vcx, loaded), "{what}: loads late");
-        act(&view, vcx);
-        settle(vcx);
-        assert!(wait_until(&view, vcx, 60, loaded), "{what}: loads");
-        settle(vcx);
-        assert_eq!(read_reader(&view, vcx, |r| r.percent()), 100, "{what}");
-        let stored = positions.lock().unwrap().last().cloned();
-        let stored = stored.expect("a stored place");
-        assert_eq!(stored.chapter, format!("c{last}.xhtml"), "{what}");
-        let end = read_reader(&view, vcx, |r| {
-            r.layout(last).unwrap().pages.last().unwrap().end
+            r.set_settings(settings, cx);
         });
-        assert_eq!(stored.offset, end, "{what}");
+    });
+}
+
+fn assert_the_late_page_reads_the_book(chapters: u32, act: Act) {
+    let last = chapters - 1;
+    let mut fake = middlemarch();
+    fake.reader_settings.page_turn = ryn_api::PageTurn::None;
+    fake.chapter_failures.lock().unwrap().insert(last, 3);
+    let positions = fake.positions.clone();
+    let chapter = chapter(PROSE, 2, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 0);
+    book.chapters = (0..chapters).map(|i| format!("c{i}.xhtml")).collect();
+    book.chapter_lengths = vec![chapter.length - 1; chapters as usize];
+    let mut cx = TestAppContext::single();
+    fake.reader = Some((book, chapter));
+    let (view, vcx) = open(&mut cx, fake, ryn_api::Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(ryn_api::BookId(1), cx);
+        v.open_reader(w, cx);
+    });
+    settle(vcx);
+    if last > 0 {
+        update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+        settle(vcx);
     }
+    let loaded = |r: &ReaderView| r.layout(last).is_some();
+    assert!(!read_reader(&view, vcx, loaded), "loads late");
+    act(&view, vcx);
+    settle(vcx);
+    assert!(wait_until(&view, vcx, 60, loaded), "loads");
+    settle(vcx);
+    assert_eq!(read_reader(&view, vcx, |r| r.percent()), 100);
+    let stored = positions.lock().unwrap().last().cloned();
+    let stored = stored.expect("a stored place");
+    assert_eq!(stored.chapter, format!("c{last}.xhtml"));
+    let end = read_reader(&view, vcx, |r| {
+        r.layout(last).unwrap().pages.last().unwrap().end
+    });
+    assert_eq!(stored.offset, end);
 }
 
 #[test]
@@ -193,8 +202,10 @@ fn a_turn_back_and_then_the_view_scroll_show_the_end_of_a_chapter_that_loads_lat
             let mut cx = TestAppContext::single();
             fake.reader = Some((book, chapter));
             let (view, vcx) = open(&mut cx, fake, ryn_api::Appearance::default(), 1280., 800.);
-            update(&view, vcx, |v, _, cx| v.select_book(ryn_api::BookId(1), cx));
-            update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+            update(&view, vcx, |v, w, cx| {
+                v.select_book(ryn_api::BookId(1), cx);
+                v.open_reader(w, cx);
+            });
             settle(vcx);
             update_reader(&view, vcx, |r, _, cx| r.previous_page(cx));
             settle(vcx);
