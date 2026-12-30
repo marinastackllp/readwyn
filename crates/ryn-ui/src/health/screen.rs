@@ -1673,7 +1673,7 @@ fn duplicate_group(
         // The books, not the place: else "Not duplicates" keeps the focus, and the next Return
         // answers for the group that moved up.
         .id(gpui::SharedString::from(format!(
-            "duplicate-head {books:?}"
+            "duplicate-head-{books:?}"
         )))
         .flex()
         .items_center()
