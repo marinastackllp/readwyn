@@ -413,7 +413,9 @@ impl ReaderView {
             self.stop_listening(cx);
         }
         self.popovers.footnote = None;
-        self.popovers.voice_picker = None;
+        if let Some((sheet, _)) = self.popovers.voice_picker.take() {
+            sheet.update(cx, |sheet, _| sheet.leave());
+        }
         self.close_picture();
         self.panels.panel = None;
         self.take_lookup(cx);

@@ -968,6 +968,12 @@ impl ryn_api::PartialBackend for Fake {
             ..SpeakSettings::default()
         })
     }
+    fn set_language_voice(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        self.saves()
+    }
+    fn remove_voice_pack(&self, _: &str) -> ApiResult<()> {
+        self.saves()
+    }
     fn download_voice_pack(&self, id: &str) -> ApiResult<()> {
         let mut packs = self.voice_packs.lock().unwrap();
         for pack in packs.iter_mut().filter(|pack| pack.id == id) {

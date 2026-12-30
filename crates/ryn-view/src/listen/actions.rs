@@ -88,8 +88,17 @@ pub fn speak_after(
     store: &OpenStore<ApiResult<()>>,
     picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
+    speak_after_store(backend, store, picker_language)?
+}
+
+/// The outer error is the one of the store.
+pub fn speak_after_store(
+    backend: &dyn Backend,
+    store: &OpenStore<ApiResult<()>>,
+    picker_language: Option<&str>,
+) -> ApiResult<ApiResult<SpeakSettings>> {
     store.store(backend)?;
-    load_speak(backend, picker_language)
+    Ok(load_speak(backend, picker_language))
 }
 
 pub fn play_sample(backend: &dyn Backend, voice: &str) -> ApiResult<()> {
