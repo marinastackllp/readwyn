@@ -108,6 +108,6 @@ notebook-words-removed = { $count ->
     [1] 単語帳から{ $word }を取り除きました。
    *[other] 単語帳から{ $word }を取り除きました（{ $count }語）。
 }
-notebook-not-exported = ハイライトは書き出されませんでした。{ $reason }
+notebook-not-exported = ハイライトはエクスポートされませんでした。{ $reason }
 notebook-word-not-spoken = 単語は読み上げられませんでした。{ $reason }
 notebook-words-not-loaded-reason = 単語を読み込めませんでした。{ $reason }
