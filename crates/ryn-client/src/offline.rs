@@ -42,6 +42,7 @@ type Sender<'a> =
 struct OpenCopy {
     library: LibraryId,
     book: BookId,
+    for_reader: bool,
     doc: ReaderDoc,
     file: PathBuf,
     hash: String,
@@ -579,6 +580,7 @@ impl Offline {
         Some(detail)
     }
 
+    /// `for_reader`: the copy goes with the reader, and a reader that closed gets none.
     pub fn keep_book(
         &self,
         library: &LibraryId,
@@ -586,35 +588,74 @@ impl Offline {
         file: &Path,
         for_reader: bool,
     ) -> ApiResult<()> {
+        let server = self
+            .dir()
+            .ok_or_else(|| ApiError::invalid(text!("client-books-always-available")))?;
+        crate::chosen_server::with_offline(server, || {
+            if self.keep_files(library, (detail, seen), None, for_reader)? {
+                return Ok(());
+            }
+            // Without the hold of the state: the copy of a large file is slow, and a page turn waits
+            // for the hold.
+            let new_epub = self.copy_epub(library, file)?;
+            let kept = self.keep_files(library, (detail, seen), Some(&new_epub), for_reader);
+            let _ = ryn_api::fs_retry::remove_file(&new_epub);
+            kept.map(drop)
+        })
+    }
+
+    /// Not in the folder of the book: the close of a reader can remove that folder.
+    fn copy_epub(&self, library: &LibraryId, file: &Path) -> ApiResult<PathBuf> {
         let dir = self
-            .book_dir(library, detail.row.id)
+            .library_dir(library)
             .ok_or_else(|| ApiError::invalid(text!("client-books-always-available")))?;
         self.make_folder(&dir)?;
-        let kept = dir.join("book.epub").is_file() && !dir.join("for-reader").exists();
-        let target = dir.join("book.epub");
-        // The marker goes before the EPUB: a copy without the marker counts as a kept book.
-        if for_reader && !kept {
-            fs::write(dir.join("for-reader"), b"").map_err(|e| io(&dir, e))?;
+        // Not UI text: the name of a temporary file.
+        let temp = dir.join(ryn_api::fs_temp::temporary_name("book.epub"));
+        let copied = fs::copy(file, &temp)
+            // A sync needs a handle that can write (Windows: `FlushFileBuffers`).
+            .and_then(|_| fs::OpenOptions::new().write(true).open(&temp))
+            .and_then(|copy| copy.sync_all());
+        if let Err(error) = copied {
+            let _ = ryn_api::fs_retry::remove_file(&temp);
+            return Err(io(&temp, error));
+        }
+        Ok(temp)
+    }
+
+    /// It decides and writes under one hold of the state: the user can keep the book, and its reader
+    /// can close, before and after it. `false`: it wrote nothing, because the copy needs `new_epub`.
+    fn keep_files(
+        &self,
+        library: &LibraryId,
+        (detail, seen): (&BookDetail, u64),
+        new_epub: Option<&Path>,
+        for_reader: bool,
+    ) -> ApiResult<bool> {
+        let book = detail.row.id;
+        let dir = self
+            .book_dir(library, book)
+            .ok_or_else(|| ApiError::invalid(text!("client-books-always-available")))?;
+        let (target, marker) = (dir.join("book.epub"), dir.join("for-reader"));
+        let mut copies = self.details.lock();
+        let had_copy = target.is_file();
+        let kept = had_copy && !marker.exists();
+        if for_reader && !kept && !self.is_reading(library, book) {
+            return Ok(true);
         }
         let same = read_json::<BookDetail>(&dir.join("detail.json"))
             .is_some_and(|old| epub_hashes(&old) == epub_hashes(detail));
-        let had_copy = target.is_file();
-        if !had_copy || !same {
-            // Not UI text: the name of a temporary file.
-            let temp = dir.join(ryn_api::fs_temp::temporary_name("book.epub"));
-            let copied = fs::copy(file, &temp)
-                // A sync needs a handle that can write (Windows: `FlushFileBuffers`).
-                .and_then(|_| {
-                    fs::OpenOptions::new()
-                        .write(true)
-                        .open(&temp)
-                        .and_then(|copy| copy.sync_all())
-                })
-                .and_then(|()| ryn_api::fs_retry::rename(&temp, &target));
-            if let Err(error) = copied {
-                let _ = ryn_api::fs_retry::remove_file(&temp);
-                return Err(io(&target, error));
-            }
+        let needs_epub = !had_copy || !same;
+        if needs_epub && new_epub.is_none() {
+            return Ok(false);
+        }
+        self.make_folder(&dir)?;
+        // The marker goes before the EPUB: a copy without the marker counts as a kept book.
+        if for_reader && !kept {
+            fs::write(&marker, b"").map_err(|e| io(&dir, e))?;
+        }
+        if needs_epub && let Some(new_epub) = new_epub {
+            ryn_api::fs_retry::rename(new_epub, &target).map_err(|e| io(&target, e))?;
             if let Err(error) = ryn_api::fs_temp::sync_folder_checked(&dir) {
                 if !had_copy {
                     let _ = ryn_api::fs_retry::remove_file(&target);
@@ -624,22 +665,21 @@ impl Offline {
             // The images of the old EPUB stay: a document of it may be open. The next open of the
             // copy removes them.
         }
-        let mut copies = self.details.lock();
-        let copy = self.copy_state(&mut copies, library, detail.row.id);
+        let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
         let is_whole = detail.guest_sees.is_none() && !is_older;
-        let known = self.detail(library, detail.row.id);
+        let known = self.detail(library, book);
         let detail = &with_known(detail, is_older, known.as_ref());
         copy.has_details = false;
         self.write_file(&dir.join("detail.json"), Some(detail))?;
         if !for_reader || kept {
-            let _ = ryn_api::fs_retry::remove_file(&dir.join("for-reader"));
+            self.put(&marker, None)?;
         }
-        let screen = self.screen_detail_file(library, detail.row.id);
+        let screen = self.screen_detail_file(library, book);
         let is_written = screen.is_some_and(|file| self.write_file(&file, Some(detail)).is_ok());
         copy.has_details = is_whole && is_written;
-        copy.written = self.written(library, detail.row.id);
-        Ok(())
+        copy.written = self.written(library, book);
+        Ok(true)
     }
 
     /// Its waiting changes go with it: they must not make its folder again.
@@ -667,7 +707,7 @@ impl Offline {
         Ok(())
     }
 
-    pub fn forget_reader_copy(&self, library: &LibraryId, book: BookId) {
+    fn forget_reader_copy(&self, library: &LibraryId, book: BookId) {
         if let Some(dir) = self.book_dir(library, book) {
             let _ = self.remove_copy(&dir, || dir.join("for-reader").exists());
         }
@@ -738,12 +778,24 @@ impl Offline {
     }
 
     pub fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        let reader = self.open_copy(library, book)?;
+        let reader = self.open_copy_as(library, book, true)?;
         let _ = self.close_on_server(library, book);
         Ok(reader)
     }
 
+    /// Without a reader. The copy stays open for the next calls, for example a search, but it takes
+    /// no place of a reader: neither the open copy of any book, nor a book that is open from its
+    /// library.
     pub fn open_copy(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.open_copy_as(library, book, false)
+    }
+
+    fn open_copy_as(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        for_reader: bool,
+    ) -> ApiResult<ReaderBook> {
         let unavailable = || ApiError::new(ErrorKind::Network, text!("client-not-offline"));
         let dir = self.book_dir(library, book).ok_or_else(unavailable)?;
         let file = dir.join("book.epub");
@@ -783,16 +835,23 @@ impl Offline {
         };
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
         let annotations = self.with_queued(library, book, detail.annotations.clone());
-        *self.open.lock() = Some(OpenCopy {
+        let mut open = self.open.lock();
+        let has_reader = open.as_ref().is_some_and(|open| open.for_reader);
+        if !for_reader && (has_reader || self.is_reading(library, book)) {
+            return Ok(reader);
+        }
+        *open = Some(OpenCopy {
             library: library.clone(),
             book,
+            for_reader,
             doc,
             file: file.clone(),
             hash,
             group,
             annotations,
         });
-        // Only after the line above closed the document of the older EPUB.
+        drop(open);
+        // Only after *open closed the document of the older EPUB.
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let path = entry.path();
             let name = entry.file_name();
@@ -1133,16 +1192,23 @@ impl Offline {
         self.closed.lock().remove(&key);
         self.reopen.lock().remove(&key);
         self.reading.lock().insert(key, reading);
+        // The page turns of this reader go to the library, not to the queue of an open copy.
+        self.open
+            .lock()
+            .take_if(|open| !open.for_reader && (&open.library, open.book) == (library, book));
     }
 
     pub fn wants_reopen(&self) -> bool {
         !self.reopen.lock().is_empty()
     }
 
+    /// The copy goes last: after the removal, the thread that copies the book must see that no reader
+    /// has it.
     pub fn reader_closed(&self, library: &LibraryId, book: BookId) {
         let key = (library.clone(), book);
         self.reading.lock().remove(&key);
         self.reopen.lock().remove(&key);
+        self.forget_reader_copy(library, book);
     }
 
     pub fn queued_position(&self, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {

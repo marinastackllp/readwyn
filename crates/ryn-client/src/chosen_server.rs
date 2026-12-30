@@ -54,6 +54,16 @@ impl Drop for Restores {
     }
 }
 
+/// A switch of the server during `work` changes no folder of the offline copies in it.
+pub(crate) fn with_offline<T>(offline: PathBuf, work: impl FnOnce() -> T) -> T {
+    let place = Place {
+        offline: Some(offline),
+        ..kept().unwrap_or_default()
+    };
+    let _restores = Restores(KEPT.replace(Some(Kept::Known(place))));
+    work()
+}
+
 impl ChosenServer for Kept {
     fn run(&self, work: Box<dyn FnOnce() + '_>) {
         let _restores = Restores(KEPT.replace(Some(self.clone())));
