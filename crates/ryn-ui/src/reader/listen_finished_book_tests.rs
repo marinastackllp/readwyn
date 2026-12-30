@@ -18,7 +18,7 @@ pub(super) fn use_larger_text(listening: &mut Listening<'_>) {
 
 const NEW_LAYOUTS: [fn(&mut Listening<'_>); 2] = [use_lower_window, use_larger_text];
 
-fn turn_to_the_end(listening: &mut Listening<'_>) {
+pub(super) fn turn_to_the_end(listening: &mut Listening<'_>) {
     listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
     listening.act(ReaderView::previous_page);
     listening.act(ReaderView::next_page);
@@ -450,7 +450,7 @@ fn finished_book_that_opens_again(
     book_that_opens_at(cx, Reads::default(), view, end, test);
 }
 
-fn book_that_opens_at(
+pub(super) fn book_that_opens_at(
     cx: &mut gpui::TestAppContext,
     book: Reads,
     view: ReadingView,

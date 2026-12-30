@@ -2,6 +2,7 @@ use crate::common;
 
 use common::*;
 use gpui::{TestAppContext, VisualTestContext};
+use ryn_api::HighlightColor;
 use ryn_ui::menus::CloseWindow;
 use ryn_view::settings::state::Tab;
 
@@ -23,6 +24,27 @@ fn close_closes_the_book_and_keeps_the_window() {
     assert_eq!(vcx.windows().len(), 1, "the window stays open");
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()), "the book");
     assert!(!alert_open(&view, vcx), "nothing ends the import");
+}
+
+#[test]
+fn close_by_its_key_stores_a_typed_note_before_it_closes_the_book() {
+    let mut cx = TestAppContext::single();
+    let fake = annotated_middlemarch(vec![anchored("left", 5, 19, HighlightColor::Yellow)]);
+    let details = fake.details.clone();
+    let (view, vcx) = open_short_highlighted(&mut cx, fake);
+    vcx.update(|window, _| window.activate_window());
+    update_reader(&view, vcx, |r, window, cx| {
+        let highlight = r.model.pages.chapters[&0].highlights[0].clone();
+        r.open_highlight(&highlight, cx);
+        r.edit_note(window, cx);
+        r.set_note_text("Read this again", cx);
+    });
+    press(vcx, &shortcut("cmd-w"));
+    press(vcx, &shortcut("cmd-w"));
+    let note = details.lock().unwrap()[0].annotations[0].note.clone();
+    assert_eq!(note.as_deref(), Some("Read this again"));
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()), "the book");
+    assert_eq!(vcx.windows().len(), 1, "the window stays open");
 }
 
 #[test]
