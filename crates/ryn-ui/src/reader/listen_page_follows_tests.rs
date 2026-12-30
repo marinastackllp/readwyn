@@ -134,8 +134,8 @@ impl Listening<'_> {
     }
 
     fn is_read_to_its_end(&mut self) -> bool {
-        // The layout ends before the space after the last word.
-        let end = (path_of(LAST_CHAPTER), CHAPTER_WORDS * 5 - 1);
+        // The layout ends before the space after the last word, and 100 % is after it.
+        let end = (path_of(LAST_CHAPTER), CHAPTER_WORDS * 5);
         self.percent() == 100 && self.stored() == Some(end)
     }
 }

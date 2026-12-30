@@ -378,7 +378,7 @@ fn a_file_at_its_end_that_opens_again_during_its_add_stays_read() {
         let stored = positions.lock().unwrap();
         let what = format!("{view_of:?}, opens: {opens}, closes: {closes}: {stored:?}");
         assert!(!stored.is_empty(), "{what}");
-        assert!(stored.iter().all(|place| place.offset == 12799), "{what}");
+        assert!(stored.iter().all(|place| place.offset == 12800), "{what}");
     }
 }
 
