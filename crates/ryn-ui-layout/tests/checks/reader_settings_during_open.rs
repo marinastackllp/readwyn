@@ -143,3 +143,41 @@ fn a_setting_chosen_while_a_book_of_the_3d_library_opens_stays(cx: &mut TestAppC
 fn a_setting_chosen_on_the_way_to_the_book_of_the_3d_library_stays(cx: &mut TestAppContext) {
     chosen_during_a_read_in_3d(cx, true);
 }
+
+fn settings_say_that_the_disk_is_full(
+    settings: &WindowHandle<SettingsWindow>,
+    vcx: &mut VisualTestContext,
+) {
+    choose_wide_margins(settings, vcx);
+    settle(vcx);
+    let said = settings.read_with(vcx, |v, _| v.state.message.clone());
+    assert_eq!(said.unwrap().as_deref(), Some("The disk is full."));
+}
+
+#[gpui::test(iterations = 3)]
+fn a_failed_store_shows_while_a_book_of_the_3d_library_waits(cx: &mut TestAppContext) {
+    let fake = fake_3d();
+    let fails = fake.saves_fail.clone();
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    let settings = settings_beside(vcx);
+    l3d.update(vcx, |l, cx| l.read(cx));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()), "not yet");
+    *fails.lock().unwrap() = true;
+    settings_say_that_the_disk_is_full(&settings, vcx);
+}
+
+#[gpui::test(iterations = 3)]
+fn a_failed_store_shows_in_settings_beside_an_open_book(cx: &mut TestAppContext) {
+    let fake = a_book_and_a_file();
+    let fails = fake.saves_fail.clone();
+    let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
+    update(&view, vcx, |v, _, cx| v.select_book(BOOK, cx));
+    view.update(vcx, |v, cx| v.open_reader_as(false, cx));
+    settle(vcx);
+    let settings = settings_beside(vcx);
+    *fails.lock().unwrap() = true;
+    settings_say_that_the_disk_is_full(&settings, vcx);
+    let shown = read_reader(&view, vcx, |r| r.model.doc.settings.margins);
+    assert_eq!(shown, ReaderMargins::Wide);
+}

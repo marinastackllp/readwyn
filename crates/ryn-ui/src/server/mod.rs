@@ -83,7 +83,7 @@ impl LibraryWindow {
                     let settings = *settings;
                     reader.update(cx, |reader, cx| {
                         if reader.model.doc.settings != settings {
-                            reader.set_settings(settings, cx);
+                            reader.use_settings(settings, cx);
                         }
                     });
                 }

@@ -1700,6 +1700,7 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("no font {font}"))
     }
     fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {
+        self.saves()?;
         *self.stored_reader.lock().unwrap() = Some(settings);
         Ok(())
     }

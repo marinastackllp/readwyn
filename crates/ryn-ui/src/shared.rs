@@ -76,7 +76,7 @@ pub fn publish(change: Change, cx: &mut App) {
     });
 }
 
-/// The settings for a reader that opens. [`Change::Reader`] does not reach a reader before it shows,
+/// The settings for a reader that opens. No [`Change::Reader`] reaches a reader before its open ends,
 /// so the settings that its open read can miss the last choice of the user.
 pub fn settings_of_open(
     read: &StoreRead,
