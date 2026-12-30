@@ -647,6 +647,15 @@ fn give_part(part: &MathPart, bounds: Bounds<Pixels>, window: &mut Window) {
     window.a11y_end();
 }
 
+/// VoiceOver reads a heading, a link, or a formula as one element. With the key, the element stays
+/// in a new layout and when the focus handle of a link comes or goes, and VoiceOver stays on it.
+fn with_key(a11y: gpui::A11y, key: Option<u64>) -> gpui::A11y {
+    match key {
+        Some(key) => a11y.key(key),
+        None => a11y,
+    }
+}
+
 /// No node of the structure has a click action (`A11y::plain`). A generic container gets none.
 fn part_a11y(role: &PartRole) -> gpui::A11y {
     use gpui::{A11y, Role};
@@ -711,12 +720,7 @@ impl PageGift<'_> {
                 if let Some(k) = piece.link
                     && let Some(link) = self.links.get(k)
                 {
-                    // The key keeps the id of the node when its focus handle comes or goes: the
-                    // cursor of VoiceOver stays on a link that the rotor chose on another page.
-                    let a11y = match piece.run.key {
-                        Some(key) => link_a11y(&link.link).key(key),
-                        None => link_a11y(&link.link),
-                    };
+                    let a11y = with_key(link_a11y(&link.link), piece.run.key);
                     let first = link
                         .link
                         .rects
@@ -735,7 +739,7 @@ impl PageGift<'_> {
             // The node has no name: in a read-all, VoiceOver says the name of a group and then its
             // text.
             if let Some(formula) = piece.formula.and_then(|k| self.formulas.get(k)) {
-                let math = gpui::A11y::new(gpui::Role::Math).plain();
+                let math = with_key(gpui::A11y::new(gpui::Role::Math).plain(), piece.run.key);
                 window.a11y_begin(&math, piece.bounds);
                 window.a11y_text_run(&piece.run, piece.bounds);
                 for part in formula.parts.iter().flat_map(|p| &p.children) {
@@ -825,7 +829,18 @@ impl PageGift<'_> {
             match part {
                 PagePart::Open(role) => {
                     close_link(&mut open_link, window);
-                    window.a11y_begin(&part_a11y(role), boxes[at].unwrap_or(self.bounds));
+                    let mut a11y = part_a11y(role);
+                    if matches!(role, PartRole::Heading { .. }) {
+                        let mut inner = parts[at..].iter();
+                        let first = match inner.find(|part| !matches!(part, PagePart::Open(_))) {
+                            Some(PagePart::Line(i)) => {
+                                runs.get(*i).and_then(|r| r.as_ref()?.first())
+                            }
+                            _ => None,
+                        };
+                        a11y = with_key(a11y, first.and_then(|piece| piece.run.key));
+                    }
+                    window.a11y_begin(&a11y, boxes[at].unwrap_or(self.bounds));
                 }
                 PagePart::Close => {
                     close_link(&mut open_link, window);
