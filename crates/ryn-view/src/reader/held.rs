@@ -35,8 +35,8 @@ pub enum CaretKeep {
     MustShow,
 }
 
-/// The caret that the reader put, not the user or the screen reader. It goes with each scroll that
-/// moves the caret and each new layout: left behind, it brings the old place back.
+/// The caret that the reader put, not the user or the screen reader. If a move leaves it behind, it
+/// can bring the old place back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlacedCaret {
     pub at: (u32, u32),
@@ -132,7 +132,8 @@ impl HeldPlace {
         self.caret = CaretKeep::Showed;
     }
 
-    /// Call it after a move that keeps the caret: the next layout still takes the caret along.
+    /// Call it after a move that keeps the caret: the next text size or view still takes a placed
+    /// caret along, a window size does not.
     pub fn leave_placed_caret(&mut self, caret: Option<PlacedCaret>) {
         self.placed_caret = caret;
         self.caret = CaretKeep::CanBeOld;
