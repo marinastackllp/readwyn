@@ -112,6 +112,14 @@ fn byte_index(text: &str, chars: usize) -> usize {
 
 type Ink = Option<(f32, f32)>;
 
+/// The widths of the texts in one font and size. A layout asks for the width of each word, and a
+/// page has few fonts: the search in the list is cheaper than a hash of the font.
+struct Widths {
+    font: FragmentFont,
+    size: u32,
+    of: HashMap<String, f32>,
+}
+
 /// A frame measures with its line cache, because its paint finds the lines there. The page counts
 /// lay out the whole book between frames, where a line stays in the cache until the next frame
 /// ends: they measure outside it.
@@ -119,7 +127,7 @@ pub struct GpuiMeasure {
     text_system: Arc<WindowTextSystem>,
     family: SharedString,
     spacing: Spacing,
-    widths: RefCell<HashMap<(String, FragmentFont, u32), f32>>,
+    widths: RefCell<Vec<Widths>>,
     metrics: RefCell<HashMap<(FragmentFont, u32), (f32, f32)>>,
     inks: RefCell<HashMap<(String, FragmentFont, u32), Ink>>,
     between_frames: Cell<bool>,
@@ -135,7 +143,7 @@ impl GpuiMeasure {
             text_system: window.text_system().clone(),
             family: SharedString::from(family.to_owned()),
             spacing,
-            widths: RefCell::new(HashMap::new()),
+            widths: RefCell::new(Vec::new()),
             metrics: RefCell::new(HashMap::new()),
             inks: RefCell::new(HashMap::new()),
             between_frames: Cell::new(false),
@@ -171,12 +179,23 @@ impl GpuiMeasure {
 
 impl Measure for GpuiMeasure {
     fn width(&self, text: &str, font: FragmentFont, size: f32) -> f32 {
-        let key = (text.to_owned(), font, size.to_bits());
-        if let Some(width) = self.widths.borrow().get(&key) {
+        let bits = size.to_bits();
+        let is_in = |widths: &Widths| widths.font == font && widths.size == bits;
+        let mut widths = self.widths.borrow_mut();
+        let at = widths.iter().position(is_in).unwrap_or_else(|| {
+            widths.push(Widths {
+                font,
+                size: bits,
+                of: HashMap::new(),
+            });
+            widths.len() - 1
+        });
+        let of = &mut widths[at].of;
+        if let Some(width) = of.get(text) {
             return *width;
         }
         let width = self.measured(text, font, size, |layout| f32::from(layout.width));
-        self.widths.borrow_mut().insert(key, width);
+        of.insert(text.to_owned(), width);
         width
     }
 
