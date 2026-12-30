@@ -273,7 +273,7 @@ pub fn carry_bookmarks(book: &BookText, bookmarks: &mut [Bookmark]) {
     }
     for (bookmark, wanted) in bookmarks.iter_mut().zip(wanted) {
         match wanted.found.as_slice() {
-            _ if wanted.stays => {}
+            _ if wanted.stays || bookmark.text.trim().is_empty() => {}
             [place] => {
                 bookmark.position = ReadingPosition {
                     block: bookmark.position.block,

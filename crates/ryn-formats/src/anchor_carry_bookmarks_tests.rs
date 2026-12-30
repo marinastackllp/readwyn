@@ -79,9 +79,12 @@ fn a_text_that_is_not_in_the_book_has_no_page() {
 }
 
 #[test]
-fn a_bookmark_without_text_has_no_page() {
-    let book = book(&[&["The lamp burns."]]);
-    assert_eq!(carried(&book, 1, 0, ""), no_page());
+fn a_bookmark_without_text_keeps_its_place() {
+    let book = book(&[&["The lamp burns."], &["The tide."]]);
+    for (offset, block) in [(0, 0), (16, 0), (17, 3), (900, 2)] {
+        let kept = carried_block(&book, 1, offset, block, "");
+        assert_eq!(kept, block_at(1, offset, block));
+    }
 }
 
 #[test]

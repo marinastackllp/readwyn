@@ -3,6 +3,7 @@ use crate::support::copies::paragraphs;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Bookmark, Format, LibraryId, Queued, ReadingPosition};
 use ryn_core::reading_time::SessionOwner;
+use ryn_fixtures::books::{BookSpec, cover_jpeg};
 
 fn mark(env: &Env, lib: &LibraryId, book: BookId, chapter: usize, offset: u32) -> Bookmark {
     let reader = env.core.open_reader(lib, book).unwrap();
@@ -123,4 +124,61 @@ fn a_bookmark_that_comes_after_the_merge_goes_to_its_text_in_the_kept_file() {
         .unwrap();
 
     assert_same_text(text_at(&env, &lib, kept, &made.id), &made);
+}
+
+/// Pictures before the last text of the chapter 2, and pictures after it.
+fn with_pictures(env: &Env, lib: &LibraryId, title: &str, first: &str, pictures: usize) -> BookId {
+    let picture = "<div><img src=\"../images/page.jpg\" alt=\"\"/></div>".repeat(pictures);
+    let mut spec = BookSpec::new(title, "Mira Okafor");
+    let last = "The hut stands on the hill until the boats are home.";
+    spec.chapters = vec![
+        vec!["The lamp burns.".into()],
+        vec![first.into(), last.into()],
+    ];
+    spec.blocks = vec![(1, 1, picture.clone()), (1, 2, picture)];
+    let plate = cover_jpeg([200, 30, 30], [30, 30, 200]);
+    spec.images = vec![("page.jpg".into(), plate)];
+    env.add_new_book(lib, &format!("{title}.epub"), &spec)
+}
+
+#[test]
+fn a_bookmark_at_a_picture_keeps_its_page_if_the_other_file_has_fewer_pictures() {
+    let (short, long) = ("The tide.", "The tide comes in at night.");
+    let after = |first: &str| first.chars().count() as u32 + 1;
+    for file_of_other in [false, true] {
+        let env = Env::new();
+        let lib = env.home_library();
+        let marked = with_pictures(&env, &lib, "Harbour", short, 4);
+        let file = with_pictures(&env, &lib, "Harbour (1818)", long, 1);
+        let reader = env.core.reader_book(&lib, marked).unwrap();
+        let add = |offset, block| {
+            let position = ReadingPosition {
+                block,
+                ..ReadingPosition::new(reader.chapters[1].clone(), offset)
+            };
+            env.core.add_bookmark(&lib, marked, &position).unwrap()
+        };
+        let before_text = add(after(short), 3);
+        let after_text = add(reader.chapter_lengths[1] - 2, 0);
+        assert!(before_text.text.starts_with("The hut"), "{before_text:?}");
+        assert_eq!(after_text.text, "", "a precondition");
+
+        let (kept, gone) = match file_of_other {
+            true => (marked, file),
+            false => (file, marked),
+        };
+        env.merge(&lib, kept, gone, Some((Format::Epub, file)));
+
+        let bookmarks = env.core.book(&lib, kept).unwrap().bookmarks;
+        let place = |made: &Bookmark| {
+            let kept = bookmarks.iter().find(|b| b.id == made.id);
+            kept.expect("the bookmark is in the list").position.clone()
+        };
+        assert_eq!(place(&after_text), after_text.position);
+        let moved = ReadingPosition {
+            offset: after(long),
+            ..before_text.position.clone()
+        };
+        assert_eq!(place(&before_text), moved);
+    }
 }

@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use crate::common::{PROSE, reader_book};
 use ryn_api::{
-    Bookmark, LibraryId, ReaderBook, ReaderSettings, ReadingPosition, ReadingView, RenderChapter,
-    Timestamp,
+    Bookmark, LibraryId, ReaderBook, ReaderSettings, ReadingPosition, ReadingView, RenderBlock,
+    RenderChapter, Timestamp,
 };
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 use ryn_view::reader::blocks::Spot;
@@ -537,4 +537,42 @@ fn each_page_of_a_book_opens_again_with_small_pictures_in_a_paragraph() {
 #[test]
 fn each_view_of_a_column_opens_again_with_small_pictures_in_a_paragraph() {
     sweep(ReadingView::Scroll, &of_small_pictures_in_a_paragraph());
+}
+
+/// A bookmark keeps this place if a merge gives the book another file.
+#[test]
+fn a_place_after_the_last_text_opens_at_the_picture_of_a_file_with_fewer_pictures() {
+    let old = book_of(&blocks(&[(TEXT, 6), (PLATE, 4)]));
+    let picture_offsets = |chapter: &Chapter| {
+        let pictures = chapter
+            .render
+            .blocks
+            .iter()
+            .filter_map(|block| match block {
+                RenderBlock::Image(image) => Some(image.offset),
+                _ => None,
+            });
+        pictures.collect::<Vec<u32>>()
+    };
+    let places = picture_offsets(&old);
+    assert_eq!(places.len(), 4, "a precondition");
+    for texts in [6, 2] {
+        let new = book_of(&blocks(&[(TEXT, texts), (PLATE, 1)]));
+        for view in [ReadingView::Pages, ReadingView::Scroll] {
+            for (offset, block) in places.iter().zip(1..) {
+                let position = ReadingPosition {
+                    block,
+                    ..ReadingPosition::new(new.book.chapters[0].clone(), *offset)
+                };
+                let book = ReaderBook {
+                    position: Some(position),
+                    ..new.book.clone()
+                };
+                let shape = Shape::all(view).next().expect("a shape");
+                let reader = Reader::open(&new, book, shape);
+                let shown = reader.shows(Some(Top::Block(0)));
+                assert!(shown, "{view:?}, {texts} texts, block {block}");
+            }
+        }
+    }
 }
