@@ -23,6 +23,9 @@ pub(super) struct Reads {
     pub(super) stored: Mutex<Option<ReadingPosition>>,
     pub(super) failing: Mutex<Option<u32>>,
     pub(super) asked: Mutex<Option<ReadingPosition>>,
+    pub(super) refuses: Mutex<bool>,
+    pub(super) controls: Mutex<Vec<ListenControl>>,
+    pub(super) starts: Mutex<Vec<ryn_api::ListenRequest>>,
     /// A chapter with this number of paragraphs. Without one, it is only a picture.
     pub(super) short: Option<(u32, u32)>,
     /// A number of pictures of a full page, before this paragraph of the chapter.
@@ -123,8 +126,20 @@ impl ryn_api::PartialBackend for Reads {
     }
 
     fn listen(&self, request: &ryn_api::ListenRequest) -> ApiResult<ryn_api::ListenStart> {
+        if *self.refuses.lock().unwrap() {
+            return Err(ryn_api::ApiError::other("The connection is down."));
+        }
         *self.asked.lock().unwrap() = Some(request.from.clone());
+        self.starts.lock().unwrap().push(request.clone());
         Ok(ryn_api::ListenStart::Narration)
+    }
+
+    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+        self.controls.lock().unwrap().push(control.clone());
+        if let ListenControl::Seek(place) = control {
+            *self.asked.lock().unwrap() = Some(place.clone());
+        }
+        Ok(())
     }
 
     fn listen_state(&self) -> ApiResult<ListenState> {
@@ -175,6 +190,16 @@ pub(super) fn opened_at(
     settings: ReaderSettings,
     position: Option<ReadingPosition>,
 ) -> (Entity<Screen>, &mut gpui::VisualTestContext) {
+    opened_with(cx, backend, settings, position, |_, _| {})
+}
+
+pub(super) fn opened_with(
+    cx: &mut gpui::TestAppContext,
+    backend: Arc<Reads>,
+    settings: ReaderSettings,
+    position: Option<ReadingPosition>,
+    before_a_frame: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>),
+) -> (Entity<Screen>, &mut gpui::VisualTestContext) {
     let book = ReaderBook {
         opened_from_device: None,
         book: BookId(7),
@@ -191,7 +216,11 @@ pub(super) fn opened_at(
         theme::apply(ryn_api::Appearance::default(), cx);
     });
     let (screen, vcx) = cx.add_window_view(move |_, cx| Screen {
-        reader: cx.new(|cx| ReaderView::new(backend, LibraryId("a".into()), book, settings, cx)),
+        reader: cx.new(|cx| {
+            let mut reader = ReaderView::new(backend, LibraryId("a".into()), book, settings, cx);
+            before_a_frame(&mut reader, cx);
+            reader
+        }),
         is_covered: false,
     });
     vcx.run_until_parked();

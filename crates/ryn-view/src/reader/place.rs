@@ -454,6 +454,24 @@ impl ReaderModel {
         (self.place.spread.chapter, offset.unwrap_or(0))
     }
 
+    /// At the end of a book in the view Scroll, `current_offset` is the end, not the top of the view.
+    pub fn listen_start(&self) -> (u32, u32) {
+        if self.scrolls()
+            && self.place.target().is_none()
+            && self.at_last_spread()
+            && let Some(offset) = self.column().offset(self.column_place())
+        {
+            return (self.place.spread.chapter, offset);
+        }
+        self.reading_place()
+    }
+
+    pub fn awaits_last_page(&self) -> bool {
+        let chapter = self.place.spread.chapter;
+        let target = self.place.target();
+        target.is_some_and(|offset| self.percent_at(chapter, offset) >= 100)
+    }
+
     pub fn next_spread(&self) -> Option<SpreadRef> {
         let layout = self.pages.layouts.get(&self.place.spread.chapter)?;
         let next = self
