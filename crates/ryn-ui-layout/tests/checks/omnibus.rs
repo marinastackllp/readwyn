@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::*;
-use gpui::accesskit::Role;
+use gpui::accesskit::{Node, Role};
 use gpui::{
     Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext,
 };
@@ -421,7 +421,7 @@ fn escape_closes_the_split_sheet_after_the_parent_of_the_focused_entry_closes() 
 fn escape_closes_the_split_sheet_after_the_focused_label_of_an_entry_goes_away() {
     escape_closes_the_split_sheet_after(|_, vcx| {
         click_in_row(vcx, "split-row Book Two", 18.);
-        assert!(tab_to_named(vcx, "Prelude", 40));
+        a11y_focus_on_role(vcx, Role::Button, "Prelude");
         click_in_row(vcx, "split-row Prelude", 44.);
     });
 }
@@ -430,7 +430,7 @@ fn escape_closes_the_split_sheet_after_the_focused_label_of_an_entry_goes_away()
 fn escape_closes_the_split_sheet_after_the_parent_of_the_focused_label_closes() {
     escape_closes_the_split_sheet_after(|_, vcx| {
         click_in_row(vcx, "split-row Book Two", 18.);
-        assert!(tab_to_named(vcx, "Chapter 2", 40));
+        a11y_focus_on_role(vcx, Role::Button, "Chapter 2");
         click_in_row(vcx, "split-row Book Two", 18.);
     });
 }
@@ -459,9 +459,13 @@ fn return_on_the_label_of_an_entry_keeps_the_focus_at_its_place() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = split_sheet(&mut cx);
     a11y_focus_on_role(vcx, Role::Button, "Prelude");
+    let said = live_statuses(vcx);
     press(vcx, "enter");
     assert_eq!(checked(&view, vcx), [0, 1, 3]);
-    assert_eq!(focused(vcx), Some((Role::Group, "Prelude".to_owned())));
+    let spoken = ryn_text::text!("omnibus-part-checked-spoken");
+    let place = (Role::Group, "Prelude".to_owned(), Some(spoken.to_owned()));
+    assert_eq!(focused_described(vcx), Some(place));
+    assert_eq!(live_statuses(vcx), said);
     press(vcx, "escape");
     view.read_with(vcx, |v, _| assert!(v.split_form().is_none()));
 }
@@ -570,4 +574,52 @@ fn the_cover_menu_of_a_merge_of_many_books_scrolls_to_its_last_book() {
         let book = form.books.last().expect("the books").id;
         assert_eq!(form.cover, MergeCover::Book(book));
     });
+}
+
+fn toggled_boxes(vcx: &mut VisualTestContext) -> Vec<(String, bool)> {
+    let nodes = tree(vcx);
+    let boxes = nodes.values().filter(|n| n.role() == Role::CheckBox);
+    let on = |n: &Node| n.toggled() == Some(gpui::accesskit::Toggled::True);
+    let mut boxes: Vec<_> = boxes.map(|n| (name(&nodes, n), on(n))).collect();
+    boxes.sort();
+    boxes
+}
+
+#[test]
+fn each_tick_box_and_each_twisty_of_the_split_sheet_names_its_part() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = split_sheet(&mut cx);
+    let parts: Vec<_> = toggled_boxes(vcx)
+        .into_iter()
+        .filter(|(name, _)| ["Prelude", "Book One", "Book Two"].contains(&name.as_str()))
+        .collect();
+    let expected = [("Book One", true), ("Book Two", true), ("Prelude", false)];
+    assert_eq!(parts, expected.map(|(name, on)| (name.to_owned(), on)));
+    let nodes = tree(vcx);
+    let mut twisties: Vec<_> = nodes
+        .values()
+        .filter(|n| n.role() == Role::Button)
+        .map(|n| (name(&nodes, n), n.is_expanded()))
+        .filter(|(name, _)| name.starts_with("Parts"))
+        .collect();
+    twisties.sort();
+    let expected = ["Parts of Book One", "Parts of Book Two"];
+    assert_eq!(
+        twisties,
+        expected.map(|name| (name.to_owned(), Some(false)))
+    );
+}
+
+#[test]
+fn space_on_the_tick_box_of_a_part_says_its_new_state_once() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = split_sheet(&mut cx);
+    a11y_focus_on_role(vcx, Role::CheckBox, "Prelude");
+    let said = live_statuses(vcx);
+    for on in [true, false] {
+        press(vcx, "space");
+        assert_eq!(focused(vcx), Some((Role::CheckBox, "Prelude".to_owned())));
+        assert!(toggled_boxes(vcx).contains(&("Prelude".to_owned(), on)));
+        assert_eq!(live_statuses(vcx), said);
+    }
 }

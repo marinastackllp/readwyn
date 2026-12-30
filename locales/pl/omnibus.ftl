@@ -55,6 +55,7 @@ omnibus-no-entry-to-split = Ta książka nie ma pozycji spisu treści, w które
 omnibus-split-title = Podziel na książki
 omnibus-split-help = Zaznacz każdą pozycję, od której zaczyna się nowa książka. Książka sięga do następnej zaznaczonej pozycji. Każda nowa książka otrzymuje autorów tej książki i nie ma okładki.
 omnibus-part-title = Tytuł nowej książki
+omnibus-part-checked-spoken = Zaznaczono. Klawisz Tab przechodzi do tytułu nowej książki.
 omnibus-split-count = Książka { $number } · ~{ $pages }
 omnibus-before-entry = Pozycja „{ $entry }” jest przed pierwszą zaznaczoną pozycją: nie trafi do żadnej nowej książki.
 omnibus-before-text = Tekst przed pierwszą zaznaczoną pozycją nie trafi do żadnej nowej książki.

@@ -927,8 +927,10 @@ impl LibraryWindow {
         for (n, row) in form.rows().into_iter().enumerate() {
             let entry = row.entry;
             let disclosure = if row.has_children {
+                let parts = text!("reader-contents-parts", title = row.label.as_str());
                 div()
                     .id(("split-open", entry))
+                    .a11y(gpui::A11y::labeled(gpui::Role::Button, parts).expanded(row.expanded))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -958,17 +960,24 @@ impl LibraryWindow {
             };
             let check = div()
                 .id(("split-check", entry))
+                .a11y(
+                    gpui::A11y::labeled(gpui::Role::CheckBox, row.label.clone())
+                        .toggled(row.checked),
+                )
                 .flex_none()
                 .when(row.splittable, |d| d.cursor_pointer())
                 .when(!row.splittable, |d| d.opacity(0.42))
-                .child(ui::check(
-                    t,
-                    if row.checked {
-                        ui::Check::On
-                    } else {
-                        ui::Check::Off
-                    },
-                ))
+                .child(
+                    ui::check(
+                        t,
+                        if row.checked {
+                            ui::Check::On
+                        } else {
+                            ui::Check::Off
+                        },
+                    )
+                    .a11y_hidden(),
+                )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.toggle_split_entry(entry, cx)
                 }));
@@ -983,8 +992,10 @@ impl LibraryWindow {
                     ui::inp(t, false, focused)
                         .when(holds, |d| {
                             let name = row.label.clone();
-                            d.track_focus(held)
-                                .a11y(gpui::A11y::labeled(gpui::Role::Group, name))
+                            d.track_focus(held).a11y(
+                                gpui::A11y::labeled(gpui::Role::Group, name)
+                                    .description(text!("omnibus-part-checked-spoken")),
+                            )
                         })
                         .debug_selector(move || format!("split-title {title}"))
                         .flex_1()

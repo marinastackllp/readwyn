@@ -46,6 +46,7 @@ omnibus-no-entry-to-split = この本には、分割の位置にできる目次�
 omnibus-split-title = 複数の本に分割
 omnibus-split-help = 新しい本の始まりになる項目にチェックを入れてください。各本は、次にチェックを入れた項目の手前までです。新しい本にはこの本の著者が付き、表紙は付きません。
 omnibus-part-title = 新しい本のタイトル
+omnibus-part-checked-spoken = チェックが入りました。Tabキーで新しい本のタイトルに移動します。
 omnibus-split-count = { $number }冊目 · 約{ $pages }
 omnibus-before-entry = { $entry }は最初にチェックを入れた項目より前にあるため、どの新しい本にも入りません。
 omnibus-before-text = 最初にチェックを入れた項目より前のテキストは、どの新しい本にも入りません。
