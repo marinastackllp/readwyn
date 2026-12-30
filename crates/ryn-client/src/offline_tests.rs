@@ -1225,6 +1225,27 @@ fn a_page_turn_makes_no_read_of_the_details_old() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn a_read_that_began_before_a_save_replaces_no_saved_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _, read) = settled_at_a_place(dir.path());
+    let seen = app.changes_of(&library(), BookId(1));
+    app.keep_saved(&library(), BookId(1), |detail| {
+        detail.review = Some("Saved.".into());
+        detail.row.rating = Some(16);
+    });
+    assert!(!app.needs_place(&library(), BookId(1)));
+    app.remember_detail(&library(), (&read, seen));
+    let copy = app.copy_detail(&library(), BookId(1)).unwrap();
+    assert_eq!(copy.review.as_deref(), Some("Saved."));
+    assert_eq!(copy.row.rating, Some(16));
+    app.keep_saved(&library(), BookId(1), |detail| {
+        detail.row.percent_read = Some(63.0);
+    });
+    assert!(app.needs_place(&library(), BookId(1)), "the progress moved");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn an_open_book_reads_its_place_again_only_after_it_closes() {
     let dir = tempfile::tempdir().unwrap();
     let (app, _, mut detail) = settled_at_a_place(dir.path());

@@ -1658,6 +1658,25 @@ impl Offline {
         });
     }
 
+    pub(crate) fn keep_saved(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        save: impl Fn(&mut BookDetail),
+    ) {
+        let mut copies = self.details.lock();
+        let copy = self.copy_state(&mut copies, library, book);
+        copy.changes += 1;
+        // The library can open the book at another place now, and no later read shows the change.
+        let moves = std::cell::Cell::new(false);
+        self.change_files(copy, library, book, |detail| {
+            let before = detail.row.clone();
+            save(detail);
+            moves.set(moves.get() || row_reading_changed(&before, &detail.row));
+        });
+        copy.has_place &= !moves.get();
+    }
+
     pub fn keep_sent_highlight(&self, library: &LibraryId, book: BookId, annotation: &Annotation) {
         self.change_details(library, book, None, |detail| {
             add_highlight(&mut detail.annotations, annotation)
@@ -2063,6 +2082,7 @@ fn with_known(read: &BookDetail, is_older: bool, known: Option<&BookDetail>) -> 
     if is_older {
         detail.annotations.clone_from(&known.annotations);
         detail.bookmarks.clone_from(&known.bookmarks);
+        crate::saved_fields::keep_all(&mut detail, known);
     }
     match read.guest_sees {
         Some(sees) => sees.with_known(detail, known),

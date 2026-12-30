@@ -182,7 +182,7 @@ BookCalls {
 
 ReadingCalls {
     plain {
-        Reading after_queue SetShelf
+        Reading saves_field SetShelf
         fn set_shelf(
             &self,
             library: by_ref LibraryId,
@@ -191,7 +191,7 @@ ReadingCalls {
             on: copy bool,
         ) -> ApiResult<()>;
         // A rating goes to the read that a queued status made: after the queue.
-        Reading after_queue SetRating
+        Reading saves_field SetRating
         fn set_rating(
             &self,
             library: by_ref LibraryId,
@@ -220,14 +220,14 @@ ReadingCalls {
                     .set_review(library, book, change.review.clone())
                     .map(|()| ReviewAnswer::Stored),
             };
-        Reading after_queue SetReviewSpoilers
+        Reading saves_field SetReviewSpoilers
         fn set_review_spoilers(
             &self,
             library: by_ref LibraryId,
             book: copy BookId,
             spoilers: copy bool,
         ) -> ApiResult<()>;
-        Reading after_queue SetBooksShelf
+        Reading saves_shelf SetBooksShelf
         fn set_books_shelf(
             &self,
             library: by_ref LibraryId,
