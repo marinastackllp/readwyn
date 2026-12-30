@@ -1,21 +1,19 @@
-//! `tools/repair landed` with a stand-in state folder and a real git history.
-
 use std::path::Path;
 use std::process::{Command, Output};
 
 use ryn_repair::finding::{Kind, Observation, State};
 use ryn_repair::store::{Run, Store};
 
+use super::git;
+
 const ID: &str = "gate-clippy-linux";
 
-fn git(repo: &Path, args: &[&str]) -> String {
+fn head(repo: &Path) -> String {
     let done = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(args)
+        .args(["rev-parse", "HEAD"])
         .current_dir(repo)
         .output()
         .expect("git");
-    assert!(done.status.success(), "{args:?}: {done:?}");
     String::from_utf8_lossy(&done.stdout).trim().to_owned()
 }
 
@@ -27,10 +25,10 @@ fn landed_takes_only_a_commit_that_origin_main_holds() {
     git(&repo, &["init", "-q", "-b", "main"]);
     git(&repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
     git(&repo, &["commit", "-q", "--allow-empty", "-m", "landing"]);
-    let landing = git(&repo, &["rev-parse", "HEAD"]);
+    let landing = head(&repo);
     git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(&repo, &["commit", "-q", "--allow-empty", "-m", "side"]);
-    let side = git(&repo, &["rev-parse", "HEAD"]);
+    let side = head(&repo);
 
     let state = dir.path().join("state");
     let store = Store::open(&state).expect("store");
