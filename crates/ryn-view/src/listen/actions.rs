@@ -219,7 +219,6 @@ fn store_voice_of_book(
 
 pub struct ListenAfter {
     pub stored: ApiResult<()>,
-    /// `None`: no control was asked for.
     pub reply: ApiResult<Option<ListenState>>,
 }
 
