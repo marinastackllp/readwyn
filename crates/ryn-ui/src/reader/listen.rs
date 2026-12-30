@@ -258,7 +258,6 @@ impl ReaderView {
                 return false;
             }
             let ended = matches!(view.model.listen.state.status, ListenStatus::Ended);
-            // A poll that changes nothing draws no frame.
             let draws = answers
                 || state != view.model.listen.state
                 || matches!(state.status, ListenStatus::Off);

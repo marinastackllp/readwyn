@@ -360,7 +360,7 @@ fn a_screen_reader_that_reads_on_after_a_new_layout_keeps_a_finished_book(
     view: ReadingView,
 ) {
     let start = (LAST_CHAPTER, 360);
-    // The tests of a reading before the new layout have the other two carets.
+    // `read_on_and_back` has the opposite caret for each view.
     let puts_caret = view == ReadingView::Scroll;
     listening_to(cx, Reads::default(), in_view(view), start, |listening| {
         finish_and_show_an_earlier_page(listening);
@@ -411,9 +411,8 @@ fn note_and_larger_text(reader: &mut ReaderView, cx: &mut Context<ReaderView>) {
     larger_text(reader, cx);
 }
 
-/// The line of the screen reader when the layout changes.
-const LINE: u32 = LAST - 40;
-const READS_ON: u32 = LINE + 1;
+const LINE_AT_THE_CHANGE: u32 = LAST - 40;
+const READS_ON: u32 = LINE_AT_THE_CHANGE + 1;
 const READS_BACK: u32 = 0;
 
 fn read_before_the_new_layout(
@@ -423,15 +422,18 @@ fn read_before_the_new_layout(
     puts_caret: bool,
 ) {
     assert_eq!(listening.percent(), 100, "the book is finished");
-    assert!(listening.shows(LAST_CHAPTER, LINE), "the page of the end");
-    read_line(listening, LINE, puts_caret);
+    assert!(
+        listening.shows(LAST_CHAPTER, LINE_AT_THE_CHANGE),
+        "the page of the end"
+    );
+    read_line(listening, LINE_AT_THE_CHANGE, puts_caret);
     // The end of `act` draws the new layout: the reading must be in the same `act`.
     listening.act(|reader, cx| {
         change(reader, cx);
         reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx);
     });
     let what = format!("puts the caret: {puts_caret}, the word {word}");
-    if word > LINE {
+    if word > LINE_AT_THE_CHANGE {
         assert_read(listening, (LAST + 1) * 5, &what);
     } else {
         assert!(listening.percent() < 100, "{what}");
@@ -458,7 +460,6 @@ fn finished_book_that_opens_again(
     });
 }
 
-/// A screen reader reads on, and then back, before the new layout shows.
 fn read_on_and_back(listening: &mut Listening<'_>, view: ReadingView, change: Change) {
     let puts_caret = view == ReadingView::Pages;
     read_before_the_new_layout(listening, change, READS_ON, puts_caret);

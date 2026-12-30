@@ -13,7 +13,6 @@ pub(super) const LAST: u32 = CHAPTER_WORDS - 1;
 pub(super) const LAST_CHAPTER: u32 = CHAPTERS - 1;
 pub(super) const VIEWS: [ReadingView; 2] = [ReadingView::Pages, ReadingView::Scroll];
 
-/// Makes one test for each view from `$test(cx, view)`.
 macro_rules! in_each_view {
     ($test:ident) => {
         mod $test {
@@ -102,8 +101,8 @@ impl Listening<'_> {
         });
     }
 
-    /// Runs `test` with the window covered. The page follows the voice there too, and a table of
-    /// cases needs no frame for each step.
+    /// The page follows the voice in a covered window too, and a table of cases needs no frame for
+    /// each step.
     pub(super) fn without_frames(&mut self, test: impl FnOnce(&mut Self)) {
         self.cover(true);
         test(self);
