@@ -267,30 +267,42 @@ fn asked_cursor(vcx: &mut VisualTestContext) -> Option<NodeId> {
 }
 
 /// A new reading of VoiceOver starts at its cursor, not at the caret.
+fn cursor_of_voiceover_comes_along(shown: ReadingView, key: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+    use_view(&view, vcx, shown);
+    voiceover_reads(&view, vcx, 5);
+    let read = asked_cursor(vcx).expect("the line that VoiceOver read");
+    press(vcx, key);
+    press(vcx, key);
+    rest(vcx);
+    let moved_to = stored(&view, vcx);
+    assert!(moved_to > 500, "{moved_to}");
+    let line = asked_cursor(vcx).expect("a line that shows");
+    assert_ne!(line, read);
+    scroll_into_view(vcx, line);
+    assert_eq!(stored(&view, vcx), moved_to);
+    assert_eq!(asked_cursor(vcx), Some(line), "it came");
+}
+
 #[test]
-fn the_cursor_of_voiceover_comes_along_with_a_turn_and_a_scroll_of_the_user() {
-    for (shown, key) in [
-        (ReadingView::Pages, "right"),
-        (ReadingView::Pages, "pagedown"),
-        (ReadingView::Scroll, "pagedown"),
-        (ReadingView::Scroll, "right"),
-    ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
-        use_view(&view, vcx, shown);
-        voiceover_reads(&view, vcx, 5);
-        let read = asked_cursor(vcx).expect("the line that VoiceOver read");
-        press(vcx, key);
-        press(vcx, key);
-        rest(vcx);
-        let moved_to = stored(&view, vcx);
-        assert!(moved_to > 500, "{shown:?}, {key}: {moved_to}");
-        let line = asked_cursor(vcx).expect("a line that shows");
-        assert_ne!(line, read, "{shown:?}, {key}");
-        scroll_into_view(vcx, line);
-        assert_eq!(stored(&view, vcx), moved_to, "{shown:?}, {key}");
-        assert_eq!(asked_cursor(vcx), Some(line), "{shown:?}, {key}: it came");
-    }
+fn the_cursor_of_voiceover_comes_along_with_a_turn_with_an_arrow() {
+    cursor_of_voiceover_comes_along(ReadingView::Pages, "right");
+}
+
+#[test]
+fn the_cursor_of_voiceover_comes_along_with_a_turn_with_page_down() {
+    cursor_of_voiceover_comes_along(ReadingView::Pages, "pagedown");
+}
+
+#[test]
+fn the_cursor_of_voiceover_comes_along_with_a_scroll_with_page_down() {
+    cursor_of_voiceover_comes_along(ReadingView::Scroll, "pagedown");
+}
+
+#[test]
+fn the_cursor_of_voiceover_comes_along_with_a_scroll_with_an_arrow() {
+    cursor_of_voiceover_comes_along(ReadingView::Scroll, "right");
 }
 
 fn use_view(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, shown: ReadingView) {
