@@ -38,6 +38,7 @@ fn highlight(i: usize, k: usize) -> DeviceAnnotation {
         end: None,
         color: Some(HighlightColor::Yellow),
         points: Some((point(k, 0), point(k, QUOTE.len()))),
+        headings: None,
     }
 }
 

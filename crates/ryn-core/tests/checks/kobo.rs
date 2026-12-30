@@ -777,6 +777,180 @@ fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
     );
 }
 
+/// The KEPUB has other words than the library EPUB, so no highlight gets an anchor there. A
+/// highlight is a file and the number of a paragraph, and `kobo.N.1` is the ID of paragraph N.
+fn dune_of_another_edition(highlights: &[(u32, u32)]) -> KoboBook {
+    let mut book = library_dune_on_kobo();
+    let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = vec![ryn_fixtures::books::paragraphs(30, 25, "dune"); 2];
+    book.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    let highlight = |(file, paragraph): &(u32, u32)| {
+        let mut h = ryn_fixtures::kobo::KoboHighlight::new(
+            &format!("{file}-{paragraph}"),
+            &format!("text/chapter{file}.xhtml"),
+            "dune dune",
+            None,
+        );
+        h.start = Some((format!("kobo.{paragraph}.1"), 0));
+        h.end = Some((format!("kobo.{paragraph}.1"), 9));
+        h
+    };
+    book.highlights = highlights.iter().map(highlight).collect();
+    book
+}
+
+fn kobo_with_headings(env: &Env, book: KoboBook, headings: &[(u32, &str, &str)]) {
+    let (volume, prefix) = (book.content_id(), book.chapter_prefix());
+    kobo_with(env, book);
+    let db = kobo_db(env);
+    db.execute("DELETE FROM content WHERE ContentType = '899'", [])
+        .unwrap();
+    for (n, (file, anchor, title)) in headings.iter().enumerate() {
+        db.execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
+             VALUES (?1, '899', 'application/x-kobo-epub+zip', ?2, ?3, ?4, '')",
+            rusqlite::params![
+                format!("{prefix}!OEBPS!text/chapter{file}.xhtml{anchor}-1"),
+                volume,
+                title,
+                n as i64
+            ],
+        )
+        .unwrap();
+    }
+}
+
+fn headings_in_an_export(
+    book: KoboBook,
+    of_second_file: &[(&str, &str)],
+) -> Vec<(String, Option<String>)> {
+    let env = Env::new();
+    let lib = env.imported_books(&[BookId(1)]);
+    let mut headings = vec![(1, "", "Book One")];
+    headings.extend(
+        of_second_file
+            .iter()
+            .map(|(anchor, title)| (2, *anchor, *title)),
+    );
+    kobo_with_headings(&env, book, &headings);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let found = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    assert!(found.iter().all(|a| a.anchor.is_none()));
+    let text = ryn_api::notebook::annotations_copy_text("Dune", &[], &found);
+    let mut heading = None;
+    let mut shown = Vec::new();
+    for line in text.lines() {
+        if let Some(title) = line.strip_prefix("## ") {
+            heading = Some(title.to_owned());
+        } else if line.starts_with('“') {
+            shown.push(heading.clone());
+        }
+    }
+    assert_eq!(shown.len(), found.len(), "{text}");
+    found.into_iter().map(|a| a.id).zip(shown).collect()
+}
+
+fn under(shown: &[(String, Option<String>)]) -> Vec<(&str, &str)> {
+    shown
+        .iter()
+        .map(|(id, title)| (id.as_str(), title.as_deref().unwrap_or_default()))
+        .collect()
+}
+
+#[test]
+fn a_highlight_of_another_edition_has_the_only_heading_of_its_file() {
+    let book = || dune_of_another_edition(&[(1, 1), (2, 3)]);
+    // The file has no element `start`.
+    for anchor in ["#start", "#kobo.1.1", "#kobo.3.1"] {
+        let shown = headings_in_an_export(book(), &[(anchor, "Book Two")]);
+        assert_eq!(
+            under(&shown),
+            [("1-1", "Book One"), ("2-3", "Book Two")],
+            "{anchor}"
+        );
+    }
+}
+
+#[test]
+fn a_highlight_of_another_edition_has_the_last_heading_before_it_in_its_file() {
+    let book = dune_of_another_edition(&[(1, 1), (2, 1), (2, 3), (2, 6), (2, 8)]);
+    let headings = [
+        ("#kobo.2.1", "Morning"),
+        ("#kobo.5.1", "Noon"),
+        ("#kobo.8.1", "Night"),
+    ];
+    assert_eq!(
+        under(&headings_in_an_export(book, &headings)),
+        [
+            ("1-1", "Book One"),
+            ("2-1", "Book One"),
+            ("2-3", "Morning"),
+            ("2-6", "Noon"),
+            ("2-8", "Night")
+        ]
+    );
+}
+
+#[test]
+fn a_highlight_between_the_start_of_its_file_and_an_anchor_has_the_heading_of_the_start() {
+    let book = dune_of_another_edition(&[(1, 1), (2, 3), (2, 6)]);
+    let headings = [("", "Book Two"), ("#kobo.5.1", "Noon")];
+    assert_eq!(
+        under(&headings_in_an_export(book, &headings)),
+        [("1-1", "Book One"), ("2-3", "Book Two"), ("2-6", "Noon")]
+    );
+}
+
+fn titles_when_the_book_file_comes_back(note: Option<&str>) -> Vec<(String, Option<String>)> {
+    let env = Env::new();
+    let lib = env.imported_books(&[BookId(1)]);
+    let headings = [
+        (1, "", "Dawn"),
+        (1, "#kobo.3.1", "Morning"),
+        (2, "#kobo.5.1", "Noon"),
+    ];
+    let book = || dune_of_another_edition(&[(2, 1), (2, 3), (2, 6)]);
+    let mut without_file = book();
+    without_file.file = None;
+    kobo_with_headings(&env, without_file, &headings);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let first = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    assert_eq!(first.len(), 3);
+    assert!(
+        first
+            .iter()
+            .all(|a| a.is_unplaced() && a.chapter_title.is_none())
+    );
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    let mut with_file = book();
+    for highlight in &mut with_file.highlights {
+        highlight.note = note.map(str::to_owned);
+    }
+    kobo_with_headings(&env, with_file, &headings);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let second = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    assert!(second.iter().all(|a| a.note.as_deref() == note));
+    second
+        .into_iter()
+        .map(|a| (a.id, a.chapter_title))
+        .collect()
+}
+
+#[test]
+fn a_highlight_gets_its_title_when_a_later_sync_finds_its_place() {
+    let shown = titles_when_the_book_file_comes_back(None);
+    let right = [("2-1", "Morning"), ("2-3", "Morning"), ("2-6", "Noon")];
+    assert_eq!(under(&shown), right);
+}
+
+#[test]
+fn a_highlight_with_a_new_note_gets_its_title_when_a_later_sync_finds_its_place() {
+    let shown = titles_when_the_book_file_comes_back(Some("A new note"));
+    let right = [("2-1", "Morning"), ("2-3", "Morning"), ("2-6", "Noon")];
+    assert_eq!(under(&shown), right);
+}
+
 #[test]
 fn a_kobo_highlight_of_a_book_whose_library_file_is_gone_gets_its_place_when_the_file_is_back() {
     let env = Env::new();

@@ -244,6 +244,8 @@ pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
             book.chapter_prefix(),
             book.opf_folder.clone().unwrap_or_default()
         );
+        // A real Kobo gives a heading its place in the contents, not the index of its file.
+        let mut headings = 0_i64;
         for (index, (file, toc_title)) in book.chapters.iter().enumerate() {
             let index = index as i64;
             insert(
@@ -269,10 +271,12 @@ pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
                         ("MimeType", &"application/x-kobo-epub+zip"),
                         ("BookID", &content_id),
                         ("Title", title),
-                        ("VolumeIndex", &index),
+                        ("VolumeIndex", &headings),
+                        ("Depth", &1),
                         ("___UserID", &""),
                     ],
                 );
+                headings += 1;
             }
         }
         for (n, highlight) in book.highlights.iter().enumerate() {

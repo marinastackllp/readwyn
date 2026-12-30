@@ -1394,6 +1394,7 @@ fn merged(
         end: None,
         color: None,
         points: None,
+        headings: None,
     }
 }
 

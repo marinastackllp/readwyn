@@ -495,6 +495,7 @@ pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation>
                 end: None,
                 color: None,
                 points: None,
+                headings: None,
             }
         })
         .collect()

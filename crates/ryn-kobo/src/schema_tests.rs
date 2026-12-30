@@ -359,10 +359,14 @@ fn chapter_indexes_past_32_bits_keep_their_order() {
                                   ___UserID)
              VALUES ('{CHAPTERS}!high.xhtml', '9', 'application/xhtml+xml', '{BOOK}',
                      'high.xhtml', 4294967299, ''),
+                    ('{CHAPTERS}!decoy.xhtml', '9', 'application/xhtml+xml', '{BOOK}',
+                     'decoy.xhtml', 3, ''),
+                    ('{CHAPTERS}!past.xhtml', '9', 'application/xhtml+xml', '{BOOK}',
+                     'past.xhtml', 4294967296, ''),
                     ('{CHAPTERS}!decoy.xhtml-1', '899', 'application/x-kobo-epub+zip',
-                     '{BOOK}', 'A heading at 3', 3, ''),
+                     '{BOOK}', 'A heading at 3', 1, ''),
                     ('{CHAPTERS}!past.xhtml-1', '899', 'application/x-kobo-epub+zip',
-                     '{BOOK}', 'A heading past 4294967295', 4294967296, '');
+                     '{BOOK}', 'A heading past 4294967295', 2, '');
              UPDATE Bookmark SET ContentID = '{CHAPTERS}!high.xhtml';"
         ),
     );
@@ -377,15 +381,19 @@ fn chapter_indexes_past_32_bits_keep_their_order() {
 #[test]
 fn a_highlight_has_the_last_heading_at_or_before_its_chapter() {
     let (_root, device) = device();
-    let heading = |index: i64| {
+    sql(&device, "DELETE FROM content WHERE ContentType = 899;");
+    let heading = |(place, index): (i64, i64)| {
         format!(
             "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex,
                  ___UserID)
-             VALUES ('{CHAPTERS}!part{index}.xhtml-1', '899', 'application/x-kobo-epub+zip',
-                 '{BOOK}', 'Part {index}', {index}, '');"
+             VALUES ('{CHAPTERS}!part{index}.xhtml', '9', 'application/xhtml+xml', '{BOOK}',
+                 'part{index}.xhtml', {index}, ''),
+                 ('{CHAPTERS}!part{index}.xhtml-1', '899', 'application/x-kobo-epub+zip',
+                 '{BOOK}', 'Part {index}', {place}, '');"
         )
     };
-    sql(&device, &[70, 30, 90, 10, 50].map(heading).concat());
+    let headings = [(3, 70), (1, 30), (4, 90), (0, 10), (2, 50)];
+    sql(&device, &headings.map(heading).concat());
     for (chapter, title) in [
         (9, None),
         (10, Some("Part 10")),
@@ -397,8 +405,8 @@ fn a_highlight_has_the_last_heading_at_or_before_its_chapter() {
         sql(
             &device,
             &format!(
-                "DELETE FROM content WHERE ContentType = 899 AND VolumeIndex < 10;
-                 UPDATE content SET VolumeIndex = {chapter} WHERE ContentType = 9;"
+                "UPDATE content SET VolumeIndex = {chapter}
+                 WHERE ContentID IN (SELECT ContentID FROM Bookmark);"
             ),
         );
         let found = device.read_annotations().unwrap();

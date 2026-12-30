@@ -518,6 +518,7 @@ fn device_annotation(
         end: None,
         color: found.color,
         points: None,
+        headings: None,
     }
 }
 

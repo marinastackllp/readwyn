@@ -4,6 +4,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ryn_api::fault::Access;
 use ryn_api::{
@@ -169,6 +170,22 @@ pub struct DeviceAnnotation {
     /// `None` if the device gives no colour that the library has: the library colour then stays.
     pub color: Option<HighlightColor>,
     pub points: Option<(String, String)>,
+    /// Only if `chapter_title` needs the place of the highlight in its file.
+    pub headings: Option<Arc<FileHeadings>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileHeadings {
+    /// The title of the last heading before the file.
+    pub before: Option<String>,
+    /// In the order of the contents. A heading without an anchor is at the start of the file.
+    pub headings: Vec<FileHeading>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileHeading {
+    pub anchor: Option<String>,
+    pub title: String,
 }
 
 impl DeviceAnnotation {
@@ -187,6 +204,8 @@ pub struct Capture {
     pub context: AnnotationContext,
     pub anchor: Option<AnnotationAnchor>,
     pub location: Option<AnnotationLocation>,
+    /// Only for a highlight with `DeviceAnnotation::headings`.
+    pub chapter_title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

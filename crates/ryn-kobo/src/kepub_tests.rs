@@ -40,6 +40,7 @@ fn highlight(start: (&str, u32), end: (&str, u32), text: &str) -> DeviceAnnotati
         end: Some((end.0.into(), end.1)),
         color: Some(ryn_api::HighlightColor::Yellow),
         points: None,
+        headings: None,
     }
 }
 

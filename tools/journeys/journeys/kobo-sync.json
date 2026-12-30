@@ -640,12 +640,20 @@
                 "equals": 2
               },
               {
+                "pointer": "/0/highlights/0/chapter_title",
+                "equals": "Title Page"
+              },
+              {
                 "pointer": "/0/highlights/1/text",
                 "equals": "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul."
               },
               {
                 "pointer": "/0/highlights/1/chapter_index",
                 "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/1/chapter_title",
+                "equals": "White Nights"
               },
               {
                 "pointer": "/0/highlights/2/text",
@@ -656,6 +664,10 @@
                 "equals": 9
               },
               {
+                "pointer": "/0/highlights/2/chapter_title",
+                "equals": "White Nights"
+              },
+              {
                 "pointer": "/0/highlights/3/text",
                 "equals": "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!"
               },
@@ -664,12 +676,20 @@
                 "equals": 11
               },
               {
+                "pointer": "/0/highlights/3/chapter_title",
+                "equals": "White Nights"
+              },
+              {
                 "pointer": "/0/highlights/4/text",
                 "equals": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
               },
               {
                 "pointer": "/0/highlights/4/chapter_index",
                 "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/4/chapter_title",
+                "equals": "White Nights"
               },
               {
                 "pointer": "/0/highlights/5",
@@ -1635,12 +1655,20 @@
                 "equals": 2
               },
               {
+                "pointer": "/0/highlights/0/chapter_title",
+                "equals": "Title Page"
+              },
+              {
                 "pointer": "/0/highlights/1/text",
                 "equals": "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul."
               },
               {
                 "pointer": "/0/highlights/1/chapter_index",
                 "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/1/chapter_title",
+                "equals": "White Nights"
               },
               {
                 "pointer": "/0/highlights/2/text",
@@ -1651,6 +1679,10 @@
                 "equals": 9
               },
               {
+                "pointer": "/0/highlights/2/chapter_title",
+                "equals": "White Nights"
+              },
+              {
                 "pointer": "/0/highlights/3/text",
                 "equals": "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!"
               },
@@ -1659,12 +1691,20 @@
                 "equals": 11
               },
               {
+                "pointer": "/0/highlights/3/chapter_title",
+                "equals": "White Nights"
+              },
+              {
                 "pointer": "/0/highlights/4/text",
                 "equals": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
               },
               {
                 "pointer": "/0/highlights/4/chapter_index",
                 "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/4/chapter_title",
+                "equals": "White Nights"
               },
               {
                 "pointer": "/0/highlights/5",
@@ -2599,12 +2639,20 @@
                 "equals": 2
               },
               {
+                "pointer": "/0/highlights/0/chapter_title",
+                "equals": "Title Page"
+              },
+              {
                 "pointer": "/0/highlights/1/text",
                 "equals": "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul."
               },
               {
                 "pointer": "/0/highlights/1/chapter_index",
                 "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/1/chapter_title",
+                "equals": "White Nights"
               },
               {
                 "pointer": "/0/highlights/2/text",
@@ -2615,6 +2663,10 @@
                 "equals": 9
               },
               {
+                "pointer": "/0/highlights/2/chapter_title",
+                "equals": "White Nights"
+              },
+              {
                 "pointer": "/0/highlights/3/text",
                 "equals": "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!"
               },
@@ -2623,12 +2675,20 @@
                 "equals": 11
               },
               {
+                "pointer": "/0/highlights/3/chapter_title",
+                "equals": "White Nights"
+              },
+              {
                 "pointer": "/0/highlights/4/text",
                 "equals": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
               },
               {
                 "pointer": "/0/highlights/4/chapter_index",
                 "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/4/chapter_title",
+                "equals": "White Nights"
               },
               {
                 "pointer": "/0/highlights/5",

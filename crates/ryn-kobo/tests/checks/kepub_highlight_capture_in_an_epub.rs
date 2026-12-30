@@ -49,6 +49,7 @@ fn point_highlight(start: String, end: String, text: &str) -> DeviceAnnotation {
         end: None,
         color: Some(HighlightColor::Yellow),
         points: Some((start, end)),
+        headings: None,
     }
 }
 

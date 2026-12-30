@@ -543,6 +543,7 @@ fn capture_with<'l>(
             context: library.context(path, exact.clone())?,
             location: library.location(path, exact.start),
             anchor: Some(anchor),
+            chapter_title: None,
         },
         None => Capture {
             context: chapter.context(found, &|_| None),
@@ -551,6 +552,7 @@ fn capture_with<'l>(
                 print_page: None,
             }),
             anchor: None,
+            chapter_title: None,
         },
     })
 }
@@ -793,6 +795,7 @@ pub fn capture_by_text_near(
                 context: library.context(path, range.clone())?,
                 location: library.location(path, range.start),
                 anchor: Some(make_anchor(path, chapter, range, hash)),
+                chapter_title: None,
             };
             Some((a.id.clone(), (capture, text)))
         })
