@@ -45,30 +45,30 @@ out = ["na", "na", "na"]
 
 [[family.rows]]
 what = "Highlights and notes"
-in_docs = 'Highlights and notes, Kobo → Readwyn'
-out_docs = 'Highlights and notes, Readwyn → Kobo'
+in_docs = 'Highlights, notes, and shelves, Kobo → Readwyn'
+out_docs = 'Highlights, notes, and shelves, Readwyn → Kobo'
 in = ["yes", "unc", "unc"]
 out = ["yes", "no", "no"]
 
 [[family.rows]]
 what = "Highlight colours"
-in_docs = 'Highlight colours, both ways'
-out_docs = 'Highlight colours, both ways'
-in = ["yes:From 4.39", "no", "no"]
+in_docs = 'Highlight colours, Kobo → Readwyn'
+out_docs = 'Highlight colours, Readwyn → Kobo'
+in = ["yes:From 4.39", "no", "unc"]
 out = ["yes:From 4.39", "no", "no"]
 
 [[family.rows]]
 what = "My Words"
-in_docs = 'My Words, both ways'
-out_docs = 'My Words, both ways'
-in = ["yes:From 4.3", "no", "no"]
+in_docs = 'My Words, Kobo → Readwyn'
+out_docs = 'My Words, Readwyn → Kobo'
+in = ["yes:From 4.3", "no", "unc"]
 out = ["yes:From 4.3", "no", "no"]
 
 [[family.rows]]
 what = "Shelves, as collections"
-in_docs = 'Shelves as collections, both ways'
-out_docs = 'Shelves as collections, both ways'
-in = ["yes", "no", "no"]
+in_docs = 'Highlights, notes, and shelves, Kobo → Readwyn'
+out_docs = 'Highlights, notes, and shelves, Readwyn → Kobo'
+in = ["yes", "unc", "unc"]
 out = ["yes", "no", "no"]
 
 [[family]]

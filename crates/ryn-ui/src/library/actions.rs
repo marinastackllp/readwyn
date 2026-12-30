@@ -1,6 +1,6 @@
 use crate::window::prelude::*;
-use ryn_view::open_stores::OpenStore;
 use ryn_view::reader::place::ClosingBook;
+use ryn_view::reader::unsaved::NoteStore;
 
 impl LibraryWindow {
     pub fn toggle_only_on_device(&mut self, cx: &mut Context<Self>) {
@@ -108,28 +108,38 @@ impl LibraryWindow {
         notebook_books: bool,
         cx: &mut Context<Self>,
     ) {
-        let note = close.note;
-        self.refresh_with(Some(close.store), cx, move |view, cx| {
+        self.refresh_with(Some(close), cx, move |view, cx| {
             if notebook_books {
                 view.load_notebook_books(cx);
-            }
-            let Some(note) = note else { return };
-            match note.failure() {
-                Some(why) => view.say(why, true, cx),
-                None => view.reload_annotations(cx),
             }
         });
     }
 
+    fn close_ended(
+        &mut self,
+        place: ApiResult<()>,
+        note: Option<&NoteStore>,
+        cx: &mut Context<Self>,
+    ) {
+        self.say_place_not_stored(place, cx);
+        let Some(note) = note else { return };
+        match note.failure() {
+            Some(why) => self.say(why, true, cx),
+            None => self.highlight_stored_after_close(&note.target, cx),
+        }
+    }
+
     fn refresh_with(
         &mut self,
-        close: Option<OpenStore<ApiResult<()>>>,
+        close: Option<ClosingBook>,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         if close.is_none() {
             self.reload_stats(cx);
         }
+        let (close, note) = close.map(|close| (close.store, close.note)).unzip();
+        let note = note.flatten();
         let Some(request) = self.state.refresh_request() else {
             if let Some(close) = close {
                 self.call_result(
@@ -140,7 +150,7 @@ impl LibraryWindow {
                         view.book.close_runs = false;
                         view.refresh_reading_3d(cx);
                         view.reload_stats(cx);
-                        view.say_place_not_stored(place, cx);
+                        view.close_ended(place, note.as_ref(), cx);
                         then(view, cx);
                     },
                 );
@@ -174,7 +184,7 @@ impl LibraryWindow {
                     Err(error) => {
                         view.state.refresh_failed(generation);
                         view.state.notices.error(error.message);
-                        view.say_place_not_stored(place, cx);
+                        view.close_ended(place, note.as_ref(), cx);
                         return;
                     }
                 };
@@ -192,7 +202,7 @@ impl LibraryWindow {
                 if follow_up.open_search_result {
                     view.open_search_result(None, cx);
                 }
-                view.say_place_not_stored(place, cx);
+                view.close_ended(place, note.as_ref(), cx);
                 then(view, cx);
             },
         );

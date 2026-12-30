@@ -7,6 +7,7 @@ use ryn_api::{
 
 use super::reader::BookVoices;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::reader::place::setting_not_saved;
 
 pub fn load_speak(
     backend: &dyn Backend,
@@ -189,13 +190,20 @@ fn store_voice_of_book(
     backend.edit_details(library, book, &edit).map(drop)
 }
 
+pub struct ListenAfter {
+    pub stored: ApiResult<()>,
+    pub reply: ApiResult<ListenState>,
+}
+
 pub fn listen_after(
     backend: &dyn Backend,
     voice_of_book: Option<OpenStore<ApiResult<()>>>,
     then: &ListenControl,
-) -> ApiResult<ListenState> {
-    voice_of_book.map_or(Ok(()), |store| store.store(backend))?;
-    control(backend, then)
+) -> ListenAfter {
+    let stored = voice_of_book.map_or(Ok(()), |store| store.store(backend));
+    let stored = stored.map_err(setting_not_saved);
+    let reply = stored.clone().and_then(|()| control(backend, then));
+    ListenAfter { stored, reply }
 }
 
 pub fn book_voices(

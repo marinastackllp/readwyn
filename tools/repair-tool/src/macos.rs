@@ -225,6 +225,18 @@ pub fn group_command(packages: &[&str]) -> String {
     format!("{TEST} {} --no-fail-fast", group_packages(packages))
 }
 
+/// The rest of the command changes with each package that moves to another group.
+fn group_mark(command: &str) -> String {
+    let mut words = command
+        .split(' ')
+        .skip_while(|word| !matches!(*word, "--workspace" | "-p"));
+    match (words.next(), words.next()) {
+        (Some("-p"), Some(package)) => format!("-p {package} "),
+        (Some(all), _) => format!("{all} "),
+        _ => String::new(),
+    }
+}
+
 fn group_run(group: &str) -> String {
     format!("{group}/run")
 }
@@ -360,7 +372,7 @@ impl Earlier {
             self.disk = Some(part.passed.remove(at));
         }
         for pass in &mut part.passed {
-            if let Names::These(names) = &mut pass.names {
+            if let Names::These(names) | Names::OfCommand(names, _) = &mut pass.names {
                 names.retain(|n| !self.found.contains(&(pass.detector.clone(), n.clone())));
             }
         }
@@ -564,22 +576,33 @@ fn test_results(command: &str, run_name: &str, text: &str, status: i32, own: &[S
                 .with_output(crashed),
         );
     }
-    let mut passed = ryn_test_rules::log::passed_tests(text);
+    let is_own = |binary: &str| {
+        own.iter()
+            .any(|o| o == binary.strip_suffix(" doc").unwrap_or(binary))
+    };
+    let (mut passed, shared): (Vec<String>, Vec<String>) = ryn_test_rules::log::passed_tests(text)
+        .into_iter()
+        .partition(|test| is_own(ryn_test_rules::log::binary_of(test)));
     if status == 0 || !failed.is_empty() {
         passed.push(run_name.to_owned());
     }
     outcome
         .passed
         .push(Pass::these("macos-tests", "macos", passed));
+    if !shared.is_empty() {
+        outcome.passed.push(Pass::of_command(
+            "macos-tests",
+            "macos",
+            shared,
+            group_mark(command),
+        ));
+    }
     if status != 0 {
         return outcome;
     }
     let ended: Vec<String> = ryn_test_rules::log::ended_binaries(text)
         .into_iter()
-        .filter(|binary| {
-            own.iter()
-                .any(|o| o == binary.strip_suffix(" doc").unwrap_or(binary))
-        })
+        .filter(|binary| is_own(binary))
         .collect();
     if !ended.is_empty() {
         outcome

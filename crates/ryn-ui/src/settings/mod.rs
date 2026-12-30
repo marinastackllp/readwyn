@@ -718,9 +718,11 @@ impl SettingsWindow {
                 cx.notify();
             }
             Change::HighlightDeleted(_)
+            | Change::HighlightStoredAfterClose(_)
             | Change::HighlightNotStored(_)
             | Change::BookmarkNotStored(_)
             | Change::WordNotStored(_)
+            | Change::SettingNotStored(_)
             | Change::PlaceNotStored(_)
             | Change::HighlightUndone { .. } => {}
             Change::Server => {

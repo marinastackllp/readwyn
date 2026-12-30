@@ -517,7 +517,7 @@ pub fn chosen_label(rule: &SmartRule, facets: &Facets) -> Option<String> {
     let found = list.into_iter().find(|(value, _)| *value == rule.value);
     let other = || match (&rule.field, rule.number()) {
         (SmartField::Rating, Some(quarters)) => rating_words(quarters),
-        _ => rule.value.clone(),
+        _ => rule.shown_value(),
     };
     Some(found.map_or_else(other, |(_, label)| label))
 }

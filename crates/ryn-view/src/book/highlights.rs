@@ -121,48 +121,28 @@ pub fn highlight_sections<'a>(
     search: Option<(&HighlightSearch, BookId)>,
     notebook: &NotebookState,
 ) -> HighlightSections {
-    let searched: Vec<(usize, &Annotation)> = annotations
-        .into_iter()
-        .enumerate()
-        .filter(|(_, a)| search.is_none_or(|(search, book)| search.shows(book, &a.id)))
-        .collect();
+    let all: Vec<&Annotation> = annotations.into_iter().collect();
+    let finds = |a: &Annotation| search.is_none_or(|(search, book)| search.shows(book, &a.id));
+    let searched: Vec<Annotation> = all.iter().copied().filter(|a| finds(a)).cloned().collect();
+    let color = notebook
+        .color
+        .filter(|color| searched.iter().any(|a| a.color == *color));
     let mut sections = HighlightSections {
-        searched: searched.iter().map(|(_, a)| (*a).clone()).collect(),
-        color: notebook
-            .color
-            .filter(|color| searched.iter().any(|(_, a)| a.color == *color)),
+        searched,
+        color,
         ..HighlightSections::default()
     };
-    let mut last_chapter: Option<String> = None;
-    let mut no_chapter = Vec::new();
-    for (index, annotation) in searched {
-        if sections.color.is_some() && !notebook.notebook_shows(annotation) {
-            continue;
+    let shows = |a: &Annotation| finds(a) && (color.is_none() || notebook.notebook_shows(a));
+    for listed in ryn_api::notebook::listed_highlights(all, shows) {
+        if listed.annotation.is_unplaced() {
+            sections.unplaced.push(listed.index);
+        } else {
+            sections.placed.push(PlacedHighlight {
+                index: listed.index,
+                chapter: listed.heading.map(str::to_owned),
+            });
         }
-        if annotation.is_unplaced() {
-            sections.unplaced.push(index);
-            continue;
-        }
-        if annotation.has_no_known_chapter() {
-            no_chapter.push(index);
-            continue;
-        }
-        let chapter =
-            if annotation.chapter_title.is_some() && annotation.chapter_title != last_chapter {
-                last_chapter = annotation.chapter_title.clone();
-                last_chapter.clone()
-            } else {
-                None
-            };
-        sections.placed.push(PlacedHighlight { index, chapter });
     }
-    let group = no_chapter.into_iter().enumerate();
-    sections
-        .placed
-        .extend(group.map(|(at, index)| PlacedHighlight {
-            index,
-            chapter: (at == 0).then(|| ryn_text::text!("book-no-chapter").to_owned()),
-        }));
     sections
 }
 

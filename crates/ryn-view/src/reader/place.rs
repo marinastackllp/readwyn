@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use ryn_api::reading_place::share_at;
 use ryn_api::{
-    ApiResult, Backend, BookId, FileContent, FileId, LibraryId, LinkTarget, PageTurn,
+    ApiError, ApiResult, Backend, BookId, FileContent, FileId, LibraryId, LinkTarget, PageTurn,
     ReaderSettings, ReadingPosition, ReadingView, TimeLeft,
 };
 
@@ -217,7 +217,16 @@ pub fn update_time_left(
 }
 
 pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResult<()> {
-    backend.set_reader_settings(settings)
+    backend
+        .set_reader_settings(settings)
+        .map_err(setting_not_saved)
+}
+
+pub fn setting_not_saved(error: ApiError) -> ApiError {
+    ApiError {
+        message: ryn_text::text!("reader-setting-not-saved", reason = error.message.as_str()),
+        ..error
+    }
 }
 
 /// The book closes after the position is stored: storing it reads the book.
@@ -385,9 +394,15 @@ impl ReaderModel {
 
     pub(super) fn show_again(&mut self, place: Option<(u32, u32)>) {
         if let Some((chapter, offset)) = place {
+            self.leave_view();
             self.place.spread = SpreadRef { chapter, page: 0 };
-            self.place.held.wait_for(Some(offset));
+            self.place.held.wait_again(offset);
         }
+    }
+
+    /// Call it before the layout of the view goes.
+    pub(super) fn leave_view(&mut self) {
+        self.place.held.leave_view(self.start_in_view());
     }
 
     pub fn current_offset(&self) -> Option<u32> {
@@ -403,6 +418,14 @@ impl ReaderModel {
                 .or_else(|| self.column().offset(self.column_place()));
         }
         layout.pages.get(self.place.spread.page).map(|p| p.start)
+    }
+
+    /// In the view Scroll, `current_offset` can be the anchor or the end of the book, not the first line.
+    fn start_in_view(&self) -> Option<(u32, u32)> {
+        if self.scrolls() {
+            return self.first_line_in_view();
+        }
+        Some((self.place.spread.chapter, self.current_offset()?))
     }
 
     pub fn start_before_layout(&self) -> Option<(u32, u32)> {
