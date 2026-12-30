@@ -24,6 +24,7 @@ use ryn_view::settings::state::{
     SettingsEscape, SettingsList, SettingsState, SharedChange, Tab, TabLoad, TickLoad,
     confirm_text,
 };
+use ryn_view::store_order::StoreOrder;
 
 use crate::assets::{Icon, icon};
 use crate::input::{InputEvent, TextInput};
@@ -218,6 +219,21 @@ pub enum Slider {
     Spacing,
     Margins,
     LookSpeed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SlidBy {
+    /// A click or a key.
+    Press,
+    Drag,
+}
+
+impl SlidBy {
+    /// A refused value still shows, so a press at its place stores it again. A drag gives the same
+    /// place many times, and it must not try a full disk each time.
+    fn stores_again(self, order: &StoreOrder) -> bool {
+        self == SlidBy::Press && order.last_store_failed()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1348,7 +1364,7 @@ impl Render for SettingsWindow {
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 if let Some(slider) = this.dragging {
                     if event.pressed_button == Some(MouseButton::Left) {
-                        this.slide(slider, f32::from(event.position.x), cx);
+                        this.slide(slider, f32::from(event.position.x), SlidBy::Drag, cx);
                     } else {
                         this.dragging = None;
                     }
@@ -1830,3 +1846,7 @@ mod save_order_tests;
 #[cfg(test)]
 #[path = "unread_tests.rs"]
 mod unread_tests;
+
+#[cfg(test)]
+#[path = "refused_slider_tests.rs"]
+mod refused_slider_tests;

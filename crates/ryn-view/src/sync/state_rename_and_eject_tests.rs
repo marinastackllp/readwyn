@@ -184,3 +184,34 @@ fn the_toast_of_an_eject_says_that_it_waits_while_a_write_goes_on() {
     state.begin_call(Some("Copying to the device"));
     assert_eq!(shown(&state).text, "Copying to the device…");
 }
+
+fn load_of(sync: &mut SyncState, known: KnownDevice) {
+    let asked = SyncLoadRequest {
+        library: None,
+        mount: None,
+        key: None,
+        seq: sync.loads_asked.ask(),
+    };
+    let loaded = EreadersReloaded {
+        known: Some(vec![known]),
+        ..EreadersReloaded::default()
+    };
+    sync.apply_parts(&asked, loaded);
+}
+
+#[test]
+fn the_old_name_that_a_late_load_shows_again_is_sent() {
+    let mut sync = sync_with_record();
+    sync.start_rename();
+    assert_eq!(
+        sync.rename_request("Kobo Clara 2E"),
+        None,
+        "nothing changed"
+    );
+    sync.start_rename();
+    assert!(sync.rename_request("Bedside Kobo").is_some());
+    load_of(&mut sync, record());
+    assert_eq!(sync.start_rename().as_deref(), Some("Kobo Clara 2E"));
+    let back = sync.rename_request("Kobo Clara 2E");
+    assert_eq!(back.map(|r| r.name).as_deref(), Some("Kobo Clara 2E"));
+}
