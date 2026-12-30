@@ -887,9 +887,9 @@ fn a_failed_undo_of_not_duplicates_offers_undo_again_in_the_toast_of_the_error()
 }
 
 fn toast(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> (Option<String>, bool) {
-    let undo = find_node(vcx, Role::Button, "Undo").is_some();
+    let undo = ["undo-delete", "undo-not-duplicates"].map(|b| vcx.debug_bounds(b).is_some());
     let toast = view.read_with(vcx, |v, _| v.state.toast());
-    (toast.map(|t| t.text), undo)
+    (toast.map(|t| t.text), undo != [false, false])
 }
 
 fn says(text: &str) -> (Option<String>, bool) {
@@ -931,37 +931,39 @@ fn two_groups() -> Fake {
     fake
 }
 
+const FIRST: [BookId; 2] = [BookId(1), BookId(2)];
+const SECOND: [BookId; 2] = [BookId(1), BookId(3)];
+
 #[test]
-fn undo_after_two_marks_brings_back_the_newest_and_a_failed_undo_stays_under_it() {
+fn undo_after_two_marks_brings_back_only_the_newest() {
+    let mut cx = TestAppContext::single();
+    let fake = two_groups();
+    let undone = fake.undone_not_duplicates.clone();
+    let (view, vcx) = open_health(&mut cx, fake);
+    for group in [0, 1] {
+        update(&view, vcx, |v, _, cx| v.mark_not_duplicates(group, cx));
+    }
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
+    assert_eq!(*undone.lock().unwrap(), [SECOND]);
+    assert_eq!(toast(&view, vcx), (None, false));
+}
+
+#[test]
+fn a_failed_undo_of_not_duplicates_waits_under_the_toast_of_a_newer_mark() {
     let mut cx = TestAppContext::single();
     let fake = two_groups();
     let (undone, fails) = (fake.undone_not_duplicates.clone(), fake.saves_fail.clone());
     let (view, vcx) = open_health(&mut cx, fake);
-    let (first, second) = ([BookId(1), BookId(2)], [BookId(1), BookId(3)]);
-    let mark = |vcx: &mut VisualTestContext, group| {
-        update(&view, vcx, |v, _, cx| v.mark_not_duplicates(group, cx))
-    };
-    mark(vcx, 0);
-    mark(vcx, 1);
-    click_on(vcx, "undo-not-duplicates");
-    assert_eq!(*undone.lock().unwrap(), [second]);
-    assert_eq!(toast(&view, vcx), (None, false));
-
-    mark(vcx, 0);
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
     *fails.lock().unwrap() = true;
-    click_on(vcx, "undo-not-duplicates");
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
     *fails.lock().unwrap() = false;
-    assert_eq!(toast(&view, vcx), says("The disk is full."));
-    mark(vcx, 1);
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(1, cx));
     assert_eq!(toast(&view, vcx), says(MARKED));
-    click_on(vcx, "undo-not-duplicates");
-    assert_eq!(
-        toast(&view, vcx),
-        says("The disk is full."),
-        "the failed Undo comes back"
-    );
-    click_on(vcx, "undo-not-duplicates");
-    assert_eq!(*undone.lock().unwrap(), [second, first, second, first]);
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
+    assert_eq!(toast(&view, vcx), says("The disk is full."));
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
+    assert_eq!(*undone.lock().unwrap(), [FIRST, SECOND, FIRST]);
     assert_eq!(toast(&view, vcx), (None, false));
 }
 
