@@ -169,7 +169,17 @@ pub(crate) trait Canvas: Sized {
     );
     fn bounds(&mut self, text: &str, font: &Self::Font) -> LineBounds;
     fn image(&mut self, image: &Image, x: f32, y: f32, w: f32, h: f32, alpha: Option<f32>);
+    /// Premultiplied B, G, R, A.
     fn into_bytes(self) -> Vec<u8>;
+
+    /// Premultiplied R, G, B, A.
+    fn into_rgba(self) -> Vec<u8> {
+        let mut bytes = self.into_bytes();
+        for pixel in bytes.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        bytes
+    }
 }
 
 pub type Image = platform::Image;

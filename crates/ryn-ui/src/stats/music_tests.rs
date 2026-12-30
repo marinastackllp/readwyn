@@ -32,12 +32,8 @@ fn the_track_decodes_to_a_loop_of_108_seconds() {
         (108.55..108.59).contains(&seconds),
         "the loop is 108.567 s long, as the downloaded file, without the delay and the padding of the encoder: {seconds} s"
     );
-    let loudest = track
-        .frames
-        .iter()
-        .flatten()
-        .fold(0.0_f32, |a, s| a.max(s.abs()));
-    assert!(loudest > 0.1, "the track is not silent: {loudest}");
+    let is_loud = |frame: &[f32; 2]| frame.iter().any(|sample| sample.abs() > 0.1);
+    assert!(track.frames.iter().any(is_loud), "the track is not silent");
 }
 
 #[test]
