@@ -125,10 +125,10 @@ fn opened_while_away(cx: &mut gpui::TestAppContext, tab: Tab) -> Opened<'_> {
 fn look_speed_over_settings_that_did_not_read_keeps_the_other_3d_settings() {
     let mut cx = gpui::TestAppContext::single();
     let (backend, view, vcx) = opened_while_away(&mut cx, Tab::Library3d);
-    view.update(vcx, |v, cx| v.set_look_speed(0.003, cx));
+    view.update(vcx, |v, cx| v.set_look_speed(0.003, SlidBy::Press, cx));
     vcx.run_until_parked();
     assert_eq!(*backend.library3d.lock().unwrap(), library3d_of_the_user());
-    view.update(vcx, |v, cx| v.set_look_speed(0.003, cx));
+    view.update(vcx, |v, cx| v.set_look_speed(0.003, SlidBy::Press, cx));
     vcx.run_until_parked();
     assert_eq!(
         *backend.library3d.lock().unwrap(),
