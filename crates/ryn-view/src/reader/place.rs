@@ -339,6 +339,10 @@ impl ReaderDoc {
         let lengths = &self.book.chapter_lengths;
         lengths.get(chapter as usize).copied().unwrap_or(0)
     }
+
+    pub fn end_of_chapter(&self, chapter: u32) -> u32 {
+        ryn_api::reading_place::end_of_chapter(&self.book.chapter_lengths, chapter)
+    }
 }
 
 impl ReaderModel {
@@ -760,7 +764,7 @@ impl ReaderModel {
     pub fn end_of_book(&self, end: bool) -> (u32, u32) {
         let last = self.doc.book.chapters.len().saturating_sub(1) as u32;
         if end {
-            (last, self.doc.chapter_length(last))
+            (last, self.doc.end_of_chapter(last))
         } else {
             (0, 0)
         }
@@ -900,7 +904,7 @@ impl ReaderModel {
         let chapter = u32::try_from(self.doc.book.chapters.len().checked_sub(1)?).ok()?;
         let layout = self.pages.layouts.get(&chapter)?;
         let last = layout.pages.last()?;
-        let end = last.end.max(self.doc.chapter_length(chapter));
+        let end = last.end.max(self.doc.end_of_chapter(chapter));
         Some((chapter, layout.pages.len() - 1, end))
     }
 
@@ -1212,6 +1216,10 @@ mod add_during_a_look_tests;
 #[cfg(test)]
 #[path = "place_end_of_book_rule_tests.rs"]
 mod end_of_book_rule_tests;
+
+#[cfg(test)]
+#[path = "place_only_pictures_tests.rs"]
+mod only_pictures_tests;
 
 #[cfg(test)]
 #[path = "place_only_a_move_stores_tests.rs"]
