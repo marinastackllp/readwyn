@@ -48,7 +48,6 @@ impl Measure for EqualLetters {
     }
 }
 
-/// The places come from a real book file, not from the test.
 fn book_of(blocks: &[String]) -> Chapter {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plates.epub");
@@ -115,7 +114,6 @@ struct Chapter {
     laid: RefCell<Vec<Laid>>,
 }
 
-/// Each text line, picture, rule, and empty line of the chapter, in the order of the book.
 fn items(layout: &ChapterLayout) -> Vec<Item> {
     let mut blocks = 0;
     let mut items = Vec::new();
