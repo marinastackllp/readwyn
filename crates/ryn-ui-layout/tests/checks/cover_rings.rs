@@ -171,9 +171,10 @@ fn the_ring_of_a_new_spine_is_round() {
     let (view, vcx) = edit_sheet(&mut cx, Scheme::Dark);
     update(&view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
     update(&view, vcx, |v, _, cx| {
-        v.load_spine(SpineSource::File("/images/spine.png".into()), cx)
+        v.load_spine(SpineSource::File("/images/spine.png".into()), cx);
+        v.scroll_edit_to_end();
     });
-    settle(vcx);
+    redraw(vcx);
     let colors = &Theme::of(true, Accent::default()).colors;
     assert_round_rings(vcx, "edit-spine-picture", colors, [4., 6.]);
 }
