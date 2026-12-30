@@ -15,7 +15,7 @@ impl Bookmarks for PathBookmarks {
         Ok(folder.to_string_lossy().as_bytes().to_vec())
     }
 
-    fn open(&self, bookmark: &[u8]) -> Option<Opened> {
+    fn open(&self, bookmark: &[u8], _: &[PathBuf]) -> Option<Opened> {
         Some(Opened {
             folder: PathBuf::from(String::from_utf8(bookmark.to_vec()).ok()?),
             stale: false,

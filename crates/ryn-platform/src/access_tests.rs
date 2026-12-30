@@ -1,10 +1,13 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use super::*;
 
 #[derive(Default)]
 struct FakeBookmarks {
     gone: Mutex<HashSet<PathBuf>>,
+    moved: Mutex<HashMap<PathBuf, PathBuf>>,
+    waits_for_a_second_open: bool,
     stale: Mutex<HashSet<Vec<u8>>>,
     opened: Mutex<Vec<PathBuf>>,
     made: Mutex<u32>,
@@ -36,25 +39,32 @@ impl Bookmarks for FakeBookmarks {
         Ok(bookmark)
     }
 
-    fn open(&self, bookmark: &[u8]) -> Option<Opened> {
+    fn open(&self, bookmark: &[u8], started: &[PathBuf]) -> Option<Opened> {
         let text = String::from_utf8(bookmark.to_vec()).unwrap();
         let folder = PathBuf::from(text.rsplit_once('|').unwrap().0);
         if self.gone.lock().contains(&folder) {
             return None;
         }
+        let folder = self.moved.lock().get(&folder).cloned().unwrap_or(folder);
         if let Some(volume) = self.made_on.lock().get(bookmark)
             && self.volume(&folder).as_ref() != Some(volume)
         {
             return None;
         }
+        let stale = self.stale.lock().contains(bookmark);
+        if started.contains(&folder) {
+            return Some(Opened { folder, stale });
+        }
         self.opened.lock().push(folder.clone());
         if let Some(with) = self.access.lock().get(bookmark) {
             self.opened_with.lock().push((folder.clone(), *with));
         }
-        Some(Opened {
-            folder,
-            stale: self.stale.lock().contains(bookmark),
-        })
+        let limit = Instant::now() + Duration::from_millis(100);
+        while self.waits_for_a_second_open && self.opened.lock().len() < 2 && Instant::now() < limit
+        {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Some(Opened { folder, stale })
     }
 
     fn volume(&self, folder: &Path) -> Option<String> {
@@ -100,6 +110,237 @@ fn a_stale_bookmark_is_made_again() {
     let later = FolderAccess::new(file.clone(), fake.clone());
     assert!(later.open(books));
     assert_eq!(*fake.made.lock(), 11);
+}
+
+#[test]
+fn a_renewed_bookmark_does_not_open_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/me/Books");
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.remember(books, FolderUse::Read).unwrap();
+    let old = saved_bookmark(&file, books);
+    fake.stale.lock().insert(old.clone().into_bytes());
+
+    let server = FolderAccess::new(file.clone(), fake.clone());
+    assert!(server.open(books));
+    assert_ne!(saved_bookmark(&file, books), old);
+    assert!(server.open(books));
+    assert_eq!(*fake.opened.lock(), [books]);
+}
+
+struct MovedFolder {
+    _dir: tempfile::TempDir,
+    fake: Arc<FakeBookmarks>,
+    server: FolderAccess,
+    old: PathBuf,
+    new: PathBuf,
+}
+
+impl MovedFolder {
+    fn after_a_refused_open() -> MovedFolder {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(FakeBookmarks::default());
+        let file = dir.path().join("access.json");
+        let (old, new) = (dir.path().join("Calibre"), dir.path().join("Calibre old"));
+        fs::create_dir(&old).unwrap();
+        let app = FolderAccess::new(file.clone(), fake.clone());
+        app.remember(&old, FolderUse::Read).unwrap();
+        let folder = MovedFolder {
+            server: FolderAccess::new(file, fake.clone()),
+            _dir: dir,
+            fake,
+            old,
+            new,
+        };
+        fs::rename(&folder.old, &folder.new).unwrap();
+        let (from, to) = (folder.old.clone(), folder.new.clone());
+        folder.fake.moved.lock().insert(from, to);
+        assert!(!folder.server.open(&folder.old));
+        folder
+    }
+
+    fn move_back(&self) {
+        fs::rename(&self.new, &self.old).unwrap();
+        self.fake.moved.lock().clear();
+    }
+
+    fn opens_with_one_start_of_each_place(&self) {
+        for _ in 0..3 {
+            assert!(self.server.open(&self.old), "the folder is back");
+        }
+        assert_eq!(
+            *self.fake.opened.lock(),
+            [self.new.clone(), self.old.clone()]
+        );
+    }
+}
+
+#[test]
+fn the_bookmark_of_a_moved_folder_starts_once_for_each_place() {
+    let folder = MovedFolder::after_a_refused_open();
+    for _ in 0..3 {
+        assert!(!folder.server.open(&folder.old));
+    }
+    assert_eq!(
+        *folder.fake.opened.lock(),
+        std::slice::from_ref(&folder.new)
+    );
+    folder.move_back();
+    folder.opens_with_one_start_of_each_place();
+}
+
+#[test]
+fn a_folder_that_is_back_opens_while_a_new_folder_has_its_other_name() {
+    let folder = MovedFolder::after_a_refused_open();
+    folder.move_back();
+    fs::create_dir(&folder.new).unwrap();
+    folder.opens_with_one_start_of_each_place();
+}
+
+#[test]
+fn a_copy_at_the_path_opens_while_the_moved_folder_stays() {
+    let folder = MovedFolder::after_a_refused_open();
+    fs::create_dir(&folder.old).unwrap();
+    // macOS resolves the bookmark to the folder at its path first.
+    folder.fake.moved.lock().clear();
+    folder.opens_with_one_start_of_each_place();
+}
+
+#[test]
+fn a_moved_folder_whose_disk_goes_and_comes_starts_once() {
+    let folder = MovedFolder::after_a_refused_open();
+    for _ in 0..4 {
+        folder.fake.gone.lock().insert(folder.old.clone());
+        assert!(!folder.server.open(&folder.old));
+        folder.fake.gone.lock().clear();
+        assert!(!folder.server.open(&folder.old));
+    }
+    assert_eq!(
+        *folder.fake.opened.lock(),
+        std::slice::from_ref(&folder.new)
+    );
+}
+
+#[test]
+fn a_folder_that_is_gone_starts_once_when_it_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/me/Books");
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.remember(books, FolderUse::Read).unwrap();
+    fake.gone.lock().insert(books.to_owned());
+
+    let server = FolderAccess::new(file, fake.clone());
+    assert!(!server.open(books));
+    assert!(fake.opened.lock().is_empty());
+    fake.gone.lock().clear();
+    for _ in 0..3 {
+        assert!(server.open(books));
+    }
+    assert_eq!(*fake.opened.lock(), [books]);
+}
+
+#[test]
+fn many_calls_during_a_renewal_start_each_bookmark_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/me/Books");
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.remember(books, FolderUse::Read).unwrap();
+    app.allow(books).unwrap();
+    let read = saved_bookmark(&file, books).into_bytes();
+    fake.stale.lock().insert(read);
+
+    let server = FolderAccess::new(file, fake.clone());
+    std::thread::scope(|threads| {
+        for _ in 0..8 {
+            threads.spawn(|| {
+                for _ in 0..5 {
+                    assert!(server.open(books));
+                }
+            });
+        }
+    });
+    assert_eq!(*fake.opened.lock(), [books, books]);
+}
+
+struct DiskThatWaits {
+    fake: Arc<FakeBookmarks>,
+    disk: PathBuf,
+    asked: std::sync::mpsc::SyncSender<()>,
+    answer: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Bookmarks for DiskThatWaits {
+    fn create(&self, folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>> {
+        self.fake.create(folder, with)
+    }
+
+    fn open(&self, bookmark: &[u8], started: &[PathBuf]) -> Option<Opened> {
+        if bookmark.starts_with(self.disk.as_os_str().as_encoded_bytes()) {
+            self.asked.send(()).unwrap();
+            let limit = Duration::from_secs(10);
+            self.answer.lock().recv_timeout(limit).unwrap();
+        }
+        self.fake.open(bookmark, started)
+    }
+}
+
+#[test]
+fn a_disk_that_does_not_answer_blocks_no_other_folder_and_no_removal() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let file = dir.path().join("access.json");
+    let (slow, fast) = (Path::new("/Volumes/Slow"), Path::new("/Users/me/Books"));
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.allow(slow).unwrap();
+    app.allow(fast).unwrap();
+
+    let (asked, is_asked) = std::sync::mpsc::sync_channel(1);
+    let (answers, answer) = std::sync::mpsc::sync_channel(1);
+    let disk = DiskThatWaits {
+        fake: fake.clone(),
+        disk: slow.to_owned(),
+        asked,
+        answer: Mutex::new(answer),
+    };
+    let server = FolderAccess::new(file, Arc::new(disk));
+    std::thread::scope(|threads| {
+        let call = threads.spawn(|| server.open(slow));
+        is_asked.recv().unwrap();
+        assert!(server.open(fast));
+        server.disallow(slow).unwrap();
+        assert!(!server.open(slow));
+        answers.send(()).unwrap();
+        assert!(call.join().unwrap());
+    });
+    assert_eq!(*fake.opened.lock(), [fast, slow]);
+}
+
+#[test]
+fn two_calls_at_the_same_time_open_a_bookmark_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks {
+        waits_for_a_second_open: true,
+        ..FakeBookmarks::default()
+    });
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/me/Books");
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.remember(books, FolderUse::Read).unwrap();
+
+    let server = FolderAccess::new(file, fake.clone());
+    std::thread::scope(|threads| {
+        let calls = [(); 2].map(|()| threads.spawn(|| server.open(books)));
+        for call in calls {
+            assert!(call.join().unwrap());
+        }
+    });
+    assert_eq!(*fake.opened.lock(), [books]);
 }
 
 #[test]
