@@ -1117,3 +1117,59 @@ fn a_hold_whose_run_has_no_journey_in_the_worktree_is_not_run() {
         assert_ne!(answer.trim(), "PASS", "{part:?}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_step_of_the_build_in_another_container_than_the_build_is_not_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let slot = dir.path().join("slot");
+    let is_in = |name: &str| {
+        std::fs::create_dir_all(dir.path().join(name)).unwrap();
+        std::fs::write(&slot, name).unwrap();
+    };
+    ryn_test_rules::script::write(
+        &dir.path().join("incus"),
+        &format!(
+            "#!/bin/sh\ncd '{}'/\"${{2#*:}}\" || exit 1\n\
+             [ \"$4\" = touch ] && exec touch \"${{5##*/}}\"\nexec test -f \"${{6##*/}}\"\n",
+            dir.path().display()
+        ),
+    );
+    let program = dir.path().join("dc-lease");
+    ryn_test_rules::script::write(
+        &program,
+        &format!(
+            "#!/bin/sh\n[ \"$1\" = run ] || exit 0\nshift 5\n\
+             PATH='{}':$PATH READWYN_INCUS_REMOTE=r READWYN_LINUX_BUILD=$(cat '{}') exec \"$@\"\n",
+            dir.path().display(),
+            slot.display()
+        ),
+    );
+    let program = program.display().to_string();
+    let run = dir.path().join("1-2/linux");
+    std::fs::create_dir_all(&run).unwrap();
+    let staged = dir.path().join("staged");
+    let build = |stage_slot: &str, stage: &str| {
+        let _ = std::fs::remove_file(&staged);
+        is_in("box-1");
+        built_under(&program, Duration::from_secs(60), &["gate"], &run, || {
+            mark_linux_build(&program, &run)?;
+            is_in(stage_slot);
+            in_linux_build(&program, &run, stage, "the stage")
+        })
+    };
+    let stage = format!("touch '{}'", staged.display());
+
+    let error = build("box-2", &stage).unwrap_err();
+    assert!(
+        error.contains("does not hold the build of this run"),
+        "{error}"
+    );
+    assert!(
+        !staged.exists(),
+        "a stage of the programs of another container"
+    );
+    assert_eq!(build("box-1", &stage), Ok(Verdict::Pass));
+    assert!(staged.exists());
+    assert_eq!(build("box-1", "exit 1"), Ok(Verdict::Fail));
+}
