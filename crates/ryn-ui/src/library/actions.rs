@@ -1,5 +1,5 @@
 use crate::window::prelude::*;
-use ryn_view::reader::place::ClosingBook;
+use ryn_view::reader::place::{ClosingBook, close_failure};
 use ryn_view::reader::unsaved::NoteStore;
 
 impl LibraryWindow {
@@ -121,11 +121,11 @@ impl LibraryWindow {
         note: Option<&NoteStore>,
         cx: &mut Context<Self>,
     ) {
-        self.say_place_not_stored(place, cx);
-        let Some(note) = note else { return };
-        match note.failure() {
-            Some(why) => self.say(why, true, cx),
-            None => self.highlight_stored_after_close(&note.target, cx),
+        if let Some(why) = close_failure(place, note) {
+            self.say(why, true, cx);
+        }
+        if let Some(note) = note.filter(|note| note.failure().is_none()) {
+            self.highlight_stored_after_close(&note.target, cx);
         }
     }
 

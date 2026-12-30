@@ -1,4 +1,4 @@
-use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest};
+use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest, close_failure};
 
 use super::*;
 
@@ -20,12 +20,11 @@ pub(crate) fn pending_close(
                 .background_executor()
                 .spawn(async move { close.store.store(backend.as_ref()) })
                 .await;
-            if let Err(error) = place {
-                let change = Change::PlaceNotStored(error.message);
+            let failure = close_failure(place, note.as_ref()).map(Change::PlaceNotStored);
+            let stored = note.filter(|note| note.failure().is_none());
+            let stored = stored.map(|note| Change::HighlightStoredAfterClose(note.target));
+            for change in failure.into_iter().chain(stored) {
                 let _ = cx.update(|cx| crate::shared::publish(change, cx));
-            }
-            if let Some(note) = note {
-                let _ = cx.update(|cx| crate::shared::publish_note_end(&note, cx));
             }
         }
     })

@@ -155,6 +155,13 @@ pub struct ClosingBook {
     pub store: OpenStore<ApiResult<()>>,
 }
 
+pub fn close_failure(place: ApiResult<()>, note: Option<&NoteStore>) -> Option<String> {
+    let place = place.err().map(|error| error.message);
+    let failures = [place, note.and_then(NoteStore::failure)];
+    let text = ryn_text::join_sentences(failures.into_iter().flatten());
+    (!text.is_empty()).then_some(text)
+}
+
 #[derive(Debug, Clone)]
 pub struct BookClose {
     pub note: Option<NoteStore>,

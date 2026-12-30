@@ -21,6 +21,7 @@ struct Offline {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
     lists_fail: Arc<Mutex<bool>>,
+    places_fail: Arc<Mutex<bool>>,
     chapter_failures: Arc<Mutex<HashMap<u32, u32>>>,
 }
 
@@ -35,6 +36,7 @@ impl Offline {
             details: backend.details.clone(),
             fails: backend.update_fails.clone(),
             lists_fail: backend.lists_fail.clone(),
+            places_fail: backend.places_fail.clone(),
             chapter_failures: backend.chapter_failures.clone(),
         };
         offline.fail(true);
@@ -222,6 +224,26 @@ fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
     }
 }
 
+type Leave = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+
+const LEAVES: [(&str, Leave); 2] = [
+    ("close of the book", |view, vcx| {
+        update_reader(view, vcx, |r, _, cx| r.close_book(cx))
+    }),
+    ("another file", |view, vcx| {
+        update(view, vcx, |v, _, cx| {
+            v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
+        })
+    }),
+];
+
+fn shown_message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+    if view.read_with(vcx, |v, _| v.reader.is_some()) {
+        return reader_message(view, vcx);
+    }
+    view.read_with(vcx, |v, _| v.state.notices.message.clone())
+}
+
 #[test]
 fn an_emptied_note_whose_store_fails_says_so_after_the_book_closed() {
     let mut cx = TestAppContext::single();
@@ -235,8 +257,23 @@ fn an_emptied_note_whose_store_fails_says_so_after_the_book_closed() {
         r.close_book(cx);
     });
     assert_eq!(offline.newest_note().as_deref(), Some("Old"));
-    let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
-    assert_eq!(message.as_deref(), Some(OFFLINE));
+    assert_eq!(shown_message(&view, vcx).as_deref(), Some(OFFLINE));
+}
+
+#[test]
+fn a_place_and_a_note_that_fail_at_one_close_both_say_so() {
+    for (way, leave) in LEAVES {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, offline) = Offline::open(&mut cx, left());
+        *offline.places_fail.lock().unwrap() = true;
+        update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+        update_reader(&view, vcx, |r, _, cx| r.previous_page(cx));
+        edit(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        leave(&view, vcx);
+        let both = format!("Your place was not saved. The drive is away. {OFFLINE}");
+        assert_eq!(shown_message(&view, vcx), Some(both), "{way}");
+    }
 }
 
 #[test]
