@@ -57,7 +57,10 @@ fn a_book_file_that_is_gone_gives_the_message_of_the_fault() {
     for name in ["gone.mobi", "gone.pdf"] {
         let report = env.core.add_books(&lib, &[incoming.join(name)]).unwrap();
         assert_eq!(
-            report.failed.first().map(|(_, reason)| reason.as_str()),
+            report
+                .failed
+                .first()
+                .map(|(_, error)| error.message.as_str()),
             Some(ryn_text::text!("fault-file-gone")),
             "{name}"
         );

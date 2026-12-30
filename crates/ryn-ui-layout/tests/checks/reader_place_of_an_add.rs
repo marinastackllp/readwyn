@@ -158,7 +158,10 @@ fn an_add_that_outlives_its_window_stores_the_place_and_a_quit_does_not_run_the_
 #[test]
 fn an_add_that_gives_no_book_stores_no_place() {
     let failed = AddReport {
-        failed: vec![(FRANKENSTEIN.into(), "The disk is full.".to_owned())],
+        failed: vec![(
+            FRANKENSTEIN.into(),
+            ryn_api::ApiError::other("The disk is full."),
+        )],
         ..AddReport::default()
     };
     for report in [failed, AddReport::default()] {

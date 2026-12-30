@@ -587,7 +587,7 @@ impl dyn HealthHost + '_ {
                         let failed = again.into_iter().map(|(path, _)| path);
                         report
                             .failed
-                            .extend(failed.map(|path| (path, error.message.clone())));
+                            .extend(failed.map(|path| (path, error.clone())));
                     }
                 }
             }

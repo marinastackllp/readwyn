@@ -6,9 +6,9 @@ use crate::book::BookState;
 use crate::server::ServerState;
 use ryn_api::PageNumber;
 use ryn_api::{
-    AddReport, Annotation, DeviceContents, DeviceInfo, DeviceOptions, FacetValue, HighlightColor,
-    HighlightVersion, LibraryId, ReadingStatus, StatusFilter, SyncChoices, SyncDirection,
-    SyncField, SyncItem, SyncPreview, SyncRow, Timestamp,
+    AddReport, Annotation, ApiError, DeviceContents, DeviceInfo, DeviceOptions, FacetValue,
+    HighlightColor, HighlightVersion, LibraryId, ReadingStatus, StatusFilter, SyncChoices,
+    SyncDirection, SyncField, SyncItem, SyncPreview, SyncRow, Timestamp,
 };
 
 #[test]
@@ -1811,8 +1811,8 @@ fn the_date_of_a_read_has_its_month_as_a_word() {
 
 #[test]
 fn adding_books_tells_the_counts_and_the_first_failure() {
-    let failed = |files: &[&str], why: &str| -> Vec<(PathBuf, String)> {
-        let of = |file: &&str| (Path::new("/in").join(file), why.to_owned());
+    let failed = |files: &[&str], why: &str| -> Vec<(PathBuf, ApiError)> {
+        let of = |file: &&str| (Path::new("/in").join(file), ApiError::other(why));
         files.iter().map(of).collect()
     };
     let duplicate = AddReport {

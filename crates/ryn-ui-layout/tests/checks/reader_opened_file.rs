@@ -991,7 +991,10 @@ fn an_add_leaves_the_next_file_that_shows_alone() {
         ..AddReport::default()
     };
     let failed = AddReport {
-        failed: vec![(FRANKENSTEIN.into(), "The disk is full.".to_owned())],
+        failed: vec![(
+            FRANKENSTEIN.into(),
+            ryn_api::ApiError::other("The disk is full."),
+        )],
         ..AddReport::default()
     };
     for (report, says) in [

@@ -2531,7 +2531,7 @@ fn a_book_over_the_limit_of_the_wire_is_refused_by_its_name() {
         .client
         .add_books(&library, std::slice::from_ref(&dune))
         .unwrap();
-    assert_eq!(report.failed, [(dune, error.message)]);
+    assert_eq!(report.failed, [(dune, error)]);
 
     let job = b.client.start_import(None, &into, &[BookId(1)]).unwrap();
     let done = finished(&b.client, job.id);

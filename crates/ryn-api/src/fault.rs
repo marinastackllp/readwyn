@@ -3,7 +3,7 @@ use std::path::Path;
 
 use ryn_text::text;
 
-use crate::{ApiError, ErrorKind};
+use crate::{ApiError, ErrorKind, ErrorMark};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fault {
@@ -86,7 +86,13 @@ impl Fault {
     }
 
     pub fn error(self) -> ApiError {
-        ApiError::new(self.kind(), self.message())
+        let error = ApiError::new(self.kind(), self.message());
+        match self {
+            Fault::FileFailed => error,
+            Fault::DiskFull => error.marked(ErrorMark::DiskFull),
+            Fault::DeviceGone => error.marked(ErrorMark::DeviceGone),
+            _ => error.marked(ErrorMark::KnownFault),
+        }
     }
 
     pub fn of_io(path: &Path, error: &io::Error) -> Option<Fault> {

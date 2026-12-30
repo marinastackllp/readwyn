@@ -1540,7 +1540,7 @@ fn copy_gone_error(
     copy_gone: impl FnOnce() -> ApiError,
 ) -> ApiError {
     use ryn_api::fault::Fault;
-    if error.message != Fault::DeviceGone.message() {
+    if error.mark != Some(ErrorMark::DeviceGone) {
         return error;
     }
     match ryn_device::files::device_fault(
@@ -1548,7 +1548,7 @@ fn copy_gone_error(
         Fault::DeviceGone,
         &ryn_core::devices::SYNCED_FILES,
     ) {
-        Fault::DeviceGone => error,
+        Fault::DeviceGone => Fault::DeviceGone.error(),
         _ => copy_gone(),
     }
 }
@@ -1557,8 +1557,7 @@ fn copy_gone_error(
 /// preview.
 fn applied_copy_error(error: ApiError, mount: Option<&Path>) -> ApiError {
     let out_of_date = || ApiError::invalid(text!("core-sync-out-of-date"));
-    let not_previewed = text!("server-sync-not-previewed").to_owned();
-    if error.message == ryn_api::system::of_this_device(not_previewed) {
+    if error.mark == Some(ErrorMark::SyncNotPreviewed) {
         return out_of_date();
     }
     match mount {
