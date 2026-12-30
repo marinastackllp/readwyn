@@ -858,6 +858,35 @@ fn not_duplicates_offers_undo_in_its_toast() {
 }
 
 #[test]
+fn a_failed_undo_of_not_duplicates_offers_undo_again_in_the_toast_of_the_error() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let undone = fake.undone_not_duplicates.clone();
+    let saves_fail = fake.saves_fail.clone();
+    let (view, vcx) = open_health(&mut cx, fake);
+    press_button(vcx, "Not duplicates");
+    *saves_fail.lock().unwrap() = true;
+    for tries in 1..=2 {
+        click_on(vcx, "undo-not-duplicates");
+        assert_eq!(undone.lock().unwrap().len(), tries);
+        assert!(find_node(vcx, Role::Alert, "The disk is full.").is_some());
+        assert!(
+            vcx.debug_bounds("undo-not-duplicates").is_some(),
+            "the error of try {tries} offers Undo"
+        );
+    }
+    *saves_fail.lock().unwrap() = false;
+    click_on(vcx, "undo-not-duplicates");
+    assert_eq!(
+        *undone.lock().unwrap(),
+        vec![vec![BookId(1), BookId(2)]; 3],
+        "each try is for the same books"
+    );
+    assert!(vcx.debug_bounds("undo-not-duplicates").is_none());
+    assert!(view.read_with(vcx, |v, _| v.state.toast()).is_none());
+}
+
+#[test]
 fn a_new_book_of_the_review_empties_the_search_field() {
     let mut cx = TestAppContext::single();
     let fake = panel();

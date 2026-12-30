@@ -174,12 +174,19 @@ impl LibraryWindow {
             return;
         };
         self.dismiss_message(cx);
-        let store = actions::begin_undo_not_duplicates(&open_stores(cx), request);
-        self.store(
+        let store = actions::begin_undo_not_duplicates(&open_stores(cx), request.clone());
+        self.store_result(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
             store,
-            |view, (), cx| view.load_health(cx),
+            move |view, result, cx| match result {
+                Ok(()) => view.load_health(cx),
+                Err(error) => {
+                    view.error(error.message, cx);
+                    let shown = view.desk.message_seq;
+                    view.state.health.offer_undo(request, shown);
+                }
+            },
         );
     }
 

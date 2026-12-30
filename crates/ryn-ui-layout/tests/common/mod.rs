@@ -2118,7 +2118,7 @@ impl ryn_api::PartialBackend for Fake {
             .lock()
             .unwrap()
             .push(books.to_vec());
-        Ok(())
+        self.saves()
     }
     fn found_covers(&self, _: JobId) -> ApiResult<FoundCovers> {
         self.found_covers
