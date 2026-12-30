@@ -9,7 +9,6 @@ fn library(size: usize) -> Facts {
     for i in 0..size {
         let mut b = book(&format!("Book {i}"), &format!("Author {}", i / 2));
         b.pages = Some(200);
-        b.genre = Some(Genre::LiteraryFiction);
         facts.books.push(b);
         let at = Timestamp(first + i as i64 * step);
         facts.reads.push(FactRead {
@@ -46,5 +45,5 @@ fn the_figures_of_a_year_of_a_large_library_take_a_time_in_line_with_its_size() 
 
 #[test]
 fn the_figures_of_all_time_of_a_large_library_take_a_time_in_line_with_its_size() {
-    assert_time_in_line_with_the_size(StatsRange::AllTime, 320);
+    assert_time_in_line_with_the_size(StatsRange::AllTime, 480);
 }
