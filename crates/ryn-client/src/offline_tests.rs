@@ -652,6 +652,24 @@ fn a_close_closes_the_reader_of_only_its_book() {
 }
 
 #[test]
+fn a_read_without_a_reader_opens_no_copy_of_a_book_that_is_open_from_its_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    kept_book(&offline);
+    let read = || offline.open_copy(&library(), BookId(1)).unwrap();
+    let is_open = || offline.is_open(&library(), BookId(1));
+    read();
+    assert!(is_open(), "the next calls of the program read the copy");
+    opened(&offline, None);
+    assert!(!is_open());
+    read();
+    assert!(!is_open());
+    offline.reader_closed(&library(), BookId(1));
+    read();
+    assert!(is_open());
+}
+
+#[test]
 fn the_details_of_a_kept_book_show_a_queued_bookmark() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());

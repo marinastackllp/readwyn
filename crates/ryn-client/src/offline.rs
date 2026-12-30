@@ -42,6 +42,7 @@ type Sender<'a> =
 struct OpenCopy {
     library: LibraryId,
     book: BookId,
+    for_reader: bool,
     doc: ReaderDoc,
     file: PathBuf,
     hash: String,
@@ -772,12 +773,24 @@ impl Offline {
     }
 
     pub fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        let reader = self.open_copy(library, book)?;
+        let reader = self.open_copy_as(library, book, true)?;
         let _ = self.close_on_server(library, book);
         Ok(reader)
     }
 
+    /// Without a reader. The copy stays open for the next calls, for example a search, but it takes
+    /// no place of a reader: neither the open copy of any book, nor a book that is open from its
+    /// library.
     pub fn open_copy(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.open_copy_as(library, book, false)
+    }
+
+    fn open_copy_as(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        for_reader: bool,
+    ) -> ApiResult<ReaderBook> {
         let unavailable = || ApiError::new(ErrorKind::Network, text!("client-not-offline"));
         let dir = self.book_dir(library, book).ok_or_else(unavailable)?;
         let file = dir.join("book.epub");
@@ -817,15 +830,22 @@ impl Offline {
         };
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
         let annotations = self.with_queued(library, book, detail.annotations.clone());
-        *self.open.lock() = Some(OpenCopy {
+        let mut open = self.open.lock();
+        let has_reader = open.as_ref().is_some_and(|open| open.for_reader);
+        if !for_reader && (has_reader || self.is_reading(library, book)) {
+            return Ok(reader);
+        }
+        *open = Some(OpenCopy {
             library: library.clone(),
             book,
+            for_reader,
             doc,
             file: file.clone(),
             hash,
             group,
             annotations,
         });
+        drop(open);
         // Only after the line above closed the document of the older EPUB.
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let path = entry.path();
@@ -1167,6 +1187,10 @@ impl Offline {
         self.closed.lock().remove(&key);
         self.reopen.lock().remove(&key);
         self.reading.lock().insert(key, reading);
+        // The page turns of this reader go to the library, not to the queue of an open copy.
+        self.open
+            .lock()
+            .take_if(|open| !open.for_reader && (&open.library, open.book) == (library, book));
     }
 
     pub fn wants_reopen(&self) -> bool {
