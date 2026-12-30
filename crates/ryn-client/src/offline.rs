@@ -842,13 +842,14 @@ impl Offline {
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
         let annotations = self.with_queued(library, book, detail.annotations.clone());
         let mut open = self.open.lock();
-        // The later changes of this reader would go into the queue of the new server.
-        let is_left = |server: &PathBuf| !dir.starts_with(server);
-        if self.server.lock().as_ref().is_none_or(is_left) {
+        let server = self.server.lock().clone();
+        let is_left = server.is_none_or(|server| !dir.starts_with(server));
+        // The later changes of a reader would go into the queue of the new server.
+        if for_reader && is_left {
             return Err(unavailable());
         }
         let has_reader = open.as_ref().is_some_and(|open| open.for_reader);
-        if !for_reader && (has_reader || self.is_reading(library, book)) {
+        if !for_reader && (is_left || has_reader || self.is_reading(library, book)) {
             return Ok(reader);
         }
         *open = Some(OpenCopy {

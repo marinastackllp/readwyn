@@ -6,10 +6,10 @@ use std::sync::Arc;
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection, CoverSource,
-    ErrorKind, FacetKind, FileHash, FileOpening, Filter, HighlightChange, HighlightColor,
-    ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges,
-    ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource, StatusFilter, Target,
-    UpdateKind,
+    ErrorKind, FacetKind, FileContent, FileHash, FileOpening, Filter, HighlightChange,
+    HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
+    PendingChanges, ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource,
+    StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -19,7 +19,9 @@ use ryn_http::FakeHttp;
 use ryn_protocol::wire::Call;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
+use ryn_view::book::state::BookTarget;
 use ryn_view::open_stores::{OpenStores, Touched};
+use ryn_view::opened::place::PlaceOfAdd;
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
 use ryn_view::reader::unsaved::{ReviewOutcome, UnsavedNotes};
@@ -6631,6 +6633,44 @@ fn a_kept_book_whose_open_fails_after_a_switch_does_not_open_from_its_copy() {
         },
     );
     assert_eq!(opened.unwrap_err().kind, ErrorKind::Network);
+}
+
+#[test]
+fn the_place_of_an_added_file_that_is_stored_during_a_switch_waits_for_its_mac() {
+    let mut macs = ThreeMacs::new();
+    macs.book = macs.a.add(&macs.library, &small_book("The New Book"));
+    let (client, library, book) = (&macs.b.client, &macs.library, macs.book);
+    client.set_available_offline(library, book, true).unwrap();
+    let on_a = || macs.a.client.reader_book(library, book).unwrap();
+    let mut left = on_a();
+    assert_eq!(left.position, None);
+    left.position = Some(ReadingPosition {
+        chapter: left.chapters[0].clone(),
+        offset: 12,
+    });
+    let add = PlaceOfAdd::default();
+    add.begin(true);
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    assert!(add.added(target, false).is_none());
+    let place = add.leave(FileContent::Book(left.clone())).unwrap();
+    let stores = OpenStores::default();
+    let store = place.begin(&stores);
+    let stored = macs.before_the_answer(
+        |call| matches!(call, Call::ReaderBook { .. }),
+        || store.run(client).unwrap(),
+        || {
+            macs.leave(Leaves::ToAnotherMac);
+            macs.relay.cut_open_connections();
+        },
+    );
+    assert_eq!(stored, Ok(()));
+    macs.relay.open();
+    macs.connect(&macs.relay.address);
+    client.check_connection().unwrap();
+    assert_eq!(on_a().position, left.position);
 }
 
 #[test]
