@@ -1362,7 +1362,7 @@ impl Listening {
         if !wanted.apply(number, same.or(Some(number))) || same.is_some() {
             return Ok(());
         }
-        work.stop();
+        work.stop_if(|| wanted.is_last(number));
         make_audiobook_folder(folder.dir())?;
         let job = BookJob {
             run: number,
@@ -1472,12 +1472,11 @@ impl Listening {
         let work = shared_work(host, library, book);
         let wanted = Wanted::of(&work);
         let number = wanted.next();
-        if wanted.apply(number, None) {
-            if let Some(job) = self.audiobooks.lock().remove(&(library.clone(), book)) {
-                job.stop.store(true, Ordering::SeqCst);
-            }
-            work.stop();
+        wanted.apply(number, None);
+        if let Some(job) = self.audiobooks.lock().remove(&(library.clone(), book)) {
+            job.stop.store(true, Ordering::SeqCst);
         }
+        work.stop_if(|| wanted.is_last(number));
         number
     }
 
@@ -1486,7 +1485,7 @@ impl Listening {
         let own = self.book_job(library, book).is_some_and(|job| job.runs());
         let number = self.stop_audiobook_of(host, library, book);
         if !own {
-            shared_work(host, library, book).stop_and_wait(STOP_WAIT);
+            shared_work(host, library, book).wait_for_the_end(STOP_WAIT);
         }
         number
     }
@@ -1619,7 +1618,11 @@ fn rename_away(dir: &Path) -> ApiResult<Option<PathBuf>> {
         return Ok(None);
     }
     let removed = parent.join(ryn_api::fs_temp::temporary_name(&name.to_string_lossy()));
-    ryn_api::fs_retry::rename(dir, &removed).map_err(|e| not_removed(dir, &e))?;
+    match ryn_api::fs_retry::rename(dir, &removed) {
+        // A run that stops can take its empty folder away after the check.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        renamed => renamed.map_err(|e| not_removed(dir, &e))?,
+    }
     ryn_api::fs_temp::sync_folder_checked(parent).map_err(|e| not_removed(parent, &e))?;
     Ok(Some(removed))
 }

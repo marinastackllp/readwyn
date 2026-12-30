@@ -45,7 +45,7 @@ impl Wanted {
     /// `false` for a late request. The read is here, directly before the write: a process can sleep
     /// between its other steps, and a newer request can come in that time.
     pub fn apply(&self, number: u64, run: Option<u64>) -> bool {
-        if self.read().is_some_and(|record| record.last > number) {
+        if !self.is_last(number) {
             return false;
         }
         let record = Record { last: number, run };
@@ -56,6 +56,10 @@ impl Wanted {
             log::warn!("the record of an audiobook: {error}");
         }
         true
+    }
+
+    pub fn is_last(&self, number: u64) -> bool {
+        self.read().is_none_or(|record| record.last <= number)
     }
 
     /// `true` also if the record is lost or older than the run: a write can fail, and macOS can
