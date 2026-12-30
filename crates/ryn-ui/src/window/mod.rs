@@ -279,6 +279,9 @@ impl LibraryWindow {
                 nav_sync: cx.focus_handle().tab_stop(true),
                 device_more: cx.focus_handle().tab_stop(true),
                 toast_eject: cx.focus_handle().tab_stop(true),
+                around_toast_undo: cx.focus_handle(),
+                around_toast_reveal: cx.focus_handle(),
+                around_toast_dismiss: cx.focus_handle(),
                 sync_directions: [
                     cx.focus_handle().tab_stop(true),
                     cx.focus_handle().tab_stop(true),
@@ -937,7 +940,7 @@ impl LibraryWindow {
         let library_menu = self
             .render_library_menu(t, cx)
             .or_else(|| self.render_source_menu(t, cx));
-        self.leave_hidden_toast(window, cx);
+        self.follow_hidden_toast(window, cx);
         self.focus_eject_offer(sheets.any_open(), window, cx);
         self.focus_field_of_page(sheets.any_open(), window, cx);
         let toast = self.render_toast_over(t, window, sheets.any_open(), cx);

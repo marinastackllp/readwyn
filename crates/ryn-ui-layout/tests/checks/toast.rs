@@ -611,12 +611,7 @@ fn a_busy_line_over_a_toast_hides_its_undo_from_the_pointer_the_keys_and_the_scr
     update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
     assert!(tab_to_named(vcx, "Undo", 150), "{:?}", focused(vcx));
     let place = bounds(vcx, "undo-not-duplicates").center();
-    let line = Some(ryn_text::text!("book-counting-words"));
-    update(&view, vcx, |v, _, cx| {
-        v.state.begin_call(line);
-        cx.notify();
-    });
-    settle(vcx);
+    count_words_starts(&view, vcx);
 
     assert!(vcx.debug_bounds("undo-not-duplicates").is_none());
     assert!(find_node(vcx, Role::Button, "Undo").is_none());
@@ -633,9 +628,133 @@ fn a_busy_line_over_a_toast_hides_its_undo_from_the_pointer_the_keys_and_the_scr
     assert!(!tab_to_named(vcx, "Undo", 150));
     assert!(undone.lock().unwrap().is_empty());
 
-    update(&view, vcx, |v, _, cx| {
-        v.state.end_call(line);
+    count_words_ends(&view, vcx);
+    assert!(find_node(vcx, Role::Button, "Undo").is_some());
+}
+
+fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| {
+        v.state
+            .begin_call(Some(ryn_text::text!("book-counting-words")));
+        cx.notify();
+    });
+    settle(vcx);
+}
+
+fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| {
+        v.state
+            .end_call(Some(ryn_text::text!("book-counting-words")));
         v.refresh(cx);
     });
-    assert!(find_node(vcx, Role::Button, "Undo").is_some());
+    settle(vcx);
+}
+
+fn wait_each_second(vcx: &mut VisualTestContext, seconds: u64) {
+    for _ in 0..seconds {
+        wait(vcx, 1);
+    }
+}
+
+type Pressed = Box<dyn Fn() -> usize>;
+
+/// Undo on the page of Library health, or Eject device on the page of a book.
+fn a_focused_button_of_a_toast<'a>(
+    cx: &'a mut TestAppContext,
+    button: &str,
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext, Pressed) {
+    if button == "Undo" {
+        let fake = crate::health::panel();
+        let undone = fake.undone_not_duplicates.clone();
+        let (view, vcx) = open_with(cx, fake);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+        update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+        assert!(tab_to_named(vcx, "Undo", 150), "{:?}", focused(vcx));
+        (view, vcx, Box::new(move || undone.lock().unwrap().len()))
+    } else {
+        let backend = Devices::new(vec![kobo_with_id()]);
+        let ejected = backend.ejected.clone();
+        let (view, vcx) = open_devices(cx, backend);
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+        settle(vcx);
+        (view, vcx, Box::new(move || *ejected.lock().unwrap()))
+    }
+}
+
+#[test]
+fn the_focus_comes_back_to_the_button_of_a_toast_after_a_busy_line_and_the_toast_stays() {
+    for button in ["Undo", "Eject device"] {
+        for slow in [1, 12] {
+            let at = format!("{button}, a line of {slow} s");
+            let on_button = Some((Role::Button, button.to_owned()));
+            let mut cx = TestAppContext::single();
+            let (view, vcx, pressed) = a_focused_button_of_a_toast(&mut cx, button);
+            let text = shown(&view, vcx);
+            wait_each_second(vcx, 7);
+            assert_eq!(focused(vcx), on_button, "{at}: before the line");
+
+            count_words_starts(&view, vcx);
+            press(vcx, "enter");
+            press(vcx, "space");
+            assert_eq!(pressed(), 0, "{at}: a key reaches the hidden button");
+            wait_each_second(vcx, slow);
+            count_words_ends(&view, vcx);
+            assert_eq!(focused(vcx), on_button, "{at}: after the line");
+            wait_each_second(vcx, 20);
+            assert_eq!(shown(&view, vcx), text, "{at}: 20 s later");
+            press(vcx, "enter");
+            assert_eq!(pressed(), 1, "{at}: Return presses the button");
+        }
+    }
+}
+
+#[test]
+fn the_focus_stays_where_the_user_moved_it_while_a_busy_line_hid_the_toast() {
+    let find = shortcut("cmd-f");
+    for button in ["Undo", "Eject device"] {
+        for key in ["tab", find.as_str()] {
+            let at = format!("{button}, {key}");
+            let mut cx = TestAppContext::single();
+            let (view, vcx, pressed) = a_focused_button_of_a_toast(&mut cx, button);
+            let text = shown(&view, vcx);
+            count_words_starts(&view, vcx);
+            press(vcx, key);
+            let moved = focused(vcx);
+            assert!(moved.is_some(), "{at}: a control has the focus");
+            count_words_ends(&view, vcx);
+            assert_eq!(shown(&view, vcx), text, "{at}");
+            assert_eq!(focused(vcx), moved, "{at}");
+            wait_each_second(vcx, 6);
+            assert_eq!(shown(&view, vcx), "", "{at}: the toast goes by itself");
+            assert_eq!(pressed(), 0, "{at}");
+        }
+    }
+}
+
+#[test]
+fn a_sheet_that_opens_under_a_busy_line_keeps_the_focus_and_an_older_sheet_gives_it_back() {
+    for opened_before in [true, false] {
+        let at = format!("the sheet opened before the line: {opened_before}");
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+        if opened_before {
+            update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+        }
+        assert!(
+            tab_to_named(vcx, "Dismiss", 150),
+            "{at}: {:?}",
+            focused(vcx)
+        );
+        count_words_starts(&view, vcx);
+        if !opened_before {
+            update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+        }
+        count_words_ends(&view, vcx);
+        assert!(view.read_with(vcx, |v, _| v.edit_open()), "{at}");
+        let on_dismiss = focused(vcx) == Some((Role::Button, "Dismiss".to_owned()));
+        assert_eq!(on_dismiss, opened_before, "{at}: {:?}", focused(vcx));
+    }
 }
