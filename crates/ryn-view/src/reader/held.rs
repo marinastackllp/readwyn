@@ -23,6 +23,29 @@ pub struct ReadPlace {
     pub end: bool,
 }
 
+/// In the order of the book: at one offset, the pictures come before the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ReadPoint {
+    chapter: u32,
+    offset: u32,
+    picture: usize,
+}
+
+impl ReadPoint {
+    pub fn text(chapter: u32, offset: u32) -> ReadPoint {
+        ReadPoint::picture(chapter, offset, usize::MAX)
+    }
+
+    /// `number`: of all pictures of the chapter. A new layout keeps it.
+    pub fn picture(chapter: u32, offset: u32, number: usize) -> ReadPoint {
+        ReadPoint {
+            chapter,
+            offset,
+            picture: number,
+        }
+    }
+}
+
 /// What a new layout does with the caret of the screen reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaretKeep {
@@ -67,6 +90,11 @@ pub struct HeldPlace {
     relaid: bool,
     caret: CaretKeep,
     placed_caret: Option<PlacedCaret>,
+    /// Where a screen reader read last or a key put the caret, if no other move came after it. A new
+    /// layout can show a page after it, and leave no caret there.
+    last_read: Option<ReadPoint>,
+    /// The end that the turn of a reading on keeps, also a turn back.
+    end_after_turn: Option<ReadPlace>,
     /// `read` at `ReaderPlace::back_to`.
     kept: Option<ReadPlace>,
 }
@@ -91,6 +119,8 @@ impl HeldPlace {
             relaid: false,
             caret: CaretKeep::CanBeOld,
             placed_caret: None,
+            last_read: None,
+            end_after_turn: None,
             kept: None,
         }
     }
@@ -170,6 +200,30 @@ impl HeldPlace {
         self.arrival = Arrival::Moved;
     }
 
+    /// `last_read` and `end_after_turn` are of the reading that began the turn, or of one after it.
+    pub fn finish_turn(&mut self, forward: bool) {
+        let (last_read, end) = (self.last_read, self.end_after_turn);
+        self.turn(forward);
+        self.last_read = last_read;
+        self.keep_end(end);
+    }
+
+    pub fn last_read(&self) -> Option<ReadPoint> {
+        self.last_read
+    }
+
+    pub fn read_to(&mut self, at: ReadPoint) {
+        self.last_read = Some(at);
+    }
+
+    pub fn end_after_turn(&self) -> Option<ReadPlace> {
+        self.end_after_turn
+    }
+
+    pub fn keep_end_after_turn(&mut self, end: Option<ReadPlace>) {
+        self.end_after_turn = end.or(self.end_after_turn);
+    }
+
     /// The end of a book that was read. A new layout can show a page before it, and a move on from
     /// there does not lower the place.
     pub fn end_ahead(&self) -> Option<ReadPlace> {
@@ -191,12 +245,16 @@ impl HeldPlace {
         self.relaid = false;
         self.caret = CaretKeep::CanBeOld;
         self.placed_caret = None;
+        self.last_read = None;
+        self.end_after_turn = None;
     }
 
     /// The page that comes is news. The place moves only when the turn ends.
     pub fn begin_turn(&mut self) {
         self.relaid = false;
         self.caret = CaretKeep::CanBeOld;
+        self.last_read = None;
+        self.end_after_turn = None;
     }
 
     /// No move: a layout must show `target`.
