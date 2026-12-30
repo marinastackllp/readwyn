@@ -106,3 +106,11 @@ fn the_unresolved_last_spread_of_the_last_chapter_is_at_the_end_of_the_book() {
     model.place.spread = spread(0, usize::MAX);
     assert!(model.at_last_spread());
 }
+
+#[test]
+fn the_unresolved_last_spread_of_a_chapter_laid_out_in_part_has_no_page_number() {
+    let mut model = model(2);
+    model.pages.layouts.insert(0, layout(3, false));
+    model.place.spread = spread(0, usize::MAX);
+    assert_eq!(model.current_page(), None);
+}

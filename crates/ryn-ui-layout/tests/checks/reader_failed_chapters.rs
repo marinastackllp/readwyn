@@ -172,3 +172,48 @@ fn the_last_page_that_loads_late_reads_the_book_also_after_a_new_layout() {
         assert_eq!(stored.offset, end, "{what}");
     }
 }
+
+#[test]
+fn a_turn_back_and_then_the_view_scroll_show_the_end_of_a_chapter_that_loads_late() {
+    let (place, last) = ryn_test_rules::cpu::within(
+        Duration::from_secs(2),
+        "the view Scroll before the chapter loads",
+        || {
+            let mut fake = middlemarch();
+            fake.reader_settings.page_turn = PageTurn::None;
+            fake.chapter_failures.lock().unwrap().insert(0, 3);
+            let chapter = chapter(PROSE, 40, vec![]);
+            let mut book = reader_book("Middlemarch", &chapter, 0);
+            book.chapters = vec!["c0.xhtml".into(), "c1.xhtml".into()];
+            book.chapter_lengths = vec![chapter.length; 2];
+            book.position = Some(ryn_api::ReadingPosition {
+                chapter: "c1.xhtml".into(),
+                offset: 0,
+            });
+            let mut cx = TestAppContext::single();
+            fake.reader = Some((book, chapter));
+            let (view, vcx) = open(&mut cx, fake, ryn_api::Appearance::default(), 1280., 800.);
+            update(&view, vcx, |v, _, cx| v.select_book(ryn_api::BookId(1), cx));
+            update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+            settle(vcx);
+            update_reader(&view, vcx, |r, _, cx| r.previous_page(cx));
+            settle(vcx);
+            let chapter = read_reader(&view, vcx, |r| r.model.place.spread.chapter);
+            assert_eq!(chapter, 0, "setup: the turn back");
+            let loaded = |r: &ReaderView| r.layout(0).is_some();
+            assert!(!read_reader(&view, vcx, loaded), "setup: loads late");
+            update_reader(&view, vcx, |r, _, cx| r.set_settings(scroll_settings(), cx));
+            settle(vcx);
+            assert!(!read_reader(&view, vcx, loaded), "setup: loads later");
+            assert!(wait_until(&view, vcx, 60, loaded), "the chapter loads");
+            settle(vcx);
+            read_reader(&view, vcx, |r| {
+                let place = r.model.column_place();
+                let last = r.layout(0).unwrap().pages.len() - 1;
+                ((place.chapter, place.page, place.y), last)
+            })
+        },
+    );
+    assert!(last > 1, "setup: the chapter has {} pages", last + 1);
+    assert_eq!(place, (0, last, 0.0), "the top of the last page");
+}

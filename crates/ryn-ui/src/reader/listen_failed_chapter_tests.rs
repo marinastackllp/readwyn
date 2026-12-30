@@ -130,7 +130,7 @@ fn the_load_stores_the_page_of_the_voice(
         });
         assert!(top > from * 5, "{view:?}: the page starts at {top}");
         let (place, share) = if heard == TO_THE_LAST_WORD {
-            (LAST_WORD * 5 + 4, 100)
+            ((LAST_WORD + 1) * 5, 100)
         } else {
             let share = |reader: &ReaderView, _: &gpui::App| reader.model.percent_at(chapter, top);
             (top, listening.reader.read_with(listening.cx, share))

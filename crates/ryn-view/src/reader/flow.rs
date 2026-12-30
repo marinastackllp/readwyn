@@ -114,6 +114,10 @@ impl Column<'_> {
     }
 
     pub fn previous(&self, chapter: u32, page: usize) -> Option<(u32, usize)> {
+        // The last page of a chapter without a layout has no number yet.
+        if page == usize::MAX {
+            return None;
+        }
         if page > 0 {
             return Some((chapter, page - 1));
         }
@@ -179,7 +183,9 @@ impl Column<'_> {
                 std::cmp::Ordering::Less => 0.0,
                 std::cmp::Ordering::Greater => dy,
                 std::cmp::Ordering::Equal => {
-                    let pages = (0..place.page).filter_map(|p| self.extent(chapter, p));
+                    let laid_out = self.layouts.get(&chapter).map_or(0, |l| l.pages.len());
+                    let above = 0..place.page.min(laid_out);
+                    let pages = above.filter_map(|p| self.extent(chapter, p));
                     dy.max(-(place.y + pages.sum::<f32>()))
                 }
             };
@@ -772,7 +778,14 @@ impl ReaderModel {
     pub fn fill_column(&mut self, height: f32, measure: &dyn Measure) {
         let want = 2.0 * height + COLUMN_MARGIN;
         let here = self.place.spread;
-        self.lay_out(here.chapter, Need::Pages(here.page + 1), None, measure);
+        let need = here.page.checked_add(1).map_or(Need::All, Need::Pages);
+        self.lay_out(here.chapter, need, None, measure);
+        if here.page == usize::MAX {
+            self.resolve_last_spread();
+            if self.place.spread.page == usize::MAX {
+                return;
+            }
+        }
         self.stay_on_a_page();
         loop {
             let strips = self.column().shown(self.column_place(), want, 0.0);
@@ -806,6 +819,9 @@ impl ReaderModel {
 #[cfg(test)]
 #[path = "flow_column_tests.rs"]
 mod column_tests;
+#[cfg(test)]
+#[path = "flow_panic_tests.rs"]
+mod panic_tests;
 #[cfg(test)]
 #[path = "flow_tests.rs"]
 mod tests;
