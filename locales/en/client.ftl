@@ -19,8 +19,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] Choose This computer in Show libraries from to turn on { -brand-name } server.
 }
 client-libraries-held = { $system ->
-    [mac] Another process holds the libraries of this Mac.
-   *[other] Another process holds the libraries of this computer.
+    [mac] Another copy of { -brand-name } is using the libraries of this Mac.
+   *[other] Another copy of { -brand-name } is using the libraries of this computer.
 }
 # The name of this device in the switcher of the libraries.
 client-this-mac = { $system ->

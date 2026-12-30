@@ -253,7 +253,7 @@ core-calibre-not-read = No se puede leer { $folder }: su archivo metadata.db est
 core-calibre-too-large = No se puede importar { $folder }: su archivo metadata.db contiene más datos de los que { -brand-name } puede leer. Abre la biblioteca en calibre para comprobarla o elige otra carpeta.
 core-calibre-library-name = Biblioteca de calibre
 core-import-stopped = La importación se detuvo antes de terminar. Vuelve a iniciarla.
-core-call-not-run = Las bibliotecas pasaron a otro proceso antes de que se ejecutara la llamada. Vuelve a intentarlo en un momento.
+core-call-not-run = Las bibliotecas estuvieron ocupadas un momento. Vuelve a intentarlo.
 core-libraries-moving = Las bibliotecas se están moviendo hacia o desde el servidor de { -brand-name }. Vuelve a intentarlo en un momento.
 core-image-not-image = { $what ->
     [spine] El lomo no es una imagen JPEG, PNG ni GIF. Elige otra imagen.

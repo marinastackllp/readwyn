@@ -259,7 +259,7 @@ core-calibre-not-read = Nie można odczytać folderu { $folder }: plik metadata.
 core-calibre-too-large = Nie można zaimportować folderu { $folder }: plik metadata.db zawiera więcej danych, niż { -brand-name } może odczytać. Otwórz bibliotekę w calibre, aby ją sprawdzić, albo wybierz inny folder.
 core-calibre-library-name = Biblioteka calibre
 core-import-stopped = Import zatrzymał się przed końcem. Uruchom go ponownie.
-core-call-not-run = Biblioteki zostały przeniesione do innego procesu, zanim wywołanie się wykonało. Spróbuj ponownie za chwilę.
+core-call-not-run = Biblioteki były przez chwilę zajęte. Spróbuj ponownie.
 core-libraries-moving = Biblioteki są przenoszone do serwera { -brand-name } lub z niego. Spróbuj ponownie za chwilę.
 core-image-not-image = { $what ->
     [spine] Grzbiet nie jest obrazem JPEG, PNG ani GIF. Wybierz inny obraz.

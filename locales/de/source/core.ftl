@@ -247,7 +247,7 @@ core-calibre-not-read = { $folder } cannot be read: its file metadata.db is dama
 core-calibre-too-large = { $folder } cannot be imported: its file metadata.db holds more data than { -brand-name } can read. Open the library in calibre to check it, or choose another folder.
 core-calibre-library-name = Calibre Library
 core-import-stopped = The import stopped before its end. Start it again.
-core-call-not-run = The libraries moved to another process before the call ran. Try again in a moment.
+core-call-not-run = The libraries were busy for a moment. Try again.
 core-libraries-moving = The libraries are moving to or from { -brand-name } server. Try again in a moment.
 core-image-not-image = { $what ->
     [spine] The spine is not a JPEG, PNG, or GIF image. Choose another image.

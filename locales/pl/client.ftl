@@ -9,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] Wybierz „Ten komputer” w polu „Źródło bibliotek”, aby włączyć serwer { -brand-name }.
 }
 client-libraries-held = { $system ->
-    [mac] Inny proces blokuje biblioteki tego Maca.
-   *[other] Inny proces blokuje biblioteki tego komputera.
+    [mac] Inna kopia aplikacji { -brand-name } używa bibliotek tego Maca.
+   *[other] Inna kopia aplikacji { -brand-name } używa bibliotek tego komputera.
 }
 client-this-mac = { $system ->
     [mac] Ten Mac

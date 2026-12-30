@@ -241,7 +241,7 @@ core-calibre-not-read = { $folder }を読み込めません：ファイルmetada
 core-calibre-too-large = { $folder }をインポートできません：ファイルmetadata.dbのデータが多すぎて、{ -brand-name }では読み込めません。calibreでライブラリを開いて確認するか、別のフォルダーを選択してください。
 core-calibre-library-name = calibreライブラリ
 core-import-stopped = インポートが途中で停止しました。もう一度開始してください。
-core-call-not-run = 呼び出しの実行前に、ライブラリが別のプロセスに移りました。しばらくしてから、もう一度お試しください。
+core-call-not-run = ライブラリが一時的に使用中でした。もう一度お試しください。
 core-libraries-moving = ライブラリを{ -brand-name }サーバーとの間で移動中です。しばらくしてから、もう一度お試しください。
 core-image-not-image = { $what ->
     [spine] 背表紙がJPEG、PNG、GIFのいずれの画像でもありません。別の画像を選択してください。

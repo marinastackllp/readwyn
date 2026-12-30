@@ -241,7 +241,7 @@ core-calibre-not-read = 無法讀取 { $folder }：它的 metadata.db 檔案已�
 core-calibre-too-large = 無法匯入 { $folder }：它的 metadata.db 檔案包含的資料超出 { -brand-name } 能讀取的範圍。請在 calibre 中開啟該書庫進行檢查，或選擇其他資料夾。
 core-calibre-library-name = calibre 書庫
 core-import-stopped = 匯入在完成前停止了。請重新開始。
-core-call-not-run = 在呼叫執行之前，書庫已移交給另一個處理程序。請稍後再試一次。
+core-call-not-run = 書庫剛才暫時處於忙碌狀態。請再試一次。
 core-libraries-moving = 書庫正在移入或移出 { -brand-name } 伺服器。請稍後再試一次。
 core-image-not-image = { $what ->
     [spine] 書脊不是 JPEG、PNG 或 GIF 影像。請選擇其他影像。

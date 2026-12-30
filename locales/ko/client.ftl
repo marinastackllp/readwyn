@@ -9,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] { -brand-name } 서버를 켜려면 “표시할 서재가 있는 기기”에서 “이 컴퓨터”를 선택하십시오.
 }
 client-libraries-held = { $system ->
-    [mac] 다른 프로세스가 이 Mac의 서재를 점유하고 있습니다.
-   *[other] 다른 프로세스가 이 컴퓨터의 서재를 점유하고 있습니다.
+    [mac] 실행 중인 다른 { -brand-name }이 이 Mac의 서재를 사용하고 있습니다.
+   *[other] 실행 중인 다른 { -brand-name }이 이 컴퓨터의 서재를 사용하고 있습니다.
 }
 client-this-mac = { $system ->
     [mac] 이 Mac

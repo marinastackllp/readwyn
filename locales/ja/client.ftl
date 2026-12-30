@@ -9,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] { -brand-name }サーバーをオンにするには、「ライブラリの表示元」で「このコンピューター」を選択してください。
 }
 client-libraries-held = { $system ->
-    [mac] 別のプロセスがこのMacのライブラリを使用しています。
-   *[other] 別のプロセスがこのコンピューターのライブラリを使用しています。
+    [mac] 別の{ -brand-name }がこのMacのライブラリを使用しています。
+   *[other] 別の{ -brand-name }がこのコンピューターのライブラリを使用しています。
 }
 client-this-mac = { $system ->
     [mac] このMac

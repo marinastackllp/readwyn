@@ -369,7 +369,7 @@ core-calibre-library-name = Calibre Library
 core-import-stopped = The import stopped before its end. Start it again.
 # A call that a process refused before it ran, because it gives the libraries to another
 # process.
-core-call-not-run = The libraries moved to another process before the call ran. Try again in a moment.
+core-call-not-run = The libraries were busy for a moment. Try again.
 # A call that reaches the libraries while the switch "Readwyn server" moves them between
 # the app and the background server.
 core-libraries-moving = The libraries are moving to or from { -brand-name } server. Try again in a moment.

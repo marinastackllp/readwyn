@@ -9,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] Para activar el servidor de { -brand-name }, elige Este equipo en Mostrar bibliotecas de.
 }
 client-libraries-held = { $system ->
-    [mac] Otro proceso está usando las bibliotecas de esta Mac.
-   *[other] Otro proceso está usando las bibliotecas de este equipo.
+    [mac] Otra copia de { -brand-name } está usando las bibliotecas de esta Mac.
+   *[other] Otra copia de { -brand-name } está usando las bibliotecas de este equipo.
 }
 client-this-mac = { $system ->
     [mac] Esta Mac

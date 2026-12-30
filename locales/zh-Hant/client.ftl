@@ -9,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] 請在書庫來源中選擇這台電腦，以開啟 { -brand-name } 伺服器。
 }
 client-libraries-held = { $system ->
-    [mac] 另一個處理程序正在使用這台 Mac 的書庫。
-   *[other] 另一個處理程序正在使用這台電腦的書庫。
+    [mac] 另一個 { -brand-name } 正在使用這台 Mac 的書庫。
+   *[other] 另一個 { -brand-name } 正在使用這台電腦的書庫。
 }
 client-this-mac = { $system ->
     [mac] 這台 Mac
