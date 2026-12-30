@@ -303,8 +303,8 @@ impl World {
     }
 
     pub fn is_free(&self, x: f64, z: f64, feet_y: f64) -> bool {
-        // Each step of a walk asks this many times. A solid of two cells can count twice here, so
-        // `within` has no part in it.
+        // Each step of a walk asks this many times. `near` costs more, because it gives each solid
+        // once: here, a second check of a solid changes nothing.
         for cx in cell_range(x - RADIUS, x + RADIUS) {
             for cz in cell_range(z - RADIUS, z + RADIUS) {
                 let Some(k) = self.cell_index(cx, cz) else {

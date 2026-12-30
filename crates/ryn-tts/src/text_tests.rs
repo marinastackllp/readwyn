@@ -686,7 +686,6 @@ fn a_formula_speaks_its_words_in_place_of_its_characters() {
     );
 }
 
-/// The words of a fraction, and their language beside the language of the chapter.
 fn said_fraction(chapter_lang: Option<&str>, run_lang: Option<&str>) -> (String, Option<String>) {
     let Inline::Text(formula) = formula_run("xy", 100, 0) else {
         unreachable!("a run of text");
