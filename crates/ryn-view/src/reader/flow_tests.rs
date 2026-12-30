@@ -22,7 +22,7 @@ fn book(chapters: usize) -> ReaderBook {
     }
 }
 
-fn model(chapters: usize, view: ReadingView) -> ReaderModel {
+pub(super) fn model(chapters: usize, view: ReadingView) -> ReaderModel {
     let settings = ReaderSettings {
         view,
         ..ReaderSettings::default()
@@ -62,7 +62,7 @@ fn chapter(index: u32) -> Arc<RenderChapter> {
     })
 }
 
-fn scroll(view_height: f32) -> Geometry {
+pub(super) fn scroll(view_height: f32) -> Geometry {
     Geometry {
         pages: 1,
         left: 0.0,
@@ -79,7 +79,7 @@ fn scroll(view_height: f32) -> Geometry {
     }
 }
 
-struct FakeMeasure;
+pub(super) struct FakeMeasure;
 
 impl Measure for FakeMeasure {
     fn width(&self, text: &str, _: FragmentFont, size: f32) -> f32 {

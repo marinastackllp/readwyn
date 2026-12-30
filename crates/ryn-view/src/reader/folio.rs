@@ -5,7 +5,7 @@ use ryn_text::text;
 
 pub fn book_page(counts: &[Option<usize>], chapter: usize, page: usize) -> Option<usize> {
     let before: Option<usize> = counts.get(..chapter)?.iter().copied().sum();
-    Some(before? + page + 1)
+    before?.checked_add(page)?.checked_add(1)
 }
 
 pub fn total_pages(counts: &[Option<usize>]) -> Option<usize> {
