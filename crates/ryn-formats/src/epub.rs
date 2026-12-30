@@ -24,7 +24,7 @@ pub(crate) const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 
 /// The largest container and package file, after decompression. A package file of 50,000 chapters
 /// is about 7 MB.
-const MAX_PACKAGE_SIZE: u64 = 16 * 1024 * 1024;
+const MAX_PACKAGE_SIZE: u64 = if cfg!(test) { 1 << 20 } else { 16 << 20 };
 
 /// The most bytes of spine documents, after decompression, that [`extract_text`] reads. The largest
 /// book of `corpus/` has about 20 MB.

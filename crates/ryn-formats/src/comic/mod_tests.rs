@@ -148,13 +148,14 @@ fn an_archive_over_the_archive_limit_is_rejected() {
 #[test]
 fn an_archive_that_decompresses_to_many_times_its_length_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
+    let page = jpeg(10, 20, 256 << 10);
     let path = write(
         dir.path(),
         "zeros.cbz",
-        &zip_of(&[("p1.jpg", jpeg(10, 20, 2 << 20), true)]),
+        &zip_of(&[("p1.jpg", page.clone(), true)]),
     );
     let limits = Limits {
-        slack: 1_000_000,
+        slack: 100_000,
         ..Limits::DEFAULT
     };
     let reason = malformed(scan_limited(&path, Format::Cbz, &limits));
@@ -166,7 +167,7 @@ fn an_archive_that_decompresses_to_many_times_its_length_is_rejected() {
     let stored = write(
         dir.path(),
         "stored.cbz",
-        &zip_of(&[("p1.jpg", jpeg(10, 20, 2 << 20), false)]),
+        &zip_of(&[("p1.jpg", page.clone(), false)]),
     );
     let limits = Limits {
         slack: 0,
@@ -176,13 +177,13 @@ fn an_archive_that_decompresses_to_many_times_its_length_is_rejected() {
     assert_eq!(MAX_COMPRESSION_RATIO, 100);
     assert_eq!(RATIO_SLACK_BYTES, 64 << 20);
 
-    let files = [("p1.jpg", jpeg(10, 20, 2 << 20))];
+    let files = [("p1.jpg", page)];
     let Some(path) = archive::tests::make_cb7(dir.path(), &files) else {
         ryn_test_rules::skip("7zz is missing: the test checks no CB7");
         return;
     };
     let limits = Limits {
-        slack: 1_000_000,
+        slack: 100_000,
         ..Limits::DEFAULT
     };
     let reason = malformed(write_cbz_limited(&path, Format::Cb7, &out, &limits));

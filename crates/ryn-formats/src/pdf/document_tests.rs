@@ -185,21 +185,27 @@ trailer << /Root 1 0 R /Info 1 0 R >>\n%%EOF";
 
 #[test]
 fn sec_unterminated_strings_after_keywords_load_in_linear_time() {
-    const UNITS: usize = 10_000;
-    for unit in ["1 0 obj (", "1 0 obj <", "trailer (", "1 0 obj << /A ("] {
-        let pdf = format!("%PDF-1.4\n{}\n9 0 obj 42 endobj\n", unit.repeat(UNITS));
-        let doc = ryn_test_rules::cpu::within(
-            Duration::from_secs(2),
-            &format!("the load of {UNITS} times {unit:?}"),
-            move || {
+    // After `trailer`, the search for the next object goes to the end of the file.
+    for (count, strings) in [
+        (60, &["1 0 obj (", "1 0 obj <", "1 0 obj << /A ("][..]),
+        (400, &["trailer ("]),
+    ] {
+        ryn_test_rules::cpu::assert_linear(
+            &format!("the load of many times {strings:?}"),
+            count,
+            |count| {
+                let strings: Vec<String> = strings.iter().map(|s| s.repeat(count)).collect();
+                format!("%PDF-1.4\n{}\n9 0 obj 42 endobj\n", strings.join("\n"))
+            },
+            |pdf| {
                 let limits = LoadLimits {
                     retry_scan: 4 * pdf.len(),
                     ..LoadLimits::of_file(pdf.len())
                 };
-                Document::load_within(pdf.as_bytes(), limits).unwrap()
+                let doc = Document::load_within(pdf.as_bytes(), limits).unwrap();
+                assert_eq!(doc.object(9), &Object::Int(42), "after {strings:?}");
             },
         );
-        assert_eq!(doc.object(9), &Object::Int(42), "after {unit:?}");
     }
 }
 

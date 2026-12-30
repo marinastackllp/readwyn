@@ -5,7 +5,7 @@ const PAGE_PIXELS: u64 = 100_000_000;
 fn page(body: &str) -> Vec<u8> {
     format!(
         "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" \
-         xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"800\" height=\"1200\">{body}</svg>"
+         xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"80\" height=\"120\">{body}</svg>"
     )
     .into_bytes()
 }
@@ -45,13 +45,13 @@ fn sec_a_file_named_inside_an_embedded_image_is_refused() {
 fn an_image_of_a_data_url_passes() {
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     let svg = page(&format!(
-        "<image href=\"data:image/png;base64,{png}\" width=\"800\" height=\"400\"/>"
+        "<image href=\"data:image/png;base64,{png}\" width=\"80\" height=\"40\"/>"
     ));
-    assert_eq!(check_svg(&svg, PAGE_PIXELS), Ok((1600, 2400)));
+    assert_eq!(check_svg(&svg, PAGE_PIXELS), Ok((160, 240)));
 
     let inside: String = svg.iter().map(|b| format!("%{b:02X}")).collect();
     let svg = page(&format!(
-        "<image href=\"data:image/svg+xml,{inside}\" width=\"800\" height=\"400\"/>"
+        "<image href=\"data:image/svg+xml,{inside}\" width=\"80\" height=\"40\"/>"
     ));
-    assert_eq!(check_svg(&svg, PAGE_PIXELS), Ok((1600, 2400)));
+    assert_eq!(check_svg(&svg, PAGE_PIXELS), Ok((160, 240)));
 }
