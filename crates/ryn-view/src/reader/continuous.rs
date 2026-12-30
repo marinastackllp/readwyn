@@ -229,6 +229,14 @@ impl ReaderModel {
         end.filter(|_| reads_on)
     }
 
+    /// A voice begins at `start`. If it begins on the last page of a finished book, the end stays,
+    /// also if a new layout moves the page before the first word.
+    pub fn begin_voice(&mut self, start: (u32, u32)) {
+        self.place.kept_heard = false;
+        let end = self.stored_end().filter(|_| self.listen_start() <= start);
+        self.keep_end(end);
+    }
+
     /// The end of a book that was read before it opened. It is not in `end_ahead`: a voice that
     /// starts far before it reads the book again.
     fn stored_end(&self) -> Option<ReadPlace> {

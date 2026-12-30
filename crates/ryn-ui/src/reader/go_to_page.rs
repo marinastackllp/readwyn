@@ -10,7 +10,7 @@ use ryn_view::reader::folio;
 use super::ReaderView;
 use super::desk::OwnCard;
 use crate::input::{InputEvent, TextInput};
-use crate::theme::{Theme, shadows};
+use crate::theme::shadows;
 use crate::ui::{self, Kind, Size, TextStyled, c};
 
 pub(super) const SHORTCUT: &str = "⌥⌘G";
@@ -109,22 +109,27 @@ impl ReaderView {
             .ml(px(-10.))
             .flex()
             .child(button)
-            .children(
-                self.popovers
-                    .go_to_page
-                    .as_ref()
-                    .map(|input| self.render_go_to_page(t, input.clone(), cx)),
-            )
+            .children(self.render_go_to_page(cx).map(|popover| popover.left_0()))
             .into_any_element()
     }
 
-    fn render_go_to_page(
+    /// The popover is where it is at the page button, which starts 10 px before the line.
+    pub(super) fn render_back_with_go_to_page(
         &self,
-        t: &Theme,
-        input: gpui::Entity<TextInput>,
+        label: String,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let total = self.model.page_total().unwrap_or(0);
+    ) -> AnyElement {
+        let popover = self.render_go_to_page(cx);
+        self.render_back(label, cx)
+            .relative()
+            .children(popover.map(|popover| popover.left(px(-10.))))
+            .into_any_element()
+    }
+
+    fn render_go_to_page(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let t = self.theme;
+        let input = self.popovers.go_to_page.clone()?;
+        let total = self.model.page_total()?;
         let valid = self.go_to_page_target(cx).is_some();
         let go = ui::button("reader-go-to-page-go", Kind::Primary)
             .size(Size::Small)
@@ -132,7 +137,7 @@ impl ReaderView {
             .disabled(!valid)
             .build(t)
             .on_click(cx.listener(|view, _, _, cx| view.submit_go_to_page(cx)));
-        div()
+        let popover = div()
             .debug_selector(|| "reader-go-to-page-popover".into())
             .id("reader-go-to-page-popover")
             .a11y(A11y::labeled(
@@ -143,7 +148,6 @@ impl ReaderView {
             .tab_trap()
             .occlude()
             .absolute()
-            .left_0()
             .bottom(px(50.))
             .w(px(260.))
             .p(px(14.))
@@ -164,6 +168,7 @@ impl ReaderView {
                     .child(ui::sm(t).tnum().child(folio::page_range(total)))
                     .child(div().flex_1())
                     .child(go),
-            )
+            );
+        Some(popover)
     }
 }

@@ -867,3 +867,18 @@ fn two_jumps_on_the_last_page_before_a_frame_keep_the_book_read() {
         }
     }
 }
+
+#[test]
+fn only_a_voice_that_begins_on_the_last_page_keeps_the_end_of_a_finished_book() {
+    for shape in LAYOUTS {
+        let mut model = opened_again(shape).model;
+        model.begin_voice((0, 0));
+        assert_eq!(
+            model.end_ahead(),
+            None,
+            "{shape:?}: far before the last page"
+        );
+        model.begin_voice(model.listen_start());
+        assert!(model.end_ahead().is_some(), "{shape:?}: the last page");
+    }
+}
