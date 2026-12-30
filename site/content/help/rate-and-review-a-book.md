@@ -10,7 +10,7 @@ area = "book-page"
 Give a book a rating and a review when you want to remember what you thought of it.
 
 1. Open the page of the book, and click the tab "Review". You can also click the stars next to "your rating".
-2. Click a star to give that many stars. For a half star, ⌥-click on a Mac, Alt-click on Windows and Linux.
+2. Click a star at its right edge to give that many stars, or further left for a quarter, a half, or three quarters of it. With the keyboard, focus the stars and press the arrow keys: each press changes the rating by a quarter star.
 3. Type in "Your review". Readwyn saves the review about a second after you stop typing.
 4. If the review tells the story, turn on "Contains spoilers".
 5. To take the rating away, click "Clear rating".

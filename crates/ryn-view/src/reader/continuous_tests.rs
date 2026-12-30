@@ -378,3 +378,59 @@ fn a_reading_on_to_a_picture_goes_by_the_pages() {
     model.place.held.wait_for(Some(70));
     assert!(is_kept(&model, 8) && !is_kept(&model, 5));
 }
+
+fn at_place(chapters: usize, length: u32, place: (u32, u32)) -> ReaderModel {
+    let doc = model(1).doc;
+    let names = (0..chapters).map(|chapter| format!("c{chapter}.xhtml"));
+    let mut book = ReaderBook {
+        chapters: names.collect(),
+        chapter_lengths: vec![length; chapters],
+        ..doc.book
+    };
+    book.position = Some(ryn_api::ReadingPosition {
+        chapter: book.chapters[place.0 as usize].clone(),
+        offset: place.1,
+    });
+    ReaderModel::new(doc.source, book, doc.settings)
+}
+
+#[test]
+fn a_reading_on_keeps_the_end_of_a_finished_book_that_opens_again() {
+    let end = Some(ReadPlace {
+        chapter: 1,
+        offset: 100,
+        end: true,
+    });
+    assert_eq!(at_place(2, 100, (1, 100)).end_ahead_of(1, 100), end);
+    for (what, chapters, length, place) in [
+        ("one character before the end", 2, 100, (1, 99)),
+        ("the end of a chapter before", 2, 100, (0, 100)),
+        ("the start of one chapter of pictures", 1, 0, (0, 0)),
+    ] {
+        let model = at_place(chapters, length, place);
+        assert_eq!(model.end_ahead_of(place.0, place.1), None, "{what}");
+    }
+}
+
+#[test]
+fn a_reading_on_before_a_new_layout_goes_from_the_start_of_the_old_page() {
+    let mut model = at_place(2, 100, (1, 100));
+    let layout = self::model(1).pages.layouts[&0].clone();
+    model.pages.layouts.insert(1, layout);
+    model.place.spread = SpreadRef {
+        chapter: 1,
+        page: 9,
+    };
+    model.place.held.reach(1, 100);
+    model.use_settings(ReaderSettings {
+        font_size: Some(30.0),
+        ..model.doc.settings
+    });
+    assert_eq!(
+        model.place.target(),
+        Some(100),
+        "a layout must show the end"
+    );
+    let is_kept = |offset| model.end_ahead_of(1, offset).is_some();
+    assert!(is_kept(90) && !is_kept(89));
+}

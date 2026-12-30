@@ -1,9 +1,9 @@
 +++
 title = "Get your Kindle highlights and notes into your ebook library"
-description = "Plug in a Kindle that mounts as a drive, and a Device → Readwyn sync copies its highlights and notes into your library. Each book then exports as a Markdown file."
+description = "Plug in a Kindle, and a Device → Readwyn sync copies its highlights and notes into your library. Each book then exports as a Markdown file."
 date = 2026-11-11
 authors = ["Siddharth Venu"]
-updated = 2026-12-05
+updated = 2026-12-30
 draft = false
 
 [extra]
@@ -17,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-Connect the Kindle to your Mac with its cable, open “Sync” in Readwyn's sidebar, and review and apply the “Device → Readwyn” direction. It copies the highlights and notes of the books that are both on the Kindle and in your library, and from then on they sit in Readwyn's Notebook, by chapter, each with its page. This needs a Kindle that the Mac mounts as a drive, because Readwyn reads the files on the Kindle and has no other way in. [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate app on a Mac, such as Amazon's own Send to Kindle, to move files over a cable, and that models released earlier than 2024, the Scribe excepted, don't. A Kindle that needs such an app [doesn't mount as a drive](/blog/kindle-not-showing-up-on-mac/), so it's out of Readwyn's reach.
+Connect the Kindle to your Mac with its cable, open “Sync” in Readwyn's sidebar, and review and apply the “Device → Readwyn” direction. It copies the highlights and notes of the books that are both on the Kindle and in your library, and from then on they sit in Readwyn's Notebook, by chapter, each with its page. A Kindle that [doesn't mount as a drive](/blog/kindle-not-showing-up-on-mac/), such as a model released in 2024, works too: Readwyn reads its files over MTP, the Media Transfer Protocol.
 
 ## Where the highlights come from
 

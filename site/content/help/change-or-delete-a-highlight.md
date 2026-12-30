@@ -1,13 +1,13 @@
 +++
 title = "Change or delete a highlight or a note · Readwyn Help"
-description = "Give a highlight another colour in the book. Edit or remove its note, or delete the highlight, in the book or in the Notebook."
+description = "Give a highlight another colour in the book or on the book's page. Edit or remove its note, or delete the highlight, there or in the Notebook."
 weight = 30
 [extra]
 heading = "Change or delete a highlight or a note"
 area = "notes"
 +++
 
-Change a highlight when you chose the wrong colour, when you want to edit its note, or when you no longer want the mark. You can change the colour only in the book. You can change the note or delete the highlight in the book or in the Notebook.
+Change a highlight when you chose the wrong colour, when you want to edit its note, or when you no longer want the mark. You can change the colour in the book or on the book's page. You can change the note or delete the highlight there and in the Notebook.
 
 1. In the reader, click the highlight on the page. Its popover opens, with the note on top if the highlight has one.
 2. To change the colour, click another colour dot.
@@ -17,7 +17,7 @@ Change a highlight when you chose the wrong colour, when you want to edit its no
 
 ## In the Notebook or on the book's page
 
-Point at a highlight in the Notebook, or in the tab "Highlights" of the book's page. It shows "Copy", "Add note" or "Edit note", "Show context", "Show in book", and the bin button.
+Point at a highlight in the Notebook, or in the tab "Highlights" of the book's page. It shows "Copy", "Add note" or "Edit note", "Show context", "Show in book", and the bin button. On the book's page it also shows a button with its colour, for example "Colour: Yellow": click it to choose another colour.
 
 - In the note field, Return saves on a Mac, Enter on Windows and Linux. ⇧Return on a Mac, Shift+Enter on Windows and Linux, starts a new line. "Cancel" keeps the note as it was.
 - An empty note removes the note. The highlight stays.
