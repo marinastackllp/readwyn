@@ -540,7 +540,7 @@ fn a_failed_change_of_the_colour_can_be_made_again_in_the_same_popover() {
     assert_eq!(colour(vcx), Some(HighlightColor::Yellow));
     assert_eq!(
         names_of_role(vcx, Role::Alert),
-        ["The other computer is offline."]
+        ["The colour of the highlight was not saved. The other computer is offline."]
     );
     *fails.lock().unwrap() = false;
     update_reader(&view, vcx, |r, _, cx| {
@@ -748,7 +748,7 @@ const STORES: [(&str, Act, &str); 3] = [
             r.open_highlight(&highlight, cx);
             r.pick_color(HighlightColor::Green, cx);
         },
-        "The other computer is offline.",
+        "The colour of the highlight was not saved. The other computer is offline.",
     ),
 ];
 

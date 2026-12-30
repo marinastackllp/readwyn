@@ -294,13 +294,19 @@ impl ReaderView {
                         view.highlights_changed(chapter, cx);
                     }
                     Err(error) => {
-                        view.show_failure(error);
+                        let message = highlights::colour_not_saved_text(&error);
+                        view.model.doc.notices.show(Notice::failure(message));
                         view.model.roll_back_color(&id, color);
                     }
                 }
                 cx.notify();
             },
-            |result| Some(Change::HighlightNotStored(result.err()?.message)),
+            |result| {
+                let error = result.err()?;
+                Some(Change::HighlightNotStored(
+                    highlights::colour_not_saved_text(&error),
+                ))
+            },
         );
     }
 
@@ -335,7 +341,7 @@ impl ReaderView {
                     chapter,
                     undo,
                 })),
-                Err(error) => Err(error.message),
+                Err(error) => Err(highlights::not_deleted_text(&error)),
             },
             Self::delete_ended,
             |deleted| Some(Change::HighlightDeleted(deleted)),
