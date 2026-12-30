@@ -4,7 +4,7 @@ use ryn_view::reader::continuous::CursorAt;
 use ryn_view::reader::keyselect::KeyStep;
 use std::collections::HashMap;
 
-use super::without_frames_tests::{Reads, hear, opened_at, path_of};
+use super::without_frames_tests::{CHAPTERS, PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of};
 use super::*;
 
 /// VoiceOver at the open reader. It starts a new reading where the document asks for its cursor,
@@ -222,6 +222,35 @@ fn the_cursor_of_voiceover_stays_on_a_page_that_starts_in_a_broken_word(
         let cursor = vo.reader.read_with(vo.cx, cursor);
         let on_page = |at: &CursorAt| matches!(at, CursorAt::Line(line) if *line >= start);
         assert!(cursor.is_some_and(|(_, at)| on_page(&at)), "{cursor:?}");
+    });
+}
+
+/// The page after a new layout starts after the line that VoiceOver read. VoiceOver comes to the page,
+/// and a reading that goes on from the old line is no reading back.
+#[gpui::test]
+fn a_reading_from_the_old_line_after_the_cursor_moved_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    let last = CHAPTERS - 1;
+    let end = PARAGRAPHS * WORDS * 5;
+    let (book, view) = (Reads::default(), ReadingView::Scroll);
+    voiceover_at(cx, book, view, (last, end), |vo| {
+        let first = |reader: &ReaderView, _: &gpui::App| reader.shown_ranges()[0].1.start;
+        let line = vo.reader.read_with(vo.cx, first) + 10;
+        vo.act(|reader, cx| reader.reach(last, line, false, cx));
+        vo.cx.simulate_resize(gpui::size(px(700.), px(400.)));
+        vo.rest();
+        assert!(vo.reader.read_with(vo.cx, first) > line + 5);
+        let asked = vo.asked().expect("a line that shows");
+        vo.read(asked);
+        let cursor = |reader: &ReaderView, _: &gpui::App| reader.model.place.a11y_cursor;
+        let cursor = vo.reader.read_with(vo.cx, cursor);
+        let is_later = |at: CursorAt| matches!(at, CursorAt::Line(at) if at > line + 5);
+        assert!(cursor.is_some_and(|(_, at)| is_later(at)), "{cursor:?}");
+        vo.act(|reader, cx| reader.reach(last, line + 5, false, cx));
+        assert_eq!(vo.stored(), (path_of(last), end));
+        vo.act(|reader, cx| reader.reach(last, 0, false, cx));
+        assert!(vo.stored().1 < end, "a reading back");
     });
 }
 
