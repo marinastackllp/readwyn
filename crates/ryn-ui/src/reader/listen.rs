@@ -247,6 +247,8 @@ impl ReaderView {
             return true;
         }
         self.keep_place_without_frame(cx);
+        // The answer of the page to a word can change the way back to the voice.
+        let answers = !self.model.listen.is_answered();
         self.follow_voice(cx);
         // A state from before a choice of the voice menu would give the voice chip the old voice
         // again.
@@ -256,6 +258,10 @@ impl ReaderView {
                 return false;
             }
             let ended = matches!(view.model.listen.state.status, ListenStatus::Ended);
+            // A poll that changes nothing draws no frame.
+            let draws = answers
+                || state != view.model.listen.state
+                || matches!(state.status, ListenStatus::Off);
             if let Some(new) = view.model.listen.apply_state(state) {
                 if let Some(words) = reader_listen::spoken_chapter(&view.model.doc.book, &new) {
                     view.model.say(words);
@@ -266,7 +272,7 @@ impl ReaderView {
             if !ended && matches!(view.model.listen.state.status, ListenStatus::Ended) {
                 view.model.say(text!("reader-listen-ended"));
             }
-            true
+            draws
         });
         true
     }
