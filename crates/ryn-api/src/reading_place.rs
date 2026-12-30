@@ -245,7 +245,9 @@ pub fn paragraph_at(chapter: &RenderChapter, offset: u32) -> Option<(String, Vec
                 }
             }
         }
-        offsets.contains(&offset).then_some((text, offsets))
+        // An empty line can have the offset of the next text.
+        let holds = offsets.contains(&offset) && !text.trim().is_empty();
+        holds.then_some((text, offsets))
     }
     find_in_texts(chapter, |block| of_block(block, offset))
 }
