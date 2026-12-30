@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use super::*;
 
@@ -6,6 +7,7 @@ use super::*;
 struct FakeBookmarks {
     gone: Mutex<HashSet<PathBuf>>,
     moved: Mutex<HashMap<PathBuf, PathBuf>>,
+    waits_for_a_second_open: bool,
     stale: Mutex<HashSet<Vec<u8>>>,
     opened: Mutex<Vec<PathBuf>>,
     made: Mutex<u32>,
@@ -52,6 +54,11 @@ impl Bookmarks for FakeBookmarks {
         self.opened.lock().push(folder.clone());
         if let Some(with) = self.access.lock().get(bookmark) {
             self.opened_with.lock().push((folder.clone(), *with));
+        }
+        let limit = Instant::now() + Duration::from_millis(100);
+        while self.waits_for_a_second_open && self.opened.lock().len() < 2 && Instant::now() < limit
+        {
+            std::thread::sleep(Duration::from_millis(1));
         }
         Some(Opened {
             folder,
@@ -145,6 +152,28 @@ fn the_bookmark_of_a_moved_folder_opens_once_for_each_move() {
     fake.moved.lock().clear();
     assert!(server.open(&old), "the folder is back");
     assert_eq!(*fake.opened.lock(), [new, old]);
+}
+
+#[test]
+fn two_calls_at_the_same_time_open_a_bookmark_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks {
+        waits_for_a_second_open: true,
+        ..FakeBookmarks::default()
+    });
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/me/Books");
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.remember(books, FolderUse::Read).unwrap();
+
+    let server = FolderAccess::new(file, fake.clone());
+    std::thread::scope(|threads| {
+        let calls = [(); 2].map(|()| threads.spawn(|| server.open(books)));
+        for call in calls {
+            assert!(call.join().unwrap());
+        }
+    });
+    assert_eq!(*fake.opened.lock(), [books]);
 }
 
 #[test]

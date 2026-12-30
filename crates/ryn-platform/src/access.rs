@@ -68,8 +68,9 @@ pub struct FolderAccess {
     file: PathBuf,
     bookmarks: Arc<dyn Bookmarks>,
     selected: Mutex<HashMap<PathBuf, Option<String>>>,
-    /// The folder of each bookmark whose access this process started.
-    opened: Mutex<HashMap<String, PathBuf>>,
+    /// The folder of each bookmark whose access this process started. Each bookmark has its own
+    /// lock: a disk that does not answer must not block the other folders.
+    opened: Mutex<HashMap<String, Arc<Mutex<Option<PathBuf>>>>>,
 }
 
 impl FolderAccess {
@@ -204,31 +205,36 @@ impl FolderAccess {
             if !is_in(&entry.path) || !self.is_on(&entry.path, entry.volume.as_deref()) {
                 continue;
             }
-            let known = self.opened.lock().get(&entry.bookmark).cloned();
-            if let Some(folder) = known {
-                if is_in(&folder) {
-                    open = true;
-                    continue;
-                }
-                // Without this folder, the user moved it again, perhaps back to `path`.
-                if folder.exists() {
-                    continue;
-                }
-            }
             let Ok(bookmark) = base64::engine::general_purpose::STANDARD.decode(&entry.bookmark)
             else {
                 continue;
             };
-            let Some(opened) = self.bookmarks.open(&bookmark) else {
-                continue;
+            let started = self
+                .opened
+                .lock()
+                .entry(entry.bookmark.clone())
+                .or_default()
+                .clone();
+            let mut started = started.lock();
+            // Without its folder, the user moved it again, perhaps back to `path`.
+            let known = started.clone().filter(|f| is_in(f) || f.exists());
+            let (folder, stale) = match known {
+                Some(folder) => (folder, false),
+                None => {
+                    let Some(opened) = self.bookmarks.open(&bookmark) else {
+                        continue;
+                    };
+                    *started = Some(opened.folder.clone());
+                    (opened.folder, opened.stale)
+                }
             };
-            if is_in(&opened.folder) {
-                if opened.stale {
-                    self.renew(&entry.bookmark, &opened.folder, entry.access);
+            drop(started);
+            if is_in(&folder) {
+                if stale {
+                    self.renew(&entry.bookmark, &folder, entry.access);
                 }
                 open = true;
             }
-            self.opened.lock().insert(entry.bookmark, opened.folder);
         }
         open
     }
@@ -255,8 +261,11 @@ impl FolderAccess {
                 changed = true;
             }
         }
-        if changed && self.save(&file).is_ok() {
-            self.opened.lock().insert(new.bookmark, folder.to_owned());
+        if changed {
+            // Before the save: another thread reads the new bookmark from the file.
+            let started = Arc::new(Mutex::new(Some(folder.to_owned())));
+            self.opened.lock().insert(new.bookmark, started);
+            let _ = self.save(&file);
         }
     }
 }
