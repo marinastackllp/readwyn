@@ -147,16 +147,27 @@ impl ReaderModel {
     /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
     /// Call it before the move.
     pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
-        // The place that waits for a layout can be the end of the book, after the line that the
-        // screen reader read. VoiceOver reads the lines in view and moves no caret.
-        let held = &self.place.held;
-        let waits = self.place.target().is_some();
-        let showed = waits && held.caret() != CaretKeep::CanBeOld;
-        let caret = self.place.a11y_caret.filter(|_| showed);
-        let view = held.showed_from().filter(|_| waits);
-        let here = [caret, view].into_iter().flatten();
-        let here = here.fold(self.reading_place(), std::cmp::min);
+        let here = self.start_before_new_layout();
+        let here = here.unwrap_or_else(|| self.reading_place());
         self.end_ahead_if(here <= (chapter, offset))
+    }
+
+    /// Where the reading was, if no layout shows the place now. The place that waits for a layout can
+    /// be the end of the book, after the line that the screen reader read. VoiceOver reads the lines
+    /// in view and moves no caret.
+    fn start_before_new_layout(&self) -> Option<(u32, u32)> {
+        let target = self.place.target();
+        if target.is_none() && self.current_offset().is_some() {
+            return None;
+        }
+        let held = &self.place.held;
+        let showed = held.caret() != CaretKeep::CanBeOld;
+        let caret = self.place.a11y_caret.filter(|_| showed);
+        let target = target.map(|offset| (self.place.spread.chapter, offset));
+        [caret, held.showed_from(), target]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub fn end_ahead_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPlace> {

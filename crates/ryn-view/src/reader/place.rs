@@ -385,10 +385,15 @@ impl ReaderModel {
 
     pub(super) fn show_again(&mut self, place: Option<(u32, u32)>) {
         if let Some((chapter, offset)) = place {
-            let showed_from = self.start_in_view();
+            self.leave_view();
             self.place.spread = SpreadRef { chapter, page: 0 };
-            self.place.held.wait_again(offset, showed_from);
+            self.place.held.wait_again(offset);
         }
+    }
+
+    /// Call it before the layout of the view goes.
+    pub(super) fn leave_view(&mut self) {
+        self.place.held.leave_view(self.start_in_view());
     }
 
     pub fn current_offset(&self) -> Option<u32> {

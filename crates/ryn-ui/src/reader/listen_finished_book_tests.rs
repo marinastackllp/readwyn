@@ -321,20 +321,65 @@ fn a_screen_reader_that_reads_on_after_a_new_layout_keeps_a_finished_book(
     }
 }
 
-/// The screen reader reads a line that shows. Then the text gets larger, and it reads `word` in the
-/// same frame.
-fn read_before_the_new_layout(listening: &mut Listening<'_>, word: u32, puts_caret: bool) {
+type Change = fn(&mut ReaderView, &mut Context<ReaderView>);
+
+fn larger_text(reader: &mut ReaderView, cx: &mut Context<ReaderView>) {
+    let mut settings = reader.model.doc.settings;
+    settings.font_size = Some(30.0);
+    reader.set_settings(settings, cx);
+}
+
+fn note_of_another_device(reader: &mut ReaderView, cx: &mut Context<ReaderView>) {
+    let pages = &reader.model.pages;
+    let read = pages.chapter_reads[&LAST_CHAPTER];
+    let mut chapter = ryn_api::RenderChapter::clone(&pages.chapters[&LAST_CHAPTER]);
+    chapter.highlights.push(ryn_api::PlacedHighlight {
+        id: "note".into(),
+        start: 30,
+        end: 35,
+        color: ryn_api::HighlightColor::Yellow,
+        note: Some("A note".into()),
+    });
+    reader.keep_chapter(LAST_CHAPTER, read, chapter);
+    let layouts = &reader.model.pages.layouts;
+    assert!(!layouts.contains_key(&LAST_CHAPTER), "the note moves lines");
+    cx.notify();
+}
+
+const CHANGES: [(&str, Change); 3] = [
+    ("larger text", larger_text),
+    ("a note", note_of_another_device),
+    ("a note, then larger text", |reader, cx| {
+        note_of_another_device(reader, cx);
+        larger_text(reader, cx);
+    }),
+];
+
+#[derive(Clone, Copy)]
+struct Reading {
+    view: ReadingView,
+    change: (&'static str, Change),
+    word: u32,
+    puts_caret: bool,
+}
+
+fn read_before_the_new_layout(listening: &mut Listening<'_>, reading: Reading) {
+    let Reading {
+        view,
+        change: (change, act),
+        word,
+        puts_caret,
+    } = reading;
     assert_eq!(listening.percent(), 100, "the book is finished");
     let line = LAST - 40;
     assert!(listening.shows(LAST_CHAPTER, line), "the page of the end");
     read_line(listening, line, puts_caret);
+    // The end of `act` draws the new layout: the reading must be in the same `act`.
     listening.act(|reader, cx| {
-        let mut settings = reader.model.doc.settings;
-        settings.font_size = Some(30.0);
-        reader.set_settings(settings, cx);
+        act(reader, cx);
         reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx);
     });
-    let what = format!("puts the caret: {puts_caret}, the word {word}");
+    let what = format!("{view:?}, {change}, puts the caret: {puts_caret}, the word {word}");
     if word > line {
         assert_read(listening, (LAST + 1) * 5, &what);
     } else {
@@ -342,11 +387,18 @@ fn read_before_the_new_layout(listening: &mut Listening<'_>, word: u32, puts_car
     }
 }
 
-fn each_reading_before_the_new_layout(mut read: impl FnMut(ReadingView, u32, bool)) {
+fn each_reading_before_the_new_layout(mut read: impl FnMut(Reading)) {
     for view in VIEWS {
-        for puts_caret in CARETS {
-            for word in [LAST - 39, 0] {
-                read(view, word, puts_caret);
+        for change in CHANGES {
+            for puts_caret in CARETS {
+                for word in [LAST - 39, 0] {
+                    read(Reading {
+                        view,
+                        change,
+                        word,
+                        puts_caret,
+                    });
+                }
             }
         }
     }
@@ -357,11 +409,12 @@ fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_bo
     cx: &mut gpui::TestAppContext,
 ) {
     let start = (LAST_CHAPTER, 360);
-    each_reading_before_the_new_layout(|view, word, puts_caret| {
-        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+    each_reading_before_the_new_layout(|reading| {
+        let settings = in_view(reading.view);
+        listening_to(cx, Reads::default(), settings, start, |listening| {
             turn_to_the_end(listening);
             listening.act(ReaderView::stop_listening);
-            read_before_the_new_layout(listening, word, puts_caret);
+            read_before_the_new_layout(listening, reading);
         });
     });
 }
@@ -390,9 +443,9 @@ fn finished_book_that_opens_again(
 fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_book_that_opens_again(
     cx: &mut gpui::TestAppContext,
 ) {
-    each_reading_before_the_new_layout(|view, word, puts_caret| {
-        finished_book_that_opens_again(cx, view, |listening| {
-            read_before_the_new_layout(listening, word, puts_caret);
+    each_reading_before_the_new_layout(|reading| {
+        finished_book_that_opens_again(cx, reading.view, |listening| {
+            read_before_the_new_layout(listening, reading);
         });
     });
 }

@@ -49,7 +49,8 @@ pub struct PlacedCaret {
 #[derive(Debug)]
 pub struct HeldPlace {
     target: Option<u32>,
-    /// The start of the view that showed before the new layout that `target` waits for.
+    /// The start of the view that showed before its layout went. A layout that shows the place
+    /// makes it old.
     showed_from: Option<(u32, u32)>,
     /// Until the chapter loads, `target` is the place of the anchor, which can be of another file
     /// of the book.
@@ -205,9 +206,13 @@ impl HeldPlace {
     }
 
     /// No move: a new layout must show `target` again.
-    pub fn wait_again(&mut self, target: u32, showed_from: Option<(u32, u32)>) {
+    pub fn wait_again(&mut self, target: u32) {
         self.target = Some(target);
-        self.showed_from = showed_from;
+    }
+
+    /// No move: the layout of the view goes.
+    pub fn leave_view(&mut self, showed_from: Option<(u32, u32)>) {
+        self.showed_from = showed_from.or(self.showed_from);
     }
 
     /// No move: the pages of a new layout show the place.
