@@ -18,15 +18,7 @@ fn sec_the_ranges_of_a_tounicode_cmap_parse_in_linear_time() {
         let large = format!("<00000000> <{:08X}> <0041>\n", 4 * ranges);
         bfranges(std::iter::repeat_n(of_no_text, ranges).chain([large]))
     };
-    let kinds: [(&str, usize, &dyn Fn(usize) -> String); 2] = [
-        ("ranges of one code each", 150, &single),
-        (
-            "ranges of a code length that no text has, before one large range",
-            240,
-            &unmatched,
-        ),
-    ];
-    for (what, size, ranges) in kinds {
+    let assert_linear = |what: &str, size: usize, ranges: &dyn Fn(usize) -> String| {
         ryn_test_rules::cpu::assert_linear(
             what,
             size,
@@ -41,5 +33,11 @@ fn sec_the_ranges_of_a_tounicode_cmap_parse_in_linear_time() {
                 assert_eq!(first.as_deref(), Some("A"), "{what}");
             },
         );
-    }
+    };
+    assert_linear("ranges of one code each", 150, &single);
+    assert_linear(
+        "ranges of a code length that no text has, before one large range",
+        240,
+        &unmatched,
+    );
 }
