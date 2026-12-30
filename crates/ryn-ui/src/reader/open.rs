@@ -48,6 +48,7 @@ impl LibraryWindow {
         self.drop_late_edits();
         let asked = target.clone();
         let seq = self.state.book.opens.ask(target.clone());
+        let read = crate::shared::store_orders(cx).reader.begin_read();
         self.call(
             Some(text!("reader-opening")),
             cx,
@@ -56,6 +57,7 @@ impl LibraryWindow {
                 if !view.takes_open(seq, &asked, cx) {
                     return;
                 }
+                let settings = crate::shared::settings_of_open(&read, settings, cx);
                 let reader_library = asked.library;
                 let backend = view.backend.clone();
                 let private = view.state.apply_prepared_reader(private);

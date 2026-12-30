@@ -5163,6 +5163,23 @@ impl Window {
         None
     }
 
+    /// Readwyn: the quads of the last frame, in window pixels.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn painted_quads(&self) -> Vec<PaintQuad> {
+        let pixels = |scaled: ScaledPixels| px(scaled.0 / self.scale_factor);
+        let quads = self.rendered_frame.scene.quads.iter();
+        quads
+            .map(|quad| PaintQuad {
+                bounds: quad.bounds.map(pixels),
+                corner_radii: quad.corner_radii.map(|radius| pixels(*radius)),
+                background: quad.background,
+                border_widths: quad.border_widths.map(|width| pixels(*width)),
+                border_color: quad.border_color,
+                border_style: quad.border_style,
+            })
+            .collect()
+    }
+
     /// For testing: set the current modifier keys state.
     /// This does not generate any events.
     #[cfg(any(test, feature = "test-support"))]

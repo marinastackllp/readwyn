@@ -2,7 +2,7 @@ use gpui::{
     A11y, ClickEvent, Context, FontWeight, KeyDownEvent, Live, ParentElement, Role, Styled, div,
     prelude::*, px,
 };
-use ryn_api::{Script, ScriptFontUse};
+use ryn_api::{Backend, Script, ScriptFontUse};
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
 use ryn_view::open_stores::Touched;
 use ryn_view::settings::state::Confirm;
@@ -10,7 +10,7 @@ use ryn_view::settings::state::Confirm;
 use super::{Rows, SettingsWindow, list, list_row, row_text, small_button};
 use crate::assets::{Icon, icon};
 use crate::languages::fonts;
-use crate::shared::{Change, publish};
+use crate::shared::{Change, open_stores, publish};
 use crate::theme::Theme;
 use crate::ui::{self, Kind, TextStyled, c};
 
@@ -374,12 +374,11 @@ impl SettingsWindow {
                 },
                 cx,
             ),
-            None => self.change(
-                Touched::script_font(script),
-                cx,
-                move |backend| actions::remove(backend, script),
-                |view, (), cx| view.load_languages(cx),
-            ),
+            None => {
+                let remove = move |backend: &dyn Backend| actions::remove(backend, script);
+                let store = open_stores(cx).begin_change(Touched::script_font(script), remove);
+                self.run_store(store, cx, |view, (), cx| view.load_languages(cx));
+            }
         }
     }
 }

@@ -39,3 +39,10 @@ fn two_threads_in_the_call_do_not_wait_for_each_other() {
         until_the_other_threads_wait();
     });
 }
+
+#[test]
+fn a_lock_that_a_child_holds_for_a_moment_is_taken_after_it() {
+    let mut answers = [None, None, Some("the lock")].into_iter();
+    let lock = until_the_lock_is_free(|| answers.next().expect("no try after the lock"));
+    assert_eq!(lock, "the lock");
+}

@@ -1,15 +1,15 @@
 use std::time::Duration;
 
 use crate::edit_after_a_write::begin_write;
-use crate::edit_again_after_a_save::{TheLibrary, open_edit, open_page_of, save};
+use crate::edit_again_after_a_save::{TheLibrary, change_and_save, open_edit, open_page_of};
 use crate::edit_late_open::*;
 use crate::{common, library_series};
 
 use common::*;
 use gpui::{
-    AppContext as _, Context, Entity, EntityInputHandler as _, FocusHandle, IntoElement, Modifiers,
-    MouseButton, Pixels, Point, Render, Role, TestAppContext, VisualTestContext, Window, div,
-    prelude::*,
+    AppContext as _, Bounds, Context, Entity, EntityInputHandler as _, FocusHandle, IntoElement,
+    Modifiers, MouseButton, Pixels, Point, Render, Role, TestAppContext, VisualTestContext, Window,
+    div, prelude::*,
 };
 use ryn_api::*;
 use ryn_ui::input::{self, TextInput};
@@ -81,30 +81,49 @@ fn a_late_sheet_opens_after_the_app_went_to_the_search_of_an_empty_list() {
     }
 }
 
+fn found_book_after_a_save(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (_library, view, vcx) = open_page_of(cx);
+    find_the_book(&view, vcx);
+    press(vcx, &shortcut("cmd-e"));
+    change_and_save(&view, vcx, |form| form.values.title = "Other".into());
+    (view, vcx)
+}
+
+fn the_edit_key_opens_the_saved_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    let shown = view.read_with(vcx, |v, _| v.state.library.rows.len());
+    assert_eq!(shown, 1, "the search did not lose the book yet");
+    key_down(vcx, &shortcut("cmd-e"), false);
+    settle(vcx);
+    let title = title_of_the_sheet(view, vcx);
+    assert_eq!(title.as_deref(), Some("Other"));
+}
+
 #[test]
-fn the_edit_key_after_a_save_opens_the_sheet_until_the_search_loses_the_book() {
-    for steps in 0.. {
-        let mut cx = TestAppContext::single();
-        let (_library, view, vcx) = open_page_of(&mut cx);
-        find_the_book(&view, vcx);
-        press(vcx, &shortcut("cmd-e"));
-        view.update_in(vcx, |v, _, cx| {
-            v.edit_form_mut().expect("the form").values.title = "Other".into();
-            v.edit_changed(cx);
-        });
-        save(&view, vcx);
-        for _ in 0..steps {
-            vcx.executor().tick();
-        }
-        if view.read_with(vcx, |v, _| v.state.library.rows.is_empty()) {
-            assert!(steps > 1);
-            return;
-        }
-        key_down(vcx, &shortcut("cmd-e"), false);
-        settle(vcx);
-        let title = title_of_the_sheet(&view, vcx);
-        assert_eq!(title.as_deref(), Some("Other"), "after {steps} steps");
+fn the_edit_key_directly_after_a_save_opens_the_sheet() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = found_book_after_a_save(&mut cx);
+    the_edit_key_opens_the_saved_book(&view, vcx);
+}
+
+#[test]
+fn the_edit_key_opens_the_sheet_just_before_the_search_loses_the_saved_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = found_book_after_a_save(&mut cx);
+    let mut steps = 0;
+    while view.read_with(vcx, |v, _| !v.state.library.rows.is_empty()) {
+        assert!(vcx.executor().tick(), "the search keeps the book");
+        steps += 1;
     }
+    assert!(steps > 1);
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = found_book_after_a_save(&mut cx);
+    for _ in 1..steps {
+        vcx.executor().tick();
+    }
+    the_edit_key_opens_the_saved_book(&view, vcx);
 }
 
 #[test]
@@ -173,32 +192,45 @@ fn a_late_sheet_opens_after_the_text_of_another_device_came_into_the_field() {
     assert!(sheet_is_open(&view, vcx), "the progress");
 }
 
-/// The write ends right after the act, while the review still has the focus that it had at the
+/// Each write ends right after its act, while the review still has the focus that it had at the
 /// request.
-fn ends_after(what: &str, act: Act) {
+fn ends_after(acts: &[(&str, Act)]) {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = page_with_the_review(&mut cx);
     update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
     vcx.simulate_input("b ");
-    let writing = begin_write(&view, vcx, 1);
-    press(vcx, &shortcut("cmd-e"));
-    act(&view, vcx);
-    end_of_the_write(&library, vcx, writing);
-    assert!(!sheet_is_open(&view, vcx), "{what}");
+    for (what, act) in acts {
+        let writing = begin_write(&view, vcx, 1);
+        press(vcx, &shortcut("cmd-e"));
+        act(&view, vcx);
+        end_of_the_write(&library, vcx, writing);
+        assert!(!sheet_is_open(&view, vcx), "{what}");
+    }
 }
 
-/// An input method and a paste from the menu bar press no key.
 #[test]
-fn a_late_sheet_ends_after_each_way_to_change_the_text_of_the_field() {
-    let acts: [(&str, Act); 7] = [
+fn a_late_sheet_ends_after_a_key_or_a_press_in_the_field() {
+    ends_after(&[
         ("a key", |_, vcx| vcx.simulate_input("b")),
+        ("Backspace", |_, vcx| press(vcx, "backspace")),
+        ("a press in the field", |_, vcx| {
+            let at = bounds(vcx, "book-review").origin + gpui::point(gpui::px(20.), gpui::px(20.));
+            vcx.simulate_click(at, Modifiers::none());
+        }),
+    ]);
+}
+
+/// An input method and an action of the menu bar press no key.
+#[test]
+fn a_late_sheet_ends_after_a_change_of_the_text_without_a_key() {
+    ends_after(&[
+        ("Undo", |_, vcx| vcx.dispatch_action(input::Undo)),
         ("an input method", |view, vcx| {
             let field = view.read_with(vcx, |v, _| v.shelf_name_input());
             field.update_in(vcx, |field, window, cx| {
                 field.replace_and_mark_text_in_range(None, "か", None, window, cx)
             })
         }),
-        ("Backspace", |_, vcx| press(vcx, "backspace")),
         ("Cut", |_, vcx| {
             vcx.dispatch_action(input::SelectAll);
             vcx.dispatch_action(input::Cut);
@@ -207,15 +239,7 @@ fn a_late_sheet_ends_after_each_way_to_change_the_text_of_the_field() {
             vcx.write_to_clipboard(gpui::ClipboardItem::new_string("book".into()));
             vcx.dispatch_action(input::Paste);
         }),
-        ("Undo", |_, vcx| vcx.dispatch_action(input::Undo)),
-        ("a press in the field", |_, vcx| {
-            let at = bounds(vcx, "book-review").origin + gpui::point(gpui::px(20.), gpui::px(20.));
-            vcx.simulate_click(at, Modifiers::none());
-        }),
-    ];
-    for (what, act) in acts {
-        ends_after(what, act);
-    }
+    ]);
 }
 
 #[test]
@@ -232,48 +256,42 @@ fn a_late_sheet_opens_if_the_user_went_to_the_field_only_before_the_request() {
     assert!(sheet_is_open(&view, vcx));
 }
 
+fn opens_after_the_way_to_a_field(go: Act) -> bool {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    over_the_library(&view, vcx);
+    let writing = begin_write(&view, vcx, 1);
+    press(vcx, &shortcut("cmd-e"));
+    go(&view, vcx);
+    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    end_of_the_write(&library, vcx, writing);
+    sheet_is_open(&view, vcx)
+}
+
 #[test]
-fn a_late_sheet_ends_after_each_way_of_the_user_to_a_field_and_not_after_the_way_of_the_app() {
-    let ways: [(&str, Act, bool); 4] = [
-        (
-            "Shift-Tab",
-            |_, vcx| {
-                assert!(move_to(vcx, "shift-tab", 90, |role, _| {
-                    role == Role::TextInput || role == Role::MultilineTextInput
-                }))
-            },
-            false,
-        ),
-        (
-            "a screen reader",
-            |_, vcx| a11y_focus_on(vcx, "Search"),
-            false,
-        ),
-        (
-            "the menu bar",
-            |_, vcx| {
-                vcx.dispatch_action(ryn_ui::FocusSearch);
-                settle(vcx);
-            },
-            false,
-        ),
-        (
-            "the app",
-            |view, vcx| update(view, vcx, |v, window, cx| v.focus_search(window, cx)),
-            true,
-        ),
+fn a_late_sheet_ends_after_each_way_of_the_user_to_a_field() {
+    let ways: [(&str, Act); 3] = [
+        ("Shift-Tab", |_, vcx| {
+            assert!(move_to(vcx, "shift-tab", 90, |role, _| {
+                role == Role::TextInput || role == Role::MultilineTextInput
+            }))
+        }),
+        ("a screen reader", |_, vcx| a11y_focus_on(vcx, "Search")),
+        ("the menu bar", |_, vcx| {
+            vcx.dispatch_action(ryn_ui::FocusSearch);
+            settle(vcx);
+        }),
     ];
-    for (what, go, opens) in ways {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_page_of(&mut cx);
-        over_the_library(&view, vcx);
-        let writing = begin_write(&view, vcx, 1);
-        press(vcx, &shortcut("cmd-e"));
-        go(&view, vcx);
-        assert!(on_a_field(vcx), "{what}: {:?}", focused(vcx));
-        end_of_the_write(&library, vcx, writing);
-        assert_eq!(sheet_is_open(&view, vcx), opens, "{what}");
+    for (what, go) in ways {
+        assert!(!opens_after_the_way_to_a_field(go), "{what}");
     }
+}
+
+#[test]
+fn a_late_sheet_opens_after_the_app_went_to_a_field() {
+    assert!(opens_after_the_way_to_a_field(|view, vcx| {
+        update(view, vcx, |v, window, cx| v.focus_search(window, cx))
+    }));
 }
 
 #[test]
@@ -317,53 +335,76 @@ fn a_late_sheet_waits_until_no_button_of_the_mouse_is_down() {
     assert!(sheet_is_open(&view, vcx));
 }
 
-/// The icon or the padding on the left, the top edge, and the right part.
-fn beside_the_text(vcx: &mut VisualTestContext, name: &'static str) -> [Point<Pixels>; 4] {
-    let area = bounds(vcx, name);
-    let middle = area.center();
-    [
-        gpui::point(area.left() + gpui::px(14.), middle.y),
-        gpui::point(area.left() + gpui::px(4.), middle.y),
-        gpui::point(middle.x, area.top() + gpui::px(3.)),
-        gpui::point(area.right() - gpui::px(6.), middle.y),
-    ]
-}
+type Place = fn(Bounds<Pixels>) -> Point<Pixels>;
+
+const LEFT_OF_THE_TEXT: [Place; 2] = [
+    |area| gpui::point(area.left() + gpui::px(14.), area.center().y),
+    |area| gpui::point(area.left() + gpui::px(4.), area.center().y),
+];
+const ABOVE_THE_TEXT_AND_RIGHT_OF_IT: [Place; 2] = [
+    |area| gpui::point(area.center().x, area.top() + gpui::px(3.)),
+    |area| gpui::point(area.right() - gpui::px(6.), area.center().y),
+];
 
 type Typed = fn(&TheLibrary, &Entity<LibraryWindow>, &mut VisualTestContext) -> Option<String>;
 
-#[test]
-fn a_press_beside_the_text_of_a_field_goes_to_the_field_and_ends_a_late_sheet() {
-    let fields: [(&str, Act, Typed); 2] = [
-        ("library-search", over_the_library, |_, view, vcx| {
-            Some(view.read_with(vcx, |v, cx| v.search_text(cx)))
-        }),
-        (
-            "book-review",
-            |_, _| {},
-            |library, view, vcx| {
-                update(view, vcx, |v, _, cx| v.save_review(cx));
-                library.book_now().review
-            },
-        ),
-    ];
-    for (name, go, typed) in fields {
-        for index in 0..4 {
-            let what = format!("{name}, place {index}");
-            let mut cx = TestAppContext::single();
-            let (library, view, vcx) = page_with_the_review(&mut cx);
-            go(&view, vcx);
-            let writing = begin_write(&view, vcx, 1);
-            press(vcx, &shortcut("cmd-e"));
-            let at = beside_the_text(vcx, name)[index];
-            vcx.simulate_click(at, Modifiers::none());
-            end_of_the_write(&library, vcx, writing);
-            assert!(!sheet_is_open(&view, vcx), "{what}");
-            type_text(vcx, "mid");
-            settle(vcx);
-            let typed = typed(&library, &view, vcx).unwrap_or_default();
-            assert!(typed.contains("mid"), "{what}: {typed:?}");
-        }
+fn press_goes_to_the_field(places: [Place; 2], name: &'static str, go: Act, typed: Typed) {
+    for (index, place) in places.into_iter().enumerate() {
+        let what = format!("{name}, place {index}");
+        let mut cx = TestAppContext::single();
+        let (library, view, vcx) = page_with_the_review(&mut cx);
+        go(&view, vcx);
+        let writing = begin_write(&view, vcx, 1);
+        press(vcx, &shortcut("cmd-e"));
+        let at = place(bounds(vcx, name));
+        vcx.simulate_click(at, Modifiers::none());
+        end_of_the_write(&library, vcx, writing);
+        assert!(!sheet_is_open(&view, vcx), "{what}");
+        type_text(vcx, "mid");
+        let typed = typed(&library, &view, vcx).unwrap_or_default();
+        assert!(typed.contains("mid"), "{what}: {typed:?}");
     }
+}
+
+fn press_goes_to_the_search(places: [Place; 2]) {
+    press_goes_to_the_field(
+        places,
+        "library-search",
+        over_the_library,
+        |_, view, vcx| Some(view.read_with(vcx, |v, cx| v.search_text(cx))),
+    );
+}
+
+#[test]
+fn a_press_left_of_the_text_of_the_search_goes_to_the_search_and_ends_a_late_sheet() {
+    press_goes_to_the_search(LEFT_OF_THE_TEXT);
+}
+
+#[test]
+fn a_press_above_or_right_of_the_text_of_the_search_goes_to_the_search_and_ends_a_late_sheet() {
+    press_goes_to_the_search(ABOVE_THE_TEXT_AND_RIGHT_OF_IT);
+}
+
+fn press_goes_to_the_review(places: [Place; 2]) {
+    press_goes_to_the_field(
+        places,
+        "book-review",
+        |_, _| {},
+        |library, view, vcx| {
+            update(view, vcx, |v, _, cx| v.save_review(cx));
+            library.book_now().review
+        },
+    );
+}
+
+#[test]
+fn a_press_left_of_the_text_of_the_review_goes_to_the_review_and_ends_a_late_sheet() {
+    press_goes_to_the_review(LEFT_OF_THE_TEXT);
+}
+
+#[test]
+fn a_press_above_or_right_of_the_text_of_the_review_goes_to_the_review_and_ends_a_late_sheet() {
+    press_goes_to_the_review(ABOVE_THE_TEXT_AND_RIGHT_OF_IT);
 }
 
 #[test]

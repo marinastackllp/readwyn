@@ -41,7 +41,7 @@ fn the_libraries_show_with_the_error_if_the_settings_do_not_read() {
     let reply = reload_libraries(&UnreadSettings)
         .expect("the libraries read")
         .expect("the connection reads");
-    let _ = state.apply_libraries(reply.libraries, reply.services, reply.device_options);
+    let _ = state.apply_libraries(reply.libraries, reply.services, Some(reply.device_options));
 
     assert_eq!(state.library.current, Some(LibraryId("home".into())));
     assert_eq!(state.notices.message.as_deref(), Some(UNREAD));

@@ -102,11 +102,12 @@ impl SettingsWindow {
         };
         cx.notify();
         let service = request.service.clone();
-        self.change(
+        self.change_with_reply(
             Touched::service(&service),
             cx,
-            move |backend| Ok(actions::save_service_key(backend, &request)),
+            move |backend| actions::save_service_key(backend, &request),
             move |view, reply, cx| view.apply_service_key(service, reply, cx),
+            |reply| reply.saved.refusal(),
         );
     }
 
@@ -116,11 +117,12 @@ impl SettingsWindow {
         };
         cx.notify();
         let service = request.service.clone();
-        self.change(
+        self.change_with_reply(
             Touched::service(&service),
             cx,
-            move |backend| Ok(actions::remove_service_key(backend, &request)),
+            move |backend| actions::remove_service_key(backend, &request),
             move |view, reply, cx| view.apply_service_key(service, reply, cx),
+            |reply| reply.saved.refusal(),
         );
     }
 

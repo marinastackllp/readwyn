@@ -763,3 +763,9 @@ In GPUI 0.2.2, `VisualTestContext::debug_bounds` also gave an element that a new
 GPUI 0.2.2 keeps each drawn `RenderImage` in the memory of the graphics device until the app calls `App::drop_image`. `Window::holds_image` tells a test whether a window still holds a picture. The test is `crates/ryn-ui/src/book/share_tests.rs`.
 
 The changed file: `src/window.rs`.
+
+## The change: a test reads the quads of the last frame, at any display scale
+
+`VisualTestContext::painted_quads` gives a test the bounds, the corner radii, and the borders that the last frame painted. `VisualTestContext::simulate_scale_factor` changes the display scale, which GPUI 0.2.2 fixes at 2 in a test: a fault of the rounding shows only at a scale such as 1.25. The test is `crates/ryn-ui-layout/tests/checks/cover_rings.rs`.
+
+The changed files: `src/window.rs`, `src/app/test_context.rs`, and `src/platform/test/window.rs`.

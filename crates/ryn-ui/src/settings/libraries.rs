@@ -629,16 +629,17 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<Vec<std::path::PathBuf>> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(
+        self.change_with_reply(
             Touched::folder_access(),
             cx,
-            move |backend| Ok(work(backend)),
+            work,
             |view, reply, cx| {
                 if let Some(message) = view.state.command_line.apply_folders_reply(reply) {
                     view.state.message = Some(message);
                 }
                 cx.notify();
             },
+            not_saved,
         );
     }
 
@@ -785,8 +786,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_libraries(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("libraries", Self::load_libraries),
+            |orders| vec![&orders.libraries],
             cx,
             settings_actions::load_libraries,
             |view, reply, _| {

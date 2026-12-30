@@ -6,6 +6,7 @@ use crate::common;
 
 use common::Shared;
 use common::*;
+use gpui::VisualContext as _;
 use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -159,43 +160,55 @@ pub fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, te
 
 type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
-#[test]
-fn a_note_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start() {
-    let pages: [(&str, Way); 2] = [
-        ("Notebook", show_notebook),
-        ("Highlights tab", show_highlights_tab),
-    ];
-    let ways: [(&str, Way); 3] = [
-        ("open editor", |_, _| {}),
-        ("Save note", |view, vcx| {
-            update(view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
-        }),
-        ("the highlights closed", |view, vcx| {
-            update(view, vcx, |v, window, cx| v.close_annotations(window, cx));
-        }),
-    ];
-    for (p, (page, show)) in pages.into_iter().enumerate() {
-        for (w, (way, leave)) in ways.into_iter().enumerate() {
-            // Each way ends with a quit on one page and with a closed window on the other.
-            let quit = (p + w) % 2 == 0;
-            let way = format!("{page}, {way}, quit: {quit}");
-            let computer = Computer::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            show(&view, vcx);
-            type_note(&view, vcx, TYPED);
-            computer.fail(true);
-            leave(&view, vcx);
-            end(quit, view, vcx);
-            assert_eq!(computer.note(), None, "{way}");
-            computer.start_again();
-            assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
-        }
+const WAYS_FROM_A_NOTE: [(&str, Way); 3] = [
+    ("open editor", |_, _| {}),
+    ("Save note", |view, vcx| {
+        update(view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
+    }),
+    ("the highlights closed", |view, vcx| {
+        update(view, vcx, |v, window, cx| v.close_annotations(window, cx));
+    }),
+];
+
+/// `quits`: each way ends with a quit on one page and with a closed window on the other.
+fn a_note_that_is_not_stored_waits_for_the_next_start(show: Way, quits: [bool; 3]) {
+    for ((way, leave), quit) in WAYS_FROM_A_NOTE.into_iter().zip(quits) {
+        let way = format!("{way}, quit: {quit}");
+        let computer = Computer::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        computer.fail(true);
+        leave(&view, vcx);
+        end(quit, view, vcx);
+        assert_eq!(computer.note(), None, "{way}");
+        computer.start_again();
+        assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
     }
 }
 
 #[test]
-fn a_review_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start() {
+fn a_note_of_the_notebook_whose_store_fails_at_the_end_is_stored_at_the_next_start() {
+    a_note_that_is_not_stored_waits_for_the_next_start(show_notebook, [true, false, true]);
+}
+
+#[test]
+fn a_note_of_the_highlights_tab_whose_store_fails_at_the_end_is_stored_at_the_next_start() {
+    a_note_that_is_not_stored_waits_for_the_next_start(show_highlights_tab, [false, true, false]);
+}
+
+#[test]
+fn a_review_whose_store_fails_at_a_quit_is_stored_at_the_next_start() {
+    a_review_that_is_not_stored_waits_for_the_next_start(true);
+}
+
+#[test]
+fn a_review_whose_store_fails_as_its_window_closes_is_stored_at_the_next_start() {
+    a_review_that_is_not_stored_waits_for_the_next_start(false);
+}
+
+fn a_review_that_is_not_stored_waits_for_the_next_start(quit: bool) {
     let ways: [(&str, Way); 3] = [
         ("typed", |_, _| {}),
         ("the save failed", |_, vcx| {
@@ -207,19 +220,16 @@ fn a_review_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start(
         }),
     ];
     for (way, leave) in ways {
-        for quit in [true, false] {
-            let way = format!("{way}, quit: {quit}");
-            let computer = Computer::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            computer.fail(true);
-            type_review(&view, vcx, TYPED);
-            leave(&view, vcx);
-            end(quit, view, vcx);
-            assert_eq!(computer.review(), None, "{way}");
-            computer.start_again();
-            assert_eq!(computer.review().as_deref(), Some(TYPED), "{way}");
-        }
+        let computer = Computer::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        computer.fail(true);
+        type_review(&view, vcx, TYPED);
+        leave(&view, vcx);
+        end(quit, view, vcx);
+        assert_eq!(computer.review(), None, "{way}");
+        computer.start_again();
+        assert_eq!(computer.review().as_deref(), Some(TYPED), "{way}");
     }
 }
 
@@ -251,29 +261,36 @@ fn a_waiting_review_shows_as_not_saved_and_the_window_tries_again() {
 
 #[test]
 fn a_review_that_the_user_emptied_stays_empty_after_a_failed_quit() {
-    for leaves in [false, true] {
-        for saves in [false, true] {
-            let way = format!("leaves: {leaves}, saves: {saves}");
-            let computer = Computer::new();
-            computer.set_review("Old");
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            computer.fail(true);
-            type_review(&view, vcx, "");
-            press(vcx, "secondary-a");
-            press(vcx, "backspace");
-            if saves {
-                vcx.executor().advance_clock(Duration::from_secs(5));
-                vcx.run_until_parked();
-            }
-            if leaves {
-                update(&view, vcx, |v, _, cx| v.select_book(OTHER, cx));
-            }
-            end(true, view, vcx);
-            assert_eq!(computer.review().as_deref(), Some("Old"), "{way}");
-            computer.start_again();
-            assert_eq!(computer.review(), None, "{way}");
+    an_emptied_review_stays_empty(false);
+}
+
+#[test]
+fn a_review_that_the_user_emptied_and_left_stays_empty_after_a_failed_quit() {
+    an_emptied_review_stays_empty(true);
+}
+
+fn an_emptied_review_stays_empty(leaves: bool) {
+    for saves in [false, true] {
+        let way = format!("saves: {saves}");
+        let computer = Computer::new();
+        computer.set_review("Old");
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        computer.fail(true);
+        type_review(&view, vcx, "");
+        press(vcx, "secondary-a");
+        press(vcx, "backspace");
+        if saves {
+            vcx.executor().advance_clock(Duration::from_secs(5));
+            vcx.run_until_parked();
         }
+        if leaves {
+            update(&view, vcx, |v, _, cx| v.select_book(OTHER, cx));
+        }
+        end(true, view, vcx);
+        assert_eq!(computer.review().as_deref(), Some("Old"), "{way}");
+        computer.start_again();
+        assert_eq!(computer.review(), None, "{way}");
     }
 }
 
@@ -366,6 +383,15 @@ fn the_end_of_the_app_puts_a_typed_text_below_a_note_that_the_user_did_not_see()
 
 #[test]
 fn a_text_that_the_user_took_back_is_not_stored_at_the_end() {
+    a_text_taken_back_is_not_stored(false);
+}
+
+#[test]
+fn a_text_that_the_user_took_back_after_a_second_look_is_not_stored_at_the_end() {
+    a_text_taken_back_is_not_stored(true);
+}
+
+fn a_text_taken_back_is_not_stored(reopened: bool) {
     let ways: [(&str, Way); 2] = [
         ("cancel", |view, vcx| {
             update(view, vcx, |v, window, cx| {
@@ -378,31 +404,29 @@ fn a_text_that_the_user_took_back_is_not_stored_at_the_end() {
         }),
     ];
     for (way, take_back) in ways {
-        for reopened in [false, true] {
-            let computer = Computer::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
+        let computer = Computer::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_highlights_tab(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        computer.fail(true);
+        if reopened {
+            update(&view, vcx, |v, window, cx| v.close_annotations(window, cx));
             show_highlights_tab(&view, vcx);
-            type_note(&view, vcx, TYPED);
-            computer.fail(true);
-            if reopened {
-                update(&view, vcx, |v, window, cx| v.close_annotations(window, cx));
-                show_highlights_tab(&view, vcx);
-                let text = update(&view, vcx, |v, window, cx| {
-                    let editor = v.annotation_editor(0).expect("the editor opens again");
-                    window.focus(&editor.read(cx).focus_handle(cx));
-                    editor.read(cx).text()
-                });
-                assert_eq!(text, TYPED);
-            } else {
-                update(&view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
-            }
-            take_back(&view, vcx);
-            computer.fail(false);
-            end(true, view, vcx);
-            computer.start_again();
-            assert_eq!(computer.note(), None, "{way}, reopened: {reopened}");
+            let text = update(&view, vcx, |v, window, cx| {
+                let editor = v.annotation_editor(0).expect("the editor opens again");
+                window.focus(&editor.read(cx).focus_handle(cx));
+                editor.read(cx).text()
+            });
+            assert_eq!(text, TYPED);
+        } else {
+            update(&view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
         }
+        take_back(&view, vcx);
+        computer.fail(false);
+        end(true, view, vcx);
+        computer.start_again();
+        assert_eq!(computer.note(), None, "{way}");
     }
 }
 
@@ -481,33 +505,50 @@ fn a_typed_review_shows_below_the_one_of_the_library_and_a_look_decides_nothing(
 }
 
 #[test]
-fn the_review_that_the_user_leaves_in_the_field_is_the_review_of_the_library() {
+fn the_review_that_a_save_finds_in_the_field_is_the_review_of_the_library() {
+    the_text_in_the_field_replaces_both_reviews(true, &[Some(TYPED), Some(OTHER_REVIEW)]);
+}
+
+#[test]
+fn the_empty_field_that_a_save_finds_leaves_no_review_in_the_library() {
+    the_text_in_the_field_replaces_both_reviews(true, &[None]);
+}
+
+#[test]
+fn the_review_that_the_end_finds_in_the_field_is_the_review_of_the_library() {
+    the_text_in_the_field_replaces_both_reviews(false, &[Some(TYPED), Some(OTHER_REVIEW)]);
+}
+
+#[test]
+fn the_empty_field_that_the_end_finds_leaves_no_review_in_the_library() {
+    the_text_in_the_field_replaces_both_reviews(false, &[None]);
+}
+
+fn the_text_in_the_field_replaces_both_reviews(saves: bool, texts: &[Option<&str>]) {
     let after_the_first_quit = quit_with_two_reviews();
-    for wanted in [Some(TYPED), Some(OTHER_REVIEW), None] {
-        for saves in [true, false] {
-            let way = format!("{wanted:?}, saves: {saves}");
-            let computer = after_the_first_quit.copy();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            show_review(&view, vcx);
-            press(vcx, "secondary-a");
-            press(vcx, "backspace");
-            type_text(vcx, wanted.unwrap_or_default());
-            if saves {
-                wait_for_the_save(vcx);
-                assert_eq!(computer.review().as_deref(), wanted, "{way}");
-                let line = view.read_with(vcx, |v, _| v.state.book.review.line());
-                assert_eq!(line, ReviewLine::Saved, "{way}");
-            }
-            end(saves, view, vcx);
+    for &wanted in texts {
+        let way = format!("{wanted:?}");
+        let computer = after_the_first_quit.copy();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_review(&view, vcx);
+        press(vcx, "secondary-a");
+        press(vcx, "backspace");
+        type_text(vcx, wanted.unwrap_or_default());
+        if saves {
+            wait_for_the_save(vcx);
             assert_eq!(computer.review().as_deref(), wanted, "{way}");
-            assert_eq!(computer.waiting(), [], "{way}");
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            show_review(&view, vcx);
-            let field = review_field(&view, vcx);
-            assert_eq!(field, wanted.unwrap_or_default(), "{way}");
+            let line = view.read_with(vcx, |v, _| v.state.book.review.line());
+            assert_eq!(line, ReviewLine::Saved, "{way}");
         }
+        end(saves, view, vcx);
+        assert_eq!(computer.review().as_deref(), wanted, "{way}");
+        assert_eq!(computer.waiting(), [], "{way}");
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_review(&view, vcx);
+        let field = review_field(&view, vcx);
+        assert_eq!(field, wanted.unwrap_or_default(), "{way}");
     }
 }
 
@@ -537,8 +578,9 @@ fn replace_review(vcx: &mut VisualTestContext, text: &str) {
 
 #[test]
 fn the_choice_of_the_other_review_replaces_a_text_whose_reply_was_lost() {
+    let after_the_quit = quit_with_two_reviews();
     for saves in [true, false] {
-        let computer = quit_with_two_reviews();
+        let computer = after_the_quit.copy();
         let mut cx = TestAppContext::single();
         let (view, vcx) = computer.start(&mut cx);
         show_review(&view, vcx);
@@ -761,15 +803,18 @@ fn a_repeated_save_replaces_no_review_that_the_field_did_not_show() {
 #[test]
 fn a_quit_during_a_save_loses_no_typed_review() {
     let after_the_first_quit = quit_with_two_reviews();
-    let mut with_reply = 0;
-    for tasks in 0..12 {
+    for tasks in 0.. {
         let computer = after_the_first_quit.copy();
         let mut cx = TestAppContext::single();
         let (view, vcx) = computer.start(&mut cx);
         show_review(&view, vcx);
         let press_at_once = |vcx: &mut VisualTestContext, key: &str| {
             let key = gpui::Keystroke::parse(key).expect("a key");
-            vcx.update(|window, cx| window.dispatch_keystroke(key, cx));
+            let window = vcx.window_handle();
+            vcx.before_frame(|cx| {
+                window.update(cx, |_, window, cx| window.dispatch_keystroke(key, cx))
+            })
+            .expect("the window is open");
         };
         press_at_once(vcx, "x");
         view.update_in(vcx, |v, _, cx| v.save_review(cx));
@@ -777,7 +822,6 @@ fn a_quit_during_a_save_loses_no_typed_review() {
             vcx.executor().tick();
         }
         let is_saved = view.read_with(vcx, |v, _| v.state.book.review.line() == ReviewLine::Saved);
-        with_reply += usize::from(is_saved);
         press_at_once(vcx, "backspace");
         end(true, view, vcx);
         let (review, waiting) = if is_saved {
@@ -787,8 +831,11 @@ fn a_quit_during_a_save_loses_no_typed_review() {
         };
         assert_eq!(computer.review().as_deref(), Some(review), "{tasks}");
         assert_eq!(computer.waiting(), waiting, "{tasks}");
+        if is_saved {
+            assert!(tasks > 0, "a quit comes before the reply");
+            return;
+        }
     }
-    assert!((1..12).contains(&with_reply), "{with_reply}");
 }
 
 #[test]

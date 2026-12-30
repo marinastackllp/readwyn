@@ -330,7 +330,8 @@ impl SettingsWindow {
             return;
         }
         self.state.device_options = options;
-        let turn = shared::store_orders(cx).device_options.next();
+        shared::publish(Change::DefaultOptions(options), cx);
+        let turn = shared::store_orders(cx).device_options.defaults.next();
         self.save(
             Touched::device_options(None),
             turn,

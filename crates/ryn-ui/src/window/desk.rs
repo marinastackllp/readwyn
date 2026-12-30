@@ -118,6 +118,7 @@ pub struct LibraryDesk {
     pub(crate) held: Vec<HeldEntry>,
     pub(crate) late_edit: Option<super::late::LateEdit>,
     pub(crate) mouse_down: Vec<gpui::MouseButton>,
+    pub(crate) options_again: Option<Task<()>>,
 }
 
 pub(crate) struct ToastLeft {

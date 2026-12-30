@@ -96,7 +96,7 @@ fn a_reload_of_the_libraries_puts_the_defaults_only_into_an_e_reader_without_own
         name: "Main".to_owned(),
         data_folder: "/Users/reader/Readwyn/main".into(),
     }];
-    let _loads = state.apply_libraries(libraries.clone(), Ok(Vec::new()), Ok(defaults));
+    let _loads = state.apply_libraries(libraries.clone(), Ok(Vec::new()), Some(Ok(defaults)));
 
     let Some(request) = state.sync.device_options_request(DeviceOption::Merge) else {
         panic!("the options of the Kobo show");
@@ -106,9 +106,10 @@ fn a_reload_of_the_libraries_puts_the_defaults_only_into_an_e_reader_without_own
         Some(KEY),
         "the click is for the Kobo"
     );
-    let Ok(applied) = begin_device_option(&OpenStores::default(), request.clone())
-        .run(&backend)
-        .unwrap()
+    let Ok(applied) =
+        begin_device_option(&OpenStores::default(), &Default::default(), request.clone())
+            .run(&backend)
+            .unwrap()
     else {
         panic!("toggle_device_option failed");
     };
@@ -127,7 +128,7 @@ fn a_reload_of_the_libraries_puts_the_defaults_only_into_an_e_reader_without_own
     );
 
     state.sync.devices[0].key = None;
-    let _loads = state.apply_libraries(libraries, Ok(Vec::new()), Ok(defaults));
+    let _loads = state.apply_libraries(libraries, Ok(Vec::new()), Some(Ok(defaults)));
     assert_eq!(
         state.sync.shown_options(),
         Some(defaults),

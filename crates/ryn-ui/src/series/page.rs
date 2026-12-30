@@ -533,12 +533,7 @@ impl LibraryWindow {
                         )
                     })
                     // After the cover, so that its shadow stays under the rings.
-                    .children(
-                        hovered
-                            .then(|| ui::cover_rings(t, colors.ctrl_line))
-                            .into_iter()
-                            .flatten(),
-                    )
+                    .children(hovered.then(|| ui::cover_rings(t, colors.ctrl_line)))
                     .child(number_badge(t, &ryn_view::library::series_number(number)))
                     .when(finished, |d| d.child(finished_mark(t, id))),
             )

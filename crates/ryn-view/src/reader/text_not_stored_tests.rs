@@ -86,6 +86,17 @@ fn a_font_that_stays_says_so_once() {
 }
 
 #[test]
+fn an_error_that_says_what_failed_gets_no_second_sentence() {
+    for own in [
+        text!("client-server-did-not-start"),
+        text!("core-download-cannot-start"),
+    ] {
+        let complete = ApiError::other(own).marked(ryn_api::ErrorMark::SaysWhatFailed);
+        assert_eq!(setting_not_saved(complete).message, own);
+    }
+}
+
+#[test]
 fn a_change_that_is_not_stored_says_so_once_with_each_reason() {
     for reason in faults().into_iter().chain(reasons_of_a_library()) {
         let error = ApiError::other(reason.clone());

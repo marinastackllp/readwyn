@@ -48,6 +48,7 @@ impl LibraryWindow {
             OpenFileStart::Open { request, more } => (request, more),
         };
         let seq = self.state.book.opens.ask_file(&request.path);
+        let read = crate::shared::store_orders(cx).reader.begin_read();
         self.call_result(
             Some(ryn_text::text!("opened-opening")),
             cx,
@@ -81,6 +82,7 @@ impl LibraryWindow {
                         settings,
                         adding,
                     } => {
+                        let settings = crate::shared::settings_of_open(&read, settings, cx);
                         let mut bar = OutsideFile::new(file.id, file.copy, targets);
                         if adding && let Some(add) = view.state.book.opens.running_add(file.id) {
                             bar = bar.during(add);
