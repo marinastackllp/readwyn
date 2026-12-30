@@ -339,6 +339,7 @@ reader-highlight-colour-saved = ஹைலைட் இப்போது { $colo
 reader-highlight-made = { $colour } ஹைலைட் உருவாக்கப்பட்டது: “{ $text }”
 reader-highlight-made-no-text = { $colour } ஹைலைட் உருவாக்கப்பட்டது
 reader-highlight-not-saved = ஹைலைட் சேமிக்கப்படவில்லை. { $reason }
+reader-note-not-saved = குறிப்பு சேமிக்கப்படவில்லை. { $reason }
 reader-selection-add-note = குறிப்பைச் சேர்
 reader-selection-private = தனிப்பட்ட வாசிப்பில் ஹைலைட்டுகள் இல்லை
 reader-selection-copy-tip = நகலெடு { $shortcut }

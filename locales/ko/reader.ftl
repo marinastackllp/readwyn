@@ -332,6 +332,7 @@ reader-highlight-colour-saved = 하이라이트가 이제 { $colour }입니다
 reader-highlight-made = { $colour } 하이라이트 생성됨: “{ $text }”
 reader-highlight-made-no-text = { $colour } 하이라이트 생성됨
 reader-highlight-not-saved = 하이라이트를 저장하지 못했습니다. { $reason }
+reader-note-not-saved = 메모를 저장하지 못했습니다. { $reason }
 reader-selection-add-note = 메모 추가
 reader-selection-private = 비공개 읽기 중에는 하이라이트 없음
 reader-selection-copy-tip = 복사 { $shortcut }

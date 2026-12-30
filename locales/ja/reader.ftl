@@ -332,6 +332,7 @@ reader-highlight-colour-saved = ハイライトの色を{ $colour }にしまし�
 reader-highlight-made = { $colour }のハイライトを作成しました：「{ $text }」
 reader-highlight-made-no-text = { $colour }のハイライトを作成しました
 reader-highlight-not-saved = ハイライトは保存されませんでした。{ $reason }
+reader-note-not-saved = メモは保存されませんでした。{ $reason }
 reader-selection-add-note = メモを追加
 reader-selection-private = プライベート読書ではハイライトできません
 reader-selection-copy-tip = コピー { $shortcut }

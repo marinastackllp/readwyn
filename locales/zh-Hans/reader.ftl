@@ -328,6 +328,7 @@ reader-highlight-colour-saved = 高亮已改为{ $colour }
 reader-highlight-made = 已创建{ $colour }高亮：“{ $text }”
 reader-highlight-made-no-text = 已创建{ $colour }高亮
 reader-highlight-not-saved = 高亮未能保存。{ $reason }
+reader-note-not-saved = 笔记未能保存。{ $reason }
 reader-selection-add-note = 添加笔记
 reader-selection-private = 私密阅读时没有高亮
 reader-selection-copy-tip = 复制 { $shortcut }

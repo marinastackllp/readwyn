@@ -351,6 +351,7 @@ reader-highlight-colour-saved = O destaque agora é { $colour }
 reader-highlight-made = Destaque { $colour } criado: “{ $text }”
 reader-highlight-made-no-text = Destaque { $colour } criado
 reader-highlight-not-saved = O destaque não foi salvo. { $reason }
+reader-note-not-saved = A nota não foi salva. { $reason }
 reader-selection-add-note = Adicionar nota
 reader-selection-private = Nenhum destaque na leitura privada
 reader-selection-copy-tip = Copiar { $shortcut }

@@ -328,6 +328,7 @@ reader-highlight-colour-saved = 螢光標記現在是{ $colour }
 reader-highlight-made = 已建立{ $colour }螢光標記：「{ $text }」
 reader-highlight-made-no-text = 已建立{ $colour }螢光標記
 reader-highlight-not-saved = 未能儲存螢光標記。{ $reason }
+reader-note-not-saved = 未能儲存筆記。{ $reason }
 reader-selection-add-note = 加入筆記
 reader-selection-private = 私密閱讀時沒有螢光標記
 reader-selection-copy-tip = 拷貝 { $shortcut }

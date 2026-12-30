@@ -339,6 +339,7 @@ reader-highlight-colour-saved = Die Markierung hat jetzt die Farbe { $colour }
 reader-highlight-made = Markierung in { $colour } erstellt: „{ $text }“
 reader-highlight-made-no-text = Markierung in { $colour } erstellt
 reader-highlight-not-saved = Die Markierung wurde nicht gespeichert. { $reason }
+reader-note-not-saved = Die Notiz wurde nicht gespeichert. { $reason }
 reader-selection-add-note = Notiz hinzufügen
 reader-selection-private = Keine Markierungen beim privaten Lesen
 reader-selection-copy-tip = Kopieren { $shortcut }

@@ -351,6 +351,7 @@ reader-highlight-colour-saved = Ora l’evidenziazione è in { $colour }
 reader-highlight-made = Evidenziazione in { $colour } creata: “{ $text }”
 reader-highlight-made-no-text = Evidenziazione in { $colour } creata
 reader-highlight-not-saved = L’evidenziazione non è stata salvata. { $reason }
+reader-note-not-saved = La nota non è stata salvata. { $reason }
 reader-selection-add-note = Aggiungi nota
 reader-selection-private = Nessuna evidenziazione nella lettura privata
 reader-selection-copy-tip = Copia { $shortcut }

@@ -363,6 +363,7 @@ reader-highlight-colour-saved = Nowy kolor zakreślenia: { $colour }
 reader-highlight-made = Utworzono zakreślenie, kolor { $colour }: „{ $text }”
 reader-highlight-made-no-text = Utworzono zakreślenie, kolor { $colour }
 reader-highlight-not-saved = Nie zapisano zakreślenia. { $reason }
+reader-note-not-saved = Nie zapisano notatki. { $reason }
 reader-selection-add-note = Dodaj notatkę
 reader-selection-private = Brak zakreśleń podczas prywatnego czytania
 reader-selection-copy-tip = Kopiuj { $shortcut }

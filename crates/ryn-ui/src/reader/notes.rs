@@ -3,7 +3,7 @@ use ryn_view::book::{NoteEdit, UndoDelete};
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
 use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
-use ryn_view::reader::unsaved::{NoteStore, Page, UnsavedNotes};
+use ryn_view::reader::unsaved::{NoteStore, Page, UnsavedNotes, note_not_saved_text};
 
 use super::*;
 
@@ -190,7 +190,8 @@ impl ReaderView {
                     }
                     Err(_) if view.model.pages.closed => return false,
                     Err(error) => {
-                        view.model.doc.notices.show(Notice::failure(error.message));
+                        let message = note_not_saved_text(&error.message);
+                        view.model.doc.notices.show(Notice::failure(message));
                         failed(view, &note, cx);
                     }
                 }

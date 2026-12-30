@@ -339,6 +339,7 @@ reader-highlight-colour-saved = The highlight is now { $colour }
 reader-highlight-made = { $colour } highlight made: “{ $text }”
 reader-highlight-made-no-text = { $colour } highlight made
 reader-highlight-not-saved = The highlight was not saved. { $reason }
+reader-note-not-saved = The note was not saved. { $reason }
 reader-selection-add-note = Add note
 reader-selection-private = No highlights in private reading
 reader-selection-copy-tip = Copy { $shortcut }

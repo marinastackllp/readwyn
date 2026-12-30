@@ -339,6 +339,7 @@ reader-highlight-colour-saved = Kleur van de markering: { $colour }
 reader-highlight-made = Markering ({ $colour }) gemaakt: ‘{ $text }’
 reader-highlight-made-no-text = Markering ({ $colour }) gemaakt
 reader-highlight-not-saved = De markering is niet bewaard. { $reason }
+reader-note-not-saved = De notitie is niet bewaard. { $reason }
 reader-selection-add-note = Voeg notitie toe
 reader-selection-private = Geen markeringen bij privé lezen
 reader-selection-copy-tip = Kopieer { $shortcut }
