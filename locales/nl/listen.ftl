@@ -123,3 +123,4 @@ listen-picker-natural-alone-spoken = Natuurlijke stemmen: één download van { $
 listen-picker-standard-spoken = Standaardstemmen: { $sizes } per stem
 listen-picker-natural-ready-spoken = Natuurlijke stemmen: klaar
 listen-picker-done = Gereed
+listen-audiobook-not-made = Het luisterboek is niet gemaakt. { $reason }

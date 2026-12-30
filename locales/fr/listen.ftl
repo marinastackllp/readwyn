@@ -131,3 +131,4 @@ listen-picker-natural-alone-spoken = Voix naturelles : un seul téléchargement
 listen-picker-standard-spoken = Voix standard : { $sizes } par voix
 listen-picker-natural-ready-spoken = Voix naturelles : prêtes
 listen-picker-done = Terminé
+listen-audiobook-not-made = Le livre audio n’a pas été créé. { $reason }

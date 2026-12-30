@@ -123,3 +123,4 @@ listen-picker-natural-alone-spoken = 自然語音：只需下載一次，{ $size
 listen-picker-standard-spoken = 標準語音：每個語音 { $sizes }
 listen-picker-natural-ready-spoken = 自然語音：已就緒
 listen-picker-done = 完成
+listen-audiobook-not-made = 有聲書未建立。{ $reason }

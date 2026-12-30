@@ -123,3 +123,4 @@ listen-picker-natural-alone-spoken = 자연스러운 음성: { $size } 한 번 �
 listen-picker-standard-spoken = 표준 음성: 음성당 { $sizes }
 listen-picker-natural-ready-spoken = 자연스러운 음성: 준비됨
 listen-picker-done = 완료
+listen-audiobook-not-made = 오디오북을 생성하지 못했습니다. { $reason }

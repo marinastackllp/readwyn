@@ -123,3 +123,4 @@ listen-picker-natural-alone-spoken = இயற்கையான குரல்
 listen-picker-standard-spoken = வழக்கமான குரல்கள்: ஒவ்வொரு குரலுக்கும் { $sizes }
 listen-picker-natural-ready-spoken = இயற்கையான குரல்கள்: தயார்
 listen-picker-done = முடிந்தது
+listen-audiobook-not-made = ஒலிப்புத்தகம் உருவாக்கப்படவில்லை. { $reason }

@@ -123,3 +123,4 @@ listen-picker-natural-alone-spoken = ナチュラル音声：{ $size }を1回で
 listen-picker-standard-spoken = 標準音声：音声ごとに{ $sizes }
 listen-picker-natural-ready-spoken = ナチュラル音声：準備完了
 listen-picker-done = 完了
+listen-audiobook-not-made = オーディオブックは作成されませんでした。{ $reason }

@@ -123,3 +123,4 @@ listen-picker-natural-alone-spoken = Natürliche Stimmen: ein Download von { $si
 listen-picker-standard-spoken = Standardstimmen: { $sizes } pro Stimme
 listen-picker-natural-ready-spoken = Natürliche Stimmen: bereit
 listen-picker-done = Fertig
+listen-audiobook-not-made = Das Hörbuch wurde nicht erstellt. { $reason }

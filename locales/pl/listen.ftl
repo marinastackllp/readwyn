@@ -123,3 +123,4 @@ listen-picker-natural-alone-spoken = Głosy naturalne: jedno pobieranie ({ $size
 listen-picker-standard-spoken = Głosy standardowe: { $sizes } na każdy głos
 listen-picker-natural-ready-spoken = Głosy naturalne: gotowe
 listen-picker-done = Gotowe
+listen-audiobook-not-made = Audiobook nie został utworzony. { $reason }
