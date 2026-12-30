@@ -588,15 +588,20 @@ impl Offline {
         file: &Path,
         for_reader: bool,
     ) -> ApiResult<()> {
-        if self.keep_files(library, (detail, seen), None, for_reader)? {
-            return Ok(());
-        }
-        // Without the hold of the state: the copy of a large file is slow, and a page turn waits for
-        // the hold.
-        let new_epub = self.copy_epub(library, file)?;
-        let kept = self.keep_files(library, (detail, seen), Some(&new_epub), for_reader);
-        let _ = ryn_api::fs_retry::remove_file(&new_epub);
-        kept.map(drop)
+        let server = self
+            .dir()
+            .ok_or_else(|| ApiError::invalid(text!("client-books-always-available")))?;
+        crate::chosen_server::with_offline(server, || {
+            if self.keep_files(library, (detail, seen), None, for_reader)? {
+                return Ok(());
+            }
+            // Without the hold of the state: the copy of a large file is slow, and a page turn waits
+            // for the hold.
+            let new_epub = self.copy_epub(library, file)?;
+            let kept = self.keep_files(library, (detail, seen), Some(&new_epub), for_reader);
+            let _ = ryn_api::fs_retry::remove_file(&new_epub);
+            kept.map(drop)
+        })
     }
 
     /// Not in the folder of the book: the close of a reader can remove that folder.
@@ -846,7 +851,7 @@ impl Offline {
             annotations,
         });
         drop(open);
-        // Only after the line above closed the document of the older EPUB.
+        // Only after *open closed the document of the older EPUB.
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let path = entry.path();
             let name = entry.file_name();
