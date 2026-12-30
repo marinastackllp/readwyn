@@ -45,7 +45,6 @@ fn answers(book: &Reads) {
     };
 }
 
-/// The starts that the backend got: the place and the voice.
 fn starts(listening: &Listening<'_>) -> Vec<((String, u32), Option<String>)> {
     let starts = listening.backend.starts.lock().unwrap();
     let start = |asked: &ryn_api::ListenRequest| {
