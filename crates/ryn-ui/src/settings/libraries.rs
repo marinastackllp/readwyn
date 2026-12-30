@@ -393,6 +393,9 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let job = job.id;
                     this.call(
+                        |reason| {
+                            ryn_text::text!("settings-libraries-work-not-stopped", reason = reason)
+                        },
                         cx,
                         move |backend| settings_actions::stop_job(backend, job),
                         |view, (), cx| view.load_jobs(cx),
@@ -639,7 +642,7 @@ impl SettingsWindow {
                 }
                 cx.notify();
             },
-            not_saved,
+            |reply| after_close(reply.map_err(setting_not_saved), |_| None),
         );
     }
 
@@ -691,15 +694,16 @@ impl SettingsWindow {
                         cx.notify();
                         // The reply carries its error, so the group leaves "Installing…" also when
                         // the install fails.
-                        this.call(
+                        this.run_past_close(
                             cx,
-                            |backend| Ok(command_line::install(backend)),
+                            |backend| Some(command_line::install(backend)),
                             |view, reply, _| {
                                 if let Some(message) = view.state.command_line.apply_install(reply)
                                 {
                                     view.state.message = Some(message);
                                 }
                             },
+                            |reply| after_close(reply, |_| None),
                         );
                     }))
                 })
@@ -736,8 +740,9 @@ impl SettingsWindow {
             .child(field(t, self.edited_input(), window, cx))
     }
 
-    fn compact(&mut self, library: LibraryId, cx: &mut Context<Self>) {
+    pub(super) fn compact(&mut self, library: LibraryId, cx: &mut Context<Self>) {
         self.call(
+            |reason| ryn_text::text!("settings-libraries-space-not-freed", reason = reason),
             cx,
             move |backend| settings_actions::compact(backend, &library),
             |view, job, cx| {
@@ -822,6 +827,7 @@ impl SettingsWindow {
         self.store(
             Touched::default(),
             turn,
+            Some(Change::Libraries),
             cx,
             move |backend| settings_actions::set_library_order(backend, &order),
             |view, cx| view.run_reload(state::library_order_set(), cx),

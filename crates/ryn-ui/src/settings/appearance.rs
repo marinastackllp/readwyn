@@ -190,6 +190,7 @@ impl SettingsWindow {
         self.save(
             Touched::default(),
             turn,
+            None,
             cx,
             move |backend| store.set(backend, appearance),
             |_, _| {},

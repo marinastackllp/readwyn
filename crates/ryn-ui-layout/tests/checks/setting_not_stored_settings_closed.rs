@@ -71,7 +71,7 @@ fn one_window_says_it(
     match in_settings {
         Some(said) => {
             assert_ne!(closes_after, Some(0));
-            assert_eq!(said, "The disk is full.");
+            assert_eq!(said, NOT_SAVED);
             assert_eq!(in_library, [""; 0]);
         }
         None => {

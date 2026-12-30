@@ -3,6 +3,7 @@ use gpui::{
     prelude::*, px,
 };
 use ryn_api::{Backend, Script, ScriptFontUse};
+use ryn_view::failure::not_done;
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
 use ryn_view::open_stores::Touched;
 use ryn_view::settings::state::Confirm;
@@ -188,6 +189,7 @@ impl SettingsWindow {
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.call(
+                        |reason| ryn_text::text!("shared-download-not-stopped", reason = reason),
                         cx,
                         move |backend| actions::stop(backend, script),
                         |view, (), cx| view.load_languages(cx),
@@ -327,6 +329,7 @@ impl SettingsWindow {
         cx.notify();
         self.change(
             Touched::language(),
+            Some(Change::Languages),
             cx,
             move |backend| actions::choose(backend, &request),
             |_, (), cx| publish(Change::Languages, cx),
@@ -334,10 +337,12 @@ impl SettingsWindow {
     }
 
     fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        self.call(
+        self.call_and_tell(
+            |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,
             move |backend| actions::download(backend, script),
             |_, (), cx| publish(Change::Languages, cx),
+            |()| Some(Change::Languages),
         );
     }
 
@@ -349,6 +354,7 @@ impl SettingsWindow {
     ) {
         self.change(
             Touched::script_font(script),
+            None,
             cx,
             move |backend| actions::set_use(backend, script, used),
             |view, (), cx| {
@@ -375,9 +381,13 @@ impl SettingsWindow {
                 cx,
             ),
             None => {
-                let remove = move |backend: &dyn Backend| actions::remove(backend, script);
+                let remove = move |backend: &dyn Backend| {
+                    actions::remove(backend, script).map_err(not_done(|reason| {
+                        ryn_text::text!("reader-font-not-removed", reason = reason)
+                    }))
+                };
                 let store = open_stores(cx).begin_change(Touched::script_font(script), remove);
-                self.run_store(store, cx, |view, (), cx| view.load_languages(cx));
+                self.run_store(store, cx, |view, (), cx| view.load_languages(cx), |()| None);
             }
         }
     }

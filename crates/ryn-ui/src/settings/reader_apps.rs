@@ -90,7 +90,7 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(Touched::server(), cx, work, |view, (), cx| {
+        self.change(Touched::server(), None, cx, work, |view, (), cx| {
             view.load_reader_apps(cx)
         });
     }
@@ -139,9 +139,15 @@ impl SettingsWindow {
         };
         self.opds.state.add_error = None;
         // The end of the app does not wait for it: nobody would see the password of the reader app.
-        self.call(
+        self.run_past_close(
             cx,
-            move |backend| Ok(actions::add_reader_app(backend, &request)),
+            move |backend| {
+                Some(
+                    actions::add_reader_app(backend, &request).map_err(not_done(|reason| {
+                        ryn_text::text!("settings-reader-apps-not-added", reason = reason)
+                    })),
+                )
+            },
             |view, added, cx| match added {
                 Ok(added) => {
                     view.opds.state.apply_added(added);
@@ -153,6 +159,7 @@ impl SettingsWindow {
                     }
                 }
             },
+            |added| after_close(added, |_| None),
         );
     }
 

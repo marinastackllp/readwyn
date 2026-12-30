@@ -6,12 +6,45 @@ use super::quit_stores_a_choice_tests::{
     CONNECTIONS, Choice, NAMES, REMOVALS, SERVER, SERVICES, SETTINGS, ThisMac, opened,
 };
 use super::*;
-use ryn_api::ApiError;
+use ryn_api::{ApiError, DeviceBackup, DeviceInfo, DeviceKind};
 use ryn_text::text;
 
 const NOT_SAVED: &str = "The setting was not saved. The disk is full.";
 const FULL: &str = "The disk is full.";
-const NOT_ADDED: &str = "The language was not added. The disk is full.";
+
+fn not_done(what: &str) -> String {
+    let what = match what {
+        "voices of de" => "The language was not added.",
+        "no font Tamil" => "The font was not removed.",
+        "new library Comics" => "The library was not created.",
+        "library home is Novels" => "The name of the library was not saved.",
+        "e-reader kobo is Some(\"Libra\")" => "The name of the device was not saved.",
+        "no computer mac" => "The device was not removed.",
+        "no reader app app" => "The reader app was not removed.",
+        "no e-reader kobo" => "The e-reader was not forgotten.",
+        "no dictionary a" => "The dictionary was not removed.",
+        "no pack pack" => "The voices were not removed.",
+        "no service goodreads" => "The service was not disconnected.",
+        "no offline books" => "The offline books were not removed.",
+        "no 3D materials" => "The materials were not removed.",
+        "no library kids" => "The library was not deleted.",
+        "new file ReaderApps" => "The file was not reset.",
+        "service goodreads" => "The service was not connected.",
+        "key of goodreads: typed" => "The key was not saved.",
+        "no key of goodreads" => "The key was not removed.",
+        "level of mac: Reading" => "The request was not answered.",
+        "ask for Admin" => "The request was not sent.",
+        "connect to study.local" | "this computer" | "no server study" | "ask to pair" => {
+            "The connection was not changed."
+        }
+        "backup" => "The backup was not restored.",
+        "compact" => "The space was not freed.",
+        "download" => "The download did not start.",
+        "new reader app" => "The reader app was not added.",
+        _ => "The setting was not saved.",
+    };
+    format!("{what} {FULL}")
+}
 
 type InLibrary = Rc<RefCell<Vec<String>>>;
 
@@ -69,17 +102,13 @@ fn settings_shows_each_failure(choices: &[(Choice, &str)]) {
         settings.update(&mut cx, choice).unwrap();
         cx.run_until_parked();
         let said = settings.update(&mut cx, |view, _, _| in_settings(view));
-        let words = match *what {
-            "voices of de" => NOT_ADDED,
-            _ => FULL,
-        };
-        assert_eq!(said.unwrap(), [words], "{what}");
+        assert_eq!(said.unwrap(), [not_done(what)], "{what}");
     }
     assert_eq!(in_library.take(), [""; 0]);
 }
 
 #[track_caller]
-fn the_library_shows_each_failure(choices: &[(Choice, &str)], words: fn(&str) -> &'static str) {
+fn the_library_shows_each_failure(choices: &[(Choice, &str)]) {
     let mut cx = gpui::TestAppContext::single();
     let (_, settings, in_library) = opened_with(&mut cx, ApiError::other(FULL));
     for (choice, _) in choices {
@@ -89,46 +118,143 @@ fn the_library_shows_each_failure(choices: &[(Choice, &str)], words: fn(&str) ->
     cx.run_until_parked();
     let mut said = in_library.take();
     said.sort_unstable();
-    let mut expected: Vec<_> = choices.iter().map(|(_, what)| words(what)).collect();
+    let mut expected: Vec<_> = choices.iter().map(|(_, what)| not_done(what)).collect();
     expected.sort_unstable();
     assert_eq!(said, expected);
 }
 
 #[test]
 fn a_setting_that_is_not_stored_after_settings_closed_says_so_in_the_library() {
-    the_library_shows_each_failure(SETTINGS, |what| match what {
-        "no font Tamil" => FULL,
-        "voices of de" => NOT_ADDED,
-        _ => NOT_SAVED,
-    });
+    the_library_shows_each_failure(SETTINGS);
 }
 
 #[test]
 fn a_name_that_is_not_stored_after_settings_closed_says_so_in_the_library() {
-    the_library_shows_each_failure(NAMES, |_| FULL);
+    the_library_shows_each_failure(NAMES);
 }
 
 #[test]
 fn a_removal_that_fails_after_settings_closed_says_so_in_the_library() {
-    the_library_shows_each_failure(REMOVALS, |_| FULL);
+    the_library_shows_each_failure(REMOVALS);
 }
 
 #[test]
 fn a_change_of_a_service_that_fails_after_settings_closed_says_so_in_the_library() {
-    the_library_shows_each_failure(SERVICES, |_| FULL);
+    the_library_shows_each_failure(SERVICES);
 }
 
 #[test]
 fn a_change_of_the_server_that_fails_after_settings_closed_says_so_in_the_library() {
-    the_library_shows_each_failure(SERVER, |what| match what {
-        "level of mac: Reading" | "ask for Admin" => FULL,
-        _ => NOT_SAVED,
-    });
+    the_library_shows_each_failure(SERVER);
 }
 
 #[test]
 fn a_change_of_the_connection_that_fails_after_settings_closed_says_so_in_the_library() {
-    the_library_shows_each_failure(CONNECTIONS, |_| FULL);
+    the_library_shows_each_failure(CONNECTIONS);
+}
+
+fn restore_a_backup(
+    view: &mut SettingsWindow,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) {
+    let name = "2026-12-03T20-19-47Z";
+    let backup = DeviceBackup {
+        name: name.into(),
+        kind: DeviceKind::Kobo,
+        device: None,
+        time: name.into(),
+        files: Vec::new(),
+    };
+    let connected = [DeviceInfo {
+        kind: DeviceKind::Kobo,
+        ..DeviceInfo::default()
+    }];
+    assert_eq!(view.state.backups.apply_list(Ok(vec![backup])), None);
+    assert!(view.state.backups.ask_restore(name, &[], &connected));
+    view.restore(false, window, cx);
+}
+
+/// The end of the app does not wait for these.
+const STEPS: &[(Choice, &str)] = &[
+    (restore_a_backup, "backup"),
+    (
+        |v, _, cx| v.compact(LibraryId("home".into()), cx),
+        "compact",
+    ),
+    (
+        |v, _, cx| v.download_dictionary("a".into(), false, cx),
+        "download",
+    ),
+];
+
+const NEW_READER_APP: Choice = |v, window, cx| {
+    v.open_add_reader_app(window, cx);
+    v.type_reader_app_name("KOReader", cx);
+    v.add_reader_app(cx);
+};
+
+#[test]
+fn a_restore_a_compaction_or_a_download_that_fails_after_settings_closed_says_so_in_the_library() {
+    the_library_shows_each_failure(STEPS);
+}
+
+#[test]
+fn a_restore_a_compaction_or_a_download_that_fails_says_so_only_in_the_open_settings() {
+    settings_shows_each_failure(STEPS);
+}
+
+#[test]
+fn a_reader_app_that_is_not_added_after_settings_closed_says_so_in_the_library() {
+    the_library_shows_each_failure(&[(NEW_READER_APP, "new reader app")]);
+}
+
+fn told_after_the_close(choice: Choice) -> Vec<Change> {
+    let mut cx = gpui::TestAppContext::single();
+    let (_, settings, _library) = opened(&mut cx);
+    let told: Rc<RefCell<Vec<Change>>> = Rc::default();
+    let hub = cx.update(shared::hub);
+    let heard = told.clone();
+    cx.update(|cx| {
+        cx.subscribe(&hub, move |_, change, _| {
+            heard.borrow_mut().push(change.clone())
+        })
+    })
+    .detach();
+    settings.update(&mut cx, choice).unwrap();
+    close(&settings, &mut cx);
+    told.take();
+    cx.run_until_parked();
+    let mut told = told.take();
+    // The library window sends it as it loads the libraries again.
+    told.retain(|change| !matches!(change, Change::CurrentLibrary(_)));
+    told
+}
+
+#[test]
+fn a_change_that_is_stored_after_settings_closed_reaches_the_library() {
+    let of = |what: &str| {
+        let mut all = SETTINGS.iter().chain(NAMES).chain(REMOVALS).chain(SERVICES);
+        all.find(|(_, stored)| *stored == what).expect(what).0
+    };
+    for (what, change) in [
+        ("language Some(\"en\")", Change::Languages),
+        ("library home is Novels", Change::Libraries),
+        ("new library Comics", Change::Libraries),
+        ("libraries kids home", Change::Libraries),
+        ("no library kids", Change::Libraries),
+        ("e-reader kobo is Some(\"Libra\")", Change::Ereaders),
+        ("no e-reader kobo", Change::Ereaders),
+        ("merge true", Change::EreaderOptions),
+        ("service goodreads", Change::Services),
+        ("no service goodreads", Change::Services),
+        (
+            "key of goodreads: typed",
+            Change::ServiceKey("goodreads".into()),
+        ),
+    ] {
+        assert_eq!(told_after_the_close(of(what)), [change], "{what}");
+    }
 }
 
 fn said_of_two_sizes(is_full_for_the_second: bool) -> Vec<String> {

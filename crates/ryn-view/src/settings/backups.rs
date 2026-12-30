@@ -461,8 +461,11 @@ pub fn restore(backend: &dyn Backend, request: &RestoreRequest) -> ApiResult<Res
         )
         .map_err(|e| crate::book::sync_first::sync_first_failed(e, &target.name))?;
     }
-    crate::sync::actions::check_device(backend, &target.mount, target.key.as_deref())?;
-    backend.restore_device_backup(&target.mount, &request.backup)
+    crate::sync::actions::check_device(backend, &target.mount, target.key.as_deref())
+        .and_then(|()| backend.restore_device_backup(&target.mount, &request.backup))
+        .map_err(crate::failure::not_done(|reason| {
+            ryn_text::text!("settings-ereaders-not-restored", reason = reason)
+        }))
 }
 
 #[cfg(test)]
