@@ -8,6 +8,7 @@ use ryn_api::{
 
 use ryn_text::text;
 
+use super::blocks::Spot;
 use super::folio;
 use super::model::ReaderModel;
 use crate::asks::Asks;
@@ -99,7 +100,12 @@ pub fn spoken_row(title: &str, page: Option<usize>, current: bool) -> String {
 
 impl ReaderModel {
     pub fn page_of(&self, counts: &[Option<usize>], chapter: u32, offset: u32) -> Option<usize> {
-        match self.pages.page_index(chapter, offset) {
+        self.page_of_spot(counts, Spot::text(chapter, offset))
+    }
+
+    pub(super) fn page_of_spot(&self, counts: &[Option<usize>], at: Spot) -> Option<usize> {
+        let (chapter, offset) = at.text_place();
+        match self.pages.page_index(at) {
             Some(index) => folio::book_page(counts, chapter as usize, index),
             None => folio::estimated_page(
                 counts,
@@ -310,7 +316,7 @@ impl ReaderModel {
                     kept => self
                         .page_of(&counts, chapter, offset)
                         .map(|page| {
-                            if self.pages.page_index(chapter, offset).is_some() {
+                            if self.pages.page_index(Spot::text(chapter, offset)).is_some() {
                                 RowPage::Exact(page.to_string())
                             } else {
                                 RowPage::About(page)

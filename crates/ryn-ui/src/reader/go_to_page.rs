@@ -63,17 +63,17 @@ impl ReaderView {
     }
 
     fn submit_go_to_page(&mut self, cx: &mut Context<Self>) {
-        let Some((chapter, offset)) = self
+        let Some(place) = self
             .go_to_page_target(cx)
             .and_then(|page| self.model.page_place(page))
         else {
             return;
         };
         self.close_go_to_page();
-        self.go_to(chapter, offset, cx);
+        self.go_to_spot(place, cx);
         // Without this, Orca reads the first line of the left page also for a right page of a
         // spread.
-        self.model.place.a11y_caret = Some((chapter, offset));
+        self.model.place.a11y_caret = Some(place.text_place());
     }
 
     pub(super) fn render_page_button(&self, line: String, cx: &mut Context<Self>) -> AnyElement {

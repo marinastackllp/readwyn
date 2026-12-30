@@ -2,6 +2,7 @@ use ryn_api::reading_place::share_at;
 
 use ryn_text::text;
 
+use super::blocks::Spot;
 use super::folio;
 use super::layout::Need;
 use super::model::ReaderModel;
@@ -61,18 +62,18 @@ impl ReaderModel {
     pub fn saved_page(&self) -> Option<usize> {
         let position = self.doc.book.position.as_ref()?;
         let chapter = self.doc.book.chapter_index(&position.chapter)?;
-        self.page_of(
-            &self.page_counts(),
-            u32::try_from(chapter).ok()?,
-            position.offset,
-        )
+        let at = Spot {
+            chapter: u32::try_from(chapter).ok()?,
+            offset: position.offset,
+            block: position.block,
+        };
+        self.page_of_spot(&self.page_counts(), at)
     }
 
     pub fn back_item(&self) -> Option<BackItem> {
-        let (chapter, offset) = self
-            .place
-            .back_to
-            .filter(|_| self.place.target().is_none())?;
+        let back = self.place.back_to;
+        let at = back.filter(|_| self.place.target().is_none())?;
+        let (chapter, offset) = at.text_place();
         let counts = self.page_counts();
         // A chapter is laid out from its start, so a layout that is not complete still gives the
         // exact page of an offset before its end.
@@ -82,13 +83,13 @@ impl ReaderModel {
             .pages
             .layouts
             .get(&chapter)
-            .filter(|l| l.has(Need::Offset(offset)))
-            .and_then(|l| folio::book_page(&counts, chapter as usize, l.page_for_offset(offset)));
+            .filter(|l| l.has(Need::of(at)))
+            .and_then(|l| folio::book_page(&counts, chapter as usize, l.page_of(at)));
         let place = match laid_out {
             Some(page) => text!("reader-find-place-page", page = page),
             None => {
                 let percent = self.percent_at(chapter, offset);
-                self.place_text(&counts, chapter, offset, percent as f32)
+                self.place_text(&counts, at, percent as f32)
             }
         };
         Some(BackItem {

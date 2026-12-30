@@ -281,7 +281,7 @@ fn a_bookmark_of_a_chapter_that_the_book_lacks_goes_nowhere() {
     away.id = "away".into();
     away.position.chapter = "gone".into();
     model.doc.book.bookmarks = vec![mark(100), away];
-    assert_eq!(model.bookmark_place("100"), Some((0, 100)));
+    assert_eq!(model.bookmark_place("100"), Some((0, 100).into()));
     assert_eq!(model.bookmark_place("away"), None);
     assert_eq!(model.bookmark_place("missing"), None);
 }

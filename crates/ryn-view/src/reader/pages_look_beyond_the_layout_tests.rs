@@ -89,7 +89,11 @@ fn assert_keeps(view: ReadingView, pages: usize, what: &str, moves: Move) {
         assert_eq!(saved.offset, place, "{what}");
         model.go_to(0, to);
         assert_eq!(frame_store(&mut model, view, pages), None, "{what}");
-        assert_eq!(model.place.back_to, Some((0, saved.offset)), "{what}");
+        assert_eq!(
+            model.place.back_to,
+            Some((0, saved.offset).into()),
+            "{what}"
+        );
         let quit = model.place_at_end().map(|last| last.place.position);
         assert_eq!(quit, Some(saved), "{what}");
     }
@@ -168,7 +172,7 @@ fn a_look_after_a_jump_to_the_end_of_the_chapter_keeps_its_last_place() {
             let kept = model.keep_place(KeptFor::Look, 0, to);
             let saved = kept.save.expect("the place of the jump").position;
             assert_eq!(saved.offset, end - 1, "{what}");
-            assert_eq!(model.place.back_to, Some((0, end)), "{what}");
+            assert_eq!(model.place.back_to, Some((0, end).into()), "{what}");
             model.go_to(0, to);
             let quit = model.place_at_end().map(|last| last.place.position);
             assert_eq!(quit, Some(saved), "{what}");

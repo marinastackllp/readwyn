@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::blocks::{Spot, block_at, block_below};
 use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::held::{CaretKeep, PlacedCaret};
@@ -274,32 +275,67 @@ impl Column<'_> {
         self.first_from(place, |page, y| {
             first_at(page, y).or_else(|| last_picture_at(page, y))
         })
+        .or_else(|| self.end_from(place))
+    }
+
+    pub fn spot(&self, place: Place) -> Option<Spot> {
+        Some(Spot {
+            block: self.first_from(place, block_at).unwrap_or(0),
+            ..Spot::text(place.chapter, self.offset(place)?)
+        })
     }
 
     pub fn text_offset(&self, place: Place) -> Option<u32> {
         self.first_from(place, first_text_at)
+            .or_else(|| self.end_from(place))
     }
 
     fn first_from(&self, place: Place, first: impl Fn(&Page, f32) -> Option<u32>) -> Option<u32> {
         let layout = self.layouts.get(&place.chapter)?;
         let mut y = place.y;
-        let mut end = None;
         for (index, page) in layout.pages.iter().enumerate().skip(place.page) {
             let head = self.head(place.chapter, index);
-            if let Some(offset) = first(page, y - head) {
-                return Some(offset);
+            if let Some(found) = first(page, y - head) {
+                return Some(found);
             }
-            end = Some(page.end);
             y -= head + page.height;
         }
-        end
+        None
     }
 
-    pub fn first_start(&self, place: Place, height: f32) -> Option<(u32, u32)> {
+    fn end_from(&self, place: Place) -> Option<u32> {
+        let pages = &self.layouts.get(&place.chapter)?.pages;
+        pages.get(place.page..)?.last().map(|page| page.end)
+    }
+
+    pub fn first_start(&self, place: Place, height: f32) -> Option<Spot> {
         self.shown(place, height, 0.0).iter().find_map(|strip| {
             let page = self.layouts.get(&strip.chapter)?.pages.get(strip.page)?;
-            Some((strip.chapter, first_at(page, -strip.text_top())?))
+            let block = block_below(page, -strip.text_top())?;
+            let offset = self.offset(Place {
+                chapter: strip.chapter,
+                page: strip.page,
+                y: -strip.top,
+            })?;
+            Some(Spot {
+                block,
+                ..Spot::text(strip.chapter, offset)
+            })
         })
+    }
+
+    pub fn shows_spot(&self, place: Place, height: f32, at: Spot) -> bool {
+        let Some(to) = self.block_place(at) else {
+            return self.shows_line(place, height, at.chapter, at.offset);
+        };
+        let top = self.top_of_place(place, height, 0.5, to);
+        top.is_some_and(|top| top < height)
+    }
+
+    fn block_place(&self, at: Spot) -> Option<Place> {
+        let layout = self.layouts.get(&at.chapter)?;
+        let (page, top) = layout.block_place(at)?;
+        Some(self.place_at(at.chapter, page, top))
     }
 
     pub fn shows_line(&self, place: Place, height: f32, chapter: u32, offset: u32) -> bool {
@@ -441,6 +477,11 @@ impl Column<'_> {
             && layout.is_some_and(|layout| !layout.pages.iter().enumerate().any(reads))
     }
 
+    pub fn place_of_spot(&self, at: Spot) -> Option<Place> {
+        self.block_place(at)
+            .or_else(|| self.place_of(at.chapter, at.offset))
+    }
+
     pub fn place_of(&self, chapter: u32, offset: u32) -> Option<Place> {
         let layout = self.layouts.get(&chapter)?;
         if chapter == self.last_chapter() && layout.ends_at(offset) {
@@ -448,8 +489,8 @@ impl Column<'_> {
             let y = self.extent(chapter, page)?;
             return Some(Place { chapter, page, y });
         }
-        let mut images = layout.pages.iter().flat_map(|page| &page.images);
-        if images.any(|image| image.offset == offset && !image.in_line) {
+        let mut images = layout.pages.iter().flat_map(|page| block_pictures(page));
+        if images.any(|image| image.offset == offset) {
             return self.page_place(chapter, offset);
         }
         self.line_at(chapter, offset)
@@ -524,9 +565,12 @@ fn line_starts(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
     lines.filter_map(|l| Some((l.fragments.first()?.start, l.top)))
 }
 
+pub(super) fn block_pictures(page: &Page) -> impl Iterator<Item = &PlacedImage> {
+    page.images.iter().filter(|image| !image.in_line)
+}
+
 pub fn items(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
-    let blocks = page.images.iter().filter(|image| !image.in_line);
-    line_starts(page).chain(blocks.map(|i| (i.offset, i.rect.y)))
+    line_starts(page).chain(block_pictures(page).map(|i| (i.offset, i.rect.y)))
 }
 
 pub fn first_at(page: &Page, y: f32) -> Option<u32> {
@@ -539,8 +583,7 @@ pub fn first_at(page: &Page, y: f32) -> Option<u32> {
 /// The last picture of a chapter can be taller than the view: while it shows, its end is not read.
 fn last_picture_at(page: &Page, y: f32) -> Option<u32> {
     let shows = |image: &&PlacedImage| image.rect.y + image.rect.height > y + 0.5;
-    let blocks = page.images.iter().filter(|image| !image.in_line);
-    let last = blocks.filter(|image| image.offset + 1 == page.end);
+    let last = block_pictures(page).filter(|image| image.offset + 1 == page.end);
     last.filter(shows).map(|image| image.offset).next()
 }
 
@@ -653,7 +696,7 @@ impl ReaderModel {
         };
         let column = self.column();
         let line = |(chapter, offset)| column.line_at(chapter, offset);
-        let place = self.place_to_show();
+        let place = self.place_to_show().map(Spot::text_place);
         let place = place.filter(|place| line(*place) == line(first));
         self.place.place_caret(place.or(Some(first)));
     }
@@ -663,27 +706,24 @@ impl ReaderModel {
         Some((place.chapter, self.column().text_offset(place)?))
     }
 
-    pub fn column_stays(&self, chapter: u32, offset: u32) -> bool {
+    pub(super) fn column_stays(&self, at: Spot) -> bool {
         let Some(geometry) = self.pages.geometry else {
             return false;
         };
         let column = self.column();
         // Each place beyond the last line of a part of a layout would be that line.
-        let jump = |chapter: u32, offset: u32| {
-            column
-                .layouts
-                .get(&chapter)?
-                .reaches(offset)
-                .then_some(())?;
-            let place = column.place_of(chapter, offset)?;
+        let jump = |at: Spot| {
+            let layout = column.layouts.get(&at.chapter)?;
+            layout.reaches_spot(at).then_some(())?;
+            let place = column.place_of_spot(at)?;
             Some(column.filled(place, geometry.view_height))
         };
-        let here = match self.place.target() {
-            Some(target) => jump(self.place.spread.chapter, target),
+        let here = match self.place.target_spot() {
+            Some(target) => jump(target),
             None => Some(self.column_place()),
         };
-        let line = |place: Place| Some((place.chapter, column.offset(place)?));
-        jump(chapter, offset)
+        let line = |place: Place| column.spot(place);
+        jump(at)
             .and_then(line)
             .is_some_and(|there| here.and_then(line) == Some(there))
     }
@@ -716,9 +756,8 @@ impl ReaderModel {
 
     pub fn update_column(&mut self, geometry: Geometry, measure: &dyn Measure) {
         let height = geometry.view_height;
-        if let Some(offset) = self.place.target() {
-            let chapter = self.place.spread.chapter;
-            self.lay_out(chapter, Need::Offset(offset), None, measure);
+        if let Some(target) = self.place.target_spot() {
+            self.lay_out(target.chapter, Need::of(target), None, measure);
             self.reach_in_column();
         }
         if self.place.target().is_none() {
@@ -741,14 +780,13 @@ impl ReaderModel {
     }
 
     pub(super) fn reach_in_column(&mut self) {
-        let chapter = self.place.spread.chapter;
-        if let Some(offset) = self.place.target()
-            && let Some(layout) = self.pages.layouts.get(&chapter)
-            && layout.reaches(offset)
-            && let Some(place) = self.column().place_of(chapter, offset)
+        if let Some(target) = self.place.target_spot()
+            && let Some(layout) = self.pages.layouts.get(&target.chapter)
+            && layout.reaches_spot(target)
+            && let Some(place) = self.column().place_of_spot(target)
         {
             self.set_column_place(place);
-            self.place.held.reach(chapter, offset);
+            self.place.held.reach(target.chapter, target.offset);
         }
     }
 
@@ -763,13 +801,16 @@ impl ReaderModel {
     fn place_below_top(&self) -> Option<Place> {
         let to_show = self.place_to_show()?;
         let (column, here) = (self.column(), self.column_place());
-        let top = column.offset(here)?;
-        if (here.chapter, top) >= to_show {
-            return None;
-        }
+        let top = column.spot(here)?;
+        let place = column.place_of_spot(to_show)?;
+        let order = |place: Place| (place.chapter, place.page);
+        let above = if to_show.block == 0 {
+            top.text_place() < to_show.text_place()
+        } else {
+            order(here) < order(place) || (order(here) == order(place) && here.y < place.y)
+        };
         // A note that goes can move the start of the line, and the view stays.
-        let place = column.place_of(to_show.0, to_show.1)?;
-        (column.place_of(here.chapter, top) != Some(place)).then_some(place)
+        (above && column.place_of_spot(top) != Some(place)).then_some(place)
     }
 
     /// A chapter gets shorter when a note goes: its last line then takes the top of the view.

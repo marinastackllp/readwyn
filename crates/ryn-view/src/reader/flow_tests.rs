@@ -40,6 +40,7 @@ fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
             lines: vec![],
             images: vec![],
             rules: vec![],
+            marks: Vec::new(),
             start: p * 10,
             end: (p + 1) * 10,
             height: 100.0,
@@ -190,7 +191,7 @@ fn a_place_that_waits_goes_to_the_top_of_the_column_once_its_chapter_is_laid_out
         }
     );
     assert_eq!(model.place.scroll_y, 0.0);
-    assert_eq!(model.place.held.anchor(), Some((0, 25)));
+    assert_eq!(model.place.held.anchor(), Some((0, 25).into()));
     assert_eq!(model.place.target(), None);
     assert_eq!(model.place.column_chapters, (0, 0));
 }
@@ -288,7 +289,7 @@ fn a_new_note_keeps_the_place_inside_its_page() {
     assert_eq!(model.current_offset(), Some(0), "the start of the page");
     model.keep_chapter(0, 2, four_lines(0, true));
     model.update_spread_layouts(geometry, &FakeMeasure);
-    assert_eq!(model.place_to_show(), Some((0, 25)));
+    assert_eq!(model.place_to_show(), Some((0, 25).into()));
 }
 
 #[test]

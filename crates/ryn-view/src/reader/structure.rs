@@ -110,7 +110,7 @@ pub fn text_block_at(chapter: &RenderChapter, offset: u32) -> Option<Range<u32>>
         .find(|range| range.contains(&offset))
 }
 
-fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {
+pub(super) fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {
     match block {
         RenderBlock::Text(text) => vec![text],
         RenderBlock::Table { rows, .. } => rows.iter().flatten().flatten().collect(),

@@ -2,10 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use ryn_api::reading_place::{find_query, first_word_start};
-use ryn_api::{ApiResult, Backend, BookId, BookMatch, BookSearch, MatchContext, RenderBlock};
+use ryn_api::{ApiResult, Backend, BookId, BookMatch, BookSearch, MatchContext};
 
 use ryn_text::text;
 
+use super::blocks::{Spot, is_without_text_at, opening};
 use super::footer::BackItem;
 use super::held::Arrival;
 use super::layout::Measure;
@@ -523,13 +524,12 @@ impl ReaderModel {
     /// In the view Scroll, a jump by a few lines leaves the line of the kept place in the view, so
     /// the place ends only after another move of the column.
     pub fn settle_back(&mut self) {
-        let Some((chapter, offset)) = self.place.back_to else {
+        let Some(back) = self.place.back_to else {
             return;
         };
-        let shows_line = self.scrolls()
-            && self.place.kept_jump.is_none()
-            && self.spread_holds(chapter, offset, self.pages.pages_per_spread());
-        if shows_line || self.shows_place(chapter, offset) {
+        let shows_line =
+            self.scrolls() && self.place.kept_jump.is_none() && self.spread_shows(back);
+        if shows_line || self.shows_place(back) {
             if self.place.kept_for == KeptFor::Look {
                 self.place.held.return_to_kept();
             }
@@ -542,9 +542,7 @@ impl ReaderModel {
     pub fn leave_kept_jump(&mut self) {
         if self.place.kept_jump.take().is_some()
             && self.place.target().is_none()
-            && self.place.back_to.is_some_and(|(chapter, offset)| {
-                self.spread_holds(chapter, offset, self.pages.pages_per_spread())
-            })
+            && self.place.back_to.is_some_and(|at| self.spread_shows(at))
         {
             self.place.end_back();
         }
@@ -554,7 +552,8 @@ impl ReaderModel {
         if !self.scrolls() {
             return;
         }
-        let (Some(kept), Some(here)) = (self.place.back_to, self.current_offset()) else {
+        let kept = self.place.back_to.map(Spot::text_place);
+        let (Some(kept), Some(here)) = (kept, self.current_offset()) else {
             return;
         };
         let (here, to) = ((self.place.spread.chapter, here), (chapter, offset));
@@ -574,7 +573,8 @@ impl ReaderModel {
     }
 
     pub fn voice_read_on(&mut self, new: &NewPlace) {
-        let (Some(kept), Some((chapter, previous))) = (self.place.back_to, &new.previous) else {
+        let kept = self.place.back_to.map(Spot::text_place);
+        let (Some(kept), Some((chapter, previous))) = (kept, &new.previous) else {
             return;
         };
         let to = (new.place.0, new.place.1.start);
@@ -604,18 +604,18 @@ impl ReaderModel {
         })
     }
 
-    /// A page of pictures can start at the offset of the text after it: only the next offset is on
-    /// the page of the text.
+    /// A page of pictures, rules, or empty lines can start at the offset of the text after it: only
+    /// the next offset is on the page of the text.
     pub fn voice_offset(&self, chapter: u32, spoken: Range<u32>) -> u32 {
         let Some(render) = self.pages.chapters.get(&chapter) else {
             return spoken.start + u32::from(spoken.start == 0);
         };
         let start = first_word_start(render, spoken.clone()).unwrap_or(spoken.start);
-        let after_pictures = render
+        let after_group = render
             .blocks
             .iter()
-            .any(|block| matches!(block, RenderBlock::Image(image) if image.offset == start));
-        start + u32::from(after_pictures)
+            .any(|block| is_without_text_at(block, start));
+        start + u32::from(after_group)
     }
 
     pub fn end_heard_place(&mut self) {
@@ -680,11 +680,15 @@ pub struct Kept {
 impl ReaderModel {
     /// In the view Scroll, the column moves also to a line that is in the view already.
     pub fn keep_place(&mut self, why: KeptFor, chapter: u32, offset: u32) -> Kept {
+        self.keep_place_for(why, Spot::text(chapter, offset))
+    }
+
+    pub fn keep_place_for(&mut self, why: KeptFor, to: Spot) -> Kept {
         let keeps_first = self.place.keeps_first(why);
         if why == KeptFor::Look && !keeps_first {
             self.finish_turn();
         }
-        self.place.kept_jump = Some((chapter, offset));
+        self.place.kept_jump = Some(to);
         if keeps_first {
             return Kept::default();
         }
@@ -692,7 +696,7 @@ impl ReaderModel {
             let chapter = self.place.spread.chapter;
             self.place_to_show().or_else(|| {
                 let end = self.end_of_chapter_without_layout()?;
-                Some((chapter, end))
+                Some(Spot::text(chapter, end))
             })
         });
         let save = match why {
@@ -700,15 +704,18 @@ impl ReaderModel {
             KeptFor::Jump => None,
         };
         self.reach_target();
-        if self.shows_place(chapter, offset) {
+        if self.shows_place(to) {
             return Kept { back: None, save };
         }
         self.place.kept_heard = self.shows_voice();
         let read = self.reading_position().or_else(|| {
             // While its chapter loads, a look stores the place of the jump before it.
-            let (chapter, offset) = here?;
-            let last = self.doc.chapter_length(chapter).saturating_sub(1);
-            self.stored_place(chapter, offset.min(last))
+            let at = here?;
+            let last = self.doc.chapter_length(at.chapter).saturating_sub(1);
+            self.stored_place(Spot {
+                offset: at.offset.min(last),
+                ..at
+            })
         });
         self.place.held.keep_for_back(read);
         self.place.back_to = here;
@@ -720,16 +727,16 @@ impl ReaderModel {
     }
 
     pub fn go_back(&mut self) -> Option<u32> {
-        let (chapter, offset) = self.place.back_to.take()?;
+        let back = self.place.back_to.take()?;
         self.place.kept_jump = None;
-        self.jump(chapter, offset, self.place.held.kept());
-        Some(chapter)
+        self.jump(back, self.place.held.kept());
+        Some(back.chapter)
     }
 
     /// In the view Scroll, `shows_place` is not enough: a picture has the offset of the text after it.
     pub fn stays_at(&self, chapter: u32, offset: u32) -> bool {
         let Some(geometry) = self.pages.geometry.filter(|g| g.scroll) else {
-            return self.shows_place(chapter, offset);
+            return self.shows_place(Spot::text(chapter, offset));
         };
         let column = self.column();
         let to = column.place_of(chapter, offset);
@@ -737,12 +744,31 @@ impl ReaderModel {
         to == Some(self.column_place())
     }
 
-    pub(super) fn shows_place(&self, chapter: u32, offset: u32) -> bool {
+    pub(super) fn shows_place(&self, at: Spot) -> bool {
         if self.scrolls() {
-            return self.column_stays(chapter, offset);
+            return self.column_stays(at);
         }
-        self.place.target().is_none()
-            && self.spread_holds(chapter, offset, self.pages.pages_per_spread())
+        self.place.target().is_none() && self.spread_shows(at)
+    }
+
+    /// The offsets of a spread that starts in a group of blocks do not tell which part of the group
+    /// shows.
+    fn spread_shows(&self, at: Spot) -> bool {
+        if let Some(geometry) = self.pages.geometry.filter(|_| self.scrolls()) {
+            let place = self.column_place();
+            return self.column().shows_spot(place, geometry.view_height, at);
+        }
+        let SpreadRef { chapter, page } = self.place.spread;
+        let layout = self.pages.layouts.get(&chapter);
+        let mark = layout.and_then(|layout| opening(layout.pages.get(page)?));
+        match layout {
+            Some(layout) if at.block > 0 || mark.is_some_and(|mark| mark.is_at(at.offset)) => {
+                chapter == at.chapter
+                    && layout.reaches_spot(at)
+                    && self.pages.spread_start(layout.page_of(at)) == page
+            }
+            _ => self.spread_holds(at.chapter, at.offset, self.pages.pages_per_spread()),
+        }
     }
 
     /// Without a place to keep, the match would become the stored position.
@@ -751,7 +777,7 @@ impl ReaderModel {
         (page == usize::MAX).then(|| self.doc.chapter_length(chapter))
     }
 
-    fn save_before_look(&mut self, here: Option<(u32, u32)>) -> Option<PositionRequest> {
+    fn save_before_look(&mut self, here: Option<Spot>) -> Option<PositionRequest> {
         self.reach_target();
         let end = (
             self.place.spread.chapter,
@@ -770,12 +796,15 @@ impl ReaderModel {
         if !waits_at_end {
             return self.save_kept_place();
         }
-        // The end of a chapter is no place in it for `awaited_offset`.
-        let last = here.map(|(_, offset)| offset.min(end.1.saturating_sub(1)));
-        let target = self.place.target();
+        // The end of a chapter is no place in it for `awaited_place`.
+        let last = here.map(|at| at.offset.min(end.1.saturating_sub(1)));
+        let target = self.place.target_spot();
         self.place.held.wait_for(last);
         let save = self.save_kept_place();
-        self.place.held.wait_for(target);
+        self.place.held.wait_for(None);
+        if let Some(target) = target {
+            self.place.held.wait_again(target);
+        }
         save
     }
 
@@ -797,19 +826,14 @@ impl ReaderPlace {
         self.back_to.is_some() && (self.kept_for == KeptFor::Look || why == KeptFor::Jump)
     }
 
-    fn kept_place(
-        &self,
-        why: KeptFor,
-        place_shown: impl FnOnce() -> Option<(u32, u32)>,
-    ) -> Option<(u32, u32)> {
+    fn kept_place(&self, why: KeptFor, place_shown: impl FnOnce() -> Option<Spot>) -> Option<Spot> {
         if self.keeps_first(why) {
             return self.back_to;
         }
         let chapter = self.spread.chapter;
-        self.target()
-            .map(|offset| (chapter, offset))
+        self.target_spot()
             .or_else(place_shown)
-            .or((self.spread.page == 0).then_some((chapter, 0)))
+            .or((self.spread.page == 0).then_some(Spot::text(chapter, 0)))
     }
 
     /// Without `settled_page`, the next frame makes the current page the reading position.
@@ -829,14 +853,8 @@ impl ReaderPlace {
 }
 
 impl ReaderModel {
-    pub fn place_text(
-        &self,
-        counts: &[Option<usize>],
-        chapter: u32,
-        offset: u32,
-        percent: f32,
-    ) -> String {
-        match self.page_of(counts, chapter, offset) {
+    pub fn place_text(&self, counts: &[Option<usize>], at: Spot, percent: f32) -> String {
+        match self.page_of_spot(counts, at) {
             Some(page) => text!("reader-find-place-page", page = page),
             None => ryn_text::percent(percent.floor() as u32),
         }

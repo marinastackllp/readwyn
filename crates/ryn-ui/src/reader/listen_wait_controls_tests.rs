@@ -46,7 +46,7 @@ const PICKS_EMMA_AS_A_MEMBER: Act = |reader, cx| {
     PICKS_EMMA(reader, cx);
 };
 const NARRATION: Act = ReaderView::listen_in_narration;
-const JUMP: Act = |reader, cx| reader.jump_to(1, 300, cx);
+const JUMP: Act = |reader, cx| reader.jump_to((1, 300).into(), cx);
 const LISTEN_FROM_A_WORD: Act = |reader, cx| reader.listen_from(1, 350, cx);
 const LARGER_TEXT: Act = |reader, cx| {
     let mut settings = reader.model.doc.settings;

@@ -1,3 +1,4 @@
+use ryn_view::reader::blocks::Spot;
 use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest, close_failure};
 
 use super::*;
@@ -258,9 +259,13 @@ impl ReaderView {
     }
 
     pub fn go_to(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
+        self.go_to_spot(Spot::text(chapter, offset), cx);
+    }
+
+    pub(super) fn go_to_spot(&mut self, to: Spot, cx: &mut Context<Self>) {
         self.leave_pages(cx);
-        self.model.go_to(chapter, offset);
-        self.visit_chapter(chapter, cx);
+        self.model.go_to_spot(to);
+        self.visit_chapter(to.chapter, cx);
     }
 
     /// The first character of the note, not `offset`: the rule and the start of the `aside` can end

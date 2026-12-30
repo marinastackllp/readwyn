@@ -50,7 +50,11 @@ fn an_add_during_a_look_stores_the_place_that_the_look_keeps() {
             assert_eq!((save.library, save.book), (home(), BookId(44)));
             let stored = place(Some(save.position.clone()));
             assert_eq!(stored, at("c0.xhtml", to), "{view:?}: {what}");
-            assert_eq!(model.place.back_to, Some((0, to)), "the look goes on");
+            assert_eq!(
+                model.place.back_to,
+                Some((0, to).into()),
+                "the look goes on"
+            );
             model.position_stored(&save.position);
             assert_eq!(frame(&mut model, geometry_of(view)), None, "{what}");
             assert_eq!(at_quit(&mut model), None, "{view:?}: {what} is stored once");

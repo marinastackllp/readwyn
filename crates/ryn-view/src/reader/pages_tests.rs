@@ -32,6 +32,7 @@ fn page(start: u32, end: u32) -> Arc<Page> {
         lines: vec![],
         images: vec![],
         rules: vec![],
+        marks: Vec::new(),
         start,
         end,
         height: 100.0,

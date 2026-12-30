@@ -5,6 +5,7 @@ use ryn_api::{
 
 use ryn_text::text;
 
+use super::blocks::{Spot, opening};
 use super::flow::{self, Column, Place, Strip};
 use super::geometry::Geometry;
 use super::layout::ChapterLayout;
@@ -99,11 +100,19 @@ pub fn column_ribbon_right(padding: f32) -> f32 {
         .max(0.0)
 }
 
+fn spot_of(chapter: u32, bookmark: &Bookmark) -> Spot {
+    Spot {
+        chapter,
+        offset: bookmark.position.offset,
+        block: bookmark.position.block,
+    }
+}
+
 /// A page of a picture and the page after it can start at one offset: in one spread, a bookmark
 /// there belongs only to the first.
 pub fn on_page<'a, 'b>(
     marks: &'a [(u32, &'b Bookmark)],
-    layout: &ChapterLayout,
+    layout: &'a ChapterLayout,
     chapter: u32,
     page: usize,
     per: usize,
@@ -119,11 +128,16 @@ pub fn on_page<'a, 'b>(
         .filter(|_| !page.is_multiple_of(per.max(1)))
         .and_then(|before| layout.pages.get(before))
         .map(|p| p.start);
+    let mark = layout.pages.get(page).and_then(|page| opening(page));
+    let mark = mark.copied();
     marks
         .iter()
         .filter(move |(c, b)| {
+            let at = spot_of(*c, b);
+            let in_group = at.block > 0 || mark.is_some_and(|mark| mark.is_at(at.offset));
             *c == chapter
                 && match (page, start) {
+                    _ if in_group => layout.reaches_spot(at) && layout.page_of(at) == page,
                     (_, Some(start)) if start == b.position.offset => before != Some(start),
                     (0, Some(_)) => next.is_none_or(|end| b.position.offset < end),
                     (_, Some(start)) => {
@@ -234,13 +248,22 @@ impl ReaderModel {
                     continue;
                 }
                 let offset = bookmark.position.offset;
+                let block = layout.block_place(spot_of(mark.0, bookmark));
                 let one = std::slice::from_ref(mark);
                 let held = on_page(one, layout, strip.chapter, strip.page, 1)
                     .map(|_| flow::top_of(page, offset));
-                let top = flow::items(page)
-                    .filter(|(start, _)| *start == offset)
-                    .map(|(_, top)| top)
-                    .chain(held)
+                let tops: Vec<f32> = match block {
+                    Some((index, top)) => {
+                        (index == strip.page).then_some(top).into_iter().collect()
+                    }
+                    None => flow::items(page)
+                        .filter(|(start, _)| *start == offset)
+                        .map(|(_, top)| top)
+                        .chain(held)
+                        .collect(),
+                };
+                let top = tops
+                    .into_iter()
                     .map(|top| strip.text_top() + top)
                     .filter(|top| *top > -RIBBON_HEIGHT && *top < height)
                     .min_by(f32::total_cmp);
@@ -303,24 +326,21 @@ impl ReaderModel {
             return None;
         }
         let here = self.place.spread.chapter;
-        let (chapter, offset) = if self.doc.settings.view == ReadingView::Scroll {
+        let at = if self.doc.settings.view == ReadingView::Scroll {
             let start = |g: Geometry| column(self).first_start(place(self), g.view_height);
             match self.anchor_in(here) {
-                Some(anchor) => (here, anchor),
+                Some(anchor) => anchor,
                 None => match self.pages.geometry.and_then(start) {
                     Some(start) => start,
-                    None => (here, column(self).offset(place(self))?),
+                    None => column(self).spot(place(self))?,
                 },
             }
         } else {
             let page = self.caret_page_index().unwrap_or(self.place.spread.page);
             let layout = self.pages.layouts.get(&here)?;
-            (here, layout.pages.get(page)?.start)
+            layout.pages.get(page)?.spot(here)
         };
-        Some(ReadingPosition::new(
-            self.doc.book.chapters.get(chapter as usize)?.clone(),
-            offset,
-        ))
+        self.position_of(at)
     }
 
     pub fn begin_toggle_bookmark(&mut self) -> Option<BookmarkToggle> {
@@ -361,9 +381,9 @@ impl ReaderModel {
         self.marks.bookmark_busy = false;
         match made {
             Ok(bookmark) => {
-                let page = self.bookmark_chapter(&bookmark).and_then(|chapter| {
-                    self.page_of(&self.page_counts(), chapter, bookmark.position.offset)
-                });
+                let page = self
+                    .bookmark_spot(&bookmark)
+                    .and_then(|at| self.page_of_spot(&self.page_counts(), at));
                 let last = self
                     .pages()
                     .filter(|shown| Some(shown.first) == page)
@@ -391,16 +411,15 @@ impl ReaderModel {
         }
     }
 
-    pub fn bookmark_place(&self, id: &str) -> Option<(u32, u32)> {
+    pub fn bookmark_place(&self, id: &str) -> Option<Spot> {
         let bookmark = self.doc.book.bookmarks.iter().find(|b| b.id == id)?;
-        Some((self.bookmark_chapter(bookmark)?, bookmark.position.offset))
+        self.bookmark_spot(bookmark)
     }
 
-    fn bookmark_chapter(&self, bookmark: &Bookmark) -> Option<u32> {
-        self.doc
-            .chapter_numbers
-            .get(&bookmark.position.chapter)
-            .copied()
+    fn bookmark_spot(&self, bookmark: &Bookmark) -> Option<Spot> {
+        let numbers = &self.doc.chapter_numbers;
+        let chapter = numbers.get(&bookmark.position.chapter)?;
+        Some(spot_of(*chapter, bookmark))
     }
 
     pub fn bookmark_rows(&self) -> Vec<BookmarkRow> {
@@ -415,8 +434,8 @@ impl ReaderModel {
             .map(|bookmark| {
                 let here = shown.contains(&bookmark.id);
                 let page = self
-                    .bookmark_chapter(bookmark)
-                    .and_then(|chapter| self.page_of(&counts, chapter, bookmark.position.offset));
+                    .bookmark_spot(bookmark)
+                    .and_then(|at| self.page_of_spot(&counts, at));
                 BookmarkRow {
                     id: bookmark.id.clone(),
                     title: bookmark

@@ -126,8 +126,8 @@ impl ReaderView {
         if self.shows_spread() {
             return true;
         }
-        let need = match self.model.place.target() {
-            Some(offset) => Need::Offset(offset),
+        let need = match self.model.place.target_spot() {
+            Some(target) => Need::of(target),
             None => Need::Pages(self.model.place.spread.page + 2 * geometry.pages),
         };
         self.lay_out(chapter, need, Some(Instant::now() + budget));

@@ -394,6 +394,7 @@ fn a_note_mark_is_on_the_page_where_its_highlight_ends() {
         lines: vec![],
         images: vec![],
         rules: vec![],
+        marks: Vec::new(),
         start: 10,
         end: 20,
         height: 0.0,

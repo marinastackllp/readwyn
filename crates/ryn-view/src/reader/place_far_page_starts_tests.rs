@@ -26,6 +26,7 @@ fn page(start: u32, end: u32) -> Arc<Page> {
         lines: vec![],
         images: vec![],
         rules: vec![],
+        marks: Vec::new(),
         start,
         end,
         height: 100.0,
@@ -99,6 +100,7 @@ fn reader() -> ReaderModel {
         2,
         crate::reader::model::CountedChapter {
             starts: last_chapter().pages.iter().map(|p| p.start).collect(),
+            openings: Vec::new(),
             notes: vec![],
         },
     );
@@ -110,7 +112,8 @@ fn reader() -> ReaderModel {
 #[test]
 fn go_to_page_of_a_far_chapter_shows_the_page_that_the_user_typed() {
     let mut model = reader();
-    let (chapter_index, offset) = model.page_place(24).expect("page 24 is a page of the book");
+    let place = model.page_place(24).expect("page 24 is a page of the book");
+    let (chapter_index, offset) = place.text_place();
     assert_eq!(chapter_index, 2);
     model.go_to(chapter_index, offset);
     model.pages.layouts.insert(2, last_chapter());

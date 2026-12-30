@@ -1,3 +1,4 @@
+pub mod blocks;
 pub mod bookmarks;
 pub mod click;
 pub mod contents;

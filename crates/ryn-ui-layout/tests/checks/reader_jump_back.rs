@@ -349,5 +349,5 @@ fn go_to_page_by_its_key_shows_in_its_place_while_the_way_back_shows() {
     press(vcx, "enter");
     settle(vcx);
     let wanted = read_reader(&view, vcx, |r| r.model.page_place(2)).expect("page 2");
-    assert_eq!(caret(&view, vcx), Some(wanted));
+    assert_eq!(caret(&view, vcx), Some(wanted.text_place()));
 }

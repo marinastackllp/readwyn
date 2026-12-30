@@ -1144,7 +1144,7 @@ fn go_to_page_puts_the_caret_on_the_page_and_the_description_names_it() {
     settle(vcx);
     press(vcx, "enter");
     assert!(!read_reader(&view, vcx, |r| r.go_to_page_open()));
-    assert_eq!(caret(&view, vcx), Some(wanted));
+    assert_eq!(caret(&view, vcx), Some(wanted.text_place()));
     let place = page_place(vcx);
     assert!(
         place.as_deref().is_some_and(

@@ -68,6 +68,7 @@ pub(super) fn layout(end: u32, height: f32) -> Arc<ChapterLayout> {
                     ],
                     images: vec![],
                     rules: vec![],
+                    marks: Vec::new(),
                     start: p * 10,
                     end: (p + 1) * 10,
                     height,

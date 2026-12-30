@@ -11,6 +11,7 @@ use ryn_api::{
     TextBlock, TextTransform, font_scale,
 };
 
+use super::blocks::{BlockCount, Mark, Spot, opening, page_of_block};
 use super::picture::LargePicture;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -521,6 +522,8 @@ pub struct Page {
     pub lines: Vec<Line>,
     pub images: Vec<PlacedImage>,
     pub rules: Vec<Rect>,
+    /// In the order of the book.
+    pub marks: Vec<Mark>,
     pub start: u32,
     pub end: u32,
     /// In the view Scroll: the text, and the space before the text of the next page. Pages put edge
@@ -558,6 +561,13 @@ impl Page {
             && fragments.any(|f| f.start <= offset && offset < f.end())
     }
 
+    pub fn spot(&self, chapter: u32) -> Spot {
+        Spot {
+            block: opening(self).map_or(0, |mark| mark.block),
+            ..Spot::text(chapter, self.start)
+        }
+    }
+
     fn is_empty(&self) -> bool {
         self.lines.is_empty() && self.images.is_empty() && self.rules.is_empty()
     }
@@ -578,6 +588,14 @@ fn pages_have(pages: &[Arc<Page>], need: Need) -> bool {
             pages.last().is_some_and(|page| page.start > offset)
                 || pages.iter().rev().any(|page| page.shows_text(offset))
         }
+        Need::Block { offset, block } => {
+            let marks = pages.iter().flat_map(|page| &page.marks);
+            let group = marks.filter(|mark| mark.is_at(offset));
+            match group.max_by_key(|mark| mark.block) {
+                Some(last) => last.block >= block || pages_have(pages, Need::Offset(last.to)),
+                None => pages_have(pages, Need::Offset(offset)),
+            }
+        }
         Need::All => false,
     }
 }
@@ -592,6 +610,31 @@ impl ChapterLayout {
         self.complete
             || self.page_for_offset(offset) + 1 < self.pages.len()
             || self.pages.last().is_some_and(|p| p.end > offset)
+    }
+
+    pub fn reaches_spot(&self, at: Spot) -> bool {
+        match at.block {
+            0 => self.reaches(at.offset),
+            _ => self.has(Need::of(at)),
+        }
+    }
+
+    pub fn page_of(&self, at: Spot) -> usize {
+        let pages = self.pages.iter().enumerate();
+        let openings = pages.filter_map(|(index, page)| Some((index, *opening(page)?)));
+        let page = (at.block > 0).then(|| page_of_block(openings, at.offset, at.block));
+        page.flatten()
+            .unwrap_or_else(|| self.page_for_offset(at.offset))
+    }
+
+    /// `None`: the offset of `at` alone gives the place.
+    pub fn block_place(&self, at: Spot) -> Option<(usize, f32)> {
+        let marks = self.pages.iter().enumerate();
+        marks
+            .flat_map(|(index, page)| page.marks.iter().map(move |mark| (index, mark)))
+            .filter(|(_, mark)| mark.is_at(at.offset) && mark.block <= at.block)
+            .max_by_key(|(_, mark)| mark.block)
+            .map(|(index, mark)| (index, mark.top))
     }
 
     /// 0 is the start, also of a chapter without text and pictures.
@@ -1915,6 +1958,7 @@ struct Pager {
     beside: Option<(usize, f32)>,
     settled: usize,
     after_picture: bool,
+    blocks: BlockCount,
     shrinks: HashMap<u32, (Vec<TextBlock>, Option<f32>)>,
 }
 
@@ -1986,6 +2030,7 @@ impl Pager {
             beside: None,
             settled: 0,
             after_picture: false,
+            blocks: BlockCount::new(chapter),
             shrinks: shrink_groups(chapter),
         }
     }
@@ -2025,6 +2070,19 @@ impl Pager {
         }
         self.y = 0.0;
         self.after = 0.0;
+    }
+
+    fn mark(&mut self, block: &RenderBlock) {
+        let page = self.page();
+        let rect = match block {
+            RenderBlock::Image(_) => page.images.last().map(|image| image.rect),
+            RenderBlock::Rule { .. } => page.rules.last().copied(),
+            RenderBlock::Text(_) | RenderBlock::Table { .. } => None,
+        };
+        if let Some(rect) = rect {
+            let mark = self.blocks.add(rect.y, rect.y + rect.height);
+            self.page().marks.push(mark);
+        }
     }
 
     fn page_number(&self) -> usize {
@@ -2073,6 +2131,8 @@ impl Pager {
             self.room(line.height);
             line.top = self.y + dy;
             self.y += line.height;
+            let marks = self.blocks.add_line(&line);
+            self.page().marks.extend(marks.into_iter().flatten());
             self.page().add_line(line);
         }
     }
@@ -2095,7 +2155,20 @@ pub fn paginate(
 pub enum Need {
     Pages(usize),
     Offset(u32),
+    Block { offset: u32, block: u32 },
     All,
+}
+
+impl Need {
+    pub fn of(at: Spot) -> Need {
+        match at.block {
+            0 => Need::Offset(at.offset),
+            block => Need::Block {
+                offset: at.offset,
+                block,
+            },
+        }
+    }
 }
 
 pub struct Paginator {
@@ -2230,6 +2303,7 @@ fn place_block(pager: &mut Pager, block: &RenderBlock, measure: &dyn Measure) {
     let notes = std::mem::take(&mut pager.notes);
     let formulas = pager.formulas.clone();
     place_block_with(pager, block, measure, config, &notes, &formulas);
+    pager.mark(block);
     pager.notes = notes;
     if let Some(range) = super::structure::render_range(block) {
         pager.placed_end = Some(range.end);
@@ -3427,6 +3501,12 @@ fn place_row(
             before = Some(line);
         }
         rule(pager, top);
+        if from == 0.0 {
+            let first = here.iter().map(|l| l.top).min_by(f32::total_cmp);
+            let first = first.filter(|first| first.is_finite()).unwrap_or(0.0);
+            let mark = pager.blocks.add_row(&here, &rest, top + pad + first);
+            pager.page().marks.extend(mark);
+        }
         let mut bottom = 0.0f32;
         for mut line in here {
             bottom = bottom.max(line.top - from + line.height);
@@ -3484,6 +3564,9 @@ fn with_offsets(mut page: Page, length: u32, last_end: &mut u32) -> Page {
         Some(first) => first,
         None => *last_end,
     };
+    if !text && let Some(mark) = opening(&page) {
+        page.start = mark.offset_near(page.start);
+    }
     page.end = ends.max().unwrap_or(page.start).max(page.start);
     if text || *last_end == 0 || page.end > length {
         *last_end = page.end;

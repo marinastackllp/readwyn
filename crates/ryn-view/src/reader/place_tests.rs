@@ -34,6 +34,7 @@ fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
             lines: vec![],
             images: vec![],
             rules: vec![],
+            marks: Vec::new(),
             start: p * 10,
             end: (p + 1) * 10,
             height: 100.0,
@@ -137,7 +138,7 @@ fn a_file_counts_its_place_as_stored_and_asks_for_no_call() {
 fn the_kept_place_of_a_search_stays_the_stored_position() {
     let mut model = model(1);
     model.pages.layouts.insert(0, layout(1, false));
-    model.place.back_to = Some((0, 5));
+    model.place.back_to = Some((0, 5).into());
     assert!(model.save_position_request().is_none());
     assert_eq!(model.place.saved, None);
     model.place.kept_for = KeptFor::Jump;
@@ -347,7 +348,7 @@ fn a_jump_waits_for_its_place_and_starts_the_column_again() {
     model.place.pressed_chapter = Some(0);
     model.place.column_chapters = (0, 1);
     model.place.settled_page = Some((spread(0, 4), false));
-    model.place.go_to(2, 70, None);
+    model.place.go_to((2, 70).into(), None);
     assert_eq!(model.place.spread, spread(2, 0));
     assert_eq!(model.place.target(), Some(70));
     assert_eq!(model.place.scroll_y, 0.0);
@@ -550,8 +551,8 @@ fn go_to_page_finds_the_start_of_a_kept_page_or_estimates_it() {
     model.pages.counts.insert(1, 5);
     assert_eq!(model.page_total(), Some(9));
     assert_eq!(model.current_page(), Some(1));
-    assert_eq!(model.page_place(3), Some((0, 20)));
-    assert_eq!(model.page_place(7), Some((1, 40)));
+    assert_eq!(model.page_place(3), Some((0, 20).into()));
+    assert_eq!(model.page_place(7), Some((1, 40).into()));
     assert_eq!(model.page_place(10), None);
 }
 
@@ -612,6 +613,7 @@ fn layout_at(starts: &[u32]) -> Arc<ChapterLayout> {
             lines: vec![],
             images: vec![],
             rules: vec![],
+            marks: Vec::new(),
             start,
             end: starts.get(n + 1).copied().unwrap_or(100),
             height: 100.0,

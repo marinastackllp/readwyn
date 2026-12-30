@@ -280,7 +280,7 @@ fn a_voice_that_comes_back_to_the_last_page_keeps_a_finished_book(
     let mut listening = finished_book(cx, book, view, |_, _| {});
     let listening = &mut listening;
     let (chapter, offset) = top(listening);
-    listening.act(|reader, cx| reader.jump_to(1, 300, cx));
+    listening.act(|reader, cx| reader.jump_to((1, 300).into(), cx));
     listening.act(|reader, cx| reader.listen_from(1, 300, cx));
     listening.act(ReaderView::go_back);
     assert_eq!(top(listening), (chapter, offset));

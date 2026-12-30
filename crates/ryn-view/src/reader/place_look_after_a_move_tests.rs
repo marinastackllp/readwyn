@@ -69,7 +69,11 @@ fn a_look_soon_after_a_move_stores_the_place_of_the_move() {
                 for _ in 0..frames {
                     assert_eq!(frame(&mut model, geometry_of(view)), None, "{what}");
                 }
-                assert_eq!(model.place.back_to, Some((0, to)), "{view:?}: {what}");
+                assert_eq!(
+                    model.place.back_to,
+                    Some((0, to).into()),
+                    "{view:?}: {what}"
+                );
                 let stored = end(&mut model);
                 assert_eq!(stored, place, "{view:?}: {what}, {frames} frames");
             }
@@ -134,7 +138,11 @@ fn a_second_look_keeps_the_place_of_the_first() {
         look(&mut model, 1, 5);
         frame(&mut model, geometry_of(view));
         assert_eq!(look(&mut model, 1, 25), None, "{view:?}: {what}");
-        assert_eq!(model.place.back_to, Some((0, to)), "{view:?}: {what}");
+        assert_eq!(
+            model.place.back_to,
+            Some((0, to).into()),
+            "{view:?}: {what}"
+        );
         assert_eq!(at_quit(&mut model), at("c0.xhtml", to), "{view:?}: {what}");
     }
 }
@@ -148,7 +156,7 @@ fn a_page_turn_during_a_look_stores_nothing() {
     frame(&mut model, geometry_of(ReadingView::Pages));
     begin_turn(&mut model, Direction::Forward);
     assert_eq!(look(&mut model, 0, 5), None);
-    assert_eq!(model.place.back_to, Some((0, 40)));
+    assert_eq!(model.place.back_to, Some((0, 40).into()));
     assert_eq!(at_quit(&mut model), None);
 }
 
@@ -159,7 +167,7 @@ fn a_look_soon_after_a_jump_with_a_way_back_stores_the_place_of_the_jump() {
         assert!(model.keep_place(KeptFor::Jump, 0, 60).save.is_none());
         model.go_to(0, 60);
         assert_eq!(look(&mut model, 1, 5), at("c0.xhtml", 60), "{view:?}");
-        assert_eq!(model.place.back_to, Some((0, 60)), "{view:?}");
+        assert_eq!(model.place.back_to, Some((0, 60).into()), "{view:?}");
         assert_eq!(at_quit(&mut model), at("c0.xhtml", 60), "{view:?}");
     }
 }
@@ -182,7 +190,8 @@ fn the_end_of_a_look_stores_the_new_place_after_the_kept_place() {
         moves(&mut model);
         look(&mut model, 1, 5);
         frame(&mut model, geometry_of(view));
-        let (chapter, offset) = model.place.back_to.take().expect("a kept place");
+        let back = model.place.back_to.take().expect("a kept place");
+        let (chapter, offset) = back.text_place();
         model.go_to(chapter, offset);
         assert_eq!(frame(&mut model, geometry_of(view)), None, "{what}");
         assert_eq!(at_quit(&mut model), at("c0.xhtml", to), "{view:?}: {what}");
@@ -225,7 +234,7 @@ fn a_look_soon_after_a_turn_into_a_chapter_without_a_layout_stores_its_start() {
         }
         let kept = model.keep_place(KeptFor::Look, 0, 5);
         assert!(kept.back.is_some(), "the reader says the kept place");
-        assert_eq!(model.place.back_to, Some((1, 0)));
+        assert_eq!(model.place.back_to, Some((1, 0).into()));
         model.go_to(0, 5);
         assert_eq!(at_quit(&mut model), at("c1.xhtml", 0), "{finish}");
     }
@@ -307,7 +316,8 @@ fn the_way_back_to_a_turn_before_the_layout_shows_the_last_page_of_the_chapter()
                 look(&mut model, 1, 25);
                 frame(&mut model, geometry_of(ReadingView::Pages));
                 end_store(&mut model);
-                let (chapter, offset) = model.place.back_to.take().expect("a kept place");
+                let back = model.place.back_to.take().expect("a kept place");
+                let (chapter, offset) = back.text_place();
                 model.go_to(chapter, offset);
                 assert_eq!(end(&mut model), None, "the place is stored already");
 
@@ -332,12 +342,16 @@ fn a_second_look_after_a_turn_back_before_the_layout_keeps_the_first_place() {
         end_store(&mut model);
         assert_eq!(look(&mut model, 1, 5), None);
         frame(&mut model, geometry_of(ReadingView::Pages));
-        assert_eq!(model.place.back_to, Some((0, 100)));
+        assert_eq!(model.place.back_to, Some((0, 100).into()));
 
         begin_turn(&mut model, Direction::Backward);
         model.finish_turn();
         model.settle_back();
-        assert_eq!(model.place.back_to, Some((0, 100)), "no layout shows it");
+        assert_eq!(
+            model.place.back_to,
+            Some((0, 100).into()),
+            "no layout shows it"
+        );
         assert_eq!(look(&mut model, 1, 25), None);
         assert_eq!(at_quit(&mut model), None);
     }
@@ -348,7 +362,7 @@ fn a_look_into_the_chapter_of_a_turn_back_before_its_layout_keeps_the_end_of_the
     for (part, has_ended) in TURNS_BACK {
         let mut model = turned_back(part, has_ended);
         assert_eq!(look(&mut model, 0, 5), at("c0.xhtml", 99));
-        assert_eq!(model.place.back_to, Some((0, 100)));
+        assert_eq!(model.place.back_to, Some((0, 100).into()));
         whole_layout_comes(&mut model);
         assert_eq!(frame(&mut model, geometry_of(ReadingView::Pages)), None);
         assert_eq!(at_quit(&mut model), at("c0.xhtml", 99));
@@ -360,7 +374,7 @@ fn a_look_after_a_turn_back_into_a_chapter_without_text_stores_its_start() {
     let mut model = turned_back(None, true);
     model.doc.book.chapter_lengths[0] = 0;
     assert_eq!(look(&mut model, 1, 25), at("c0.xhtml", 0));
-    assert_eq!(model.place.back_to, Some((0, 0)));
+    assert_eq!(model.place.back_to, Some((0, 0).into()));
 }
 
 #[test]
@@ -371,7 +385,7 @@ fn a_look_after_a_turn_back_and_a_new_view_stores_the_end_of_the_chapter() {
         ..model.doc.settings
     });
     assert_eq!(look(&mut model, 1, 25), at("c0.xhtml", 99));
-    assert_eq!(model.place.back_to, Some((0, 100)));
+    assert_eq!(model.place.back_to, Some((0, 100).into()));
     assert_eq!(at_quit(&mut model), at("c0.xhtml", 99));
 }
 
@@ -383,7 +397,7 @@ fn a_look_after_a_scroll_back_to_a_chapter_without_a_layout_keeps_the_line_that_
         let shown = model.current_offset().expect("a line that shows");
         assert_eq!(model.place.spread.chapter, 1);
         look(&mut model, 1, 25);
-        assert_eq!(model.place.back_to, Some((1, shown)));
+        assert_eq!(model.place.back_to, Some((1, shown).into()));
         assert_eq!(at_quit(&mut model), at("c1.xhtml", shown));
     }
 }
@@ -400,7 +414,7 @@ fn a_look_in_a_book_that_just_opened_at_the_end_of_a_chapter_stores_nothing() {
                     model.pages.layouts.insert(1, layout(40, 300.0));
                 }
                 assert_eq!(look(&mut model, 1, 25), None, "{view:?}: {offset}");
-                assert_eq!(model.place.back_to, Some((0, offset)), "{view:?}");
+                assert_eq!(model.place.back_to, Some((0, offset).into()), "{view:?}");
                 assert_eq!(at_quit(&mut model), None, "{view:?}: {offset}");
             }
         }
@@ -415,7 +429,7 @@ fn a_jump_after_a_turn_back_before_the_layout_offers_the_way_back() {
     model.go_to(1, 25);
     let stored = frame(&mut model, geometry_of(ReadingView::Pages));
     assert_eq!(place(stored), at("c1.xhtml", 20));
-    assert_eq!(model.place.back_to, Some((0, 100)));
+    assert_eq!(model.place.back_to, Some((0, 100).into()));
 }
 
 #[test]

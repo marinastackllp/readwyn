@@ -235,6 +235,7 @@ fn counted_layout(chapters: &[u32]) -> HashMap<u32, CountedChapter> {
                 c,
                 CountedChapter {
                     starts: starts(c),
+                    openings: Vec::new(),
                     notes: vec![],
                 },
             )
@@ -329,6 +330,7 @@ fn a_highlight_has_the_page_that_the_reader_kept_in_an_earlier_session() {
         1,
         CountedChapter {
             starts: vec![0, 500],
+            openings: Vec::new(),
             notes: vec![],
         },
     );
@@ -363,6 +365,7 @@ fn the_page_of_a_highlight_is_in_the_chapter_of_its_anchor() {
         2,
         CountedChapter {
             starts: vec![0, 600],
+            openings: Vec::new(),
             notes: vec![],
         },
     );

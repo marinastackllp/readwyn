@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use gpui::{AnyElement, Corner, Stateful, anchored, deferred};
 use ryn_api::ExportFormat;
 use ryn_view::book::BookTarget;
+use ryn_view::reader::blocks::Spot;
 use ryn_view::reader::contents::{
     ContentsRow, HighlightRow, HighlightsApplied, HighlightsTab, contents_rows, load_highlights,
     page_text, spoken_row,
@@ -374,7 +375,7 @@ impl ReaderView {
         };
         self.panels.panel = None;
         self.panels.highlights.export_menu = false;
-        self.jump_to(row.chapter_index, row.offset, cx);
+        self.jump_to(Spot::text(row.chapter_index, row.offset), cx);
         self.model.await_highlight(row.chapter_index, row.id);
         let opened = match &row.placed {
             Some(placed) => {
@@ -438,7 +439,7 @@ impl ReaderView {
         };
         self.panels.panel = None;
         self.note.focus_pages = true;
-        self.jump_to(chapter, offset, cx);
+        self.jump_to(Spot::text(chapter, offset), cx);
     }
 
     pub fn toggle_branch(&mut self, index: usize, cx: &mut Context<Self>) {

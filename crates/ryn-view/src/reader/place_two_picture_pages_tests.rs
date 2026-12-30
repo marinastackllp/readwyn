@@ -160,10 +160,10 @@ fn a_book_closed_on_the_text_page_after_two_pictures_opens_on_that_page() {
 fn go_to_page_of_the_text_page_after_two_pictures_shows_that_page() {
     let mut model = opened(None);
     let number = text_page_after_the_pictures(&model) + 1;
-    let (chapter, offset) = model
+    let place = model
         .page_place(number)
         .expect("the page is in the counted pages");
-    model.go_to(chapter, offset);
+    model.go_to_spot(place);
     model.update_spread_layouts(geometry(), &FakeMeasure);
     assert_eq!(
         model.current_page(),
@@ -187,4 +187,48 @@ fn a_place_on_the_first_word_after_two_pictures_shows_its_text_page() {
         model.place.spread.page + 1,
         text + 1
     );
+}
+
+fn page_of(offset: u32, block: u32) -> usize {
+    let place = ReadingPosition {
+        block,
+        ..ReadingPosition::new("c0.xhtml".into(), offset)
+    };
+    opened(Some(place)).place.spread.page
+}
+
+#[test]
+fn each_picture_and_the_text_after_them_opens_at_its_own_page() {
+    let text = text_page_after_the_pictures(&opened(None));
+    let pages = [1, 2, 3].map(|block| page_of(20, block));
+    assert_eq!(pages, [text - 2, text - 1, text]);
+}
+
+#[test]
+fn a_place_from_a_file_with_more_pictures_opens_after_the_last_one() {
+    let text = text_page_after_the_pictures(&opened(None));
+    assert_eq!(page_of(20, 9), text);
+    assert_eq!(
+        page_of(39, 9),
+        page_of(39, 0),
+        "no picture is before this text"
+    );
+}
+
+#[test]
+fn the_voice_leaves_the_pictures_or_the_rules_before_its_text() {
+    let mut model = opened(None);
+    assert_eq!(model.voice_offset(0, 20..38), 21, "after the pictures");
+    assert_eq!(model.voice_offset(0, 39..60), 39, "after a text");
+    let mut rules = chapter();
+    for block in &mut rules.blocks[1..3] {
+        *block = RenderBlock::Rule {
+            offset: 20,
+            before_notes: false,
+            width: None,
+            space: None,
+        };
+    }
+    model.pages.chapters.insert(0, Arc::new(rules));
+    assert_eq!(model.voice_offset(0, 20..38), 21, "after the rules");
 }
