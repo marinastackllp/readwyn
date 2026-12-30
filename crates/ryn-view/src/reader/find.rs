@@ -748,14 +748,14 @@ impl ReaderModel {
     /// Without a place to keep, the match would become the stored position.
     fn end_of_chapter_without_layout(&self) -> Option<u32> {
         let SpreadRef { chapter, page } = self.place.spread;
-        (page == usize::MAX).then(|| self.doc.chapter_length(chapter))
+        (page == usize::MAX).then(|| self.doc.end_of_chapter(chapter))
     }
 
     fn save_before_look(&mut self, here: Option<(u32, u32)>) -> Option<PositionRequest> {
         self.reach_target();
         let end = (
             self.place.spread.chapter,
-            self.doc.chapter_length(self.place.spread.chapter),
+            self.doc.end_of_chapter(self.place.spread.chapter),
         );
         let waits_at_end = match self.place.target() {
             Some(target) => (end.0, target) == end,

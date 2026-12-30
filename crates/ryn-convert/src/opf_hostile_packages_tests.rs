@@ -268,7 +268,6 @@ fn two_chapters_whose_paths_differ_only_in_case_stay_two_files() {
 
 #[test]
 fn many_images_whose_paths_differ_only_in_case_convert_in_linear_time() {
-    const IMAGES: usize = 2_000;
     let name = |n: usize| -> String {
         let upper = |(i, c): (usize, char)| match n >> i & 1 {
             0 => c,
@@ -276,24 +275,28 @@ fn many_images_whose_paths_differ_only_in_case_convert_in_linear_time() {
         };
         "abcdefghijklmno.png".char_indices().map(upper).collect()
     };
-    let names: Vec<String> = (0..IMAGES).map(name).collect();
-    let images: Vec<(&str, &[u8])> = names
-        .iter()
-        .map(|name| (name.as_str(), b"\x89PNG\r\n\x1a\n".as_slice()))
-        .collect();
-    let bytes = two_chapters(&images);
-    let package = ryn_test_rules::cpu::within(
-        std::time::Duration::from_millis(1_500),
-        "the conversion of 2,000 images",
-        move || convert(&bytes, Kind::Oeb).unwrap(),
+    ryn_test_rules::cpu::assert_linear(
+        "the conversion of many images",
+        90,
+        |count| {
+            let names: Vec<String> = (0..count).map(name).collect();
+            let images: Vec<(&str, &[u8])> = names
+                .iter()
+                .map(|name| (name.as_str(), b"\x89PNG\r\n\x1a\n".as_slice()))
+                .collect();
+            (two_chapters(&images), count)
+        },
+        |(bytes, count)| {
+            let package = convert(&bytes, Kind::Oeb).unwrap();
+            let paths: HashSet<String> = package
+                .items
+                .iter()
+                .map(|item| item.href.to_ascii_lowercase())
+                .filter(|path| path.ends_with(".png"))
+                .collect();
+            assert_eq!(paths.len(), count);
+        },
     );
-    let paths: HashSet<String> = package
-        .items
-        .iter()
-        .map(|item| item.href.to_ascii_lowercase())
-        .filter(|path| path.ends_with(".png"))
-        .collect();
-    assert_eq!(paths.len(), IMAGES);
 }
 
 #[test]

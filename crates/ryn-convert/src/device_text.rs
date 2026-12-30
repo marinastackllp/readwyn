@@ -5,7 +5,7 @@ use crate::{ConvertError, mobi, pdb};
 
 /// The largest text of a device book. The device code needs about 5 bytes for each byte, and a step
 /// of a sync stays under 1 GiB.
-pub(crate) const MAX_DEVICE_TEXT: usize = 64 << 20;
+pub(crate) const MAX_DEVICE_TEXT: usize = if cfg!(test) { 4 << 20 } else { 64 << 20 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MobiText {

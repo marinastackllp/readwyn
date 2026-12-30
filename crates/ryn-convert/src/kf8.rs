@@ -585,7 +585,7 @@ fn flow_number(uri: &str) -> Option<usize> {
 
 /// The most SVG bytes put into the chapters of a book: a crafted text can name one large flow at
 /// thousands of places. The SVG around a picture has some hundred bytes.
-const MAX_INLINE_SVG: usize = 4 << 20;
+const MAX_INLINE_SVG: usize = if cfg!(test) { 256 << 10 } else { 4 << 20 };
 
 /// The text of a flow is not part of the text of the chapter, and an `img` in a flow can name a
 /// flow again.

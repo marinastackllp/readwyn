@@ -171,15 +171,25 @@ fn a_font_that_is_not_obfuscated_keeps_its_bytes() {
 fn many_names_of_missing_fonts_take_one_map() {
     let font = plain_font();
     ryn_test_rules::cpu::assert_linear(
-        "the read of a book with the names of missing fonts",
-        500,
+        "the names of missing fonts in the list of encrypted files",
+        80,
         |size| {
             let names: Vec<String> = (0..size)
                 .map(|i| format!("OEBPS/fonts/f{}.ttf", 100_000 + i))
                 .collect();
-            epub_with(UID, &font, &names, size)
+            let files = opf::read_zip(&epub_with(UID, &font, &names, size)).unwrap();
+            let paths = Paths::new(&files);
+            let opf = xml::parse(&decode_text_file(&files["OEBPS/content.opf"]));
+            let manifest = opf.find("package").and_then(|p| p.find("manifest"));
+            let (items, _) =
+                manifest_items(manifest.unwrap(), "OEBPS", &files, &paths, MAX_PATHS_SIZE);
+            assert_eq!(items.len(), 3);
+            (files, paths, opf, items)
         },
-        |epub| assert_eq!(Source::read(&epub).unwrap().data(FONT), Some(&font)),
+        |(mut files, paths, opf, items)| {
+            deobfuscate_fonts(&mut files, &paths, &opf, &items);
+            assert_eq!(files.get(FONT), Some(&font));
+        },
     );
 }
 

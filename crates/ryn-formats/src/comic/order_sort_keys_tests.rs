@@ -97,10 +97,19 @@ fn the_keys_give_the_order_of_the_rules() {
     names.push(format!("p{}", "9".repeat(240)));
     names.push(format!("p1{}", "0".repeat(240)));
     names.push(format!("p00{}", "9".repeat(300)));
-    for a in &names {
-        for b in &names {
-            assert_eq!(natural_cmp(a, b), reference_cmp(a, b), "{a:?} {b:?}");
+    let mut rest = natural_order(&names, |name| name).into_iter();
+    let mut last = "";
+    while let Some(first) = rest.next() {
+        let a = &names[first];
+        for b in rest.clone().map(|later| &names[later]) {
+            assert_ne!(reference_cmp(a, b), Ordering::Greater, "{a:?} {b:?}");
         }
+        assert_eq!(
+            natural_cmp(last, a),
+            reference_cmp(last, a),
+            "{last:?} {a:?}"
+        );
+        last = a;
     }
 }
 

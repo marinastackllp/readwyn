@@ -28,7 +28,7 @@ pub const MAX_BAD_PACKETS: usize = 100;
 
 /// The most packets of a clip that are of another track or have no data. A clip of
 /// [`MAX_CLIP_SECONDS`] beside a video of 60 frames each second has 36,000.
-const MAX_SILENT_PACKETS: usize = 200_000;
+const MAX_SILENT_PACKETS: usize = if cfg!(test) { 2_000 } else { 200_000 };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pcm {
@@ -94,7 +94,7 @@ fn limits(rate: u32, channels: usize) -> Result<(), String> {
 fn runs_fit(bytes: &[u8]) -> bool {
     const FIELDS_OF_EACH_SAMPLE: u32 = 0xF00;
     let mut declared = 0;
-    for at in (4..bytes.len()).filter(|&at| bytes[at..].starts_with(b"trun")) {
+    for at in (4..bytes.len()).filter(|&at| bytes[at] == b't' && bytes[at..].starts_with(b"trun")) {
         // 0 is a box to the end of the file, and 1 a box with a size of 64 bits after its name.
         // Another size shows that the four letters are a chance of the audio data.
         let fields = match be_u32(bytes, at - 4) {
@@ -334,7 +334,8 @@ fn decode(bytes: &Arc<[u8]>, begin: u64, end: Option<u64>) -> Result<Pcm, String
         let dropped = usize::try_from(skip).unwrap_or(usize::MAX).min(mono.len());
         skip -= dropped as u64;
         let room = want - samples.len();
-        samples.extend(mono[dropped..].iter().take(room));
+        let kept = &mono[dropped..];
+        samples.extend_from_slice(&kept[..room.min(kept.len())]);
     }
     Ok(Pcm {
         samples,

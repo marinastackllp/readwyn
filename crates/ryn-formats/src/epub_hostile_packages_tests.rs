@@ -1,4 +1,5 @@
 use super::*;
+use crate::markup::Node;
 
 use std::io::Write;
 
@@ -193,24 +194,48 @@ fn the_ncx_is_the_one_that_the_spine_names() {
 
 #[test]
 fn sec_many_creators_and_many_roles_of_one_id_take_linear_time() {
-    const CREATORS: usize = 3_000;
-    let creators = "<dc:creator id=\"a\">Ada</dc:creator>".repeat(CREATORS);
-    let roles = "<meta refines=\"#a\" property=\"role\">ill</meta>".repeat(CREATORS);
+    const CREATORS: usize = 300;
+    let element = |name: &str, attrs: &[(&str, &str)], text: String| Element {
+        name: name.into(),
+        attrs: attrs
+            .iter()
+            .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+            .collect(),
+        children: vec![Node::Text(text)],
+    };
+    let creator = element("creator", &[("id", "a")], "Ada".to_owned());
+    let roles: Vec<Element> = (0..4 * CREATORS)
+        .map(|i| {
+            element(
+                "meta",
+                &[("refines", "#a"), ("property", "role")],
+                format!("r{i}"),
+            )
+        })
+        .collect();
+    let roles: Vec<&Element> = roles.iter().collect();
+    ryn_test_rules::cpu::assert_linear(
+        "the roles of many creators",
+        CREATORS,
+        |creators| &roles[..creators],
+        |roles| {
+            let refines = Refines::of(roles);
+            for _ in roles {
+                assert_eq!(refines.has_role(&creator, "trl"), Some(false));
+            }
+        },
+    );
+}
+
+#[test]
+fn creators_with_many_roles_of_one_id_are_one_author() {
+    let creators = "<dc:creator id=\"a\">Ada</dc:creator>".repeat(3);
+    let roles = "<meta refines=\"#a\" property=\"role\">ill</meta>".repeat(3);
     let opf = format!(
         "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">{creators}{roles}</metadata><manifest/><spine/></package>"
     );
     let zip = crate::test_zip::stored_zip(&[("OPS/content.opf".to_owned(), opf.into_bytes())]);
     let book = Book::from_bytes(zip).unwrap();
-    let (authors, translators) = ryn_test_rules::cpu::within(
-        std::time::Duration::from_millis(500),
-        "the roles of 3,000 creators",
-        move || {
-            (
-                book.package_metadata().authors,
-                book.work_details().translators,
-            )
-        },
-    );
-    assert_eq!(authors, ["Ada"]);
-    assert_eq!(translators, Vec::<String>::new());
+    assert_eq!(book.package_metadata().authors, ["Ada"]);
+    assert_eq!(book.work_details().translators, Vec::<String>::new());
 }

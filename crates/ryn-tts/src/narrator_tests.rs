@@ -45,7 +45,10 @@ impl Synth for FakeSynth {
             0 => (RATE / 10) as usize,
             n => n * text.chars().count(),
         };
-        Ok(vec![0.25; len])
+        // `vec![0.25; len]` takes a step for each sample in a build without optimization.
+        let mut pcm = [0.25; 1024].repeat(len.div_ceil(1024));
+        pcm.truncate(len);
+        Ok(pcm)
     }
 }
 
@@ -647,8 +650,8 @@ fn an_audiobook_plays_from_a_word_with_the_audio_of_the_whole_sentence() {
     let pcm: Vec<f32> = (0..LONG.len() * PER_CHAR)
         .map(|i| 0.3 * (i as f32 * 0.05).sin())
         .collect();
+    let bytes = audio::encode(&pcm, &mark).expect("encode");
     for t in [LONG, "Next one."] {
-        let bytes = audio::encode(&pcm, &mark).expect("encode");
         folder
             .put(&audio_key(t, "natural-heart", "r0"), &bytes)
             .expect("put");

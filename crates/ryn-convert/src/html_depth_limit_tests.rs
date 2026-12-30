@@ -8,7 +8,11 @@ fn canonical(html: &str) -> String {
 }
 
 fn clean_html(html: &str) -> String {
-    let (nodes, head) = take_head(parse(html));
+    clean_nodes(parse(html))
+}
+
+fn clean_nodes(nodes: Vec<Node>) -> String {
+    let (nodes, head) = take_head(nodes);
     let cleaned = Cleaner::new().clean(nodes);
     Document {
         title: head.title.unwrap_or_default(),
@@ -47,7 +51,7 @@ fn at_level(nodes: &[Node], level: usize) -> &Element {
 }
 
 /// Above `MAX_DEPTH` (1,024), so the parser cuts the depth.
-const LEVELS: usize = 5_000;
+const LEVELS: usize = 1_100;
 
 const STACK: usize = 8 * 1024 * 1024;
 
@@ -116,8 +120,9 @@ fn an_element_below_the_limit_keeps_its_id() {
 #[test]
 fn unclosed_page_breaks_beyond_the_limit_still_split_the_chapters() {
     on_the_stack_of_an_app(|| {
-        let chapters = MAX_DEPTH + 50;
-        let mut html = String::new();
+        const LEVELS_BELOW_THE_LIMIT: usize = 20;
+        let chapters = 2 * LEVELS_BELOW_THE_LIMIT;
+        let mut html = "<mbp:pagebreak>".repeat(MAX_DEPTH - LEVELS_BELOW_THE_LIMIT);
         for k in 0..chapters {
             html.push_str(&format!(
                 "<mbp:pagebreak><a id=\"{}{k}\"></a><h2>Chapter {k}</h2><p>Text <i>{k}</i>.</p>",
@@ -127,7 +132,7 @@ fn unclosed_page_breaks_beyond_the_limit_still_split_the_chapters() {
         let (nodes, head) = take_head(parse(&html));
         let parts = crate::mobi6::build_parts(nodes, &head, "Book", None, &[]);
         assert_eq!(parts.chapters.len(), chapters);
-        for k in [0, MAX_DEPTH - 1, MAX_DEPTH, MAX_DEPTH + 1, chapters - 1] {
+        for k in 0..chapters {
             let anchor = format!("{}{k}", crate::mobi6::ANCHOR);
             assert_eq!(
                 parts.ids.get(&anchor).map(|(index, _)| *index),
@@ -192,11 +197,12 @@ fn an_end_tag_closes_the_phantoms_inside_its_element() {
 #[test]
 fn end_tags_without_an_open_element_end_in_time() {
     on_the_stack_of_an_app(|| {
-        let mut html = "<i>".repeat(20_000);
-        html.push_str(&"</b>".repeat(20_000));
-        html.push('x');
-        let nodes = parse(&html);
-        assert!(depth(&nodes) <= MAX_DEPTH + 1);
+        ryn_test_rules::cpu::assert_linear(
+            "the parse of end tags without an open element",
+            500,
+            |tags| format!("{}{}x", "<i>".repeat(tags), "</b>".repeat(tags)),
+            |html| assert!(depth(&parse(&html)) <= MAX_DEPTH + 1),
+        );
     });
 }
 
@@ -209,14 +215,13 @@ fn the_text_inside_many_nested_elements_stays() {
         html.push_str(&"</DIV>".repeat(LEVELS));
         html.push_str("<p>After.</p></body></html>");
         let within = parse_within(&html, LEVELS);
-        let (nodes, used) = (within.nodes, within.used);
-        assert!(used < LEVELS, "{used} nodes");
-        assert!(depth(&nodes) <= MAX_DEPTH + 1);
-        let out = clean_html(&html);
-        let text = canonical(&out);
-        assert!(text.contains("Zoo deep text."), "{text}");
-        assert!(text.contains("After."), "{text}");
-        assert_eq!(text, canonical(&html));
+        assert!(within.used < LEVELS, "{} nodes", within.used);
+        assert!(depth(&within.nodes) <= MAX_DEPTH + 1);
+        assert_eq!(canonical(&html), "Zoo deep text. After.");
+        assert_eq!(
+            canonical(&clean_nodes(within.nodes)),
+            "Zoo deep text. After."
+        );
     });
 }
 

@@ -2,12 +2,19 @@ use super::*;
 
 #[test]
 fn hardening_many_equal_ids_stay_unique() {
-    let mut ids = UsedIds::default();
-    let mut seen = HashSet::new();
-    for _ in 0..20_000 {
-        assert!(seen.insert(item_id("a", &mut ids)));
-    }
-    assert!(seen.contains("a-19999"));
+    ryn_test_rules::cpu::assert_linear(
+        "many items with one ID",
+        250,
+        |count| count,
+        |count| {
+            let mut ids = UsedIds::default();
+            let mut seen = HashSet::new();
+            for _ in 0..count {
+                assert!(seen.insert(item_id("a", &mut ids)));
+            }
+            assert!(seen.contains(&format!("a-{}", count - 1)));
+        },
+    );
 }
 
 #[test]

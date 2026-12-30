@@ -75,3 +75,21 @@ fn a_short_exth_entry_ends_the_list_with_or_without_empty_data() {
     let empty: Vec<_> = record.exth(ShortEntry::GivesNoData).collect();
     assert_eq!(empty, [(1, &[][..]), (2, &[][..])]);
 }
+
+#[test]
+fn sec_many_flows_of_one_byte_become_a_bounded_count_of_flows() {
+    const FLOWS: usize = MAX_FLOWS + 100;
+    let mut fdst = b"FDST".to_vec();
+    for n in [12, FLOWS]
+        .into_iter()
+        .chain((0..FLOWS).flat_map(|at| [at, at + 1]))
+    {
+        fdst.extend_from_slice(&(n as u32).to_be_bytes());
+    }
+    let mut head = vec![0u8; MOBI_HEADER + 232];
+    head[16..20].copy_from_slice(b"MOBI");
+    head[20..24].copy_from_slice(&232u32.to_be_bytes());
+    let header = Header::parse(&head).expect("a header");
+    let flows = header.flows(FLOWS, |_| Some(&fdst));
+    assert_eq!(flows.len(), MAX_FLOWS);
+}
