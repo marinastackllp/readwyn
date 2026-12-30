@@ -30,6 +30,8 @@ pub enum ErrorMark {
     UnknownCall,
     FileDoesNotParse,
     AlmostOutOfSpace,
+    /// The message says what was not done, so no such sentence goes before it.
+    SaysWhatFailed,
     #[serde(other)]
     Unknown,
 }

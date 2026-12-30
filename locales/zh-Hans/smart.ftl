@@ -109,3 +109,5 @@ smart-delete-hand-message = { $count ->
    *[other] 在所有电脑上从此书架中移除
 }。此操作无法撤销。
 smart-delete-confirm = 删除书架
+smart-not-saved = 书架未能保存。{ $reason }
+smart-not-deleted = 书架未能删除。{ $reason }

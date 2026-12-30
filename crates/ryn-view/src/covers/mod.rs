@@ -3,8 +3,8 @@ pub mod actions;
 use std::collections::HashSet;
 
 use ryn_api::{
-    ApiResult, BookId, CoverChange, CoverKept, CoverSize, FoundCovers, Job, JobId, JobKind,
-    JobState, LibraryId,
+    ApiResult, AppliedFound, BookId, CoverChange, CoverKept, CoverSize, FoundCovers, Job, JobId,
+    JobKind, JobState, LibraryId,
 };
 
 use crate::health::ReviewSaved;
@@ -201,8 +201,7 @@ impl FindCovers {
     pub fn apply_replaced(
         &mut self,
         job: JobId,
-        reply: ApiResult<u32>,
-        ticked: usize,
+        reply: ApiResult<AppliedFound>,
     ) -> ApiResult<ReviewSaved> {
         if self.waits_for(job) {
             match &reply {
@@ -210,7 +209,7 @@ impl FindCovers {
                 Err(_) => self.replacing = false,
             }
         }
-        reply.map(|replaced| ReviewSaved::new(applied_message(replaced, ticked)))
+        reply.map(|applied| ReviewSaved::new(applied_message(applied)))
     }
 }
 
@@ -393,20 +392,27 @@ pub fn apply_label(ticked: usize) -> String {
     }
 }
 
-pub fn applied_message(replaced: u32, ticked: usize) -> String {
-    let done = text!(
+pub fn applied_message(applied: AppliedFound) -> String {
+    let mut parts = vec![text!(
         "covers-replaced",
-        count = replaced,
-        shown = grouped(replaced.into())
-    );
-    let skipped = ticked.saturating_sub(replaced as usize);
-    match skipped {
-        0 => done,
-        n => format!(
-            "{done} {}",
-            text!("covers-changed-since", count = n, shown = grouped(n as u64))
-        ),
+        count = applied.saved,
+        shown = grouped(applied.saved.into())
+    )];
+    if applied.changed_since > 0 {
+        parts.push(text!(
+            "covers-changed-since",
+            count = applied.changed_since,
+            shown = grouped(applied.changed_since.into())
+        ));
     }
+    if applied.covers_gone > 0 {
+        parts.push(text!(
+            "covers-gone",
+            count = applied.covers_gone,
+            shown = grouped(applied.covers_gone.into())
+        ));
+    }
+    ryn_text::join_sentences(parts)
 }
 
 /// Never the cover file: a cover without a thumbnail can claim gigapixels, or be a link, a pipe, or

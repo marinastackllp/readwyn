@@ -86,3 +86,9 @@ covers-changed-since = { $count ->
     [many] { $shown } de capas foram alteradas desde a pesquisa e são mantidas.
    *[other] { $shown } capas foram alteradas desde a pesquisa e são mantidas.
 }
+covers-gone = { $count ->
+    [one] Não foi possível salvar { $shown } capa. Busque-a novamente.
+    [many] Não foi possível salvar { $shown } de capas. Busque-as novamente.
+   *[other] Não foi possível salvar { $shown } capas. Busque-as novamente.
+}
+covers-not-replaced = As capas não foram substituídas. { $reason }

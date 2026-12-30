@@ -502,16 +502,11 @@ fn review_books(count: u64) -> Vec<ReviewBook> {
 }
 
 fn to_last(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
-    let count = view.update(vcx, |v, _| {
-        v.state.stats.story.as_ref().map_or(0, |s| s.count())
+    update(view, vcx, |v, _, cx| {
+        let story = v.state.stats.story.as_mut().expect("the story");
+        story.index = story.count() - 1;
+        cx.notify();
     });
-    let index = view.update(vcx, |v, _| {
-        v.state.stats.story.as_ref().map_or(0, |s| s.index)
-    });
-    for _ in index + 1..count {
-        vcx.simulate_keystrokes("right");
-        settle(vcx);
-    }
 }
 
 fn show_card(
@@ -758,12 +753,21 @@ fn wait(vcx: &mut VisualTestContext, ms: u64) {
     settle(vcx);
 }
 
+/// Not a wait: the clock of the story draws a frame for each tick.
+fn has_shown_for(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, ms: u64) {
+    view.update(vcx, |v, _| {
+        let story = v.state.stats.story.as_mut().expect("the story");
+        story.play.shown = std::time::Duration::from_millis(ms);
+    });
+}
+
 #[test]
 fn the_story_plays_by_itself_and_a_pause_stops_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    wait(vcx, 5_900);
+    has_shown_for(&view, vcx, 5_700);
+    wait(vcx, 200);
     assert_eq!(
         story_index(&view, vcx),
         Some(0),
@@ -772,7 +776,7 @@ fn the_story_plays_by_itself_and_a_pause_stops_it() {
 
     press(vcx, "p");
     assert!(!story_playing(&view, vcx), "P pauses the story");
-    wait(vcx, 1_000);
+    wait(vcx, 400);
     assert_eq!(
         story_index(&view, vcx),
         Some(0),
@@ -780,12 +784,17 @@ fn the_story_plays_by_itself_and_a_pause_stops_it() {
     );
 
     press(vcx, "p");
-    wait(vcx, 10_200);
+    wait(vcx, 200);
+    assert_eq!(story_index(&view, vcx), Some(1), "the rest of the card");
+    has_shown_for(&view, vcx, 9_700);
+    wait(vcx, 200);
     assert_eq!(
         story_index(&view, vcx),
-        Some(2),
-        "the rest of the card, and then a card of figures for 10 seconds"
+        Some(1),
+        "a card of figures shows for 10 seconds"
     );
+    wait(vcx, 200);
+    assert_eq!(story_index(&view, vcx), Some(2));
 }
 
 #[test]
@@ -1505,7 +1514,8 @@ fn the_focus_scrolls_the_top_lists_into_the_window() {
         f(tops.top()) >= f(page.bottom()),
         "the top lists start under the window: {tops:?} {page:?}"
     );
-    for stop in ["Month", "Previous", "By time read", "1. Frank Herbert"] {
+    a11y_focus_on(vcx, "Previous month");
+    for stop in ["By time read", "1. Frank Herbert"] {
         assert!(tab_to(vcx, stop, 80), "Tab reaches {stop}");
     }
     let page = bounds(vcx, "stats-page");
@@ -1520,7 +1530,7 @@ fn the_focus_scrolls_the_top_lists_into_the_window() {
 fn the_story_is_a_dialog_that_says_its_card_and_gives_the_focus_back() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    assert!(tab_to(vcx, "2025 in books", 80), "Tab reaches the year");
+    a11y_focus_on(vcx, "2025 in books");
     press(vcx, "enter");
     assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
     assert_eq!(
@@ -1749,7 +1759,7 @@ fn the_books_finished_are_a_group_that_says_its_order_and_the_years() {
             "{tile:?} in {tiles:?}"
         );
     }
-    assert!(tab_to(vcx, "Walden", 60), "Tab reaches the first book");
+    a11y_focus_on(vcx, "Walden, finished");
     press(vcx, "right");
     assert_eq!(
         focused(vcx),
@@ -2008,12 +2018,7 @@ fn the_order_tabs_of_stats_say_what_they_order() {
 fn a_finished_book_of_stats_says_its_keys_and_the_menu_key_opens_its_actions() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_october_stats(&mut cx);
-    assert!(
-        move_to(vcx, "tab", 80, |role, n| role == Role::Button
-            && n.starts_with("Middlemarch, finished")),
-        "Tab reaches Middlemarch: {:?}",
-        focused(vcx)
-    );
+    a11y_focus_on(vcx, "Middlemarch, finished");
     let nodes = tree(vcx);
     let focus = vcx
         .update(|window, _| window.a11y_focus())

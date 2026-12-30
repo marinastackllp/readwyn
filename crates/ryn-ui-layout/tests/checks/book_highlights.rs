@@ -126,6 +126,17 @@ fn a_highlight_row_changes_its_colour_from_its_menu() {
     );
 }
 
+fn reload_highlights(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    details: &common::Shared<BookDetail>,
+    change: impl FnOnce(&mut Vec<Annotation>),
+) -> Option<Menu> {
+    change(&mut details.lock().unwrap()[0].annotations);
+    update(view, vcx, |v, _, cx| v.refresh(cx));
+    view.read_with(vcx, |v, _| v.desk.menu)
+}
+
 #[test]
 fn the_open_colour_menu_follows_its_highlight_when_the_list_loads_again() {
     let mut cx = TestAppContext::single();
@@ -133,16 +144,11 @@ fn the_open_colour_menu_follows_its_highlight_when_the_list_loads_again() {
     let details = backend.details.clone();
     let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     go_to_highlights(&view, vcx, Screen::Book);
-    let reload = |vcx: &mut VisualTestContext, change: &dyn Fn(&mut Vec<Annotation>)| {
-        change(&mut details.lock().unwrap()[0].annotations);
-        update(&view, vcx, |v, _, cx| v.refresh(cx));
-        view.read_with(vcx, |v, _| v.desk.menu)
-    };
-    assert!(key_to(vcx, "tab", "Colour: Pink", 60));
+    a11y_focus_on(vcx, "Colour: Pink");
     press(vcx, "enter");
     let first = anchored("rain", 100, 140, HighlightColor::Yellow);
     assert_eq!(
-        reload(vcx, &|list| list.insert(0, first.clone())),
+        reload_highlights(&view, vcx, &details, |list| list.insert(0, first)),
         Some(Menu::HighlightColour(2))
     );
     assert!(key_to(vcx, "down", "Green", 8), "{:?}", focused(vcx));
@@ -160,14 +166,23 @@ fn the_open_colour_menu_follows_its_highlight_when_the_list_loads_again() {
             ("gulls".to_owned(), HighlightColor::Green),
         ]
     );
+}
 
+#[test]
+fn the_open_colour_menu_of_a_deleted_highlight_closes_when_the_list_loads_again() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let details = backend.details.clone();
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
+    go_to_highlights(&view, vcx, Screen::Book);
     update(&view, vcx, |v, _, cx| {
-        v.toggle_menu(Menu::HighlightColour(1), cx)
+        v.toggle_menu(Menu::HighlightColour(0), cx)
     });
+    let menu = view.read_with(vcx, |v, _| v.desk.menu);
+    assert_eq!(menu, Some(Menu::HighlightColour(0)));
     assert_eq!(
-        reload(vcx, &|list| list.retain(|a| a.id != "tea")),
-        None,
-        "the menu of a deleted highlight closes"
+        reload_highlights(&view, vcx, &details, |list| list.retain(|a| a.id != "tea")),
+        None
     );
 }
 
@@ -707,7 +722,10 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
                 let notices = &v.state.notices;
                 assert_eq!(
                     (notices.message.as_deref(), notices.is_error),
-                    (Some("The other computer is offline."), true),
+                    (
+                        Some("The highlight was not restored. The other computer is offline."),
+                        true
+                    ),
                     "{screen:?}, attempt {attempt}"
                 );
             });
@@ -741,7 +759,16 @@ fn go_to_highlights(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, s
 }
 
 #[test]
-fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
+fn a_failed_undo_in_the_notebook_keeps_the_undo_of_a_newer_delete() {
+    a_failed_undo_keeps_the_newer_undo(Screen::Notebook);
+}
+
+#[test]
+fn a_failed_undo_on_the_page_of_the_book_keeps_the_undo_of_a_newer_delete() {
+    a_failed_undo_keeps_the_newer_undo(Screen::Book);
+}
+
+fn a_failed_undo_keeps_the_newer_undo(screen: Screen) {
     let mut cx = TestAppContext::single();
     let mut highlights = two_highlights();
     highlights[1].note = Some("Ask about the gulls".into());
@@ -754,45 +781,43 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
         stored
     };
     let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
-    for screen in [Screen::Notebook, Screen::Book] {
-        go_to_highlights(&view, vcx, screen);
-        let before = stored();
-        for failed_last in [false, true] {
-            let at = format!("{screen:?}, the failure came last: {failed_last}");
-            update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
-            *fails.lock().unwrap() = true;
-            let slow = if failed_last {
-                &slow_restore
-            } else {
-                &slow_delete
-            };
-            *slow.lock().unwrap() = Some(vcx.executor());
-            view.update_in(vcx, |v, _, cx| {
-                v.undo_delete(cx);
-                v.delete_annotation(0, cx);
-            });
+    go_to_highlights(&view, vcx, screen);
+    let before = stored();
+    for failed_last in [false, true] {
+        let at = format!("the failure came last: {failed_last}");
+        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        *fails.lock().unwrap() = true;
+        let slow = if failed_last {
+            &slow_restore
+        } else {
+            &slow_delete
+        };
+        *slow.lock().unwrap() = Some(vcx.executor());
+        view.update_in(vcx, |v, _, cx| {
+            v.undo_delete(cx);
+            v.delete_annotation(0, cx);
+        });
+        settle(vcx);
+        assert!(stored().is_empty(), "{at}");
+        let error_shows = view.read_with(vcx, |v, _| v.state.notices.is_error);
+        assert_eq!(error_shows, failed_last, "{at}");
+        if failed_last {
+            vcx.executor().advance_clock(Duration::from_secs(20));
             settle(vcx);
-            assert!(stored().is_empty(), "{at}");
-            let error_shows = view.read_with(vcx, |v, _| v.state.notices.is_error);
-            assert_eq!(error_shows, failed_last, "{at}");
-            if failed_last {
-                vcx.executor().advance_clock(Duration::from_secs(20));
-                settle(vcx);
-            }
-
-            *fails.lock().unwrap() = false;
-            for undo in 1..=2 {
-                assert!(
-                    find_node(vcx, Role::Button, "Undo").is_some(),
-                    "{at}: Undo {undo} of 2 shows"
-                );
-                click_on(vcx, "undo-delete");
-            }
-            assert_eq!(stored(), before, "{at}");
-            view.read_with(vcx, |v, _| {
-                assert_eq!(v.state.notices.message, None, "{at}")
-            });
         }
+
+        *fails.lock().unwrap() = false;
+        for undo in 1..=2 {
+            assert!(
+                find_node(vcx, Role::Button, "Undo").is_some(),
+                "{at}: Undo {undo} of 2 shows"
+            );
+            click_on(vcx, "undo-delete");
+        }
+        assert_eq!(stored(), before, "{at}");
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.notices.message, None, "{at}")
+        });
     }
 }
 
@@ -808,7 +833,10 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
         let text = view.read_with(vcx, |v, _| v.state.notices.message.clone());
         (text, undo)
     };
-    let failed = (Some("The other computer is offline.".to_owned()), true);
+    let failed = (
+        Some("The highlight was not restored. The other computer is offline.".to_owned()),
+        true,
+    );
 
     *fails.lock().unwrap() = true;
     update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));

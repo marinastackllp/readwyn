@@ -114,7 +114,9 @@ pub use comic::{
 pub use command_line::{CommandLine, CommandLineState};
 pub use covers::{CoverChange, CoverKept, CoverOrigin, CoverSize, FoundCovers, KeptCover};
 pub use crash::CrashReport;
-pub use details::{BookEdit, CoverImage, CoverSource, EditReport, FetchQuery, MetadataLookup};
+pub use details::{
+    AppliedFound, BookEdit, CoverImage, CoverSource, EditReport, FetchQuery, MetadataLookup,
+};
 pub use device_import::{
     CalibreDeviceBook, CannotImport, DeviceBookFacts, DeviceImportBook, DeviceImportBooks,
     DeviceImportLook, DeviceImportReport,

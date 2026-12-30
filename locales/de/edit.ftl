@@ -200,3 +200,4 @@ edit-dialog-spoken = Details bearbeiten: { $title }, von { $authors }
 edit-dialog-spoken-no-author = Details bearbeiten: { $title }
 edit-reader-closed-spoken = Die Leseansicht wurde geschlossen. „Details bearbeiten“ öffnet sich über der Buchansicht.
 edit-dialog-keys = Die Eingabetaste in einem Feld speichert. „Weitere Details“ nach der Beschreibung zeigt die anderen Felder. Nach „Speichern“ führt Tab weiter zu „Details abrufen“ und zum Cover.
+edit-not-saved = Die Details wurden nicht gespeichert. { $reason }

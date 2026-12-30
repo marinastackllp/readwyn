@@ -30,6 +30,7 @@ fn failed_in(library: &LibraryInfo, error: ApiError, failed: LibraryFailed) -> A
         return error;
     }
     ApiError::new(error.kind, failed(&library.name, &error.message))
+        .marked(ErrorMark::SaysWhatFailed)
 }
 
 fn art_of_model(key: &str, model: Option<&str>) -> Option<String> {

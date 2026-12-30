@@ -395,8 +395,13 @@ health-fetch-saved = { $count ->
 }
 # The toast if not every detail was saved: $saved is health-fetch-saved.
 health-fetch-saved-left-out = { $count ->
-    [one] { $saved } 1 detail was not saved: the field already has a value, or the book is no longer in the library.
-   *[other] { $saved } { $shown } details were not saved: the fields already have a value, or the books are no longer in the library.
+    [one] { $saved } 1 detail was not saved: the field already has a value.
+   *[other] { $saved } { $shown } details were not saved: the fields already have a value.
+}
+# This sentence follows the toast if the file of a found cover is gone.
+health-fetch-covers-gone = { $count ->
+    [one] 1 cover could not be saved. Fetch it again.
+   *[other] { $shown } covers could not be saved. Fetch them again.
 }
 # The note while the panel reads the files of the library.
 health-panel-reading-files = Reading the files of the library: { $left } left.
@@ -421,3 +426,6 @@ health-panel-books = { $count ->
 }
 # The source of a file in the sheet that merges duplicates, in a group of three or more.
 health-panel-from-book = From “{ $title }”
+# The error of the sheet that combines duplicates. core-health-merge-comic-and-text shows alone.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+health-not-merged = The books were not combined. { $reason }

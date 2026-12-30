@@ -449,3 +449,7 @@ library-libraries = { $count ->
 }
 # The books of a library that are available offline: "12 offline".
 library-offline-count = { $count } offline
+# The error if the list of books does not load again after a change or the close of a book. It can
+# follow reader-place-not-saved and reader-note-not-saved.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+library-list-not-updated = The list of books was not updated. { $reason }

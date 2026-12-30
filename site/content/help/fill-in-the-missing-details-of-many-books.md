@@ -34,6 +34,7 @@ Each book of the list has "Fetch details" and "Edit details". Both open Edit det
 - The sources give a cover, a description, an ISBN, genres, and a page count. They give no publisher, no published date, and no language: fill these in with "Edit details".
 - A cover counts only for a book without a cover. A found cover lower than 870 pixels has the line "Lower than 870 pixels: Clean up lists it under Small cover."
 - If a field gets a value between the run and your save, the field keeps that value, and the message after the save says so.
+- If the file of a found cover is gone when you save, the message says "1 cover could not be saved. Fetch it again."
 
 At first, the fields that count are the fields that a run can fill: cover, description, ISBN, genre, and page count. If you also turn on "Publisher", "Published", or "Language", a book that misses only these stays in the list after a run: fill them in with "Edit details".
 

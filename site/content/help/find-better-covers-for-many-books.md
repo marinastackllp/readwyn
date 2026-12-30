@@ -13,7 +13,7 @@ If some covers are small or blurry, Readwyn can look for a taller cover for each
 2. Keep using the library while it runs. The notice "Finding better covers · 3 of 6 books" shows the progress, and "Stop" ends the run.
 3. When the run ends, the notice says what it found, for example "Found 4 better covers for 6 books". Click "Review covers".
 4. In "Review the new covers", each row shows the current cover, the found cover, and their sizes. Untick each new cover that you do not want.
-5. Click "Replace 3 covers" (it names the number of ticked covers).
+5. Click "Replace 3 covers" (it names the number of ticked covers). If the file of a found cover is gone, the message after that says "1 cover could not be saved. Fetch it again."
 
 "Find better covers…" is off while "Find better covers" or "Fetch missing details" runs, in this library or in another library. Wait until that run ends, or switch to its library and click "Stop". A run in another library shows no notice in this library: point to the button, and its tooltip names the run and its library, for example "“Kids” is finding better covers. One search runs at a time: wait until it ends."
 

@@ -2,6 +2,8 @@ use ryn_api::{
     ApiResult, Backend, CoverImage, EditReport, MetadataLookup, SpeakLanguage, SpinePreview,
 };
 
+use ryn_text::text;
+
 use super::{
     CoverRequest, LanguageRequest, MetadataRequest, SaveRequest, SpineRequest, VoiceReply,
     VoiceRequest,
@@ -57,5 +59,9 @@ pub fn lookup_metadata(
 }
 
 pub fn save_edit_now(backend: &dyn Backend, request: &SaveRequest) -> ApiResult<EditReport> {
-    backend.edit_details(&request.library, request.book, &request.changes)
+    backend
+        .edit_details(&request.library, request.book, &request.changes)
+        .map_err(crate::failure::not_done(|reason| {
+            text!("edit-not-saved", reason = reason)
+        }))
 }

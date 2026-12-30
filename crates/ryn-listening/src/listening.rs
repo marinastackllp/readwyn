@@ -686,13 +686,7 @@ impl Listening {
         } else {
             Err(std::io::Error::from(std::io::ErrorKind::NotFound))
         };
-        removed.map_err(|e| match ryn_api::fault::Fault::of_io(&voices, &e) {
-            Some(fault) => fault.error(),
-            None => {
-                log::warn!("the removal of the voices: {}: {e}", voices.display());
-                ApiError::other(text!("core-voices-not-removed"))
-            }
-        })
+        removed.map_err(|e| not_removed(&voices, &e, text!("core-voices-not-removed")))
     }
 
     fn other_voices(
@@ -1428,6 +1422,11 @@ impl Listening {
                 if let Some(sharing) = sharing {
                     sharing.end(result.as_ref().err().map(String::as_str));
                 }
+                if result.is_ok() {
+                    // A request that holds `jobs` can sleep, and the run of another process waits for
+                    // this lock.
+                    drop(held);
+                }
                 let mut jobs = jobs.lock();
                 if !jobs
                     .get(&key)
@@ -1621,18 +1620,22 @@ fn rename_away(dir: &Path) -> ApiResult<Option<PathBuf>> {
     match ryn_api::fs_retry::rename(dir, &removed) {
         // A run that stops can take its empty folder away after the check.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        renamed => renamed.map_err(|e| not_removed(dir, &e))?,
+        renamed => renamed.map_err(|e| audiobook_stays(dir, &e))?,
     }
-    ryn_api::fs_temp::sync_folder_checked(parent).map_err(|e| not_removed(parent, &e))?;
+    ryn_api::fs_temp::sync_folder_checked(parent).map_err(|e| audiobook_stays(parent, &e))?;
     Ok(Some(removed))
 }
 
-fn not_removed(path: &Path, error: &std::io::Error) -> ApiError {
+fn audiobook_stays(path: &Path, error: &std::io::Error) -> ApiError {
+    not_removed(path, error, text!("core-audiobook-not-removed"))
+}
+
+fn not_removed(path: &Path, error: &std::io::Error, message: &str) -> ApiError {
     match ryn_api::fault::Fault::of_io(path, error) {
         Some(fault) => fault.error(),
         None => {
-            log::warn!("the removal of an audiobook: {}: {error}", path.display());
-            ApiError::other(text!("core-audiobook-not-removed"))
+            log::warn!("the removal of {}: {error}", path.display());
+            ApiError::other(message).marked(ryn_api::ErrorMark::SaysWhatFailed)
         }
     }
 }

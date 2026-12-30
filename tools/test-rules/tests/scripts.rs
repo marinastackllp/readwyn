@@ -115,7 +115,7 @@ fn measured_with(
     let dir = tempfile::tempdir().unwrap();
     script::copy(&root.join("tools/test-cpu"), &dir.path().join("test-cpu"));
     std::fs::create_dir_all(dir.path().join("land-tool/src")).unwrap();
-    let empty = ["land-tool/src/daily.rs", "test-cpu.levels", "test-cpu.over"].map(|n| (n, ""));
+    let empty = ["land-tool/src/daily.rs", "test-cpu.levels"].map(|n| (n, ""));
     for (name, text) in empty.iter().chain(tool_files) {
         std::fs::write(dir.path().join(name), text).unwrap();
     }
@@ -154,7 +154,7 @@ fn a_test_over_the_cpu_limit_fails_with_its_time_and_the_limit() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn a_test_has_the_limit_of_its_level_until_it_is_in_the_list_of_the_tests_over_it() {
+fn a_test_has_the_limit_of_its_level() {
     let level = |names: &str| format!("# The levels\n2 {names}\n");
     let gate = |lists: &[(&str, &str)]| measured_with(lists, "0.00", Some("60000"), SOME_WORK, 0);
     let of_the_test = level("ryn-core::checks one::*");
@@ -163,9 +163,6 @@ fn a_test_has_the_limit_of_its_level_until_it_is_in_the_list_of_the_tests_over_i
     assert!(text.contains("the limit is 2 ms"), "{text}");
     let of_another = level("ryn-core::checks two::*");
     let (status, text) = gate(&[("test-cpu.levels", &of_another)]);
-    assert_eq!(status, Some(0), "{text}");
-    let over = ("test-cpu.over", "ryn-core::checks one::test\n");
-    let (status, text) = gate(&[("test-cpu.levels", &of_the_test), over]);
     assert_eq!(status, Some(0), "{text}");
 }
 

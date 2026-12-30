@@ -113,3 +113,5 @@ smart-delete-hand-message = { $count ->
    *[other] on every computer
 }. This can’t be undone.
 smart-delete-confirm = Delete shelf
+smart-not-saved = The shelf was not saved. { $reason }
+smart-not-deleted = The shelf was not deleted. { $reason }

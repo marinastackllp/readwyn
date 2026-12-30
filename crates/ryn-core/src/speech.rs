@@ -1,7 +1,6 @@
 use ryn_api::listen::is_voice_id;
-use ryn_api::{ApiResult, BookDetail, BookId, BookVoice, LibraryId, WordBook};
+use ryn_api::{ApiResult, BookId, BookVoice, LibraryId, WordBook};
 use ryn_speech::{Turn, variety};
-use ryn_store::Event;
 
 use ryn_host::voice::{detect_later, language_code};
 
@@ -69,7 +68,7 @@ impl Core {
         if !force && rules.is_some_and(|r| r >= variety::RULES) {
             return Ok(detail.voice);
         }
-        let event = match detect(&detail) {
+        let event = match ryn_add::voice::detect(&detail) {
             Ok(event) => event,
             Err(_) if force => detect_later(&detail),
             Err(_) => return Ok(detail.voice),
@@ -84,12 +83,4 @@ impl Core {
         let code = language_code(language.split(['-', '_']).next().unwrap_or(language));
         self.listening.varieties(&code)
     }
-}
-
-fn detect(detail: &BookDetail) -> ApiResult<Event> {
-    ryn_host::voice::detect(detail, ryn_add::books::text_file(detail).ok())
-}
-
-pub(crate) fn detect_again(detail: &BookDetail) -> Event {
-    detect(detail).unwrap_or_else(|_| detect_later(detail))
 }

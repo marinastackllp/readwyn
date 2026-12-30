@@ -257,3 +257,4 @@ library-libraries = { $count ->
    *[other] { $shown } 個書庫
 }
 library-offline-count = { $count } 本可離線使用
+library-list-not-updated = 未能更新書籍列表。{ $reason }
