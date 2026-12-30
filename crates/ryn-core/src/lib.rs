@@ -65,6 +65,7 @@ mod eject {
     pub(crate) use ryn_device_sync::eject::system_eject;
 }
 use ryn_host::fault_probe;
+pub use ryn_platform::end::end;
 mod health {
     pub(crate) use ryn_health::KnownHealth;
 }

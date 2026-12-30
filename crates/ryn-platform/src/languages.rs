@@ -44,6 +44,12 @@ pub fn set(paths: &Paths, language: Option<&str>) -> ApiResult<()> {
     Ok(())
 }
 
+/// `NSUserDefaults` writes the language of the app later.
+#[cfg(target_os = "macos")]
+pub(crate) fn finish_writes() {
+    platform::finish_writes();
+}
+
 pub fn close_offer(paths: &Paths, language: &str) -> ApiResult<()> {
     config::Settings::update(paths, |stored| {
         if !stored.language_offers_closed.iter().any(|l| l == language) {
@@ -284,6 +290,10 @@ mod platform {
             }
             None => defaults.removeObjectForKey(&key()),
         }
+    }
+
+    pub fn finish_writes() {
+        NSUserDefaults::standardUserDefaults().synchronize();
     }
 }
 
