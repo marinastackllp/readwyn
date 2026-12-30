@@ -546,6 +546,67 @@ fn a_document_cut_at_the_byte_limit_writes_a_note() {
 }
 
 #[test]
+fn the_name_of_a_document_in_a_note_loses_its_hidden_characters() {
+    let hidden = "chap\u{202E}01\u{200B}.htm";
+    let opf = package(
+        "<dc:Title>Zoo Book</dc:Title>",
+        &[("c0", hidden, DOCUMENT), ("c1", "chap02.htm", DOCUMENT)],
+        &["c0", "c1"],
+        "",
+    );
+    let one = chapter("Zoo chapter one.");
+    let two = chapter("Zoo chapter two.");
+    let book = zip_of(&[("book.opf", &opf), (hidden, &one), ("chap02.htm", &two)]);
+    let mut unread = book.clone();
+    set_central_size(&mut unread, hidden, 0xF000_0000);
+    let too_large = Limits {
+        document_bytes: 40,
+        ..LIMITS
+    };
+    let too_complex = Limits {
+        document_nodes: 1,
+        ..LIMITS
+    };
+    let book_too_complex = Limits {
+        book_nodes: 1,
+        ..LIMITS
+    };
+    let document = "chap01.htm".to_owned();
+    for (bytes, limits, note) in [
+        (
+            &book,
+            &too_large,
+            ConversionNote::DocumentTooLarge {
+                document: document.clone(),
+            },
+        ),
+        (
+            &book,
+            &too_complex,
+            ConversionNote::DocumentTooComplex {
+                document: document.clone(),
+            },
+        ),
+        (
+            &book,
+            &book_too_complex,
+            ConversionNote::BookTooComplex {
+                document: document.clone(),
+            },
+        ),
+        (
+            &unread,
+            &LIMITS,
+            ConversionNote::DocumentLeftOut { document },
+        ),
+    ] {
+        let mut notes = Vec::new();
+        convert_within(bytes, Kind::Oeb, limits, &mut notes).unwrap();
+        assert_eq!(notes.first(), Some(&note));
+    }
+}
+
+#[test]
 fn files_over_the_total_refuse_the_book_and_unlisted_pictures_over_it_are_left_out() {
     let picture = [&b"\x89PNG\r\n\x1a\n"[..], &[7; 5_000]].concat();
     let book = two_chapters(&[("extra.png", &picture)]);
