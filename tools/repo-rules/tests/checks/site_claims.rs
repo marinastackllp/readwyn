@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ryn_repo_rules::{read, root, tracked_files};
+use ryn_repo_rules::{read, root, toml_of, tracked_files};
 
 fn page_files(root: &Path) -> Vec<String> {
     tracked_files(root)
@@ -75,5 +75,41 @@ fn no_page_says_that_readwyn_misses_an_e_reader_over_mtp() {
         faults.is_empty(),
         "Readwyn finds and syncs the Kindles and the Tolinos that connect over MTP \
          (crates/ryn-core/tests/checks/mtp.rs), so no page says that it needs a drive: {faults:?}"
+    );
+}
+
+#[test]
+fn a_kobo_with_unknown_firmware_still_gives_what_the_site_says_that_it_reads() {
+    let Some(root) = root() else { return };
+    let data = toml_of(&root, "site/data/e-readers.toml");
+    let kobo = data["family"]
+        .as_array()
+        .and_then(|families| families.iter().find(|f| f["id"].as_str() == Some("kobo")))
+        .expect("the Kobo is a family of the site");
+    let lines: Vec<&str> = kobo["lines"]
+        .as_array()
+        .expect("lines")
+        .iter()
+        .filter_map(|line| line["name"].as_str())
+        .collect();
+    assert_eq!(lines, ["3.19 to 6.0", "Before 3.19", "After 6.0"]);
+    let mut faults = Vec::new();
+    for row in kobo["rows"].as_array().expect("rows") {
+        let cells: Vec<&str> = row["in"]
+            .as_array()
+            .expect("in")
+            .iter()
+            .filter_map(|cell| cell.as_str())
+            .collect();
+        // A row with "From" needs a table or a column that no firmware before 3.19 has.
+        let before = if cells[0] == "yes" { "unc" } else { "no" };
+        if cells[1..] != [before, "unc"] {
+            faults.push(format!("{}: {cells:?}", row["what"]));
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "the layout check of a Kobo (crates/ryn-kobo/src/layout.rs) stops only the writes, so the \
+         site calls no read of an unknown firmware unsupported: {faults:?}"
     );
 }
