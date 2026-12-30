@@ -11,6 +11,7 @@ use ryn_view::state::{BookTab, Screen};
 
 const NOTE: &str = "At last";
 const FULL: &str = "The disk is full.";
+const NOT_SAVED: &str = "The note was not saved. The disk is full.";
 
 type Stored = (LibraryId, BookId, String, Option<String>);
 
@@ -277,7 +278,7 @@ fn a_typed_note_that_is_not_stored_shows_again_in_its_editor() {
     update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(2), cx));
     shows_book(&view, vcx, 2);
     let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
-    assert_eq!(message.as_deref(), Some(FULL), "the toast says why");
+    assert_eq!(message.as_deref(), Some(NOT_SAVED), "the toast says why");
     assert_eq!(editor_text(&view, vcx), None, "Walden has no typed note");
 
     update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(1), cx));
@@ -288,6 +289,29 @@ fn a_typed_note_that_is_not_stored_shows_again_in_its_editor() {
     update(&view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
     notes.has_the_note();
     assert_eq!(editor_text(&view, vcx), None, "the saved editor closes");
+}
+
+#[test]
+fn a_change_in_the_notebook_that_is_not_stored_says_what_was_not_saved() {
+    type Change = fn(&mut LibraryWindow, &mut gpui::Window, &mut gpui::Context<LibraryWindow>);
+    let changes: [(Change, &str); 2] = [
+        (|v, window, cx| v.save_annotation(0, window, cx), NOT_SAVED),
+        (
+            |v, _, cx| v.set_highlight_colour(0, HighlightColor::Pink, cx),
+            "The colour of the highlight was not saved. The disk is full.",
+        ),
+    ];
+    for (change, expected) in changes {
+        let mut cx = TestAppContext::single();
+        let notes = Notes::default();
+        *notes.full.lock().unwrap() = true;
+        let (view, vcx) = open_notes(&mut cx, &notes);
+        in_the_notebook(&view, vcx);
+        type_note(&view, vcx, NOTE);
+        update(&view, vcx, change);
+        let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+        assert_eq!(message.as_deref(), Some(expected));
+    }
 }
 
 #[test]

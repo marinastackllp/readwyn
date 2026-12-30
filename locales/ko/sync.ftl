@@ -442,3 +442,4 @@ sync-service-done-added = { $service }에 추가됨
 sync-service-left-unticked = 체크하지 않았습니다. 다음 검토에 다시 표시됩니다.
 sync-service-left-changed = 검토 후에 변경되었습니다. 변경 사항을 보려면 다시 동기화하십시오.
 sync-service-left-while-syncing = 동기화 중에 변경되었습니다. 다음 동기화 때 변경 사항을 보냅니다.
+sync-device-name-not-saved = 기기 이름을 저장하지 못했습니다. { $reason }

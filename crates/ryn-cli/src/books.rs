@@ -477,7 +477,10 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
         let (scheme, value) = pair
             .split_once('=')
             .ok_or_else(|| CliError::usage(format!("--identifier {pair}: give SCHEME=VALUE")))?;
-        identifiers.insert(scheme.trim().to_lowercase(), text_or_none(value));
+        identifiers.insert(
+            ryn_api::details::identifier_key(scheme),
+            text_or_none(value),
+        );
     }
     edit.identifiers = identifiers;
     if edit.is_empty() && partial.is_empty() {

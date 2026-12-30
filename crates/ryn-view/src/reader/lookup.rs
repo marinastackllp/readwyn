@@ -3,8 +3,8 @@ use std::ops::Range;
 use ryn_api::reading_place::{first_word_start, lookup_ranges, paragraph_at};
 use ryn_api::server::size_label;
 use ryn_api::{
-    ApiResult, Backend, BookId, DictionaryInfo, DictionaryState, Entry, LibraryId, Lookup,
-    PartOfSpeech, Sense, Timestamp, WordBook, word_key,
+    ApiError, ApiResult, Backend, BookId, DictionaryInfo, DictionaryState, Entry, LibraryId,
+    Lookup, PartOfSpeech, Sense, Timestamp, WordBook, word_key,
 };
 
 use ryn_text::text;
@@ -873,11 +873,20 @@ pub fn begin_toggle_saved_word(
 }
 
 fn toggle_saved_word(backend: &dyn Backend, request: &SavedWordRequest) -> ApiResult<()> {
-    if request.saved {
+    let stored = if request.saved {
         backend.remove_words(std::slice::from_ref(&request.term))
     } else {
         backend.save_word(&request.term, &request.library, request.book)
-    }
+    };
+    stored.map_err(|error| {
+        let reason = error.message.as_str();
+        let message = if request.saved {
+            text!("reader-word-not-removed", reason = reason)
+        } else {
+            text!("reader-word-not-saved", reason = reason)
+        };
+        ApiError { message, ..error }
+    })
 }
 
 /// Blocks its thread until the speech ends or stops.

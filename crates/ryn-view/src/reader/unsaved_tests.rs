@@ -282,6 +282,10 @@ fn an_empty_note_keeps_no_text() {
     let _ = save(&mut model, "typed").run(&library(true));
     let empty = save(&mut model, " ");
     let _ = empty.run(&library(true));
+    assert_eq!(
+        empty.failure().as_deref(),
+        Some("The note was not saved. The other computer is offline.")
+    );
     assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
     model.marks.popover = None;
     assert_eq!(model.reopen_note(&empty), None);

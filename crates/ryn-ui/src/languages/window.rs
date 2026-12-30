@@ -3,6 +3,7 @@ use crate::shared::{Change, publish};
 use crate::window::prelude::*;
 use ryn_api::Script;
 use ryn_view::languages::actions;
+use ryn_view::reader::place::setting_not_saved;
 
 impl LibraryWindow {
     pub(crate) fn load_languages(&mut self, cx: &mut Context<Self>) {
@@ -35,7 +36,7 @@ impl LibraryWindow {
         self.store_change(
             cx,
             Touched::default(),
-            move |backend| actions::close_offer(backend, &language),
+            move |backend| actions::close_offer(backend, &language).map_err(setting_not_saved),
             |_, (), cx| publish(Change::Languages, cx),
         );
     }

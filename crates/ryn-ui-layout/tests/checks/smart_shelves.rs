@@ -243,7 +243,7 @@ fn a_create_that_fails_keeps_the_sheet_and_works_again() {
     update(&view, vcx, |v, _, cx| {
         assert_eq!(
             v.state.notices.message.as_deref(),
-            Some("The disk is full.")
+            Some("The shelf was not saved. The disk is full.")
         );
         assert_eq!(v.smart_form().unwrap().name, "Soon");
         *fails.lock().unwrap() = false;

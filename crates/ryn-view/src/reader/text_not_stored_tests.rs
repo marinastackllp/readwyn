@@ -1,21 +1,25 @@
 use super::*;
 use crate::reader::highlights::{colour_not_saved_text, not_deleted_text};
-use crate::reader::place::setting_not_saved;
+use crate::reader::place::{place_not_saved, setting_not_saved};
 use crate::reader::unsaved::note_not_saved_text;
 use ryn_api::ErrorKind;
 use ryn_api::fault::Fault;
 use ryn_text::text;
 
-struct FontStays(String);
+struct FontStays(ApiError);
 
 impl ryn_api::PartialBackend for FontStays {
     fn remove_reader_font(&self, _: u64, _: Option<&[PathBuf]>) -> ApiResult<()> {
-        Err(ApiError::new(ErrorKind::Io, self.0.clone()))
+        Err(self.0.clone())
     }
 }
 
 fn font_messages(reason: &str) -> [String; 2] {
-    let backend = FontStays(reason.to_owned());
+    font_messages_of(ApiError::new(ErrorKind::Io, reason))
+}
+
+fn font_messages_of(error: ApiError) -> [String; 2] {
+    let backend = FontStays(error);
     [
         remove_font(&backend, 1).unwrap_err().message,
         forget_font(&backend, 1, &[]).unwrap_err().message,
@@ -72,7 +76,8 @@ fn times_it_says_the_failure(message: &str) -> usize {
 #[test]
 fn a_font_that_stays_says_so_once() {
     let own = text!("core-font-not-removed");
-    assert_eq!(font_messages(own), [own, own]);
+    let complete = ApiError::other(own).marked(ryn_api::ErrorMark::SaysWhatFailed);
+    assert_eq!(font_messages_of(complete), [own, own]);
     let unreadable = text!("core-font-unreadable").to_owned();
     for reason in faults().into_iter().chain([unreadable]) {
         let message = format!("The font was not removed. {reason}");
@@ -88,6 +93,7 @@ fn a_change_that_is_not_stored_says_so_once_with_each_reason() {
             colour_not_saved_text(&error),
             not_deleted_text(&error),
             note_not_saved_text(&reason),
+            place_not_saved(error.clone()).message,
             setting_not_saved(error).message,
         ];
         for message in messages.iter().chain(&font_messages(&reason)) {

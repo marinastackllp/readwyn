@@ -102,6 +102,9 @@ listen-picker-remove-group = { $quality ->
    *[standard] Usuń głosy standardowe…
 }
 listen-picker-remove-voice = Usuń głos { $voice }…
+listen-voices-not-removed = Głosy nie zostały usunięte. { $reason }
+listen-language-not-added = Nie dodano języka. { $reason }
+listen-audiobook-not-removed = Nie usunięto audiobooka. { $reason }
 listen-picker-ready = Gotowe
 listen-picker-stop-sample = Zatrzymaj próbkę
 listen-picker-play-sample = Odtwórz próbkę

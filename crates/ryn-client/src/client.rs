@@ -2797,7 +2797,8 @@ impl NotebookCalls for Client {
         annotation: &Annotation,
     ) -> ApiResult<()> {
         if self.offline.is_open(library, book) {
-            return Err(ApiError::other(text!("client-highlight-cannot-come-back")));
+            return Err(ApiError::other(text!("client-highlight-cannot-come-back"))
+                .marked(ErrorMark::SaysWhatFailed));
         }
         self.change_after_queue(|b| {
             b.restore_highlight(library, book, annotation)?;

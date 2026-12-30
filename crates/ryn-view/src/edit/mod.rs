@@ -9,7 +9,7 @@ pub use fields::{EditTarget, VoiceChoice, VoiceMenu, language_choices};
 
 use std::path::PathBuf;
 
-use ryn_api::details::{description_text, pubdate_text, series_index_text};
+use ryn_api::details::{description_text, identifier_key, pubdate_text, series_index_text};
 use ryn_api::{
     ApiError, BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind,
     EditReport, ErrorKind, Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage,
@@ -139,9 +139,7 @@ pub struct SaveRequest {
     pub library: LibraryId,
     pub book: BookId,
     pub changes: BookEdit,
-    /// The core counts some fields of the form as one (a series and its number), so the toast takes
-    /// the count of the form.
-    pub count: usize,
+    pub fields: Vec<Field>,
     pub default_number: Option<String>,
 }
 
@@ -157,6 +155,28 @@ pub fn in_more(field: &Field) -> bool {
             | Field::Spine
             | Field::Identifier(_)
     )
+}
+
+fn report_key(field: &Field) -> String {
+    // Not UI text: the keys of `EditReport::changed_fields`. A series and its number have one key.
+    let key = match field {
+        Field::Title => "title",
+        Field::Authors => "authors",
+        Field::Series | Field::Number => "series",
+        Field::Publisher => "publisher",
+        Field::Published => "published",
+        Field::Language => "language",
+        Field::Pages => "pages",
+        Field::Voice => "voice",
+        Field::Genres => "genres",
+        Field::Tags => "tags",
+        Field::Section => "section",
+        Field::Description => "description",
+        Field::Cover => "cover",
+        Field::Spine => "spine",
+        Field::Identifier(scheme) => return format!("{} identifier", identifier_key(scheme)),
+    };
+    key.to_owned()
 }
 
 fn field_name(field: &Field) -> (String, bool) {
@@ -628,6 +648,14 @@ impl EditForm {
 
     pub fn changes(&self) -> usize {
         self.fields().iter().filter(|f| self.changed(f)).count()
+    }
+
+    /// A number without a series is a change of the sheet, and the library does not take it.
+    fn saved_fields(&self) -> Vec<Field> {
+        let mut fields = self.fields();
+        let stays_out = self.values.series.trim().is_empty();
+        fields.retain(|field| self.changed(field) && !(stays_out && *field == Field::Number));
+        fields
     }
 
     pub fn was(&self, field: &Field) -> Option<String> {
@@ -1274,14 +1302,14 @@ impl EditForm {
             library: self.library.clone(),
             book: self.book,
             changes,
-            count: self.changes(),
+            fields: self.saved_fields(),
             default_number,
         })
     }
 
     pub fn save(&self) -> Result<EditSave, String> {
         let request = self.save_request()?;
-        Ok(if request.count == 0 {
+        Ok(if self.changes() == 0 {
             EditSave::Close
         } else {
             EditSave::Save(Box::new(request))
@@ -1305,14 +1333,11 @@ impl ViewState {
     pub fn apply_saved_edit(
         &mut self,
         report: &EditReport,
-        count: usize,
+        fields: &[Field],
         default_number: Option<&str>,
     ) -> EditSaved {
-        let count = if report.changed_fields.is_empty() {
-            0
-        } else {
-            count
-        };
+        let is_saved = |field: &&Field| report.changed_fields.contains(&report_key(field));
+        let count = fields.iter().filter(is_saved).count();
         let saved = text!("edit-saved", count = count);
         let message = match default_number.filter(|_| count > 0) {
             Some(number) => text!(

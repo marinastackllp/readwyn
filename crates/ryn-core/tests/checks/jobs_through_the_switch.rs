@@ -264,7 +264,10 @@ fn find_better_covers_through_the_switch_goes_on_with_the_books_left() {
     );
 
     let first = found.changes[0].book;
-    assert_eq!(server.apply_found_covers(job.id, &[first]).unwrap(), 1);
+    assert_eq!(
+        server.apply_found_covers(job.id, &[first]).unwrap().saved,
+        1
+    );
 }
 
 const EMMA_ISBN: &str = "9780141439587";
@@ -382,12 +385,21 @@ fn the_found_covers_of_an_ended_run_wait_for_the_review_through_the_switch() {
     assert_eq!(job_of(&server, job.id), ended);
     assert_eq!(server.found_covers(job.id).unwrap(), found);
     let first = found.changes[0].book;
-    assert_eq!(server.apply_found_covers(job.id, &[first]).unwrap(), 1);
+    assert_eq!(
+        server.apply_found_covers(job.id, &[first]).unwrap().saved,
+        1
+    );
 
     move_back(&env, server);
     assert_eq!(job_of(&env.core, job.id), ended);
     let second = found.changes[1].book;
-    assert_eq!(env.core.apply_found_covers(job.id, &[second]).unwrap(), 1);
+    assert_eq!(
+        env.core
+            .apply_found_covers(job.id, &[second])
+            .unwrap()
+            .saved,
+        1
+    );
     assert_eq!(
         env.http.requests().len(),
         requests,
@@ -414,7 +426,7 @@ fn the_found_covers_of_a_stopped_run_wait_for_the_review_through_the_switch() {
     let found = server.found_covers(job.id).unwrap();
     assert_eq!(found.changes.len(), 1);
     let book = found.changes[0].book;
-    assert_eq!(server.apply_found_covers(job.id, &[book]).unwrap(), 1);
+    assert_eq!(server.apply_found_covers(job.id, &[book]).unwrap().saved, 1);
 }
 
 #[test]
@@ -435,7 +447,10 @@ fn the_found_details_of_an_ended_run_wait_for_the_review_through_the_switch() {
         book: found.changes[0].book,
         field: DetailField::Description,
     };
-    assert_eq!(server.apply_found_details(job.id, &[pick]).unwrap(), 1);
+    assert_eq!(
+        server.apply_found_details(job.id, &[pick]).unwrap().saved,
+        1
+    );
 }
 
 fn ids(core: &Core) -> Vec<JobId> {
@@ -511,7 +526,7 @@ fn an_ended_job_and_its_results_stay_for_twelve_hours_also_after_a_kill() {
     assert_eq!(next.jobs().unwrap()[1..], [ended, compacted]);
     assert_eq!(next.found_covers(job.id).unwrap(), found);
     let first = found.changes[0].book;
-    assert_eq!(next.apply_found_covers(job.id, &[first]).unwrap(), 1);
+    assert_eq!(next.apply_found_covers(job.id, &[first]).unwrap().saved, 1);
 
     drop(next);
     let late = after(13);

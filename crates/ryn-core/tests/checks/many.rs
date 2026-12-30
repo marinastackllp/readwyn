@@ -4,8 +4,8 @@ use std::time::Duration;
 use crate::support::{Env, START, data_folder, record_count, write_records};
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, BookQuery, BooksEdit, ErrorKind, Filter, LibraryId, NamesChange, ReadingStatus, Shared,
-    SortKey, Timestamp,
+    BookEdit, BookId, BookQuery, BooksEdit, ErrorKind, Filter, LibraryId, NamesChange,
+    ReadingStatus, Shared, SortKey, Timestamp,
 };
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_store::Event;
@@ -318,4 +318,26 @@ fn a_language_change_writes_the_voices_in_the_same_write() {
         assert_eq!(detail.row.languages, ["tam", "eng"]);
         assert_eq!(detail.voice.automatic, None);
     }
+}
+
+/// Two writes could end with the edit in the library and an error that says it is not saved.
+#[test]
+fn the_edit_of_one_book_writes_its_voice_in_the_same_write() {
+    let env = Env::new();
+    let (lib, ids) = library(&env, &titles(&["A"]));
+    let folder = data_folder(&env.core, &lib);
+    let before = records(&folder).len();
+    let edit = BookEdit {
+        title: Some("B".into()),
+        language: Some(Some("ta".into())),
+        ..BookEdit::default()
+    };
+    env.core.edit_details(&lib, ids[0], &edit).unwrap();
+    let records = &records(&folder)[before..];
+    let is_voice = |r: &&LogRecord| matches!(r.event, Event::VoiceDetected { .. });
+    assert_eq!(records.iter().filter(is_voice).count(), 1, "{records:#?}");
+    assert_eq!(writes(records), 1, "{records:#?}");
+    let detail = env.core.book(&lib, ids[0]).unwrap();
+    assert_eq!(detail.row.languages, ["tam", "eng"]);
+    assert_eq!(detail.voice.automatic, None);
 }

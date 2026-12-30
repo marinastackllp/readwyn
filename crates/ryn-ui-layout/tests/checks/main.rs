@@ -188,6 +188,7 @@ mod toast;
 mod toast_over_alert;
 mod toast_stack;
 mod updates;
+mod voice_picker_closed;
 mod wheel_steps;
 mod widgets;
 mod window_images;
