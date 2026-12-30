@@ -48,24 +48,27 @@ fn a_message_of_a_server_in_each_language_does_not_call_this_device_a_mac() {
         .iter()
         .find(|(name, _)| *name == "server.ftl")
         .expect("the messages of the server");
-    let text = |language: &str, id: &str| {
+    let text = |texts: &ryn_text::Texts, id: &str| {
         let args = [
             "system", "name", "level", "needed", "access", "size", "count",
         ]
         .map(|name| (name, if name == "system" { "linux" } else { "7" }.into()));
-        ryn_text::texts_of(language).message_with(id, &args)
+        texts.message_with(id, &args)
     };
+    let english = ryn_text::texts_of_file("en", "server.ftl");
     let ids: Vec<&str> = source
         .lines()
         .filter(|line| line.starts_with("server-"))
         .filter_map(|line| Some(line.split_once(" =")?.0))
-        .filter(|id| this_device_words(&text("en", id)) != text("en", id))
+        .filter(|id| this_device_words(&text(&english, id)) != text(&english, id))
         .collect();
     assert!(ids.contains(&"server-blocked"), "{ids:?}");
     let mut failures = Vec::new();
     for language in ryn_text::languages() {
+        let texts = ryn_text::texts_of_file(language, "server.ftl");
         for id in &ids {
-            let shown = this_device_words(&text(language, id));
+            assert!(texts.has(id), "{language} {id}");
+            let shown = this_device_words(&text(&texts, id));
             if shown.contains("Mac") {
                 failures.push(format!("{language} {id}: {shown}"));
             }

@@ -61,7 +61,6 @@ gate="${RYN_TEST_CPU_LIMIT:-}"
 if [[ -n "$gate" && $status == 0 ]]; then
     limit_of_the_level "$gate"
     limit=$level
-    ((cpu <= limit)) || ! grep -qxF "$test" "$tools/test-cpu.over" || limit=$gate
 fi
 if [[ -n "$gate" && $status == 0 ]] && ((cpu > limit)) && ! in_the_daily_set; then
     first=$cpu

@@ -260,11 +260,14 @@ fn padded(length: usize) -> usize {
 }
 
 fn checksum(data: &[u8]) -> u32 {
-    data.chunks(4).fold(0u32, |sum, chunk| {
-        let mut word = [0u8; 4];
-        word[..chunk.len()].copy_from_slice(chunk);
-        sum.wrapping_add(u32::from_be_bytes(word))
-    })
+    let (words, rest) = data.as_chunks::<4>();
+    let mut last = [0u8; 4];
+    last[..rest.len()].copy_from_slice(rest);
+    let mut sum = u32::from_be_bytes(last);
+    for &word in words {
+        sum = sum.wrapping_add(u32::from_be_bytes(word));
+    }
+    sum
 }
 
 fn clamp_i16(out: &mut [u8], at: usize, low: i32, high: i32) {

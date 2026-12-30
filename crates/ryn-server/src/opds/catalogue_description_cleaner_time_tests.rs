@@ -1,12 +1,10 @@
 use super::*;
 
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 #[test]
 fn sec_the_description_cleaner_is_linear_on_hostile_texts() {
-    const TIMES: usize = 200_000;
+    const TIMES: usize = 60_000;
     for (start, part, before, clean, after) in [
         (">", "<", ">", "&lt;", ""),
         (">", "<a", ">", "&lt;a", ""),
@@ -14,11 +12,11 @@ fn sec_the_description_cleaner_is_linear_on_hostile_texts() {
         ("", "&", "<p>", "&amp;", "</p>"),
     ] {
         let text = format!("{start}{}", part.repeat(TIMES));
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || tx.send(description_html(&text)));
-        let html = rx
-            .recv_timeout(Duration::from_secs(5))
-            .unwrap_or_else(|_| panic!("no result in 5 s for {TIMES} times {part:?}"));
+        let html = ryn_test_rules::cpu::within(
+            Duration::from_millis(250),
+            &format!("the cleaner of {TIMES} times {part:?}"),
+            move || description_html(&text),
+        );
         assert!(
             html == format!("{before}{}{after}", clean.repeat(TIMES)),
             "{part:?} gave {} bytes",

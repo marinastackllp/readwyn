@@ -206,6 +206,15 @@ fn the_faces_of_a_collection_have_a_limit_of_data() {
 }
 
 #[test]
+fn the_checksum_of_a_table_is_the_sum_of_its_words() {
+    assert_eq!(
+        checksum(b"\x00\x00\x00\x01\xFF\xFF\xFF\xFF\x00\x00\x01\x02"),
+        0x102
+    );
+    assert_eq!(checksum(b"\x00\x00\x00\x01\x80"), 0x8000_0001);
+}
+
+#[test]
 fn a_changed_table_directory_gives_a_font_that_reads_again_or_an_error() {
     let small = small_font(LEXEND, *b"one.");
     let mut read = 0;

@@ -1,7 +1,9 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::jump_before_a_frame_tests::{ENDS, Stored, at, at_quit, geometry_of, place};
-use super::jump_to_the_end_tests::{NoMeasure, key, layout, model, turn};
+use super::jump_to_the_end_tests::{NoMeasure, book, key, layout, source, turn};
 use super::*;
 use crate::reader::geometry::{self, Geometry};
 use crate::reader::layout::{ChapterLayout, Page};
@@ -30,7 +32,37 @@ pub(super) struct Reading {
     hidden: u32,
 }
 
+/// The tests lay out the same few chapters again and again: each thread makes each layout once.
 fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
+    thread_local! {
+        static MADE: RefCell<HashMap<(u32, u32), Arc<ChapterLayout>>> = RefCell::default();
+    }
+    MADE.with_borrow_mut(|made| {
+        let layout = made.entry((end, characters));
+        layout.or_insert_with(|| new_pages(end, characters)).clone()
+    })
+}
+
+fn picture_pages() -> Arc<ChapterLayout> {
+    let without_text = |page: &Arc<Page>| {
+        Arc::new(Page {
+            lines: vec![],
+            start: 0,
+            end: 0,
+            ..Page::clone(page)
+        })
+    };
+    let pages = layout(50, 300.0);
+    Arc::new(ChapterLayout {
+        pages: pages.pages.iter().map(without_text).collect(),
+        complete: true,
+    })
+}
+
+fn new_pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
+    if end == 0 {
+        return picture_pages();
+    }
     let half = |page: &Arc<Page>| {
         let mut page = Page::clone(page);
         for at in [&mut page.start, &mut page.end] {
@@ -69,7 +101,6 @@ impl Reading {
         shape: Shape,
         loaded: bool,
     ) -> Reading {
-        let doc = model(ReaderSettings::default(), 300.0).doc;
         let names = (0..lengths.len()).map(|chapter| format!("c{chapter}.xhtml"));
         let book = ReaderBook {
             chapters: names.collect(),
@@ -77,10 +108,10 @@ impl Reading {
             position: stored
                 .clone()
                 .map(|(chapter, offset)| ReadingPosition { chapter, offset }),
-            ..doc.book
+            ..book()
         };
         let mut reading = Reading {
-            model: ReaderModel::new(doc.source, book, ReaderSettings::default()),
+            model: ReaderModel::new(source(), book, ReaderSettings::default()),
             geometry: geometry_of(ReadingView::Pages),
             library: stored,
             loaded,
@@ -257,7 +288,7 @@ pub(super) const BOOK: [u32; 2] = [200, 40];
 
 fn finished(shape: Shape) -> Reading {
     let mut reading = Reading::open(&BOOK, None, shape);
-    reading.go((0, 150));
+    reading.go((0, BOOK[0] - 2 * shape.1));
     reading.turn_to(|model| model.at_end_of_book());
     reading
 }
@@ -473,22 +504,52 @@ const WAYS: [Way; 20] = [
     ),
 ];
 
-#[test]
-fn each_way_keeps_or_ends_a_book_that_was_read() {
-    for shape in [TWO, ONE, COLUMN, LOW_COLUMN] {
-        for (start, open, was_read) in STARTS {
-            for (way, act, keeps) in WAYS {
-                let what = format!("{shape:?}, {start}, {way}");
-                let mut reading = open(shape);
-                reading.assert_read(was_read, &format!("{what}: the start"));
-                act(&mut reading);
-                reading.assert_read(was_read && keeps, &what);
-                let quit = at_quit(&mut reading.model);
-                reading.library = quit.or(reading.library);
-                reading.assert_read(was_read && keeps, &format!("{what}: the quit"));
-            }
+fn assert_each_way(shape: Shape, starts: &[Start]) {
+    for &(start, open, was_read) in starts {
+        for (way, act, keeps) in WAYS {
+            let what = format!("{shape:?}, {start}, {way}");
+            let mut reading = open(shape);
+            reading.assert_read(was_read, &format!("{what}: the start"));
+            act(&mut reading);
+            reading.assert_read(was_read && keeps, &what);
+            let quit = at_quit(&mut reading.model);
+            reading.library = quit.or(reading.library);
+            reading.assert_read(was_read && keeps, &format!("{what}: the quit"));
         }
     }
+}
+
+fn starts(read: bool) -> Vec<Start> {
+    let starts = STARTS.into_iter();
+    starts
+        .filter(|(_, _, was_read)| *was_read == read)
+        .collect()
+}
+
+#[test]
+fn each_way_keeps_or_ends_a_book_that_was_read_in_the_pages() {
+    assert_each_way(TWO, &STARTS);
+    assert_each_way(ONE, &STARTS);
+}
+
+#[test]
+fn each_way_keeps_or_ends_a_book_that_was_read_in_the_column() {
+    assert_each_way(COLUMN, &starts(true));
+}
+
+#[test]
+fn no_way_reads_a_book_that_was_not_read_in_the_column() {
+    assert_each_way(COLUMN, &starts(false));
+}
+
+#[test]
+fn each_way_keeps_or_ends_a_book_that_was_read_in_a_low_column() {
+    assert_each_way(LOW_COLUMN, &starts(true));
+}
+
+#[test]
+fn no_way_reads_a_book_that_was_not_read_in_a_low_column() {
+    assert_each_way(LOW_COLUMN, &starts(false));
 }
 
 #[test]
@@ -537,6 +598,8 @@ fn a_new_text_size_window_size_or_view_neither_reads_nor_unreads_a_book() {
         (1, 40),
         (0, 20),
     ];
+    // A book that opens again depends only on the stored place and the layout.
+    let mut opened = Vec::new();
     for shape in LAYOUTS {
         for (start, open, was_read) in STARTS {
             let mut reading = open(shape);
@@ -544,8 +607,12 @@ fn a_new_text_size_window_size_or_view_neither_reads_nor_unreads_a_book() {
                 let what = format!("{shape:?}, {start}, then {layout:?}");
                 reading.use_shape(layout);
                 reading.assert_read(was_read, &what);
-                let mut again = Reading::open(&BOOK, reading.library.clone(), layout);
-                again.assert_read(was_read, &format!("{what}: opens again"));
+                let again = (reading.library.clone(), layout);
+                if !opened.contains(&again) {
+                    let mut again = Reading::open(&BOOK, reading.library.clone(), layout);
+                    again.assert_read(was_read, &format!("{what}: opens again"));
+                    opened.push((reading.library.clone(), layout));
+                }
             }
         }
     }

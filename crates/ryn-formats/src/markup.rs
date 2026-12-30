@@ -380,7 +380,7 @@ fn parse_document_within(src: &str, max_nodes: usize, max_attributes: usize) -> 
             }
             Token::End { name } => {
                 let name = local_name(name);
-                if let Some(index) = stack.iter().skip(1).rposition(|e| e.name == name) {
+                if let Some(index) = stack[1..].iter().rposition(|e| e.name == name) {
                     while stack.len() > index + 1 {
                         close(&mut stack);
                     }
