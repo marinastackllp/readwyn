@@ -156,13 +156,14 @@ pub fn resample(pcm: &[f32], from: u32, to: u32) -> Vec<f32> {
     }
     let len = (pcm.len() as u64 * u64::from(to) / u64::from(from)) as usize;
     let step = f64::from(from) / f64::from(to);
-    let at = |i: isize| pcm[i.clamp(0, pcm.len() as isize - 1) as usize];
+    let last = pcm.len() - 1;
     (0..len)
         .map(|n| {
             let x = n as f64 * step;
-            let i = x.floor() as isize;
-            let t = (x - x.floor()) as f32;
-            let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+            let i = x as usize;
+            let t = (x - i as f64) as f32;
+            let (p0, p1) = (pcm[i.saturating_sub(1).min(last)], pcm[i.min(last)]);
+            let (p2, p3) = (pcm[(i + 1).min(last)], pcm[(i + 2).min(last)]);
             p1 + 0.5
                 * t
                 * (p2 - p0

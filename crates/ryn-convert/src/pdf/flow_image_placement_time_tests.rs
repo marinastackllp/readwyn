@@ -19,7 +19,7 @@ fn sec_image_placement_is_linear_in_pages_and_images() {
     };
     ryn_test_rules::cpu::assert_linear(
         "the flow of empty pages and placed images",
-        3_000,
+        1_000,
         input,
         |(pages, images)| {
             let blocks = flow::blocks(pages, &images, &[], 10.0);

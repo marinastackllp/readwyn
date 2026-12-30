@@ -70,7 +70,7 @@ fn a_stored_date_shows_with_the_short_month_name() {
 #[test]
 fn a_date_reads_back_with_the_month_name_of_each_language() {
     for language in ryn_text::languages() {
-        let texts = ryn_text::texts_of(language);
+        let texts = Box::leak(Box::new(ryn_text::texts_of_file(language, "details.ftl")));
         let name = |month: usize| {
             (1..=12)
                 .contains(&month)

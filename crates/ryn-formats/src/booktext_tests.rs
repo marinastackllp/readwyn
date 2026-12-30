@@ -660,3 +660,14 @@ fn a_body_ends_a_head_without_its_end_tag() {
         assert_eq!(chapter.element("p"), Some(0..4), "{html}");
     }
 }
+
+#[test]
+fn an_element_inside_a_heading_is_in_the_heading_and_the_next_one_is_not() {
+    let text = ChapterText::parse(
+        "<body><p id=\"before\">a</p><h2>b <em>c <span id=\"inside\">d</span></em></h2>\
+         <p id=\"after\">e</p><div id=\"open\"><h1>f</div><p id=\"unclosed\">g</p></body>",
+    );
+    let found = ["before", "inside", "after", "open", "unclosed"]
+        .map(|id| text.is_heading_or_page_break(id));
+    assert_eq!(found, [false, true, false, false, false]);
+}

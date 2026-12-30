@@ -279,6 +279,9 @@ impl LibraryWindow {
                 nav_sync: cx.focus_handle().tab_stop(true),
                 device_more: cx.focus_handle().tab_stop(true),
                 toast_eject: cx.focus_handle().tab_stop(true),
+                toast_undo: cx.focus_handle().tab_stop(true),
+                toast_reveal: cx.focus_handle().tab_stop(true),
+                toast_dismiss: cx.focus_handle().tab_stop(true),
                 sync_directions: [
                     cx.focus_handle().tab_stop(true),
                     cx.focus_handle().tab_stop(true),
@@ -813,7 +816,7 @@ impl LibraryWindow {
     fn follow_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.book.window_height = f32::from(window.viewport_size().height);
         if std::mem::take(&mut self.focus.focus_window) {
-            window.focus(&self.focus.main);
+            window.focus(&self.surface_focus(cx));
         }
         // After `focus_window`: the search takes the focus in this frame, not the window.
         if std::mem::take(&mut self.desk.focus_search) {
@@ -937,9 +940,9 @@ impl LibraryWindow {
         let library_menu = self
             .render_library_menu(t, cx)
             .or_else(|| self.render_source_menu(t, cx));
+        let toast = self.render_toast_over(t, window, sheets.any_open(), cx);
         self.focus_eject_offer(sheets.any_open(), window, cx);
         self.focus_field_of_page(sheets.any_open(), window, cx);
-        let toast = self.render_toast_over(t, window, sheets.any_open(), cx);
         let body = &t.text.body;
         let root = self.on_file_drag(div(), cx);
         let reads = window.a11y_collecting();

@@ -88,13 +88,13 @@ fn an_svg_flow_with_text_adds_no_text_to_the_chapter() {
 fn sec_many_references_to_one_svg_flow_do_not_copy_it_each() {
     let svg = WRAPPED.replace(
         "</svg>",
-        &format!("<path d='{}'/></svg>", "M0 0".repeat(100_000)),
+        &format!("<path d='{}'/></svg>", "M0 0".repeat(MAX_INLINE_SVG / 32)),
     );
     let body = "<img src=\"kindle:flow:0001\"/>".repeat(100);
     let book = convert_book(&body, &svg);
     let xhtml = book.chapters[0].doc.to_xhtml().len();
     assert!(
-        xhtml < 16 << 20,
+        xhtml < 2 * MAX_INLINE_SVG,
         "a book of {} bytes gives a chapter of {xhtml} bytes",
         svg.len() + body.len()
     );

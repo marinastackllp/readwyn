@@ -1,5 +1,9 @@
 use crate::common;
 
+#[path = "../../../../vendor/accesskit_macos/src/cursor.rs"]
+#[allow(dead_code)]
+mod cursor;
+
 #[path = "../../../../vendor/accesskit_macos/src/search.rs"]
 #[allow(dead_code)]
 mod search;
@@ -1820,6 +1824,39 @@ fn a_formula_is_a_math_node_with_the_run_of_its_words_and_its_parts() {
         })
         .collect();
     assert_eq!(slots, ["a plus b numerator", "2 denominator"]);
+}
+
+/// VoiceOver goes to the document if the element that it reads goes, and a new reading then starts at
+/// the first line of the chapter.
+fn elements_stay_in_a_new_layout(role: Role, chapter: usize, text: &str) {
+    let (chapter, offset) = sample_chapter(chapter, text);
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_sample(&mut cx, chapter, offset);
+    let elements = |vcx: &mut VisualTestContext| {
+        let nodes = tree(vcx);
+        let of_role = with_role(&nodes, role).into_iter();
+        let elements = of_role.map(|(id, _)| (run_text(&nodes, id), id));
+        elements.collect::<Vec<_>>()
+    };
+    let before = elements(vcx);
+    vcx.simulate_resize(size(px(700.), px(500.)));
+    settle(vcx);
+    let after = elements(vcx);
+    assert!(after.len() > 1, "{after:?}");
+    assert!(
+        after.iter().all(|element| before.contains(element)),
+        "{before:?} {after:?}"
+    );
+}
+
+#[test]
+fn a_heading_keeps_its_element_in_a_new_layout() {
+    elements_stay_in_a_new_layout(Role::Heading, 0, "The Lens");
+}
+
+#[test]
+fn a_formula_keeps_its_element_in_a_new_layout() {
+    elements_stay_in_a_new_layout(Role::Math, 2, "The keeper wrote the sum");
 }
 
 fn links_page() -> (RenderChapter, u32) {

@@ -105,9 +105,17 @@ impl SharedWork {
     }
 
     pub fn stop(&self) {
+        self.stop_if(|| true);
+    }
+
+    /// `is_due` comes after the read of the run: the stop then reaches no run that starts later.
+    pub fn stop_if(&self, is_due: impl FnOnce() -> bool) {
         let Some(shared) = self.read::<serde::de::IgnoredAny>() else {
             return;
         };
+        if !is_due() {
+            return;
+        }
         if !self.is_held() {
             self.forget();
             return;
@@ -119,8 +127,7 @@ impl SharedWork {
     }
 
     /// The caller does not work itself: the wait would be for its own lock.
-    pub fn stop_and_wait(&self, limit: Duration) {
-        self.stop();
+    pub fn wait_for_the_end(&self, limit: Duration) {
         let end = Instant::now() + limit;
         while self.is_held() && Instant::now() < end {
             std::thread::sleep(HELD_PAUSE);

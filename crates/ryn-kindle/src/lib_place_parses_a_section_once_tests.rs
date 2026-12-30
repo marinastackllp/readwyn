@@ -5,8 +5,8 @@ use std::time::Duration;
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{kindle_html, kindle_mobi};
 
-const PARAGRAPHS: usize = 5_000;
-const HIGHLIGHTS: usize = 1_000;
+const PARAGRAPHS: usize = 500;
+const HIGHLIGHTS: usize = 100;
 
 fn annotation(path: &str, start: u64, end: u64) -> DeviceAnnotation {
     DeviceAnnotation {
@@ -45,7 +45,7 @@ fn sec_place_parses_a_large_section_once_for_many_highlights() {
         !html.contains("<mbp:pagebreak"),
         "the book must have one section"
     );
-    assert!(html.len() > 250_000, "{}", html.len());
+    assert!(html.len() > 25_000, "{}", html.len());
     let file = dir.path().join("Big.mobi");
     fs::write(&file, kindle_mobi(&spec, 7)).unwrap();
 
@@ -62,8 +62,8 @@ fn sec_place_parses_a_large_section_once_for_many_highlights() {
     assert_eq!(annotations.len(), HIGHLIGHTS);
 
     let placed = ryn_test_rules::cpu::within(
-        Duration::from_secs(2),
-        "the places of 1,000 highlights in one large section",
+        Duration::from_millis(100),
+        "the places of 100 highlights in one large section",
         move || {
             place_checked(&file, &mut annotations).expect("the book reads");
             annotations

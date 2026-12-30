@@ -10,7 +10,7 @@ use std::time::Duration;
 /// The T3 server had a load of 30 to 60 on 8 CPUs.
 pub const CLOCK_FACTOR: u32 = 12;
 
-const POLL: Duration = Duration::from_millis(50);
+const POLL: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 50 });
 
 /// The start of a thread and the first pages of its memory can wait on a busy machine.
 pub const LEAST_CLOCK: Duration = Duration::from_secs(60);

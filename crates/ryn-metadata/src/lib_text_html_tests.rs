@@ -25,15 +25,17 @@ fn lines_and_paragraphs_stay() {
 #[test]
 fn sec_the_html_of_a_long_text_stays_within_the_bound_of_a_description() {
     use ryn_parse::markup::MAX_DESCRIPTION_BYTES;
-    let text: String = (0..30_000)
-        .map(|i| format!("Line {i} of a description that goes on.\n\n"))
+    let words = "of a description that goes on ".repeat(35);
+    let text: String = (0..1_100)
+        .map(|i| format!("Line {i} {words}\n\n"))
         .collect();
+    assert!(text.len() > MAX_DESCRIPTION_BYTES);
     let html = text_html(&text).unwrap();
     assert!(html.len() <= MAX_DESCRIPTION_BYTES, "{}", html.len());
     assert!(html.starts_with("<p>Line 0 of a description"));
     assert!(html.ends_with('…'));
-    assert!(!html.contains("Line 29999 "));
-    let html = text_html(&"<".repeat(MAX_DESCRIPTION_BYTES)).unwrap();
+    assert!(!html.contains("Line 1099 "));
+    let html = text_html(&"<".repeat(MAX_DESCRIPTION_BYTES / 4 + 1)).unwrap();
     assert!(html.len() <= MAX_DESCRIPTION_BYTES, "{}", html.len());
     assert!(!html.contains("&lt…") && !html.trim_end_matches('…').ends_with('&'));
 }

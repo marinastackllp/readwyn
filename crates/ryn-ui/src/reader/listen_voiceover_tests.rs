@@ -1,0 +1,345 @@
+use gpui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
+use gpui::{Entity, Focusable, VisualTestContext};
+use ryn_view::reader::continuous::CursorAt;
+use ryn_view::reader::keyselect::KeyStep;
+use std::collections::HashMap;
+
+use super::without_frames_tests::{CHAPTERS, PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of};
+use super::*;
+
+/// VoiceOver at the open reader. It starts a new reading where the document asks for its cursor,
+/// else at the first line of the document.
+struct VoiceOver<'a> {
+    reader: Entity<ReaderView>,
+    backend: Arc<Reads>,
+    cx: &'a mut VisualTestContext,
+}
+
+impl VoiceOver<'_> {
+    fn act(&mut self, act: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>)) {
+        self.reader.update(self.cx, act);
+        self.rest();
+    }
+
+    fn rest(&mut self) {
+        hear(&self.reader, self.cx);
+        self.cx.executor().advance_clock(Duration::from_secs(1));
+        self.cx.run_until_parked();
+        self.cx.simulate_next_frame();
+        self.cx.run_until_parked();
+    }
+
+    fn document(&mut self) -> (HashMap<NodeId, Node>, Node) {
+        let (nodes, focus) = self
+            .cx
+            .update(|window, _| (window.a11y_nodes(), window.a11y_focus()));
+        let nodes: HashMap<_, _> = nodes.into_iter().collect();
+        let document = nodes[&focus.expect("a focus")].clone();
+        assert_eq!(document.role(), Role::Document);
+        (nodes, document)
+    }
+
+    fn asked(&mut self) -> Option<NodeId> {
+        self.document().1.details().first().copied()
+    }
+
+    fn start(&mut self) -> NodeId {
+        let (nodes, document) = self.document();
+        if let Some(asked) = document.details().first() {
+            return *asked;
+        }
+        let mut node = document.children()[0];
+        while let Some(child) = nodes[&node].children().first() {
+            node = *child;
+        }
+        node
+    }
+
+    fn read(&mut self, line: NodeId) {
+        let request = ActionRequest {
+            action: Action::ScrollIntoView,
+            target_tree: TreeId::ROOT,
+            target_node: line,
+            data: None,
+        };
+        self.cx
+            .update(|window, cx| window.a11y_perform(request, cx));
+        self.rest();
+    }
+
+    fn stored(&mut self) -> (String, u32) {
+        let stored = self.backend.stored.lock().unwrap().clone();
+        stored
+            .map(|place| (place.chapter, place.offset))
+            .expect("a stored place")
+    }
+
+    fn view(&mut self) -> (ryn_view::reader::model::SpreadRef, f32) {
+        self.reader.read_with(self.cx, |reader, _| {
+            (reader.model.place.spread, reader.model.place.scroll_y)
+        })
+    }
+
+    fn assert_a_new_reading_stays(&mut self) {
+        let (stored, view) = (self.stored(), self.view());
+        let start = self.start();
+        self.read(start);
+        assert_eq!(self.stored(), stored);
+        assert_eq!(self.view(), view);
+        assert_eq!(self.start(), start, "the cursor stays");
+    }
+}
+
+fn voiceover_at(
+    cx: &mut gpui::TestAppContext,
+    book: Reads,
+    view: ReadingView,
+    (chapter, offset): (u32, u32),
+    test: impl FnOnce(&mut VoiceOver<'_>),
+) {
+    let place = ryn_api::ReadingPosition {
+        chapter: path_of(chapter),
+        offset,
+    };
+    let backend = Arc::new(book);
+    *backend.stored.lock().unwrap() = Some(place.clone());
+    let settings = ReaderSettings {
+        view,
+        page_turn: PageTurn::None,
+        ..ReaderSettings::default()
+    };
+    let (screen, cx) = opened_at(cx, backend.clone(), settings, Some(place));
+    let reader = screen.read_with(cx, |screen, _| screen.reader.clone());
+    cx.simulate_resize(gpui::size(px(700.), px(700.)));
+    let focus = reader.read_with(cx, |reader, cx| reader.focus_handle(cx));
+    cx.update(|window, _| {
+        window.set_a11y_forced(true);
+        window.focus(&focus);
+    });
+    let mut voiceover = VoiceOver {
+        reader,
+        backend,
+        cx,
+    };
+    voiceover.rest();
+    test(&mut voiceover);
+}
+
+/// The run of the line is gone with the old layout, and its element with it.
+fn keeps_the_place_after(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+    new_layout: impl FnOnce(&mut VoiceOver<'_>),
+) {
+    voiceover_at(cx, Reads::default(), view, (1, 1500), |vo| {
+        let line = vo.start();
+        vo.read(line);
+        new_layout(vo);
+        assert!(vo.asked().is_some());
+        vo.assert_a_new_reading_stays();
+    });
+}
+
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_after_contents_opens(cx: &mut gpui::TestAppContext) {
+    keeps_the_place_after(cx, ReadingView::Pages, |vo| {
+        vo.act(|reader, cx| reader.toggle_panel(ReaderPanel::Contents, cx));
+    });
+}
+
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_after_a_new_text_size(cx: &mut gpui::TestAppContext) {
+    keeps_the_place_after(cx, ReadingView::Scroll, |vo| set_text_size(vo, 30.0));
+}
+
+fn set_text_size(vo: &mut VoiceOver<'_>, size: f32) {
+    vo.act(|reader, cx| {
+        let settings = ReaderSettings {
+            font_size: Some(size),
+            ..reader.model.doc.settings
+        };
+        reader.set_settings(settings, cx);
+    });
+}
+
+fn select_word(vo: &mut VoiceOver<'_>) {
+    vo.act(|reader, cx| reader.select_by_key(KeyStep::NextWord, cx));
+}
+
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_with_selected_text(cx: &mut gpui::TestAppContext) {
+    voiceover_at(cx, Reads::default(), ReadingView::Pages, (1, 1500), |vo| {
+        let line = vo.start();
+        vo.read(line);
+        select_word(vo);
+        assert_eq!(vo.asked(), Some(line));
+        vo.assert_a_new_reading_stays();
+        let selection = |vo: &mut VoiceOver<'_>| {
+            let of = |reader: &ReaderView, _: &gpui::App| reader.model.marks.selection.clone();
+            vo.reader.read_with(vo.cx, of)
+        };
+        let one = selection(vo).expect("the word stays selected");
+        select_word(vo);
+        assert!(selection(vo).is_some_and(|two| two.start == one.start && two.end > one.end));
+    });
+}
+
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_after_a_new_layout_of_selected_text(
+    cx: &mut gpui::TestAppContext,
+) {
+    keeps_the_place_after(cx, ReadingView::Pages, |vo| {
+        select_word(vo);
+        set_text_size(vo, 30.0);
+        let selected = |reader: &ReaderView, _: &gpui::App| reader.model.marks.selection.is_some();
+        assert!(vo.reader.read_with(vo.cx, selected));
+    });
+}
+
+/// The run of the broken word is on the page before. After a new layout, the cursor can be at any
+/// character of the word.
+#[gpui::test]
+fn the_cursor_of_voiceover_stays_on_a_page_that_starts_in_a_broken_word(
+    cx: &mut gpui::TestAppContext,
+) {
+    let book = Reads {
+        long_words: true,
+        ..Reads::default()
+    };
+    voiceover_at(cx, book, ReadingView::Pages, (1, 1500), |vo| {
+        set_text_size(vo, 17.0);
+        let start = vo.reader.read_with(vo.cx, |reader, _| {
+            let mut pages = reader.model.pages.layouts[&1].pages.iter();
+            let broken = pages.find(|page| page.start % 15 > 0);
+            broken.expect("a page that starts in a word").start
+        });
+        vo.act(|reader, cx| {
+            reader.go_to(1, start, cx);
+            reader.model.reach_cursor(1, CursorAt::Line(start + 1));
+        });
+        vo.assert_a_new_reading_stays();
+        let cursor = |reader: &ReaderView, _: &gpui::App| reader.model.place.a11y_cursor;
+        let cursor = vo.reader.read_with(vo.cx, cursor);
+        let on_page = |at: &CursorAt| matches!(at, CursorAt::Line(line) if *line >= start);
+        assert!(cursor.is_some_and(|(_, at)| on_page(&at)), "{cursor:?}");
+    });
+}
+
+/// The page after a new layout starts after the line that VoiceOver read. VoiceOver comes to the page,
+/// and a reading that goes on from the old line is no reading back.
+#[gpui::test]
+fn a_reading_from_the_old_line_after_the_cursor_moved_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    let last = CHAPTERS - 1;
+    let end = PARAGRAPHS * WORDS * 5;
+    let (book, view) = (Reads::default(), ReadingView::Scroll);
+    voiceover_at(cx, book, view, (last, end), |vo| {
+        let first = |reader: &ReaderView, _: &gpui::App| reader.shown_ranges()[0].1.start;
+        let line = vo.reader.read_with(vo.cx, first) + 10;
+        vo.act(|reader, cx| reader.reach(last, line, false, cx));
+        vo.cx.simulate_resize(gpui::size(px(700.), px(400.)));
+        vo.rest();
+        assert!(vo.reader.read_with(vo.cx, first) > line + 5);
+        let asked = vo.asked().expect("a line that shows");
+        vo.read(asked);
+        let cursor = |reader: &ReaderView, _: &gpui::App| reader.model.place.a11y_cursor;
+        let cursor = vo.reader.read_with(vo.cx, cursor);
+        let is_later = |at: CursorAt| matches!(at, CursorAt::Line(at) if at > line + 5);
+        assert!(cursor.is_some_and(|(_, at)| is_later(at)), "{cursor:?}");
+        vo.act(|reader, cx| reader.reach(last, line + 5, false, cx));
+        assert_eq!(vo.stored(), (path_of(last), end));
+        vo.act(|reader, cx| reader.reach(last, 0, false, cx));
+        assert!(vo.stored().1 < end, "a reading back");
+    });
+}
+
+/// VoiceOver went to the line that the document named, and it read nothing yet.
+#[gpui::test]
+fn the_cursor_of_voiceover_goes_to_the_start_of_a_chapter_after_a_jump(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (book, view) = (Reads::default(), ReadingView::Pages);
+    voiceover_at(cx, book, view, (1, 1500), |vo| {
+        let opened_at = vo.asked().expect("a line in the chapter");
+        vo.act(|reader, cx| reader.go_to(1, 0, cx));
+        assert!(vo.asked().is_some_and(|line| line != opened_at));
+        vo.assert_a_new_reading_stays();
+        assert_eq!(vo.stored(), (path_of(1), 0));
+    });
+}
+
+/// The last line of the chapter is above the view, and no line of the chapter is in it.
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_at_the_blank_end_of_a_chapter(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (book, view) = (Reads::default(), ReadingView::Scroll);
+    voiceover_at(cx, book, view, (1, 2900), |vo| {
+        vo.act(|reader, cx| {
+            let shows = |reader: &ReaderView| {
+                let shown = reader.shown_ranges();
+                shown.iter().any(|(chapter, _)| *chapter == 1)
+            };
+            let mut steps = 0..200;
+            while steps.next().is_some() && shows(reader) {
+                reader.scroll_by(10.0, cx);
+            }
+            let end = reader.model.chapter_end(1).map(|end| (1, end));
+            assert_eq!(reader.model.first_line_in_view(), end);
+        });
+        vo.assert_a_new_reading_stays();
+    });
+}
+
+/// Each frame of a scroll would move the cursor.
+#[gpui::test]
+fn the_cursor_of_voiceover_waits_for_the_end_of_a_scroll(cx: &mut gpui::TestAppContext) {
+    let (book, view) = (Reads::default(), ReadingView::Scroll);
+    voiceover_at(cx, book, view, (1, 1500), |vo| {
+        let before = vo.asked();
+        let scroll = |reader: &mut ReaderView, cx: &mut Context<ReaderView>| {
+            reader.scroll_by(900.0, cx);
+        };
+        vo.reader.update(vo.cx, scroll);
+        vo.cx.run_until_parked();
+        vo.cx.simulate_next_frame();
+        assert_eq!(vo.asked(), None);
+        vo.rest();
+        assert!(vo.asked().is_some_and(|line| Some(line) != before));
+    });
+}
+
+fn with_pictures(before: u32) -> Reads {
+    Reads {
+        pictures: Some((1, before, 2)),
+        ..Reads::default()
+    }
+}
+
+#[gpui::test]
+fn a_new_reading_of_voiceover_starts_at_the_picture_that_it_read(cx: &mut gpui::TestAppContext) {
+    let view = ReadingView::Pages;
+    voiceover_at(cx, with_pictures(5), view, (1, 0), |vo| {
+        let (nodes, _) = vo.document();
+        let mut pictures = nodes.iter().filter(|(_, node)| node.role() == Role::Image);
+        let picture = *pictures.next().expect("a picture").0;
+        vo.read(picture);
+        assert_eq!(vo.asked(), Some(picture));
+        vo.assert_a_new_reading_stays();
+    });
+}
+
+#[gpui::test]
+fn the_cursor_of_voiceover_goes_to_the_picture_of_a_page_without_text(
+    cx: &mut gpui::TestAppContext,
+) {
+    let view = ReadingView::Pages;
+    voiceover_at(cx, with_pictures(0), view, (1, 1500), |vo| {
+        vo.act(|reader, cx| reader.go_to(1, 0, cx));
+        let (nodes, _) = vo.document();
+        let asked = vo.asked().map(|asked| nodes[&asked].role());
+        assert_eq!(asked, Some(Role::Image));
+        vo.assert_a_new_reading_stays();
+    });
+}

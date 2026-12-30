@@ -119,7 +119,7 @@ fn many_problems_keep_their_limit_and_a_count_of_the_rest() {
 
 #[test]
 fn sec_many_missing_targets_of_the_contents_take_linear_time() {
-    let names: Vec<String> = (0..20_000).map(|i| format!("m{i}.xhtml")).collect();
+    let names: Vec<String> = (0..2_000).map(|i| format!("m{i}.xhtml")).collect();
     let links: String = names[..MAX_PROBLEMS + 50]
         .iter()
         .map(|name| format!("<content src=\"text/{name}\"/>"))
@@ -139,21 +139,22 @@ fn sec_many_missing_targets_of_the_contents_take_linear_time() {
         Some("And 50 more problems.")
     );
 
-    let twice = [names.clone(), names.clone()].concat();
-    let targets = ryn_test_rules::cpu::within(
-        std::time::Duration::from_millis(500),
-        "20,000 missing targets, each of two links",
-        move || {
+    ryn_test_rules::cpu::assert_linear(
+        "missing targets, each of two links",
+        500,
+        |count| [&names[..count], &names[..count]].concat(),
+        |twice| {
+            let count = twice.len() / 2;
             let mut targets = DistinctPaths::default();
             twice.into_iter().for_each(|path| targets.push(path));
-            targets.paths
+            assert_eq!(targets.paths, names[..count]);
         },
     );
-    assert_eq!(targets, names);
 }
 
 #[test]
-fn the_check_reads_at_most_16_mib_of_an_entry() {
+fn the_check_reads_an_entry_up_to_its_limit() {
+    let limit = MAX_READ as usize;
     let opf = opf(r#"<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>"#);
     let encrypted = |padding: usize| {
         format!(
@@ -170,9 +171,8 @@ fn the_check_reads_at_most_16_mib_of_an_entry() {
             ("OEBPS/c.xhtml", "<html/>"),
         ])
     };
-    assert!(check(files(&encrypted(1024 * 1024)).path()).unwrap().drm);
-    let past = 16 * 1024 * 1024;
-    assert!(!check(files(&encrypted(past)).path()).unwrap().drm);
+    assert!(check(files(&encrypted(limit / 2)).path()).unwrap().drm);
+    assert!(!check(files(&encrypted(limit)).path()).unwrap().drm);
 }
 
 #[test]

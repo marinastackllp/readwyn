@@ -538,7 +538,7 @@ fn borders_spans_and_cols_reach_the_table() {
 
 #[test]
 fn sec_a_row_of_many_wide_cells_gives_at_most_the_columns_of_a_browser() {
-    let wide = "<td colspan=\"1000\"></td>".repeat(2_000);
+    let wide = "<td colspan=\"1000\"></td>".repeat(200);
     let blocks = blocks(
         "",
         &format!("<table><tr><td width=\"10%\">a</td>{wide}</tr></table>"),

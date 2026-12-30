@@ -9,7 +9,7 @@ const PAYLOAD: usize = 9 * 1024 * 1024;
 const IMAGES: usize = 2;
 
 fn zlib(data: &[u8]) -> Vec<u8> {
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(data).expect("compress");
     encoder.finish().expect("compress")
 }
