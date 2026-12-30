@@ -26,7 +26,7 @@ type LibraryFailed = fn(library: &str, reason: &str) -> String;
 
 fn failed_in(library: &LibraryInfo, error: ApiError, failed: LibraryFailed) -> ApiError {
     // The client acts on a marked error, for example with a second call.
-    if error.mark.is_some() {
+    if error.mark.is_some() && !error.is_known_fault() {
         return error;
     }
     ApiError::new(error.kind, failed(&library.name, &error.message))

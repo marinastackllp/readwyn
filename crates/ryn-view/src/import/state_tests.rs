@@ -636,7 +636,10 @@ fn an_add_with_a_failed_file_shows_the_new_books_and_names_the_file() {
     state.library.extras.search_open = true;
     let report = AddReport {
         added: vec![BookId(4)],
-        failed: vec![(PathBuf::from("/x/bad.epub"), "broken".into())],
+        failed: vec![(
+            PathBuf::from("/x/bad.epub"),
+            ryn_api::ApiError::other("broken"),
+        )],
         ..AddReport::default()
     };
 
@@ -660,7 +663,10 @@ fn an_add_of_which_every_file_failed_sets_an_error_toast_and_keeps_the_search() 
     let mut state = ViewState::default();
     let library = home(&mut state);
     let report = AddReport {
-        failed: vec![(PathBuf::from("/x/bad.epub"), "broken".into())],
+        failed: vec![(
+            PathBuf::from("/x/bad.epub"),
+            ryn_api::ApiError::other("broken"),
+        )],
         ..AddReport::default()
     };
 

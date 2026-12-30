@@ -31,7 +31,7 @@ fn report(uploaded: &[PathBuf], secret: &PathBuf) -> Value {
     json!({
         "added": [],
         "duplicates": [[secret, 1]],
-        "failed": [[secret, "no"]],
+        "failed": [[secret, {"kind": "invalid", "message": "no"}]],
         "skipped": [[secret, "no-pages"]],
         "review": review,
         "added_to": [[secret, 1]],

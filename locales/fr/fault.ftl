@@ -6,6 +6,7 @@ fault-folder-gone = Un dossier dont { -brand-name } a besoin a disparu. Rebranch
 fault-file-gone = Un fichier dont { -brand-name } a besoin a disparu. Remettez le fichier en place, puis réessayez.
 fault-file-in-use = Un autre programme utilise un fichier dont { -brand-name } a besoin. Fermez ce programme, puis réessayez.
 fault-low-memory = La mémoire est insuffisante. Quittez d’autres apps, puis réessayez.
+fault-file-failed = { -brand-name } n’a pas pu lire ou écrire un fichier. Réessayez.
 
 fault-network-lost = La connexion a été perdue. Réessayez quand la connexion fonctionnera.
 fault-network-slow = La connexion est trop lente. Réessayez plus tard.

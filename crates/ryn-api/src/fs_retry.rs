@@ -42,6 +42,7 @@ fn while_busy<T>(_paths: &[&Path], call: impl Fn() -> io::Result<T>) -> io::Resu
 
 #[cfg(any(test, feature = "test-support"))]
 fn while_busy<T>(paths: &[&Path], call: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    test_holds::look();
     let (limit, pause) = test_holds::times(paths).unwrap_or((LIMIT, PAUSE));
     with_retries(limit, pause, is_busy, || {
         test_holds::refuse(paths)?;
@@ -196,6 +197,23 @@ pub mod test_holds {
     const FOR_EVER: u32 = u32::MAX;
 
     static HELD: parking_lot::Mutex<Vec<(PathBuf, u32)>> = parking_lot::const_mutex(Vec::new());
+
+    type Look = Box<dyn Fn()>;
+
+    thread_local! {
+        static LOOK: std::cell::RefCell<Option<Look>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// `look` sees the disk as an end of the process at each call of this module would leave it.
+    pub fn before_each_call(look: impl Fn() + 'static, work: impl FnOnce()) {
+        LOOK.set(Some(Box::new(look)));
+        work();
+        LOOK.set(None);
+    }
+
+    pub(super) fn look() {
+        LOOK.with_borrow(|look| look.iter().for_each(|look| look()));
+    }
 
     #[must_use]
     pub struct Hold(PathBuf);

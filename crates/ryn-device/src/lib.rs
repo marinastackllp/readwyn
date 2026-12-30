@@ -82,6 +82,18 @@ impl DeviceError {
             _ => None,
         }
     }
+
+    /// For the user: [`std::fmt::Display`] of an `Io` gives the path and the words of the system.
+    pub fn message(&self) -> String {
+        match self {
+            DeviceError::Io {
+                path,
+                source,
+                access,
+            } => ryn_api::fault::device_io_error(path, source, *access).message,
+            DeviceError::Invalid(reason) => reason.clone(),
+        }
+    }
 }
 
 pub fn read_error(path: &Path) -> impl FnOnce(io::Error) -> DeviceError + '_ {

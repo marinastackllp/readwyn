@@ -63,6 +63,7 @@ core-format-already = Het boek heeft al een { $format }-bestand.
 core-no-book-file = { $title } heeft geen boekbestand
 core-no-text-to-count = Het boek heeft geen tekst om te tellen. Het aantal woorden en het aantal pagina’s blijven zoals ze waren.
 core-book-gone = Het boek staat niet meer in de bibliotheek. Kies een ander boek.
+core-highlight-gone = De markering staat niet meer in het boek. Kies een andere markering.
 core-page-too-large = De pagina is te groot om te tonen: { $width } x { $height } pixels. Blader om verder te lezen.
 core-page-damaged = De pagina is beschadigd of is geen afbeelding. Blader om verder te lezen.
 core-page-too-complex = De pagina is te complex om te tonen. Blader om verder te lezen.
@@ -246,7 +247,7 @@ core-calibre-not-read = { $folder } kan niet worden gelezen: het bestand metadat
 core-calibre-too-large = { $folder } kan niet worden geïmporteerd: het bestand metadata.db bevat meer gegevens dan { -brand-name } kan lezen. Open de bibliotheek in calibre om deze te controleren, of kies een andere map.
 core-calibre-library-name = calibre-bibliotheek
 core-import-stopped = De import is gestopt voordat hij klaar was. Start de import opnieuw.
-core-call-not-run = De bibliotheken zijn naar een ander proces gegaan voordat de aanroep werd uitgevoerd. Probeer het zo opnieuw.
+core-call-not-run = De bibliotheken waren even bezet. Probeer het opnieuw.
 core-libraries-moving = De bibliotheken worden verplaatst naar of van { -brand-name }-server. Probeer het zo opnieuw.
 core-image-not-image = { $what ->
     [spine] De rug is geen JPEG-, PNG- of GIF-afbeelding. Kies een andere afbeelding.

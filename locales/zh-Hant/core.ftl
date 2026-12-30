@@ -63,6 +63,7 @@ core-format-already = 這本書已有 { $format } 檔案。
 core-no-book-file = 《{ $title }》沒有書籍檔案
 core-no-text-to-count = 這本書沒有可計算的文字。它的字數和頁數維持不變。
 core-book-gone = 這本書已不在書庫中。請選擇其他書籍。
+core-highlight-gone = 這個螢光標記已不在書中。請選擇其他螢光標記。
 core-page-too-large = 頁面太大，無法顯示：{ $width } x { $height } 像素。請翻頁繼續閱讀。
 core-page-damaged = 此頁面已損毀，或不是影像。請翻頁繼續閱讀。
 core-page-too-complex = 此頁面太複雜，無法顯示。請翻頁繼續閱讀。
@@ -240,7 +241,7 @@ core-calibre-not-read = 無法讀取 { $folder }：它的 metadata.db 檔案已�
 core-calibre-too-large = 無法匯入 { $folder }：它的 metadata.db 檔案包含的資料超出 { -brand-name } 能讀取的範圍。請在 calibre 中開啟該書庫進行檢查，或選擇其他資料夾。
 core-calibre-library-name = calibre 書庫
 core-import-stopped = 匯入在完成前停止了。請重新開始。
-core-call-not-run = 在呼叫執行之前，書庫已移交給另一個處理程序。請稍後再試一次。
+core-call-not-run = 書庫剛才暫時處於忙碌狀態。請再試一次。
 core-libraries-moving = 書庫正在移入或移出 { -brand-name } 伺服器。請稍後再試一次。
 core-image-not-image = { $what ->
     [spine] 書脊不是 JPEG、PNG 或 GIF 影像。請選擇其他影像。

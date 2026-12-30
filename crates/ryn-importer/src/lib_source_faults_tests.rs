@@ -187,3 +187,14 @@ fn a_name_in_its_other_unicode_form_is_found() {
         LibraryFile::Missing
     ));
 }
+
+#[test]
+fn a_damaged_library_shows_no_path_at_an_import() {
+    let damaged = ImportError::Store(StoreError::Corrupt {
+        path: "/x/000007.jsonl".into(),
+        line: 3,
+        message: "expected value".to_owned(),
+    });
+    let error = ryn_api::ApiError::from(damaged);
+    assert_eq!(error.message, Fault::FileFailed.message());
+}

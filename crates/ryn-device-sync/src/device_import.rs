@@ -614,10 +614,7 @@ fn bring(
         }
         let report = add(&[file.to_owned()]).map_err(Failed::Import)?;
         match report.failed.first() {
-            Some((_, reason)) if is_fault(reason) => Err(Failed::Import(ApiError::new(
-                ryn_api::ErrorKind::Io,
-                reason.clone(),
-            ))),
+            Some((_, error)) if error.is_known_fault() => Err(Failed::Import(error.clone())),
             Some(_) => Err(Failed::Book(CannotImport::Damaged)),
             None => Ok(report),
         }
@@ -638,10 +635,6 @@ fn merge(out: &mut DeviceImportReport, report: AddReport, title: &str) {
         out.not_imported
             .push((title.to_owned(), CannotImport::Damaged));
     }
-}
-
-fn is_fault(reason: &str) -> bool {
-    Fault::ALL.iter().any(|fault| fault.message() == reason)
 }
 
 #[cfg(test)]

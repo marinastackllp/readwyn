@@ -17,8 +17,7 @@ impl ReadingCalls for Core {
             // Reads one row, not every shelf of the book, so a book on many shelves costs the same.
             let has = |name: &str| match store.cache().book_on_shelf(book, name) {
                 Ok(Some(on)) => Ok(on),
-                // Not UI text: an error for developers: the app names only a book of the list.
-                Ok(None) => Err(ApiError::not_found(format!("no book {book}"))),
+                Ok(None) => Err(ApiError::not_found(ryn_text::text!("core-book-gone"))),
                 Err(error) => Err(store_error(error)),
             };
             let events = reading::shelf_events_with(book, shelf, on, has)?;
