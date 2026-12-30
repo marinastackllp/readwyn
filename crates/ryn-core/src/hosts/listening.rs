@@ -6,7 +6,7 @@ use ryn_api::{ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSour
 use ryn_tts::output::Output;
 
 use crate::Core;
-use crate::listening::{Fetch, Listening, StartTicket, VoiceMaker};
+use crate::listening::{CreationTicket, Fetch, Listening, StartTicket, VoiceMaker};
 
 fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
     Arc::new(move |index| {
@@ -70,14 +70,13 @@ impl Core {
     /// removes the audio of a stopped run.
     pub fn create_audiobook_with(
         &self,
-        library: &LibraryId,
-        book: BookId,
+        ticket: CreationTicket,
         fetch: Fetch,
         language: Option<&str>,
         book_voice: Option<&BookVoice>,
     ) -> ApiResult<()> {
         self.listening
-            .create_audiobook_with(self, library, book, fetch, language, book_voice)
+            .create_audiobook_with(self, ticket, fetch, language, book_voice)
     }
 }
 

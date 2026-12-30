@@ -409,7 +409,12 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
             })
             .unwrap();
         env.core
-            .create_audiobook_with(&library, book, fetch, Some("en"), None)
+            .create_audiobook_with(
+                env.core.listening().begin_creation(&library, book),
+                fetch,
+                Some("en"),
+                None,
+            )
             .unwrap();
         wait("ready", || match state() {
             AudiobookState::Ready { .. } => Some(()),
@@ -839,6 +844,86 @@ fn an_audiobook_that_another_process_removes_while_it_is_made_does_not_come_back
         removal.join().unwrap().unwrap();
     });
     assert!(!folder.exists(), "{:?}", walk(&folder));
+}
+
+fn choose_emma(env: &Env, lib: &LibraryId, book: BookId) {
+    let emma = BookEdit {
+        voice: Some(Some("natural-emma".to_owned())),
+        ..BookEdit::default()
+    };
+    env.core.edit_details(lib, book, &emma).unwrap();
+}
+
+fn voice_of_the_audiobook(core: &Core, lib: &LibraryId, book: BookId) -> String {
+    wait_for_the_audiobook(core, lib, book);
+    match core.audiobook(lib, book).unwrap() {
+        AudiobookState::Ready { voice_id, .. } => voice_id,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_audiobook_in_work_starts_again_in_the_voice_that_the_user_chose_last() {
+    for in_another_process in [false, true] {
+        let env = Env::new();
+        let (lib, book) = small_book(&env);
+        let other = Env::core_with(&env.paths, &env.http, &env.secrets);
+        let run = HeldRun::start(&env, &lib, book);
+        let core = if in_another_process {
+            &other
+        } else {
+            &env.core
+        };
+        if in_another_process {
+            wait("the audiobook in the other process", || {
+                let state = other.audiobook(&lib, book).unwrap();
+                matches!(state, AudiobookState::Creating { .. }).then_some(())
+            });
+        }
+        let spoken = fake_parts(core, Arc::new(Manual::new(24_000)));
+        choose_emma(&env, &lib, book);
+        core.create_audiobook(&lib, book).unwrap();
+        let state = core.audiobook(&lib, book).unwrap();
+        assert!(
+            matches!(state, AudiobookState::Creating { .. }),
+            "{state:?}"
+        );
+
+        drop(run.held);
+        let voice = voice_of_the_audiobook(core, &lib, book);
+        assert_eq!(voice, "natural-emma", "{in_another_process}");
+        let folder = env
+            .paths
+            .audiobooks_folder()
+            .join(&lib.0)
+            .join(book.0.to_string());
+        let audio = walk(&folder)
+            .into_iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "opus"))
+            .count();
+        assert_eq!(audio, spoken.load(Ordering::SeqCst), "audio of Heart stays");
+    }
+}
+
+#[test]
+fn a_creation_that_read_its_voice_late_does_not_stop_a_newer_one() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    let late = env.core.listening().begin_creation(&lib, book);
+    let run = HeldRun::start(&env, &lib, book);
+    choose_emma(&env, &lib, book);
+    let source = ListenSource::Book {
+        library: lib.clone(),
+        book,
+    };
+    let fetch = env.core.local_fetch(&source).unwrap();
+    let emma = env.core.book_voice(&lib, book).unwrap();
+    env.core
+        .create_audiobook_with(late, fetch, Some("en"), Some(&emma))
+        .unwrap();
+    drop(run.held);
+    let voice = voice_of_the_audiobook(&env.core, &lib, book);
+    assert_eq!(voice, "natural-heart");
 }
 
 #[test]
@@ -1650,8 +1735,9 @@ fn said(
         let fetch = env.core.local_fetch(&source).unwrap();
         env.core
             .create_audiobook_with(
-                &LibraryId("a-library".to_owned()),
-                PIRANESI,
+                env.core
+                    .listening()
+                    .begin_creation(&LibraryId("a-library".to_owned()), PIRANESI),
                 fetch,
                 book.language.as_deref(),
                 None,

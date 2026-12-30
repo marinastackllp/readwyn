@@ -49,6 +49,7 @@ pub struct Listening {
     output: KeptOutput,
     speech_output: KeptOutput,
     audiobooks: Arc<Mutex<HashMap<(LibraryId, BookId), BookJob>>>,
+    creations: AtomicU64,
     maker: Mutex<Option<VoiceMaker>>,
     term_voice: Mutex<TermVoice>,
     narration: LastNarration,
@@ -57,6 +58,14 @@ pub struct Listening {
 
 #[derive(Debug, Clone, Copy)]
 pub struct StartTicket(u64);
+
+/// Take it before the read of the voice: a slow read can end after a newer creation started.
+#[derive(Debug, Clone)]
+pub struct CreationTicket {
+    number: u64,
+    library: LibraryId,
+    book: BookId,
+}
 
 struct Active {
     running: Arc<Running>,
@@ -112,6 +121,8 @@ impl Running {
 
 #[derive(Clone)]
 struct BookJob {
+    voice: &'static str,
+    ticket: u64,
     stop: Arc<AtomicBool>,
     progress: Arc<Progress>,
     failed: Arc<Mutex<Option<String>>>,
@@ -126,13 +137,15 @@ impl BookJob {
 
 #[derive(Serialize, Deserialize)]
 struct Making {
+    voice: String,
     percent: u32,
     seconds_left: Option<u64>,
 }
 
 impl Making {
-    fn of(progress: &Progress) -> Making {
+    fn of(voice: &str, progress: &Progress) -> Making {
         Making {
+            voice: voice.to_owned(),
             percent: progress.percent(),
             seconds_left: progress.seconds_left(),
         }
@@ -1232,7 +1245,7 @@ impl Listening {
         let job = self.book_job(library, book);
         let mut failed = job.as_ref().and_then(|job| job.failed.lock().clone());
         let making = match job.filter(BookJob::runs) {
-            Some(job) => Some(Making::of(&job.progress)),
+            Some(job) => Some(Making::of(job.voice, &job.progress)),
             None => match shared_work(host, library, book).elsewhere() {
                 Some(Elsewhere::Runs(making)) => {
                     self.audiobooks.lock().remove(&(library.clone(), book));
@@ -1295,11 +1308,18 @@ impl Listening {
         }
     }
 
+    pub fn begin_creation(&self, library: &LibraryId, book: BookId) -> CreationTicket {
+        CreationTicket {
+            number: self.creations.fetch_add(1, Ordering::SeqCst),
+            library: library.clone(),
+            book,
+        }
+    }
+
     pub fn create_audiobook_with(
         &self,
         host: &dyn Host,
-        library: &LibraryId,
-        book: BookId,
+        ticket: CreationTicket,
         fetch: Fetch,
         language: Option<&str>,
         book_voice: Option<&BookVoice>,
@@ -1309,16 +1329,31 @@ impl Listening {
             .listening_voice(host, language, book_voice)
             .ok_or_else(|| ApiError::invalid(text!("core-voice-none-for-book")))?;
         let pack = catalog::pack(spec.pack).ok_or_else(|| not_found(spec.pack))?;
-        let key = (library.clone(), book);
-        let work = shared_work(host, library, book);
+        let CreationTicket {
+            number,
+            library,
+            book,
+        } = ticket;
+        let work = shared_work(host, &library, book);
+        let folder = Folder::new(self.audiobook_folder(host, &library, book));
+        let key = (library, book);
         let job = {
             let mut jobs = self.audiobooks.lock();
-            if jobs.get(&key).is_some_and(BookJob::runs)
-                || matches!(work.elsewhere::<Making>(), Some(Elsewhere::Runs(_)))
-            {
-                return Ok(());
+            if let Some(own) = jobs.get(&key).filter(|job| job.runs()) {
+                if own.voice == spec.id || own.ticket > number {
+                    return Ok(());
+                }
+                own.stop.store(true, Ordering::SeqCst);
+                work.stop();
+            } else if let Some(Elsewhere::Runs(making)) = work.elsewhere::<Making>() {
+                if making.voice == spec.id {
+                    return Ok(());
+                }
+                work.stop();
             }
             let job = BookJob {
+                voice: spec.id,
+                ticket: number,
                 stop: Arc::new(AtomicBool::new(false)),
                 progress: Arc::new(Progress::default()),
                 failed: Arc::new(Mutex::new(None)),
@@ -1326,13 +1361,7 @@ impl Listening {
             jobs.insert(key.clone(), job.clone());
             job
         };
-        let folder = Folder::new(self.audiobook_folder(host, library, book));
         let stamp = pack.audio_stamp();
-        if audiobook::manifest(&folder).is_some_and(|m| m.voice != spec.id)
-            || audiobook::kept(&folder).is_some_and(|k| !k.is_of(spec.id, &stamp))
-        {
-            let _ = fs::remove_dir_all(folder.dir());
-        }
         let fresh = !folder.dir().exists();
         if let Err(e) = make_audiobook_folder(folder.dir()) {
             let mut jobs = self.audiobooks.lock();
@@ -1362,20 +1391,30 @@ impl Listening {
                 let shares = held.is_some() && !job.stop.load(Ordering::SeqCst);
                 let sharing = shares.then(|| {
                     let progress = job.progress.clone();
-                    work.share(move || Making::of(&progress), job.stop.clone())
+                    work.share(move || Making::of(spec.id, &progress), job.stop.clone())
                 });
-                let result = audiobook::create(Job {
-                    book: &book_text,
-                    folder: &folder,
-                    voice: spec.id,
-                    revision: &stamp,
-                    mark: &mark,
-                    loader,
-                    others,
-                    cache: Some(&cache),
-                    stop: &job.stop,
-                    progress: &job.progress,
-                });
+                // Only after the hold: a run that stops still writes its last sentence.
+                let cleared = if job.stop.load(Ordering::SeqCst) {
+                    Ok(false)
+                } else {
+                    clear_other_audio(&folder, spec.id, &stamp)
+                };
+                let fresh = fresh || matches!(cleared, Ok(true));
+                let create = |_| {
+                    audiobook::create(Job {
+                        book: &book_text,
+                        folder: &folder,
+                        voice: spec.id,
+                        revision: &stamp,
+                        mark: &mark,
+                        loader,
+                        others,
+                        cache: Some(&cache),
+                        stop: &job.stop,
+                        progress: &job.progress,
+                    })
+                };
+                let result = cleared.map_err(|e| e.message).and_then(create);
                 let result = at_its_place(result, &folder);
                 if let Some(sharing) = sharing {
                     sharing.end(result.as_ref().err().map(String::as_str));
@@ -1524,6 +1563,16 @@ fn at_its_place(result: Result<Outcome, String>, folder: &Folder) -> Result<Outc
         }
         other => other,
     }
+}
+
+fn clear_other_audio(folder: &Folder, voice: &str, stamp: &str) -> ApiResult<bool> {
+    let other = audiobook::manifest(folder).is_some_and(|m| m.voice != voice)
+        || audiobook::kept(folder).is_some_and(|k| !k.is_of(voice, stamp));
+    if other {
+        let _ = fs::remove_dir_all(folder.dir());
+        make_audiobook_folder(folder.dir())?;
+    }
+    Ok(other)
 }
 
 fn make_audiobook_folder(dir: &Path) -> ApiResult<()> {
