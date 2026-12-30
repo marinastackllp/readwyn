@@ -21,7 +21,7 @@ Use this page when the Sync screen says "No device connected" while your e-reade
 
 ## The Sync screen says "Give Readwyn access to KOBOeReader"
 
-In the Mac App Store build, the first time an e-reader connects, Readwyn needs your permission to read it. The Sync screen shows "Give Readwyn access to KOBOeReader" (with the name of your e-reader), and the device card says "Connected · needs access". Click "Select KOBOeReader…" (or "Give access…" on the device card), then click "Allow" in the Finder window that opens at the device. Readwyn remembers each e-reader.
+In the Mac App Store build, the first time an e-reader shows up as a drive, Readwyn needs your permission to read it. The Sync screen shows "Give Readwyn access to KOBOeReader" (with the name of your e-reader), and the device card says "Connected · needs access". Click "Select KOBOeReader…" (or "Give access…" on the device card), then click "Allow" in the Finder window that opens at the device. Readwyn remembers each e-reader.
 
 ## An older Tolino syncs only highlights and notes
 

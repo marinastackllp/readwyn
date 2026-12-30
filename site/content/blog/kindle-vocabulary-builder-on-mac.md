@@ -23,7 +23,7 @@ The words that a Kindle collects in its Vocabulary Builder come across to your M
 
 Amazon’s [Kindle Paperwhite User’s Guide](https://d1ergij2b6wmg5.cloudfront.net/EM10/Kindle_User_Guide_en-US.pdf) (2nd edition) puts it in one line: “Words you look up in the dictionary are automatically added to Vocabulary Builder.” The same guide has the switch for it under All Settings, Reading Options, Language Learning, and says that no word is added while it’s off. A [Kobo works the other way round](/blog/kobo-my-words-on-mac/) and keeps only the words you choose to save. On a Kindle the list is a record of your lookups, not a selection.
 
-On the Kindle’s drive the whole list is one file, `system/vocabulary/vocab.db`, an SQLite database. Readwyn opens it with a connection that can’t write. One of Readwyn’s tests runs on a real `vocab.db` from a Kindle with firmware 5: all 410 words come out with the time of their first lookup, and the database and its folder are unchanged afterwards.
+On the Kindle the whole list is one file, `system/vocabulary/vocab.db`, an SQLite database. Readwyn opens it with a connection that can’t write. One of Readwyn’s tests runs on a real `vocab.db` from a Kindle with firmware 5: all 410 words come out with the time of their first lookup, and the database and its folder are unchanged afterwards.
 
 Look a word up again in another book a year later and it still arrives once, under the first book and the first date. Nothing else is read: not the usage example that the Kindle shows with a word, and not the mark that says you’re still learning the word or have mastered it.
 

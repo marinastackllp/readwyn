@@ -11,7 +11,7 @@ Connect your e-reader each time you want to send books to it, remove books from 
 
 1. Plug the e-reader into your computer with a USB cable. On a Kobo, tap "Connect" on its screen.
 2. Readwyn shows the Sync screen of the e-reader. If you chose "Stay where I am" in Settings › E-readers, click "Sync" in the sidebar.
-3. In the Mac App Store build, the first time, the Sync screen asks for access to the drive, for example "Give Readwyn access to KOBOeReader". Click "Select KOBOeReader…", then click "Allow" in the Finder window that opens at the device.
+3. In the Mac App Store build, the first time an e-reader shows up as a drive, the Sync screen asks for access to it, for example "Give Readwyn access to KOBOeReader". Click "Select KOBOeReader…", then click "Allow" in the Finder window that opens at the device.
 4. Check the top of the Sync screen: the name of the e-reader, "Connected over USB", the number of books on the device, the free space, and the firmware. The cards under it count the changes of each direction.
 
 {{<plate screen="sync" alt="The Sync screen of a connected Kobo Clara 2E, with the two cards Device → Readwyn and Readwyn → Device." caption="The Sync screen of a connected Kobo." system="help" w={1280} h={800} />}}

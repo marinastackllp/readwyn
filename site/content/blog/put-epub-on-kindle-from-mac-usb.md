@@ -39,7 +39,7 @@ The age of the Kindle decides between AZW3 and MOBI. An AZW3 file holds Kindle F
 
 ## Why the EPUB you copied doesn't open
 
-Finder copies an EPUB to a Kindle without a word of warning. To the Mac, the Kindle is just a drive, and a drive doesn't judge what goes on it. Standard Ebooks puts it plainly in [its Kindle FAQ](https://standardebooks.org/help/how-to-use-our-ebooks): Kindles “still do not natively support epub files”, and it's “still not possible to use a USB cable to transfer an epub file” to one. EPUB is on Amazon's lists only for files that you send to the Kindle wirelessly, to “read them in Kindle format”, in the guide's words: Send to Kindle converts them on the way.
+Finder copies an EPUB to a Kindle that mounts without a word of warning. To the Mac, such a Kindle is just a drive, and a drive doesn't judge what goes on it. Standard Ebooks puts it plainly in [its Kindle FAQ](https://standardebooks.org/help/how-to-use-our-ebooks): Kindles “still do not natively support epub files”, and it's “still not possible to use a USB cable to transfer an epub file” to one. EPUB is on Amazon's lists only for files that you send to the Kindle wirelessly, to “read them in Kindle format”, in the guide's words: Send to Kindle converts them on the way.
 
 If a book you copied over the cable doesn't appear, the format is the first thing to check, and [why a sideloaded book doesn't show up](/blog/sideloaded-book-not-showing-on-kindle/) goes through the others.
 
@@ -67,7 +67,7 @@ For a public-domain book you can often skip the conversion. Project Gutenberg's 
 
 ## Where the file goes
 
-Into `documents`. Amazon's guide calls it the folder where you can add Kindle-compatible files, and a book left at the top of the drive, beside the folder, isn't in it. Then eject the Kindle (the Eject button beside it in a Finder window, [among other ways](/blog/eject-kindle-or-kobo-from-mac/)). The book shows up once the Kindle has indexed it, which, calibre's FAQ warns, “can take some time”.
+Into `documents`. Amazon's guide calls it the folder where you can add Kindle-compatible files, and a book left beside the folder isn't in it. Then eject the Kindle (for one that mounts, the Eject button beside it in a Finder window, [among other ways](/blog/eject-kindle-or-kobo-from-mac/)). The book shows up once the Kindle has indexed it, which, calibre's FAQ warns, “can take some time”.
 
 A sideloaded book may come up with a plain cover. Standard Ebooks warns that the Kindle “will use a default cover” unless you also copy the thumbnail file that it supplies. That file goes into the `thumbnails` folder inside `system`, after the book itself; if you don't see `system`, its instructions say that you may have to tell the Mac to show hidden files.
 
