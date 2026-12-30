@@ -13,6 +13,7 @@ pub(crate) use ryn_api::{
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
 pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, Touched};
+use ryn_view::reader::place::setting_not_saved_text;
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
 
 pub(crate) use crate::app_icon;
@@ -391,9 +392,11 @@ impl LibraryWindow {
         self.state.notices.pending > 0
     }
 
+    /// `failed` gives the sentence of what was not done, with the reason after it.
     pub(crate) fn call<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
+        failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -403,7 +406,7 @@ impl LibraryWindow {
         cx.notify();
         background::run(&self.backend, cx, work, move |view, result, cx| {
             view.take_reply(cx, |view, cx| {
-                if let Some(value) = view.state.finish_call(shown.as_deref(), result) {
+                if let Some(value) = view.state.finish_call(shown.as_deref(), failed, result) {
                     done(view, value, cx);
                 }
             })
@@ -433,6 +436,7 @@ impl LibraryWindow {
     pub(crate) fn call_in<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
+        failed: impl FnOnce(&str) -> String + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
@@ -448,7 +452,7 @@ impl LibraryWindow {
             work,
             move |view, result, window, cx| {
                 view.take_reply(cx, |view, cx| {
-                    if let Some(value) = view.state.finish_call(shown.as_deref(), result) {
+                    if let Some(value) = view.state.finish_call(shown.as_deref(), failed, result) {
                         done(view, value, window, cx);
                     }
                 })
@@ -461,12 +465,14 @@ impl LibraryWindow {
     pub(crate) fn store<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
+        failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<T>>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         self.call(
             busy,
+            failed,
             cx,
             move |backend| store.run(backend).transpose(),
             move |view, reply, cx| {
@@ -479,13 +485,14 @@ impl LibraryWindow {
 
     pub(crate) fn store_change<T: Send + 'static>(
         &mut self,
+        failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         touched: Touched,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
-        self.store(None, cx, store, done);
+        self.store(None, failed, cx, store, done);
     }
 
     pub(crate) fn store_result<T: Send + 'static>(
@@ -510,6 +517,7 @@ impl LibraryWindow {
     pub(crate) fn store_in<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
+        failed: impl FnOnce(&str) -> String + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<T>>,
@@ -517,6 +525,7 @@ impl LibraryWindow {
     ) {
         self.call_in(
             busy,
+            failed,
             window,
             cx,
             move |backend| store.run(backend).transpose(),
@@ -650,7 +659,13 @@ impl LibraryWindow {
         let turn = crate::shared::store_orders(cx).appearance.next();
         let appearances = crate::shared::appearance_store(cx);
         let work = move |backend: &dyn Backend| turn.store(|| appearances.set(backend, appearance));
-        self.store_change(cx, Touched::default(), work, |_, (), _| {});
+        self.store_change(
+            setting_not_saved_text,
+            cx,
+            Touched::default(),
+            work,
+            |_, (), _| {},
+        );
     }
 }
 

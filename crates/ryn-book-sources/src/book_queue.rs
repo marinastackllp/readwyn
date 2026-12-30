@@ -348,7 +348,8 @@ impl dyn BookSourcesHost + '_ {
         }
         let (mut held, busy) = self.live(true)?;
         let Some(live) = held.as_mut().filter(|_| !busy) else {
-            return Err(ApiError::other(text!("core-download-cannot-start")));
+            return Err(ApiError::other(text!("core-download-cannot-start"))
+                .marked(ryn_api::ErrorMark::SaysWhatFailed));
         };
         if !live.saved.takes_library(library) {
             // Not UI text: an error for developers: far more libraries than a person has.
@@ -456,7 +457,10 @@ impl dyn BookSourcesHost + '_ {
         std::thread::Builder::new()
             .name("book-downloads".to_owned())
             .spawn(move || worker.run())
-            .map_err(|_| ApiError::other(text!("core-download-cannot-start")))?;
+            .map_err(|_| {
+                ApiError::other(text!("core-download-cannot-start"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
+            })?;
         live.works = true;
         Ok(())
     }

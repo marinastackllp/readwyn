@@ -58,7 +58,8 @@ impl Core {
                 // Not UI text: an error for developers: the app names only a library of the list.
                 .ok_or_else(|| ApiError::not_found(format!("no library {library}")))?;
             if registry.libraries.len() == 1 {
-                return Err(ApiError::invalid(text!("core-library-last")));
+                return Err(ApiError::invalid(text!("core-library-last"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed));
             }
             if self.jobs.runs_on(library) {
                 return Err(ApiError::invalid(text!("core-jobs-busy")));
@@ -87,7 +88,8 @@ impl Core {
             return Err(ApiError::new(
                 ryn_api::ErrorKind::Io,
                 text!("core-library-folder-stays", folder = shown.as_str()),
-            ));
+            )
+            .marked(ryn_api::ErrorMark::SaysWhatFailed));
         }
         audiobooks
     }

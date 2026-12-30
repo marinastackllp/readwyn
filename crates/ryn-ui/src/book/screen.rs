@@ -587,6 +587,7 @@ impl LibraryWindow {
         };
         self.call(
             None,
+            |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
             cx,
             {
                 let request = request.clone();
@@ -607,6 +608,7 @@ impl LibraryWindow {
                     .apply_page_starts(target.clone(), Some(starts.clone()));
                 self.call(
                     None,
+                    |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
                     cx,
                     move |backend| {
                         ryn_view::book::actions::keep_page_starts(backend, &target, &starts)
@@ -618,6 +620,7 @@ impl LibraryWindow {
         }
         self.call(
             None,
+            |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
             cx,
             {
                 let target = target.clone();
@@ -1054,6 +1057,7 @@ impl LibraryWindow {
         };
         self.call(
             None,
+            |reason| ryn_text::text!("book-file-not-shown", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::reveal_book_file(backend, &target),
             |_, path, cx| cx.reveal_path(&path),
@@ -1517,6 +1521,7 @@ impl LibraryWindow {
         let voice = request.voice.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::load_voice_name(backend, &request),
             move |view, name, _| {

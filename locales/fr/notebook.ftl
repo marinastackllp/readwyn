@@ -125,3 +125,6 @@ notebook-words-removed = { $count ->
     [many] { $count } mots de « { $word } » retirés de Mes mots.
    *[other] { $count } mots de « { $word } » retirés de Mes mots.
 }
+notebook-not-exported = Les surlignages n’ont pas été exportés. { $reason }
+notebook-word-not-spoken = Le mot n’a pas été prononcé. { $reason }
+notebook-words-not-loaded-reason = Impossible de charger les mots. { $reason }

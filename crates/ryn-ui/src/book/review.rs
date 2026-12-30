@@ -347,7 +347,9 @@ impl LibraryWindow {
                 Err(error) => {
                     view.state.book.review.save_failed(&saved);
                     if !again {
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("book-review-not-stored", reason = reason)
+                        });
                     }
                     view.retry_reviews_later(cx);
                 }

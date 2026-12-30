@@ -142,7 +142,8 @@ fn a_failed_read_of_the_other_direction_turns_the_tabs_back_to_the_lines() {
     let (mut state, asked) = turned_before_the_read();
     state.apply_sync_preview_reply(&asked, Err(lost()));
     assert_eq!(tab(&state), Some(SyncDirection::FromDevice));
-    assert_eq!(state.notices.message, Some(lost().message));
+    let said = ryn_text::text!("sync-changes-not-loaded", reason = lost().message.as_str());
+    assert_eq!(state.notices.message, Some(said));
     let (apply, summary) = state
         .sync
         .apply_sync_request(Some(main_library()))

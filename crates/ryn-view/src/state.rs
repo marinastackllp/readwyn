@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use ryn_api::{
-    ApiResult, Appearance, BookId, BookQuery, BookRow, Facets, Level, LibraryId, LibraryInfo,
-    SortKey,
+    ApiError, ApiResult, Appearance, BookId, BookQuery, BookRow, Facets, Level, LibraryId,
+    LibraryInfo, SortKey,
 };
 
 pub use crate::format::*;
@@ -140,6 +140,11 @@ impl Notices {
         self.give(message.into(), true);
     }
 
+    /// `failed` gives the sentence of what was not done, with the reason after it.
+    pub fn failure(&mut self, error: ApiError, failed: impl FnOnce(&str) -> String) {
+        self.error(crate::failure::not_done(failed)(error).message);
+    }
+
     /// For a load that no person asked for: an error that shows stays, with this one after it.
     pub fn error_too(&mut self, message: &str) {
         let shown = self.message.as_deref().filter(|_| self.is_error);
@@ -152,6 +157,13 @@ impl Notices {
 
     pub fn end_error(&mut self, error: &str) {
         if self.is_error && self.message.as_deref() == Some(error) {
+            self.message = None;
+        }
+    }
+
+    /// For the end of the `reason`: more than one step can have failed for it.
+    pub fn end_error_with(&mut self, reason: &str) {
+        if self.is_error && self.message.as_deref().is_some_and(|m| m.contains(reason)) {
             self.message = None;
         }
     }
@@ -300,12 +312,17 @@ impl ViewState {
         self.notices.pending += 1;
     }
 
-    pub fn finish_call<T>(&mut self, busy: Option<&str>, result: ApiResult<T>) -> Option<T> {
+    pub fn finish_call<T>(
+        &mut self,
+        busy: Option<&str>,
+        failed: impl FnOnce(&str) -> String,
+        result: ApiResult<T>,
+    ) -> Option<T> {
         self.end_call(busy);
         match result {
             Ok(value) => Some(value),
             Err(error) => {
-                self.notices.error(error.message);
+                self.notices.failure(error, failed);
                 None
             }
         }

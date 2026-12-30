@@ -57,3 +57,4 @@ languages-reader-download = Pobierz
 languages-reader-not-now = Nie teraz
 languages-reader-downloading = Pobieranie czcionki (język { $script }) · { $progress }
 languages-reader-retry = Spróbuj ponownie
+languages-not-loaded = Nie udało się wczytać języków. { $reason }

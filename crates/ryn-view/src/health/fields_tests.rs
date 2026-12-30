@@ -82,7 +82,8 @@ fn a_save_that_fails_says_why_and_loads_the_stored_fields() {
         state.apply_health_fields_saved(&save, Err(error)),
         FieldsSaved::LoadHealth
     );
-    assert_eq!(state.notices.message.as_deref(), Some("The disk is full."));
+    let said = "The setting was not saved. The disk is full.";
+    assert_eq!(state.notices.message.as_deref(), Some(said));
 }
 
 #[test]

@@ -8,6 +8,7 @@ use gpui::accesskit::Role;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_view::failure::already_said;
 use ryn_view::state::Screen;
 
 fn toast(message: &str) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
@@ -45,15 +46,21 @@ fn a_long_message_wraps_inside_the_toast() {
 /// 1280 × 800 with Larger text at 200 % leaves the content 640 × 400 with the rail.
 #[test]
 fn a_long_message_keeps_a_margin_at_each_side_of_a_narrow_window() {
-    let (toast, text) = toast_in(
-        "The download stopped: the disk is full. Make space on the disk. 3 of 12 books are in Home library.",
-        640.,
-        400.,
-    );
     const RAIL: f32 = 56.;
-    assert!(f(toast.left()) >= RAIL + 16., "{toast:?} beside the rail");
-    assert!(f(toast.right()) <= 640. - 16., "{toast:?}");
-    assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
+    let longest_of_a_failed_step = "Die Änderungen der Synchronisierung konnten nicht geladen werden. Der Datenträger ist schreibgeschützt, daher kann Readwyn nichts darauf speichern. Hebe den Schreibschutz des Datenträgers auf und versuche es dann erneut.";
+    for message in [
+        "The download stopped: the disk is full. Make space on the disk. 3 of 12 books are in Home library.",
+        longest_of_a_failed_step,
+    ] {
+        let (toast, text) = toast_in(message, 640., 400.);
+        assert!(f(toast.left()) >= RAIL + 16., "{toast:?} beside the rail");
+        assert!(f(toast.right()) <= 640. - 16., "{toast:?}");
+        assert!(
+            f(toast.top()) >= 0. && f(toast.bottom()) <= 400.,
+            "{toast:?}"
+        );
+        assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
+    }
 }
 
 #[test]
@@ -467,7 +474,7 @@ fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
                 v.state.begin_call(copying);
             }
             v.state.begin_call(copying);
-            let _ = v.state.finish_call(copying, full());
+            let _ = v.state.finish_call(copying, already_said, full());
         });
         redraw(vcx);
         assert_eq!(shown(&view, vcx), "The device is full.");

@@ -30,7 +30,7 @@ pub fn system_eject(mount: &Path, card: Option<&Path>) -> ApiResult<()> {
 pub fn udisks_eject(mount: &Path, card: Option<&Path>) -> ApiResult<()> {
     let mountinfo = std::fs::read("/proc/self/mountinfo").map_err(|error| {
         log::warn!("an eject: /proc/self/mountinfo: {error}");
-        ApiError::other(text!("core-device-not-ejected"))
+        ApiError::other(text!("core-device-not-ejected")).marked(ryn_api::ErrorMark::SaysWhatFailed)
     })?;
     let sysfs = Path::new("/sys");
     udisks_eject_with(
@@ -172,12 +172,16 @@ impl Failure {
             Failure::NotStarted(error) => {
                 log::warn!("an eject: {error}");
                 ApiError::other(text!("core-device-not-ejected"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             }
-            Failure::TimedOut(_) => ApiError::other(text!("core-device-eject-timed-out")),
-            _ if self.is_busy() => ApiError::other(text!("core-device-in-use")),
+            Failure::TimedOut(_) => ApiError::other(text!("core-device-eject-timed-out"))
+                .marked(ryn_api::ErrorMark::SaysWhatFailed),
+            _ if self.is_busy() => ApiError::other(text!("core-device-in-use"))
+                .marked(ryn_api::ErrorMark::SaysWhatFailed),
             Failure::Failed(output) => {
                 log::warn!("an eject: {output}");
                 ApiError::other(text!("core-device-not-ejected"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             }
             Failure::Refused { status, text } => {
                 let name = da_status_name(*status);
@@ -188,6 +192,7 @@ impl Failure {
                 };
                 log::warn!("an eject: {error}");
                 ApiError::other(text!("core-device-not-ejected"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             }
         }
     }
@@ -422,14 +427,17 @@ mod windows {
             Duration::from_secs(1),
         )
         .map_err(|veto| match veto {
-            Some(v) if v == PNP_VetoOutstandingOpen => ApiError::other(text!("core-device-in-use")),
+            Some(v) if v == PNP_VetoOutstandingOpen => ApiError::other(text!("core-device-in-use"))
+                .marked(ryn_api::ErrorMark::SaysWhatFailed),
             Some(v) => {
                 log::warn!("an eject: veto {}", v.0);
                 ApiError::other(text!("core-device-not-ejected"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             }
             None => {
                 log::warn!("an eject: CM_Request_Device_EjectW failed");
                 ApiError::other(text!("core-device-not-ejected"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             }
         })
     }

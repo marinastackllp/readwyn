@@ -721,3 +721,51 @@ book-not-fetched = Not fetched yet
 book-since = Since { $date }
 book-origin-added = added
 book-origin-calibre = imported from calibre, book { $book }
+# The error of the page of a book, and of the sheets that need its details.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-details-not-loaded = The details of the book did not load. { $reason }
+# The error of the menu item that shows the file in the file manager.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-file-not-shown = The file of the book was not shown. { $reason }
+# The error of Fetch details.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-metadata-not-fetched = The details were not fetched. { $reason }
+# The error of a book that goes to an e-reader.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-not-copied-to-device = The book was not copied to the device. { $reason }
+# The error of a book that the library or the Notebook opens.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-not-opened = The book did not open. { $reason }
+# The error of Remove from library, for one book.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-not-removed = The book was not removed. { $reason }
+# The error of Remove from device.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-not-removed-from-device = The book was not removed from the device. { $reason }
+# The error of a book that stays on this computer for offline use.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-offline-not-kept = The book was not made available offline. { $reason }
+# The error if the user takes the offline copy of a book away.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-offline-not-removed = The offline copy of the book was not removed. { $reason }
+# The error if the app sends the progress of a book to a reading service.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-progress-not-sent = The progress was not sent. { $reason }
+# The error of the review on the page of a book.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-review-not-stored = Your review was not saved. { $reason }
+# The error of Count words.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-words-not-counted = The words of the book were not counted. { $reason }

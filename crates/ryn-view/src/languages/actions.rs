@@ -9,7 +9,11 @@ pub fn load(backend: &dyn Backend) -> ApiResult<(LanguageSetting, Vec<ScriptFont
 pub fn choose(backend: &dyn Backend, request: &ChooseRequest) -> ApiResult<()> {
     backend.set_language(request.language.as_deref())?;
     if let Some(script) = request.download {
-        backend.download_script_font(script)?;
+        backend
+            .download_script_font(script)
+            .map_err(crate::failure::not_done(|reason| {
+                ryn_text::text!("shared-download-not-started", reason = reason)
+            }))?;
     }
     Ok(())
 }

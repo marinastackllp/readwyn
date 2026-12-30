@@ -16,6 +16,7 @@ impl LibraryWindow {
         };
         self.call(
             None,
+            |reason| ryn_text::text!("edit-spine-not-loaded", reason = reason),
             cx,
             move |backend| actions::load_spine(backend, &request),
             move |view, preview, cx| {

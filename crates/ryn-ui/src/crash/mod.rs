@@ -1,9 +1,11 @@
 use crate::window::prelude::*;
+use ryn_view::reader::place::setting_not_saved_text;
 
 impl LibraryWindow {
     pub(crate) fn load_crash_report(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
+            |reason| ryn_text::text!("crash-not-loaded", reason = reason),
             cx,
             ryn_view::crash::actions::load_crash_report,
             |view, report, cx| {
@@ -18,6 +20,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
+            setting_not_saved_text,
             cx,
             Touched::default(),
             move |backend| ryn_view::crash::actions::dismiss_crash_report(backend, &report),

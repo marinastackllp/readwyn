@@ -213,3 +213,9 @@ server-showing-this-device-libraries = { $system ->
     [mac] 正在顯示這台 Mac 上的書庫。
    *[other] 正在顯示這台電腦上的書庫。
 }
+server-code-not-made = 配對碼未建立。{ $reason }
+server-connection-not-changed = 連線未變更。{ $reason }
+server-not-connected = { -brand-name } 未連線。{ $reason }
+server-not-loaded = 無法載入連線狀態。{ $reason }
+server-request-not-answered = 未回覆要求。{ $reason }
+server-request-not-sent = 要求未傳送。{ $reason }

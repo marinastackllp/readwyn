@@ -292,3 +292,12 @@ health-panel-books = { $count ->
 }
 health-panel-from-book = 「{ $title }」から
 health-not-merged = 本は結合されませんでした。{ $reason }
+health-cover-not-fetched = 表紙は取得されませんでした。{ $reason }
+health-fetch-not-loaded = 見つかった詳細を読み込めませんでした。{ $reason }
+health-files-not-checked = 本のファイルは確認されませんでした。{ $reason }
+health-finding-not-changed = リストは変更されませんでした。{ $reason }
+health-mark-not-changed = これらの本のマークは変更されませんでした。{ $reason }
+health-not-loaded = クリーンアップを読み込めませんでした。{ $reason }
+health-preview-not-loaded = 変更のプレビューを読み込めませんでした。{ $reason }
+health-search-not-started = 検索は開始されませんでした。{ $reason }
+health-fetch-details-stopped = 詳細の検索が停止しました。{ $reason }

@@ -953,7 +953,8 @@ impl ViewState {
         if self.library.libraries.is_empty() {
             self.server.connection_unread = Some(why);
         } else {
-            self.notices.error(why);
+            self.notices
+                .error(ryn_text::text!("server-not-loaded", reason = why.as_str()));
         }
     }
 
@@ -962,7 +963,7 @@ impl ViewState {
         let Some(why) = &self.server.connection_unread else {
             return false;
         };
-        self.notices.end_error(why);
+        self.notices.end_error_with(why);
         true
     }
 
@@ -1006,13 +1007,17 @@ impl ViewState {
         }
         match services {
             Ok(services) => self.sync.services = services,
-            Err(error) => self.notices.error(error.message),
+            Err(error) => self.notices.failure(error, |reason| {
+                ryn_text::text!("sync-services-not-loaded", reason = reason)
+            }),
         }
         match device_options {
             Some(Ok(options)) => {
                 self.sync.apply_options_of(None, options);
             }
-            Some(Err(error)) => self.notices.error(error.message),
+            Some(Err(error)) => self.notices.failure(error, |reason| {
+                ryn_text::text!("sync-not-loaded", reason = reason)
+            }),
             None => {}
         }
         if self.library.current.is_none() {
@@ -1086,7 +1091,9 @@ impl ViewState {
             Ok(report) => !report.converted.is_empty(),
             Err(error) => {
                 // A file that does not read stops no other book: the list can have changed.
-                self.notices.error(error.message);
+                self.notices.failure(error, |reason| {
+                    ryn_text::text!("library-not-all-converted", reason = reason)
+                });
                 true
             }
         }

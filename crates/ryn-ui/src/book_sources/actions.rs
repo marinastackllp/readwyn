@@ -11,9 +11,13 @@ use crate::window::prelude::*;
 
 impl LibraryWindow {
     pub(crate) fn load_book_sources(&mut self, cx: &mut Context<Self>) {
-        self.call(None, cx, actions::load_sources, |view, sources, _| {
-            view.state.book_sources.apply_sources(sources)
-        });
+        self.call(
+            None,
+            |reason| ryn_text::text!("book-sources-not-loaded", reason = reason),
+            cx,
+            actions::load_sources,
+            |view, sources, _| view.state.book_sources.apply_sources(sources),
+        );
     }
 
     pub fn open_book_source(&mut self, cx: &mut Context<Self>) {
@@ -289,7 +293,11 @@ impl LibraryWindow {
                         view.queue_came(seq, queue, cx);
                         then(view, cx);
                     }
-                    Err(error) => view.error(error.message, cx),
+                    Err(error) => view.failure(
+                        error,
+                        |reason| ryn_text::text!("book-sources-queue-not-changed", reason = reason),
+                        cx,
+                    ),
                 }
             },
         );

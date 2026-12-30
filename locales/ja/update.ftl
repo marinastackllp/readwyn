@@ -5,3 +5,4 @@ update-server-line = { $name }のバージョンは{ $current }です。新し�
 update-server-line-unnamed = サーバーのバージョンは{ $current }です。新しいパッケージをそちらにインストールしてください。そのライブラリはそのまま残ります。
 update-download = ダウンロード
 update-later = 後で
+update-not-loaded = アップデートの情報を読み込めませんでした。{ $reason }

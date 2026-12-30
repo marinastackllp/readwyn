@@ -67,3 +67,6 @@ omnibus-check-an-entry = Vink een item aan om een nieuw boek te beginnen.
 omnibus-part-title-needed = Geef het boek van ‘{ $entry }’ een titel.
 omnibus-splitting = Het boek wordt gesplitst
 omnibus-made = { $books } gemaakt van ‘{ $title }’.
+omnibus-contents-not-loaded = De inhoudsopgave van het boek kon niet worden geladen. { $reason }
+omnibus-not-merged = De boeken zijn niet samengevoegd. { $reason }
+omnibus-not-split = Het boek is niet gesplitst. { $reason }

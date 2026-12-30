@@ -11,6 +11,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("listen-voices-not-loaded", reason = reason),
             cx,
             move |backend| actions::load_voice(backend, &request),
             move |view, reply, _| {
@@ -47,6 +48,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("listen-voices-not-loaded", reason = reason),
             cx,
             move |backend| actions::set_language(backend, &request),
             move |view, voices, _| {

@@ -651,7 +651,7 @@ impl Listening {
                 *state.lock() = DictionaryState::Failed {
                     message: message.clone(),
                 };
-                ApiError::other(message)
+                ApiError::other(message).marked(ryn_api::ErrorMark::SaysWhatFailed)
             })?;
         Ok(())
     }
@@ -1458,6 +1458,7 @@ impl Listening {
             .map_err(|e| {
                 log::warn!("the thread of an audiobook did not start: {e}");
                 ApiError::other(text!("core-audiobook-cannot-start"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             })?;
         Ok(())
     }
@@ -1521,7 +1522,8 @@ impl Listening {
                 Err(ApiError::new(
                     ErrorKind::Io,
                     text!("core-library-folder-stays", folder = shown.as_str()),
-                ))
+                )
+                .marked(ryn_api::ErrorMark::SaysWhatFailed))
             }
             _ => Ok(()),
         }

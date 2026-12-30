@@ -233,3 +233,5 @@ book-sources-waits-for = { $count ->
     [one] வேறு 1 புத்தகத்துக்காகக் காத்திருக்கிறது
    *[other] வேறு { $shown } புத்தகங்களுக்காகக் காத்திருக்கிறது
 }
+book-sources-not-loaded = பக்கத்தை ஏற்ற முடியவில்லை. { $reason }
+book-sources-queue-not-changed = பதிவிறக்கங்கள் மாற்றப்படவில்லை. { $reason }

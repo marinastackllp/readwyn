@@ -7,3 +7,4 @@ opened-file-add-failed = Nie udało się dodać książki „{ $title }”. { $r
 opened-review-gone = W bibliotece jest już podobna książka. Aby wybrać, co zrobić, otwórz plik i dodaj go ponownie.
 opened-added-to = Dodano do biblioteki „{ $name }”.
 opened-added-not-open = Dodano do biblioteki „{ $name }”, ale nie udało się otworzyć książki. { $reason }
+opened-not-closed = Plik książki nie został zamknięty. { $reason }

@@ -307,6 +307,7 @@ impl Downloads {
             None => {
                 log::warn!("the removal of a font: {}: {e}", fonts.display());
                 ApiError::other(text!("core-script-font-not-removed"))
+                    .marked(ryn_api::ErrorMark::SaysWhatFailed)
             }
         })
     }

@@ -59,6 +59,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("series-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::series::actions::load_series(backend, &request),
             move |view, page, cx| {

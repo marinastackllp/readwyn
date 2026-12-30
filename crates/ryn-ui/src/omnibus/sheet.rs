@@ -117,6 +117,7 @@ impl LibraryWindow {
         let asked = target.clone();
         self.call(
             Some(text!("omnibus-reading-books")),
+            |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_merge(backend, &target),
             move |view, pages, cx| {
@@ -246,7 +247,11 @@ impl LibraryWindow {
                         view.omnibus.merge = sheet;
                         view.omnibus.focus_sheet = true;
                     }
-                    view.error(error.message, cx);
+                    view.failure(
+                        error,
+                        |reason| ryn_text::text!("omnibus-not-merged", reason = reason),
+                        cx,
+                    );
                 }
             },
         );
@@ -268,6 +273,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             Some(text!("omnibus-reading-contents")),
+            |reason| ryn_text::text!("omnibus-contents-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_split(backend, &request),
             move |view, outline, cx| {
@@ -385,7 +391,11 @@ impl LibraryWindow {
                         view.omnibus.split = sheet;
                         view.omnibus.focus_sheet = true;
                     }
-                    view.error(error.message, cx);
+                    view.failure(
+                        error,
+                        |reason| ryn_text::text!("omnibus-not-split", reason = reason),
+                        cx,
+                    );
                 }
             },
         );

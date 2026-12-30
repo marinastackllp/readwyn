@@ -182,6 +182,9 @@ pub fn preview_service_sync(
             let rows = backend.list_books(&request.library, &BookQuery::default())?;
             Ok((preview, rows))
         })
+        .map_err(not_done(|reason| {
+            ryn_text::text!("sync-changes-not-loaded", reason = reason)
+        }))
         .map_err(|e| e.message);
     Ok(ServicePreviewReply {
         seq: request.seq,
@@ -195,6 +198,9 @@ pub fn sync_service(
 ) -> ApiResult<Result<ServiceSyncReport, String>> {
     Ok(backend
         .sync_service(&request.library, &request.service, &request.changes)
+        .map_err(not_done(|reason| {
+            ryn_text::text!("sync-not-complete", reason = reason)
+        }))
         .map_err(|e| e.message))
 }
 
@@ -205,9 +211,15 @@ pub fn preview_goodreads_import(
     let outcome = read_goodreads_export(&request.path).and_then(|export| {
         let preview = backend
             .preview_goodreads_import(&request.library, &export)
+            .map_err(not_done(|reason| {
+                ryn_text::text!("sync-changes-not-loaded", reason = reason)
+            }))
             .map_err(|e| e.message)?;
         let rows = backend
             .list_books(&request.library, &BookQuery::default())
+            .map_err(not_done(|reason| {
+                ryn_text::text!("sync-changes-not-loaded", reason = reason)
+            }))
             .map_err(|e| e.message)?;
         Ok((export, preview, rows))
     });
@@ -248,6 +260,9 @@ pub fn import_goodreads(
 ) -> ApiResult<Result<ServiceSyncReport, String>> {
     Ok(backend
         .import_goodreads(&request.library, &request.export, &request.changes)
+        .map_err(not_done(|reason| {
+            ryn_text::text!("import-goodreads-not-complete", reason = reason)
+        }))
         .map_err(|e| e.message))
 }
 
@@ -264,7 +279,11 @@ pub fn load_services(backend: &dyn Backend) -> ApiResult<Vec<ServiceInfo>> {
 }
 
 pub fn disconnect_service(backend: &dyn Backend, service: &str) -> ApiResult<Vec<ServiceInfo>> {
-    backend.disconnect_service(service)?;
+    backend
+        .disconnect_service(service)
+        .map_err(not_done(|reason| {
+            ryn_text::text!("sync-service-not-disconnected", reason = reason)
+        }))?;
     backend.services()
 }
 
@@ -273,7 +292,9 @@ pub fn device_connected(backend: &dyn Backend) -> ApiResult<OnDeviceConnect> {
 }
 
 pub fn eject_now(backend: &dyn Backend, mount: &Path) -> ApiResult<Vec<DeviceInfo>> {
-    backend.eject_device(mount)?;
+    backend.eject_device(mount).map_err(not_done(|reason| {
+        ryn_text::text!("sync-not-ejected", reason = reason)
+    }))?;
     backend.detect_devices()
 }
 

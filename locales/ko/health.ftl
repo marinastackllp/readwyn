@@ -289,3 +289,12 @@ health-panel-books = { $count ->
 }
 health-panel-from-book = “{ $title }”에서
 health-not-merged = 책을 합치지 못했습니다. { $reason }
+health-cover-not-fetched = 표지를 받아오지 못했습니다. { $reason }
+health-fetch-not-loaded = 찾은 세부 정보를 불러오지 못했습니다. { $reason }
+health-files-not-checked = 책 파일을 확인하지 못했습니다. { $reason }
+health-finding-not-changed = 목록을 변경하지 못했습니다. { $reason }
+health-mark-not-changed = 이 책들의 표시를 변경하지 못했습니다. { $reason }
+health-not-loaded = 정리 화면을 불러오지 못했습니다. { $reason }
+health-preview-not-loaded = 변경 사항의 미리보기를 불러오지 못했습니다. { $reason }
+health-search-not-started = 검색을 시작하지 못했습니다. { $reason }
+health-fetch-details-stopped = 세부 정보 검색이 중단되었습니다. { $reason }

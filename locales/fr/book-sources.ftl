@@ -279,3 +279,5 @@ book-sources-waits-for = { $count ->
     [many] En attente derrière { $shown } autres livres
    *[other] En attente derrière { $shown } autres livres
 }
+book-sources-not-loaded = Impossible de charger la page. { $reason }
+book-sources-queue-not-changed = Les téléchargements n’ont pas été modifiés. { $reason }

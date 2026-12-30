@@ -107,3 +107,6 @@ notebook-word-description = { $sense } { $keys }
 notebook-words-removed = { $count ->
    *[other] 已從我的字詞中移除 { $count } 個字詞：{ $word }。
 }
+notebook-not-exported = 螢光標記未輸出。{ $reason }
+notebook-word-not-spoken = 未朗讀字詞。{ $reason }
+notebook-words-not-loaded-reason = 無法載入字詞。{ $reason }

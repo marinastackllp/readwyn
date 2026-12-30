@@ -399,7 +399,8 @@ fn a_removal_that_fails_before_the_switch_says_why() {
     use_the_libraries_of_this_computer(vcx);
     assert_eq!(current(&view, vcx), "home");
     view.read_with(vcx, |v, _| {
-        assert_eq!(v.state.notices.message.as_deref(), Some(REFUSED));
+        let said = format!("The book was not removed. {REFUSED}");
+        assert_eq!(v.state.notices.message, Some(said));
         assert!(v.state.library.removing.pending().is_empty());
     });
 }

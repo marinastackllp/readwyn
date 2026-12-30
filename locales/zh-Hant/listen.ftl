@@ -124,3 +124,7 @@ listen-picker-standard-spoken = 標準語音：每個語音 { $sizes }
 listen-picker-natural-ready-spoken = 自然語音：已就緒
 listen-picker-done = 完成
 listen-audiobook-not-made = 有聲書未建立。{ $reason }
+listen-audiobook-not-stopped = 未停止建立有聲書。{ $reason }
+listen-sample-not-played = 試聽未播放。{ $reason }
+listen-sample-not-stopped = 試聽未停止。{ $reason }
+listen-voices-not-loaded = 無法載入語音。{ $reason }

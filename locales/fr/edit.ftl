@@ -212,3 +212,5 @@ edit-dialog-spoken-no-author = Modifier les informations de « { $title } »
 edit-reader-closed-spoken = Le lecteur s’est fermé. « Modifier les informations » s’ouvre au-dessus de la page du livre.
 edit-dialog-keys = Retour dans un champ enregistre. Plus d’informations, après la description, affiche les autres champs. Après Enregistrer, Tab passe à Récupérer les informations et à la couverture.
 edit-not-saved = Les informations n’ont pas été enregistrées. { $reason }
+edit-cover-not-loaded = Impossible de charger la couverture. { $reason }
+edit-spine-not-loaded = Impossible de charger le dos du livre. { $reason }

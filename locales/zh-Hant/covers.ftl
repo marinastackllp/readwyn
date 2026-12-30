@@ -62,3 +62,5 @@ covers-gone = { $count ->
    *[other] 有 { $shown } 張封面未能儲存。請重新取得。
 }
 covers-not-replaced = 未能取代封面。{ $reason }
+covers-not-loaded = 無法載入封面。{ $reason }
+covers-search-stopped = 封面搜尋已停止。{ $reason }

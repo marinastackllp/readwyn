@@ -326,3 +326,12 @@ health-panel-books = { $count ->
 }
 health-panel-from-book = Van ‘{ $title }’
 health-not-merged = De boeken zijn niet samengevoegd. { $reason }
+health-cover-not-fetched = De omslag is niet opgehaald. { $reason }
+health-fetch-not-loaded = De gevonden gegevens konden niet worden geladen. { $reason }
+health-files-not-checked = De bestanden van de boeken zijn niet gecontroleerd. { $reason }
+health-finding-not-changed = De lijst is niet gewijzigd. { $reason }
+health-mark-not-changed = De markering van deze boeken is niet gewijzigd. { $reason }
+health-not-loaded = Opschonen kon niet worden geladen. { $reason }
+health-preview-not-loaded = Het voorbeeld van de wijziging kon niet worden geladen. { $reason }
+health-search-not-started = De zoekopdracht is niet gestart. { $reason }
+health-fetch-details-stopped = De zoekopdracht naar gegevens is gestopt. { $reason }

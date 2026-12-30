@@ -245,3 +245,9 @@ server-showing-this-device-libraries = { $system ->
     [mac] Affichage des bibliothèques sur ce Mac.
    *[other] Affichage des bibliothèques sur cet ordinateur.
 }
+server-code-not-made = Le code n’a pas été créé. { $reason }
+server-connection-not-changed = La connexion n’a pas été modifiée. { $reason }
+server-not-connected = { -brand-name } ne s’est pas connecté. { $reason }
+server-not-loaded = Impossible de charger l’état de la connexion. { $reason }
+server-request-not-answered = La demande n’a pas reçu de réponse. { $reason }
+server-request-not-sent = La demande n’a pas été envoyée. { $reason }

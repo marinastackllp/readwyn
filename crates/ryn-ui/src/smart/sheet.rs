@@ -1,4 +1,5 @@
 use ryn_api::{BookRow, RuleState, SmartCondition, SmartField, SmartMatch, SmartShelf, SmartValue};
+use ryn_view::failure::already_said;
 use ryn_view::smart::actions;
 use ryn_view::smart::{PREVIEW_DELAY, SmartForm, choices, chosen_label, placeholder, unit};
 
@@ -397,7 +398,7 @@ impl LibraryWindow {
         let removed = request.shelf.clone();
         let asked = request.sheet;
         let store = actions::begin_delete_shelf(&open_stores(cx), request);
-        self.store(None, cx, store, move |view, (), cx| {
+        self.store(None, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
                 view.smart = None;
                 view.focus.smart_focus_back = true;
@@ -425,7 +426,7 @@ impl LibraryWindow {
         let removed = request.id.clone();
         let asked = request.sheet;
         let store = actions::begin_delete_smart_shelf(&open_stores(cx), request);
-        self.store(None, cx, store, move |view, (), cx| {
+        self.store(None, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
                 view.smart = None;
                 view.focus.smart_focus_back = true;

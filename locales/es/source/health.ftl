@@ -326,3 +326,12 @@ health-panel-books = { $count ->
 }
 health-panel-from-book = From “{ $title }”
 health-not-merged = The books were not combined. { $reason }
+health-cover-not-fetched = The cover was not fetched. { $reason }
+health-fetch-not-loaded = The found details did not load. { $reason }
+health-files-not-checked = The files of the books were not checked. { $reason }
+health-finding-not-changed = The list was not changed. { $reason }
+health-mark-not-changed = The mark of these books was not changed. { $reason }
+health-not-loaded = Clean up did not load. { $reason }
+health-preview-not-loaded = The preview of the change did not load. { $reason }
+health-search-not-started = The search did not start. { $reason }
+health-fetch-details-stopped = The search for details stopped. { $reason }

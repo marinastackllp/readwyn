@@ -1100,7 +1100,9 @@ impl ViewState {
             Err(error) => {
                 self.sync.contents_unread |= self.sync.contents_asked.is_latest(asked.seq);
                 if self.sync.shows_contents_error(asked, &error) {
-                    self.notices.error(error.message);
+                    self.notices.failure(error, |reason| {
+                        ryn_text::text!("import-device-not-loaded", reason = reason)
+                    });
                 }
             }
         }
@@ -1138,7 +1140,9 @@ impl ViewState {
             Ok(reply) => self.apply_sync_preview(asked, reply),
             Err(error) => {
                 self.sync.end_read_of(asked);
-                self.notices.error(error.message);
+                self.notices.failure(error, |reason| {
+                    ryn_text::text!("sync-changes-not-loaded", reason = reason)
+                });
             }
         }
     }
@@ -1285,7 +1289,9 @@ impl ViewState {
 
     pub fn apply_connect_failed(&mut self, service: &str, error: ApiError) {
         end_refused_start(&mut self.sync.connecting, service, &error);
-        self.notices.error(error.message);
+        self.notices.failure(error, |reason| {
+            ryn_text::text!("sync-service-not-connected", reason = reason)
+        });
     }
 
     pub fn apply_connect_begun(&mut self, service: String) {

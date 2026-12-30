@@ -5,6 +5,7 @@ use gpui::accesskit::{Live, Node, Role};
 use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_view::failure::already_said;
 use ryn_view::intro::Intro;
 
 fn dialog_open(vcx: &mut VisualTestContext) -> bool {
@@ -259,6 +260,7 @@ fn add_books_lets_go_of_the_focus_while_the_add_runs() {
     update(&view, vcx, |v, _, cx| {
         let _ = v.state.finish_call::<()>(
             Some(ryn_text::text!("import-adding-books")),
+            already_said,
             Err(ApiError::other("The file is no book.")),
         );
         cx.notify();

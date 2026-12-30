@@ -1,3 +1,4 @@
+use ryn_view::failure::already_said;
 use std::rc::Rc;
 
 use gpui::Modifiers;
@@ -320,6 +321,7 @@ impl LibraryWindow {
             let to_load = (target.clone(), draft.clone());
             view.call_in(
                 Some(text!("many-reading")),
+                |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
                 window,
                 cx,
                 move |backend| {
@@ -647,6 +649,7 @@ impl LibraryWindow {
         let store = ryn_view::many::actions::begin_selection_status(&stores, target, status);
         self.call(
             None,
+            already_said,
             cx,
             move |backend| store.store(backend),
             move |view, (), cx| {
@@ -697,6 +700,7 @@ impl LibraryWindow {
         let store = ryn_view::many::actions::begin_selection_shelf(&stores, target, shelf, on);
         self.call(
             None,
+            already_said,
             cx,
             move |backend| store.store(backend),
             move |view, (), cx| {

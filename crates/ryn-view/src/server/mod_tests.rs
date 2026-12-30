@@ -202,7 +202,8 @@ fn a_refused_answer_is_an_error_and_the_access_requests_still_change() {
     state.apply_pair_answer(Ok(()));
     assert_eq!(state.notices.message, None);
     state.apply_pair_answer(Err(ApiError::invalid("Another request")));
-    assert_eq!(state.notices.message.as_deref(), Some("Another request"));
+    let said = "The request was not answered. Another request";
+    assert_eq!(state.notices.message.as_deref(), Some(said));
 
     let mut state = ViewState::default();
     let macs = ConnectedMacs {
@@ -213,7 +214,8 @@ fn a_refused_answer_is_an_error_and_the_access_requests_still_change() {
         answer: Err(ApiError::invalid("Replaced")),
         macs: macs.clone(),
     });
-    assert_eq!(state.notices.message.as_deref(), Some("Replaced"));
+    let said = "The request was not answered. Replaced";
+    assert_eq!(state.notices.message.as_deref(), Some(said));
     assert_eq!(state.server.macs, macs);
 }
 
@@ -476,8 +478,11 @@ fn a_connection_that_reads_again_ends_the_error_of_the_failed_tries() {
     state.apply_connection_unread(why.into());
     let connection = state.server.connection.clone();
 
-    state.finish_call::<()>(None, Err(ryn_api::ApiError::other(why)));
-    assert_eq!(state.notices.message.as_deref(), Some(why));
+    let of_the_list = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
+    let refused = Err(ryn_api::ApiError::other(why));
+    state.finish_call::<()>(None, of_the_list, refused);
+    let shown = state.notices.message.as_deref();
+    assert_eq!(shown, Some(of_the_list(why).as_str()));
     assert!(state.connection_reads_again());
     assert_eq!(state.notices.message, None, "before the libraries load");
     state.apply_connection(connection.clone());

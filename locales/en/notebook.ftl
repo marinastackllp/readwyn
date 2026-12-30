@@ -185,3 +185,15 @@ notebook-words-removed = { $count ->
     [one] Removed { $word } from My Words.
    *[other] Removed { $count } words of { $word } from My Words.
 }
+# The error of the export of the Notebook.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+notebook-not-exported = The highlights were not exported. { $reason }
+# The error if the user listens to a word of the Notebook.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+notebook-word-not-spoken = The word was not spoken. { $reason }
+# The error of the words of the Notebook.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+notebook-words-not-loaded-reason = The words did not load. { $reason }

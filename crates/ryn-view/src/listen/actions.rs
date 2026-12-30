@@ -36,7 +36,11 @@ pub fn download_pack(
     pack: &str,
     picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
-    backend.download_voice_pack(pack)?;
+    backend
+        .download_voice_pack(pack)
+        .map_err(not_done(|reason| {
+            ryn_text::text!("shared-download-not-started", reason = reason)
+        }))?;
     load_speak(backend, picker_language)
 }
 
@@ -45,7 +49,11 @@ pub fn stop_pack(
     pack: &str,
     picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
-    backend.stop_voice_pack_download(pack)?;
+    backend
+        .stop_voice_pack_download(pack)
+        .map_err(not_done(|reason| {
+            ryn_text::text!("shared-download-not-stopped", reason = reason)
+        }))?;
     load_speak(backend, picker_language)
 }
 
@@ -273,7 +281,11 @@ pub fn create_audiobook_in(
     voice_of_book: Option<OpenStore<ApiResult<()>>>,
 ) -> ApiResult<AudiobookState> {
     voice_of_book.map_or(Ok(()), |store| store.store(backend))?;
-    backend.create_audiobook(library, book)?;
+    backend
+        .create_audiobook(library, book)
+        .map_err(not_done(|reason| {
+            text!("listen-audiobook-not-made", reason = reason)
+        }))?;
     backend.audiobook(library, book)
 }
 
@@ -282,7 +294,11 @@ pub fn stop_audiobook(
     library: &LibraryId,
     book: BookId,
 ) -> ApiResult<AudiobookState> {
-    backend.stop_audiobook(library, book)?;
+    backend
+        .stop_audiobook(library, book)
+        .map_err(not_done(|reason| {
+            text!("listen-audiobook-not-stopped", reason = reason)
+        }))?;
     backend.audiobook(library, book)
 }
 

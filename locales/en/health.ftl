@@ -429,3 +429,39 @@ health-panel-from-book = From “{ $title }”
 # The error of the sheet that combines duplicates. core-health-merge-comic-and-text shows alone.
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
 health-not-merged = The books were not combined. { $reason }
+# The error if Clean up fetches the cover of a book.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-cover-not-fetched = The cover was not fetched. { $reason }
+# The error of the review of the details that Clean up found.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-fetch-not-loaded = The found details did not load. { $reason }
+# The error of the check of the files of all books.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-files-not-checked = The files of the books were not checked. { $reason }
+# The error if the user ignores a finding of Clean up, or shows it again.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-finding-not-changed = The list was not changed. { $reason }
+# The error if the user marks two books as different books, or takes that mark back.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-mark-not-changed = The mark of these books was not changed. { $reason }
+# The error of the screen "Clean up" (health-screen-library-health).
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-not-loaded = Clean up did not load. { $reason }
+# The error of the preview of a fix in Clean up.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-preview-not-loaded = The preview of the change did not load. { $reason }
+# The error if Clean up searches for the details of books.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-search-not-started = The search did not start. { $reason }
+# The error of a search for details that stopped. It can have found details before.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+health-fetch-details-stopped = The search for details stopped. { $reason }

@@ -93,6 +93,42 @@ impl PartialBackend for Refuses {
     fn merge_duplicates(&self, _: &LibraryId, _: &BookMerge) -> ApiResult<()> {
         self.refuse()
     }
+    fn undo_not_duplicates(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn remove_book(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn remove_books(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn set_available_offline(&self, _: &LibraryId, _: BookId, _: bool) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn create_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn stop_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn download_voice_pack(&self, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn stop_voice_pack_download(&self, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn disconnect_service(&self, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn eject_device(&self, _: &std::path::Path) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn set_language(&self, _: Option<&str>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn download_script_font(&self, _: Script) -> ApiResult<()> {
+        self.refuse()
+    }
 }
 
 fn full() -> Refuses {
@@ -322,4 +358,85 @@ fn a_message_that_says_what_was_not_done_shows_alone() {
         }),
     ];
     assert_eq!(messages, [COMPLETE; 3]);
+}
+
+#[test]
+fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
+    use crate::{book, health, languages, listen, many, sync};
+    let library = LibraryId("home".into());
+    let of_book = target(library.clone());
+    let offline = |on| book::actions::set_available_offline(&full(), &of_book, on).unwrap_err();
+    let marks = said(full(), |s, library| {
+        let books = vec![BOOK];
+        health::actions::begin_undo_not_duplicates(
+            s,
+            health::NotDuplicatesRequest { library, books },
+        )
+    });
+    assert_says(&marks, "The mark of these books was not changed.");
+    let language = languages::ChooseRequest {
+        language: Some("ta".into()),
+        download: Some(Script::Tamil),
+    };
+    let not_made = listen::actions::create_audiobook_in(&full(), &library, BOOK, None);
+    let not_stopped = listen::actions::stop_audiobook(&full(), &library, BOOK);
+    for (error, not_done) in [
+        (
+            book::actions::remove_book(&full(), &of_book).unwrap_err(),
+            "The book was not removed.",
+        ),
+        (
+            many::actions::remove_selection(&full(), &books(library)).unwrap_err(),
+            "The books were not removed.",
+        ),
+        (offline(true), "The book was not made available offline."),
+        (
+            offline(false),
+            "The offline copy of the book was not removed.",
+        ),
+        (not_made.unwrap_err(), "The audiobook was not made."),
+        (not_stopped.unwrap_err(), "The audiobook was not stopped."),
+        (
+            listen::actions::download_pack(&full(), "natural", None).unwrap_err(),
+            "The download did not start.",
+        ),
+        (
+            listen::actions::stop_pack(&full(), "natural", None).unwrap_err(),
+            "The download was not stopped.",
+        ),
+        (
+            sync::actions::disconnect_service(&full(), "goodreads").unwrap_err(),
+            "The service was not disconnected.",
+        ),
+        (
+            sync::actions::eject_now(&full(), "/device".as_ref()).unwrap_err(),
+            "The device was not ejected.",
+        ),
+        (
+            languages::actions::choose(&full(), &language).unwrap_err(),
+            "The download did not start.",
+        ),
+    ] {
+        assert_says(&error.message, not_done);
+        let mut state = crate::state::ViewState::default();
+        state.finish_call::<()>(
+            None,
+            |why| format!("The list did not load. {why}"),
+            Err(error),
+        );
+        assert_says(&state.notices.message.unwrap_or_default(), not_done);
+    }
+}
+
+#[test]
+fn a_call_that_fails_shows_the_sentence_of_its_caller_before_the_reason() {
+    let mut state = crate::state::ViewState::default();
+    let not_merged = |why: &str| ryn_text::text!("omnibus-not-merged", reason = why);
+    state.finish_call::<()>(None, not_merged, Err(ApiError::other(FULL)));
+    let shown = state.notices.message.take().unwrap_or_default();
+    assert_says(&shown, "The books were not merged.");
+
+    let complete = ApiError::other(COMPLETE).marked(ErrorMark::SaysWhatFailed);
+    state.finish_call::<()>(None, not_merged, Err(complete));
+    assert_eq!(state.notices.message.as_deref(), Some(COMPLETE));
 }

@@ -124,3 +124,7 @@ listen-picker-standard-spoken = Standaardstemmen: { $sizes } per stem
 listen-picker-natural-ready-spoken = Natuurlijke stemmen: klaar
 listen-picker-done = Gereed
 listen-audiobook-not-made = Het luisterboek is niet gemaakt. { $reason }
+listen-audiobook-not-stopped = Het maken van het luisterboek is niet gestopt. { $reason }
+listen-sample-not-played = Het fragment is niet afgespeeld. { $reason }
+listen-sample-not-stopped = Het fragment is niet gestopt. { $reason }
+listen-voices-not-loaded = De stemmen konden niet worden geladen. { $reason }

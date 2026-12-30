@@ -57,3 +57,4 @@ languages-reader-download = 下載
 languages-reader-not-now = 現在不要
 languages-reader-downloading = 正在下載{ $script }字體 · { $progress }
 languages-reader-retry = 重試
+languages-not-loaded = 無法載入語言。{ $reason }

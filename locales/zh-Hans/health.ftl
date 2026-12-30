@@ -290,3 +290,12 @@ health-panel-books = { $count ->
 }
 health-panel-from-book = 来自《{ $title }》
 health-not-merged = 图书未能合并。{ $reason }
+health-cover-not-fetched = 未能获取封面。{ $reason }
+health-fetch-not-loaded = 无法加载找到的详细信息。{ $reason }
+health-files-not-checked = 未能检查图书的文件。{ $reason }
+health-finding-not-changed = 列表未更改。{ $reason }
+health-mark-not-changed = 这些图书的标记未更改。{ $reason }
+health-not-loaded = 无法加载“整理”。{ $reason }
+health-preview-not-loaded = 无法加载更改的预览。{ $reason }
+health-search-not-started = 查找未开始。{ $reason }
+health-fetch-details-stopped = 详细信息查找已停止。{ $reason }

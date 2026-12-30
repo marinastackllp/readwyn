@@ -115,3 +115,6 @@ notebook-words-removed = { $count ->
     [one] { $word } என் சொற்களிலிருந்து அகற்றப்பட்டது.
    *[other] { $word }-இன் { $count } சொற்கள் என் சொற்களிலிருந்து அகற்றப்பட்டன.
 }
+notebook-not-exported = ஹைலைட்டுகள் ஏற்றுமதி செய்யப்படவில்லை. { $reason }
+notebook-word-not-spoken = சொல் உச்சரிக்கப்படவில்லை. { $reason }
+notebook-words-not-loaded-reason = சொற்களை ஏற்ற முடியவில்லை. { $reason }

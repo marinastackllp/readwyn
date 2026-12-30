@@ -272,3 +272,6 @@ library-libraries = { $count ->
 }
 library-offline-count = { $count } offline
 library-list-not-updated = De lijst met boeken is niet bijgewerkt. { $reason }
+library-books-not-added = De boeken zijn niet toegevoegd. { $reason }
+library-libraries-not-loaded = De bibliotheken konden niet worden geladen. { $reason }
+library-not-all-converted = Niet alle boeken zijn geconverteerd. { $reason }

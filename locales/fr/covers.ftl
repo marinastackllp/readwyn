@@ -92,3 +92,5 @@ covers-gone = { $count ->
    *[other] { $shown } couvertures n’ont pas pu être enregistrées. Récupérez-les à nouveau.
 }
 covers-not-replaced = Les couvertures n’ont pas été remplacées. { $reason }
+covers-not-loaded = Impossible de charger les couvertures. { $reason }
+covers-search-stopped = La recherche de couvertures s’est arrêtée. { $reason }

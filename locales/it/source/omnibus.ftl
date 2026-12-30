@@ -67,3 +67,6 @@ omnibus-check-an-entry = Check an entry to start a new book.
 omnibus-part-title-needed = Give the book of “{ $entry }” a title.
 omnibus-splitting = Splitting the book
 omnibus-made = Made { $books } from “{ $title }”.
+omnibus-contents-not-loaded = The contents of the book did not load. { $reason }
+omnibus-not-merged = The books were not merged. { $reason }
+omnibus-not-split = The book was not split. { $reason }

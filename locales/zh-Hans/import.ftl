@@ -213,3 +213,9 @@ import-goodreads-left-unticked = 未勾选。
 import-goodreads-state-imported = { $count ->
    *[other] 已从 Goodreads 导入 { $count } 本书的更改。
 }
+import-device-not-loaded = 无法加载设备上的图书。{ $reason }
+import-goodreads-not-complete = 从 Goodreads 导入未完成。{ $reason }
+import-library-not-read = 未能读取 calibre 书库。{ $reason }
+import-not-compared = 未能将图书与书库比较。{ $reason }
+import-not-started = 导入未开始。{ $reason }
+import-not-stopped = 导入未停止。{ $reason }

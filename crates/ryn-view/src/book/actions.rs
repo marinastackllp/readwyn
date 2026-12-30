@@ -130,7 +130,11 @@ pub fn count_words(backend: &dyn Backend, target: &BookTarget) -> ApiResult<Stri
 }
 
 pub fn remove_book(backend: &dyn Backend, target: &BookTarget) -> ApiResult<()> {
-    backend.remove_book(&target.library, target.book)
+    backend
+        .remove_book(&target.library, target.book)
+        .map_err(not_done(|reason| {
+            text!("book-not-removed", reason = reason)
+        }))
 }
 
 pub fn send_to_device(backend: &dyn Backend, target: &BookTarget) -> ApiResult<SendReport> {
@@ -151,7 +155,13 @@ pub fn set_available_offline(
     target: &BookTarget,
     on: bool,
 ) -> ApiResult<Vec<BookId>> {
-    backend.set_available_offline(&target.library, target.book, on)?;
+    let failed = |reason: &str| match on {
+        true => text!("book-offline-not-kept", reason = reason),
+        false => text!("book-offline-not-removed", reason = reason),
+    };
+    backend
+        .set_available_offline(&target.library, target.book, on)
+        .map_err(not_done(failed))?;
     backend.offline_books(&target.library)
 }
 

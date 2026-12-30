@@ -55,6 +55,7 @@ impl LibraryWindow {
         cx.notify();
         self.call(
             None,
+            |reason| ryn_text::text!("sync-changes-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::sync::actions::preview_goodreads_import(backend, &request),
             |view, reply, _| view.state.apply_goodreads_preview(reply),
@@ -69,6 +70,7 @@ impl LibraryWindow {
         cx.notify();
         self.call(
             None,
+            |reason| ryn_text::text!("import-goodreads-not-complete", reason = reason),
             cx,
             move |backend| ryn_view::sync::actions::import_goodreads(backend, &request),
             move |view, outcome, cx| match outcome {

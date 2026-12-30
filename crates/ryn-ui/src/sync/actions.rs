@@ -189,6 +189,7 @@ impl LibraryWindow {
         let library = request.library.clone();
         self.call_in(
             Some(ryn_text::text!("sync-ui-actions-syncing")),
+            |reason| ryn_text::text!("sync-not-complete", reason = reason),
             window,
             cx,
             move |backend| ryn_view::sync::actions::apply_sync(backend, &request),
@@ -278,6 +279,7 @@ impl LibraryWindow {
             }
             ServiceRequest::BeginConnect { service } => self.call(
                 None,
+                |reason| ryn_text::text!("sync-service-not-connected", reason = reason),
                 cx,
                 move |backend| ryn_view::sync::actions::begin_connect(backend, &service),
                 |view, (service, start), cx| {

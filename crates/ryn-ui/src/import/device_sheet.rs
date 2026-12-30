@@ -40,6 +40,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("import-device-not-loaded", reason = reason),
             cx,
             move |backend| actions::list_device_books(backend, &request),
             move |view, reply, _| {
@@ -115,7 +116,10 @@ impl LibraryWindow {
                 match reply {
                     Ok(report) => view.state.apply_device_import(&asked, &report),
                     Err(error) => {
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            let stopped = ryn_text::text!("import-device-stopped");
+                            ryn_text::join_sentences([stopped, reason])
+                        });
                         view.message_shown(cx);
                     }
                 }

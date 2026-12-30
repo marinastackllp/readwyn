@@ -57,3 +57,4 @@ languages-reader-download = Download
 languages-reader-not-now = Not now
 languages-reader-downloading = Downloading the { $script } font · { $progress }
 languages-reader-retry = Retry
+languages-not-loaded = The languages did not load. { $reason }

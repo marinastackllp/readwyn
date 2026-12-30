@@ -67,3 +67,6 @@ omnibus-check-an-entry = புதிய புத்தகத்தைத் �
 omnibus-part-title-needed = “{ $entry }”-இன் புத்தகத்துக்குத் தலைப்பிடவும்.
 omnibus-splitting = புத்தகத்தைப் பிரிக்கிறது
 omnibus-made = “{ $title }”-இலிருந்து உருவாக்கப்பட்டவை: { $books }.
+omnibus-contents-not-loaded = புத்தகத்தின் பொருளடக்கத்தை ஏற்ற முடியவில்லை. { $reason }
+omnibus-not-merged = புத்தகங்கள் ஒன்றிணைக்கப்படவில்லை. { $reason }
+omnibus-not-split = புத்தகம் பிரிக்கப்படவில்லை. { $reason }

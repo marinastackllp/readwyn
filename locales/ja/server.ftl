@@ -213,3 +213,9 @@ server-showing-this-device-libraries = { $system ->
     [mac] このMacのライブラリを表示しています。
    *[other] このコンピューターのライブラリを表示しています。
 }
+server-code-not-made = コードは作成されませんでした。{ $reason }
+server-connection-not-changed = 接続は変更されませんでした。{ $reason }
+server-not-connected = { -brand-name }は接続できませんでした。{ $reason }
+server-not-loaded = 接続の状態を読み込めませんでした。{ $reason }
+server-request-not-answered = リクエストへの回答は送信されませんでした。{ $reason }
+server-request-not-sent = リクエストは送信されませんでした。{ $reason }

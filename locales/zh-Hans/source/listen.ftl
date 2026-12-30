@@ -124,3 +124,7 @@ listen-picker-standard-spoken = Standard voices: { $sizes } for each voice
 listen-picker-natural-ready-spoken = Natural voices: ready
 listen-picker-done = Done
 listen-audiobook-not-made = The audiobook was not made. { $reason }
+listen-audiobook-not-stopped = The audiobook was not stopped. { $reason }
+listen-sample-not-played = The sample did not play. { $reason }
+listen-sample-not-stopped = The sample did not stop. { $reason }
+listen-voices-not-loaded = The voices did not load. { $reason }

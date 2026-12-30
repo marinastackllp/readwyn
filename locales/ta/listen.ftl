@@ -124,3 +124,7 @@ listen-picker-standard-spoken = வழக்கமான குரல்கள�
 listen-picker-natural-ready-spoken = இயற்கையான குரல்கள்: தயார்
 listen-picker-done = முடிந்தது
 listen-audiobook-not-made = ஒலிப்புத்தகம் உருவாக்கப்படவில்லை. { $reason }
+listen-audiobook-not-stopped = ஒலிப்புத்தகத்தை உருவாக்குவது நிறுத்தப்படவில்லை. { $reason }
+listen-sample-not-played = மாதிரி இயக்கப்படவில்லை. { $reason }
+listen-sample-not-stopped = மாதிரி நிறுத்தப்படவில்லை. { $reason }
+listen-voices-not-loaded = குரல்களை ஏற்ற முடியவில்லை. { $reason }

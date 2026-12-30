@@ -77,3 +77,5 @@ covers-gone = { $count ->
    *[other] { $shown } covers could not be saved. Fetch them again.
 }
 covers-not-replaced = The covers were not replaced. { $reason }
+covers-not-loaded = The covers did not load. { $reason }
+covers-search-stopped = The search for covers stopped. { $reason }

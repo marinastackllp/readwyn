@@ -868,7 +868,8 @@ fn a_failed_undo_of_not_duplicates_offers_undo_again_in_the_toast_of_the_error()
     for tries in 1..=2 {
         click_on(vcx, "undo-not-duplicates");
         assert_eq!(undone.lock().unwrap().len(), tries);
-        assert!(find_node(vcx, Role::Alert, "The disk is full.").is_some());
+        let said = "The mark of these books was not changed. The disk is full.";
+        assert_eq!(names_of_role(vcx, Role::Alert), [said]);
         assert!(
             vcx.debug_bounds("undo-not-duplicates").is_some(),
             "the error of try {tries} offers Undo"
@@ -960,7 +961,10 @@ fn a_failed_undo_of_not_duplicates_waits_under_the_toast_of_a_newer_mark() {
     update(&view, vcx, |v, _, cx| v.mark_not_duplicates(1, cx));
     assert_eq!(toast(&view, vcx), says(MARKED));
     update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
-    assert_eq!(toast(&view, vcx), says("The disk is full."));
+    assert_eq!(
+        toast(&view, vcx),
+        says("The mark of these books was not changed. The disk is full.")
+    );
     update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
     assert_eq!(*undone.lock().unwrap(), [FIRST, SECOND, FIRST]);
     assert_eq!(toast(&view, vcx), (None, false));
@@ -1221,7 +1225,7 @@ fn a_read_of_the_files_that_fails_starts_again_at_the_next_opening() {
     view.read_with(vcx, |v, _| {
         assert_eq!(
             v.state.notices.message.as_deref(),
-            Some("The disk is full.")
+            Some("The files of the books were not checked. The disk is full.")
         );
         assert_eq!(
             v.state.files_note().as_deref(),

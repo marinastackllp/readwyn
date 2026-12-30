@@ -253,3 +253,19 @@ listen-picker-done = Done
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.
 listen-audiobook-not-made = The audiobook was not made. { $reason }
+# The error if the user stops the work on an audiobook.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-audiobook-not-stopped = The audiobook was not stopped. { $reason }
+# The error of the sample of a voice.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-sample-not-played = The sample did not play. { $reason }
+# The error if the user stops the sample of a voice.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-sample-not-stopped = The sample did not stop. { $reason }
+# The error of a list of voices.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-voices-not-loaded = The voices did not load. { $reason }

@@ -124,3 +124,7 @@ listen-picker-standard-spoken = Vozes padrão: { $sizes } por voz
 listen-picker-natural-ready-spoken = Vozes naturais: prontas
 listen-picker-done = OK
 listen-audiobook-not-made = O audiolivro não foi criado. { $reason }
+listen-audiobook-not-stopped = A criação do audiolivro não foi interrompida. { $reason }
+listen-sample-not-played = A amostra não foi reproduzida. { $reason }
+listen-sample-not-stopped = A amostra não foi interrompida. { $reason }
+listen-voices-not-loaded = Não foi possível carregar as vozes. { $reason }

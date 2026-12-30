@@ -28,3 +28,11 @@ shared-percent = { $percent }%
 # What to do after a file that the user chose did not save, and no fault of the computer
 # tells why. It follows a sentence that says what did not save: "The image was not saved."
 shared-choose-another-folder = Choose another folder, then try again.
+# The error of a download of voices, dictionaries, fonts, or materials.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+shared-download-not-started = The download did not start. { $reason }
+# The error if the user stops a download of voices, dictionaries, fonts, or materials.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+shared-download-not-stopped = The download was not stopped. { $reason }
