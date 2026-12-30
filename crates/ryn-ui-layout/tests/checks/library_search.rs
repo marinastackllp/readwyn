@@ -351,49 +351,56 @@ fn a_refresh_of_the_same_list_keeps_its_place() {
 }
 
 #[test]
-fn added_books_show_at_the_top_of_the_list() {
+fn added_books_show_at_the_top_of_a_list_in_the_order_of_the_titles() {
+    added_books_show_at_the_top(None);
+}
+
+#[test]
+fn added_books_show_at_the_top_of_the_newest_first() {
+    added_books_show_at_the_top(Some(SortKey::DateAdded));
+}
+
+fn added_books_show_at_the_top(sort: Option<SortKey>) {
     let mut cx = TestAppContext::single();
     let books = Fake::new(numbered_books(BOOKS));
     let answer = books.add_answer.clone();
     let (view, vcx) = open_with(&mut cx, books);
-    for newest_first in [false, true] {
-        if newest_first {
-            update(&view, vcx, |v, _, cx| v.sort_by(SortKey::DateAdded, cx));
+    if let Some(key) = sort {
+        update(&view, vcx, |v, _, cx| v.sort_by(key, cx));
+    }
+    for on_books in [false, true] {
+        let case = format!("on the books: {on_books}");
+        focus_first_book(&view, vcx);
+        press(vcx, "shift-tab");
+        scroll_down(&view, vcx);
+        let tab_stop = view.read_with(vcx, |v, _| v.desk.cursor_shown).unwrap();
+        assert_ne!(tab_stop, BookId(1), "{case}");
+        assert!(
+            view.read_with(vcx, |v, _| v.book_in_view(tab_stop)),
+            "{case}"
+        );
+        if on_books {
+            press(vcx, "tab");
+            assert!(focused(vcx).is_some_and(|(_, name)| name.starts_with("Book ")));
+            assert_eq!(top_line(&view, vcx), FAR, "{case}");
         }
-        for on_books in [false, true] {
-            let case = format!("newest first: {newest_first}, on the books: {on_books}");
-            focus_first_book(&view, vcx);
-            press(vcx, "shift-tab");
-            scroll_down(&view, vcx);
-            let tab_stop = view.read_with(vcx, |v, _| v.desk.cursor_shown).unwrap();
-            assert_ne!(tab_stop, BookId(1), "{case}");
-            assert!(
-                view.read_with(vcx, |v, _| v.book_in_view(tab_stop)),
-                "{case}"
-            );
-            if on_books {
-                press(vcx, "tab");
-                assert!(focused(vcx).is_some_and(|(_, name)| name.starts_with("Book ")));
-                assert_eq!(top_line(&view, vcx), FAR, "{case}");
-            }
-            *answer.lock().unwrap() = Some(Ok(AddReport {
-                added: vec![BookId(1)],
-                ..AddReport::default()
-            }));
-            update(&view, vcx, |v, _, cx| {
-                v.add_files(LibraryId("home".into()), vec!["/books/a.epub".into()], cx)
-            });
-            assert_eq!(top_line(&view, vcx), 0, "{case}");
-            assert_eq!(
-                view.read_with(vcx, |v, _| v.desk.cursor_shown),
-                Some(BookId(1)),
-                "{case}"
-            );
-            assert!(
-                view.read_with(vcx, |v, _| v.book_in_view(BookId(1))),
-                "{case}"
-            );
-        }
+        *answer.lock().unwrap() = Some(Ok(AddReport {
+            added: vec![BookId(1)],
+            ..AddReport::default()
+        }));
+        update(&view, vcx, |v, _, cx| {
+            v.add_files(LibraryId("home".into()), vec!["/books/a.epub".into()], cx)
+        });
+        assert_eq!(top_line(&view, vcx), 0, "{case}");
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.desk.cursor_shown),
+            Some(BookId(1)),
+            "{case}"
+        );
+        assert!(
+            view.read_with(vcx, |v, _| v.book_in_view(BookId(1))),
+            "{case}"
+        );
     }
 }
 
