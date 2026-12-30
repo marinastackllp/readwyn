@@ -13,3 +13,4 @@ formats-font-damaged = このフォントファイルは破損しています。
 formats-font-too-large = このフォントファイルは大きすぎます。小さいフォントファイルを選択してください。
 formats-font-no-latin = このフォントにはラテン文字がないため、本では使用できません。
 formats-font-no-name = このフォントには使用できる名前がありません。
+formats-book-does-not-read = { -brand-name }はこの本のファイルを読み取れません。ファイルが壊れているか、{ -brand-name }が対応していません。別のコピーから本を追加し直してください。

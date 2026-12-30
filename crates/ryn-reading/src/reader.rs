@@ -35,10 +35,7 @@ pub(crate) fn format_fault(path: &Path, error: &ryn_formats::FormatError) -> Opt
 pub fn format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
     match format_fault(path, &error) {
         Some(fault) => fault.error(),
-        None => ApiError::other(match &error {
-            ryn_formats::FormatError::Io(e) => ryn_api::fault::io_error(path, e).message,
-            _ => error.to_string(),
-        }),
+        None => ApiError::other(error.into_error(path).message),
     }
 }
 

@@ -14,3 +14,4 @@ formats-font-damaged = Dit lettertypebestand is beschadigd. Kies een ander lette
 formats-font-too-large = Dit lettertypebestand is te groot. Kies een kleiner lettertypebestand.
 formats-font-no-latin = Dit lettertype heeft geen Latijnse letters, dus een boek kan het niet gebruiken.
 formats-font-no-name = Dit lettertype heeft geen bruikbare naam.
+formats-book-does-not-read = { -brand-name } kan het bestand van dit boek niet lezen. Het bestand is beschadigd of { -brand-name } ondersteunt het niet. Voeg het boek opnieuw toe vanaf een andere kopie.

@@ -14,3 +14,4 @@ formats-font-damaged = Diese Schriftdatei ist beschädigt. Wähle eine andere Sc
 formats-font-too-large = Diese Schriftdatei ist zu groß. Wähle eine kleinere Schriftdatei.
 formats-font-no-latin = Diese Schrift hat keine lateinischen Buchstaben, daher kann ein Buch sie nicht verwenden.
 formats-font-no-name = Diese Schrift hat keinen verwendbaren Namen.
+formats-book-does-not-read = { -brand-name } kann die Datei dieses Buchs nicht lesen. Die Datei ist beschädigt, oder { -brand-name } unterstützt sie nicht. Füge das Buch mit einer anderen Kopie erneut hinzu.

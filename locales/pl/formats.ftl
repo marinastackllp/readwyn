@@ -16,3 +16,4 @@ formats-font-damaged = Ten plik czcionki jest uszkodzony. Wybierz inny plik czci
 formats-font-too-large = Ten plik czcionki jest za duży. Wybierz mniejszy plik czcionki.
 formats-font-no-latin = Ta czcionka nie ma liter łacińskich, więc książka nie może jej użyć.
 formats-font-no-name = Ta czcionka nie ma nazwy, której można użyć.
+formats-book-does-not-read = { -brand-name } nie może odczytać pliku tej książki. Plik jest uszkodzony lub { -brand-name } go nie obsługuje. Dodaj książkę ponownie z innej kopii.

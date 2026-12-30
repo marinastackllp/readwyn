@@ -15,3 +15,4 @@ formats-font-damaged = Questo file di font è danneggiato. Scegli un altro file 
 formats-font-too-large = Questo file di font è troppo grande. Scegli un file di font più piccolo.
 formats-font-no-latin = Questo font non ha lettere latine, quindi un libro non può usarlo.
 formats-font-no-name = Questo font non ha un nome utilizzabile.
+formats-book-does-not-read = { -brand-name } non può leggere il file di questo libro. Il file è danneggiato oppure { -brand-name } non lo supporta. Aggiungi di nuovo il libro da un’altra copia.

@@ -13,3 +13,4 @@ formats-font-damaged = 이 서체 파일이 손상되었습니다. 다른 서체
 formats-font-too-large = 이 서체 파일은 너무 큽니다. 더 작은 서체 파일을 선택하십시오.
 formats-font-no-latin = 이 서체에는 라틴 문자가 없으므로 책에서 사용할 수 없습니다.
 formats-font-no-name = 이 서체에는 사용할 수 있는 이름이 없습니다.
+formats-book-does-not-read = { -brand-name }이 이 책의 파일을 읽을 수 없습니다. 파일이 손상되었거나 { -brand-name }에서 지원하지 않습니다. 다른 사본으로 책을 다시 추가하십시오.

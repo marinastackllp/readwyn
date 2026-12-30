@@ -15,3 +15,4 @@ formats-font-damaged = Ce fichier de police est endommagé. Choisissez un autre 
 formats-font-too-large = Ce fichier de police est trop volumineux. Choisissez un fichier de police moins volumineux.
 formats-font-no-latin = Cette police n’a pas de lettres latines, donc un livre ne peut pas l’utiliser.
 formats-font-no-name = Cette police n’a pas de nom utilisable.
+formats-book-does-not-read = { -brand-name } ne peut pas lire le fichier de ce livre. Le fichier est endommagé, ou { -brand-name } ne le prend pas en charge. Ajoutez de nouveau le livre à partir d’une autre copie.

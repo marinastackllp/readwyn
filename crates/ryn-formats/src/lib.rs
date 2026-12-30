@@ -163,7 +163,10 @@ impl FormatError {
     pub fn into_error(self, path: &Path) -> ryn_api::ApiError {
         match self {
             FormatError::Io(error) => ryn_api::fault::io_error(path, &error),
-            error => ryn_api::ApiError::invalid(error.to_string()),
+            error => {
+                log::warn!("a book file does not read: {}: {error}", path.display());
+                ryn_api::ApiError::invalid(ryn_text::text!("formats-book-does-not-read"))
+            }
         }
     }
 }
