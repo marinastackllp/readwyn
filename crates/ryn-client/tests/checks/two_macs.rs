@@ -6309,6 +6309,8 @@ const EACH_WAY: [Leaves; 3] = [
     Leaves::ToThisMac,
 ];
 
+type IsHeld = fn(&Call) -> bool;
+
 struct ThreeMacs {
     a: Mac,
     b: Mac,
@@ -6375,7 +6377,7 @@ impl ThreeMacs {
 
     fn before_the_answer<T: Send>(
         &self,
-        is_held: fn(&Call) -> bool,
+        is_held: IsHeld,
         start: impl FnOnce() -> T + Send,
         meanwhile: impl FnOnce(),
     ) -> T {
@@ -6545,7 +6547,7 @@ fn a_late_list_of_the_books_stays_with_its_mac() {
 #[test]
 fn late_details_of_a_book_stay_with_its_mac() {
     type Read = fn(&Client, &LibraryId, BookId);
-    let reads: [(&str, fn(&Call) -> bool, Read); 2] = [
+    let reads: [(&str, IsHeld, Read); 2] = [
         (
             "the page of the book",
             |call| matches!(call, Call::Book { .. }),
@@ -6595,8 +6597,8 @@ fn a_late_place_of_a_reader_stays_with_its_mac() {
             .unwrap();
     };
     let of_another_mac: Step = |macs| turn_to(&macs.a, &macs.library, macs.book, 40);
-    let is_sent: fn(&Call) -> bool = |call| matches!(call, Call::SendQueued { .. });
-    let is_opened: fn(&Call) -> bool = |call| matches!(call, Call::OpenReader { .. });
+    let is_sent: IsHeld = |call| matches!(call, Call::SendQueued { .. });
+    let is_opened: IsHeld = |call| matches!(call, Call::OpenReader { .. });
     let opens: Step = |macs| {
         let client = &macs.b.client;
         client.open_reader(&macs.library, macs.book).unwrap();
