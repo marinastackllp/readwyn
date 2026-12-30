@@ -649,8 +649,6 @@ fn the_calibre_library_is_one_folder_of_the_downloads_folder() {
 
 const EACH_FILE: &str = "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path";
 
-const LISTS_NOT_EACH_FILE: [&str; 2] = ["device-smoke", "device-smoke-kindle"];
-
 fn lists_each_file(checks: &[Check]) -> bool {
     checks
         .iter()
@@ -658,9 +656,7 @@ fn lists_each_file(checks: &[Check]) -> bool {
 }
 
 fn does_not_list_the_e_reader(journey: &Journey) -> Option<String> {
-    if journey.device.is_none() || LISTS_NOT_EACH_FILE.contains(&journey.id.as_str()) {
-        return None;
-    }
+    journey.device.as_ref()?;
     let mut steps = journey.steps.iter().rev();
     let last_quit = steps.find(|s| matches!(s.verb, Verb::Quit {}));
     if !last_quit.is_some_and(|s| lists_each_file(&s.checks)) {
