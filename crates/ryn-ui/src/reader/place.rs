@@ -25,7 +25,7 @@ pub(crate) fn pending_close(
                 let _ = cx.update(|cx| crate::shared::publish(change, cx));
             }
             if let Some(note) = note {
-                let _ = cx.update(|cx| crate::shared::publish_note_failure(&note, cx));
+                let _ = cx.update(|cx| crate::shared::publish_note_end(&note, cx));
             }
         }
     })

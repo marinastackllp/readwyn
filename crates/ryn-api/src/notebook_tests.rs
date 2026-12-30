@@ -84,11 +84,15 @@ fn the_highlights_without_a_chapter_and_those_not_in_this_copy_come_last_under_t
     let mut book = middlemarch();
     let mut no_title = in_copy("The chapter has no title.", None, None);
     no_title.chapter_index = Some(0);
+    let mut not_certain = in_copy("The chapter is not certain.", None, None);
+    not_certain.chapter_index = Some(41);
     book.annotations = vec![
         plain("Elsewhere.", None, None),
         no_title,
         in_copy("First without a chapter.", None, None),
         in_copy("One.", None, Some("Chapter 40")),
+        not_certain,
+        in_copy("Two.", None, Some("Chapter 50")),
         annotation(
             "Second without a chapter.",
             None,
@@ -102,14 +106,18 @@ fn the_highlights_without_a_chapter_and_those_not_in_this_copy_come_last_under_t
         export.text,
         "# Middlemarch: A Study\n\nGeorge Eliot\n\n> The chapter has no title.\n\n\
          ## Chapter 40\n\n> One.\n\n\
+         ## Chapter 50\n\n> Two.\n\n\
          ## Chapter not known\n\n> First without a chapter.\n\n\
+         > The chapter is not certain.\n\n\
          > Second without a chapter.\n>\n> — ~p. 12\n\n\
          ## Not found in this copy\n\n> Elsewhere.\n\n> Other edition.\n\n- Kept.\n"
     );
     assert_eq!(
         annotations_copy_text("Dune", &[], &book.annotations),
         "Dune\n\n“The chapter has no title.”\n\n## Chapter 40\n\n“One.”\n\n\
+         ## Chapter 50\n\n“Two.”\n\n\
          ## Chapter not known\n\n“First without a chapter.”\n\n\
+         “The chapter is not certain.”\n\n\
          “Second without a chapter.” (~p. 12)\n\n\
          ## Not found in this copy\n\n“Elsewhere.”\n\n“Other edition.”\n\nKept.\n"
     );
