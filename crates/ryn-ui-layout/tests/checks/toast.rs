@@ -517,3 +517,53 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
     });
     assert_eq!(shown(&view, vcx), "");
 }
+
+/// Another call of the window shows its line for `seconds`.
+fn a_slow_call(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, seconds: u64) {
+    let line = Some(ryn_text::text!("book-counting-words"));
+    update(view, vcx, |v, _, cx| {
+        v.state.begin_call(line);
+        cx.notify();
+    });
+    assert_eq!(shown(view, vcx), "Counting words…");
+    wait(vcx, seconds);
+    update(view, vcx, |v, _, cx| {
+        v.state.end_call(line);
+        v.refresh(cx);
+    });
+}
+
+#[test]
+fn a_toast_with_undo_shows_for_its_full_time_after_a_busy_line_hid_it() {
+    type Act = fn(&mut LibraryWindow, &mut gpui::Context<LibraryWindow>);
+    let deleted: (fn() -> Fake, Screen, Act, &str, &'static str) = (
+        || annotated_middlemarch(vec![anchored("tea", 5, 19, HighlightColor::Pink)]),
+        Screen::Notebook,
+        |v, cx| v.delete_annotation(0, cx),
+        "Highlight deleted.",
+        "undo-delete",
+    );
+    let marked: (fn() -> Fake, Screen, Act, &str, &'static str) = (
+        crate::health::panel,
+        Screen::Health,
+        |v, cx| v.mark_not_duplicates(0, cx),
+        "Marked as not duplicates.",
+        "undo-not-duplicates",
+    );
+    for (fake, screen, act, words, undo) in [deleted, marked] {
+        // The line ends before the time of the toast, and after it.
+        for slow in [4, 12] {
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = open_with(&mut cx, fake());
+            update(&view, vcx, |v, _, cx| v.go(screen, cx));
+            update(&view, vcx, |v, _, cx| act(v, cx));
+            assert_eq!(shown(&view, vcx), words);
+            a_slow_call(&view, vcx, slow);
+            wait(vcx, 4);
+            assert_eq!(shown(&view, vcx), words, "4 s after a line of {slow} s");
+            assert!(vcx.debug_bounds(undo).is_some(), "{words} offers Undo");
+            wait(vcx, 2);
+            assert_eq!(shown(&view, vcx), "", "6 s after a line of {slow} s");
+        }
+    }
+}

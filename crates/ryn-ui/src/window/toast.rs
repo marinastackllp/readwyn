@@ -325,7 +325,10 @@ impl LibraryWindow {
         self.watches._message_timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(MESSAGE_SHOWN_FOR).await;
             let _ = this.update(cx, |view, cx| {
-                if view.desk.message_seq == seq && !view.state.notices.waits_for_busy() {
+                let notices = &view.state.notices;
+                let unseen = notices.waits_for_busy()
+                    || (notices.hidden_by_busy() && view.message_offers_undo());
+                if view.desk.message_seq == seq && !unseen {
                     if view.desk.toast_hovered.get() || view.desk.toast_focused.get() {
                         view.hide_message_later(seq, cx);
                     } else {
@@ -334,6 +337,11 @@ impl LibraryWindow {
                 }
             });
         });
+    }
+
+    fn message_offers_undo(&self) -> bool {
+        let seq = self.desk.message_seq;
+        self.state.undo_offered(seq) || self.state.health_undo_offered(seq)
     }
 
     pub fn hover_highlight(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
@@ -358,7 +366,10 @@ impl LibraryWindow {
 
     /// Call it after each end of a busy line: the time of a message starts when it shows.
     pub(crate) fn show_hidden_message(&mut self, cx: &mut Context<Self>) {
-        if self.state.notices.uncover() {
+        let undo_shows_again = self.state.notices.shows_again()
+            && !self.state.notices.is_error
+            && self.message_offers_undo();
+        if self.state.notices.uncover() || undo_shows_again {
             self.hide_message_later(self.desk.message_seq, cx);
         } else if self.state.notices.show_covered() {
             self.message_shown(cx);
