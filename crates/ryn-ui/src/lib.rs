@@ -303,9 +303,40 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
         })
         .detach();
         cx.activate(true);
+        #[cfg(target_os = "macos")]
+        end_without_exit_handlers(cx);
         #[cfg(debug_assertions)]
         test_panic(cx);
     });
+}
+
+/// AppKit ends the app with `exit`, which runs the C++ destructors of ONNX Runtime while a stopped
+/// voice can still load its model on another thread: that thread then crashes the process.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn end_without_exit_handlers(cx: &mut App) {
+    cx.on_app_quit(|cx| {
+        // The effect runs after the windows closed and their stores ran.
+        cx.defer(|_| {
+            #[cfg(target_os = "macos")]
+            app_language_reaches_the_disk();
+            // SAFETY: `_exit` takes a status and only ends the process.
+            unsafe { libc::_exit(0) }
+        });
+        async {}
+    })
+    .detach();
+}
+
+/// `ryn_platform::languages` keeps the language of the app in `NSUserDefaults`, which writes later.
+#[cfg(target_os = "macos")]
+fn app_language_reaches_the_disk() {
+    use objc::{class, msg_send, sel, sel_impl};
+    // SAFETY: `standardUserDefaults` returns the shared object, and `synchronize` takes no argument.
+    unsafe {
+        let defaults: *mut objc::runtime::Object =
+            msg_send![class!(NSUserDefaults), standardUserDefaults];
+        let _: objc::runtime::BOOL = msg_send![defaults, synchronize];
+    }
 }
 
 #[cfg(debug_assertions)]
@@ -342,6 +373,10 @@ mod tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "lib_restart_of_a_replaced_app_tests.rs"]
 mod restart_of_a_replaced_app_tests;
+
+#[cfg(all(test, unix))]
+#[path = "lib_end_without_exit_handlers_tests.rs"]
+mod end_without_exit_handlers_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "lib_signal_quits_the_app_tests.rs"]
