@@ -53,7 +53,6 @@ impl App {
         self.mac.client.waiting_notes_come_first().unwrap();
     }
 
-    /// The library takes the notes, but the file does not lose them.
     fn start_again_and_keep_the_file(&mut self) {
         self.start_process();
         let bytes = std::fs::read(self.file()).unwrap();
@@ -367,7 +366,6 @@ fn a_save_ends_no_waiting_note_that_is_newer_or_that_the_library_did_not_have() 
     let waiting = [first.clone(), last.clone()];
     app.mac.client.keep_waiting_notes(&waiting, &[]).unwrap();
     app.start_process();
-    // The store of the first one at the start, and the end of the process after it.
     let change = first.change();
     let (library, id) = (&app.library, &app.highlight);
     let client = &app.mac.client;

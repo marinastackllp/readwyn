@@ -1490,7 +1490,6 @@ fn a_read_that_began_before_a_save_replaces_no_saved_value() {
     assert!(app.needs_place(&library(), BookId(1)), "the progress moved");
 }
 
-/// The read has values of another computer. This computer saved one field during the read, or none.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_change_during_a_read_keeps_no_older_value_of_another_field() {
