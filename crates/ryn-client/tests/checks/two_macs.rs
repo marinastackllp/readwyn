@@ -19,6 +19,7 @@ use ryn_http::FakeHttp;
 use ryn_protocol::wire::Call;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
+use ryn_test_rules::ports::port_to_use_again;
 use ryn_view::book::state::BookTarget;
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::opened::place::PlaceOfAdd;
@@ -72,7 +73,7 @@ impl Mac {
         std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
         ServerConfig {
             enabled: true,
-            port: 0,
+            port: port_to_use_again(),
             ..ServerConfig::default()
         }
         .save(&paths.app_support)
@@ -3558,6 +3559,7 @@ fn restart(a: &Mac, address: &str) -> Arc<Server> {
     )
     .unwrap();
     again.start().unwrap();
+    assert_eq!(again.status().listen_error, None);
     again
 }
 
