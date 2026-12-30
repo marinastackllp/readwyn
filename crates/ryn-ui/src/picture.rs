@@ -178,6 +178,17 @@ fn fitted(decoded: Arc<RenderImage>, fit: Fit) -> Arc<RenderImage> {
     )]))
 }
 
+/// GPUI draws B, G, R, A.
+pub(crate) fn shown(mut picture: image::RgbaImage) -> Arc<RenderImage> {
+    for px in picture.as_chunks_mut::<4>().0 {
+        let [r, g, b, a] = *px;
+        *px = [b, g, r, a];
+    }
+    Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(
+        picture
+    )]))
+}
+
 #[cfg(test)]
 #[path = "picture_tests.rs"]
 mod tests;

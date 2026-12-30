@@ -319,9 +319,10 @@ fn round_corners(picture: &mut image::RgbaImage, radius: f32) {
 /// From premultiplied B, G, R, A.
 fn straight_rgba(mut bytes: Vec<u8>) -> Vec<u8> {
     for px in bytes.as_chunks_mut::<4>().0 {
-        px.swap(0, 2);
-        let a = px[3] as u32;
-        if a > 0 && a < 255 {
+        let [b, g, r, alpha] = *px;
+        *px = [r, g, b, alpha];
+        if alpha > 0 && alpha < 255 {
+            let a = alpha as u32;
             for v in &mut px[..3] {
                 *v = ((*v as u32 * 255 + a / 2) / a).min(255) as u8;
             }

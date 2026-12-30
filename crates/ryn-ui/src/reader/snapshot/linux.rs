@@ -252,10 +252,15 @@ fn blend(
                 continue;
             }
             let i = ((ty * width + tx) * 4) as usize;
-            for (c, ink) in inks.into_iter().chain([1.0]).enumerate() {
-                let under = data[i + c] as f32;
-                data[i + c] = (ink * alpha * 255.0 + under * (1.0 - alpha)).round() as u8;
-            }
+            let over = |ink: f32, under: u8| {
+                (ink * alpha * 255.0 + under as f32 * (1.0 - alpha)).round() as u8
+            };
+            let [r, g, b] = inks;
+            let under = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+            data[i] = over(r, under[0]);
+            data[i + 1] = over(g, under[1]);
+            data[i + 2] = over(b, under[2]);
+            data[i + 3] = over(1.0, under[3]);
         }
     }
 }
@@ -377,15 +382,14 @@ impl Canvas for Surface {
         let width = self.pixmap.width() as usize;
         let mirror = self.side == Side::Back;
         let mut bytes = self.pixmap.take();
-        for row in bytes.chunks_exact_mut(width * 4) {
-            if mirror {
-                for x in 0..width / 2 {
-                    let (left, right) = row.split_at_mut((width - 1 - x) * 4);
-                    left[x * 4..x * 4 + 4].swap_with_slice(&mut right[..4]);
-                }
-            }
-            for pixel in row.as_chunks_mut::<4>().0 {
-                pixel.swap(0, 2);
+        let pixels = bytes.as_chunks_mut::<4>().0;
+        for pixel in pixels.iter_mut() {
+            let [r, g, b, a] = *pixel;
+            *pixel = [b, g, r, a];
+        }
+        if mirror {
+            for row in pixels.chunks_exact_mut(width) {
+                row.reverse();
             }
         }
         bytes

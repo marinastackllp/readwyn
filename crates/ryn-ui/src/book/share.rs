@@ -11,7 +11,7 @@ const PICTURE: f32 = 400.;
 
 pub(crate) struct ShareSheet {
     card: ReviewCard,
-    pictures: Vec<(ReviewShape, Arc<gpui::Image>)>,
+    pictures: Vec<(ReviewShape, Arc<gpui::RenderImage>)>,
     in_place: bool,
     shape_focus: FocusHandle,
     _painting: Task<()>,
@@ -82,22 +82,20 @@ impl LibraryWindow {
         let card = card(detail, text, cx);
         let painted = card.clone();
         let painting = cx.spawn(async move |this, cx| {
-            let pngs = cx
+            let pictures = cx
                 .background_executor()
                 .spawn(async move {
-                    ReviewShape::ALL.map(|shape| (shape, review_image::png(&painted, shape)))
+                    ReviewShape::ALL.map(|shape| {
+                        let picture = review_image::paint(&painted, shape);
+                        (shape, crate::picture::shown(picture))
+                    })
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
                 let Some(sheet) = view.book.share.as_mut() else {
                     return;
                 };
-                for (shape, png) in pngs {
-                    if let Some(bytes) = png {
-                        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes);
-                        sheet.pictures.push((shape, Arc::new(image)));
-                    }
-                }
+                sheet.pictures.extend(pictures);
                 cx.notify();
             });
         });
@@ -140,11 +138,6 @@ impl LibraryWindow {
             return;
         };
         let chosen = shape(cx);
-        if let Some((_, image)) = sheet.pictures.iter().find(|(s, _)| *s == chosen) {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_image(image));
-            self.info((CARD_WORDS.copied)(), cx);
-            return;
-        }
         let card = sheet.card.clone();
         self.copy_card(move || review_image::paint(&card, chosen), CARD_WORDS, cx);
     }

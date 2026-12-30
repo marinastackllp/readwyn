@@ -383,10 +383,6 @@ pub fn paint(card: &ReviewCard, shape: ReviewShape) -> image::RgbaImage {
     }
 }
 
-pub fn png(card: &ReviewCard, shape: ReviewShape) -> Option<Vec<u8>> {
-    crate::card_image::png(&paint(card, shape))
-}
-
 #[cfg(test)]
 #[path = "review_image_tests.rs"]
 mod tests;
