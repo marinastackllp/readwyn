@@ -901,7 +901,6 @@ fn a_highlight_between_the_start_of_its_file_and_an_anchor_has_the_heading_of_th
     );
 }
 
-/// The first sync finds no book file on the Kobo. The second sync finds it, and `note` on the Kobo.
 fn titles_when_the_book_file_comes_back(note: Option<&str>) -> Vec<(String, Option<String>)> {
     let env = Env::new();
     let lib = env.imported_books(&[BookId(1)]);
