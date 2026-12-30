@@ -573,10 +573,16 @@ fn escape_closes_the_slides_of_help() {
 #[test]
 fn the_button_of_settings_shows_the_slides_again() {
     let mut cx = TestAppContext::single();
-    let (view, _) = open_library(&mut cx);
-    let settings = open_settings_at(&mut cx, Tab::Appearance, LargerText::Off, 780., 1000.);
-    press_button(settings, "Readwyn introduction");
-    let intro = view.read_with(settings, |v, _| v.intro.as_ref().map(|s| s.intro));
+    let (view, library) = open_library(&mut cx);
+    // macOS has the item of the Help menu in place of the button.
+    if ryn_api::system::MAC {
+        library.dispatch_action(ryn_ui::menus::ShowIntroduction);
+        settle(library);
+    } else {
+        let settings = open_settings_at(&mut cx, Tab::Appearance, LargerText::Off, 780., 1000.);
+        press_button(settings, "Readwyn introduction");
+    }
+    let intro = view.read_with(&cx, |v, _| v.intro.as_ref().map(|s| s.intro));
     assert_eq!(intro, Some(ryn_view::intro::Intro::again()));
 }
 
