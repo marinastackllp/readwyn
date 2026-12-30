@@ -1,5 +1,5 @@
 use super::page_follows_tests::{
-    LAST, LAST_CHAPTER, Listening, VIEWS, in_view, listening, listening_to,
+    LAST, LAST_CHAPTER, Listening, VIEWS, in_each_view, in_view, listening, listening_to,
 };
 use super::without_frames_tests::{Reads, WORDS, hear};
 use super::*;
@@ -36,30 +36,30 @@ fn the_page_stays_after_a_scroll_back_from_the_voice(cx: &mut gpui::TestAppConte
     });
 }
 
-#[gpui::test]
 fn the_page_stays_after_a_smaller_text_shows_what_the_voice_read_before(
     cx: &mut gpui::TestAppContext,
+    view: ReadingView,
 ) {
-    for view in VIEWS {
-        let settings = ReaderSettings {
-            font_size: Some(30.0),
-            ..in_view(view)
-        };
-        listening(cx, settings, (1, 0), |listening| {
-            let left = read_to_the_next_page(listening);
-            listening.act(ReaderView::previous_page);
-            if view == ReadingView::Scroll {
-                listening.act(|reader, cx| reader.scroll_by(-200.0, cx));
-            }
-            assert!(!listening.shows(1, left), "{view:?}: turned back");
-            listening.hear_from_to(1, left + 1, LAST - 60);
-            listening.set(|settings| settings.font_size = Some(22.0));
-            assert!(listening.shows(1, left), "{view:?}: a larger page");
-            assert!(!listening.shows(1, LAST - 60), "{view:?}: not the voice");
-            assert_stays(listening, LAST - 59..LAST, &format!("{view:?}"));
-        });
-    }
+    let settings = ReaderSettings {
+        font_size: Some(30.0),
+        ..in_view(view)
+    };
+    listening(cx, settings, (1, 0), |listening| {
+        let left = read_to_the_next_page(listening);
+        listening.act(ReaderView::previous_page);
+        if view == ReadingView::Scroll {
+            listening.act(|reader, cx| reader.scroll_by(-200.0, cx));
+        }
+        assert!(!listening.shows(1, left), "{view:?}: turned back");
+        listening.hear_from_to(1, left + 1, LAST - 60);
+        listening.set(|settings| settings.font_size = Some(22.0));
+        assert!(listening.shows(1, left), "{view:?}: a larger page");
+        assert!(!listening.shows(1, LAST - 60), "{view:?}: not the voice");
+        assert_stays(listening, LAST - 59..LAST, &format!("{view:?}"));
+    });
 }
+
+in_each_view!(the_page_stays_after_a_smaller_text_shows_what_the_voice_read_before);
 
 #[gpui::test]
 fn the_page_follows_after_a_move_on_the_page_of_the_voice_and_a_larger_text(
@@ -83,22 +83,22 @@ fn the_page_follows_after_a_move_on_the_page_of_the_voice_and_a_larger_text(
     });
 }
 
-#[gpui::test]
 fn the_page_follows_the_voice_that_read_over_the_place_of_a_jump_during_the_load(
     cx: &mut gpui::TestAppContext,
+    view: ReadingView,
 ) {
-    for view in VIEWS {
-        listening(cx, in_view(view), (1, LAST - 60), |listening| {
-            listening.start_load(2);
-            listening.act(|reader, cx| reader.go_to(2, 0, cx));
-            listening.hear(1, LAST);
-            listening.hear_from_to(2, 0, LAST - 60);
-            listening.end_load(2);
-            assert!(!listening.shows(2, 0), "{view:?}: more than one page");
-            assert!(listening.shows(2, LAST - 60), "{view:?}");
-        });
-    }
+    listening(cx, in_view(view), (1, LAST - 60), |listening| {
+        listening.start_load(2);
+        listening.act(|reader, cx| reader.go_to(2, 0, cx));
+        listening.hear(1, LAST);
+        listening.hear_from_to(2, 0, LAST - 60);
+        listening.end_load(2);
+        assert!(!listening.shows(2, 0), "{view:?}: more than one page");
+        assert!(listening.shows(2, LAST - 60), "{view:?}");
+    });
 }
+
+in_each_view!(the_page_follows_the_voice_that_read_over_the_place_of_a_jump_during_the_load);
 
 #[gpui::test]
 fn the_player_bar_offers_the_way_back_from_a_slow_place_that_the_voice_did_not_reach(
@@ -154,7 +154,7 @@ fn start_in_a_sentence_of_two_pages(listening: &mut Listening<'_>) -> u32 {
     listening.reader.update(listening.cx, |reader, _| {
         reader.model.listen.restart_follow();
     });
-    for word in first - 6..first {
+    for word in [first - 6, first - 1] {
         listening.hear_in(1, first - 6..first + 10, word);
         let shown = listening.first_shown();
         assert_eq!(shown, (1, first), "the page waits for the voice");

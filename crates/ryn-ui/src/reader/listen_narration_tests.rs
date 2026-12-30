@@ -1,6 +1,8 @@
 use super::finished_book_tests::{place_stored_at_quit, use_larger_text, use_lower_window};
-use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, listening_to};
-use super::without_frames_tests::{Reads, WORDS, hear, path_of};
+use super::page_follows_tests::{
+    LAST, LAST_CHAPTER, Listening, VIEWS, in_each_view, in_view, listening_to,
+};
+use super::without_frames_tests::{Reads, WORDS, hear, pass, path_of};
 use super::*;
 
 const PASSAGE: std::ops::Range<u32> = LAST + 1 - WORDS..LAST + 1;
@@ -22,13 +24,13 @@ fn in_the_last_passage(
 ) {
     let settings = ReaderSettings {
         page_turn,
+        font_size: Some(30.0),
         ..in_view(view)
     };
     let before = PASSAGE.start - WORDS;
     let start = (LAST_CHAPTER, before);
     listening_to(cx, Reads::default(), settings, start, |listening| {
         use_lower_window(listening);
-        use_larger_text(listening);
         listening.hear_passage(LAST_CHAPTER, before..PASSAGE.start);
         listening.hear_passage(LAST_CHAPTER, PASSAGE);
         assert!(listening.shows(LAST_CHAPTER, PASSAGE.start), "{view:?}");
@@ -37,22 +39,24 @@ fn in_the_last_passage(
     });
 }
 
-#[gpui::test]
-fn the_start_of_the_last_passage_does_not_finish_the_book(cx: &mut gpui::TestAppContext) {
-    for view in VIEWS {
-        in_the_last_passage(cx, view, PageTurn::None, |listening| {
-            assert!(!is_finished(listening), "{view:?}");
-            for status in [
-                ListenStatus::Paused,
-                ListenStatus::Playing,
-                ListenStatus::Failed("no audio".into()),
-            ] {
-                listening.voice_is(status.clone());
-                assert!(!is_finished(listening), "{view:?}, {status:?}");
-            }
-        });
-    }
+fn the_start_of_the_last_passage_does_not_finish_the_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    in_the_last_passage(cx, view, PageTurn::None, |listening| {
+        assert!(!is_finished(listening), "{view:?}");
+        for status in [
+            ListenStatus::Paused,
+            ListenStatus::Playing,
+            ListenStatus::Failed("no audio".into()),
+        ] {
+            listening.voice_is(status.clone());
+            assert!(!is_finished(listening), "{view:?}, {status:?}");
+        }
+    });
 }
+
+in_each_view!(the_start_of_the_last_passage_does_not_finish_the_book);
 
 #[gpui::test]
 fn a_stop_in_the_last_passage_keeps_its_place(cx: &mut gpui::TestAppContext) {
@@ -72,83 +76,96 @@ fn a_stop_in_the_last_passage_keeps_its_place(cx: &mut gpui::TestAppContext) {
     }
 }
 
-#[gpui::test]
 fn a_jump_to_a_last_page_of_one_passage_and_its_start_do_not_finish_the_book(
     cx: &mut gpui::TestAppContext,
+    view: ReadingView,
 ) {
-    for view in VIEWS {
-        for words in [WORDS, 5] {
-            let settings = in_view(view);
-            listening_to(cx, Reads::default(), settings, (1, 0), |listening| {
-                listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
-                listening.reader.update(listening.cx, |reader, _| {
-                    reader.model.listen.restart_follow();
-                });
-                let passage = LAST + 1 - words..LAST + 1;
-                listening.hear_passage(LAST_CHAPTER, passage);
-                assert!(listening.shows(LAST_CHAPTER, LAST), "{view:?}");
-                assert!(!is_finished(listening), "{view:?}, {words} words");
-                listening.act(ReaderView::stop_listening);
-                assert!(!is_finished(listening), "{view:?}, {words} words: the stop");
+    for words in [WORDS, 5] {
+        let settings = in_view(view);
+        listening_to(cx, Reads::default(), settings, (1, 0), |listening| {
+            listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
+            listening.reader.update(listening.cx, |reader, _| {
+                reader.model.listen.restart_follow();
             });
-        }
-    }
-}
-
-#[gpui::test]
-fn the_end_of_the_last_passage_finishes_the_book(cx: &mut gpui::TestAppContext) {
-    for view in VIEWS {
-        for page_turn in [PageTurn::None, PageTurn::Slide] {
-            for stops in [false, true] {
-                in_the_last_passage(cx, view, page_turn, |listening| {
-                    listening.backend.voice.lock().unwrap().status = ListenStatus::Ended;
-                    listening.cx.executor().advance_clock(POLL);
-                    listening.cx.run_until_parked();
-                    if stops {
-                        let stop = ReaderView::stop_listening;
-                        listening.reader.update(listening.cx, stop);
-                    }
-                    let what = format!("{view:?}, {page_turn:?}, a stop: {stops}");
-                    assert!(is_finished(listening), "{what}");
-                    hear(&listening.reader, listening.cx);
-                    assert!(is_finished(listening), "{what}: later");
-                    assert!(listening.shows(LAST_CHAPTER, LAST), "{what}");
-                });
-            }
-        }
-    }
-}
-
-#[gpui::test]
-fn the_end_of_a_passage_in_a_chapter_that_loads_finishes_the_book(cx: &mut gpui::TestAppContext) {
-    let start = (LAST_CHAPTER - 1, LAST - 60);
-    for view in VIEWS {
-        for ends in [false, true] {
-            listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-                listening.start_load(LAST_CHAPTER);
-                listening.hear_passage(LAST_CHAPTER, 0..LAST + 1);
-                if ends {
-                    listening.voice_is(ListenStatus::Ended);
-                }
-                listening.end_load(LAST_CHAPTER);
-                assert_eq!(is_finished(listening), ends, "{view:?}");
-            });
-        }
-    }
-}
-
-#[gpui::test]
-fn the_end_of_the_narration_moves_no_page_of_a_user_who_turned_away(cx: &mut gpui::TestAppContext) {
-    for view in VIEWS {
-        in_the_last_passage(cx, view, PageTurn::None, |listening| {
-            listening.act(|reader, cx| reader.go_to(1, 0, cx));
-            let page = listening.first_shown();
-            listening.voice_is(ListenStatus::Ended);
-            assert_eq!(listening.first_shown(), page, "{view:?}");
-            assert!(!is_finished(listening), "{view:?}");
+            let passage = LAST + 1 - words..LAST + 1;
+            listening.hear_passage(LAST_CHAPTER, passage);
+            assert!(listening.shows(LAST_CHAPTER, LAST), "{view:?}");
+            assert!(!is_finished(listening), "{view:?}, {words} words");
+            listening.act(ReaderView::stop_listening);
+            assert!(!is_finished(listening), "{view:?}, {words} words: the stop");
         });
     }
 }
+
+in_each_view!(a_jump_to_a_last_page_of_one_passage_and_its_start_do_not_finish_the_book);
+
+fn finishes_the_book_at_the_end(cx: &mut gpui::TestAppContext, view: ReadingView, stops: bool) {
+    for page_turn in [PageTurn::None, PageTurn::Slide] {
+        in_the_last_passage(cx, view, page_turn, |listening| {
+            listening.backend.voice.lock().unwrap().status = ListenStatus::Ended;
+            pass(listening.cx, POLL);
+            if stops {
+                let stop = ReaderView::stop_listening;
+                listening.reader.update(listening.cx, stop);
+            }
+            let what = format!("{view:?}, {page_turn:?}, a stop: {stops}");
+            assert!(is_finished(listening), "{what}");
+            hear(&listening.reader, listening.cx);
+            assert!(is_finished(listening), "{what}: later");
+            assert!(listening.shows(LAST_CHAPTER, LAST), "{what}");
+        });
+    }
+}
+
+fn the_end_of_the_last_passage_finishes_the_book(cx: &mut gpui::TestAppContext, view: ReadingView) {
+    finishes_the_book_at_the_end(cx, view, false);
+}
+
+in_each_view!(the_end_of_the_last_passage_finishes_the_book);
+
+fn a_stop_right_after_the_last_passage_finishes_the_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    finishes_the_book_at_the_end(cx, view, true);
+}
+
+in_each_view!(a_stop_right_after_the_last_passage_finishes_the_book);
+
+fn the_end_of_a_passage_in_a_chapter_that_loads_finishes_the_book(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    let start = (LAST_CHAPTER - 1, LAST - 60);
+    for ends in [false, true] {
+        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+            listening.start_load(LAST_CHAPTER);
+            listening.hear_passage(LAST_CHAPTER, 0..LAST + 1);
+            if ends {
+                listening.voice_is(ListenStatus::Ended);
+            }
+            listening.end_load(LAST_CHAPTER);
+            assert_eq!(is_finished(listening), ends, "{view:?}");
+        });
+    }
+}
+
+in_each_view!(the_end_of_a_passage_in_a_chapter_that_loads_finishes_the_book);
+
+fn the_end_of_the_narration_moves_no_page_of_a_user_who_turned_away(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
+    in_the_last_passage(cx, view, PageTurn::None, |listening| {
+        listening.act(|reader, cx| reader.go_to(1, 0, cx));
+        let page = listening.first_shown();
+        listening.voice_is(ListenStatus::Ended);
+        assert_eq!(listening.first_shown(), page, "{view:?}");
+        assert!(!is_finished(listening), "{view:?}");
+    });
+}
+
+in_each_view!(the_end_of_the_narration_moves_no_page_of_a_user_who_turned_away);
 
 #[gpui::test]
 fn the_end_of_the_narration_on_the_last_page_moves_nothing(cx: &mut gpui::TestAppContext) {
