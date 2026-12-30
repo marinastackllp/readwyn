@@ -25,6 +25,8 @@ pub(super) struct Reads {
     pub(super) asked: Mutex<Option<ReadingPosition>>,
     pub(super) refuses: Mutex<bool>,
     pub(super) controls: Mutex<Vec<ListenControl>>,
+    /// The controls since the last start: a control before it finds no voice.
+    pub(super) heard: Mutex<Vec<ListenControl>>,
     pub(super) starts: Mutex<Vec<ryn_api::ListenRequest>>,
     /// A chapter with this number of paragraphs. Without one, it is only a picture.
     pub(super) short: Option<(u32, u32)>,
@@ -131,11 +133,13 @@ impl ryn_api::PartialBackend for Reads {
         }
         *self.asked.lock().unwrap() = Some(request.from.clone());
         self.starts.lock().unwrap().push(request.clone());
+        self.heard.lock().unwrap().clear();
         Ok(ryn_api::ListenStart::Narration)
     }
 
     fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
         self.controls.lock().unwrap().push(control.clone());
+        self.heard.lock().unwrap().push(control.clone());
         if let ListenControl::Seek(place) = control {
             *self.asked.lock().unwrap() = Some(place.clone());
         }

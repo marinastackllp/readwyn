@@ -733,8 +733,9 @@ fn only_the_reply_of_the_last_start_ends_the_start() {
     let (last, _) = listen.begin_start();
     assert!(!listen.end_start(first));
     assert_eq!(listen.poll_mark(), None);
-    assert_eq!(listen.play_pause(), PlayPause::Nothing);
+    assert_eq!(listen.play_pause(), PlayPause::Pause);
     assert!(listen.end_start(last));
+    listen.apply_start(ListenStart::Narration);
     assert!(listen.poll_mark().is_some());
     let (closed, _) = listen.begin_start();
     listen.close();
@@ -742,4 +743,56 @@ fn only_the_reply_of_the_last_start_ends_the_start() {
     let (before_wait, _) = listen.begin_start();
     listen.await_page();
     assert!(!listen.end_start(before_wait));
+}
+
+#[test]
+fn the_player_keeps_each_choice_when_the_start_replies() {
+    let mut listen = ReaderListen {
+        voices: vec![heart(), emma()],
+        ..ReaderListen::default()
+    };
+    listen.begin_open();
+    listen.apply_state(ListenState {
+        status: ListenStatus::Ended,
+        ..playing(0, 10, 40)
+    });
+    let (start, _) = listen.begin_start();
+    assert_eq!(listen.spoken_place(), None, "the old place");
+    listen.control_in_wait(&ListenControl::Pause);
+    listen.control_in_wait(&ListenControl::Speed(1.5));
+    assert!(listen.choose_voice("natural-emma", true));
+    assert!(listen.end_start(start));
+    listen.apply_start(ListenStart::Started(heart()));
+    let chosen = ListenState {
+        status: ListenStatus::Paused,
+        speed: 1.5,
+        voice: Some(emma()),
+        ..ListenState::default()
+    };
+    assert_eq!(listen.state, chosen);
+    let choices = [
+        ListenControl::Pause,
+        ListenControl::Voice("natural-emma".into()),
+        ListenControl::Speed(1.5),
+    ];
+    assert_eq!(listen.take_choices(), choices);
+    assert_eq!(listen.poll_mark(), None, "a state from before the choices");
+    let choice = listen.choice_mark();
+    listen.apply_choice(choice, chosen);
+    assert!(listen.poll_mark().is_some());
+    listen.state.status = ListenStatus::Playing;
+    assert_eq!(
+        (listen.take_choices(), &listen.next_start_voice),
+        (vec![], &None)
+    );
+
+    listen.begin_start();
+    listen.control_in_wait(&ListenControl::Speed(2.0));
+    listen.close();
+    let (start, _) = listen.begin_start();
+    assert!(listen.end_start(start));
+    listen.apply_start(ListenStart::Narration);
+    assert_eq!(listen.take_choices(), [], "the choices before the close");
+    listen.apply_start(ListenStart::Stopped);
+    assert!(!listen.open && !listen.plays());
 }

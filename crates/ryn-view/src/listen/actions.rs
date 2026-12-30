@@ -138,7 +138,13 @@ pub fn listen_state(backend: &dyn Backend) -> ApiResult<ListenState> {
 }
 
 pub fn control(backend: &dyn Backend, control: &ListenControl) -> ApiResult<ListenState> {
-    backend.listen_control(control)?;
+    controls(backend, std::slice::from_ref(control))
+}
+
+pub fn controls(backend: &dyn Backend, controls: &[ListenControl]) -> ApiResult<ListenState> {
+    for control in controls {
+        backend.listen_control(control)?;
+    }
     backend.listen_state()
 }
 

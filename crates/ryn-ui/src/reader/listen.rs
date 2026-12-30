@@ -189,7 +189,7 @@ impl ReaderView {
             offset,
             word,
         );
-        request.voice = self.model.listen.next_start_voice.take();
+        request.voice = self.model.listen.next_start_voice.clone();
         let language = reader_listen::listening_language(&self.model.doc.book);
         self.tasks.listen_poll = None;
         let (listen_start, stop) = self.model.listen.begin_start();
@@ -215,6 +215,11 @@ impl ReaderView {
                 view.model.listen.voices = voices;
                 view.model.listen.apply_start(start);
                 if view.model.listen.bar_shows() {
+                    if !word && view.model.listen.user_moved() {
+                        view.start_listening(cx);
+                        return true;
+                    }
+                    view.send_choices(cx);
                     let words = reader_listen::spoken_start(&view.model.listen.state);
                     view.model.say(words);
                 }
@@ -224,6 +229,22 @@ impl ReaderView {
             },
         );
         cx.notify();
+    }
+
+    fn send_choices(&mut self, cx: &mut Context<Self>) {
+        let choices = self.model.listen.take_choices();
+        if choices.is_empty() {
+            return;
+        }
+        let choice = self.model.listen.choice_mark();
+        self.call_result(
+            cx,
+            move |backend| listen::controls(backend, &choices),
+            move |view, reply, _| {
+                view.apply_voice_choice(choice, reply.map(Some));
+                true
+            },
+        );
     }
 
     fn poll_listening(&mut self, cx: &mut Context<Self>) {
@@ -514,6 +535,7 @@ impl ReaderView {
                 ListenStatus::Off | ListenStatus::Failed(_)
             );
         if !goes_on {
+            self.model.listen.control_in_wait(&ListenControl::Resume);
             self.start_listening_at(chapter, offset, true, cx);
             return;
         }
@@ -552,7 +574,7 @@ impl ReaderView {
     fn listen_control(&mut self, control: ListenControl, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
         cx.notify();
-        if self.model.listen.awaits_page() && !self.model.listen.control_in_wait(&control) {
+        if self.model.listen.has_no_session() && !self.model.listen.control_in_wait(&control) {
             return;
         }
         if control == ListenControl::Pause {
@@ -606,7 +628,7 @@ impl ReaderView {
         let library = library.filter(|_| self.voice_sets_book());
         let stores = open_stores(cx);
         let book = self.model.doc.book.book;
-        let then = (!self.model.listen.awaits_page()).then_some(then);
+        let then = (!self.model.listen.has_no_session()).then_some(then);
         let choice = self.model.listen.choice_mark();
         let store = library.map(|of| listen::begin_voice_of_book(&stores, of, book, voice));
         background::run_past_close(
@@ -1402,6 +1424,9 @@ mod from_last_page_tests;
 #[path = "listen_before_a_page_tests.rs"]
 mod before_a_page_tests;
 
+#[cfg(test)]
+#[path = "listen_start_controls_tests.rs"]
+mod start_controls_tests;
 #[cfg(test)]
 #[path = "listen_wait_controls_tests.rs"]
 mod wait_controls_tests;
