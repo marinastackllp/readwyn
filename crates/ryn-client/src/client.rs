@@ -650,6 +650,13 @@ impl Client {
         chosen_server::kept().unwrap_or_else(|| self.place_now())
     }
 
+    /// For a call that uses an offline folder after an answer: a switch between the two would give the
+    /// folder of another server.
+    fn in_one_place<T>(&self, work: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
+        self.restored()?;
+        chosen_server::with_place(self.place(), work)
+    }
+
     fn place_now(&self) -> Place {
         let remote = self.remote.read();
         remote.as_ref().map_or_else(Place::default, |remote| Place {
@@ -1104,21 +1111,22 @@ impl Client {
     }
 
     fn flush_offline(&self) -> ApiResult<()> {
-        match self.remote_wired() {
-            Some(wired) => {
-                let result = if self.change_state_of(&wired, |_| ()).is_some() {
-                    self.offline.flush(wired.as_ref())
-                } else {
-                    self.offline.send_queue(wired.as_ref())
-                };
-                self.note(&wired, &result);
-                self.change_state_of(&wired, |state| {
-                    state.message = flush_message(state.message.take(), &result);
-                });
-                result
+        let place = self.place();
+        let Some(wired) = place.wired.clone() else {
+            return Ok(());
+        };
+        let result = chosen_server::with_place(place, || {
+            if self.change_state_of(&wired, |_| ()).is_some() {
+                self.offline.flush(wired.as_ref())
+            } else {
+                self.offline.send_queue(wired.as_ref())
             }
-            None => Ok(()),
-        }
+        });
+        self.note(&wired, &result);
+        self.change_state_of(&wired, |state| {
+            state.message = flush_message(state.message.take(), &result);
+        });
+        result
     }
 
     pub(crate) fn queue_sent(&self) -> ApiResult<()> {
@@ -1134,16 +1142,17 @@ impl Client {
         online: impl Fn(&dyn Backend) -> ApiResult<T>,
         queue: impl FnOnce() -> ApiResult<T>,
     ) -> ApiResult<T> {
-        self.restored()?;
-        if self.queue_sent().is_err() {
-            return queue();
-        }
-        let remote = self.remote_wired().is_some();
-        let result = self.lib(online);
-        if goes_to_queue(remote, &result) {
-            return queue();
-        }
-        result
+        self.in_one_place(|| {
+            if self.queue_sent().is_err() {
+                return queue();
+            }
+            let remote = self.remote_wired().is_some();
+            let result = self.lib(online);
+            if goes_to_queue(remote, &result) {
+                return queue();
+            }
+            result
+        })
     }
 
     fn change_once(
@@ -1166,19 +1175,21 @@ impl Client {
     }
 
     pub(crate) fn read_book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
-        let seen = self.offline.changes_of(library, book);
-        match self.lib(|b| b.book(library, book)) {
-            Ok(detail) => {
-                if let Some(wired) = self.remote_wired() {
-                    take_detail(&self.offline, &wired, library, (&detail, seen));
+        self.in_one_place(|| {
+            let seen = self.offline.changes_of(library, book);
+            match self.lib(|b| b.book(library, book)) {
+                Ok(detail) => {
+                    if let Some(wired) = self.remote_wired() {
+                        take_detail(&self.offline, &wired, library, (&detail, seen));
+                    }
+                    Ok(detail)
                 }
-                Ok(detail)
+                Err(error) if error.kind == ErrorKind::Network => {
+                    self.offline.detail_with_queue(library, book).ok_or(error)
+                }
+                Err(error) => Err(error),
             }
-            Err(error) if error.kind == ErrorKind::Network => {
-                self.offline.detail_with_queue(library, book).ok_or(error)
-            }
-            Err(error) => Err(error),
-        }
+        })
     }
 
     /// In a thread: a slow connection must not hold the list of the books at the start.
@@ -1222,8 +1233,10 @@ impl Client {
     }
 
     fn change_after_queue<T>(&self, online: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
-        self.after_queue()?;
-        self.lib(online)
+        self.in_one_place(|| {
+            self.after_queue()?;
+            self.lib(online)
+        })
     }
 
     fn hand_over_to_agent(
@@ -1673,15 +1686,19 @@ impl LibraryCalls for Client {
     ryn_api::area_calls!(LibraryCalls, client_calls);
 
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
-        let result = self.lib(|b| b.libraries());
-        match result {
-            Ok(libraries) => {
-                self.offline.remember_libraries(&libraries);
-                Ok(libraries)
+        self.in_one_place(|| {
+            let result = self.lib(|b| b.libraries());
+            match result {
+                Ok(libraries) => {
+                    self.offline.remember_libraries(&libraries);
+                    Ok(libraries)
+                }
+                Err(error) if error.kind == ErrorKind::Network => {
+                    self.offline.libraries().ok_or(error)
+                }
+                Err(error) => Err(error),
             }
-            Err(error) if error.kind == ErrorKind::Network => self.offline.libraries().ok_or(error),
-            Err(error) => Err(error),
-        }
+        })
     }
 
     fn default_calibre_library(&self) -> PathBuf {
@@ -1760,7 +1777,7 @@ impl BookCalls for Client {
     ryn_api::area_calls!(BookCalls, client_calls);
 
     fn list_books(&self, library: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
-        match self.lib(|b| b.list_books(library, query)) {
+        self.in_one_place(|| match self.lib(|b| b.list_books(library, query)) {
             Ok(rows) => {
                 if let Some(wired) = self.remote_wired() {
                     self.offline.remember_rows(library, query, &rows);
@@ -1791,7 +1808,7 @@ impl BookCalls for Client {
                 Ok(rows)
             }
             Err(error) => Err(error),
-        }
+        })
     }
 
     fn preview_smart_shelf(
@@ -2423,11 +2440,11 @@ impl ReaderCalls for Client {
     }
 
     fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        self.open_reader_as(library, book, false)
+        self.in_one_place(|| self.open_reader_as(library, book, false))
     }
 
     fn open_reader_privately(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        self.open_reader_as(library, book, true)
+        self.in_one_place(|| self.open_reader_as(library, book, true))
     }
 
     fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
@@ -2462,19 +2479,21 @@ impl ReaderCalls for Client {
             if self.offline.is_open(library, book) {
                 return self.offline.reader_chapter(library, book, index);
             }
-            let seen = self.offline.changes_of(library, book);
-            match self.lib(|b| b.reader_chapter(library, book, index)) {
-                Err(error) if error.kind == ErrorKind::Network => {
-                    self.offline.open_reader(library, book).map_err(|_| error)?;
-                    self.offline.reader_chapter(library, book, index)
+            self.in_one_place(|| {
+                let seen = self.offline.changes_of(library, book);
+                match self.lib(|b| b.reader_chapter(library, book, index)) {
+                    Err(error) if error.kind == ErrorKind::Network => {
+                        self.offline.open_reader(library, book).map_err(|_| error)?;
+                        self.offline.reader_chapter(library, book, index)
+                    }
+                    Ok(chapter) => {
+                        self.offline
+                            .remember_notes(library, book, (&chapter.highlights, seen));
+                        Ok(chapter)
+                    }
+                    other => other,
                 }
-                Ok(chapter) => {
-                    self.offline
-                        .remember_notes(library, book, (&chapter.highlights, seen));
-                    Ok(chapter)
-                }
-                other => other,
-            }
+            })
         })
     }
 
@@ -2529,35 +2548,37 @@ impl ReaderCalls for Client {
     fn close_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         let was_offline = self.offline.close_reader(library, book);
         self.offline.reader_closed(library, book);
-        if was_offline {
-            let _ = self.offline.queue_close(library, book);
-            let _ = self.queue_sent();
-            return Ok(());
-        }
-        let mut queued = false;
-        let result = self.change_once(
-            Queued::Close {
-                library: library.clone(),
-                book,
-            },
-            |b| b.close_reader(library, book),
-            || {
-                queued = true;
-                self.offline.queue_close(library, book)
-            },
-        );
-        // Details that came while the book was open did not move the place of its copy.
-        if result.is_ok()
-            && !queued
-            && let Some(wired) = self.remote_wired()
-            && let Some(copy) = self.offline.copy_detail(library, book)
-        {
-            follow_reading(&self.offline, &wired, library, &copy);
-        }
-        match result {
-            Err(error) if error.kind == ErrorKind::Network => Ok(()),
-            other => other,
-        }
+        self.in_one_place(|| {
+            if was_offline {
+                let _ = self.offline.queue_close(library, book);
+                let _ = self.queue_sent();
+                return Ok(());
+            }
+            let mut queued = false;
+            let result = self.change_once(
+                Queued::Close {
+                    library: library.clone(),
+                    book,
+                },
+                |b| b.close_reader(library, book),
+                || {
+                    queued = true;
+                    self.offline.queue_close(library, book)
+                },
+            );
+            // Details that came while the book was open did not move the place of its copy.
+            if result.is_ok()
+                && !queued
+                && let Some(wired) = self.remote_wired()
+                && let Some(copy) = self.offline.copy_detail(library, book)
+            {
+                follow_reading(&self.offline, &wired, library, &copy);
+            }
+            match result {
+                Err(error) if error.kind == ErrorKind::Network => Ok(()),
+                other => other,
+            }
+        })
     }
 
     fn set_reading_position(
@@ -2566,27 +2587,29 @@ impl ReaderCalls for Client {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<()> {
-        if self.offline.is_open(library, book) {
-            return self.offline.queue_position(library, book, position);
-        }
-        let mut queued = false;
-        let result = self.change_once(
-            Queued::Position {
-                library: library.clone(),
-                book,
-                position: position.clone(),
-                at: None,
-            },
-            |b| b.set_reading_position(library, book, position),
-            || {
-                queued = true;
-                self.offline.queue_position(library, book, position)
-            },
-        );
-        if !queued {
-            self.offline.remember_position(library, book, position);
-        }
-        result
+        self.in_one_place(|| {
+            if self.offline.is_open(library, book) {
+                return self.offline.queue_position(library, book, position);
+            }
+            let mut queued = false;
+            let result = self.change_once(
+                Queued::Position {
+                    library: library.clone(),
+                    book,
+                    position: position.clone(),
+                    at: None,
+                },
+                |b| b.set_reading_position(library, book, position),
+                || {
+                    queued = true;
+                    self.offline.queue_position(library, book, position)
+                },
+            );
+            if !queued {
+                self.offline.remember_position(library, book, position);
+            }
+            result
+        })
     }
 
     fn reading_time_left(
@@ -3477,12 +3500,10 @@ impl OfflineCalls for Client {
     ryn_api::area_calls!(OfflineCalls, client_calls);
 
     fn set_available_offline(&self, library: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
-        self.restored()?;
-        let place = self.place();
-        let Some(wired) = place.wired.clone() else {
-            return Err(ApiError::invalid(text!("client-books-always-available")));
-        };
-        chosen_server::with_place(place, || {
+        self.in_one_place(|| {
+            let Some(wired) = self.remote_wired() else {
+                return Err(ApiError::invalid(text!("client-books-always-available")));
+            };
             if on {
                 self.keep_offline(&wired, library, book)
             } else {

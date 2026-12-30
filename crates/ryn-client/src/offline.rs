@@ -57,6 +57,12 @@ pub struct OpenReading {
     pub chapter_lengths: Vec<u32>,
 }
 
+struct Reading {
+    opened: OpenReading,
+    /// The folder with the copy of the reader. The app can show another server at the close.
+    server: Option<PathBuf>,
+}
+
 /// The time of the last write and the length of each file of the details of a book.
 type Written = [Option<(SystemTime, u64)>; 2];
 
@@ -115,7 +121,7 @@ pub struct Offline {
     unwritten: Mutex<HashMap<PathBuf, Unwritten>>,
     writes: Writes,
     closed: Mutex<HashSet<(LibraryId, BookId)>>,
-    reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
+    reading: Mutex<HashMap<(LibraryId, BookId), Reading>>,
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
     lost: Mutex<Option<(Queued, String)>>,
     sent_notes: SentNotes,
@@ -836,6 +842,11 @@ impl Offline {
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
         let annotations = self.with_queued(library, book, detail.annotations.clone());
         let mut open = self.open.lock();
+        // The later changes of this reader would go into the queue of the new server.
+        let is_left = |server: &PathBuf| !dir.starts_with(server);
+        if self.server.lock().as_ref().is_none_or(is_left) {
+            return Err(unavailable());
+        }
         let has_reader = open.as_ref().is_some_and(|open| open.for_reader);
         if !for_reader && (has_reader || self.is_reading(library, book)) {
             return Ok(reader);
@@ -1191,6 +1202,10 @@ impl Offline {
         let key = (library.clone(), book);
         self.closed.lock().remove(&key);
         self.reopen.lock().remove(&key);
+        let reading = Reading {
+            opened: reading,
+            server: self.dir(),
+        };
         self.reading.lock().insert(key, reading);
         // The page turns of this reader go to the library, not to the queue of an open copy.
         self.open
@@ -1206,9 +1221,13 @@ impl Offline {
     /// has it.
     pub fn reader_closed(&self, library: &LibraryId, book: BookId) {
         let key = (library.clone(), book);
-        self.reading.lock().remove(&key);
+        let reading = self.reading.lock().remove(&key);
         self.reopen.lock().remove(&key);
-        self.forget_reader_copy(library, book);
+        let forget = || self.forget_reader_copy(library, book);
+        match reading.and_then(|reading| reading.server) {
+            Some(server) => crate::chosen_server::with_offline(server, forget),
+            None => forget(),
+        }
     }
 
     pub fn queued_position(&self, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {
@@ -1535,7 +1554,8 @@ impl Offline {
     /// The copy can hold an older EPUB than the one that the reader shows: a place in one is no
     /// place in the other.
     fn copy_as_shown(&self, library: &LibraryId, book: BookId) -> Option<(ReaderDoc, BookDetail)> {
-        let shown = self.reading.lock().get(&(library.clone(), book)).cloned()?;
+        let key = (library.clone(), book);
+        let shown = self.reading.lock().get(&key)?.opened.clone();
         let detail = self.copy_detail(library, book)?;
         let dir = self.book_dir(library, book)?;
         let doc = ReaderDoc::open(&dir.join("book.epub"), &images_dir(&dir, &detail)).ok()?;
@@ -1554,7 +1574,7 @@ impl Offline {
             .reading
             .lock()
             .get(&(library.clone(), book))
-            .is_some_and(|reading| reading.comic);
+            .is_some_and(|reading| reading.opened.comic);
         if comic {
             return Some(Bookmark {
                 id,
@@ -1816,7 +1836,7 @@ impl Offline {
         let reopen: Vec<(LibraryId, BookId)> = self.reopen.lock().iter().cloned().collect();
         for (library, book) in reopen {
             let key = (library.clone(), book);
-            let reading = self.reading.lock().get(&key).cloned();
+            let reading = self.reading.lock().get(&key).map(|r| r.opened.clone());
             let Some(OpenReading { comic, private, .. }) = reading else {
                 self.reopen.lock().remove(&key);
                 continue;
