@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
+use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, StyledRun, TextBlock};
 
 use super::layout::{Line, Page, cell_columns};
 
@@ -110,42 +110,124 @@ pub fn text_block_at(chapter: &RenderChapter, offset: u32) -> Option<Range<u32>>
         .find(|range| range.contains(&offset))
 }
 
-/// `range` without the empty lines at its ends: the offset of an empty line is the one of a space, of
-/// the next text, or after the text. `None`: `range` has no text.
-pub fn text_within(chapter: &RenderChapter, range: &Range<u32>) -> Option<Range<u32>> {
-    let last = range.end.checked_sub(1)?;
-    let (mut starts_empty, mut ends_empty) = (false, range.end > chapter.length);
-    let mut text: Option<Range<u32>> = None;
-    let inlines = chapter
-        .blocks
-        .iter()
-        .flat_map(text_blocks)
-        .flat_map(|block| &block.inlines);
-    for inline in inlines {
-        let Inline::Text(run) = inline else {
-            continue;
-        };
-        for (at, c) in (run.start..range.end).zip(run.text.chars()) {
-            if at < range.start {
-                continue;
-            }
-            if !c.is_whitespace() {
-                let found = text.unwrap_or(at..at);
-                text = Some(found.start.min(at)..found.end.max(at + 1));
-            } else if c != ' ' {
-                starts_empty |= at == range.start;
-                ends_empty |= at == last;
-            }
-        }
-    }
-    let text = text?;
-    let start = if starts_empty {
-        text.start
+/// The text of a block up to its end or to a line break. The white space around its `letters` can
+/// have the offset of an empty line, or of the gap between two texts.
+struct Stretch {
+    range: Range<u32>,
+    letters: Range<u32>,
+}
+
+/// Without the empty lines.
+fn texts(stretches: &[Stretch]) -> impl DoubleEndedIterator<Item = &Stretch> {
+    stretches.iter().filter(|s| !s.letters.is_empty())
+}
+
+/// Each step of a drag calls it: it reads only the ends of each run, so a long chapter stays quick.
+fn stretches(chapter: &RenderChapter) -> Vec<Stretch> {
+    let blocks = chapter.blocks.iter().flat_map(text_blocks);
+    blocks
+        .flat_map(|block| block.inlines.split(|i| matches!(i, Inline::LineBreak)))
+        .filter_map(|inlines| {
+            let around = |a: Range<u32>, b: Range<u32>| a.start.min(b.start)..a.end.max(b.end);
+            let range = runs(inlines).map(run_range).reduce(around)?;
+            let letters = runs(inlines).filter_map(letters_of).reduce(around);
+            Some(Stretch {
+                letters: letters.unwrap_or(range.start..range.start),
+                range,
+            })
+        })
+        .collect()
+}
+
+fn runs(inlines: &[Inline]) -> impl Iterator<Item = &StyledRun> {
+    inlines.iter().filter_map(|inline| match inline {
+        Inline::Text(run) if !run.text.is_empty() => Some(run),
+        _ => None,
+    })
+}
+
+fn run_range(run: &StyledRun) -> Range<u32> {
+    run.start..run.start + run.text.chars().count() as u32
+}
+
+fn letters_of(run: &StyledRun) -> Option<Range<u32>> {
+    let is_letter = |c: char| !c.is_whitespace();
+    let before = run.text.chars().position(is_letter)? as u32;
+    let after = run.text.chars().rev().position(is_letter)? as u32;
+    let range = run_range(run);
+    Some(range.start + before..range.end - after)
+}
+
+/// A word does not go over them.
+pub fn text_starts(chapter: &RenderChapter) -> Vec<u32> {
+    let stretches = stretches(chapter);
+    texts(&stretches).map(|text| text.range.start).collect()
+}
+
+/// The space at the end of a text can have the offset of the indent of the next text.
+pub fn is_in_two_texts(chapter: &RenderChapter, offset: u32) -> bool {
+    let stretches = stretches(chapter);
+    let holding = texts(&stretches).filter(|text| text.range.contains(&offset));
+    holding.count() > 1
+}
+
+/// `words`, the whole words of `range`, without the words of the text before and after it.
+pub fn words_in_text(chapter: &RenderChapter, words: Range<u32>, range: &Range<u32>) -> Range<u32> {
+    let last = range.end.saturating_sub(1).max(range.start);
+    let stretches = stretches(chapter);
+    let holds = |at: u32| move |text: &&Stretch| text.range.contains(&at);
+    let last_text = texts(&stretches).find(holds(last));
+    let first_text = if range.len() == 1 {
+        last_text
     } else {
-        range.start
+        texts(&stretches).rfind(holds(range.start))
     };
-    let end = if ends_empty { text.end } else { range.end };
+    let start = first_text.map_or(words.start, |text| words.start.max(text.range.start));
+    let end = last_text.map_or(words.end, |text| {
+        words.end.min(text.letters.end.max(last + 1))
+    });
+    start..end.max(start)
+}
+
+/// An end of `range` on the white space at the end of a text, or on an empty line, moves to the
+/// text inside `range`. A space of the book inside a text stays. `None`: only such space.
+pub fn without_end_space(chapter: &RenderChapter, range: Range<u32>) -> Option<Range<u32>> {
+    let Range { mut start, mut end } = range;
+    let stretches = stretches(chapter);
+    let is_end_space = |at: u32| {
+        let mut holding = stretches.iter().filter(|s| s.range.contains(&at));
+        let after_text = at >= chapter.length || holding.any(|s| at >= s.letters.end);
+        after_text && !texts(&stretches).any(|s| s.letters.contains(&at))
+    };
+    if is_end_space(start) {
+        if start >= end {
+            return None;
+        }
+        let after = texts(&stretches).filter(|s| s.letters.end > start);
+        let first = after.map(|s| s.range.start.max(start)).min();
+        start = first.filter(|first| *first < end)?;
+    }
+    if start < end && is_end_space(end - 1) {
+        let before = texts(&stretches).filter(|s| s.letters.start < end);
+        let last = before.map(|s| s.letters.end.min(end)).max();
+        end = last.filter(|last| *last > start)?;
+    }
     Some(start..end)
+}
+
+/// `None`: `range` has no letter.
+pub fn text_within(chapter: &RenderChapter, range: Range<u32>) -> Option<Range<u32>> {
+    let range = without_end_space(chapter, range)?;
+    let mut blocks = chapter.blocks.iter().flat_map(text_blocks);
+    let has_letter = |run: &StyledRun| {
+        let from = range.start.saturating_sub(run.start) as usize;
+        let count = range.end.saturating_sub(run.start.max(range.start)) as usize;
+        let mut chars = run.text.chars().skip(from).take(count);
+        count > 0 && chars.any(|c| !c.is_whitespace())
+    };
+    blocks
+        .any(|block| runs(&block.inlines).any(has_letter))
+        .then_some(range)
 }
 
 fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {

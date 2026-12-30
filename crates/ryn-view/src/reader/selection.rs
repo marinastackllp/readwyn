@@ -160,16 +160,34 @@ pub fn quote(text: &str, max: usize) -> String {
 
 impl ReaderModel {
     pub fn whole_words(&self, chapter: u32, range: Range<u32>) -> Range<u32> {
-        match self.word_pages(chapter, &range) {
-            Some(pages) => word_range(&pages, range),
-            None => range,
+        let Some(pages) = self.word_pages(chapter, &range) else {
+            return range;
+        };
+        let words = word_range(&pages, range.clone());
+        match self.pages.chapters.get(&chapter) {
+            Some(render) => structure::words_in_text(render, words, &range),
+            None => words,
         }
+    }
+
+    /// The word at `offset`. The spaces of an indent have one offset, before the one of the first
+    /// letter, and they belong to the word after them.
+    fn pressed_word(&self, chapter: u32, offset: u32) -> Range<u32> {
+        let word = |at: u32| self.whole_words(chapter, at..at.saturating_add(1));
+        let has_letter = |word: &Range<u32>| self.text_within(chapter, word.clone()).is_some();
+        let pressed = word(offset);
+        if has_letter(&pressed) {
+            return pressed;
+        }
+        let after = word(offset.saturating_add(1));
+        if has_letter(&after) { after } else { pressed }
     }
 
     pub fn bare_word(&self, chapter: u32, range: Range<u32>) -> Range<u32> {
         match self.word_pages(chapter, &range) {
-            Some(pages) => unspaced_letter(&pages, range.start)
-                .unwrap_or_else(|| without_end_marks(&pages, word_range(&pages, range))),
+            Some(pages) => unspaced_letter(&pages, range.start).unwrap_or_else(|| {
+                without_end_marks(&pages, self.pressed_word(chapter, range.start))
+            }),
             None => range,
         }
     }
@@ -253,19 +271,32 @@ impl ReaderModel {
     }
 
     pub fn select_drag(&mut self, chapter: u32, character: Option<u32>, from: u32, to: u32) {
-        let (first, last) = match character {
-            Some(c) => (c, c + 1),
-            None => (from, from),
+        let render = self.pages.chapters.get(&chapter);
+        // On the space between two words of two texts, only the way of the drag gives the word.
+        let on_a_word = |c: &u32| !render.is_some_and(|r| structure::is_in_two_texts(r, *c));
+        let pressed = character.filter(on_a_word);
+        let pressed = pressed.map(|c| self.pressed_word(chapter, c));
+        let (first, last) = character.map_or((from, from), |c| (c, c.saturating_add(1)));
+        let dragged = first.min(to)..last.max(to);
+        // First without the end space: an empty line can have the offset of a space of the word before
+        // it.
+        let dragged = match render {
+            Some(render) => structure::without_end_space(render, dragged),
+            None => Some(dragged),
         };
-        let range = self.whole_words(chapter, first.min(to)..last.max(to));
-        self.marks.selection = self.text_within(chapter, range);
+        let dragged = dragged.map(|range| self.whole_words(chapter, range));
+        let words = pressed
+            .into_iter()
+            .chain(dragged)
+            .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end));
+        self.marks.selection = words.and_then(|range| self.text_within(chapter, range));
     }
 
     /// Each drag and each selection of the keyboard goes through it: a highlight, a copy, and the
     /// voice take the selection as it is.
     pub(super) fn text_within(&self, chapter: u32, range: Range<u32>) -> Option<Range<u32>> {
         match self.pages.chapters.get(&chapter) {
-            Some(render) => structure::text_within(render, &range),
+            Some(render) => structure::text_within(render, range),
             None => (!range.is_empty()).then_some(range),
         }
     }
