@@ -140,6 +140,16 @@ impl Notices {
         self.give(message.into(), true);
     }
 
+    /// For a load that no person asked for: an error that shows stays, with this one after it.
+    pub fn error_too(&mut self, message: &str) {
+        let shown = self.message.as_deref().filter(|_| self.is_error);
+        match shown {
+            Some(shown) if shown.contains(message) => {}
+            Some(shown) => self.error(ryn_text::join_sentences([shown, message])),
+            None => self.error(message),
+        }
+    }
+
     pub fn end_error(&mut self, error: &str) {
         if self.is_error && self.message.as_deref() == Some(error) {
             self.message = None;

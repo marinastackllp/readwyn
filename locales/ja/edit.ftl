@@ -189,3 +189,4 @@ edit-dialog-spoken = 詳細を編集、{ $title }、{ $authors }著
 edit-dialog-spoken-no-author = 詳細を編集、{ $title }
 edit-reader-closed-spoken = リーダーを閉じました。本のページの上に「詳細を編集」が開きます。
 edit-dialog-keys = フィールドでReturnキーを押すと保存します。説明の後にある「その他の詳細」で、ほかのフィールドを表示します。「保存」の後は、Tabキーで「詳細を取得」と表紙へ移動します。
+edit-not-saved = 詳細は保存されませんでした。{ $reason }

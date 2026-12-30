@@ -143,3 +143,6 @@ many-from-spoken = Eerste nummer (1 als je het leeg laat)
 many-undo-spoken = Maak de wijziging van { $field } ongedaan
 many-titles-and = { $all }, { $title }
 many-titles-more = { $all } { $more }
+many-status-not-saved = De status van de boeken is niet bewaard. { $reason }
+many-shelf-on-not-saved = De boeken zijn niet toegevoegd aan de plank ‘{ $shelf }’. { $reason }
+many-shelf-off-not-saved = De boeken zijn niet weggehaald van de plank ‘{ $shelf }’. { $reason }

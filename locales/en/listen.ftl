@@ -202,6 +202,17 @@ listen-picker-remove-group = { $quality ->
 }
 # The tooltip of the trash button of one voice.
 listen-picker-remove-voice = Remove { $voice }…
+# The error over the voice picker, or in the window after it closed, when the voices stay.
+# `$reason` is one or more whole sentences: a message of fault.ftl. The message
+# core-voices-not-removed shows alone.
+listen-voices-not-removed = The voices were not removed. { $reason }
+# The error in Settings of a language that the user added in Speak.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
+# message of core.ftl about the language.
+listen-language-not-added = The language was not added. { $reason }
+# The error of Remove audiobook. core-audiobook-not-removed shows alone.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+listen-audiobook-not-removed = The audiobook was not removed. { $reason }
 # The mark of a group whose download is ready.
 listen-picker-ready = Ready
 # The tooltip of the play button of a voice.

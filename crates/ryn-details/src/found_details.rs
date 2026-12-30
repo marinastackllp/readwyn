@@ -10,8 +10,8 @@ use ryn_api::health::{
     KeptDetails,
 };
 use ryn_api::{
-    ApiError, ApiResult, BookDetail, BookEdit, BookId, CoverImage, CoverOrigin, CoverSize,
-    FetchReport, Job, JobId, JobKind, JobState, LibraryId, MetadataLookup,
+    ApiError, ApiResult, AppliedFound, BookDetail, BookEdit, BookId, CoverImage, CoverOrigin,
+    CoverSize, FetchReport, Job, JobId, JobKind, JobState, LibraryId, MetadataLookup,
 };
 use ryn_store::{Event, Store};
 
@@ -371,7 +371,11 @@ impl dyn DetailsHost + '_ {
         Ok(self.details_run(job)?.lock().found.clone())
     }
 
-    pub fn apply_found_details_of(&self, job: JobId, picks: &[FieldPick]) -> ApiResult<u32> {
+    pub fn apply_found_details_of(
+        &self,
+        job: JobId,
+        picks: &[FieldPick],
+    ) -> ApiResult<AppliedFound> {
         let run = self.details_run(job)?;
         let running = self
             .all_jobs()
@@ -406,8 +410,10 @@ impl dyn DetailsHost + '_ {
             Ok((store.blobs().clone(), books))
         })?;
         let mut covers: HashMap<BookId, (ryn_store::BlobRef, CoverOrigin)> = HashMap::new();
+        let mut covers_gone = Vec::new();
         for change in changes.iter().filter(|c| cover_books.contains(&c.book)) {
             let Some(image) = found_cover(change)? else {
+                covers_gone.push(change.book);
                 continue;
             };
             if let Some(Some(cover)) = crate::details::store_cover(&blobs, Some(&Some(image)))? {
@@ -417,7 +423,7 @@ impl dyn DetailsHost + '_ {
         self.with_store(&library, |store| {
             let rows = health_rows(store)?;
             let mut events = Vec::new();
-            let mut stored = 0;
+            let mut applied = AppliedFound::default();
             for change in &changes {
                 let Some(fields) = ticked.get(&change.book) else {
                     continue;
@@ -425,6 +431,11 @@ impl dyn DetailsHost + '_ {
                 let Some(row) = rows.get(&change.book.0) else {
                     continue;
                 };
+                let is_gone = fields.contains(&DetailField::Cover)
+                    && row.is_missing(DetailField::Cover)
+                    && covers_gone.contains(&change.book);
+                applied.covers_gone += u32::from(is_gone);
+                applied.changed_since += fields.len() as u32 - u32::from(is_gone);
                 let cover = covers.get(&change.book).cloned();
                 let fields: Vec<DetailField> = fields
                     .iter()
@@ -448,7 +459,9 @@ impl dyn DetailsHost + '_ {
                 if more.is_empty() {
                     continue;
                 }
-                stored += report.changed_fields.len() as u32;
+                let saved = report.changed_fields.len() as u32;
+                applied.saved += saved;
+                applied.changed_since = applied.changed_since.saturating_sub(saved);
                 more.push(Event::MetadataFetched {
                     book: change.book,
                     sources: edit.fetched_from.clone(),
@@ -459,7 +472,7 @@ impl dyn DetailsHost + '_ {
             if !events.is_empty() {
                 append(store, events)?;
             }
-            Ok(stored)
+            Ok(applied)
         })
     }
 }

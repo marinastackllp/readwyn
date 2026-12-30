@@ -9,6 +9,7 @@ pub mod books;
 pub mod conversion;
 pub mod import;
 pub mod import_marks;
+pub mod voice;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

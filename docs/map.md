@@ -143,6 +143,7 @@ Each row gives a name of a top-level module that two or more of `ryn-api` (the t
 | stats | `crates/ryn-api/src/stats.rs` | `crates/ryn-stats/src/` | `crates/ryn-view/src/stats/` | `crates/ryn-ui/src/stats/` | `locales/en/stats.ftl` | |
 | sync | | `crates/ryn-sync-services/src/calls.rs` | `crates/ryn-view/src/sync/` | `crates/ryn-ui/src/sync/` | `locales/en/sync.ftl` | |
 | update | `crates/ryn-api/src/update.rs` | | `crates/ryn-view/src/update/` | `crates/ryn-ui/src/update/` | `locales/en/update.ftl` | |
+| voice | `crates/ryn-api/src/voice.rs` | `crates/ryn-add/src/voice.rs` | | | | |
 | words | `crates/ryn-api/src/words.rs` | `crates/ryn-words/src/words.rs` | | | | |
 
 ## The search

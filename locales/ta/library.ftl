@@ -271,3 +271,4 @@ library-libraries = { $count ->
    *[other] { $shown } நூலகங்கள்
 }
 library-offline-count = { $count } ஆஃப்லைனில்
+library-list-not-updated = புத்தகங்களின் பட்டியல் புதுப்பிக்கப்படவில்லை. { $reason }

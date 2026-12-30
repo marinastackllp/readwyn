@@ -29,7 +29,9 @@ impl LibraryWindow {
                 Err(error) => {
                     let notebook = &mut view.state.notebook;
                     notebook.apply_books_failed(&request, &error.message);
-                    view.state.notices.error(error.message);
+                    let reason = error.message.as_str();
+                    let list = ryn_text::text!("library-list-not-updated", reason = reason);
+                    view.state.notices.error_too(&list);
                 }
             },
         );

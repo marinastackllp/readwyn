@@ -125,3 +125,5 @@ smart-delete-hand-message = { $count ->
    *[other] su ogni computer
 }. Questa azione non può essere annullata.
 smart-delete-confirm = Elimina scaffale
+smart-not-saved = Lo scaffale non è stato salvato. { $reason }
+smart-not-deleted = Lo scaffale non è stato eliminato. { $reason }

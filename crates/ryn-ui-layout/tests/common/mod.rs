@@ -971,6 +971,12 @@ impl ryn_api::PartialBackend for Fake {
             ..SpeakSettings::default()
         })
     }
+    fn set_language_voice(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        self.saves()
+    }
+    fn remove_voice_pack(&self, _: &str) -> ApiResult<()> {
+        self.saves()
+    }
     fn download_voice_pack(&self, id: &str) -> ApiResult<()> {
         let mut packs = self.voice_packs.lock().unwrap();
         for pack in packs.iter_mut().filter(|pack| pack.id == id) {
@@ -2014,8 +2020,10 @@ impl ryn_api::PartialBackend for Fake {
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
         self.saves()?;
         self.edits.lock().unwrap().push((book, edit.clone()));
+        let title = edit.title.is_some().then(|| "title".into());
+        let series = edit.series.is_some().then(|| "series".into());
         Ok(EditReport {
-            changed_fields: vec!["title".into()],
+            changed_fields: title.into_iter().chain(series).collect(),
         })
     }
     fn start_health_fetch(
@@ -2118,15 +2126,23 @@ impl ryn_api::PartialBackend for Fake {
     fn set_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         self.stores(format!("not duplicates: {}", books.len()))
     }
-    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<u32> {
-        self.stores(format!("covers: {}", books.len())).map(|()| 1)
+    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {
+        self.stores(format!("covers: {}", books.len()))
+            .map(|()| AppliedFound {
+                saved: 1,
+                ..AppliedFound::default()
+            })
     }
     fn apply_found_details(
         &self,
         _: JobId,
         picks: &[ryn_api::health::FieldPick],
-    ) -> ApiResult<u32> {
-        self.stores(format!("details: {}", picks.len())).map(|()| 1)
+    ) -> ApiResult<AppliedFound> {
+        self.stores(format!("details: {}", picks.len()))
+            .map(|()| AppliedFound {
+                saved: 1,
+                ..AppliedFound::default()
+            })
     }
     fn undo_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         self.undone_not_duplicates

@@ -21,6 +21,7 @@ struct Offline {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
     lists_fail: Arc<Mutex<bool>>,
+    places_fail: Arc<Mutex<bool>>,
     chapter_failures: Arc<Mutex<HashMap<u32, u32>>>,
 }
 
@@ -35,6 +36,7 @@ impl Offline {
             details: backend.details.clone(),
             fails: backend.update_fails.clone(),
             lists_fail: backend.lists_fail.clone(),
+            places_fail: backend.places_fail.clone(),
             chapter_failures: backend.chapter_failures.clone(),
         };
         offline.fail(true);
@@ -218,6 +220,8 @@ fn assert_the_next_editor_has_the_text(ways: &[(&str, Way)]) {
     }
 }
 
+const LIST: &str = "The list of books was not updated. The disk is full.";
+
 /// In some of the orders, the book page reads the details before the close stores the note. Each
 /// round has its own order.
 fn assert_the_close_shows_its_end(note_fails: bool, rounds: usize) {
@@ -238,9 +242,9 @@ fn assert_the_close_shows_its_end(note_fails: bool, rounds: usize) {
             (v.state.notices.message.clone(), note)
         });
         let expected = if note_fails {
-            (Some(OFFLINE.to_owned()), None)
+            (Some(format!("{OFFLINE} {LIST}")), None)
         } else {
-            (Some("The disk is full.".to_owned()), Some(typed))
+            (Some(LIST.to_owned()), Some(typed))
         };
         assert_eq!(shown, expected, "round {round}");
         *offline.lists_fail.lock().unwrap() = false;
@@ -249,6 +253,80 @@ fn assert_the_close_shows_its_end(note_fails: bool, rounds: usize) {
             v.open_reader(window, cx);
         });
     }
+}
+
+type Leave = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+
+const LEAVES: [(&str, Leave); 2] = [
+    ("close of the book", |view, vcx| {
+        update_reader(view, vcx, |r, _, cx| r.close_book(cx))
+    }),
+    ("another file", |view, vcx| {
+        update(view, vcx, |v, _, cx| {
+            v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
+        })
+    }),
+];
+
+fn shown_message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+    if view.read_with(vcx, |v, _| v.reader.is_some()) {
+        return reader_message(view, vcx);
+    }
+    view.read_with(vcx, |v, _| v.state.notices.message.clone())
+}
+
+#[test]
+fn an_emptied_note_whose_store_fails_says_so_after_the_book_closed() {
+    let mut cx = TestAppContext::single();
+    let mut noted = left();
+    noted[0].note = Some("Old".into());
+    let (view, vcx, offline) = Offline::open(&mut cx, noted);
+    edit(&view, vcx);
+    type_note(&view, vcx, "");
+    update_reader(&view, vcx, |r, _, cx| {
+        r.save_note(cx);
+        r.close_book(cx);
+    });
+    assert_eq!(offline.newest_note().as_deref(), Some("Old"));
+    assert_eq!(shown_message(&view, vcx).as_deref(), Some(OFFLINE));
+}
+
+#[test]
+fn a_place_and_a_note_that_fail_at_one_close_both_say_so() {
+    for (way, leave) in LEAVES {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, offline) = Offline::open(&mut cx, left());
+        *offline.places_fail.lock().unwrap() = true;
+        update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+        update_reader(&view, vcx, |r, _, cx| r.previous_page(cx));
+        edit(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        leave(&view, vcx);
+        let both = format!("Your place was not saved. The drive is away. {OFFLINE}");
+        assert_eq!(shown_message(&view, vcx), Some(both), "{way}");
+    }
+}
+
+/// The stored note loads the list again, and that load fails after the message of the close.
+#[test]
+fn a_place_that_fails_shows_also_if_the_list_fails_again_after_the_close() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, offline) = Offline::open(&mut cx, left());
+    offline.fail(false);
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Highlights, window, cx)
+    });
+    *offline.places_fail.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+    update_reader(&view, vcx, |r, _, cx| r.previous_page(cx));
+    edit(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    *offline.lists_fail.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert_eq!(offline.newest_note().as_deref(), Some(TYPED));
+    let both = format!("Your place was not saved. The drive is away. {LIST}");
+    assert_eq!(shown_message(&view, vcx), Some(both));
 }
 
 #[test]

@@ -109,3 +109,5 @@ smart-delete-hand-message = { $count ->
    *[other] 每台電腦上離開這個書架。
 }此動作無法還原。
 smart-delete-confirm = 刪除書架
+smart-not-saved = 未能儲存書架。{ $reason }
+smart-not-deleted = 未能刪除書架。{ $reason }

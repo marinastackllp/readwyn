@@ -139,6 +139,15 @@ fn pair(scheme: &str, value: &str) -> Option<(String, String)> {
 }
 
 #[test]
+fn a_scheme_of_each_script_is_lower_case() {
+    for scheme in ["КНИГА", "ΣΟΦΟΣ", "İD"] {
+        let (key, value) = id(Some(scheme), "11").unwrap();
+        assert_eq!(key, scheme.to_lowercase());
+        assert_eq!(id(Some(&key), "11"), Some((key, value)));
+    }
+}
+
+#[test]
 fn classifies_identifiers() {
     assert_eq!(
         id(Some("ISBN"), "978-0-306-40615-7"),

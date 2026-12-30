@@ -59,3 +59,7 @@ covers-replaced = { $count ->
 covers-changed-since = { $count ->
    *[other] { $shown }枚の表紙は検索の後に変更されたため、そのままです。
 }
+covers-gone = { $count ->
+   *[other] { $shown }枚の表紙を保存できませんでした。もう一度取得してください。
+}
+covers-not-replaced = 表紙は置き換えられませんでした。{ $reason }

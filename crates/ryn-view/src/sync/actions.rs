@@ -8,6 +8,8 @@ use ryn_api::{
     ServiceSyncReport, SyncChoices, SyncCounts, SyncDirection, SyncRecord, SyncReport,
 };
 
+use ryn_text::text;
+
 use super::service_review::{
     GoodreadsImportRequest, GoodreadsPreviewReply, GoodreadsPreviewRequest, ServicePreviewReply,
     ServicePreviewRequest, ServiceSyncRequest,
@@ -16,7 +18,9 @@ use super::state::{
     ApplySyncRequest, DeviceOptionsRequest, DeviceRename, SyncDialog, SyncLoadRequest, SyncLoaded,
     SyncPreviewReply, SyncPreviewRequest,
 };
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::reader::place::setting_not_saved;
 
 const RECENT: u32 = 5;
 
@@ -275,7 +279,11 @@ pub fn eject_now(backend: &dyn Backend, mount: &Path) -> ApiResult<Vec<DeviceInf
 pub fn begin_rename_device(stores: &OpenStores, request: DeviceRename) -> OpenStore<ApiResult<()>> {
     let touched = Touched::device_name(&request.key);
     stores.begin_change(touched, move |backend| {
-        backend.rename_device(&request.key, Some(&request.name))
+        backend
+            .rename_device(&request.key, Some(&request.name))
+            .map_err(not_done(|reason| {
+                text!("sync-device-name-not-saved", reason = reason)
+            }))
     })
 }
 
@@ -285,7 +293,7 @@ pub fn begin_device_option(
 ) -> OpenStore<ApiResult<DeviceOptions>> {
     let touched = Touched::device_options(request.key.as_deref());
     stores.begin_change(touched, move |backend| {
-        toggle_device_option(backend, &request)
+        toggle_device_option(backend, &request).map_err(setting_not_saved)
     })
 }
 
