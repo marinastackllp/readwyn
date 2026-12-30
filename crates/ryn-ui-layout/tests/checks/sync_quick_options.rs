@@ -100,6 +100,25 @@ fn a_choice_in_settings_stays_with_the_next_one_on_the_sync_page(cx: &mut TestAp
 }
 
 #[gpui::test(iterations = 5)]
+fn two_quick_choices_for_one_e_reader_stay(cx: &mut TestAppContext) {
+    let fake = kobo_counts_fake();
+    let stored = fake.stored_device_options.clone();
+    let (view, vcx) = open_sync(cx, fake);
+    let before = view.read_with(vcx, |v, _| v.state.sync.shown_options());
+    press_on_the_sync_page(vcx, "Keep finished books");
+    press_on_the_sync_page(vcx, "Merge");
+    settle(vcx);
+    let expected = before.map(|before| DeviceOptions {
+        skip_finished_when_reopened: !before.skip_finished_when_reopened,
+        merge: !before.merge,
+        ..before
+    });
+    assert_eq!(*stored.lock().unwrap(), expected);
+    let shown = view.read_with(vcx, |v, _| v.state.sync.shown_options());
+    assert_eq!(shown, expected);
+}
+
+#[gpui::test(iterations = 5)]
 fn after_a_failed_store_each_window_shows_the_stored_options(cx: &mut TestAppContext) {
     let fake = kobo_before_its_first_sync();
     let fails = fake.saves_fail.clone();
