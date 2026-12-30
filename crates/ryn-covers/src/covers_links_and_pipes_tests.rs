@@ -1,5 +1,7 @@
+#[cfg(unix)]
 use super::*;
 
+#[cfg(unix)]
 fn small_png(path: &Path) {
     image::RgbImage::from_pixel(20, 30, image::Rgb([200, 40, 40]))
         .save(path)

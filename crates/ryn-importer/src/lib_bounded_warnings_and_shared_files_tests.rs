@@ -1,6 +1,8 @@
 use super::*;
 
-use super::support::{events_of, formats, library_with, scanned};
+#[cfg(unix)]
+use super::support::scanned;
+use super::support::{events_of, formats, library_with};
 
 #[test]
 fn a_book_gives_a_bounded_list_of_warnings_and_the_count_of_the_rest() {
