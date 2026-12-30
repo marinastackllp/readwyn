@@ -411,7 +411,7 @@ impl ReaderModel {
         layout.pages.get(self.place.spread.page).map(|p| p.start)
     }
 
-    /// In the view Scroll, `current_offset` is the anchor or the end of the book, not the first line.
+    /// In the view Scroll, `current_offset` can be the anchor or the end of the book, not the first line.
     fn start_in_view(&self) -> Option<(u32, u32)> {
         if self.scrolls() {
             return self.first_line_in_view();

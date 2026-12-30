@@ -152,8 +152,8 @@ impl ReaderModel {
         self.end_ahead_if(here <= (chapter, offset))
     }
 
-    /// `None`: a layout shows the place. The place that waits can be the end of the book, after the
-    /// line that was read last: VoiceOver reads the lines in view and moves no caret.
+    /// `None`: a layout shows the place, or no start is known. The place that waits can be the end of
+    /// the book, after the line that was read last: VoiceOver moves no caret.
     fn start_before_new_layout(&self) -> Option<(u32, u32)> {
         let target = self.place.target();
         if target.is_none() && self.current_offset().is_some() {
