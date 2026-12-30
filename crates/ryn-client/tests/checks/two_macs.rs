@@ -6732,7 +6732,7 @@ impl<'a> ReviewPage<'a> {
         }
     }
 
-    fn lost_at_a_quit(&self) -> Vec<String> {
+    fn lost_at_a_quit(&mut self) -> Vec<String> {
         let texts = self.unsaved.typed_texts(|texts| {
             let saves = self.state.book.review.unsaved_saves(&self.field);
             for save in saves.clone() {
@@ -6741,6 +6741,7 @@ impl<'a> ReviewPage<'a> {
             saves
         });
         let checked = self.unsaved.check_at_end(&self.mac.client, texts);
+        (self.state.book).apply_check_of_quit(&checked, &self.field);
         let lost = checked.lost(&checked.asked).unwrap().into_iter();
         lost.filter_map(|note| note.text).collect()
     }
@@ -6792,6 +6793,40 @@ fn a_step_back_after_a_lost_reply_leaves_no_text_that_the_user_took_back() {
         assert_eq!(on_a().as_deref(), Some("New."), "{way}");
         let waiting = b.client.waiting_reviews(&library, book, Some("New."));
         assert_eq!(waiting.len(), usize::from(!chooses), "{way}");
+    }
+}
+
+#[test]
+fn a_review_put_back_after_a_check_of_a_quit_that_lost_its_reply_is_in_the_library_again() {
+    for quits_at_once in [false, true] {
+        let (a, mut b, relay, library, book, _) = behind_a_relay();
+        let on_a = || a.client.book(&library, book).unwrap().review;
+        let old = Some("Old.".to_owned());
+        a.client.set_review(&library, book, old.clone()).unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        let file = b.paths.app_support.join("waiting-notes.json");
+        // The file cannot replace a folder: the disk takes no text.
+        std::fs::create_dir(&file).unwrap();
+        relay.lose_answers();
+        page.type_only("Last.");
+        assert_eq!(page.lost_at_a_quit(), ["Last."]);
+        assert_eq!(on_a().as_deref(), Some("Last."), "only the reply was lost");
+        std::fs::remove_dir(&file).unwrap();
+        page.type_only("Old.");
+        if quits_at_once {
+            page.quit();
+            relay.open();
+            b.reopen_app();
+            b.client.waiting_notes_come_first().unwrap();
+            b.client.store_notes_of_last_run().unwrap();
+        } else {
+            relay.open();
+            b.client.check_connection().unwrap();
+            page.change("Old.");
+        }
+        assert_eq!(on_a(), old, "quits at once: {quits_at_once}");
+        let field = ReviewPage::open(&b, &library, book).field;
+        assert_eq!(field, "Old.", "quits at once: {quits_at_once}");
     }
 }
 
@@ -7031,10 +7066,11 @@ fn a_refused_review_stays_after_a_cancelled_quit_and_a_step_back_on_a_full_disk(
         if !is_full {
             folder(0o700);
         }
-        let named: &[&str] = if is_full {
-            &["My long typed review."]
-        } else {
-            &[]
+        // Without a reply, the library can have the text of the first quit instead of its review.
+        let named: &[&str] = match (is_full, is_away) {
+            (true, true) => &["My long typed review.", "New."],
+            (true, false) => &["My long typed review."],
+            (false, _) => &[],
         };
         assert_eq!(page.lost_at_a_quit(), named, "{way}");
         folder(0o700);

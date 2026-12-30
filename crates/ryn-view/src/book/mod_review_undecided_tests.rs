@@ -5,7 +5,7 @@ use ryn_api::{
 };
 
 use super::{OtherReview, ReviewField, ReviewLine, ReviewSave, actions};
-use crate::reader::unsaved::{ReviewOutcome, TypedTexts, UnsavedNotes};
+use crate::reader::unsaved::{Checked, ReviewOutcome, TypedTexts, UnsavedNotes};
 use crate::state::ViewState;
 
 const BOOK: BookId = BookId(1);
@@ -31,6 +31,7 @@ struct Computer {
     file: Mutex<Vec<WaitingNote>>,
     stores: Mutex<usize>,
     is_away: Mutex<bool>,
+    loses_replies: Mutex<bool>,
     is_full: Mutex<bool>,
 }
 
@@ -48,6 +49,9 @@ impl PartialBackend for Computer {
         }
         *self.stores.lock() += 1;
         *self.review.lock() = review.map(|text| text.trim().to_owned());
+        if *self.loses_replies.lock() {
+            return Err(ApiError::new(ErrorKind::Network, "Can't reach the Mac."));
+        }
         Ok(())
     }
 
@@ -72,6 +76,8 @@ impl PartialBackend for Computer {
             if answer == Ok(ReviewAnswer::Stored) {
                 ends[at] = NoteEnd::InLibrary;
                 of_older = NoteEnd::InLibrary;
+            } else if answer.is_err() {
+                ends[at] = NoteEnd::NoReply;
             }
             for (older, end) in notes[..at].iter().zip(&mut ends) {
                 if *end == NoteEnd::Left && note.is_over(older) {
@@ -178,6 +184,32 @@ impl Page {
             }
             Err(_) => book.review.save_failed(&save.target),
         }
+    }
+
+    fn begin_check(&mut self) -> TypedTexts {
+        let texts = typed_texts(self);
+        self.state.book.review.begin_check(&self.field);
+        texts
+    }
+
+    fn end_check(&mut self, checked: &Checked) {
+        let (_, had_review) = (self.state.book).apply_check_of_quit(checked, &self.field);
+        if had_review {
+            self.state.book.review.edited(&self.field);
+        }
+    }
+
+    fn open_another_book(&mut self) {
+        let review = &mut self.state.book.review;
+        review.leave(&self.field);
+        self.field = review.load(Some(library()), BookId(2), "").unwrap();
+    }
+
+    fn texts_at_the_end(&mut self) -> Vec<Option<String>> {
+        for save in self.state.book.review.take_unsaved(&self.field) {
+            self.unsaved.review(save);
+        }
+        waiting_texts(self)
     }
 
     fn line(&self) -> ReviewLine {
@@ -849,10 +881,7 @@ fn a_page_learns_that_a_check_stored_its_review_also_if_another_text_of_the_book
     assert_eq!(page.review(), Some(typed.clone()));
     let lost = checked.lost(&checked.asked).unwrap();
     assert_eq!(lost.len(), 1, "{lost:?}");
-    for save in &checked.reviews_in_library {
-        let book = &mut page.state.book;
-        book.apply_review_saved(&save.target, &save.text, &page.field);
-    }
+    page.end_check(&checked);
     assert_eq!(page.line(), ReviewLine::Saved);
     page.change(&shown);
     page.save();
@@ -882,10 +911,7 @@ fn a_save_that_a_check_of_a_quit_replaced_is_not_stored() {
     let store = page.unsaved.review(save.clone());
     page.change("Two.");
     let checked = (page.unsaved).check_at_end(&page.computer, typed_texts(&page));
-    for save in &checked.reviews_in_library {
-        let book = &mut page.state.book;
-        book.apply_review_saved(&save.target, &save.text, &page.field);
-    }
+    page.end_check(&checked);
     assert_eq!(page.review().as_deref(), Some("Two."));
     let result = store.run(&page.computer);
     assert_eq!(result, Ok(ReviewOutcome::NotSent));
@@ -937,5 +963,187 @@ fn a_step_back_from_a_text_with_other_spaces_ends_no_waiting_review() {
             panic!("two texts");
         };
         assert!(!newer.is_over(older), "{typed:?}: {newer:?}");
+    }
+}
+
+#[test]
+fn a_text_whose_save_fails_beside_a_late_check_of_a_quit_replaces_no_text_put_back() {
+    for is_open in [true, false] {
+        let mut page = Page::open(Some("Old."), &[]);
+        *page.computer.is_full.lock() = true;
+        page.change("Mine.");
+        let texts = page.begin_check();
+        let checked = page.unsaved.check_at_end(&page.computer, texts);
+        assert_eq!(page.review().as_deref(), Some("Mine."));
+        page.change("Wrong.");
+        *page.computer.is_away.lock() = true;
+        page.save();
+        page.change("Mine.");
+        if !is_open {
+            page.open_another_book();
+        }
+        page.end_check(&checked);
+        let at_the_end = page.texts_at_the_end();
+        assert_eq!(at_the_end, [Some("Mine.".into())], "open: {is_open}");
+    }
+}
+
+#[test]
+fn a_text_put_back_beside_a_save_and_a_check_of_a_quit_is_a_change_until_a_save_has_it() {
+    for (first, is_open) in [
+        ("Mine.", true),
+        ("Mine.", false),
+        ("One.", true),
+        ("One.", false),
+    ] {
+        let mut page = Page::open(Some("Old."), &[]);
+        *page.computer.is_full.lock() = true;
+        page.change(first);
+        let save = page.begin_save();
+        let result = page.unsaved.review(save.clone()).run(&page.computer);
+        page.change("Mine.");
+        let texts = page.begin_check();
+        let checked = page.unsaved.check_at_end(&page.computer, texts);
+        assert_eq!(page.review().as_deref(), Some("Mine."));
+        page.end_check(&checked);
+        page.change("");
+        let emptied = page.state.book.review.save_request("").unwrap();
+        let begins = page.state.book.review.begin_save(&emptied);
+        assert!(!begins, "{first}: the reply of the first save is not here");
+        page.change(first);
+        if !is_open {
+            page.open_another_book();
+        }
+        page.answer(&save, result);
+        let left = page.state.book.review.unsaved_saves(&page.field);
+        let texts: Vec<_> = left.iter().map(|save| save.text.as_str()).collect();
+        assert_eq!(texts, [first], "open: {is_open}");
+        assert!(page.state.book.review.begin_save(&left[0]));
+        let result = page.unsaved.review(left[0].clone()).run(&page.computer);
+        page.answer(&left[0], result);
+        assert_eq!(page.review().as_deref(), Some(first), "open: {is_open}");
+        assert_eq!(page.texts_at_the_end(), [None; 0], "{first} {is_open}");
+    }
+}
+
+#[test]
+fn a_review_put_back_after_a_check_of_a_quit_without_a_reply_goes_to_the_library() {
+    for is_late in [false, true] {
+        let mut page = Page::open(Some("Old."), &[]);
+        *page.computer.is_full.lock() = true;
+        *page.computer.loses_replies.lock() = true;
+        page.change("Last.");
+        let texts = if is_late {
+            page.begin_check()
+        } else {
+            typed_texts(&page)
+        };
+        let checked = page.unsaved.check_at_end(&page.computer, texts);
+        assert_eq!(page.review().as_deref(), Some("Last."));
+        page.end_check(&checked);
+        *page.computer.loses_replies.lock() = false;
+        page.change("Old.");
+        page.save();
+        assert_eq!(page.review().as_deref(), Some("Old."), "late: {is_late}");
+        assert_eq!(page.field, "Old.");
+        assert_eq!(page.line(), ReviewLine::Saved);
+    }
+}
+
+#[test]
+fn a_review_put_back_after_a_check_of_a_quit_that_the_library_refused_is_no_change() {
+    let mut page = Page::open(Some("Old."), &[]);
+    *page.computer.is_full.lock() = true;
+    *page.computer.review.lock() = Some("New.".into());
+    page.change("Last.");
+    let checked = (page.unsaved).check_at_end(&page.computer, typed_texts(&page));
+    page.end_check(&checked);
+    page.change("Old.");
+    assert_eq!(page.texts_at_the_end(), [None; 0]);
+}
+
+#[test]
+fn a_review_put_back_beside_a_refused_save_and_a_late_check_of_a_quit_waits() {
+    for is_open in [true, false] {
+        let mut page = Page::open(Some("Old."), &[]);
+        *page.computer.is_full.lock() = true;
+        page.change("Mine.");
+        let texts = page.begin_check();
+        let checked = page.unsaved.check_at_end(&page.computer, texts);
+        assert_eq!(page.review().as_deref(), Some("Mine."));
+        page.change("Wrong.");
+        let save = page.begin_save();
+        page.change("Old.");
+        if !is_open {
+            page.open_another_book();
+        }
+        *page.computer.review.lock() = Some("New.".into());
+        let result = page.unsaved.review(save.clone()).run(&page.computer);
+        page.answer(&save, result);
+        page.end_check(&checked);
+        let at_the_end = page.texts_at_the_end();
+        assert!(at_the_end.contains(&Some("Old.".into())), "{at_the_end:?}");
+    }
+}
+
+#[test]
+fn a_late_check_of_a_quit_hides_no_newer_review_that_the_field_shows() {
+    let mut page = Page::open(Some("Old."), &[]);
+    *page.computer.is_full.lock() = true;
+    page.change("Mine.");
+    let texts = page.begin_check();
+    let checked = page.unsaved.check_at_end(&page.computer, texts);
+    *page.computer.review.lock() = Some("New.".into());
+    page.change("");
+    page.save();
+    assert_eq!(page.field, "New.");
+    page.end_check(&checked);
+    page.change("Newer.");
+    page.save();
+    assert_eq!(page.review().as_deref(), Some("Newer."));
+    assert_eq!(page.field, "Newer.");
+}
+
+#[test]
+fn a_field_that_opens_again_during_a_late_check_of_a_quit_names_no_text_of_the_check() {
+    for loses_reply in [false, true] {
+        for saves_first in [false, true] {
+            let mut page = Page::open(Some("Old."), &[]);
+            *page.computer.is_full.lock() = true;
+            page.change("Mine.");
+            let texts = page.begin_check();
+            let save = page.begin_save();
+            page.open_another_book();
+            let result = page.unsaved.review(save.clone()).run(&page.computer);
+            page.answer(&save, result);
+            let review = &mut page.state.book.review;
+            // The copy of a computer without a connection is older.
+            page.field = review.load(Some(library()), BOOK, "Old.").unwrap();
+            assert_eq!(page.field, "Old.");
+            let target = crate::book::BookTarget {
+                library: library(),
+                book: BOOK,
+            };
+            page.unsaved.open_review(&target, &page.state.book.review);
+            page.change("Old. More.");
+            let begun = saves_first.then(|| {
+                let save = page.begin_save();
+                (page.unsaved.review(save.clone()), save)
+            });
+            *page.computer.loses_replies.lock() = loses_reply;
+            let checked = page.unsaved.check_at_end(&page.computer, texts);
+            *page.computer.loses_replies.lock() = false;
+            page.end_check(&checked);
+            match begun {
+                Some((store, save)) => {
+                    let result = store.run(&page.computer);
+                    page.answer(&save, result);
+                }
+                None => page.save(),
+            }
+            let way = format!("loses the reply: {loses_reply}, saves first: {saves_first}");
+            assert_eq!(page.review().as_deref(), Some("Mine."), "{way}");
+            assert_eq!(page.field, "Mine.\n\nOld. More.", "{way}");
+        }
     }
 }

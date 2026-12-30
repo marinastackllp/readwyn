@@ -21,7 +21,7 @@ pub use state::{
     UndoDelete, deleted_highlight_text,
 };
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1162,7 +1162,8 @@ pub struct ReviewDraft {
     /// failure, which can be a lost reply.
     sent: HashMap<(LibraryId, BookId), SentSave>,
     /// The books whose text the late check of a quit has. Not in `sent`: a save can run beside it.
-    in_check: Option<HashSet<(LibraryId, BookId)>>,
+    /// `true`: a save of the book began since.
+    in_check: Option<HashMap<(LibraryId, BookId), bool>>,
     pub(crate) waiting: Vec<WaitingNote>,
     undecided: Option<Undecided>,
 }
@@ -1219,6 +1220,8 @@ enum SentSave {
     Runs,
     Failed,
     RunsAgain,
+    /// A check of a quit ended meanwhile, and its text can be the later one.
+    RunsBesideCheck,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1356,10 +1359,7 @@ impl ReviewDraft {
 
     fn differs(&self, text: &str) -> bool {
         let key = self.library.clone().zip(self.book);
-        let in_check = self.in_check.as_ref();
-        let is_sent = |key| {
-            self.sent.contains_key(&key) || in_check.is_some_and(|books| books.contains(&key))
-        };
+        let is_sent = |key| self.sent.contains_key(&key) || self.check_has(&key);
         text != self.saved || key.is_some_and(is_sent)
     }
 
@@ -1370,7 +1370,8 @@ impl ReviewDraft {
 
     pub fn begin_check(&mut self, field: &str) {
         let saves = self.unsaved_saves(field).into_iter();
-        self.in_check = Some(saves.map(|s| (s.target.library, s.target.book)).collect());
+        let books = saves.map(|save| ((save.target.library, save.target.book), false));
+        self.in_check = Some(books.collect());
     }
 
     /// `false`: the check was not late, or it had no review.
@@ -1378,23 +1379,76 @@ impl ReviewDraft {
         self.in_check.take().is_some_and(|books| !books.is_empty())
     }
 
-    pub fn end_check_of(&mut self, in_library: &[ReviewSave]) -> (Vec<ReviewSave>, bool) {
-        let mut taken = in_library.to_vec();
-        taken.retain(|save| self.takes_check_of(&save.target));
-        (taken, self.end_check())
+    fn check_has(&self, key: &(LibraryId, BookId)) -> bool {
+        let books = self.in_check.as_ref();
+        books.is_some_and(|books| books.contains_key(key))
     }
 
-    fn takes_check_of(&self, target: &BookTarget) -> bool {
-        let key = (target.library.clone(), target.book);
-        let has_field = self
-            .in_check
-            .as_ref()
-            .is_none_or(|books| books.contains(&key));
-        let runs = matches!(
-            self.sent.get(&key),
-            Some(SentSave::Runs | SentSave::RunsAgain)
-        );
-        has_field && !(runs && self.unsaved.contains_key(&key))
+    /// Also `true` if the check was not late: no field changed since.
+    pub(crate) fn takes_check_of(&self, target: &BookTarget) -> bool {
+        self.in_check.is_none() || self.check_has(&(target.library.clone(), target.book))
+    }
+
+    /// The replies of a save and of a check do not tell which text the library took last. If both ran,
+    /// or if the check got no reply, the text of the user goes again.
+    pub fn end_check_of(
+        &mut self,
+        in_library: &[ReviewSave],
+        without_reply: &[ReviewSave],
+        current: &str,
+    ) -> (Vec<(BookTarget, ReviewSaved)>, bool) {
+        let mut ended = Vec::new();
+        let in_library = in_library.iter().map(|save| (save, true));
+        let without_reply = without_reply.iter().map(|save| (save, false));
+        for (save, has_reply) in in_library.chain(without_reply) {
+            let target = &save.target;
+            if !self.takes_check_of(target) {
+                continue;
+            }
+            let key = (target.library.clone(), target.book);
+            let in_check = self.in_check.as_ref();
+            let began = in_check.is_some_and(|books| books.get(&key) == Some(&true));
+            let runs = (self.sent.get(&key)).is_some_and(|sent| *sent != SentSave::Failed);
+            if runs || began || !has_reply {
+                self.sent.insert(key.clone(), SentSave::RunsBesideCheck);
+            }
+            if has_reply && !runs {
+                ended.push((target.clone(), self.saved(target, &save.text, current)));
+                continue;
+            }
+            if has_reply {
+                self.library_took(&key, &save.text);
+            }
+            if !runs {
+                self.end_sent(&key);
+            }
+        }
+        (ended, self.end_check())
+    }
+
+    fn library_took(&mut self, key: &(LibraryId, BookId), text: &str) {
+        let (saved, undecided) = if self.is_for(Some(&key.0), key.1) {
+            (&mut self.saved, &mut self.undecided)
+        } else if let Some(left) = self.unsaved.get_mut(key) {
+            (&mut left.saved, &mut left.undecided)
+        } else {
+            return;
+        };
+        let is_taken_back = undecided.is_some() && saved == text;
+        if !is_taken_back {
+            text.clone_into(saved);
+            *undecided = None;
+        }
+    }
+
+    /// `true`: the library can have another text than the one of this save.
+    fn end_sent(&mut self, key: &(LibraryId, BookId)) -> bool {
+        let is_beside_check = self.sent.remove(key) == Some(SentSave::RunsBesideCheck);
+        let has_text = self.is_for(Some(&key.0), key.1) || self.unsaved.contains_key(key);
+        if is_beside_check && has_text {
+            self.sent.insert(key.clone(), SentSave::Failed);
+        }
+        is_beside_check && has_text
     }
 
     /// `false` while a save of the book runs.
@@ -1403,8 +1457,11 @@ impl ReviewDraft {
         let next = match self.sent.get(&key) {
             None => SentSave::Runs,
             Some(SentSave::Failed) => SentSave::RunsAgain,
-            Some(SentSave::Runs | SentSave::RunsAgain) => return false,
+            Some(SentSave::Runs | SentSave::RunsAgain | SentSave::RunsBesideCheck) => return false,
         };
+        if let Some(began) = (self.in_check.as_mut()).and_then(|books| books.get_mut(&key)) {
+            *began = true;
+        }
         self.sent.insert(key, next);
         true
     }
@@ -1439,25 +1496,18 @@ impl ReviewDraft {
 
     pub fn saved(&mut self, target: &BookTarget, text: &str, current: &str) -> ReviewSaved {
         let key = (target.library.clone(), target.book);
-        self.sent.remove(&key);
+        let is_unsure = self.end_sent(&key);
+        self.library_took(&key, text);
         if self.is_for(Some(&target.library), target.book) {
-            if !self.left(text).is_taken_back() {
-                self.saved = text.to_owned();
-                self.undecided = None;
-            }
-            self.dirty = current != text;
+            self.dirty = is_unsure || current != text;
             return if self.dirty {
                 ReviewSaved::Edited
             } else {
                 ReviewSaved::Done
             };
         }
-        match self.unsaved.get_mut(&key) {
-            Some(newer) if newer.text != text => {
-                if newer.undecided.is_none() || newer.saved != text {
-                    newer.saved = text.to_owned();
-                    newer.undecided = None;
-                }
+        match self.unsaved.get(&key) {
+            Some(newer) if is_unsure || newer.text != text => {
                 ReviewSaved::Next(newer.save(target.clone(), self.number))
             }
             _ => {
@@ -1476,7 +1526,10 @@ impl ReviewDraft {
         current: &str,
     ) -> OtherReview {
         let key = (target.library.clone(), target.book);
-        let has_failed = self.sent.remove(&key) == Some(SentSave::RunsAgain);
+        let has_failed = matches!(
+            self.sent.remove(&key),
+            Some(SentSave::RunsAgain | SentSave::RunsBesideCheck)
+        ) || self.check_has(&key);
         let is_open = self.is_for(Some(&target.library), target.book);
         let mut left = if is_open {
             self.left(current)
@@ -1505,6 +1558,10 @@ impl ReviewDraft {
             self.unsaved.remove(&key);
             let field = None;
             return OtherReview::Waits { field, waiting };
+        }
+        // This review is newer than the text of a check that still runs.
+        if let Some(in_check) = &mut self.in_check {
+            in_check.remove(&key);
         }
         let undecided = Undecided {
             stored: review.unwrap_or_default(),

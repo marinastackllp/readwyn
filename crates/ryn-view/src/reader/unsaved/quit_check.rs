@@ -22,6 +22,7 @@ pub struct Checked {
     pub asked: Vec<WaitingNote>,
     in_library: Vec<Kept>,
     pub reviews_in_library: Vec<ReviewSave>,
+    pub reviews_without_reply: Vec<ReviewSave>,
     left: Vec<WaitingNote>,
     behind_newer: Vec<WaitingNote>,
 }
@@ -141,11 +142,7 @@ impl Notes {
                 };
                 is_newer(kept.number) || !has_ended
             });
-            let has_field = text.page != NO_REVIEW_FIELD;
-            let newer = self.kept.iter_mut().filter(|kept| kept.place() == place);
-            for newer in newer.filter(|_| has_field) {
-                newer.note.replaces.push(text.note.text.clone());
-            }
+            let is_shown = text.page == NO_REVIEW_FIELD || self.newer_ones_replace(text, texts);
             if !text.is_review() {
                 let joined = self.joined.entry(place.1.clone()).or_default();
                 let before = before.remove(&place.1).unwrap_or_else(|| joined.note());
@@ -159,8 +156,36 @@ impl Notes {
                 }
                 *joined = joined.after(text.page, &text.note, &changed);
             }
-            self.stored.insert(place, text.note.text.clone());
+            if is_shown {
+                self.stored.insert(place, vec![text.note.text.clone()]);
+            }
         }
+    }
+
+    fn library_can_have(&mut self, texts: &TypedTexts, without_reply: &[WaitingNote]) {
+        let is_sent = |text: &&Kept| {
+            text.page != NO_REVIEW_FIELD && text.is_review() && has_text(without_reply, &text.note)
+        };
+        for text in texts.notes.kept.iter().filter(is_sent) {
+            if self.newer_ones_replace(text, texts) {
+                let stored = self.stored.entry(text.place()).or_default();
+                stored.push(text.note.text.clone());
+            }
+        }
+    }
+
+    /// `false`: the field opened again since the look at `texts`, and it does not show this text.
+    fn newer_ones_replace(&mut self, text: &Kept, texts: &TypedTexts) -> bool {
+        let place = text.place();
+        let opened = self.opened.get(&place).copied();
+        let opened = opened.filter(|number| *number > texts.listed);
+        for newer in &mut self.kept {
+            let is_later = newer.number > texts.listed && newer.place() == place;
+            if is_later && opened.is_none_or(|opened| newer.number < opened) {
+                newer.note.replaces.push(text.note.text.clone());
+            }
+        }
+        opened.is_none()
     }
 }
 
@@ -251,12 +276,14 @@ impl UnsavedNotes {
         texts.drop_old(&self.notes.lock());
         let asked = texts.notes.waiting();
         let ends = backend.store_notes_in_libraries(&asked);
-        let with_end = |wanted| {
-            let notes = asked.iter().zip(&ends).filter(|(_, end)| **end == wanted);
+        let with_end = |wanted: &[NoteEnd]| {
+            let notes = asked.iter().zip(&ends);
+            let notes = notes.filter(|(_, end)| wanted.contains(end));
             notes.map(|(note, _)| note.clone()).collect::<Vec<_>>()
         };
-        let mut left = with_end(NoteEnd::Left);
-        let mut behind_newer = with_end(NoteEnd::BehindNewer);
+        let mut left = with_end(&[NoteEnd::Left, NoteEnd::NoReply]);
+        let mut behind_newer = with_end(&[NoteEnd::BehindNewer]);
+        let without_reply = with_end(&[NoteEnd::NoReply]);
         let waits = |note| has_text(&left, note) || has_text(&behind_newer, note);
         let kept = texts.notes.in_order().into_iter();
         let taken = kept.filter(|kept| !waits(&kept.note));
@@ -269,14 +296,24 @@ impl UnsavedNotes {
         for kept in in_library.iter().filter(|kept| kept.note.text.is_some()) {
             drop_decided(backend, &kept.over);
         }
-        (self.notes.lock()).library_took(&texts, &in_library, before, now);
+        {
+            let mut notes = self.notes.lock();
+            notes.library_took(&texts, &in_library, before, now);
+            notes.library_can_have(&texts, &without_reply);
+        }
         self.drop_replaced_on_disk(backend, &in_library, &left);
-        let mut reviews_in_library = std::mem::take(&mut texts.reviews);
-        reviews_in_library.retain(|save| {
-            let (library, book) = (&save.target.library, save.target.book);
-            let mut taken = in_library.iter().map(|kept| &kept.note);
-            taken.any(|note| note.is_of(library, book, None) && note.text == save.review)
-        });
+        let reviews_of = |notes: &[&WaitingNote]| {
+            let mut saves = texts.reviews.clone();
+            saves.retain(|save| {
+                let (library, book) = (&save.target.library, save.target.book);
+                let mut notes = notes.iter();
+                notes.any(|note| note.is_of(library, book, None) && note.text == save.review)
+            });
+            saves
+        };
+        let taken: Vec<_> = in_library.iter().map(|kept| &kept.note).collect();
+        let reviews_in_library = reviews_of(&taken);
+        let reviews_without_reply = reviews_of(&without_reply.iter().collect::<Vec<_>>());
         // An earlier check wrote these ones, and they are still there.
         let on_disk = self.notes.lock().on_disk.clone();
         for waiting in [&mut left, &mut behind_newer] {
@@ -286,6 +323,7 @@ impl UnsavedNotes {
             asked,
             in_library,
             reviews_in_library,
+            reviews_without_reply,
             left,
             behind_newer,
         }
