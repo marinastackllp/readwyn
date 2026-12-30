@@ -10,6 +10,7 @@ use ryn_api::{
 };
 use ryn_client::{Client, NoAgent};
 use ryn_server::{Server, ServerConfig};
+use ryn_test_rules::ports::port_to_use_again;
 use ryn_view::comic::ComicState;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::layout::{ChapterLayout, Page};
@@ -37,7 +38,7 @@ fn at_port(port: u16) -> ServerConfig {
 
 impl Computer {
     pub fn new() -> Computer {
-        let home = Home::new(&at_port(0));
+        let home = Home::new(&at_port(port_to_use_again()));
         let server = home.server();
         let client = home.client(server.clone(), Arc::new(NoAgent));
         Computer {

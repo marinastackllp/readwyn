@@ -44,7 +44,7 @@ The job of each crate of the workspace. `docs/information/architecture.md`, "The
 | `ryn-omnibus` | `crates/ryn-omnibus` | The merge and the split of EPUB books of a library: the new books, their records, and the removal of the source books. |
 | `ryn-parse` | `crates/ryn-parse` | The helpers that the parsers and writers of Readwyn share. |
 | `ryn-pdf-eval` | `crates/ryn-pdf-eval` | Measures the conversion of a PDF to EPUB 3 against a reference edition of the same book. |
-| `ryn-platform` | `crates/ryn-platform` | The ties of the app to the system: the crash reports, the check for updates, the language of the system, the folders of the App Sandbox, and the command line. |
+| `ryn-platform` | `crates/ryn-platform` | The ties of the app to the system: the crash reports, the check for updates, the language of the system, the folders of the App Sandbox, the command line, and the end of a process. |
 | `ryn-protocol` | `crates/ryn-protocol` | The protocol between the Readwyn apps and the Readwyn servers. |
 | `ryn-quicklook` | `crates/ryn-quicklook` | Reads what the Quick Look extension shows of a book file: its details, its cover, and its first lines. |
 | `ryn-reader` | `crates/ryn-reader` | The business logic of the reader. |

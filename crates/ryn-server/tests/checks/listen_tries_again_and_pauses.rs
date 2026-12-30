@@ -11,6 +11,7 @@ use ryn_core::{Core, MemorySecrets, Services};
 use ryn_server::network_marks::Attached;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
+use ryn_test_rules::ports::port_to_use_again;
 
 fn server(config: ServerConfig) -> (tempfile::TempDir, Arc<Server>) {
     let dir = tempfile::tempdir().unwrap();
@@ -45,15 +46,10 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-fn free_port() -> u16 {
-    let free = TcpListener::bind("127.0.0.2:0").unwrap();
-    free.local_addr().unwrap().port()
-}
-
 #[test]
 fn a_port_in_use_listens_when_it_is_free_again() {
-    let protocol = TcpListener::bind("127.0.0.1:0").unwrap();
-    let catalogue = TcpListener::bind("127.0.0.1:0").unwrap();
+    let [protocol, catalogue] =
+        [(); 2].map(|()| TcpListener::bind(("127.0.0.1", port_to_use_again())).unwrap());
     let (_dir, server) = server(ServerConfig {
         enabled: true,
         listen: ListenAddress::ThisMac,
@@ -83,7 +79,7 @@ fn a_port_in_use_listens_when_it_is_free_again() {
 #[test]
 fn sharing_pauses_on_another_network_until_the_user_shares_there() {
     let network = ListenAddress::Network("127.0.0.2".into());
-    let port = free_port();
+    let port = port_to_use_again();
     let (_dir, server) = server(ServerConfig {
         enabled: true,
         listen: network.clone(),
@@ -213,7 +209,9 @@ fn no_pairing_code_while_no_device_can_reach_the_server() {
     );
 
     let config = server.config();
-    server.set_listen(config.listen, free_port()).unwrap();
+    server
+        .set_listen(config.listen, port_to_use_again())
+        .unwrap();
     assert!(server.new_pairing_code(Level::Reading).is_ok());
     server.stop();
 }

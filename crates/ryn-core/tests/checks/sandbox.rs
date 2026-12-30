@@ -18,7 +18,7 @@ impl Bookmarks for FakeBookmarks {
         Ok(folder.to_string_lossy().as_bytes().to_vec())
     }
 
-    fn open(&self, bookmark: &[u8]) -> Option<Opened> {
+    fn open(&self, bookmark: &[u8], _: &[PathBuf]) -> Option<Opened> {
         let folder = PathBuf::from(String::from_utf8(bookmark.to_vec()).unwrap());
         self.opened.lock().unwrap().push(folder.clone());
         Some(Opened {

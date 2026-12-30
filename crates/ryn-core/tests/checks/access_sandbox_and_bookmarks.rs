@@ -48,8 +48,8 @@ mod bookmarks {
 
     #[test]
     fn mut_a_bookmark_that_does_not_resolve_opens_nothing() {
-        assert_eq!(SystemBookmarks.open(b"not a bookmark"), None);
-        assert_eq!(SystemBookmarks.open(&[]), None);
+        assert_eq!(SystemBookmarks.open(b"not a bookmark", &[]), None);
+        assert_eq!(SystemBookmarks.open(&[], &[]), None);
     }
 
     #[test]
@@ -59,7 +59,7 @@ mod bookmarks {
             let bookmark = SystemBookmarks.create(dir.path(), with).unwrap();
             assert!(bookmark.len() > 1, "a bookmark has content ({with:?})");
             let opened = SystemBookmarks
-                .open(&bookmark)
+                .open(&bookmark, &[])
                 .expect("the bookmark of a folder that exists opens");
             assert_eq!(
                 std::fs::canonicalize(&opened.folder).unwrap(),

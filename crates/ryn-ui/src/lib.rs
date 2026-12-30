@@ -260,7 +260,7 @@ pub fn window_options(cx: &App) -> WindowOptions {
 
 pub static OPEN_URLS: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 
-pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
+pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !, end: fn(i32) -> !) -> ! {
     // Never in the tests: the 3D library may then lock the pointer and read the mouse.
     library3d::native::enable();
     // On Linux, the first read of the settings portal starts now.
@@ -303,9 +303,23 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
         })
         .detach();
         cx.activate(true);
+        #[cfg(target_os = "macos")]
+        end_after_the_stores(end, cx);
         #[cfg(debug_assertions)]
         test_panic(cx);
     });
+    end(0)
+}
+
+/// On macOS, `Application::run` does not return: AppKit ends the process with `exit`.
+#[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+fn end_after_the_stores(end: fn(i32) -> !, cx: &mut App) {
+    cx.on_app_quit(move |cx| {
+        // The effect runs after the windows closed and their stores ran.
+        cx.defer(move |_| end(0));
+        async {}
+    })
+    .detach();
 }
 
 #[cfg(debug_assertions)]
@@ -342,6 +356,10 @@ mod tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "lib_restart_of_a_replaced_app_tests.rs"]
 mod restart_of_a_replaced_app_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "lib_end_after_the_stores_tests.rs"]
+mod end_after_the_stores_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "lib_signal_quits_the_app_tests.rs"]
