@@ -19,8 +19,23 @@ pub fn percent_at(lengths: &[u32], chapter: u32, offset: u32) -> u64 {
     (before * 100).checked_div(total).unwrap_or(0)
 }
 
+/// Its start and its end are both the offset 0 of the first chapter. Its end is thus the offset 1.
+fn is_one_chapter_of_pictures(lengths: &[u32]) -> bool {
+    *lengths == [0]
+}
+
+pub fn end_of_chapter(lengths: &[u32], chapter: u32) -> u32 {
+    if is_one_chapter_of_pictures(lengths) {
+        return 1;
+    }
+    lengths.get(chapter as usize).copied().unwrap_or(0)
+}
+
 /// In characters, or in chapters if the book has no text (only pictures).
 fn read_of_total(lengths: &[u32], chapter: u32, offset: u32) -> (u64, u64) {
+    if is_one_chapter_of_pictures(lengths) {
+        return (u64::from(offset.min(1)), 1);
+    }
     let total: u64 = lengths.iter().map(|l| u64::from(*l)).sum();
     if total == 0 {
         let last = lengths.len().saturating_sub(1) as u64;
@@ -61,6 +76,9 @@ pub fn place_at_share(share: f32, lengths: &[u32]) -> (u32, u32) {
         return (0, 0);
     };
     let share = share.clamp(0.0, 1.0) as f64;
+    if is_one_chapter_of_pictures(lengths) {
+        return (0, u32::from(share == 1.0));
+    }
     if total == 0 {
         return ((share * last as f64).round() as u32, 0);
     }
@@ -94,12 +112,13 @@ pub fn open_place(
     }
     match stored {
         Some((chapter, offset)) => {
-            let length = lengths.get(chapter as usize).copied().unwrap_or(0);
-            if percent_at(lengths, chapter, offset.min(length)) == percent.floor() as u64 {
+            let offset = offset.min(end_of_chapter(lengths, chapter));
+            if percent_at(lengths, chapter, offset) == percent.floor() as u64 {
                 return stored;
             }
         }
         None if percent == 0.0 => return None,
+        None if is_one_chapter_of_pictures(lengths) && percent < 100.0 => return None,
         None => {}
     }
     Some(place_at_share(percent / 100.0, lengths))
