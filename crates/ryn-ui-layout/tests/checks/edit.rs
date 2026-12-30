@@ -782,9 +782,7 @@ fn tab_out_of_add_author_adds_the_typed_name() {
 fn open_middlemarch_library(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, middlemarch(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, middlemarch(), Appearance::default(), 1280., 800.);
     (view, vcx)
 }
 
@@ -982,7 +980,7 @@ fn a_name_added_to_a_list_is_spoken() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet(&mut cx);
     a11y_focus_on(vcx, "Add tag");
-    vcx.simulate_input("sea");
+    type_text(vcx, "sea");
     settle(vcx);
     press(vcx, "enter");
     assert!(

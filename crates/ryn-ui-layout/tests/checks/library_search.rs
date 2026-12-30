@@ -102,7 +102,7 @@ fn the_menu_key_on_a_book_result_of_the_search_opens_its_menu() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books(&mut cx);
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input("Middle");
+    type_text(vcx, "Middle");
     settle(vcx);
     press(vcx, "shift-f10");
     settle(vcx);
@@ -124,7 +124,7 @@ fn choose_in_the_menu_of_a_search_result(
     item: &str,
 ) {
     update(view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input("Middle");
+    type_text(vcx, "Middle");
     settle(vcx);
     press(vcx, "shift-f10");
     settle(vcx);
@@ -187,7 +187,7 @@ fn an_author_of_the_search_gives_the_focus_to_the_books() {
     books.facets.authors = vec![value("Frank Herbert", 2)];
     let (view, vcx) = open_with(&mut cx, books);
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input("Herbert");
+    type_text(vcx, "Herbert");
     settle(vcx);
     press(vcx, "down");
     press(vcx, "down");
@@ -439,7 +439,7 @@ fn each_switch_of_the_library_empties_the_search_field() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
     for (name, shown, switch) in switches {
         update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-        vcx.simulate_input("dune");
+        type_text(vcx, "dune");
         settle(vcx);
         assert_eq!(view.read_with(vcx, |v, cx| v.search_text(cx)), "dune");
         switch(&view, vcx, &deleted);

@@ -183,13 +183,15 @@ impl StoryMusic {
             // Not UI text: the name of a thread.
             .name("Year in review music".to_owned())
             .spawn(move || {
-                let Ok(track) = decode(TRACK) else {
-                    return;
-                };
                 let filled = played.clone();
+                // Before the decoder, which takes most of the time: a computer without a sound
+                // output plays nothing. The deck is silent until its track loads.
                 let Some((stream, rate)) =
                     crate::sound::output(move |data, channels| filled.lock().fill(data, channels))
                 else {
+                    return;
+                };
+                let Ok(track) = decode(TRACK) else {
                     return;
                 };
                 played.lock().load(Arc::new(track), rate);

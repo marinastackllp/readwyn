@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::common::*;
-use gpui::{Bounds, LineFragment, Pixels, TestAppContext, px, size};
+use gpui::{Bounds, LineFragment, Pixels, TestAppContext, px};
 use ryn_api::*;
 use ryn_text::text;
 use ryn_ui::settings::SettingsWindow;
@@ -99,10 +99,12 @@ fn the_label_of_the_page_turn_menu_keeps_its_words() {
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
     let backend = Arc::new(two_books());
-    let (_view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx));
-    vcx.simulate_resize(size(px(880.), px(1000.)));
-    settle(vcx);
+    let (_view, vcx) = open_view(
+        &mut cx,
+        gpui::size(gpui::px(880.), gpui::px(1000.)),
+        false,
+        move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx),
+    );
     let label_text = text!("settings-reading-animation");
     let widest = label_text
         .split(' ')

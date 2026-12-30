@@ -255,6 +255,24 @@ fn the_counting_loads_chapters_without_a_count_up_to_the_loads_ahead() {
 }
 
 #[test]
+fn the_counting_waits_only_while_each_missing_chapter_waits_for_its_next_load() {
+    let mut model = model(3);
+    model.pages.counts.insert(0, 2);
+    assert!(!model.counting_waits(4), "two chapters are not loaded");
+    model.begin_chapter(1);
+    model.begin_chapter(2);
+    model.chapter_failed(1, true);
+    assert!(!model.counting_waits(4), "a chapter loads");
+    model.pages.loading.clear();
+    model.pages.chapters.insert(2, Arc::new(chapter(2)));
+    assert!(!model.counting_waits(4), "a chapter has no count");
+    model.pages.counts.insert(2, 2);
+    assert!(model.counting_waits(4));
+    model.end_load_pause();
+    assert!(!model.counting_waits(4), "the failed chapter loads again");
+}
+
+#[test]
 fn the_counting_lays_out_the_near_chapter_first_then_a_loaded_chapter() {
     let mut model = model(6);
     model.pages.counts.insert(0, 2);

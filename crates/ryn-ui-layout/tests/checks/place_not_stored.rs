@@ -21,7 +21,7 @@ fn open_book(
     if !is_comic {
         // The turn still runs at the close, so the close stores its place.
         fake.reader_settings.page_turn = PageTurn::Slide;
-        let chapter = chapter(PROSE, 40, vec![]);
+        let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
         let book = reader_book("Middlemarch", &chapter, 1);
         return open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
     }
@@ -31,8 +31,10 @@ fn open_book(
         ..fake
     };
     let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     settle(vcx);
     (view, vcx)
 }
@@ -107,29 +109,36 @@ fn a_place_that_failed_in_the_open_book_and_at_the_close_says_so_again() {
     assert_eq!(alerts(vcx), [AWAY], "in the window");
 }
 
+fn assert_the_failure_of_the_place_shows(is_comic: bool) {
+    let mut cx = TestAppContext::single();
+    let mut fake = middlemarch();
+    let places = fake.places_fail.clone();
+    let text = chapter(PROSE, PARAGRAPHS, vec![]);
+    let book = reader_book("Frankenstein", &text, 1);
+    *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
+        id: FileId(9),
+        copy: "/cache/opened-files/9/Frankenstein.epub".into(),
+        content: FileContent::Book(book.clone()),
+    }))));
+    fake.reader = Some((book, text));
+    let (view, vcx) = open_book(&mut cx, is_comic, fake);
+    *places.lock().unwrap() = true;
+    turn_page(&view, vcx);
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
+    });
+    settle(vcx);
+    let title = read_reader(&view, vcx, |r| r.model.doc.book.title.clone());
+    assert_eq!(title, "Frankenstein");
+    assert_eq!(alerts(vcx), [AWAY], "comic: {is_comic}");
+}
+
 #[test]
 fn a_file_that_takes_the_place_of_the_book_shows_the_failure_of_its_place() {
-    for is_comic in [false, true] {
-        let mut cx = TestAppContext::single();
-        let mut fake = middlemarch();
-        let places = fake.places_fail.clone();
-        let text = chapter(PROSE, 40, vec![]);
-        let book = reader_book("Frankenstein", &text, 1);
-        *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
-            id: FileId(9),
-            copy: "/cache/opened-files/9/Frankenstein.epub".into(),
-            content: FileContent::Book(book.clone()),
-        }))));
-        fake.reader = Some((book, text));
-        let (view, vcx) = open_book(&mut cx, is_comic, fake);
-        *places.lock().unwrap() = true;
-        turn_page(&view, vcx);
-        update(&view, vcx, |v, _, cx| {
-            v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
-        });
-        settle(vcx);
-        let title = read_reader(&view, vcx, |r| r.model.doc.book.title.clone());
-        assert_eq!(title, "Frankenstein");
-        assert_eq!(alerts(vcx), [AWAY], "comic: {is_comic}");
-    }
+    assert_the_failure_of_the_place_shows(false);
+}
+
+#[test]
+fn a_file_that_takes_the_place_of_a_comic_shows_the_failure_of_its_place() {
+    assert_the_failure_of_the_place_shows(true);
 }

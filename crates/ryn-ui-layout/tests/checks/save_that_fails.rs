@@ -142,7 +142,7 @@ fn type_a_title(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(view, vcx, |v, window, cx| v.open_edit(window, cx));
     focus_field(view, vcx, "title");
-    vcx.simulate_input("New");
+    type_text(vcx, "New");
     settle(vcx);
 }
 
@@ -231,7 +231,7 @@ fn the_sheet_of_many_books_takes_no_input_while_its_save_runs() {
         settle(vcx);
     };
     click(vcx, "many-well Tags");
-    vcx.simulate_input("Tea");
+    type_text(vcx, "Tea");
     settle(vcx);
     press(vcx, "enter");
     let form = |vcx: &mut VisualTestContext| view.read_with(vcx, |v, _| v.many_form().cloned());

@@ -16,7 +16,7 @@ use ryn_ui::reader::source::Notice;
 const FILE: FileId = FileId(7);
 
 fn sample() -> (ReaderBook, RenderChapter) {
-    let chapter = chapter(PROSE, 40, Vec::new());
+    let chapter = chapter(PROSE, PARAGRAPHS, Vec::new());
     let book = reader_book("Frankenstein", &chapter, 1);
     (book, chapter)
 }
@@ -583,9 +583,7 @@ fn the_toast_of_the_reader_speaks_its_message_once() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 4, vec![]);
     let book = reader_book("Middlemarch", &chapter, 1);
-    let (view, vcx) = open_reader(&mut cx, two_books_counted(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(&mut cx, two_books_counted(), book, chapter, 1280., 800.);
     update_reader(&view, vcx, |reader, _, cx| {
         reader.show_notice(
             ryn_ui::reader::source::Notice::info("Added to My library."),
@@ -720,8 +718,10 @@ impl OverABook<'_> {
             }
             _ => FileOpening::Outside(Box::new(outside)),
         }));
-        update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        update(view, vcx, |v, w, cx| v.open_reader(w, cx));
+        update(view, vcx, |v, w, cx| {
+            v.select_book(BookId(1), cx);
+            v.open_reader(w, cx);
+        });
         update_reader(view, vcx, |r, _, cx| {
             for notice in notices {
                 r.show_notice(notice, cx);
@@ -984,12 +984,58 @@ fn a_file_that_opens_again_during_its_add_becomes_the_book_of_the_library() {
     );
 }
 
+fn assert_the_next_file_shows_alone(report: AddReport, says: Option<&str>, opens_the_book: bool) {
+    let mut cx = TestAppContext::single();
+    let fake = with_dracula();
+    answer_add(&fake, report);
+    let call = if opens_the_book {
+        fake.on_open_reader.clone()
+    } else {
+        fake.on_add_books.clone()
+    };
+    let closed = fake.files_closed.clone();
+    let (view, vcx) = open_window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+    act_during(&call, &view, vcx, |v, cx| open_path(v, DRACULA, cx));
+    click_on(vcx, "reader-add");
+    let case = format!("the answer {says:?}, the file comes as the book opens: {opens_the_book}");
+    let shows = read_reader(&view, vcx, |r| r.shows_file(DRACULA_FILE));
+    assert!(shows, "{case}");
+    let review = view.read_with(vcx, |v, _| v.state.health.review.is_some());
+    assert!(!review, "{case}: a review");
+    assert_eq!(*closed.lock().unwrap(), [FILE], "{case}: the first copy");
+    let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned());
+    let text = notice.map(|notice| notice.text);
+    match says {
+        Some(says) => assert!(
+            text.as_ref().is_some_and(|t| t.starts_with(says)),
+            "{case}: {text:?}"
+        ),
+        None => assert_eq!(text, None, "{case}"),
+    }
+}
+
 #[test]
 fn an_add_leaves_the_next_file_that_shows_alone() {
+    assert_the_next_file_shows_alone(added(), None, false);
+}
+
+#[test]
+fn an_add_leaves_the_next_file_that_comes_as_the_book_opens_alone() {
+    assert_the_next_file_shows_alone(added(), None, true);
+}
+
+#[test]
+fn an_add_with_a_review_leaves_the_next_file_that_shows_alone() {
     let review = AddReport {
         review: vec![found("/cache/opened-files/1/Frankenstein.epub")],
         ..AddReport::default()
     };
+    assert_the_next_file_shows_alone(review, Some("Could not add “Frankenstein”."), false);
+}
+
+#[test]
+fn an_add_that_fails_leaves_the_next_file_that_shows_alone() {
     let failed = AddReport {
         failed: vec![(
             FRANKENSTEIN.into(),
@@ -997,49 +1043,8 @@ fn an_add_leaves_the_next_file_that_shows_alone() {
         )],
         ..AddReport::default()
     };
-    for (report, says) in [
-        (added(), None),
-        (review, Some("Could not add “Frankenstein”.")),
-        (
-            failed,
-            Some("Could not add “Frankenstein”. The disk is full."),
-        ),
-    ] {
-        for opens_the_book in [false, true] {
-            if opens_the_book && says.is_some() {
-                continue;
-            }
-            let mut cx = TestAppContext::single();
-            let fake = with_dracula();
-            answer_add(&fake, report.clone());
-            let call = if opens_the_book {
-                fake.on_open_reader.clone()
-            } else {
-                fake.on_add_books.clone()
-            };
-            let closed = fake.files_closed.clone();
-            let (view, vcx) = open_window(&mut cx, fake);
-            update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
-            act_during(&call, &view, vcx, |v, cx| open_path(v, DRACULA, cx));
-            click_on(vcx, "reader-add");
-            let case =
-                format!("the answer {says:?}, the file comes as the book opens: {opens_the_book}");
-            let shows = read_reader(&view, vcx, |r| r.shows_file(DRACULA_FILE));
-            assert!(shows, "{case}");
-            let review = view.read_with(vcx, |v, _| v.state.health.review.is_some());
-            assert!(!review, "{case}: a review");
-            assert_eq!(*closed.lock().unwrap(), [FILE], "{case}: the first copy");
-            let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned());
-            let text = notice.map(|notice| notice.text);
-            match says {
-                Some(says) => assert!(
-                    text.as_ref().is_some_and(|t| t.starts_with(says)),
-                    "{case}: {text:?}"
-                ),
-                None => assert_eq!(text, None, "{case}"),
-            }
-        }
-    }
+    let says = "Could not add “Frankenstein”. The disk is full.";
+    assert_the_next_file_shows_alone(failed, Some(says), false);
 }
 
 #[test]
