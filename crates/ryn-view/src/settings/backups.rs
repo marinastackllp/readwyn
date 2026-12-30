@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiResult, Backend, DeviceBackup, DeviceInfo, DeviceKind, KnownDevice, LibraryId,
+    ApiError, ApiResult, Backend, DeviceBackup, DeviceInfo, DeviceKind, KnownDevice, LibraryId,
     RestoreReport, Timestamp,
 };
 
@@ -69,7 +69,7 @@ pub struct RestoreRequest {
 }
 
 impl BackupsState {
-    pub fn apply_list(&mut self, reply: ApiResult<Vec<DeviceBackup>>) -> Option<String> {
+    pub fn apply_list(&mut self, reply: ApiResult<Vec<DeviceBackup>>) -> Option<ApiError> {
         match reply {
             Ok(mut list) => {
                 list.sort_by(|a, b| b.time.cmp(&a.time));
@@ -78,7 +78,7 @@ impl BackupsState {
             }
             Err(error) => {
                 self.list.clear();
-                Some(error.message)
+                Some(error)
             }
         }
     }

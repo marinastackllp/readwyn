@@ -159,7 +159,7 @@ impl SettingsWindow {
                     }
                 }
             },
-            |added| after_close(added, |_| None),
+            |added| after_close(already_said, added, |_| None),
         );
     }
 

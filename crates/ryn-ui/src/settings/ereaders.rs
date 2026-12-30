@@ -576,7 +576,7 @@ impl SettingsWindow {
                 }
                 shared::publish(Change::Ereaders, cx);
             },
-            |reply| after_close(reply, |_| Some(Change::Ereaders)),
+            |reply| after_close_always(already_said, reply, Change::Ereaders),
         );
         cx.notify();
     }

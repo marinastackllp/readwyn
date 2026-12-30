@@ -1536,7 +1536,7 @@ impl SettingsWindow {
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
-            |reply| after_close(reply, |()| Some(Change::Server)),
+            |reply| after_close_always(already_said, reply, Change::Server),
         );
         cx.notify();
     }
@@ -1561,7 +1561,7 @@ impl SettingsWindow {
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
-            |reply| after_close(reply, |()| Some(Change::Server)),
+            |reply| after_close_always(already_said, reply, Change::Server),
         );
     }
 
@@ -1586,7 +1586,7 @@ impl SettingsWindow {
             |_| true,
             move |view, switched, cx| {
                 switched.show(|connection| {
-                    let connection = view.take_result(connection);
+                    let connection = view.take_result(already_said, connection);
                     done(view, connection, cx);
                     cx.notify();
                 });

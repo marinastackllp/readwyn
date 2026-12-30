@@ -188,7 +188,7 @@ impl SettingsWindow {
                 view.load_services(cx);
                 shared::publish(Change::Services, cx);
             },
-            |reply| after_close(reply, |()| Some(Change::Services)),
+            |reply| after_close(already_said, reply, |()| Some(Change::Services)),
         );
     }
 }

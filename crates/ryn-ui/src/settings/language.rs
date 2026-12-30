@@ -3,7 +3,7 @@ use gpui::{
     prelude::*, px,
 };
 use ryn_api::{Backend, Script, ScriptFontUse};
-use ryn_view::failure::not_done;
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
 use ryn_view::open_stores::Touched;
 use ryn_view::settings::state::Confirm;
@@ -333,14 +333,17 @@ impl SettingsWindow {
             cx,
             move |backend| actions::choose(backend, &request),
             |view, stored, cx| {
-                if let Some(font) = view.take_result(stored) {
+                if let Some(font) = view.take_result(already_said, stored) {
                     publish(Change::Languages, cx);
-                    view.take_result(font);
+                    view.take_result(already_said, font);
                 }
             },
             |stored| {
                 let told = match stored {
-                    Ok(font) => [Some(Change::Languages), after_close(font, |()| None)],
+                    Ok(font) => [
+                        Some(Change::Languages),
+                        after_close(already_said, font, |()| None),
+                    ],
                     Err(error) => [Some(Change::SettingNotStored(error.message)), None],
                 };
                 told.into_iter().flatten()

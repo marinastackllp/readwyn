@@ -642,7 +642,7 @@ impl SettingsWindow {
                 }
                 cx.notify();
             },
-            |reply| after_close(reply.map_err(setting_not_saved), |_| None),
+            |reply| after_close(setting_not_saved_text, reply, |_| None),
         );
     }
 
@@ -703,7 +703,7 @@ impl SettingsWindow {
                                     view.state.message = Some(message);
                                 }
                             },
-                            |reply| after_close(reply, |_| None),
+                            |reply| after_close(already_said, reply, |_| None),
                         );
                     }))
                 })

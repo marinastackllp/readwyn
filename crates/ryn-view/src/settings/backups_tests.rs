@@ -497,7 +497,10 @@ fn a_list_that_does_not_load_shows_no_backups() {
     let mut state = loaded();
     let error = ApiError::other("device backups are not supported");
     assert_eq!(
-        state.apply_list(Err(error)).as_deref(),
+        state
+            .apply_list(Err(error))
+            .map(|error| error.message)
+            .as_deref(),
         Some("device backups are not supported")
     );
     assert_eq!(state.groups(&ereaders(), &[clara()], now(), |_| 0), []);
@@ -695,7 +698,8 @@ fn the_tab_loads_without_the_backups() {
     let asked = state.ereaders_request();
     state.apply_ereaders(&asked, reply);
     assert_eq!(state.ereaders.len(), 2);
-    assert_eq!(state.error(), Some("device backups are not supported"));
+    let not_loaded = "The settings did not load. device backups are not supported";
+    assert_eq!(state.error(), Some(not_loaded));
     let groups = state
         .backups
         .groups(&state.ereaders, &state.connected_ereaders, now(), |_| 0);

@@ -214,8 +214,17 @@ fn told_after_the_close(choice: Choice) -> Vec<Change> {
 }
 
 fn told(choice: Choice, closes: bool) -> (Vec<Change>, Option<String>) {
+    told_of(choice, closes, |_| ())
+}
+
+fn told_of(
+    choice: Choice,
+    closes: bool,
+    prepare: impl FnOnce(&ThisMac),
+) -> (Vec<Change>, Option<String>) {
     let mut cx = gpui::TestAppContext::single();
-    let (_, settings, _library) = opened(&mut cx);
+    let (backend, settings, _library) = opened(&mut cx);
+    prepare(&backend);
     let told: Rc<RefCell<Vec<Change>>> = Rc::default();
     let hub = cx.update(shared::hub);
     let heard = told.clone();
@@ -285,6 +294,28 @@ fn a_change_of_a_service_that_is_stored_after_settings_closed_reaches_the_librar
     ]);
 }
 
+/// A refused step can have changed a part: the state in the library window must load again.
+#[test]
+fn a_refused_step_loads_the_library_window_again_with_settings_open_or_closed() {
+    for (steps, what, change) in [
+        (STEPS, "backup", Change::Ereaders),
+        (SERVER, "server true", Change::Server),
+        (SERVER, "level of mac: Reading", Change::Server),
+    ] {
+        let step = steps.iter().find(|(_, stored)| *stored == what);
+        let choice = step.expect("the step").0;
+        let refuse = |backend: &ThisMac| {
+            *backend.refusal.lock().unwrap() = Some(ApiError::other(FULL));
+        };
+        let (open, message) = told_of(choice, false, refuse);
+        assert_eq!(open, std::slice::from_ref(&change), "{what}");
+        assert_eq!(message.as_deref(), Some(not_done(what).as_str()));
+        let (closed, _) = told_of(choice, true, refuse);
+        let said = Change::SettingNotStored(not_done(what));
+        assert_eq!(closed, [change, said], "{what}");
+    }
+}
+
 #[test]
 fn a_stored_language_reaches_the_windows_if_its_font_does_not_download() {
     let tamil: Choice = |v, _, cx| {
@@ -342,6 +373,19 @@ fn a_failed_setting_that_the_next_one_stores_shows_no_message() {
 #[test]
 fn of_two_settings_that_are_not_stored_only_the_newest_one_says_so() {
     assert_eq!(said_of_two_sizes(true), [NOT_SAVED]);
+}
+
+#[test]
+fn voices_that_do_not_load_after_a_new_language_say_so() {
+    let add: Choice = |v, _, cx| v.add_speak_language("de".into(), cx);
+    let refuse = |backend: &ThisMac| {
+        *backend.refusal_of_voices.lock().unwrap() = Some(ApiError::other(FULL));
+    };
+    let not_loaded = format!("The voices did not load. {FULL}");
+    let (_, message) = told_of(add, false, refuse);
+    assert_eq!(message.as_deref(), Some(not_loaded.as_str()));
+    let (closed, _) = told_of(add, true, refuse);
+    assert_eq!(closed, [], "the language was added, and no window shows it");
 }
 
 /// The words of the real errors: a test error does not show what an error already says.

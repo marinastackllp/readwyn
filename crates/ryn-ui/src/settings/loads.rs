@@ -1,8 +1,8 @@
 use std::sync::atomic::Ordering;
 
 use gpui::Context;
-use ryn_api::{ApiError, ApiResult, Backend};
-use ryn_view::failure::not_done;
+use ryn_api::{ApiResult, Backend};
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::reader::place::setting_not_saved;
 use ryn_view::store_order::{StoreOrder, StoreTurn};
@@ -38,7 +38,7 @@ impl SettingsWindow {
             }
             let (value, error) = match result {
                 Ok(value) => (Some(value), None),
-                Err(error) => (None, Some(not_loaded(error).message)),
+                Err(error) => (None, Some(error)),
             };
             view.state.set_load_error(name, error);
             if let Some(value) = value {
@@ -113,11 +113,11 @@ impl SettingsWindow {
             cx,
             move |backend| Some(work(backend).map_err(not_done(failed))),
             |view, reply, cx| {
-                if let Some(value) = view.take_result(reply) {
+                if let Some(value) = view.take_result(already_said, reply) {
                     done(view, value, cx);
                 }
             },
-            |reply| after_close(reply, told),
+            |reply| after_close(already_said, reply, told),
         );
     }
 
@@ -153,12 +153,12 @@ impl SettingsWindow {
     ) {
         let work = |backend: &dyn Backend| work(backend).map_err(setting_not_saved);
         let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
-            if let Some(value) = view.take_result(reply) {
+            if let Some(value) = view.take_result(already_said, reply) {
                 done(view, value, cx);
             }
         };
         self.change_with_reply(touched, cx, work, done, |reply| {
-            after_close(reply, |_| told)
+            after_close(already_said, reply, |_| told)
         });
     }
 
@@ -183,11 +183,11 @@ impl SettingsWindow {
         told: impl FnOnce(&T) -> Option<Change> + 'static,
     ) {
         let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
-            if let Some(value) = view.take_result(reply) {
+            if let Some(value) = view.take_result(already_said, reply) {
                 done(view, value, cx);
             }
         };
-        let closed = |reply| after_close(reply, told);
+        let closed = |reply| after_close(already_said, reply, told);
         self.run_past_close(cx, move |backend| store.run(backend), done, closed);
     }
 
@@ -210,7 +210,7 @@ impl SettingsWindow {
                 if stored.is_err() && !turn.is_newest() {
                     return;
                 }
-                if view.take_result(stored).is_some() {
+                if view.take_result(already_said, stored).is_some() {
                     done(view, cx);
                 }
             },
@@ -218,7 +218,7 @@ impl SettingsWindow {
                 if stored.is_err() && !last.is_newest() {
                     return None;
                 }
-                after_close(stored, |()| told)
+                after_close(already_said, stored, |()| told)
             },
         );
     }
@@ -241,8 +241,12 @@ impl SettingsWindow {
         });
     }
 
-    pub(super) fn take_result<T>(&mut self, result: ApiResult<T>) -> Option<T> {
-        match result {
+    pub(super) fn take_result<T>(
+        &mut self,
+        failed: impl FnOnce(&str) -> String,
+        result: ApiResult<T>,
+    ) -> Option<T> {
+        match result.map_err(not_done(failed)) {
             Ok(value) => Some(value),
             Err(error) => {
                 self.state.message = Some(error.message);
@@ -253,15 +257,24 @@ impl SettingsWindow {
 }
 
 pub(super) fn after_close<T>(
+    failed: impl FnOnce(&str) -> String,
     reply: ApiResult<T>,
     told: impl FnOnce(&T) -> Option<Change>,
 ) -> Option<Change> {
-    match reply {
+    match reply.map_err(not_done(failed)) {
         Ok(value) => told(&value),
         Err(error) => Some(Change::SettingNotStored(error.message)),
     }
 }
 
-fn not_loaded(error: ApiError) -> ApiError {
-    not_done(|reason| ryn_text::text!("settings-not-loaded", reason = reason))(error)
+/// For a step after which the library window loads again also if the step failed, as with Settings
+/// open.
+pub(super) fn after_close_always<T>(
+    failed: impl FnOnce(&str) -> String,
+    reply: ApiResult<T>,
+    change: Change,
+) -> impl Iterator<Item = Change> {
+    [Some(change), after_close(failed, reply, |_| None)]
+        .into_iter()
+        .flatten()
 }

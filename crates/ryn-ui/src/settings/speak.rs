@@ -238,11 +238,11 @@ impl SettingsWindow {
                 Some(stored.map(|()| listen::load_speak(backend, None)))
             },
             |view, reply, _| {
-                if let Some(speak) = view.take_result(reply.flatten()) {
+                if let Some(speak) = view.take_result(voices_not_loaded, reply.flatten()) {
                     view.state.apply_speak(speak);
                 }
             },
-            |reply| after_close(reply, |_| None),
+            |reply| after_close(voices_not_loaded, reply, |_| None),
         );
     }
 
@@ -264,9 +264,9 @@ impl SettingsWindow {
                 },
                 move |view, result, _| {
                     view.state.speak_sample.ended(run);
-                    view.take_result(result);
+                    view.take_result(already_said, result);
                 },
-                |reply| after_close(reply, |()| None),
+                |reply| after_close(already_said, reply, |()| None),
             ),
         }
         cx.notify();
@@ -286,7 +286,7 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let pack = pack.clone();
                     this.call(
-                        |reason| ryn_text::text!("listen-voices-not-loaded", reason = reason),
+                        voices_not_loaded,
                         cx,
                         move |backend| listen::download_pack(backend, &pack, None),
                         |view, speak, _| view.state.apply_speak(speak),
@@ -299,7 +299,7 @@ impl SettingsWindow {
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let pack = pack.clone();
                         this.call(
-                            |reason| ryn_text::text!("listen-voices-not-loaded", reason = reason),
+                            voices_not_loaded,
                             cx,
                             move |backend| listen::stop_pack(backend, &pack, None),
                             |view, speak, _| view.state.apply_speak(speak),
@@ -355,4 +355,8 @@ impl SettingsWindow {
         cx.notify();
         sheet
     }
+}
+
+fn voices_not_loaded(reason: &str) -> String {
+    ryn_text::text!("listen-voices-not-loaded", reason = reason)
 }

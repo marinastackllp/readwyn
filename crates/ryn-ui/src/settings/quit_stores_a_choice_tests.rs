@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use ryn_api::{
     Accent, ApiError, DamagedFile, DeveloperKeyState, DictionaryInfo, DictionaryState, Job,
     Library3dSettings, LibraryInfo, NewReaderApp, PageTheme, PartialBackend, RestoreReport, Script,
-    ScriptFontUse, ServiceInfo, ServiceKey,
+    ScriptFontUse, ServiceInfo, ServiceKey, SpeakSettings,
 };
 
 use super::*;
@@ -14,6 +14,7 @@ use crate::LibraryWindow;
 pub(super) struct ThisMac {
     stored: Mutex<Vec<String>>,
     pub(super) refusal: Mutex<Option<ApiError>>,
+    pub(super) refusal_of_voices: Mutex<Option<ApiError>>,
 }
 
 impl ThisMac {
@@ -64,6 +65,11 @@ impl PartialBackend for ThisMac {
 
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         Ok(vec![library("home"), library("kids")])
+    }
+
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        let refusal = self.refusal_of_voices.lock().unwrap().clone();
+        refusal.map_or_else(|| Ok(SpeakSettings::default()), Err)
     }
 
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
