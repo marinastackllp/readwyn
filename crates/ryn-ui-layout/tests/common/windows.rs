@@ -15,9 +15,8 @@ pub fn count_restarts(vcx: &mut VisualTestContext) -> Shared<()> {
     restarts
 }
 
-/// A chapter of some pages. The layout of a longer one costs more CPU time than the window. A test
-/// of a place that must stay in a new layout needs a longer chapter: in this one, a lost place can
-/// stay on its page.
+/// The layout of a longer chapter costs more CPU time than the window. A test of a place that must
+/// stay in a new layout needs one: here, a lost place can stay on its page.
 pub const PARAGRAPHS: usize = 14;
 
 pub fn lay_out(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {

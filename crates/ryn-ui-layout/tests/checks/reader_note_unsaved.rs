@@ -88,9 +88,12 @@ fn write_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &
     });
 }
 
-/// `new`: the note makes its highlight.
-fn write_first_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, new: bool) {
-    if !new {
+fn write_first_note(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    makes_highlight: bool,
+) {
+    if !makes_highlight {
         return write_note(view, vcx, TYPED);
     }
     update_reader(view, vcx, |r, window, cx| {

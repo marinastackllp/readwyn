@@ -1137,7 +1137,6 @@ fn picture(height: u32, alt: &str, offset: u32) -> RenderBlock {
     })
 }
 
-/// The paragraphs from `at` on become the two cells of one row, `in_cell` paragraphs in each.
 fn with_table(text: &RenderChapter, at: usize, in_cell: usize) -> RenderChapter {
     let mut chapter = text.clone();
     let paragraphs: Vec<TextBlock> = chapter
@@ -1196,7 +1195,7 @@ fn a_line_beside_a_picture_or_in_a_table_that_a_screen_reader_reads_shows() {
     }
 }
 
-/// In a low window, few lines are taller than the view.
+/// A few lines fill more than this window, so a short chapter is sufficient.
 const LOW: f32 = 420.;
 
 fn reads_to_the_end(chapter: RenderChapter, height: f32, voice: bool, last: usize) -> (u64, u64) {

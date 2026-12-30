@@ -851,8 +851,8 @@ fn admin_of(address: &str, state: LinkState) -> Connection {
     }
 }
 
-/// The window with two selected books and a typed tag in their sheet, after the server has each of
-/// `states`: the typed tags and the number of selected books, for each state.
+/// The typed tags of the sheet and the number of selected books, after the server has each of
+/// `states`.
 fn sheet_after(states: &[(&str, LinkState)]) -> Vec<(Option<Vec<String>>, usize)> {
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(numbered_books(3));

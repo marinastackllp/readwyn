@@ -35,7 +35,7 @@ Without the second rule, taffy computes more nodes again. A headless measurement
 
 The test `a_column_at_the_width_that_it_gave_before_is_laid_out_again` of `readwyn_measure_tests` in `src/tree/taffy_tree.rs` asks a column for its size without a width, and then at the width that it gave. With the second rule, the column kept the height of its text on one line. To run it: `cargo nextest run -p taffy --lib readwyn_measure`.
 
-The headless tests `the_*_tab_ends_at_its_last_child` in `crates/ryn-ui-layout/tests/checks/book.rs` open each tab of the book screen at 8 window widths. At each width, the tab and the column end at the bottom of their last child, and the scroll range ends at that bottom plus the page padding. On 2026-12-30, a run at each width from 960 to 1320 px with the second rule failed at 988 and 1158 px (Overview), 1095 and 1158 px (Overview with a short text, Review), and 1260 px (Highlights). The 8 widths include these four.
+The headless tests in the modules `the_*_ends_at_its_last_child` of `crates/ryn-ui-layout/tests/checks/book.rs` open the tabs of the book screen at each window width from 960 to 1320 px, and at 1600 px. At each width, the tab and the column end at the bottom of their last child, and the scroll range ends at that bottom plus the page padding. With the second rule, they fail at 988 and 1158 px (Overview), 1095 and 1158 px (Overview with a short text, Review), and 1260 px (Highlights).
 
 To check the whole change, compare this folder with the crate in the cargo registry.
 

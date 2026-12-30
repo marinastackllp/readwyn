@@ -107,7 +107,6 @@ fn a_quit_asks_about_details_that_the_user_typed_while_the_import_stopped() {
     assert_eq!(vcx.cx.quits(), 1, "nothing is unsaved now");
 }
 
-/// Draws no frame: the next change or key does.
 fn select_both(view: &View, vcx: &mut VisualTestContext) {
     view.update(vcx, |v, cx| {
         v.state.selection.toggle(BookId(1));

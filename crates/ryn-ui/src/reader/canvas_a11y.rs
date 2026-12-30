@@ -921,8 +921,7 @@ fn page_stamp(pages: &[Arc<Page>], index: usize, structure: Option<&PageStructur
 
 type RunsOfPage = Rc<(PageRuns, Vec<SpokenFormula>)>;
 
-/// What the runs of a page that shows come from. A layout keeps its pages for one font, size, and
-/// spacing: each of these gives a new layout.
+/// It holds no font, size, or spacing: a change of one gives a new layout.
 struct RunsKey {
     chapter: u32,
     index: usize,

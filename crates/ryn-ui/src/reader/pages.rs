@@ -1,7 +1,6 @@
 use super::*;
 
-/// The chapters that the counting loads ahead.
-const AHEAD: usize = 4;
+const COUNT_AHEAD: usize = 4;
 
 impl ReaderView {
     pub(super) fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
@@ -171,7 +170,7 @@ impl ReaderView {
                 cx.background_executor().timer(pause).await;
                 let next = this.update_in(cx, |view, window, cx| {
                     let more = view.paginate_slice(window, cx);
-                    let waits = view.model.counting_waits(AHEAD);
+                    let waits = view.model.counting_waits(COUNT_AHEAD);
                     more.then_some(if waits { COUNT_WAIT } else { COUNT_PAUSE })
                 });
                 let Ok(Some(next)) = next else { break };
@@ -198,7 +197,7 @@ impl ReaderView {
         if moving && !near {
             return true;
         }
-        for chapter in self.model.chapters_to_count(AHEAD, moving) {
+        for chapter in self.model.chapters_to_count(COUNT_AHEAD, moving) {
             self.load_for_count(chapter, cx);
         }
         let measure = self.layout_measure(window);

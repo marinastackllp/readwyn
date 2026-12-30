@@ -2226,7 +2226,6 @@ pub fn open(
     open_as(cx, backend, appearance, size(px(width), px(height)), false)
 }
 
-/// [`open`] with the accessibility tree from the first frame.
 pub fn open_a11y(
     cx: &mut TestAppContext,
     backend: Fake,
@@ -2461,7 +2460,6 @@ pub fn open_reader(
     )
 }
 
-/// [`open_reader`] with the accessibility tree from the first frame of the reader.
 pub fn open_reader_a11y(
     cx: &mut TestAppContext,
     fake: Fake,

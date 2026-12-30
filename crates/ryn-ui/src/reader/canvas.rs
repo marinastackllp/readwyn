@@ -112,8 +112,8 @@ fn byte_index(text: &str, chars: usize) -> usize {
 
 type Ink = Option<(f32, f32)>;
 
-/// The widths of the texts in one font and size. A layout asks for the width of each word, and a
-/// page has few fonts: the search in the list is cheaper than a hash of the font.
+/// A layout asks for the width of each word, and a page has few fonts: the search in the list is
+/// cheaper than a hash of the font.
 struct Widths {
     font: FragmentFont,
     size: u32,
