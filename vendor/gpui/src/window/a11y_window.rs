@@ -19,9 +19,9 @@ pub(super) struct OpenTrap {
     inside: Option<FocusId>,
 }
 
-/// Readwyn: the key of the key context of a text area that names the key of its line break:
+/// Readwyn: the key of the key context of an element that asks for the repeats of a held Return:
 /// `return` (Shift-Return too) or `shift_return`.
-pub const BREAKS_LINE: &str = "breaks_line";
+pub const RETURN_REPEATS: &str = "return_repeats";
 
 /// The place of a control that went away, between its tab stops that remain.
 pub(super) struct FocusPlace {
@@ -863,7 +863,7 @@ impl Window {
     }
 
     /// Readwyn: true for a repeat of a held Return or Space that the person did not ask for: the
-    /// press moved the focus or went to another window, or it is a Return that breaks no line.
+    /// press moved the focus or went to another window, or no element asks for the repeats of Return.
     pub(super) fn repeat_does_nothing(&mut self, event: &crate::KeyDownEvent) -> bool {
         let key = &event.keystroke.key;
         if !matches!(key.as_str(), "enter" | "space") {
@@ -872,16 +872,16 @@ impl Window {
         if event.is_held {
             let press = self.held_press.as_ref();
             let stays = press.is_some_and(|(of, focus)| of == key && *focus == self.focus);
-            return !stays || (key == "enter" && !self.breaks_a_line(event.keystroke.modifiers));
+            return !stays || (key == "enter" && !self.return_repeats(event.keystroke.modifiers));
         }
         self.held_press = Some((key.clone(), self.focus));
         false
     }
 
-    /// Readwyn: true if a Return with `modifiers` breaks a line in the element with the focus.
-    fn breaks_a_line(&self, modifiers: crate::Modifiers) -> bool {
+    /// Readwyn: true if the element with the focus asks for the repeats of a Return with `modifiers`.
+    fn return_repeats(&self, modifiers: crate::Modifiers) -> bool {
         let contexts = self.context_stack();
-        let by = contexts.last().and_then(|context| context.get(BREAKS_LINE));
+        let by = contexts.last().and_then(|context| context.get(RETURN_REPEATS));
         match by.map(|by| by.as_ref()) {
             Some("return") => !modifiers.modified() || modifiers == crate::Modifiers::shift(),
             Some("shift_return") => modifiers == crate::Modifiers::shift(),

@@ -130,10 +130,50 @@ fn a_held_return_breaks_a_line_in_the_description_at_each_repeat() {
     let before = lines(vcx);
     hold(vcx, "enter");
     assert_eq!(lines(vcx), before + 1 + REPEATS);
+}
+
+#[test]
+fn a_held_shift_return_breaks_a_line_in_the_description_and_a_held_backspace_takes_it_back() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = edit_sheet(&mut cx);
+    a11y_focus_on(vcx, "Description");
+    let lines = |vcx: &mut VisualTestContext| text_area(vcx).matches('\n').count();
+    let before = lines(vcx);
     hold(vcx, "shift-enter");
-    assert_eq!(lines(vcx), before + 2 * (1 + REPEATS));
-    hold(vcx, "backspace");
     assert_eq!(lines(vcx), before + 1 + REPEATS);
+    hold(vcx, "backspace");
+    assert_eq!(lines(vcx), before);
+}
+
+#[test]
+fn a_held_return_in_the_find_bar_goes_from_match_to_match() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    press(vcx, &shortcut("cmd-f"));
+    let field = focused(vcx);
+    assert_eq!(field.as_ref().map(|(role, _)| *role), Some(Role::TextInput));
+    let mut find = ryn_view::reader::find::Find::new();
+    find.query = "discouragement".into();
+    let matches = 0..10;
+    find.matches = matches
+        .map(|index| BookMatch {
+            chapter: 0,
+            start: index * 20,
+            end: index * 20 + 14,
+        })
+        .collect();
+    find.current = Some(0);
+    find.shown = true;
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.find = Some(find);
+        cx.notify();
+    });
+    hold(vcx, "enter");
+    let current = read_reader(&view, vcx, |r| {
+        r.model.find.as_ref().and_then(|f| f.current)
+    });
+    assert_eq!(current, Some(1 + REPEATS));
+    assert_eq!(focused(vcx), field);
 }
 
 #[test]

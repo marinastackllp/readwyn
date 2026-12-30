@@ -54,7 +54,7 @@ use util::{ResultExt, measure};
 use uuid::Uuid;
 
 mod a11y_window;
-pub use a11y_window::BREAKS_LINE;
+pub use a11y_window::RETURN_REPEATS;
 mod prompts;
 mod wheel_scroll;
 

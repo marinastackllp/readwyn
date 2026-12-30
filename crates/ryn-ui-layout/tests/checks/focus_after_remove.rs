@@ -7,7 +7,6 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::state::Screen;
 
-/// Return again, then a held Return, then a letter.
 fn keys_after(vcx: &mut VisualTestContext) {
     press(vcx, "enter");
     vcx.simulate_event(KeyDownEvent {
@@ -58,7 +57,7 @@ fn rules(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<us
 fn the_keys_after_remove_rule_change_nothing(name: &str, next: &str) {
     let mut cx = TestAppContext::single();
     let (view, vcx, saved) = smart_sheet_with_rules(&mut cx, 2);
-    assert!(tab_to(vcx, name, 60));
+    a11y_focus_on(vcx, name);
     press(vcx, "enter");
     assert_eq!(rules(&view, vcx), Some(2));
     on_the_dialog(vcx);
@@ -89,6 +88,7 @@ fn click_in_row(vcx: &mut VisualTestContext, row: &'static str, x: f32) {
 
 const TWISTY: f32 = 18.;
 const TICK: f32 = 44.;
+const LABEL: f32 = 60.;
 
 fn the_split_sheet_takes_the_focus_of_a_part_that_goes(case: &str) {
     let mut cx = TestAppContext::single();
@@ -105,12 +105,12 @@ fn the_split_sheet_takes_the_focus_of_a_part_that_goes(case: &str) {
         }
         "label" => {
             click_in_row(vcx, "split-row Book Two", TWISTY);
-            assert!(tab_to_named(vcx, "Prelude", 40));
+            a11y_focus_on_role(vcx, Role::Button, "Prelude");
             click_in_row(vcx, "split-row Prelude", TICK);
         }
         _ => {
             click_in_row(vcx, "split-row Book Two", TWISTY);
-            assert!(tab_to_named(vcx, "Chapter 2", 40));
+            a11y_focus_on_role(vcx, Role::Button, "Chapter 2");
             click_in_row(vcx, "split-row Book Two", TWISTY);
         }
     }
@@ -143,26 +143,99 @@ fn a_part_whose_parent_closes_gives_the_focus_to_the_split_sheet() {
 }
 
 #[test]
-fn the_keys_after_remove_author_do_not_merge() {
+fn return_on_the_label_of_a_part_ticks_it_and_a_second_return_splits_nothing() {
     let mut cx = TestAppContext::single();
-    let fake = Fake::new(numbered_books(4));
-    let merges = fake.merges.clone();
-    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 880.);
+    let mut fake = Fake::new(numbered_books(2));
+    fake.outline = Some(crate::omnibus::outline());
+    let splits = fake.splits.clone();
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| v.open_split(cx));
+    a11y_focus_on_role(vcx, Role::Button, "Prelude");
+    press(vcx, "enter");
+    let form = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            let form = v.split_form().expect("the sheet stays open");
+            (form.titles.clone(), form.checked.clone())
+        })
+    };
+    let ticked = form(vcx);
+    assert!(ticked.1[0]);
+    let place = Some((Role::Group, "Prelude".to_owned()));
+    assert_eq!(focused(vcx), place);
+    keys_after(vcx);
+    assert_eq!(focused(vcx), place);
+    assert_eq!(form(vcx), ticked);
+    assert!(splits.lock().unwrap().is_empty());
+    press(vcx, "tab");
+    type_text(vcx, "z");
+    assert!(form(vcx).0[0].contains('z'), "Tab goes on to the title");
+}
+
+#[test]
+fn a_click_on_the_label_of_a_part_puts_the_cursor_into_its_title() {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(numbered_books(2));
+    fake.outline = Some(crate::omnibus::outline());
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| v.open_split(cx));
+    let title = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            v.split_form().expect("the sheet").titles[0].clone()
+        })
+    };
+    click_in_row(vcx, "split-row Prelude", LABEL);
+    type_text(vcx, "z");
+    assert!(title(vcx).contains('z'));
+    click_in_row(vcx, "split-row Prelude", TICK);
+    a11y_focus_on_role(vcx, Role::Button, "Prelude");
+    press(vcx, "enter");
+    let field = bounds(vcx, "split-title Prelude");
+    let edge = gpui::point(field.left() + gpui::px(4.), field.center().y);
+    vcx.simulate_click(edge, gpui::Modifiers::none());
+    settle(vcx);
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
+}
+
+fn books_of_two_authors() -> Fake {
+    let book = |id| detail(row(id, &format!("Book {id}"), &["Anon", "Ann"]));
+    Fake::new(vec![book(2), book(3)])
+}
+
+fn remove_the_first_author_of_a_merge(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 880.);
     update(&view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(2));
         v.state.selection.toggle(BookId(3));
         v.open_merge(cx);
     });
-    click_on(vcx, "merge-authors");
-    type_text(vcx, "Ann");
-    press(vcx, "enter");
-    assert!(tab_to(vcx, "Remove Anon", 60));
+    a11y_focus_on(vcx, "Remove Anon");
     press(vcx, "enter");
     on_the_dialog(vcx);
+    (view, vcx)
+}
+
+#[test]
+fn the_keys_after_remove_author_do_not_merge() {
+    let mut cx = TestAppContext::single();
+    let fake = books_of_two_authors();
+    let merges = fake.merges.clone();
+    let (view, vcx) = remove_the_first_author_of_a_merge(&mut cx, fake);
     keys_after(vcx);
     assert!(merges.lock().unwrap().is_empty());
     let authors = view.read_with(vcx, |v, _| v.merge_form().map(|f| f.authors.clone()));
     assert_eq!(authors, Some(vec!["Ann".to_owned()]));
+}
+
+#[test]
+fn tab_after_remove_author_of_a_merge_goes_on_to_the_next_author() {
+    let mut cx = TestAppContext::single();
+    let fake = books_of_two_authors();
+    let (_view, vcx) = remove_the_first_author_of_a_merge(&mut cx, fake);
     tab_goes_on_to(vcx, "Remove Ann");
 }
 
@@ -177,7 +250,7 @@ fn the_keys_after_a_removed_name_do_not_save_the_details(name: &str, next: &str)
     let (view, vcx) = open_with(&mut cx, Fake::new(vec![tagged(1)]));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    assert!(tab_to_named(vcx, name, 60), "{name}");
+    a11y_focus_on(vcx, name);
     press(vcx, "enter");
     on_the_dialog(vcx);
     let names = |vcx: &mut VisualTestContext| {
@@ -229,7 +302,7 @@ fn the_keys_after_a_removed_name_do_not_save_many_books() {
     let tags = |vcx: &mut VisualTestContext| {
         view.read_with(vcx, |v, _| v.many_form().map(|f| f.tags.names.clone()))
     };
-    assert!(press_to(vcx, "shift-tab", 6, Role::Button, "Remove Tea"));
+    a11y_focus_on(vcx, "Remove Tea");
     press(vcx, "enter");
     on_the_dialog(vcx);
     let before = tags(vcx);
@@ -251,19 +324,17 @@ fn return_after_not_duplicates_does_not_answer_for_the_next_group() {
     for (book, id) in next.books.iter_mut().zip([2, 3]) {
         book.row.id = BookId(id);
     }
-    health.duplicates.push(next);
-    health.duplicate_count = 2;
     let stored = fake.stored_changes.clone();
     let (view, vcx) = open_with(&mut cx, fake);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    assert!(tab_to_named(vcx, "Not duplicates", 60));
+    a11y_focus_on(vcx, "Not duplicates");
     press(vcx, "enter");
     let answers = stored.lock().unwrap().clone();
     assert!(!answers.is_empty());
     // The fake library gives the answered group again.
     update(&view, vcx, |v, _, cx| {
         let health = v.state.health.health.as_mut().expect("the health");
-        health.duplicates.remove(0);
+        health.duplicates = vec![next];
         cx.notify();
     });
     keys_after(vcx);
@@ -303,7 +374,8 @@ fn return_removes_one_of_two_equal_names() {
     let (view, vcx) = open_with(&mut cx, Fake::new(vec![book]));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    assert!(tab_to_named(vcx, "Remove one", 60));
+    click_on(vcx, "edit-well Tags");
+    assert!(press_to(vcx, "shift-tab", 3, Role::Button, "Remove one"));
     press(vcx, "enter");
     on_the_dialog(vcx);
     keys_after(vcx);

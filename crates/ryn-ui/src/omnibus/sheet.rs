@@ -41,6 +41,8 @@ pub(crate) struct SplitSheet {
     pub form: SplitForm,
     titles: HashMap<usize, Entity<TextInput>>,
     focus: FocusHandle,
+    /// The place of the label that Return replaced with a title field.
+    label_place: (Option<usize>, FocusHandle),
     scroll: gpui::ScrollHandle,
     subscriptions: Vec<Subscription>,
 }
@@ -264,6 +266,7 @@ impl LibraryWindow {
             form,
             titles: HashMap::new(),
             focus: cx.focus_handle(),
+            label_place: (None, cx.focus_handle().tab_stop(true)),
             scroll: gpui::ScrollHandle::new(),
             subscriptions: Vec::new(),
         });
@@ -310,13 +313,25 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    fn check_split_label(&mut self, entry: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn check_split_label(
+        &mut self,
+        entry: usize,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.toggle_split_entry(entry, cx);
-        if let Some(sheet) = &self.omnibus.split
+        if let Some(sheet) = &mut self.omnibus.split
             && sheet.form.checked[entry]
             && let Some(input) = sheet.titles.get(&entry)
         {
-            window.focus(&input.focus_handle(cx));
+            // Return in a title field splits the book, so a second Return must not reach it.
+            if matches!(event, ClickEvent::Keyboard(_)) {
+                sheet.label_place.0 = Some(entry);
+                window.focus(&sheet.label_place.1);
+            } else {
+                window.focus(&input.focus_handle(cx));
+            }
         }
     }
 
@@ -963,12 +978,22 @@ impl LibraryWindow {
                     let focus = input.focus_handle(cx);
                     let focused = focus.is_focused(window);
                     let title = row.label.clone();
+                    let (place, held) = &sheet.label_place;
+                    let holds = *place == Some(entry) && held.is_focused(window);
                     ui::inp(t, false, focused)
+                        .when(holds, |d| {
+                            let name = row.label.clone();
+                            d.track_focus(held)
+                                .a11y(gpui::A11y::labeled(gpui::Role::Group, name))
+                        })
                         .debug_selector(move || format!("split-title {title}"))
                         .flex_1()
                         .min_w_0()
                         .cursor_text()
-                        .on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&focus))
+                        .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                            window.focus(&focus);
+                            window.prevent_default();
+                        })
                         .child(
                             div()
                                 .flex_1()
@@ -987,8 +1012,8 @@ impl LibraryWindow {
                         SharedString::from(row.label.clone()),
                         1,
                     ))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.check_split_label(entry, window, cx)
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        this.check_split_label(entry, event, window, cx)
                     }))
                     .into_any_element(),
             };

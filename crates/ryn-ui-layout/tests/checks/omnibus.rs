@@ -455,25 +455,13 @@ fn escape_closes_the_split_sheet_after(
 }
 
 #[test]
-fn return_on_the_label_of_an_entry_puts_the_focus_in_its_title_field() {
+fn return_on_the_label_of_an_entry_keeps_the_focus_at_its_place() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = split_sheet(&mut cx);
-    click_in_row(vcx, "split-row Prelude", 44.);
-    click_in_row(vcx, "split-row Prelude", 44.);
-    assert_eq!(checked(&view, vcx), [1, 3]);
-    press(vcx, "shift-tab");
-    for _ in 0..12 {
-        if checked(&view, vcx).contains(&0) {
-            break;
-        }
-        if focused(vcx).is_some_and(|(_, name)| name == "Prelude") {
-            press(vcx, "enter");
-        } else {
-            press(vcx, "shift-tab");
-        }
-    }
+    a11y_focus_on_role(vcx, Role::Button, "Prelude");
+    press(vcx, "enter");
     assert_eq!(checked(&view, vcx), [0, 1, 3]);
-    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    assert_eq!(focused(vcx), Some((Role::Group, "Prelude".to_owned())));
     press(vcx, "escape");
     view.read_with(vcx, |v, _| assert!(v.split_form().is_none()));
 }

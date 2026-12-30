@@ -492,8 +492,11 @@ impl ReaderView {
                 note_scroll,
             },
             find_ui: ReaderFindUi {
-                find_input: cx
-                    .new(|cx| TextInput::new(text!("reader-find-placeholder"), cx).bare()),
+                find_input: cx.new(|cx| {
+                    TextInput::new(text!("reader-find-placeholder"), cx)
+                        .bare()
+                        .return_repeats()
+                }),
                 focus_find: false,
                 list: ListState::new(0, ListAlignment::Top, px(find::OVERDRAW)),
                 list_target: None,
