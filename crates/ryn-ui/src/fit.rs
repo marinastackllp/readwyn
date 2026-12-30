@@ -403,33 +403,40 @@ impl Element for FitText {
         let fills = self.fills_when_wrapped;
         let keeps_words = self.keeps_words;
         let least_size = self.least_size;
+        let measure = move |known: Option<Pixels>,
+                            available: AvailableSpace,
+                            window: &mut Window| {
+            if keeps_words && known.is_none() && available == AvailableSpace::MinContent {
+                let lines = lines_in(window, &style, &text, None, 0., max);
+                return size(lines.widest, line_height * lines.texts.len().max(1) as f32);
+            }
+            let room = known.or(match available {
+                AvailableSpace::Definite(width) => Some(width),
+                AvailableSpace::MinContent => Some(px(0.)),
+                AvailableSpace::MaxContent => None,
+            });
+            // GPUI also rounds the width of a text up to a whole pixel.
+            let Some(room) = room else {
+                let line = text.replace(line_break::separates_paragraphs, " ");
+                let width = px(width_of(window, &style, &line) + indent);
+                return size(width.ceil(), line_height);
+            };
+            let style = style_in(window, &style, &text, f32::from(room), least_size);
+            let lines = lines_in(window, &style, &text, Some(f32::from(room)), indent, max);
+            let width = known.unwrap_or(box_width(lines.widest, room, lines.texts.len(), fills));
+            size(width, line_height * lines.texts.len().max(1) as f32)
+        };
+        // One layout asks for the same width many times.
+        let mut sizes = Vec::new();
         let layout =
             window.request_measured_layout(Style::default(), move |known, available, window, _| {
-                if keeps_words
-                    && known.width.is_none()
-                    && available.width == AvailableSpace::MinContent
-                {
-                    let lines = lines_in(window, &style, &text, None, 0., max);
-                    return size(lines.widest, line_height * lines.texts.len().max(1) as f32);
+                let asked = (known.width, available.width);
+                if let Some((_, size)) = sizes.iter().find(|(earlier, _)| *earlier == asked) {
+                    return *size;
                 }
-                let room = known.width.or(match available.width {
-                    AvailableSpace::Definite(width) => Some(width),
-                    AvailableSpace::MinContent => Some(px(0.)),
-                    AvailableSpace::MaxContent => None,
-                });
-                // GPUI also rounds the width of a text up to a whole pixel.
-                let Some(room) = room else {
-                    let line = text.replace(line_break::separates_paragraphs, " ");
-                    let width = px(width_of(window, &style, &line) + indent);
-                    return size(width.ceil(), line_height);
-                };
-                let style = style_in(window, &style, &text, f32::from(room), least_size);
-                let lines = lines_in(window, &style, &text, Some(f32::from(room)), indent, max);
-                let width =
-                    known
-                        .width
-                        .unwrap_or(box_width(lines.widest, room, lines.texts.len(), fills));
-                size(width, line_height * lines.texts.len().max(1) as f32)
+                let size = measure(known.width, available.width, window);
+                sizes.push((asked, size));
+                size
             });
         (layout, ())
     }

@@ -223,9 +223,7 @@ fn the_offer_of_the_reader_goes_when_the_font_comes_from_another_window() {
     let fake = middlemarch();
     let shared = fake.script_fonts.clone();
     *shared.lock().unwrap() = script_fonts(false);
-    let (_view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, 1280., 800.);
     assert!(offers_the_japanese_font(vcx), "the font is missing");
     download_in_another_window(shared, vcx);
     assert!(!offers_the_japanese_font(vcx), "the font is there");
@@ -242,9 +240,7 @@ fn the_offer_of_the_reader_says_why_the_download_failed() {
     let fake = middlemarch();
     let shared = fake.script_fonts.clone();
     *shared.lock().unwrap() = script_fonts(false);
-    let (_view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, 1280., 800.);
     let reason = "The download stopped: this computer could not reach the server.";
     for font in shared.lock().unwrap().iter_mut() {
         font.download = DictionaryState::Failed {
@@ -329,8 +325,7 @@ fn space_presses_not_now_in_the_offer_of_the_reader_and_keeps_the_page() {
     let mut fake = middlemarch();
     *fake.script_fonts.lock().unwrap() = script_fonts(false);
     fake.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, 1280., 800.);
     lay_out(&view, vcx);
     assert!(find_node(vcx, Role::Dialog, "This book is in Japanese").is_some());
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);

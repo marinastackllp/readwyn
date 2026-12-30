@@ -28,8 +28,7 @@ fn library_page(
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext, FakeSource) {
     let fake = with_source(two_books(), source_entries());
     let source = fake.source.clone();
-    let (view, vcx) = open(cx, fake, Appearance::default(), width, 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), width, 800.);
     source.set_queue(queue);
     look_at_queue(vcx);
     (view, vcx, source)

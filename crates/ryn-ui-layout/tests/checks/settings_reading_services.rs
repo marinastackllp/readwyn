@@ -149,12 +149,12 @@ fn open_services(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut Visua
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
-    let (view, vcx) = cx.add_window_view(|window, cx| {
-        SettingsWindow::new(Arc::new(TakesKeys), Tab::Services, window, cx)
-    });
-    vcx.simulate_resize(size(px(880.), px(900.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_view(
+        cx,
+        gpui::size(gpui::px(880.), gpui::px(900.)),
+        true,
+        |window, cx| SettingsWindow::new(Arc::new(TakesKeys), Tab::Services, window, cx),
+    );
     (view, vcx)
 }
 

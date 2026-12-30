@@ -1000,7 +1000,7 @@ fn a_page_that_only_holds_its_menu_says_nothing_and_leaves_with_the_menu() {
         heard.iter().any(|s| s.starts_with("The page of"))
     };
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input("Middle");
+    type_text(vcx, "Middle");
     settle(vcx);
     press(vcx, "shift-f10");
     let shown =
@@ -1062,9 +1062,7 @@ fn key_onto(vcx: &mut VisualTestContext, key: &str, wanted: &(Role, String), mos
 #[test]
 fn the_menu_key_opens_the_menu_of_the_book_only_in_the_body_of_its_page() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, middlemarch(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, middlemarch(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     let read = focused(vcx).expect("the first action of the page has the focus");
     assert!(read.1.contains("Middlemarch"), "{read:?}");
@@ -1422,7 +1420,7 @@ fn the_saved_review_is_said_after_a_save_only() {
         said(vcx)
     );
     update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
-    vcx.simulate_input("A calm book.");
+    type_text(vcx, "A calm book.");
     settle(vcx);
     update(&view, vcx, |v, _, cx| v.save_review(cx));
     assert!(
@@ -1465,7 +1463,7 @@ fn a_new_shelf_closes_its_menu_and_gives_the_focus_back() {
         field.as_ref().is_some_and(|(r, _)| *r == Role::TextInput),
         "Tab reaches the field of a new shelf: {field:?}"
     );
-    vcx.simulate_input("Comics");
+    type_text(vcx, "Comics");
     press(vcx, "enter");
     assert!(
         said(vcx).iter().any(|s| s == "Added to Comics"),
@@ -1489,14 +1487,13 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_presses_it() {
         description: Some(text),
         ..long_detail(row(1, "Middlemarch", &["George Eliot"]))
     };
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         &mut cx,
         Fake::new(vec![detail]),
         Appearance::default(),
         974.,
         680.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| {
         v.select_book(BookId(1), cx);
         v.state.notices.message = Some("Applied 2 changes from Kindle.".to_owned());
@@ -1544,14 +1541,13 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_behind_a_sheet_does_no
         description: Some(text),
         ..long_detail(row(1, "Middlemarch", &["George Eliot"]))
     };
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         &mut cx,
         Fake::new(vec![detail]),
         Appearance::default(),
         974.,
         680.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
     assert!(
