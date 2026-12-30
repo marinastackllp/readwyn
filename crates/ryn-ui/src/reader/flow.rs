@@ -65,7 +65,11 @@ impl ReaderView {
     }
 
     pub fn scroll_by(&mut self, dy: f32, cx: &mut Context<Self>) {
-        if !self.model.scroll_by(dy) {
+        self.scroll_by_with(dy, true, cx);
+    }
+
+    fn scroll_by_with(&mut self, dy: f32, moves_caret: bool, cx: &mut Context<Self>) {
+        if !self.model.scroll_by_with(dy, moves_caret) {
             return;
         }
         self.close_footnote();
@@ -92,14 +96,19 @@ impl ReaderView {
         self.page_font_size() * self.line_spacing()
     }
 
-    pub(super) fn scroll_page(&mut self, direction: Direction, cx: &mut Context<Self>) {
+    pub(super) fn scroll_page(
+        &mut self,
+        direction: Direction,
+        moves_caret: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(geometry) = self.model.pages.geometry else {
             return;
         };
         let step = flow::page_step(geometry.view_height, self.line_height());
         match direction {
-            Direction::Forward => self.scroll_by(step, cx),
-            Direction::Backward => self.scroll_by(-step, cx),
+            Direction::Forward => self.scroll_by_with(step, moves_caret, cx),
+            Direction::Backward => self.scroll_by_with(-step, moves_caret, cx),
         }
     }
 

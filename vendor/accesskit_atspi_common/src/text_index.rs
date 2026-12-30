@@ -61,8 +61,8 @@ pub(crate) struct TextIndex {
 }
 
 /// Whether the text of every document stays the same after `update`: each node of the
-/// update is a node of the tree that changes nothing but its text selection. A move of
-/// the caret thus keeps the index.
+/// update is a node of the tree that changes nothing but its text selection or its place
+/// to read on from (`flow_to`). A move of the caret thus keeps the index.
 pub(crate) fn update_keeps_text(state: &TreeState, update: &TreeUpdate) -> bool {
     update.tree.is_none()
         && update.nodes.iter().all(|(id, new)| {
@@ -79,13 +79,15 @@ fn same_but_text_selection(old: &Node, new: &Node) -> bool {
     if old == new {
         return true;
     }
-    if old.text_selection() == new.text_selection() {
+    if old.text_selection() == new.text_selection() && old.flow_to() == new.flow_to() {
         return false;
     }
     let mut old = old.clone();
     let mut new = new.clone();
-    old.clear_text_selection();
-    new.clear_text_selection();
+    for node in [&mut old, &mut new] {
+        node.clear_text_selection();
+        node.clear_flow_to();
+    }
     old == new
 }
 

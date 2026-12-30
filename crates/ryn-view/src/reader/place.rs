@@ -293,8 +293,8 @@ impl ReaderPlace {
         self.held.relaid()
     }
 
-    /// The caret that a layout placed and that nothing moved since.
-    fn placed_caret(&self) -> Option<PlacedCaret> {
+    /// The caret that the reader placed and that nothing moved since.
+    pub(super) fn placed_caret(&self) -> Option<PlacedCaret> {
         let placed = self.held.placed_caret();
         placed.filter(|placed| self.a11y_caret == Some(placed.at))
     }
@@ -308,13 +308,6 @@ impl ReaderPlace {
             for_other_chapter,
         }));
         self.a11y_caret = place;
-    }
-
-    pub(super) fn move_by_scroll(&mut self, forward: bool) {
-        if self.placed_caret().is_some() {
-            self.a11y_caret = None;
-        }
-        self.held.turn(forward);
     }
 
     /// `read`: see [`super::held::HeldPlace::jump`].
@@ -766,11 +759,7 @@ impl ReaderModel {
         ) || settings.view != self.doc.settings.view;
         if relayout {
             if self.place.target().is_none() {
-                // The view Scroll ignores a caret of another chapter: it reads from the first line
-                // in view, which goes with each scroll. A caret at the place would stay behind.
-                if settings.view == ReadingView::Pages {
-                    self.leave_old_caret();
-                }
+                self.leave_old_caret();
                 self.show_again(self.place_to_show());
             }
             self.place.scroll_y = 0.0;
@@ -1130,6 +1119,10 @@ mod turn_caret_tests;
 #[cfg(test)]
 #[path = "place_caret_after_a_layout_tests.rs"]
 mod caret_after_a_layout_tests;
+
+#[cfg(test)]
+#[path = "place_read_on_after_a_move_tests.rs"]
+mod read_on_after_a_move_tests;
 
 #[cfg(test)]
 #[path = "place_reading_place_tests.rs"]
