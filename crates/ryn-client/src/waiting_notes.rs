@@ -181,6 +181,26 @@ impl WaitingNotes {
         })
     }
 }
+    /// Call it after the save. The library can have had a text that still waits: the file did not lose
+    /// it, or the reply was lost. Below the later note, the user would see it again.
+    pub(crate) fn end_replaced(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        highlight: &str,
+        replaced: &[Option<String>],
+    ) {
+        let is_replaced = |note: &WaitingNote| {
+            note.is_of(library, book, Some(highlight)) && replaced.contains(&note.text)
+        };
+        if !self.read().iter().any(is_replaced) {
+            return;
+        }
+        if let Err(error) = self.update(|notes| notes.retain(|note| !is_replaced(note))) {
+            log::warn!("a replaced note still waits in the file: {}", error.message);
+        }
+    }
+
 
 impl Client {
     pub(crate) fn after_waiting_notes<T>(

@@ -300,6 +300,24 @@ fn a_stored_note_leaves_the_file_also_if_a_later_note_changed_it_there() {
 }
 
 #[test]
+fn a_stored_note_that_stays_in_the_file_does_not_come_back_after_a_change() {
+    for later in [Some("Read this again and more"), None] {
+        let mut app = App::new();
+        app.set_note(None, TYPED);
+        let client = &app.mac.client;
+        // The library has the note, but the file did not lose it.
+        client.keep_waiting_notes(&[app.typed()], &[]).unwrap();
+        let change = HighlightChange::note(later.map(str::to_owned)).over(Some(TYPED));
+        client
+            .update_highlight(&app.library, app.book, &app.highlight, &change)
+            .unwrap();
+        app.start_again();
+        assert_eq!(app.note().as_deref(), later);
+        assert_eq!(app.in_the_file(), []);
+    }
+}
+
+#[test]
 fn a_note_that_no_place_takes_comes_back() {
     let app = App::new();
     std::fs::create_dir(app.file()).unwrap();

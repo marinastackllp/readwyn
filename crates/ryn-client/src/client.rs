@@ -1140,6 +1140,33 @@ impl Client {
         )
     }
 
+    fn send_highlight_change(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        id: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<ChangedNote> {
+        if self.offline.is_open(library, book) {
+            return self.offline.queue_update(library, book, id, change);
+        }
+        let queue = || self.offline.queue_update(library, book, id, change);
+        if self.remote_wired().is_none() {
+            return self.change(|b| b.update_highlight(library, book, id, change), queue);
+        }
+        let mark = Offline::new_mark();
+        let update = Queued::Update {
+            library: library.clone(),
+            book,
+            id: id.to_owned(),
+            change: change.clone(),
+        };
+        self.change(
+            |b| self.offline.send_update(b, &mark, &update),
+            || self.offline.queue_lost(&update, &mark, queue),
+        )
+    }
+
     pub(crate) fn read_book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
         let seen = self.offline.changes_of(library, book);
         match self.lib(|b| b.book(library, book)) {
@@ -2672,24 +2699,12 @@ impl NotebookCalls for Client {
             self.waiting_notes
                 .keep_later_save(library, book, Some(id), text.as_deref())?;
         }
-        if self.offline.is_open(library, book) {
-            return self.offline.queue_update(library, book, id, change);
+        let changed = self.send_highlight_change(library, book, id, change)?;
+        if change.note.is_some() {
+            self.waiting_notes
+                .end_replaced(library, book, id, &change.replaces);
         }
-        let queue = || self.offline.queue_update(library, book, id, change);
-        if self.remote_wired().is_none() {
-            return self.change(|b| b.update_highlight(library, book, id, change), queue);
-        }
-        let mark = Offline::new_mark();
-        let update = Queued::Update {
-            library: library.clone(),
-            book,
-            id: id.to_owned(),
-            change: change.clone(),
-        };
-        self.change(
-            |b| self.offline.send_update(b, &mark, &update),
-            || self.offline.queue_lost(&update, &mark, queue),
-        )
+        Ok(changed)
     }
 
     fn highlight_to_delete(
