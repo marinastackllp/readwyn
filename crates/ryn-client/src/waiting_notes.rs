@@ -1,6 +1,7 @@
 //! The typed notes and reviews that the app could not store before its end. Their library gets them before
 //! the app shows a page of it: a save on an older page would replace them.
 
+use std::borrow::Borrow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,11 +11,13 @@ use ryn_api::calls::*;
 use ryn_api::fault::io_error;
 use ryn_api::{
     ApiError, ApiResult, BookId, ErrorKind, LibraryId, NoteEnd, ReviewAnswer, ReviewStep,
-    Timestamp, WaitingNote,
+    Timestamp, WaitingNote, review_text,
 };
 use ryn_core::config::{set_aside, write_if_changed};
+use serde::{Deserialize, Serialize};
 
 use crate::client::{Client, can_have_run};
+use crate::offline::Offline;
 
 enum Took {
     Text,
@@ -25,7 +28,6 @@ enum Took {
 pub(crate) struct StoredNotes {
     pub(crate) ends: Vec<NoteEnd>,
     left: Vec<WaitingNote>,
-    ended: Vec<WaitingNote>,
     without_text: Vec<WaitingNote>,
 }
 
@@ -35,19 +37,52 @@ pub(crate) struct WaitingNotes {
     pub(crate) shown: Mutex<HashSet<LibraryId>>,
     pub(crate) come_first: AtomicBool,
     typed_now: Mutex<Vec<WaitingNote>>,
+    /// The IDs of the entries that the start ended. The file can still have them.
+    ended: Mutex<HashSet<String>>,
 }
 
-fn remove_each(notes: &mut Vec<WaitingNote>, old: &[WaitingNote]) {
+/// Two entries can have the same text, also from two processes: only the ID says which one it is.
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    #[serde(default = "Offline::new_mark")]
+    id: String,
+    #[serde(flatten)]
+    note: WaitingNote,
+}
+
+impl Entry {
+    fn new(note: &WaitingNote) -> Self {
+        Self {
+            id: Offline::new_mark(),
+            note: note.clone(),
+        }
+    }
+}
+
+impl Borrow<WaitingNote> for Entry {
+    fn borrow(&self) -> &WaitingNote {
+        &self.note
+    }
+}
+
+fn remove_each<T: Borrow<WaitingNote>>(notes: &mut Vec<T>, old: &[WaitingNote]) {
     for old in old {
-        let equal = notes.iter().rposition(|note| note == old);
-        let changed = || notes.iter().rposition(|note| note.is_same_entry(old));
+        let equal = notes.iter().rposition(|note| note.borrow() == old);
+        let changed = || {
+            let mut notes = notes.iter();
+            notes.rposition(|note| note.borrow().is_same_entry(old))
+        };
         if let Some(at) = equal.or_else(changed) {
             notes.remove(at);
         }
     }
 }
 
-fn parse(bytes: &[u8]) -> serde_json::Result<Vec<WaitingNote>> {
+fn waits(end: NoteEnd) -> bool {
+    matches!(end, NoteEnd::Left | NoteEnd::NoReply)
+}
+
+fn parse(bytes: &[u8]) -> serde_json::Result<Vec<Entry>> {
     serde_json::from_slice(bytes)
 }
 
@@ -58,6 +93,7 @@ impl WaitingNotes {
             shown: Mutex::default(),
             come_first: AtomicBool::new(false),
             typed_now: Mutex::default(),
+            ended: Mutex::default(),
         }
     }
 
@@ -70,6 +106,11 @@ impl WaitingNotes {
     }
 
     fn read(&self) -> Vec<WaitingNote> {
+        let entries = self.entries().into_iter();
+        entries.map(|entry| entry.note).collect()
+    }
+
+    fn entries(&self) -> Vec<Entry> {
         let notes = self.bytes().and_then(|bytes| {
             let notes = bytes.map_or(Ok(Vec::new()), |bytes| parse(&bytes));
             notes.map_err(|error| ApiError::other(error.to_string()))
@@ -80,10 +121,10 @@ impl WaitingNotes {
         })
     }
 
-    fn update(&self, change: impl FnOnce(&mut Vec<WaitingNote>)) -> ApiResult<()> {
+    fn update(&self, change: impl FnOnce(&mut Vec<Entry>)) -> ApiResult<()> {
         // Another copy of the app can write the file too.
         let _lock = ryn_api::fs_temp::hold_lock(&self.file.with_extension("lock"));
-        let old = match self.bytes()? {
+        let mut notes = match self.bytes()? {
             None => Vec::new(),
             Some(bytes) => match parse(&bytes) {
                 Ok(notes) => notes,
@@ -93,12 +134,12 @@ impl WaitingNotes {
                 }
             },
         };
-        let mut notes = old.clone();
+        let had_notes = !notes.is_empty();
         change(&mut notes);
-        if notes == old {
-            return Ok(());
-        }
         if notes.is_empty() {
+            if !had_notes {
+                return Ok(());
+            }
             // Not an empty list: a full disk refuses a new file, but it can remove this one.
             return ryn_api::fs_retry::remove_file(&self.file)
                 .map_err(|error| io_error(&self.file, &error));
@@ -112,7 +153,7 @@ impl WaitingNotes {
         self.update(|notes| {
             remove_each(notes, remove);
             // The newest one is last: `store_in_libraries` asks for that order.
-            notes.extend_from_slice(add);
+            notes.extend(add.iter().map(Entry::new));
         })
     }
 
@@ -131,22 +172,43 @@ impl WaitingNotes {
             remove_each(notes, typed);
             let mut decided = typed.to_vec();
             remove_each(&mut decided, &stored.without_text);
-            notes.retain(|older| !decided.iter().any(|note| note.is_over(older)));
-            notes.retain(|note| note.highlight.is_some() || !stored.left.contains(note));
-            notes.extend_from_slice(&stored.left);
+            notes.retain(|older| !decided.iter().any(|note| note.is_over(&older.note)));
+            notes.retain(|Entry { note, .. }| {
+                note.highlight.is_some() || !stored.left.contains(note)
+            });
+            notes.extend(stored.left.iter().map(Entry::new));
         })
     }
 
-    pub(crate) fn undecided_reviews(
+    /// The page shows a review that the library did not take yet instead of `stored`: it is the last
+    /// one, below the ones that it replaces and the ones that wait for a decision.
+    pub(crate) fn reviews_of_page(
         &self,
         library: &LibraryId,
         book: BookId,
         stored: Option<&str>,
+        is_away: bool,
     ) -> Vec<WaitingNote> {
         let typed = self.typed_now.lock();
         let mut notes = self.read();
         remove_each(&mut notes, &typed);
         notes.retain(|note| note.is_of(library, book, None));
+        let is_not_stored = |note: &mut WaitingNote| match note.review_step(stored) {
+            ReviewStep::Store => true,
+            // The offline copy can have a text that the library does not have.
+            ReviewStep::Done => is_away && review_text(note.text.as_deref()) == review_text(stored),
+            ReviewStep::KeepBoth => false,
+        };
+        if let Some(newest) = notes.pop_if(is_not_stored) {
+            let text = newest.text.as_deref();
+            notes.retain(|older| {
+                let mut after = older.clone();
+                after.keep_later_save(text);
+                newest.is_over(older) || after.review_step(text) == ReviewStep::KeepBoth
+            });
+            notes.push(newest);
+            return notes;
+        }
         let is_undecided = |(at, note): &(usize, &WaitingNote)| match note.review_step(stored) {
             ReviewStep::Done => false,
             ReviewStep::KeepBoth => true,
@@ -162,6 +224,16 @@ impl WaitingNotes {
         undecided.map(|(_, note)| note.clone()).collect()
     }
 
+    pub(crate) fn drop_ended(&self) {
+        let ended = self.ended.lock();
+        if ended.is_empty() {
+            return;
+        }
+        if let Err(error) = self.update(|notes| notes.retain(|entry| !ended.contains(&entry.id))) {
+            log::warn!("stored notes still wait in the file: {}", error.message);
+        }
+    }
+
     /// Call it before the save: the process can end between the two.
     pub(crate) fn keep_later_save(
         &self,
@@ -175,8 +247,8 @@ impl WaitingNotes {
             return Ok(());
         }
         self.update(|notes| {
-            for note in notes.iter_mut().filter(|note| is_of(note)) {
-                note.keep_later_save(text);
+            for entry in notes.iter_mut().filter(|entry| is_of(&entry.note)) {
+                entry.note.keep_later_save(text);
             }
         })
     }
@@ -214,15 +286,21 @@ impl Client {
 
     /// Call it with the lock of `shown`. `false`: no note of the library waited.
     fn store_notes_of(&self, library: &LibraryId) -> bool {
-        let mut notes = self.waiting_notes.read();
-        notes.retain(|note| note.library == *library);
-        if notes.is_empty() {
+        let mut entries = self.waiting_notes.entries();
+        entries.retain(|entry| entry.note.library == *library);
+        if entries.is_empty() {
             return false;
         }
-        let stored = self.store_in_libraries(&notes);
-        if let Err(error) = self.waiting_notes.change(&[], &stored.ended) {
-            log::warn!("stored notes still wait in the file: {}", error.message);
-        }
+        // A second store would put them below a later note of another computer.
+        let ended = self.waiting_notes.ended.lock().clone();
+        entries.retain(|entry| !ended.contains(&entry.id));
+        let notes: Vec<_> = entries.iter().map(|entry| entry.note.clone()).collect();
+        let ends = self.store_in_libraries(&notes).ends;
+        let ended = entries.into_iter().zip(ends);
+        let ended = ended.filter(|(_, end)| !waits(*end));
+        let ids = ended.map(|(entry, _)| entry.id);
+        self.waiting_notes.ended.lock().extend(ids);
+        self.waiting_notes.drop_ended();
         true
     }
 
@@ -300,9 +378,8 @@ impl Client {
             ..StoredNotes::default()
         };
         for (note, end) in notes.into_iter().zip(&ends) {
-            match end {
-                NoteEnd::Left | NoteEnd::NoReply => stored.left.push(note),
-                NoteEnd::InLibrary | NoteEnd::BehindNewer => stored.ended.push(note),
+            if waits(*end) {
+                stored.left.push(note);
             }
         }
         stored.ends = ends;

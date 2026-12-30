@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::slice::from_ref;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_api::calls::*;
 use ryn_api::{BookId, HighlightChange, LibraryId, NewHighlight, NoteEnd, WaitingNote};
@@ -64,6 +65,14 @@ impl App {
         }
     }
 
+    fn typed_note_over(&self, replaces: &[Option<&str>]) -> WaitingNote {
+        let replaces = replaces.iter().map(|note| note.map(str::to_owned));
+        WaitingNote {
+            replaces: replaces.collect(),
+            ..self.typed()
+        }
+    }
+
     fn typed_review(&self, text: Option<&str>, replaces: &[Option<&str>]) -> WaitingNote {
         let replaces = replaces.iter().map(|review| review.map(str::to_owned));
         WaitingNote {
@@ -123,6 +132,14 @@ impl App {
             .unwrap();
     }
 
+    fn set_note_on_another_computer(&self, over: &str, note: &str) {
+        let change = HighlightChange::note(Some(note.into())).over(Some(over));
+        let library = self.mac.server.core();
+        library
+            .update_highlight(&self.library, self.book, &self.highlight, &change)
+            .unwrap();
+    }
+
     fn file(&self) -> PathBuf {
         self.mac.paths().app_support.join("waiting-notes.json")
     }
@@ -137,11 +154,15 @@ impl App {
         }
     }
 
-    /// The disk of the library is gone while `run` runs.
-    fn without_the_library<T>(&self, run: impl FnOnce(&Client) -> T) -> T {
+    fn library_folder(&self) -> PathBuf {
         let libraries = self.mac.client.libraries().unwrap();
         let folder = libraries.iter().find(|l| l.id == self.library);
-        let folder = folder.unwrap().data_folder.clone();
+        folder.unwrap().data_folder.clone()
+    }
+
+    /// The disk of the library is gone while `run` runs.
+    fn without_the_library<T>(&self, run: impl FnOnce(&Client) -> T) -> T {
+        let folder = self.library_folder();
         let away = folder.with_extension("away");
         std::fs::rename(&folder, &away).unwrap();
         let result = run(&self.mac.client);
@@ -297,6 +318,127 @@ fn a_stored_note_leaves_the_file_also_if_a_later_note_changed_it_there() {
     // Before the first page: that page would give the library the rest of the file.
     assert_eq!(app.in_the_file(), []);
     assert_eq!(app.note(), Some(format!("{TYPED}\n\nOld")));
+}
+
+#[test]
+fn a_stored_note_that_stays_in_the_file_does_not_come_back_after_a_change() {
+    let of_others = "Newer";
+    let joined = format!("{of_others}\n\n{TYPED}");
+    for (before, by_others, shown) in [
+        (None, None, TYPED),
+        (Some(of_others), None, joined.as_str()),
+        (None, Some(of_others), of_others),
+    ] {
+        let more = Some(format!("{shown} and more"));
+        for (later, page_ends_it) in [(more.clone(), false), (None, false), (more, true)] {
+            let way = format!("{before:?}, {by_others:?}, {later:?}, {page_ends_it}");
+            let mut app = App::new();
+            app.quit_without_the_library();
+            if let Some(before) = before {
+                app.set_note(None, before);
+            }
+            let waiting = std::fs::read(app.file()).unwrap();
+            app.start_again();
+            std::fs::write(app.file(), &waiting).unwrap();
+            if let Some(by_others) = by_others {
+                app.set_note_on_another_computer(TYPED, by_others);
+            }
+            assert_eq!(app.note().as_deref(), Some(shown), "{way}");
+            assert_eq!(app.in_the_file(), [], "{way}");
+            if !page_ends_it {
+                std::fs::write(app.file(), &waiting).unwrap();
+            }
+            let change = HighlightChange::note(later.clone()).over(Some(shown));
+            let client = &app.mac.client;
+            client
+                .update_highlight(&app.library, app.book, &app.highlight, &change)
+                .unwrap();
+            assert_eq!(app.in_the_file(), [], "{way}");
+            app.start_again();
+            assert_eq!(app.note(), later, "{way}");
+        }
+    }
+}
+
+/// Linux starts a second process of the app at each start without a file.
+#[test]
+fn a_text_that_another_window_left_waits_also_if_this_window_stored_the_same_one() {
+    let mut app = App::new();
+    app.quit_without_the_library();
+    app.start_again();
+    app.set_note(Some(TYPED), "X");
+    let second = app.mac.client_beside_the_server();
+    let again = [app.typed_note_over(&[Some("X")])];
+    app.without_the_library(|_| {
+        second.keep_waiting_notes(&again, &[]).unwrap();
+        assert_eq!(second.store_waiting_notes(&again), []);
+    });
+    drop(second);
+    app.set_note(Some("X"), "X2");
+    assert_eq!(app.in_the_file().len(), 1);
+    app.start_again();
+    assert_eq!(app.note(), Some(format!("X2\n\n{TYPED}")));
+}
+
+#[test]
+fn a_start_that_loses_the_library_keeps_the_text_that_it_did_not_store() {
+    let mut app = App::new();
+    let note = |text: &str, over: Option<&str>| WaitingNote {
+        text: Some(text.into()),
+        ..app.typed_note_over(&[over])
+    };
+    let waiting = [note("A", None), note("B", Some("A")), note("A", Some("B"))];
+    app.mac.client.keep_waiting_notes(&waiting, &[]).unwrap();
+    let folder = app.library_folder();
+    let away = folder.with_extension("away");
+    let (from, to) = (folder.clone(), away.clone());
+    let stores = AtomicUsize::new(0);
+    app.mac.server.watch_calls(move |call| {
+        let is_store = format!("{call:?}").contains("Update");
+        if is_store && stores.fetch_add(1, Ordering::SeqCst) == 2 {
+            std::fs::rename(&from, &to).unwrap();
+        }
+    });
+    let client = app.mac.client_beside_the_server();
+    client.store_notes_of_last_run().unwrap();
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::rename(&away, &folder).unwrap();
+    let waits = app.in_the_file();
+    let texts: Vec<_> = waits.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(texts, [Some("A")]);
+    app.start_again();
+    assert_eq!(app.note().as_deref(), Some("B\n\nA"));
+}
+
+#[test]
+fn a_save_ends_no_waiting_note_that_is_newer_or_that_the_library_did_not_have() {
+    let mut app = App::new();
+    let note = |text: &str, replaces: &[Option<&str>]| WaitingNote {
+        text: Some(text.into()),
+        ..app.typed_note_over(replaces)
+    };
+    let (first, last) = (note("B", &[None, Some("A")]), note("A", &[None]));
+    let waiting = [first.clone(), last.clone()];
+    app.mac.client.keep_waiting_notes(&waiting, &[]).unwrap();
+    app.start_process();
+    let change = first.change();
+    let (library, id) = (&app.library, &app.highlight);
+    let client = &app.mac.client;
+    client
+        .update_highlight(library, app.book, id, &change)
+        .unwrap();
+    assert!(app.in_the_file().iter().any(|kept| kept.has_text_of(&last)));
+    app.start_again();
+    assert_eq!(app.note().as_deref(), Some("B\n\nA"));
+
+    let mut app = App::new();
+    app.quit_without_the_library();
+    app.start_process();
+    app.without_the_library(|client| client.store_notes_of_last_run().unwrap());
+    app.set_note(None, "Later");
+    assert_eq!(app.in_the_file().len(), 1, "the library never had it");
+    app.start_again();
+    assert_eq!(app.note(), Some(format!("Later\n\n{TYPED}")));
 }
 
 #[test]
@@ -457,6 +599,30 @@ fn a_quit_puts_no_typed_review_over_another_one_and_each_page_gives_it() {
     assert_eq!(app.undecided(), []);
     app.mac.client.keep_waiting_notes(&[], &typed).unwrap();
     assert_eq!(app.in_the_file(), []);
+}
+
+#[test]
+fn a_review_that_the_library_did_not_take_yet_is_the_last_one_of_the_page() {
+    let mut app = App::new();
+    app.start_process();
+    app.set_review(Some("Old"));
+    assert_eq!(app.undecided(), []);
+    let older = app.typed_review(Some("one"), &[Some("Old")]);
+    let replaced = app.typed_review(Some("two"), &[Some("Old")]);
+    let newest = app.typed_review(Some(TYPED), &[Some("Old"), Some("two")]);
+    let waiting = [older, replaced, newest];
+    app.without_the_library(|client| {
+        client.keep_waiting_notes(&waiting, &[]).unwrap();
+        client.store_notes_of_last_run().unwrap();
+        client.book(&app.library, app.book).unwrap();
+    });
+    let client = &app.mac.client;
+    // A window closed: no field shows the texts now.
+    assert_eq!(client.store_waiting_notes(&[]), []);
+    assert_eq!(app.undecided(), waiting);
+    app.set_review(Some(TYPED));
+    let is_newest = |note: &WaitingNote| note.text.as_deref() == Some(TYPED);
+    assert!(!app.undecided().iter().any(is_newest), "the library has it");
 }
 
 #[test]
