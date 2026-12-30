@@ -70,6 +70,24 @@ const READ_ON: Step = ("VoiceOver reads on", |r| {
 });
 const A_LITTLE_BACK: Step = ("a small scroll back", |r| scroll(r, -600.0, true));
 const TO_PAGES: Step = ("the pages", |r| r.use_shape(ONE));
+const LOOK_BACK: Step = ("a look with the caret of the screen reader", |r| {
+    r.look((0, 30));
+    r.model.place.a11y_caret = Some((0, 30));
+    r.frame();
+});
+/// The place of the reading shows again, but not at the top.
+const END_LOOK: Step = ("a scroll that ends the look", |r| {
+    scroll(r, 900.0, true);
+    assert_eq!(r.model.place.back_to, None);
+    r.frame();
+});
+const TO_END: Step = ("a scroll to the end", |r| scroll(r, 20_000.0, true));
+const NEAR_END: Step = ("a scroll to the last but one screen", |r| {
+    scroll(r, 20_000.0, true);
+    scroll(r, -300.0, true);
+});
+const SMALLER_WINDOW: Step = ("a smaller window", |r| r.resize(6));
+const LARGER_WINDOW: Step = ("a larger window", |r| r.resize(20));
 
 /// The place that a reading from `from` would store in place of the one that shows.
 fn goes_away(model: &ReaderModel, from: Caret) -> Caret {
@@ -90,13 +108,20 @@ fn goes_away(model: &ReaderModel, from: Caret) -> Caret {
 #[test]
 fn a_reading_from_the_caret_stays_on_what_shows_after_a_move_or_a_layout() {
     let user = Some((0, 77));
-    let cases: [(Shape, Caret, &[Step]); 8] = [
+    let cases: [(Shape, Caret, &[Step]); 11] = [
         (COLUMN, user, &[SCROLL]),
         (COLUMN, user, &[SCROLL_BACK]),
         (COLUMN, user, &[SCROLL, SCROLL, SCROLL_BACK]),
         (COLUMN, user, &[SCROLL, A_LITTLE_BACK, LARGER]),
         (COLUMN, user, &[READ_ON, TO_PAGES]),
         (COLUMN, user, &[ARROW_SCROLL, SCROLL, LARGER]),
+        (COLUMN, user, &[LOOK_BACK, END_LOOK]),
+        (COLUMN, user, &[TO_END, SMALLER_WINDOW]),
+        (
+            COLUMN,
+            user,
+            &[NEAR_END, ARROW_SCROLL, LARGER_WINDOW, TO_PAGES],
+        ),
         (ONE, None, &[HEAR, LARGER]),
         (ONE, None, &[HEAR, TO_COLUMN]),
     ];
@@ -120,6 +145,15 @@ fn after(shape: Shape, caret: Caret, steps: &[Step]) -> Reading {
         act(&mut reading);
     }
     reading
+}
+
+/// The line starts at 75: a reading from there stores a place before the one of the reading.
+#[test]
+fn a_caret_of_the_reader_is_not_before_the_place_on_its_line() {
+    let reading = after(ONE, None, &[HEAR, TO_COLUMN]);
+    let first = reading.model.first_line_in_view();
+    assert_eq!(first, Some((0, 75)));
+    assert_eq!(reading.model.place.a11y_caret, Some((0, 77)));
 }
 
 /// The caret stays behind, and the document names what shows.

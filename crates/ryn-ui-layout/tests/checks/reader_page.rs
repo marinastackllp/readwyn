@@ -309,6 +309,40 @@ fn a_screen_reader_that_reads_on_after_a_turn_with_an_arrow_keeps_the_stored_pla
     assert_eq!(stored(&view, vcx), turned_to);
 }
 
+/// Page Down shows the place of the reading again, so the view goes back to it.
+#[test]
+fn a_screen_reader_that_reads_on_after_a_look_at_a_match_keeps_the_stored_place() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+    use_view(&view, vcx, ReadingView::Scroll);
+    for _ in 0..3 {
+        press(vcx, "pagedown");
+    }
+    rest(vcx);
+    let read_to = stored(&view, vcx);
+    let start = read_to - 1700;
+    update_reader(&view, vcx, |r, _, cx| {
+        let mut find = Find::new();
+        find.matches = vec![BookMatch {
+            chapter: 0,
+            start,
+            end: start + 14,
+        }];
+        r.model.find = Some(find);
+        r.show_match(0, cx);
+    });
+    settle(vcx);
+    update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
+    settle(vcx);
+    assert!(read_reader(&view, vcx, |r| r.back_place()).is_some());
+    press(vcx, "pagedown");
+    rest(vcx);
+    assert_eq!(read_reader(&view, vcx, |r| r.back_place()), None);
+    assert_eq!(stored(&view, vcx), read_to);
+    read_on(vcx);
+    assert_eq!(stored(&view, vcx), read_to);
+}
+
 /// The reading of VoiceOver puts no caret. The page that shows starts before the stored place.
 #[test]
 fn a_screen_reader_that_reads_on_after_a_larger_text_keeps_the_stored_place() {

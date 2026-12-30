@@ -2896,9 +2896,8 @@ mod readwyn_tests {
         assert_eq!(crate::text_index::builds() - builds, 2);
     }
 
-    /// After → in the reader, the caret stays on the old page: Orca says one character for a
-    /// move of the caret after this key. Say All of Orca asks for the caret and reads on from
-    /// there, so the answer is the first line of the page that shows, and no event tells it.
+    /// Say All of Orca reads on from the caret, which stays on the old page after → in the
+    /// reader. The answer is the first line of the page that shows, and no event tells it.
     #[test]
     fn orca_reads_on_from_the_page_that_shows_and_hears_no_move_of_the_caret() {
         let at = |reads_on_from: Option<u64>| {

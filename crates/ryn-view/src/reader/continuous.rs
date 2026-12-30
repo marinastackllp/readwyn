@@ -236,9 +236,8 @@ impl ReaderModel {
         }
     }
 
-    /// The start of what shows, if a move left the caret behind. The document gives it to Orca as the
-    /// place to read on from, without a move of the caret: Orca says a character for such a move
-    /// after → and ←.
+    /// The start of what shows, if a move left the caret behind. Orca reads on from it, and the caret
+    /// stays: after → and ←, Orca says a character for a move of the caret.
     pub fn reads_on_from(&self) -> Option<(u32, u32)> {
         let (chapter, caret) = self.place.a11y_caret?;
         let turn = self.place.turn.map(|turn| turn.to);

@@ -293,7 +293,7 @@ impl ReaderPlace {
         self.held.relaid()
     }
 
-    /// The caret that a layout placed and that nothing moved since.
+    /// The caret that the reader placed and that nothing moved since.
     pub(super) fn placed_caret(&self) -> Option<PlacedCaret> {
         let placed = self.held.placed_caret();
         placed.filter(|placed| self.a11y_caret == Some(placed.at))
