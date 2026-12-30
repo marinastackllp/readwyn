@@ -135,3 +135,14 @@ fn the_manual_says_what_stores_a_typed_note() {
          (close_popovers and leave_popovers in crates/ryn-ui/src/reader/)"
     );
 }
+
+#[test]
+fn the_manual_gives_each_place_that_changes_the_colour_of_a_highlight() {
+    let Some(root) = root() else { return };
+    let page = read(&root, "site/content/help/change-or-delete-a-highlight.md");
+    assert!(
+        !page.contains("colour only in the book") && page.contains("\"Colour: Yellow\""),
+        "site/content/help/change-or-delete-a-highlight.md names the colour button of the tab \
+         \"Highlights\" (crates/ryn-ui/src/book/highlights.rs)"
+    );
+}
