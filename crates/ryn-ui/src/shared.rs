@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{
@@ -155,6 +156,9 @@ impl Global for StoreOrders {}
 pub fn store_orders(cx: &mut App) -> &StoreOrders {
     cx.default_global::<StoreOrders>()
 }
+
+/// The wait before the next read, after a read that missed the last choice of the user.
+pub const READ_AGAIN_AFTER: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct AppAppearance(AppearanceStore);

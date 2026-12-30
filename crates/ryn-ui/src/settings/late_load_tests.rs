@@ -26,7 +26,7 @@ fn choice_stays_shown<T, S: PartialEq + std::fmt::Debug>(
         }
     };
     stays(vcx);
-    vcx.executor().advance_clock(loads::AGAIN_AFTER);
+    vcx.executor().advance_clock(shared::READ_AGAIN_AFTER);
     stays(vcx);
     assert!(backend.reads_of::<T>() > read + 1, "the value loads again");
 }
@@ -108,4 +108,35 @@ fn a_late_load_keeps_a_newer_order_of_the_dictionaries(cx: &mut gpui::TestAppCon
                 .collect::<Vec<_>>()
         },
     );
+}
+
+#[gpui::test]
+fn while_a_store_hangs_a_load_reads_again_only_after_each_wait(cx: &mut gpui::TestAppContext) {
+    let (backend, view, vcx) = opened(cx, Tab::Reading, three_dictionaries());
+    let _hangs = vcx.update(|_, cx| shared::store_orders(cx).reader.next());
+    view.update(vcx, |v, cx| v.load_tab(cx));
+    vcx.run_until_parked();
+    let mut read = backend.reads_of::<ReaderSettings>();
+    for _ in 0..5 {
+        vcx.executor().advance_clock(shared::READ_AGAIN_AFTER);
+        vcx.run_until_parked();
+        let reads = backend.reads_of::<ReaderSettings>();
+        assert_eq!(reads - read, 1);
+        read = reads;
+    }
+}
+
+#[gpui::test]
+fn a_load_does_not_read_again_after_the_window_closed(cx: &mut gpui::TestAppContext) {
+    let (backend, view, vcx) = opened(cx, Tab::Reading, three_dictionaries());
+    let _hangs = vcx.update(|_, cx| shared::store_orders(cx).reader.next());
+    view.update(vcx, |v, cx| v.load_tab(cx));
+    vcx.run_until_parked();
+    let read = backend.reads_of::<ReaderSettings>();
+    vcx.update(|window, _| window.remove_window());
+    drop(view);
+    vcx.run_until_parked();
+    vcx.executor().advance_clock(shared::READ_AGAIN_AFTER);
+    vcx.run_until_parked();
+    assert_eq!(backend.reads_of::<ReaderSettings>(), read);
 }

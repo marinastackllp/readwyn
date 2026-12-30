@@ -11,11 +11,12 @@ impl LibraryWindow {
     }
 
     pub fn reload_libraries(&mut self, cx: &mut Context<Self>) {
+        let defaults = self.begin_options_read(None, cx);
         self.call(
             None,
             cx,
             ryn_view::library::actions::reload_libraries,
-            |view, reply, cx| {
+            move |view, reply, cx| {
                 let reply = match reply {
                     Ok(reply) => reply,
                     Err(why) => {
@@ -41,11 +42,12 @@ impl LibraryWindow {
                     view.close_library_sheets(cx);
                 }
                 view.close_books_of(gone, cx);
-                let loads = view.state.apply_libraries(
-                    reply.libraries,
-                    reply.services,
-                    reply.device_options,
-                );
+                let options = view
+                    .takes_options(&defaults, cx)
+                    .then_some(reply.device_options);
+                let loads = view
+                    .state
+                    .apply_libraries(reply.libraries, reply.services, options);
                 crate::shared::publish(
                     crate::shared::Change::CurrentLibrary(view.state.library.current.clone()),
                     cx,

@@ -1234,11 +1234,17 @@ impl LibraryWindow {
         let library = self.library();
         let request = self.state.sync.load_request(library);
         let asked = request.clone();
+        let read = self.begin_options_read(request.key.as_deref(), cx);
         self.call(
             None,
             cx,
             move |backend| ryn_view::sync::actions::load_sync(backend, &request),
-            move |view, loaded, _| view.state.sync.apply_load(&asked, loaded),
+            move |view, mut loaded, cx| {
+                if view.missed_a_choice(&asked, &read, cx) {
+                    loaded.options = None;
+                }
+                view.state.sync.apply_load(&asked, loaded);
+            },
         );
     }
 

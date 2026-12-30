@@ -1,5 +1,4 @@
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use gpui::Context;
 use ryn_api::{ApiResult, Backend};
@@ -8,14 +7,12 @@ use ryn_view::store_order::{StoreOrder, StoreTurn};
 
 use super::SettingsWindow;
 use crate::background;
-use crate::shared::{StoreOrders, open_stores, store_orders};
+use crate::shared::{READ_AGAIN_AFTER, StoreOrders, open_stores, store_orders};
 
 pub(super) type Load = (
     &'static str,
     fn(&mut SettingsWindow, &mut Context<SettingsWindow>),
 );
-
-pub(super) const AGAIN_AFTER: Duration = Duration::from_millis(500);
 
 impl SettingsWindow {
     pub(super) fn load<T: Send + 'static>(
@@ -73,7 +70,7 @@ impl SettingsWindow {
 
     fn load_again(start: fn(&mut Self, &mut Context<Self>), cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(AGAIN_AFTER).await;
+            cx.background_executor().timer(READ_AGAIN_AFTER).await;
             let _ = this.update(cx, |view, cx| view.poll_load(start, cx));
         })
         .detach();

@@ -175,7 +175,8 @@ pub struct SyncState {
     pub device_options: DeviceOptions,
     /// `Some(None)`: the defaults of Settings › E-readers. `None`: not loaded yet.
     pub options_of: Option<Option<String>>,
-    /// Without a choice whose store is open. The counts that show are for these.
+    /// Without a choice whose store is open. The counts that show are for these. `None`: the counts
+    /// can be for older options.
     pub(crate) stored_options: Option<DeviceOptions>,
     pub devices: Vec<DeviceInfo>,
     pub device_contents: Option<DeviceContents>,
@@ -288,6 +289,10 @@ impl SyncState {
         if self.shown_key() == chosen.key.as_deref() && self.shown_options().is_some() {
             self.device_options = chosen.options;
         }
+    }
+
+    pub fn options_missed_a_choice(&mut self) {
+        self.stored_options = None;
     }
 
     fn shown_key(&self) -> Option<&str> {
@@ -735,8 +740,12 @@ impl SyncState {
         }
     }
 
+    pub fn is_last_load(&self, asked: &SyncLoadRequest) -> bool {
+        self.loads_asked.is_latest(asked.seq)
+    }
+
     fn apply_parts(&mut self, asked: &SyncLoadRequest, loaded: EreadersReloaded) {
-        if !self.loads_asked.is_latest(asked.seq) {
+        if !self.is_last_load(asked) {
             return;
         }
         if let Some((mount, counts)) = loaded.counts

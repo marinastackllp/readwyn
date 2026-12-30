@@ -92,6 +92,7 @@ impl LibraryWindow {
             Change::Ereaders => {
                 let request = self.state.ereaders_changed_request();
                 let asked = request.clone();
+                let read = self.begin_options_read(request.load.key.as_deref(), cx);
                 self.call(
                     None,
                     cx,
@@ -100,34 +101,21 @@ impl LibraryWindow {
                             backend, &request,
                         ))
                     },
-                    move |view, reply, _| view.state.apply_ereaders_changed(&asked, reply),
-                );
-            }
-            Change::EreaderOptions => {
-                let key = self.state.ereader_options_request();
-                let asked = key.clone();
-                self.call(
-                    None,
-                    cx,
-                    move |backend| {
-                        ryn_view::server::actions::load_ereader_options(backend, key.as_deref())
-                    },
-                    move |view, options, cx| {
-                        if view
-                            .state
-                            .apply_ereader_options(asked.as_deref(), options)
-                            .load_sync
-                        {
-                            view.load_sync(cx);
+                    move |view, mut reply, cx| {
+                        if view.missed_a_choice(&asked.load, &read, cx) {
+                            reply.options = None;
                         }
+                        view.state.apply_ereaders_changed(&asked, reply);
                     },
                 );
             }
+            Change::EreaderOptions => self.load_options(cx),
             Change::DefaultOptions(options) => {
                 let (key, options) = (None, *options);
-                self.state
-                    .sync
-                    .show_choice(&DeviceOptionsRequest { key, options });
+                let chosen = DeviceOptionsRequest { key, options };
+                self.state.sync.show_choice(&chosen);
+                // The window that stores it can fail to store it.
+                self.load_options_again(cx);
                 cx.notify();
             }
             // The library window made this change: it shows its devices already.
