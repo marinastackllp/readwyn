@@ -1037,7 +1037,10 @@ fn an_add_with_a_review_leaves_the_next_file_that_shows_alone() {
 #[test]
 fn an_add_that_fails_leaves_the_next_file_that_shows_alone() {
     let failed = AddReport {
-        failed: vec![(FRANKENSTEIN.into(), "The disk is full.".to_owned())],
+        failed: vec![(
+            FRANKENSTEIN.into(),
+            ryn_api::ApiError::other("The disk is full."),
+        )],
         ..AddReport::default()
     };
     let says = "Could not add “Frankenstein”. The disk is full.";

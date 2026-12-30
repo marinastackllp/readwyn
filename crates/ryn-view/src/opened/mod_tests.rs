@@ -80,8 +80,8 @@ fn a_file_can_be_added_only_on_a_server_that_answers_and_lets_this_device_change
     assert!(!can_add(there(Level::Guest, LinkState::Connected)));
 }
 
-fn failed(reasons: &[&str]) -> Vec<(PathBuf, String)> {
-    let of = |reason: &&str| (PathBuf::from("/a"), (*reason).to_owned());
+fn failed(reasons: &[&str]) -> Vec<(PathBuf, ryn_api::ApiError)> {
+    let of = |reason: &&str| (PathBuf::from("/a"), ryn_api::ApiError::other(*reason));
     reasons.iter().map(of).collect()
 }
 

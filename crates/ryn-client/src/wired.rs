@@ -46,7 +46,7 @@ impl Uploads {
 struct SentFiles<T> {
     uploaded: Vec<(PathBuf, T)>,
     back: HashMap<PathBuf, PathBuf>,
-    failed: Vec<(PathBuf, String)>,
+    failed: Vec<(PathBuf, ApiError)>,
 }
 
 struct Upload<'a> {
@@ -248,7 +248,7 @@ impl Wired {
                 {
                     return Err(error);
                 }
-                Err(error) => sent.failed.push((file.clone(), error.message)),
+                Err(error) => sent.failed.push((file.clone(), error)),
             }
             if let Some(upload) = &mut upload {
                 upload.one_done();

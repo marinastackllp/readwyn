@@ -1229,10 +1229,7 @@ impl KoboDevice {
         let temp = ryn_device::files::temp_file_of(&database);
         let copied = (|| -> Result<(), KoboError> {
             let input = fs::File::open(&source).map_err(mac_error(&source))?;
-            let mut source_read = Watched {
-                inner: input,
-                failed: false,
-            };
+            let mut source_read = Watched::new(input);
             let mut out = ryn_device::files::new_temp_file(&temp)?;
             match std::io::copy(&mut source_read, &mut out) {
                 Ok(_) => {}
@@ -1446,9 +1443,18 @@ pub(crate) fn mac_error(path: &Path) -> impl FnOnce(std::io::Error) -> KoboError
     move |error| KoboError::from(ryn_device::mac_error(path)(error))
 }
 
-struct Watched<R> {
+pub(crate) struct Watched<R> {
     inner: R,
-    failed: bool,
+    pub(crate) failed: bool,
+}
+
+impl<R> Watched<R> {
+    pub(crate) fn new(inner: R) -> Watched<R> {
+        Watched {
+            inner,
+            failed: false,
+        }
+    }
 }
 
 impl<R: std::io::Read> std::io::Read for Watched<R> {
@@ -1481,10 +1487,7 @@ fn copy_durably_from(
     to: &Path,
     limit: u64,
 ) -> Result<(), KoboError> {
-    let mut source = Watched {
-        inner: file.take(limit + 1),
-        failed: false,
-    };
+    let mut source = Watched::new(file.take(limit + 1));
     let mut larger = false;
     let temp = ryn_device::files::temp_file_of(to);
     let written = ryn_device::files::write_through(&temp, to, |file| {

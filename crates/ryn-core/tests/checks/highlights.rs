@@ -710,3 +710,16 @@ mod contents_out_of_reading_order {
         );
     }
 }
+
+#[test]
+fn a_change_of_a_highlight_that_is_gone_says_so_to_the_user() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let change = HighlightChange::color(HighlightColor::Blue);
+    let error = env
+        .core
+        .update_highlight(&lib, PIRANESI, "gone", &change)
+        .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::NotFound);
+    assert_eq!(error.message, ryn_text::text!("core-highlight-gone"));
+}

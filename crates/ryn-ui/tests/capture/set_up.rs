@@ -398,7 +398,10 @@ pub(crate) fn set_up_screen(
         }
         "switcher-remote" => view.toggle_menu(Menu::Libraries, cx),
         "remote-no-space" => {
-            let full = ryn_text::text!("server-almost-out-of-space", name = "Sid’s iMac");
+            let full = ryn_api::ApiError::other(ryn_text::text!(
+                "server-almost-out-of-space",
+                name = "Sid’s iMac"
+            ));
             let report = AddReport {
                 failed: ["Daniel Deronda", "Romola", "Silas Marner"]
                     .iter()
