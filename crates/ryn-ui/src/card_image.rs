@@ -275,7 +275,7 @@ impl<C: Canvas> Painter<C> {
 
     pub fn finish(self) -> image::RgbaImage {
         let (w, h) = (self.width, self.height);
-        let pixels = straight_rgba(self.canvas.into_bytes());
+        let pixels = straight(self.canvas.into_rgba());
         image::RgbaImage::from_raw(w, h, pixels).unwrap_or_else(|| image::RgbaImage::new(w, h))
     }
 }
@@ -316,10 +316,9 @@ fn round_corners(picture: &mut image::RgbaImage, radius: f32) {
     }
 }
 
-/// From premultiplied B, G, R, A.
-fn straight_rgba(mut bytes: Vec<u8>) -> Vec<u8> {
+/// From premultiplied R, G, B, A.
+fn straight(mut bytes: Vec<u8>) -> Vec<u8> {
     for px in bytes.as_chunks_mut::<4>().0 {
-        px.swap(0, 2);
         let a = px[3] as u32;
         if a > 0 && a < 255 {
             for v in &mut px[..3] {

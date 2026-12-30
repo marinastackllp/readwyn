@@ -11,6 +11,8 @@ use ryn_ui::LibraryWindow;
 use ryn_view::reader::unsaved::NoteStore;
 use ryn_view::state::BookTab;
 
+use crate::reader_note_unsaved::beside_the_editor;
+
 const TYPED: &str = "Read this again";
 const WAIT: Duration = Duration::from_secs(30);
 
@@ -159,8 +161,7 @@ fn a_note_that_a_press_beside_the_editor_saves_is_stored_before_the_app_ends() {
     let mut cx = TestAppContext::single();
     let (view, vcx, computer) = Computer::start(&mut cx);
     type_note(&computer, &view, vcx, TYPED);
-    let spread = bounds(vcx, "reader-spread");
-    let beside = gpui::point(spread.right() - gpui::px(4.), spread.center().y);
+    let beside = beside_the_editor(vcx);
     let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
     // Not `simulate_click`: it waits for the store.
     reader.update_in(vcx, |r, window, cx| r.mouse_down(beside, window, cx));

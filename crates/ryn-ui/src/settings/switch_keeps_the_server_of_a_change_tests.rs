@@ -290,26 +290,29 @@ fn rate_twice(app: &mut App) {
     }
 }
 
-type Changes = (fn(&mut App), [&'static str; 3]);
+struct Change {
+    makes: fn(&mut App),
+    calls: [&'static str; 3],
+}
 
-const CHANGES: [Changes; 3] = [
-    (
-        rename_and_create,
-        ["home is New on study", "this computer", "new Kids on study"],
-    ),
-    (
-        save_the_key_and_disconnect,
-        [
-            "key of goodreads on study",
-            "this computer",
-            "no goodreads on study",
-        ],
-    ),
-    (
-        rate_twice,
-        ["rating 1 on study", "this computer", "rating 2 on study"],
-    ),
-];
+const NAME: Change = Change {
+    makes: rename_and_create,
+    calls: ["home is New on study", "this computer", "new Kids on study"],
+};
+
+const KEY: Change = Change {
+    makes: save_the_key_and_disconnect,
+    calls: [
+        "key of goodreads on study",
+        "this computer",
+        "no goodreads on study",
+    ],
+};
+
+const RATING: Change = Change {
+    makes: rate_twice,
+    calls: ["rating 1 on study", "this computer", "rating 2 on study"],
+};
 
 fn switch_in_settings(app: &mut App) {
     app.in_settings(|v, _, cx| v.use_this_mac(cx));
@@ -321,41 +324,82 @@ fn switch_in_main(app: &mut App) {
 
 const SWITCHES: [fn(&mut App); 2] = [switch_in_settings, switch_in_main];
 
-#[test]
-fn a_change_that_waits_goes_to_the_server_that_the_user_saw() {
-    ryn_test_rules::own_process!();
-    let switches: [fn(&mut App); 3] = [switch_in_settings, switch_in_main, switch_in_settings];
-    for ((changes, calls), switch) in CHANGES.into_iter().zip(switches) {
-        let mut app = App::new();
-        changes(&mut app);
-        app.run();
-        switch(&mut app);
-        app.run();
-        assert_eq!(app.backend.calls(), calls[..2], "the switch does not wait");
-        assert_eq!(app.end(), calls);
-    }
+fn a_change_that_waits_goes_to_the_server_that_the_user_saw(
+    Change { makes, calls }: Change,
+    switch: fn(&mut App),
+) {
+    let mut app = App::new();
+    makes(&mut app);
+    app.run();
+    switch(&mut app);
+    app.run();
+    assert_eq!(app.backend.calls(), calls[..2], "the switch does not wait");
+    assert_eq!(app.end(), calls);
 }
 
 #[test]
-fn a_change_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw() {
+fn a_name_that_waits_goes_to_the_server_that_the_user_saw() {
     ryn_test_rules::own_process!();
-    let switches: [fn(&mut App); 3] = [switch_in_main, switch_in_settings, switch_in_main];
-    for ((changes, calls), switch) in CHANGES.into_iter().zip(switches) {
-        let mut app = App::new();
-        changes(&mut app);
-        app.run();
-        switch(&mut app);
-        app.run();
-        let backend = app.backend.clone();
-        let goes_on = std::thread::spawn(move || {
-            until_the_other_threads_wait();
-            backend.go_on();
-        });
-        app.cx.quit();
-        assert_eq!(app.backend.calls(), calls, "at the end of the app");
-        goes_on.join().unwrap();
-        app.end();
-    }
+    a_change_that_waits_goes_to_the_server_that_the_user_saw(NAME, switch_in_settings);
+}
+
+#[test]
+fn a_service_key_that_waits_goes_to_the_server_that_the_user_saw() {
+    ryn_test_rules::own_process!();
+    a_change_that_waits_goes_to_the_server_that_the_user_saw(KEY, switch_in_main);
+}
+
+#[test]
+fn a_rating_that_waits_goes_to_the_server_that_the_user_saw() {
+    ryn_test_rules::own_process!();
+    a_change_that_waits_goes_to_the_server_that_the_user_saw(RATING, switch_in_settings);
+}
+
+fn a_change_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw(
+    Change { makes, calls }: Change,
+    switch: fn(&mut App),
+) {
+    let mut app = App::new();
+    makes(&mut app);
+    app.run();
+    switch(&mut app);
+    app.run();
+    let backend = app.backend.clone();
+    let goes_on = std::thread::spawn(move || {
+        until_the_other_threads_wait();
+        backend.go_on();
+    });
+    app.cx.quit();
+    assert_eq!(app.backend.calls(), calls, "at the end of the app");
+    goes_on.join().unwrap();
+    app.end();
+}
+
+#[test]
+fn a_name_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw() {
+    ryn_test_rules::own_process!();
+    a_change_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw(
+        NAME,
+        switch_in_main,
+    );
+}
+
+#[test]
+fn a_service_key_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw() {
+    ryn_test_rules::own_process!();
+    a_change_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw(
+        KEY,
+        switch_in_settings,
+    );
+}
+
+#[test]
+fn a_rating_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw() {
+    ryn_test_rules::own_process!();
+    a_change_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user_saw(
+        RATING,
+        switch_in_main,
+    );
 }
 
 #[test]

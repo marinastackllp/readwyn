@@ -14,6 +14,8 @@ Make your own worktree from the main checkout:
 
 `git cow add -b {review_branch} {review_worktree} <head commit>`
 
+Before the first `cargo` command there on the host, run the `touch` command of `docs/information/build-and-test.md`, "A new worktree".
+
 ## The review
 
 1. Name the rule that decides the correct behavior: a document, a test, a design board, or the code. The repair must remove the cause of the fault, not only its visible effect. It must change no behavior that this rule does not demand.

@@ -49,7 +49,7 @@ fn runs_of(lines: &[Line]) -> PageRuns {
     let mut runs: PageRuns = lines
         .iter()
         .map(|line| {
-            let shaped: Vec<(&Fragment, Option<ShapedLine>)> = line
+            let shaped: Vec<(&Fragment, Option<Rc<ShapedLine>>)> = line
                 .fragments
                 .iter()
                 .chain(&line.hyphen)
@@ -208,7 +208,7 @@ fn a_caret_after_a_formula_is_on_the_run_after_it_also_on_a_page_that_does_not_s
         words: "a plus b over 2".into(),
         parts: None,
     }];
-    let shaped: Vec<(&Fragment, Option<ShapedLine>)> =
+    let shaped: Vec<(&Fragment, Option<Rc<ShapedLine>>)> =
         line.fragments.iter().map(|f| (f, None)).collect();
     let pieces = line_pieces(
         &line,
@@ -451,7 +451,7 @@ fn a_footnote_reference_says_note_and_its_number_apart_from_the_word_before() {
         },
         focus: None,
     }];
-    let shaped: Vec<(&Fragment, Option<ShapedLine>)> =
+    let shaped: Vec<(&Fragment, Option<Rc<ShapedLine>>)> =
         line.fragments.iter().map(|f| (f, None)).collect();
     let pieces = line_pieces(
         &line,

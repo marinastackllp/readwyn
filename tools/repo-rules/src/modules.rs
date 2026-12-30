@@ -1,6 +1,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
+
+use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
 
 use crate::daily::Entry;
+use crate::{members, read, toml_of, tracked_files};
 
 pub struct Package<'a> {
     pub name: &'a str,
@@ -10,6 +14,31 @@ pub struct Package<'a> {
     pub read: &'a dyn Fn(&str) -> String,
 }
 
+pub fn each_package(root: &Path, mut visit: impl FnMut(&Package)) {
+    let tracked = tracked_files(root);
+    for folder in members(root) {
+        let manifest = toml_of(root, &format!("{folder}/Cargo.toml"));
+        let name = manifest
+            .get("package")
+            .and_then(|p| p.get("name"))
+            .and_then(|n| n.as_str())
+            .unwrap_or_else(|| panic!("{folder}/Cargo.toml has no [package] name"));
+        let inside = format!("{folder}/");
+        let files: Vec<String> = tracked
+            .iter()
+            .filter(|f| f.starts_with(&inside) && f.ends_with(".rs"))
+            .cloned()
+            .collect();
+        visit(&Package {
+            name,
+            folder: &folder,
+            manifest: &manifest,
+            files: &files,
+            read: &|file| read(root, file),
+        });
+    }
+}
+
 #[derive(Clone)]
 struct Declared {
     inside: Vec<String>,
@@ -17,47 +46,86 @@ struct Declared {
     path: Option<String>,
 }
 
+/// Not `syn::parse_file`: for all files of the tree, it uses more CPU time than a test may.
 fn declared(path: &str, source: &str) -> Vec<Declared> {
-    if !source.contains("mod ") {
+    if !source.contains("mod") {
         return Vec::new();
     }
-    #[derive(Default)]
-    struct Modules {
-        inside: Vec<String>,
-        found: Vec<Declared>,
-    }
-    impl<'a> syn::visit::Visit<'a> for Modules {
-        fn visit_item_mod(&mut self, module: &'a syn::ItemMod) {
-            let name = module.ident.to_string();
-            if module.content.is_some() {
-                self.inside.push(name);
-                syn::visit::visit_item_mod(self, module);
-                self.inside.pop();
-                return;
+    let tokens = source.parse().unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut found = Vec::new();
+    find_modules(tokens, &[], &mut found);
+    found
+}
+
+fn find_modules(tokens: TokenStream, inside: &[String], found: &mut Vec<Declared>) {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    let mut attributes = Vec::new();
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Punct(p) if p.as_char() == ';' => attributes.clear(),
+            TokenTree::Group(group) if at > 0 && is_punct(&tokens[at - 1], '#') => {
+                attributes.push(group);
             }
-            let path = module.attrs.iter().find_map(|a| match &a.meta {
-                syn::Meta::NameValue(syn::MetaNameValue {
-                    path,
-                    value:
-                        syn::Expr::Lit(syn::ExprLit {
-                            lit: syn::Lit::Str(file),
-                            ..
-                        }),
-                    ..
-                }) if path.is_ident("path") => Some(file.value()),
-                _ => None,
-            });
-            self.found.push(Declared {
-                inside: self.inside.clone(),
-                name,
-                path,
-            });
+            TokenTree::Group(group) => {
+                match &tokens[..at] {
+                    before if is_macro(before) => {}
+                    [.., module, TokenTree::Ident(name)] if is_ident(module, "mod") => {
+                        let inside = [inside, &[name.to_string()]].concat();
+                        find_modules(group.stream(), &inside, found);
+                    }
+                    _ => find_modules(group.stream(), inside, found),
+                }
+                if group.delimiter() == Delimiter::Brace {
+                    attributes.clear();
+                }
+            }
+            TokenTree::Ident(_) if is_ident(token, "mod") => {
+                if let [_, TokenTree::Ident(name), end, ..] = &tokens[at..]
+                    && is_punct(end, ';')
+                {
+                    found.push(Declared {
+                        inside: inside.to_vec(),
+                        name: name.to_string(),
+                        path: attributes.iter().find_map(|a| path_of(a)),
+                    });
+                }
+            }
+            _ => {}
         }
     }
-    let file = syn::parse_file(source).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let mut modules = Modules::default();
-    syn::visit::Visit::visit_file(&mut modules, &file);
-    modules.found
+}
+
+fn is_macro(before: &[TokenTree]) -> bool {
+    match before {
+        [.., TokenTree::Ident(_), not] if is_punct(not, '!') => true,
+        [.., rules, not, TokenTree::Ident(_)] => {
+            is_punct(not, '!') && is_ident(rules, "macro_rules")
+        }
+        _ => false,
+    }
+}
+
+fn is_punct(token: &TokenTree, c: char) -> bool {
+    matches!(token, TokenTree::Punct(p) if p.as_char() == c)
+}
+
+fn is_ident(token: &TokenTree, name: &str) -> bool {
+    matches!(token, TokenTree::Ident(i) if i == name)
+}
+
+fn path_of(attribute: &Group) -> Option<String> {
+    match syn::parse2(attribute.stream()).ok()? {
+        syn::Meta::NameValue(syn::MetaNameValue {
+            path,
+            value:
+                syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(file),
+                    ..
+                }),
+            ..
+        }) if path.is_ident("path") => Some(file.value()),
+        _ => None,
+    }
 }
 
 fn roots(package: &Package) -> BTreeMap<String, String> {
@@ -148,7 +216,7 @@ pub fn places(package: &Package) -> BTreeMap<String, Vec<Entry>> {
                     (vec![target], folder)
                 }
                 None => {
-                    let folder = format!("{inner}/{}", module.name);
+                    let folder = format!("{inner}/{}", module.name.trim_start_matches("r#"));
                     (
                         vec![format!("{folder}.rs"), format!("{folder}/mod.rs")],
                         folder,
