@@ -189,3 +189,4 @@ edit-dialog-spoken = 세부 정보 편집: { $title }, { $authors } 지음
 edit-dialog-spoken-no-author = 세부 정보 편집: { $title }
 edit-reader-closed-spoken = 리더가 닫혔습니다. 책 페이지 위에 세부 정보 편집이 열립니다.
 edit-dialog-keys = 필드에서 Return 키를 누르면 저장됩니다. 설명 다음의 “추가 세부 정보”는 다른 필드를 보여 줍니다. “저장” 다음에 Tab 키를 누르면 세부 정보 받아오기, 표지 순으로 이동합니다.
+edit-not-saved = 세부 정보를 저장하지 못했습니다. { $reason }

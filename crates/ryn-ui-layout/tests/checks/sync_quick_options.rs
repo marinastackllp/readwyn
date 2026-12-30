@@ -152,6 +152,9 @@ fn after_a_failed_store_each_window_shows_the_stored_options(cx: &mut TestAppCon
     assert_ne!(shown_in(&view, &settings, vcx), before);
     settle(vcx);
     let said = view.read_with(vcx, |v, _| v.state.notices.message.clone());
-    assert_eq!(said.as_deref(), Some("The disk is full."));
+    assert_eq!(
+        said.as_deref(),
+        Some("The setting was not saved. The disk is full.")
+    );
     assert_eq!(shown_in(&view, &settings, vcx), before);
 }

@@ -306,7 +306,11 @@ DetailCalls {
             books: list BookId,
         ) -> ApiResult<Job>;
         Admin lib ApplyFoundCovers
-        fn apply_found_covers(&self, job: copy JobId, books: list BookId) -> ApiResult<u32>;
+        fn apply_found_covers(
+            &self,
+            job: copy JobId,
+            books: list BookId,
+        ) -> ApiResult<AppliedFound>;
         Admin lib FetchTallerCover
         fn fetch_taller_cover(
             &self,
@@ -951,7 +955,7 @@ HealthCalls {
             &self,
             job: copy JobId,
             picks: list health::FieldPick,
-        ) -> ApiResult<u32>;
+        ) -> ApiResult<AppliedFound>;
         Admin lib CheckLibraryFiles
         fn check_library_files(&self, library: by_ref LibraryId) -> ApiResult<u32> = Ok(0);
         Admin lib SetNotDuplicates

@@ -171,3 +171,6 @@ many-from-spoken = Pierwszy numer (1, jeśli zostawisz to pole puste)
 many-undo-spoken = Cofnij zmianę: { $field }
 many-titles-and = { $all }, { $title }
 many-titles-more = { $all } { $more }
+many-status-not-saved = Nie zapisano statusu książek. { $reason }
+many-shelf-on-not-saved = Nie dodano książek do półki „{ $shelf }”. { $reason }
+many-shelf-off-not-saved = Nie usunięto książek z półki „{ $shelf }”. { $reason }

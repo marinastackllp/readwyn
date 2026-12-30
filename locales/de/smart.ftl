@@ -118,3 +118,5 @@ smart-delete-hand-message = { $count ->
    *[other] auf jedem Computer
 }. Das kann nicht widerrufen werden.
 smart-delete-confirm = Regal löschen
+smart-not-saved = Das Regal wurde nicht gespeichert. { $reason }
+smart-not-deleted = Das Regal wurde nicht gelöscht. { $reason }

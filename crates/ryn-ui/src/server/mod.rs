@@ -140,6 +140,11 @@ impl LibraryWindow {
             | Change::WordNotStored(why)
             | Change::SettingNotStored(why)
             | Change::PlaceNotStored(why) => self.say(why.clone(), true, cx),
+            Change::VoiceOfSettingsNotStored(why) => {
+                if crate::settings::window(cx).is_none() {
+                    self.say(why.clone(), true, cx);
+                }
+            }
             Change::Languages => {
                 self.load_languages(cx);
                 if let Some(reader) = &self.reader {

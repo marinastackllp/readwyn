@@ -157,7 +157,6 @@ impl LibraryWindow {
             return;
         };
         let job = request.job;
-        let ticked = request.books.len();
         window.focus(&self.focus.main);
         let stores = open_stores(cx);
         let store = ryn_view::covers::actions::begin_replace_covers(&stores, &library, request);
@@ -165,11 +164,7 @@ impl LibraryWindow {
             Some(ryn_text::text!("covers-replacing")),
             cx,
             store,
-            move |view, reply, cx| match view
-                .state
-                .covers_of(&library)
-                .apply_replaced(job, reply, ticked)
-            {
+            move |view, reply, cx| match view.state.covers_of(&library).apply_replaced(job, reply) {
                 Ok(then) => view.review_saved(then, cx),
                 Err(error) => view.state.notices.error(error.message),
             },

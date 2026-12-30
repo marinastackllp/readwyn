@@ -184,7 +184,10 @@ fn a_bulk_fetch_keeps_what_it_found_before_the_fault() {
     let found = env.core.found_covers(job).unwrap();
     assert_eq!(found.changes.len(), 1, "{found:?}");
     assert!(found.kept.is_empty(), "{found:?}");
-    assert_eq!(env.core.apply_found_covers(job, &books[..1]).unwrap(), 1);
+    assert_eq!(
+        env.core.apply_found_covers(job, &books[..1]).unwrap().saved,
+        1
+    );
 
     let job = failed(env.core.start_fetch_details(&lib, &books).unwrap());
     let found = env.core.found_details(job).unwrap();
@@ -193,7 +196,7 @@ fn a_bulk_fetch_keeps_what_it_found_before_the_fault() {
         book: books[0],
         field: DetailField::Description,
     };
-    assert_eq!(env.core.apply_found_details(job, &[pick]).unwrap(), 1);
+    assert_eq!(env.core.apply_found_details(job, &[pick]).unwrap().saved, 1);
     assert_eq!(
         env.core
             .book(&lib, books[0])

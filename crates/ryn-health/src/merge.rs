@@ -66,7 +66,8 @@ fn parts(
         rest.any(|other| BookKind::mix(one, other))
     };
     if formats.iter().enumerate().any(mixed) {
-        return Err(ApiError::invalid(text!("core-health-merge-comic-and-text")));
+        return Err(ApiError::invalid(text!("core-health-merge-comic-and-text"))
+            .marked(ryn_api::ErrorMark::SaysWhatFailed));
     }
     Ok((kept, others))
 }

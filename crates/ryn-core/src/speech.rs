@@ -90,6 +90,24 @@ fn detect(detail: &BookDetail) -> ApiResult<Event> {
     ryn_host::voice::detect(detail, ryn_add::books::text_file(detail).ok())
 }
 
+/// None: the events change no language.
+pub(crate) fn voice_after(mut detail: BookDetail, events: &[Event]) -> Option<Event> {
+    let languages = events.iter().find_map(|event| match event {
+        Event::LanguagesSet { languages, .. } => Some(languages.clone()),
+        _ => None,
+    })?;
+    detail.row.languages = languages;
+    for event in events {
+        if let Event::IdentifierSet { scheme, value, .. } = event {
+            match value.clone() {
+                Some(value) => detail.identifiers.insert(scheme.clone(), value),
+                None => detail.identifiers.remove(scheme),
+            };
+        }
+    }
+    Some(detect_again(&detail))
+}
+
 pub(crate) fn detect_again(detail: &BookDetail) -> Event {
     detect(detail).unwrap_or_else(|_| detect_later(detail))
 }

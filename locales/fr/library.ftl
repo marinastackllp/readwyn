@@ -285,3 +285,4 @@ library-libraries = { $count ->
    *[other] { $shown } bibliothèques
 }
 library-offline-count = { $count } hors ligne
+library-list-not-updated = La liste des livres n’a pas été actualisée. { $reason }

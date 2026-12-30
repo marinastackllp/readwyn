@@ -18,7 +18,20 @@ impl DetailCalls for Core {
         let spine = self.spine_edit_preview(library, book, edit)?;
         let blobs = self.with_store(library, |store| Ok(store.blobs().clone()))?;
         let cover = details::store_cover(&blobs, edit.cover.as_ref())?;
-        let report = self.with_store(library, |store| {
+        // The read of the book file needs no library lock.
+        let mut voice = match edit.language {
+            Some(_) => {
+                let (current, events) = self.with_store(library, |store| {
+                    let current = Core::detail(store, book)?;
+                    let (events, _) =
+                        details::edit_events_with_cover(store.blobs(), book, &current, edit, None)?;
+                    Ok((current, events))
+                })?;
+                crate::speech::voice_after(current, &events)
+            }
+            None => None,
+        };
+        self.with_store(library, |store| {
             let current = Core::detail(store, book)?;
             let (mut events, mut report) =
                 details::edit_events_with_cover(store.blobs(), book, &current, edit, cover)?;
@@ -36,13 +49,16 @@ impl DetailCalls for Core {
                 &report.changed_fields,
                 store.now(),
             ));
+            if report.changed_fields.iter().any(|f| f == "language") {
+                // The language of the book changed after the detection above.
+                let voice = voice
+                    .take()
+                    .or_else(|| crate::speech::voice_after(current, &events));
+                events.extend(voice);
+            }
             ryn_host::store::append(store, events)?;
             Ok(report)
-        })?;
-        if report.changed_fields.iter().any(|f| f == "language") {
-            self.ensure_voice(library, book, true)?;
-        }
-        Ok(report)
+        })
     }
 
     fn cover_image(
@@ -100,7 +116,11 @@ impl DetailCalls for Core {
         self.as_details().found(job)
     }
 
-    fn apply_found_covers(&self, job: ryn_api::JobId, books: &[BookId]) -> ApiResult<u32> {
+    fn apply_found_covers(
+        &self,
+        job: ryn_api::JobId,
+        books: &[BookId],
+    ) -> ApiResult<ryn_api::AppliedFound> {
         self.as_details().apply_found(job, books)
     }
 

@@ -1163,23 +1163,29 @@ fn a_cover_of_fetch_metadata_shows_no_sizes() {
 
 #[test]
 fn a_saved_edit_shows_how_many_fields_changed() {
-    fn saved(fields: &[&str]) -> Option<String> {
+    fn saved(fields: &[(&str, Field)]) -> Option<String> {
         let mut state = ViewState::default();
         state.notices.is_error = true;
         state.apply_saved_edit(
             &EditReport {
-                changed_fields: fields.iter().map(|f| (*f).to_owned()).collect(),
+                changed_fields: fields.iter().map(|(key, _)| (*key).to_owned()).collect(),
             },
-            fields.len(),
+            &fields
+                .iter()
+                .map(|(_, field)| field.clone())
+                .collect::<Vec<_>>(),
             None,
         );
         assert!(!state.notices.is_error);
         state.notices.message
     }
     assert_eq!(saved(&[]).as_deref(), Some("Nothing changed."));
-    assert_eq!(saved(&["title"]).as_deref(), Some("Saved 1 change."));
     assert_eq!(
-        saved(&["title", "tags"]).as_deref(),
+        saved(&[("title", Field::Title)]).as_deref(),
+        Some("Saved 1 change.")
+    );
+    assert_eq!(
+        saved(&[("title", Field::Title), ("tags", Field::Tags)]).as_deref(),
         Some("Saved 2 changes.")
     );
 }
@@ -1191,13 +1197,13 @@ fn the_message_after_a_save_says_the_count_of_save() {
     form.values.number = "2".into();
     assert_eq!(form.save_label(), "Save 2 changes");
     let request = form.save_request().unwrap();
-    assert_eq!(request.count, 2);
+    assert_eq!(request.fields, [Field::Series, Field::Number]);
     let mut state = ViewState::default();
     state.apply_saved_edit(
         &EditReport {
             changed_fields: vec!["series".into()],
         },
-        request.count,
+        &request.fields,
         request.default_number.as_deref(),
     );
     assert_eq!(state.notices.message.as_deref(), Some("Saved 2 changes."));
@@ -1519,7 +1525,7 @@ fn a_saved_edit_shows_the_library_again_and_the_findings_over_library_health() {
     };
     assert!(!state.edit_closed_reloads_health());
     assert_eq!(
-        state.apply_saved_edit(&report, 1, None),
+        state.apply_saved_edit(&report, &[Field::Title], None),
         EditSaved {
             refresh: true,
             load_health: false,
@@ -1528,7 +1534,7 @@ fn a_saved_edit_shows_the_library_again_and_the_findings_over_library_health() {
     state.screen = Screen::Health;
     assert!(state.edit_closed_reloads_health());
     assert_eq!(
-        state.apply_saved_edit(&report, 1, None),
+        state.apply_saved_edit(&report, &[Field::Title], None),
         EditSaved {
             refresh: true,
             load_health: true,
@@ -1740,7 +1746,7 @@ fn the_message_after_a_save_says_the_number_that_a_series_gets() {
         &EditReport {
             changed_fields: vec!["series".into()],
         },
-        request.count,
+        &request.fields,
         request.default_number.as_deref(),
     );
     assert_eq!(
@@ -1750,7 +1756,7 @@ fn the_message_after_a_save_says_the_number_that_a_series_gets() {
     let nothing = EditReport {
         changed_fields: vec![],
     };
-    state.apply_saved_edit(&nothing, request.count, request.default_number.as_deref());
+    state.apply_saved_edit(&nothing, &request.fields, request.default_number.as_deref());
     assert_eq!(state.notices.message.as_deref(), Some("Nothing changed."));
     form.values.number = "2".into();
     assert_eq!(form.save_request().unwrap().default_number, None);
@@ -1768,8 +1774,46 @@ fn a_save_of_a_number_without_a_series_says_that_nothing_changed() {
     };
     assert_eq!(request.changes, BookEdit::default());
     let mut state = ViewState::default();
-    state.apply_saved_edit(&EditReport::default(), request.count, None);
+    state.apply_saved_edit(&EditReport::default(), &request.fields, None);
     assert_eq!(state.notices.message.as_deref(), Some("Nothing changed."));
+}
+
+fn saved_message(form: &EditForm, changed_fields: &[&str]) -> Option<String> {
+    let request = form.save_request().unwrap();
+    let report = EditReport {
+        changed_fields: changed_fields.iter().map(|f| (*f).to_owned()).collect(),
+    };
+    let mut state = ViewState::default();
+    state.apply_saved_edit(&report, &request.fields, request.default_number.as_deref());
+    state.notices.message
+}
+
+#[test]
+fn the_message_after_a_save_counts_only_what_the_library_changed() {
+    let mut form = form();
+    form.values.title = "Adam Bede".into();
+    form.values.number = "2".into();
+    let title = saved_message(&form, &["title"]);
+    assert_eq!(title.as_deref(), Some("Saved 1 change."), "no series");
+
+    let mut form = self::form();
+    form.values.title = "Adam Bede".into();
+    form.values.publisher = "Blackwood".into();
+    for (scheme, value) in &mut form.values.identifiers {
+        if scheme == "goodreads" {
+            *value = "18114322".into();
+        }
+    }
+    let some = saved_message(&form, &["publisher", "goodreads identifier"]);
+    assert_eq!(some.as_deref(), Some("Saved 2 changes."), "the same title");
+
+    let mut form = self::form();
+    form.stored.series = "Dickens Novels".into();
+    form.stored.number = "1".into();
+    form.values.series.clear();
+    form.values.number = "2".into();
+    let series = saved_message(&form, &["series"]);
+    assert_eq!(series.as_deref(), Some("Saved 1 change."), "no series left");
 }
 
 #[test]

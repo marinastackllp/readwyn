@@ -409,7 +409,10 @@ fn a_shelf_that_the_library_refuses_is_not_said_as_added() {
     type_shelf_saga(vcx, &view);
     settle(vcx);
     let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
-    assert_eq!(message.as_deref(), Some("The disk is full."));
+    assert_eq!(
+        message.as_deref(),
+        Some("The books were not added to Saga. The disk is full.")
+    );
     assert!(!says_saga(vcx), "{:?}", said(vcx));
 }
 

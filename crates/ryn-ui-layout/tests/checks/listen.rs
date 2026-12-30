@@ -1316,18 +1316,24 @@ impl PartialBackend for RefusingVoices {
 
 #[test]
 fn a_step_of_the_voice_picker_that_fails_says_why_over_the_sheet() {
-    let steps: [&[(Role, &str)]; 4] = [
-        &[
-            (Role::Button, "Remove the Natural voices"),
-            (Role::Button, "Remove"),
-        ],
-        &[(Role::RadioButton, "Emma, British")],
-        &[(Role::Button, "Download Joe")],
-        &[(Role::Button, "Play a sample of Heart")],
+    let steps: [(&[(Role, &str)], &str); 4] = [
+        (
+            &[
+                (Role::Button, "Remove the Natural voices"),
+                (Role::Button, "Remove"),
+            ],
+            "The voices were not removed. The disk is full.",
+        ),
+        (
+            &[(Role::RadioButton, "Emma, British")],
+            "The setting was not saved. The disk is full.",
+        ),
+        (&[(Role::Button, "Download Joe")], REFUSED),
+        (&[(Role::Button, "Play a sample of Heart")], REFUSED),
     ];
     let mut cx = TestAppContext::single();
     let (_sheet, vcx) = open_picker_on(&mut cx, Arc::new(RefusingVoices));
-    for step in steps {
+    for (step, said) in steps {
         assert_eq!(names_of_role(vcx, Role::Alert), [""; 0]);
         for (role, start) in step {
             let nodes = tree(vcx);
@@ -1335,7 +1341,7 @@ fn a_step_of_the_voice_picker_that_fails_says_why_over_the_sheet() {
             a11y_press(vcx, id);
             settle(vcx);
         }
-        assert_eq!(names_of_role(vcx, Role::Alert), [REFUSED], "{step:?}");
+        assert_eq!(names_of_role(vcx, Role::Alert), [said], "{step:?}");
         assert!(find_node(vcx, Role::Dialog, "English voices").is_some());
         assert!(tab_to_role_named(vcx, Role::Button, "Dismiss"));
         press(vcx, "space");

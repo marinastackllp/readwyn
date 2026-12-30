@@ -328,7 +328,8 @@ fn a_place_that_the_library_does_not_take_after_the_add_says_so() {
         act_during(&closes_during, &view, vcx, back);
         update(&view, vcx, add_file);
         let said = message(&view, vcx);
-        assert_eq!(said, "The drive is away.", "is added: {is_added}");
+        let away = "Your place was not saved. The drive is away.";
+        assert_eq!(said, away, "is added: {is_added}");
     }
 }
 
