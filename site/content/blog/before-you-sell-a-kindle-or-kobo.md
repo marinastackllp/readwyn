@@ -2,6 +2,7 @@
 title = "What to do before you sell or give away a Kindle or a Kobo"
 description = "Copy off the files you added by cable, sync once more, then factory reset it. Don't reset or deregister a Kindle released in 2012 or earlier: it can't be used again."
 date = 2026-11-13
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -16,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-13T13:00:00Z"
 +++
 
-Three things, in this order. Copy off everything that exists only on the device: the books and documents you put on it with a cable, and the highlights you made in them. Sync it over Wi-Fi one last time, so the store has your latest notes and page. Then do a factory reset, which wipes the device and takes it off your account. The one exception is an old Kindle: Amazon says not to reset or deregister a Kindle released in 2012 or earlier, because it can never be registered again. Readwyn, the ebook library app for Mac and Linux, can copy the highlights and reading progress of its books off a Kobo before the wipe, and off any Kindle that opens on a Mac as a drive: every Kindle released before 2024 except the Scribe, [Amazon says](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu).
+Three things, in this order. Copy off everything that exists only on the device: the books and documents you put on it with a cable, and the highlights you made in them. Sync it over Wi-Fi one last time, so the store has your latest notes and page. Then do a factory reset, which wipes the device and takes it off your account. The one exception is an old Kindle: Amazon says not to reset or deregister a Kindle released in 2012 or earlier, because it can never be registered again. Readwyn, the ebook library app for Mac and Linux, can copy the highlights and reading progress of its books off a Kobo or a Kindle before the wipe.
 
 ## What a reset takes with it
 

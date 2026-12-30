@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use ryn_api::{ExportFormat, HighlightColor};
-use ryn_view::book::deleted_highlight_text;
+use ryn_view::book::{BookTarget, deleted_highlight_text};
 use ryn_view::notebook as view;
 use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
 
@@ -912,7 +912,7 @@ impl LibraryWindow {
             store,
             move |view, result, cx| match result {
                 Ok(()) => {
-                    view.highlights_changed(cx);
+                    view.highlights_changed(&undo.target, cx);
                     view.show_waiting_undo(cx);
                 }
                 Err(error) => view.show_undo(undo.into(), Some(error.message), cx),
@@ -920,12 +920,38 @@ impl LibraryWindow {
         );
     }
 
-    /// The book list of the Notebook loads too: a book whose last highlight was deleted left
-    /// it, and then no book of the Notebook loads its highlights again.
-    fn highlights_changed(&mut self, cx: &mut Context<Self>) {
-        self.reload_annotations(cx);
+    /// An earlier load can hold the old highlights. The book list of the Notebook loads too: a book
+    /// whose last highlight was deleted left it, and then the Notebook never loads its highlights.
+    pub(crate) fn highlights_changed(&mut self, target: &BookTarget, cx: &mut Context<Self>) {
+        if self.library().as_ref() != Some(&target.library) {
+            return;
+        }
+        let book = target.book;
+        if self.highlight_book() == Some(book) {
+            self.reload_annotations(cx);
+        } else {
+            if self.state.notebook.book == Some(book) {
+                self.show_notebook_book(book, cx);
+            }
+            if self.state.book.is_selected(book) {
+                self.load_detail(book, cx);
+            }
+        }
         if self.state.screen == Screen::Notebook {
             self.load_notebook_books(cx);
+        }
+    }
+
+    pub(crate) fn highlight_stored_after_close(
+        &mut self,
+        target: &BookTarget,
+        cx: &mut Context<Self>,
+    ) {
+        self.highlights_changed(target, cx);
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| {
+                reader.highlight_stored_after_close(target, cx)
+            });
         }
     }
 
@@ -958,11 +984,11 @@ impl LibraryWindow {
         deleted: &Result<Box<DeletedHighlight>, String>,
         cx: &mut Context<Self>,
     ) {
-        let undo = match deleted {
-            Ok(deleted) => deleted.undo.clone(),
+        let (target, undo) = match deleted {
+            Ok(deleted) => (&deleted.target, deleted.undo.clone()),
             Err(error) => return self.say(error.clone(), true, cx),
         };
-        self.highlights_changed(cx);
+        self.highlights_changed(target, cx);
         if let Some(reader) = &self.reader {
             reader.update(cx, |reader, cx| reader.delete_ended(deleted.clone(), cx));
             return;
@@ -998,7 +1024,7 @@ impl LibraryWindow {
             }
         }
         let Some(error) = error else {
-            self.highlights_changed(cx);
+            self.highlights_changed(&undo.delete.target, cx);
             return;
         };
         if let Some(comic) = &self.comic {

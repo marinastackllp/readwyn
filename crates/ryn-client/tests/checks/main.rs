@@ -33,6 +33,7 @@ mod offline_highlight_sent_again;
 mod offline_long_bookmark_title;
 mod offline_queue_after_a_merge;
 mod offline_queue_stays_from_an_impostor;
+mod offline_read_beside_the_reader;
 mod offline_refused;
 mod offline_time;
 mod offline_word_keeps_the_date_of_its_save;

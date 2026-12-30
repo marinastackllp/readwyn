@@ -49,6 +49,9 @@ pub struct PlacedCaret {
 #[derive(Debug)]
 pub struct HeldPlace {
     target: Option<u32>,
+    /// The start of the view that showed before its layout went. It is old if a layout shows the
+    /// place again.
+    showed_from: Option<(u32, u32)>,
     /// Until the chapter loads, `target` is the place of the anchor, which can be of another file
     /// of the book.
     awaited_highlight: Option<(u32, String)>,
@@ -72,6 +75,7 @@ impl HeldPlace {
     pub fn open(at: Option<(u32, u32)>) -> HeldPlace {
         HeldPlace {
             target: at.map(|(_, offset)| offset),
+            showed_from: None,
             awaited_highlight: None,
             read: at.map(|(chapter, offset)| ReadPlace {
                 chapter,
@@ -93,6 +97,10 @@ impl HeldPlace {
 
     pub fn target(&self) -> Option<u32> {
         self.target
+    }
+
+    pub fn showed_from(&self) -> Option<(u32, u32)> {
+        self.showed_from
     }
 
     pub fn awaits_highlight(&self) -> bool {
@@ -176,6 +184,7 @@ impl HeldPlace {
     /// A move that does not change if the last spread is the end of the book.
     pub fn move_on(&mut self, target: Option<u32>, read: Option<ReadPlace>) {
         self.target = target;
+        self.showed_from = None;
         self.awaited_highlight = None;
         self.read = read;
         self.anchor = None;
@@ -193,6 +202,17 @@ impl HeldPlace {
     /// No move: a layout must show `target`.
     pub fn wait_for(&mut self, target: Option<u32>) {
         self.target = target;
+        self.showed_from = None;
+    }
+
+    /// No move: a new layout must show `target` again.
+    pub fn wait_again(&mut self, target: u32) {
+        self.target = Some(target);
+    }
+
+    /// No move. `None`: the layout went before, and the start that it left stays.
+    pub fn leave_view(&mut self, showed_from: Option<(u32, u32)>) {
+        self.showed_from = showed_from.or(self.showed_from);
     }
 
     /// No move: the pages of a new layout show the place.

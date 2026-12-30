@@ -3,7 +3,7 @@ title = "Keyboard shortcuts for reading ebooks on a Mac"
 description = "In the Readwyn reader on a Mac, ⌘F and ⌘G find text, ⌘[ takes you back to your page, ⌥⌘R opens a book privately, and ⌘= zooms a comic."
 date = 2026-10-31
 authors = ["Siddharth Venu"]
-updated = 2026-11-21
+updated = 2026-12-30
 draft = false
 
 [extra]
@@ -55,7 +55,7 @@ Shift with an arrow key selects the text of the page: ⇧→ and ⇧← by chara
 |---|---|
 | ⌥⌘R | Opens the book in private reading (“Read privately”) |
 | ⌘E | Opens “Edit details…” for the book |
-| ⌥-click on a star | Sets a half star in the Review tab |
+| → or ↑, ← or ↓ | Changes the rating by a quarter star, with the focus on the stars of the Review tab |
 | ⌘, | Opens Settings, or brings it to the front |
 
 [Private reading](/blog/read-a-book-privately/) saves no progress, dates or time read.
