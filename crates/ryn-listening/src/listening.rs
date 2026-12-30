@@ -71,6 +71,8 @@ struct Active {
     running: Arc<Running>,
     source: ListenSource,
     chapters: Vec<String>,
+    from: ryn_api::ReadingPosition,
+    word: bool,
     voice: Option<VoiceOption>,
     language: Option<String>,
     fetch: Fetch,
@@ -824,6 +826,8 @@ impl Listening {
                 running: Running::new(narrator, output),
                 source: request.source.clone(),
                 chapters: request.chapters.clone(),
+                from: request.from.clone(),
+                word: request.word,
                 voice: None,
                 language: request.language.clone(),
                 fetch,
@@ -887,6 +891,8 @@ impl Listening {
             running: Running::new(narrator, output),
             source: request.source.clone(),
             chapters: request.chapters.clone(),
+            from: request.from.clone(),
+            word: request.word,
             voice: Some(voice.clone()),
             language: Some(language),
             fetch,
@@ -1031,7 +1037,7 @@ impl Listening {
 
     fn go_on_in(&self, host: &dyn Host, voice: Option<&str>) -> ApiResult<()> {
         let ticket = self.begin_start();
-        let (running, source, chapters, language, fetch, mut book_voice, narration) = {
+        let (running, source, chapters, started, language, fetch, mut book_voice, narration) = {
             let active = self.active.lock();
             let Some(active) = active.as_ref() else {
                 return Ok(());
@@ -1040,6 +1046,7 @@ impl Listening {
                 active.running.clone(),
                 active.source.clone(),
                 active.chapters.clone(),
+                (active.from.clone(), active.word),
                 active.language.clone(),
                 active.fetch.clone(),
                 active.book_voice.clone(),
@@ -1047,19 +1054,20 @@ impl Listening {
             )
         };
         let state = running.narrator.state();
-        let Some(sentence) = state.sentence else {
-            return Ok(());
+        let sentence = state.sentence.map(|s| (s.chapter, s.start));
+        // Before the text of the chapter is there, the narrator has no place.
+        let (from, word) = match running.narrator.place().or(sentence) {
+            Some((spine, offset)) => {
+                let chapter = chapters.get(spine as usize).cloned().unwrap_or_default();
+                (ryn_api::ReadingPosition { chapter, offset }, true)
+            }
+            None => started,
         };
-        let (spine, offset) = running
-            .narrator
-            .place()
-            .unwrap_or((sentence.chapter, sentence.start));
-        let chapter = chapters.get(spine as usize).cloned().unwrap_or_default();
         let request = ListenRequest {
             source,
             chapters,
-            from: ryn_api::ReadingPosition { chapter, offset },
-            word: true,
+            from,
+            word,
             language,
             voice: None,
         };

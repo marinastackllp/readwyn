@@ -1741,6 +1741,45 @@ fn a_new_voice_goes_on_from_the_word_that_plays() {
 }
 
 #[test]
+fn a_choice_before_the_text_is_there_reaches_the_voice() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let mut request = request_of(&env, &lib, book);
+    request.from.chapter = request.chapters[1].clone();
+    let text = env.core.local_fetch(&request.source).unwrap();
+    let gate = Arc::new(Mutex::new(()));
+    let closed = gate.lock().unwrap();
+    let opens = gate.clone();
+    let fetch: ryn_core::listening::Fetch = Arc::new(move |chapter| {
+        drop(opens.lock());
+        text(chapter)
+    });
+    let ticket = env.core.listening().begin_start();
+    let start = env.core.listen_with(ticket, &request, fetch, None, None);
+    assert!(matches!(start, Ok(ListenStart::Started(_))), "{start:?}");
+    for control in [
+        ListenControl::Pause,
+        ListenControl::Voice("natural-george".to_owned()),
+    ] {
+        env.core.listen_control(&control).unwrap();
+    }
+    let state = || env.core.listen_state().unwrap();
+    let voice = state().voice.map(|voice| voice.id);
+    assert_eq!(voice.as_deref(), Some("natural-george"));
+    assert_eq!(state().status, ListenStatus::Paused);
+    drop(closed);
+    env.core.listen_control(&ListenControl::Resume).unwrap();
+    let playing = wait("playing", || {
+        let now = state();
+        (now.status == ListenStatus::Playing).then_some(now)
+    });
+    assert_eq!(playing.chapter, 1);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
+#[test]
 fn a_stop_while_listening_starts_cancels_only_that_start() {
     let env = Env::new();
     let lib = env.imported_books(&[PIRANESI]);
