@@ -33,6 +33,9 @@ pub trait Agent: Send + Sync {
     fn is_loaded(&self) -> bool {
         false
     }
+    fn time_to_start_or_stop(&self) -> Duration {
+        Duration::from_secs(20)
+    }
 }
 
 pub struct NoAgent;
@@ -1269,7 +1272,7 @@ impl Client {
             return Err(error);
         }
         let socket = ryn_server::socket_path(&self.local.paths().app_support);
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + self.agent.time_to_start_or_stop();
         loop {
             if let Ok(link) = Link::open(&Endpoint::Socket(socket.clone()), &self.identity, None) {
                 let pool =
@@ -1281,7 +1284,8 @@ impl Client {
                 let _ = self.agent.unregister();
                 server.save_enabled(false)?;
                 self.take_back_in_process()?;
-                return Err(ApiError::other(text!("client-server-did-not-start")));
+                return Err(ApiError::other(text!("client-server-did-not-start"))
+                    .marked(ErrorMark::SaysWhatFailed));
             }
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -1292,13 +1296,14 @@ impl Client {
         // number, and the cache would skip the record.
         self.local.close_all();
         let app_support = self.local.paths().app_support.clone();
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + self.agent.time_to_start_or_stop();
         let lock = loop {
             if let Some(lock) = LibraryLock::try_take(&app_support)? {
                 break lock;
             }
             if Instant::now() > deadline {
-                return Err(ApiError::other(text!("client-server-did-not-stop")));
+                return Err(ApiError::other(text!("client-server-did-not-stop"))
+                    .marked(ErrorMark::SaysWhatFailed));
             }
             std::thread::sleep(Duration::from_millis(100));
         };

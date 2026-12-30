@@ -448,7 +448,8 @@ fn serve(home: &Home, port: u16) -> Arc<Server> {
     }
     .save(support)
     .unwrap();
-    let lock = LibraryLock::try_take(support).unwrap().unwrap();
+    let lock =
+        ryn_test_rules::waits::until_the_lock_is_free(|| LibraryLock::try_take(support).unwrap());
     let clock = Arc::new(ryn_store::SystemClock);
     let server = Server::with_lock(home.core.clone(), clock, lock, "Computer".into()).unwrap();
     server.start().unwrap();

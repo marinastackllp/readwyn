@@ -1,8 +1,9 @@
 use crate::common;
 
 use common::*;
+use gpui::accesskit::Role;
 use gpui::{TestAppContext, VisualTestContext};
-use ryn_api::Appearance;
+use ryn_api::{Appearance, DeviceInfo, DeviceOptions};
 use ryn_view::settings::state::Tab;
 use ryn_view::state::Screen;
 
@@ -62,4 +63,37 @@ fn a_new_name_of_an_e_reader_shows_in_the_library_and_in_the_open_settings() {
     update(&view, vcx, |v, window, cx| v.save_device_name(window, cx));
     let reading = "Reading Kobo".to_owned();
     assert_eq!(names(vcx), (reading.clone(), reading));
+}
+
+#[test]
+fn a_default_option_of_the_sync_page_stays_after_the_next_choice_in_settings() {
+    let mut cx = TestAppContext::single();
+    let mut fake = kobo_counts_fake();
+    fake.devices = vec![DeviceInfo {
+        key: None,
+        ..kobo()
+    }];
+    let stored = fake.stored_device_options.clone();
+    let (view, vcx) = open_sync(&mut cx, fake);
+    let settings = vcx
+        .update(|_, cx| ryn_ui::settings::open(Some(Tab::Ereaders), cx))
+        .expect("the Settings window opens");
+    let settings_cx = &mut VisualTestContext::from_window(settings.into(), vcx);
+    settings_cx.update(|window, _| window.set_a11y_forced(true));
+    settle(settings_cx);
+    let shown = settings
+        .read_with(vcx, |v, _| v.state.device_options)
+        .unwrap();
+
+    update(&view, vcx, |v, _, cx| v.toggle_skip_finished(cx));
+    let merge = "Merge highlights, notes and words";
+    let nodes = tree(settings_cx);
+    let (merge, _) = find_with_id(&nodes, Role::CheckBox, merge).expect(merge);
+    a11y_press(settings_cx, merge);
+    let expected = DeviceOptions {
+        skip_finished_when_reopened: !shown.skip_finished_when_reopened,
+        merge: !shown.merge,
+        ..shown
+    };
+    assert_eq!(*stored.lock().unwrap(), Some(expected));
 }

@@ -1,6 +1,6 @@
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ryn_api::ApiResult;
 use ryn_client::{Agent, Client, Host, Identity};
@@ -9,6 +9,7 @@ use ryn_core::{Core, MemorySecrets, Services};
 use ryn_http::FakeHttp;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::{Clock, StepClock};
+use ryn_test_rules::waits::until_the_lock_is_free;
 
 /// A bounded wait for an event that comes. Only a fault reaches its end.
 pub const WAIT: Duration = Duration::from_secs(30);
@@ -84,16 +85,8 @@ impl Home {
     }
 
     pub fn server_of(&self, core: Arc<Core>) -> Arc<Server> {
-        // Another test that starts a process at the same time can hold a copy of the lock for a
-        // moment.
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let lock = loop {
-            match LibraryLock::try_take(&self.paths.app_support).unwrap() {
-                Some(lock) => break lock,
-                None => assert!(Instant::now() < deadline, "the lock stays taken"),
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        };
+        let lock =
+            until_the_lock_is_free(|| LibraryLock::try_take(&self.paths.app_support).unwrap());
         let server = Server::with_lock(core, self.clock.clone(), lock, "Mac A".into()).unwrap();
         server.start().unwrap();
         server

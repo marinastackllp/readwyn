@@ -49,6 +49,7 @@ use ryn_view::smart::{
 use ryn_view::state::ViewState;
 use ryn_view::store_order::StoreOrder;
 use ryn_view::sync::actions::{begin_device_option, begin_rename_device};
+use ryn_view::sync::option_orders::DeviceOptionOrders;
 use ryn_view::sync::state::{DeviceOptionsRequest, DeviceRename};
 
 const KOBO: &str = "kobo:1";
@@ -258,6 +259,7 @@ struct Settings {
     appearance: StoreOrder,
     library_3d: StoreOrder,
     libraries: StoreOrder,
+    device_options: DeviceOptionOrders,
 }
 
 impl Settings {
@@ -323,6 +325,7 @@ fn on_shelf(name: &str) -> SmartRules {
 }
 
 fn device_options(
+    orders: &DeviceOptionOrders,
     stores: &OpenStores,
     key: Option<&str>,
     change: impl FnOnce(&mut DeviceOptions),
@@ -332,6 +335,7 @@ fn device_options(
     let key = key.map(str::to_owned);
     run(begin_device_option(
         stores,
+        orders,
         DeviceOptionsRequest { key, options },
     ))
 }
@@ -689,21 +693,25 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
         let touched = Touched::whole_books(&target.library, [target.book]);
         run(o.begin_change(touched, move |backend| remove_book(backend, &target)))
     }),
-    ("options of the Kobo", |_, o| {
-        device_options(o, Some(KOBO), |options| options.merge = false)
+    ("options of the Kobo", |s, o| {
+        device_options(&s.settings.device_options, o, Some(KOBO), |options| {
+            options.merge = false
+        })
     }),
-    ("other options of the Kobo", |_, o| {
-        device_options(o, Some(KOBO), |options| {
+    ("other options of the Kobo", |s, o| {
+        device_options(&s.settings.device_options, o, Some(KOBO), |options| {
             options.skip_finished_when_reopened = true
         })
     }),
-    ("options of each device", |_, o| {
-        device_options(o, None, |options| {
+    ("options of each device", |s, o| {
+        device_options(&s.settings.device_options, o, None, |options| {
             options.skip_finished_when_reopened = true
         })
     }),
-    ("other options of each device", |_, o| {
-        device_options(o, None, |options| options.merge = false)
+    ("other options of each device", |s, o| {
+        device_options(&s.settings.device_options, o, None, |options| {
+            options.merge = false
+        })
     }),
     ("fields of Library health", |_, o| {
         health_field(o, DetailField::Cover)
@@ -912,6 +920,7 @@ impl State for Settings {
             appearance: StoreOrder::default(),
             library_3d: StoreOrder::default(),
             libraries: StoreOrder::default(),
+            device_options: DeviceOptionOrders::default(),
         }
     }
 

@@ -1234,11 +1234,17 @@ impl LibraryWindow {
         let library = self.library();
         let request = self.state.sync.load_request(library);
         let asked = request.clone();
+        let read = self.begin_options_read(request.key.as_deref(), cx);
         self.call(
             None,
             cx,
             move |backend| ryn_view::sync::actions::load_sync(backend, &request),
-            move |view, loaded, _| view.state.sync.apply_load(&asked, loaded),
+            move |view, mut loaded, cx| {
+                if view.missed_a_choice(&asked, &read, cx) {
+                    loaded.options = None;
+                }
+                view.state.sync.apply_load(&asked, loaded);
+            },
         );
     }
 
@@ -1346,24 +1352,6 @@ impl LibraryWindow {
     fn wait_for_eject(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.desk.eject_from = None;
         self.close_eject_alert(window, cx);
-    }
-
-    pub(crate) fn toggle_device_option(&mut self, option: DeviceOption, cx: &mut Context<Self>) {
-        let Some(request) = self.state.sync.device_options_request(option) else {
-            return;
-        };
-        let asked = request.clone();
-        let store = ryn_view::sync::actions::begin_device_option(&open_stores(cx), request);
-        self.store(None, cx, store, move |view, options, cx| {
-            if view
-                .state
-                .sync
-                .apply_device_options(&asked, options)
-                .load_sync
-            {
-                view.load_sync(cx);
-            }
-        });
     }
 
     fn disconnect_service(&mut self, service: String, cx: &mut Context<Self>) {
