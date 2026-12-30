@@ -448,7 +448,7 @@ pub fn run(base: &str, out: &Path, pages: &[String]) -> Result<bool, String> {
                     std::fs::write(&part, png).map_err(|e| format!("{}: {e}", part.display()))?;
                     parts.push(part);
                 }
-                let shots = stack(&magick, &parts, out, &name)?;
+                let shots = stack(&magick, &parts, out, &name, state.height)?;
                 failed |= !state.ok(scheme);
                 println!("{}", line(page, scheme, &state, &shots));
             }
@@ -462,14 +462,17 @@ pub fn run(_base: &str, _out: &Path, _pages: &[String]) -> Result<bool, String> 
     Err("the check of the site runs on macOS and Linux".into())
 }
 
-/// ImageMagick 6 of Ubuntu 24.04 refuses an image taller than 16,000 px (its policy.xml): then the
-/// parts stay.
+/// ImageMagick 6 of Ubuntu 24.04 refuses an image taller than this (its policy.xml).
+const JOINED_MAX: i64 = 16_000;
+
 fn stack(
     magick: &std::ffi::OsStr,
     parts: &[std::path::PathBuf],
     out: &Path,
     name: &str,
+    height: i64,
 ) -> Result<Vec<String>, String> {
+    let program = magick.display();
     let joined = Command::new(magick)
         .args(parts)
         .args(["-append", "+repage"])
@@ -477,9 +480,17 @@ fn stack(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status();
-    if joined.is_ok_and(|status| status.success()) {
+        .status()
+        .map_err(|e| {
+            format!("ImageMagick ({program}): {e}. Install it, or name its program in MAGICK")
+        })?;
+    if joined.success() {
         return Ok(vec![name.to_owned()]);
+    }
+    if height <= JOINED_MAX {
+        return Err(format!(
+            "ImageMagick ({program}) did not make {name}: {joined}"
+        ));
     }
     let mut shots = Vec::new();
     for (index, part) in parts.iter().enumerate() {
