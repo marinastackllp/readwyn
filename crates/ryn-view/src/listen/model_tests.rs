@@ -430,6 +430,7 @@ fn the_audiobook_line_follows_its_state() {
         audiobook_line(&AudiobookState::Creating {
             percent: 34,
             seconds_left: None,
+            voice_id: String::new(),
             voice: None,
             automatic: false
         }),
@@ -612,6 +613,7 @@ fn create_audiobook_has_an_ellipsis_only_when_it_asks_for_the_voice() {
             &AudiobookState::Creating {
                 percent: 3,
                 seconds_left: None,
+                voice_id: String::new(),
                 voice: None,
                 automatic: false
             },
@@ -679,6 +681,7 @@ fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
     let creating = spoken_audiobook(&AudiobookState::Creating {
         percent: 34,
         seconds_left: None,
+        voice_id: String::new(),
         voice: None,
         automatic: false,
     });
@@ -687,6 +690,7 @@ fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
         spoken_audiobook(&AudiobookState::Creating {
             percent: 88,
             seconds_left: None,
+            voice_id: String::new(),
             voice: None,
             automatic: false
         }),
@@ -761,6 +765,7 @@ fn creating_an_audiobook_says_that_it_starts_then_the_time_left() {
     let creating = |percent, seconds_left| AudiobookState::Creating {
         percent,
         seconds_left,
+        voice_id: String::new(),
         voice: None,
         automatic: false,
     };
