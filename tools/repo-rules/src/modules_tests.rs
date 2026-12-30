@@ -6,12 +6,16 @@ fn a_file_has_the_names_that_nextest_gives_to_its_binary_and_its_module() {
         .parse()
         .expect("a manifest");
     let sources = [
-        ("tools/p/src/lib.rs", "pub mod a;\nmod b;\nmod gone;\n"),
+        (
+            "tools/p/src/lib.rs",
+            "pub mod a;\nmod b;\nmod gone;\nmod r#type;\n",
+        ),
         (
             "tools/p/src/a.rs",
             "mod deep;\n#[path = \"a_tests.rs\"]\nmod tests;\n",
         ),
         ("tools/p/src/a/deep.rs", ""),
+        ("tools/p/src/type.rs", ""),
         ("tools/p/src/a_tests.rs", "mod inner {\n    mod part;\n}\n"),
         ("tools/p/src/inner/part.rs", ""),
         ("tools/p/src/b/mod.rs", "mod c;\n"),
@@ -47,6 +51,7 @@ fn a_file_has_the_names_that_nextest_gives_to_its_binary_and_its_module() {
         found
     };
     assert_eq!(of("tools/p/src/lib.rs"), [("p", "")]);
+    assert_eq!(of("tools/p/src/type.rs"), [("p", "r#type")]);
     assert_eq!(of("tools/p/src/a/deep.rs"), [("p", "a::deep")]);
     assert_eq!(of("tools/p/src/a_tests.rs"), [("p", "a::tests")]);
     assert_eq!(
@@ -70,7 +75,7 @@ type Item<'a> = (&'a str, Option<&'a str>);
 #[test]
 fn only_an_item_that_the_compiler_reads_is_a_module() {
     let tests = ("tests", Some("a_tests.rs"));
-    let cases: [(&str, &[Item]); 25] = [
+    let cases: [(&str, &[Item]); 37] = [
         (
             "mod a;\npub mod b;\npub(crate) mod c;\n",
             &[("a", None), ("b", None), ("c", None)],
@@ -117,6 +122,30 @@ fn only_an_item_that_the_compiler_reads_is_a_module() {
             "fn f<'a>(_: &'a str) -> char {\n    '\\''\n}\nmod a;\n",
             &[("a", None)],
         ),
+        (
+            "m! {\nuse x;\n#[path = \"a_tests.rs\"]\nmod tests;\n}\n",
+            &[],
+        ),
+        ("a::m!(\nmod a;\n);\nmod b;\n", &[("b", None)]),
+        ("macro_rules! m {\n() => {\nuse x;\nmod a;\n};\n}\n", &[]),
+        (
+            "fn f() {\n    if !x {\n        #[path = \"a_tests.rs\"]\n        mod tests;\n    }\n}\n",
+            &[tests],
+        ),
+        ("#[path = r\"a_tests.rs\"]\nmod tests;\n", &[tests]),
+        ("#[path = r#\"a_tests.rs\"#]\nmod tests;\n", &[tests]),
+        ("#[path = \"a\\u{5f}tests.rs\"]\nmod tests;\n", &[tests]),
+        (
+            "#[path = \"a_tests.rs\"]\nstruct A;\nmod b;\n",
+            &[("b", None)],
+        ),
+        (
+            "#[path = \"a_tests.rs\"]\nstruct A {}\nmod b;\n",
+            &[("b", None)],
+        ),
+        ("mod a; mod b;\n", &[("a", None), ("b", None)]),
+        ("mod /* x */ a;\n", &[("a", None)]),
+        ("#[path = \"a_tests.rs\"]\nm! {}\nmod b;\n", &[("b", None)]),
     ];
     for (source, expected) in cases {
         let found = declared("a.rs", source);
@@ -124,6 +153,21 @@ fn only_an_item_that_the_compiler_reads_is_a_module() {
             .iter()
             .map(|m| (m.name.as_str(), m.path.as_deref()))
             .collect();
+        assert_eq!(found, expected, "{source}");
+    }
+}
+
+#[test]
+fn an_inline_module_gives_its_name_to_its_items_with_any_indentation() {
+    for source in [
+        "mod o {\nuse x;\nmod a;\n}\nmod b;\n",
+        "mod o {\n    mod a;\n}\nmod b;\n",
+    ] {
+        let found: Vec<(String, String)> = declared("a.rs", source)
+            .into_iter()
+            .map(|m| (m.inside.join("::"), m.name))
+            .collect();
+        let expected = [("o", "a"), ("", "b")].map(|(o, m)| (o.to_owned(), m.to_owned()));
         assert_eq!(found, expected, "{source}");
     }
 }

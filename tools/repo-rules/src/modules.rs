@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
-use std::sync::LazyLock;
 
-use regex::Regex;
+use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
 
 use crate::daily::Entry;
 use crate::{members, read, toml_of, tracked_files};
@@ -47,117 +46,86 @@ struct Declared {
     path: Option<String>,
 }
 
-static NOT_CODE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r###"(?xs)
-        (?<path> \#\[\s*path\s*=\s*"[^"\\\n]*"\s*\] )
-        | (?<block> /\* | \b(?:b|c)?r\#\#\#+" )
-        | //[^\n]*
-        | \b(?:b|c)?r"[^"]*" | \b(?:b|c)?r\#".*?"\# | \b(?:b|c)?r\#\#".*?"\#\#
-        | "(?:[^"\\]|\\.)*"
-        | '(?:[^'\\\n]|\\[^\n][^'\n]*)'
-        "###,
-    )
-    .expect("a pattern")
-});
-
-/// A full parse of all files uses more CPU time than a test may. `None` asks for the full parse: a
-/// block comment, or a `mod` that is not alone on its line.
-fn module_items(source: &str) -> Option<String> {
-    let mut code = String::with_capacity(source.len());
-    let mut end = 0;
-    for found in NOT_CODE.captures_iter(source) {
-        if found.name("block").is_some() {
-            return None;
-        }
-        let all = found.get(0)?;
-        code.push_str(&source[end..all.start()]);
-        if found.name("path").is_some() {
-            code.push_str(all.as_str());
-        } else if !all.as_str().starts_with("//") {
-            code.push_str("\"\"");
-        }
-        end = all.end();
-    }
-    code.push_str(&source[end..]);
-
-    let mut items = String::new();
-    for found in MOD.find_iter(&code) {
-        let start = code[..found.start()].rfind('\n').map_or(0, |end| end + 1);
-        let line = code[start..].lines().next().unwrap_or_default().trim_end();
-        if line.starts_with("mod ") && line.ends_with('{') {
-            continue;
-        }
-        if !PLAIN_ITEM.is_match(line) {
-            return None;
-        }
-        let attributes: Vec<&str> = code[..start]
-            .lines()
-            .rev()
-            .map(str::trim_end)
-            .take_while(|l| l.is_empty() || (l.starts_with("#[") && l.ends_with(']')))
-            .collect();
-        let before = code[..start].lines().rev().nth(attributes.len());
-        let ends_an_item = |line: &str| line.trim_end().ends_with([';', '}']);
-        if !before.is_none_or(|line| ends_an_item(line) || line.starts_with("#![")) {
-            return None;
-        }
-        for line in attributes.into_iter().rev().chain([line]) {
-            items.push_str(line);
-            items.push('\n');
-        }
-    }
-    Some(items)
-}
-
-static MOD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bmod\b").expect("a pattern"));
-
-static PLAIN_ITEM: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(?:pub(?:\([^()]*\))? )?mod \w+;$").expect("a pattern"));
-
+/// Not `syn::parse_file`: for all files of the tree, it uses more CPU time than a test may.
 fn declared(path: &str, source: &str) -> Vec<Declared> {
-    let items = module_items(source);
-    parsed(path, items.as_deref().unwrap_or(source))
+    if !source.contains("mod") {
+        return Vec::new();
+    }
+    let tokens = source.parse().unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut found = Vec::new();
+    find_modules(tokens, &[], &mut found);
+    found
 }
 
-fn parsed(path: &str, source: &str) -> Vec<Declared> {
-    #[derive(Default)]
-    struct Modules {
-        inside: Vec<String>,
-        found: Vec<Declared>,
-    }
-    impl<'a> syn::visit::Visit<'a> for Modules {
-        fn visit_item_mod(&mut self, module: &'a syn::ItemMod) {
-            let name = module.ident.to_string();
-            if module.content.is_some() {
-                self.inside.push(name);
-                syn::visit::visit_item_mod(self, module);
-                self.inside.pop();
-                return;
+fn find_modules(tokens: TokenStream, inside: &[String], found: &mut Vec<Declared>) {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    let mut attributes = Vec::new();
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Punct(p) if p.as_char() == ';' => attributes.clear(),
+            TokenTree::Group(group) if at > 0 && is_punct(&tokens[at - 1], '#') => {
+                attributes.push(group);
             }
-            let path = module.attrs.iter().find_map(|a| match &a.meta {
-                syn::Meta::NameValue(syn::MetaNameValue {
-                    path,
-                    value:
-                        syn::Expr::Lit(syn::ExprLit {
-                            lit: syn::Lit::Str(file),
-                            ..
-                        }),
-                    ..
-                }) if path.is_ident("path") => Some(file.value()),
-                _ => None,
-            });
-            self.found.push(Declared {
-                inside: self.inside.clone(),
-                name,
-                path,
-            });
+            TokenTree::Group(group) => {
+                match &tokens[..at] {
+                    before if is_macro(before) => {}
+                    [.., module, TokenTree::Ident(name)] if is_ident(module, "mod") => {
+                        let inside = [inside, &[name.to_string()]].concat();
+                        find_modules(group.stream(), &inside, found);
+                    }
+                    _ => find_modules(group.stream(), inside, found),
+                }
+                if group.delimiter() == Delimiter::Brace {
+                    attributes.clear();
+                }
+            }
+            TokenTree::Ident(_) if is_ident(token, "mod") => {
+                if let [_, TokenTree::Ident(name), end, ..] = &tokens[at..]
+                    && is_punct(end, ';')
+                {
+                    found.push(Declared {
+                        inside: inside.to_vec(),
+                        name: name.to_string(),
+                        path: attributes.iter().find_map(|a| path_of(a)),
+                    });
+                }
+            }
+            _ => {}
         }
     }
-    let file = syn::parse_file(source).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let mut modules = Modules::default();
-    syn::visit::Visit::visit_file(&mut modules, &file);
-    modules.found
+}
+
+fn is_macro(before: &[TokenTree]) -> bool {
+    match before {
+        [.., TokenTree::Ident(_), not] if is_punct(not, '!') => true,
+        [.., rules, not, TokenTree::Ident(_)] => {
+            is_punct(not, '!') && is_ident(rules, "macro_rules")
+        }
+        _ => false,
+    }
+}
+
+fn is_punct(token: &TokenTree, c: char) -> bool {
+    matches!(token, TokenTree::Punct(p) if p.as_char() == c)
+}
+
+fn is_ident(token: &TokenTree, name: &str) -> bool {
+    matches!(token, TokenTree::Ident(i) if i == name)
+}
+
+fn path_of(attribute: &Group) -> Option<String> {
+    match syn::parse2(attribute.stream()).ok()? {
+        syn::Meta::NameValue(syn::MetaNameValue {
+            path,
+            value:
+                syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(file),
+                    ..
+                }),
+            ..
+        }) if path.is_ident("path") => Some(file.value()),
+        _ => None,
+    }
 }
 
 fn roots(package: &Package) -> BTreeMap<String, String> {
@@ -248,7 +216,7 @@ pub fn places(package: &Package) -> BTreeMap<String, Vec<Entry>> {
                     (vec![target], folder)
                 }
                 None => {
-                    let folder = format!("{inner}/{}", module.name);
+                    let folder = format!("{inner}/{}", module.name.trim_start_matches("r#"));
                     (
                         vec![format!("{folder}.rs"), format!("{folder}/mod.rs")],
                         folder,
