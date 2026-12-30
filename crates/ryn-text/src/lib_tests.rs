@@ -133,8 +133,7 @@ fn the_language_chain_starts_with_the_chosen_language_and_ends_with_english() {
 #[test]
 fn the_embedded_files_have_english_without_errors() {
     assert!(LOCALES.iter().any(|(language, _)| *language == "en"));
-    let languages: Vec<&str> = LOCALES.iter().map(|(language, _)| *language).collect();
-    let texts = Texts::from_sources(LOCALES, &languages);
+    let texts = Texts::from_sources(LOCALES, &["en"]);
     assert_eq!(texts.errors(), Vec::<String>::new());
 }
 

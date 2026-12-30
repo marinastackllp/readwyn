@@ -227,6 +227,16 @@ pub fn files(language: &str) -> &'static [(&'static str, &'static str)] {
         .map_or(&[], |(_, files)| *files)
 }
 
+/// Only the messages of one file, for a check of each language: [`texts_of`] reads every file.
+pub fn texts_of_file(language: &str, file: &str) -> Texts {
+    let files: Vec<_> = files(language)
+        .iter()
+        .copied()
+        .filter(|(name, _)| *name == file)
+        .collect();
+    Texts::from_sources(&[(language, &files)], &[language])
+}
+
 static DECISION: OnceLock<Decision> = OnceLock::new();
 
 static TEXTS: OnceLock<Texts> = OnceLock::new();
