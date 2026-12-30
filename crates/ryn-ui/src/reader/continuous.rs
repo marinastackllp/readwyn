@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Context, Window};
-use ryn_view::reader::continuous::{PicturePlace, Reach, ReadPoint};
+use ryn_view::reader::continuous::{CursorAt, PicturePlace, Reach, ReadPoint};
 use ryn_view::reader::flow::{COLUMN_MARGIN, Place, Strip};
 use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::Page;
@@ -42,6 +42,7 @@ impl ReaderView {
         // After a jump, only the pages up to the spread have a layout: the counting completes the
         // chapter for the document.
         self.model.pages.whole_chapter = window.a11y_collecting();
+        self.model.leave_cursor_of_other_chapter();
         if !window.a11y_collecting() {
             self.paint.chapter_text = None;
             return;
@@ -58,6 +59,7 @@ impl ReaderView {
                                 view.reach(chapter, offset, puts_caret, cx)
                             }
                             Reached::Picture(picture) => view.reach_picture(chapter, picture, cx),
+                            Reached::Asked(at) => view.reach_asked(chapter, at, cx),
                         })
                         .ok();
                     },
@@ -89,6 +91,11 @@ impl ReaderView {
                 (*index != own).then(|| (*index, self.canvas_links(chapter, page)))
             })
             .collect();
+        let cursor = self.cursor_goes_to().filter(|(of, _)| *of == chapter);
+        // VoiceOver goes there, and it does not always ask the reader to show the line.
+        if let Some((_, at)) = cursor {
+            self.model.reach_cursor(chapter, at);
+        }
         self.paint.chapter_text = Some(ChapterText {
             chapter,
             own,
@@ -106,9 +113,17 @@ impl ReaderView {
                 .reads_on_from()
                 .filter(|(c, _)| *c == chapter)
                 .map(|(_, offset)| offset),
+            cursor: cursor.map(|(_, at)| at),
             on_reach,
             layout,
         });
+    }
+
+    /// See `ReaderModel::cursor_goes_to`. A scroll must rest first: each frame of it would move the
+    /// cursor.
+    pub fn cursor_goes_to(&self) -> Option<(u32, CursorAt)> {
+        let rests = self.tasks.settling.is_none();
+        rests.then(|| self.model.cursor_goes_to(&self.shown_ranges()))?
     }
 
     /// The other spreads stand also above or under the window: the flat review of Orca searches for
@@ -206,6 +221,7 @@ impl ReaderView {
         let end_ahead = self.model.end_ahead_of(chapter, offset);
         if !caret {
             self.model.pin_caret();
+            self.model.reach_cursor(chapter, CursorAt::Line(offset));
         }
         let after = self.model.caret_after_reach(chapter, offset, caret);
         if caret && end.is_none() {
@@ -239,6 +255,14 @@ impl ReaderView {
         cx.notify();
     }
 
+    /// The start of what shows can be a line above the view, so the view and the place stay.
+    fn reach_asked(&mut self, chapter: u32, at: CursorAt, cx: &mut Context<Self>) {
+        self.model.pin_caret();
+        self.model.reach_cursor(chapter, at);
+        self.model.place.quiet_place = Some(self.words_of_quiet_place());
+        cx.notify();
+    }
+
     pub(super) fn reach_picture(
         &mut self,
         chapter: u32,
@@ -250,6 +274,7 @@ impl ReaderView {
         };
         let end_ahead = self.model.end_ahead_of_picture(chapter, picture);
         self.model.pin_caret();
+        self.model.reach_cursor(chapter, CursorAt::Picture(picture));
         let after = self.model.caret_after_reach(chapter, start, false);
         let quiet = self.words_of_quiet_place();
         let at = self.model.picture_point(chapter, picture);
