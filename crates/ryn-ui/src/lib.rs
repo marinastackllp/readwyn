@@ -260,7 +260,7 @@ pub fn window_options(cx: &App) -> WindowOptions {
 
 pub static OPEN_URLS: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 
-pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
+pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !, end: fn(i32) -> !) -> ! {
     // Never in the tests: the 3D library may then lock the pointer and read the mouse.
     library3d::native::enable();
     // On Linux, the first read of the settings portal starts now.
@@ -304,39 +304,22 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
         .detach();
         cx.activate(true);
         #[cfg(target_os = "macos")]
-        end_without_exit_handlers(cx);
+        end_after_the_stores(end, cx);
         #[cfg(debug_assertions)]
         test_panic(cx);
     });
+    end(0)
 }
 
-/// AppKit ends the app with `exit`, which runs the C++ destructors of ONNX Runtime while a stopped
-/// voice can still load its model on another thread: that thread then crashes the process.
+/// On macOS, `Application::run` does not return: AppKit ends the process with `exit`.
 #[cfg(any(target_os = "macos", all(test, unix)))]
-fn end_without_exit_handlers(cx: &mut App) {
-    cx.on_app_quit(|cx| {
+fn end_after_the_stores(end: fn(i32) -> !, cx: &mut App) {
+    cx.on_app_quit(move |cx| {
         // The effect runs after the windows closed and their stores ran.
-        cx.defer(|_| {
-            #[cfg(target_os = "macos")]
-            app_language_reaches_the_disk();
-            // SAFETY: `_exit` takes a status and only ends the process.
-            unsafe { libc::_exit(0) }
-        });
+        cx.defer(move |_| end(0));
         async {}
     })
     .detach();
-}
-
-/// `ryn_platform::languages` keeps the language of the app in `NSUserDefaults`, which writes later.
-#[cfg(target_os = "macos")]
-fn app_language_reaches_the_disk() {
-    use objc::{class, msg_send, sel, sel_impl};
-    // SAFETY: `standardUserDefaults` returns the shared object, and `synchronize` takes no argument.
-    unsafe {
-        let defaults: *mut objc::runtime::Object =
-            msg_send![class!(NSUserDefaults), standardUserDefaults];
-        let _: objc::runtime::BOOL = msg_send![defaults, synchronize];
-    }
 }
 
 #[cfg(debug_assertions)]
@@ -375,8 +358,8 @@ mod tests;
 mod restart_of_a_replaced_app_tests;
 
 #[cfg(all(test, unix))]
-#[path = "lib_end_without_exit_handlers_tests.rs"]
-mod end_without_exit_handlers_tests;
+#[path = "lib_end_after_the_stores_tests.rs"]
+mod end_after_the_stores_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "lib_signal_quits_the_app_tests.rs"]

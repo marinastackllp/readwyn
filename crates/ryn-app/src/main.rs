@@ -23,7 +23,10 @@ use ryn_client::{Client, Identity};
 use ryn_core::{Core, system_secrets};
 
 fn main() {
-    let args: Vec<OsString> = std::env::args_os().collect();
+    run(std::env::args_os().collect());
+}
+
+fn run(args: Vec<OsString>) {
     ryn_formats::svg::process::start(&args);
     // The command-line program comes first: it writes no log of the app and no crash report for the
     // card of the app.
@@ -40,7 +43,7 @@ fn main() {
         std::process::exit(ryn_cli::host::run(&home));
     }
     if ryn_cli::wanted(&args) {
-        std::process::exit(ryn_cli::main(args, Arc::new(login_item::LoginItem)));
+        ryn_core::end(ryn_cli::main(args, Arc::new(login_item::LoginItem)));
     }
     logger::install();
     let Some(home) = std::env::home_dir() else {
@@ -92,17 +95,7 @@ fn main() {
     if let Err(error) = client.start_book_downloads_of_last_run() {
         log::warn!("the book downloads do not go on: {error}");
     }
-    ryn_ui::run(client, start_failure::fail);
-    #[cfg(target_os = "linux")]
-    end_without_exit_handlers();
-}
-
-/// `exit` and the end of `main` run the C++ destructors of ONNX Runtime while a stopped voice can
-/// still load its model on another thread: that thread then crashes the process.
-#[cfg(target_os = "linux")]
-fn end_without_exit_handlers() -> ! {
-    // SAFETY: `_exit` takes a status and only ends the process.
-    unsafe { libc::_exit(0) }
+    ryn_ui::run(client, start_failure::fail, ryn_core::end);
 }
 
 /// Call it before the first text of the process.
