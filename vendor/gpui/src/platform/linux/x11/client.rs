@@ -223,6 +223,8 @@ pub struct X11ClientState {
     pub(crate) pre_edit_text: Option<String>,
     pub(crate) composing: bool,
     pub(crate) pre_key_char_down: Option<Keystroke>,
+    /// Readwyn: the key that is down, for `KeyDownEvent::is_held`.
+    key_down: Option<xproto::Keycode>,
     pub(crate) cursor_handle: cursor::Handle,
     pub(crate) cursor_styles: HashMap<xproto::Window, CursorStyle>,
     pub(crate) cursor_cache: HashMap<CursorStyle, Option<xproto::Cursor>>,
@@ -444,6 +446,21 @@ impl X11Client {
             ),
         )?;
 
+        // Readwyn: without this flag, X11 sends a release before each repeat of a held key.
+        let repeats = xkb::PerClientFlag::DETECTABLE_AUTO_REPEAT;
+        get_reply(
+            || "Failed to ask for the repeats of a held key",
+            xcb_connection.xkb_per_client_flags(
+                xkb::ID::USE_CORE_KBD.into(),
+                repeats,
+                repeats,
+                xkb::BoolCtrl::default(),
+                xkb::BoolCtrl::default(),
+                xkb::BoolCtrl::default(),
+            ),
+        )
+        .log_err();
+
         let xkb_context = xkbc::Context::new(xkbc::CONTEXT_NO_FLAGS);
         let xkb_device_id = xkbc::x11::get_core_keyboard_device_id(&xcb_connection);
         let xkb_state = {
@@ -560,6 +577,7 @@ impl X11Client {
             compose_state,
             pre_edit_text: None,
             pre_key_char_down: None,
+            key_down: None,
             composing: false,
 
             cursor_handle,
@@ -1221,6 +1239,15 @@ impl X11Client {
                 window.set_active(true);
                 let mut state = self.0.borrow_mut();
                 state.keyboard_focused_window = Some(event.event);
+                // Readwyn: another app got the release of a key that is not down any more. A key
+                // that is down goes on to repeat in this window.
+                if let Some(key) = state.key_down {
+                    let keys = get_reply(|| "Failed to read the keys", state.xcb_connection.query_keymap());
+                    let down = keys.log_err().is_some_and(|reply| {
+                        reply.keys[usize::from(key / 8)] & (1 << (key % 8)) != 0
+                    });
+                    state.key_down = down.then_some(key);
+                }
                 if let Some(handler) = state.xim_handler.as_mut() {
                     handler.window = event.event;
                 }
@@ -1305,6 +1332,7 @@ impl X11Client {
                 let modifiers = modifiers_from_state(event.state);
                 state.modifiers = modifiers;
                 state.pre_key_char_down.take();
+                let is_held = state.key_down.replace(event.detail) == Some(event.detail);
                 let keystroke = {
                     // Readwyn: the event gives the state of the key. Only `XkbStateNotify` changes
                     // `state.xkb`, so no `update_key` here.
@@ -1356,12 +1384,13 @@ impl X11Client {
                 drop(state);
                 window.handle_input(PlatformInput::KeyDown(crate::KeyDownEvent {
                     keystroke,
-                    is_held: false,
+                    is_held,
                 }));
             }
             Event::KeyRelease(event) => {
                 let window = self.get_window(event.event)?;
                 let mut state = self.0.borrow_mut();
+                state.key_down.take_if(|key| *key == event.detail);
 
                 let modifiers = modifiers_from_state(event.state);
                 state.modifiers = modifiers;

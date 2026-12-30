@@ -19,6 +19,14 @@ pub(super) struct OpenTrap {
     inside: Option<FocusId>,
 }
 
+/// The place of a control that went away, between its tab stops that remain.
+pub(super) struct FocusPlace {
+    /// The element that has the focus of the control.
+    at: FocusId,
+    pub(super) before: Option<FocusId>,
+    pub(super) after: Option<FocusId>,
+}
+
 impl super::Frame {
     /// Readwyn: the control that `trap` gives its first focus to: a focus handle of the app or
     /// a text field, then an element that asks for the first focus (the chosen item of a
@@ -790,39 +798,93 @@ impl Window {
     }
 
     /// Readwyn: a focus on a control that the last frame drew and this frame does not goes to
-    /// the open trap, else to the nearest element around the control that remains: a key
-    /// without a focused element reaches only the root of the window. A focus on an element
-    /// that no frame drew yet stays: the app gives it before the element shows. A focus on an
-    /// item of a list stays too: the item can be out of sight only.
+    /// the element of the open trap, else to the nearest element around the control that
+    /// remains. It never goes to another control: the next key would press that one. A focus on
+    /// an element that no frame drew yet stays: the app gives it before the element shows. A
+    /// focus that the app holds on an item of a list stays too: the item can be out of sight
+    /// only.
     fn leave_gone_control(&mut self) {
         let next = &self.next_frame;
         let last = &self.rendered_frame;
         let drawn = |id: &FocusId| next.dispatch_tree.focusable_node_id(*id).is_some();
-        let Some(gone) = self.focus.filter(|id| !drawn(id) && !last.focus_in_list) else {
+        let Some(gone) = self.focus.filter(|id| !drawn(id)) else {
             return;
         };
         let path = last.dispatch_tree.focus_path(gone);
+        let around = path.iter().rev().copied().find(|id| drawn(id));
+        if last.focus_in_list && !last.auto_focus_ids.contains(&gone) {
+            if let Some(around) = around {
+                self.out_of_sight = Some((gone, around));
+            }
+            return;
+        }
         if path.is_empty() {
             return;
         }
-        let in_trap = next.traps.last().and_then(|trap| {
-            // A trap that opens in this frame takes its first focus itself.
-            let open = self.trap_stack.last().filter(|open| open.key == trap.key)?;
-            open.inside
-                .filter(|id| next.tab_stops.contains_in(trap, id))
-                .or_else(|| next.first_focus_in(trap).map(|first| first.id))
-        });
-        let to = in_trap.or_else(|| path.iter().rev().copied().find(|id| drawn(id)));
-        if to.is_some() {
-            self.focus = to;
-            self.redraw_after_draw();
-        }
+        // A trap that opens in this frame takes its first focus itself.
+        let open = self
+            .trap_stack
+            .last()
+            .filter(|open| next.traps.last().is_some_and(|trap| trap.key == open.key));
+        let trap = open.and_then(|_| next.traps.last()?.focus.as_ref());
+        let Some(at) = trap.map(|focus| focus.id).or(around) else {
+            return;
+        };
+        let was_inside = |open: &OpenTrap| {
+            let trap = last.traps.iter().find(|trap| trap.key == open.key);
+            trap.is_some_and(|trap| last.tab_stops.contains_in(trap, &gone))
+        };
+        let (before, after) = match open {
+            Some(open) if !was_inside(open) => (open.inside, open.inside),
+            _ => last
+                .tab_stops
+                .beside(gone, |id| next.tab_stops.contains(id)),
+        };
+        self.focus = Some(at);
+        self.focus_place = Some(FocusPlace { at, before, after });
+        self.redraw_after_draw();
     }
 
-    /// Readwyn: gives a focus outside the open tab trap back to it: to the tab stop in it that
-    /// had the focus last, else to its first focus. The app calls it before a focused control
-    /// over the trap (a button of a toast) goes. False if no trap is open, or if the open trap
-    /// has no tab stop.
+    /// Readwyn: the tab stop that `beside` names, if the focus is still where a control that
+    /// went away left it.
+    pub(super) fn stop_beside_place(
+        &self,
+        beside: impl Fn(&FocusPlace) -> Option<FocusId>,
+    ) -> Option<crate::FocusHandle> {
+        let place = self.focus_place.as_ref()?;
+        if self.focus != Some(place.at) {
+            return None;
+        }
+        self.rendered_frame.tab_stops.stop(beside(place)?)
+    }
+
+    /// Readwyn: true for a repeat of a held Return or Space if the press moved the focus, or if
+    /// another window got the press: the person did not choose the control that has the focus
+    /// now.
+    pub(super) fn repeat_left_its_control(&mut self, event: &crate::KeyDownEvent) -> bool {
+        let key = &event.keystroke.key;
+        if !matches!(key.as_str(), "enter" | "space") {
+            return false;
+        }
+        if event.is_held {
+            let press = self.held_press.as_ref();
+            return press.is_none_or(|(pressed, focus)| pressed != key || *focus != self.focus);
+        }
+        self.held_press = Some((key.clone(), self.focus));
+        false
+    }
+
+    /// Readwyn: true while an alert, a sheet, or a menu keeps Tab in it
+    /// (`InteractiveElement::tab_trap`).
+    pub fn trap_open(&self) -> bool {
+        !self.trap_stack.is_empty()
+    }
+
+    /// Readwyn: gives a focus outside the open tab trap to the element of the trap, not to a
+    /// control in it: the next Return would press that one. Tab then goes to the tab stop of the
+    /// trap that had the focus last. The app calls it before a focused control over the trap (a
+    /// button of a toast) goes. False if no trap is open, or if the element of the trap has no
+    /// id.
     pub fn focus_open_trap(&mut self) -> bool {
         let Some(open) = self.trap_stack.last() else {
             return false;
@@ -831,14 +893,21 @@ impl Window {
         let Some(trap) = frame.traps.iter().rfind(|trap| trap.key == open.key) else {
             return false;
         };
-        let stop = |id| frame.tab_stops.stops_in(trap).find(|stop| Some(stop.id) == id);
-        let Some(handle) = stop(self.focus)
-            .or_else(|| stop(open.inside))
-            .or_else(|| frame.first_focus_in(trap))
-        else {
+        let Some(handle) = trap.focus.clone() else {
             return false;
         };
-        self.focus(&handle);
+        let stays = self
+            .focus
+            .is_some_and(|focus| frame.tab_stops.contains_in(trap, &focus));
+        if !stays {
+            let (at, inside) = (handle.id, open.inside);
+            self.focus(&handle);
+            self.focus_place = Some(FocusPlace {
+                at,
+                before: inside,
+                after: inside,
+            });
+        }
         true
     }
 }

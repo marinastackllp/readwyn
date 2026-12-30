@@ -116,7 +116,7 @@ fn a_selection_with_a_comic_does_not_merge() {
     view.read_with(vcx, |v, _| assert!(v.merge_form().is_none()));
 }
 
-fn outline() -> SplitOutline {
+pub fn outline() -> SplitOutline {
     let e = |label: &str, depth, words_before| SplitEntry {
         label: label.into(),
         depth,
@@ -510,7 +510,7 @@ fn escape_closes_the_merge_sheet_after_the_keyboard_removes_the_last_author() {
     assert!(tab_to(vcx, "Remove Anon", 40));
     press(vcx, "enter");
     assert!(merge_authors(&view, vcx).is_empty());
-    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Dialog));
     press(vcx, "escape");
     view.read_with(vcx, |v, _| assert!(v.merge_form().is_none()));
 }

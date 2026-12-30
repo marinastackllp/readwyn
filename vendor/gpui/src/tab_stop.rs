@@ -12,6 +12,8 @@ pub(crate) struct TabTrap {
     pub(crate) key: u64,
     /// The part of `TabStopMap::insertion_history` that the paint of the trap made.
     pub(crate) inside: Range<usize>,
+    /// The focus handle of the element itself. `None` if the element has no id.
+    pub(crate) focus: Option<FocusHandle>,
 }
 
 /// Represents a collection of focus handles using the tab-index APIs.
@@ -100,6 +102,37 @@ impl TabStopMap {
     /// Readwyn: true if the focus `id` is a tab stop of the order.
     pub fn contains(&self, id: &FocusId) -> bool {
         self.by_id.get(id).is_some_and(|node| node.tab_stop)
+    }
+
+    /// Readwyn: the tab stop `id` of the order.
+    pub fn stop(&self, id: FocusId) -> Option<FocusHandle> {
+        let node = self.by_id.get(&id).filter(|node| node.tab_stop)?;
+        self.focus_handle_for_order(node)
+    }
+
+    /// Readwyn: the tab stop nearest before `id` for which `keep` is true, and the nearest
+    /// after it.
+    pub fn beside(
+        &self,
+        id: FocusId,
+        keep: impl Fn(&FocusId) -> bool,
+    ) -> (Option<FocusId>, Option<FocusId>) {
+        let Some(place) = self.by_id.get(&id) else {
+            return (None, None);
+        };
+        let (mut before, mut after) = (None, None);
+        for node in self.order.iter().filter(|node| node.tab_stop) {
+            let Some(stop) = self.focus_handle_for_order(node).filter(|h| keep(&h.id)) else {
+                continue;
+            };
+            if node < place {
+                before = Some(stop.id);
+            } else if node > place {
+                after = Some(stop.id);
+                break;
+            }
+        }
+        (before, after)
     }
 
     /// Readwyn: the tab stops that the paint of `trap` made, in the order.
@@ -388,6 +421,7 @@ mod tests {
         let trap = TabTrap {
             key: 0,
             inside: start..map.paint_index(),
+            focus: None,
         };
         map.insert(&over);
         assert!(!map.contains(&behind.id));

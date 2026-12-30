@@ -1328,16 +1328,15 @@ impl LibraryWindow {
         if self.state.apply_ejected(name, devices) {
             self.devices_changed(cx);
         }
+        let from_card = matches!(self.desk.eject_from.take(), Some(EjectFrom::Card));
         let sync = &self.state.sync;
-        if self.state.screen == Screen::Sync
-            && sync.device().is_none()
-            && sync.dialog.is_none()
-            && !sync.eject_alert
-        {
-            window.focus(&self.focus.sync_focus);
-        }
-        if let Some(EjectFrom::Card) = self.desk.eject_from.take() {
-            window.focus(&self.focus.nav_sync);
+        let shows_sync = self.state.screen == Screen::Sync && sync.device().is_none();
+        if (from_card || shows_sync) && !window.trap_open() {
+            window.focus(if from_card {
+                &self.focus.nav_sync
+            } else {
+                &self.focus.sync_focus
+            });
         }
         cx.notify();
     }

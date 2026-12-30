@@ -19,6 +19,20 @@ fn asks(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
     view.read_with(vcx, |v, _| v.state.book.confirm_remove)
 }
 
+/// Not a button of it: the next Return would press that one.
+fn the_dialog_has_the_focus(vcx: &mut VisualTestContext) {
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Dialog));
+}
+
+fn the_dialog_has_the_focus_and_tab_goes_to(
+    vcx: &mut VisualTestContext,
+    control: Option<(Role, String)>,
+) {
+    the_dialog_has_the_focus(vcx);
+    press(vcx, "tab");
+    assert_eq!(focused(vcx), control);
+}
+
 fn return_on_dismiss_gives_the_focus_back(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -37,7 +51,7 @@ fn return_on_dismiss_gives_the_focus_back(
     assert_eq!(focused(vcx), button("Dismiss"));
     press(vcx, "enter");
     assert!(last.is_some());
-    assert_eq!(focused(vcx), last);
+    the_dialog_has_the_focus_and_tab_goes_to(vcx, last.clone());
     last
 }
 
@@ -60,7 +74,10 @@ fn return_on_dismiss_over_an_alert_gives_the_focus_back_to_the_alert() {
     shift_tab_to(vcx, "Dismiss");
     press(vcx, "enter");
     assert!(vcx.debug_bounds("toast").is_none());
-    assert_eq!(focused(vcx), button("Remove book"));
+    the_dialog_has_the_focus(vcx);
+    press(vcx, "enter");
+    assert!(asks(&view, vcx));
+    the_dialog_has_the_focus_and_tab_goes_to(vcx, button("Remove book"));
     press(vcx, "escape");
     assert!(!asks(&view, vcx));
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
@@ -85,7 +102,7 @@ fn a_busy_line_over_an_alert_gives_the_focus_to_the_alert_and_then_back_to_the_t
     let (view, vcx, ejected) = remove_alert_under_a_toast(&mut cx);
     shift_tab_to(vcx, "Eject device");
     count_words_starts(&view, vcx);
-    assert_eq!(focused(vcx), button("Remove book"));
+    the_dialog_has_the_focus(vcx);
     count_words_ends(&view, vcx);
     assert_eq!(focused(vcx), button("Eject device"));
     count_words_starts(&view, vcx);
@@ -101,6 +118,7 @@ fn the_focus_stays_in_the_alert_after_a_busy_line_if_the_user_pressed_tab() {
     let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
     shift_tab_to(vcx, "Dismiss");
     count_words_starts(&view, vcx);
+    press(vcx, "tab");
     press(vcx, "tab");
     let moved = focused(vcx);
     assert_ne!(moved, button("Remove book"));
@@ -133,7 +151,7 @@ fn return_on_undo_of_a_held_change_over_an_alert_gives_the_focus_back_to_the_ale
     hold(&view, vcx);
     shift_tab_to(vcx, "Undo");
     press(vcx, "enter");
-    assert_eq!(focused(vcx), button("Remove book"));
+    the_dialog_has_the_focus_and_tab_goes_to(vcx, button("Remove book"));
     assert!(asks(&view, vcx));
 }
 
@@ -148,7 +166,7 @@ fn a_held_change_that_ends_with_the_focus_gives_it_back_to_the_alert() {
             v.hold_change("Next".into(), |_| Ok(()), |_, _, _| {}, |_, _| {}, cx);
         });
     }
-    assert_eq!(focused(vcx), button("Remove book"));
+    the_dialog_has_the_focus_and_tab_goes_to(vcx, button("Remove book"));
 }
 
 #[test]
@@ -226,7 +244,7 @@ fn wait_in_the_eject_alert_gives_the_focus_back_to_the_alert_under_it() {
     press(vcx, "escape");
     assert!(!view.read_with(vcx, |v, _| v.state.sync.eject_alert));
     assert!(asks(&view, vcx));
-    assert_eq!(focused(vcx), button("Remove book"));
+    the_dialog_has_the_focus_and_tab_goes_to(vcx, button("Remove book"));
     press(vcx, "escape");
     assert!(!asks(&view, vcx));
     assert_eq!(ejected(), 0);
@@ -245,12 +263,33 @@ fn a_message_in_place_of_the_focused_button_gives_the_focus_back_to_the_alert_in
     });
     settle(vcx);
     assert!(vcx.debug_bounds("toast-eject").is_none());
-    assert_eq!(focused(vcx), button("Remove book"));
+    the_dialog_has_the_focus(vcx);
     let moves = vcx.update(|window, _| window.a11y_take_focus_moves());
     assert_eq!(moves.len(), 1);
     press(vcx, "escape");
     assert!(!asks(&view, vcx));
     the_shortcut_opens_the_search(&view, vcx);
+}
+
+#[test]
+fn tab_goes_back_to_the_control_of_the_alert_after_the_button_of_the_toast_went() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
+    let mut inside = focused(vcx);
+    for _ in 0..6 {
+        press(vcx, "tab");
+        if focused(vcx) == button("Eject device") {
+            break;
+        }
+        inside = focused(vcx);
+    }
+    assert_eq!(focused(vcx), button("Eject device"));
+    update(&view, vcx, |v, _, cx| {
+        v.state.notices.error("Another message".to_owned());
+        cx.notify();
+    });
+    settle(vcx);
+    the_dialog_has_the_focus_and_tab_goes_to(vcx, inside);
 }
 
 fn the_eject_alert_gives_the_focus_back(answer: &str, ejects: usize) {
@@ -285,4 +324,27 @@ fn wait_in_the_eject_alert_of_the_toast_gives_the_focus_back_to_the_page() {
 #[test]
 fn stop_and_eject_in_the_eject_alert_of_the_toast_gives_the_focus_back_to_the_page() {
     the_eject_alert_gives_the_focus_back("Stop and eject", 1);
+}
+
+#[test]
+fn an_eject_from_the_sidebar_leaves_the_focus_in_an_alert_that_opened_meanwhile() {
+    let mut cx = TestAppContext::single();
+    let backend = Devices::new(vec![kobo_with_id()]);
+    let ejected = backend.ejected.clone();
+    let (view, vcx) = open_devices(&mut cx, backend);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    assert!(press_to(vcx, "tab", 60, Role::Button, "Eject"));
+    vcx.update(|window, cx| {
+        window.dispatch_keystroke(gpui::Keystroke::parse("enter").unwrap(), cx);
+        view.update(cx, |v, cx| {
+            v.state.book.ask_removal();
+            cx.notify();
+        });
+        window.draw(cx).clear();
+        assert!(view.read(cx).state.sync.ejects());
+    });
+    settle(vcx);
+    assert_eq!(*ejected.lock().unwrap(), 1);
+    assert!(asks(&view, vcx));
+    assert_eq!(focused(vcx), button("Remove book"));
 }

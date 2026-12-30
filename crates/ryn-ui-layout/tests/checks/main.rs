@@ -42,6 +42,7 @@ mod file_drop;
 mod file_drop_adds;
 mod first_run;
 mod first_run_reader_settings;
+mod focus_after_remove;
 mod health;
 mod health_failed_fetch;
 mod health_run_of_each_library;

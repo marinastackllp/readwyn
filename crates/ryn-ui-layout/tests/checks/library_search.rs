@@ -487,3 +487,28 @@ fn a_book_that_the_wheel_moves_out_of_sight_and_back_keeps_the_focus() {
         Some(BookId(2))
     );
 }
+
+#[test]
+fn the_keys_work_while_the_book_with_the_focus_is_out_of_sight() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(BOOKS)));
+    let cursor = |vcx: &mut VisualTestContext| view.read_with(vcx, |v, _| v.desk.cursor_shown);
+    for key in ["right", &shortcut("cmd-f")] {
+        focus_first_book(&view, vcx);
+        let position = bounds(vcx, "tile 1").center();
+        vcx.simulate_event(gpui::ScrollWheelEvent {
+            position,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-3000.))),
+            ..Default::default()
+        });
+        settle(vcx);
+        assert!(vcx.debug_bounds("tile 1").is_none());
+        press(vcx, key);
+        if key == "right" {
+            assert_eq!(cursor(vcx), Some(BookId(2)));
+            assert!(vcx.debug_bounds("tile 2").is_some());
+        } else {
+            assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
+        }
+    }
+}

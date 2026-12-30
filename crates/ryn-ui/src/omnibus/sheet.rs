@@ -49,7 +49,6 @@ pub(crate) struct OmnibusState {
     pub merge: Option<MergeSheet>,
     pub split: Option<SplitSheet>,
     focus_sheet: bool,
-    holds_focus: bool,
 }
 
 impl OmnibusState {
@@ -58,7 +57,6 @@ impl OmnibusState {
             merge: None,
             split: None,
             focus_sheet: false,
-            holds_focus: false,
         }
     }
 }
@@ -84,24 +82,6 @@ impl LibraryWindow {
 
     pub fn split_form(&self) -> Option<&SplitForm> {
         self.omnibus.split.as_ref().map(|s| &s.form)
-    }
-
-    pub(crate) fn omnibus_focus_lost(window: &mut Window, cx: &mut Context<Self>) -> Subscription {
-        cx.on_focus_lost(window, |this, window, cx| {
-            if !this.omnibus.holds_focus {
-                return;
-            }
-            // GPUI calls this inside the draw, where a new focus asks for no frame.
-            cx.defer_in(window, |this, window, cx| {
-                let merge = this.omnibus.merge.as_ref().map(|sheet| &sheet.focus);
-                let split = this.omnibus.split.as_ref().map(|sheet| &sheet.focus);
-                if let Some(focus) = merge.or(split)
-                    && !focus.contains_focused(window, cx)
-                {
-                    window.focus(focus);
-                }
-            });
-        })
     }
 
     pub(crate) fn close_omnibus(&mut self) {
@@ -510,7 +490,6 @@ impl LibraryWindow {
             window.focus(&sheet.focus);
         }
         let sheet = self.omnibus.merge.as_ref()?;
-        self.omnibus.holds_focus = sheet.focus.contains_focused(window, cx);
         let form = &sheet.form;
         let side = self.merge_side(t, sheet, window, cx);
         let fields = self.merge_fields(t, sheet, window, cx);
@@ -710,13 +689,12 @@ impl LibraryWindow {
             }));
         for (index, name) in form.authors.iter().enumerate() {
             let tip = text!("edit-remove-name", name = name.as_str());
-            let remove = sheet::name_remove(t, format!("merge-remove-author-{index}"), Some(tip))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            let id = sheet::name_remove_id("merge-author", &form.authors, index);
+            let remove = sheet::name_remove(t, id, Some(tip)).on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
                     this.merge_form_mut(cx, |form| form.remove_author(index));
-                    if let Some(sheet) = &this.omnibus.merge {
-                        window.focus(&sheet.authors.focus_handle(cx));
-                    }
-                }));
+                },
+            ));
             authors = authors.child(ui::removable_tok(t, name).child(remove));
         }
         authors.child(sheet::name_input(
@@ -918,7 +896,6 @@ impl LibraryWindow {
             window.focus(&sheet.focus);
         }
         let sheet = self.omnibus.split.as_ref()?;
-        self.omnibus.holds_focus = sheet.focus.contains_focused(window, cx);
         let form = &sheet.form;
         let colors = &t.colors;
         let mut toc = div()

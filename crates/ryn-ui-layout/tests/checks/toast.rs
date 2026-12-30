@@ -610,10 +610,11 @@ fn a_toast_with_undo_shows_for_its_full_time_after_a_slow_call_of_the_window() {
     assert_eq!(shown(&view, vcx), "");
 }
 
-/// The toast is the last in the order of Tab.
+/// The toast is the last in the order of Tab. If the screen changed, Tab goes on from the place of
+/// the control that had the focus.
 pub fn shift_tab_to(vcx: &mut VisualTestContext, button: &str) {
     assert!(
-        press_to(vcx, "shift-tab", 3, Role::Button, button),
+        press_to(vcx, "shift-tab", 40, Role::Button, button),
         "{:?}",
         focused(vcx)
     );

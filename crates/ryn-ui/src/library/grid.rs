@@ -484,6 +484,9 @@ impl LibraryWindow {
         }))
         .into_any_element();
         div()
+            .id("books-keys")
+            // The arrow keys come here while the book with the focus is out of sight.
+            .focusable()
             .flex_1()
             .min_h_0()
             .flex()
