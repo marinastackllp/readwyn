@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::*;
 
 #[derive(Default)]
 struct FakeBookmarks {
     gone: Mutex<HashSet<PathBuf>>,
+    moved: Mutex<HashMap<PathBuf, PathBuf>>,
     stale: Mutex<HashSet<Vec<u8>>>,
     opened: Mutex<Vec<PathBuf>>,
     made: Mutex<u32>,
@@ -42,6 +43,7 @@ impl Bookmarks for FakeBookmarks {
         if self.gone.lock().contains(&folder) {
             return None;
         }
+        let folder = self.moved.lock().get(&folder).cloned().unwrap_or(folder);
         if let Some(volume) = self.made_on.lock().get(bookmark)
             && self.volume(&folder).as_ref() != Some(volume)
         {
@@ -100,6 +102,49 @@ fn a_stale_bookmark_is_made_again() {
     let later = FolderAccess::new(file.clone(), fake.clone());
     assert!(later.open(books));
     assert_eq!(*fake.made.lock(), 11);
+}
+
+#[test]
+fn a_renewed_bookmark_does_not_open_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/me/Books");
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.remember(books, FolderUse::Read).unwrap();
+    let old = saved_bookmark(&file, books);
+    fake.stale.lock().insert(old.clone().into_bytes());
+
+    let server = FolderAccess::new(file.clone(), fake.clone());
+    assert!(server.open(books));
+    assert_ne!(saved_bookmark(&file, books), old);
+    assert!(server.open(books));
+    assert_eq!(*fake.opened.lock(), [books]);
+}
+
+#[test]
+fn the_bookmark_of_a_moved_folder_opens_once_for_each_move() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let file = dir.path().join("access.json");
+    let old = dir.path().join("Books");
+    let new = dir.path().join("Moved");
+    fs::create_dir(&old).unwrap();
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    app.remember(&old, FolderUse::Read).unwrap();
+    fs::rename(&old, &new).unwrap();
+    fake.moved.lock().insert(old.clone(), new.clone());
+
+    let server = FolderAccess::new(file, fake.clone());
+    for _ in 0..3 {
+        assert!(!server.open(&old));
+    }
+    assert_eq!(*fake.opened.lock(), std::slice::from_ref(&new));
+
+    fs::rename(&new, &old).unwrap();
+    fake.moved.lock().clear();
+    assert!(server.open(&old), "the folder is back");
+    assert_eq!(*fake.opened.lock(), [new, old]);
 }
 
 #[test]

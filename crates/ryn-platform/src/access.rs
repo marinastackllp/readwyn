@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -68,7 +68,8 @@ pub struct FolderAccess {
     file: PathBuf,
     bookmarks: Arc<dyn Bookmarks>,
     selected: Mutex<HashMap<PathBuf, Option<String>>>,
-    opened: Mutex<HashSet<String>>,
+    /// The folder of each bookmark whose access this process started.
+    opened: Mutex<HashMap<String, PathBuf>>,
 }
 
 impl FolderAccess {
@@ -77,7 +78,7 @@ impl FolderAccess {
             file,
             bookmarks,
             selected: Mutex::new(HashMap::new()),
-            opened: Mutex::new(HashSet::new()),
+            opened: Mutex::new(HashMap::new()),
         }
     }
 
@@ -203,23 +204,31 @@ impl FolderAccess {
             if !is_in(&entry.path) || !self.is_on(&entry.path, entry.volume.as_deref()) {
                 continue;
             }
-            if self.opened.lock().contains(&entry.bookmark) {
-                open = true;
-                continue;
+            let known = self.opened.lock().get(&entry.bookmark).cloned();
+            if let Some(folder) = known {
+                if is_in(&folder) {
+                    open = true;
+                    continue;
+                }
+                // Without this folder, the user moved it again, perhaps back to `path`.
+                if folder.exists() {
+                    continue;
+                }
             }
             let Ok(bookmark) = base64::engine::general_purpose::STANDARD.decode(&entry.bookmark)
             else {
                 continue;
             };
-            if let Some(opened) = self.bookmarks.open(&bookmark)
-                && is_in(&opened.folder)
-            {
+            let Some(opened) = self.bookmarks.open(&bookmark) else {
+                continue;
+            };
+            if is_in(&opened.folder) {
                 if opened.stale {
                     self.renew(&entry.bookmark, &opened.folder, entry.access);
                 }
-                self.opened.lock().insert(entry.bookmark);
                 open = true;
             }
+            self.opened.lock().insert(entry.bookmark, opened.folder);
         }
         open
     }
@@ -246,8 +255,8 @@ impl FolderAccess {
                 changed = true;
             }
         }
-        if changed {
-            let _ = self.save(&file);
+        if changed && self.save(&file).is_ok() {
+            self.opened.lock().insert(new.bookmark, folder.to_owned());
         }
     }
 }
