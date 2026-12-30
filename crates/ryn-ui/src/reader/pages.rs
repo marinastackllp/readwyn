@@ -1,5 +1,8 @@
 use super::*;
 
+/// The chapters that the counting loads ahead.
+const AHEAD: usize = 4;
+
 impl ReaderView {
     pub(super) fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
         self.call(
@@ -163,12 +166,16 @@ impl ReaderView {
             return;
         }
         self.tasks.counting = Some(cx.spawn_in(window, async move |this, cx| {
+            let mut pause = COUNT_PAUSE;
             loop {
-                cx.background_executor().timer(COUNT_PAUSE).await;
-                let more = this.update_in(cx, |view, window, cx| view.paginate_slice(window, cx));
-                if !matches!(more, Ok(true)) {
-                    break;
-                }
+                cx.background_executor().timer(pause).await;
+                let next = this.update_in(cx, |view, window, cx| {
+                    let more = view.paginate_slice(window, cx);
+                    let waits = view.model.counting_waits(AHEAD);
+                    more.then_some(if waits { COUNT_WAIT } else { COUNT_PAUSE })
+                });
+                let Ok(Some(next)) = next else { break };
+                pause = next;
             }
             this.update_in(cx, |view, _, _| view.tasks.counting = None)
                 .ok();
@@ -177,7 +184,6 @@ impl ReaderView {
 
     /// A slice is time that a frame waits for.
     fn paginate_slice(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        const AHEAD: usize = 4;
         const BUDGET: Duration = Duration::from_millis(6);
         const MOVING_BUDGET: Duration = Duration::from_millis(2);
         if self.model.pages.layout_key.is_none() || self.model.place.turn.is_some() {
