@@ -62,7 +62,8 @@ impl ViewState {
             next.store.drop_if_not_begun();
         }
         if let Err(error) = reply {
-            self.notices.error(error.message);
+            self.notices
+                .failure(error, crate::reader::place::setting_not_saved_text);
         }
         if shows_server {
             FieldsSaved::LoadHealth

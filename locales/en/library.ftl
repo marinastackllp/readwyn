@@ -453,3 +453,15 @@ library-offline-count = { $count } offline
 # follow reader-place-not-saved and reader-note-not-saved.
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
 library-list-not-updated = The list of books was not updated. { $reason }
+# The error of Add books.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+library-books-not-added = The books were not added. { $reason }
+# The error of the list of the libraries.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+library-libraries-not-loaded = The libraries did not load. { $reason }
+# The error of a conversion of some books. The core stopped before the last book.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+library-not-all-converted = Not all books were converted. { $reason }

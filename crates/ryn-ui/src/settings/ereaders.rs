@@ -317,6 +317,7 @@ impl SettingsWindow {
         self.save(
             Touched::default(),
             turn,
+            Some(Change::EreaderOptions),
             cx,
             move |backend| settings_actions::set_on_device_connect(backend, action),
             |_, cx| shared::publish(Change::EreaderOptions, cx),
@@ -335,6 +336,7 @@ impl SettingsWindow {
         self.save(
             Touched::device_options(None),
             turn,
+            Some(Change::EreaderOptions),
             cx,
             move |backend| settings_actions::set_device_options(backend, options),
             |_, cx| shared::publish(Change::EreaderOptions, cx),
@@ -432,6 +434,9 @@ impl SettingsWindow {
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.call(
+                        |reason| {
+                            ryn_text::text!("settings-ereaders-backups-not-shown", reason = reason)
+                        },
                         cx,
                         settings_actions::device_backups_folder,
                         |_, folder, cx| cx.open_with_system(&folder),
@@ -540,7 +545,12 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn restore(&mut self, sync_first: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn restore(
+        &mut self,
+        sync_first: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let library = shared::hub(cx).read(cx).current_library.clone();
         let Some(request) = self.state.backups.take_restore(
             library,
@@ -552,9 +562,9 @@ impl SettingsWindow {
         };
         window.focus(&self.focus);
         let asked = request.clone();
-        self.call(
+        self.run_past_close(
             cx,
-            move |backend| Ok(backups::restore(backend, &asked)),
+            move |backend| Some(backups::restore(backend, &asked)),
             move |view, reply, cx| {
                 if let Some(message) = view.state.backups.apply_restore(
                     &request,
@@ -566,6 +576,7 @@ impl SettingsWindow {
                 }
                 shared::publish(Change::Ereaders, cx);
             },
+            |reply| after_close_always(already_said, reply, Change::Ereaders),
         );
         cx.notify();
     }

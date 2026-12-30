@@ -160,3 +160,5 @@ many-titles-more = { $all } { $more }
 many-status-not-saved = No se guardó el estado de los libros. { $reason }
 many-shelf-on-not-saved = Los libros no se agregaron a { $shelf }. { $reason }
 many-shelf-off-not-saved = Los libros no se quitaron de { $shelf }. { $reason }
+many-details-not-loaded = No se pudieron cargar los detalles de los libros. { $reason }
+many-not-removed = No se quitaron los libros. { $reason }

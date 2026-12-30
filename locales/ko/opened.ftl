@@ -7,3 +7,4 @@ opened-file-add-failed = “{ $title }”을(를) 추가할 수 없습니다. { 
 opened-review-gone = 서재에 비슷한 책이 이미 있습니다. 처리 방법을 선택하려면 파일을 열고 다시 추가하십시오.
 opened-added-to = { $name }에 추가했습니다.
 opened-added-not-open = { $name }에 추가했지만 책을 열 수 없습니다. { $reason }
+opened-not-closed = 책 파일을 닫지 못했습니다. { $reason }

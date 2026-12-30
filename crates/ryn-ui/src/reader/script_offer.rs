@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use ryn_api::Script;
 use ryn_view::languages::actions;
-use ryn_view::reader::place::setting_not_saved;
+use ryn_view::reader::place::setting_not_saved_text;
 
 use super::{ReaderView, Touched, color};
 use crate::languages::fonts;
@@ -12,17 +12,22 @@ use crate::ui;
 impl ReaderView {
     pub(crate) fn load_script_fonts(&mut self, cx: &mut Context<Self>) {
         let counter = self.languages.load();
-        self.call(cx, fonts::load, move |view, loaded, cx| {
-            let backend = view.backend.clone();
-            fonts::apply_load(&mut view.languages, counter, loaded, backend, cx);
-            view.tasks.script_poll = view.languages.any_download().then(|| {
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(fonts::POLL).await;
-                    let _ = this.update(cx, |view, cx| view.load_script_fonts(cx));
-                })
-            });
-            cx.notify();
-        });
+        self.call(
+            |reason| ryn_text::text!("languages-not-loaded", reason = reason),
+            cx,
+            fonts::load,
+            move |view, loaded, cx| {
+                let backend = view.backend.clone();
+                fonts::apply_load(&mut view.languages, counter, loaded, backend, cx);
+                view.tasks.script_poll = view.languages.any_download().then(|| {
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(fonts::POLL).await;
+                        let _ = this.update(cx, |view, cx| view.load_script_fonts(cx));
+                    })
+                });
+                cx.notify();
+            },
+        );
     }
 
     pub(super) fn render_script_offer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -118,6 +123,9 @@ impl ReaderView {
                         .build(t)
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.call(
+                                |reason| {
+                                    ryn_text::text!("shared-download-not-started", reason = reason)
+                                },
                                 cx,
                                 move |backend| actions::download(backend, script),
                                 |_, (), cx| publish(Change::Languages, cx),
@@ -144,9 +152,10 @@ impl ReaderView {
         let language = self.languages.close_reader_offer(script);
         cx.notify();
         self.store(
+            setting_not_saved_text,
             cx,
             Touched::default(),
-            move |backend| actions::close_offer(backend, &language).map_err(setting_not_saved),
+            move |backend| actions::close_offer(backend, &language),
             |_, (), cx| publish(Change::Languages, cx),
         );
     }

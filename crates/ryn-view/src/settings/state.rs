@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
 use ryn_api::server::size_label;
 use ryn_api::{
-    ConnectedMacs, Connection, DeviceInfo, DeviceOptions, DictionaryInfo, DictionaryState, Job,
-    JobKind, JobState, Level, Library3dSettings, Library3dState, LibraryId, LibraryInfo,
-    LibraryStats, OfflineBooks, PairedMac, PairingCode, PendingChanges, ReaderSettings,
-    ServerStatus, ServiceInfo, Timestamp,
+    ApiError, ConnectedMacs, Connection, DeviceInfo, DeviceOptions, DictionaryInfo,
+    DictionaryState, Job, JobKind, JobState, Level, Library3dSettings, Library3dState, LibraryId,
+    LibraryInfo, LibraryStats, OfflineBooks, PairedMac, PairingCode, PendingChanges,
+    ReaderSettings, ServerStatus, ServiceInfo, Timestamp,
 };
 use ryn_library3d::Tier;
 
@@ -17,6 +17,7 @@ use super::actions::{DevicesReply, EreaderOptionsReply, EreadersReply, Libraries
 use super::reader_apps::ReaderAppsState;
 use crate::asks::Asks;
 use crate::download_line::DownloadLine;
+use crate::failure::not_done;
 use crate::format::{books_text, days_between, spoken_line};
 use crate::listen::sample::VoiceSample;
 use crate::state::{day_month_year, short_date};
@@ -1073,7 +1074,7 @@ pub struct SettingsState {
     pub request_levels: Vec<(String, Level)>,
     pub answered: Option<super::devices::Answered>,
     pub message: Option<String>,
-    pub load_errors: BTreeMap<&'static str, String>,
+    pub(super) load_errors: BTreeMap<&'static str, String>,
     pub choosing_another: bool,
     pub running_connects: u32,
     pub pairing_runs: bool,
@@ -1169,11 +1170,18 @@ impl SettingsState {
         self.loads.remove(name).is_some_and(|load| load.stale)
     }
 
-    pub fn set_load_error(&mut self, name: &'static str, error: Option<String>) {
-        match error {
-            Some(error) => self.load_errors.insert(name, error),
+    /// The sentence goes on here, so no load can show only its reason.
+    pub fn set_load_error(&mut self, name: &'static str, error: Option<ApiError>) {
+        match error.map(not_done(|reason| {
+            ryn_text::text!("settings-not-loaded", reason = reason)
+        })) {
+            Some(error) => self.load_errors.insert(name, error.message),
             None => self.load_errors.remove(name),
         };
+    }
+
+    pub fn clear_load_errors(&mut self) {
+        self.load_errors.clear();
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -1405,7 +1413,7 @@ impl SettingsState {
         let mut failed = self.backups.apply_list(reply.backups);
         match reply.ereaders {
             Ok(ereaders) => self.ereaders = ereaders,
-            Err(error) => failed = Some(error.message),
+            Err(error) => failed = Some(error),
         }
         self.set_load_error("ereaders", failed);
         self.connected_ereaders = reply.connected;
@@ -1477,7 +1485,7 @@ impl SettingsState {
         self.this_mac_libraries = reply.this_mac.flatten();
         self.offline = reply.offline.unwrap_or_default();
         self.pending = reply.pending.unwrap_or_default();
-        let unread = reply.connection.as_ref().err().map(|e| e.message.clone());
+        let unread = reply.connection.as_ref().err().cloned();
         self.set_load_error(CONNECTION_LOAD, unread);
         DevicesApplied {
             port,

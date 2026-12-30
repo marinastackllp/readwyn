@@ -12,6 +12,7 @@ use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
 const ERROR: &str = "The disk is full.";
+const NOT_SAVED: &str = "The setting was not saved. The disk is full.";
 
 struct Disk {
     full: AtomicBool,
@@ -175,10 +176,10 @@ fn a_change_that_is_not_saved_says_the_error_and_not_saved() {
         change(vcx);
         assert_eq!(applied_notes(vcx), [], "{tab:?}: a save that failed");
         let nodes = tree(vcx);
-        let alert = labeled(&nodes, Role::Alert, ERROR).expect("the alert");
+        let alert = labeled(&nodes, Role::Alert, NOT_SAVED).expect("the alert");
         assert!(alert.live().is_some());
         let live = live_names(&nodes);
-        assert_eq!(live.iter().filter(|(_, n)| n == ERROR).count(), 1);
+        assert_eq!(live.iter().filter(|(_, n)| n == NOT_SAVED).count(), 1);
         disk.full.store(false, Ordering::SeqCst);
         change(vcx);
         assert_eq!(applied_notes(vcx).len(), 1, "{tab:?}: a save that worked");

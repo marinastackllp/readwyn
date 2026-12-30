@@ -8,6 +8,7 @@ use gpui::accesskit::Role;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_view::failure::already_said;
 use ryn_view::state::Screen;
 
 fn toast(message: &str) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
@@ -45,15 +46,21 @@ fn a_long_message_wraps_inside_the_toast() {
 /// 1280 × 800 with Larger text at 200 % leaves the content 640 × 400 with the rail.
 #[test]
 fn a_long_message_keeps_a_margin_at_each_side_of_a_narrow_window() {
-    let (toast, text) = toast_in(
-        "The download stopped: the disk is full. Make space on the disk. 3 of 12 books are in Home library.",
-        640.,
-        400.,
-    );
     const RAIL: f32 = 56.;
-    assert!(f(toast.left()) >= RAIL + 16., "{toast:?} beside the rail");
-    assert!(f(toast.right()) <= 640. - 16., "{toast:?}");
-    assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
+    let longest_of_a_failed_step = "Die Änderungen der Synchronisierung konnten nicht geladen werden. Der Datenträger ist schreibgeschützt, daher kann Readwyn nichts darauf speichern. Hebe den Schreibschutz des Datenträgers auf und versuche es dann erneut.";
+    for message in [
+        "The download stopped: the disk is full. Make space on the disk. 3 of 12 books are in Home library.",
+        longest_of_a_failed_step,
+    ] {
+        let (toast, text) = toast_in(message, 640., 400.);
+        assert!(f(toast.left()) >= RAIL + 16., "{toast:?} beside the rail");
+        assert!(f(toast.right()) <= 640. - 16., "{toast:?}");
+        assert!(
+            f(toast.top()) >= 0. && f(toast.bottom()) <= 400.,
+            "{toast:?}"
+        );
+        assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
+    }
 }
 
 #[test]
@@ -467,7 +474,7 @@ fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
                 v.state.begin_call(copying);
             }
             v.state.begin_call(copying);
-            let _ = v.state.finish_call(copying, full());
+            let _ = v.state.finish_call(copying, already_said, full());
         });
         redraw(vcx);
         assert_eq!(shown(&view, vcx), "The device is full.");
@@ -610,10 +617,11 @@ fn a_toast_with_undo_shows_for_its_full_time_after_a_slow_call_of_the_window() {
     assert_eq!(shown(&view, vcx), "");
 }
 
-/// The toast is the last in the order of Tab.
-fn shift_tab_to(vcx: &mut VisualTestContext, button: &str) {
+/// The toast is the last in the order of Tab. If the screen changed, Tab goes on from the place of
+/// the control that had the focus.
+pub fn shift_tab_to(vcx: &mut VisualTestContext, button: &str) {
     assert!(
-        press_to(vcx, "shift-tab", 3, Role::Button, button),
+        press_to(vcx, "shift-tab", 40, Role::Button, button),
         "{:?}",
         focused(vcx)
     );
@@ -653,7 +661,7 @@ fn a_busy_line_over_a_toast_hides_its_undo_from_the_pointer_the_keys_and_the_scr
     assert!(find_node(vcx, Role::Button, "Undo").is_some());
 }
 
-fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.state
             .begin_call(Some(ryn_text::text!("book-counting-words")));
@@ -662,7 +670,7 @@ fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext)
     settle(vcx);
 }
 
-fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.state
             .end_call(Some(ryn_text::text!("book-counting-words")));
@@ -671,9 +679,9 @@ fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-type Pressed = Box<dyn Fn() -> usize>;
+pub type Pressed = Box<dyn Fn() -> usize>;
 
-fn a_focused_button_of_a_toast<'a>(
+pub fn a_focused_button_of_a_toast<'a>(
     cx: &'a mut TestAppContext,
     button: &str,
 ) -> (Entity<LibraryWindow>, &'a mut VisualTestContext, Pressed) {
@@ -916,17 +924,24 @@ fn return_on_undo_of_a_held_change_leaves_the_keys_of_the_story_working() {
     assert_eq!(card(&view, vcx), Some(1));
 }
 
-#[test]
-fn the_3d_library_has_the_focus_while_a_busy_line_hides_the_focused_undo() {
-    let mut cx = TestAppContext::single();
+pub fn toast_over_the_3d_library(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = crate::library3d::fake();
     let panel = crate::health::panel();
     fake.health = panel.health;
     fake.details = panel.details;
-    let (view, vcx) = open_with(&mut cx, fake);
+    let (view, vcx) = open_with(cx, fake);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
     update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
     update(&view, vcx, |v, window, cx| v.enter_library_3d(window, cx));
+    (view, vcx)
+}
+
+#[test]
+fn the_3d_library_has_the_focus_while_a_busy_line_hides_the_focused_undo() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_3d_library(&mut cx);
     let before = focused(vcx);
     assert!(before.is_some(), "the scene has the focus");
     shift_tab_to(vcx, "Undo");

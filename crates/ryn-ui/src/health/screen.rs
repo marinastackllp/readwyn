@@ -85,6 +85,7 @@ impl LibraryWindow {
         let library = request.library.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("health-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::health::actions::load_health(backend, &library),
             move |view, health, cx| {
@@ -128,6 +129,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("health-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::health::actions::load_findings(backend, &request),
             move |view, findings, cx| {
@@ -158,6 +160,7 @@ impl LibraryWindow {
         let store = actions::begin_not_duplicates(&open_stores(cx), request);
         self.store(
             Some(ryn_text::text!("health-screen-saving")),
+            |reason| ryn_text::text!("health-mark-not-changed", reason = reason),
             cx,
             store,
             move |view, (), cx| {
@@ -230,6 +233,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("health-preview-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::health::actions::load_merge_plan(backend, &request),
             move |view, plan, cx| {
@@ -293,7 +297,13 @@ impl LibraryWindow {
             return;
         };
         let store = actions::begin_ignore_finding(&open_stores(cx), library, book, check, ignored);
-        self.store(None, cx, store, |view, (), cx| view.load_health(cx));
+        self.store(
+            None,
+            |reason| ryn_text::text!("health-finding-not-changed", reason = reason),
+            cx,
+            store,
+            |view, (), cx| view.load_health(cx),
+        );
     }
 
     pub fn toggle_health_field(&mut self, field: DetailField, cx: &mut Context<Self>) {
@@ -329,6 +339,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("health-preview-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::health::actions::load_fix_preview(backend, &request),
             move |view, preview, cx| {
@@ -412,6 +423,7 @@ impl LibraryWindow {
         };
         self.call_in(
             Some(ryn_text::text!("health-screen-fetching-a-cover")),
+            |reason| ryn_text::text!("health-cover-not-fetched", reason = reason),
             window,
             cx,
             {
@@ -461,6 +473,7 @@ impl LibraryWindow {
             let to_load = of.clone();
             view.call_in(
                 None,
+                |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
                 window,
                 cx,
                 move |backend| {
@@ -532,6 +545,7 @@ impl LibraryWindow {
         let stores = open_stores(cx);
         self.call(
             None,
+            |reason| ryn_text::text!("opened-add-failed", reason = reason),
             cx,
             move |backend| {
                 ryn_view::health::actions::apply_file_review(
@@ -957,7 +971,7 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         let book = finding.row.id;
         let row = finding_text(t, finding)
-            .id(("health-ignored-finding", index))
+            .id(("health-ignored-finding", book.0))
             .debug_selector(move || format!("health-ignored-finding {}", book.0));
         if !admin {
             return row;
@@ -987,7 +1001,7 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         let book = finding.row.id;
         let row = finding_text(t, finding)
-            .id(("health-finding", index))
+            .id(("health-finding", book.0))
             .debug_selector(move || format!("health-finding {}", book.0));
         if !admin {
             return row;
@@ -1668,7 +1682,13 @@ fn duplicate_group(
     admin: bool,
     cx: &mut Context<LibraryWindow>,
 ) -> Div {
+    let books: Vec<u64> = group.books.iter().map(|book| book.row.id.0).collect();
     let mut head = div()
+        // The books, not the place: else "Not duplicates" keeps the focus, and the next Return
+        // answers for the group that moved up.
+        .id(gpui::SharedString::from(format!(
+            "duplicate-head-{books:?}"
+        )))
         .flex()
         .items_center()
         .gap(px(10.))

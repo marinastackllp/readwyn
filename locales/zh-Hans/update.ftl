@@ -5,3 +5,4 @@ update-server-line = { $name } 上的版本是 { $current }。请在那里安装
 update-server-line-unnamed = 服务器上的版本是 { $current }。请在那里安装新的安装包；其书库将保留。
 update-download = 下载
 update-later = 稍后
+update-not-loaded = 无法加载更新信息。{ $reason }

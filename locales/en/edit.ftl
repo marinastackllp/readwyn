@@ -291,3 +291,11 @@ edit-dialog-keys = Return in a field saves. More details, after the description,
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
 # message of core.ftl about the book or its details.
 edit-not-saved = The details were not saved. { $reason }
+# The error of the cover in Edit details.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+edit-cover-not-loaded = The cover did not load. { $reason }
+# The error of the spine in Edit details.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+edit-spine-not-loaded = The spine did not load. { $reason }

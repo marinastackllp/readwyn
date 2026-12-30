@@ -229,7 +229,8 @@ fn a_failed_run_waits_for_what_it_found_and_the_toast_holds_its_error() {
         CoversJobEnd::Failed(JobId(1))
     );
     assert_eq!(run, reviewing_run());
-    assert_eq!(notices.message.as_deref(), Some("Disk full."));
+    let said = "The search for covers stopped. Disk full.";
+    assert_eq!(notices.message.as_deref(), Some(said));
     assert!(notices.is_error);
 
     let mut run = reviewing_run();

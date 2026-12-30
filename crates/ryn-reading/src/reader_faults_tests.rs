@@ -33,6 +33,7 @@ fn a_damaged_book_is_no_fault_of_the_disk() {
         FormatError::Malformed("no container".to_owned()),
     );
     assert_eq!(error.kind, ryn_api::ErrorKind::Other);
+    assert_eq!(error.message, ryn_text::text!("formats-book-does-not-read"));
 }
 
 #[test]

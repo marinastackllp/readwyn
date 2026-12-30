@@ -60,12 +60,15 @@ fn a_busy_device_of_udisks_says_that_another_program_uses_it() {
     );
     assert!(busy.is_busy());
     assert_eq!(busy.error().message, ryn_text::text!("core-device-in-use"));
+    let complete = Some(ryn_api::ErrorMark::SaysWhatFailed);
+    assert_eq!(busy.error().mark, complete);
     let other = super::Failure::Failed("Error looking up object for device".to_owned());
     assert!(!other.is_busy());
     assert_eq!(
         other.error().message,
         ryn_text::text!("core-device-not-ejected")
     );
+    assert_eq!(other.error().mark, complete);
     assert!(!super::Failure::NotStarted("udisksctl: not found".to_owned()).is_busy());
 }
 

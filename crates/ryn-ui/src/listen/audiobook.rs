@@ -2,6 +2,7 @@ use gpui::KeyDownEvent;
 use ryn_api::{AudiobookState, BookId};
 use ryn_text::text;
 use ryn_view::book::{AudiobookApplied, BookTarget};
+use ryn_view::failure::already_said;
 use ryn_view::listen::actions as listen;
 use ryn_view::listen::model;
 use ryn_view::listen::sample::Sample;
@@ -24,6 +25,7 @@ impl LibraryWindow {
         let asked = target.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
             cx,
             move |backend| Ok(listen::audiobook(backend, &target.library, target.book).ok()),
             move |view, state, cx| {
@@ -102,6 +104,7 @@ impl LibraryWindow {
                 let asked = target.clone();
                 view.call(
                     None,
+                    |reason| ryn_text::text!("book-details-not-loaded", reason = reason),
                     cx,
                     move |backend| Ok(listen::audiobook(backend, &asked.library, asked.book).ok()),
                     move |view, state, cx| view.audiobook_followed(target, title, state, cx),
@@ -143,6 +146,7 @@ impl LibraryWindow {
         let asked = target.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("listen-audiobook-not-made", reason = reason),
             cx,
             move |backend| {
                 listen::create_audiobook_in(backend, &target.library, target.book, voice)
@@ -158,6 +162,7 @@ impl LibraryWindow {
         let asked = target.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("listen-audiobook-not-stopped", reason = reason),
             cx,
             move |backend| listen::stop_audiobook(backend, &target.library, target.book),
             move |view, state, cx| view.audiobook_applied(asked, state, cx),
@@ -170,7 +175,7 @@ impl LibraryWindow {
         };
         let library = target.library.clone();
         let store = listen::begin_remove_audiobook(&open_stores(cx), library, target.book);
-        self.store(None, cx, store, move |view, state, cx| {
+        self.store(None, already_said, cx, store, move |view, state, cx| {
             view.audiobook_applied(target, state, cx)
         });
     }
@@ -757,7 +762,13 @@ impl LibraryWindow {
 
     fn play_audiobook_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.book.audiobook_sample.toggle(&voice) {
-            Sample::Stop => self.call(None, cx, listen::stop_sample, |_, (), _| {}),
+            Sample::Stop => self.call(
+                None,
+                |reason| ryn_text::text!("listen-sample-not-stopped", reason = reason),
+                cx,
+                listen::stop_sample,
+                |_, (), _| {},
+            ),
             Sample::Play(run) => self.call_result(
                 None,
                 cx,
@@ -765,7 +776,9 @@ impl LibraryWindow {
                 move |view, result, _| {
                     view.book.audiobook_sample.ended(run);
                     if let Err(error) = result {
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("listen-sample-not-played", reason = reason)
+                        });
                     }
                 },
             ),
@@ -775,7 +788,13 @@ impl LibraryWindow {
 
     pub(crate) fn stop_audiobook_sample(&mut self, cx: &mut Context<Self>) {
         if self.book.audiobook_sample.stop() {
-            self.call(None, cx, listen::stop_sample, |_, (), _| {});
+            self.call(
+                None,
+                |reason| ryn_text::text!("listen-sample-not-stopped", reason = reason),
+                cx,
+                listen::stop_sample,
+                |_, (), _| {},
+            );
         }
         cx.notify();
     }

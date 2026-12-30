@@ -79,5 +79,9 @@ pub fn begin_selection_shelf(
 }
 
 pub fn remove_selection(backend: &dyn Backend, target: &SelectionTarget) -> ApiResult<()> {
-    backend.remove_books(&target.library, &target.books)
+    backend
+        .remove_books(&target.library, &target.books)
+        .map_err(not_done(|reason| {
+            text!("many-not-removed", reason = reason)
+        }))
 }

@@ -454,9 +454,10 @@ pub(crate) fn rewrite(
                 out.push('\n');
             }
             Rewrite::Keep => {
-                out.push_str(&with_more(&text, more_now).map_err(|message| {
+                // The words of the parser can quote a note of the user.
+                out.push_str(&with_more(&text, more_now).map_err(|_| {
                     // Not UI text: an error of the storage, for developers.
-                    StoreError::Invalid(format!("{}: {message}", path.display()))
+                    StoreError::Invalid(format!("{}: a record does not parse", path.display()))
                 })?);
             }
             Rewrite::Replace(record) => out.push_str(&encode_line_of_append(

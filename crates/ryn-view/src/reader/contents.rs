@@ -2,8 +2,8 @@ use std::collections::HashSet;
 
 use ryn_api::reading_place::{ancestors, has_children};
 use ryn_api::{
-    Annotation, ApiResult, Backend, BookDetail, HighlightColor, PageNumber, PlacedHighlight,
-    TocEntry,
+    Annotation, ApiError, ApiResult, Backend, BookDetail, HighlightColor, PageNumber,
+    PlacedHighlight, TocEntry,
 };
 
 use ryn_text::text;
@@ -144,15 +144,14 @@ pub struct HighlightsRequest {
 pub enum HighlightsApplied {
     Stale,
     Shown,
-    Failed(String),
+    Failed(ApiError),
 }
 
-/// The inner result holds the error, so that the apply method ends the wait.
 pub fn load_highlights(
     backend: &dyn Backend,
     request: &HighlightsRequest,
-) -> ApiResult<ApiResult<BookDetail>> {
-    Ok(backend.book(&request.target.library, request.target.book))
+) -> ApiResult<BookDetail> {
+    backend.book(&request.target.library, request.target.book)
 }
 
 impl HighlightsTab {
@@ -180,7 +179,7 @@ impl HighlightsTab {
             }
             Err(error) => {
                 self.failed = Some(error.message.clone());
-                HighlightsApplied::Failed(error.message)
+                HighlightsApplied::Failed(error)
             }
         }
     }

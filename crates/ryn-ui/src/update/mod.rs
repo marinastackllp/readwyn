@@ -1,4 +1,5 @@
 use crate::window::prelude::*;
+use ryn_view::reader::place::setting_not_saved_text;
 
 /// The backend answers from its last check within the day.
 pub const UPDATE_CHECK: Duration = Duration::from_secs(60 * 60);
@@ -18,6 +19,7 @@ impl LibraryWindow {
     pub(crate) fn load_updates(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
+            |reason| ryn_text::text!("update-not-loaded", reason = reason),
             cx,
             ryn_view::update::actions::load_updates,
             |view, notices, cx| {
@@ -32,6 +34,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
+            setting_not_saved_text,
             cx,
             Touched::default(),
             move |backend| ryn_view::update::actions::later_update(backend, &notice),

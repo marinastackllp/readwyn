@@ -1,3 +1,4 @@
+use ryn_view::failure::already_said;
 use ryn_view::notebook::actions;
 use ryn_view::notebook::state::{
     NotebookDetailReply, RemoveWordsRequest, WordSpeech, WordSpeechEnd, WordsApplied,
@@ -70,8 +71,11 @@ impl LibraryWindow {
                     Err(error) => {
                         let notebook = &mut view.state.notebook;
                         notebook.apply_words_failed(&asked, &error.message);
-                        if !quiet {
-                            view.state.notices.error(error.message);
+                        // Without words, the page itself says that they did not load, and why.
+                        if !quiet && notebook.words.is_some() {
+                            view.state.notices.failure(error, |reason| {
+                                ryn_text::text!("notebook-words-not-loaded-reason", reason = reason)
+                            });
                         }
                         return;
                     }
@@ -158,7 +162,7 @@ impl LibraryWindow {
             return;
         };
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
-        self.store(None, cx, store, move |view, (), cx| {
+        self.store(None, already_said, cx, store, move |view, (), cx| {
             view.words_removed(&request, cx);
             view.load_words(cx);
         });
@@ -175,14 +179,21 @@ impl LibraryWindow {
             return;
         };
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
-        self.store_in(None, window, cx, store, move |view, (), window, cx| {
-            view.words_removed(&request, cx);
-            if refocus {
-                view.load_words_then_focus(request.index, window, cx);
-            } else {
-                view.load_words(cx);
-            }
-        });
+        self.store_in(
+            None,
+            already_said,
+            window,
+            cx,
+            store,
+            move |view, (), window, cx| {
+                view.words_removed(&request, cx);
+                if refocus {
+                    view.load_words_then_focus(request.index, window, cx);
+                } else {
+                    view.load_words(cx);
+                }
+            },
+        );
     }
 
     fn begin_remove_words(
@@ -224,6 +235,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call_in(
             None,
+            |reason| ryn_text::text!("notebook-words-not-loaded-reason", reason = reason),
             window,
             cx,
             move |backend| actions::load_words(backend, &request),
@@ -271,7 +283,9 @@ impl LibraryWindow {
                 let detail = match result {
                     Ok(detail) => detail,
                     Err(error) => {
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("reader-highlights-not-loaded-spoken", reason = reason)
+                        });
                         let before = view.state.notebook.apply_select_failed(&asked).cloned();
                         if view.state.screen == Screen::Notebook
                             && let Some(before) = before

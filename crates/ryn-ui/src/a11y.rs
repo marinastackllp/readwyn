@@ -4,6 +4,7 @@ use ryn_api::{
     Accessibility, ApiResult, LargerText, PageTheme, ReaderSettings, SystemAccessibility,
 };
 use ryn_view::open_stores::Touched;
+use ryn_view::reader::place::setting_not_saved;
 
 use crate::settings::SettingsWindow;
 
@@ -141,9 +142,11 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
         let turn = crate::shared::store_orders(cx).appearance.next();
         let appearances = crate::shared::appearance_store(cx);
         let order = turn.clone();
-        let store = crate::shared::open_stores(cx)
-            .begin_change(Touched::default(), move |backend| {
-                order.store(|| appearances.set(backend, appearance))
+        let store =
+            crate::shared::open_stores(cx).begin_change(Touched::default(), move |backend| {
+                order
+                    .store(|| appearances.set(backend, appearance))
+                    .map_err(setting_not_saved)
             });
         let settings = cx
             .active_window()

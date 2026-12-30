@@ -18,3 +18,7 @@ opened-review-gone = The library already has a similar book. To choose what to d
 opened-added-to = Added to { $name }.
 # The error if the add worked but the book cannot open: the reason is a sentence.
 opened-added-not-open = Added to { $name }, but the book did not open. { $reason }
+# The error of a file that the reader opened without the library, as its window closes.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+opened-not-closed = The file of the book did not close. { $reason }

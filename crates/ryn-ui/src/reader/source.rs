@@ -497,9 +497,10 @@ impl super::ReaderView {
         let notice = self.model.doc.notices.shown()?;
         let undo = notice.undo.is_some().then(|| ToastUndo {
             button: crate::book::highlights::undo_button(self.theme).on_click(cx.listener(
-                |view, _: &ClickEvent, _, cx| {
+                |view, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
-                    view.undo_delete(cx)
+                    view.undo_delete(cx);
+                    view.note.focus_pages = !window.focus_open_trap();
                 },
             )),
             focus: self.toast.focus.clone(),
@@ -507,7 +508,8 @@ impl super::ReaderView {
                 view.toast.hovered = *hovered;
             })),
         });
-        let toast_box = toast_box(self.theme, notice, undo, move |_, cx| {
+        let toast_box = toast_box(self.theme, notice, undo, move |window, cx| {
+            window.focus_open_trap();
             let _ = weak.update(cx, |view, cx| view.end_notice(cx));
         });
         Some(toast(toast_box.on_mouse_down(

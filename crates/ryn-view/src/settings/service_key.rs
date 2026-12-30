@@ -1,5 +1,7 @@
 use ryn_api::{ApiResult, Backend, Connection, DeveloperKeyState, ServiceInfo, ServiceKey};
 
+use crate::failure::not_done;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceKeySheet {
     pub number: u64,
@@ -85,14 +87,26 @@ impl KeySaved {
 pub fn save_service_key(backend: &dyn Backend, request: &SaveServiceKey) -> KeyReply {
     KeyReply {
         sheet: request.sheet,
-        saved: key_saved(backend.set_service_key(&request.service, &request.key)),
+        saved: key_saved(
+            backend
+                .set_service_key(&request.service, &request.key)
+                .map_err(not_done(|reason| {
+                    ryn_text::text!("settings-service-key-not-saved", reason = reason)
+                })),
+        ),
     }
 }
 
 pub fn remove_service_key(backend: &dyn Backend, request: &RemoveServiceKey) -> KeyReply {
     KeyReply {
         sheet: request.sheet,
-        saved: key_saved(backend.remove_service_key(&request.service)),
+        saved: key_saved(
+            backend
+                .remove_service_key(&request.service)
+                .map_err(not_done(|reason| {
+                    ryn_text::text!("settings-service-key-not-removed", reason = reason)
+                })),
+        ),
     }
 }
 

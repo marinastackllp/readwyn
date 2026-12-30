@@ -223,3 +223,5 @@ edit-dialog-spoken-no-author = Edytuj szczegóły: { $title }
 edit-reader-closed-spoken = Zamknięto widok czytania. Okno „Edytuj szczegóły” otwiera się nad kartą książki.
 edit-dialog-keys = Klawisz Return w polu zapisuje zmiany. Przycisk „Więcej szczegółów” za opisem pokazuje pozostałe pola. Po przycisku „Zapisz” klawisz Tab przechodzi do przycisku „Pobierz szczegóły” i okładki.
 edit-not-saved = Nie zapisano szczegółów. { $reason }
+edit-cover-not-loaded = Nie udało się wczytać okładki. { $reason }
+edit-spine-not-loaded = Nie udało się wczytać grzbietu. { $reason }

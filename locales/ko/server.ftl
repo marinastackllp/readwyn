@@ -213,3 +213,9 @@ server-showing-this-device-libraries = { $system ->
     [mac] 이 Mac의 서재를 표시하는 중입니다.
    *[other] 이 컴퓨터의 서재를 표시하는 중입니다.
 }
+server-code-not-made = 코드를 만들지 못했습니다. { $reason }
+server-connection-not-changed = 연결을 변경하지 못했습니다. { $reason }
+server-not-connected = { -brand-name }이 연결하지 못했습니다. { $reason }
+server-not-loaded = { -brand-name }이 연결을 확인하지 못했습니다. { $reason }
+server-request-not-answered = 요청에 응답하지 못했습니다. { $reason }
+server-request-not-sent = 요청을 보내지 못했습니다. { $reason }

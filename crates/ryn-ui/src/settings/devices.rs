@@ -739,7 +739,12 @@ impl SettingsWindow {
                 )
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.call(cx, actions::check_connection, Self::connection_changed)
+                    this.call(
+                        |reason| ryn_text::text!("server-not-connected", reason = reason),
+                        cx,
+                        actions::check_connection,
+                        Self::connection_changed,
+                    )
                 })),
             );
         }
@@ -1499,11 +1504,17 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(Touched::server(), cx, work, |view, (), cx| {
-            view.note_applied();
-            view.load_devices(cx);
-            shared::publish(Change::Server, cx);
-        });
+        self.change(
+            Touched::server(),
+            Some(Change::Server),
+            cx,
+            work,
+            |view, (), cx| {
+                view.note_applied();
+                view.load_devices(cx);
+                shared::publish(Change::Server, cx);
+            },
+        );
     }
 
     fn note_answer(&mut self, answered: Answered) {
@@ -1516,7 +1527,7 @@ impl SettingsWindow {
         self.change_with_reply(
             Touched::server(),
             cx,
-            move |backend| actions::set_server_enabled(backend, on),
+            move |backend| actions::set_server_enabled(backend, on).map_err(setting_not_saved),
             |view, result, cx| {
                 if result.is_ok() {
                     view.note_applied();
@@ -1525,7 +1536,7 @@ impl SettingsWindow {
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
-            not_saved,
+            |reply| after_close_always(already_said, reply, Change::Server),
         );
         cx.notify();
     }
@@ -1540,13 +1551,17 @@ impl SettingsWindow {
         self.change_with_reply(
             Touched::server(),
             cx,
-            work,
+            |backend| {
+                work(backend).map_err(not_done(|reason| {
+                    ryn_text::text!("server-request-not-answered", reason = reason)
+                }))
+            },
             |view, answer, cx| {
                 view.state.apply_answer(answer);
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
-            not_done,
+            |reply| after_close_always(already_said, reply, Change::Server),
         );
     }
 
@@ -1558,6 +1573,11 @@ impl SettingsWindow {
     ) {
         self.state.message = None;
         cx.notify();
+        let work = |backend: &dyn Backend| {
+            work(backend).map_err(not_done(|reason| {
+                ryn_text::text!("server-connection-not-changed", reason = reason)
+            }))
+        };
         let store = shared::open_stores(cx).begin_switch(work);
         background::run_past_close(
             &self.backend,
@@ -1566,7 +1586,7 @@ impl SettingsWindow {
             |_| true,
             move |view, switched, cx| {
                 switched.show(|connection| {
-                    let connection = view.take_result(connection);
+                    let connection = view.take_result(already_said, connection);
                     done(view, connection, cx);
                     cx.notify();
                 });
@@ -1639,9 +1659,15 @@ impl SettingsWindow {
     }
 
     pub(super) fn ask_for_level(&mut self, level: Level, cx: &mut Context<Self>) {
-        let ask = move |backend: &dyn Backend| actions::ask_for_level(backend, level);
+        let ask = move |backend: &dyn Backend| {
+            actions::ask_for_level(backend, level).map_err(not_done(|reason| {
+                ryn_text::text!("server-request-not-sent", reason = reason)
+            }))
+        };
         let store = shared::open_stores(cx).begin_change(Touched::default(), ask);
-        self.run_store(store, cx, Self::connection_changed);
+        self.run_store(store, cx, Self::connection_changed, |connection| {
+            Some(Change::Connection(connection.clone()))
+        });
     }
 
     pub(super) fn forget_server(&mut self, id: String, cx: &mut Context<Self>) {
@@ -1693,6 +1719,7 @@ impl SettingsWindow {
         self.menu = None;
         self.state.begin_pairing(level);
         self.call(
+            |reason| ryn_text::text!("server-code-not-made", reason = reason),
             cx,
             move |backend| actions::new_pairing_code(backend, level),
             |view, code, cx| {

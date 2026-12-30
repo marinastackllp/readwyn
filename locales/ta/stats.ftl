@@ -394,3 +394,5 @@ stats-story-song-title = Bluebonnet
 stats-story-song-artist = Kistol
 stats-story-song-spoken = இசை: Kistol-இன் Bluebonnet
 stats-shelf-spoken = உங்கள் ஆண்டின் புத்தகங்கள், மாதவாரியாக: { $months }.
+stats-not-loaded = புள்ளிவிவரங்களை ஏற்ற முடியவில்லை. { $reason }
+stats-story-not-loaded = புத்தகங்களில் உங்கள் ஆண்டை ஏற்ற முடியவில்லை. { $reason }

@@ -658,6 +658,7 @@ impl SettingsWindow {
         self.save(
             Touched::default(),
             turn,
+            None,
             cx,
             move |backend| actions::set_reader(backend, settings),
             |_, _| {},
@@ -816,6 +817,12 @@ impl SettingsWindow {
                             move |this, _: &ClickEvent, _, cx| {
                                 let name = name.clone();
                                 this.call(
+                                    |reason| {
+                                        ryn_text::text!(
+                                            "shared-download-not-stopped",
+                                            reason = reason
+                                        )
+                                    },
                                     cx,
                                     move |backend| {
                                         actions::stop_dictionary_download(backend, &name)
@@ -862,9 +869,15 @@ impl SettingsWindow {
             .child(self.dictionaries_drawn.recorder(&self.scroll))
     }
 
-    fn download_dictionary(&mut self, name: String, again: bool, cx: &mut Context<Self>) {
+    pub(super) fn download_dictionary(
+        &mut self,
+        name: String,
+        again: bool,
+        cx: &mut Context<Self>,
+    ) {
         let tried = name.clone();
         self.call(
+            |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,
             move |backend| actions::download_dictionary(backend, &name),
             move |view, (), cx| {
@@ -887,6 +900,7 @@ impl SettingsWindow {
         self.store(
             Touched::default(),
             turn,
+            None,
             cx,
             move |backend| actions::move_dictionary(backend, &names),
             |view, cx| view.load_dictionaries(cx),

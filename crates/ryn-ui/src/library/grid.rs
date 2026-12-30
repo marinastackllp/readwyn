@@ -484,6 +484,9 @@ impl LibraryWindow {
         }))
         .into_any_element();
         div()
+            .id("books-keys")
+            // The arrow keys come here while the book with the focus is out of sight.
+            .focusable()
             .flex_1()
             .min_h_0()
             .flex()
@@ -1316,6 +1319,7 @@ impl LibraryWindow {
         };
         self.call(
             Some(text!("book-copying-to-device")),
+            |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::send_to_device(backend, &target),
             |view, report, cx| {

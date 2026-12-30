@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiResult, Backend, DeviceBackup, DeviceInfo, DeviceKind, KnownDevice, LibraryId,
+    ApiError, ApiResult, Backend, DeviceBackup, DeviceInfo, DeviceKind, KnownDevice, LibraryId,
     RestoreReport, Timestamp,
 };
 
@@ -69,7 +69,7 @@ pub struct RestoreRequest {
 }
 
 impl BackupsState {
-    pub fn apply_list(&mut self, reply: ApiResult<Vec<DeviceBackup>>) -> Option<String> {
+    pub fn apply_list(&mut self, reply: ApiResult<Vec<DeviceBackup>>) -> Option<ApiError> {
         match reply {
             Ok(mut list) => {
                 list.sort_by(|a, b| b.time.cmp(&a.time));
@@ -78,7 +78,7 @@ impl BackupsState {
             }
             Err(error) => {
                 self.list.clear();
-                Some(error.message)
+                Some(error)
             }
         }
     }
@@ -461,8 +461,11 @@ pub fn restore(backend: &dyn Backend, request: &RestoreRequest) -> ApiResult<Res
         )
         .map_err(|e| crate::book::sync_first::sync_first_failed(e, &target.name))?;
     }
-    crate::sync::actions::check_device(backend, &target.mount, target.key.as_deref())?;
-    backend.restore_device_backup(&target.mount, &request.backup)
+    crate::sync::actions::check_device(backend, &target.mount, target.key.as_deref())
+        .and_then(|()| backend.restore_device_backup(&target.mount, &request.backup))
+        .map_err(crate::failure::not_done(|reason| {
+            ryn_text::text!("settings-ereaders-not-restored", reason = reason)
+        }))
 }
 
 #[cfg(test)]

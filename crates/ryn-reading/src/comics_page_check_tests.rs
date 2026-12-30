@@ -56,7 +56,14 @@ impl Comic {
     }
 
     pub(super) fn page(&self, index: u32) -> PathBuf {
-        extract_page(&self.table, &self.archive, &self.folder(), index).unwrap()
+        extract_page(
+            &self.table,
+            &self.archive,
+            &self.folder(),
+            index,
+            format_error,
+        )
+        .unwrap()
     }
 }
 

@@ -112,7 +112,7 @@ impl LibraryWindow {
         let at = self.desk.held.iter().position(|e| e.id == id)?;
         let entry = self.desk.held.remove(at);
         if entry.focused.get() {
-            self.focus.focus_window = true;
+            self.desk.held_left = true;
         }
         Some(entry)
     }
@@ -214,10 +214,9 @@ impl LibraryWindow {
             .is_some_and(|e| e.focus.contains_focused(window, cx))
     }
 
-    fn focus_back_from_held(&mut self, back: bool, window: &mut Window, cx: &App) {
-        if back || std::mem::take(&mut self.focus.focus_window) {
-            self.focus.focus_window = false;
-            window.focus(&self.surface_focus(cx));
+    pub(super) fn focus_back_from_held(&mut self, back: bool, window: &mut Window, cx: &App) {
+        if std::mem::take(&mut self.desk.held_left) || back {
+            self.focus_under_toast(None, window, cx);
         }
     }
 

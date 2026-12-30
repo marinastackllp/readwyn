@@ -366,6 +366,21 @@ fn a_comic_opens_in_the_page_reader_and_its_pages_stay_in_the_cache_folder() {
     }
 }
 
+/// The file has no copy in the library, so an add puts nothing back.
+#[test]
+fn a_damaged_file_outside_the_libraries_does_not_tell_the_user_to_add_it_again() {
+    let env = Env::new();
+    let comic = books::cbz("Tides", "Ada Brook", 3);
+    let path = env.file("tides.cbz", &comic);
+    let file = outside(env.core.open_file(&path, None).unwrap());
+    let [copy] = &files_under(&opened_files(&env))[..] else {
+        panic!("the app reads its own copy of the file");
+    };
+    std::fs::write(copy, vec![0; comic.len()]).unwrap();
+    let error = env.core.file_page(file.id, 2).unwrap_err();
+    assert_eq!(error.message, ryn_text::text!("formats-file-does-not-read"));
+}
+
 #[test]
 fn a_file_that_does_not_read_gives_a_clear_error_and_leaves_nothing() {
     let env = Env::new();

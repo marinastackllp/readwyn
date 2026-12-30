@@ -258,3 +258,6 @@ library-libraries = { $count ->
 }
 library-offline-count = { $count } 本可离线使用
 library-list-not-updated = 图书列表未能更新。{ $reason }
+library-books-not-added = 图书未添加。{ $reason }
+library-libraries-not-loaded = 无法加载书库。{ $reason }
+library-not-all-converted = 部分图书未转换。{ $reason }

@@ -1827,7 +1827,9 @@ fn a_book_menu_without_its_details_closes() {
         view.read_with(vcx, |v, _| {
             assert_eq!(
                 v.state.notices.message.as_deref(),
-                (!removed).then_some("The other computer is offline."),
+                (!removed).then_some(
+                    "The details of the book did not load. The other computer is offline."
+                ),
                 "key {key}, removed {removed}"
             );
             assert_eq!(v.desk.menu, None, "key {key}, removed {removed}");

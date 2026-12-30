@@ -46,7 +46,11 @@ pub fn begin_undo_not_duplicates(
 ) -> OpenStore<ApiResult<()>> {
     let touched = Touched::not_duplicates(&request.library, &request.books);
     stores.begin_change_without_limit(touched, move |backend| {
-        backend.undo_not_duplicates(&request.library, &request.books)
+        backend
+            .undo_not_duplicates(&request.library, &request.books)
+            .map_err(not_done(|reason| {
+                text!("health-mark-not-changed", reason = reason)
+            }))
     })
 }
 

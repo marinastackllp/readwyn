@@ -1,6 +1,7 @@
 use ryn_api::{AddProgress, AddStep, ApiError, ApiResult, LibraryId, PartialBackend};
 
 use super::*;
+use crate::failure::already_said;
 use crate::import::actions::poll_add_progress;
 
 fn library() -> LibraryId {
@@ -121,7 +122,7 @@ fn the_busy_toast_counts_until_the_last_of_two_runs_ends() {
     let asked = state.add_poll().expect("two runs go on");
     state.apply_add_progress(&asked, Some(progress(5, 201, AddStep::Reading)));
 
-    assert_eq!(state.finish_call(busy, Ok(())), Some(()));
+    assert_eq!(state.finish_call(busy, already_said, Ok(())), Some(()));
     state.end_add();
     assert!(state.toast().is_some_and(|t| t.busy), "{:?}", state.toast());
     assert_eq!(
@@ -129,7 +130,7 @@ fn the_busy_toast_counts_until_the_last_of_two_runs_ends() {
         Some("Adding book 6 of 201".into())
     );
 
-    assert_eq!(state.finish_call(busy, Ok(())), Some(()));
+    assert_eq!(state.finish_call(busy, already_said, Ok(())), Some(()));
     state.end_add();
     assert_eq!(state.toast(), None);
 }

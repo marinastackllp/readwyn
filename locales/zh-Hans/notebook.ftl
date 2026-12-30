@@ -107,3 +107,6 @@ notebook-word-description = { $sense } { $keys }
 notebook-words-removed = { $count ->
    *[other] 已从我的生词中移除 { $count } 个词（{ $word }）。
 }
+notebook-not-exported = 高亮未导出。{ $reason }
+notebook-word-not-spoken = 未能朗读该词。{ $reason }
+notebook-words-not-loaded-reason = 无法加载词。{ $reason }

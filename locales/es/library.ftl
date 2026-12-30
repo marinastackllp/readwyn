@@ -286,3 +286,6 @@ library-libraries = { $count ->
 }
 library-offline-count = { $count } sin conexión
 library-list-not-updated = No se actualizó la lista de libros. { $reason }
+library-books-not-added = No se agregaron los libros. { $reason }
+library-libraries-not-loaded = No se pudieron cargar las bibliotecas. { $reason }
+library-not-all-converted = No se convirtieron todos los libros. { $reason }

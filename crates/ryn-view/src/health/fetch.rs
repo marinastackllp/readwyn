@@ -88,9 +88,12 @@ impl FetchDetails {
             return DetailsJob::Other;
         }
         if job.state == JobState::Failed {
-            return DetailsJob::Failed(job.message.unwrap_or_else(|| {
-                ryn_text::text!("health-fetch-search-details-stopped-error").into()
-            }));
+            return DetailsJob::Failed(match job.message {
+                Some(reason) => {
+                    ryn_text::text!("health-fetch-details-stopped", reason = reason.as_str())
+                }
+                None => ryn_text::text!("health-fetch-search-details-stopped-error").into(),
+            });
         }
         DetailsJob::Finished
     }
