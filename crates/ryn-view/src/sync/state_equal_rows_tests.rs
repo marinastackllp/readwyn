@@ -1,13 +1,10 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
 use ryn_api::{HighlightColor, HighlightVersion};
 
 use super::*;
 
 const DEVICE: &str = "/reader";
-
-const MANY: u32 = 15_000;
 
 fn deletion(id: u32, text: String) -> SyncRow {
     SyncRow {
@@ -96,20 +93,25 @@ fn equal_rows_of_another_number_stay_unticked_if_one_of_them_was() {
 
 #[test]
 fn the_ticks_of_a_book_with_many_highlights_cost_a_look_up_each() {
-    let rows = || -> Vec<SyncRow> {
-        (0..MANY)
-            .map(|id| match id % 2 {
-                0 => deletion(id, "the".into()),
-                _ => deletion(id, format!("highlight {id}")),
-            })
-            .collect()
+    let input = |many: usize| {
+        let rows = |_| -> Vec<SyncRow> {
+            (0..many as u32)
+                .map(|id| match id % 2 {
+                    0 => deletion(id, "the".into()),
+                    _ => deletion(id, format!("highlight {id}")),
+                })
+                .collect()
+        };
+        let unticked: Vec<u32> = (0..many as u32).filter(|id| id % 3 == 0).collect();
+        ([(); 2].map(rows), unticked)
     };
-    let unticked: Vec<u32> = (0..MANY).filter(|id| id % 3 == 0).collect();
-    let kept = unticked.clone();
-    let left_out = ryn_test_rules::cpu::within(
-        Duration::from_millis(750),
-        &format!("the ticks of a book with {MANY} highlights in a new preview"),
-        move || left_out_of(rows(), &unticked, rows()),
+    ryn_test_rules::cpu::assert_linear(
+        "the ticks of a book with many highlights in a new preview",
+        400,
+        input,
+        |([before, after], unticked)| {
+            let left_out = left_out_of(before, &unticked, after);
+            assert!(left_out == unticked, "each row keeps its own tick");
+        },
     );
-    assert!(left_out == kept, "each row keeps its own tick");
 }

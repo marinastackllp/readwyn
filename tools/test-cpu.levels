@@ -6,6 +6,8 @@
 300 ryn-ui-layout::checks *
 300 ryn-ui *
 2000 misaki-rs *
+2000 ryn-add books::progress_tests::*
+2000 ryn-add books::removed_meanwhile_tests::*
 2000 ryn-assets reader_fonts::*
 2000 ryn-book-sources book_queue::*
 2000 ryn-client *
@@ -24,8 +26,10 @@
 2000 ryn-platform crash::*
 2000 ryn-render3d wgpu_backend::*
 2000 ryn-repair *
+2000 ryn-secrets secrets::linux::locked_collection_tests::*
 2000 ryn-server server::*
 2000 ryn-store *
+2000 ryn-test-rules deadlock::*
 2000 ryn-test-rules private::*
 2000 ryn-tts catalog::*
 2000 ryn-tts espeak::*

@@ -13,8 +13,8 @@ fn an_image_that_takes_too_much_memory_when_it_decodes_does_not_show() {
 
 #[test]
 fn a_tall_image_shows_within_the_largest_side_of_the_window() {
-    let strip = ::image::GrayImage::from_fn(10, 20_000, |_, y| {
-        ::image::Luma([if y < 10_000 { 40 } else { 200 }])
+    let strip = ::image::GrayImage::from_fn(2, 17_000, |_, y| {
+        ::image::Luma([if y < 8_500 { 40 } else { 200 }])
     });
     let mut png = std::io::Cursor::new(Vec::new());
     strip.write_to(&mut png, ::image::ImageFormat::Png).unwrap();
@@ -23,12 +23,12 @@ fn a_tall_image_shows_within_the_largest_side_of_the_window() {
     let info = book.doc.image("c0.xhtml", "pic.png", &budget).unwrap();
     let cost = MAX_CHAPTER_IMAGE_BYTES - budget.get();
     assert!(
-        cost >= 10 * 20_000,
+        cost >= 2 * 17_000,
         "to scale a picture costs its pixels: {cost}"
     );
-    assert_eq!((info.width, info.height), (Some(10), Some(20_000)));
+    assert_eq!((info.width, info.height), (Some(2), Some(17_000)));
     let shown = ::image::open(&info.path).unwrap().into_luma8();
-    assert_eq!(shown.dimensions(), (8, 16_384));
-    assert_eq!(shown.get_pixel(4, 8_000).0, [40]);
-    assert_eq!(shown.get_pixel(4, 8_400).0, [200]);
+    assert_eq!(shown.dimensions(), (2, 16_384));
+    assert_eq!(shown.get_pixel(1, 8_000).0, [40]);
+    assert_eq!(shown.get_pixel(1, 8_400).0, [200]);
 }

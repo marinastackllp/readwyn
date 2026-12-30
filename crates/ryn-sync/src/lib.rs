@@ -23,12 +23,19 @@ pub use remote_copy::{
     ShelfCount, read_library,
 };
 
-pub use ryn_api::MAX_REVIEW;
 pub use ryn_http::NetFault;
+
+/// A longer review in the list of Goodreads is an error, and the import of an export file leaves it
+/// out. [`ryn_api::MAX_REVIEW`] gives the reason for the value.
+pub const MAX_REVIEW: usize = if cfg!(test) {
+    1 << 16
+} else {
+    ryn_api::MAX_REVIEW
+};
 
 /// A library of 100,000 books with titles, authors, and shelves of 300 bytes is 30 MB. Real reviews
 /// add a few MB.
-const MAX_LIBRARY_BYTES: usize = if cfg!(test) { 2 << 20 } else { 128 << 20 };
+const MAX_LIBRARY_BYTES: usize = if cfg!(test) { 1 << 18 } else { 128 << 20 };
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {

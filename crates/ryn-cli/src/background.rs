@@ -76,9 +76,11 @@ fn printed_error(line: &str) -> Option<CliError> {
     })
 }
 
-pub(crate) struct Work<'a, H, F, S> {
+pub(crate) struct Work<'a, H, F, R, S> {
     pub here: H,
     pub forget_failure: F,
+    /// `false` if a work runs that `here` would end.
+    pub runs: R,
     pub step: S,
     pub args: &'a [&'a str],
     pub again: &'a str,
@@ -93,16 +95,19 @@ impl Ctx<'_> {
             '_,
             impl FnOnce() -> CliResult<()>,
             impl FnOnce() -> CliResult<()>,
+            impl Fn() -> bool,
             impl Fn() -> CliResult<Waited<T>>,
         >,
     ) -> CliResult<Option<T>> {
         let deadline = self.deadline()?;
         let no_wait = self.flag("--no-wait");
-        let runs = || matches!((work.step)(), Ok(Waited::Running(_)));
+        let runs = work.runs;
         match &self.env.start {
             Some(start) if no_wait || deadline.is_some() => {
                 if !runs() {
-                    (work.forget_failure)()?;
+                    if !matches!((work.step)(), Ok(Waited::Running(_))) {
+                        (work.forget_failure)()?;
+                    }
                     let mut started = start(work.args)?;
                     while !started.has_ended()? && !runs() {
                         if deadline.is_some_and(|deadline| Instant::now() >= deadline) {

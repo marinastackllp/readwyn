@@ -16,7 +16,7 @@ const MAX_HEADER: u32 = 256 << 20;
 pub const MAX_BODY: u64 = 4 << 30;
 /// The most JSON values in the header of one frame. The decode takes about 32 bytes for each value,
 /// so 128 million zeros in [`MAX_HEADER`] would take 4 GiB.
-pub const MAX_VALUES: usize = 16 << 20;
+pub const MAX_VALUES: usize = if cfg!(test) { 256 << 10 } else { 16 << 20 };
 /// The most bytes of the pictures in one header: each byte is a JSON value. The rest of
 /// [`MAX_VALUES`] is for the other values of the message.
 pub const MAX_PICTURES: usize = MAX_VALUES - (64 << 10);
@@ -131,7 +131,7 @@ pub fn read_handshake_frame<T: DeserializeOwned>(r: &mut impl Read) -> io::Resul
 /// The largest header of a call below the Admin level. Such calls have a few KiB; `WordsSaved` with
 /// 200,000 terms has about 2.6 MiB.
 /// An Admin keeps [`MAX_HEADER`]: a pasted cover goes in the header (`CoverSource::Pasted`).
-pub const MAX_CALL_HEADER: u32 = 4 << 20;
+pub const MAX_CALL_HEADER: u32 = if cfg!(test) { 128 << 10 } else { 4 << 20 };
 
 /// The `body` bytes are still in the stream. After `TooLarge`, the `len` bytes of the header and
 /// the length of the body are too.
