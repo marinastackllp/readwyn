@@ -38,10 +38,6 @@ impl Annotation {
         self.anchor.is_none() && self.page.is_none() && self.context.is_none()
     }
 
-    pub fn has_no_known_chapter(&self) -> bool {
-        self.chapter_title.is_none() && self.chapter_index.is_none() && !self.is_unplaced()
-    }
-
     pub fn shows_in_book(&self) -> bool {
         (self.anchor.is_some() || self.chapter_index.is_some()) && !self.is_unplaced()
     }
@@ -74,41 +70,64 @@ pub fn annotations_copy_text(
         text.push_str(&ryn_text::join_list(authors));
     }
     text.push('\n');
-    for (heading, annotation) in with_headings(annotations) {
-        if let Some(heading) = heading {
+    for listed in listed_highlights(annotations, |_| true) {
+        if let Some(heading) = listed.heading {
             text.push_str(&format!("\n## {heading}\n"));
         }
         text.push('\n');
-        text.push_str(&annotation_copy_text(annotation));
+        text.push_str(&annotation_copy_text(listed.annotation));
         text.push('\n');
     }
     text
 }
 
-fn with_headings(annotations: &[Annotation]) -> Vec<(Option<&str>, &Annotation)> {
-    let mut out = Vec::with_capacity(annotations.len());
+pub struct ListedHighlight<'a> {
+    /// The index in the list that the caller gave.
+    pub index: usize,
+    pub annotation: &'a Annotation,
+    /// Only the first highlight of each group has it.
+    pub heading: Option<&'a str>,
+}
+
+/// `shows` narrows the list, and moves no highlight to another group: a highlight without a title
+/// goes to "Chapter not known" also if `shows` hides the title before it.
+pub fn listed_highlights<'a>(
+    annotations: impl IntoIterator<Item = &'a Annotation>,
+    shows: impl Fn(&Annotation) -> bool,
+) -> Vec<ListedHighlight<'a>> {
+    let (mut in_chapters, mut no_chapter, mut not_in_copy) = (Vec::new(), Vec::new(), Vec::new());
+    let mut after_a_title = false;
     let mut last: Option<&str> = None;
-    let in_a_chapter = |a: &&Annotation| !a.is_unplaced() && !a.has_no_known_chapter();
-    for annotation in annotations.iter().filter(in_a_chapter) {
-        let chapter = annotation.chapter_title.as_deref();
-        let heading = if chapter.is_some() && chapter != last {
-            last = chapter;
-            chapter
+    for (index, annotation) in annotations.into_iter().enumerate() {
+        let title = annotation.chapter_title.as_deref();
+        let unplaced = annotation.is_unplaced();
+        after_a_title |= title.is_some() && !unplaced;
+        if !shows(annotation) {
+            continue;
+        }
+        let known = title.is_some() || (annotation.chapter_index.is_some() && !after_a_title);
+        let (group, heading) = if unplaced {
+            let first = not_in_copy.is_empty();
+            let heading = first.then(|| ryn_text::text!("book-not-in-copy"));
+            (&mut not_in_copy, heading)
+        } else if known {
+            let heading = title.filter(|_| title != last);
+            last = title;
+            (&mut in_chapters, heading)
         } else {
-            None
+            let first = no_chapter.is_empty();
+            let heading = first.then(|| ryn_text::text!("book-no-chapter"));
+            (&mut no_chapter, heading)
         };
-        out.push((heading, annotation));
+        group.push(ListedHighlight {
+            index,
+            annotation,
+            heading,
+        });
     }
-    let mut push_group = |heading, in_group: fn(&Annotation) -> bool| {
-        let group = annotations.iter().filter(|a| in_group(a)).enumerate();
-        out.extend(group.map(|(at, a)| ((at == 0).then_some(heading), a)));
-    };
-    push_group(
-        ryn_text::text!("book-no-chapter"),
-        Annotation::has_no_known_chapter,
-    );
-    push_group(ryn_text::text!("book-not-in-copy"), Annotation::is_unplaced);
-    out
+    in_chapters.append(&mut no_chapter);
+    in_chapters.append(&mut not_in_copy);
+    in_chapters
 }
 
 pub fn matches_query(text: &str, query: &str) -> bool {
@@ -208,8 +227,9 @@ pub fn export_highlights(detail: &BookDetail, format: ExportFormat) -> Highlight
             }
         }
     }
-    for (heading, annotation) in with_headings(&detail.annotations) {
-        if let Some(heading) = heading {
+    for listed in listed_highlights(&detail.annotations, |_| true) {
+        let annotation = listed.annotation;
+        if let Some(heading) = listed.heading {
             match format {
                 ExportFormat::Markdown => {
                     text.push_str(&format!("\n## {}\n", markdown_line(heading)));
