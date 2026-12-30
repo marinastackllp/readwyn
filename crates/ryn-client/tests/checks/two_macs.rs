@@ -7328,3 +7328,35 @@ fn a_refused_save_gives_the_review_of_the_library_to_the_offline_copy() {
     relay.cut_open_connections();
     assert_eq!(b.client.book(&library, book).unwrap().review, new);
 }
+
+#[test]
+fn a_highlight_during_a_read_keeps_no_older_review_in_the_offline_copy() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    let on_a = |review: &str| {
+        let review = Some(review.to_owned());
+        a.client.set_review(&library, book, review).unwrap();
+    };
+    on_a("Old.");
+    b.client.book(&library, book).unwrap();
+    on_a("New.");
+    let is_read =
+        |call: &ryn_protocol::wire::Call| matches!(call, ryn_protocol::wire::Call::Book { .. });
+    let (asks, goes_on) = hold_an_answer(&a, &relay, is_read);
+    std::thread::scope(|scope| {
+        let reads = scope.spawn(|| b.client.book(&library, book).unwrap().review);
+        asks();
+        wait_until("the late answer", || relay.late.lock().unwrap().is_none());
+        let new = NewHighlight {
+            chapter: 0,
+            start: 40,
+            end: 60,
+            color: HighlightColor::Pink,
+            note: None,
+        };
+        b.client.create_highlight(&library, book, &new).unwrap();
+        drop(goes_on);
+        assert_eq!(reads.join().unwrap().as_deref(), Some("New."));
+    });
+    relay.cut_open_connections();
+    assert_eq!(ReviewPage::open(&b, &library, book).field, "New.");
+}

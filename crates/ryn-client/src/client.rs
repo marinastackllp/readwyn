@@ -23,7 +23,7 @@ use crate::conn::{
 };
 use crate::device::{BookFiles, DeviceCopy};
 use crate::offline::{Offline, OpenReading, Queued, highlight_change, row_reading_changed};
-use crate::saved_fields;
+use crate::saved_fields::{self, SavedField};
 use crate::waiting_notes::WaitingNotes;
 use crate::wired::Wired;
 
@@ -1215,10 +1215,9 @@ impl Client {
         let value = result?;
         let change = change(&value);
         self.offline.keep_sent(&change, &ChangedNote::default());
-        if matches!(change, Queued::Status { .. } | Queued::Progress { .. }) {
+        if let Some(saved) = saved_fields::send_queued(&change) {
             let (library, book) = change.book();
-            let save = saved_fields::send_queued(&change);
-            self.offline.keep_saved(library, book, save);
+            self.offline.keep_saved(library, book, saved);
         }
         Ok(value)
     }
@@ -1627,9 +1626,8 @@ macro_rules! client_path {
             .waiting_notes
             .keep_later_save($library, $book, None, $review.as_deref())?;
         $client.change_after_queue(|b| b.$method($library, $book, $review))?;
-        let review = $review;
-        let save = saved_fields::$method(review.as_deref());
-        $client.offline.keep_saved($library, $book, save);
+        let saved = saved_fields::$method($review.as_deref());
+        $client.offline.keep_saved($library, $book, saved);
         Ok(())
     }};
     (changes_review $client:ident $method:ident ($library:expr, $book:expr, $change:expr)) => {{
@@ -1637,21 +1635,21 @@ macro_rules! client_path {
             .waiting_notes
             .keep_later_save($library, $book, None, $change.review.as_deref())?;
         let answer = $client.change_after_queue(|b| b.$method($library, $book, $change))?;
-        let save = saved_fields::$method($change, &answer);
-        $client.offline.keep_saved($library, $book, save);
+        let saved = saved_fields::$method($change, &answer);
+        $client.offline.keep_saved($library, $book, saved);
         Ok(answer)
     }};
     (saves_field $client:ident $method:ident ($library:expr, $book:expr $(, $arg:expr)*)) => {{
         $client.change_after_queue(|b| b.$method($library, $book $(, $arg)*))?;
-        let save = saved_fields::$method($($arg),*);
-        $client.offline.keep_saved($library, $book, save);
+        let saved = saved_fields::$method($($arg),*);
+        $client.offline.keep_saved($library, $book, saved);
         Ok(())
     }};
     (saves_shelf $client:ident $method:ident ($library:expr, $books:expr, $shelf:expr, $on:expr)) => {{
         $client.change_after_queue(|b| b.$method($library, $books, $shelf, $on))?;
         for &book in $books {
-            let save = saved_fields::set_shelf($shelf, $on);
-            $client.offline.keep_saved($library, book, save);
+            let saved = saved_fields::set_shelf($shelf, $on);
+            $client.offline.keep_saved($library, book, saved);
         }
         Ok(())
     }};
@@ -1925,8 +1923,8 @@ impl ReadingCalls for Client {
             |b| {
                 b.set_books_status(library, books, status)?;
                 for &book in books {
-                    let save = |detail: &mut BookDetail| detail.row.status = status;
-                    self.offline.keep_saved(library, book, save);
+                    let saved = SavedField::Status(status);
+                    self.offline.keep_saved(library, book, saved);
                 }
                 Ok(())
             },

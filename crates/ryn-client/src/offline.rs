@@ -24,6 +24,7 @@ use ryn_reading::search::{contexts_in_doc, search_doc};
 use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
+use crate::saved_fields::SavedField;
 use crate::sent_notes::SentNotes;
 
 /// Below `KEPT_MARKS` (`crates/ryn-core/src/queued.rs`): the server must still have the mark of
@@ -80,6 +81,8 @@ struct CopyPlace {
 struct CopyState {
     /// The count of the changes that the copies of the book got, also from another process.
     changes: u64,
+    /// The last save of each field, with the count of `changes` after it.
+    saved: Vec<(u64, SavedField)>,
     /// The files as this process last wrote or saw them. [`Offline::copy_state`] finds the write of
     /// another process with it.
     written: Written,
@@ -89,6 +92,18 @@ struct CopyState {
     place_changes: PlaceChanges,
     place: Option<CopyPlace>,
     has_place: bool,
+}
+
+impl CopyState {
+    /// `read` as it is after the saves that it can be older than. Another computer can have changed
+    /// each other field.
+    fn with_later_saves(&self, read: &BookDetail, seen: u64) -> BookDetail {
+        let mut detail = read.clone();
+        for (_, saved) in self.saved.iter().filter(|(at, _)| *at > seen) {
+            saved.put_in(&mut detail);
+        }
+        detail
+    }
 }
 
 type CopyStates = HashMap<(LibraryId, BookId), CopyState>;
@@ -439,6 +454,7 @@ impl Offline {
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
+        let detail = &copy.with_later_saves(detail, seen);
         let [kept, screen] = self.detail_files(library, book).map(|file| {
             let old: Option<BookDetail> = file.as_ref().and_then(|file| self.read_file(file));
             (file, old)
@@ -627,6 +643,7 @@ impl Offline {
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, detail.row.id);
         let is_older = copy.changes != seen;
+        let detail = &copy.with_later_saves(detail, seen);
         let is_whole = detail.guest_sees.is_none() && !is_older;
         let known = self.detail(library, detail.row.id);
         let detail = &with_known(detail, is_older, known.as_ref());
@@ -1658,12 +1675,7 @@ impl Offline {
         });
     }
 
-    pub(crate) fn keep_saved(
-        &self,
-        library: &LibraryId,
-        book: BookId,
-        save: impl Fn(&mut BookDetail),
-    ) {
+    pub(crate) fn keep_saved(&self, library: &LibraryId, book: BookId, saved: SavedField) {
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
         copy.changes += 1;
@@ -1671,10 +1683,12 @@ impl Offline {
         let moves = std::cell::Cell::new(false);
         self.change_files(copy, library, book, |detail| {
             let before = detail.row.clone();
-            save(detail);
+            saved.put_in(detail);
             moves.set(moves.get() || row_reading_changed(&before, &detail.row));
         });
         copy.has_place &= !moves.get();
+        copy.saved.retain(|(_, old)| !old.is_same_field(&saved));
+        copy.saved.push((copy.changes, saved));
     }
 
     pub fn keep_sent_highlight(&self, library: &LibraryId, book: BookId, annotation: &Annotation) {
@@ -2082,7 +2096,6 @@ fn with_known(read: &BookDetail, is_older: bool, known: Option<&BookDetail>) -> 
     if is_older {
         detail.annotations.clone_from(&known.annotations);
         detail.bookmarks.clone_from(&known.bookmarks);
-        crate::saved_fields::keep_all(&mut detail, known);
     }
     match read.guest_sees {
         Some(sees) => sees.with_known(detail, known),

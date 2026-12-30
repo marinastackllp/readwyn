@@ -1228,20 +1228,62 @@ fn a_page_turn_makes_no_read_of_the_details_old() {
 fn a_read_that_began_before_a_save_replaces_no_saved_value() {
     let dir = tempfile::tempdir().unwrap();
     let (app, _, read) = settled_at_a_place(dir.path());
+    let save = |saved| app.keep_saved(&library(), BookId(1), saved);
     let seen = app.changes_of(&library(), BookId(1));
-    app.keep_saved(&library(), BookId(1), |detail| {
-        detail.review = Some("Saved.".into());
-        detail.row.rating = Some(16);
-    });
+    save(SavedField::Review(Some("Saved.".into())));
+    save(SavedField::Rating(Some(16)));
     assert!(!app.needs_place(&library(), BookId(1)));
     app.remember_detail(&library(), (&read, seen));
     let copy = app.copy_detail(&library(), BookId(1)).unwrap();
     assert_eq!(copy.review.as_deref(), Some("Saved."));
     assert_eq!(copy.row.rating, Some(16));
-    app.keep_saved(&library(), BookId(1), |detail| {
-        detail.row.percent_read = Some(63.0);
-    });
+    save(SavedField::PercentRead(63.0));
     assert!(app.needs_place(&library(), BookId(1)), "the progress moved");
+}
+
+/// The read has values of another computer. This computer saved one field during the read, or none.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_change_during_a_read_keeps_no_older_value_of_another_field() {
+    let shelf = |name: &str| SavedField::Shelf(name.into(), true);
+    let fields = [
+        SavedField::Review(Some("New.".into())),
+        SavedField::ReviewSpoilers(true),
+        SavedField::Rating(Some(20)),
+        SavedField::Status(Some(ReadingStatus::DidNotFinish)),
+        SavedField::PercentRead(63.0),
+        shelf("New"),
+        shelf("Newer"),
+    ];
+    for during in fields.iter().map(Some).chain([None]) {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _, old) = settled_at_a_place(dir.path());
+        for field in &fields {
+            app.keep_saved(&library(), BookId(1), field.clone());
+        }
+        app.remember_detail(&library(), (&old, app.changes_of(&library(), BookId(1))));
+        let seen = app.changes_of(&library(), BookId(1));
+        let mut read = old.clone();
+        let of_others = fields.iter().filter(|field| Some(*field) != during);
+        of_others.for_each(|field| field.put_in(&mut read));
+        let mut made = old.annotations[0].clone();
+        made.id = "made-meanwhile".into();
+        app.keep_sent_highlight(&library(), BookId(1), &made);
+        if let Some(during) = during {
+            app.keep_saved(&library(), BookId(1), during.clone());
+        }
+        app.remember_detail(&library(), (&read, seen));
+        let copies = [
+            app.copy_detail(&library(), BookId(1)),
+            app.detail(&library(), BookId(1)),
+        ];
+        for copy in copies.map(Option::unwrap) {
+            let mut wanted = copy.clone();
+            fields.iter().for_each(|field| field.put_in(&mut wanted));
+            assert_eq!(copy, wanted, "{during:?}");
+            assert!(copy.annotations.contains(&made), "{during:?}");
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
