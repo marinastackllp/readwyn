@@ -1144,6 +1144,8 @@ impl Client {
         let seen = self.offline.changes_of(library, book);
         match self.lib(|b| b.book(library, book)) {
             Ok(detail) => {
+                let review = detail.review.as_deref();
+                self.waiting_notes.end_without_reply(library, book, review);
                 if let Some(wired) = self.remote_wired() {
                     take_detail(&self.offline, &wired, library, (&detail, seen));
                 }
@@ -2668,7 +2670,6 @@ impl NotebookCalls for Client {
         if let Some(text) = &change.note {
             self.waiting_notes
                 .keep_later_save(library, book, Some(id), text.as_deref())?;
-            self.waiting_notes.drop_ended();
         }
         if self.offline.is_open(library, book) {
             return self.offline.queue_update(library, book, id, change);
