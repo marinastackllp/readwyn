@@ -1284,7 +1284,7 @@ impl PageCanvas {
                 reads_on = caret_on_page(text.reads_on_from);
             }
             if cursor.is_none() && cursor_line.is_some() {
-                cursor = line_after_broken_word(&page_runs, cursor_line)
+                cursor = line_after_broken_word(page_runs, cursor_line)
                     .or_else(|| caret_on_page(cursor_line));
             }
             if index == last {
