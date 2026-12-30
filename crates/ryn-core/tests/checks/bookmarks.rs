@@ -49,12 +49,14 @@ fn a_bookmark_is_still_there_after_a_restart() {
     let mut env = Env::new();
     let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let made = env
-        .core
-        .add_bookmark(&lib, PIRANESI, &place(&reader, 0, 40))
-        .unwrap();
+    let position = ReadingPosition {
+        block: 3,
+        ..place(&reader, 0, 40)
+    };
+    let made = env.core.add_bookmark(&lib, PIRANESI, &position).unwrap();
     env.core.close_reader(&lib, PIRANESI).unwrap();
     env.restart();
+    assert_eq!(made.position, position);
     assert_eq!(marks(&env, &lib), [made]);
 }
 
@@ -64,21 +66,24 @@ fn the_reader_gets_the_bookmarks_in_reading_order() {
     let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(reader.chapters.len() >= 2);
-    for (chapter, offset) in [(1, 0), (0, 90), (0, 10)] {
-        env.core
-            .add_bookmark(&lib, PIRANESI, &place(&reader, chapter, offset))
-            .unwrap();
+    for (chapter, offset, block) in [(1, 0, 0), (0, 90, 2), (0, 90, 1), (0, 10, 3)] {
+        let position = ReadingPosition {
+            block,
+            ..place(&reader, chapter, offset)
+        };
+        env.core.add_bookmark(&lib, PIRANESI, &position).unwrap();
     }
-    let places: Vec<(String, u32)> = marks(&env, &lib)
+    let places: Vec<(String, u32, u32)> = marks(&env, &lib)
         .into_iter()
-        .map(|b| (b.position.chapter, b.position.offset))
+        .map(|b| (b.position.chapter, b.position.offset, b.position.block))
         .collect();
     assert_eq!(
         places,
         [
-            (reader.chapters[0].clone(), 10),
-            (reader.chapters[0].clone(), 90),
-            (reader.chapters[1].clone(), 0),
+            (reader.chapters[0].clone(), 10, 3),
+            (reader.chapters[0].clone(), 90, 1),
+            (reader.chapters[0].clone(), 90, 2),
+            (reader.chapters[1].clone(), 0, 0),
         ]
     );
 }

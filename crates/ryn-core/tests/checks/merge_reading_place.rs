@@ -144,3 +144,23 @@ fn the_kept_book_takes_the_place_of_the_copy_whose_file_it_gets_at_the_same_prog
 
     assert_eq!(opened(&env, &lib, kept).0, Some(place));
 }
+
+#[test]
+fn a_merge_keeps_the_picture_of_the_place_and_of_a_bookmark() {
+    let env = Env::new();
+    let (lib, kept, other) = two_books(&env);
+    let at_a_picture = ReadingPosition {
+        block: 3,
+        ..env.read_to(&lib, other, 1, 100)
+    };
+    let core = &env.core;
+    core.set_reading_position(&lib, other, &at_a_picture)
+        .unwrap();
+    let mark = core.add_bookmark(&lib, other, &at_a_picture).unwrap();
+
+    env.merge(&lib, kept, other, Some((Format::Epub, other)));
+
+    assert_eq!(opened(&env, &lib, kept).0, Some(at_a_picture));
+    let bookmarks = env.core.book(&lib, kept).unwrap().bookmarks;
+    assert_eq!(bookmarks, [mark]);
+}

@@ -274,7 +274,12 @@ pub fn carry_bookmarks(book: &BookText, bookmarks: &mut [Bookmark]) {
     for (bookmark, wanted) in bookmarks.iter_mut().zip(wanted) {
         match wanted.found.as_slice() {
             _ if wanted.stays => {}
-            [place] => bookmark.position = place.clone(),
+            [place] => {
+                bookmark.position = ReadingPosition {
+                    block: bookmark.position.block,
+                    ..place.clone()
+                }
+            }
             _ if wanted.chapter.is_none() => {}
             _ => bookmark.position = ReadingPosition::default(),
         }

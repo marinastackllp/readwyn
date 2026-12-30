@@ -419,6 +419,7 @@ pub(crate) fn position_events(
         book,
         chapter: position.chapter.clone(),
         offset: position.offset,
+        block: position.block,
         at,
     }])
 }

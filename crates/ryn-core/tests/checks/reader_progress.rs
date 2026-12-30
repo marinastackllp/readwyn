@@ -375,3 +375,27 @@ fn a_book_opens_again_at_a_picture_after_its_last_text() {
         assert_eq!(again.position, Some(position));
     }
 }
+
+/// A device knows no picture of the place, and it sends the percent back that it got.
+#[test]
+fn a_progress_at_the_percent_of_the_place_keeps_its_picture() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
+    let place = ReadingPosition {
+        block: 3,
+        ..ReadingPosition::new(reader.chapters[1].clone(), 20)
+    };
+    let core = &env.core;
+    core.set_reading_position(&lib, PIRANESI, &place).unwrap();
+    core.close_reader(&lib, PIRANESI).unwrap();
+    let percent = core.book(&lib, PIRANESI).unwrap().row.percent_read.unwrap();
+    let place_after = |percent| {
+        core.record_progress(&lib, PIRANESI, percent).unwrap();
+        core.open_position(&lib, PIRANESI).unwrap()
+    };
+
+    assert_eq!(place_after(percent), Some(place));
+    let moved = place_after(80.0).expect("a place");
+    assert_eq!(moved.block, 0, "{moved:?}");
+}

@@ -31,7 +31,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes: the app then rebuilds the cache
 /// from the log.
-pub const SCHEMA_VERSION: i64 = 54;
+pub const SCHEMA_VERSION: i64 = 55;
 
 /// A larger ID in a hostile record would leave no IDs for the new books of the library.
 pub const MAX_BOOK_ID: u64 = 1 << 40;
@@ -132,6 +132,15 @@ const CAPTURE_COLUMNS: &str = "context_before, context_after, context_notes, anc
 const ANNOTATION_COLUMNS: &str =
     // Not UI text: the columns of an SQL query.
     "id, kind, text, note, chapter_title, chapter_index, chapter_progress, created, modified";
+
+/// `first`: the column of the chapter. The offset and the block come after it.
+fn place_at(r: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<ryn_api::ReadingPosition> {
+    Ok(ryn_api::ReadingPosition {
+        chapter: r.get(first)?,
+        offset: r.get(first + 1)?,
+        block: r.get(first + 2)?,
+    })
+}
 
 /// The query selects [`ANNOTATION_COLUMNS`], [`CAPTURE_COLUMNS`], `source`, and `color`, in this
 /// order.
@@ -347,7 +356,8 @@ CREATE TABLE annotations (book INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT
     print_page TEXT, anchor_rules INTEGER, anchor_hash TEXT, anchor_before TEXT,
     anchor_after TEXT, color TEXT, PRIMARY KEY (book, id));
 CREATE TABLE bookmarks (book INTEGER NOT NULL, id TEXT NOT NULL, chapter TEXT NOT NULL,
-    offset INTEGER NOT NULL, title TEXT, text TEXT NOT NULL, created INTEGER NOT NULL,
+    offset INTEGER NOT NULL, block INTEGER NOT NULL, title TEXT, text TEXT NOT NULL,
+    created INTEGER NOT NULL,
     PRIMARY KEY (book, id));
 CREATE TABLE smart_shelves (id TEXT PRIMARY KEY, name TEXT NOT NULL, rules TEXT NOT NULL);
 CREATE TABLE devices (key TEXT PRIMARY KEY, model TEXT, volume TEXT NOT NULL,
@@ -356,7 +366,7 @@ CREATE TABLE syncs (peer TEXT NOT NULL, direction TEXT, changes INTEGER NOT NULL
     unticked INTEGER NOT NULL, left_out INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX syncs_at ON syncs (at);
 CREATE TABLE reading_positions (book INTEGER PRIMARY KEY, chapter TEXT NOT NULL,
-    offset INTEGER NOT NULL, at INTEGER NOT NULL);
+    offset INTEGER NOT NULL, block INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE words (key TEXT PRIMARY KEY, term TEXT NOT NULL, library TEXT, book INTEGER,
     saved_at INTEGER NOT NULL);
 CREATE INDEX words_saved ON words (saved_at);
@@ -1170,16 +1180,16 @@ impl Cache {
 
     fn bookmarks(&self, book: BookId) -> Result<Vec<Bookmark>, StoreError> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT id, chapter, offset, title, text, created FROM bookmarks
+            "SELECT id, chapter, offset, block, title, text, created FROM bookmarks
              WHERE book = ?1 ORDER BY created, id",
         )?;
         let rows = stmt.query_map([book_key(book)], |r| {
             Ok(Bookmark {
                 id: r.get(0)?,
-                position: ryn_api::ReadingPosition::new(r.get(1)?, r.get::<_, u32>(2)?),
-                title: r.get(3)?,
-                text: r.get(4)?,
-                created: Timestamp(r.get(5)?),
+                position: place_at(r, 1)?,
+                title: r.get(4)?,
+                text: r.get(5)?,
+                created: Timestamp(r.get(6)?),
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -1215,14 +1225,9 @@ impl Cache {
         Ok(self
             .conn
             .query_row(
-                "SELECT chapter, offset, at FROM reading_positions WHERE book = ?1",
+                "SELECT chapter, offset, block, at FROM reading_positions WHERE book = ?1",
                 [book_key(book)],
-                |r| {
-                    Ok((
-                        ryn_api::ReadingPosition::new(r.get(0)?, r.get::<_, u32>(1)?),
-                        Timestamp(r.get(2)?),
-                    ))
-                },
+                |r| Ok((place_at(r, 0)?, Timestamp(r.get(3)?))),
             )
             .optional()?)
     }
@@ -3503,19 +3508,22 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
             id,
             chapter,
             offset,
+            block,
             title,
             text,
             created,
             ..
         } => {
             tx.execute(
-                "INSERT OR REPLACE INTO bookmarks (book, id, chapter, offset, title, text, created)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT OR REPLACE INTO bookmarks
+                     (book, id, chapter, offset, block, title, text, created)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     book,
                     id,
                     chapter,
                     i64::from(*offset),
+                    i64::from(*block),
                     title,
                     text,
                     created.0
@@ -3550,13 +3558,14 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
         Event::ReadingPositionSet {
             chapter,
             offset,
+            block,
             at,
             ..
         } => {
             tx.execute(
-                "INSERT OR REPLACE INTO reading_positions (book, chapter, offset, at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![book, chapter, i64::from(*offset), at.0],
+                "INSERT OR REPLACE INTO reading_positions (book, chapter, offset, block, at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![book, chapter, i64::from(*offset), i64::from(*block), at.0],
             )?;
         }
         Event::ServiceSynced { service, at, .. } => {

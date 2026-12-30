@@ -203,7 +203,8 @@ fn a_damaged_value_of_an_exact_column_is_an_error() {
         .connection()
         .execute_batch(
             "UPDATE books SET rating = 300, voice_rules = 1099511627776 WHERE id = 1;
-             INSERT INTO reading_positions (book, chapter, offset, at) VALUES (1, 'c', -1, 0);",
+             INSERT INTO reading_positions (book, chapter, offset, block, at)
+             VALUES (1, 'c', -1, 0, 0);",
         )
         .unwrap();
     assert!(matches!(

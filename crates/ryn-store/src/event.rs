@@ -284,6 +284,8 @@ pub enum Event {
         id: String,
         chapter: String,
         offset: u32,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        block: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
         text: String,
@@ -325,11 +327,14 @@ pub enum Event {
         at: Timestamp,
     },
     /// `offset` is in the canonical text of the chapter. For a comic, `chapter` is the name of the
-    /// page in the archive, and `offset` its index in the reading order.
+    /// page in the archive, and `offset` its index in the reading order. `block`: see
+    /// [`ryn_api::ReadingPosition::block`].
     ReadingPositionSet {
         book: BookId,
         chapter: String,
         offset: u32,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        block: u32,
         at: Timestamp,
     },
     ServiceSynced {

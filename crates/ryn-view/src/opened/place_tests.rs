@@ -76,3 +76,18 @@ fn a_new_add_forgets_the_book_and_the_place_of_the_add_before() {
     assert_eq!(offset(place.leave(file(None))), None);
     assert_eq!(offset(place.added(target(), true)), None);
 }
+
+#[test]
+fn a_file_closed_at_its_second_picture_is_not_at_its_start() {
+    for (block, is_start) in [(0, true), (1, true), (2, false)] {
+        let FileContent::Book(mut book) = file(Some(0)) else {
+            panic!("a book");
+        };
+        book.position.as_mut().expect("a place").block = block;
+        assert_eq!(
+            is_start_of_book(&FileContent::Book(book)),
+            is_start,
+            "{block}"
+        );
+    }
+}

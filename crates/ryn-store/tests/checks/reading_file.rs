@@ -204,6 +204,7 @@ fn a_conversion_that_ends_after_the_user_read_the_epub_3_does_not_change_the_rea
         book: BookId(1),
         chapter: "text/3.xhtml".into(),
         offset: 40,
+        block: 0,
         at: Timestamp(2),
     };
     let bookmark = Event::BookmarkSet {
@@ -211,6 +212,7 @@ fn a_conversion_that_ends_after_the_user_read_the_epub_3_does_not_change_the_rea
         id: "b1".into(),
         chapter: "text/3.xhtml".into(),
         offset: 40,
+        block: 0,
         title: None,
         text: "A beginning".into(),
         created: Timestamp(2),

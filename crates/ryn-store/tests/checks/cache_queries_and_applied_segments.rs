@@ -325,6 +325,7 @@ fn mut_reading_position_and_service_sync_read_back() {
                 book: BookId(1),
                 chapter: "OEBPS/ch2.xhtml".into(),
                 offset: 1234,
+                block: 0,
                 at: Timestamp(50),
             },
             Event::ServiceSynced {

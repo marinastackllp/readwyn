@@ -748,6 +748,7 @@ pub(crate) fn events(
                     book: keep,
                     chapter: position.chapter,
                     offset: position.offset,
+                    block: position.block,
                     at,
                 });
                 reads = format;
@@ -905,6 +906,7 @@ pub(crate) fn events(
             id: b.id.clone(),
             chapter: b.position.chapter.clone(),
             offset: b.position.offset,
+            block: b.position.block,
             title: b.title.clone(),
             text: b.text.clone(),
             created: b.created,
