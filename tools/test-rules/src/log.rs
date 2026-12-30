@@ -135,7 +135,18 @@ const NEXTEST_FAILED: [&str; 6] = [
 pub fn failed_tests(log: &str) -> Vec<String> {
     let mut binary = String::new();
     let mut found: Vec<String> = Vec::new();
+    let mut runs = runs(log).into_iter();
+    let mut passed = false;
     for raw in log.lines() {
+        if binary_line(raw).is_some() {
+            passed = runs
+                .next()
+                .is_some_and(|(one, lines)| each_test_passed(&one, &lines));
+        }
+        if passed {
+            // The child test process of a test that passed can fail.
+            continue;
+        }
         let name = match libtest_line(raw, &mut binary) {
             Some((test, "FAILED")) => Some(format!("{binary} {test}").trim().to_owned()),
             Some(_) => None,
@@ -196,6 +207,14 @@ fn passes_count(binary: &str, lines: &[&str]) -> bool {
         ([count], [sums]) if !sums.ok => sums.whole(*count) && only_failed(),
         _ => false,
     }
+}
+
+fn each_test_passed(binary: &str, lines: &[&str]) -> bool {
+    if is_doc(binary) {
+        return binary_ended(binary, lines);
+    }
+    let last = lines.iter().rev().find_map(|line| summary(line));
+    passes_count(binary, lines) && last.is_some_and(|sums| sums.ok)
 }
 
 fn is_doc(binary: &str) -> bool {
