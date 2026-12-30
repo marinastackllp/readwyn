@@ -716,6 +716,8 @@ pub(crate) struct A11yFrame {
     /// The places to read on from (`Window::a11y_reads_on_from`): the index and the id of the
     /// document, and the key of the run.
     reads_on: Vec<(usize, NodeId, u64)>,
+    /// The places for the cursor of VoiceOver (`Window::a11y_cursor_goes_to`), as `reads_on`.
+    cursor_to: Vec<(usize, NodeId, u64)>,
     /// The last run, if the next run goes on with its line (`A11yTextRun::next_on_line`):
     /// its index in `nodes` and its id.
     line_run: Option<(usize, NodeId)>,
@@ -772,6 +774,7 @@ impl A11yFrame {
         self.runs.clear();
         self.caret_at.clear();
         self.reads_on.clear();
+        self.cursor_to.clear();
         self.line_run = None;
         self.keys.clear();
         self.reach.clear();
@@ -1278,6 +1281,16 @@ impl A11yFrame {
         }
     }
 
+    /// Gives the open document the run of `key` as the place for the cursor of VoiceOver.
+    pub(crate) fn cursor_goes_to(&mut self, key: u64) {
+        if !self.collecting || self.hidden > 0 {
+            return;
+        }
+        if let Some((index, document)) = self.open_document() {
+            self.cursor_to.push((index, document, key));
+        }
+    }
+
     /// Where a part of the tree that the frame gives anew starts.
     pub(crate) fn mark(&self) -> Option<Mark> {
         let parent = self.stack.last()?;
@@ -1411,6 +1424,14 @@ impl A11yFrame {
             }
             if let (Some(run), Some((_, node))) = (run_of(key), nodes.get_mut(index)) {
                 node.set_flow_to(vec![run]);
+            }
+        }
+        for (index, document, key) in std::mem::take(&mut self.cursor_to) {
+            if self.carets.get(&document) == Some(&Caret::Selected) {
+                continue;
+            }
+            if let (Some(run), Some((_, node))) = (run_of(key), nodes.get_mut(index)) {
+                node.set_details(vec![run]);
             }
         }
         for (index, document, key, character) in std::mem::take(&mut self.caret_at) {
@@ -2487,6 +2508,24 @@ mod tests {
                 Some((run("Page one"), 3))
             );
         }
+    }
+
+    /// The document asks for the cursor of VoiceOver with `details`: no adapter reads another
+    /// meaning from it.
+    #[test]
+    fn the_place_for_the_cursor_is_the_run_of_its_key() {
+        let mut frame = A11yFrame::default();
+        frame.begin("Readwyn", bounds(), 1.0);
+        let page = frame.push(Some(&A11y::new(Role::Document)), None, bounds(), None);
+        frame.text_run(&keyed("Page one", 1), bounds());
+        frame.text_run(&keyed("Page two", 2), bounds());
+        frame.cursor_goes_to(2);
+        frame.pop(page);
+        let nodes = frame.take_nodes(&mut A11yCache::default()).0;
+        let two = nodes.iter().find(|(_, n)| n.value() == Some("Page two"));
+        let document = nodes.iter().find(|(_, n)| n.role() == Role::Document);
+        let asked = document.map(|(_, n)| n.details().to_vec());
+        assert_eq!(asked, two.map(|(id, _)| vec![*id]));
     }
 
     /// A moved node has the translation, and the nodes in it keep the bounds relative to

@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Context, Window};
-use ryn_view::reader::continuous::{PicturePlace, Reach};
+use ryn_view::reader::continuous::{CursorAt, PicturePlace, Reach};
 use ryn_view::reader::flow::{COLUMN_MARGIN, Place, Strip};
 use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::Page;
@@ -20,6 +20,9 @@ pub(super) fn own_strip(strips: &[Strip], place: Place) -> Option<Strip> {
     let own = |strip: &&Strip| (strip.chapter, strip.page) == (place.chapter, place.page);
     strips.iter().find(own).or(strips.first()).copied()
 }
+
+/// Only VoiceOver has a cursor that the app can move.
+const VOICEOVER: bool = cfg!(target_os = "macos");
 
 impl ReaderView {
     pub(super) fn shown_ranges(&self) -> Vec<(u32, std::ops::Range<u32>)> {
@@ -106,9 +109,20 @@ impl ReaderView {
                 .reads_on_from()
                 .filter(|(c, _)| *c == chapter)
                 .map(|(_, offset)| offset),
+            cursor: self
+                .cursor_goes_to()
+                .filter(|(c, _)| VOICEOVER && *c == chapter)
+                .map(|(_, offset)| offset),
             on_reach,
             layout,
         });
+    }
+
+    /// See `ReaderModel::cursor_goes_to`. A scroll must rest first: VoiceOver asks the reader to show
+    /// the line where its cursor comes, and that would pull the view back.
+    pub fn cursor_goes_to(&self) -> Option<(u32, u32)> {
+        let rests = self.tasks.settling.is_none();
+        rests.then(|| self.model.cursor_goes_to(&self.shown_ranges()))?
     }
 
     /// The other spreads stand also above or under the window: the flat review of Orca searches for
@@ -206,6 +220,7 @@ impl ReaderView {
         let end_ahead = self.model.end_ahead_of(chapter, offset);
         if !caret {
             self.model.pin_caret();
+            self.model.reach_cursor(chapter, CursorAt::Line(offset));
         }
         let after = self.model.caret_after_reach(chapter, offset, caret);
         if caret && end.is_none() {
@@ -247,6 +262,7 @@ impl ReaderView {
         };
         let end_ahead = self.model.end_ahead_of_picture(chapter, picture);
         self.model.pin_caret();
+        self.model.reach_cursor(chapter, CursorAt::Picture(picture));
         let after = self.model.caret_after_reach(chapter, start, false);
         let quiet = self.words_of_quiet_place();
         match self.model.reach_picture(chapter, picture) {

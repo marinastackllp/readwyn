@@ -1,5 +1,9 @@
 use crate::common;
 
+#[path = "../../../../vendor/accesskit_macos/src/cursor.rs"]
+#[allow(dead_code)]
+mod cursor;
+
 #[path = "../../../../vendor/accesskit_macos/src/search.rs"]
 #[allow(dead_code)]
 mod search;

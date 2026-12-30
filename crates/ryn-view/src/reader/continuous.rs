@@ -16,6 +16,13 @@ pub enum Reach {
     Go,
 }
 
+/// Where VoiceOver is: it asks the reader to show each line and each picture that it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorAt {
+    Line(u32),
+    Picture(PicturePlace),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadBy {
     ScreenReader,
@@ -285,6 +292,32 @@ impl ReaderModel {
             return None;
         }
         Some((chapter, layout.pages.get(to.page)?.start))
+    }
+
+    pub fn reach_cursor(&mut self, chapter: u32, at: CursorAt) {
+        self.place.a11y_cursor = Some((chapter, at));
+    }
+
+    /// The start of what shows, if the cursor of VoiceOver is not on it. A new reading starts at that
+    /// cursor and not at the caret: it would store an old place.
+    pub fn cursor_goes_to(&self, shown: &[(u32, Range<u32>)]) -> Option<(u32, u32)> {
+        let moves = self.place.turn.is_some() || self.place.target().is_some();
+        // The voice of the reader says the text itself.
+        if moves || self.listen.plays() {
+            return None;
+        }
+        let (chapter, at) = self.place.a11y_cursor?;
+        let reach = match at {
+            CursorAt::Line(offset) => self.reach(chapter, offset, shown),
+            CursorAt::Picture(picture) => self.reach_picture(chapter, picture),
+        };
+        let start = if self.scrolls() {
+            self.first_line_in_view()
+        } else {
+            let chapter = self.place.spread.chapter;
+            self.current_offset().map(|start| (chapter, start))
+        };
+        start.filter(|_| reach != Reach::Shown)
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the

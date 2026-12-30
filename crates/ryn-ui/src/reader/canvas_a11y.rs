@@ -48,6 +48,8 @@ pub struct ChapterText {
     pub caret: Option<u32>,
     /// See `ReaderModel::reads_on_from`.
     pub reads_on_from: Option<u32>,
+    /// See `ReaderModel::cursor_goes_to`.
+    pub cursor: Option<u32>,
     pub on_reach: OnReach,
 }
 
@@ -1143,6 +1145,7 @@ impl PageCanvas {
         // the run that holds the word.
         let mut line_caret: Option<(u64, usize)> = None;
         let mut reads_on: Option<(u64, usize)> = None;
+        let mut cursor: Option<(u64, usize)> = None;
         let last = text.layout.pages.len().saturating_sub(1);
         let mut end_run: Option<(u64, usize)> = None;
         for (index, page) in text.layout.pages.iter().enumerate() {
@@ -1202,6 +1205,9 @@ impl PageCanvas {
             if reads_on.is_none() && text.reads_on_from.is_some() {
                 reads_on = caret_on_page(text.reads_on_from);
             }
+            if cursor.is_none() && text.cursor.is_some() {
+                cursor = caret_on_page(text.cursor);
+            }
             if index == last {
                 end_run = run_end(&page_runs);
             }
@@ -1244,6 +1250,9 @@ impl PageCanvas {
         }
         if let Some((key, _)) = reads_on.or_else(|| caret_beyond(text.reads_on_from)) {
             window.a11y_reads_on_from(key);
+        }
+        if let Some((key, _)) = cursor.or_else(|| caret_beyond(text.cursor)) {
+            window.a11y_cursor_goes_to(key);
         }
         window.a11y_end();
     }

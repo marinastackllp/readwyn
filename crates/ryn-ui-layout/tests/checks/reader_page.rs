@@ -250,6 +250,49 @@ fn read_on(vcx: &mut VisualTestContext) {
     rest(vcx);
 }
 
+/// VoiceOver asks the reader to show each line that it reads, and it puts no caret.
+fn voiceover_reads(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, offset: u32) {
+    update_reader(view, vcx, |r, _, cx| r.reach(0, offset, false, cx));
+    settle(vcx);
+    rest(vcx);
+}
+
+/// The run where the document asks VoiceOver to put its cursor.
+fn asked_cursor(vcx: &mut VisualTestContext) -> Option<NodeId> {
+    let nodes = tree(vcx);
+    let focus = vcx.update(|window, _| window.a11y_focus())?;
+    nodes.get(&focus)?.details().first().copied()
+}
+
+/// A new reading of VoiceOver starts at its cursor, not at the caret.
+#[test]
+fn the_cursor_of_voiceover_comes_along_with_a_turn_and_a_scroll_of_the_user() {
+    for (shown, key) in [
+        (ReadingView::Pages, "right"),
+        (ReadingView::Pages, "pagedown"),
+        (ReadingView::Scroll, "pagedown"),
+        (ReadingView::Scroll, "right"),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+        use_view(&view, vcx, shown);
+        voiceover_reads(&view, vcx, 5);
+        let goes_to = |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.cursor_goes_to());
+        assert_eq!(goes_to(vcx), None, "{shown:?}, {key}: the line shows");
+        press(vcx, key);
+        press(vcx, key);
+        rest(vcx);
+        let moved_to = stored(&view, vcx);
+        assert!(moved_to > 500, "{shown:?}, {key}: {moved_to}");
+        let (_, line) = goes_to(vcx).expect("the cursor is on an old page");
+        assert_eq!(asked_cursor(vcx).is_some(), !ORCA && !cfg!(windows));
+        voiceover_reads(&view, vcx, line);
+        assert_eq!(stored(&view, vcx), moved_to, "{shown:?}, {key}");
+        assert_eq!(goes_to(vcx), None, "{shown:?}, {key}: the cursor came");
+        assert_eq!(asked_cursor(vcx), None);
+    }
+}
+
 fn use_view(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, shown: ReadingView) {
     change_settings(view, vcx, |s| s.view = shown);
 }

@@ -674,8 +674,12 @@ declare_class!(
 
         #[method(isAccessibilityFocused)]
         fn is_focused(&self) -> bool {
-            self.resolve(|node| node.is_focused() && can_be_focused(node))
-                .unwrap_or(false)
+            self.resolve_with_context(|node, tree, context| {
+                // Readwyn: the line of the cursor of VoiceOver.
+                let focus = tree.state().focus().map(|focus| context.focus_of(focus));
+                focus.is_some_and(|focus| focus.id() == node.id()) && can_be_focused(node)
+            })
+            .unwrap_or(false)
         }
 
         #[method(isAccessibilityEnabled)]

@@ -1,7 +1,7 @@
 use super::end_of_book_rule_tests::{COLUMN, ONE, Reading, Shape, TWO};
 use super::jump_before_a_frame_tests::at;
 use super::*;
-use crate::reader::continuous::Reach;
+use crate::reader::continuous::{CursorAt, Reach};
 use crate::reader::layout::Page;
 
 type Caret = Option<(u32, u32)>;
@@ -93,15 +93,20 @@ const LARGER_WINDOW: Step = ("a larger window", |r| r.resize(20));
 fn goes_away(model: &ReaderModel, from: Caret) -> Caret {
     let here = model.place.spread.chapter;
     let (chapter, offset) = from.filter(|(of, _)| *of == here)?;
-    let shown: Vec<_> = if model.scrolls() {
+    let shown = shown_ranges(model);
+    (model.reach(chapter, offset, &shown) != Reach::Shown).then_some((chapter, offset))
+}
+
+fn shown_ranges(model: &ReaderModel) -> Vec<(u32, std::ops::Range<u32>)> {
+    let here = model.place.spread.chapter;
+    if model.scrolls() {
         let height = model.pages.geometry.expect("a size").view_height;
         model.column().lines_in_view(model.column_place(), height)
     } else {
         let pages = model.spread_layout_pages();
         let range = |page: &Page| (here, page.start..page.end);
         pages.iter().map(|(_, page)| range(page)).collect()
-    };
-    (model.reach(chapter, offset, &shown) != Reach::Shown).then_some((chapter, offset))
+    }
 }
 
 /// A reading from an old caret would show and store the old place.
@@ -209,4 +214,37 @@ fn a_scroll_of_the_reading_moves_no_caret() {
     model.put_back_caret(caret);
     reading.frame();
     assert_eq!(reading.model.place.a11y_caret, caret);
+}
+
+/// VoiceOver starts a new reading at its own cursor, which does not follow a move of the user.
+#[test]
+fn the_cursor_of_voiceover_goes_to_what_shows_after_a_move_of_the_user() {
+    let turn_on: Step = ("a turn", |r| turn(r, Direction::Forward, true));
+    let turn_back: Step = ("a turn back", |r| turn(r, Direction::Backward, true));
+    let cases: [(Shape, &[Step]); 6] = [
+        (ONE, &[turn_on]),
+        (TWO, &[turn_on, turn_on]),
+        (ONE, &[turn_back]),
+        (ONE, &[turn_on, turn_on, turn_back]),
+        (COLUMN, &[SCROLL]),
+        (COLUMN, &[SCROLL_BACK]),
+    ];
+    for (shape, steps) in cases {
+        let mut reading = after(shape, None, &[]);
+        let (chapter, line) = reading.model.reading_place();
+        reading.model.reach_cursor(chapter, CursorAt::Line(line));
+        let goes_to = |model: &ReaderModel| model.cursor_goes_to(&shown_ranges(model));
+        let what = format!("{shape:?}, {:?}", steps.last().map(|(name, _)| name));
+        assert_eq!(goes_to(&reading.model), None, "{what}: before");
+        for (_, act) in steps {
+            act(&mut reading);
+        }
+        assert!(goes_away(&reading.model, Some((chapter, line))).is_some());
+        let to = goes_to(&reading.model);
+        assert!(to.is_some(), "{what}");
+        assert_eq!(goes_away(&reading.model, to), None, "{what}");
+        let (chapter, line) = to.expect("a line");
+        reading.model.reach_cursor(chapter, CursorAt::Line(line));
+        assert_eq!(goes_to(&reading.model), None, "{what}: VoiceOver came");
+    }
 }
