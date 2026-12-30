@@ -1419,6 +1419,10 @@ impl Listening {
                 let result = if goes_on() {
                     result
                 } else {
+                    if held.is_some() {
+                        // A removal can end before this run makes its folder.
+                        let _ = fs::remove_dir(folder.dir());
+                    }
                     Ok(Outcome::Stopped)
                 };
                 if let Some(sharing) = sharing {

@@ -1200,6 +1200,30 @@ fn a_removal_that_waited_keeps_an_audiobook_that_the_user_created_after_it() {
     assert_eq!(calls.load(Ordering::SeqCst), 0, "the audio went");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_removal_leaves_no_folder_of_a_run_that_only_starts() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    ready(&env, "natural");
+    let folder = spoken(&env, &lib, book);
+    let manifest = folder.join("audiobook.json");
+    let pipe = env.home().join("pipe");
+    std::fs::remove_file(&manifest).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    std::fs::hard_link(&pipe, &manifest).unwrap();
+    create_in(&env, &lib, book, EMMA);
+    // The open returns when the run reads the manifest, and the run waits for the end of the pipe.
+    let held = std::fs::File::options().write(true).open(&pipe).unwrap();
+    env.core.remove_audiobook(&lib, book).unwrap();
+    assert!(!folder.exists());
+    drop(held);
+    let lock = std::fs::File::open(work_file(&env, &lib, book, "lock")).unwrap();
+    lock.lock().unwrap();
+    assert!(!folder.exists(), "the run made its folder again");
+}
+
 #[test]
 fn another_voice_in_one_process_stops_the_run_of_the_other() {
     let env = Env::new();
