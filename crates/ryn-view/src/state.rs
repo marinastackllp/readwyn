@@ -199,7 +199,7 @@ impl Notices {
         self.busy.is_some() && self.message.is_some() && !self.message_over_busy()
     }
 
-    /// True only at the first call after the message shows again: a second one restarts its time.
+    /// True once after a busy line hid the message: a second true would restart its time.
     pub fn shows_again(&mut self) -> bool {
         !self.hidden_by_busy() && std::mem::take(&mut self.was_hidden) && self.message.is_some()
     }
