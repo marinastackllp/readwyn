@@ -557,7 +557,8 @@ fn a_test_of_a_group_keeps_the_name_without_the_group_and_its_pass_confirms_it()
                test a::fails ... FAILED\n\
                test result: FAILED. 1 passed; 1 failed\n\
                ryn-repair: status 101\n";
-    let outcome = test_results("cargo test -p ryn-core", "core/run", log, 101, &[]);
+    let own = ["ryn_core".to_owned()];
+    let outcome = test_results("cargo test -p ryn-core", "core/run", log, 101, &own);
     let names: Vec<&str> = outcome.found.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["ryn_core a::fails"]);
     let Pass { names: passed, .. } = &outcome.passed[0];
@@ -817,6 +818,34 @@ fn a_crashed_binary_is_a_fault_of_the_run_also_if_a_test_of_another_binary_faile
     let (_dir, _store, tally, id) = after_a_run_of_a_group(&[], &[run, still], &[], &log, 101);
     assert_eq!(tally.confirmed, [id(run)]);
     assert_eq!(tally.again, [id(still)]);
+}
+
+#[test]
+fn a_test_of_a_binary_of_two_groups_passes_only_the_finding_of_its_own_group() {
+    let log = "     Running tests/checks/main.rs (target/debug/deps/checks-0123abcd)\n\
+               running 1 test\ntest a::q ... ok\n\
+               test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let core = ["ryn-core"];
+    let shared = "checks a::q";
+    let (_dir, store, tally, id) = after_a_run_of_a_group(&core, &[shared], &[], log, 0);
+    assert!(tally.confirmed.is_empty(), "{:?}", tally.confirmed);
+    let state = store.need(&id(shared)).expect("record").state;
+    assert_eq!(state, crate::finding::State::Open);
+    let (_dir, _store, tally, id) = after_a_run_of_a_group(&[], &[shared], &[], log, 0);
+    assert_eq!(tally.confirmed, [id(shared)]);
+}
+
+#[test]
+fn the_mark_of_a_group_is_in_the_commands_of_no_other_group() {
+    for group in TEST_GROUPS {
+        let mark = group_mark(&group_command(group.packages));
+        let holders: Vec<&str> = TEST_GROUPS
+            .iter()
+            .filter(|other| group_command(other.packages).contains(&mark))
+            .map(|other| other.name)
+            .collect();
+        assert_eq!(holders, [group.name], "{mark}");
+    }
 }
 
 const CONVERT_START: &str = "     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)\n\n\
@@ -1180,6 +1209,7 @@ fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
     assert_eq!(names, ["c1"]);
 }
 
+/// The VM reads the whole archive before its status, so an error of `git archive` comes first.
 fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
     std::fs::create_dir_all(dir.join("logs")).expect("logs");
     let file = dir.join(ryn_test_rules::private::COMMIT_FILE);
@@ -1190,7 +1220,7 @@ fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
     ryn_test_rules::script::write(
         &fake,
         &format!(
-            "#!/bin/sh\ncase \"$*\" in\n\
+            "#!/bin/sh\ncat >/dev/null\ncase \"$*\" in\n\
              *ryn-disk*) printf 'ryn-disk: free 99999999\\nryn-disk: now 1\\nryn-disk: end\\n';;\n\
              *'{step}'*) cat '{}'; exit;;\n\
              *'cat {MARKER}'*) echo c1;;\nesac\necho '{}0'\n",
@@ -1530,6 +1560,25 @@ fn a_test_that_failed_in_a_group_does_not_pass_by_its_name_in_a_later_group() {
     assert_eq!(first.found.len(), 1);
     assert_eq!(
         second.passed,
-        [Pass::these("macos-tests", "macos", vec!["3d/run".into()])]
+        [
+            Pass::these("macos-tests", "macos", vec!["3d/run".into()]),
+            Pass::of_command("macos-tests", "macos", vec![], String::new()),
+        ]
     );
+}
+
+#[test]
+fn the_passed_doctests_of_two_runs_of_one_crate_confirm_their_finding() {
+    let log = "   Doc-tests ryn_land\n\nrunning 2 tests\n\
+        test src/calls.rs - calls (line 32) ... ok\ntest src/calls.rs - calls::x (line 60) ... ok\n\n\
+        test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\n\
+        running 1 test\ntest src/calls.rs - calls (line 8) - compile fail ... ok\n\n\
+        test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s\n\n\
+        all doctests ran in 0.41s; merged doctests compilation took 0.35s\nryn-repair: status 0\n";
+    let names = [
+        "ryn_land doc src/calls.rs - calls (line 32)",
+        "ryn_land doc src/calls.rs - gone (line 4)",
+    ];
+    let (_dir, _store, tally, id) = after_a_run_of_a_group(&[], &names, &[], log, 0);
+    assert_eq!(tally.confirmed, names.map(id));
 }

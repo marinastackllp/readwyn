@@ -166,6 +166,81 @@ fn the_other_records_with_a_name_lose_their_controls_of_the_direction_too() {
 }
 
 #[test]
+fn the_document_of_a_conversion_note_of_a_synced_record_loses_its_hidden_characters() {
+    use ryn_api::conversion::ConversionNote;
+    let notes = |document: &str| {
+        let document = document.to_owned();
+        vec![
+            ConversionNote::DocumentTooLarge {
+                document: document.clone(),
+            },
+            ConversionNote::DocumentTooComplex {
+                document: document.clone(),
+            },
+            ConversionNote::BookTooComplex {
+                document: document.clone(),
+            },
+            ConversionNote::DocumentLeftOut { document },
+            ConversionNote::LinksLeftOut { page: 3 },
+        ]
+    };
+    let blob = BlobRef {
+        hash: HASH.into(),
+        extension: "epub".into(),
+    };
+    let (_dir, mut cache) = open();
+    let converted = Event::ConversionAdded {
+        book: BookId(1),
+        source: blob.clone(),
+        blob,
+        size: 5,
+        converter: 1,
+        notes: notes("OEBPS/ch\u{202e}1\n\u{200b}.xhtml"),
+    };
+    apply(&mut cache, vec![added("Emma", &["Jane Austen"]), converted]);
+    assert_eq!(
+        cache.partial_conversions().unwrap(),
+        [(BookId(1), notes("OEBPS/ch1 .xhtml"))]
+    );
+}
+
+#[test]
+fn the_sources_and_the_voice_on_the_page_of_a_book_lose_their_hidden_characters() {
+    let (dir, mut cache) = open();
+    let mut noted = highlight("One", "A note");
+    if let Event::AnnotationSet { source, .. } = &mut noted {
+        *source = "zoo\u{202e}".into();
+    }
+    apply(
+        &mut cache,
+        vec![
+            added("Emma", &["Jane Austen"]),
+            noted,
+            Event::MetadataFetched {
+                book: BookId(1),
+                sources: vec!["zoo\u{202e}".into(), "\u{200b}".into()],
+                at: Timestamp(1),
+            },
+            Event::VoiceDetected {
+                book: BookId(1),
+                voice: Some("en-\u{202e}zoo".into()),
+                source: None,
+                rules: 1,
+            },
+            Event::VoiceChosen {
+                book: BookId(1),
+                voice: Some("fr-\u{202e}zoo".into()),
+            },
+        ],
+    );
+    let book = detail(&dir, &cache);
+    assert_eq!(book.annotations[0].source, "zoo");
+    assert_eq!(book.metadata_fetched.unwrap().sources, ["zoo"]);
+    assert_eq!(book.voice.automatic.as_deref(), Some("en-zoo"));
+    assert_eq!(book.voice.chosen.as_deref(), Some("fr-zoo"));
+}
+
+#[test]
 fn a_line_break_and_a_forged_record_in_a_title_stay_on_one_line() {
     let (dir, mut cache) = open();
     let forged = r#"{"rec":{"seq":1,"event":{"type":"book_removed","book":1}}}"#;

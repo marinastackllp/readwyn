@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 use ryn_repair::finding::{Kind, Observation, State};
 use ryn_repair::store::{Changes, Pass, Run, Store};
 
+#[path = "cut_run/landed.rs"]
+mod landed;
+
 const TREE: &str = "daily-check";
 
 /// The journeys `gate` and `listen` ended, and `navigate` runs. A stop gives `navigate` a line that

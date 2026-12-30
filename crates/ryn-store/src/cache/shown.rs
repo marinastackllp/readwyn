@@ -7,6 +7,7 @@
 use std::borrow::Cow;
 
 use ryn_api::SeriesRef;
+use ryn_api::conversion::ConversionNote;
 use ryn_parse::clean::{clean_value, is_clean};
 
 use crate::event::Event;
@@ -281,13 +282,70 @@ pub(super) fn shown(event: &Event) -> Option<Cow<'_, Event>> {
             }
             changed(event)
         }
-        Event::AnnotationSet { chapter_title, .. } => {
-            if plain_option(chapter_title) {
+        Event::ConversionAdded { notes, .. } => {
+            if notes.is_empty() {
                 return same;
             }
             let mut event = event.clone();
-            if let Event::AnnotationSet { chapter_title, .. } = &mut event {
+            if let Event::ConversionAdded { notes, .. } = &mut event {
+                for document in notes.iter_mut().filter_map(ConversionNote::document_mut) {
+                    *document = name(document).unwrap_or_default();
+                }
+            }
+            changed(event)
+        }
+        Event::MetadataFetched { book, sources, at } => {
+            if all_plain(sources) {
+                return same;
+            }
+            changed(Event::MetadataFetched {
+                book: *book,
+                sources: names(sources),
+                at: *at,
+            })
+        }
+        Event::VoiceDetected {
+            book,
+            voice,
+            source,
+            rules,
+        } => {
+            if plain_option(voice) {
+                return same;
+            }
+            changed(Event::VoiceDetected {
+                book: *book,
+                voice: name_option(voice),
+                source: *source,
+                rules: *rules,
+            })
+        }
+        Event::VoiceChosen { book, voice } => {
+            if plain_option(voice) {
+                return same;
+            }
+            changed(Event::VoiceChosen {
+                book: *book,
+                voice: name_option(voice),
+            })
+        }
+        Event::AnnotationSet {
+            chapter_title,
+            source,
+            ..
+        } => {
+            if plain_option(chapter_title) && plain(source) {
+                return same;
+            }
+            let mut event = event.clone();
+            if let Event::AnnotationSet {
+                chapter_title,
+                source,
+                ..
+            } = &mut event
+            {
                 *chapter_title = name_option(chapter_title);
+                *source = name(source).unwrap_or_default();
             }
             changed(event)
         }
