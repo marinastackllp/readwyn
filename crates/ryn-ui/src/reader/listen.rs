@@ -383,9 +383,7 @@ impl ReaderView {
             .filter(|_| heard.previous.as_ref().and_then(last_line).is_none())
             .and_then(|last| self.model.scroll_to_end(chapter, last, ReadBy::Voice));
         self.go_with_voice(chapter, &range, to_end, cx);
-        if let Some(end) = end {
-            self.model.keep_end(end);
-        }
+        self.model.keep_end(end);
         self.model.hear(chapter, read_to);
         self.model.listen.page_follows();
         self.model.listen.answer();

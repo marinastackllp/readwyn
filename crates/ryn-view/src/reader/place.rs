@@ -507,7 +507,7 @@ impl ReaderModel {
         self.place.held.end_ahead()
     }
 
-    pub fn keep_end(&mut self, end: ReadPlace) {
+    pub fn keep_end(&mut self, end: Option<ReadPlace>) {
         self.place.held.keep_end(end);
     }
 
