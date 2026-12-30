@@ -75,7 +75,7 @@ fn x_in(fragment: &Fragment, shape: Option<&ShapedLine>, index: usize) -> f32 {
 
 fn text_run(
     line: &Line,
-    shaped: &[(&Fragment, Option<ShapedLine>)],
+    shaped: &[(&Fragment, Option<Rc<ShapedLine>>)],
     canonical: usize,
     selection: Option<&std::ops::Range<u32>>,
     formulas: &[SpokenFormula],
@@ -98,8 +98,8 @@ fn text_run(
             });
         }
         for (c, (i, ch)) in fragment.text.char_indices().enumerate() {
-            let x0 = x_in(fragment, shape.as_ref(), i);
-            let x1 = x_in(fragment, shape.as_ref(), i + ch.len_utf8());
+            let x0 = x_in(fragment, shape.as_deref(), i);
+            let x1 = x_in(fragment, shape.as_deref(), i + ch.len_utf8());
             chars.push(LineChar {
                 c: ch,
                 x: fragment.x - left + x0,
@@ -230,7 +230,7 @@ fn placed(origin: Point<Pixels>, rect: &Rect) -> Bounds<Pixels> {
 
 pub(super) fn line_pieces(
     line: &Line,
-    shaped: &[(&Fragment, Option<ShapedLine>)],
+    shaped: &[(&Fragment, Option<Rc<ShapedLine>>)],
     links: &[CanvasLink],
     selection: Option<&std::ops::Range<u32>>,
     formulas: &[SpokenFormula],
@@ -987,7 +987,7 @@ impl PageCanvas {
         lines
             .iter()
             .map(|line| {
-                let shaped: Vec<(&Fragment, Option<ShapedLine>)> = line
+                let shaped: Vec<(&Fragment, Option<Rc<ShapedLine>>)> = line
                     .fragments
                     .iter()
                     .chain(&line.hyphen)

@@ -269,17 +269,21 @@ pub struct PageStructure {
     pub book_language: Option<SharedString>,
 }
 
+fn fragment_color(fragment: &Fragment, colors: &PageColors) -> Hsla {
+    if fragment.link.is_some() {
+        colors.link
+    } else {
+        colors.text
+    }
+}
+
 pub fn fragment_run(
     fragment: &Fragment,
     family: &SharedString,
     colors: &PageColors,
     spacing: Spacing,
 ) -> TextRun {
-    let color = if fragment.link.is_some() {
-        colors.link
-    } else {
-        colors.text
-    };
+    let color = fragment_color(fragment, colors);
     let mut text_run = run(
         &fragment.text,
         gpui_font(family, fragment.font, spacing),
@@ -323,7 +327,7 @@ impl IntoElement for PageCanvas {
 }
 
 impl PageCanvas {
-    pub(super) fn shape(&self, fragment: &Fragment, window: &Window) -> ShapedLine {
+    pub(super) fn shape(&self, fragment: &Fragment, window: &Window) -> Rc<ShapedLine> {
         let text_run = fragment_run(fragment, &self.family, &self.colors, self.spacing);
         self.shapes.borrow_mut().shape(
             SharedString::from(fragment.text.clone()),
@@ -365,8 +369,8 @@ impl PageCanvas {
         gap: f32,
         window: &mut Window,
         cx: &mut App,
-    ) -> ShapedLine {
-        let color = fragment_run(fragment, &self.family, &self.colors, self.spacing).color;
+    ) -> Rc<ShapedLine> {
+        let color = fragment_color(fragment, &self.colors);
         let line = self.shape(fragment, window);
         let ascent = f32::from(line.ascent);
         let height = line.ascent + line.descent;
@@ -413,7 +417,7 @@ impl PageCanvas {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let color = fragment_run(fragment, &self.family, &self.colors, self.spacing).color;
+        let color = fragment_color(fragment, &self.colors);
         let x0 = origin.x + px(fragment.x);
         let y0 = origin.y + px(baseline);
         let at = |x: f32, y: f32| point(x0 + px(x), y0 + px(y));
@@ -605,7 +609,7 @@ impl Element for PageCanvas {
                 }
                 continue;
             }
-            let mut shaped: Vec<(&Fragment, Option<ShapedLine>)> = Vec::new();
+            let mut shaped: Vec<(&Fragment, Option<Rc<ShapedLine>>)> = Vec::new();
             if let Some(marker) = line.marker.as_ref().filter(|m| m.note) {
                 self.paint_note_label(marker, origin, line.top + line.baseline, window, cx);
             } else if let Some(marker) = &line.marker {
