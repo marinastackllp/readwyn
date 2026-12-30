@@ -147,12 +147,16 @@ impl ReaderModel {
     /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
     /// Call it before the move.
     pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
-        // The place that waits for a layout can be the end of the book, after the line of the caret.
+        // The place that waits for a layout can be the end of the book, after the line that the
+        // screen reader read. VoiceOver reads the lines in view and moves no caret.
+        let held = &self.place.held;
         let waits = self.place.target().is_some();
-        let showed = waits && self.place.held.caret() != CaretKeep::CanBeOld;
+        let showed = waits && held.caret() != CaretKeep::CanBeOld;
         let caret = self.place.a11y_caret.filter(|_| showed);
-        let here = self.reading_place();
-        self.end_ahead_if(caret.map_or(here, |caret| caret.min(here)) <= (chapter, offset))
+        let view = held.showed_from().filter(|_| waits);
+        let here = [caret, view].into_iter().flatten();
+        let here = here.fold(self.reading_place(), std::cmp::min);
+        self.end_ahead_if(here <= (chapter, offset))
     }
 
     pub fn end_ahead_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPlace> {
@@ -168,7 +172,19 @@ impl ReaderModel {
     fn end_ahead_if(&self, reads_on: bool) -> Option<ReadPlace> {
         let turn = self.place.turn.map(|turn| turn.direction);
         self.end_ahead()
+            .or_else(|| self.stored_end())
             .filter(|_| reads_on && turn != Some(Direction::Backward))
+    }
+
+    /// The end of a book that was read before it opened. It is not in `end_ahead`: a voice that
+    /// starts far before it reads the book again.
+    fn stored_end(&self) -> Option<ReadPlace> {
+        let read = self.place.held.read()?;
+        let (chapter, offset) = (read.chapter, read.offset);
+        // The start of a book that is one chapter of pictures is at `end_of_book` too, with 0 %.
+        let is_end =
+            (chapter, offset) >= self.end_of_book(true) && self.percent_at(chapter, offset) >= 100;
+        is_end.then_some(ReadPlace { end: true, ..read })
     }
 
     pub fn show_picture(&mut self, chapter: u32, picture: PicturePlace) {

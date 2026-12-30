@@ -1,5 +1,5 @@
 use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, listening_to};
-use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, path_of};
+use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of, speak};
 use super::*;
 use ryn_view::reader::continuous::PicturePlace;
 
@@ -321,27 +321,99 @@ fn a_screen_reader_that_reads_on_after_a_new_layout_keeps_a_finished_book(
     }
 }
 
+/// The screen reader reads a line that shows. Then the text gets larger, and it reads `word` in the
+/// same frame.
+fn read_before_the_new_layout(listening: &mut Listening<'_>, word: u32, puts_caret: bool) {
+    assert_eq!(listening.percent(), 100, "the book is finished");
+    let line = LAST - 40;
+    assert!(listening.shows(LAST_CHAPTER, line), "the page of the end");
+    read_line(listening, line, puts_caret);
+    listening.act(|reader, cx| {
+        let mut settings = reader.model.doc.settings;
+        settings.font_size = Some(30.0);
+        reader.set_settings(settings, cx);
+        reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx);
+    });
+    let what = format!("puts the caret: {puts_caret}, the word {word}");
+    if word > line {
+        assert_read(listening, (LAST + 1) * 5, &what);
+    } else {
+        assert!(listening.percent() < 100, "{what}");
+    }
+}
+
+fn each_reading_before_the_new_layout(mut read: impl FnMut(ReadingView, u32, bool)) {
+    for view in VIEWS {
+        for puts_caret in CARETS {
+            for word in [LAST - 39, 0] {
+                read(view, word, puts_caret);
+            }
+        }
+    }
+}
+
 #[gpui::test]
 fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_book(
     cx: &mut gpui::TestAppContext,
 ) {
     let start = (LAST_CHAPTER, 360);
+    each_reading_before_the_new_layout(|view, word, puts_caret| {
+        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+            turn_to_the_end(listening);
+            listening.act(ReaderView::stop_listening);
+            read_before_the_new_layout(listening, word, puts_caret);
+        });
+    });
+}
+
+fn finished_book_that_opens_again(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+    test: impl FnOnce(&mut Listening<'_>),
+) {
+    let end = ryn_api::ReadingPosition {
+        chapter: path_of(LAST_CHAPTER),
+        offset: (LAST + 1) * 5,
+    };
+    let backend = Arc::new(Reads::default());
+    *backend.stored.lock().unwrap() = Some(end.clone());
+    let (screen, cx) = opened_at(cx, backend.clone(), in_view(view), Some(end));
+    let reader = screen.read_with(cx, |screen, _| screen.reader.clone());
+    test(&mut Listening {
+        backend,
+        reader,
+        cx,
+    });
+}
+
+#[gpui::test]
+fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_book_that_opens_again(
+    cx: &mut gpui::TestAppContext,
+) {
+    each_reading_before_the_new_layout(|view, word, puts_caret| {
+        finished_book_that_opens_again(cx, view, |listening| {
+            read_before_the_new_layout(listening, word, puts_caret);
+        });
+    });
+}
+
+#[gpui::test]
+fn a_voice_that_starts_far_before_the_end_reads_a_finished_book_again(
+    cx: &mut gpui::TestAppContext,
+) {
     for view in VIEWS {
-        for (to, reads_on) in [(LAST - 39, true), (0, false)] {
-            listening_to(cx, Reads::default(), in_view(view), start, |listening| {
-                turn_to_the_end(listening);
-                listening.act(ReaderView::stop_listening);
-                read_line(listening, LAST - 40, true);
-                listening.act(|reader, cx| {
-                    let mut settings = reader.model.doc.settings;
-                    settings.font_size = Some(30.0);
-                    reader.set_settings(settings, cx);
-                    reader.reach(LAST_CHAPTER, to * 5, true, cx);
-                });
-                let read = listening.percent() == 100;
-                assert_eq!(read, reads_on, "{view:?}: the word {to}");
+        finished_book_that_opens_again(cx, view, |listening| {
+            speak(&listening.backend, 1, 100);
+            let voice = listening.backend.voice.lock().unwrap().clone();
+            listening.act(|reader, cx| {
+                reader.model.listen.begin_open();
+                reader.model.listen.state = voice;
+                reader.poll_listening(cx);
             });
-        }
+            assert!(listening.shows(1, 100), "{view:?}: the page follows");
+            let stored = listening.stored().map(|(path, _)| path);
+            assert_eq!(stored, Some(path_of(1)), "{view:?}");
+        });
     }
 }
 

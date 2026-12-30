@@ -385,8 +385,9 @@ impl ReaderModel {
 
     pub(super) fn show_again(&mut self, place: Option<(u32, u32)>) {
         if let Some((chapter, offset)) = place {
+            let showed_from = self.start_in_view();
             self.place.spread = SpreadRef { chapter, page: 0 };
-            self.place.held.wait_for(Some(offset));
+            self.place.held.wait_again(offset, showed_from);
         }
     }
 
@@ -403,6 +404,14 @@ impl ReaderModel {
                 .or_else(|| self.column().offset(self.column_place()));
         }
         layout.pages.get(self.place.spread.page).map(|p| p.start)
+    }
+
+    /// In the view Scroll, `current_offset` is the anchor or the end of the book, not the first line.
+    fn start_in_view(&self) -> Option<(u32, u32)> {
+        if self.scrolls() {
+            return self.first_line_in_view();
+        }
+        Some((self.place.spread.chapter, self.current_offset()?))
     }
 
     pub fn start_before_layout(&self) -> Option<(u32, u32)> {
