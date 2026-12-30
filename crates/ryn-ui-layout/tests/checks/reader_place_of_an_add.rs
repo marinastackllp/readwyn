@@ -180,7 +180,10 @@ fn assert_the_end_of_an_add(is_comic: bool, closes: bool, quit: bool) {
 #[test]
 fn an_add_that_gives_no_book_stores_no_place() {
     let failed = AddReport {
-        failed: vec![(FRANKENSTEIN.into(), "The disk is full.".to_owned())],
+        failed: vec![(
+            FRANKENSTEIN.into(),
+            ryn_api::ApiError::other("The disk is full."),
+        )],
         ..AddReport::default()
     };
     for report in [failed, AddReport::default()] {
@@ -364,7 +367,8 @@ fn a_place_that_the_library_does_not_take_after_the_add_says_so() {
         act_during(&closes_during, &view, vcx, back);
         update(&view, vcx, add_file);
         let said = message(&view, vcx);
-        assert_eq!(said, "The drive is away.", "is added: {is_added}");
+        let away = "Your place was not saved. The drive is away.";
+        assert_eq!(said, away, "is added: {is_added}");
     }
 }
 

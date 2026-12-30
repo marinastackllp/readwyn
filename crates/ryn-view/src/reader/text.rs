@@ -93,14 +93,9 @@ pub fn remove_font(backend: &dyn Backend, id: u64) -> ApiResult<()> {
 }
 
 fn font_not_removed(error: ApiError) -> ApiError {
-    // This message already says that the font stays.
-    if error.message == ryn_text::text!("core-font-not-removed") {
-        return error;
-    }
-    ApiError {
-        message: ryn_text::text!("reader-font-not-removed", reason = error.message.as_str()),
-        ..error
-    }
+    crate::failure::not_done(|reason| ryn_text::text!("reader-font-not-removed", reason = reason))(
+        error,
+    )
 }
 
 impl ReaderDoc {

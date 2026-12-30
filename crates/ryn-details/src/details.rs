@@ -64,6 +64,18 @@ pub fn fetch_event(
     (!sources.is_empty()).then_some(Event::MetadataFetched { book, sources, at })
 }
 
+pub fn new_languages(current: &[String], language: Option<&str>) -> Vec<String> {
+    match language.map(str::trim) {
+        Some(code) if !code.is_empty() => {
+            let code = ryn_api::language_code::three_letter(code);
+            let mut list = vec![code.clone()];
+            list.extend(current.iter().filter(|l| **l != code).cloned());
+            list
+        }
+        _ => Vec::new(),
+    }
+}
+
 pub fn edit_events_with_cover(
     blobs: &BlobStore,
     book: BookId,
@@ -133,15 +145,7 @@ pub fn edit_events_with_cover(
         }
     }
     if let Some(language) = &edit.language {
-        let languages = match language.as_deref().map(str::trim) {
-            Some(code) if !code.is_empty() => {
-                let code = ryn_api::language_code::three_letter(code);
-                let mut list = vec![code.clone()];
-                list.extend(row.languages.iter().filter(|l| **l != code).cloned());
-                list
-            }
-            _ => Vec::new(),
-        };
+        let languages = new_languages(&row.languages, language.as_deref());
         if languages != row.languages {
             push(Event::LanguagesSet { book, languages }, "language");
         }
@@ -203,14 +207,16 @@ pub fn edit_events_with_cover(
         }
     }
     for (scheme, value) in &edit.identifiers {
-        let scheme = scheme.trim().to_lowercase();
-        if scheme.is_empty() {
+        let key = ryn_api::details::identifier_key(scheme);
+        if key.is_empty() {
             continue;
         }
-        let value = clean_name(value.as_deref()).map(|v| identifier(&scheme, &v));
+        let stored = ryn_api::details::stored_scheme(&current.identifiers, scheme);
+        let scheme = stored.unwrap_or(&key).to_owned();
+        let value = clean_name(value.as_deref()).map(|v| identifier(&key, &v));
         if value.as_ref() != current.identifiers.get(&scheme) {
             // Not UI text: the key of a changed field; ryn-view gives its words (book::actions::field_words).
-            let field = format!("{scheme} identifier");
+            let field = format!("{key} identifier");
             push(
                 Event::IdentifierSet {
                     book,

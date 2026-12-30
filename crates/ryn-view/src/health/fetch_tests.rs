@@ -183,20 +183,39 @@ fn the_review_says_what_it_saves() {
 
 #[test]
 fn the_toast_says_how_many_details_were_not_saved_and_why() {
-    for (stored, ticked, toast) in [
-        (6, 6, "Saved 6 details."),
+    for (saved, changed_since, covers_gone, toast) in [
+        (6, 0, 0, "Saved 6 details."),
         (
             5,
-            6,
-            "Saved 5 details. 1 detail was not saved: the field already has a value, or the book is no longer in the library.",
+            1,
+            0,
+            "Saved 5 details. 1 detail was not saved: the field already has a value.",
         ),
         (
             4,
-            6,
-            "Saved 4 details. 2 details were not saved: the fields already have a value, or the books are no longer in the library.",
+            2,
+            0,
+            "Saved 4 details. 2 details were not saved: the fields already have a value.",
+        ),
+        (
+            5,
+            0,
+            1,
+            "Saved 5 details. 1 cover could not be saved. Fetch it again.",
+        ),
+        (
+            3,
+            1,
+            2,
+            "Saved 3 details. 1 detail was not saved: the field already has a value. 2 covers could not be saved. Fetch them again.",
         ),
     ] {
-        assert_eq!(applied_message(stored, ticked), toast);
+        let applied = AppliedFound {
+            saved,
+            changed_since,
+            covers_gone,
+        };
+        assert_eq!(applied_message(applied), toast);
     }
 }
 

@@ -794,8 +794,8 @@ counts_calls! {
     fn set_review_spoilers(&LibraryId, BookId, bool) -> ();
     fn set_shelf(&LibraryId, BookId, &str, bool) -> ();
     fn set_books_status(&LibraryId, &[BookId], Option<ReadingStatus>) -> ();
-    fn apply_found_covers(JobId, &[BookId]) -> u32;
-    fn apply_found_details(JobId, &[FieldPick]) -> u32;
+    fn apply_found_covers(JobId, &[BookId]) -> AppliedFound;
+    fn apply_found_details(JobId, &[FieldPick]) -> AppliedFound;
     fn rename_device(&str, Option<&str>) -> ();
     fn listen_control(&ListenControl) -> ();
     fn add_reader_font(&Path) -> FontAdd;

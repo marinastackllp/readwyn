@@ -129,3 +129,6 @@ many-from-spoken = 시작 번호(비워 두면 1)
 many-undo-spoken = { $field } 변경 실행 취소
 many-titles-and = { $all }, { $title }
 many-titles-more = { $all } { $more }
+many-status-not-saved = 책의 상태를 저장하지 못했습니다. { $reason }
+many-shelf-on-not-saved = 책을 { $shelf }에 추가하지 못했습니다. { $reason }
+many-shelf-off-not-saved = 책을 { $shelf }에서 제거하지 못했습니다. { $reason }

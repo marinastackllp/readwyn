@@ -57,7 +57,10 @@ fn a_book_file_that_is_gone_gives_the_message_of_the_fault() {
     for name in ["gone.mobi", "gone.pdf"] {
         let report = env.core.add_books(&lib, &[incoming.join(name)]).unwrap();
         assert_eq!(
-            report.failed.first().map(|(_, reason)| reason.as_str()),
+            report
+                .failed
+                .first()
+                .map(|(_, error)| error.message.as_str()),
             Some(ryn_text::text!("fault-file-gone")),
             "{name}"
         );
@@ -130,4 +133,22 @@ fn an_original_that_is_gone_does_not_stop_the_conversion_of_the_other_books() {
     let report = env.core.convert_library(&lib).unwrap();
     assert_eq!(report.converted, [BookId(1)]);
     assert!(readable(&env, 1));
+}
+
+#[test]
+fn a_word_count_and_the_accessibility_of_a_file_that_is_gone_give_the_message_of_the_fault() {
+    let env = Env::new();
+    let lib = env.core.create_library("Library").unwrap().id;
+    let file = env.file("harbour.epub", &ryn_fixtures::books::epub(&spec("Harbour")));
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let detail = env.core.book(&lib, book).unwrap();
+    for file in &detail.files {
+        std::fs::remove_file(&file.path).unwrap();
+    }
+    for error in [
+        env.core.count_words(&lib, book).unwrap_err(),
+        env.core.book_accessibility(&lib, book).unwrap_err(),
+    ] {
+        assert_eq!(error.message, ryn_text::text!("fault-file-gone"));
+    }
 }

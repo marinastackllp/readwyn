@@ -120,7 +120,7 @@ fn press_without_a_reply(vcx: &mut VisualTestContext, name: &'static str) {
     });
 }
 
-fn fake() -> Fake {
+pub fn fake() -> Fake {
     let mut fake = middlemarch();
     *fake.script_fonts.lock().unwrap() = script_fonts(false);
     let voices = vec![

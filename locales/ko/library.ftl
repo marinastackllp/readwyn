@@ -257,3 +257,4 @@ library-libraries = { $count ->
    *[other] 서재 { $shown }개
 }
 library-offline-count = 오프라인 { $count }권
+library-list-not-updated = 책 목록을 업데이트하지 못했습니다. { $reason }

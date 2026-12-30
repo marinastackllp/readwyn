@@ -4,7 +4,7 @@ use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{BookMerge, Check};
 use ryn_api::{
-    BookDetail, BookId, BookOrigin, BookQuery, Format, ImportInto, JobState, LibraryId,
+    BookDetail, BookId, BookOrigin, BookQuery, ErrorMark, Format, ImportInto, JobState, LibraryId,
     NewHighlight, ReadingStatus,
 };
 use ryn_fixtures::books::{self, BookSpec};
@@ -192,8 +192,9 @@ fn a_merge_of_a_comic_and_a_text_is_refused_and_changes_nothing() {
         };
         let merged = env.core.merge_duplicates(&library, &merge);
         for refused in [plan.map(|_| ()), merged] {
-            let message = refused.expect_err("two kinds").message;
-            assert!(message.contains("comic"), "{message}");
+            let error = refused.expect_err("two kinds");
+            assert!(error.message.contains("comic"), "{error}");
+            assert_eq!(error.mark, Some(ErrorMark::SaysWhatFailed), "{error}");
         }
     }
     assert_eq!(all(&env, &library), before);

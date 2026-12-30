@@ -129,3 +129,6 @@ many-from-spoken = 最初の番号（空欄の場合は1）
 many-undo-spoken = { $field }の変更を元に戻す
 many-titles-and = { $all }、{ $title }
 many-titles-more = { $all }、{ $more }
+many-status-not-saved = 本のステータスは保存されませんでした。{ $reason }
+many-shelf-on-not-saved = 本は{ $shelf }に追加されませんでした。{ $reason }
+many-shelf-off-not-saved = 本は{ $shelf }から取り除かれませんでした。{ $reason }

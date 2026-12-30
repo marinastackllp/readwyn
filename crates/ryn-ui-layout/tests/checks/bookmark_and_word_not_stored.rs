@@ -9,9 +9,11 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-const OFFLINE: &str = "The other computer is offline.";
-
 type Step = fn(&mut TestAppContext, Fake, bool) -> (Entity<LibraryWindow>, &mut VisualTestContext);
+
+const NEW_WORD: Step = |cx, fake, close| toggle_word(cx, fake, false, close);
+
+const NO_WORD: Step = |cx, fake, close| toggle_word(cx, fake, true, close);
 
 const NEW_BOOKMARK: Step = |cx, fake, close| toggle_book_bookmark(cx, fake, Vec::new(), close);
 
@@ -113,9 +115,10 @@ pub fn look_up_word(
 fn toggle_word(
     cx: &mut TestAppContext,
     fake: Fake,
+    saved: bool,
     close: bool,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = look_up_word(cx, fake, false);
+    let (view, vcx) = look_up_word(cx, fake, saved);
     update_reader(&view, vcx, |r, _, cx| {
         assert!(r.model.saved_word_request().is_some(), "the word is found");
         r.toggle_saved_word(cx);
@@ -139,59 +142,86 @@ fn messages(step: Step, fails: bool, close: bool) -> Vec<String> {
     names_of_role(vcx, Role::Alert)
 }
 
-fn assert_offline(shown: Vec<String>) {
-    assert_eq!(shown, [OFFLINE]);
+fn assert_says(shown: Vec<String>, not_done: &str) {
+    assert_eq!(
+        shown,
+        [format!("{not_done} The other computer is offline.")]
+    );
 }
 
 #[test]
 fn a_new_bookmark_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
-    assert_offline(messages(NEW_BOOKMARK, true, true));
+    assert_says(
+        messages(NEW_BOOKMARK, true, true),
+        "The bookmark was not saved.",
+    );
 }
 
 #[test]
 fn the_remove_of_a_bookmark_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
-    assert_offline(messages(NO_BOOKMARK, true, true));
+    assert_says(
+        messages(NO_BOOKMARK, true, true),
+        "The bookmark was not removed.",
+    );
 }
 
 #[test]
 fn a_new_bookmark_of_a_comic_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
-    assert_offline(messages(NEW_BOOKMARK_OF_A_COMIC, true, true));
+    assert_says(
+        messages(NEW_BOOKMARK_OF_A_COMIC, true, true),
+        "The bookmark was not saved.",
+    );
 }
 
 #[test]
 fn the_remove_of_a_bookmark_of_a_comic_that_is_not_stored_after_the_book_closed_says_so_in_the_window()
  {
-    assert_offline(messages(NO_BOOKMARK_OF_A_COMIC, true, true));
+    assert_says(
+        messages(NO_BOOKMARK_OF_A_COMIC, true, true),
+        "The bookmark was not removed.",
+    );
 }
 
 #[test]
 fn a_saved_word_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
-    assert_offline(messages(toggle_word, true, true));
+    assert_says(messages(NEW_WORD, true, true), "The word was not saved.");
 }
 
 #[test]
 fn a_new_bookmark_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
-    assert_offline(messages(NEW_BOOKMARK, true, false));
+    assert_says(
+        messages(NEW_BOOKMARK, true, false),
+        "The bookmark was not saved.",
+    );
 }
 
 #[test]
 fn the_remove_of_a_bookmark_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
-    assert_offline(messages(NO_BOOKMARK, true, false));
+    assert_says(
+        messages(NO_BOOKMARK, true, false),
+        "The bookmark was not removed.",
+    );
 }
 
 #[test]
 fn a_new_bookmark_of_a_comic_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
-    assert_offline(messages(NEW_BOOKMARK_OF_A_COMIC, true, false));
+    assert_says(
+        messages(NEW_BOOKMARK_OF_A_COMIC, true, false),
+        "The bookmark was not saved.",
+    );
 }
 
 #[test]
 fn the_remove_of_a_bookmark_of_a_comic_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
-    assert_offline(messages(NO_BOOKMARK_OF_A_COMIC, true, false));
+    assert_says(
+        messages(NO_BOOKMARK_OF_A_COMIC, true, false),
+        "The bookmark was not removed.",
+    );
 }
 
 #[test]
 fn a_saved_word_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
-    assert_offline(messages(toggle_word, true, false));
+    assert_says(messages(NEW_WORD, true, false), "The word was not saved.");
 }
 
 fn assert_silent(shown: Vec<String>) {
@@ -220,5 +250,20 @@ fn the_remove_of_a_bookmark_of_a_comic_that_is_stored_after_the_book_closed_show
 
 #[test]
 fn a_saved_word_that_is_stored_after_the_book_closed_shows_no_message() {
-    assert_silent(messages(toggle_word, false, true));
+    assert_silent(messages(NEW_WORD, false, true));
+}
+
+#[test]
+fn the_remove_of_a_saved_word_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_says(messages(NO_WORD, true, true), "The word was not removed.");
+}
+
+#[test]
+fn the_remove_of_a_saved_word_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_says(messages(NO_WORD, true, false), "The word was not removed.");
+}
+
+#[test]
+fn the_remove_of_a_saved_word_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NO_WORD, false, true));
 }

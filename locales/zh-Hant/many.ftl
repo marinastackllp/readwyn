@@ -129,3 +129,6 @@ many-from-spoken = 起始序號（留空則為 1）
 many-undo-spoken = 還原{ $field }的變更
 many-titles-and = { $all }、{ $title }
 many-titles-more = { $all }，{ $more }
+many-status-not-saved = 未能儲存書籍的狀態。{ $reason }
+many-shelf-on-not-saved = 未能將書籍加入 { $shelf }。{ $reason }
+many-shelf-off-not-saved = 未能將書籍從 { $shelf } 移除。{ $reason }

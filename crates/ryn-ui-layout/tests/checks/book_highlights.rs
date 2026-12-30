@@ -722,7 +722,10 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
                 let notices = &v.state.notices;
                 assert_eq!(
                     (notices.message.as_deref(), notices.is_error),
-                    (Some("The other computer is offline."), true),
+                    (
+                        Some("The highlight was not restored. The other computer is offline."),
+                        true
+                    ),
                     "{screen:?}, attempt {attempt}"
                 );
             });
@@ -830,7 +833,10 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
         let text = view.read_with(vcx, |v, _| v.state.notices.message.clone());
         (text, undo)
     };
-    let failed = (Some("The other computer is offline.".to_owned()), true);
+    let failed = (
+        Some("The highlight was not restored. The other computer is offline.".to_owned()),
+        true,
+    );
 
     *fails.lock().unwrap() = true;
     update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));

@@ -18,7 +18,7 @@ fn replace_works_again_after_an_error() {
     let request = run.begin_replace();
     let error = ApiError::other("The disk is full.");
     assert_eq!(
-        run.apply_replaced(RUN, Err(error.clone()), 3),
+        run.apply_replaced(RUN, Err(error.clone())),
         Err(error.clone())
     );
     assert_eq!(run, reviewing_run());
@@ -27,12 +27,16 @@ fn replace_works_again_after_an_error() {
 
 #[test]
 fn the_reply_of_an_older_run_keeps_the_run_of_now() {
-    for reply in [Ok(3), Err(ApiError::other("The disk is full."))] {
+    let applied = AppliedFound {
+        saved: 3,
+        ..AppliedFound::default()
+    };
+    for reply in [Ok(applied), Err(ApiError::other("The disk is full."))] {
         let mut run = reviewing_run();
         run.begin_replace();
         run.apply_started(job(2, JobState::Running, None), &mut Vec::new());
         let now = run.clone();
-        let applied = run.apply_replaced(RUN, reply.clone(), 3);
+        let applied = run.apply_replaced(RUN, reply.clone());
         assert_eq!(run, now);
         assert_eq!(
             applied.map(|then| then.toast),

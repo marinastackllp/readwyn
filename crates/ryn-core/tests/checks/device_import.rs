@@ -463,6 +463,11 @@ fn a_pulled_cable_stops_the_import_and_leaves_whole_books() {
 
 #[test]
 fn a_full_disk_stops_the_import() {
+    // The library can be on a computer with another language.
+    let full_in_german = ryn_api::ApiError {
+        message: "Der Datenträger ist voll.".to_owned(),
+        ..Fault::DiskFull.error()
+    };
     let env = Env::new();
     let lib = library(&env);
     three_books(&env);
@@ -470,11 +475,11 @@ fn a_full_disk_stops_the_import() {
     let done = import_with(&env, &lib, &|book| {
         tried.set(book);
         (book == 2).then(|| AddReport {
-            failed: vec![(PathBuf::from("x"), Fault::DiskFull.message())],
+            failed: vec![(PathBuf::from("x"), full_in_german.clone())],
             ..AddReport::default()
         })
     });
-    assert_eq!(done.fault, Some(Fault::DiskFull.message()));
+    assert_eq!(done.fault, Some(full_in_german.message));
     assert_eq!((tried.get(), done.not_imported.len()), (2, 0));
     assert_eq!(titles(&env, &lib), ["Book 1"]);
 }

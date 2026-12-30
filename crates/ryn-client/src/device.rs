@@ -124,7 +124,7 @@ struct LeftOutBook {
 
 fn io(path: &Path, error: std::io::Error) -> ApiError {
     match ryn_device::mac_fault(path, &error) {
-        Some(fault) => ApiError::new(ryn_api::ErrorKind::Io, fault.message()),
+        Some(fault) => fault.error(),
         None => ryn_api::fault::io_error(path, &error),
     }
 }
@@ -177,7 +177,7 @@ fn device_io(mount: &Path, path: &Path, error: std::io::Error, access: Access) -
 fn kindle_error(mount: &Path, error: ryn_kindle::KindleError) -> ApiError {
     match error.fault() {
         Some(fault) => device_fault_error(mount, fault),
-        None => ApiError::other(error.to_string()),
+        None => ApiError::other(error.message()),
     }
 }
 
@@ -195,8 +195,7 @@ fn device_read_error(mount: &Path, path: &Path, error: std::io::Error) -> ApiErr
 fn device_write_error(mount: &Path, error: ryn_device::DeviceError) -> ApiError {
     match error.fault() {
         Some(fault) => device_fault_error(mount, fault),
-        // Not UI text: an error for developers: a fault that is not of the computer.
-        None => ApiError::new(ryn_api::ErrorKind::Io, error.to_string()),
+        None => ApiError::new(ryn_api::ErrorKind::Io, error.message()),
     }
 }
 
@@ -293,7 +292,7 @@ fn kobo_at(mount: &Path) -> ryn_kobo::KoboDevice {
 fn kobo_error(mount: &Path, error: ryn_kobo::KoboError) -> ApiError {
     match error.fault() {
         Some(fault) => device_fault_error(mount, fault),
-        None => ApiError::other(error.to_string()),
+        None => ApiError::other(error.message()),
     }
 }
 
@@ -1039,13 +1038,11 @@ impl DeviceCopy {
         }
         let copy = staging.0.join("without-new-sizes");
         fs::copy(database, &copy).map_err(|e| io(&copy, e))?;
-        let cleared = ryn_kobo::send::clear_new_sizes(&copy, &new).map_err(|error| {
-            let words = error.to_string();
-            match error.fault() {
-                Some(_) => io(&copy, std::io::Error::other(words)),
-                None => ApiError::other(words),
-            }
-        })?;
+        let cleared =
+            ryn_kobo::send::clear_new_sizes(&copy, &new).map_err(|error| match error.fault() {
+                Some(_) => io(&copy, std::io::Error::other(error.to_string())),
+                None => ApiError::other(error.message()),
+            })?;
         Ok(cleared.then_some(copy))
     }
 

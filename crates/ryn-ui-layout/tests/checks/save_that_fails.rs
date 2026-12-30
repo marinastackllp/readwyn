@@ -25,9 +25,17 @@ fn full_disk(
 }
 
 fn says_the_error(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    says(view, vcx, "The disk is full.");
+}
+
+fn says_not_saved(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    says(view, vcx, "The details were not saved. The disk is full.");
+}
+
+fn says(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, message: &str) {
     view.read_with(vcx, |v, _| {
         let notices = &v.state.notices;
-        assert_eq!(notices.message.as_deref(), Some("The disk is full."));
+        assert_eq!(notices.message.as_deref(), Some(message));
         assert!(notices.is_error);
         assert_eq!(notices.pending, 0, "no call runs");
     });
@@ -63,7 +71,7 @@ fn edit_details_keeps_its_input_until_the_save_works() {
     let (view, vcx, fails) = full_disk(&mut cx, fake);
     type_a_description(&view, vcx);
     update(&view, vcx, |v, window, cx| v.save_edit(window, cx));
-    says_the_error(&view, vcx);
+    says_not_saved(&view, vcx);
     assert_eq!(
         description(&view, vcx).as_deref(),
         Some("A long text."),
@@ -160,7 +168,7 @@ fn the_fields_keep_what_the_save_sends_while_it_runs() {
     let undo = "edit-undo Title";
     let back = ["backspace", "backspace", "backspace"];
     act_while_it_saves(&view, vcx, LibraryWindow::save_edit, &back, &[undo]);
-    says_the_error(&view, vcx);
+    says_not_saved(&view, vcx);
     view.read_with(vcx, |v, cx| {
         assert_eq!(v.edit_form(), sent.as_ref());
         let field = v.edit_input("title").expect("the field");
@@ -192,7 +200,7 @@ fn a_field_of_names_takes_no_name_while_a_save_runs() {
     focus_field(&view, vcx, "tags");
     let sent = view.read_with(vcx, |v, _| v.edit_form().cloned());
     act_while_it_saves(&view, vcx, LibraryWindow::save_edit, &["a", "b"], &[]);
-    says_the_error(&view, vcx);
+    says_not_saved(&view, vcx);
     view.read_with(vcx, |v, cx| {
         assert_eq!(v.edit_form(), sent.as_ref());
         let field = v.edit_input("tags").expect("the field");
@@ -209,7 +217,7 @@ fn a_sheet_whose_save_runs_takes_no_new_cover() {
         v.save_edit(window, cx);
         v.set_cover(None, None, cx);
     });
-    says_the_error(&view, vcx);
+    says_not_saved(&view, vcx);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.edit_form().expect("the sheet").cover, None);
     });
@@ -244,7 +252,7 @@ fn the_sheet_of_many_books_takes_no_input_while_its_save_runs() {
 
     let clicks = ["many-undo Tags", "many-number-in-order"];
     act_while_it_saves(&view, vcx, LibraryWindow::save_many, &["a", "b"], &clicks);
-    says_the_error(&view, vcx);
+    says_not_saved(&view, vcx);
     assert_eq!(form(vcx), sent);
     update(&view, vcx, |v, window, cx| v.save_many(window, cx));
     assert_eq!(form(vcx), sent);
@@ -273,7 +281,7 @@ fn the_sheet_of_many_books_keeps_its_input_until_the_save_works() {
         v.many_changed(cx);
     });
     update(&view, vcx, |v, window, cx| v.save_many(window, cx));
-    says_the_error(&view, vcx);
+    says_not_saved(&view, vcx);
     assert_eq!(publisher(&view, vcx).as_deref(), Some("Penguin"));
 
     *fails.lock().unwrap() = false;

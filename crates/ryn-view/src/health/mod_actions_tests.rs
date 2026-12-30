@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use ryn_api::health::{
     DetailsChange, FieldPick, FoundDetails, FoundField, FoundValue, MatchStrength,
 };
-use ryn_api::{Job, JobId, JobKind, JobState};
+use ryn_api::{AppliedFound, Job, JobId, JobKind, JobState};
 
 use super::fetch::{BulkStart, DetailsJob, FetchDetails, FoundApplied, apply_fetch_started};
 use super::*;
@@ -348,7 +348,10 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
 
     state.apply_add_review(
         &AddReport {
-            failed: vec![(PathBuf::from("/in/c.epub"), "broken".into())],
+            failed: vec![(
+                PathBuf::from("/in/c.epub"),
+                ryn_api::ApiError::other("broken"),
+            )],
             ..AddReport::default()
         },
         &home,
@@ -364,8 +367,14 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
 fn the_review_says_what_came_in_beside_the_files_that_did_not() {
     let file = |name: &str| PathBuf::from("/in").join(name);
     let failed = vec![
-        (file("b.epub"), "the file is damaged.".into()),
-        (file("c.epub"), "the file is damaged.".into()),
+        (
+            file("b.epub"),
+            ryn_api::ApiError::other("the file is damaged."),
+        ),
+        (
+            file("c.epub"),
+            ryn_api::ApiError::other("the file is damaged."),
+        ),
     ];
     let home = LibraryId("home".into());
     let mut state = ViewState::default();
@@ -517,8 +526,12 @@ fn a_save_needs_a_run_and_a_ticked_field() {
 #[test]
 fn a_saved_review_ends_the_run_and_says_what_was_saved() {
     let mut details = run(1);
+    let applied = AppliedFound {
+        saved: 2,
+        ..AppliedFound::default()
+    };
     assert_eq!(
-        details.apply_saved_details(JobId(1), Ok(2), 2),
+        details.apply_saved_details(JobId(1), Ok(applied)),
         Ok(ReviewSaved {
             toast: "Saved 2 details.".into(),
             refresh: true,

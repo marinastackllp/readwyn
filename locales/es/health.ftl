@@ -336,9 +336,14 @@ health-fetch-saved = { $count ->
    *[other] { $shown } detalles guardados.
 }
 health-fetch-saved-left-out = { $count ->
-    [one] { $saved } 1 detalle no se guardó: el campo ya tiene un valor o el libro ya no está en la biblioteca.
-    [many] { $saved } { $shown } de detalles no se guardaron: los campos ya tienen un valor o los libros ya no están en la biblioteca.
-   *[other] { $saved } { $shown } detalles no se guardaron: los campos ya tienen un valor o los libros ya no están en la biblioteca.
+    [one] { $saved } 1 detalle no se guardó: el campo ya tiene un valor.
+    [many] { $saved } { $shown } de detalles no se guardaron: los campos ya tienen un valor.
+   *[other] { $saved } { $shown } detalles no se guardaron: los campos ya tienen un valor.
+}
+health-fetch-covers-gone = { $count ->
+    [one] No se pudo guardar 1 portada. Vuelve a obtenerla.
+    [many] No se pudieron guardar { $shown } de portadas. Vuelve a obtenerlas.
+   *[other] No se pudieron guardar { $shown } portadas. Vuelve a obtenerlas.
 }
 health-panel-reading-files = Leyendo los archivos de la biblioteca. Restantes: { $left }.
 health-panel-files-not-read = { $count ->
@@ -357,3 +362,4 @@ health-panel-books = { $count ->
    *[other] { $count } libros
 }
 health-panel-from-book = De “{ $title }”
+health-not-merged = No se combinaron los libros. { $reason }

@@ -104,7 +104,7 @@ fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_
     let applied = applied
         .recv_timeout(Duration::from_secs(10))
         .expect("\"Apply\" did not end within 10 s after the cover was written");
-    assert_eq!(applied.unwrap(), 1);
+    assert_eq!(applied.unwrap().saved, 1);
     let stored = core.book(&lib, DUNE).unwrap().row.cover_path.unwrap();
     assert_eq!(std::fs::read(stored).unwrap(), bytes);
     drop(dir);

@@ -131,3 +131,5 @@ smart-delete-hand-message = { $count ->
    *[other] na każdym komputerze
 }. Tego nie można cofnąć.
 smart-delete-confirm = Usuń półkę
+smart-not-saved = Nie zapisano półki. { $reason }
+smart-not-deleted = Nie usunięto półki. { $reason }

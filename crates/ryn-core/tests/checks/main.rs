@@ -57,6 +57,7 @@ mod health_one_name_of_a_finding;
 mod highlight_hidden_text;
 mod highlights;
 mod highlights_selection_end_and_progress;
+mod identifier_scheme_case;
 mod import_faults;
 mod import_into_a_library_with_books;
 mod import_problem_books;

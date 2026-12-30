@@ -112,7 +112,11 @@ impl From<ImportError> for ApiError {
             ImportError::NotALibrary(_) => ErrorKind::NotFound,
             _ => ErrorKind::Other,
         };
-        ApiError::new(kind, error.to_string())
+        let message = match &error {
+            ImportError::Store(error) => error.message(),
+            _ => error.to_string(),
+        };
+        ApiError::new(kind, message)
     }
 }
 
@@ -1426,7 +1430,9 @@ impl CalibreLibrary {
                 let id = row.id;
                 let mut identifiers = std::collections::BTreeMap::new();
                 for (scheme, value) in of(&links.identifiers, id) {
-                    let Some(scheme) = clean_value(scheme).map(|s| s.to_lowercase()) else {
+                    let Some(scheme) =
+                        clean_value(scheme).map(|s| ryn_api::details::identifier_key(&s))
+                    else {
                         continue;
                     };
                     if !MATCHED_IDENTIFIERS.contains(&scheme.as_str())
@@ -1552,7 +1558,8 @@ impl CalibreLibrary {
         }
         let mut identifiers: BTreeMap<String, String> = BTreeMap::new();
         for (scheme, value) in of(&links.identifiers, id) {
-            let Some(scheme) = clean_value(scheme).map(|scheme| scheme.to_lowercase()) else {
+            let Some(scheme) = clean_value(scheme).map(|s| ryn_api::details::identifier_key(&s))
+            else {
                 continue;
             };
             if identifiers.contains_key(&scheme) {
