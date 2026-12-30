@@ -112,7 +112,6 @@ fn press_without_a_reply(vcx: &mut VisualTestContext, name: &'static str) {
     });
 }
 
-/// A book in Japanese, whose font this computer does not have, with two voices.
 fn fake() -> Fake {
     let mut fake = middlemarch();
     *fake.script_fonts.lock().unwrap() = script_fonts(false);
