@@ -4,7 +4,7 @@
 #![cfg(target_os = "linux")]
 
 use std::io::ErrorKind as IoErrorKind;
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,6 +18,7 @@ use ryn_protocol::wire::{Admission, Call, Reply, read_frame, write_frame};
 use ryn_server::network_marks::Attached;
 use ryn_server::{LibraryLock, Server, ServerConfig, client_side};
 use ryn_store::StepClock;
+use ryn_test_rules::ports::port_to_use_again;
 
 fn shared_on_the_network() -> (tempfile::TempDir, Arc<Server>, SocketAddr) {
     let dir = tempfile::tempdir().unwrap();
@@ -64,11 +65,6 @@ fn open(network: SocketAddr) -> ClientChannel<TcpStream> {
     client_side::open(stream).unwrap()
 }
 
-fn free_port(address: &str) -> u16 {
-    let free = TcpListener::bind((address, 0)).unwrap();
-    free.local_addr().unwrap().port()
-}
-
 fn assert_a_handshake_ends_with(server: &Arc<Server>, network: SocketAddr, change: impl FnOnce()) {
     let code = server.new_pairing_code(Level::Reading).unwrap().code;
     let key = HybridKey::generate();
@@ -101,7 +97,7 @@ fn sec_this_mac_only_ends_a_connection_in_its_handshake() {
     let (_dir, server, network) = shared_on_the_network();
     assert_a_handshake_ends_with(&server, network, || {
         server
-            .set_listen(ListenAddress::ThisMac, free_port("127.0.0.1"))
+            .set_listen(ListenAddress::ThisMac, port_to_use_again())
             .unwrap();
     });
 }
@@ -146,7 +142,7 @@ fn this_mac_only_ends_the_connections_from_the_network() {
     );
 
     server
-        .set_listen(ListenAddress::ThisMac, free_port("127.0.0.1"))
+        .set_listen(ListenAddress::ThisMac, port_to_use_again())
         .unwrap();
     let here = server
         .tcp_address()

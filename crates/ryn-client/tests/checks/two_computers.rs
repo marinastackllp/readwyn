@@ -12,6 +12,7 @@ use ryn_http::FakeHttp;
 use ryn_protocol::keys::HybridKey;
 use ryn_server::{Server, ServerConfig};
 use ryn_store::StepClock;
+use ryn_test_rules::ports::port_to_use_again;
 
 use crate::one_computer::{self, Home};
 
@@ -209,7 +210,7 @@ impl Away<'_> {
 }
 
 fn home(dir: tempfile::TempDir, clock: &Arc<StepClock>) -> Arc<Home> {
-    Home::in_dir(dir, &on_port(0), clock)
+    Home::in_dir(dir, &on_port(port_to_use_again()), clock)
 }
 
 fn core(home: &Home, change: &Change) -> Arc<Core> {

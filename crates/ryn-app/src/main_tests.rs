@@ -48,19 +48,19 @@ fn the_app_opens_a_file_whose_name_is_not_unicode() {
     );
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
-fn the_app_ends_with_status_0_and_runs_no_exit_handler() {
-    const CHILD: &str = "RYN_APP_END_TEST_CHILD";
+fn a_command_ends_with_its_status_and_runs_no_exit_handler() {
+    const CHILD: &str = "RYN_APP_COMMAND_END_TEST_CHILD";
     extern "C" fn crash() {
         std::process::abort();
     }
     if std::env::var_os(CHILD).is_some() {
         // SAFETY: `crash` takes no argument and does not unwind.
         assert_eq!(unsafe { libc::atexit(crash) }, 0);
-        end_without_exit_handlers();
+        run(args(&["readwyn-cli", "version"]));
     }
-    let test = "tests::the_app_ends_with_status_0_and_runs_no_exit_handler";
+    let test = "tests::a_command_ends_with_its_status_and_runs_no_exit_handler";
     let end = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", test, "--nocapture"])
         .env(CHILD, "1")
@@ -68,8 +68,5 @@ fn the_app_ends_with_status_0_and_runs_no_exit_handler() {
         .unwrap();
     assert_eq!(end.status.code(), Some(0), "{end:?}");
     let said = String::from_utf8_lossy(&end.stdout);
-    assert!(
-        !said.contains("test result"),
-        "the child did not end: {said}"
-    );
+    assert!(said.contains(ryn_core::updates::VERSION), "{said}");
 }
