@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use ryn_api::{AddedFont, ApiResult, Backend, FontAdd, ReaderFont, ReaderSettings};
+use ryn_api::{AddedFont, ApiError, ApiResult, Backend, FontAdd, ReaderFont, ReaderSettings};
 
 use super::model::ReaderDoc;
 use crate::settings::fonts::has_family;
@@ -62,22 +62,45 @@ pub struct FontsAdded {
     pub chosen: Option<ReaderFont>,
 }
 
-pub fn add_font_files(backend: &dyn Backend, files: Vec<PathBuf>) -> ApiResult<Vec<AddedFontFile>> {
-    Ok(files
+pub fn add_font_files(backend: &dyn Backend, files: Vec<PathBuf>) -> Vec<AddedFontFile> {
+    files
         .into_iter()
         .map(|file| {
             let added = backend.add_reader_font(&file);
             (file, added)
         })
-        .collect::<Vec<_>>())
+        .collect()
+}
+
+/// The last one, as [`ReaderDoc::apply_add_font_files`] shows it.
+pub fn add_failure(added: &[AddedFontFile]) -> Option<String> {
+    added.iter().rev().find_map(|(file, result)| {
+        let error = result.as_ref().err()?;
+        Some(font_failed(file, &error.message))
+    })
 }
 
 pub fn forget_font(backend: &dyn Backend, id: u64, new_files: &[PathBuf]) -> ApiResult<()> {
-    backend.remove_reader_font(id, Some(new_files))
+    backend
+        .remove_reader_font(id, Some(new_files))
+        .map_err(font_not_removed)
 }
 
 pub fn remove_font(backend: &dyn Backend, id: u64) -> ApiResult<()> {
-    backend.remove_reader_font(id, None)
+    backend
+        .remove_reader_font(id, None)
+        .map_err(font_not_removed)
+}
+
+fn font_not_removed(error: ApiError) -> ApiError {
+    // This message already says that the font stays.
+    if error.message == ryn_text::text!("core-font-not-removed") {
+        return error;
+    }
+    ApiError {
+        message: ryn_text::text!("reader-font-not-removed", reason = error.message.as_str()),
+        ..error
+    }
 }
 
 impl ReaderDoc {
@@ -142,6 +165,9 @@ impl ReaderDoc {
     }
 }
 
+#[cfg(test)]
+#[path = "text_not_stored_tests.rs"]
+mod not_stored_tests;
 #[cfg(test)]
 #[path = "text_refused_face_tests.rs"]
 mod refused_face_tests;

@@ -2,6 +2,7 @@
 title = "How to change the title of a sideloaded book on a Kindle"
 description = "A Kindle lists a sideloaded MOBI book by the title inside the file. Change the title in Readwyn’s “Edit details”, then send the book to the Kindle again."
 date = 2026-11-11
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -16,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-The title that a Kindle lists for a sideloaded MOBI book is written inside the book file, so renaming the file in Finder doesn't change it. The title has to change in the file, and the file has to be copied again. In Readwyn, correct the title in “Edit details”, then choose “Send to device again” with the Kindle plugged in. The copy that lands on the Kindle carries the new title. This works for a Kindle that the Mac mounts as a disk, which is the only way Readwyn reads one. [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says a Kindle Scribe and the Kindles released in 2024 need a separate application on a Mac, and that models released earlier than 2024 (the Scribe aside) don't. Readwyn works with the earlier ones.
+The title that a Kindle lists for a sideloaded MOBI book is written inside the book file, so renaming the file in Finder doesn't change it. The title has to change in the file, and the file has to be copied again. In Readwyn, correct the title in “Edit details”, then choose “Send to device again” with the Kindle plugged in. The copy that lands on the Kindle carries the new title. This works with a Kindle that the Mac mounts as a disk, and with one that connects over MTP instead, such as a Kindle released in 2024.
 
 ## Change it and send the book again
 
@@ -41,12 +42,12 @@ None of this touches the EPUB in your library. Readwyn keeps a book's details in
 
 ## The file name keeps the old title
 
-The first time you sent the book, Readwyn wrote it to `documents/<title> - <first author>.mobi` and recorded that path. A later send goes to the recorded path, so the new copy replaces the old one and the Kindle doesn't end up with the book twice. The file is still named after the old title, though, which shows when you browse the Kindle in Finder.
+The first time you sent the book, Readwyn wrote it to `documents/<title> - <first author>.mobi` and recorded that path. A later send goes to the recorded path, so the new copy replaces the old one and the Kindle doesn't end up with the book twice. The file is still named after the old title, though, which shows when you browse the files of the Kindle.
 
 If you want the file renamed too, take the book off the Kindle and send it fresh:
 
 1. With the Kindle connected, open the book's Details tab. In the row “On the device”, click “Remove from device”. Readwyn deletes the file and forgets its path.
-2. Choose “Send to device”. The book goes to `documents/<new title> - <first author>.mobi`. A character that the Kindle's disk refuses in a file name, a colon for example, becomes `_`.
+2. Choose “Send to device”. The book goes to `documents/<new title> - <first author>.mobi`. A character that the Kindle refuses in a file name, a colon for example, becomes `_`.
 
 This route costs something. “Remove from device” also deletes the files that the Kindle kept beside the book: its `.mbp` file on an older Kindle, or its `.sdr` folder on a newer one. They hold the Kindle's place in the book and the highlights and notes you made there. So run “Device → Readwyn” on the Sync screen first, which brings [progress, highlights and notes into the library](/blog/kindle-highlights-in-ebook-library/). They stay in the library, but they don't all go back. Readwyn sends no highlights or notes to any Kindle. Progress returns only to a Kindle on firmware 1 to 4, and only after that Kindle has opened the new copy once ([what a Kindle sync carries](/blog/sync-kindle-with-mac-without-calibre/)).
 
@@ -56,4 +57,4 @@ Readwyn doesn't patch a book file on the Kindle. “Send to device” always wri
 
 If you highlighted in the book on the Kindle, run “Device → Readwyn” on the Sync screen after you add the file and before you change the title. Readwyn finds a book that it didn't send by the title inside the file, so the sync reaches the book only while the two titles still agree. The same sync records where the file is, and the send that follows replaces it in place.
 
-Afterwards, look in the Kindle's `documents` folder in Finder. If it holds two files for the book, the old one and a new one named after the title you set, the Kindle has the book twice, once under each title. Delete the one that you copied by hand. The Kindle kept its place in the book and the highlights you made there beside that file, in its `.mbp` file or its `.sdr` folder, so the new copy starts without them.
+Afterwards, look in the Kindle's `documents` folder, in Finder or, for a Kindle that doesn't mount, in Amazon's [USB File Manager](/blog/kindle-not-showing-up-on-mac/). If it holds two files for the book, the old one and a new one named after the title you set, the Kindle has the book twice, once under each title. Delete the one that you copied by hand. The Kindle kept its place in the book and the highlights you made there beside that file, in its `.mbp` file or its `.sdr` folder, so the new copy starts without them.

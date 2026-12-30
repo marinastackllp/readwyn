@@ -42,11 +42,12 @@ A new sync feature for a Kobo also needs a decision for the Kindle: `docs/inform
 | Remove a book from the device | yes | yes | yes |
 | Progress, status, rating, and time read, Kobo → Readwyn | unconfirmed | yes | unconfirmed |
 | Progress, status, and rating, Readwyn → Kobo | no | yes | no |
-| Highlights and notes, Kobo → Readwyn | unconfirmed | yes | unconfirmed |
-| Highlights and notes, Readwyn → Kobo | no | yes | no |
-| Highlight colours, both ways | no | from 4.39 | no |
-| My Words, both ways | no | from 4.3 | no |
-| Shelves as collections, both ways | no | yes | no |
+| Highlights, notes, and shelves, Kobo → Readwyn | unconfirmed | yes | unconfirmed |
+| Highlights, notes, and shelves, Readwyn → Kobo | no | yes | no |
+| Highlight colours, Kobo → Readwyn | no | from 4.39 | unconfirmed |
+| Highlight colours, Readwyn → Kobo | no | from 4.39 | no |
+| My Words, Kobo → Readwyn | no | from 4.3 | unconfirmed |
+| My Words, Readwyn → Kobo | no | from 4.3 | no |
 | Eject after the writes | yes | yes | yes |
 
 | Feature | Firmware 1.2 | Firmware 1.6.0 to 1.8.1 | Firmware 1.8.2 to 16.2.2 |

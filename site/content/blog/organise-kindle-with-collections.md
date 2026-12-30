@@ -2,7 +2,7 @@
 title = "How to organise books on a Kindle with collections"
 description = "On a Kindle, open the library, tap the Menu icon and choose Create New Collection. A book can be in several collections, and they sync through your Amazon account."
 date = 2026-11-11
-updated = 2026-12-05
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -17,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-Collections are how you group books on a Kindle: you make and name each one yourself, and one book can belong to several. On a current Kindle you open the library, tap the Menu icon, choose Create New Collection, type a name and tick the books that go in it. [Amazon's user guide for the Kindle Colorsoft](https://d1ergij2b6wmg5.cloudfront.net/kug/kindle_colorsoft/v1/en-US/html/kug.html) gives those steps, and says collections sync to the other devices and reading apps that are registered to the same Amazon account and support them. Readwyn, the ebook library app for Mac and Linux that this blog belongs to, reads a Kindle only when the computer mounts it as a drive: [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate application on a Mac, and that models released before 2024 (the Scribe excepted) don't. Of the Kindles that do mount, only an old one, on firmware 2.5 to 4, keeps its collections in a file on that drive, where Readwyn can read and write them.
+Collections are how you group books on a Kindle: you make and name each one yourself, and one book can belong to several. On a current Kindle you open the library, tap the Menu icon, choose Create New Collection, type a name and tick the books that go in it. [Amazon's user guide for the Kindle Colorsoft](https://d1ergij2b6wmg5.cloudfront.net/kug/kindle_colorsoft/v1/en-US/html/kug.html) gives those steps, and says collections sync to the other devices and reading apps that are registered to the same Amazon account and support them. Readwyn, the ebook library app for Mac and Linux that this blog belongs to, can read and write the collections of an old Kindle, on firmware 2.5 to 4, which keeps them in a file on its drive. Newer Kindles don't show their collections to a computer.
 
 ## Making a collection on the Kindle
 
