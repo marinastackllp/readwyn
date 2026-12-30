@@ -157,8 +157,8 @@ server-fallback-name = { $system ->
 server-network-wifi = Wi-Fi
 server-network-ethernet = Ethernet
 server-libraries-held = { $system ->
-    [mac] Inny proces blokuje biblioteki tego Maca.
-   *[other] Inny proces blokuje biblioteki tego komputera.
+    [mac] Inna kopia aplikacji { -brand-name } używa bibliotek tego Maca.
+   *[other] Inna kopia aplikacji { -brand-name } używa bibliotek tego komputera.
 }
 server-cannot-listen = Serwer { -brand-name } nie może użyć portu { $port }. Zamknij program, który go używa, albo wybierz inny port.
 server-catalogue-cannot-listen = Katalog nie może użyć portu { $port }. Zamknij program, który go używa, albo wybierz inny port.

@@ -188,7 +188,10 @@ fn report(added: &[u64], duplicates: &[u64]) -> AddReport {
             .iter()
             .map(|&b| (PathBuf::from(format!("{b}.epub")), BookId(b)))
             .collect(),
-        failed: vec![(PathBuf::from("bad.epub"), "broken".into())],
+        failed: vec![(
+            PathBuf::from("bad.epub"),
+            ryn_api::ApiError::other("broken"),
+        )],
         skipped: vec![],
         ..AddReport::default()
     }

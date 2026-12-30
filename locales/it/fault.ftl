@@ -6,6 +6,7 @@ fault-folder-gone = Una cartella di cui { -brand-name } ha bisogno non c’è pi
 fault-file-gone = Un file di cui { -brand-name } ha bisogno non c’è più. Rimetti a posto il file, poi riprova.
 fault-file-in-use = Un altro programma usa un file di cui { -brand-name } ha bisogno. Chiudi quel programma, poi riprova.
 fault-low-memory = La memoria non è sufficiente. Esci da altre app, poi riprova.
+fault-file-failed = { -brand-name } non è riuscito a leggere o scrivere un file. Riprova.
 
 fault-network-lost = La connessione si è interrotta. Riprova quando la connessione funziona.
 fault-network-slow = La connessione è troppo lenta. Riprova più tardi.

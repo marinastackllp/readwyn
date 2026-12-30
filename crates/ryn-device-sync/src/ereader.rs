@@ -14,15 +14,21 @@ pub enum Ereader {
     Tolino(AndroidTolino),
 }
 
-pub(crate) trait DeviceFault: std::fmt::Display {
+pub(crate) trait DeviceFault {
     fn device_fault(&self) -> Option<ryn_api::fault::Fault> {
         None
     }
+
+    fn message(&self) -> String;
 }
 
 impl DeviceFault for ryn_kobo::KoboError {
     fn device_fault(&self) -> Option<ryn_api::fault::Fault> {
         self.fault()
+    }
+
+    fn message(&self) -> String {
+        self.message()
     }
 }
 
@@ -30,22 +36,38 @@ impl DeviceFault for ryn_kindle::KindleError {
     fn device_fault(&self) -> Option<ryn_api::fault::Fault> {
         self.fault()
     }
+
+    fn message(&self) -> String {
+        self.message()
+    }
 }
 
 impl DeviceFault for ryn_device::DeviceError {
     fn device_fault(&self) -> Option<ryn_api::fault::Fault> {
         self.fault()
     }
+
+    fn message(&self) -> String {
+        self.message()
+    }
 }
 
-impl DeviceFault for String {}
+impl DeviceFault for String {
+    fn message(&self) -> String {
+        self.clone()
+    }
+}
 
-impl DeviceFault for &str {}
+impl DeviceFault for &str {
+    fn message(&self) -> String {
+        (*self).to_owned()
+    }
+}
 
 pub(crate) fn device_error(error: impl DeviceFault) -> ApiError {
     match error.device_fault() {
         Some(fault) => fault.error(),
-        None => ApiError::other(error.to_string()),
+        None => ApiError::other(error.message()),
     }
 }
 
@@ -330,3 +352,7 @@ pub(crate) fn at(mount_roots: &[PathBuf], mount: &Path) -> ApiResult<Ereader> {
 #[cfg(test)]
 #[path = "ereader_device_paths_stay_on_the_device_tests.rs"]
 mod ereader_device_paths_stay_on_the_device_tests;
+
+#[cfg(test)]
+#[path = "ereader_unknown_faults_tests.rs"]
+mod ereader_unknown_faults_tests;

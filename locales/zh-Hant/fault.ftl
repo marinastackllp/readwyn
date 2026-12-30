@@ -6,6 +6,7 @@ fault-folder-gone = { -brand-name } 需要的資料夾已不見。請重新連�
 fault-file-gone = { -brand-name } 需要的檔案已不見。請將檔案放回原處，然後再試一次。
 fault-file-in-use = 另一個程式正在使用 { -brand-name } 需要的檔案。請關閉該程式，然後再試一次。
 fault-low-memory = 記憶體不足。請結束其他應用程式，然後再試一次。
+fault-file-failed = { -brand-name } 無法讀取或寫入檔案。請再試一次。
 
 fault-network-lost = 連線已中斷。請在連線恢復後再試一次。
 fault-network-slow = 連線速度太慢。請稍後再試一次。

@@ -63,6 +63,7 @@ core-format-already = この本にはすでに{ $format }ファイルがあり�
 core-no-book-file = { $title }には本のファイルがありません
 core-no-text-to-count = この本には数えるテキストがありません。語数とページ数は元のままです。
 core-book-gone = この本はもうライブラリにありません。別の本を選択してください。
+core-highlight-gone = このハイライトはもう本にありません。別のハイライトを選択してください。
 core-page-too-large = ページが大きすぎて表示できません：{ $width }×{ $height }ピクセル。ページをめくって読み進めてください。
 core-page-damaged = このページは壊れているか、画像ではありません。ページをめくって読み進めてください。
 core-page-too-complex = このページは複雑すぎて表示できません。ページをめくって読み進めてください。
@@ -240,7 +241,7 @@ core-calibre-not-read = { $folder }を読み込めません：ファイルmetada
 core-calibre-too-large = { $folder }をインポートできません：ファイルmetadata.dbのデータが多すぎて、{ -brand-name }では読み込めません。calibreでライブラリを開いて確認するか、別のフォルダーを選択してください。
 core-calibre-library-name = calibreライブラリ
 core-import-stopped = インポートが途中で停止しました。もう一度開始してください。
-core-call-not-run = 呼び出しの実行前に、ライブラリが別のプロセスに移りました。しばらくしてから、もう一度お試しください。
+core-call-not-run = ライブラリが一時的に使用中でした。もう一度お試しください。
 core-libraries-moving = ライブラリを{ -brand-name }サーバーとの間で移動中です。しばらくしてから、もう一度お試しください。
 core-image-not-image = { $what ->
     [spine] 背表紙がJPEG、PNG、GIFのいずれの画像でもありません。別の画像を選択してください。

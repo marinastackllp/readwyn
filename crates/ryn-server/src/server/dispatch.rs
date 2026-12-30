@@ -333,7 +333,10 @@ impl Server {
                     .map(|(_, direction)| *direction);
                 let Some(direction) = own else {
                     return ControlFlow::Break((
-                        RawReply::Err(forbidden(text!("server-sync-not-previewed"))),
+                        RawReply::Err(
+                            forbidden(text!("server-sync-not-previewed"))
+                                .marked(ryn_api::ErrorMark::SyncNotPreviewed),
+                        ),
                         None,
                     ));
                 };
