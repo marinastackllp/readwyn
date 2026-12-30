@@ -44,7 +44,7 @@ use super::{
     ButtonOrScroll, ScrollDirection, X11Display, X11WindowStatePtr, XcbAtoms, XimCallbackEvent,
     XimHandler, button_or_scroll_from_event_detail, check_reply,
     clipboard::{self, Clipboard},
-    focus_changes_window, get_reply, get_valuator_axis_index, handle_connection_error, key_is_down,
+    HeldKey, focus_changes_window, get_reply, get_valuator_axis_index, handle_connection_error,
     keystroke_of_event, modifiers_from_state, pressed_button_from_mask,
 };
 
@@ -223,8 +223,8 @@ pub struct X11ClientState {
     pub(crate) pre_edit_text: Option<String>,
     pub(crate) composing: bool,
     pub(crate) pre_key_char_down: Option<Keystroke>,
-    /// Readwyn: the key that is down, for `KeyDownEvent::is_held`.
-    key_down: Option<xproto::Keycode>,
+    /// Readwyn: for `KeyDownEvent::is_held`.
+    held_key: HeldKey,
     pub(crate) cursor_handle: cursor::Handle,
     pub(crate) cursor_styles: HashMap<xproto::Window, CursorStyle>,
     pub(crate) cursor_cache: HashMap<CursorStyle, Option<xproto::Cursor>>,
@@ -577,7 +577,7 @@ impl X11Client {
             compose_state,
             pre_edit_text: None,
             pre_key_char_down: None,
-            key_down: None,
+            held_key: HeldKey::default(),
             composing: false,
 
             cursor_handle,
@@ -646,6 +646,7 @@ impl X11Client {
 
             for event in events.into_iter() {
                 let mut state = self.0.borrow_mut();
+                state.note_held_key(&event);
                 if !state.has_xim() {
                     drop(state);
                     self.handle_event(event);
@@ -1214,12 +1215,6 @@ impl X11Client {
                 self.reset_ime();
                 window.handle_ime_delete();
             }
-            // Readwyn: it follows each FocusIn, also the one at the end of a key grab. Another app
-            // can have the release of a key that is not down any more.
-            Event::KeymapNotify(event) => {
-                let mut state = self.0.borrow_mut();
-                state.key_down.take_if(|key| !key_is_down(&event.keys, *key));
-            }
             Event::XkbNewKeyboardNotify(_) | Event::XkbMapNotify(_) => {
                 let mut state = self.0.borrow_mut();
                 let xkb_state = {
@@ -1285,7 +1280,7 @@ impl X11Client {
                 let modifiers = modifiers_from_state(event.state);
                 state.modifiers = modifiers;
                 state.pre_key_char_down.take();
-                let is_held;
+                let is_held = state.held_key.take_repeat(&event);
                 let keystroke = {
                     // Readwyn: the event gives the state of the key. Only `XkbStateNotify` changes
                     // `state.xkb`, so no `update_key` here.
@@ -1294,7 +1289,6 @@ impl X11Client {
                     if keysym.is_modifier_key() {
                         return Some(());
                     }
-                    is_held = state.key_down.replace(event.detail) == Some(event.detail);
 
                     if let Some(mut compose_state) = state.compose_state.take() {
                         compose_state.feed(keysym);
@@ -1344,7 +1338,6 @@ impl X11Client {
             Event::KeyRelease(event) => {
                 let window = self.get_window(event.event)?;
                 let mut state = self.0.borrow_mut();
-                state.key_down.take_if(|key| *key == event.detail);
 
                 let modifiers = modifiers_from_state(event.state);
                 state.modifiers = modifiers;
@@ -2012,6 +2005,21 @@ impl LinuxClient for X11Client {
 }
 
 impl X11ClientState {
+    /// Readwyn: it reads each event before the input method can get it.
+    fn note_held_key(&mut self, event: &Event) {
+        match event {
+            Event::KeyPress(event) => {
+                if !keystroke_of_event(&self.xkb, event).1.is_modifier_key() {
+                    self.held_key.press(event);
+                }
+            }
+            Event::KeyRelease(event) => self.held_key.release(event.detail),
+            // It follows each FocusIn, also the one at the end of a key grab.
+            Event::KeymapNotify(event) => self.held_key.keys_down(&event.keys),
+            _ => {}
+        }
+    }
+
     fn has_xim(&self) -> bool {
         self.ximc.is_some() && self.xim_handler.is_some()
     }

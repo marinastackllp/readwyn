@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use x11rb::protocol::{
     xinput,
     xproto::{self, ModMask},
@@ -128,8 +130,44 @@ pub(crate) fn focus_changes_window(mode: xproto::NotifyMode, detail: xproto::Not
         && detail != xproto::NotifyDetail::POINTER
 }
 
+/// Readwyn: the key that is down, and its repeats, in the order of the events of the server. An
+/// input method gives a press back later: its key can be up by then, or down for another press.
+#[derive(Default)]
+pub(crate) struct HeldKey {
+    down: Option<xproto::Keycode>,
+    repeats: VecDeque<(xproto::Keycode, xproto::Timestamp)>,
+}
+
+impl HeldKey {
+    pub(crate) fn press(&mut self, event: &xproto::KeyPressEvent) {
+        if self.down.replace(event.detail) == Some(event.detail) {
+            self.repeats.push_back((event.detail, event.time));
+        }
+    }
+
+    pub(crate) fn release(&mut self, key: xproto::Keycode) {
+        self.down.take_if(|down| *down == key);
+    }
+
+    /// Another app can have the release of a key that is not down any more.
+    pub(crate) fn keys_down(&mut self, keys: &[u8; 31]) {
+        self.down.take_if(|down| !key_is_down(keys, *down));
+    }
+
+    /// True if this press is a repeat, one time for each repeat.
+    pub(crate) fn take_repeat(&mut self, event: &xproto::KeyPressEvent) -> bool {
+        let press = (event.detail, event.time);
+        let Some(at) = self.repeats.iter().position(|repeat| *repeat == press) else {
+            return false;
+        };
+        // The presses come back in their order: an earlier one became a text of the input method.
+        self.repeats.drain(..=at);
+        true
+    }
+}
+
 /// Readwyn: true if `key` is down in the keys of a KeymapNotify, which begin at the key code 8.
-pub(crate) fn key_is_down(keys: &[u8; 31], key: xproto::Keycode) -> bool {
+fn key_is_down(keys: &[u8; 31], key: xproto::Keycode) -> bool {
     let byte = usize::from(key / 8).checked_sub(1);
     byte.is_some_and(|byte| keys[byte] & (1 << (key % 8)) != 0)
 }
@@ -173,9 +211,51 @@ mod tests {
         assert!(!focus_changes_window(NotifyMode::NORMAL, NotifyDetail::POINTER));
     }
 
+    const RETURN: xproto::Keycode = 36;
+
+    fn press(time: xproto::Timestamp) -> xproto::KeyPressEvent {
+        xproto::KeyPressEvent {
+            response_type: xproto::KEY_PRESS_EVENT,
+            detail: RETURN,
+            sequence: 0,
+            time,
+            root: 0,
+            event: 0,
+            child: 0,
+            root_x: 0,
+            root_y: 0,
+            event_x: 0,
+            event_y: 0,
+            state: Default::default(),
+            same_screen: true,
+        }
+    }
+
+    #[test]
+    fn a_press_that_the_input_method_gives_back_after_a_key_grab_does_not_make_the_next_a_repeat() {
+        let mut held = HeldKey::default();
+        held.press(&press(1));
+        held.keys_down(&[0; 31]);
+        assert!(!held.take_repeat(&press(1)));
+        held.press(&press(2));
+        assert!(!held.take_repeat(&press(2)));
+    }
+
+    #[test]
+    fn a_repeat_that_the_input_method_gives_back_after_the_release_stays_a_repeat() {
+        let mut held = HeldKey::default();
+        for time in 1..=3 {
+            held.press(&press(time));
+        }
+        held.release(RETURN);
+        held.press(&press(4));
+        let repeats = [1, 3, 4].map(|time| held.take_repeat(&press(time)));
+        assert_eq!(repeats, [false, true, false]);
+        assert!(held.repeats.is_empty());
+    }
+
     #[test]
     fn a_keymap_notify_gives_the_keys_that_are_down() {
-        const RETURN: xproto::Keycode = 36;
         let mut keys = [0; 31];
         assert!(!key_is_down(&keys, RETURN));
         keys[3] = 1 << 4;
