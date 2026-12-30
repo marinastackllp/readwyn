@@ -86,3 +86,8 @@ covers-changed-since = { $count ->
     [many] { $shown } de portadas cambiaron desde la búsqueda y se conservan.
    *[other] { $shown } portadas cambiaron desde la búsqueda y se conservan.
 }
+covers-gone = { $count ->
+    [one] No se pudo guardar 1 portada. Vuelve a obtenerla.
+    [many] No se pudieron guardar { $shown } de portadas. Vuelve a obtenerlas.
+   *[other] No se pudieron guardar { $shown } portadas. Vuelve a obtenerlas.
+}

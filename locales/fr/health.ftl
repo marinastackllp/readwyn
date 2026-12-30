@@ -336,9 +336,14 @@ health-fetch-saved = { $count ->
    *[other] { $shown } informations enregistrées.
 }
 health-fetch-saved-left-out = { $count ->
-    [one] { $saved } { $shown } information n’a pas été enregistrée : le champ a déjà une valeur ou le livre n’est plus dans la bibliothèque.
-    [many] { $saved } { $shown } informations n’ont pas été enregistrées : les champs ont déjà une valeur ou les livres ne sont plus dans la bibliothèque.
-   *[other] { $saved } { $shown } informations n’ont pas été enregistrées : les champs ont déjà une valeur ou les livres ne sont plus dans la bibliothèque.
+    [one] { $saved } { $shown } information n’a pas été enregistrée : le champ a déjà une valeur.
+    [many] { $saved } { $shown } informations n’ont pas été enregistrées : les champs ont déjà une valeur.
+   *[other] { $saved } { $shown } informations n’ont pas été enregistrées : les champs ont déjà une valeur.
+}
+health-fetch-covers-gone = { $count ->
+    [one] { $shown } couverture n’a pas pu être enregistrée. Récupérez-la à nouveau.
+    [many] { $shown } couvertures n’ont pas pu être enregistrées. Récupérez-les à nouveau.
+   *[other] { $shown } couvertures n’ont pas pu être enregistrées. Récupérez-les à nouveau.
 }
 health-panel-reading-files = Lecture des fichiers de la bibliothèque : il en reste { $left }.
 health-panel-files-not-read = { $count ->

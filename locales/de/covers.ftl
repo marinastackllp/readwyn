@@ -72,3 +72,7 @@ covers-changed-since = { $count ->
     [one] 1 Cover wurde seit der Suche geändert und bleibt.
    *[other] { $shown } Cover wurden seit der Suche geändert und bleiben.
 }
+covers-gone = { $count ->
+    [one] 1 Cover konnte nicht gespeichert werden. Rufe es erneut ab.
+   *[other] { $shown } Cover konnten nicht gespeichert werden. Rufe sie erneut ab.
+}

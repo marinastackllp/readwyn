@@ -304,8 +304,12 @@ health-fetch-saved = { $count ->
    *[other] { $shown } gegevens bewaard.
 }
 health-fetch-saved-left-out = { $count ->
-    [one] { $saved } 1 gegeven is niet bewaard: het veld heeft al een waarde of het boek is niet meer in de bibliotheek.
-   *[other] { $saved } { $shown } gegevens zijn niet bewaard: de velden hebben al een waarde of de boeken zijn niet meer in de bibliotheek.
+    [one] { $saved } 1 gegeven is niet bewaard: het veld heeft al een waarde.
+   *[other] { $saved } { $shown } gegevens zijn niet bewaard: de velden hebben al een waarde.
+}
+health-fetch-covers-gone = { $count ->
+    [one] 1 omslag kon niet worden bewaard. Haal hem opnieuw op.
+   *[other] { $shown } omslagen konden niet worden bewaard. Haal ze opnieuw op.
 }
 health-panel-reading-files = De bestanden van de bibliotheek worden gelezen: nog { $left }.
 health-panel-files-not-read = { $count ->

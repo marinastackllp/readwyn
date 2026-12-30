@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use ryn_api::health::{
     DetailsChange, FieldPick, FoundDetails, FoundField, FoundValue, MatchStrength,
 };
-use ryn_api::{Job, JobId, JobKind, JobState};
+use ryn_api::{AppliedFound, Job, JobId, JobKind, JobState};
 
 use super::fetch::{BulkStart, DetailsJob, FetchDetails, FoundApplied, apply_fetch_started};
 use super::*;
@@ -517,8 +517,12 @@ fn a_save_needs_a_run_and_a_ticked_field() {
 #[test]
 fn a_saved_review_ends_the_run_and_says_what_was_saved() {
     let mut details = run(1);
+    let applied = AppliedFound {
+        saved: 2,
+        ..AppliedFound::default()
+    };
     assert_eq!(
-        details.apply_saved_details(JobId(1), Ok(2), 2),
+        details.apply_saved_details(JobId(1), Ok(applied)),
         Ok(ReviewSaved {
             toast: "Saved 2 details.".into(),
             refresh: true,

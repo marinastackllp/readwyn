@@ -273,7 +273,10 @@ health-fetch-saved = { $count ->
    *[other] 已儲存 { $shown } 項詳細資訊。
 }
 health-fetch-saved-left-out = { $count ->
-   *[other] { $saved }有 { $shown } 項詳細資訊未儲存：欄位已有值，或書籍已不在書庫中。
+   *[other] { $saved }有 { $shown } 項詳細資訊未儲存：欄位已有值。
+}
+health-fetch-covers-gone = { $count ->
+   *[other] 有 { $shown } 張封面未能儲存。請重新取得。
 }
 health-panel-reading-files = 正在讀取書庫的檔案：還剩 { $left } 個。
 health-panel-files-not-read = { $count ->

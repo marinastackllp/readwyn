@@ -2,7 +2,8 @@ use ryn_api::health::{
     AddChoice, Check, Findings, FixPreview, FoundDetails, LibraryHealth, MergePlan,
 };
 use ryn_api::{
-    AddReport, ApiResult, Backend, BookDetail, BookId, CoverImage, Job, JobId, LibraryId,
+    AddReport, ApiResult, AppliedFound, Backend, BookDetail, BookId, CoverImage, Job, JobId,
+    LibraryId,
 };
 
 use super::fetch::{BulkStart, SaveDetailsRequest};
@@ -159,7 +160,7 @@ pub fn begin_save_details(
     stores: &OpenStores,
     library: &LibraryId,
     request: SaveDetailsRequest,
-) -> OpenStore<ApiResult<u32>> {
+) -> OpenStore<ApiResult<AppliedFound>> {
     let touched = Touched::found_details(library, &request.picks);
     stores.begin_change_without_limit(touched, move |backend| {
         backend.apply_found_details(request.job, &request.picks)

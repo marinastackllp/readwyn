@@ -58,3 +58,6 @@ covers-replaced = { $count ->
 covers-changed-since = { $count ->
    *[other] 표지 { $shown }장은 검색 후 변경되어 그대로 유지됩니다.
 }
+covers-gone = { $count ->
+   *[other] 표지 { $shown }장을 저장하지 못했습니다. 다시 가져오세요.
+}

@@ -86,3 +86,8 @@ covers-changed-since = { $count ->
     [many] { $shown } couvertures ont changé depuis la recherche et restent.
    *[other] { $shown } couvertures ont changé depuis la recherche et restent.
 }
+covers-gone = { $count ->
+    [one] { $shown } couverture n’a pas pu être enregistrée. Récupérez-la à nouveau.
+    [many] { $shown } couvertures n’ont pas pu être enregistrées. Récupérez-les à nouveau.
+   *[other] { $shown } couvertures n’ont pas pu être enregistrées. Récupérez-les à nouveau.
+}

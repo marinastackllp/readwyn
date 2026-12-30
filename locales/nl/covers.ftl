@@ -72,3 +72,7 @@ covers-changed-since = { $count ->
     [one] 1 omslag is sinds de zoekopdracht gewijzigd en blijft behouden.
    *[other] { $shown } omslagen zijn sinds de zoekopdracht gewijzigd en blijven behouden.
 }
+covers-gone = { $count ->
+    [one] 1 omslag kon niet worden bewaard. Haal hem opnieuw op.
+   *[other] { $shown } omslagen konden niet worden bewaard. Haal ze opnieuw op.
+}

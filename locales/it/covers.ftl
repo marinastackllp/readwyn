@@ -86,3 +86,8 @@ covers-changed-since = { $count ->
     [many] { $shown } di copertine sono cambiate dopo la ricerca e restano.
    *[other] { $shown } copertine sono cambiate dopo la ricerca e restano.
 }
+covers-gone = { $count ->
+    [one] Impossibile salvare 1 copertina. Recuperala di nuovo.
+    [many] Impossibile salvare { $shown } di copertine. Recuperale di nuovo.
+   *[other] Impossibile salvare { $shown } copertine. Recuperale di nuovo.
+}

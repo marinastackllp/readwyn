@@ -2115,15 +2115,23 @@ impl ryn_api::PartialBackend for Fake {
     fn set_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         self.stores(format!("not duplicates: {}", books.len()))
     }
-    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<u32> {
-        self.stores(format!("covers: {}", books.len())).map(|()| 1)
+    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {
+        self.stores(format!("covers: {}", books.len()))
+            .map(|()| AppliedFound {
+                saved: 1,
+                ..AppliedFound::default()
+            })
     }
     fn apply_found_details(
         &self,
         _: JobId,
         picks: &[ryn_api::health::FieldPick],
-    ) -> ApiResult<u32> {
-        self.stores(format!("details: {}", picks.len())).map(|()| 1)
+    ) -> ApiResult<AppliedFound> {
+        self.stores(format!("details: {}", picks.len()))
+            .map(|()| AppliedFound {
+                saved: 1,
+                ..AppliedFound::default()
+            })
     }
     fn undo_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         self.undone_not_duplicates

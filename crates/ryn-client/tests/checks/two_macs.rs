@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection, CoverSource,
-    ErrorKind, FacetKind, FileHash, FileOpening, Filter, HighlightChange, HighlightColor,
-    ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges,
-    ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource, StatusFilter, Target,
-    UpdateKind,
+    Annotation, AppliedFound, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection,
+    CoverSource, ErrorKind, FacetKind, FileHash, FileOpening, Filter, HighlightChange,
+    HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
+    PendingChanges, ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource,
+    StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -4891,7 +4891,8 @@ fn an_admin_mac_fetches_the_missing_details_on_the_mac_of_the_library() {
     assert!(found.changes.is_empty(), "{found:?}");
     assert_eq!(found.kept.len() as u32, findings.total);
     assert!(found.kept.iter().all(|k| k.reason == DetailsKept::NotFound));
-    assert_eq!(b.client.apply_found_details(job.id, &[]).unwrap(), 0);
+    let applied = b.client.apply_found_details(job.id, &[]).unwrap();
+    assert_eq!(applied, AppliedFound::default());
 }
 
 #[test]

@@ -158,6 +158,14 @@ pub struct EditReport {
     pub changed_fields: Vec<String>,
 }
 
+/// The ticked items of a book that is not in the library any more are in no count.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppliedFound {
+    pub saved: u32,
+    pub changed_since: u32,
+    pub covers_gone: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MetadataLookup {
     pub sources_used: Vec<String>,

@@ -100,7 +100,11 @@ impl DetailCalls for Core {
         self.as_details().found(job)
     }
 
-    fn apply_found_covers(&self, job: ryn_api::JobId, books: &[BookId]) -> ApiResult<u32> {
+    fn apply_found_covers(
+        &self,
+        job: ryn_api::JobId,
+        books: &[BookId],
+    ) -> ApiResult<ryn_api::AppliedFound> {
         self.as_details().apply_found(job, books)
     }
 

@@ -164,19 +164,25 @@ impl PartialBackend for TheLibrary {
         books.retain(|detail| !merge.others.contains(&detail.row.id));
         Ok(())
     }
-    fn apply_found_details(&self, _: JobId, picks: &[FieldPick]) -> ApiResult<u32> {
+    fn apply_found_details(&self, _: JobId, picks: &[FieldPick]) -> ApiResult<AppliedFound> {
         let mut books: Vec<BookId> = picks.iter().map(|pick| pick.book).collect();
         books.dedup();
         for book in books {
             self.write(book, |detail| detail.genres.push("Classics".into()));
         }
-        Ok(picks.len() as u32)
+        Ok(AppliedFound {
+            saved: picks.len() as u32,
+            ..AppliedFound::default()
+        })
     }
-    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<u32> {
+    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {
         for book in books {
             self.write(*book, |detail| set_cover(detail, FOUND));
         }
-        Ok(books.len() as u32)
+        Ok(AppliedFound {
+            saved: books.len() as u32,
+            ..AppliedFound::default()
+        })
     }
     fn books_details(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<BooksDetails> {
         if !matches!(*self.load.lock().unwrap(), Load::Answers) {

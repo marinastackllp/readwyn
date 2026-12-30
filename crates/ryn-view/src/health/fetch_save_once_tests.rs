@@ -24,7 +24,7 @@ fn save_works_again_after_an_error() {
     let request = run.begin_save();
     let error = ApiError::other("The disk is full.");
     assert_eq!(
-        run.apply_saved_details(RUN, Err(error.clone()), 1),
+        run.apply_saved_details(RUN, Err(error.clone())),
         Err(error.clone())
     );
     assert_eq!(run, reviewing_run());
@@ -33,13 +33,17 @@ fn save_works_again_after_an_error() {
 
 #[test]
 fn the_reply_of_an_older_run_keeps_the_run_of_now() {
-    for reply in [Ok(1), Err(ApiError::other("The disk is full."))] {
+    let applied = AppliedFound {
+        saved: 1,
+        ..AppliedFound::default()
+    };
+    for reply in [Ok(applied), Err(ApiError::other("The disk is full."))] {
         let now = FetchDetails {
             job: Some(JobId(2)),
             ..run()
         };
         let mut run = now.clone();
-        let applied = run.apply_saved_details(RUN, reply.clone(), 1);
+        let applied = run.apply_saved_details(RUN, reply.clone());
         assert_eq!(run, now);
         assert_eq!(
             applied.map(|then| then.toast),

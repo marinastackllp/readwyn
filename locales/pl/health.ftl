@@ -373,10 +373,16 @@ health-fetch-saved = { $count ->
    *[other] Zapisano { $shown } szczegółu.
 }
 health-fetch-saved-left-out = { $count ->
-    [one] { $saved } Nie zapisano 1 szczegółu: pole ma już wartość albo książki nie ma już w bibliotece.
-    [few] { $saved } Nie zapisano { $shown } szczegółów: pola mają już wartość albo książek nie ma już w bibliotece.
-    [many] { $saved } Nie zapisano { $shown } szczegółów: pola mają już wartość albo książek nie ma już w bibliotece.
-   *[other] { $saved } Nie zapisano { $shown } szczegółu: pola mają już wartość albo książek nie ma już w bibliotece.
+    [one] { $saved } Nie zapisano 1 szczegółu: pole ma już wartość.
+    [few] { $saved } Nie zapisano { $shown } szczegółów: pola mają już wartość.
+    [many] { $saved } Nie zapisano { $shown } szczegółów: pola mają już wartość.
+   *[other] { $saved } Nie zapisano { $shown } szczegółu: pola mają już wartość.
+}
+health-fetch-covers-gone = { $count ->
+    [one] Nie udało się zapisać 1 okładki. Pobierz ją ponownie.
+    [few] Nie udało się zapisać { $shown } okładek. Pobierz je ponownie.
+    [many] Nie udało się zapisać { $shown } okładek. Pobierz je ponownie.
+   *[other] Nie udało się zapisać { $shown } okładki. Pobierz je ponownie.
 }
 health-panel-reading-files = Odczytywanie plików biblioteki: pozostało { $left }.
 health-panel-files-not-read = { $count ->

@@ -58,3 +58,6 @@ covers-replaced = 已替换 { $count ->
 covers-changed-since = { $count ->
    *[other] 查找后有 { $shown } 张封面已更改，将保持不变。
 }
+covers-gone = { $count ->
+   *[other] 有 { $shown } 张封面未能保存。请重新获取。
+}

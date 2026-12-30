@@ -304,8 +304,12 @@ health-fetch-saved = { $count ->
    *[other] { $shown } Details gespeichert.
 }
 health-fetch-saved-left-out = { $count ->
-    [one] { $saved } 1 Detail wurde nicht gespeichert: Das Feld hat bereits einen Wert, oder das Buch ist nicht mehr in der Bibliothek.
-   *[other] { $saved } { $shown } Details wurden nicht gespeichert: Die Felder haben bereits einen Wert, oder die Bücher sind nicht mehr in der Bibliothek.
+    [one] { $saved } 1 Detail wurde nicht gespeichert: Das Feld hat bereits einen Wert.
+   *[other] { $saved } { $shown } Details wurden nicht gespeichert: Die Felder haben bereits einen Wert.
+}
+health-fetch-covers-gone = { $count ->
+    [one] 1 Cover konnte nicht gespeichert werden. Rufe es erneut ab.
+   *[other] { $shown } Cover konnten nicht gespeichert werden. Rufe sie erneut ab.
 }
 health-panel-reading-files = Dateien der Bibliothek werden gelesen: { $left } übrig.
 health-panel-files-not-read = { $count ->

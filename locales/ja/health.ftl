@@ -275,7 +275,10 @@ health-fetch-saved = { $count ->
    *[other] { $shown }件の詳細を保存しました。
 }
 health-fetch-saved-left-out = { $count ->
-   *[other] { $saved }{ $shown }件の詳細は保存しませんでした。フィールドにすでに値があるか、本がもうライブラリにありません。
+   *[other] { $saved }{ $shown }件の詳細は保存しませんでした。フィールドにすでに値があります。
+}
+health-fetch-covers-gone = { $count ->
+   *[other] { $shown }枚の表紙を保存できませんでした。もう一度取得してください。
 }
 health-panel-reading-files = ライブラリのファイルを読み込み中です。残り{ $left }。
 health-panel-files-not-read = { $count ->
