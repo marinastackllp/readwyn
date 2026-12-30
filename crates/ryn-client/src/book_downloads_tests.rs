@@ -10,8 +10,10 @@ fn a_full_disk_is_the_one_of_the_computer_that_has_the_library() {
     assert_eq!(fault_of(&full, false), Some(LibraryFault::DiskFull));
     assert_eq!(fault_of(&full, true), Some(LibraryFault::LibraryDiskFull));
     // The other computer can have another language.
-    let marked = ApiError::new(ErrorKind::Io, "Fast voll").marked(ErrorMark::AlmostOutOfSpace);
-    assert_eq!(fault_of(&marked, true), Some(LibraryFault::LibraryDiskFull));
+    for mark in [ErrorMark::AlmostOutOfSpace, ErrorMark::DiskFull] {
+        let marked = ApiError::new(ErrorKind::Io, "Voll").marked(mark);
+        assert_eq!(fault_of(&marked, true), Some(LibraryFault::LibraryDiskFull));
+    }
 }
 
 #[test]
@@ -32,7 +34,7 @@ fn only_a_report_without_the_book_is_a_refusal() {
         ..AddReport::default()
     };
     let failed = AddReport {
-        failed: vec![(file, "why".to_owned())],
+        failed: vec![(file, ApiError::other("why"))],
         ..AddReport::default()
     };
     assert_eq!(refusal(&added), None);

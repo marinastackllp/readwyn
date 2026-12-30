@@ -63,6 +63,7 @@ fn a_late_audiobook_state_of_the_library_before_keeps_the_shown_book_asking() {
     let creating = AudiobookState::Creating {
         percent: 12,
         seconds_left: None,
+        voice_id: String::new(),
         voice: None,
         automatic: false,
     };

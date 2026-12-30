@@ -48,6 +48,11 @@ pub(crate) fn audiobook_create(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let ended = ctx.work(Work {
         here: create,
         forget_failure: || Ok(api.stop_audiobook(&library.id, book)?),
+        runs: || {
+            let state = api.audiobook(&library.id, book);
+            matches!(state, Ok(AudiobookState::Creating { voice: Some(voice), voice_id, .. })
+                if voice.id == voice_id)
+        },
         step,
         args: &["--library", &library.id.0, "audiobook", "create", &id],
         again: &again,
@@ -237,6 +242,7 @@ pub(crate) fn dictionary_download(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let ended = ctx.work(Work {
         here: || Ok(api.download_dictionary(&found.name)?),
         forget_failure: || Ok(api.stop_dictionary_download(&found.name)?),
+        runs: || matches!(step(), Ok(Waited::Running(_))),
         step,
         args: &["dictionary", "download", &found.name],
         again: &again,

@@ -3,9 +3,9 @@
 // the LICENSE-APACHE file) or the MIT license (found in
 // the LICENSE-MIT file), at your option.
 
-use crate::node::PlatformNode;
+use crate::{cursor, node::PlatformNode};
 use accesskit::{ActionHandler, ActionRequest};
-use accesskit_consumer::{FullNodeId, Tree};
+use accesskit_consumer::{FullNodeId, NodeRef, Tree};
 use hashbrown::HashMap;
 use objc2::rc::{Id, WeakId};
 use objc2_app_kit::*;
@@ -36,6 +36,8 @@ pub(crate) struct Context {
     pub(crate) tree: RefCell<Tree>,
     pub(crate) action_handler: Rc<dyn ActionHandlerNoMut>,
     platform_nodes: RefCell<HashMap<FullNodeId, Id<PlatformNode>>>,
+    /// Readwyn: where VoiceOver is (READWYN.md, "The cursor of VoiceOver").
+    pub(crate) reached: RefCell<cursor::Reached<FullNodeId>>,
     pub(crate) mtm: MainThreadMarker,
 }
 
@@ -63,6 +65,7 @@ impl Context {
             tree: RefCell::new(tree),
             action_handler,
             platform_nodes: RefCell::new(HashMap::new()),
+            reached: RefCell::new(cursor::Reached::new()),
             mtm,
         })
     }
@@ -83,9 +86,22 @@ impl Context {
         platform_nodes.remove(&id)
     }
 
+    /// Readwyn: for VoiceOver see `cursor::focus_of`. Each other client gets the focused node itself.
+    pub(crate) fn focus_of<'a>(&self, focus: NodeRef<'a>) -> NodeRef<'a> {
+        if voiceover_runs() {
+            cursor::focus_of(focus)
+        } else {
+            focus
+        }
+    }
+
     pub(crate) fn do_action(&self, request: ActionRequest) {
         self.action_handler.do_action(request);
     }
+}
+
+pub(crate) fn voiceover_runs() -> bool {
+    unsafe { NSWorkspace::sharedWorkspace().isVoiceOverEnabled() }
 }
 
 impl Drop for Context {

@@ -142,8 +142,8 @@ server-fallback-name = { $system ->
 server-network-wifi = Wi-Fi
 server-network-ethernet = Ethernet
 server-libraries-held = { $system ->
-    [mac] Otro proceso tiene abiertas las bibliotecas de esta Mac.
-   *[other] Otro proceso tiene abiertas las bibliotecas de este equipo.
+    [mac] Otra copia de { -brand-name } está usando las bibliotecas de esta Mac.
+   *[other] Otra copia de { -brand-name } está usando las bibliotecas de este equipo.
 }
 server-cannot-listen = El servidor de { -brand-name } no puede usar el puerto { $port }. Cierra el programa que lo usa o elige otro puerto.
 server-catalogue-cannot-listen = El catálogo no puede usar el puerto { $port }. Cierra el programa que lo usa o elige otro puerto.

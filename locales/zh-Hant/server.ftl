@@ -112,8 +112,8 @@ server-fallback-name = { $system ->
 server-network-wifi = Wi-Fi
 server-network-ethernet = 乙太網路
 server-libraries-held = { $system ->
-    [mac] 另一個處理程序正在使用這台 Mac 的書庫。
-   *[other] 另一個處理程序正在使用這台電腦的書庫。
+    [mac] 另一個 { -brand-name } 正在使用這台 Mac 的書庫。
+   *[other] 另一個 { -brand-name } 正在使用這台電腦的書庫。
 }
 server-cannot-listen = { -brand-name } 伺服器無法使用連接埠 { $port }。請關閉使用該連接埠的程式，或選擇其他連接埠。
 server-catalogue-cannot-listen = 書目無法使用連接埠 { $port }。請關閉使用該連接埠的程式，或選擇其他連接埠。

@@ -63,6 +63,7 @@ core-format-already = 이 책에는 이미 { $format } 파일이 있습니다.
 core-no-book-file = { $title }에 책 파일이 없습니다
 core-no-text-to-count = 이 책에는 셀 텍스트가 없습니다. 단어 수와 페이지 수는 그대로 유지됩니다.
 core-book-gone = 이 책은 더 이상 서재에 없습니다. 다른 책을 선택하십시오.
+core-highlight-gone = 이 하이라이트는 더 이상 책에 없습니다. 다른 하이라이트를 선택하십시오.
 core-page-too-large = 페이지가 너무 커서 표시할 수 없습니다: { $width } x { $height }픽셀. 페이지를 넘겨 계속 읽으십시오.
 core-page-damaged = 페이지가 손상되었거나 이미지가 아닙니다. 페이지를 넘겨 계속 읽으십시오.
 core-page-too-complex = 페이지가 너무 복잡하여 표시할 수 없습니다. 페이지를 넘겨 계속 읽으십시오.
@@ -240,7 +241,7 @@ core-calibre-not-read = { $folder }을(를) 읽을 수 없습니다: metadata.db
 core-calibre-too-large = { $folder }을(를) 가져올 수 없습니다: metadata.db 파일에 { -brand-name }이(가) 읽을 수 있는 것보다 많은 데이터가 있습니다. calibre에서 서재를 열어 확인하거나 다른 폴더를 선택하십시오.
 core-calibre-library-name = calibre 서재
 core-import-stopped = 가져오기가 끝나기 전에 중단되었습니다. 다시 시작하십시오.
-core-call-not-run = 호출이 실행되기 전에 서재가 다른 프로세스로 옮겨졌습니다. 잠시 후 다시 시도하십시오.
+core-call-not-run = 서재가 잠시 사용 중이었습니다. 다시 시도하십시오.
 core-libraries-moving = 서재가 앱과 { -brand-name } 서버 사이에서 이동하는 중입니다. 잠시 후 다시 시도하십시오.
 core-image-not-image = { $what ->
     [spine] 책등이 JPEG, PNG 또는 GIF 이미지가 아닙니다. 다른 이미지를 선택하십시오.

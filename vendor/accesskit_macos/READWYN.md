@@ -10,7 +10,7 @@ The page of the reader gives VoiceOver its headings, its tables, and the languag
 
 ## The changes
 
-Each change carries a comment that starts with "Readwyn:". All are in `src/node.rs`.
+Each change carries a comment that starts with "Readwyn:". They are in `src/node.rs`, if the text names no other file.
 
 - `Role::Heading` is the role "AXHeading". The value of a heading is its level, as a number.
 - A node of the role `Table`, `Grid`, or `TreeGrid` answers `accessibilityRows` with its children of the role `Row`, `accessibilityRowCount` and `accessibilityColumnCount` with its `row_count` and `column_count`, `accessibilityColumnHeaderUIElements` with the cells of the role `ColumnHeader` of its rows, and `accessibilityCellForColumn:row:` with the cell of that `row_index` and `column_index`.
@@ -47,3 +47,18 @@ VoiceOver sends the search of its rotor (`AXUIElementsForSearchPredicate`) only 
   - `Role::Math` has no subrole. VoiceOver said nothing for a group "AXDocumentMath" without the maths attributes of WebKit; a plain group gives the words of the formula in its line.
   - A `List` in a document has the subrole "AXContentList", as a list of a web page. VoiceOver says "list 3 items" and each item once. Without it, it said "A soft linen cloth group (1 of 3)" and then the line again.
 - VoiceOver scrolls an element of web content into view with `AXScrollToVisible` only if the element lists the action. Without the action, VoiceOver moved its cursor to a heading and left the page where it was. GPUI gives the action to the nodes of a document that stand for a run (`vendor/gpui/READWYN.md`, "A tree for screen readers").
+
+## The cursor of VoiceOver
+
+VoiceOver has a cursor of its own. VO-A (read all) starts at that cursor, and not at the caret of the document. If the cursor is on the document itself, VO-A starts at the first line of the document. This is the rule of Apple: VO-A reads "from the top" without an interaction with the document, and "from the VoiceOver cursor to the bottom" after it (https://support.apple.com/guide/voiceover/vo2706/mac). VoiceOver asks the reader to show each line that it reads, so the reader follows VoiceOver and stores the place.
+
+A page turn of the user moved the caret but not the cursor of VoiceOver. A new reading then went back to the old page, and the reader stored the old place. On 2026-12-30 in `readwyn-vm` (macOS 27.2), these messages did not move the cursor: `AXFocusedUIElementChanged` for the line while the focused element was the document, and `AXLayoutChanged` with the line in `AXUIElements`. This moves it: `AXFocusedUIElementChanged` for the line, while `accessibilityFocusedUIElement` answers that line. VoiceOver ignores this message for a line that it read before (a turn back, or Tab and Shift-Tab), because it knows the element. So the line gets a new element first.
+
+The document names the line where a new reading must start, also while text is selected (`details`, `Window::a11y_cursor_goes_to` of GPUI): the line or the picture that VoiceOver read last, if it shows, else the start of what shows. It names nothing if a chapter opens at its first line, during a turn or a scroll, before the frame of a jump, and while the voice of the reader speaks. The adapter keeps no line of its own: a line that it kept took VoiceOver back to an old place after a jump to the start of a chapter.
+
+- `src/cursor.rs` is the rule, without an AppKit type: `crates/ryn-ui-layout/tests/checks/accessibility.rs` includes it with `#[path]`, with its unit tests (`cursor_tests`). In a document, the element that has the focus is the line in `details`, else the document (`focus_of`).
+- `src/context.rs`: only while VoiceOver runs, the focused element is the line (`isVoiceOverEnabled` of `NSWorkspace`, a feature of `objc2-app-kit` in `Cargo.toml`). Each client gets it then. Without VoiceOver, each client gets the document.
+- `src/event.rs`: if the document names a line that VoiceOver did not reach, or if the focus comes to the document, `move_cursor` gives the line a new element and posts `AXFocusedUIElementChanged` for it. `Reached` holds the lines that VoiceOver reached (`AXScrollToVisible` in `src/node.rs`): the document names each of them a moment later, and a message then would take VoiceOver back during a reading. A new layout can remove the element of a line: VoiceOver then goes to the document, and `Reached` forgets the line.
+- The line can be above the view: at the blank end of a chapter in the view Scroll, it is the last line. If VoiceOver reaches the line that the document names, the reader does not move (`Reached::Asked` of `crates/ryn-ui/src/reader/canvas_a11y.rs`).
+- The adapter cannot tell VO-A on the document after "stop interacting" from a wish of the user to go to the top: VoiceOver sends the same messages. VO-A then reads from the first line, as Apple states and as Safari does (seen in the same VM).
+- Only VoiceOver itself shows what a message does, so no test covers `move_cursor`. The tests of the place are `crates/ryn-ui/src/reader/listen_voiceover_tests.rs`, and the tests with "cursor_of_voiceover" of `crates/ryn-view/src/reader/place_read_on_after_a_move_tests.rs` and of `crates/ryn-ui-layout/tests/checks/reader_page.rs`.

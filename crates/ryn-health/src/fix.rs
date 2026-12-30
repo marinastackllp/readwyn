@@ -122,8 +122,7 @@ pub(crate) fn preview(
             let row = rows
                 .iter()
                 .find(|r| r.id == *book)
-                // Not UI text: an error for developers: the app names only a book of the check.
-                .ok_or_else(|| ApiError::not_found(format!("no book {book}")))?;
+                .ok_or_else(|| ApiError::not_found(text!("core-book-gone")))?;
             let spellings = spellings_of(rows);
             let names: &BTreeMap<String, Vec<BookId>> = finding_name(row, &spellings)
                 .map(|(_, names)| names)
@@ -196,8 +195,7 @@ pub(crate) fn events(rows: &[HealthRow], changes: &[FixChange]) -> ApiResult<Vec
     for change in changes {
         let row = by_id
             .get(&change.book.0)
-            // Not UI text: an error for developers: the app names only a book of the check.
-            .ok_or_else(|| ApiError::not_found(format!("no book {}", change.book)))?;
+            .ok_or_else(|| ApiError::not_found(text!("core-book-gone")))?;
         let now = match change.field {
             FixField::Title => row.title.clone(),
             FixField::Authors => row.authors.join(JOIN),

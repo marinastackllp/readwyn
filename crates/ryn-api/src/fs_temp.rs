@@ -148,13 +148,18 @@ fn put(path: &Path, contents: &[u8], sync: fn(&fs::File) -> io::Result<()>) -> i
 /// A file that several processes change through [`replace`] has its lock in a file of its own: the
 /// rename puts a new file at the path, and the lock of the old file would not hold the new one.
 pub fn hold_lock(path: &Path) -> Option<fs::File> {
-    fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path)
-        .ok()
-        .filter(|file| file.lock().is_ok())
+    lock_file(path).filter(|file| file.lock().is_ok())
+}
+
+/// `None` also if another process holds the lock now.
+pub fn hold_free_lock(path: &Path) -> Option<fs::File> {
+    lock_file(path).filter(|file| file.try_lock().is_ok())
+}
+
+fn lock_file(path: &Path) -> Option<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.create(true).truncate(false).write(true);
+    options.open(path).ok()
 }
 
 /// The App Sandbox of macOS lets the app write the chosen file only, not a temporary file beside

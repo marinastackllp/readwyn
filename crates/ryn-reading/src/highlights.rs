@@ -372,8 +372,7 @@ fn found(store: &Store, book: BookId, id: &str, page_count: Option<u32>) -> ApiR
         .cache()
         .annotation(book, id)
         .map_err(store_error)?
-        // Not UI text: an error for developers: the app names only a highlight of the list.
-        .ok_or_else(|| ApiError::not_found(format!("no highlight {id}")))?;
+        .ok_or_else(|| ApiError::not_found(ryn_text::text!("core-highlight-gone")))?;
     annotation.page = annotation
         .location
         .as_ref()

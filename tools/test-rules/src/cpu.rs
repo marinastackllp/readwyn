@@ -2,7 +2,8 @@
 //! Give a work about ten times the CPU time of a quiet run under nextest: at a load of about 100, a
 //! work of 2.4 s took 10 s.
 //! `cargo test` runs the tests of a binary as threads of one process, so there only the thread of
-//! the work counts, and the budget holds on the clock too.
+//! the work counts, and the budget holds on the clock too. For a work that waits for the disk, take
+//! [`assert_linear`]: a slow disk goes over the budget.
 
 use std::time::Duration;
 

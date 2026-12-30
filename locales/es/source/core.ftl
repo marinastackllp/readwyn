@@ -63,6 +63,7 @@ core-format-already = The book has a { $format } file already.
 core-no-book-file = { $title } has no book file
 core-no-text-to-count = The book has no text to count. Its word count and page count stay as they were.
 core-book-gone = The book is no longer in the library. Choose another book.
+core-highlight-gone = The highlight is no longer in the book. Choose another highlight.
 core-page-too-large = The page is too large to show: { $width } x { $height } pixels. Turn the page to read on.
 core-page-damaged = The page is damaged, or it isn’t a picture. Turn the page to read on.
 core-page-too-complex = The page is too complex to show. Turn the page to read on.
@@ -246,7 +247,7 @@ core-calibre-not-read = { $folder } cannot be read: its file metadata.db is dama
 core-calibre-too-large = { $folder } cannot be imported: its file metadata.db holds more data than { -brand-name } can read. Open the library in calibre to check it, or choose another folder.
 core-calibre-library-name = Calibre Library
 core-import-stopped = The import stopped before its end. Start it again.
-core-call-not-run = The libraries moved to another process before the call ran. Try again in a moment.
+core-call-not-run = The libraries were busy for a moment. Try again.
 core-libraries-moving = The libraries are moving to or from { -brand-name } server. Try again in a moment.
 core-image-not-image = { $what ->
     [spine] The spine is not a JPEG, PNG, or GIF image. Choose another image.
