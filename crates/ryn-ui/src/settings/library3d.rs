@@ -241,7 +241,7 @@ impl SettingsWindow {
             .caret()
             .pressed(open)
             .build(t);
-            let button = menu_button(button, spoken, open)
+            let button = menu_button(button, spoken.clone(), open)
                 .debug_selector(move || format!("library3d-tier-{index}"))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.toggle_menu(menu_key.clone(), cx)
@@ -250,7 +250,8 @@ impl SettingsWindow {
                 let mut m = ui::menu(
                     t,
                     SharedString::from(format!("library3d-tier-menu-{index}")),
-                );
+                )
+                .a11y(gpui::A11y::labeled(gpui::Role::Menu, spoken));
                 for (i, item) in tier_items(&stored, books).into_iter().enumerate() {
                     let tier = item.tier;
                     let id = library.id.clone();
