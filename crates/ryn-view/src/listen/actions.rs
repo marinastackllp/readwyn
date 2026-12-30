@@ -56,18 +56,10 @@ pub fn begin_remove_pack(stores: &OpenStores, pack: String) -> OpenStore<ApiResu
 }
 
 fn voices_not_removed(error: ApiError) -> ApiError {
-    // This message already says that the voices stay.
-    if error.message == text!("core-voices-not-removed") {
-        return error;
-    }
     not_done(|reason| text!("listen-voices-not-removed", reason = reason))(error)
 }
 
 fn audiobook_not_removed(error: ApiError) -> ApiError {
-    // This message already says that the audiobook stays.
-    if error.message == text!("core-audiobook-not-removed") {
-        return error;
-    }
     not_done(|reason| text!("listen-audiobook-not-removed", reason = reason))(error)
 }
 

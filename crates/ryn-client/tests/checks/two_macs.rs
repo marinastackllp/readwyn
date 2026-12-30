@@ -673,6 +673,29 @@ fn a_reading_mac_deletes_a_highlight_and_brings_it_back() {
 }
 
 #[test]
+fn an_undo_in_a_kept_book_while_the_other_mac_is_away_gives_a_complete_message() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_a_book();
+    b.pair_with(&a, Level::Reading);
+    let highlight = highlighted(&b, &library, book);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    a.server.release();
+    b.client.open_reader(&library, book).unwrap();
+    let error = b
+        .client
+        .restore_highlight(&library, book, &highlight)
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        ryn_text::text!("client-highlight-cannot-come-back")
+    );
+    assert_eq!(error.mark, Some(ryn_api::ErrorMark::SaysWhatFailed));
+}
+
+#[test]
 fn a_reading_mac_sets_and_removes_a_bookmark() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");

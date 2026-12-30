@@ -671,13 +671,7 @@ impl Listening {
         } else {
             Err(std::io::Error::from(std::io::ErrorKind::NotFound))
         };
-        removed.map_err(|e| match ryn_api::fault::Fault::of_io(&voices, &e) {
-            Some(fault) => fault.error(),
-            None => {
-                log::warn!("the removal of the voices: {}: {e}", voices.display());
-                ApiError::other(text!("core-voices-not-removed"))
-            }
-        })
+        removed.map_err(|e| not_removed(&voices, &e, text!("core-voices-not-removed")))
     }
 
     fn other_voices(
@@ -1545,17 +1539,21 @@ fn rename_away(dir: &Path) -> ApiResult<Option<PathBuf>> {
         return Ok(None);
     }
     let removed = parent.join(ryn_api::fs_temp::temporary_name(&name.to_string_lossy()));
-    ryn_api::fs_retry::rename(dir, &removed).map_err(|e| not_removed(dir, &e))?;
-    ryn_api::fs_temp::sync_folder_checked(parent).map_err(|e| not_removed(parent, &e))?;
+    ryn_api::fs_retry::rename(dir, &removed).map_err(|e| audiobook_stays(dir, &e))?;
+    ryn_api::fs_temp::sync_folder_checked(parent).map_err(|e| audiobook_stays(parent, &e))?;
     Ok(Some(removed))
 }
 
-fn not_removed(path: &Path, error: &std::io::Error) -> ApiError {
+fn audiobook_stays(path: &Path, error: &std::io::Error) -> ApiError {
+    not_removed(path, error, text!("core-audiobook-not-removed"))
+}
+
+fn not_removed(path: &Path, error: &std::io::Error, message: &str) -> ApiError {
     match ryn_api::fault::Fault::of_io(path, error) {
         Some(fault) => fault.error(),
         None => {
-            log::warn!("the removal of an audiobook: {}: {error}", path.display());
-            ApiError::other(text!("core-audiobook-not-removed"))
+            log::warn!("the removal of {}: {error}", path.display());
+            ApiError::other(message).marked(ryn_api::ErrorMark::SaysWhatFailed)
         }
     }
 }

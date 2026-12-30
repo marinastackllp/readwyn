@@ -235,13 +235,9 @@ pub fn undo_delete(
 ) -> ApiResult<()> {
     backend
         .restore_highlight(&target.library, target.book, annotation)
-        .map_err(|error| {
-            // This message already says that the highlight does not come back.
-            if error.message == text!("client-highlight-cannot-come-back") {
-                return error;
-            }
-            not_done(|reason| text!("reader-highlight-not-restored", reason = reason))(error)
-        })
+        .map_err(not_done(|reason| {
+            text!("reader-highlight-not-restored", reason = reason)
+        }))
 }
 
 /// While the other Mac cannot be reached, the banner of the library says so already.
