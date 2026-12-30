@@ -1,6 +1,7 @@
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use ryn_api::Script;
 use ryn_view::languages::actions;
+use ryn_view::reader::place::setting_not_saved;
 
 use super::{ReaderView, Touched, color};
 use crate::languages::fonts;
@@ -145,7 +146,7 @@ impl ReaderView {
         self.store(
             cx,
             Touched::default(),
-            move |backend| actions::close_offer(backend, &language),
+            move |backend| actions::close_offer(backend, &language).map_err(setting_not_saved),
             |_, (), cx| publish(Change::Languages, cx),
         );
     }

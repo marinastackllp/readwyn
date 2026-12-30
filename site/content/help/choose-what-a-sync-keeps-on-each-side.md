@@ -40,7 +40,7 @@ This switch is on unless you turn it off. The review and Settings › E-readers 
 ## Status, rating, and shelves
 
 - Status: "Reading" is reading on the e-reader, and "Read" is finished. "To read", "Next up", and "Did not finish" are unread on the e-reader. A book that is unread on the e-reader becomes "To read" in Readwyn.
-- Rating: a half star in Readwyn rounds up to a whole star on the e-reader.
+- Rating: a part of a star in Readwyn rounds up to a whole star on the e-reader.
 - Shelves: a shelf in Readwyn is a collection of the same name on a Kobo or on a classic Kindle. A shelf named "Wishlist" or "ReadingList" stays in Readwyn, because the Kobo keeps these names for its own lists.
 
 ## What a sync never changes

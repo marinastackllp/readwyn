@@ -12,7 +12,7 @@ use ryn_view::settings::state::Tab;
 
 type Shared = Arc<Mutex<Vec<ScriptFont>>>;
 
-fn in_english_for_tamil() {
+pub fn in_english_for_tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "en".to_owned(),
         wanted: "ta".to_owned(),
@@ -23,7 +23,7 @@ fn in_english_for_tamil() {
     );
 }
 
-fn script_fonts(ready: bool) -> Vec<ScriptFont> {
+pub fn script_fonts(ready: bool) -> Vec<ScriptFont> {
     Script::ALL
         .into_iter()
         .map(|script| ScriptFont {

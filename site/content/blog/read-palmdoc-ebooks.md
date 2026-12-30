@@ -2,7 +2,7 @@
 title = "How to read old Palm ebooks (.pdb, .prc) and Open eBook files today"
 description = "A .pdb ebook can be PalmDOC, Mobipocket, eReader, Plucker or another Palm format. How to tell which, what opens each today, and why to keep the original."
 date = 2026-10-31
-updated = 2026-12-23
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -96,4 +96,4 @@ That title is the Palm database name, so Ivanhoe arrives as "IVANHOE", and a Pal
 
 Readwyn's tests convert ten real PalmDOC books and one real OEB book, a 2003 IDPF sample of Wuthering Heights, and two spreads of each were captured in the reader and checked. Two of the PalmDOC books, `.prc` files from MobileRead, turned out to hold HTML instead of plain text, and the first converter showed their tags as words on the page. The next version reads them as HTML, which is the case for keeping originals in small.
 
-Readwyn doesn't read eReader, Plucker, iSilo, zTXT or TealDoc files, whatever the extension. Chosen with "Add books", such a file fails with "not an EPUB, MOBI, PDF, OEB, or comic file". Dropped on the window, it is marked "Skipped". A file with DRM keeps only its original. A file that fails to convert does too, and a later version of the converter tries it again. "Send to device" puts the EPUB 3 on a Kobo, as a KEPUB unless you turn that off, and makes a MOBI file from it for a Kindle that connects as a USB drive.
+Readwyn doesn't read eReader, Plucker, iSilo, zTXT or TealDoc files, whatever the extension. Chosen with "Add books", such a file fails with "not an EPUB, MOBI, PDF, OEB, or comic file". Dropped on the window, it is marked "Skipped". A file with DRM keeps only its original. A file that fails to convert does too, and a later version of the converter tries it again. "Send to device" puts the EPUB 3 on a Kobo, as a KEPUB unless you turn that off, and makes a MOBI file from it for a Kindle.
