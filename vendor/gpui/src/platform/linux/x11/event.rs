@@ -128,6 +128,12 @@ pub(crate) fn focus_changes_window(mode: xproto::NotifyMode, detail: xproto::Not
         && detail != xproto::NotifyDetail::POINTER
 }
 
+/// Readwyn: true if `key` is down in the keys of a KeymapNotify, which begin at the key code 8.
+pub(crate) fn key_is_down(keys: &[u8; 31], key: xproto::Keycode) -> bool {
+    let byte = usize::from(key / 8).checked_sub(1);
+    byte.is_some_and(|byte| keys[byte] & (1 << (key % 8)) != 0)
+}
+
 fn bit_is_set_in_vec(bit_vec: &Vec<u32>, bit_index: u16) -> bool {
     let array_index = bit_index as usize / 32;
     bit_vec
@@ -165,6 +171,16 @@ mod tests {
         assert!(!focus_changes_window(NotifyMode::UNGRAB, NotifyDetail::NONLINEAR));
         // A FocusIn or FocusOut for the pointer is not about the keyboard focus.
         assert!(!focus_changes_window(NotifyMode::NORMAL, NotifyDetail::POINTER));
+    }
+
+    #[test]
+    fn a_keymap_notify_gives_the_keys_that_are_down() {
+        const RETURN: xproto::Keycode = 36;
+        let mut keys = [0; 31];
+        assert!(!key_is_down(&keys, RETURN));
+        keys[3] = 1 << 4;
+        assert!(key_is_down(&keys, RETURN));
+        assert!(!key_is_down(&keys, RETURN + 8) && !key_is_down(&keys, RETURN + 1));
     }
 
     #[test]
