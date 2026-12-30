@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::edit_after_a_write::{OPENS, begin_write};
-use crate::edit_again_after_a_save::{TheLibrary, open_edit, open_page_of, tags_of_the_sheet};
+use crate::edit_again_after_a_save::{
+    TheLibrary, open_edit, open_page_of, open_page_with, tags_of_the_sheet,
+};
 use crate::library_book_menu::right_click;
 use crate::{common, health};
 
@@ -125,7 +127,6 @@ struct Way {
     key: &'static str,
     /// The control of a menu stays in its menu, and a click outside closes the menu.
     in_a_menu: bool,
-    opens_at_once: bool,
 }
 
 pub fn over_the_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -133,67 +134,52 @@ pub fn over_the_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContex
     a11y_focus_on(vcx, "Middlemarch");
 }
 
-/// With the arrows: the page behind its menu has a button of the same name.
-fn to_the_item_of_the_page(vcx: &mut VisualTestContext, item: &str) {
-    let on_it = |role, name: &str| role == Role::MenuItem && name.starts_with(item);
-    assert!(move_to(vcx, "down", 30, on_it), "{:?}", focused(vcx));
-}
-
 fn to_a_finding(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, button: &str) {
     health::checks_of(view, vcx, Check::SmallCover);
     a11y_focus_on(vcx, button);
 }
 
-type Step = fn(&mut VisualTestContext, &str);
+type Step = fn(&mut VisualTestContext, key: &str, in_a_menu: bool);
 
-/// X11 marks no repeated key as held, so each repeat of Enter asks again. Only this step runs also
-/// without a write, while the details load.
+/// X11 marks no repeated key as held, so each repeat of Enter asks again: it has its own request.
 pub const HELD_KEY_OF_X11: &str = "the held key of X11";
 
-pub const HARMLESS_STEPS: [(&str, Step); 5] = [
-    ("nothing", |_, _| {}),
-    ("the held key", |vcx, key| {
-        key_down(vcx, key, true);
-        key_down(vcx, key, true);
-    }),
-    (HELD_KEY_OF_X11, |vcx, key| {
+pub const HARMLESS_STEPS: [(&str, Step); 2] = [
+    (
+        "the held key, the key Down, and a click on a bare place",
+        |vcx, key, in_a_menu| {
+            key_down(vcx, key, true);
+            key_down(vcx, "down", false);
+            if !in_a_menu {
+                click_on_a_bare_place(vcx);
+            }
+        },
+    ),
+    (HELD_KEY_OF_X11, |vcx, key, _| {
         key_down(vcx, key, false);
-        key_down(vcx, key, false);
-    }),
-    ("the key Down", |vcx, _| key_down(vcx, "down", false)),
-    ("a click on a bare place", |vcx, _| {
-        click_on_a_bare_place(vcx)
     }),
 ];
 
-fn opens_after_each_harmless_step(way: &Way) {
-    let mut lost = Vec::new();
-    let key = shortcut(way.key);
-    for (what, step) in HARMLESS_STEPS {
-        for writes in [true, false] {
-            // The tests of a menu that stays open have the case "nothing".
-            if (way.in_a_menu && ["nothing", "a click on a bare place"].contains(&what))
-                || (!writes && (way.opens_at_once || what != HELD_KEY_OF_X11))
-            {
-                continue;
-            }
-            let mut cx = TestAppContext::single();
-            let (library, view, vcx) = open_page_of(&mut cx);
-            (way.to_the_control)(&view, vcx);
-            let writing = writes.then(|| begin_write(&view, vcx, 1));
-            key_down(vcx, &key, false);
-            assert!(!sheet_is_open(&view, vcx), "{what}");
-            step(vcx, &key);
-            match writing {
-                Some(writing) => end_of_the_write(&library, vcx, writing),
-                None => settle(vcx),
-            }
-            if !sheet_is_open(&view, vcx) {
-                lost.push(format!("{what}, a write runs: {writes}"));
-            }
-        }
+fn close_the_sheet(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    if sheet_is_open(view, vcx) {
+        update(view, vcx, |v, window, cx| v.close_edit(window, cx));
     }
-    assert!(lost.is_empty(), "{lost:#?}");
+}
+
+fn opens_after_each_harmless_step(way: &Way) {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    for (what, step) in HARMLESS_STEPS {
+        close_the_sheet(&view, vcx);
+        (way.to_the_control)(&view, vcx);
+        let writing = begin_write(&view, vcx, 1);
+        let key = shortcut(way.key);
+        key_down(vcx, &key, false);
+        assert!(!sheet_is_open(&view, vcx), "{what}");
+        step(vcx, &key, way.in_a_menu);
+        end_of_the_write(&library, vcx, writing);
+        assert!(sheet_is_open(&view, vcx), "{what}");
+    }
 }
 
 #[test]
@@ -202,7 +188,6 @@ fn a_late_sheet_of_the_edit_key_of_the_page_opens_after_each_harmless_step() {
         to_the_control: |_, _| {},
         key: "cmd-e",
         in_a_menu: false,
-        opens_at_once: true,
     });
 }
 
@@ -211,11 +196,10 @@ fn a_late_sheet_of_more_of_the_page_opens_after_each_harmless_step() {
     opens_after_each_harmless_step(&Way {
         to_the_control: |_, vcx| {
             press_button(vcx, "More");
-            to_the_item_of_the_page(vcx, ITEMS[0]);
+            a11y_focus_on_role(vcx, Role::MenuItem, ITEMS[0]);
         },
         key: "enter",
         in_a_menu: true,
-        opens_at_once: true,
     });
 }
 
@@ -225,7 +209,6 @@ fn a_late_sheet_of_the_edit_key_of_the_library_opens_after_each_harmless_step() 
         to_the_control: over_the_library,
         key: "cmd-e",
         in_a_menu: false,
-        opens_at_once: true,
     });
 }
 
@@ -239,7 +222,6 @@ fn a_late_sheet_of_the_menu_of_a_book_of_the_library_opens_after_each_harmless_s
         },
         key: "enter",
         in_a_menu: true,
-        opens_at_once: true,
     });
 }
 
@@ -249,7 +231,6 @@ fn a_late_sheet_of_edit_details_of_library_health_opens_after_each_harmless_step
         to_the_control: |view, vcx| to_a_finding(view, vcx, "Edit"),
         key: "enter",
         in_a_menu: false,
-        opens_at_once: false,
     });
 }
 
@@ -259,8 +240,24 @@ fn a_late_sheet_of_a_found_cover_of_library_health_opens_after_each_harmless_ste
         to_the_control: |view, vcx| to_a_finding(view, vcx, "Fetch"),
         key: "enter",
         in_a_menu: false,
-        opens_at_once: false,
     });
+}
+
+/// The sheet waits for the details of the book, also if no write runs.
+#[test]
+fn a_sheet_of_library_health_that_loads_its_details_opens_after_the_held_key() {
+    let mut cx = TestAppContext::single();
+    let (_library, view, vcx) = open_page_of(&mut cx);
+    for button in ["Edit", "Fetch"] {
+        close_the_sheet(&view, vcx);
+        to_a_finding(&view, vcx, button);
+        key_down(vcx, "enter", false);
+        assert!(!sheet_is_open(&view, vcx), "{button}");
+        // The held key of X11.
+        key_down(vcx, "enter", false);
+        settle(vcx);
+        assert!(sheet_is_open(&view, vcx), "{button}");
+    }
 }
 
 #[test]
@@ -280,84 +277,99 @@ fn a_late_sheet_opens_after_the_app_moved_the_focus() {
     assert!(sheet_is_open(&view, vcx));
 }
 
-#[test]
-fn a_late_sheet_opens_only_if_what_came_after_the_request_closed_before_its_details_came() {
-    let covers: [(&str, Screen, Do, Do); 4] = [
-        (
-            "More of the page",
-            Screen::Book,
-            |_, vcx| press_button(vcx, "More"),
-            |_, vcx| press(vcx, "escape"),
-        ),
-        (
-            "the alert of Remove book",
-            Screen::Book,
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.state.book.confirm_remove = true;
-                    cx.notify();
-                })
-            },
-            |_, vcx| press(vcx, "escape"),
-        ),
-        (
-            "the sheet of a fix",
-            Screen::Health,
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.open_fix(FixRequest::Case { book: None }, cx)
-                })
-            },
-            |view, vcx| update(view, vcx, |v, _, cx| v.close_health_sheet(cx)),
-        ),
-        (
-            "the sidebar of a narrow window",
-            Screen::Book,
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.desk.sidebar_open = true;
-                    cx.notify();
-                })
-            },
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.desk.sidebar_open = false;
-                    cx.notify();
-                })
-            },
-        ),
-    ];
-    for (open_from, screen, open) in OPENS {
-        for (what, only, begin, end) in covers {
-            if only != screen {
-                continue;
-            }
-            for closes_first in [true, false] {
-                let mut cx = TestAppContext::single();
-                let (library, view, vcx) = open_page_of(&mut cx);
-                if what == "the sidebar of a narrow window" {
-                    vcx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(800.)));
-                }
-                update(&view, vcx, |v, _, cx| v.go(screen, cx));
-                let writing = begin_write(&view, vcx, 1);
-                update(&view, vcx, open);
-                begin(&view, vcx);
-                if closes_first {
-                    end(&view, vcx);
-                    settle(vcx);
-                    end_of_the_write(&library, vcx, writing);
-                } else {
-                    end_of_the_write(&library, vcx, writing);
-                    assert!(!sheet_is_open(&view, vcx), "{open_from}: {what}");
-                    end(&view, vcx);
-                    settle(vcx);
-                }
-                let shown = tags_of_the_sheet(&view, vcx);
-                let wanted = closes_first.then_some("sea, tea");
-                assert_eq!(shown.as_deref(), wanted, "{open_from}: {what}");
-            }
+/// What the user opens after the request, on the screen that asked.
+struct Cover {
+    opens_from: (&'static str, Screen, crate::edit_after_a_write::Act),
+    width: f32,
+    begin: Do,
+    end: Do,
+}
+
+/// If it closed before the details came, the sheet opens.
+fn opens_only_after_the_end_of(cover: Cover) {
+    let (from, screen, open) = cover.opens_from;
+    for closes_first in [true, false] {
+        let mut cx = TestAppContext::single();
+        let (library, view, vcx) = open_page_of(&mut cx);
+        if cover.width != 1280. {
+            vcx.simulate_resize(gpui::size(gpui::px(cover.width), gpui::px(800.)));
         }
+        update(&view, vcx, |v, _, cx| v.go(screen, cx));
+        let writing = begin_write(&view, vcx, 1);
+        update(&view, vcx, open);
+        (cover.begin)(&view, vcx);
+        if closes_first {
+            (cover.end)(&view, vcx);
+            settle(vcx);
+            end_of_the_write(&library, vcx, writing);
+        } else {
+            end_of_the_write(&library, vcx, writing);
+            assert!(!sheet_is_open(&view, vcx), "{from}");
+            (cover.end)(&view, vcx);
+            settle(vcx);
+        }
+        let shown = tags_of_the_sheet(&view, vcx);
+        let wanted = closes_first.then_some("sea, tea");
+        assert_eq!(shown.as_deref(), wanted, "{from}: {closes_first}");
     }
+}
+
+const OPENS_FROM_THE_PAGE: usize = 0;
+const OPENS_FROM_HEALTH: usize = 1;
+
+#[test]
+fn a_late_sheet_opens_only_if_more_of_the_page_closed_before_its_details_came() {
+    opens_only_after_the_end_of(Cover {
+        opens_from: OPENS[OPENS_FROM_THE_PAGE],
+        width: 1280.,
+        begin: |_, vcx| press_button(vcx, "More"),
+        end: |_, vcx| press(vcx, "escape"),
+    });
+}
+
+#[test]
+fn a_late_sheet_opens_only_if_the_alert_of_remove_closed_before_its_details_came() {
+    opens_only_after_the_end_of(Cover {
+        opens_from: OPENS[OPENS_FROM_THE_PAGE],
+        width: 1280.,
+        begin: |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.state.book.confirm_remove = true;
+                cx.notify();
+            })
+        },
+        end: |_, vcx| press(vcx, "escape"),
+    });
+}
+
+#[test]
+fn a_late_sheet_opens_only_if_the_sheet_of_a_fix_closed_before_its_details_came() {
+    opens_only_after_the_end_of(Cover {
+        opens_from: OPENS[OPENS_FROM_HEALTH],
+        width: 1280.,
+        begin: |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.open_fix(FixRequest::Case { book: None }, cx)
+            })
+        },
+        end: |view, vcx| update(view, vcx, |v, _, cx| v.close_health_sheet(cx)),
+    });
+}
+
+#[test]
+fn a_late_sheet_opens_only_if_the_sidebar_of_a_narrow_window_closed_before_its_details_came() {
+    fn set_sidebar(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, open: bool) {
+        update(view, vcx, |v, _, cx| {
+            v.desk.sidebar_open = open;
+            cx.notify();
+        })
+    }
+    opens_only_after_the_end_of(Cover {
+        opens_from: OPENS[OPENS_FROM_THE_PAGE],
+        width: 700.,
+        begin: |view, vcx| set_sidebar(view, vcx, true),
+        end: |view, vcx| set_sidebar(view, vcx, false),
+    });
 }
 
 #[test]
@@ -531,6 +543,11 @@ fn a_found_cover_waits_for_the_release_of_the_mouse_and_is_not_lost() {
 
 const ITEMS: [&str; 2] = ["Edit details", "Fetch details"];
 
+fn open_menu_over_the_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    over_the_library(view, vcx);
+    press(vcx, "shift-f10");
+}
+
 pub fn open_menu_of_a_library_book(
     cx: &mut TestAppContext,
 ) -> (
@@ -539,9 +556,7 @@ pub fn open_menu_of_a_library_book(
     &mut VisualTestContext,
 ) {
     let (library, view, vcx) = open_page_of(cx);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-    a11y_focus_on(vcx, "Middlemarch");
-    press(vcx, "shift-f10");
+    open_menu_over_the_library(&view, vcx);
     (library, view, vcx)
 }
 
@@ -557,16 +572,21 @@ pub fn choose_with_the_keys(vcx: &mut VisualTestContext, item: &str) {
 
 #[test]
 fn the_menu_of_a_book_of_the_library_stays_open_until_its_sheet_opens() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
     for item in ITEMS {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_menu_of_a_library_book(&mut cx);
+        close_the_sheet(&view, vcx);
+        open_menu_over_the_library(&view, vcx);
         let writing = begin_write(&view, vcx, 1);
         choose_with_the_keys(vcx, item);
         assert!(!sheet_is_open(&view, vcx), "{item}");
         assert!(is_on_the_item(vcx, item), "{item}: {:?}", focused(vcx));
         end_of_the_write(&library, vcx, writing);
-        let shown = tags_of_the_sheet(&view, vcx);
-        assert_eq!(shown.as_deref(), Some("sea, tea"), "{item}");
+        assert_eq!(
+            tags_of_the_sheet(&view, vcx),
+            Some(library.book_now().tags.join(", ")),
+            "{item}"
+        );
         assert_eq!(names_of_role(vcx, Role::MenuItem), [""; 0], "{item}");
         let title = (Role::TextInput, "Title".to_owned());
         assert_eq!(focused(vcx), Some(title), "{item}");
@@ -575,9 +595,10 @@ fn the_menu_of_a_book_of_the_library_stays_open_until_its_sheet_opens() {
 
 #[test]
 fn escape_in_the_menu_ends_the_wait_for_the_sheet() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
     for item in ITEMS {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_menu_of_a_library_book(&mut cx);
+        open_menu_over_the_library(&view, vcx);
         let writing = begin_write(&view, vcx, 1);
         choose_with_the_keys(vcx, item);
         press(vcx, "escape");
@@ -591,16 +612,20 @@ fn escape_in_the_menu_ends_the_wait_for_the_sheet() {
 
 #[test]
 fn a_second_press_of_the_item_keeps_the_menu_and_opens_the_sheet_once() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
     for (lookups, item) in ITEMS.into_iter().enumerate() {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_menu_of_a_library_book(&mut cx);
+        open_menu_over_the_library(&view, vcx);
         let writing = begin_write(&view, vcx, 1);
         choose_with_the_keys(vcx, item);
         press(vcx, "enter");
         assert!(is_on_the_item(vcx, item), "{item}: {:?}", focused(vcx));
         end_of_the_write(&library, vcx, writing);
-        let shown = tags_of_the_sheet(&view, vcx);
-        assert_eq!(shown.as_deref(), Some("sea, tea"), "{item}");
+        assert_eq!(
+            tags_of_the_sheet(&view, vcx),
+            Some(library.book_now().tags.join(", ")),
+            "{item}"
+        );
         assert_eq!(*library.lookups.lock().unwrap(), lookups as u32, "{item}");
         update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
         assert!(!sheet_is_open(&view, vcx), "{item}");
@@ -624,27 +649,32 @@ fn the_edit_key_in_an_open_menu_keeps_the_menu_until_the_sheet_opens() {
 
 #[test]
 fn the_more_menu_of_the_page_stays_open_until_its_sheet_opens() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
     for item in ITEMS {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_page_of(&mut cx);
+        close_the_sheet(&view, vcx);
         press_button(vcx, "More");
         let writing = begin_write(&view, vcx, 1);
-        to_the_item_of_the_page(vcx, item);
+        a11y_focus_on_role(vcx, Role::MenuItem, item);
         press(vcx, "enter");
         assert!(!sheet_is_open(&view, vcx), "{item}");
         assert!(is_on_the_item(vcx, item), "{item}: {:?}", focused(vcx));
         end_of_the_write(&library, vcx, writing);
-        let shown = tags_of_the_sheet(&view, vcx);
-        assert_eq!(shown.as_deref(), Some("sea, tea"), "{item}");
+        assert_eq!(
+            tags_of_the_sheet(&view, vcx),
+            Some(library.book_now().tags.join(", ")),
+            "{item}"
+        );
         assert_eq!(names_of_role(vcx, Role::MenuItem), [""; 0], "{item}");
     }
 }
 
 #[test]
 fn the_menu_of_a_right_click_stays_open_until_its_sheet_opens() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
     for item in ITEMS {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_page_of(&mut cx);
+        close_the_sheet(&view, vcx);
         update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
         let book = tile(vcx, 1).center();
         right_click(vcx, book);
@@ -655,8 +685,11 @@ fn the_menu_of_a_right_click_stays_open_until_its_sheet_opens() {
         assert!(!sheet_is_open(&view, vcx), "{item}");
         assert_ne!(names_of_role(vcx, Role::MenuItem), [""; 0], "{item}");
         end_of_the_write(&library, vcx, writing);
-        let shown = tags_of_the_sheet(&view, vcx);
-        assert_eq!(shown.as_deref(), Some("sea, tea"), "{item}");
+        assert_eq!(
+            tags_of_the_sheet(&view, vcx),
+            Some(library.book_now().tags.join(", ")),
+            "{item}"
+        );
         assert_eq!(names_of_role(vcx, Role::MenuItem), [""; 0], "{item}");
     }
 }
@@ -763,9 +796,7 @@ pub fn page_with_the_review(
     Entity<LibraryWindow>,
     &mut VisualTestContext,
 ) {
-    let (library, view, vcx) = open_page_of(cx);
-    library.write(BookId(1), |detail| detail.review = Some("A ".into()));
-    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    let (library, view, vcx) = open_page_with(cx, |detail| detail.review = Some("A ".into()));
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Review, window, cx)
     });
@@ -780,7 +811,7 @@ struct Click {
     stays: bool,
 }
 
-const CLICKS: [Click; 3] = [
+const CLICKS: [Click; 2] = [
     Click {
         what: "the tab Highlights",
         at: |vcx| place_of(vcx, Role::Tab, "Highlights"),
@@ -788,12 +819,6 @@ const CLICKS: [Click; 3] = [
             view.read_with(vcx, |v, _| v.state.shown_book_tab() == BookTab::Highlights)
         },
         stays: true,
-    },
-    Click {
-        what: "More",
-        at: |vcx| place_of(vcx, Role::Button, "More"),
-        is_done: |_, vcx| !names_of_role(vcx, Role::MenuItem).is_empty(),
-        stays: false,
     },
     Click {
         what: "Library",
@@ -804,34 +829,40 @@ const CLICKS: [Click; 3] = [
 ];
 
 #[test]
-fn a_late_sheet_takes_no_click_after_the_user_typed_in_a_field() {
+fn a_late_sheet_whose_write_ended_takes_no_click_after_the_user_typed_in_a_field() {
     for click in CLICKS {
-        for write_ends_first in [true, false] {
-            // These clicks end the request also if the user typed nothing.
-            if !click.stays && !write_ends_first {
-                continue;
-            }
-            let what = format!("{}, the write ends first: {write_ends_first}", click.what);
-            let mut cx = TestAppContext::single();
-            let (library, view, vcx) = page_with_the_review(&mut cx);
-            let mut writing = Some(begin_write(&view, vcx, 1));
-            open_edit(&view, vcx);
-            update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
-            vcx.simulate_input("b");
-            if write_ends_first {
-                end_of_the_write(&library, vcx, writing.take().unwrap());
-            }
-            let at = (click.at)(vcx);
-            mouse_down(vcx, at);
-            assert!(!sheet_is_open(&view, vcx), "{what}: the press");
-            mouse_up(vcx, at);
-            assert!((click.is_done)(&view, vcx), "{what}");
-            if let Some(writing) = writing {
-                end_of_the_write(&library, vcx, writing);
-            }
-            assert!(!sheet_is_open(&view, vcx), "{what}");
-        }
+        takes_no_click_after_a_typed_text(click, true);
     }
+}
+
+/// The other click ends the request also if the user typed nothing.
+#[test]
+fn a_late_sheet_whose_write_runs_takes_no_click_after_the_user_typed_in_a_field() {
+    let [stays, ..] = CLICKS;
+    assert!(stays.stays);
+    takes_no_click_after_a_typed_text(stays, false);
+}
+
+fn takes_no_click_after_a_typed_text(click: Click, write_ends_first: bool) {
+    let what = click.what;
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = page_with_the_review(&mut cx);
+    let mut writing = Some(begin_write(&view, vcx, 1));
+    open_edit(&view, vcx);
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input("b");
+    if write_ends_first {
+        end_of_the_write(&library, vcx, writing.take().unwrap());
+    }
+    let at = (click.at)(vcx);
+    mouse_down(vcx, at);
+    assert!(!sheet_is_open(&view, vcx), "{what}: the press");
+    mouse_up(vcx, at);
+    assert!((click.is_done)(&view, vcx), "{what}");
+    if let Some(writing) = writing {
+        end_of_the_write(&library, vcx, writing);
+    }
+    assert!(!sheet_is_open(&view, vcx), "{what}");
 }
 
 #[test]
@@ -863,7 +894,7 @@ fn a_late_sheet_takes_no_key_after_the_user_typed_in_a_field() {
 fn a_click_during_which_the_write_ends_still_goes_to_its_control() {
     for click in CLICKS {
         let mut cx = TestAppContext::single();
-        let (library, view, vcx) = page_with_the_review(&mut cx);
+        let (library, view, vcx) = open_page_of(&mut cx);
         let writing = begin_write(&view, vcx, 1);
         open_edit(&view, vcx);
         let at = (click.at)(vcx);

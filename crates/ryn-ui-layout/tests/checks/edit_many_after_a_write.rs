@@ -195,39 +195,38 @@ fn to_the_bar(_: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     a11y_focus_on(vcx, "Edit details");
 }
 
-const WAYS: [(&str, Do, &str); 2] = [
-    ("the button of the bar", to_the_bar, "enter"),
-    ("the edit key", |_, _| {}, "cmd-e"),
-];
-
-#[test]
-fn a_late_sheet_for_many_books_opens_after_each_harmless_step() {
-    let mut lost = Vec::new();
-    for (way, to_the_control, key) in WAYS {
-        let key = shortcut(key);
-        for (what, step) in HARMLESS_STEPS {
-            for writes in [true, false] {
-                if !writes && what != HELD_KEY_OF_X11 {
-                    continue;
-                }
-                let mut cx = TestAppContext::single();
-                let (_library, view, vcx) = two_selected(&mut cx);
-                to_the_control(&view, vcx);
-                let writing = writes.then(|| write_to_both(&view, vcx));
-                key_down(vcx, &key, false);
-                if writes {
-                    assert!(!is_open(&view, vcx), "{way}: {what}");
-                }
-                step(vcx, &key);
-                drop(writing);
-                settle(vcx);
-                if !is_open(&view, vcx) {
-                    lost.push(format!("{way}: {what}, a write runs: {writes}"));
-                }
+fn opens_after_each_harmless_step(to_the_control: Do, key: &str) {
+    let key = shortcut(key);
+    for (what, step) in HARMLESS_STEPS {
+        for writes in [true, false] {
+            if !writes && what != HELD_KEY_OF_X11 {
+                continue;
             }
+            let mut cx = TestAppContext::single();
+            let (_library, view, vcx) = two_selected(&mut cx);
+            to_the_control(&view, vcx);
+            let writing = writes.then(|| write_to_both(&view, vcx));
+            key_down(vcx, &key, false);
+            if writes {
+                assert!(!is_open(&view, vcx), "{what}");
+            }
+            step(vcx, &key, false);
+            drop(writing);
+            settle(vcx);
+            let opens = is_open(&view, vcx);
+            assert!(opens, "{what}, a write runs: {writes}");
         }
     }
-    assert!(lost.is_empty(), "{lost:#?}");
+}
+
+#[test]
+fn a_late_sheet_for_many_books_of_the_bar_opens_after_each_harmless_step() {
+    opens_after_each_harmless_step(to_the_bar, "enter");
+}
+
+#[test]
+fn a_late_sheet_for_many_books_of_the_edit_key_opens_after_each_harmless_step() {
+    opens_after_each_harmless_step(|_, _| {}, "cmd-e");
 }
 
 #[test]
@@ -253,9 +252,23 @@ fn a_late_sheet_for_many_books_opens_if_a_refresh_drops_its_books_from_the_list(
     assert_eq!(books, Some(2));
 }
 
+fn does_not_open_over(works: [(&str, Do); 2]) {
+    for (what, work) in works {
+        let mut cx = TestAppContext::single();
+        let (_library, view, vcx) = two_selected(&mut cx);
+        to_the_bar(&view, vcx);
+        let writing = write_to_both(&view, vcx);
+        press(vcx, "enter");
+        work(&view, vcx);
+        drop(writing);
+        settle(vcx);
+        assert!(!is_open(&view, vcx), "{what}");
+    }
+}
+
 #[test]
-fn a_late_sheet_for_many_books_does_not_open_over_other_work() {
-    let works: [(&str, Do); 8] = [
+fn a_late_sheet_for_many_books_does_not_open_over_a_search() {
+    does_not_open_over([
         ("a search", |view, vcx| {
             update(view, vcx, |v, window, cx| v.focus_search(window, cx));
             type_text(vcx, "mid");
@@ -264,6 +277,12 @@ fn a_late_sheet_for_many_books_does_not_open_over_other_work() {
             press(vcx, &shortcut("cmd-f"));
             press(vcx, "tab");
         }),
+    ]);
+}
+
+#[test]
+fn a_late_sheet_for_many_books_does_not_open_for_another_selection() {
+    does_not_open_over([
         ("Escape, which clears the selection", |_, vcx| {
             press(vcx, "escape")
         }),
@@ -272,6 +291,12 @@ fn a_late_sheet_for_many_books_does_not_open_over_other_work() {
                 v.click_book(BookId(2), Modifiers::secondary_key(), cx)
             })
         }),
+    ]);
+}
+
+#[test]
+fn a_late_sheet_for_many_books_does_not_open_over_a_menu_or_an_alert() {
+    does_not_open_over([
         ("an open menu of the bar", |view, vcx| {
             update(view, vcx, |v, _, cx| {
                 v.toggle_menu(Menu::SelectionStatus, cx)
@@ -282,6 +307,12 @@ fn a_late_sheet_for_many_books_does_not_open_over_other_work() {
                 v.ask_remove_selection(window, cx)
             })
         }),
+    ]);
+}
+
+#[test]
+fn a_late_sheet_for_many_books_does_not_open_over_another_place() {
+    does_not_open_over([
         ("the page of a book", |view, vcx| {
             update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx))
         }),
@@ -290,22 +321,7 @@ fn a_late_sheet_for_many_books_does_not_open_over_other_work() {
                 v.select_library(LibraryId("work".into()), cx)
             })
         }),
-    ];
-    let mut opened = Vec::new();
-    for (what, work) in works {
-        let mut cx = TestAppContext::single();
-        let (_library, view, vcx) = two_selected(&mut cx);
-        to_the_bar(&view, vcx);
-        let writing = write_to_both(&view, vcx);
-        press(vcx, "enter");
-        work(&view, vcx);
-        drop(writing);
-        settle(vcx);
-        if is_open(&view, vcx) {
-            opened.push(what);
-        }
-    }
-    assert!(opened.is_empty(), "{opened:#?}");
+    ]);
 }
 
 #[test]

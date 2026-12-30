@@ -86,62 +86,71 @@ fn page_after(
     (library, view, vcx)
 }
 
+struct Write {
+    screen: Screen,
+    write: Act,
+    field: Field,
+    stored: fn(&BookDetail) -> String,
+    /// With "Satire", which the sheet adds.
+    wanted: &'static str,
+}
+
+fn sheet_keeps(write: Write) {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = page_after(&mut cx, write.screen, write.write);
+    open_edit(&view, vcx);
+    view.update_in(vcx, |v, window, cx| {
+        let form = v.edit_form_mut().expect("the sheet");
+        let _ = form.add_name(&write.field, "Satire");
+        v.edit_changed(cx);
+        v.save_edit(window, cx);
+    });
+    settle(vcx);
+    assert_eq!((write.stored)(&library.book_now()), write.wanted);
+}
+
 #[test]
-fn a_sheet_after_a_write_of_another_part_of_the_app_keeps_what_it_wrote() {
-    type Stored = fn(&BookDetail) -> String;
-    let genres: Stored = |d| d.genres.join(", ");
-    let cases: [(&str, Screen, Act, Field, Stored, &str); 4] = [
-        (
-            "the fix of Library health",
-            Screen::Health,
-            fix_the_author,
-            Field::Authors,
-            |d| d.row.authors.join(", "),
-            "Mary Ann Evans, Satire",
-        ),
-        (
-            "the merge of Library health",
-            Screen::Health,
-            merge_the_duplicates,
-            Field::Tags,
-            |d| d.tags.join(", "),
-            "sea, tea, Satire",
-        ),
-        (
-            "the found details of Library health",
-            Screen::Health,
-            save_the_found_details,
-            Field::Genres,
-            genres,
-            "Fiction, Classics, Satire",
-        ),
-        (
-            "Fetch details of one book",
-            Screen::Book,
-            |v, _, cx| v.fetch_metadata(cx),
-            Field::Genres,
-            genres,
-            "Fiction, Classics, Satire",
-        ),
-    ];
-    let mut lost = Vec::new();
-    for (what, screen, write, field, stored, wanted) in cases {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = page_after(&mut cx, screen, write);
-        open_edit(&view, vcx);
-        view.update_in(vcx, |v, _, cx| {
-            let form = v.edit_form_mut().expect("the sheet");
-            let _ = form.add_name(&field, "Satire");
-            v.edit_changed(cx);
-        });
-        save(&view, vcx);
-        settle(vcx);
-        let stored = stored(&library.book_now());
-        if stored != wanted {
-            lost.push(format!("{what}: {stored}, not {wanted}"));
-        }
-    }
-    assert!(lost.is_empty(), "{lost:#?}");
+fn a_sheet_after_a_fix_of_library_health_keeps_what_it_wrote() {
+    sheet_keeps(Write {
+        screen: Screen::Health,
+        write: fix_the_author,
+        field: Field::Authors,
+        stored: |d| d.row.authors.join(", "),
+        wanted: "Mary Ann Evans, Satire",
+    });
+}
+
+#[test]
+fn a_sheet_after_a_merge_of_library_health_keeps_what_it_wrote() {
+    sheet_keeps(Write {
+        screen: Screen::Health,
+        write: merge_the_duplicates,
+        field: Field::Tags,
+        stored: |d| d.tags.join(", "),
+        wanted: "sea, tea, Satire",
+    });
+}
+
+#[test]
+fn a_sheet_after_a_save_of_the_found_details_keeps_what_it_wrote() {
+    sheet_keeps(Write {
+        screen: Screen::Health,
+        write: save_the_found_details,
+        field: Field::Genres,
+        stored: |d| d.genres.join(", "),
+        wanted: "Fiction, Classics, Satire",
+    });
+}
+
+#[test]
+fn a_sheet_after_fetch_details_of_one_book_keeps_what_it_wrote() {
+    sheet_keeps(Write {
+        screen: Screen::Book,
+        write: |v, _, cx| v.fetch_metadata(cx),
+        field: Field::Genres,
+        stored: |d| d.genres.join(", "),
+        wanted: "Fiction, Classics, Satire",
+    });
 }
 
 fn cover_of_the_sheet(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
