@@ -186,3 +186,31 @@ fn each_page_gives_the_3d_library_on_each_system() {
          {faults:?}"
     );
 }
+
+#[test]
+fn no_page_gives_a_click_with_a_key_for_a_part_of_a_star() {
+    let Some(root) = root() else { return };
+    let mut faults = Vec::new();
+    for path in page_files(&root) {
+        for (n, line) in read(&root, &path).lines().enumerate() {
+            let wrong = sentences(line).iter().any(|sentence| {
+                sentence.contains("star")
+                    && ["⌥-click", "alt-click", "option-click"]
+                        .iter()
+                        .any(|click| sentence.contains(click))
+            });
+            if wrong {
+                faults.push(format!("{path}:{}", n + 1));
+            }
+        }
+    }
+    let page = read(&root, "site/content/help/rate-and-review-a-book.md");
+    if !page.contains("by a quarter star") {
+        faults.push("the manual does not give the quarter stars".to_owned());
+    }
+    assert!(
+        faults.is_empty(),
+        "a plain click on a part of a star sets quarter stars, and no key changes the click \
+         (review_stars in crates/ryn-ui/src/book/review.rs): {faults:?}"
+    );
+}
