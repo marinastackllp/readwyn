@@ -13,4 +13,5 @@ formats-font-damaged = 此字体文件已损坏。请选择其他字体文件。
 formats-font-too-large = 此字体文件太大。请选择较小的字体文件。
 formats-font-no-latin = 此字体没有拉丁字母，因此图书无法使用它。
 formats-font-no-name = 此字体没有可用的名称。
-formats-book-does-not-read = { -brand-name } 无法读取此图书的文件。文件已损坏，或 { -brand-name } 不支持它。请使用另一份副本重新添加此图书。
+formats-book-does-not-read = { -brand-name } 无法读取此图书的文件。文件已损坏，或 { -brand-name } 不支持它。请使用原始文件重新添加此图书。
+formats-file-does-not-read = { -brand-name } 无法读取此文件。文件已损坏，或 { -brand-name } 不支持它。

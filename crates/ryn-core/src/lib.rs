@@ -85,7 +85,7 @@ mod open_file {
 }
 use ryn_reading::page_starts;
 mod queued;
-pub use reader::format_error as book_file_error;
+pub use reader::{copy_format_error as copy_file_error, format_error as book_file_error};
 use ryn_assets::reader_fonts;
 use ryn_reading::reader;
 pub mod reading {

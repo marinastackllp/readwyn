@@ -2,13 +2,18 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSource, ListenStart};
+use ryn_api::{
+    ApiError, ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSource, ListenStart,
+};
 use ryn_tts::output::Output;
 
 use crate::Core;
 use crate::listening::{CreationTicket, Fetch, Listening, StartTicket, VoiceMaker};
 
-fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
+fn doc_fetch(
+    doc: Arc<Mutex<ryn_reader::ReaderDoc>>,
+    not_read: fn(&Path, ryn_formats::FormatError) -> ApiError,
+) -> Fetch {
     Arc::new(move |index| {
         let doc = doc.lock();
         if index as usize >= doc.chapters().len() {
@@ -16,7 +21,7 @@ fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
         }
         doc.chapter(index as usize)
             .map(Some)
-            .map_err(|e| crate::book_file_error(doc.file(), e))
+            .map_err(|e| not_read(doc.file(), e))
     })
 }
 
@@ -25,9 +30,12 @@ impl Core {
         match source {
             ListenSource::Book { library, book } => {
                 let (doc, _) = self.as_reading().open_doc(library, *book)?;
-                Ok(doc_fetch(doc))
+                Ok(doc_fetch(doc, crate::book_file_error))
             }
-            ListenSource::File(file) => Ok(doc_fetch(self.as_reading().open_doc_of(*file)?)),
+            ListenSource::File(file) => {
+                let doc = self.as_reading().open_doc_of(*file)?;
+                Ok(doc_fetch(doc, crate::copy_file_error))
+            }
         }
     }
 

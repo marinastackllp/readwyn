@@ -24,6 +24,7 @@ use ryn_store::{BlobRef, StoreError};
 
 use crate::ReadingHost;
 use crate::comics::ComicTable;
+use crate::reader::copy_format_error;
 
 /// The largest file that opens from the desktop: `MAX_BODY` of the server, the largest file that a
 /// Mac can add.
@@ -539,7 +540,7 @@ impl dyn ReadingHost + '_ {
         }
         crate::reader::reader_step(|| {
             doc.chapter(index as usize)
-                .map_err(|e| crate::reader::format_error(doc.file(), e))
+                .map_err(|e| copy_format_error(doc.file(), e))
         })
     }
 
@@ -549,7 +550,13 @@ impl dyn ReadingHost + '_ {
             // Not UI text: an error for developers: the app reads a comic as a comic.
             return Err(ApiError::invalid("the file is not a comic"));
         };
-        crate::comics::extract_page(table, archive, &entry.folder.join("pages"), index)
+        crate::comics::extract_page(
+            table,
+            archive,
+            &entry.folder.join("pages"),
+            index,
+            copy_format_error,
+        )
     }
 
     pub fn search_file_of(&self, file: FileId, query: &str) -> ApiResult<BookSearch> {

@@ -144,6 +144,7 @@ fn a_file_that_another_caller_added_meanwhile_is_a_duplicate() {
         crate::support::no_spine,
         &mut |_, _| {},
         &mut |_| {},
+        &mut |_| {},
     );
     let other = other.get().expect("the other caller added the file");
     assert!(reviews.is_empty());

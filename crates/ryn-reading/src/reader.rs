@@ -39,6 +39,14 @@ pub fn format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
     }
 }
 
+/// For a file that no add replaces: an opened file, or an offline copy.
+pub fn copy_format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
+    match format_fault(path, &error) {
+        Some(fault) => fault.error(),
+        None => ApiError::other(error.into_error_of_copy(path).message),
+    }
+}
+
 /// Not a fault of the volume: that one ends, and a damaged or missing file of a book can stay so.
 pub(crate) fn book_does_not_open(error: &ApiError) -> bool {
     error.kind == ErrorKind::Other || error.message == Fault::FileGone.message()

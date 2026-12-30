@@ -165,7 +165,8 @@ impl BlobStore {
         })
     }
 
-    fn is_whole(&self, blob: &BlobRef, length: u64) -> bool {
+    /// The size first: it reads the content only of a file of the right size.
+    pub fn is_whole(&self, blob: &BlobRef, length: u64) -> bool {
         let path = self.path(blob);
         let read = || -> io::Result<bool> {
             let file = ryn_api::fs_open::read_no_wait(&path)?;

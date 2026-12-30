@@ -31,6 +31,7 @@ fn add(home: &Path, files: Vec<PathBuf>) -> AddReport {
         no_spine,
         &mut |_, _| {},
         &mut |_| {},
+        &mut |_| {},
     )
     .0
 }

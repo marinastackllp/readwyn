@@ -15,4 +15,5 @@ formats-font-damaged = Este archivo de tipo de letra está dañado. Elige otro a
 formats-font-too-large = Este archivo de tipo de letra es demasiado grande. Elige un archivo de tipo de letra más pequeño.
 formats-font-no-latin = Este tipo de letra no tiene letras latinas, por lo que un libro no puede usarlo.
 formats-font-no-name = Este tipo de letra no tiene un nombre utilizable.
-formats-book-does-not-read = { -brand-name } no puede leer el archivo de este libro. El archivo está dañado o { -brand-name } no lo admite. Vuelve a agregar el libro desde otra copia.
+formats-book-does-not-read = { -brand-name } no puede leer el archivo de este libro. El archivo está dañado o { -brand-name } no lo admite. Vuelve a agregar el libro desde su archivo original.
+formats-file-does-not-read = { -brand-name } no puede leer este archivo. El archivo está dañado o { -brand-name } no lo admite.
