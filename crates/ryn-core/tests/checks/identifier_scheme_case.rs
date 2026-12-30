@@ -108,6 +108,21 @@ fn a_merge_keeps_one_identifier_of_two_cases() {
 }
 
 #[test]
+fn a_merge_takes_one_identifier_of_two_other_books() {
+    let mut env = Env::new();
+    let (lib, old) = library_with_an_old_scheme(&mut env);
+    let new = book_with(&env, &lib, "Other", "книга");
+    let keep = env.add_new_book(&lib, "keep.epub", &BookSpec::new("Keep", "B. Writer"));
+    let merge = BookMerge {
+        keep,
+        others: vec![old, new],
+        files: Vec::new(),
+    };
+    env.core.merge_duplicates(&lib, &merge).unwrap();
+    assert_eq!(identifiers(&env, &lib, keep).len(), 1);
+}
+
+#[test]
 fn an_import_from_calibre_uses_the_same_key() {
     let env = Env::new();
     let mut books = calibre::standard_books();
