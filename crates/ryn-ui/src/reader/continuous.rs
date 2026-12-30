@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Context, Window};
-use ryn_view::reader::continuous::{PicturePlace, Reach};
+use ryn_view::reader::continuous::{PicturePlace, Reach, ReadPoint};
 use ryn_view::reader::flow::{COLUMN_MARGIN, Place, Strip};
 use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::Page;
@@ -213,7 +213,8 @@ impl ReaderView {
         }
         let quiet = self.words_of_quiet_place();
         let shown = self.shown_ranges();
-        match self.model.reach(chapter, offset, &shown) {
+        let reach = self.model.reach(chapter, offset, &shown);
+        match reach {
             Reach::Shown => {}
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
@@ -224,9 +225,11 @@ impl ReaderView {
             Reach::Go => {
                 self.model.read_over_kept_place(chapter, offset);
                 self.go_to(chapter, offset, cx);
-                self.model.keep_end(end_ahead);
             }
         }
+        let kept_end = end_ahead.filter(|_| reach != Reach::Shown);
+        let at = ReadPoint::text(chapter, offset);
+        self.model.finish_reading(at, kept_end);
         if caret {
             self.model.place.a11y_caret = after;
         } else {
@@ -249,7 +252,9 @@ impl ReaderView {
         self.model.pin_caret();
         let after = self.model.caret_after_reach(chapter, start, false);
         let quiet = self.words_of_quiet_place();
-        match self.model.reach_picture(chapter, picture) {
+        let at = self.model.picture_point(chapter, picture);
+        let reach = self.model.reach_picture(chapter, picture);
+        match reach {
             Reach::Shown => {}
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
@@ -261,8 +266,11 @@ impl ReaderView {
                 self.model.read_over_kept_place(chapter, start);
                 self.go_to(chapter, start, cx);
                 self.model.show_picture(chapter, picture);
-                self.model.keep_end(end_ahead);
             }
+        }
+        if let Some(at) = at {
+            let kept_end = end_ahead.filter(|_| reach != Reach::Shown);
+            self.model.finish_reading(at, kept_end);
         }
         self.model.put_back_caret(after);
         self.model.place.quiet_place = Some(quiet);
