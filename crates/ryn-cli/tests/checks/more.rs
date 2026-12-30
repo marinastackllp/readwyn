@@ -181,6 +181,75 @@ impl PartialBackend for OneVoice {
     }
 }
 
+struct InWork {
+    of: OneVoice,
+    in_voice: &'static str,
+}
+
+impl PartialBackend for InWork {
+    fn connection(&self) -> ApiResult<Connection> {
+        PartialBackend::connection(&self.of)
+    }
+
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        PartialBackend::libraries(&self.of)
+    }
+
+    fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        PartialBackend::book(&self.of, library, book)
+    }
+
+    fn stop_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        panic!("the run stops before another one can take its place");
+    }
+
+    fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> {
+        let AudiobookState::None { voice, .. } =
+            PartialBackend::audiobook(&self.of, library, book)?
+        else {
+            panic!("a book without an audiobook");
+        };
+        Ok(AudiobookState::Creating {
+            percent: 40,
+            seconds_left: None,
+            voice_id: self.in_voice.to_owned(),
+            voice,
+            automatic: false,
+        })
+    }
+}
+
+#[test]
+fn a_creation_in_the_background_starts_unless_a_run_in_the_voice_of_the_book_works() {
+    for (in_voice, starts) in [("natural-heart", 0), ("standard-cori", 1)] {
+        for limit in [&["--no-wait"][..], &["--timeout", "1"]] {
+            let home = Home::new();
+            let book = home.add(&moby()).to_string();
+            let of = OneVoice {
+                home,
+                level: Level::Admin,
+                created: AtomicUsize::new(0),
+            };
+            let started = Arc::new(AtomicUsize::new(0));
+            let seen = started.clone();
+            let env = ryn_cli::Env {
+                start: Some(Box::new(move |_: &[&str]| {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                    Err(ryn_api::ApiError::other("not started".to_owned()))
+                })),
+                ..ryn_cli::Env::default()
+            };
+            let args = [&["audiobook", "create", &book][..], limit].concat();
+            common::run_on(&InWork { of, in_voice }, &env, &args);
+            assert_eq!(
+                started.load(Ordering::SeqCst),
+                starts,
+                "{in_voice} {limit:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_audiobook_of_a_narrated_book_makes_its_voice_the_voice_of_the_book() {
     use ryn_fixtures::narration::{self, Voice};

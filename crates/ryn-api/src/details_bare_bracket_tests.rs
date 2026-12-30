@@ -47,10 +47,10 @@ fn a_comment_that_holds_tags_does_not_show() {
 
 #[test]
 fn many_comments_without_an_end_are_read_in_one_pass() {
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(description_text(&"x<!--a>".repeat(150_000)));
-    });
-    let shown = rx.recv_timeout(std::time::Duration::from_secs(5));
-    assert_eq!(shown.map(|text| text.len()), Ok(150_000));
+    ryn_test_rules::cpu::assert_linear(
+        "the text of comments without an end",
+        2_000,
+        |comments| (comments, "x<!--a>".repeat(comments)),
+        |(comments, html)| assert_eq!(description_text(&html).len(), comments),
+    );
 }

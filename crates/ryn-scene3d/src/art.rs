@@ -192,18 +192,25 @@ fn noise() -> &'static Noise {
             let amp = 0.5f32.powi(o as i32);
             total += amp;
             let cells = NOISE / period;
-            let at = |i: usize, j: usize| {
-                hash((i % cells) as u32 * 7919 + (j % cells) as u32, o as u32 + 1)
-            };
-            for y in 0..NOISE {
-                for x in 0..NOISE {
-                    let (fx, fy) = (x as f32 / *period as f32, y as f32 / *period as f32);
-                    let (i, j) = (fx as usize, fy as usize);
-                    let (tx, ty) = (fx.fract(), fy.fract());
-                    let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
-                    let a = at(i, j) + (at(i + 1, j) - at(i, j)) * sx;
-                    let b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * sx;
-                    v[y * NOISE + x] += amp * (a + (b - a) * sy);
+            let corners: Vec<f32> = (0..cells * cells)
+                .map(|c| hash((c / cells * 7919 + c % cells) as u32, o as u32 + 1))
+                .collect();
+            let steps: Vec<f32> = (0..*period)
+                .map(|x| {
+                    let t = x as f32 / *period as f32;
+                    t * t * (3.0 - 2.0 * t)
+                })
+                .collect();
+            for (y, row) in v.chunks_exact_mut(NOISE).enumerate() {
+                let (j, sy) = (y / period, steps[y % period]);
+                for (i, cell) in row.chunks_exact_mut(*period).enumerate() {
+                    let at = |i: usize, j: usize| corners[i % cells * cells + j % cells];
+                    let (a0, b0) = (at(i, j), at(i, j + 1));
+                    let (da, db) = (at(i + 1, j) - a0, at(i + 1, j + 1) - b0);
+                    for (v, sx) in cell.iter_mut().zip(&steps) {
+                        let (a, b) = (a0 + da * sx, b0 + db * sx);
+                        *v += amp * (a + (b - a) * sy);
+                    }
                 }
             }
         }

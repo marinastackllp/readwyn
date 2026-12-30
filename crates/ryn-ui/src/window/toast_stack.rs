@@ -214,10 +214,10 @@ impl LibraryWindow {
             .is_some_and(|e| e.focus.contains_focused(window, cx))
     }
 
-    fn focus_back_from_held(&mut self, back: bool, window: &mut Window) {
+    fn focus_back_from_held(&mut self, back: bool, window: &mut Window, cx: &App) {
         if back || std::mem::take(&mut self.focus.focus_window) {
             self.focus.focus_window = false;
-            window.focus(&self.focus.main);
+            window.focus(&self.surface_focus(cx));
         }
     }
 
@@ -291,7 +291,7 @@ impl LibraryWindow {
                 cx.stop_propagation();
                 let back = this.held_has_focus(id, window, cx);
                 this.undo_held(id, cx);
-                this.focus_back_from_held(back, window);
+                this.focus_back_from_held(back, window, cx);
             }));
         let dismiss = ui::button(("held-toast-dismiss", id), Kind::Ghost)
             .size(Size::Small)
@@ -302,7 +302,7 @@ impl LibraryWindow {
                 cx.stop_propagation();
                 let back = this.held_has_focus(id, window, cx);
                 this.end_held(id, cx);
-                this.focus_back_from_held(back, window);
+                this.focus_back_from_held(back, window, cx);
             }));
         ui::menu_list(t, ("held-toast", id))
             .debug_selector(move || format!("held-toast {index}"))
@@ -339,7 +339,7 @@ impl LibraryWindow {
                 cx.listener(move |this, _: &crate::ui::CloseMenu, window, cx| {
                     let back = this.held_has_focus(id, window, cx);
                     this.end_held(id, cx);
-                    this.focus_back_from_held(back, window);
+                    this.focus_back_from_held(back, window, cx);
                 }),
             )
             .into_any_element()

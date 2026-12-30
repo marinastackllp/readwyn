@@ -4,7 +4,7 @@ use ryn_api::{ApiError, ApiResult, BookId, LibraryId, PageStarts};
 
 /// A larger file is not read. The JSON of [`ryn_api::MAX_PAGE_STARTS`] starts of 10 digits each is
 /// about 2.2 MB.
-const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_FILE_BYTES: u64 = if cfg!(test) { 64 << 10 } else { 4 << 20 };
 
 pub fn file(cache_root: &Path, library: &LibraryId, book: BookId) -> PathBuf {
     cache_root
@@ -24,10 +24,14 @@ pub fn read(path: &Path) -> Option<PageStarts> {
 }
 
 pub fn write(path: &Path, starts: &PageStarts) -> ApiResult<()> {
+    // Not UI text: an error for developers.
+    let over_the_limits = || ApiError::invalid("the page starts do not fit their limits");
+    if !starts.is_valid() {
+        return Err(over_the_limits());
+    }
     let json = serde_json::to_vec(starts).map_err(|e| ApiError::other(e.to_string()))?;
-    if !starts.is_valid() || json.len() as u64 > MAX_FILE_BYTES {
-        // Not UI text: an error for developers.
-        return Err(ApiError::invalid("the page starts do not fit their limits"));
+    if json.len() as u64 > MAX_FILE_BYTES {
+        return Err(over_the_limits());
     }
     ryn_host::config::write_cache_if_changed(path, &json).map(|_| ())
 }

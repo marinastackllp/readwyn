@@ -42,7 +42,10 @@ fn sec_formatting_around_blocks_gets_a_bounded_count_of_copies() {
 
 #[test]
 fn sec_the_text_stays_after_the_copies_run_out() {
-    let html = formatting_around_blocks(50, 400);
+    const LEVELS: usize = 30;
+    const PARAGRAPHS: usize = 60;
+    const { assert!(LEVELS * PARAGRAPHS > MIN_SHELL_COPIES) };
+    let html = formatting_around_blocks(LEVELS, PARAGRAPHS);
     let (nodes, head) = take_head(parse(&html));
     let cleaned = Cleaner::new().clean(nodes);
     let xhtml = Document {
@@ -108,7 +111,7 @@ const LARGE_TITLE: usize = 64 * 1024;
 
 #[test]
 fn sec_the_copies_of_a_large_attribute_stay_within_a_limit() {
-    const PARAGRAPHS: usize = 1_024;
+    const PARAGRAPHS: usize = 200;
     let html = format!(
         "<body><b hidden title=\"{}\">{}</b></body>",
         "A".repeat(LARGE_TITLE),
@@ -117,7 +120,7 @@ fn sec_the_copies_of_a_large_attribute_stay_within_a_limit() {
     let (nodes, _) = take_head(parse(&html));
     let cleaned = Cleaner::new().clean(nodes);
     let bytes = markup_bytes(&cleaned.nodes);
-    assert!(bytes <= 16 << 20, "the elements take {bytes} bytes");
+    assert!(bytes <= 1 << 20, "the elements take {bytes} bytes");
     assert_eq!(count_named(&cleaned.nodes, "b"), PARAGRAPHS);
     let document = Document {
         nodes: cleaned.nodes,

@@ -13,7 +13,7 @@ use crate::mobi::{NO_INDEX, Section};
 pub const ANCHOR: &str = "ryn-fp";
 
 /// A longer chapter is split before a block element.
-const MAX_CHAPTER_TEXT: usize = 120_000;
+const MAX_CHAPTER_TEXT: usize = if cfg!(test) { 12_000 } else { 120_000 };
 
 /// With more parts, a chapter joins parts that follow one another. A crafted text can ask for more
 /// files than a reader opens; the longest MOBI text splits into about 2,200 chapters.
@@ -33,7 +33,7 @@ pub(crate) const MAX_TOC_LABEL: usize = 1024;
 
 /// The bytes of the labels of a book before the cut goes to [`MIN_TOC_LABEL`]. A Bible with an
 /// entry for each verse has about 1 MB.
-pub(crate) const MAX_TOC_LABELS: usize = 8 << 20;
+pub(crate) const MAX_TOC_LABELS: usize = if cfg!(test) { 1 << 20 } else { 8 << 20 };
 
 pub(crate) const MIN_TOC_LABEL: usize = 64;
 
@@ -337,7 +337,7 @@ fn mark_size_splits(nodes: &mut [Node]) {
 
 /// The bytes of styles, title, language, and `body` attributes that all chapters repeat. A crafted
 /// file of 2 MB could ask for many GB.
-const MAX_HEAD_COPIES: usize = 16 << 20;
+pub(crate) const MAX_HEAD_COPIES: usize = if cfg!(test) { 1 << 20 } else { 16 << 20 };
 
 pub(crate) const SHARED_STYLES: &str = "styles/book.css";
 
@@ -606,7 +606,7 @@ pub(crate) fn href_of(parts: &Parts, id: &str) -> Option<String> {
 }
 
 /// The entries after this count are dropped. A Bible with an entry for each verse has about 31,000.
-pub const MAX_TOC_ENTRIES: usize = 100_000;
+pub const MAX_TOC_ENTRIES: usize = if cfg!(test) { 5_000 } else { 100_000 };
 
 /// The writers and the drop of the tree recurse for each level, so a crafted chain of entries could
 /// overflow the stack.

@@ -114,32 +114,41 @@ fn the_documents_that_their_headers_put_over_the_limit_are_skipped_for_free() {
 
 #[test]
 fn the_overlay_of_each_spine_document_is_found_by_a_lookup() {
-    const CHAPTERS: usize = 1_500;
-    const REPEATS: usize = 10_000;
-    let mut manifest = String::new();
-    let mut spine = String::new();
-    for i in 0..CHAPTERS {
-        manifest.push_str(&format!(
-            "<item id=\"m{i}\" href=\"mo/c{i}.smil\" media-type=\"application/smil+xml\"/>\
-             <item id=\"c{i}\" href=\"text/c{i}.xhtml\" media-type=\"application/xhtml+xml\" \
-             media-overlay=\"m{i}\"/>"
-        ));
-        spine.push_str(&format!("<itemref idref=\"c{i}\"/>"));
-    }
-    let last = CHAPTERS - 1;
-    spine.push_str(&format!("<itemref idref=\"c{last}\"/>").repeat(REPEATS));
-    let opf = format!(
-        "<package version=\"3.0\"><manifest>{manifest}</manifest><spine>{spine}</spine></package>"
+    const CHAPTERS: usize = 60;
+    const REPEATS_FOR_EACH_CHAPTER: usize = 4;
+    let book = |chapters: usize| {
+        let mut manifest = String::new();
+        let mut spine = String::new();
+        for i in 0..chapters {
+            manifest.push_str(&format!(
+                "<item id=\"m{i}\" href=\"mo/c{i}.smil\" media-type=\"application/smil+xml\"/>\
+                 <item id=\"c{i}\" href=\"text/c{i}.xhtml\" media-type=\"application/xhtml+xml\" \
+                 media-overlay=\"m{i}\"/>"
+            ));
+            spine.push_str(&format!("<itemref idref=\"c{i}\"/>"));
+        }
+        let last = chapters - 1;
+        spine.push_str(
+            &format!("<itemref idref=\"c{last}\"/>").repeat(REPEATS_FOR_EACH_CHAPTER * chapters),
+        );
+        let opf = format!(
+            "<package version=\"3.0\"><manifest>{manifest}</manifest><spine>{spine}</spine></package>"
+        );
+        let zip = stored_zip(&[("OPS/content.opf".to_owned(), opf.into_bytes())]);
+        (chapters, Book::from_bytes(zip).unwrap())
+    };
+    let (small, large) = (book(CHAPTERS), book(4 * CHAPTERS));
+    ryn_test_rules::cpu::assert_linear(
+        "the overlays of many itemrefs of many chapters",
+        CHAPTERS,
+        |chapters| if chapters == CHAPTERS { &small } else { &large },
+        |(chapters, book)| {
+            let overlays = book.overlay_files();
+            assert_eq!(overlays.len(), chapters * (1 + REPEATS_FOR_EACH_CHAPTER));
+            let last = chapters - 1;
+            for (at, chapter) in [(0, 0), (last, last), (overlays.len() - 1, last)] {
+                assert_eq!(overlays[at], format!("OPS/mo/c{chapter}.smil"));
+            }
+        },
     );
-    let zip = stored_zip(&[("OPS/content.opf".to_owned(), opf.into_bytes())]);
-    let book = Book::from_bytes(zip).unwrap();
-    let overlays = ryn_test_rules::cpu::within(
-        std::time::Duration::from_millis(250),
-        "the overlays of 11,500 itemrefs of 1,500 chapters",
-        move || book.overlay_files(),
-    );
-    assert_eq!(overlays.len(), CHAPTERS + REPEATS);
-    for (at, chapter) in [(0, 0), (last, last), (overlays.len() - 1, last)] {
-        assert_eq!(overlays[at], format!("OPS/mo/c{chapter}.smil"));
-    }
 }

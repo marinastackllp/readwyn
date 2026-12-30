@@ -47,11 +47,12 @@ fn pages_out_of_their_limits_are_refused_and_not_read() {
         chapters: vec![Some(vec![0; ryn_api::MAX_PAGE_STARTS + 1])],
     };
     assert!(write(&path, &many).is_err());
-    let mut chapters = vec![None; ryn_api::MAX_PAGE_STARTS];
-    chapters[0] = Some(vec![u32::MAX; ryn_api::MAX_PAGE_STARTS]);
+    let starts_over_the_file = MAX_FILE_BYTES as usize / "4294967295,".len();
+    let mut chapters = vec![None; starts_over_the_file];
+    chapters[0] = Some(vec![u32::MAX; starts_over_the_file]);
     let long = PageStarts {
         paths: Vec::new(),
-        lengths: vec![u32::MAX; ryn_api::MAX_PAGE_STARTS],
+        lengths: vec![u32::MAX; starts_over_the_file],
         chapters,
     };
     assert!(long.is_valid());

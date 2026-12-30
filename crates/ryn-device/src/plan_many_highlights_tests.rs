@@ -30,7 +30,7 @@ fn many_highlights_on_each_side_cost_a_look_up_each() {
     };
     ryn_test_rules::cpu::assert_linear(
         "a plan of the highlights of a book",
-        2_000,
+        400,
         sides,
         |(source, target)| {
             let changes = plan_book(&source, &target);

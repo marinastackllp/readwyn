@@ -74,6 +74,7 @@ fn the_line_names_the_voice_of_the_book_while_an_audiobook_is_made_and_when_it_i
     let creating = |automatic| AudiobookState::Creating {
         percent: 34,
         seconds_left: None,
+        voice_id: String::new(),
         voice: Some(heart()),
         automatic,
     };

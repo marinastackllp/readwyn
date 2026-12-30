@@ -446,17 +446,7 @@ impl Source {
         // `clean_names` renames files, and `deobfuscate_fonts` can drop one, so the map is made
         // again.
         let paths = Paths::new(&files);
-        let mut by_id = HashMap::with_capacity(items.len());
-        let mut by_full = HashMap::with_capacity(items.len());
-        let mut by_lower = HashMap::with_capacity(items.len());
-        for (index, item) in items.iter().enumerate() {
-            by_id.entry(item.id.clone()).or_insert(index);
-            by_full.entry(item.full.clone()).or_insert(index);
-            by_lower
-                .entry(item.full.to_ascii_lowercase())
-                .or_insert(index);
-        }
-        Ok(Source {
+        let mut source = Source {
             files,
             opf: opf_full,
             items,
@@ -472,11 +462,23 @@ impl Source {
             ncx,
             front_pages,
             paths,
-            by_id,
-            by_full,
-            by_lower,
+            by_id: HashMap::new(),
+            by_full: HashMap::new(),
+            by_lower: HashMap::new(),
             ids: RefCell::default(),
-        })
+        };
+        source.index_items();
+        Ok(source)
+    }
+
+    fn index_items(&mut self) {
+        for (index, item) in self.items.iter().enumerate() {
+            self.by_id.entry(item.id.clone()).or_insert(index);
+            self.by_full.entry(item.full.clone()).or_insert(index);
+            self.by_lower
+                .entry(item.full.to_ascii_lowercase())
+                .or_insert(index);
+        }
     }
 
     pub fn item(&self, id: &str) -> Option<&SourceItem> {
