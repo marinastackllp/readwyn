@@ -1501,8 +1501,8 @@ impl SettingsState {
         self.message = Some(error.message);
     }
 
-    pub fn look_speed_settings(&self, speed: f64) -> Option<Library3dSettings> {
-        if (speed - self.library3d.look_speed).abs() < 1e-9 {
+    pub fn look_speed_settings(&self, speed: f64, again: bool) -> Option<Library3dSettings> {
+        if (speed - self.library3d.look_speed).abs() < 1e-9 && !again {
             return None;
         }
         let mut settings = self.library3d.clone();
