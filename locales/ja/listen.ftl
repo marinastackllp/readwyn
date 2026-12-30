@@ -103,6 +103,8 @@ listen-picker-remove-group = { $quality ->
 }
 listen-picker-remove-voice = { $voice }を削除…
 listen-voices-not-removed = 音声は削除されませんでした。{ $reason }
+listen-language-not-added = 言語は追加されませんでした。{ $reason }
+listen-audiobook-not-removed = オーディオブックは取り除かれませんでした。{ $reason }
 listen-picker-ready = 準備完了
 listen-picker-stop-sample = サンプルを停止
 listen-picker-play-sample = サンプルを再生

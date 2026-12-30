@@ -365,6 +365,7 @@ reader-highlight-made-no-text = Utworzono zakreślenie, kolor { $colour }
 reader-highlight-not-saved = Nie zapisano zakreślenia. { $reason }
 reader-highlight-colour-not-saved = Nie zapisano koloru zakreślenia. { $reason }
 reader-highlight-not-deleted = Nie usunięto zakreślenia. { $reason }
+reader-highlight-not-restored = Nie przywrócono zakreślenia. { $reason }
 reader-note-not-saved = Nie zapisano notatki. { $reason }
 reader-setting-not-saved = Nie zapisano ustawienia. { $reason }
 reader-font-not-removed = Czcionka nie została usunięta. { $reason }

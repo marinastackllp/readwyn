@@ -334,6 +334,7 @@ reader-highlight-made-no-text = { $colour } 하이라이트 생성됨
 reader-highlight-not-saved = 하이라이트를 저장하지 못했습니다. { $reason }
 reader-highlight-colour-not-saved = 하이라이트 색상을 저장하지 못했습니다. { $reason }
 reader-highlight-not-deleted = 하이라이트를 삭제하지 못했습니다. { $reason }
+reader-highlight-not-restored = 하이라이트를 복원하지 못했습니다. { $reason }
 reader-note-not-saved = 메모를 저장하지 못했습니다. { $reason }
 reader-setting-not-saved = 설정을 저장하지 못했습니다. { $reason }
 reader-font-not-removed = 서체를 제거하지 못했습니다. { $reason }

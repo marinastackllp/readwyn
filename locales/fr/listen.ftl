@@ -111,6 +111,8 @@ listen-picker-remove-group = { $quality ->
 }
 listen-picker-remove-voice = Retirer la voix { $voice }…
 listen-voices-not-removed = Les voix n’ont pas été retirées. { $reason }
+listen-language-not-added = La langue n’a pas été ajoutée. { $reason }
+listen-audiobook-not-removed = Le livre audio n’a pas été retiré. { $reason }
 listen-picker-ready = Prête
 listen-picker-stop-sample = Arrêter l’extrait
 listen-picker-play-sample = Lire un extrait

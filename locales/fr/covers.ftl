@@ -91,3 +91,4 @@ covers-gone = { $count ->
     [many] { $shown } couvertures n’ont pas pu être enregistrées. Récupérez-les à nouveau.
    *[other] { $shown } couvertures n’ont pas pu être enregistrées. Récupérez-les à nouveau.
 }
+covers-not-replaced = Les couvertures n’ont pas été remplacées. { $reason }

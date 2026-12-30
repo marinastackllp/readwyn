@@ -106,3 +106,4 @@ covers-gone = { $count ->
     [many] Nie udało się zapisać { $shown } okładek. Pobierz je ponownie.
    *[other] Nie udało się zapisać { $shown } okładki. Pobierz je ponownie.
 }
+covers-not-replaced = Nie zastąpiono okładek. { $reason }

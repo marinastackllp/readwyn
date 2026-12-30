@@ -103,6 +103,8 @@ listen-picker-remove-group = { $quality ->
 }
 listen-picker-remove-voice = { $voice } 제거…
 listen-voices-not-removed = 음성을 제거하지 못했습니다. { $reason }
+listen-language-not-added = 언어를 추가하지 못했습니다. { $reason }
+listen-audiobook-not-removed = 오디오북을 제거하지 못했습니다. { $reason }
 listen-picker-ready = 준비됨
 listen-picker-stop-sample = 샘플 중단
 listen-picker-play-sample = 샘플 재생

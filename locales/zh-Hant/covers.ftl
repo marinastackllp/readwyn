@@ -61,3 +61,4 @@ covers-changed-since = { $count ->
 covers-gone = { $count ->
    *[other] 有 { $shown } 張封面未能儲存。請重新取得。
 }
+covers-not-replaced = 未能取代封面。{ $reason }

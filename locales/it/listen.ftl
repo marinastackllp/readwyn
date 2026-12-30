@@ -103,6 +103,8 @@ listen-picker-remove-group = { $quality ->
 }
 listen-picker-remove-voice = Rimuovi { $voice }…
 listen-voices-not-removed = Le voci non sono state rimosse. { $reason }
+listen-language-not-added = La lingua non è stata aggiunta. { $reason }
+listen-audiobook-not-removed = L’audiolibro non è stato rimosso. { $reason }
 listen-picker-ready = Pronto
 listen-picker-stop-sample = Interrompi l’esempio
 listen-picker-play-sample = Riproduci un esempio

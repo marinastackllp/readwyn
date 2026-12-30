@@ -76,3 +76,4 @@ covers-gone = { $count ->
     [one] 1 omslag kon niet worden bewaard. Haal hem opnieuw op.
    *[other] { $shown } omslagen konden niet worden bewaard. Haal ze opnieuw op.
 }
+covers-not-replaced = De omslagen zijn niet vervangen. { $reason }

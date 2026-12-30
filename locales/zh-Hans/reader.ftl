@@ -330,6 +330,7 @@ reader-highlight-made-no-text = 已创建{ $colour }高亮
 reader-highlight-not-saved = 高亮未能保存。{ $reason }
 reader-highlight-colour-not-saved = 高亮的颜色未能保存。{ $reason }
 reader-highlight-not-deleted = 高亮未能删除。{ $reason }
+reader-highlight-not-restored = 高亮未能恢复。{ $reason }
 reader-note-not-saved = 笔记未能保存。{ $reason }
 reader-setting-not-saved = 设置未能保存。{ $reason }
 reader-font-not-removed = 未能移除字体。{ $reason }

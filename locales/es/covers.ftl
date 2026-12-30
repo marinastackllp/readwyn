@@ -91,3 +91,4 @@ covers-gone = { $count ->
     [many] No se pudieron guardar { $shown } de portadas. Vuelve a obtenerlas.
    *[other] No se pudieron guardar { $shown } portadas. Vuelve a obtenerlas.
 }
+covers-not-replaced = No se reemplazaron las portadas. { $reason }

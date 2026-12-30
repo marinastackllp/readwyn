@@ -289,3 +289,4 @@ health-panel-books = { $count ->
    *[other] { $count } 本书
 }
 health-panel-from-book = 来自《{ $title }》
+health-not-merged = 图书未能合并。{ $reason }

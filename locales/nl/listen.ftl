@@ -103,6 +103,8 @@ listen-picker-remove-group = { $quality ->
 }
 listen-picker-remove-voice = Haal { $voice } weg…
 listen-voices-not-removed = De stemmen zijn niet weggehaald. { $reason }
+listen-language-not-added = De taal is niet toegevoegd. { $reason }
+listen-audiobook-not-removed = Het luisterboek is niet weggehaald. { $reason }
 listen-picker-ready = Klaar
 listen-picker-stop-sample = Stop het fragment
 listen-picker-play-sample = Speel fragment af

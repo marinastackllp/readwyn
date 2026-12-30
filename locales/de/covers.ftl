@@ -76,3 +76,4 @@ covers-gone = { $count ->
     [one] 1 Cover konnte nicht gespeichert werden. Rufe es erneut ab.
    *[other] { $shown } Cover konnten nicht gespeichert werden. Rufe sie erneut ab.
 }
+covers-not-replaced = Die Cover wurden nicht ersetzt. { $reason }

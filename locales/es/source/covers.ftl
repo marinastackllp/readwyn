@@ -76,3 +76,4 @@ covers-gone = { $count ->
     [one] 1 cover could not be saved. Fetch it again.
    *[other] { $shown } covers could not be saved. Fetch them again.
 }
+covers-not-replaced = The covers were not replaced. { $reason }

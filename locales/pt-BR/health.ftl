@@ -362,3 +362,4 @@ health-panel-books = { $count ->
    *[other] { $count } livros
 }
 health-panel-from-book = De “{ $title }”
+health-not-merged = Os livros não foram combinados. { $reason }

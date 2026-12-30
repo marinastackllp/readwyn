@@ -426,3 +426,6 @@ health-panel-books = { $count ->
 }
 # The source of a file in the sheet that merges duplicates, in a group of three or more.
 health-panel-from-book = From “{ $title }”
+# The error of the sheet that combines duplicates.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+health-not-merged = The books were not combined. { $reason }

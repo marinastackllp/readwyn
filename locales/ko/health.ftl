@@ -288,3 +288,4 @@ health-panel-books = { $count ->
    *[other] 책 { $count }권
 }
 health-panel-from-book = “{ $title }”에서
+health-not-merged = 책을 합치지 못했습니다. { $reason }

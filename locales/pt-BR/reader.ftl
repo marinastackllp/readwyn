@@ -353,6 +353,7 @@ reader-highlight-made-no-text = Destaque { $colour } criado
 reader-highlight-not-saved = O destaque não foi salvo. { $reason }
 reader-highlight-colour-not-saved = A cor do destaque não foi salva. { $reason }
 reader-highlight-not-deleted = O destaque não foi excluído. { $reason }
+reader-highlight-not-restored = O destaque não foi restaurado. { $reason }
 reader-note-not-saved = A nota não foi salva. { $reason }
 reader-setting-not-saved = O ajuste não foi salvo. { $reason }
 reader-font-not-removed = A fonte não foi removida. { $reason }

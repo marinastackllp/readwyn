@@ -103,6 +103,8 @@ listen-picker-remove-group = { $quality ->
 }
 listen-picker-remove-voice = 移除 { $voice }⋯
 listen-voices-not-removed = 語音未移除。{ $reason }
+listen-language-not-added = 未能加入語言。{ $reason }
+listen-audiobook-not-removed = 有聲書未移除。{ $reason }
 listen-picker-ready = 已就緒
 listen-picker-stop-sample = 停止試聽
 listen-picker-play-sample = 播放試聽

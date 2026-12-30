@@ -5,7 +5,10 @@ use ryn_api::{
     ListenStart, ListenState, ReadingPosition, SpeakSettings,
 };
 
+use ryn_text::text;
+
 use super::reader::BookVoices;
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::reader::place::setting_not_saved;
 
@@ -54,13 +57,18 @@ pub fn begin_remove_pack(stores: &OpenStores, pack: String) -> OpenStore<ApiResu
 
 fn voices_not_removed(error: ApiError) -> ApiError {
     // This message already says that the voices stay.
-    if error.message == ryn_text::text!("core-voices-not-removed") {
+    if error.message == text!("core-voices-not-removed") {
         return error;
     }
-    ApiError {
-        message: ryn_text::text!("listen-voices-not-removed", reason = error.message.as_str()),
-        ..error
+    not_done(|reason| text!("listen-voices-not-removed", reason = reason))(error)
+}
+
+fn audiobook_not_removed(error: ApiError) -> ApiError {
+    // This message already says that the audiobook stays.
+    if error.message == text!("core-audiobook-not-removed") {
+        return error;
     }
+    not_done(|reason| text!("listen-audiobook-not-removed", reason = reason))(error)
 }
 
 pub fn begin_choose_voice(
@@ -77,7 +85,11 @@ pub fn begin_choose_voice(
 
 pub fn begin_add_language(stores: &OpenStores, language: String) -> OpenStore<ApiResult<()>> {
     stores.begin_change(Touched::speech(), move |backend| {
-        backend.add_speak_language(&language)
+        backend
+            .add_speak_language(&language)
+            .map_err(not_done(|reason| {
+                text!("listen-language-not-added", reason = reason)
+            }))
     })
 }
 
@@ -173,10 +185,11 @@ pub fn begin_voice_of_audiobook(
 ) -> OpenStore<ApiResult<()>> {
     let touched = Touched::voice(&library, book);
     stores.begin_change_without_limit(touched, move |backend| {
-        if is_voice_of_book(backend, &library, book, &picked)? {
+        let is_stored = is_voice_of_book(backend, &library, book, &picked);
+        if is_stored.map_err(setting_not_saved)? {
             return Ok(());
         }
-        store_voice_of_book(backend, &library, book, Some(picked))
+        store_voice_of_book(backend, &library, book, Some(picked)).map_err(setting_not_saved)
     })
 }
 
@@ -288,7 +301,9 @@ pub fn begin_remove_audiobook(
 ) -> OpenStore<ApiResult<AudiobookState>> {
     let touched = Touched::audiobook(&library, book);
     stores.begin_change_without_limit(touched, move |backend| {
-        backend.remove_audiobook(&library, book)?;
+        backend
+            .remove_audiobook(&library, book)
+            .map_err(audiobook_not_removed)?;
         backend.audiobook(&library, book)
     })
 }

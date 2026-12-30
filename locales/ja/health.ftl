@@ -291,3 +291,4 @@ health-panel-books = { $count ->
    *[other] { $count }冊
 }
 health-panel-from-book = 「{ $title }」から
+health-not-merged = 本は結合されませんでした。{ $reason }

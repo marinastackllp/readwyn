@@ -91,3 +91,4 @@ covers-gone = { $count ->
     [many] Não foi possível salvar { $shown } de capas. Busque-as novamente.
    *[other] Não foi possível salvar { $shown } capas. Busque-as novamente.
 }
+covers-not-replaced = As capas não foram substituídas. { $reason }

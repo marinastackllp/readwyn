@@ -99,3 +99,6 @@ covers-gone = { $count ->
     [one] 1 cover could not be saved. Fetch it again.
    *[other] { $shown } covers could not be saved. Fetch them again.
 }
+# The error of the review of found covers.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.
+covers-not-replaced = The covers were not replaced. { $reason }

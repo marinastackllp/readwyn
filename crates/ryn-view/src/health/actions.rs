@@ -6,11 +6,14 @@ use ryn_api::{
     LibraryId,
 };
 
+use ryn_text::text;
+
 use super::fetch::{BulkStart, SaveDetailsRequest};
 use super::{
     ApplyFixRequest, DuplicateMergeRequest, FindingsRequest, FixPreviewRequest, MergePlanRequest,
     NotDuplicatesRequest, SaveFieldsRequest,
 };
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::opened::actions::{AddedFile, with_place};
 use crate::opened::place::PlaceOfAdd;
@@ -58,7 +61,11 @@ pub fn begin_merge(
     let DuplicateMergeRequest { library, merge, .. } = request;
     let books = merge.others.iter().copied().chain([merge.keep]);
     stores.begin_change_without_limit(Touched::whole_books(&library, books), move |backend| {
-        backend.merge_duplicates(&library, &merge)
+        backend
+            .merge_duplicates(&library, &merge)
+            .map_err(not_done(|reason| {
+                text!("health-not-merged", reason = reason)
+            }))
     })
 }
 
@@ -89,7 +96,9 @@ pub fn load_fix_preview(
 pub fn begin_fix(stores: &OpenStores, request: ApplyFixRequest) -> OpenStore<ApiResult<()>> {
     let touched = Touched::fixes(&request.library, &request.changes);
     stores.begin_change_without_limit(touched, move |backend| {
-        backend.apply_fix(&request.library, &request.changes)
+        backend
+            .apply_fix(&request.library, &request.changes)
+            .map_err(not_done(|reason| text!("edit-not-saved", reason = reason)))
     })
 }
 
@@ -163,6 +172,8 @@ pub fn begin_save_details(
 ) -> OpenStore<ApiResult<AppliedFound>> {
     let touched = Touched::found_details(library, &request.picks);
     stores.begin_change_without_limit(touched, move |backend| {
-        backend.apply_found_details(request.job, &request.picks)
+        backend
+            .apply_found_details(request.job, &request.picks)
+            .map_err(not_done(|reason| text!("edit-not-saved", reason = reason)))
     })
 }

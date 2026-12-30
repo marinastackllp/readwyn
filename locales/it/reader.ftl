@@ -353,6 +353,7 @@ reader-highlight-made-no-text = Evidenziazione in { $colour } creata
 reader-highlight-not-saved = L’evidenziazione non è stata salvata. { $reason }
 reader-highlight-colour-not-saved = Il colore dell’evidenziazione non è stato salvato. { $reason }
 reader-highlight-not-deleted = L’evidenziazione non è stata eliminata. { $reason }
+reader-highlight-not-restored = L’evidenziazione non è stata ripristinata. { $reason }
 reader-note-not-saved = La nota non è stata salvata. { $reason }
 reader-setting-not-saved = L’impostazione non è stata salvata. { $reason }
 reader-font-not-removed = Il font non è stato rimosso. { $reason }

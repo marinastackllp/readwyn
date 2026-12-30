@@ -5,12 +5,15 @@ use ryn_api::{
     ErrorKind, SendReport, WaitingNote,
 };
 
+use ryn_text::text;
+
 use super::dialog::AnnotationsRequest;
 use super::pending::{BookChange, FieldChangeRequest};
 use super::picked_colours::PickedColours;
 use super::state::{
     BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete, VoiceNameRequest,
 };
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::reader::highlights::colour_not_saved_text;
 use crate::reader::unsaved::UnsavedNotes;
@@ -91,7 +94,6 @@ pub fn fetch_metadata(backend: &dyn Backend, target: &BookTarget) -> ApiResult<S
 }
 
 pub(crate) fn field_words(field: &str) -> String {
-    use ryn_text::text;
     // Not UI text: the keys of the fields; each arm gives the words of its key.
     let words = match field {
         "title" => text!("book-field-title"),
@@ -199,7 +201,9 @@ pub fn begin_delete_shown(
 ) -> OpenStore<ApiResult<UndoDelete>> {
     let touched = Touched::highlight(&shown.target, &shown.annotation.id);
     stores.begin_change_without_limit(touched, move |backend| {
-        delete_shown_highlight(backend, shown)
+        delete_shown_highlight(backend, shown).map_err(not_done(|reason| {
+            text!("reader-highlight-not-deleted", reason = reason)
+        }))
     })
 }
 
@@ -229,7 +233,15 @@ pub fn undo_delete(
     target: &BookTarget,
     annotation: &Annotation,
 ) -> ApiResult<()> {
-    backend.restore_highlight(&target.library, target.book, annotation)
+    backend
+        .restore_highlight(&target.library, target.book, annotation)
+        .map_err(|error| {
+            // This message already says that the highlight does not come back.
+            if error.message == text!("client-highlight-cannot-come-back") {
+                return error;
+            }
+            not_done(|reason| text!("reader-highlight-not-restored", reason = reason))(error)
+        })
 }
 
 /// While the other Mac cannot be reached, the banner of the library says so already.

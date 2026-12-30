@@ -334,6 +334,7 @@ reader-highlight-made-no-text = { $colour }のハイライトを作成しまし�
 reader-highlight-not-saved = ハイライトは保存されませんでした。{ $reason }
 reader-highlight-colour-not-saved = ハイライトの色は保存されませんでした。{ $reason }
 reader-highlight-not-deleted = ハイライトは削除されませんでした。{ $reason }
+reader-highlight-not-restored = ハイライトは復元されませんでした。{ $reason }
 reader-note-not-saved = メモは保存されませんでした。{ $reason }
 reader-setting-not-saved = 設定は保存されませんでした。{ $reason }
 reader-font-not-removed = フォントは削除されませんでした。{ $reason }

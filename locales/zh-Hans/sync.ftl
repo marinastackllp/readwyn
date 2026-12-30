@@ -439,3 +439,4 @@ sync-service-done-added = 已添加到 { $service }
 sync-service-left-unticked = 未勾选。下次审阅时会再次显示。
 sync-service-left-changed = 审阅后已更改。请重新同步以查看此更改。
 sync-service-left-while-syncing = 同步期间已更改。下次同步会发送此更改。
+sync-device-name-not-saved = 设备名称未能保存。{ $reason }

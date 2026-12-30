@@ -341,6 +341,7 @@ reader-highlight-made-no-text = Markering ({ $colour }) gemaakt
 reader-highlight-not-saved = De markering is niet bewaard. { $reason }
 reader-highlight-colour-not-saved = De kleur van de markering is niet bewaard. { $reason }
 reader-highlight-not-deleted = De markering is niet verwijderd. { $reason }
+reader-highlight-not-restored = De markering is niet teruggezet. { $reason }
 reader-note-not-saved = De notitie is niet bewaard. { $reason }
 reader-setting-not-saved = De instelling is niet bewaard. { $reason }
 reader-font-not-removed = Het lettertype is niet weggehaald. { $reason }

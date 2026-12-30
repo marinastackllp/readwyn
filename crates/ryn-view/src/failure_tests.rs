@@ -1,0 +1,304 @@
+use ryn_api::health::{BookMerge, FieldPick, FixChange};
+use ryn_api::*;
+use ryn_text::text;
+
+use crate::book::state::{BookTarget, UndoDelete};
+use crate::many::SelectionTarget;
+use crate::open_stores::{OpenStore, OpenStores};
+
+struct Refuses(&'static str);
+
+impl Refuses {
+    fn refuse<T>(&self) -> ApiResult<T> {
+        Err(ApiError::other(self.0))
+    }
+}
+
+impl PartialBackend for Refuses {
+    fn add_speak_language(&self, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn remove_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<AudiobookState> {
+        self.refuse()
+    }
+    fn highlight_to_delete(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &Annotation,
+    ) -> ApiResult<Option<Annotation>> {
+        self.refuse()
+    }
+    fn restore_highlight(&self, _: &LibraryId, _: BookId, _: &Annotation) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn remove_words(&self, _: &[String]) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn save_smart_shelf(
+        &self,
+        _: &LibraryId,
+        _: Option<&str>,
+        _: &str,
+        _: &SmartRules,
+    ) -> ApiResult<SmartShelf> {
+        self.refuse()
+    }
+    fn remove_smart_shelf(&self, _: &LibraryId, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn rename_shelf(&self, _: &LibraryId, _: &str, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn remove_shelf(&self, _: &LibraryId, _: &str) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn set_books_status(
+        &self,
+        _: &LibraryId,
+        _: &[BookId],
+        _: Option<ReadingStatus>,
+    ) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn set_books_shelf(&self, _: &LibraryId, _: &[BookId], _: &str, _: bool) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn rename_device(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn set_device_options(&self, _: DeviceOptions) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn edit_details(&self, _: &LibraryId, _: BookId, _: &BookEdit) -> ApiResult<EditReport> {
+        self.refuse()
+    }
+    fn edit_books(&self, _: &LibraryId, _: &[BookId], _: &BooksEdit) -> ApiResult<BooksEditReport> {
+        self.refuse()
+    }
+    fn apply_fix(&self, _: &LibraryId, _: &[FixChange]) -> ApiResult<()> {
+        self.refuse()
+    }
+    fn apply_found_details(&self, _: JobId, _: &[FieldPick]) -> ApiResult<AppliedFound> {
+        self.refuse()
+    }
+    fn apply_found_covers(&self, _: JobId, _: &[BookId]) -> ApiResult<AppliedFound> {
+        self.refuse()
+    }
+    fn merge_duplicates(&self, _: &LibraryId, _: &BookMerge) -> ApiResult<()> {
+        self.refuse()
+    }
+}
+
+fn said<T: Send + 'static>(
+    reason: &'static str,
+    begin: impl FnOnce(&OpenStores, LibraryId) -> OpenStore<ApiResult<T>>,
+) -> String {
+    let store = begin(&OpenStores::default(), LibraryId("home".into()));
+    let reply = store.run(&Refuses(reason)).expect("the store runs");
+    reply.err().expect("the library refuses").message
+}
+
+const BOOK: BookId = BookId(1);
+
+fn target(library: LibraryId) -> BookTarget {
+    BookTarget {
+        library,
+        book: BOOK,
+    }
+}
+
+fn undo(library: LibraryId) -> UndoDelete {
+    UndoDelete {
+        target: target(library),
+        annotation: crate::notebook::tests::highlight("h1", HighlightColor::Yellow),
+    }
+}
+
+fn books(library: LibraryId) -> SelectionTarget {
+    SelectionTarget {
+        library,
+        books: vec![BOOK],
+    }
+}
+
+const FULL: &str = "The disk is full.";
+
+fn assert_says(message: &str, not_done: &str) {
+    assert_eq!(message, format!("{not_done} {FULL}"));
+}
+
+#[test]
+fn a_refused_language_of_speak_says_that_it_was_not_added() {
+    let message = said(FULL, |s, _| {
+        crate::listen::actions::begin_add_language(s, "ja".into())
+    });
+    assert_says(&message, "The language was not added.");
+}
+
+#[test]
+fn a_refused_undo_of_a_deleted_highlight_says_that_it_was_not_restored() {
+    use crate::book::actions::begin_undo_delete;
+    let message = said(FULL, |s, l| begin_undo_delete(s, undo(l)));
+    assert_says(&message, "The highlight was not restored.");
+    let own = text!("client-highlight-cannot-come-back");
+    assert_eq!(said(own, |s, l| begin_undo_delete(s, undo(l))), own);
+}
+
+#[test]
+fn a_refused_change_of_a_highlight_a_word_or_an_audiobook_says_what_was_not_done() {
+    use crate::listen::actions::{begin_remove_audiobook, begin_voice_of_audiobook};
+    let deleted = said(FULL, |s, l| {
+        crate::book::actions::begin_delete_shown(s, undo(l))
+    });
+    assert_says(&deleted, "The highlight was not deleted.");
+    let word = said(FULL, |s, _| {
+        crate::notebook::actions::begin_remove_words(s, vec!["ship".into()])
+    });
+    assert_says(&word, "The word was not removed.");
+    let voice = said(FULL, |s, l| {
+        begin_voice_of_audiobook(s, l, BOOK, "natural-heart".into())
+    });
+    assert_says(&voice, "The setting was not saved.");
+    let audiobook = said(FULL, |s, l| begin_remove_audiobook(s, l, BOOK));
+    assert_says(&audiobook, "The audiobook was not removed.");
+    let own = text!("core-audiobook-not-removed");
+    assert_eq!(said(own, |s, l| begin_remove_audiobook(s, l, BOOK)), own);
+}
+
+#[test]
+fn a_refused_change_of_a_shelf_or_of_the_ticked_books_says_what_was_not_done() {
+    use crate::many::actions::{begin_selection_shelf, begin_selection_status};
+    use crate::smart::{self, actions as shelves};
+    let (shelf, sheet) = ("Boats".to_owned(), 1);
+    let saved = said(FULL, |s, library| {
+        let request = smart::SmartSaveRequest {
+            library,
+            id: None,
+            name: shelf.clone(),
+            rules: SmartRules::default(),
+            sheet,
+        };
+        shelves::begin_save_smart_shelf(s, request)
+    });
+    assert_says(&saved, "The shelf was not saved.");
+    let renamed = said(FULL, |s, library| {
+        let request = smart::ShelfRenameRequest {
+            library,
+            shelf: shelf.clone(),
+            name: "Ships".into(),
+            sheet,
+        };
+        shelves::begin_rename_shelf(s, request)
+    });
+    assert_says(&renamed, "The shelf was not saved.");
+    let smart_deleted = said(FULL, |s, library| {
+        let id = "s1".into();
+        shelves::begin_delete_smart_shelf(s, smart::SmartDeleteRequest { library, id, sheet })
+    });
+    assert_says(&smart_deleted, "The shelf was not deleted.");
+    let deleted = said(FULL, |s, library| {
+        let shelf = shelf.clone();
+        shelves::begin_delete_shelf(
+            s,
+            smart::ShelfDeleteRequest {
+                library,
+                shelf,
+                sheet,
+            },
+        )
+    });
+    assert_says(&deleted, "The shelf was not deleted.");
+    let status = said(FULL, |s, l| begin_selection_status(s, books(l), None));
+    assert_says(&status, "The status of the books was not saved.");
+    for (on, not_done) in [
+        (true, "The books were not added to Boats."),
+        (false, "The books were not removed from Boats."),
+    ] {
+        let message = said(FULL, |s, l| {
+            begin_selection_shelf(s, books(l), shelf.clone(), on)
+        });
+        assert_says(&message, not_done);
+    }
+}
+
+#[test]
+fn a_refused_change_of_a_device_says_what_was_not_done() {
+    use crate::sync::actions::{begin_device_option, begin_rename_device};
+    use crate::sync::state::{DeviceOptionsRequest, DeviceRename};
+    let name = said(FULL, |s, _| {
+        let request = DeviceRename {
+            key: "kobo".into(),
+            name: "Clara".into(),
+            old_name: "Kobo".into(),
+            old_custom_name: None,
+        };
+        begin_rename_device(s, request)
+    });
+    assert_says(&name, "The name of the device was not saved.");
+    let option = said(FULL, |s, _| {
+        let options = DeviceOptions::default();
+        begin_device_option(s, DeviceOptionsRequest { key: None, options })
+    });
+    assert_says(&option, "The setting was not saved.");
+}
+
+#[test]
+fn a_refused_change_of_details_or_covers_says_what_was_not_done() {
+    use crate::health::{actions as health, fetch::SaveDetailsRequest};
+    let request = crate::edit::SaveRequest {
+        library: LibraryId("home".into()),
+        book: BOOK,
+        changes: BookEdit::default(),
+        fields: Vec::new(),
+        default_number: None,
+    };
+    let edited = crate::edit::actions::save_edit_now(&Refuses(FULL), &request);
+    assert_says(&edited.unwrap_err().message, "The details were not saved.");
+    let request = crate::many::SaveManyRequest {
+        library: LibraryId("home".into()),
+        books: vec![BOOK],
+        edit: BooksEdit::default(),
+    };
+    let many = crate::many::actions::save_many_now(&Refuses(FULL), &request);
+    assert_says(&many.unwrap_err().message, "The details were not saved.");
+    let fixed = said(FULL, |s, library| {
+        let changes = Vec::new();
+        health::begin_fix(s, crate::health::ApplyFixRequest { library, changes })
+    });
+    assert_says(&fixed, "The details were not saved.");
+    let job = JobId(1);
+    let found = said(FULL, |s, l| {
+        let picks = Vec::new();
+        health::begin_save_details(s, &l, SaveDetailsRequest { job, picks })
+    });
+    assert_says(&found, "The details were not saved.");
+    let covers = said(FULL, |s, l| {
+        let request = crate::covers::ApplyCoversRequest {
+            job,
+            books: vec![BOOK],
+        };
+        crate::covers::actions::begin_replace_covers(s, &l, request)
+    });
+    assert_says(&covers, "The covers were not replaced.");
+    let merged = said(FULL, |s, library| {
+        let merge = BookMerge {
+            keep: BOOK,
+            others: vec![BookId(2)],
+            files: Vec::new(),
+        };
+        let title = "Middlemarch".into();
+        health::begin_merge(
+            s,
+            crate::health::DuplicateMergeRequest {
+                library,
+                merge,
+                title,
+            },
+        )
+    });
+    assert_says(&merged, "The books were not combined.");
+}

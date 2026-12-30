@@ -341,6 +341,7 @@ reader-highlight-made-no-text = { $colour } ஹைலைட் உருவா�
 reader-highlight-not-saved = ஹைலைட் சேமிக்கப்படவில்லை. { $reason }
 reader-highlight-colour-not-saved = ஹைலைட்டின் நிறம் சேமிக்கப்படவில்லை. { $reason }
 reader-highlight-not-deleted = ஹைலைட் நீக்கப்படவில்லை. { $reason }
+reader-highlight-not-restored = ஹைலைட் மீட்டெடுக்கப்படவில்லை. { $reason }
 reader-note-not-saved = குறிப்பு சேமிக்கப்படவில்லை. { $reason }
 reader-setting-not-saved = அமைப்பு சேமிக்கப்படவில்லை. { $reason }
 reader-font-not-removed = எழுத்துரு அகற்றப்படவில்லை. { $reason }

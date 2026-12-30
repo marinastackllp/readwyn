@@ -341,6 +341,7 @@ reader-highlight-made-no-text = { $colour } highlight made
 reader-highlight-not-saved = The highlight was not saved. { $reason }
 reader-highlight-colour-not-saved = The colour of the highlight was not saved. { $reason }
 reader-highlight-not-deleted = The highlight was not deleted. { $reason }
+reader-highlight-not-restored = The highlight was not restored. { $reason }
 reader-note-not-saved = The note was not saved. { $reason }
 reader-setting-not-saved = The setting was not saved. { $reason }
 reader-font-not-removed = The font was not removed. { $reason }

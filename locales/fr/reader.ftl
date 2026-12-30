@@ -353,6 +353,7 @@ reader-highlight-made-no-text = Surlignage { $colour } créé
 reader-highlight-not-saved = Le surlignage n’a pas été enregistré. { $reason }
 reader-highlight-colour-not-saved = La couleur du surlignage n’a pas été enregistrée. { $reason }
 reader-highlight-not-deleted = Le surlignage n’a pas été supprimé. { $reason }
+reader-highlight-not-restored = Le surlignage n’a pas été restauré. { $reason }
 reader-note-not-saved = La note n’a pas été enregistrée. { $reason }
 reader-setting-not-saved = Le réglage n’a pas été enregistré. { $reason }
 reader-font-not-removed = La police n’a pas été retirée. { $reason }
