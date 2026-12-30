@@ -70,6 +70,7 @@ pub struct ReaderBook {
     pub book: BookId,
     pub title: String,
     pub chapters: Vec<String>,
+    /// The offset of the end of each chapter, after its text and the pictures behind its text.
     pub chapter_lengths: Vec<u32>,
     pub toc: Vec<TocEntry>,
     pub position: Option<ReadingPosition>,

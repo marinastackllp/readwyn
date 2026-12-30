@@ -11,7 +11,7 @@ use ryn_api::{
     Length, LinkTarget, ListPlace, MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock,
     RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock, font_scale,
 };
-use ryn_formats::{NoteText, WalkEvent, walk};
+use ryn_formats::{ChapterText, NoteText, WalkEvent, walk};
 use ryn_parse::escape;
 
 use crate::css::{
@@ -404,6 +404,8 @@ struct Builder<'a> {
     style_applies: bool,
     pending_css: Option<Vec<String>>,
     parsed: Option<&'a ParsedSheets>,
+    text: Option<&'a ChapterText>,
+    pictures_after_text: usize,
     stack: Vec<Frame>,
     ancestry: Ancestry,
     out: Vec<Out>,
@@ -1692,6 +1694,16 @@ impl<'a> Builder<'a> {
         }));
     }
 
+    /// A picture that does not show takes its offset too: the places of the others stay if it shows
+    /// later.
+    fn next_picture_offset(&mut self, position: usize) -> usize {
+        let Some(text) = self.text.filter(|text| position >= text.len()) else {
+            return position;
+        };
+        self.pictures_after_text += 1;
+        text.offset_after_text() + self.pictures_after_text - 1
+    }
+
     fn open_special(
         &mut self,
         name: &str,
@@ -1701,6 +1713,7 @@ impl<'a> Builder<'a> {
     ) {
         match name {
             "img" | "image" => {
+                let offset = self.next_picture_offset(position);
                 let src = attribute(attrs, "src")
                     .or_else(|| attribute(attrs, "xlink:href"))
                     .or_else(|| attribute(attrs, "href"));
@@ -1740,7 +1753,7 @@ impl<'a> Builder<'a> {
                         width: info.width,
                         height: info.height,
                         alt: alt_of(attrs),
-                        offset: position as u32,
+                        offset: offset as u32,
                         after_text,
                         space_before: Some(before).filter(|b| *b > 0.0),
                         space_after: Some(
@@ -2684,11 +2697,16 @@ impl<'a> Builder<'a> {
 }
 
 pub fn build_chapter(html: &str, resolver: &Resolver) -> Built {
-    build_chapter_with(html, resolver, None)
+    build_chapter_with(html, resolver, None, None)
 }
 
-pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&ParsedSheets>) -> Built {
-    let builder = walk_chapter(html, resolver, parsed, None);
+pub fn build_chapter_with(
+    html: &str,
+    resolver: &Resolver,
+    parsed: Option<&ParsedSheets>,
+    text: Option<&ChapterText>,
+) -> Built {
+    let builder = walk_chapter(html, resolver, parsed, text, None);
     if !builder.counts_items && !builder.sheet.tests_last_child() {
         return builder.finish();
     }
@@ -2710,7 +2728,7 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
         style_sheet: &style_sheet,
         ..*resolver
     };
-    walk_chapter(html, &resolver, parsed, Some(ahead)).finish()
+    walk_chapter(html, &resolver, parsed, text, Some(ahead)).finish()
 }
 
 struct Ahead {
@@ -2722,6 +2740,7 @@ fn walk_chapter<'a>(
     html: &str,
     resolver: &'a Resolver<'a>,
     parsed: Option<&'a ParsedSheets>,
+    text: Option<&'a ChapterText>,
     ahead: Option<Ahead>,
 ) -> Builder<'a> {
     let (list_counts, last_children) = match ahead {
@@ -2782,6 +2801,8 @@ fn walk_chapter<'a>(
         style_applies: true,
         pending_css: Some(Vec::new()),
         parsed,
+        text,
+        pictures_after_text: 0,
         stack: vec![root],
         ancestry: Ancestry::with_last_children(last_children),
         out: Vec::new(),

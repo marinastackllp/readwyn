@@ -154,6 +154,7 @@ pub struct ChapterText {
     /// Sorted by the start. A range can hold others.
     hidden_elements: Vec<Range<usize>>,
     formulas: Vec<ChapterFormula>,
+    pictures_after_text: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -346,6 +347,9 @@ impl Builder<'_> {
                 });
             }
             return;
+        }
+        if matches!(name.as_str(), "img" | "image") {
+            self.out.pictures_after_text += 1;
         }
         let block = BLOCKS.contains(&name.as_str());
         if block {
@@ -588,6 +592,7 @@ impl Builder<'_> {
                 self.out.raw_to_text.push(position);
             }
             self.out.chars.push(c);
+            self.out.pictures_after_text = 0;
             if let Some(visit) = self.visit.as_mut() {
                 visit(WalkEvent::Char { c, position });
             }
@@ -857,6 +862,20 @@ impl ChapterText {
 
     pub fn len(&self) -> usize {
         self.chars.len()
+    }
+
+    /// The offset of the first picture after the last text: the offset of a next block of text.
+    pub fn offset_after_text(&self) -> usize {
+        self.len() + usize::from(!self.is_empty())
+    }
+
+    /// The offset of the end of the chapter. Each picture after the last text takes one offset, so
+    /// its place is not the end.
+    pub fn end(&self) -> usize {
+        match self.pictures_after_text {
+            0 => self.len(),
+            pictures => self.offset_after_text() + pictures,
+        }
     }
 
     pub fn is_empty(&self) -> bool {

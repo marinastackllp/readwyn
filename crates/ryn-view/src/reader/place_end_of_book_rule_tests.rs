@@ -30,26 +30,7 @@ pub(super) struct Reading {
     hidden: u32,
 }
 
-fn picture_pages() -> Arc<ChapterLayout> {
-    let without_text = |page: &Arc<Page>| {
-        Arc::new(Page {
-            lines: vec![],
-            start: 0,
-            end: 0,
-            ..Page::clone(page)
-        })
-    };
-    let pages = layout(50, 300.0);
-    Arc::new(ChapterLayout {
-        pages: pages.pages.iter().map(without_text).collect(),
-        complete: true,
-    })
-}
-
 fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
-    if end == 0 {
-        return picture_pages();
-    }
     let half = |page: &Arc<Page>| {
         let mut page = Page::clone(page);
         for at in [&mut page.start, &mut page.end] {

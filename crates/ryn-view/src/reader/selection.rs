@@ -281,7 +281,10 @@ impl ReaderModel {
                     .map(Fragment::end)
                     .max()
             })
-            .unwrap_or_else(|| self.doc.chapter_length(chapter))
+            .unwrap_or_else(|| {
+                let render = self.pages.chapters.get(&chapter);
+                render.map_or_else(|| self.doc.chapter_length(chapter), |render| render.length)
+            })
     }
 
     pub fn drag_at_chapter_edge(&self, dy: f32, height: f32) -> bool {
