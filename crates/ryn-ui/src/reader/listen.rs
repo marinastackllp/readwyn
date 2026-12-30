@@ -171,7 +171,7 @@ impl ReaderView {
         self.model.listen.open = true;
         self.model.listen.start_word = word.then_some((chapter, offset));
         self.model.listen.restart_follow();
-        self.model.place.kept_heard = false;
+        self.model.begin_voice((chapter, offset));
         self.refresh_read_only(cx);
         let mut request = reader_listen::request(
             &self.model.doc.book,
@@ -184,16 +184,24 @@ impl ReaderView {
         let language = reader_listen::listening_language(&self.model.doc.book);
         let stopped = self.model.listen.begin_start();
         let stop = stopped.clone();
-        self.call(
+        self.call_result(
             cx,
             move |backend| {
                 let start = listen::listen(backend, &request, &stop)?;
                 let voices = backend.ready_voices(&language).unwrap_or_default();
                 Ok((start, voices))
             },
-            move |view, (start, voices), cx| {
+            move |view, reply, cx| {
+                let (start, voices) = match reply {
+                    Ok(started) => started,
+                    Err(error) => {
+                        view.model.listen.start_failed(&stopped);
+                        view.show_failure(error);
+                        return true;
+                    }
+                };
                 if stopped.load(Ordering::SeqCst) {
-                    return;
+                    return true;
                 }
                 view.model.listen.voices = voices;
                 view.model.listen.apply_start(start);
@@ -203,6 +211,7 @@ impl ReaderView {
                 }
                 view.poll_listening(cx);
                 view.refresh_book_voices(cx);
+                true
             },
         );
         cx.notify();
@@ -258,8 +267,8 @@ impl ReaderView {
             if shows {
                 self.start_listening(cx);
             }
-            // The start polls again after its reply. A state from before it is off, and would close
-            // the player.
+            // A start that succeeds polls again after its reply. A state from before it is off, and
+            // would close the player.
             return !shows;
         }
         // The answer of the page to a word can change the way back to the voice.
@@ -504,7 +513,7 @@ impl ReaderView {
         };
         let paused = !self.model.listen.plays();
         let seek = self.model.listen.begin_seek();
-        self.model.place.kept_heard = false;
+        self.model.begin_voice((chapter, offset));
         let place = ryn_api::ReadingPosition {
             chapter: path,
             offset,
@@ -533,6 +542,9 @@ impl ReaderView {
 
     fn listen_control(&mut self, control: ListenControl, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
+        if self.model.listen.awaits_page() && !self.model.listen.takes_in_wait(&control) {
+            return;
+        }
         if control == ListenControl::Pause {
             self.model.listen.state.status = ListenStatus::Paused;
         }

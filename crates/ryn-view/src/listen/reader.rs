@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::{
-    DictionaryState, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
-    ReaderBook, ReadingPosition, VoiceOption, VoicePack,
+    DictionaryState, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState,
+    ListenStatus, ReaderBook, ReadingPosition, VoiceOption, VoicePack,
 };
 
 use super::picker::{BookReads, PickerBook};
@@ -166,6 +166,23 @@ impl ReaderListen {
         self.awaits_page
     }
 
+    /// No voice is there yet for the other controls.
+    pub fn takes_in_wait(&mut self, control: &ListenControl) -> bool {
+        let ListenControl::Speed(speed) = control else {
+            return false;
+        };
+        self.state.speed = *speed;
+        true
+    }
+
+    /// `stopped`: of `begin_start`. A later start can prepare its voice already.
+    pub fn start_failed(&mut self, stopped: &AtomicBool) {
+        let is_stopped = stopped.load(Ordering::SeqCst);
+        if !is_stopped && self.state.status == ListenStatus::Preparing {
+            self.state.status = ListenStatus::Off;
+        }
+    }
+
     pub fn begin_start(&mut self) -> Arc<AtomicBool> {
         self.awaits_page = false;
         if self.stopped.load(Ordering::SeqCst) {
@@ -205,6 +222,9 @@ impl ReaderListen {
     }
 
     pub fn apply_state(&mut self, state: ListenState) -> Option<NewPlace> {
+        if self.awaits_page {
+            return None;
+        }
         let mut sentence = (
             state.chapter,
             state
@@ -223,8 +243,7 @@ impl ReaderListen {
         let new = (plays || ends_passage)
             && state.end > state.start
             && self.followed.as_ref() != Some(&sentence);
-        let is_off = matches!(state.status, ListenStatus::Off) && !self.awaits_page;
-        if is_off && self.offer.is_none() {
+        if matches!(state.status, ListenStatus::Off) && self.offer.is_none() {
             self.open = false;
         }
         self.state = state;
@@ -348,7 +367,7 @@ impl ReaderListen {
         if !self.open {
             return PlayPause::Start;
         }
-        if !self.bar_shows() || self.awaits_page {
+        if !self.bar_shows() {
             return PlayPause::Nothing;
         }
         match self.state.status {
@@ -368,7 +387,7 @@ impl ReaderListen {
                 DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
             ),
             Some(ListenOffer::NoVoices) => false,
-            None => self.awaits_page || !matches!(self.state.status, ListenStatus::Off),
+            None => !matches!(self.state.status, ListenStatus::Off),
         }
     }
 

@@ -23,6 +23,7 @@ pub(super) struct Reads {
     pub(super) stored: Mutex<Option<ReadingPosition>>,
     pub(super) failing: Mutex<Option<u32>>,
     pub(super) asked: Mutex<Option<ReadingPosition>>,
+    pub(super) refuses: Mutex<bool>,
     pub(super) starts: Mutex<Vec<ryn_api::ListenRequest>>,
     /// A chapter with this number of paragraphs. Without one, it is only a picture.
     pub(super) short: Option<(u32, u32)>,
@@ -94,6 +95,9 @@ impl ryn_api::PartialBackend for Reads {
     }
 
     fn listen(&self, request: &ryn_api::ListenRequest) -> ApiResult<ryn_api::ListenStart> {
+        if *self.refuses.lock().unwrap() {
+            return Err(ryn_api::ApiError::other("The connection is down."));
+        }
         *self.asked.lock().unwrap() = Some(request.from.clone());
         self.starts.lock().unwrap().push(request.clone());
         Ok(ryn_api::ListenStart::Narration)
