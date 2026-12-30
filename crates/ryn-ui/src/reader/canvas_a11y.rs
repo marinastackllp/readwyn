@@ -8,7 +8,7 @@ use gpui::{App, Bounds, Pixels, Point, ShapedLine, SharedString, Window, point, 
 use ryn_api::RenderChapter;
 use ryn_api::math::Part as MathPart;
 use ryn_view::reader::continuous::{
-    PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
+    CursorAt, PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
 };
 use ryn_view::reader::flow::{has_text, is_blank};
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
@@ -33,6 +33,7 @@ pub enum PageA11y {
 pub enum Reached {
     Text { offset: u32, puts_caret: bool },
     Picture(PicturePlace),
+    Asked(CursorAt),
 }
 
 pub type OnReach = Rc<dyn Fn(u32, Reached, &mut Window, &mut App)>;
@@ -49,6 +50,8 @@ pub struct ChapterText {
     pub caret: Option<u32>,
     /// See `ReaderModel::reads_on_from`.
     pub reads_on_from: Option<u32>,
+    /// See `ReaderModel::cursor_goes_to`.
+    pub cursor: Option<CursorAt>,
     pub on_reach: OnReach,
 }
 
@@ -647,6 +650,15 @@ fn give_part(part: &MathPart, bounds: Bounds<Pixels>, window: &mut Window) {
     window.a11y_end();
 }
 
+/// VoiceOver reads a heading, a link, or a formula as one element. With the key, the element stays
+/// in a new layout and when the focus handle of a link comes or goes, and VoiceOver stays on it.
+fn with_key(a11y: gpui::A11y, key: Option<u64>) -> gpui::A11y {
+    match key {
+        Some(key) => a11y.key(key),
+        None => a11y,
+    }
+}
+
 /// No node of the structure has a click action (`A11y::plain`). A generic container gets none.
 fn part_a11y(role: &PartRole) -> gpui::A11y {
     use gpui::{A11y, Role};
@@ -711,12 +723,7 @@ impl PageGift<'_> {
                 if let Some(k) = piece.link
                     && let Some(link) = self.links.get(k)
                 {
-                    // The key keeps the id of the node when its focus handle comes or goes: the
-                    // cursor of VoiceOver stays on a link that the rotor chose on another page.
-                    let a11y = match piece.run.key {
-                        Some(key) => link_a11y(&link.link).key(key),
-                        None => link_a11y(&link.link),
-                    };
+                    let a11y = with_key(link_a11y(&link.link), piece.run.key);
                     let first = link
                         .link
                         .rects
@@ -735,7 +742,7 @@ impl PageGift<'_> {
             // The node has no name: in a read-all, VoiceOver says the name of a group and then its
             // text.
             if let Some(formula) = piece.formula.and_then(|k| self.formulas.get(k)) {
-                let math = gpui::A11y::new(gpui::Role::Math).plain();
+                let math = with_key(gpui::A11y::new(gpui::Role::Math).plain(), piece.run.key);
                 window.a11y_begin(&math, piece.bounds);
                 window.a11y_text_run(&piece.run, piece.bounds);
                 for part in formula.parts.iter().flat_map(|p| &p.children) {
@@ -825,7 +832,18 @@ impl PageGift<'_> {
             match part {
                 PagePart::Open(role) => {
                     close_link(&mut open_link, window);
-                    window.a11y_begin(&part_a11y(role), boxes[at].unwrap_or(self.bounds));
+                    let mut a11y = part_a11y(role);
+                    if matches!(role, PartRole::Heading { .. }) {
+                        let mut inner = parts[at..].iter();
+                        let first = match inner.find(|part| !matches!(part, PagePart::Open(_))) {
+                            Some(PagePart::Line(i)) => {
+                                runs.get(*i).and_then(|r| r.as_ref()?.first())
+                            }
+                            _ => None,
+                        };
+                        a11y = with_key(a11y, first.and_then(|piece| piece.run.key));
+                    }
+                    window.a11y_begin(&a11y, boxes[at].unwrap_or(self.bounds));
                 }
                 PagePart::Close => {
                     close_link(&mut open_link, window);
@@ -1194,34 +1212,17 @@ impl PageCanvas {
             .collect();
         let layout = text.layout.clone();
         let render = structure.map(|s| s.chapter.clone());
-        window.a11y_on_reach(move |reach, window, cx| {
-            if let Some((chapter, picture)) = picture_place(reach.key) {
-                on_reach(chapter, Reached::Picture(picture), window, cx);
-                return;
-            }
-            let (chapter, offset) = run_place(reach.key);
-            let offset = if blank_keys.contains(&reach.key) {
-                offset
-            } else {
-                let render = render.as_deref();
-                reached_offset(&layout.pages, render, offset, reach.character)
-            };
-            on_reach(
-                chapter,
-                Reached::Text {
-                    offset,
-                    puts_caret: reach.caret,
-                },
-                window,
-                cx,
-            );
-        });
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
         let mut caret: Option<(u64, usize)> = None;
         // The caret at the start of a line whose first word went to the line before: it wins over
         // the run that holds the word.
         let mut line_caret: Option<(u64, usize)> = None;
         let mut reads_on: Option<(u64, usize)> = None;
+        let cursor_line = match text.cursor {
+            Some(CursorAt::Line(offset)) => Some(offset),
+            _ => None,
+        };
+        let mut cursor: Option<(u64, usize)> = None;
         let last = text.layout.pages.len().saturating_sub(1);
         let mut end_run: Option<(u64, usize)> = None;
         for (index, page) in text.layout.pages.iter().enumerate() {
@@ -1282,6 +1283,10 @@ impl PageCanvas {
             if reads_on.is_none() && text.reads_on_from.is_some() {
                 reads_on = caret_on_page(text.reads_on_from);
             }
+            if cursor.is_none() && cursor_line.is_some() {
+                cursor = line_after_broken_word(page_runs, cursor_line)
+                    .or_else(|| caret_on_page(cursor_line));
+            }
             if index == last {
                 end_run = run_end(page_runs);
             }
@@ -1303,6 +1308,7 @@ impl PageCanvas {
         let caret = line_caret
             .or(caret)
             .or_else(|| end_run.filter(|_| caret_at_end(&text.layout, text.caret)));
+        let cursor = cursor.or_else(|| end_run.filter(|_| caret_at_end(&text.layout, cursor_line)));
         let caret_beyond = |offset: Option<u32>| {
             let offset = offset?;
             let index = text.layout.page_for_offset(offset);
@@ -1325,6 +1331,46 @@ impl PageCanvas {
         if let Some((key, _)) = reads_on.or_else(|| caret_beyond(text.reads_on_from)) {
             window.a11y_reads_on_from(key);
         }
+        let asked = match text.cursor {
+            Some(CursorAt::Picture(picture)) => Some(picture_key(text.chapter, picture)),
+            _ => cursor
+                .or_else(|| caret_beyond(cursor_line))
+                .map(|(key, _)| key),
+        };
+        if let Some(key) = asked {
+            window.a11y_cursor_goes_to(key);
+        }
+        let chapter = text.chapter;
+        window.a11y_on_reach(move |reach, window, cx| {
+            if !reach.caret && Some(reach.key) == asked {
+                let at = match picture_place(reach.key) {
+                    Some((_, picture)) => CursorAt::Picture(picture),
+                    None => CursorAt::Line(run_place(reach.key).1),
+                };
+                on_reach(chapter, Reached::Asked(at), window, cx);
+                return;
+            }
+            if let Some((chapter, picture)) = picture_place(reach.key) {
+                on_reach(chapter, Reached::Picture(picture), window, cx);
+                return;
+            }
+            let (chapter, offset) = run_place(reach.key);
+            let offset = if blank_keys.contains(&reach.key) {
+                offset
+            } else {
+                let render = render.as_deref();
+                reached_offset(&layout.pages, render, offset, reach.character)
+            };
+            on_reach(
+                chapter,
+                Reached::Text {
+                    offset,
+                    puts_caret: reach.caret,
+                },
+                window,
+                cx,
+            );
+        });
         window.a11y_end();
     }
 }
@@ -1357,6 +1403,19 @@ fn caret_at_line_start(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usiz
         .flatten()
         .flatten()
         .find(|piece| piece.line_start == Some(caret))
+        .and_then(|piece| piece.run.key)
+        .map(|key| (key, 0))
+}
+
+/// The line that shows the rest of a broken word, if `offset` is in that rest: the run of the word is
+/// on the line before, which can be on the page before.
+fn line_after_broken_word(runs: &PageRuns, offset: Option<u32>) -> Option<(u64, usize)> {
+    let offset = offset?;
+    let rest = |piece: &&Piece| Some(piece.line_start?..piece.start()?);
+    runs.iter()
+        .flatten()
+        .flatten()
+        .find(|piece| rest(piece).is_some_and(|rest| rest.contains(&offset)))
         .and_then(|piece| piece.run.key)
         .map(|key| (key, 0))
 }

@@ -6,6 +6,7 @@ fault-folder-gone = { -brand-name }에 필요한 폴더가 없습니다. 폴더�
 fault-file-gone = { -brand-name }에 필요한 파일이 없습니다. 파일을 원래 위치로 되돌린 다음 다시 시도하십시오.
 fault-file-in-use = 다른 프로그램이 { -brand-name }에 필요한 파일을 사용하고 있습니다. 해당 프로그램을 닫은 다음 다시 시도하십시오.
 fault-low-memory = 메모리가 부족합니다. 다른 앱을 종료한 다음 다시 시도하십시오.
+fault-file-failed = { -brand-name }이 파일을 읽거나 기록할 수 없습니다. 다시 시도하십시오.
 
 fault-network-lost = 연결이 끊어졌습니다. 연결이 복구되면 다시 시도하십시오.
 fault-network-slow = 연결이 너무 느립니다. 나중에 다시 시도하십시오.

@@ -24,3 +24,17 @@ fn an_unknown_kind_of_a_newer_version_reads_as_other() {
     let text = serde_json::to_string(&marked).unwrap();
     assert!(text.contains(r#""mark":"unknown-call""#), "{text}");
 }
+
+#[test]
+fn a_known_fault_has_a_mark_and_an_unknown_one_has_none() {
+    use crate::fault::Fault;
+    for fault in Fault::ALL {
+        let mark = match fault {
+            Fault::DiskFull => Some(ErrorMark::DiskFull),
+            Fault::DeviceGone => Some(ErrorMark::DeviceGone),
+            Fault::FileFailed => None,
+            _ => Some(ErrorMark::KnownFault),
+        };
+        assert_eq!(fault.error().mark, mark, "{fault:?}");
+    }
+}

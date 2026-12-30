@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Weak};
 
 use ryn_api::calls::*;
-use ryn_api::fault::{Fault, is_file_fault};
+use ryn_api::fault::Fault;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
     AddReport, ApiError, ApiResult, Backend, BookQueueControl, ErrorKind, ErrorMark, LibraryId,
@@ -70,13 +70,13 @@ fn fault_of(error: &ApiError, other_computer: bool) -> Option<LibraryFault> {
         ErrorKind::Forbidden => Some(LibraryFault::NotAllowed),
         // The other computer removed this one from its devices.
         ErrorKind::NotConnected if other_computer => Some(LibraryFault::NotAllowed),
-        _ if error.message == Fault::DiskFull.message() => Some(if other_computer {
+        _ if error.mark == Some(ErrorMark::DiskFull) => Some(if other_computer {
             LibraryFault::LibraryDiskFull
         } else {
             LibraryFault::DiskFull
         }),
         // For example a library on a disk that left. The next try can work.
-        _ if is_file_fault(&error.message) => Some(LibraryFault::OutOfReach),
+        _ if error.mark == Some(ErrorMark::KnownFault) => Some(LibraryFault::OutOfReach),
         _ => None,
     }
 }
@@ -144,8 +144,8 @@ fn refusal(report: &AddReport) -> Option<ApiError> {
     if !report.added.is_empty() || !report.duplicates.is_empty() {
         return None;
     }
-    let message = report.failed.first().map(|(_, message)| message.clone());
-    Some(ApiError::other(message.unwrap_or_default()))
+    let error = report.failed.first().map(|(_, error)| error.clone());
+    Some(error.unwrap_or_else(|| ApiError::other("")))
 }
 
 #[cfg(test)]

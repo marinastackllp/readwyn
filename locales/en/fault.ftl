@@ -11,6 +11,8 @@ fault-folder-gone = A folder that { -brand-name } needs is gone. Connect its dis
 fault-file-gone = A file that { -brand-name } needs is gone. Put the file back, then try again.
 fault-file-in-use = Another program uses a file that { -brand-name } needs. Close that program, then try again.
 fault-low-memory = There is not enough memory. Quit other apps, then try again.
+# An error that has no message of its own. It is also for a file of an e-reader.
+fault-file-failed = { -brand-name } could not read or write a file. Try again.
 
 ### The network.
 

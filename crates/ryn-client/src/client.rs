@@ -1038,6 +1038,10 @@ impl Client {
     fn store_failure(&self, address: &str, endpoint: Endpoint, failure: Failure) -> Connection {
         self.leave_remote();
         match failure {
+            stopped @ Failure::ServerStopped { .. } => {
+                let message = stopped.into_error().message;
+                self.store_failure(address, endpoint, Failure::Unreachable(message))
+            }
             Failure::Unreachable(message) => {
                 *self.pending.lock() = None;
                 self.set_state(self.remote_connection(
@@ -1582,7 +1586,7 @@ fn copy_gone_error(
     copy_gone: impl FnOnce() -> ApiError,
 ) -> ApiError {
     use ryn_api::fault::Fault;
-    if error.message != Fault::DeviceGone.message() {
+    if error.mark != Some(ErrorMark::DeviceGone) {
         return error;
     }
     match ryn_device::files::device_fault(
@@ -1590,7 +1594,7 @@ fn copy_gone_error(
         Fault::DeviceGone,
         &ryn_core::devices::SYNCED_FILES,
     ) {
-        Fault::DeviceGone => error,
+        Fault::DeviceGone => Fault::DeviceGone.error(),
         _ => copy_gone(),
     }
 }
@@ -1599,8 +1603,7 @@ fn copy_gone_error(
 /// preview.
 fn applied_copy_error(error: ApiError, mount: Option<&Path>) -> ApiError {
     let out_of_date = || ApiError::invalid(text!("core-sync-out-of-date"));
-    let not_previewed = text!("server-sync-not-previewed").to_owned();
-    if error.message == ryn_api::system::of_this_device(not_previewed) {
+    if error.mark == Some(ErrorMark::SyncNotPreviewed) {
         return out_of_date();
     }
     match mount {
@@ -3013,13 +3016,17 @@ impl DictionaryCalls for Client {
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         self.restored()?;
+        let ticket = self
+            .local
+            .listening()
+            .begin_creation(&*self.local, library, book);
         // An error stops here: the voice of another language would remove the audio of a stopped
         // audiobook.
         let (language, voice) = self.book_language_and_voice(library, book);
         let (language, voice) = (language?, voice?);
         let fetch = self.book_fetch(library, book);
         self.local
-            .create_audiobook_with(library, book, fetch, language.as_deref(), Some(&voice))
+            .create_audiobook_with(ticket, fetch, language.as_deref(), Some(&voice))
     }
 
     fn stop_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {

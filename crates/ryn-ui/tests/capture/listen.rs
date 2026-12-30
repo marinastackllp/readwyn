@@ -247,6 +247,7 @@ pub fn audiobook(screen: &str) -> AudiobookState {
         "book-audiobook-creating" => AudiobookState::Creating {
             percent: 34,
             seconds_left: Some(5 * 3600),
+            voice_id: String::new(),
             voice: None,
             automatic: false,
         },

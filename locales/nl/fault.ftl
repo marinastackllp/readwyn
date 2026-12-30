@@ -6,6 +6,7 @@ fault-folder-gone = Een map die { -brand-name } nodig heeft, is verdwenen. Sluit
 fault-file-gone = Een bestand dat { -brand-name } nodig heeft, is verdwenen. Zet het bestand terug en probeer het opnieuw.
 fault-file-in-use = Een ander programma gebruikt een bestand dat { -brand-name } nodig heeft. Sluit dat programma en probeer het opnieuw.
 fault-low-memory = Er is niet genoeg geheugen. Stop andere apps en probeer het opnieuw.
+fault-file-failed = { -brand-name } kon een bestand niet lezen of schrijven. Probeer het opnieuw.
 
 fault-network-lost = De verbinding is verbroken. Probeer het opnieuw als de verbinding werkt.
 fault-network-slow = De verbinding is te traag. Probeer het later opnieuw.
