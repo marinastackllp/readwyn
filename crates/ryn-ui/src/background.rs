@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use gpui::{App, Context, Task, Window};
 use ryn_api::Backend;
-use ryn_view::open_stores::{OpenStore, OpenStores};
+use ryn_view::open_stores::OpenStores;
 
 use crate::shared::{Change, publish};
 
@@ -30,7 +30,7 @@ pub fn run<V: 'static, T: Send + 'static>(
 pub fn run_past_close<V: 'static, T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     cx: &mut Context<V>,
-    store: OpenStore<T>,
+    store: impl FnOnce(&dyn Backend) -> Option<T> + Send + 'static,
     is_open: impl FnOnce(&V) -> bool + 'static,
     done: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
     closed: impl FnOnce(T) -> Option<Change> + 'static,
@@ -39,7 +39,7 @@ pub fn run_past_close<V: 'static, T: Send + 'static>(
     cx.spawn(async move |this, cx| {
         let mut reply = cx
             .background_executor()
-            .spawn(async move { store.run(backend.as_ref()) })
+            .spawn(async move { store(backend.as_ref()) })
             .await;
         let _ = this.update(cx, |view, cx| {
             if is_open(view)
