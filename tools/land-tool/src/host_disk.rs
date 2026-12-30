@@ -427,16 +427,23 @@ impl Made {
         })
     }
 
-    fn worktrees(&self, repair_root: &Path) -> [(String, PathBuf); 2] {
-        let review = format!("{}{REVIEW_SUFFIX}", self.id);
-        [
-            (
-                format!("{REPAIR_PREFIX}{}", self.id),
-                repair_root.join(&self.id),
-            ),
-            (format!("{REPAIR_PREFIX}{review}"), repair_root.join(review)),
-        ]
+    /// A repair with more than one review numbers them: `-review1`, `-review2`.
+    fn part(&self, branch: &str) -> Option<Part> {
+        let rest = branch.strip_prefix(REPAIR_PREFIX)?.strip_prefix(&self.id)?;
+        if rest.is_empty() {
+            return Some(Part::Repair);
+        }
+        rest.strip_prefix(REVIEW_SUFFIX)?
+            .bytes()
+            .all(|b| b.is_ascii_digit())
+            .then_some(Part::Review)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Repair,
+    Review,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -470,17 +477,19 @@ pub fn remove_worktrees(
         }
     };
     for made in made {
-        for (branch, path) in made.worktrees(host.repair_root) {
+        for worktree in &worktrees {
+            let Some(branch) = worktree.branch.as_deref() else {
+                continue;
+            };
+            let Some(part) = made.part(branch) else {
+                continue;
+            };
             if (host.stop)() {
                 say("the cleanup stops: a signal, or the end of its time");
                 return rung;
             }
-            let Some(worktree) = worktrees
-                .iter()
-                .find(|w| w.branch.as_deref() == Some(branch.as_str()))
-            else {
-                continue;
-            };
+            let name = branch.strip_prefix(REPAIR_PREFIX).unwrap_or(branch);
+            let path = host.repair_root.join(name);
             let shown = worktree.path.display();
             if worktree.path != path {
                 say(&format!(
@@ -494,7 +503,7 @@ pub fn remove_worktrees(
                 continue;
             }
             let head = host
-                .branch_head(&branch)
+                .branch_head(branch)
                 .unwrap_or_else(|| "an unknown commit".into());
             if dry_run {
                 say(&format!(
@@ -506,7 +515,7 @@ pub fn remove_worktrees(
             }
             let mut words = vec![OsStr::new("cow"), OsStr::new("remove")];
             // The last build of a review can hold altered code.
-            if !branch.ends_with(REVIEW_SUFFIX) {
+            if part == Part::Repair {
                 words.push(OsStr::new("--warm"));
             }
             words.push(worktree.path.as_os_str());
@@ -521,7 +530,7 @@ pub fn remove_worktrees(
                     continue;
                 }
             }
-            let fate = branch_fate(host, made.ended, &branch, &head);
+            let fate = branch_fate(host, made.ended, branch, &head);
             say(&format!(
                 "removed the worktree {shown}: {}; {fate}",
                 made.why

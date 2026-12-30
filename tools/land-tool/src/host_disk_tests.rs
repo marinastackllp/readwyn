@@ -300,17 +300,49 @@ fn only_the_id_of_a_finding_makes_the_worktrees_of_a_repair() {
         assert!(Made::new(bad, Ended::Landed, "").is_none(), "{bad}");
     }
     let made = landed("owner-x-any");
-    let root = Path::new("/r/.worktrees/readwyn");
-    assert_eq!(
-        made.worktrees(root),
-        [
-            ("repair/owner-x-any".into(), root.join("owner-x-any")),
-            (
-                "repair/owner-x-any-review".into(),
-                root.join("owner-x-any-review")
-            ),
-        ]
-    );
+    for (branch, part) in [
+        ("repair/owner-x-any", Some(Part::Repair)),
+        ("repair/owner-x-any-review", Some(Part::Review)),
+        ("repair/owner-x-any-review1", Some(Part::Review)),
+        ("repair/owner-x-any-review12", Some(Part::Review)),
+        ("repair/owner-x-any-reviewer", None),
+        ("repair/owner-x-any-review1-copy", None),
+        ("repair/owner-x-any1", None),
+        ("repair/owner-x-an", None),
+        ("repair/an-owner-x-any-review", None),
+        ("owner-x-any-review1", None),
+    ] {
+        assert_eq!(made.part(branch), part, "{branch}");
+    }
+}
+
+#[test]
+fn each_numbered_review_of_a_landed_repair_goes_without_its_build() {
+    let f = Fixture::new();
+    let id = "owner-x-any";
+    let reviews = [1, 2].map(|n| f.roots[0].join(format!("{id}-review{n}")));
+    let elsewhere = f.roots[1].join(format!("{id}-review3"));
+    for path in reviews.iter().chain([&elsewhere]) {
+        f.folder(path, &["debug"]);
+    }
+    f.list(&[
+        (&reviews[0], "head-1", Some("repair/owner-x-any-review1")),
+        (&reviews[1], "head-2", Some("repair/owner-x-any-review2")),
+        (&elsewhere, "head-3", Some("repair/owner-x-any-review3")),
+    ]);
+    f.branches(&["repair/owner-x-any-review1", "repair/owner-x-any-review2"]);
+    let free = measure(20, 99);
+    let host = f.host(&free);
+    let mut rung = Rung::default();
+    lines_of(|say| rung = remove_worktrees(&host, &[landed(id)], false, say));
+    assert_eq!(rung.removed, reviews);
+    let removals: Vec<String> = f
+        .calls()
+        .into_iter()
+        .filter(|call| call.starts_with("cow "))
+        .collect();
+    let expected = reviews.map(|path| format!("cow remove {}", path.display()));
+    assert_eq!(removals, expected);
 }
 
 #[test]
