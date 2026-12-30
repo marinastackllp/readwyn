@@ -519,11 +519,7 @@ impl ReaderModel {
     }
 
     pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
-        let was_end = self.at_end_of_book();
         self.place.held.hear(chapter, read_to);
-        if self.at_end_of_book() && !was_end {
-            self.place.settled_page = None;
-        }
     }
 
     pub fn end_ahead(&self) -> Option<ReadPlace> {
@@ -586,7 +582,8 @@ impl ReaderModel {
             self.place.a11y_caret = None;
         }
         self.place.spread = turn.to;
-        self.place.held.turn(turn.direction == Direction::Forward);
+        let forward = turn.direction == Direction::Forward;
+        self.place.held.finish_turn(forward);
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
@@ -712,11 +709,29 @@ impl ReaderModel {
 
     pub fn settle(&mut self, scroll: bool) -> bool {
         let page = (self.place.spread, self.at_last_spread());
-        if !scroll || self.place.settled_page != Some(page) {
+        if !scroll || self.place.settled_page != Some(page) || self.finish_differs_from_stored() {
             self.place.settled_page = Some(page);
             return true;
         }
         false
+    }
+
+    /// The book can become finished, or unfinished, on the page that settled before.
+    fn finish_differs_from_stored(&self) -> bool {
+        if self.doc.private || self.shows_look() {
+            return false;
+        }
+        let is_finished = |place: &ReadingPosition| {
+            let chapter = self.doc.chapter_numbers.get(&place.chapter);
+            chapter.is_some_and(|chapter| self.percent_at(*chapter, place.offset) == 100)
+        };
+        let stored = self.place.saved.as_ref().is_some_and(is_finished);
+        self.spread_position()
+            .is_some_and(|shown| is_finished(&shown) != stored)
+    }
+
+    fn shows_look(&self) -> bool {
+        self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look
     }
 
     pub fn end_of_text(&self, end: bool) -> (u32, u32) {
@@ -871,7 +886,7 @@ impl ReaderModel {
     }
 
     fn place_to_store(&mut self) -> Option<ReadingPosition> {
-        if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
+        if self.shows_look() {
             return self.place.kept_for_add.take();
         }
         self.reach_target();
