@@ -160,7 +160,7 @@ fn alerts(change: Change, fails: bool, close: bool) -> Vec<String> {
     }
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
-    // An open book draws a frame for each look at the voice, so its time is short.
+    // An open book looks at the voice each 100 ms, so its time is short.
     let time = if close { 20 } else { 1 };
     vcx.executor().advance_clock(Duration::from_secs(time));
     settle(vcx);

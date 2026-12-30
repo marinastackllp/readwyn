@@ -803,7 +803,6 @@ fn a_repeated_save_replaces_no_review_that_the_field_did_not_show() {
 #[test]
 fn a_quit_during_a_save_loses_no_typed_review() {
     let after_the_first_quit = quit_with_two_reviews();
-    // Each quit comes one task later, until the reply of the save came before it.
     for tasks in 0.. {
         let computer = after_the_first_quit.copy();
         let mut cx = TestAppContext::single();

@@ -753,7 +753,7 @@ fn wait(vcx: &mut VisualTestContext, ms: u64) {
     settle(vcx);
 }
 
-/// As if the card showed for `ms` milliseconds: the clock of the story draws a frame for each tick.
+/// Not a wait: the clock of the story draws a frame for each tick.
 fn has_shown_for(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, ms: u64) {
     view.update(vcx, |v, _| {
         let story = v.state.stats.story.as_mut().expect("the story");

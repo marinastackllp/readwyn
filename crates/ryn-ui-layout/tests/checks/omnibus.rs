@@ -515,7 +515,6 @@ fn escape_closes_the_merge_sheet_after_the_keyboard_removes_the_last_author() {
     view.read_with(vcx, |v, _| assert!(v.merge_form().is_none()));
 }
 
-/// The menu has more books than the window has room for.
 fn cover_menu_at_its_end(
     cx: &mut TestAppContext,
 ) -> (

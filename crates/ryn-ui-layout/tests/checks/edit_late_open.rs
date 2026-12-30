@@ -141,7 +141,7 @@ fn to_a_finding(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, butto
 
 type Step = fn(&mut VisualTestContext, key: &str, in_a_menu: bool);
 
-/// X11 marks no repeated key as held, so each repeat of Enter asks again: it has its own request.
+/// X11 marks no repeated key as held, so each repeat of the key asks again.
 pub const HELD_KEY_OF_X11: &str = "the held key of X11";
 
 pub const HARMLESS_STEPS: [(&str, Step); 2] = [

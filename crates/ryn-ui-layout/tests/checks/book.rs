@@ -484,9 +484,8 @@ const HIGHLIGHTS: Tab = Tab {
     last: "highlight 2",
 };
 
-/// The first width and 1320 px are the ends of the range in which the column grows
-/// (`ryn_ui::book::screen::book_columns`). With the cache rule of taffy 0.9, a tab does not end at its
-/// last child at 988, 1095, 1158, and 1260 px (`vendor/taffy/READWYN.md`, "Tests").
+/// 960 px is the smallest window, and at 1320 px the column has its full width. The cache rule of
+/// taffy 0.9 fails at 988, 1095, 1158, and 1260 px (`vendor/taffy/READWYN.md`, "Tests").
 const WIDTHS: [f32; 8] = [960., 988., 1024., 1095., 1158., 1260., 1320., 1600.];
 
 /// One window serves all the widths: the opening of the book takes most of the time of a width.
