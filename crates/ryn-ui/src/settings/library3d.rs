@@ -12,8 +12,8 @@ use ryn_view::settings::state::{
 };
 
 use super::{
-    Rows, SettingsMenu, SettingsWindow, Slider, anchor, chosen_item, list, list_row, menu_button,
-    row_text, small_button, tile,
+    Rows, SettingsMenu, SettingsWindow, SlidBy, Slider, anchor, chosen_item, list, list_row,
+    menu_button, row_text, small_button, tile,
 };
 use crate::assets::{Icon, icon};
 use crate::shared::{self, Change};
@@ -179,8 +179,9 @@ impl SettingsWindow {
         )
     }
 
-    pub(super) fn set_look_speed(&mut self, speed: f64, cx: &mut Context<Self>) {
-        if let Some(settings) = self.state.look_speed_settings(speed) {
+    pub(super) fn set_look_speed(&mut self, speed: f64, by: SlidBy, cx: &mut Context<Self>) {
+        let again = by.stores_again(&shared::store_orders(cx).library3d);
+        if let Some(settings) = self.state.look_speed_settings(speed, again) {
             self.set_library3d(settings, cx);
         }
     }
@@ -241,7 +242,7 @@ impl SettingsWindow {
             .caret()
             .pressed(open)
             .build(t);
-            let button = menu_button(button, spoken, open)
+            let button = menu_button(button, spoken.clone(), open)
                 .debug_selector(move || format!("library3d-tier-{index}"))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.toggle_menu(menu_key.clone(), cx)
@@ -250,7 +251,8 @@ impl SettingsWindow {
                 let mut m = ui::menu(
                     t,
                     SharedString::from(format!("library3d-tier-menu-{index}")),
-                );
+                )
+                .a11y(gpui::A11y::labeled(gpui::Role::Menu, spoken));
                 for (i, item) in tier_items(&stored, books).into_iter().enumerate() {
                     let tier = item.tier;
                     let id = library.id.clone();

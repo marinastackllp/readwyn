@@ -446,20 +446,9 @@ impl BookState {
         self.audiobook_voice = None;
     }
 
-    /// The outer `None`: the sheet was not open. The inner `None`: the book uses the picked voice
-    /// already.
-    pub fn take_audiobook_voice(&mut self, book: BookId) -> Option<Option<String>> {
-        let picked = self.audiobook_voice.take()?;
-        let current = match self.audiobook_of(book) {
-            Some(
-                ryn_api::AudiobookState::None { voice, .. }
-                | ryn_api::AudiobookState::Failed { voice, .. },
-            ) => voice.as_ref().map(|v| v.id.as_str()),
-            _ => None,
-        };
-        let writes =
-            current != Some(picked.as_str()) || self.voice_that_narration_hides(book).is_some();
-        Some(writes.then_some(picked))
+    /// `None`: the sheet was not open.
+    pub fn take_audiobook_voice(&mut self) -> Option<String> {
+        self.audiobook_voice.take()
     }
 
     fn voice_that_narration_hides(&self, book: BookId) -> Option<&str> {
