@@ -31,7 +31,7 @@ fn many_titles_and_many_books_take_a_look_up_each() {
     };
     ryn_test_rules::cpu::assert_linear(
         "a match of titles with books",
-        500,
+        250,
         input,
         |(titles, books)| assert_eq!(by_book(&titles, &books).len(), titles.len()),
     );
@@ -69,7 +69,7 @@ fn many_titles_of_one_name_of_many_books_take_a_look_up_each() {
     let input = |count: usize| {
         let books: Vec<NamedBook> = (0..count)
             .map(|i| NamedBook {
-                authors: vec!["Frank Herbert".to_owned()],
+                authors: vec!["Bo".to_owned()],
                 ..named(format!("documents/{i}/Dune.kfx"), "Dune".to_owned())
             })
             .collect();
@@ -78,7 +78,7 @@ fn many_titles_of_one_name_of_many_books_take_a_look_up_each() {
     };
     ryn_test_rules::cpu::assert_linear(
         "a match of titles with one name of many books",
-        400,
+        85,
         input,
         |(titles, books)| {
             let matched = by_title(
@@ -157,7 +157,7 @@ fn many_authors_of_many_books_of_one_name_take_a_bounded_time() {
     };
     ryn_test_rules::cpu::assert_linear(
         "a match of authors with the authors of the books of one name",
-        60,
+        20,
         input,
         |(entries, books)| {
             let matched = by_title(

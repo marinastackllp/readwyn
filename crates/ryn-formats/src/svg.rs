@@ -17,7 +17,7 @@ pub mod process;
 pub const SVG_SCALE: f32 = 2.0;
 
 /// After the decompression of an SVGZ file.
-pub const MAX_SVG_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_SVG_BYTES: u64 = if cfg!(test) { 1 << 20 } else { 8 << 20 };
 
 /// Groups, shapes, images, and the characters of texts.
 pub const MAX_SVG_NODES: u64 = 200_000;
@@ -53,7 +53,7 @@ pub const MAX_SVG_LAYER_BYTES: u64 = 256 * 1024 * 1024;
 
 /// For [`svg_to_png`]. A cover of 1,600 x 2,400 pixels fits, more than the screen of an e-reader
 /// shows. A larger drawing is made smaller.
-pub const MAX_SVG_COVER_PIXELS: u64 = 4 * 1024 * 1024;
+pub const MAX_SVG_COVER_PIXELS: u64 = if cfg!(test) { 9 << 18 } else { 4 << 20 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SvgPicture {

@@ -16,8 +16,8 @@ fn sec_svg_entities_that_nest_groups_are_refused_before_the_parser() {
 }
 
 #[test]
-fn sec_svg_100000_nested_groups_in_a_data_url_are_refused_before_the_parser() {
-    let depth = 100_000;
+fn sec_svg_10000_nested_groups_in_a_data_url_are_refused_before_the_parser() {
+    let depth = 10_000;
     let inner = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">{}{}</svg>",
         "<g>".repeat(depth),

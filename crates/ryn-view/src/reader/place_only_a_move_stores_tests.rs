@@ -5,6 +5,7 @@ use super::jump_before_a_frame_tests::{at, at_quit, place};
 use super::jump_to_the_end_tests::key;
 use super::*;
 use crate::reader::layout::{ChapterLayout, Page};
+use std::fmt::Display;
 use std::sync::Arc;
 
 /// The last chapter of the second book is lower than the view.
@@ -47,7 +48,7 @@ const NEW: [Shape; 8] = [
     LOW_COLUMN,
 ];
 
-fn assert_same(reading: &mut Reading, before: &ReaderModel, what: &str) {
+fn assert_same(reading: &mut Reading, before: &ReaderModel, what: impl Display) {
     let position = place(before.spread_position());
     assert_eq!(place(reading.model.spread_position()), position, "{what}");
     assert_eq!(reading.model.percent(), before.percent(), "{what}");
@@ -62,11 +63,12 @@ fn a_new_layout_stores_no_other_place_and_its_undo_shows_the_same_page() {
             for (start, open) in STARTS {
                 let before = open(&book, shape);
                 let mut reading = open(&book, shape);
-                let undone = NEW.into_iter().flat_map(|new| [new, shape]);
+                let others = NEW.into_iter().filter(|new| *new != shape);
+                let undone = others.flat_map(|new| [new, shape]);
                 for new in undone.chain(NEW).chain([shape]) {
-                    let what = format!("{book:?}, {shape:?}, {start}, then {new:?}");
+                    let what = format_args!("{book:?}, {shape:?}, {start}, then {new:?}");
                     reading.use_shape(new);
-                    assert_same(&mut reading, &before.model, &what);
+                    assert_same(&mut reading, &before.model, what);
                     if new == shape {
                         assert_eq!(reading.shown(), before.shown(), "{what}: the page");
                     }

@@ -1,5 +1,7 @@
-use ryn_view::book::UndoDelete;
+use ryn_view::undos::Undo;
 
+use super::desk::ToastLeft;
+use crate::input::field_acts;
 use crate::window::prelude::*;
 
 const SCREEN_STATUS_KEY: u64 = 0x7363_7265_656e_7374;
@@ -313,7 +315,7 @@ impl LibraryWindow {
     pub(crate) fn message_shown(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         let is_error = self.state.notices.is_error;
-        self.state.book.undo_toast_replaced(is_error);
+        self.state.undos.toast_replaced(is_error);
         if is_error {
             self.watches._message_timer = Task::ready(());
             return;
@@ -325,7 +327,10 @@ impl LibraryWindow {
         self.watches._message_timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(MESSAGE_SHOWN_FOR).await;
             let _ = this.update(cx, |view, cx| {
-                if view.desk.message_seq == seq && !view.state.notices.waits_for_busy() {
+                let notices = &view.state.notices;
+                let unseen = notices.waits_for_busy()
+                    || (notices.hidden_by_busy() && view.message_stays_hidden());
+                if view.desk.message_seq == seq && !unseen {
                     if view.desk.toast_hovered.get() || view.desk.toast_focused.get() {
                         view.hide_message_later(seq, cx);
                     } else {
@@ -334,6 +339,20 @@ impl LibraryWindow {
                 }
             });
         });
+    }
+
+    fn message_stays_hidden(&self) -> bool {
+        let seq = self.desk.message_seq;
+        let left = self.desk.toast_left.as_ref();
+        self.state.undo_offered(seq) || left.is_some_and(|left| left.message == seq)
+    }
+
+    fn toast_undo(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let undo = self.state.offered_undo(self.desk.message_seq)?;
+        Some(match undo {
+            Undo::Delete(_) => self.delete_toast_undo(t, cx),
+            Undo::NotDuplicates(_) => self.health_toast_undo(t, cx),
+        })
     }
 
     pub fn hover_highlight(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
@@ -358,7 +377,10 @@ impl LibraryWindow {
 
     /// Call it after each end of a busy line: the time of a message starts when it shows.
     pub(crate) fn show_hidden_message(&mut self, cx: &mut Context<Self>) {
-        if self.state.notices.uncover() {
+        let starts_again = self.state.notices.shows_again()
+            && !self.state.notices.is_error
+            && self.message_stays_hidden();
+        if self.state.notices.uncover() || starts_again {
             self.hide_message_later(self.desk.message_seq, cx);
         } else if self.state.notices.show_covered() {
             self.message_shown(cx);
@@ -368,7 +390,7 @@ impl LibraryWindow {
     pub(crate) fn drop_message(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         self.state.notices.message = None;
-        self.state.book.undo_toast_ended();
+        self.state.undos.toast_ended();
         if self.state.end_added() {
             self.refresh(cx);
         }
@@ -388,7 +410,7 @@ impl LibraryWindow {
     pub(crate) fn hold_undo_under_reader(&mut self, cx: &mut Context<Self>) {
         if self.under_reader()
             && self.state.undo_offered(self.desk.message_seq)
-            && self.state.book.hold_undo()
+            && self.state.undos.hold()
         {
             self.drop_message(cx);
         }
@@ -398,20 +420,15 @@ impl LibraryWindow {
         self.reader.is_some() || self.comic.is_some()
     }
 
-    pub(crate) fn show_undo(
-        &mut self,
-        undo: UndoDelete,
-        error: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn show_undo(&mut self, undo: Undo, error: Option<String>, cx: &mut Context<Self>) {
         self.state.say_undo(&undo, error.as_deref());
         self.undo_shown(undo, error, cx);
     }
 
-    fn undo_shown(&mut self, undo: UndoDelete, error: Option<String>, cx: &mut Context<Self>) {
+    fn undo_shown(&mut self, undo: Undo, error: Option<String>, cx: &mut Context<Self>) {
         self.message_shown(cx);
         let seq = self.desk.message_seq;
-        self.state.book.offer_undo_again(undo, error, seq);
+        self.state.undos.offer_again(undo, error, seq);
         cx.notify();
     }
 
@@ -428,6 +445,65 @@ impl LibraryWindow {
         self.desk.focus_when_offer_waited = None;
     }
 
+    fn follow_hidden_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.toast_is_busy() {
+            let places = [
+                &self.focus.toast_eject,
+                &self.focus.toast_undo,
+                &self.focus.toast_reveal,
+                &self.focus.toast_dismiss,
+            ];
+            let place = places
+                .into_iter()
+                .find(|place| place.contains_focused(window, cx))
+                .cloned();
+            self.leave_toast(None, window, cx);
+            if let Some(place) = place {
+                self.desk.toast_left = Some(ToastLeft {
+                    message: self.desk.message_seq,
+                    place,
+                    surface: self.surface_focus(cx),
+                    field_acts: field_acts(window, cx),
+                });
+            }
+        } else if self.desk.toast_left.is_some() {
+            // The button can take the focus only after the frame that draws it.
+            cx.defer_in(window, move |this, window, cx| {
+                this.return_to_toast(window, cx)
+            });
+        }
+    }
+
+    fn return_to_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.toast_is_busy() {
+            return;
+        }
+        let Some(left) = self.desk.toast_left.take() else {
+            return;
+        };
+        // The home of the focus can be the search, so the place alone does not tell who chose it.
+        let search = self.inputs.search.focus_handle(cx);
+        let surface = self.surface_focus(cx);
+        let nowhere = [&surface, &self.focus.welcome, &search]
+            .iter()
+            .any(|handle| handle.is_focused(window));
+        let user_went_on = window.focus_by_user().is_some()
+            || field_acts(window, cx) != left.field_acts
+            || self.desk.menu.is_some();
+        if nowhere
+            && !user_went_on
+            && left.surface == surface
+            && left.message == self.desk.message_seq
+            && self.focus.toast.contains(&left.place, window)
+        {
+            window.focus(&left.place);
+        }
+    }
+
+    fn toast_is_busy(&self) -> bool {
+        self.state.toast().is_some_and(|toast| toast.busy)
+    }
+
     /// The focus moves after the frame that draws the button.
     pub(crate) fn focus_eject_offer(
         &mut self,
@@ -439,7 +515,7 @@ impl LibraryWindow {
             return;
         }
         let focused = window.focused(cx);
-        if self.state.toast().is_some_and(|toast| toast.busy) {
+        if self.toast_is_busy() {
             self.desk.focus_when_offer_waited.get_or_insert(focused);
             return;
         }
@@ -488,7 +564,26 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         if self.focus.toast.contains_focused(window, cx) {
-            window.focus(back.unwrap_or(&self.focus.main));
+            let surface = self.surface_focus(cx);
+            let back = back.filter(|back| surface.contains(back, window));
+            window.focus(back.unwrap_or(&surface));
+        }
+    }
+
+    /// The root of what the window shows now: the keys work only while the focus is in it.
+    pub(crate) fn surface_focus(&self, cx: &App) -> FocusHandle {
+        if let Some(comic) = &self.comic {
+            comic.read(cx).root_focus()
+        } else if let Some(reader) = &self.reader {
+            reader.focus_handle(cx)
+        } else if let Some(library) = &self.library3d
+            && self.state.screen == Screen::Library3d
+        {
+            library.focus_handle(cx)
+        } else if self.state.stats.story.is_some() {
+            self.focus.story_focus.clone()
+        } else {
+            self.focus.main.clone()
         }
     }
 
@@ -655,21 +750,22 @@ impl LibraryWindow {
     }
 
     pub(crate) fn render_toast(
-        &self,
+        &mut self,
         t: &Theme,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         self.render_toast_over(t, window, false, cx)
     }
 
     pub(crate) fn render_toast_over(
-        &self,
+        &mut self,
         t: &Theme,
-        window: &Window,
+        window: &mut Window,
         over_sheet: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        self.follow_hidden_toast(window, cx);
         let held = self.render_held_toasts(t, window, cx);
         let message = self.render_message_toast(t, window, cx);
         if held.is_empty() && message.is_none() {
@@ -729,10 +825,8 @@ impl LibraryWindow {
         const METER: f32 = crate::import::progress::ADD_METER_WIDTH;
         let body = &t.text.body;
         let edge = t.sheet_edge.map_or(0., |e| e.width);
-        let undo = self
-            .toast_undo(t, cx)
-            .or_else(|| self.health_toast_undo(t, cx));
-        let reveal = self.toast_reveal(t, cx);
+        let undo = (!busy).then(|| self.toast_undo(t, cx)).flatten();
+        let reveal = (!busy).then(|| self.toast_reveal(t, cx)).flatten();
         let eject = (!busy && self.state.eject_offered()).then(|| {
             ui::button("toast-eject", Kind::Normal)
                 .size(Size::Small)
@@ -740,9 +834,6 @@ impl LibraryWindow {
                 .label(ryn_text::text!("sync-screen-eject-device"))
                 .build(t)
                 .debug_selector(|| "toast-eject".into())
-                .track_focus(&self.focus.toast_eject)
-                // This handle takes the focus before the listener of the toast can prevent it.
-                .on_any_mouse_down(|_, window, _| window.prevent_default())
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     this.eject_from_toast(window, cx)
@@ -846,24 +937,23 @@ impl LibraryWindow {
                         .child(text),
                 )
                 .children(meter.map(|m| div().flex_none().a11y(not_live()).child(m)))
-                .children(undo.map(|undo| div().flex_none().a11y(not_live()).child(undo)))
-                .children(reveal.map(|reveal| div().flex_none().a11y(not_live()).child(reveal)))
-                .children(eject.map(|eject| div().flex_none().a11y(not_live()).child(eject)))
+                .children(undo.map(|undo| toast_button(&self.focus.toast_undo, undo)))
+                .children(reveal.map(|reveal| toast_button(&self.focus.toast_reveal, reveal)))
+                .children(eject.map(|eject| toast_button(&self.focus.toast_eject, eject)))
                 .when(!busy, |d| {
-                    d.child(
-                        div().flex_none().a11y(not_live()).child(
-                            ui::button("toast-dismiss", Kind::Ghost)
-                                .size(Size::Small)
-                                .label(ryn_text::text!("window-toast-dismiss"))
-                                .build(t)
-                                .debug_selector(|| "toast-dismiss".into())
-                                .flex_none()
-                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    cx.stop_propagation();
-                                    this.close_toast(window, cx)
-                                })),
-                        ),
-                    )
+                    d.child(toast_button(
+                        &self.focus.toast_dismiss,
+                        ui::button("toast-dismiss", Kind::Ghost)
+                            .size(Size::Small)
+                            .label(ryn_text::text!("window-toast-dismiss"))
+                            .build(t)
+                            .debug_selector(|| "toast-dismiss".into())
+                            .flex_none()
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.close_toast(window, cx)
+                            })),
+                    ))
                 })
                 .when(offers, |d| {
                     d.key_context(crate::ui::MENU_CONTEXT)
@@ -906,6 +996,15 @@ impl LibraryWindow {
             .flex_col()
             .overflow_hidden()
     }
+}
+
+fn toast_button(focus: &FocusHandle, button: Stateful<Div>) -> Div {
+    div().flex_none().a11y(not_live()).child(
+        button
+            .track_focus(focus)
+            // This handle takes the focus before the listener of the toast can prevent it.
+            .on_any_mouse_down(|_, window, _| window.prevent_default()),
+    )
 }
 
 /// The toast says its message itself: a screen reader must not speak its parts as they show.

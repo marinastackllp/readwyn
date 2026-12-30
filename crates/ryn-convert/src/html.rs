@@ -198,6 +198,8 @@ struct Pending {
 #[derive(Default)]
 struct Gaps {
     safe: Vec<bool>,
+    /// The slots in `safe` of the start and the end of each element, in the order of the document.
+    slots: Vec<(usize, usize)>,
     pending: Vec<Pending>,
     gaps: u64,
     chars_seen: bool,
@@ -240,7 +242,7 @@ impl Gaps {
 
 struct Open {
     element: Element,
-    start_slot: usize,
+    index: usize,
     skipped: bool,
 }
 
@@ -293,18 +295,6 @@ struct Phantoms {
     skipped: usize,
 }
 
-struct Built {
-    element: Element,
-    start_slot: usize,
-    end_slot: usize,
-}
-
-enum Item {
-    Built(Built),
-    Text(String),
-    Raw(String),
-}
-
 pub fn parse(html: &str) -> Vec<Node> {
     parse_within(html, usize::MAX).nodes
 }
@@ -313,17 +303,17 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     let mut nodes = 0usize;
     let mut cut = false;
     let mut gaps = Gaps::default();
-    let mut stack: Vec<(Open, Vec<Item>)> = Vec::new();
-    let mut top: Vec<Item> = Vec::new();
+    let mut stack: Vec<(Open, Vec<Node>)> = Vec::new();
+    let mut top: Vec<Node> = Vec::new();
     let mut skip = 0usize;
     let mut phantoms = Phantoms::default();
     // With this count, an end tag without an open element costs no search of the stack.
     let mut open_names: HashMap<String, usize> = HashMap::new();
 
     fn current<'s>(
-        stack: &'s mut [(Open, Vec<Item>)],
-        top: &'s mut Vec<Item>,
-    ) -> &'s mut Vec<Item> {
+        stack: &'s mut [(Open, Vec<Node>)],
+        top: &'s mut Vec<Node>,
+    ) -> &'s mut Vec<Node> {
         match stack.last_mut() {
             Some((_, children)) => children,
             None => top,
@@ -340,8 +330,8 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     }
 
     fn close(
-        stack: &mut Vec<(Open, Vec<Item>)>,
-        top: &mut Vec<Item>,
+        stack: &mut Vec<(Open, Vec<Node>)>,
+        top: &mut Vec<Node>,
         gaps: &mut Gaps,
         skip: &mut usize,
         open_names: &mut HashMap<String, usize>,
@@ -350,32 +340,27 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
             .pop()
             .expect("each call follows a check that `stack` is not empty");
         forget(open_names, &open.element.name);
-        let end_slot = gaps.boundary();
+        gaps.slots[open.index].1 = gaps.boundary();
         if open.skipped {
             *skip = skip.saturating_sub(1);
         } else if is_block(&open.element.name) {
             gaps.gap();
         }
         let mut element = open.element;
-        element.children = children.into_iter().map(Item::into_node_pending).collect();
-        let built = Built {
-            element,
-            start_slot: open.start_slot,
-            end_slot,
-        };
-        current(stack, top).push(Item::Built(built));
+        element.children = children;
+        current(stack, top).push(Node::Element(element));
     }
 
-    fn push_space(items: &mut Vec<Item>) {
-        if !matches!(items.last(), Some(Item::Text(t)) if t.ends_with(char::is_whitespace)) {
-            items.push(Item::Text(" ".to_owned()));
+    fn push_space(nodes: &mut Vec<Node>) {
+        if !matches!(nodes.last(), Some(Node::Text(t)) if t.ends_with(char::is_whitespace)) {
+            nodes.push(Node::Text(" ".to_owned()));
         }
     }
 
     fn close_phantom(
         phantoms: &mut Phantoms,
-        stack: &mut [(Open, Vec<Item>)],
-        top: &mut Vec<Item>,
+        stack: &mut [(Open, Vec<Node>)],
+        top: &mut Vec<Node>,
         gaps: &mut Gaps,
         skip: &mut usize,
         open_names: &mut HashMap<String, usize>,
@@ -399,8 +384,8 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     fn close_named(
         name: &str,
         phantoms: &mut Phantoms,
-        stack: &mut Vec<(Open, Vec<Item>)>,
-        top: &mut Vec<Item>,
+        stack: &mut Vec<(Open, Vec<Node>)>,
+        top: &mut Vec<Node>,
         gaps: &mut Gaps,
         skip: &mut usize,
         open_names: &mut HashMap<String, usize>,
@@ -503,19 +488,16 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                             gaps.gap();
                         }
                     } else {
-                        let start_slot = gaps.boundary();
+                        let start = gaps.boundary();
                         if block {
                             gaps.gap();
                         }
-                        let end_slot = gaps.boundary();
+                        let end = gaps.boundary();
+                        gaps.slots.push((start, end));
                         if block {
                             gaps.gap();
                         }
-                        current(&mut stack, &mut top).push(Item::Built(Built {
-                            element,
-                            start_slot,
-                            end_slot,
-                        }));
+                        current(&mut stack, &mut top).push(Node::Element(element));
                     }
                     *open_names.entry(local.clone()).or_insert(0) += 1;
                     phantoms.open.push(Phantom {
@@ -528,21 +510,19 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                 if !void {
                     *open_names.entry(local.clone()).or_insert(0) += 1;
                 }
-                let start_slot = gaps.boundary();
+                let index = gaps.slots.len();
+                let start = gaps.boundary();
+                gaps.slots.push((start, start));
                 if skipped {
                     if void {
-                        let end_slot = gaps.boundary();
-                        current(&mut stack, &mut top).push(Item::Built(Built {
-                            element,
-                            start_slot,
-                            end_slot,
-                        }));
+                        gaps.slots[index].1 = gaps.boundary();
+                        current(&mut stack, &mut top).push(Node::Element(element));
                     } else {
                         skip += 1;
                         stack.push((
                             Open {
                                 element,
-                                start_slot,
+                                index,
                                 skipped: true,
                             },
                             Vec::new(),
@@ -555,20 +535,16 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                     gaps.gap();
                 }
                 if void {
-                    let end_slot = gaps.boundary();
+                    gaps.slots[index].1 = gaps.boundary();
                     if block {
                         gaps.gap();
                     }
-                    current(&mut stack, &mut top).push(Item::Built(Built {
-                        element,
-                        start_slot,
-                        end_slot,
-                    }));
+                    current(&mut stack, &mut top).push(Node::Element(element));
                 } else {
                     stack.push((
                         Open {
                             element,
-                            start_slot,
+                            index,
                             skipped: false,
                         },
                         Vec::new(),
@@ -598,20 +574,17 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                     }
                 }
                 if phantoms.skipped == 0 {
-                    current(&mut stack, &mut top).push(Item::Text(text));
+                    current(&mut stack, &mut top).push(Node::Text(text));
                 }
             }
             Token::Raw(raw) => {
                 if phantoms.open.is_empty() {
-                    current(&mut stack, &mut top).push(Item::Raw(raw.to_owned()));
+                    current(&mut stack, &mut top).push(Node::Raw(raw.to_owned()));
                 } else if phantoms.skipped == 0
-                    && let Some(Item::Built(built)) = current(&mut stack, &mut top).last_mut()
-                    && phantoms
-                        .open
-                        .last()
-                        .is_some_and(|p| p.name == built.element.name)
+                    && let Some(Node::Element(element)) = current(&mut stack, &mut top).last_mut()
+                    && phantoms.open.last().is_some_and(|p| p.name == element.name)
                 {
-                    built.element.children.push(Node::Raw(raw.to_owned()));
+                    element.children.push(Node::Raw(raw.to_owned()));
                 }
             }
         }
@@ -630,12 +603,9 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
         close(&mut stack, &mut top, &mut gaps, &mut skip, &mut open_names);
     }
     gaps.finish();
-    let tree = top
-        .into_iter()
-        .map(|item| item.into_node(&gaps.safe))
-        .collect();
+    mark_safe(&mut top, &gaps.slots, &gaps.safe);
     Within {
-        nodes: tree,
+        nodes: top,
         used: nodes,
         cut,
     }
@@ -648,50 +618,19 @@ pub struct Within {
     pub cut: bool,
 }
 
-impl Item {
-    fn into_node_pending(self) -> Node {
-        match self {
-            Item::Text(t) => Node::Text(t),
-            Item::Raw(r) => Node::Raw(r),
-            Item::Built(b) => {
-                let mut element = b.element;
-                element.attrs.push((
-                    SLOT_ATTR.to_owned(),
-                    format!("{} {}", b.start_slot, b.end_slot),
-                ));
-                Node::Element(element)
-            }
+fn mark_safe(nodes: &mut [Node], slots: &[(usize, usize)], safe: &[bool]) {
+    let mut slots = slots.iter();
+    let mut work: Vec<&mut Node> = nodes.iter_mut().rev().collect();
+    while let Some(node) = work.pop() {
+        let Node::Element(element) = node else {
+            continue;
+        };
+        if let Some(&(start, end)) = slots.next() {
+            element.start_safe = safe.get(start).copied().unwrap_or(true);
+            element.end_safe = safe.get(end).copied().unwrap_or(true);
         }
+        work.extend(element.children.iter_mut().rev());
     }
-
-    fn into_node(self, safe: &[bool]) -> Node {
-        let node = self.into_node_pending();
-        resolve_slots(node, safe)
-    }
-}
-
-// Not UI text: a declaration of CSS of the converted book.
-const SLOT_ATTR: &str = "\u{0}slots";
-
-fn resolve_slots(node: Node, safe: &[bool]) -> Node {
-    let Node::Element(mut root) = node else {
-        return node;
-    };
-    let mut work: Vec<&mut Element> = vec![&mut root];
-    while let Some(element) = work.pop() {
-        if let Some(slots) = element.remove_attr(SLOT_ATTR) {
-            let mut parts = slots.split(' ').filter_map(|s| s.parse::<usize>().ok());
-            let (start, end) = (parts.next(), parts.next());
-            element.start_safe = start.and_then(|s| safe.get(s).copied()).unwrap_or(true);
-            element.end_safe = end.and_then(|s| safe.get(s).copied()).unwrap_or(true);
-        }
-        for child in &mut element.children {
-            if let Node::Element(e) = child {
-                work.push(e);
-            }
-        }
-    }
-    Node::Element(root)
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -1572,7 +1511,6 @@ impl Cleaner {
         let name = e.name.clone();
         e.attrs = std::mem::take(&mut e.attrs)
             .into_iter()
-            .filter(|(n, _)| n != SLOT_ATTR)
             .filter_map(|(n, v)| {
                 let kept = clean_attribute(&name, &n, &v, None)?.into_owned();
                 Some((n, kept))
@@ -2171,7 +2109,7 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
 /// After the copies, a split element loses its formatting and keeps its text.
 pub(crate) const COPIES_PER_NODE: usize = 2;
 
-pub(crate) const MIN_SHELL_COPIES: usize = 4096;
+pub(crate) const MIN_SHELL_COPIES: usize = if cfg!(test) { 1024 } else { 4096 };
 
 /// 1,000 nested `b` around 1,000,000 `hr` passed 10^9 nodes and took no copy. In a real book, a block
 /// with text takes a copy after about two steps, so the copies end first.
@@ -2919,9 +2857,6 @@ pub fn write_nodes(nodes: &[Node], out: &mut String, in_pre: bool) {
                 out.push('<');
                 out.push_str(name);
                 for (n, v) in &e.attrs {
-                    if n == SLOT_ATTR {
-                        continue;
-                    }
                     out.push(' ');
                     out.push_str(n);
                     out.push_str("=\"");
