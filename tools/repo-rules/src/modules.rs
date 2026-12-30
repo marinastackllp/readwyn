@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 use crate::daily::Entry;
+use crate::{members, read, toml_of, tracked_files};
 
 pub struct Package<'a> {
     pub name: &'a str,
@@ -10,6 +12,31 @@ pub struct Package<'a> {
     pub read: &'a dyn Fn(&str) -> String,
 }
 
+pub fn each_package(root: &Path, mut visit: impl FnMut(&Package)) {
+    let tracked = tracked_files(root);
+    for folder in members(root) {
+        let manifest = toml_of(root, &format!("{folder}/Cargo.toml"));
+        let name = manifest
+            .get("package")
+            .and_then(|p| p.get("name"))
+            .and_then(|n| n.as_str())
+            .unwrap_or_else(|| panic!("{folder}/Cargo.toml has no [package] name"));
+        let inside = format!("{folder}/");
+        let files: Vec<String> = tracked
+            .iter()
+            .filter(|f| f.starts_with(&inside) && f.ends_with(".rs"))
+            .cloned()
+            .collect();
+        visit(&Package {
+            name,
+            folder: &folder,
+            manifest: &manifest,
+            files: &files,
+            read: &|file| read(root, file),
+        });
+    }
+}
+
 #[derive(Clone)]
 struct Declared {
     inside: Vec<String>,
@@ -17,10 +44,41 @@ struct Declared {
     path: Option<String>,
 }
 
-fn declared(path: &str, source: &str) -> Vec<Declared> {
-    if !source.contains("mod ") {
-        return Vec::new();
+/// A full parse of all files uses more CPU time than a test may. rustfmt puts each top-level item at
+/// the start of a line; `None` asks for the full parse.
+fn module_items(source: &str) -> Option<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut items = String::new();
+    for (at, line) in lines.iter().enumerate() {
+        if !(line.ends_with(';') && line.contains("mod ")) {
+            continue;
+        }
+        let item = line.trim_start();
+        let item = match item.strip_prefix("pub") {
+            Some(rest) => rest.split_once(' ').map_or("", |(_, item)| item),
+            None => item,
+        };
+        if !item.starts_with("mod ") {
+            continue;
+        }
+        let first = lines[..at]
+            .iter()
+            .rposition(|l| !l.starts_with("#["))
+            .map_or(0, |before| before + 1);
+        if line.starts_with(' ') || (first > 0 && lines[first - 1].ends_with(")]")) {
+            return None;
+        }
+        for line in &lines[first..=at] {
+            items.push_str(line);
+            items.push('\n');
+        }
     }
+    Some(items)
+}
+
+fn declared(path: &str, source: &str) -> Vec<Declared> {
+    let items = module_items(source);
+    let source = items.as_deref().unwrap_or(source);
     #[derive(Default)]
     struct Modules {
         inside: Vec<String>,
