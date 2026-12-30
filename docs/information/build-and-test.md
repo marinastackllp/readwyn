@@ -24,6 +24,7 @@ Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-ru
 
 ## A new worktree
 
+- Before the first `cargo` command on the host in a new worktree, run `git ls-files -z | xargs -0 touch -c` there. `git cow add` copies a `target/` that can hold a newer build of another commit, and cargo compares only times: it takes that build for a fresh one.
 - Never commit `.design-cache`: it holds the books and covers of the owner. `.gitignore` does not name it. Only `.git/info/exclude` of the owner's clone ignores it, and only as a folder: git sees a symbolic link `.design-cache` in a worktree as a new file. Stage with `git add -A -- . ':!.design-cache'`. In another clone, run `git check-ignore .design-cache/x` before you put a file there.
 - A new worktree has no `.tools/`, because git ignores that folder. If a test or a tool then reports a missing file of `.tools/` ("run tools/fetch-tools"), do not download or build the tools again. Link the folder of the main checkout: `ln -s <main checkout>/.tools .tools`.
 

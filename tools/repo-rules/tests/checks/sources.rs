@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use ryn_repo_rules::daily::is_test;
+use ryn_repo_rules::modules::{self, Package, each_package};
 use ryn_repo_rules::{const_value, dependency_tables, members, read, root, toml_of, tracked_files};
 use syn::parse::Parser;
 
@@ -102,6 +103,82 @@ fn no_test_is_in_a_production_source_file() {
          in `src/bin/x/tests.rs`. Tests found in production source files:\n{}",
         wrong.join("\n")
     );
+}
+
+fn test_files_without_a_module(package: &Package) -> Vec<String> {
+    let included = modules::places(package);
+    package
+        .files
+        .iter()
+        .filter(|file| !included.contains_key(*file))
+        .filter(|file| is_test_file(file) || !tests_in(&(package.read)(file)).is_empty())
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn each_test_file_belongs_to_a_module() {
+    let Some(root) = root() else { return };
+    let mut wrong = Vec::new();
+    each_package(&root, |package| {
+        wrong.extend(test_files_without_a_module(package));
+    });
+    assert!(
+        wrong.is_empty(),
+        "no module includes these files, so their tests never run. Include each one with \
+         `#[cfg(test)] #[path = \"<file>\"] mod <name>;` in the module that it tests, or with \
+         `mod <name>;` in `tests/checks/main.rs`:\n{}",
+        wrong.join("\n")
+    );
+}
+
+#[test]
+fn a_test_file_without_a_module_is_found() {
+    let files = |sources: &[(&str, &str)]| -> Vec<String> {
+        let names: Vec<String> = sources.iter().map(|(f, _)| (*f).to_owned()).collect();
+        test_files_without_a_module(&Package {
+            name: "p",
+            folder: "crates/p",
+            manifest: &toml::Table::new(),
+            files: &names,
+            read: &|file| {
+                let source = sources.iter().find(|(f, _)| *f == file);
+                source.expect("a source").1.to_owned()
+            },
+        })
+    };
+    let test = "#[test]\nfn a() {}\n";
+    let included = [
+        ("crates/p/src/lib.rs", "mod note;\n"),
+        (
+            "crates/p/src/note.rs",
+            "#[cfg(test)]\n#[path = \"note_tests.rs\"]\nmod tests;\n",
+        ),
+        ("crates/p/src/note_tests.rs", test),
+        (
+            "crates/p/src/bin/x.rs",
+            "#[cfg(test)]\n#[path = \"x/tests.rs\"]\nmod tests;\n",
+        ),
+        ("crates/p/src/bin/x/tests.rs", test),
+        ("crates/p/tests/checks/main.rs", "mod quit;\n"),
+        ("crates/p/tests/checks/quit.rs", test),
+    ];
+    for (parent, file) in [
+        ("crates/p/src/note.rs", "crates/p/src/note_tests.rs"),
+        ("crates/p/src/bin/x.rs", "crates/p/src/bin/x/tests.rs"),
+        (
+            "crates/p/tests/checks/main.rs",
+            "crates/p/tests/checks/quit.rs",
+        ),
+    ] {
+        let without_the_item = included.map(|(f, s)| (f, if f == parent { "" } else { s }));
+        assert_eq!(
+            files(&without_the_item),
+            [file],
+            "{parent} without its `mod` item"
+        );
+    }
+    assert_eq!(files(&included), Vec::<String>::new());
 }
 
 fn assert_main_starts_with_the_guard(path: &str, source: &str, variable: &str) {
