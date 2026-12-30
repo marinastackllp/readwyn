@@ -1,4 +1,6 @@
-use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, listening_to};
+use super::page_follows_tests::{
+    LAST, LAST_CHAPTER, Listening, in_each_view, in_view, listening_to,
+};
 use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, speak};
 use super::*;
 
@@ -47,26 +49,28 @@ fn assert_stays(listening: &mut Listening<'_>, what: &str, reads: impl Fn(&mut L
     assert!(listening.is_away(), "{what}: the way back to the voice");
 }
 
-#[gpui::test]
-fn the_page_of_a_picture_that_the_user_turned_to_stays(cx: &mut gpui::TestAppContext) {
+fn the_page_of_a_picture_that_the_user_turned_to_stays(
+    cx: &mut gpui::TestAppContext,
+    view: ReadingView,
+) {
     let after = PARAGRAPHS / 2;
-    for view in VIEWS {
-        let book = Reads {
-            pictures: Some((1, after, 2)),
-            ..Reads::default()
-        };
-        let before = after * WORDS - 12;
-        listening_to(cx, book, in_view(view), (1, before), |listening| {
-            turn_to_the_picture(listening, view);
-            assert_stays(listening, &format!("{view:?}"), |listening| {
-                listening.hear_from_to(1, before, after * WORDS + 60);
-            });
-            listening.act(ReaderView::back_to_voice);
-            listening.hear_from_to(1, after * WORDS + 60, LAST);
-            assert!(listening.shows(1, LAST), "{view:?}: the page follows again");
+    let book = Reads {
+        pictures: Some((1, after, 2)),
+        ..Reads::default()
+    };
+    let before = after * WORDS - 12;
+    listening_to(cx, book, in_view(view), (1, before), |listening| {
+        turn_to_the_picture(listening, view);
+        assert_stays(listening, &format!("{view:?}"), |listening| {
+            listening.hear_from_to(1, before, after * WORDS + 60);
         });
-    }
+        listening.act(ReaderView::back_to_voice);
+        listening.hear_from_to(1, after * WORDS + 60, LAST);
+        assert!(listening.shows(1, LAST), "{view:?}: the page follows again");
+    });
 }
+
+in_each_view!(the_page_of_a_picture_that_the_user_turned_to_stays);
 
 #[gpui::test]
 fn a_chapter_of_a_picture_that_the_user_turned_to_stays(cx: &mut gpui::TestAppContext) {
@@ -119,7 +123,7 @@ impl Over {
                     let wanted = picture * over.height;
                     let view = view_height_in_window(listening, around + wanted);
                     assert!((view - wanted).abs() < 1.0, "{view}, not {wanted}");
-                    test(&over, listening);
+                    listening.without_frames(|listening| test(&over, listening));
                 }
             });
         }
@@ -181,8 +185,7 @@ fn picture_height(listening: &mut Listening<'_>) -> f32 {
 
 fn view_height_in_window(listening: &mut Listening<'_>, height: f32) -> f32 {
     let window = gpui::size(px(1024.0), px(height));
-    listening.cx.simulate_resize(window);
-    hear(&listening.reader, listening.cx);
+    listening.without_frames(|listening| listening.cx.simulate_resize(window));
     listening.reader.read_with(listening.cx, |reader, _| {
         reader.model.pages.geometry.unwrap().view_height
     })
@@ -271,9 +274,8 @@ fn the_column_shows_the_first_word_of_listen_on_a_picture_after_the_text() {
     the_column_shows_the_first_word_of_listen_on(PARAGRAPHS, &[1, 2]);
 }
 
-#[gpui::test]
-fn a_word_that_no_page_holds_closes_no_panel(cx: &mut gpui::TestAppContext) {
-    for (view, chapter) in VIEWS.into_iter().flat_map(|v| [(v, 1), (v, LAST_CHAPTER)]) {
+fn a_word_that_no_page_holds_closes_no_panel(cx: &mut gpui::TestAppContext, view: ReadingView) {
+    for chapter in [1, LAST_CHAPTER] {
         let book = Reads {
             hides_last: Some(chapter),
             ..Reads::default()
@@ -301,3 +303,5 @@ fn a_word_that_no_page_holds_closes_no_panel(cx: &mut gpui::TestAppContext) {
         );
     }
 }
+
+in_each_view!(a_word_that_no_page_holds_closes_no_panel);
