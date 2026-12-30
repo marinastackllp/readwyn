@@ -209,11 +209,11 @@ impl Reach {
         let mut levels = vec![0u8; nx * nz];
         let mut free = vec![true; nx * nz];
         for (level, margin) in [(1u8, 0.0), (2u8, MARGIN)] {
-            for c in 0..nx * nz {
+            for (c, free) in free.iter_mut().enumerate() {
                 let (x, z) = (lo.x + (c % nx) as f64 * CELL, lo.z + (c / nx) as f64 * CELL);
-                free[c] = match level {
+                *free = match level {
                     1 => world.is_free(x, z, floor_y),
-                    _ => free[c] && clear_around(world, x, z, floor_y, margin),
+                    _ => *free && clear_around(world, x, z, floor_y, margin),
                 };
             }
             let i = ((start.x - lo.x) / CELL)
