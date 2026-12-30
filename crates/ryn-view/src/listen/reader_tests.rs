@@ -793,6 +793,14 @@ fn the_player_keeps_each_choice_when_the_start_replies() {
     assert!(listen.end_start(start));
     listen.apply_start(ListenStart::Narration);
     assert_eq!(listen.take_choices(), [], "the choices before the close");
-    listen.apply_start(ListenStart::Stopped);
-    assert!(!listen.open && !listen.plays());
+    let no_voice = ListenStart::NoVoice {
+        language: "en".into(),
+        offer: None,
+    };
+    for (nothing_sounds, open) in [(no_voice, true), (ListenStart::Stopped, false)] {
+        listen.begin_open();
+        listen.begin_start();
+        listen.apply_start(nothing_sounds);
+        assert_eq!((listen.open, listen.plays()), (open, false));
+    }
 }
