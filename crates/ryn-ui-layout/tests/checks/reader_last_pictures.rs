@@ -7,7 +7,7 @@ use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 use ryn_ui::LibraryWindow;
 
 const PLATE: &str = "<div><img src=\"../images/plate.jpg\" alt=\"\"/></div>";
-const EMPTY_PAGE: &str = "<p style=\"page-break-before:always\">&#160;</p>";
+const EMPTY_LINE: &str = "<p>&#160;</p>";
 /// It fills the width of the page, so in a low window it is taller than the view.
 const TALL_PLATE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" \
     xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 600 800\">\
@@ -119,8 +119,8 @@ fn percents_after_the_end_key(body: &str, view: ReadingView) -> [u64; 2] {
 }
 
 #[test]
-fn the_end_key_shows_an_empty_page_after_the_last_picture() {
-    let body = format!("{PLATE}{EMPTY_PAGE}{EMPTY_PAGE}");
+fn the_end_key_shows_the_last_of_the_empty_pages_after_a_picture() {
+    let body = format!("{PLATE}{}", EMPTY_LINE.repeat(80));
     percents_after_the_end_key(&body, ReadingView::Pages);
 }
 
