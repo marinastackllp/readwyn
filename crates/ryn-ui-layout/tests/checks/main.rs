@@ -147,6 +147,7 @@ mod reader_picture;
 mod reader_place_of_an_add;
 mod reader_scroll;
 mod reader_scroll_keeps_place;
+mod reader_select_empty_lines;
 mod reader_settings_during_open;
 mod reader_shapes;
 mod reader_stored_place;

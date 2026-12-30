@@ -6,6 +6,7 @@ use ryn_api::HighlightColor;
 use super::flow::has_text;
 use super::layout::{Fragment, Page, unspaced_letter, without_end_marks, word_range};
 use super::model::ReaderModel;
+use super::structure;
 
 pub const QUOTE_LENGTH: usize = 20;
 
@@ -257,7 +258,16 @@ impl ReaderModel {
             None => (from, from),
         };
         let range = self.whole_words(chapter, first.min(to)..last.max(to));
-        self.marks.selection = (!range.is_empty()).then_some(range);
+        self.marks.selection = self.text_within(chapter, range);
+    }
+
+    /// Each drag and each selection of the keyboard goes through it: a highlight, a copy, and the
+    /// voice take the selection as it is.
+    pub(super) fn text_within(&self, chapter: u32, range: Range<u32>) -> Option<Range<u32>> {
+        match self.pages.chapters.get(&chapter) {
+            Some(render) => structure::text_within(render, &range),
+            None => (!range.is_empty()).then_some(range),
+        }
     }
 
     pub fn in_text_chapter(&self, chapter: u32, offset: u32) -> u32 {

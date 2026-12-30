@@ -110,6 +110,44 @@ pub fn text_block_at(chapter: &RenderChapter, offset: u32) -> Option<Range<u32>>
         .find(|range| range.contains(&offset))
 }
 
+/// `range` without the empty lines at its ends: the offset of an empty line is the one of a space, of
+/// the next text, or after the text. `None`: `range` has no text.
+pub fn text_within(chapter: &RenderChapter, range: &Range<u32>) -> Option<Range<u32>> {
+    let last = range.end.checked_sub(1)?;
+    let (mut starts_empty, mut ends_empty) = (false, range.end > chapter.length);
+    let mut text: Option<Range<u32>> = None;
+    let inlines = chapter
+        .blocks
+        .iter()
+        .flat_map(text_blocks)
+        .flat_map(|block| &block.inlines);
+    for inline in inlines {
+        let Inline::Text(run) = inline else {
+            continue;
+        };
+        for (at, c) in (run.start..range.end).zip(run.text.chars()) {
+            if at < range.start {
+                continue;
+            }
+            if !c.is_whitespace() {
+                let found = text.unwrap_or(at..at);
+                text = Some(found.start.min(at)..found.end.max(at + 1));
+            } else if c != ' ' {
+                starts_empty |= at == range.start;
+                ends_empty |= at == last;
+            }
+        }
+    }
+    let text = text?;
+    let start = if starts_empty {
+        text.start
+    } else {
+        range.start
+    };
+    let end = if ends_empty { text.end } else { range.end };
+    Some(start..end)
+}
+
 fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {
     match block {
         RenderBlock::Text(text) => vec![text],

@@ -3578,14 +3578,23 @@ pub fn text_rects(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Vec<
     rects
 }
 
-pub fn char_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32> {
+fn fragment_at(page: &Page, x: f32, y: f32) -> Option<(&Line, &Fragment)> {
     // The cells of a table row share the y range of their lines: the x decides the cell.
-    let f = page
-        .lines
+    page.lines
         .iter()
         .filter(|l| y >= l.top && y < l.top + l.height)
-        .flat_map(|l| &l.fragments)
-        .find(|f| x >= f.x && x < f.x + f.width)?;
+        .flat_map(|l| l.fragments.iter().map(move |f| (l, f)))
+        .find(|(_, f)| x >= f.x && x < f.x + f.width)
+}
+
+pub fn empty_line_at(page: &Page, x: f32, y: f32) -> Option<u32> {
+    let (line, fragment) = fragment_at(page, x, y)?;
+    (!line.has_text()).then_some(fragment.start)
+}
+
+/// `None` on an empty line: its offset can be the one of the next text.
+pub fn char_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32> {
+    let (_, f) = fragment_at(page, x, y).filter(|(line, _)| line.has_text())?;
     if f.math.is_some() {
         return Some(f.start);
     }
@@ -3614,6 +3623,9 @@ pub fn offset_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u
         .rev()
         .find(|f| x >= f.x)
         .unwrap_or(&line.fragments[0]);
+    if !line.has_text() {
+        return Some(fragment.start);
+    }
     let index = fragment.index_at(x - fragment.x, measure);
     Some(fragment.start + (index as u32).min(fragment.chars()))
 }
@@ -3637,12 +3649,17 @@ pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option
     offset_at(page, x, line.top + line.height / 2.0, measure)
 }
 
-pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
-    let mut fragments: Vec<&Fragment> = pages
+/// Without the empty lines: the offset of an empty line touches the words around it.
+fn text_fragments<'a>(pages: &[&'a Page]) -> impl Iterator<Item = &'a Fragment> {
+    pages
         .iter()
         .flat_map(|p| &p.lines)
+        .filter(|l| l.has_text())
         .flat_map(|l| &l.fragments)
-        .collect();
+}
+
+pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
+    let mut fragments: Vec<&Fragment> = text_fragments(pages).collect();
     fragments.sort_by_key(|f| f.start);
     let joins = |before: &Fragment, after: &Fragment| {
         before.end() == after.start
@@ -3676,10 +3693,7 @@ pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
 }
 
 fn chars_in(pages: &[&Page], range: &Range<u32>) -> Vec<(u32, char)> {
-    let mut chars: Vec<(u32, char)> = pages
-        .iter()
-        .flat_map(|p| &p.lines)
-        .flat_map(|l| &l.fragments)
+    let mut chars: Vec<(u32, char)> = text_fragments(pages)
         .flat_map(|f| (f.start..=u32::MAX).zip(f.text.chars()))
         .filter(|(at, _)| range.contains(at))
         .collect();
