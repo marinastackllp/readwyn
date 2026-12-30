@@ -77,7 +77,7 @@ calibre's FAQ puts the plain cover down to a bug of Amazon's: for a book that is
 
 Readwyn converts the book and writes it to the Kindle in one step. It reaches a Kindle that the Mac mounts as a disk, and it speaks MTP to the ones that don't mount: a Scribe with software 5.16.3 or later, and the Kindles of 2024 and later. If another program has an MTP Kindle open, Readwyn says so and asks you to quit that program.
 
-1. Connect the Kindle to the Mac with its USB cable. A card named “Kindle” appears in Readwyn's sidebar, and with the default setting Readwyn opens the Sync screen of the Kindle. Connecting only reads the Kindle. In the Mac App Store build, the first time a Kindle that mounts connects, the Sync screen asks once: “Give Readwyn access to Kindle”. Click “Select Kindle…”, then “Allow” in the Finder dialog, which opens at the Kindle.
+1. Connect the Kindle to the Mac with its USB cable. A card for the Kindle appears in Readwyn's sidebar, and with the default setting Readwyn opens the Sync screen of the Kindle. Connecting only reads the Kindle. In the Mac App Store build, the first time a Kindle that mounts connects, the Sync screen asks once: “Give Readwyn access to Kindle”. Click “Select Kindle…”, then “Allow” in the Finder dialog, which opens at the Kindle.
 2. Open the book from your library. If the EPUB isn't there yet, [drag the file from Finder onto the Readwyn window](/blog/add-books-by-dragging/) first.
 3. On the book screen, click “…” (“More actions”) and then “Send to device”. In the library grid, point at the cover of a book that isn't on the Kindle yet: “Send to Kindle” appears over its foot and does the same in one click.
 
