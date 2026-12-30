@@ -30,6 +30,7 @@ libc.workspace = true
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [dev-dependencies]
+ryn-test-rules.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 

@@ -80,6 +80,7 @@ pub struct ViewState {
     pub notices: Notices,
     pub stats: crate::stats::StatsState,
     pub health: crate::health::HealthState,
+    pub undos: crate::undos::Undos,
     pub selection: crate::many::Selection,
     pub screen: Screen,
     pub from_3d: bool,
@@ -110,6 +111,7 @@ pub struct Notices {
     pub is_error: bool,
     over_busy: bool,
     busy_over: Vec<String>,
+    was_hidden: bool,
     waits: Option<Wait>,
     next_waits: Option<Wait>,
     covered: Vec<String>,
@@ -159,6 +161,7 @@ impl Notices {
         }
         self.over_busy = self.busy.is_some() && waits.is_none();
         self.busy_over.clear();
+        self.was_hidden = false;
         self.waits = waits;
         self.message = Some(message);
         self.is_error = is_error;
@@ -174,6 +177,7 @@ impl Notices {
             self.over_busy = false;
         }
         self.busy_under.extend(self.busy.replace(line.to_owned()));
+        self.was_hidden |= self.hidden_by_busy();
     }
 
     pub fn end_busy(&mut self, line: &str) {
@@ -189,6 +193,15 @@ impl Notices {
 
     pub fn message_over_busy(&self) -> bool {
         self.over_busy && self.busy_over.is_empty() && self.message.is_some()
+    }
+
+    pub fn hidden_by_busy(&self) -> bool {
+        self.busy.is_some() && self.message.is_some() && !self.message_over_busy()
+    }
+
+    /// True once after a busy line hid the message: a second true would restart its time.
+    pub fn shows_again(&mut self) -> bool {
+        !self.hidden_by_busy() && std::mem::take(&mut self.was_hidden) && self.message.is_some()
     }
 
     pub fn runs(&self, line: &str) -> bool {

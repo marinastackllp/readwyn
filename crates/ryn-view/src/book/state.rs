@@ -31,8 +31,6 @@ pub struct BookState {
     pub audiobook: (Option<BookId>, Option<ryn_api::AudiobookState>),
     pub audiobook_voice: Option<String>,
     pub voice_names: HashMap<String, String>,
-    /// Oldest first. Only the last one can be in the toast that shows.
-    pub pending_undos: Vec<PendingUndo>,
     pub highlights: Option<super::dialog::HighlightsDialog>,
     pub review: super::ReviewDraft,
     pub(crate) progress_given: Option<(Option<LibraryId>, BookId, String)>,
@@ -71,15 +69,6 @@ pub fn deleted_highlight_text(deleted: Option<&Annotation>) -> &'static str {
     } else {
         ryn_text::text!("book-highlight-deleted")
     }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PendingUndo {
-    pub undo: UndoDelete,
-    pub error: Option<String>,
-    /// `None` while the Undo waits: it shows again after the later toast that took its place.
-    pub message: Option<u64>,
-    pub after_failure: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -474,70 +463,6 @@ impl BookState {
         if self.book_tab == BookTab::Highlights {
             self.book_tab = BookTab::Overview;
         }
-    }
-
-    pub fn offer_undo(&mut self, undo: UndoDelete, message: u64) {
-        self.pending_undos.push(PendingUndo {
-            undo,
-            error: None,
-            message: Some(message),
-            after_failure: false,
-        });
-    }
-
-    pub fn offer_undo_again(&mut self, undo: UndoDelete, error: Option<String>, message: u64) {
-        self.pending_undos.push(PendingUndo {
-            undo,
-            error,
-            message: Some(message),
-            after_failure: true,
-        });
-    }
-
-    pub fn keep_undo(&mut self, undo: UndoDelete, error: Option<String>) {
-        let shown = self.pending_undos.pop_if(|last| last.message.is_some());
-        self.pending_undos.push(PendingUndo {
-            undo,
-            error,
-            message: None,
-            after_failure: true,
-        });
-        self.pending_undos.extend(shown);
-    }
-
-    pub fn take_undo(&mut self) -> Option<UndoDelete> {
-        self.pending_undos
-            .pop_if(|pending| pending.message.is_some())
-            .map(|pending| pending.undo)
-    }
-
-    /// A failure never destroys data, so the Undo waits under the toast of an error.
-    pub fn undo_toast_replaced(&mut self, by_error: bool) {
-        if by_error || self.pending_undos.last().is_some_and(|l| l.error.is_some()) {
-            self.undo_waits();
-        }
-        self.undo_toast_ended();
-    }
-
-    fn undo_waits(&mut self) {
-        if let Some(last) = self.pending_undos.last_mut() {
-            last.message = None;
-        }
-    }
-
-    pub fn hold_undo(&mut self) -> bool {
-        let holds = self
-            .pending_undos
-            .last()
-            .is_some_and(|last| last.message.is_some() && last.after_failure);
-        if holds {
-            self.undo_waits();
-        }
-        holds
-    }
-
-    pub fn undo_toast_ended(&mut self) {
-        self.take_undo();
     }
 }
 
@@ -956,35 +881,6 @@ impl ViewState {
     ) -> UndoDelete {
         self.notices.info(deleted_highlight_text(Some(&annotation)));
         UndoDelete { target, annotation }
-    }
-
-    pub fn undo_offered(&self, message: u64) -> bool {
-        self.book
-            .pending_undos
-            .last()
-            .is_some_and(|pending| pending.message == Some(message))
-            && self.notices.message.is_some()
-    }
-
-    pub fn take_waiting_undo(&mut self) -> Option<PendingUndo> {
-        if self.notices.message.is_some() {
-            return None;
-        }
-        let waiting = self
-            .book
-            .pending_undos
-            .pop_if(|pending| pending.message.is_none())?;
-        self.say_undo(&waiting.undo, waiting.error.as_deref());
-        Some(waiting)
-    }
-
-    pub fn say_undo(&mut self, undo: &UndoDelete, error: Option<&str>) {
-        match error {
-            Some(error) => self.notices.error(error),
-            None => self
-                .notices
-                .info(deleted_highlight_text(Some(&undo.annotation))),
-        }
     }
 }
 

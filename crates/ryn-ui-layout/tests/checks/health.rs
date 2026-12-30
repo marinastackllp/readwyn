@@ -853,7 +853,149 @@ fn not_duplicates_offers_undo_in_its_toast() {
     });
     click_on(vcx, "undo-not-duplicates");
     assert_eq!(*undone.lock().unwrap(), vec![vec![BookId(1), BookId(2)]]);
-    view.read_with(vcx, |v, _| assert!(v.state.health.undo.is_none()));
+    view.read_with(vcx, |v, _| assert!(v.state.undos.is_empty()));
+}
+
+#[test]
+fn a_failed_undo_of_not_duplicates_offers_undo_again_in_the_toast_of_the_error() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let undone = fake.undone_not_duplicates.clone();
+    let saves_fail = fake.saves_fail.clone();
+    let (view, vcx) = open_health(&mut cx, fake);
+    press_button(vcx, "Not duplicates");
+    *saves_fail.lock().unwrap() = true;
+    for tries in 1..=2 {
+        click_on(vcx, "undo-not-duplicates");
+        assert_eq!(undone.lock().unwrap().len(), tries);
+        assert!(find_node(vcx, Role::Alert, "The disk is full.").is_some());
+        assert!(
+            vcx.debug_bounds("undo-not-duplicates").is_some(),
+            "the error of try {tries} offers Undo"
+        );
+    }
+    *saves_fail.lock().unwrap() = false;
+    click_on(vcx, "undo-not-duplicates");
+    assert_eq!(
+        *undone.lock().unwrap(),
+        vec![vec![BookId(1), BookId(2)]; 3],
+        "each try is for the same books"
+    );
+    assert!(vcx.debug_bounds("undo-not-duplicates").is_none());
+    assert!(view.read_with(vcx, |v, _| v.state.toast()).is_none());
+}
+
+fn toast(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> (Option<String>, bool) {
+    let undo = ["undo-delete", "undo-not-duplicates"].map(|b| vcx.debug_bounds(b).is_some());
+    let toast = view.read_with(vcx, |v, _| v.state.toast());
+    (toast.map(|t| t.text), undo != [false, false])
+}
+
+fn says(text: &str) -> (Option<String>, bool) {
+    (Some(text.into()), true)
+}
+
+const MARKED: &str = "Marked as not duplicates.";
+
+#[test]
+fn the_undo_of_not_duplicates_shows_again_after_the_error_of_another_call() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let undone = fake.undone_not_duplicates.clone();
+    let (view, vcx) = open_health(&mut cx, fake);
+    press_button(vcx, "Not duplicates");
+    assert_eq!(toast(&view, vcx), says(MARKED));
+    update(&view, vcx, |v, _, cx| {
+        v.state.book.selected = Some(BookId(3));
+        v.count_words(cx);
+    });
+    let (error, undo) = toast(&view, vcx);
+    assert_ne!(error.as_deref(), Some(MARKED), "the other call failed");
+    assert!(!undo, "the error is not of the mark");
+
+    click_on(vcx, "toast-dismiss");
+    assert_eq!(toast(&view, vcx), says(MARKED));
+    click_on(vcx, "undo-not-duplicates");
+    assert_eq!(*undone.lock().unwrap(), [[BookId(1), BookId(2)]]);
+    assert_eq!(toast(&view, vcx), (None, false));
+}
+
+fn two_groups() -> Fake {
+    let mut fake = panel();
+    let health = fake.health.as_mut().expect("the counts");
+    let mut second = health.duplicates[0].clone();
+    second.books[1].row.id = BookId(3);
+    health.duplicates.push(second);
+    health.duplicate_count = 2;
+    fake
+}
+
+const FIRST: [BookId; 2] = [BookId(1), BookId(2)];
+const SECOND: [BookId; 2] = [BookId(1), BookId(3)];
+
+#[test]
+fn undo_after_two_marks_brings_back_only_the_newest() {
+    let mut cx = TestAppContext::single();
+    let fake = two_groups();
+    let undone = fake.undone_not_duplicates.clone();
+    let (view, vcx) = open_health(&mut cx, fake);
+    for group in [0, 1] {
+        update(&view, vcx, |v, _, cx| v.mark_not_duplicates(group, cx));
+    }
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
+    assert_eq!(*undone.lock().unwrap(), [SECOND]);
+    assert_eq!(toast(&view, vcx), (None, false));
+}
+
+#[test]
+fn a_failed_undo_of_not_duplicates_waits_under_the_toast_of_a_newer_mark() {
+    let mut cx = TestAppContext::single();
+    let fake = two_groups();
+    let (undone, fails) = (fake.undone_not_duplicates.clone(), fake.saves_fail.clone());
+    let (view, vcx) = open_health(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
+    *fails.lock().unwrap() = false;
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(1, cx));
+    assert_eq!(toast(&view, vcx), says(MARKED));
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
+    assert_eq!(toast(&view, vcx), says("The disk is full."));
+    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
+    assert_eq!(*undone.lock().unwrap(), [FIRST, SECOND, FIRST]);
+    assert_eq!(toast(&view, vcx), (None, false));
+}
+
+#[test]
+fn a_failed_undo_of_a_highlight_and_the_undo_of_not_duplicates_both_work() {
+    let mut cx = TestAppContext::single();
+    let mut fake = panel();
+    fake.stored_highlights = true;
+    {
+        let mut details = fake.details.lock().unwrap();
+        details[0].annotations = vec![highlight("a", "Rain")];
+        details[0].row.highlights = 1;
+    }
+    let (details, fails) = (fake.details.clone(), fake.restore_fails.clone());
+    let undone = fake.undone_not_duplicates.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    *fails.lock().unwrap() = true;
+    click_on(vcx, "undo-delete");
+    *fails.lock().unwrap() = false;
+    let offline = says("The other computer is offline.");
+    assert_eq!(toast(&view, vcx), offline);
+
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    press_button(vcx, "Not duplicates");
+    assert_eq!(toast(&view, vcx), says(MARKED));
+    click_on(vcx, "undo-not-duplicates");
+    assert_eq!(*undone.lock().unwrap(), [[BookId(1), BookId(2)]]);
+    assert_eq!(toast(&view, vcx), offline);
+    click_on(vcx, "undo-delete");
+    assert_eq!(details.lock().unwrap()[0].annotations.len(), 1);
+    assert_eq!(toast(&view, vcx), (None, false));
 }
 
 #[test]

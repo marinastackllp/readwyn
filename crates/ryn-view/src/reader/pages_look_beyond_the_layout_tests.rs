@@ -9,11 +9,17 @@ use ryn_api::{PageTurn, ReadingView};
 
 type Move = fn(&mut ReaderModel);
 
-const PAGES: [usize; 2] = [1, 2];
-const PARAGRAPHS: u32 = 70;
-const LENGTH: u32 = PARAGRAPHS * 20;
-const FAR: u32 = 1200;
-const MATCHES: [u32; 3] = [FAR, LENGTH - 1, LENGTH];
+/// The first layout of the column reaches further than the first layout of the pages.
+fn length(view: ReadingView) -> u32 {
+    match view {
+        ReadingView::Pages => 760,
+        ReadingView::Scroll => 1400,
+    }
+}
+
+fn far(view: ReadingView) -> u32 {
+    length(view) - 200
+}
 
 fn turn(model: &mut ReaderModel, kind: PageTurn, has_ended: bool) {
     model.doc.settings.page_turn = kind;
@@ -27,8 +33,10 @@ fn turn(model: &mut ReaderModel, kind: PageTurn, has_ended: bool) {
 }
 
 fn jump_beyond_the_layout(model: &mut ReaderModel) {
-    assert!(!model.pages.layouts[&0].reaches(960));
-    model.go_to(0, 960);
+    // The start of a page.
+    let to = far(model.doc.settings.view) - 240;
+    assert!(!model.pages.layouts[&0].reaches(to));
+    model.go_to(0, to);
 }
 
 fn draw(model: &mut ReaderModel, view: ReadingView, pages: usize) {
@@ -58,7 +66,7 @@ fn frame_store(model: &mut ReaderModel, view: ReadingView, pages: usize) -> Opti
 }
 
 fn reading(view: ReadingView, pages: usize) -> ReaderModel {
-    let mut model = opened_with(300 + pages as u64, PARAGRAPHS);
+    let mut model = opened_with(300 + pages as u64, length(view) / 20);
     model.doc.settings.view = view;
     assert_eq!(frame_store(&mut model, view, pages), Some(0));
     model
@@ -71,7 +79,7 @@ fn assert_keeps(view: ReadingView, pages: usize, what: &str, moves: Move) {
     // In the view Scroll, a rest on the page that settled last stores nothing.
     moved.place.settled_page = None;
     let place = frame_store(&mut moved, view, pages).expect("a move");
-    for to in MATCHES {
+    for to in [far(view), length(view) - 1, length(view)] {
         let what = format!("{view:?}, {pages} pages, {what}, a match at {to}");
         let mut model = reading(view, pages);
         moves(&mut model);
@@ -87,28 +95,35 @@ fn assert_keeps(view: ReadingView, pages: usize, what: &str, moves: Move) {
     }
 }
 
-#[test]
-fn a_look_beyond_the_pages_that_are_laid_out_keeps_the_place_of_the_move() {
-    for pages in PAGES {
-        for (what, moves) in [
-            (
-                "a turn that runs",
-                (|m| turn(m, PageTurn::Slide, false)) as Move,
-            ),
-            ("a turn that ended", |m| turn(m, PageTurn::Slide, true)),
-            ("a turn without animation", |m| {
-                turn(m, PageTurn::None, true)
-            }),
-            ("a jump to the last spread", |m| {
-                let layout = &m.pages.layouts[&0];
-                let last = m.pages.spread_start(layout.pages.len() - 1);
-                m.go_to(0, layout.pages[last].start);
-            }),
-            ("a jump beyond the last page", jump_beyond_the_layout),
-        ] {
-            assert_keeps(ReadingView::Pages, pages, what, moves);
-        }
+fn assert_keeps_in_the_pages(pages: usize) {
+    for (what, moves) in [
+        (
+            "a turn that runs",
+            (|m| turn(m, PageTurn::Slide, false)) as Move,
+        ),
+        ("a turn that ended", |m| turn(m, PageTurn::Slide, true)),
+        ("a turn without animation", |m| {
+            turn(m, PageTurn::None, true)
+        }),
+        ("a jump to the last spread", |m| {
+            let layout = &m.pages.layouts[&0];
+            let last = m.pages.spread_start(layout.pages.len() - 1);
+            m.go_to(0, layout.pages[last].start);
+        }),
+        ("a jump beyond the last page", jump_beyond_the_layout),
+    ] {
+        assert_keeps(ReadingView::Pages, pages, what, moves);
     }
+}
+
+#[test]
+fn a_look_beyond_the_page_that_is_laid_out_keeps_the_place_of_the_move() {
+    assert_keeps_in_the_pages(1);
+}
+
+#[test]
+fn a_look_beyond_the_two_pages_that_are_laid_out_keeps_the_place_of_the_move() {
+    assert_keeps_in_the_pages(2);
 }
 
 #[test]
@@ -134,24 +149,26 @@ fn the_last_page_of_a_part_of_a_layout_shows_no_place_beyond_it() {
         model.place.spread.page = layout.pages.len() - 1;
         let last = layout.pages.last().expect("a page");
         assert!(model.spread_holds(0, last.start, 1), "{view:?}");
-        assert!(!model.spread_holds(0, LENGTH, 1), "{view:?}");
+        let end = length(view);
+        assert!(!model.spread_holds(0, end, 1), "{view:?}");
         model.lay_out(0, Need::All, None, &FakeMeasure);
         model.place.spread.page = model.pages.layouts[&0].pages.len() - 1;
-        assert!(model.spread_holds(0, LENGTH, 1), "{view:?}: the real end");
+        assert!(model.spread_holds(0, end, 1), "{view:?}: the real end");
     }
 }
 
 #[test]
 fn a_look_after_a_jump_to_the_end_of_the_chapter_keeps_its_last_place() {
     for view in [ReadingView::Pages, ReadingView::Scroll] {
-        for to in [0, FAR] {
+        let end = length(view);
+        for to in [0, far(view)] {
             let what = format!("{view:?}, a match at {to}");
             let mut model = reading(view, 1);
-            model.go_to(0, LENGTH);
+            model.go_to(0, end);
             let kept = model.keep_place(KeptFor::Look, 0, to);
             let saved = kept.save.expect("the place of the jump").position;
-            assert_eq!(saved.offset, LENGTH - 1, "{what}");
-            assert_eq!(model.place.back_to, Some((0, LENGTH)), "{what}");
+            assert_eq!(saved.offset, end - 1, "{what}");
+            assert_eq!(model.place.back_to, Some((0, end)), "{what}");
             model.go_to(0, to);
             let quit = model.place_at_end().map(|last| last.place.position);
             assert_eq!(quit, Some(saved), "{what}");
