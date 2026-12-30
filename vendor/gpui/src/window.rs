@@ -54,6 +54,7 @@ use util::{ResultExt, measure};
 use uuid::Uuid;
 
 mod a11y_window;
+pub use a11y_window::BREAKS_LINE;
 mod prompts;
 mod wheel_scroll;
 
@@ -4311,7 +4312,7 @@ impl Window {
             }
             self.pending_modifier.modifiers = event.modifiers
         } else if let Some(key_down_event) = event.downcast_ref::<KeyDownEvent>() {
-            if self.repeat_left_its_control(key_down_event) {
+            if self.repeat_does_nothing(key_down_event) {
                 cx.propagate_event = false;
                 return;
             }

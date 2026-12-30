@@ -19,6 +19,10 @@ pub(super) struct OpenTrap {
     inside: Option<FocusId>,
 }
 
+/// Readwyn: the key of the key context of a text area that names the key of its line break:
+/// `return` (Shift-Return too) or `shift_return`.
+pub const BREAKS_LINE: &str = "breaks_line";
+
 /// The place of a control that went away, between its tab stops that remain.
 pub(super) struct FocusPlace {
     /// The element that has the focus of the control.
@@ -858,20 +862,31 @@ impl Window {
         self.rendered_frame.tab_stops.stop(beside(place)?)
     }
 
-    /// Readwyn: true for a repeat of a held Return or Space if the press moved the focus, or if
-    /// another window got the press: the person did not choose the control that has the focus
-    /// now.
-    pub(super) fn repeat_left_its_control(&mut self, event: &crate::KeyDownEvent) -> bool {
+    /// Readwyn: true for a repeat of a held Return or Space that the person did not ask for: the
+    /// press moved the focus or went to another window, or it is a Return that breaks no line.
+    pub(super) fn repeat_does_nothing(&mut self, event: &crate::KeyDownEvent) -> bool {
         let key = &event.keystroke.key;
         if !matches!(key.as_str(), "enter" | "space") {
             return false;
         }
         if event.is_held {
             let press = self.held_press.as_ref();
-            return press.is_none_or(|(pressed, focus)| pressed != key || *focus != self.focus);
+            let stays = press.is_some_and(|(of, focus)| of == key && *focus == self.focus);
+            return !stays || (key == "enter" && !self.breaks_a_line(event.keystroke.modifiers));
         }
         self.held_press = Some((key.clone(), self.focus));
         false
+    }
+
+    /// Readwyn: true if a Return with `modifiers` breaks a line in the element with the focus.
+    fn breaks_a_line(&self, modifiers: crate::Modifiers) -> bool {
+        let contexts = self.context_stack();
+        let by = contexts.last().and_then(|context| context.get(BREAKS_LINE));
+        match by.map(|by| by.as_ref()) {
+            Some("return") => !modifiers.modified() || modifiers == crate::Modifiers::shift(),
+            Some("shift_return") => modifiers == crate::Modifiers::shift(),
+            _ => false,
+        }
     }
 
     /// Readwyn: true while an alert, a sheet, or a menu keeps Tab in it

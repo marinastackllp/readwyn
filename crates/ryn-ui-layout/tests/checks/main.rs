@@ -46,6 +46,7 @@ mod focus_after_remove;
 mod health;
 mod health_failed_fetch;
 mod health_run_of_each_library;
+mod held_return;
 mod highlight_quick_changes;
 mod import;
 mod import_into_library;

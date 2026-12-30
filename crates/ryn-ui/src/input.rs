@@ -613,6 +613,21 @@ impl TextInput {
         self.replace_text_in_range(None, "", window, cx)
     }
 
+    fn key_context(&self) -> gpui::KeyContext {
+        let mut context = gpui::KeyContext::default();
+        context.add(CONTEXT);
+        if self.multiline {
+            // Not UI text: a value of the key context.
+            let by = if self.return_breaks_lines {
+                "return"
+            } else {
+                "shift_return"
+            };
+            context.set(gpui::BREAKS_LINE, by);
+        }
+        context
+    }
+
     fn submit(&mut self, _: &Submit, window: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {
             return;
@@ -1834,7 +1849,7 @@ impl Render for TextInput {
         // A field in a top bar keeps its presses: the bar does not move the window.
         let field = crate::chrome::claim(div())
             .flex()
-            .key_context(CONTEXT)
+            .key_context(self.key_context())
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))
