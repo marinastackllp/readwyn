@@ -1001,8 +1001,8 @@ pub struct Window {
     a11y_title: String,
     /// Readwyn: the nodes that custom elements opened with `a11y_begin`.
     a11y_open: Vec<crate::a11y::Pushed>,
-    /// Readwyn: the open tab traps, with the focus before each one, to give it back.
-    trap_stack: Vec<(u64, Option<FocusId>)>,
+    /// Readwyn: the open tab traps, the last one on top.
+    trap_stack: Vec<a11y_window::OpenTrap>,
     /// Readwyn: the focus at the last frame without a tab trap.
     focus_outside_traps: Option<FocusId>,
     /// Readwyn: the focus state of the window that the adapter has.

@@ -815,6 +815,7 @@ impl Sheets {
 impl LibraryWindow {
     fn follow_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.book.window_height = f32::from(window.viewport_size().height);
+        self.focus_back_from_held(false, window, cx);
         if std::mem::take(&mut self.focus.focus_window) {
             window.focus(&self.surface_focus(cx));
         }

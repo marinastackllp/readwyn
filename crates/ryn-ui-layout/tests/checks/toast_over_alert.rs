@@ -1,0 +1,179 @@
+use crate::common;
+use crate::toast::{
+    Pressed, a_focused_button_of_a_toast, count_words_ends, count_words_starts, shift_tab_to,
+    toast_over_the_3d_library,
+};
+
+use common::*;
+use gpui::accesskit::Role;
+use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
+use ryn_api::BookId;
+use ryn_ui::LibraryWindow;
+use ryn_view::state::Screen;
+
+fn button(name: &str) -> Option<(Role, String)> {
+    Some((Role::Button, name.to_owned()))
+}
+
+fn asks(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
+    view.read_with(vcx, |v, _| v.state.book.confirm_remove)
+}
+
+fn return_on_dismiss_gives_the_focus_back(
+    vcx: &mut VisualTestContext,
+    key: &str,
+) -> Option<(Role, String)> {
+    let mut last = None;
+    for _ in 0..8 {
+        let now = focused(vcx);
+        if now == button("Dismiss") {
+            break;
+        }
+        if now != button("Eject device") && now != button("Undo") {
+            last = now;
+        }
+        press(vcx, key);
+    }
+    assert_eq!(focused(vcx), button("Dismiss"));
+    press(vcx, "enter");
+    assert!(last.is_some());
+    assert_eq!(focused(vcx), last);
+    last
+}
+
+fn remove_alert_under_a_toast(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Pressed) {
+    let (view, vcx, ejected) = a_focused_button_of_a_toast(cx, "Eject device");
+    update(&view, vcx, |v, _, cx| {
+        v.state.book.ask_removal();
+        cx.notify();
+    });
+    assert_eq!(focused(vcx), button("Remove book"));
+    (view, vcx, ejected)
+}
+
+#[test]
+fn return_on_dismiss_over_an_alert_gives_the_focus_back_to_the_alert() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
+    shift_tab_to(vcx, "Dismiss");
+    press(vcx, "enter");
+    assert!(vcx.debug_bounds("toast").is_none());
+    assert_eq!(focused(vcx), button("Remove book"));
+    press(vcx, "escape");
+    assert!(!asks(&view, vcx));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
+    let after = focused(vcx);
+    assert!(after.is_some(), "a control has the focus after the alert");
+    press(vcx, "escape");
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+}
+
+#[test]
+fn the_button_of_the_alert_that_had_the_focus_last_gets_it_back() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
+    let last = return_on_dismiss_gives_the_focus_back(vcx, "tab");
+    assert_ne!(last, button("Remove book"));
+    assert!(asks(&view, vcx));
+}
+
+#[test]
+fn a_busy_line_over_an_alert_gives_the_focus_to_the_alert_and_then_back_to_the_toast() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, ejected) = remove_alert_under_a_toast(&mut cx);
+    shift_tab_to(vcx, "Eject device");
+    count_words_starts(&view, vcx);
+    assert_eq!(focused(vcx), button("Remove book"));
+    count_words_ends(&view, vcx);
+    assert_eq!(focused(vcx), button("Eject device"));
+    count_words_starts(&view, vcx);
+    press(vcx, "escape");
+    assert!(!asks(&view, vcx));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
+    assert_eq!(ejected(), 0);
+}
+
+#[test]
+fn the_focus_stays_in_the_alert_after_a_busy_line_if_the_user_pressed_tab() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
+    shift_tab_to(vcx, "Dismiss");
+    count_words_starts(&view, vcx);
+    press(vcx, "tab");
+    let moved = focused(vcx);
+    assert_ne!(moved, button("Remove book"));
+    count_words_ends(&view, vcx);
+    assert_eq!(focused(vcx), moved);
+}
+
+#[test]
+fn return_on_dismiss_over_the_edit_sheet_gives_the_focus_back_to_the_sheet() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = a_focused_button_of_a_toast(&mut cx, "Eject device");
+    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+    return_on_dismiss_gives_the_focus_back(vcx, "shift-tab");
+    press(vcx, "escape");
+    assert!(!view.read_with(vcx, |v, _| v.edit_open()));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
+}
+
+fn hold(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| {
+        v.dismiss_message(cx);
+        v.hold_change("Held".into(), |_| Ok(()), |_, _, _| {}, |_, _| {}, cx);
+    });
+}
+
+#[test]
+fn return_on_undo_of_a_held_change_over_an_alert_gives_the_focus_back_to_the_alert() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
+    hold(&view, vcx);
+    shift_tab_to(vcx, "Undo");
+    press(vcx, "enter");
+    assert_eq!(focused(vcx), button("Remove book"));
+    assert!(asks(&view, vcx));
+}
+
+#[test]
+fn a_held_change_that_ends_with_the_focus_gives_it_back_to_the_alert() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
+    hold(&view, vcx);
+    shift_tab_to(vcx, "Undo");
+    for _ in 0..8 {
+        update(&view, vcx, |v, _, cx| {
+            v.hold_change("Next".into(), |_| Ok(()), |_, _, _| {}, |_, _| {}, cx);
+        });
+    }
+    assert_eq!(focused(vcx), button("Remove book"));
+}
+
+#[test]
+fn return_on_dismiss_over_the_introduction_in_the_3d_library_gives_the_focus_back_to_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_3d_library(&mut cx);
+    vcx.dispatch_action(ryn_ui::menus::ShowIntroduction);
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.intro.is_some()));
+    return_on_dismiss_gives_the_focus_back(vcx, "tab");
+}
+
+#[test]
+fn return_on_dismiss_goes_to_the_window_if_the_books_of_the_send_do_not_show() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    assert!(tab_to(vcx, "Middlemarch", 40), "{:?}", focused(vcx));
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    settle(vcx);
+    assert_eq!(focused(vcx), button("Eject device"));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    assert!(tab_to(vcx, "Dismiss", 80), "{:?}", focused(vcx));
+    press(vcx, "enter");
+    let window_has_it = view.update_in(vcx, |v, window, cx| v.focus_handle(cx).is_focused(window));
+    assert!(window_has_it, "{:?}", focused(vcx));
+}

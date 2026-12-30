@@ -103,7 +103,7 @@ impl TabStopMap {
     }
 
     /// Readwyn: the tab stops that the paint of `trap` made, in the order.
-    fn stops_in<'a>(&'a self, trap: &'a TabTrap) -> impl Iterator<Item = FocusHandle> + 'a {
+    pub fn stops_in<'a>(&'a self, trap: &'a TabTrap) -> impl Iterator<Item = FocusHandle> + 'a {
         self.order
             .iter()
             .filter(|node| node.tab_stop && trap.inside.contains(&node.node_insertion_index))

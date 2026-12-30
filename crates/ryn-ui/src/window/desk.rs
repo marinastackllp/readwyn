@@ -83,6 +83,7 @@ pub struct LibraryDesk {
     pub toast_hovered: std::cell::Cell<bool>,
     pub toast_focused: std::cell::Cell<bool>,
     pub(crate) toast_left: Option<ToastLeft>,
+    pub(crate) held_left: bool,
     pub book_cursor: Option<ryn_api::BookId>,
     pub cursor_shown: Option<ryn_api::BookId>,
     pub book_columns: usize,
@@ -123,6 +124,7 @@ pub(crate) struct ToastLeft {
     pub(crate) message: u64,
     pub(crate) place: FocusHandle,
     pub(crate) surface: FocusHandle,
+    pub(crate) went_to: Option<FocusHandle>,
     pub(crate) field_acts: u64,
 }
 
