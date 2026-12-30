@@ -1,10 +1,18 @@
-use std::fmt::Debug;
+use std::{fmt::Debug, ops::Range};
 
 use ::sum_tree::SumTree;
 use collections::FxHashMap;
 use sum_tree::Bias;
 
 use crate::{FocusHandle, FocusId};
+
+/// Readwyn: a painted tab trap (`InteractiveElement::tab_trap`).
+#[derive(Clone, Debug)]
+pub(crate) struct TabTrap {
+    pub(crate) key: u64,
+    /// The part of `TabStopMap::insertion_history` that the paint of the trap made.
+    pub(crate) inside: Range<usize>,
+}
 
 /// Represents a collection of focus handles using the tab-index APIs.
 #[derive(Debug)]
@@ -94,17 +102,28 @@ impl TabStopMap {
         self.by_id.get(id).is_some_and(|node| node.tab_stop)
     }
 
-    /// Readwyn: the first tab stop in the order for which `prefer` is true, or else the
-    /// first tab stop.
-    pub fn first_preferring(&self, prefer: impl Fn(&FocusHandle) -> bool) -> Option<FocusHandle> {
+    /// Readwyn: the tab stops that the paint of `trap` made, in the order.
+    fn stops_in<'a>(&'a self, trap: &'a TabTrap) -> impl Iterator<Item = FocusHandle> + 'a {
+        self.order
+            .iter()
+            .filter(|node| node.tab_stop && trap.inside.contains(&node.node_insertion_index))
+            .filter_map(|node| self.focus_handle_for_order(node))
+    }
+
+    /// Readwyn: true if the focus `id` is a tab stop in `trap`.
+    pub fn contains_in(&self, trap: &TabTrap, id: &FocusId) -> bool {
+        self.stops_in(trap).any(|handle| handle.id == *id)
+    }
+
+    /// Readwyn: the first tab stop in `trap` for which `prefer` is true, or else the first
+    /// tab stop in it.
+    pub fn first_preferring(
+        &self,
+        trap: &TabTrap,
+        prefer: impl Fn(&FocusHandle) -> bool,
+    ) -> Option<FocusHandle> {
         let mut first = None;
-        for node in self.order.iter() {
-            if !node.tab_stop {
-                continue;
-            }
-            let Some(handle) = self.focus_handle_for_order(node) else {
-                continue;
-            };
+        for handle in self.stops_in(trap) {
             if prefer(&handle) {
                 return Some(handle);
             }
@@ -344,11 +363,13 @@ mod sum_tree_impl {
 mod tests {
     use itertools::Itertools as _;
 
+    use super::TabTrap;
     use crate::{FocusHandle, FocusId, FocusMap, TabStopMap};
     use std::sync::Arc;
 
     /// Readwyn: a trap leaves only the stops after it in the order, `contains` counts only
-    /// tab stops, and `first_preferring` takes the preferred stop first.
+    /// tab stops, and `first_preferring` takes the preferred stop first, but no stop that the
+    /// paint made after the trap.
     #[test]
     fn a_trap_keeps_only_the_stops_after_it() {
         let focus_map = Arc::new(FocusMap::default());
@@ -357,21 +378,36 @@ mod tests {
         let not_a_stop = FocusHandle::new(&focus_map);
         let first = FocusHandle::new(&focus_map).tab_stop(true);
         let field = FocusHandle::new(&focus_map).tab_stop(true);
+        let over = FocusHandle::new(&focus_map).tab_stop(true);
         map.insert(&behind);
         map.trap();
+        let start = map.paint_index();
         map.insert(&not_a_stop);
         map.insert(&first);
         map.insert(&field);
+        let trap = TabTrap {
+            key: 0,
+            inside: start..map.paint_index(),
+        };
+        map.insert(&over);
         assert!(!map.contains(&behind.id));
         assert!(!map.contains(&not_a_stop.id));
         assert!(map.contains(&first.id));
         assert_eq!(
-            map.first_preferring(|_| false).map(|h| h.id),
+            map.first_preferring(&trap, |_| false).map(|h| h.id),
             Some(first.id)
         );
         assert_eq!(
-            map.first_preferring(|h| h.id == field.id).map(|h| h.id),
+            map.first_preferring(&trap, |h| h.id == field.id).map(|h| h.id),
             Some(field.id)
+        );
+        assert!(map.contains(&over.id));
+        assert!(map.contains_in(&trap, &field.id));
+        assert!(!map.contains_in(&trap, &over.id));
+        assert_eq!(
+            map.first_preferring(&trap, |h| h.id == over.id)
+                .map(|h| h.id),
+            Some(first.id)
         );
     }
 
