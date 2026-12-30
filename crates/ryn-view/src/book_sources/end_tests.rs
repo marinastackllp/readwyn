@@ -1,7 +1,8 @@
 use std::cell::RefCell;
 
 use ryn_api::{
-    BookEntry, BookQueueFault, BookQueueLibrary, BookQueueState, BookQueueStop, SourceFile,
+    BookEntry, BookId, BookQueueFault, BookQueueLibrary, BookQueueState, BookQueueStop, FileHash,
+    SourceFile,
 };
 
 use super::super::EntryState;
@@ -248,14 +249,16 @@ fn a_book_that_leaves_a_large_queue_costs_a_look_up_of_each_book() {
 #[test]
 fn a_large_list_and_a_queue_with_each_of_its_books_stay_quick() {
     const COUNT: usize = 140;
+    let hashes: Vec<FileHash> = (0..4 * COUNT).map(hash).collect();
     let sides = |count: usize| {
         let mut state = page();
         // A clone is cheaper than the hashes of a new entry.
         let any = entry(0, "", "A book", &["Mystery"], 1);
-        let books = (0..count).map(|n| BookEntry {
+        let hashes = &hashes[..count];
+        let books = hashes.iter().enumerate().map(|(n, hash)| BookEntry {
             id: format!("book-{n}"),
             epub: SourceFile {
-                sha256: hash(n),
+                sha256: hash.clone(),
                 size: 1,
             },
             ..any.clone()
@@ -263,8 +266,9 @@ fn a_large_list_and_a_queue_with_each_of_its_books_stay_quick() {
         let seq = state.book_sources.list_request();
         let list = list(ryn_api::BookListState::Fresh, books.collect());
         state.apply_book_list(seq, Ok(list));
-        let owned: Vec<(usize, u64)> = (0..count).map(|n| (n, n as u64)).collect();
-        own(&mut state, &owned);
+        let request = state.source_files_request().expect("a list and a library");
+        let owned = hashes.iter().cloned().zip((0..).map(BookId)).collect();
+        assert!(state.apply_source_files(&request, owned));
         (RefCell::new(state), one_arrives(count))
     };
     let (small, large) = (sides(COUNT), sides(4 * COUNT));
