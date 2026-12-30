@@ -1,5 +1,4 @@
 use ryn_quicklook::label_column;
-use ryn_text::Texts;
 use skrifa::MetadataProvider;
 use skrifa::instance::{LocationRef, Size};
 
@@ -16,12 +15,7 @@ fn width(text: &str) -> Option<f64> {
 }
 
 fn widest_label(language: &str) -> Option<f64> {
-    let files: Vec<_> = ryn_text::files(language)
-        .iter()
-        .copied()
-        .filter(|(name, _)| *name == "quicklook.ftl")
-        .collect();
-    let texts = Texts::from_sources(&[(language, files.as_slice())], &[language]);
+    let texts = ryn_text::texts_of_file(language, "quicklook.ftl");
     let labels = ["format", "length", "language", "publisher"];
     labels
         .iter()

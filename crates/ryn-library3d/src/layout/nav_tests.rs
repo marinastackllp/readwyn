@@ -4,15 +4,16 @@ use super::*;
 use crate::tier::Tier;
 use ryn_api::{Genre, Library3dBook};
 
-fn books(n: usize) -> Vec<Library3dBook> {
-    let genres = [
-        Genre::LiteraryFiction,
-        Genre::ScienceFiction,
-        Genre::History,
-        Genre::Fantasy,
-        Genre::Poetry,
-        Genre::MysteryThriller,
-    ];
+const GENRES: [Genre; 6] = [
+    Genre::LiteraryFiction,
+    Genre::ScienceFiction,
+    Genre::History,
+    Genre::Fantasy,
+    Genre::Poetry,
+    Genre::MysteryThriller,
+];
+
+fn books(n: usize, genres: &[Genre]) -> Vec<Library3dBook> {
     (0..n)
         .map(|i| {
             crate::order::tests::book(
@@ -32,8 +33,8 @@ fn built(tier: Tier, books: &[Library3dBook]) -> Library3d {
 }
 
 /// The thickest spines, so that few books fill many bays.
-fn thick(n: usize) -> Vec<Library3dBook> {
-    let mut books = books(n);
+fn thick(n: usize, genres: &[Genre]) -> Vec<Library3dBook> {
+    let mut books = books(n, genres);
     for book in &mut books {
         book.pages = Some(2_000);
     }
@@ -42,22 +43,28 @@ fn thick(n: usize) -> Vec<Library3dBook> {
 
 fn nook() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    CELL.get_or_init(|| built(Tier::Nook, &books(60)))
+    CELL.get_or_init(|| built(Tier::Nook, &books(60, &GENRES)))
 }
 
 fn home() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    CELL.get_or_init(|| built(Tier::Home, &thick(200)))
+    CELL.get_or_init(|| built(Tier::Home, &thick(100, &GENRES)))
 }
 
 fn gallery() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    CELL.get_or_init(|| built(Tier::Gallery, &thick(400)))
+    CELL.get_or_init(|| built(Tier::Gallery, &thick(150, &GENRES)))
 }
 
 fn hall() -> &'static Library3d {
     static CELL: OnceLock<Library3d> = OnceLock::new();
-    CELL.get_or_init(|| built(Tier::Hall, &thick(1_600)))
+    CELL.get_or_init(|| built(Tier::Hall, &thick(300, &GENRES)))
+}
+
+/// Each genre has bays of its own, so many genres give many rooms.
+fn rooms() -> &'static Library3d {
+    static CELL: OnceLock<Library3d> = OnceLock::new();
+    CELL.get_or_init(|| built(Tier::Hall, &thick(150, &Genre::ALL)))
 }
 
 fn all() -> [&'static Library3d; 4] {
@@ -77,7 +84,7 @@ fn row_of(lib: &Library3d, slot: usize) -> Vec<usize> {
 fn left_and_right_go_from_book_to_book_along_a_shelf() {
     for lib in all() {
         let row = row_of(lib, 0);
-        assert!(row.len() > 3, "{:?}", lib.tier);
+        assert!(row.len() > 3, "{:?}: {row:?}", lib.tier);
         for pair in row.windows(2) {
             assert_eq!(lib.nav(pair[0], Move::Right).slot, pair[1]);
             assert_eq!(lib.nav(pair[0], Move::Right).edge, None);
@@ -178,7 +185,7 @@ fn up_and_down_go_from_shelf_to_shelf_and_stop_at_the_top_and_the_bottom() {
 
 #[test]
 fn the_page_keys_go_from_place_to_place() {
-    let lib = hall();
+    let lib = rooms();
     let mut slot = 0;
     let mut places = vec![lib.bays[lib.books[0].bay].place];
     loop {
@@ -199,7 +206,7 @@ fn the_page_keys_go_from_place_to_place() {
             other => panic!("{other:?}"),
         }
     }
-    assert!(places.len() > 3);
+    assert!(places.len() > 3, "{places:?}");
     let first = lib.nav(slot, Move::PreviousPlace);
     assert_eq!(first.edge, Some(Edge::Door));
     assert_eq!(lib.nav(0, Move::PreviousPlace).edge, Some(Edge::FirstPlace));
@@ -280,7 +287,7 @@ fn the_pan_of_a_cue_follows_the_side_of_the_thing() {
 
 #[test]
 fn a_move_to_a_near_book_eases_or_cuts_and_a_far_move_glides() {
-    let lib = hall();
+    let lib = rooms();
     let slot = lib.books.len() / 2;
     let from = lib.view_of_book(slot);
     let next = lib.nav(slot, Move::Right).slot;

@@ -17,8 +17,8 @@ pub use pending::{
 };
 pub use state::{
     AudiobookApplied, BookState, BookTarget, DetailFields, DetailLoaded, DetailRequest,
-    DeviceFilesRequest, NoteEdit, PendingUndo, RemovedFromDevice, ReviewField, ReviewSave,
-    UndoDelete, deleted_highlight_text,
+    DeviceFilesRequest, NoteEdit, RemovedFromDevice, ReviewField, ReviewSave, UndoDelete,
+    deleted_highlight_text,
 };
 
 use std::collections::HashMap;

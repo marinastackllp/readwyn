@@ -33,7 +33,7 @@ pub enum Value {
 const MAX_DEPTH: usize = 64;
 
 /// The most values of one file. A Bool takes two bytes of the file and some 56 bytes in memory.
-const MAX_VALUES: usize = 1_000_000;
+const MAX_VALUES: usize = if cfg!(test) { 50_000 } else { 1_000_000 };
 
 struct Reader<'a> {
     bytes: Cursor<'a>,

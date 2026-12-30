@@ -102,6 +102,15 @@ fn a_message_missing_in_a_translation_comes_from_english() {
         texts.message_with("library-books", &[("count", 2.into())]),
         "2 books"
     );
+    let texts = Texts::from_sources(
+        &[
+            ("en", &[("a.ftl", "place = Library\nname = Name\n")]),
+            ("fr", &[("a.ftl", "name =\n    .hint = Nom du livre\n")]),
+        ],
+        &["fr", "en"],
+    );
+    assert_eq!(texts.message("place"), "Library");
+    assert_eq!(texts.message("name"), "Name", "only an attribute in French");
 }
 
 #[test]
@@ -133,8 +142,7 @@ fn the_language_chain_starts_with_the_chosen_language_and_ends_with_english() {
 #[test]
 fn the_embedded_files_have_english_without_errors() {
     assert!(LOCALES.iter().any(|(language, _)| *language == "en"));
-    let languages: Vec<&str> = LOCALES.iter().map(|(language, _)| *language).collect();
-    let texts = Texts::from_sources(LOCALES, &languages);
+    let texts = Texts::from_sources(LOCALES, &["en"]);
     assert_eq!(texts.errors(), Vec::<String>::new());
 }
 

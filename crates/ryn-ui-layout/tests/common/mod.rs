@@ -226,6 +226,7 @@ pub struct Fake {
     pub closed_books: Shared<BookId>,
     pub on_close: OnCall,
     pub on_book_voice: OnCall,
+    pub on_taller_cover: OnCall,
     pub on_library_stats: OnCall,
     pub on_add_books: OnCall,
     pub on_open_reader: OnCall,
@@ -444,6 +445,7 @@ impl Fake {
             closed_books: Arc::default(),
             on_close: Arc::default(),
             on_book_voice: Arc::default(),
+            on_taller_cover: Arc::default(),
             on_library_stats: Arc::default(),
             on_add_books: Arc::default(),
             on_open_reader: Arc::default(),
@@ -2147,7 +2149,7 @@ impl ryn_api::PartialBackend for Fake {
             .lock()
             .unwrap()
             .push(books.to_vec());
-        Ok(())
+        self.saves()
     }
     fn found_covers(&self, _: JobId) -> ApiResult<FoundCovers> {
         self.found_covers
@@ -2156,6 +2158,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn fetch_taller_cover(&self, _: &LibraryId, book: BookId) -> ApiResult<Option<CoverImage>> {
         self.taller_cover_asked.lock().unwrap().push(book);
+        call_back(&self.on_taller_cover);
         Ok(self.taller_cover.clone())
     }
 }

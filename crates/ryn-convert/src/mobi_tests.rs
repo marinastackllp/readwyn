@@ -167,8 +167,8 @@ fn sec_a_count_of_text_records_past_the_records_keeps_the_text() {
 #[test]
 fn sec_a_palmdoc_record_of_back_references_is_corrupt() {
     let mut record = b"aaaaaaaaaa".to_vec();
-    for _ in 0..200_000 {
-        record.extend([0x80, 0x0F]);
+    for _ in 0..105_000 {
+        record.extend([0x80, 0x57]);
     }
     let r0 = record0(2, 2_000_010, 1, &[], &[]);
     let data = pdb("T", b"BOOKMOBI", &[r0, record]);

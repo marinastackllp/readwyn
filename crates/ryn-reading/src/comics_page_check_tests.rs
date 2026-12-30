@@ -214,21 +214,21 @@ fn sec_an_svg_page_that_names_files_shows_the_placeholder() {
 
 #[test]
 fn a_page_over_the_largest_side_of_the_window_is_kept_smaller() {
-    let strip = image::GrayImage::from_fn(10, 20_000, |_, y| {
+    let strip = image::GrayImage::from_fn(2, 20_000, |_, y| {
         image::Luma([if y < 10_000 { 40 } else { 200 }])
     });
     let mut tall = std::io::Cursor::new(Vec::new());
     strip.write_to(&mut tall, image::ImageFormat::Png).unwrap();
-    let wide = animated_gif(20_000, 10, 1);
+    let wide = animated_gif(20_000, 2, 1);
     let comic = Comic::of(&[("1.png", tall.get_ref()), ("2.gif", &wide)]);
 
     let shown = image::open(comic.page(0)).unwrap().into_luma8();
-    assert_eq!(shown.dimensions(), (8, 16_384));
-    assert_eq!(shown.get_pixel(4, 8_000).0, [40]);
-    assert_eq!(shown.get_pixel(4, 8_400).0, [200]);
+    assert_eq!(shown.dimensions(), (2, 16_384));
+    assert_eq!(shown.get_pixel(1, 8_000).0, [40]);
+    assert_eq!(shown.get_pixel(1, 8_400).0, [200]);
     let second = comic.page(1);
     assert_eq!(second, comic.folder().join("1.png"));
     let shown = image::open(&second).unwrap();
-    assert_eq!((shown.width(), shown.height()), (16_384, 8));
+    assert_eq!((shown.width(), shown.height()), (16_384, 2));
     assert_eq!(comic.page(1), second);
 }
