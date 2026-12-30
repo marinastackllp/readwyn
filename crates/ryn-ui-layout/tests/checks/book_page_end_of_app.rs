@@ -134,8 +134,8 @@ pub fn show_notebook(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) 
 }
 
 pub fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
-    update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
     update(view, vcx, |v, window, cx| {
+        v.select_book(BOOK, cx);
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
 }
@@ -143,7 +143,8 @@ pub fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestCon
 pub fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
     type_text(vcx, text);
-    let typed = update(view, vcx, |v, _, cx| {
+    settle(vcx);
+    let typed = view.read_with(vcx, |v, cx| {
         let editor = v.annotation_editor(0).expect("the editor is open");
         editor.read(cx).text()
     });

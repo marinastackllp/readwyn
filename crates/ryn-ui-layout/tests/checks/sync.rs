@@ -357,8 +357,7 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
         from_device: count(2, 1),
         to_device: count(0, 0),
     });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 1800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
     let from = bounds(vcx, "sync-from-device-card");
     let to = bounds(vcx, "sync-to-device-card");
@@ -459,14 +458,13 @@ fn ids_named(vcx: &mut VisualTestContext, words: &[&str]) -> Vec<(String, NodeId
 }
 
 fn focus_show(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         cx,
         goodreads_sync_fake(),
         Appearance::default(),
         1280.,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, window, cx| {
         v.go(Screen::Sync, cx);
         v.load_device_contents(cx);
@@ -1037,8 +1035,7 @@ fn review_changes_with_nothing_to_review_gives_the_focus_to_eject_device() {
         from_device: none,
         to_device: none,
     });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     update(&view, vcx, |v, window, cx| {
         v.review_device_changes(window, cx)
@@ -1141,32 +1138,36 @@ fn a_kindle_that_another_program_holds_shows_the_steps_and_try_again_finds_it() 
     bounds(vcx, "sync-from-device-card");
 }
 
-#[test]
-fn the_reading_services_of_another_computer_show_only_with_the_level_admin() {
-    for (level, shown) in [
-        (Level::Guest, false),
-        (Level::Reading, false),
-        (Level::Admin, true),
-    ] {
-        for connected in [false, true] {
-            let mut cx = TestAppContext::single();
-            let mut fake = goodreads_sync_fake();
-            fake.connection = Connection {
-                level: Some(level),
-                ..waiting_for_code(LinkState::Connected)
-            };
-            fake.services[0].connected = connected;
-            let (_view, vcx) = open_sync(&mut cx, fake);
-            let buttons = names_of_role(vcx, Role::Button);
-            let of_services = buttons
-                .iter()
-                .any(|b| b.contains("Goodreads") || b.starts_with("Disconnect"));
-            assert_eq!(
-                of_services, shown,
-                "{level:?}, connected {connected}: {buttons:?}"
-            );
-        }
+fn assert_the_services_show(level: Level, shown: bool) {
+    for connected in [false, true] {
+        let mut cx = TestAppContext::single();
+        let mut fake = goodreads_sync_fake();
+        fake.connection = Connection {
+            level: Some(level),
+            ..waiting_for_code(LinkState::Connected)
+        };
+        fake.services[0].connected = connected;
+        let (_view, vcx) = open_sync(&mut cx, fake);
+        let buttons = names_of_role(vcx, Role::Button);
+        let of_services = buttons
+            .iter()
+            .any(|b| b.contains("Goodreads") || b.starts_with("Disconnect"));
+        assert_eq!(
+            of_services, shown,
+            "{level:?}, connected {connected}: {buttons:?}"
+        );
     }
+}
+
+#[test]
+fn the_reading_services_of_another_computer_do_not_show_to_a_guest_or_with_the_level_reading() {
+    assert_the_services_show(Level::Guest, false);
+    assert_the_services_show(Level::Reading, false);
+}
+
+#[test]
+fn the_reading_services_of_another_computer_show_with_the_level_admin() {
+    assert_the_services_show(Level::Admin, true);
 }
 
 #[test]

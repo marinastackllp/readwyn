@@ -333,7 +333,7 @@ fn a_click_on_the_toast_leaves_the_focus_where_it_was() {
         });
         click_on(vcx, part);
         assert_eq!(message(&view, vcx), None, "{part}");
-        vcx.simulate_input(typed);
+        type_text(vcx, typed);
         assert_eq!(text_of_the_field(vcx).as_deref(), Some(typed), "{part}");
     }
     press(vcx, &shortcut("cmd-f"));

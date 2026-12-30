@@ -134,24 +134,34 @@ fn a_note_that_the_user_discards_while_the_disk_is_full_goes_at_the_end_of_the_a
 }
 
 #[test]
-fn a_text_that_only_the_library_took_shows_as_saved() {
-    for (page, show) in PAGES {
-        let computer = Computer::new();
-        computer.set_note("Old. ");
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        show(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        fill_disk(&computer, true);
-        check_passes(&view, vcx);
-        settle(vcx);
-        let typed = Some(format!("Old. {TYPED}"));
-        assert!(!has_editor(&view, vcx), "{page}");
-        assert_eq!(shown_note(&view, vcx), typed, "{page}");
-        end(true, view, vcx);
-        assert_eq!(computer.note(), typed, "{page}");
-    }
+fn a_note_of_the_notebook_that_only_the_library_took_shows_as_saved() {
+    assert_a_note_that_only_the_library_took_shows_as_saved(show_notebook);
+}
 
+#[test]
+fn a_note_that_only_the_library_took_shows_as_saved() {
+    assert_a_note_that_only_the_library_took_shows_as_saved(show_highlights_tab);
+}
+
+fn assert_a_note_that_only_the_library_took_shows_as_saved(show: Way) {
+    let computer = Computer::new();
+    computer.set_note("Old. ");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    fill_disk(&computer, true);
+    check_passes(&view, vcx);
+    settle(vcx);
+    let typed = Some(format!("Old. {TYPED}"));
+    assert!(!has_editor(&view, vcx));
+    assert_eq!(shown_note(&view, vcx), typed);
+    end(true, view, vcx);
+    assert_eq!(computer.note(), typed);
+}
+
+#[test]
+fn a_note_of_the_reader_that_only_the_library_took_shows_as_saved() {
     let mut cx = TestAppContext::single();
     let (view, vcx, computer) = reader::Computer::start(&mut cx);
     reader::type_note(&computer, &view, vcx, TYPED);
@@ -161,7 +171,10 @@ fn a_text_that_only_the_library_took_shows_as_saved() {
     let edited = read_reader(&view, vcx, |r| r.model.edited_highlight());
     assert_eq!(edited, None);
     assert_eq!(computer.note().as_deref(), Some(TYPED));
+}
 
+#[test]
+fn a_review_that_only_the_library_took_shows_as_saved() {
     let computer = Computer::new();
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
@@ -173,85 +186,108 @@ fn a_text_that_only_the_library_took_shows_as_saved() {
     }));
 }
 
+// Four of the eight cases are sufficient: they have each pair of two values.
 #[test]
-fn a_note_that_the_user_types_on_after_a_check_is_in_the_library_one_time() {
-    let [notebook, highlights] = PAGES;
-    let cases = [
-        (notebook, false, false),
-        (highlights, false, true),
-        (highlights, true, false),
-        (notebook, true, true),
-    ];
-    for ((page, show), full, saves) in cases {
-        let way = format!("{page}, full disk: {full}, saves: {saves}");
-        let computer = Computer::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        show(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        fill_disk(&computer, full);
-        check_passes(&view, vcx);
-        let typed = format!("{TYPED}s");
-        if full {
-            type_note(&view, vcx, "s");
-        } else {
-            vcx.simulate_input("s");
-            assert_eq!(computer.waiting(), [Some(typed.clone())], "{way}");
-        }
-        fill_disk(&computer, false);
-        if saves {
-            update(&view, vcx, |v, w, cx| v.save_annotation(0, w, cx));
-        }
-        end(true, view, vcx);
-        assert_eq!(computer.note(), Some(typed), "{way}");
-        assert_eq!(computer.waiting(), [], "{way}");
-    }
+fn a_note_of_the_notebook_typed_on_after_a_check_is_in_the_library_one_time() {
+    assert_the_library_has_the_note_one_time(show_notebook, false, false);
 }
 
-fn cancel_keeps_the_note(saves_first: bool, library_goes: bool) {
-    for old in [None, Some("Old. ")] {
-        let computer = Computer::new();
-        if let Some(old) = old {
-            computer.set_note(old);
-        }
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        type_review(&view, vcx, "Calm");
-        show_highlights_tab(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        if saves_first {
-            computer.fail(true);
-            update(&view, vcx, |v, w, cx| v.save_annotation(0, w, cx));
-            computer.fail(false);
-        }
-        quit_that_loses_the_review(&computer, &view, vcx);
-        computer.fail(library_goes);
-        click_on(vcx, "quit-alert-cancel");
-        let typed = Some(format!("{}{TYPED}", old.unwrap_or_default()));
-        assert_eq!(computer.note(), typed);
-        assert_eq!(shown_note(&view, vcx), typed);
-        assert!(!has_editor(&view, vcx), "nothing is left to discard");
+#[test]
+fn a_note_typed_on_and_saved_after_a_check_is_in_the_library_one_time() {
+    assert_the_library_has_the_note_one_time(show_highlights_tab, false, true);
+}
 
-        fill_disk(&computer, false);
-        *computer.review_fails.lock().unwrap() = false;
-        end(true, view, vcx);
-        assert_eq!(computer.note(), typed);
+#[test]
+fn a_note_typed_on_after_a_check_with_a_full_disk_is_in_the_library_one_time() {
+    assert_the_library_has_the_note_one_time(show_highlights_tab, true, false);
+}
+
+#[test]
+fn a_note_of_the_notebook_saved_after_a_check_with_a_full_disk_is_in_the_library_one_time() {
+    assert_the_library_has_the_note_one_time(show_notebook, true, true);
+}
+
+fn assert_the_library_has_the_note_one_time(show: Way, full: bool, saves: bool) {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    fill_disk(&computer, full);
+    check_passes(&view, vcx);
+    let typed = format!("{TYPED}s");
+    if full {
+        type_note(&view, vcx, "s");
+    } else {
+        vcx.simulate_input("s");
+        assert_eq!(computer.waiting(), [Some(typed.clone())]);
     }
+    fill_disk(&computer, false);
+    if saves {
+        update(&view, vcx, |v, w, cx| v.save_annotation(0, w, cx));
+    }
+    end(true, view, vcx);
+    assert_eq!(computer.note(), Some(typed));
+    assert_eq!(computer.waiting(), []);
+}
+
+fn cancel_keeps_the_note(old: Option<&str>, saves_first: bool, library_goes: bool) {
+    let computer = Computer::new();
+    if let Some(old) = old {
+        computer.set_note(old);
+    }
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    type_review(&view, vcx, "Calm");
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    if saves_first {
+        computer.fail(true);
+        update(&view, vcx, |v, w, cx| v.save_annotation(0, w, cx));
+        computer.fail(false);
+    }
+    quit_that_loses_the_review(&computer, &view, vcx);
+    computer.fail(library_goes);
+    click_on(vcx, "quit-alert-cancel");
+    let typed = Some(format!("{}{TYPED}", old.unwrap_or_default()));
+    assert_eq!(computer.note(), typed);
+    assert_eq!(shown_note(&view, vcx), typed);
+    assert!(!has_editor(&view, vcx), "nothing is left to discard");
+
+    fill_disk(&computer, false);
+    *computer.review_fails.lock().unwrap() = false;
+    end(true, view, vcx);
+    assert_eq!(computer.note(), typed);
 }
 
 #[test]
 fn cancel_keeps_the_note_that_the_library_took() {
-    cancel_keeps_the_note(false, false);
+    cancel_keeps_the_note(None, false, false);
+}
+
+#[test]
+fn cancel_keeps_the_changed_note_that_the_library_took() {
+    cancel_keeps_the_note(Some("Old. "), false, false);
 }
 
 #[test]
 fn cancel_keeps_a_note_that_the_user_saved() {
-    cancel_keeps_the_note(true, false);
+    cancel_keeps_the_note(None, true, false);
+}
+
+#[test]
+fn cancel_keeps_a_changed_note_that_the_user_saved() {
+    cancel_keeps_the_note(Some("Old. "), true, false);
 }
 
 #[test]
 fn no_note_is_left_to_discard_if_the_library_took_it_and_then_refuses_each_change() {
-    cancel_keeps_the_note(false, true);
+    cancel_keeps_the_note(None, false, true);
+}
+
+#[test]
+fn no_changed_note_is_left_to_discard_if_the_library_took_it_and_then_refuses_each_change() {
+    cancel_keeps_the_note(Some("Old. "), false, true);
 }
 
 fn the_note_of_another_computer_stays(during_a_check: bool) {
@@ -290,32 +326,43 @@ fn a_note_that_another_computer_writes_during_a_check_stays() {
 }
 
 #[test]
+fn a_typed_note_of_the_notebook_stays_if_the_page_loads_the_book_after_the_check() {
+    assert_the_typed_note_stays(show_notebook);
+}
+
+#[test]
 fn a_typed_note_stays_if_the_page_loads_the_book_after_the_check() {
-    for (page, show) in PAGES {
-        let computer = Computer::new();
-        *computer.review_fails.lock().unwrap() = true;
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        type_review(&view, vcx, "Calm");
-        show(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        wait_for_the_watch_of_the_library(vcx);
-        quit_that_loses_the_review(&computer, &view, vcx);
-        *computer.version.lock().unwrap() += 1;
-        wait_for_the_watch_of_the_library(vcx);
-        click_on(vcx, "quit-alert-cancel");
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
-        fill_disk(&computer, false);
-        end(true, view, vcx);
-        assert_eq!(computer.note().as_deref(), Some(TYPED), "{page}");
-    }
+    assert_the_typed_note_stays(show_highlights_tab);
+}
+
+fn assert_the_typed_note_stays(show: Way) {
+    let computer = Computer::new();
+    *computer.review_fails.lock().unwrap() = true;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    type_review(&view, vcx, "Calm");
+    show(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    wait_for_the_watch_of_the_library(vcx);
+    quit_that_loses_the_review(&computer, &view, vcx);
+    let seen = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| v.state.server.seen_version.clone())
+    };
+    let before = seen(vcx);
+    *computer.version.lock().unwrap() += 1;
+    wait_for_the_watch_of_the_library(vcx);
+    assert!(seen(vcx) != before, "the window saw the change");
+    click_on(vcx, "quit-alert-cancel");
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    fill_disk(&computer, false);
+    end(true, view, vcx);
+    assert_eq!(computer.note().as_deref(), Some(TYPED));
 }
 
 fn wait_for_the_watch_of_the_library(vcx: &mut VisualTestContext) {
-    for _ in 0..6 {
-        vcx.executor().advance_clock(Duration::from_millis(500));
-        settle(vcx);
-    }
+    // The watch looks each two seconds.
+    vcx.executor().advance_clock(Duration::from_millis(2_100));
+    settle(vcx);
 }
 
 #[test]

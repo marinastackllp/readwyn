@@ -279,7 +279,17 @@ impl Changes<'_> {
     }
 }
 
-fn wrong(page: Page, then: Then) -> Vec<String> {
+/// Each part has its own window in the pages of the library: a frame of them costs CPU time for
+/// each highlight.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Part {
+    Quick,
+    Undone,
+}
+
+const ALL: &[Part] = &[Part::Quick, Part::Undone];
+
+fn wrong(page: Page, then: Then, parts: &[Part]) -> Vec<String> {
     let of_page: &[_] = match page {
         Page::Reader => &CASES_OF_THE_CARD,
         _ => &[],
@@ -291,7 +301,12 @@ fn wrong(page: Page, then: Then) -> Vec<String> {
         .into_iter()
         .chain(of_page.iter().copied())
         .chain(copies);
-    let quick: Vec<_> = (quick.enumerate())
+    let quick: Vec<_> = match parts {
+        // The changes after the last Undo, and the slow colour of `Library::is_slow`.
+        [Part::Undone] => vec![COLOURS],
+        _ => quick.collect(),
+    };
+    let quick: Vec<_> = (quick.into_iter().enumerate())
         .map(|(at, case)| Marked {
             id: format!("quick {at}"),
             case,
@@ -303,6 +318,9 @@ fn wrong(page: Page, then: Then) -> Vec<String> {
     ];
     if page == Page::ReaderThenTab {
         undone.push(("typed", &UNDO_AFTER_THE_CLOSE));
+    }
+    if !parts.contains(&Part::Undone) {
+        undone.clear();
     }
     // `ReaderThenTab` has one round: a second round opens the book again and costs CPU time.
     let rounds = if at_end || page == Page::ReaderThenTab {
@@ -338,18 +356,27 @@ fn wrong(page: Page, then: Then) -> Vec<String> {
         vcx,
         library: &library,
     };
-    for (at, marked) in rounds.iter().enumerate() {
-        changes.make_each(&[marked]);
+    // In the tab, the highlights of one round change together: a frame between them costs CPU time.
+    // In the Notebook, only a store between them shows a change that does not wait for the older one.
+    let together = match page {
+        Page::Tab | Page::ReaderThenTab => undone.len().max(1),
+        Page::Reader | Page::Notebook => 1,
+    };
+    let rounds: Vec<_> = rounds.chunks(together).collect();
+    for (at, round) in rounds.iter().enumerate() {
+        changes.make_each(&round.iter().collect::<Vec<_>>());
         // No `settle` after the last Undo: the next changes can come before its store.
         if at + 1 < rounds.len() {
             settle(changes.vcx);
-            check(marked);
+            round.iter().for_each(&mut check);
         }
     }
     // A wait for a store runs the stores of all highlights.
     let (awaits, others): (Vec<_>, Vec<_>) =
         (quick.iter()).partition(|m| m.case.0.contains(&AwaitStore));
-    changes.make_each(&awaits);
+    if !awaits.is_empty() {
+        changes.make_each(&awaits);
+    }
     changes.make_each(&others);
     match then {
         Then::Reads => settle(vcx),
@@ -365,36 +392,67 @@ fn wrong(page: Page, then: Then) -> Vec<String> {
             end(then == Then::Quits, view, vcx);
         }
     }
-    quick.iter().chain(rounds.last()).for_each(check);
+    let last = rounds.last().copied().unwrap_or_default();
+    quick.iter().chain(last).for_each(check);
     wrong
 }
 
-fn check(page: Page, then: &[Then]) {
-    let wrong: Vec<_> = then.iter().flat_map(|then| wrong(page, *then)).collect();
+fn check(page: Page, then: Then, parts: &[Part]) {
+    let wrong = wrong(page, then, parts);
     assert!(wrong.is_empty(), "the library kept:\n{}", wrong.join("\n"));
 }
 
 #[test]
 fn the_library_keeps_each_of_two_quick_changes_of_a_highlight_in_the_reader() {
-    check(Page::Reader, &[Then::Reads, Then::ClosesBook, Then::Quits]);
+    check(Page::Reader, Then::Reads, ALL);
+}
+
+#[test]
+fn the_close_of_the_book_keeps_each_of_two_quick_changes_of_a_highlight_in_the_reader() {
+    check(Page::Reader, Then::ClosesBook, ALL);
+}
+
+#[test]
+fn the_end_of_the_app_keeps_each_of_two_quick_changes_of_a_highlight_in_the_reader() {
+    check(Page::Reader, Then::Quits, ALL);
 }
 
 #[test]
 fn the_library_keeps_each_of_two_quick_changes_of_a_highlight_in_the_tab_highlights() {
-    check(Page::Tab, &[Then::Reads]);
+    check(Page::Tab, Then::Reads, &[Part::Quick]);
+}
+
+#[test]
+fn the_library_keeps_an_undo_of_a_highlight_in_the_tab_highlights() {
+    check(Page::Tab, Then::Reads, &[Part::Undone]);
 }
 
 #[test]
 fn the_end_of_the_app_keeps_each_of_two_quick_changes_of_a_highlight_in_the_notebook() {
-    check(Page::Notebook, &[Then::ClosesWindow]);
+    check(Page::Notebook, Then::ClosesWindow, &[Part::Quick]);
+}
+
+#[test]
+fn the_end_of_the_app_keeps_an_undo_of_a_highlight_in_the_notebook() {
+    check(Page::Notebook, Then::ClosesWindow, &[Part::Undone]);
 }
 
 #[test]
 fn the_library_keeps_a_change_in_the_tab_highlights_after_one_in_the_closed_reader() {
-    check(Page::ReaderThenTab, &[Then::Reads]);
+    check(Page::ReaderThenTab, Then::Reads, &[Part::Quick]);
+}
+
+#[test]
+fn the_library_keeps_an_undo_in_the_tab_highlights_after_a_change_in_the_closed_reader() {
+    check(Page::ReaderThenTab, Then::Reads, &[Part::Undone]);
 }
 
 #[test]
 fn the_end_of_the_app_keeps_a_change_in_the_tab_highlights_after_one_in_the_closed_reader() {
-    check(Page::ReaderThenTab, &[Then::ClosesWindow]);
+    check(Page::ReaderThenTab, Then::ClosesWindow, &[Part::Quick]);
+}
+
+#[test]
+fn the_end_of_the_app_keeps_an_undo_in_the_tab_highlights_after_a_change_in_the_closed_reader() {
+    check(Page::ReaderThenTab, Then::ClosesWindow, &[Part::Undone]);
 }

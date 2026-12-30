@@ -781,9 +781,7 @@ fn the_first_shelf_of_the_selection_says_what_comes_after_the_shelves() {
     persuasion.shelves = vec!["Regency".into()];
     let mut books = Fake::new(vec![detail(middlemarch), detail(persuasion)]);
     books.facets.total = 2;
-    let (view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, books, Appearance::default(), 1280., 800.);
     focus_first_book(&view, vcx);
     press(vcx, &shortcut("cmd-a"));
     update(&view, vcx, |v, _, cx| {
@@ -853,8 +851,9 @@ fn admin_of(address: &str, state: LinkState) -> Connection {
     }
 }
 
-#[test]
-fn a_server_that_comes_back_keeps_the_sheet_and_the_selection() {
+/// The window with two selected books and a typed tag in their sheet, after the server has each of
+/// `states`: the typed tags and the number of selected books, for each state.
+fn sheet_after(states: &[(&str, LinkState)]) -> Vec<(Option<Vec<String>>, usize)> {
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(numbered_books(3));
     fake.connection = admin_of("192.168.1.20:7313", LinkState::Connected);
@@ -869,21 +868,38 @@ fn a_server_that_comes_back_keeps_the_sheet_and_the_selection() {
         form.tags.names.push("To sort".into());
         v.many_changed(cx);
     });
-    let mut check = |address: &str, state: LinkState| {
-        *next.lock().unwrap() = Some(admin_of(address, state.clone()));
-        for _ in 0..4 {
-            vcx.executor().advance_clock(Duration::from_secs(1));
-            vcx.run_until_parked();
+    let mut after = |(address, state): &(&str, LinkState)| {
+        let wanted = admin_of(address, state.clone());
+        *next.lock().unwrap() = Some(wanted.clone());
+        // Each look of the watch draws the window: no look comes after the one that sees the state.
+        for _ in 0..2 {
+            vcx.executor().advance_clock(Duration::from_secs(2));
+            settle(vcx);
+            if view.read_with(vcx, |v, _| v.state.server.connection == wanted) {
+                break;
+            }
         }
-        settle(vcx);
         view.read_with(vcx, |v, _| {
-            assert_eq!(v.state.server.connection.state, state);
+            assert_eq!(v.state.server.connection, wanted);
             let typed = v.many_form().map(|form| form.tags.names.clone());
             (typed, v.selection().len())
         })
     };
+    states.iter().map(&mut after).collect()
+}
+
+#[test]
+fn a_server_that_comes_back_keeps_the_sheet_and_the_selection() {
     let kept = (Some(vec!["To sort".to_owned()]), 2);
-    assert_eq!(check("192.168.1.20:7313", LinkState::Unreachable), kept);
-    assert_eq!(check("192.168.1.20:7313", LinkState::Connected), kept);
-    assert_eq!(check("192.168.1.30:7313", LinkState::Connected), (None, 0));
+    let after = sheet_after(&[
+        ("192.168.1.20:7313", LinkState::Unreachable),
+        ("192.168.1.20:7313", LinkState::Connected),
+    ]);
+    assert_eq!(after, [kept.clone(), kept]);
+}
+
+#[test]
+fn another_server_closes_the_sheet_and_ends_the_selection() {
+    let after = sheet_after(&[("192.168.1.30:7313", LinkState::Connected)]);
+    assert_eq!(after, [(None, 0)]);
 }

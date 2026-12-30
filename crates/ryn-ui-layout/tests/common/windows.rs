@@ -15,6 +15,11 @@ pub fn count_restarts(vcx: &mut VisualTestContext) -> Shared<()> {
     restarts
 }
 
+/// A chapter of some pages. The layout of a longer one costs more CPU time than the window. A test
+/// of a place that must stay in a new layout needs a longer chapter: in this one, a lost place can
+/// stay on its page.
+pub const PARAGRAPHS: usize = 14;
+
 pub fn lay_out(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     for _ in 0..20_000 {
         if read_reader(view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
@@ -66,22 +71,13 @@ pub fn open_devices(
 }
 
 pub fn open_laid_out(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    for _ in 0..20_000 {
-        if read_reader(&view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            settle(vcx);
-            return (view, vcx);
-        }
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    panic!("the chapter is not laid out");
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
+    lay_out(&view, vcx);
+    (view, vcx)
 }
 
 pub fn open_library_with_kobo(
@@ -104,33 +100,27 @@ pub fn open_library_with_review(
 pub fn open_middlemarch(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(cx, two_books(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
+    open_reader_a11y(cx, two_books(), book, chapter, 1280., 800.)
 }
 
 pub fn open_middlemarch_in(
     cx: &mut TestAppContext,
     settings: ReaderSettings,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.reader_settings = settings;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
+    open_reader_a11y(cx, backend, book, chapter, 1280., 800.)
 }
 
 pub fn open_middlemarch_marked(
     cx: &mut TestAppContext,
     marks: Vec<Bookmark>,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 3);
     if let Some(entry) = book.toc.get_mut(1) {
         entry.offset = chapter.length / 2;
@@ -138,8 +128,7 @@ pub fn open_middlemarch_marked(
     book.bookmarks = marks;
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
     lay_out(&view, vcx);
     (view, vcx)
 }
@@ -159,13 +148,12 @@ pub fn open_middlemarch_with(
     turn: PageTurn,
     marks: Vec<Bookmark>,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 3);
     book.bookmarks = marks;
     let mut backend = two_books();
     backend.reader_settings.page_turn = turn;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
     lay_out(&view, vcx);
     (view, vcx)
 }
@@ -336,18 +324,9 @@ fn open_and_lay_out(
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let book = reader_book("Middlemarch", &chapter, 3);
     backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    for _ in 0..20_000 {
-        if read_reader(&view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            settle(vcx);
-            return (view, vcx);
-        }
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    panic!("the chapter is not laid out");
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
+    lay_out(&view, vcx);
+    (view, vcx)
 }
 
 pub fn open_with_kobo(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {

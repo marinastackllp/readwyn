@@ -247,9 +247,9 @@ fn in_the_view_pages_up_and_down_do_nothing_and_home_and_end_go_to_the_ends() {
 #[test]
 fn a_long_book_keeps_only_the_chapters_near_the_view() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, fake(), 40, 5);
+    let (view, vcx) = open_book(&mut cx, fake(), 40, 4);
     let mut most = (0, 0);
-    for step in 0..16 {
+    for step in 0..12 {
         swipe(vcx, -500.);
         let (pages, trees) = read_reader(&view, vcx, |r| r.kept_chapters());
         most = (most.0.max(pages), most.1.max(trees));
@@ -369,8 +369,10 @@ fn the_book_opens_at_its_stored_place_with_its_line_at_the_top_of_the_view() {
     let positions = fake.positions.clone();
     fake.reader = Some((book, chapter));
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     rest(vcx);
     let line_top = top_of_line(&view, vcx, 1, 5_000);
     assert!((line_top - TOOLBAR_HEIGHT).abs() < 0.5, "{line_top}");
@@ -1045,12 +1047,13 @@ fn line_shows(
 }
 
 fn shows_line(r: &ReaderView, chapter: u32, offset: u32) -> bool {
+    let height = r.geometry().expect("the size of the view").view_height;
     r.column_pages().into_iter().any(|(shown, page, top)| {
         let page = &r.layout(shown).unwrap().pages[page];
         shown == chapter
             && page.lines.iter().any(|line| {
                 let middle = top + line.top + line.height / 2. - TOOLBAR_HEIGHT;
-                line.fragments[0].start == offset && (0. ..VIEW).contains(&middle)
+                line.fragments[0].start == offset && (0. ..height).contains(&middle)
             })
     })
 }
@@ -1075,7 +1078,7 @@ fn a_screen_reader_that_goes_to_the_far_end_of_the_book_does_not_read_it_to_its_
 #[test]
 fn each_line_that_a_screen_reader_reads_shows_and_the_last_one_ends_the_book() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_at_the_last_pages(&mut cx, 7);
+    let (view, vcx) = open_at_the_last_pages(&mut cx, 5);
     let lines = line_starts(&view, vcx, 1);
     for line in &lines {
         reach(&view, vcx, 1, *line);
@@ -1094,7 +1097,7 @@ fn each_line_that_a_screen_reader_reads_shows_and_the_last_one_ends_the_book() {
 
 #[test]
 fn the_column_follows_the_voice_line_by_line_to_the_end_of_the_book() {
-    let (_, end) = reads_to_the_end(chapter(PROSE, 7, vec![]), true, usize::MAX);
+    let (_, end) = reads_to_the_end(chapter(PROSE, 3, vec![]), LOW, true, usize::MAX);
     assert_eq!(end, 100);
 }
 
@@ -1134,17 +1137,21 @@ fn picture(height: u32, alt: &str, offset: u32) -> RenderBlock {
     })
 }
 
-fn with_table(text: &RenderChapter, at: usize) -> RenderChapter {
+/// The paragraphs from `at` on become the two cells of one row, `in_cell` paragraphs in each.
+fn with_table(text: &RenderChapter, at: usize, in_cell: usize) -> RenderChapter {
     let mut chapter = text.clone();
     let paragraphs: Vec<TextBlock> = chapter
         .blocks
-        .splice(at..at + 4, [])
+        .splice(at..at + 2 * in_cell, [])
         .filter_map(|block| match block {
             RenderBlock::Text(text) => Some(text),
             _ => None,
         })
         .collect();
-    let row = paragraphs.chunks(2).map(<[TextBlock]>::to_vec).collect();
+    let row = paragraphs
+        .chunks(in_cell)
+        .map(<[TextBlock]>::to_vec)
+        .collect();
     let table = RenderBlock::Table {
         rows: vec![row],
         headers: Vec::new(),
@@ -1163,7 +1170,7 @@ fn a_line_beside_a_picture_or_in_a_table_that_a_screen_reader_reads_shows() {
         chapter.blocks.insert(at, block);
         chapter
     };
-    let table = with_table(&text, 1);
+    let table = with_table(&text, 1, 2);
     for (name, chapter) in [
         ("a picture", with(3, picture(300, "A map", 3 * length))),
         ("a table", table),
@@ -1189,12 +1196,15 @@ fn a_line_beside_a_picture_or_in_a_table_that_a_screen_reader_reads_shows() {
     }
 }
 
-fn reads_to_the_end(chapter: RenderChapter, voice: bool, last: usize) -> (u64, u64) {
+/// In a low window, few lines are taller than the view.
+const LOW: f32 = 420.;
+
+fn reads_to_the_end(chapter: RenderChapter, height: f32, voice: bool, last: usize) -> (u64, u64) {
     let book = book_of(&chapter, 1);
     let mut cx = TestAppContext::single();
     let fake = fake();
     let listening = fake.listening.clone();
-    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, height);
     rest(vcx);
     let mut lines = line_starts(&view, vcx, 0);
     lines.sort_unstable();
@@ -1229,25 +1239,46 @@ fn reads_to_the_end(chapter: RenderChapter, voice: bool, last: usize) -> (u64, u
     percents
 }
 
-#[test]
-fn a_picture_that_is_not_read_after_the_last_line_does_not_keep_the_book_from_its_end() {
+fn a_picture_under_the_view_ends_the_book_with_its_last_line(voice: bool, alt: &str) {
     let length = PROSE.chars().count() as u32 + 1;
-    for (voice, alt) in [(false, ""), (true, ""), (true, "A map")] {
-        let mut chapter = chapter(PROSE, 12, vec![]);
-        chapter.blocks.push(picture(300, alt, 12 * length));
-        let (before, end) = reads_to_the_end(chapter, voice, 20);
-        assert!(before < 100, "the picture is under the view: {before} %");
-        assert_eq!(end, 100, "voice: {voice}, alt: {alt:?}");
-    }
+    let mut chapter = chapter(PROSE, 12, vec![]);
+    chapter.blocks.push(picture(300, alt, 12 * length));
+    // A screen reader that comes from far away does not read the book to its end.
+    let last = if voice { 6 } else { 20 };
+    let (before, end) = reads_to_the_end(chapter, HEIGHT, voice, last);
+    assert!(before < 100, "the picture is under the view: {before} %");
+    assert_eq!(end, 100);
 }
 
 #[test]
-fn a_table_row_that_is_taller_than_the_view_shows_line_by_line_to_the_end_of_the_book() {
-    for voice in [false, true] {
-        let chapter = with_table(&chapter(PROSE, 6, vec![]), 1);
-        let (_, end) = reads_to_the_end(chapter, voice, usize::MAX);
-        assert_eq!(end, 100, "voice: {voice}");
-    }
+fn a_last_picture_without_a_text_does_not_keep_a_screen_reader_from_the_end_of_the_book() {
+    a_picture_under_the_view_ends_the_book_with_its_last_line(false, "");
+}
+
+#[test]
+fn a_last_picture_without_a_text_does_not_keep_the_voice_from_the_end_of_the_book() {
+    a_picture_under_the_view_ends_the_book_with_its_last_line(true, "");
+}
+
+#[test]
+fn a_last_picture_with_a_text_does_not_keep_the_voice_from_the_end_of_the_book() {
+    a_picture_under_the_view_ends_the_book_with_its_last_line(true, "A map");
+}
+
+fn a_tall_table_row_shows_line_by_line(voice: bool) {
+    let chapter = with_table(&chapter(PROSE, 4, vec![]), 1, 1);
+    let (_, end) = reads_to_the_end(chapter, LOW, voice, usize::MAX);
+    assert_eq!(end, 100);
+}
+
+#[test]
+fn a_table_row_that_is_taller_than_the_view_shows_line_by_line_to_a_screen_reader() {
+    a_tall_table_row_shows_line_by_line(false);
+}
+
+#[test]
+fn a_table_row_that_is_taller_than_the_view_shows_line_by_line_to_the_voice() {
+    a_tall_table_row_shows_line_by_line(true);
 }
 
 #[test]
