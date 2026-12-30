@@ -75,7 +75,7 @@ Each new control or action also needs `docs/information/accessibility.md`. A new
 
 ## GPUI traps: shadows, opacity, and edges
 
-- `theme::shadows` keeps the order of its list, and GPUI draws the last shadow on top. CSS draws the first one on top. If a board stacks shadows that overlap, reverse their order. The spread of a GPUI shadow does not enlarge its corner radius: for a ring with a gap, call `ui::gap_rings`. Do not lay out the ring as a box of its own: the layout rounds each offset to a whole pixel, and the ring shifts at a scale such as 125 %.
+- `theme::shadows` keeps the order of its list, and GPUI draws the last shadow on top. CSS draws the first one on top. If a board stacks shadows that overlap, reverse their order. The spread of a GPUI shadow does not enlarge its corner radius: for a ring with a gap, call `ui::gap_rings`.
 - If the fill of a box is translucent, or the box has an `opacity`, give the box no shadow while it is in that state. GPUI also paints the shadow behind the box, where a browser paints none, so the fill looks grey. `Button::shadow_under` is an example.
 - Do not use `opacity` of GPUI to copy a CSS `opacity` on an element with layers (a fill with an edge, a label, or a knob). GPUI applies it to each layer alone, so the lower layers show through. Compute the faded colours (`faded_primary`, `ui::switch_inactive`), or put the ground colour over the element (`ui::away_wash`).
 - `overflow_hidden()` of GPUI cuts children at a rectangle and ignores `rounded`. If a child with a fill touches a corner of a rounded box, set the radius on the child too: the radius of the box less the width of its border. For the rows of a scrolled list, use `ui::row_wash`. For the foot of a sheet, use `sheet::foot`.

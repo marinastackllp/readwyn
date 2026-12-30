@@ -21,7 +21,6 @@ fn edges(at: Bounds<Pixels>, out: f32) -> [f32; 4] {
     ]
 }
 
-/// The borders of this colour that go round the four edges of `at`, at most 4 px away.
 fn borders_round(quads: &[PaintQuad], at: Bounds<Pixels>, border: Rgba) -> Vec<&PaintQuad> {
     let near = |q: &PaintQuad| {
         let edges = edges(q.bounds, 0.).into_iter().zip(edges(at, 0.));
@@ -73,11 +72,13 @@ pub fn assert_rings(
         assert_eq!(f(border.corner_radii.top_left), radius + width, "the gap");
     }
 
-    // GPUI mixes the clear fill into the inner edge: another colour shows there as a fringe.
     for (border, fill) in [(gap, "gap"), (ring, "ring")] {
         let clear = gpui::Background::from(color(border).opacity(0.));
         for quad in borders_round(&quads, picture, border) {
-            assert_eq!(quad.background, clear, "the fill inside the {fill}");
+            assert_eq!(
+                quad.background, clear,
+                "the clear fill of the {fill} makes a fringe"
+            );
         }
     }
 

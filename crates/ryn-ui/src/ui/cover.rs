@@ -275,8 +275,8 @@ impl gpui::RenderOnce for CoverTitle {
     }
 }
 
-/// Two borders, not two spread shadows as in the CSS: GPUI gives a shadow the radius of its element.
-/// They are painted, not laid out: the layout rounds the offset of a box, and the ring then shifts.
+/// No spread shadows: GPUI gives a shadow the radius of its element. No boxes in the layout: it
+/// rounds their offsets. The parent is relative without a border: `absolute` counts from inside it.
 pub fn gap_rings(radius: f32, gap: Rgba, color: Rgba) -> Canvas<()> {
     let paint = move |ringed: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
         // The gap goes 1 px under the ring: edges that only touch inside a pixel show the ground.
