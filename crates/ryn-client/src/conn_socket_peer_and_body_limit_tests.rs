@@ -72,3 +72,14 @@ fn sec_a_greeting_that_announces_a_body_fails_at_once() {
         "the open waited for the body of the greeting"
     );
 }
+
+#[core::prelude::v1::test]
+fn a_call_to_a_server_that_stopped_shows_no_path_and_no_words_of_the_system() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("server.sock");
+    drop(ryn_protocol::local::UnixListener::bind(&socket).unwrap());
+    let pool = Pool::new(Endpoint::Socket(socket), identity(), None);
+    let error = pool.call_raw(&Call::Ping, &[]).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Network);
+    assert_eq!(error.message, text!("client-server-stopped"));
+}

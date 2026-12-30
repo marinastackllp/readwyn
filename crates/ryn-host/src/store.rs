@@ -116,15 +116,17 @@ pub fn call_not_run() -> ApiError {
 }
 
 pub fn store_error(error: StoreError) -> ApiError {
+    if let StoreError::Io { path, source } = &error {
+        return ryn_api::fault::io_error(path, source);
+    }
     if let Some(fault) = error.fault() {
-        return ApiError::new(ErrorKind::Io, fault.message());
+        return fault.error();
     }
     let kind = match error {
-        StoreError::Io { .. } => ErrorKind::Io,
         StoreError::Invalid(_) => ErrorKind::Invalid,
         _ => ErrorKind::Other,
     };
-    ApiError::new(kind, error.to_string())
+    ApiError::new(kind, error.message())
 }
 
 /// Never `ErrorKind::Invalid`: another computer takes that kind as the refusal of its queued
@@ -165,8 +167,7 @@ pub fn live_book(store: &Store, book: BookId) -> ApiResult<BookId> {
     if store.cache().book_exists(live).map_err(store_error)? {
         return Ok(live);
     }
-    // Not UI text: an error for developers: the app names only a book of the list.
-    Err(ApiError::not_found(format!("no book {book}")))
+    Err(ApiError::not_found(text!("core-book-gone")))
 }
 
 pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail> {
@@ -174,8 +175,7 @@ pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail
         .cache()
         .book_without_notes(book, store.blobs())
         .map_err(store_error)?
-        // Not UI text: an error for developers: the app names only a book of the list.
-        .ok_or_else(|| ApiError::not_found(format!("no book {book}")))
+        .ok_or_else(|| ApiError::not_found(text!("core-book-gone")))
 }
 
 #[cfg(test)]
@@ -185,3 +185,7 @@ mod upgrade_of_two_libraries_tests;
 #[cfg(test)]
 #[path = "store_damaged_cache_tests.rs"]
 mod damaged_cache_tests;
+
+#[cfg(test)]
+#[path = "store_unknown_faults_tests.rs"]
+mod unknown_faults_tests;

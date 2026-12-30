@@ -76,4 +76,29 @@ impl StoreError {
             _ => None,
         }
     }
+
+    /// For the user: [`std::fmt::Display`] gives paths and the words of the system.
+    pub fn message(&self) -> String {
+        use ryn_api::fault::Fault;
+        match self {
+            StoreError::Io { path, source } => ryn_api::fault::io_error(path, source).message,
+            StoreError::Invalid(reason) => reason.clone(),
+            StoreError::Corrupt { path, line, .. } => {
+                // The words of the parser can quote a note of the user.
+                ::log::warn!("a damaged record: {}, line {line}", path.display());
+                Fault::FileFailed.message()
+            }
+            StoreError::Cache(error) => self
+                .fault()
+                .unwrap_or_else(|| {
+                    ::log::warn!("the cache of a library does not read or write: {error}");
+                    Fault::FileFailed
+                })
+                .message(),
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "lib_messages_tests.rs"]
+mod messages_tests;

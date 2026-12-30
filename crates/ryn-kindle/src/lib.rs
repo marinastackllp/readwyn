@@ -75,6 +75,18 @@ impl KindleError {
             _ => None,
         }
     }
+
+    /// For the user: [`std::fmt::Display`] of an `Io` gives the path and the words of the system.
+    pub fn message(&self) -> String {
+        match self {
+            KindleError::Io {
+                path,
+                source,
+                access,
+            } => ryn_api::fault::device_io_error(path, source, *access).message,
+            _ => self.to_string(),
+        }
+    }
 }
 
 impl ryn_device::database::ReadError for KindleError {

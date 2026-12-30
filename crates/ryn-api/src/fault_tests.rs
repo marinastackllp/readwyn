@@ -118,12 +118,18 @@ fn a_missing_file_tells_whether_its_folder_is_gone() {
 }
 
 #[test]
-fn another_error_keeps_the_path() {
-    let error = io_error(
-        Path::new("/x/a.json"),
-        &io::Error::new(io::ErrorKind::InvalidData, "bad"),
-    );
-    assert_eq!(error.message, "/x/a.json: bad");
+fn the_message_of_an_unknown_error_has_no_path_and_no_words_of_the_system() {
+    let path = Path::new("/x/a.json");
+    let unknown = io::Error::new(io::ErrorKind::InvalidData, "bad");
+    for error in [
+        io_error(path, &unknown),
+        device_io_error(path, &unknown, Access::Read),
+        device_io_error(path, &unknown, Access::Write),
+    ] {
+        assert_eq!(error.kind, ErrorKind::Io);
+        assert_eq!(error.message, text!("fault-file-failed"));
+        assert!(!is_file_fault(&error.message));
+    }
 }
 
 #[test]
@@ -172,13 +178,14 @@ fn all_has_every_fault() {
             Fault::FileGone => 5,
             Fault::FileInUse => 6,
             Fault::LowMemory => 7,
-            Fault::NetworkLost => 8,
-            Fault::NetworkSlow => 9,
-            Fault::NetworkOffline => 10,
-            Fault::NetworkPortal => 11,
-            Fault::DeviceGone => 12,
-            Fault::DeviceReadOnly => 13,
-            Fault::DeviceUnreadable => 14,
+            Fault::FileFailed => 8,
+            Fault::NetworkLost => 9,
+            Fault::NetworkSlow => 10,
+            Fault::NetworkOffline => 11,
+            Fault::NetworkPortal => 12,
+            Fault::DeviceGone => 13,
+            Fault::DeviceReadOnly => 14,
+            Fault::DeviceUnreadable => 15,
         };
         assert_eq!(Fault::ALL[at], fault);
     }

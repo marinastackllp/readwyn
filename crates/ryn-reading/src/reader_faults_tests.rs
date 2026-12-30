@@ -34,3 +34,11 @@ fn a_damaged_book_is_no_fault_of_the_disk() {
     );
     assert_eq!(error.kind, ryn_api::ErrorKind::Other);
 }
+
+#[test]
+fn an_unknown_error_of_a_book_file_shows_no_words_of_the_system() {
+    let error = FormatError::Io(io::Error::other("the words of the system"));
+    let error = format_error(Path::new("/x/a.epub"), error);
+    assert_eq!(error.message, Fault::FileFailed.message());
+    assert_eq!(error.kind, ryn_api::ErrorKind::Other);
+}

@@ -1,5 +1,5 @@
 //! The app and `readwyn-cli` use these files at the same time: `queue.lock` guards each use of
-//! `queue.jsonl`, and `flush.lock` a whole flush.
+//! `queue.jsonl`, `flush.lock` a whole flush, and `copies.lock` the details and the EPUB of each copy.
 
 use ryn_text::text;
 use std::cmp::Ordering;
@@ -14,8 +14,8 @@ use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookKind,
-    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ChangedNote, ErrorKind, Facets, Filter,
-    HighlightChange, LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks,
+    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ChangedNote, ErrorKind, Facets, FileInfo,
+    Filter, HighlightChange, LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks,
     PendingChanges, PlacedHighlight, ReaderBook, ReadingPosition, ReadingStatus, RenderChapter,
     SOURCE_MAC, SortKey, Timestamp, WaitingNote, word_key,
 };
@@ -84,6 +84,19 @@ struct CopyPlace {
     turn: Option<String>,
 }
 
+enum CopyIn {
+    Absent,
+    /// The folder can hold a whole copy that the user kept: this is no reason to delete or mark it.
+    Unread,
+    Whole(PathBuf),
+}
+
+impl CopyIn {
+    fn may_be_there(&self) -> bool {
+        !matches!(self, CopyIn::Absent)
+    }
+}
+
 #[derive(Default)]
 struct CopyState {
     /// The count of the changes that the copies of the book got, also from another process.
@@ -140,6 +153,12 @@ pub struct Offline {
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
     lost: Mutex<Option<(Queued, String)>>,
     sent_notes: SentNotes,
+}
+
+struct OpenDoc {
+    detail: BookDetail,
+    file: PathBuf,
+    doc: Result<ReaderDoc, ryn_formats::FormatError>,
 }
 
 struct QueueLock<'a> {
@@ -234,6 +253,17 @@ impl Offline {
         }
     }
 
+    /// Another process can remove an EPUB that the details on the disk do not name.
+    fn hold_copies(&self) -> (MutexGuard<'_, CopyStates>, Option<fs::File>) {
+        let states = self.details.lock();
+        let file = ryn_api::fs_temp::hold_lock(&self.copies_lock());
+        (states, file)
+    }
+
+    fn copies_lock(&self) -> PathBuf {
+        self.root.join("copies.lock")
+    }
+
     pub(crate) fn folder_of(&self, server: &str) -> PathBuf {
         self.root.join(ryn_api::id_folder_name(server))
     }
@@ -250,9 +280,20 @@ impl Offline {
     }
 
     pub fn sweep_all(&self) {
+        let _writing = self.details.lock();
+        // The start of the app does not wait for another process: the next start sweeps too.
+        let files = ryn_api::fs_temp::hold_free_lock(&self.copies_lock());
         for dir in subfolders(&self.root) {
             for folder in temp_folders(&dir) {
                 ryn_api::fs_temp::sweep(&folder);
+            }
+            if files.is_none() {
+                continue;
+            }
+            for library in subfolders(&dir) {
+                for book in subfolders(&library.join("books")) {
+                    remove_unnamed_epubs(&book);
+                }
             }
         }
     }
@@ -339,7 +380,7 @@ impl Offline {
 
     /// Without a wait between two calls, a full disk gets one try after the other.
     pub fn write_unwritten(&self) {
-        let _writing = self.details.lock();
+        let _writing = self.hold_copies();
         self.unwritten.lock().retain(|file, unwritten| {
             let Ok(on_disk) = self.on_disk(file) else {
                 return true;
@@ -458,7 +499,7 @@ impl Offline {
     /// other details together with the EPUB.
     pub fn remember_detail(&self, library: &LibraryId, (detail, seen): (&BookDetail, u64)) {
         let book = detail.row.id;
-        let mut copies = self.details.lock();
+        let (mut copies, _files) = self.hold_copies();
         let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
         let detail = &copy.with_later_saves(detail, seen);
@@ -475,7 +516,7 @@ impl Offline {
             (file, Some(old)) => {
                 let new = with_known(detail, is_older, Some(&old));
                 copy.has_place &= !reading_changed(&old, &new);
-                if epub_hashes(&old) == epub_hashes(detail) {
+                if epub_hashes(&old.files) == epub_hashes(&detail.files) {
                     write(file, &new)
                 } else {
                     write(file, &with_notes_of(old, &new))
@@ -574,10 +615,9 @@ impl Offline {
 
     pub fn copy_detail(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
         let dir = self.book_dir(library, book)?;
-        if !dir.join("book.epub").is_file() {
-            return None;
-        }
-        self.read_file(&dir.join("detail.json"))
+        let detail: BookDetail = self.read_file(&dir.join("detail.json"))?;
+        let epub = epub_file(&dir, &detail.files);
+        epub.is_file().then_some(detail)
     }
 
     pub fn detail(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
@@ -658,34 +698,25 @@ impl Offline {
         let dir = self
             .book_dir(library, book)
             .ok_or_else(|| ApiError::invalid(text!("client-books-always-available")))?;
-        let (target, marker) = (dir.join("book.epub"), dir.join("for-reader"));
-        let mut copies = self.details.lock();
-        let had_copy = target.is_file();
-        let kept = had_copy && !marker.exists();
+        let marker = dir.join("for-reader");
+        let (mut copies, _files) = self.hold_copies();
+        let kept = copy_in(&dir).may_be_there() && !marker.exists();
         if for_reader && !kept && !self.is_reading(library, book) {
             return Ok(true);
         }
-        let same = read_json::<BookDetail>(&dir.join("detail.json"))
-            .is_some_and(|old| epub_hashes(&old) == epub_hashes(detail));
-        let needs_epub = !had_copy || !same;
+        let epub = epub_file(&dir, &detail.files);
+        let needs_epub = !epub.is_file();
         if needs_epub && new_epub.is_none() {
             return Ok(false);
         }
         self.make_folder(&dir)?;
-        // The marker goes before the EPUB: a copy without the marker counts as a kept book.
+        // The marker goes before the details: a copy without the marker counts as a kept book.
         if for_reader && !kept {
             fs::write(&marker, b"").map_err(|e| io(&dir, e))?;
         }
         if needs_epub && let Some(new_epub) = new_epub {
-            ryn_api::fs_retry::rename(new_epub, &target).map_err(|e| io(&target, e))?;
-            if let Err(error) = ryn_api::fs_temp::sync_folder_checked(&dir) {
-                if !had_copy {
-                    let _ = ryn_api::fs_retry::remove_file(&target);
-                }
-                return Err(io(&dir, error));
-            }
-            // The images of the old EPUB stay: a document of it may be open. The next open of the
-            // copy removes them.
+            ryn_api::fs_retry::rename(new_epub, &epub).map_err(|e| io(&epub, e))?;
+            ryn_api::fs_temp::sync_folder_checked(&dir).map_err(|e| io(&dir, e))?;
         }
         let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
@@ -694,7 +725,12 @@ impl Offline {
         let known = self.detail(library, book);
         let detail = &with_known(detail, is_older, known.as_ref());
         copy.has_details = false;
-        self.write_file(&dir.join("detail.json"), Some(detail))?;
+        // Not `write_file`: another process removes an EPUB that only details in memory name.
+        let written = self.put(&dir.join("detail.json"), Some(&to_json(detail)?));
+        // The images of the old EPUB stay: a document of it may be open. The next open of the copy
+        // removes them.
+        remove_unnamed_epubs(&dir);
+        written?;
         if !for_reader || kept {
             self.put(&marker, None)?;
         }
@@ -707,9 +743,13 @@ impl Offline {
 
     /// Its waiting changes go with it: they must not make its folder again.
     fn remove_copy(&self, dir: &Path, is_removed: impl Fn() -> bool) -> ApiResult<()> {
-        let _writing = self.details.lock();
+        let _writing = self.hold_copies();
         if !is_removed() {
             return Ok(());
+        }
+        // The folder goes file by file: an end after the removal of the marker would leave a kept book.
+        for epub in epubs_in(dir) {
+            self.put(&epub, None)?;
         }
         match ryn_api::fs_retry::remove_dir_all(dir) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -754,7 +794,7 @@ impl Offline {
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|e| e.path().join("book.epub").is_file())
+            .filter(|e| copy_in(&e.path()).may_be_there())
             .filter_map(|e| e.file_name().to_str()?.parse().ok().map(BookId))
             .collect();
         books.sort();
@@ -776,7 +816,7 @@ impl Offline {
             })
             .flatten()
             .map(|book| book.path())
-            .filter(|dir| dir.join("book.epub").is_file() && !dir.join("for-reader").exists())
+            .filter(|dir| copy_in(dir).may_be_there() && !dir.join("for-reader").exists())
             .collect()
     }
 
@@ -796,8 +836,33 @@ impl Offline {
     }
 
     pub fn book_file(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {
-        let file = self.book_dir(library, book)?.join("book.epub");
-        file.is_file().then_some(file)
+        match copy_in(&self.book_dir(library, book)?) {
+            CopyIn::Whole(epub) => Some(epub),
+            CopyIn::Absent | CopyIn::Unread => None,
+        }
+    }
+
+    /// Each page turn asks this, so it does not read the details, which can be large.
+    fn may_have_copy(&self, library: &LibraryId, book: BookId) -> bool {
+        let dir = self.book_dir(library, book);
+        dir.is_some_and(|dir| dir.join("detail.json").is_file())
+    }
+
+    fn open_doc(&self, library: &LibraryId, book: BookId) -> Option<OpenDoc> {
+        let dir = self.book_dir(library, book)?;
+        let open = || {
+            let detail = self.copy_detail(library, book)?;
+            let file = epub_file(&dir, &detail.files);
+            let doc = ReaderDoc::open(&file, &images_dir(&dir, &detail));
+            Some(OpenDoc { detail, file, doc })
+        };
+        // Without the hold at first: the open of a large book is slow, and a page turn waits for it.
+        let opened = open().filter(|open| open.doc.is_ok());
+        if opened.is_some() || !self.may_have_copy(library, book) {
+            return opened;
+        }
+        let _writing = self.hold_copies();
+        open()
     }
 
     pub fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
@@ -821,16 +886,9 @@ impl Offline {
     ) -> ApiResult<ReaderBook> {
         let unavailable = || ApiError::new(ErrorKind::Network, text!("client-not-offline"));
         let dir = self.book_dir(library, book).ok_or_else(unavailable)?;
-        let file = dir.join("book.epub");
-        if !file.is_file() {
-            return Err(unavailable());
-        }
-        let detail: BookDetail = self
-            .read_file(&dir.join("detail.json"))
-            .ok_or_else(unavailable)?;
+        let OpenDoc { detail, file, doc } = self.open_doc(library, book).ok_or_else(unavailable)?;
+        let doc = doc.map_err(|e| ryn_core::book_file_error(&file, e))?;
         let images = images_dir(&dir, &detail);
-        let doc =
-            ReaderDoc::open(&file, &images).map_err(|e| ryn_core::book_file_error(&file, e))?;
         let hash = reading_hash(&detail);
         let group = detail
             .file_group_hashes()
@@ -1276,7 +1334,7 @@ impl Offline {
 
     pub fn remember_position(&self, library: &LibraryId, book: BookId, position: &ReadingPosition) {
         let mut copies = self.details.lock();
-        if self.book_file(library, book).is_some() {
+        if self.may_have_copy(library, book) {
             let copy = self.copy_state(&mut copies, library, book);
             copy.has_place = self.turn_page(copy, library, book, position);
         }
@@ -1321,7 +1379,7 @@ impl Offline {
     ) {
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
-        if self.book_file(library, book).is_some() && copy.place.is_none() {
+        if self.may_have_copy(library, book) && copy.place.is_none() {
             self.keep_answer(copy, library, book, Some(position));
         }
     }
@@ -1355,7 +1413,7 @@ impl Offline {
     /// its reader moves the place.
     pub fn needs_place(&self, library: &LibraryId, book: BookId) -> bool {
         let mut copies = self.details.lock();
-        self.book_file(library, book).is_some()
+        self.may_have_copy(library, book)
             && !self.is_reading(library, book)
             && !self.copy_state(&mut copies, library, book).has_place
     }
@@ -1397,7 +1455,7 @@ impl Offline {
         book: BookId,
         (position, seen): (Option<&ReadingPosition>, PlaceChanges),
     ) {
-        if self.book_file(library, book).is_none() {
+        if !self.may_have_copy(library, book) {
             return;
         }
         let now = copy.place_changes;
@@ -1452,7 +1510,7 @@ impl Offline {
             })
             .collect();
         self.push_all(&changes)?;
-        let mut copies = self.details.lock();
+        let (mut copies, _files) = self.hold_copies();
         for &book in books {
             let copy = self.copy_state(&mut copies, library, book);
             self.change_files(copy, library, book, |detail| detail.row.status = status);
@@ -1574,9 +1632,8 @@ impl Offline {
     fn copy_as_shown(&self, library: &LibraryId, book: BookId) -> Option<(ReaderDoc, BookDetail)> {
         let key = (library.clone(), book);
         let shown = self.reading.lock().get(&key)?.opened.clone();
-        let detail = self.copy_detail(library, book)?;
-        let dir = self.book_dir(library, book)?;
-        let doc = ReaderDoc::open(&dir.join("book.epub"), &images_dir(&dir, &detail)).ok()?;
+        let OpenDoc { detail, doc, .. } = self.open_doc(library, book)?;
+        let doc = doc.ok()?;
         (doc.chapter_lengths() == shown.chapter_lengths).then_some((doc, detail))
     }
 
@@ -1763,7 +1820,7 @@ impl Offline {
     }
 
     pub(crate) fn keep_saved(&self, library: &LibraryId, book: BookId, saved: SavedField) {
-        let mut copies = self.details.lock();
+        let (mut copies, _files) = self.hold_copies();
         let copy = self.copy_state(&mut copies, library, book);
         copy.changes += 1;
         // The library can open the book at another place now, and no later read shows the change.
@@ -1826,7 +1883,7 @@ impl Offline {
         seen: Option<u64>,
         change: impl Fn(&mut BookDetail),
     ) {
-        let mut copies = self.details.lock();
+        let (mut copies, _files) = self.hold_copies();
         let copy = self.copy_state(&mut copies, library, book);
         if seen.is_some_and(|seen| seen != copy.changes) {
             copy.has_details = false;
@@ -2157,10 +2214,67 @@ fn reading_hash(detail: &BookDetail) -> String {
         .unwrap_or_default()
 }
 
+fn epub_key(files: &[FileInfo]) -> String {
+    let mut key = ryn_hash::sha256_hex(epub_hashes(files).join(" ").as_bytes());
+    key.truncate(16);
+    key
+}
+
 /// One folder for each EPUB: a document of the old EPUB can still be open and write its images.
 fn images_dir(dir: &Path, detail: &BookDetail) -> PathBuf {
-    let key = ryn_hash::sha256_hex(epub_hashes(detail).join(" ").as_bytes());
-    dir.join(format!("images-{}", &key[..16]))
+    dir.join(format!("images-{}", epub_key(&detail.files)))
+}
+
+/// One name for each EPUB: the write of `detail.json` alone replaces the one that the copy shows.
+fn epub_file(dir: &Path, files: &[FileInfo]) -> PathBuf {
+    dir.join(format!("book-{}.epub", epub_key(files)))
+}
+
+fn copy_in(dir: &Path) -> CopyIn {
+    #[derive(Deserialize)]
+    struct Files {
+        files: Vec<FileInfo>,
+    }
+    let absent_or_unread = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => CopyIn::Absent,
+        _ => CopyIn::Unread,
+    };
+    let mut before = None;
+    loop {
+        let details = match fs::read(dir.join("detail.json")) {
+            Ok(details) => details,
+            Err(error) => return absent_or_unread(error),
+        };
+        let Ok(Files { files }) = serde_json::from_slice(&details) else {
+            return CopyIn::Unread;
+        };
+        let epub = epub_file(dir, &files);
+        match fs::metadata(&epub) {
+            Ok(_) => return CopyIn::Whole(epub),
+            // A newer copy of another process can remove the EPUB after the read of the details.
+            Err(_) if before.as_ref() != Some(&details) => before = Some(details),
+            Err(error) => return absent_or_unread(error),
+        }
+    }
+}
+
+fn epubs_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    let files = fs::read_dir(dir).into_iter().flatten().flatten();
+    files
+        .map(|file| file.path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "epub"))
+}
+
+/// The caller holds the copies.
+fn remove_unnamed_epubs(dir: &Path) {
+    let named = match copy_in(dir) {
+        CopyIn::Whole(epub) => Some(epub),
+        CopyIn::Absent => None,
+        CopyIn::Unread => return,
+    };
+    for epub in epubs_in(dir).filter(|epub| Some(epub) != named.as_ref()) {
+        let _ = ryn_api::fs_retry::remove_file(&epub);
+    }
 }
 
 pub(crate) fn row_reading_changed(kept: &BookRow, row: &BookRow) -> bool {
@@ -2216,9 +2330,8 @@ fn with_notes_of(mut copy: BookDetail, library: &BookDetail) -> BookDetail {
     copy
 }
 
-fn epub_hashes(detail: &BookDetail) -> Vec<&str> {
-    let mut hashes: Vec<&str> = detail
-        .files
+fn epub_hashes(files: &[FileInfo]) -> Vec<&str> {
+    let mut hashes: Vec<&str> = files
         .iter()
         .filter(|f| f.format == ryn_api::Format::Epub)
         .map(|f| f.content_hash.as_str())
@@ -2360,6 +2473,10 @@ fn build_highlight(
 #[cfg(test)]
 #[path = "offline_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "offline_end_during_a_keep_tests.rs"]
+mod end_during_a_keep_tests;
 
 #[cfg(test)]
 #[path = "offline_queue_faults_tests.rs"]

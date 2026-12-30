@@ -12,11 +12,7 @@ fn a_file_system_without_locks_is_not_another_process_with_the_libraries() {
     let no_locks = std::io::Error::other("No locks available");
     let error = answer(Err(TryLockError::Error(no_locks))).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Io);
-    assert!(
-        error.message.contains("server.lock") && error.message.contains("No locks available"),
-        "{}",
-        error.message
-    );
+    assert_eq!(error.message, ryn_api::fault::Fault::FileFailed.message());
 }
 
 #[test]
