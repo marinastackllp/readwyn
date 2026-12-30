@@ -125,15 +125,18 @@ fn open_notes<'a>(
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
-    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
-    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
-    settle(vcx);
+    let (view, vcx) = open_view(
+        cx,
+        gpui::size(gpui::px(1280.), gpui::px(800.)),
+        false,
+        move |window, cx| LibraryWindow::new(backend, window, cx),
+    );
     (view, vcx)
 }
 
 fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
-    vcx.simulate_input(text);
+    type_text(vcx, text);
     settle(vcx);
     assert_eq!(editor_text(view, vcx).as_deref(), Some(text));
 }

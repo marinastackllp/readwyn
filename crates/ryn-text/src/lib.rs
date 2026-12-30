@@ -229,7 +229,7 @@ pub fn files(language: &str) -> &'static [(&'static str, &'static str)] {
 
 static DECISION: OnceLock<Decision> = OnceLock::new();
 
-static TEXTS: OnceLock<Texts> = OnceLock::new();
+static TEXTS: OnceLock<&Texts> = OnceLock::new();
 
 /// Each process calls it at its start, before its core, its window, and its first [`text!`]: a text
 /// that is made before this call is in English for the life of the process.
@@ -259,10 +259,7 @@ pub fn language() -> &'static str {
 }
 
 pub fn texts() -> &'static Texts {
-    TEXTS.get_or_init(|| {
-        let chain = language_chain(Some(language()), &languages());
-        Texts::from_sources(LOCALES, &chain)
-    })
+    TEXTS.get_or_init(|| texts_of(language()))
 }
 
 pub fn texts_of(language: &str) -> &'static Texts {

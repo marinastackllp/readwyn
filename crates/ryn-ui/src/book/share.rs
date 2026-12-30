@@ -11,7 +11,7 @@ const PICTURE: f32 = 400.;
 
 pub(crate) struct ShareSheet {
     card: ReviewCard,
-    pictures: Vec<(ReviewShape, Arc<gpui::Image>)>,
+    pictures: Vec<(ReviewShape, Arc<gpui::RenderImage>)>,
     in_place: bool,
     shape_focus: FocusHandle,
     _painting: Task<()>,
@@ -82,25 +82,24 @@ impl LibraryWindow {
         let card = card(detail, text, cx);
         let painted = card.clone();
         let painting = cx.spawn(async move |this, cx| {
-            let pngs = cx
+            let pictures = cx
                 .background_executor()
                 .spawn(async move {
-                    ReviewShape::ALL.map(|shape| (shape, review_image::png(&painted, shape)))
+                    ReviewShape::ALL.map(|shape| {
+                        let picture = review_image::paint(&painted, shape);
+                        (shape, crate::picture::shown(picture))
+                    })
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
                 let Some(sheet) = view.book.share.as_mut() else {
                     return;
                 };
-                for (shape, png) in pngs {
-                    if let Some(bytes) = png {
-                        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes);
-                        sheet.pictures.push((shape, Arc::new(image)));
-                    }
-                }
+                sheet.pictures.extend(pictures);
                 cx.notify();
             });
         });
+        self.take_review_share(cx);
         self.book.share = Some(ShareSheet {
             card,
             pictures: Vec::new(),
@@ -112,8 +111,21 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    /// GPUI keeps the pictures in the memory of the graphics device until the app drops them. The
+    /// window that this update holds gets the drop after the update.
+    pub(crate) fn take_review_share(&mut self, cx: &mut Context<Self>) -> Option<ShareSheet> {
+        let mut sheet = self.book.share.take()?;
+        let pictures = std::mem::take(&mut sheet.pictures);
+        cx.defer(move |cx| {
+            for (_, picture) in pictures {
+                cx.drop_image(picture, None);
+            }
+        });
+        Some(sheet)
+    }
+
     fn close_review_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(sheet) = self.book.share.take() else {
+        let Some(sheet) = self.take_review_share(cx) else {
             return;
         };
         window.focus(&self.focus.main);
@@ -140,11 +152,6 @@ impl LibraryWindow {
             return;
         };
         let chosen = shape(cx);
-        if let Some((_, image)) = sheet.pictures.iter().find(|(s, _)| *s == chosen) {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_image(image));
-            self.info((CARD_WORDS.copied)(), cx);
-            return;
-        }
         let card = sheet.card.clone();
         self.copy_card(move || review_image::paint(&card, chosen), CARD_WORDS, cx);
     }
@@ -286,3 +293,7 @@ impl LibraryWindow {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "share_tests.rs"]
+mod tests;

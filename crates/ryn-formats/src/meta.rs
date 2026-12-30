@@ -248,7 +248,7 @@ pub fn classify_identifier(scheme: Option<&str>, value: &str) -> Option<(String,
         Some(("uuid".to_owned(), v[start..].trim().to_owned()))
     };
     let scheme = scheme.map(str::trim).filter(|s| s.len() <= MAX_SCHEME_SIZE);
-    match scheme.map(str::to_ascii_lowercase) {
+    match scheme.map(ryn_api::details::identifier_key) {
         Some(s) if s == "isbn" || s == "15" || s == "02" => isbn(value),
         Some(s) if s == "uuid" => uuid(value),
         Some(s) if !s.is_empty() => Some((s, value.to_owned())),

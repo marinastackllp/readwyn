@@ -46,7 +46,7 @@ pub(crate) fn typed_in_search<'a>(
 ) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
     let (view, vcx) = open_two_books(cx);
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input(text);
+    type_text(vcx, text);
     settle(vcx);
     (view, vcx)
 }

@@ -11,53 +11,28 @@ use ryn_ui::LibraryWindow;
 
 type Step = fn(&mut TestAppContext, Fake, bool) -> (Entity<LibraryWindow>, &mut VisualTestContext);
 
-const NO_BOOKMARK: &str = "The bookmark was not saved. The other computer is offline.";
-const BOOKMARK_STAYS: &str = "The bookmark was not removed. The other computer is offline.";
+const NEW_WORD: Step = |cx, fake, close| toggle_word(cx, fake, false, close);
 
-const STEPS: [(&str, Step, &str); 6] = [
-    (
-        "a new bookmark of a book",
-        |cx, fake, close| toggle_book_bookmark(cx, fake, Vec::new(), close),
-        NO_BOOKMARK,
-    ),
-    (
-        "the remove of a bookmark of a book",
-        |cx, fake, close| {
-            let first = ReadingPosition {
-                chapter: "c.xhtml".into(),
-                offset: 0,
-            };
-            toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
-        },
-        BOOKMARK_STAYS,
-    ),
-    (
-        "a new bookmark of a comic",
-        |cx, fake, close| {
-            toggle_comic_bookmark(cx, fake, comic(ReadingDirection::LeftToRight), close)
-        },
-        NO_BOOKMARK,
-    ),
-    (
-        "the remove of a bookmark of a comic",
-        |cx, fake, close| {
-            let mut comic = comic(ReadingDirection::LeftToRight);
-            comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
-            toggle_comic_bookmark(cx, fake, comic, close)
-        },
-        BOOKMARK_STAYS,
-    ),
-    (
-        "a saved word",
-        |cx, fake, close| toggle_word(cx, fake, false, close),
-        "The word was not saved. The other computer is offline.",
-    ),
-    (
-        "the remove of a saved word",
-        |cx, fake, close| toggle_word(cx, fake, true, close),
-        "The word was not removed. The other computer is offline.",
-    ),
-];
+const NO_WORD: Step = |cx, fake, close| toggle_word(cx, fake, true, close);
+
+const NEW_BOOKMARK: Step = |cx, fake, close| toggle_book_bookmark(cx, fake, Vec::new(), close);
+
+const NO_BOOKMARK: Step = |cx, fake, close| {
+    let first = ReadingPosition {
+        chapter: "c.xhtml".into(),
+        offset: 0,
+    };
+    toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
+};
+
+const NEW_BOOKMARK_OF_A_COMIC: Step =
+    |cx, fake, close| toggle_comic_bookmark(cx, fake, comic(ReadingDirection::LeftToRight), close);
+
+const NO_BOOKMARK_OF_A_COMIC: Step = |cx, fake, close| {
+    let mut comic = comic(ReadingDirection::LeftToRight);
+    comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
+    toggle_comic_bookmark(cx, fake, comic, close)
+};
 
 fn bookmark(position: ReadingPosition) -> Bookmark {
     Bookmark {
@@ -97,8 +72,10 @@ fn toggle_comic_bookmark(
     *fake.details.lock().unwrap() = vec![comic_detail()];
     fake.comic = Some(comic);
     let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     settle(vcx);
     let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic is open"));
     comic.update(vcx, |c, cx| {
@@ -165,26 +142,128 @@ fn messages(step: Step, fails: bool, close: bool) -> Vec<String> {
     names_of_role(vcx, Role::Alert)
 }
 
-#[test]
-fn a_failed_store_after_the_book_closed_says_so_in_the_window() {
-    let shown = STEPS.map(|(what, step, _)| (what, messages(step, true, true)));
+fn assert_says(shown: Vec<String>, not_done: &str) {
     assert_eq!(
         shown,
-        STEPS.map(|(what, _, message)| (what, vec![message.into()]))
+        [format!("{not_done} The other computer is offline.")]
     );
 }
 
 #[test]
-fn a_failed_store_in_the_open_book_says_so_in_the_book() {
-    let shown = STEPS.map(|(what, step, _)| (what, messages(step, true, false)));
-    assert_eq!(
-        shown,
-        STEPS.map(|(what, _, message)| (what, vec![message.into()]))
+fn a_new_bookmark_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_says(
+        messages(NEW_BOOKMARK, true, true),
+        "The bookmark was not saved.",
     );
 }
 
 #[test]
-fn a_store_that_works_after_the_book_closed_shows_no_message() {
-    let shown = STEPS.map(|(what, step, _)| (what, messages(step, false, true)));
-    assert_eq!(shown, STEPS.map(|(what, _, _)| (what, Vec::new())));
+fn the_remove_of_a_bookmark_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_says(
+        messages(NO_BOOKMARK, true, true),
+        "The bookmark was not removed.",
+    );
+}
+
+#[test]
+fn a_new_bookmark_of_a_comic_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_says(
+        messages(NEW_BOOKMARK_OF_A_COMIC, true, true),
+        "The bookmark was not saved.",
+    );
+}
+
+#[test]
+fn the_remove_of_a_bookmark_of_a_comic_that_is_not_stored_after_the_book_closed_says_so_in_the_window()
+ {
+    assert_says(
+        messages(NO_BOOKMARK_OF_A_COMIC, true, true),
+        "The bookmark was not removed.",
+    );
+}
+
+#[test]
+fn a_saved_word_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_says(messages(NEW_WORD, true, true), "The word was not saved.");
+}
+
+#[test]
+fn a_new_bookmark_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_says(
+        messages(NEW_BOOKMARK, true, false),
+        "The bookmark was not saved.",
+    );
+}
+
+#[test]
+fn the_remove_of_a_bookmark_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_says(
+        messages(NO_BOOKMARK, true, false),
+        "The bookmark was not removed.",
+    );
+}
+
+#[test]
+fn a_new_bookmark_of_a_comic_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_says(
+        messages(NEW_BOOKMARK_OF_A_COMIC, true, false),
+        "The bookmark was not saved.",
+    );
+}
+
+#[test]
+fn the_remove_of_a_bookmark_of_a_comic_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_says(
+        messages(NO_BOOKMARK_OF_A_COMIC, true, false),
+        "The bookmark was not removed.",
+    );
+}
+
+#[test]
+fn a_saved_word_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_says(messages(NEW_WORD, true, false), "The word was not saved.");
+}
+
+fn assert_silent(shown: Vec<String>) {
+    assert!(shown.is_empty(), "{shown:?}");
+}
+
+#[test]
+fn a_new_bookmark_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NEW_BOOKMARK, false, true));
+}
+
+#[test]
+fn the_remove_of_a_bookmark_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NO_BOOKMARK, false, true));
+}
+
+#[test]
+fn a_new_bookmark_of_a_comic_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NEW_BOOKMARK_OF_A_COMIC, false, true));
+}
+
+#[test]
+fn the_remove_of_a_bookmark_of_a_comic_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NO_BOOKMARK_OF_A_COMIC, false, true));
+}
+
+#[test]
+fn a_saved_word_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NEW_WORD, false, true));
+}
+
+#[test]
+fn the_remove_of_a_saved_word_that_is_not_stored_after_the_book_closed_says_so_in_the_window() {
+    assert_says(messages(NO_WORD, true, true), "The word was not removed.");
+}
+
+#[test]
+fn the_remove_of_a_saved_word_that_is_not_stored_in_the_open_book_says_so_in_the_book() {
+    assert_says(messages(NO_WORD, true, false), "The word was not removed.");
+}
+
+#[test]
+fn the_remove_of_a_saved_word_that_is_stored_after_the_book_closed_shows_no_message() {
+    assert_silent(messages(NO_WORD, false, true));
 }

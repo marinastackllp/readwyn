@@ -129,30 +129,52 @@ fn a_reader_that_closes_while_the_added_book_opens_gives_its_place_to_the_librar
     assert_eq!(*positions.lock().unwrap(), [place]);
 }
 
-/// The process of a closed window goes on, and so does its add. A quit does not wait for the add.
 #[test]
-fn an_add_that_outlives_its_window_stores_the_place_and_a_quit_does_not_run_the_add() {
-    for (is_comic, quits) in [(false, &[false, true][..]), (true, &[false])] {
-        for closes in [false, true] {
-            for &quit in quits {
-                let mut cx = TestAppContext::single();
-                let fake = file_outside(is_comic);
-                let (files, positions) = (fake.added.clone(), fake.positions.clone());
-                let (view, vcx) = read_on(&mut cx, fake);
-                let place = shown_place(&view, vcx);
-                view.update(vcx, add_to_home);
-                if closes {
-                    view.update(vcx, back);
-                }
-                assert!(files.lock().unwrap().is_empty(), "the add did not run yet");
-                end(quit, view, vcx);
-                let what = format!("comic: {is_comic}, closes: {closes}, quit: {quit}");
-                let (adds, places) = if quit { (0, vec![]) } else { (1, vec![place]) };
-                assert_eq!(files.lock().unwrap().len(), adds, "{what}");
-                assert_eq!(*positions.lock().unwrap(), places, "{what}");
-            }
-        }
+fn an_add_that_outlives_its_window_stores_the_place() {
+    assert_the_end_of_an_add(false, false, false);
+}
+
+#[test]
+fn an_add_of_a_closed_file_that_outlives_its_window_stores_the_place() {
+    assert_the_end_of_an_add(false, true, false);
+}
+
+#[test]
+fn an_add_of_a_comic_that_outlives_its_window_stores_the_place() {
+    assert_the_end_of_an_add(true, false, false);
+}
+
+#[test]
+fn an_add_of_a_closed_comic_that_outlives_its_window_stores_the_place() {
+    assert_the_end_of_an_add(true, true, false);
+}
+
+#[test]
+fn a_quit_does_not_run_the_add() {
+    assert_the_end_of_an_add(false, false, true);
+}
+
+#[test]
+fn a_quit_does_not_run_the_add_of_a_closed_file() {
+    assert_the_end_of_an_add(false, true, true);
+}
+
+/// The process of a closed window goes on, and so does its add. A quit does not wait for the add.
+fn assert_the_end_of_an_add(is_comic: bool, closes: bool, quit: bool) {
+    let mut cx = TestAppContext::single();
+    let fake = file_outside(is_comic);
+    let (files, positions) = (fake.added.clone(), fake.positions.clone());
+    let (view, vcx) = read_on(&mut cx, fake);
+    let place = shown_place(&view, vcx);
+    view.update(vcx, add_to_home);
+    if closes {
+        view.update(vcx, back);
     }
+    assert!(files.lock().unwrap().is_empty(), "the add did not run yet");
+    end(quit, view, vcx);
+    let (adds, places) = if quit { (0, vec![]) } else { (1, vec![place]) };
+    assert_eq!(files.lock().unwrap().len(), adds);
+    assert_eq!(*positions.lock().unwrap(), places);
 }
 
 #[test]
@@ -251,32 +273,46 @@ fn two_files_whose_readers_close_during_their_adds_keep_their_places() {
 
 #[test]
 fn a_file_that_opens_again_during_its_add_shows_and_keeps_its_place() {
-    for is_comic in [false, true] {
-        for closes_again in [false, true] {
-            let mut cx = TestAppContext::single();
-            let mut fake = file_outside(is_comic);
-            fake.keeps_places = true;
-            let (adds, positions) = (fake.on_add_books.clone(), fake.positions.clone());
-            let (view, vcx) = read_on(&mut cx, fake);
-            let place = shown_place(&view, vcx);
-            let mut steps: Vec<Act> = vec![
-                Box::new(back),
-                Box::new(|v, cx| open_path(v, FRANKENSTEIN, cx)),
-            ];
-            if closes_again {
-                steps.push(Box::new(back));
-            }
-            act_in_steps_during(&adds, &view, vcx, steps);
-            update(&view, vcx, add_file);
-            if !closes_again {
-                assert_eq!(shown_place(&view, vcx), place, "comic: {is_comic}");
-            }
-            let what = format!("comic: {is_comic}, closes again: {closes_again}");
-            let stored = positions.lock().unwrap();
-            assert_eq!(stored.last(), Some(&place), "{what}");
-            assert!(stored.iter().all(|one| *one == place), "{what}: {stored:?}");
-        }
+    assert_the_file_keeps_its_place(false, false);
+}
+
+#[test]
+fn a_file_that_opens_and_closes_again_during_its_add_keeps_its_place() {
+    assert_the_file_keeps_its_place(false, true);
+}
+
+#[test]
+fn a_comic_that_opens_again_during_its_add_shows_and_keeps_its_place() {
+    assert_the_file_keeps_its_place(true, false);
+}
+
+#[test]
+fn a_comic_that_opens_and_closes_again_during_its_add_keeps_its_place() {
+    assert_the_file_keeps_its_place(true, true);
+}
+
+fn assert_the_file_keeps_its_place(is_comic: bool, closes_again: bool) {
+    let mut cx = TestAppContext::single();
+    let mut fake = file_outside(is_comic);
+    fake.keeps_places = true;
+    let (adds, positions) = (fake.on_add_books.clone(), fake.positions.clone());
+    let (view, vcx) = read_on(&mut cx, fake);
+    let place = shown_place(&view, vcx);
+    let mut steps: Vec<Act> = vec![
+        Box::new(back),
+        Box::new(|v, cx| open_path(v, FRANKENSTEIN, cx)),
+    ];
+    if closes_again {
+        steps.push(Box::new(back));
     }
+    act_in_steps_during(&adds, &view, vcx, steps);
+    update(&view, vcx, add_file);
+    if !closes_again {
+        assert_eq!(shown_place(&view, vcx), place);
+    }
+    let stored = positions.lock().unwrap();
+    assert_eq!(stored.last(), Some(&place));
+    assert!(stored.iter().all(|one| *one == place), "{stored:?}");
 }
 
 #[test]
@@ -334,86 +370,102 @@ fn a_place_that_the_library_does_not_take_after_the_add_says_so() {
 }
 
 #[test]
-fn a_file_at_its_end_that_opens_again_during_its_add_stays_read() {
-    for (view_of, opens, closes) in [
-        (ReadingView::Pages, false, false),
-        (ReadingView::Pages, true, true),
-        (ReadingView::Scroll, true, false),
-    ] {
-        let mut cx = TestAppContext::single();
-        let mut fake = file_outside(false);
-        fake.reader_settings.view = view_of;
-        fake.keeps_places = true;
-        let (adds, positions) = (fake.on_add_books.clone(), fake.positions.clone());
-        let (view, vcx) = read_on(&mut cx, fake);
-        let percent = |vcx: &mut VisualTestContext| {
-            view.read_with(vcx, |v, cx| {
-                let reader = v.reader.as_ref().expect("the reader is open");
-                reader.read(cx).model.percent()
-            })
-        };
-        update_reader(&view, vcx, |r, _, cx| r.go_to(0, 8000, cx));
-        for _ in 0..40 {
-            if percent(vcx) == 100 {
-                break;
-            }
-            update(&view, vcx, |v, _, cx| turn_page(v, cx));
+fn a_file_at_its_end_that_closes_during_its_add_stays_read() {
+    assert_the_file_stays_read(ReadingView::Pages, false, false);
+}
+
+#[test]
+fn a_file_at_its_end_that_opens_and_closes_again_during_its_add_stays_read() {
+    assert_the_file_stays_read(ReadingView::Pages, true, true);
+}
+
+#[test]
+fn a_scrolled_file_at_its_end_that_opens_again_during_its_add_stays_read() {
+    assert_the_file_stays_read(ReadingView::Scroll, true, false);
+}
+
+fn assert_the_file_stays_read(view_of: ReadingView, opens: bool, closes: bool) {
+    let mut cx = TestAppContext::single();
+    let mut fake = file_outside(false);
+    fake.reader_settings.view = view_of;
+    fake.keeps_places = true;
+    let (adds, positions) = (fake.on_add_books.clone(), fake.positions.clone());
+    let (view, vcx) = read_on(&mut cx, fake);
+    let percent = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, cx| {
+            let reader = v.reader.as_ref().expect("the reader is open");
+            reader.read(cx).model.percent()
+        })
+    };
+    update_reader(&view, vcx, |r, _, cx| r.go_to(0, 3000, cx));
+    for _ in 0..40 {
+        if percent(vcx) == 100 {
+            break;
         }
-        assert_eq!(percent(vcx), 100, "the user read the file to its end");
-        let mut steps: Vec<Act> = vec![Box::new(back)];
-        if opens {
-            steps.push(Box::new(|v, cx| open_path(v, FRANKENSTEIN, cx)));
-            steps.push(Box::new(|_, cx| cx.notify()));
-        }
-        if closes {
-            steps.push(Box::new(back));
-        }
-        act_in_steps_during(&adds, &view, vcx, steps);
-        update(&view, vcx, add_file);
-        update(&view, vcx, |_, _, cx| cx.notify());
-        let is_open = view.read_with(vcx, |v, _| v.reader.is_some());
-        assert_eq!(is_open, opens && !closes);
-        if is_open {
-            update(&view, vcx, |v, _, cx| back(v, cx));
-        }
-        let stored = positions.lock().unwrap();
-        let what = format!("{view_of:?}, opens: {opens}, closes: {closes}: {stored:?}");
-        assert!(!stored.is_empty(), "{what}");
-        assert!(stored.iter().all(|place| place.offset == 12800), "{what}");
+        update(&view, vcx, |v, _, cx| turn_page(v, cx));
     }
+    assert_eq!(percent(vcx), 100, "the user read the file to its end");
+    let mut steps: Vec<Act> = vec![Box::new(back)];
+    if opens {
+        steps.push(Box::new(|v, cx| open_path(v, FRANKENSTEIN, cx)));
+        steps.push(Box::new(|_, cx| cx.notify()));
+    }
+    if closes {
+        steps.push(Box::new(back));
+    }
+    act_in_steps_during(&adds, &view, vcx, steps);
+    update(&view, vcx, add_file);
+    update(&view, vcx, |_, _, cx| cx.notify());
+    let is_open = view.read_with(vcx, |v, _| v.reader.is_some());
+    assert_eq!(is_open, opens && !closes);
+    if is_open {
+        update(&view, vcx, |v, _, cx| back(v, cx));
+    }
+    let stored = positions.lock().unwrap();
+    assert!(!stored.is_empty(), "{stored:?}");
+    let end = PARAGRAPHS as u32 * (PROSE.chars().count() as u32 + 1);
+    assert!(stored.iter().all(|place| place.offset == end), "{stored:?}");
+}
+
+#[test]
+fn a_place_that_another_reader_stores_before_the_added_book_opens_shows_and_stays() {
+    assert_the_other_place_stays(false, 0);
 }
 
 #[test]
 fn a_place_that_another_reader_stores_while_the_added_book_opens_shows_and_stays() {
-    for (is_comic, read) in [(false, 0), (false, 2), (true, 1)] {
-        let mut cx = TestAppContext::single();
-        let mut fake = file_outside(is_comic);
-        fake.keeps_places = true;
-        let other = match (&fake.comic, &fake.reader) {
-            (Some(comic), _) => comic.position_of(4),
-            (_, Some((book, _))) => ReadingPosition {
-                chapter: book.chapters[0].clone(),
-                offset: 3000,
-            },
-            _ => panic!("no book"),
-        };
-        let (next, positions) = (fake.other_place.clone(), fake.positions.clone());
-        let (view, vcx) = read_on(&mut cx, fake);
-        let of_file = shown_place(&view, vcx);
-        *next.lock().unwrap() = Some((read, other.clone()));
-        update(&view, vcx, add_file);
-        update(&view, vcx, |_, _, cx| cx.notify());
-        let what = format!("comic: {is_comic}, before read {read}");
-        let shown = shown_place(&view, vcx).offset;
-        assert!(
-            shown > of_file.offset && shown <= other.offset,
-            "{what}: {shown}"
-        );
-        let at_once = positions.lock().unwrap().clone();
-        assert_eq!(at_once, std::slice::from_ref(&other), "{what}");
-        update(&view, vcx, |v, _, cx| turn_page(v, cx));
-        update(&view, vcx, |v, _, cx| back(v, cx));
-        let last = positions.lock().unwrap().last().cloned().unwrap();
-        assert!(last.offset > other.offset, "{what}: {last:?}");
-    }
+    assert_the_other_place_stays(false, 2);
+}
+
+#[test]
+fn a_place_that_another_reader_stores_while_the_added_comic_opens_shows_and_stays() {
+    assert_the_other_place_stays(true, 1);
+}
+
+fn assert_the_other_place_stays(is_comic: bool, read: usize) {
+    let mut cx = TestAppContext::single();
+    let mut fake = file_outside(is_comic);
+    fake.keeps_places = true;
+    let other = match (&fake.comic, &fake.reader) {
+        (Some(comic), _) => comic.position_of(4),
+        (_, Some((book, _))) => ReadingPosition {
+            chapter: book.chapters[0].clone(),
+            offset: 3000,
+        },
+        _ => panic!("no book"),
+    };
+    let (next, positions) = (fake.other_place.clone(), fake.positions.clone());
+    let (view, vcx) = read_on(&mut cx, fake);
+    let of_file = shown_place(&view, vcx);
+    *next.lock().unwrap() = Some((read, other.clone()));
+    update(&view, vcx, add_file);
+    update(&view, vcx, |_, _, cx| cx.notify());
+    let shown = shown_place(&view, vcx).offset;
+    assert!(shown > of_file.offset && shown <= other.offset, "{shown}");
+    let at_once = positions.lock().unwrap().clone();
+    assert_eq!(at_once, std::slice::from_ref(&other));
+    update(&view, vcx, |v, _, cx| turn_page(v, cx));
+    update(&view, vcx, |v, _, cx| back(v, cx));
+    let last = positions.lock().unwrap().last().cloned().unwrap();
+    assert!(last.offset > other.offset, "{last:?}");
 }

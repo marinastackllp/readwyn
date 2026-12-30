@@ -9,6 +9,7 @@ mod completion_library;
 mod devices;
 mod duplicates_merge_shared_book;
 mod edit_description;
+mod edit_identifier;
 mod health;
 mod more;
 mod program;

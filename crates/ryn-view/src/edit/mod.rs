@@ -9,7 +9,7 @@ pub use fields::{EditTarget, VoiceChoice, VoiceMenu, language_choices};
 
 use std::path::PathBuf;
 
-use ryn_api::details::{description_text, pubdate_text, series_index_text};
+use ryn_api::details::{description_text, identifier_key, pubdate_text, series_index_text};
 use ryn_api::{
     ApiError, BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind,
     EditReport, ErrorKind, Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage,
@@ -174,7 +174,7 @@ fn report_key(field: &Field) -> String {
         Field::Description => "description",
         Field::Cover => "cover",
         Field::Spine => "spine",
-        Field::Identifier(scheme) => return format!("{} identifier", scheme.trim().to_lowercase()),
+        Field::Identifier(scheme) => return format!("{} identifier", identifier_key(scheme)),
     };
     key.to_owned()
 }

@@ -250,7 +250,7 @@ impl LibraryWindow {
         self.clear_many_books();
         self.edit = None;
         self.smart = None;
-        self.book.share = None;
+        self.take_review_share(cx);
         self.sources.question = false;
         self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);

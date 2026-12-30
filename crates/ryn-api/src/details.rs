@@ -518,6 +518,22 @@ pub fn pubdate_year(pubdate: Option<&str>) -> Option<String> {
         .then(|| year.to_owned())
 }
 
+/// The key of an identifier. "ISBN" and "isbn" are one key, in each script.
+pub fn identifier_key(scheme: &str) -> String {
+    scheme.trim().to_lowercase()
+}
+
+/// A library can hold a scheme that an older rule made, so the search compares both sides.
+pub fn stored_scheme<'a>(
+    identifiers: &'a BTreeMap<String, String>,
+    scheme: &str,
+) -> Option<&'a str> {
+    let key = identifier_key(scheme);
+    let stored = identifiers.get_key_value(scheme.trim());
+    let stored = stored.or_else(|| identifiers.iter().find(|(s, _)| identifier_key(s) == key));
+    stored.map(|(stored, _)| stored.as_str())
+}
+
 #[cfg(test)]
 #[path = "details_tests.rs"]
 mod tests;

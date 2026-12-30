@@ -9,21 +9,8 @@ use ryn_api::{
 use ryn_store::Event;
 use ryn_text::text;
 
-use crate::{Core, details, reading, smart, speech, store_error};
+use crate::{Core, details, reading, smart, store_error};
 use std::collections::HashMap;
-
-/// The same rule as in `details::edit_events`.
-fn new_languages(current: &[String], language: Option<&str>) -> Vec<String> {
-    match language.map(str::trim) {
-        Some(code) if !code.is_empty() => {
-            let code = ryn_api::language_code::three_letter(code);
-            let mut list = vec![code.clone()];
-            list.extend(current.iter().filter(|l| **l != code).cloned());
-            list
-        }
-        _ => Vec::new(),
-    }
-}
 
 fn unique(books: &[BookId]) -> Vec<BookId> {
     let mut seen = std::collections::HashSet::new();
@@ -63,10 +50,11 @@ impl Core {
                 details
                     .into_iter()
                     .filter_map(|mut detail| {
-                        let languages = new_languages(&detail.row.languages, language.as_deref());
+                        let languages =
+                            details::new_languages(&detail.row.languages, language.as_deref());
                         (languages != detail.row.languages).then(|| {
                             detail.row.languages = languages;
-                            (detail.row.id, speech::detect_again(&detail))
+                            (detail.row.id, ryn_add::voice::detect_again(&detail))
                         })
                     })
                     .collect::<HashMap<_, _>>()
@@ -89,11 +77,11 @@ impl Core {
                 if fields.changed_fields.iter().any(|f| f == "language") {
                     // The language of the book changed after the detection above.
                     let voice = voices.remove(&book).unwrap_or_else(|| {
-                        current.row.languages = new_languages(
+                        current.row.languages = details::new_languages(
                             &current.row.languages,
                             edit.language.clone().flatten().as_deref(),
                         );
-                        speech::detect_again(&current)
+                        ryn_add::voice::detect_again(&current)
                     });
                     events.push(voice);
                 }

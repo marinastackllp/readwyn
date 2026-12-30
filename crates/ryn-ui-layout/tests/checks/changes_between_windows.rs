@@ -51,7 +51,7 @@ fn a_new_name_of_an_e_reader_shows_in_the_library_and_in_the_open_settings() {
 
     press_button(settings_cx, "Rename ");
     press(settings_cx, "secondary-a");
-    settings_cx.simulate_input("Bedside Kobo");
+    type_text(settings_cx, "Bedside Kobo");
     press(settings_cx, "enter");
     let bedside = "Bedside Kobo".to_owned();
     assert_eq!(names(vcx), (bedside.clone(), bedside));
@@ -59,7 +59,7 @@ fn a_new_name_of_an_e_reader_shows_in_the_library_and_in_the_open_settings() {
     update(&view, vcx, |v, window, cx| {
         v.start_device_rename(window, cx)
     });
-    vcx.simulate_input("Reading Kobo");
+    type_text(vcx, "Reading Kobo");
     update(&view, vcx, |v, window, cx| v.save_device_name(window, cx));
     let reading = "Reading Kobo".to_owned();
     assert_eq!(names(vcx), (reading.clone(), reading));
