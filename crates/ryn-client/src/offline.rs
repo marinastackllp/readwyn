@@ -86,7 +86,7 @@ struct CopyPlace {
 
 enum CopyIn {
     Absent,
-    /// The folder can hold a whole copy that the user kept: nothing may delete or mark it.
+    /// The folder can hold a whole copy that the user kept: this is no reason to delete or mark it.
     Unread,
     Whole(PathBuf),
 }
