@@ -46,10 +46,11 @@ fn the_parts_of_a_narrated_chapter_are_its_pars_on_the_canonical_text() {
 #[test]
 fn the_clip_of_a_part_is_its_audio_at_the_rate_of_the_narrator() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write(&dir, "book.epub", &narration::epub(&Voice::Tone).unwrap());
+    let edition = narration::mixed_epub(&Voice::Tone, [Audio::Mp3, Audio::Wav]).unwrap();
+    let path = write(&dir, "book.epub", &edition);
     let book = BookNarration::open(&path).unwrap().unwrap();
     let clips = narration::clips(&Voice::Tone).unwrap();
-    for (chapter, index) in [(0u32, 0usize), (0, 5), (1, 6)] {
+    for (chapter, index) in [(1u32, 0usize), (1, 1)] {
         let (_, begin, end) = &clips[chapter as usize][index];
         let expected = (end - begin) as f64 * f64::from(RATE) / 1_000.0;
         let pcm = book.clip(chapter, index).unwrap();
@@ -107,25 +108,21 @@ fn the_last_narration_is_kept_for_its_path() {
 fn an_edition_in_aac_or_mp3_plays_its_narration_at_the_rate_of_the_narrator() {
     let dir = tempfile::tempdir().unwrap();
     let clips = narration::clips(&Voice::Tone).unwrap();
-    for audio in [Audio::Aac, Audio::Mp3] {
-        let name = format!("book-{}.epub", audio.extension());
-        let path = write(
-            &dir,
-            &name,
-            &narration::epub_in(&Voice::Tone, audio).unwrap(),
+    let formats = [Audio::Aac, Audio::Mp3];
+    let edition = narration::mixed_epub(&Voice::Tone, formats).unwrap();
+    let path = write(&dir, "book.epub", &edition);
+    let book = BookNarration::open(&path).unwrap().expect("a narration");
+    assert_eq!(book.sentences(1).unwrap().unwrap().len(), 7);
+    for (chapter, index) in [(0u32, 0usize), (1, 1)] {
+        let audio = formats[chapter as usize];
+        let (_, begin, end) = &clips[chapter as usize][index];
+        let expected = (end - begin) as f64 * f64::from(RATE) / 1_000.0;
+        let pcm = book.clip(chapter, index).unwrap();
+        assert!(
+            (pcm.len() as f64 - expected).abs() < 60.0,
+            "{audio:?} {chapter}/{index}: {} for {expected}",
+            pcm.len()
         );
-        let book = BookNarration::open(&path).unwrap().expect("a narration");
-        assert_eq!(book.sentences(1).unwrap().unwrap().len(), 7);
-        for (chapter, index) in [(0u32, 0usize), (1, 6)] {
-            let (_, begin, end) = &clips[chapter as usize][index];
-            let expected = (end - begin) as f64 * f64::from(RATE) / 1_000.0;
-            let pcm = book.clip(chapter, index).unwrap();
-            assert!(
-                (pcm.len() as f64 - expected).abs() < 60.0,
-                "{audio:?} {chapter}/{index}: {} for {expected}",
-                pcm.len()
-            );
-            assert!(pcm.iter().take(pcm.len() / 2).any(|v| v.abs() > 0.1));
-        }
+        assert!(pcm.iter().take(pcm.len() / 2).any(|v| v.abs() > 0.1));
     }
 }

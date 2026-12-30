@@ -152,7 +152,7 @@ impl Narration for BookNarration {
         let part = found
             .as_ref()
             .and_then(|c| c.parts.get(index))
-            .ok_or(text!("core-narration-no-part"))?;
+            .ok_or_else(|| text!("core-narration-no-part"))?;
         let bytes = self.audio_file(&part.audio)?;
         let pcm = audio::clip(&bytes, part.begin, part.end).map_err(|e| {
             log::warn!("the audio of a narration: {e}");

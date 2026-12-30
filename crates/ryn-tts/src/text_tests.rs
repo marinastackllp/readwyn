@@ -686,53 +686,63 @@ fn a_formula_speaks_its_words_in_place_of_its_characters() {
     );
 }
 
+/// The words of a fraction, and their language beside the language of the chapter.
+fn said_fraction(chapter_lang: Option<&str>, run_lang: Option<&str>) -> (String, Option<String>) {
+    let Inline::Text(formula) = formula_run("xy", 100, 0) else {
+        unreachable!("a run of text");
+    };
+    let mut ch = chapter(vec![block(
+        BlockRole::Paragraph,
+        vec![Inline::Text(StyledRun {
+            lang: run_lang.map(str::to_owned),
+            ..formula
+        })],
+    )]);
+    ch.lang = chapter_lang.map(str::to_owned);
+    ch.formulas = vec![ryn_api::Formula {
+        start: 100,
+        end: 102,
+        mathml: "<math><mfrac><mi>x</mi><mi>y</mi></mfrac></math>".to_owned(),
+        description: None,
+        block: false,
+    }];
+    let mut sentences = chapter_sentences(&ch);
+    assert_eq!(sentences.len(), 1);
+    let sentence = sentences.remove(0);
+    (sentence.text, sentence.lang)
+}
+
 #[test]
 fn a_formula_speaks_in_the_language_of_its_text() {
-    let said = |chapter_lang: Option<&str>, run_lang: Option<&str>| {
-        let Inline::Text(formula) = formula_run("xy", 100, 0) else {
-            unreachable!("a run of text");
-        };
-        let mut ch = chapter(vec![block(
-            BlockRole::Paragraph,
-            vec![Inline::Text(StyledRun {
-                lang: run_lang.map(str::to_owned),
-                ..formula
-            })],
-        )]);
-        ch.lang = chapter_lang.map(str::to_owned);
-        ch.formulas = vec![ryn_api::Formula {
-            start: 100,
-            end: 102,
-            mathml: "<math><mfrac><mi>x</mi><mi>y</mi></mfrac></math>".to_owned(),
-            description: None,
-            block: false,
-        }];
-        let mut sentences = chapter_sentences(&ch);
-        assert_eq!(sentences.len(), 1);
-        let sentence = sentences.remove(0);
-        (sentence.text, sentence.lang)
-    };
     let words = |text: &str, lang: Option<&str>| (text.to_owned(), lang.map(str::to_owned));
-    assert_eq!(said(Some("de"), None), words("x durch y", None));
-    assert_eq!(said(Some("de-AT"), None), words("x durch y", None));
-    assert_eq!(said(Some("deu"), None), words("x durch y", None));
-    assert_eq!(said(Some("en"), None), words("x over y", None));
-    assert_eq!(said(None, None), words("x over y", None));
+    assert_eq!(said_fraction(Some("de"), None), words("x durch y", None));
+    assert_eq!(said_fraction(Some("de-AT"), None), words("x durch y", None));
+    assert_eq!(said_fraction(Some("deu"), None), words("x durch y", None));
+    assert_eq!(said_fraction(Some("en"), None), words("x over y", None));
+    assert_eq!(said_fraction(None, None), words("x over y", None));
     assert_eq!(
-        said(Some("en"), Some("de")),
+        said_fraction(Some("en"), Some("de")),
         words("x durch y", Some("de")),
         "a German passage of an English book"
     );
     assert_eq!(
-        said(Some("ru"), None),
+        said_fraction(Some("ru"), None),
         words("x over y", None),
         "a language without words of its own"
     );
-    assert_eq!(said(Some("de"), Some("ru")), words("x durch y", None));
-    let simplified = said(Some("zh-CN"), None);
-    let traditional = said(Some("zh-TW"), None);
-    assert_ne!(simplified.0, words("x over y", None).0);
-    assert_eq!((simplified.1, traditional.1), (None, None));
+    assert_eq!(
+        said_fraction(Some("de"), Some("ru")),
+        words("x durch y", None)
+    );
+}
+
+#[test]
+fn a_formula_of_a_chinese_text_does_not_speak_english() {
+    for tag in ["zh-CN", "zh-TW"] {
+        let (text, lang) = said_fraction(Some(tag), None);
+        assert_ne!(text, "x over y", "{tag}");
+        assert_eq!(lang, None, "{tag}");
+    }
 }
 
 #[test]

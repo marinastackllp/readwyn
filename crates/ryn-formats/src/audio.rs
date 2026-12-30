@@ -94,7 +94,7 @@ fn limits(rate: u32, channels: usize) -> Result<(), String> {
 fn runs_fit(bytes: &[u8]) -> bool {
     const FIELDS_OF_EACH_SAMPLE: u32 = 0xF00;
     let mut declared = 0;
-    for at in (4..bytes.len()).filter(|&at| bytes[at..].starts_with(b"trun")) {
+    for at in (4..bytes.len()).filter(|&at| bytes[at] == b't' && bytes[at..].starts_with(b"trun")) {
         // 0 is a box to the end of the file, and 1 a box with a size of 64 bits after its name.
         // Another size shows that the four letters are a chance of the audio data.
         let fields = match be_u32(bytes, at - 4) {

@@ -60,18 +60,23 @@ fn plays_on(plays: &Receiver<&'static str>, name: &str) -> bool {
     std::iter::from_fn(|| plays.recv_timeout(LONG).ok()).any(|device| device == name)
 }
 
+/// Listens to the end of the book, so that the narrator decodes few clips.
 fn listen(listening: &Listening, host: &TestHost, book: &Path) {
+    let parts = narration::parts();
+    let before = parts.iter().rev().skip(1).take_while(|p| p.chapter == 1);
     let request = ListenRequest {
         source: ListenSource::Book {
             library: LibraryId("library".to_owned()),
             book: BookId(1),
         },
         from: ReadingPosition {
-            chapter: "chapter1.xhtml".to_owned(),
-            offset: 0,
+            chapter: "chapter2.xhtml".to_owned(),
+            offset: before.map(|p| p.text.chars().count() as u32 + 1).sum(),
         },
         word: false,
-        chapters: vec!["chapter1.xhtml".to_owned()],
+        chapters: ["chapter1.xhtml", "chapter2.xhtml"]
+            .map(str::to_owned)
+            .to_vec(),
         language: Some("en".to_owned()),
         voice: None,
     };
@@ -87,7 +92,11 @@ fn listen(listening: &Listening, host: &TestHost, book: &Path) {
 fn a_new_start_of_listening_plays_on_the_device_that_is_there_now() {
     let host = TestHost::new();
     let book = host.paths.app_support.join("night.epub");
-    fs::write(&book, narration::epub_in(&Voice::Tone, Audio::Mp3).unwrap()).unwrap();
+    fs::write(
+        &book,
+        narration::mixed_epub(&Voice::Tone, [Audio::Mp3, Audio::Wav]).unwrap(),
+    )
+    .unwrap();
     let ([silent, _], output, plays) = devices(["silent", "headphones"]);
     silent.sound.set_state(OutputState::Outdated);
     let listening = Listening {
