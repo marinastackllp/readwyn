@@ -193,6 +193,8 @@ fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
     }
 }
 
+const LIST: &str = "The list of books was not updated. The disk is full.";
+
 /// In some of the orders, the book page reads the details before the close stores the note.
 #[gpui::test(iterations = 8)]
 fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
@@ -216,9 +218,9 @@ fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
             (v.state.notices.message.clone(), note)
         });
         let expected = if note_fails {
-            (Some(OFFLINE.to_owned()), None)
+            (Some(format!("{OFFLINE} {LIST}")), None)
         } else {
-            (Some("The disk is full.".to_owned()), Some(TYPED.to_owned()))
+            (Some(LIST.to_owned()), Some(TYPED.to_owned()))
         };
         assert_eq!((message, note), expected, "the note fails: {note_fails}");
     }
@@ -274,6 +276,28 @@ fn a_place_and_a_note_that_fail_at_one_close_both_say_so() {
         let both = format!("Your place was not saved. The drive is away. {OFFLINE}");
         assert_eq!(shown_message(&view, vcx), Some(both), "{way}");
     }
+}
+
+/// The stored note loads the list again, and that load fails after the message of the close.
+#[test]
+fn a_place_that_fails_shows_also_if_the_list_fails_again_after_the_close() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, offline) = Offline::open(&mut cx, left());
+    offline.fail(false);
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Highlights, window, cx)
+    });
+    *offline.places_fail.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+    update_reader(&view, vcx, |r, _, cx| r.previous_page(cx));
+    edit(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    *offline.lists_fail.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert_eq!(offline.newest_note().as_deref(), Some(TYPED));
+    let both = format!("Your place was not saved. The drive is away. {LIST}");
+    assert_eq!(shown_message(&view, vcx), Some(both));
 }
 
 #[test]

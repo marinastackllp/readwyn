@@ -80,7 +80,12 @@ fn alerts_after_close(is_comic: bool, place_fails: bool, list_fails: bool) -> Ve
 fn a_place_that_the_close_could_not_store_says_so_in_the_window() {
     for (is_comic, list_fails) in [(false, false), (false, true), (true, false)] {
         let shown = alerts_after_close(is_comic, true, list_fails);
-        assert_eq!(shown, [AWAY], "comic: {is_comic}, list fails: {list_fails}");
+        let said = if list_fails {
+            format!("{AWAY} The list of books was not updated. The disk is full.")
+        } else {
+            AWAY.to_owned()
+        };
+        assert_eq!(shown, [said], "comic: {is_comic}, list fails: {list_fails}");
     }
 }
 
