@@ -228,7 +228,7 @@ impl Library {
 
     fn write(&self, position: &ReadingPosition) {
         // The start of a book gives no percent: the library keeps the percent before it.
-        if self.is_comic || position.offset > 0 {
+        if self.is_comic || !position.is_start_of_chapter() {
             let percent = position.offset as f32 * 100. / LAST as f32;
             *self.percent.lock().unwrap() = Some(percent);
         }

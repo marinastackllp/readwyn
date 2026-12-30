@@ -28,6 +28,10 @@ impl ReadingPosition {
             block: 0,
         }
     }
+
+    pub fn is_start_of_chapter(&self) -> bool {
+        self.offset == 0 && self.block <= 1
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -371,7 +371,7 @@ impl dyn ReadingHost + '_ {
         let Some(index) = doc.chapter_index(&position.chapter) else {
             return Ok(None);
         };
-        if index == 0 && position.offset == 0 {
+        if index == 0 && position.is_start_of_chapter() {
             return Ok(None);
         }
         let lengths = doc.chapter_lengths();

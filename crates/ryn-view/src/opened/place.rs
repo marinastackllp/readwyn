@@ -239,9 +239,8 @@ fn is_start_of_book(file: &FileContent) -> bool {
         return false;
     };
     let position = book.position.as_ref();
-    position.is_some_and(|at| {
-        at.offset == 0 && at.block <= 1 && book.chapters.first() == Some(&at.chapter)
-    })
+    position
+        .is_some_and(|at| at.is_start_of_chapter() && book.chapters.first() == Some(&at.chapter))
 }
 
 fn is_at_end(file: &FileContent) -> bool {

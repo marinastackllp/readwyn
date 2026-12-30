@@ -116,6 +116,7 @@ mod open_file;
 mod order_of_the_changes_of_a_book;
 mod order_of_the_changes_of_a_library;
 mod owner;
+mod pictures_at_the_start_of_a_book;
 mod queued_changes_once;
 mod rating_of_a_read_again;
 mod reader;

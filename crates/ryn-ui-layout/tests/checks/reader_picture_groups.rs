@@ -380,6 +380,15 @@ fn check(reader: &mut Reader, others: &[Shape], at_end: bool, faults: &mut Vec<S
     expect(marked.top() == top, "to the bookmark");
 }
 
+fn is_at_start(reader: &Reader) -> bool {
+    let place = reader.model.place_to_show().expect("a place");
+    let position = ReadingPosition {
+        block: place.block,
+        ..ReadingPosition::new(String::new(), place.offset)
+    };
+    position.is_start_of_chapter()
+}
+
 fn sweep(view: ReadingView, blocks: &[String]) {
     let chapter = book_of(blocks);
     let shapes: Vec<Shape> = Shape::all(view).collect();
@@ -399,6 +408,7 @@ fn sweep(view: ReadingView, blocks: &[String]) {
             },
         ];
         let mut reader = Reader::open(&chapter, chapter.book.clone(), *shape);
+        assert!(is_at_start(&reader), "{shape:?}: opened, not read");
         loop {
             stops += 1;
             let at_end = reader.model.at_last_spread();
@@ -407,6 +417,7 @@ fn sweep(view: ReadingView, blocks: &[String]) {
                 break;
             }
             reader.go(Direction::Forward);
+            assert!(!is_at_start(&reader), "{shape:?}: after a page turn");
             assert!(stops < 1000, "{shape:?}: no end");
         }
     }

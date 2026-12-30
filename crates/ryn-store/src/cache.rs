@@ -133,7 +133,6 @@ const ANNOTATION_COLUMNS: &str =
     // Not UI text: the columns of an SQL query.
     "id, kind, text, note, chapter_title, chapter_index, chapter_progress, created, modified";
 
-/// `first`: the column of the chapter. The offset and the block come after it.
 fn place_at(r: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<ryn_api::ReadingPosition> {
     Ok(ryn_api::ReadingPosition {
         chapter: r.get(first)?,
