@@ -537,6 +537,11 @@ fn call_under(
             let pool = lease.map(|(_, pool)| pool).unwrap_or_default();
             Err(CallError::Machine(format!("{what}: {}", closed_note(pool))))
         }
+        Ok(done) if lease.is_some() && done.status.code() == Some(OTHER_CONTAINER) => {
+            Err(CallError::Machine(format!(
+                "{what}: the container does not hold the build of this run"
+            )))
+        }
         Ok(done) => {
             let stderr = String::from_utf8_lossy(&done.stderr);
             let whole = format!("{what}: {}\n{stderr}", done.status);
@@ -627,6 +632,8 @@ pub fn guest_programs(journeys: &[(Journey, PathBuf)]) -> Vec<Program> {
 
 const LINUX_ROOT: &str = "target/journeys-root.tgz";
 
+const OTHER_CONTAINER: i32 = 76;
+
 fn built_under(
     dc_lease: &str,
     slot_wait: Duration,
@@ -653,6 +660,7 @@ fn build_linux(run: &Path, journeys: &[(Journey, PathBuf)]) -> std::result::Resu
     let stage = stage_script(&deb_assets(&cargo_toml)?);
     let bin = run.join("bin");
     std::fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
+    mark_linux_build(DC_LEASE, run)?;
     for (package, binary) in std::iter::once(&LAUNCHER).chain(&programs) {
         cargo_linux(run, package, binary, &[])?;
     }
@@ -660,22 +668,34 @@ fn build_linux(run: &Path, journeys: &[(Journey, PathBuf)]) -> std::result::Resu
         // Both builds of the app have one path, so the stage of a build comes before the next one.
         cargo_linux(run, "ryn-app", "readwyn", build.cargo_args())?;
         let script = format!(
-            "set -e\n\
-             incus exec \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD\" -- bash -c {}\n\
+            "incus exec \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD\" -- bash -c {}\n\
              incus file pull \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD{WORK_TREE}/{LINUX_ROOT}\" '{}'\n",
             shell_word(&stage),
             bin.join(build.linux_root()).display()
         );
-        in_linux_build(run, &script, "the stage of the deb content")?;
+        in_linux_build(DC_LEASE, run, &script, "the stage of the deb content")?;
     }
-    let mut script = "set -e\n".to_owned();
+    let mut script = String::new();
     for (_, program) in programs {
         script.push_str(&format!(
             "incus file pull \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD{WORK_TREE}/target/release/{program}\" '{bin}/'\n",
             bin = bin.display()
         ));
     }
-    in_linux_build(run, &script, "the programs of the guest")
+    in_linux_build(DC_LEASE, run, &script, "the programs of the guest")
+}
+
+fn build_mark(run: &Path) -> String {
+    let id = run.parent().and_then(Path::file_name).unwrap_or_default();
+    format!("/var/tmp/journeys-build-{}", id.to_string_lossy())
+}
+
+fn mark_linux_build(dc_lease: &str, run: &Path) -> std::result::Result<(), CallError> {
+    let script = format!(
+        "incus exec \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD\" -- touch {}",
+        shell_word(&build_mark(run))
+    );
+    leased_script(dc_lease, run, &script, "the mark of the build")
 }
 
 fn cargo_linux(
@@ -707,14 +727,36 @@ fn cargo_linux(
     Ok(())
 }
 
-fn in_linux_build(run: &Path, script: &str, what: &str) -> std::result::Result<(), CallError> {
-    let mut lease = Command::new(DC_LEASE);
+/// The lease can end between two calls, and the next call then gets another container, with the
+/// programs of its snapshot.
+fn in_linux_build(
+    dc_lease: &str,
+    run: &Path,
+    script: &str,
+    what: &str,
+) -> std::result::Result<(), CallError> {
+    let script = format!(
+        "set -e\n\
+         incus exec \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD\" -- test -f {} || exit {OTHER_CONTAINER}\n\
+         {script}",
+        shell_word(&build_mark(run))
+    );
+    leased_script(dc_lease, run, &script, what)
+}
+
+fn leased_script(
+    dc_lease: &str,
+    run: &Path,
+    script: &str,
+    what: &str,
+) -> std::result::Result<(), CallError> {
+    let mut lease = Command::new(dc_lease);
     lease
         .args(["run", LINUX_BUILD_POOL, "--repo"])
         .arg(repo())
         .args(["--", "bash", "-c", script]);
     call_under(
-        Some((DC_LEASE, LINUX_BUILD_POOL)),
+        Some((dc_lease, LINUX_BUILD_POOL)),
         &mut lease,
         None,
         BUILD_LIMIT,

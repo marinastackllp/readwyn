@@ -528,8 +528,17 @@ impl UnsavedNotes {
     }
 
     pub fn open_review(&self, target: &BookTarget, draft: &ReviewDraft) {
-        if draft.shows_loaded_text(target) {
-            self.notes.lock().forget_stored(target, draft.number());
+        let mut notes = self.notes.lock();
+        if let Some(waiting) = draft.unstored().last() {
+            notes.forget_stored(target, draft.number());
+            let failure = Some(String::new());
+            let page = Page::Review(draft.number());
+            notes.keep(page, waiting.clone(), Vec::new(), failure);
+            if let Some(kept) = notes.kept.last_mut() {
+                kept.over = draft.unstored().to_vec();
+            }
+        } else if draft.shows_loaded_text(target) {
+            notes.forget_stored(target, draft.number());
         }
     }
 

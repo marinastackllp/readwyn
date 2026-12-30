@@ -8,6 +8,7 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::reader::{ReaderPanel, ReaderView};
 
 use crate::reader_note_end_of_app::end;
+use crate::reader_note_unsaved::beside_the_editor;
 
 /// On the last lines of the right page. The smaller window and the larger text move it to the next
 /// page.
@@ -309,15 +310,13 @@ fn another_file() -> ApiResult<FileOpening> {
 #[test]
 fn only_cancel_and_escape_drop_a_typed_note() {
     type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
-    let ways: [(&str, bool, Way); 14] = [
+    let ways: [(&str, bool, Way); 15] = [
         ("press beside", true, |_, vcx| {
-            let spread = bounds(vcx, "reader-spread");
-            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            let at = beside_the_editor(vcx);
             vcx.simulate_click(at, gpui::Modifiers::none());
         }),
         ("right-click beside", true, |_, vcx| {
-            let spread = bounds(vcx, "reader-spread");
-            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            let at = beside_the_editor(vcx);
             vcx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
         }),
         ("button of the next page", true, |_, vcx| {
@@ -325,6 +324,11 @@ fn only_cancel_and_escape_drop_a_typed_note() {
         }),
         ("jump", true, |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.go_to(0, 2200, cx))
+        }),
+        ("page slider", true, |view, vcx| {
+            click_on(vcx, "reader-track");
+            let page = read_reader(view, vcx, |r| r.model.place.spread.page);
+            assert!(page > 0, "the slider turns the page");
         }),
         ("find", true, |view, vcx| {
             update_reader(view, vcx, |r, window, cx| r.open_find(window, cx))
