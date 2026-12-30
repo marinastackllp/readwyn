@@ -36,6 +36,26 @@ impl Reads {
         let short = self.short.filter(|(of, _)| *of == chapter);
         short.map_or(PARAGRAPHS, |(_, paragraphs)| paragraphs)
     }
+
+    /// As `ryn_reader` gives them: each picture after the last text has an offset of its own.
+    fn first_picture_after_text(&self, chapter: u32) -> u32 {
+        match self.paragraphs(chapter) {
+            0 => 0,
+            paragraphs => paragraphs * PARAGRAPH + 1,
+        }
+    }
+
+    pub(super) fn end(&self, chapter: u32) -> u32 {
+        let paragraphs = self.paragraphs(chapter);
+        let pictures = match self.pictures {
+            Some((of, before, count)) if (of, before) == (chapter, paragraphs) => count as u32,
+            _ => u32::from(paragraphs == 0),
+        };
+        match pictures {
+            0 => paragraphs * PARAGRAPH,
+            pictures => self.first_picture_after_text(chapter) + pictures,
+        }
+    }
 }
 
 fn picture(offset: u32) -> RenderBlock {
@@ -80,7 +100,11 @@ impl ryn_api::PartialBackend for Reads {
         }
         if let Some((_, before, count)) = self.pictures.filter(|(of, ..)| *of == index) {
             let at = before as usize;
-            let pictures = (0..count).map(|_| picture(before * PARAGRAPH));
+            let is_after_text = before == paragraphs;
+            let pictures = (0..count as u32).map(|n| match is_after_text {
+                true => picture(self.first_picture_after_text(index) + n),
+                false => picture(before * PARAGRAPH),
+            });
             blocks.splice(at..at, pictures);
         }
         Ok(ryn_api::RenderChapter {
@@ -150,9 +174,7 @@ pub(super) fn opened_at(
         book: BookId(7),
         title: "A book".into(),
         chapters: (0..CHAPTERS).map(path_of).collect(),
-        chapter_lengths: (0..CHAPTERS)
-            .map(|chapter| backend.paragraphs(chapter) * PARAGRAPH)
-            .collect(),
+        chapter_lengths: (0..CHAPTERS).map(|chapter| backend.end(chapter)).collect(),
         toc: vec![],
         position,
         language: None,
