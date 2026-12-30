@@ -313,7 +313,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// `failed` gives the sentence of what was not done, with the reason after it.
     pub(crate) fn failure(
         &mut self,
         error: ApiError,

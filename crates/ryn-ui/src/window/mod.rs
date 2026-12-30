@@ -392,7 +392,6 @@ impl LibraryWindow {
         self.state.notices.pending > 0
     }
 
-    /// `failed` gives the sentence of what was not done, with the reason after it.
     pub(crate) fn call<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,

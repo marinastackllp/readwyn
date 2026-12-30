@@ -140,7 +140,6 @@ impl Notices {
         self.give(message.into(), true);
     }
 
-    /// `failed` gives the sentence of what was not done, with the reason after it.
     pub fn failure(&mut self, error: ApiError, failed: impl FnOnce(&str) -> String) {
         self.error(crate::failure::not_done(failed)(error).message);
     }

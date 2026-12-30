@@ -85,11 +85,9 @@ impl Core {
         ];
         if let Some(folder) = deleted.into_iter().find_map(Result::err) {
             let shown = folder.display().to_string();
-            return Err(ApiError::new(
-                ryn_api::ErrorKind::Io,
-                text!("core-library-folder-stays", folder = shown.as_str()),
-            )
-            .marked(ryn_api::ErrorMark::SaysWhatFailed));
+            let stays = text!("core-library-folder-stays", folder = shown.as_str());
+            let error = ApiError::new(ryn_api::ErrorKind::Io, stays);
+            return Err(error.marked(ryn_api::ErrorMark::SaysWhatFailed));
         }
         audiobooks
     }

@@ -89,7 +89,7 @@ impl SettingsWindow {
     }
 
     /// The end of the app does not wait for it: a change that the user makes goes to
-    /// [`Self::change`]. `failed` gives the sentence of what was not done, with the reason after it.
+    /// [`Self::change`].
     pub(super) fn call<T: Send + 'static>(
         &mut self,
         failed: impl FnOnce(&str) -> String + Send + 'static,
@@ -121,7 +121,6 @@ impl SettingsWindow {
         );
     }
 
-    /// If Settings closes before the end, the windows get the change of `closed`.
     pub(super) fn run_past_close<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
@@ -253,7 +252,6 @@ impl SettingsWindow {
     }
 }
 
-/// The change for the windows after Settings closed. The error says what was not done.
 pub(super) fn after_close<T>(
     reply: ApiResult<T>,
     told: impl FnOnce(&T) -> Option<Change>,
