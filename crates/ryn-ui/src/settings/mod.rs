@@ -223,7 +223,6 @@ pub enum Slider {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SlidBy {
-    /// A click or a key.
     Press,
     Drag,
 }

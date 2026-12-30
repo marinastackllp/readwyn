@@ -11,7 +11,6 @@ const HEART: &str = "natural-heart";
 const CORI: &str = "standard-cori";
 const BOOK: BookId = BookId(7);
 
-/// The automatic voice of its book is Heart.
 #[derive(Default)]
 struct Library {
     narrated: bool,

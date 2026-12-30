@@ -58,7 +58,6 @@ fn opened(
     (backend, view, vcx)
 }
 
-/// It presses the slider near its end, drags in the same stop, and lets go.
 fn press_end(slider: Slider, view: &Entity<SettingsWindow>, vcx: &mut VisualTestContext) {
     let bounds = view.read_with(vcx, |v, _| v.slider_bounds.borrow()[&slider]);
     let at = gpui::point(bounds.right() - px(1.), bounds.center().y);
