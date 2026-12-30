@@ -557,6 +557,58 @@ fn a_test_passes_by_name_only_in_a_run_that_ended() {
 }
 
 #[test]
+fn each_run_of_the_doctests_of_a_crate_has_its_own_count() {
+    let first = "   Doc-tests x\n\nrunning 2 tests\ntest src/a.rs - a (line 3) ... ok\n\
+                 test src/a.rs - b (line 9) ... ok\n\n\
+                 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+    let second = "running 1 test\ntest src/a.rs - c (line 20) - compile fail ... ok\n\n\
+                  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let failed = second
+        .replace("ok. 1 passed; 0 failed", "FAILED. 0 passed; 1 failed")
+        .replace("... ok", "... FAILED");
+    let rerun = "error: doctest failed, to rerun pass `-p x --doc`\n";
+    let signal = "Caused by:\n  process didn't exit successfully: `x` (signal: 6, SIGABRT)\n";
+    let child = "running 1 test\ntest src/a.rs - c (line 20) - compile fail ... ok\n";
+    for (form, log, passes, ended) in [
+        ("both pass", format!("{first}{second}"), 3, true),
+        (
+            "the second fails",
+            format!("{first}{failed}{rerun}"),
+            2,
+            false,
+        ),
+        (
+            "the second has no result",
+            format!("{first}{child}{rerun}{signal}"),
+            0,
+            false,
+        ),
+        ("no line of cargo", format!("{first}{child}"), 0, false),
+        (
+            "a crash after both",
+            format!("{first}{second}{rerun}{signal}"),
+            0,
+            false,
+        ),
+        (
+            "a run inside a run",
+            format!("{first}running 1 test\n{second}"),
+            0,
+            false,
+        ),
+        (
+            "a lost test",
+            format!("{first}{}", second.replace("1 test", "2 tests")),
+            0,
+            false,
+        ),
+    ] {
+        assert_eq!(passed_tests(&log).len(), passes, "{form}: {log}");
+        assert_eq!(!ended_binaries(&log).is_empty(), ended, "{form}: {log}");
+    }
+}
+
+#[test]
 fn a_filtered_run_ends_no_run() {
     let filtered = "\
      Running unittests src/lib.rs (target/debug/deps/ryn_core-0123abcd)

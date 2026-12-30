@@ -1566,3 +1566,19 @@ fn a_test_that_failed_in_a_group_does_not_pass_by_its_name_in_a_later_group() {
         ]
     );
 }
+
+#[test]
+fn the_passed_doctests_of_two_runs_of_one_crate_confirm_their_finding() {
+    let log = "   Doc-tests ryn_land\n\nrunning 2 tests\n\
+        test src/calls.rs - calls (line 32) ... ok\ntest src/calls.rs - calls::x (line 60) ... ok\n\n\
+        test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\n\
+        running 1 test\ntest src/calls.rs - calls (line 8) - compile fail ... ok\n\n\
+        test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s\n\n\
+        all doctests ran in 0.41s; merged doctests compilation took 0.35s\nryn-repair: status 0\n";
+    let names = [
+        "ryn_land doc src/calls.rs - calls (line 32)",
+        "ryn_land doc src/calls.rs - gone (line 4)",
+    ];
+    let (_dir, _store, tally, id) = after_a_run_of_a_group(&[], &names, &[], log, 0);
+    assert_eq!(tally.confirmed, names.map(id));
+}
