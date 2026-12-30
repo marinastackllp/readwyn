@@ -717,6 +717,10 @@ impl SettingsWindow {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
             }
+            Change::VoiceOfSettingsNotStored(why) => {
+                self.state.message = Some(why.clone());
+                cx.notify();
+            }
             Change::HighlightDeleted(_)
             | Change::HighlightStoredAfterClose(_)
             | Change::HighlightNotStored(_)

@@ -100,3 +100,10 @@ covers-changed-since = { $count ->
     [many] { $shown } okładek zmieniło się od czasu wyszukiwania i zostaje.
    *[other] { $shown } okładki zmieniło się od czasu wyszukiwania i zostaje.
 }
+covers-gone = { $count ->
+    [one] Nie udało się zapisać 1 okładki. Pobierz ją ponownie.
+    [few] Nie udało się zapisać { $shown } okładek. Pobierz je ponownie.
+    [many] Nie udało się zapisać { $shown } okładek. Pobierz je ponownie.
+   *[other] Nie udało się zapisać { $shown } okładki. Pobierz je ponownie.
+}
+covers-not-replaced = Nie zastąpiono okładek. { $reason }

@@ -158,6 +158,14 @@ pub struct EditReport {
     pub changed_fields: Vec<String>,
 }
 
+/// The ticked items of a book that is not in the library any more are in no count.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppliedFound {
+    pub saved: u32,
+    pub changed_since: u32,
+    pub covers_gone: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MetadataLookup {
     pub sources_used: Vec<String>,
@@ -508,6 +516,22 @@ pub fn pubdate_year(pubdate: Option<&str>) -> Option<String> {
     year.chars()
         .all(|c| c.is_ascii_digit())
         .then(|| year.to_owned())
+}
+
+/// The key of an identifier. "ISBN" and "isbn" are one key, in each script.
+pub fn identifier_key(scheme: &str) -> String {
+    scheme.trim().to_lowercase()
+}
+
+/// A library can hold a scheme that an older rule made, so the search compares both sides.
+pub fn stored_scheme<'a>(
+    identifiers: &'a BTreeMap<String, String>,
+    scheme: &str,
+) -> Option<&'a str> {
+    let key = identifier_key(scheme);
+    let stored = identifiers.get_key_value(scheme.trim());
+    let stored = stored.or_else(|| identifiers.iter().find(|(s, _)| identifier_key(s) == key));
+    stored.map(|(stored, _)| stored.as_str())
 }
 
 #[cfg(test)]

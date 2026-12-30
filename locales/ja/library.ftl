@@ -257,3 +257,4 @@ library-libraries = { $count ->
    *[other] { $shown }個のライブラリ
 }
 library-offline-count = オフライン{ $count }冊
+library-list-not-updated = 本のリストは更新されませんでした。{ $reason }

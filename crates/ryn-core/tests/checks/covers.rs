@@ -6,8 +6,8 @@ use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, data_folder, ended_job, jo
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::{
-    BookEdit, BookId, CoverKept, CoverOrigin, CoverSize, CoverSource, ErrorKind, JobId, JobKind,
-    JobState, LibraryId,
+    AppliedFound, BookEdit, BookId, CoverKept, CoverOrigin, CoverSize, CoverSource, ErrorKind,
+    JobId, JobKind, JobState, LibraryId,
 };
 use ryn_fixtures::books;
 use ryn_http::{Method, Response};
@@ -401,7 +401,10 @@ fn applying_the_review_replaces_only_the_ticked_covers() {
     let found = env.core.found_covers(job.id).unwrap();
     assert_eq!(found.changes.len(), 2);
 
-    assert_eq!(env.core.apply_found_covers(job.id, &[DUNE]).unwrap(), 1);
+    assert_eq!(
+        env.core.apply_found_covers(job.id, &[DUNE]).unwrap().saved,
+        1
+    );
 
     assert_eq!(cover_size(&env, &lib, DUNE), (400, 600));
     assert_eq!(
@@ -426,7 +429,10 @@ fn applying_the_review_records_the_source_of_each_cover() {
     ended_job(&env.core, job.id);
     assert_eq!(details_from(&env, &lib, DUNE), None);
 
-    assert_eq!(env.core.apply_found_covers(job.id, &[DUNE]).unwrap(), 1);
+    assert_eq!(
+        env.core.apply_found_covers(job.id, &[DUNE]).unwrap().saved,
+        1
+    );
 
     assert_eq!(
         details_from(&env, &lib, DUNE),
@@ -463,7 +469,12 @@ fn a_cover_that_changed_since_the_run_stays() {
     ended_job(&env.core, job.id);
     choose_cover(&env, &lib, DUNE, 90, 135);
 
-    assert_eq!(env.core.apply_found_covers(job.id, &[DUNE]).unwrap(), 0);
+    let applied = env.core.apply_found_covers(job.id, &[DUNE]).unwrap();
+    let expected = AppliedFound {
+        changed_since: 1,
+        ..AppliedFound::default()
+    };
+    assert_eq!(applied, expected);
     assert_eq!(cover_size(&env, &lib, DUNE), (90, 135));
 }
 
@@ -491,10 +502,13 @@ fn applying_the_review_saves_the_covers_that_it_has_when_one_cover_file_is_gone(
     assert_ne!(dune.found, emma.found);
     std::fs::remove_file(&dune.found).unwrap();
 
-    assert_eq!(
-        env.core.apply_found_covers(job.id, &[DUNE, EMMA]).unwrap(),
-        1
-    );
+    let applied = env.core.apply_found_covers(job.id, &[DUNE, EMMA]).unwrap();
+    let expected = AppliedFound {
+        saved: 1,
+        covers_gone: 1,
+        ..AppliedFound::default()
+    };
+    assert_eq!(applied, expected);
 
     assert_eq!(cover_size(&env, &lib, EMMA), (400, 600));
     assert_eq!(
@@ -579,10 +593,12 @@ fn a_book_removed_since_the_run_is_left_out_of_the_review() {
     ended_job(&env.core, job.id);
     env.core.remove_book(&lib, EMMA).unwrap();
 
-    assert_eq!(
-        env.core.apply_found_covers(job.id, &[DUNE, EMMA]).unwrap(),
-        1
-    );
+    let applied = env.core.apply_found_covers(job.id, &[DUNE, EMMA]).unwrap();
+    let expected = AppliedFound {
+        saved: 1,
+        ..AppliedFound::default()
+    };
+    assert_eq!(applied, expected);
     assert_eq!(cover_size(&env, &lib, DUNE), (400, 600));
 }
 

@@ -4,12 +4,15 @@ use ryn_api::{
     HighlightHits, LibraryId, PlacedHighlight, ReaderBook, ReaderSettings,
 };
 
+use ryn_text::text;
+
 use crate::book::highlights::with_reader_pages;
 
 use super::state::{
     ExportRequest, NotebookSelect, SpeechRequest, WordsReply, WordsRequest, dictionary_ready,
     ready_dictionaries,
 };
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 pub fn load_notebook_books(backend: &dyn Backend, library: &LibraryId) -> ApiResult<Vec<BookRow>> {
@@ -41,7 +44,9 @@ pub fn select_notebook_book(
 
 pub fn begin_remove_words(stores: &OpenStores, terms: Vec<String>) -> OpenStore<ApiResult<()>> {
     stores.begin_change(Touched::words(&terms), move |backend| {
-        backend.remove_words(&terms)
+        backend.remove_words(&terms).map_err(not_done(|reason| {
+            text!("reader-word-not-removed", reason = reason)
+        }))
     })
 }
 

@@ -118,3 +118,5 @@ smart-delete-hand-message = { $count ->
    *[other] op elke computer
 }. Dit kan niet ongedaan worden gemaakt.
 smart-delete-confirm = Verwijder plank
+smart-not-saved = De plank is niet bewaard. { $reason }
+smart-not-deleted = De plank is niet verwijderd. { $reason }

@@ -189,3 +189,4 @@ edit-dialog-spoken = 編輯 { $title } 的詳細資訊，{ $authors } 著
 edit-dialog-spoken-no-author = 編輯 { $title } 的詳細資訊
 edit-reader-closed-spoken = 閱讀器已關閉。編輯詳細資訊會在書籍頁面上方打開。
 edit-dialog-keys = 在欄位中按 Return 鍵會儲存。描述之後的更多詳細資訊按鈕會顯示其他欄位。在儲存按鈕之後，按 Tab 鍵會依序前往取得詳細資訊按鈕和封面。
+edit-not-saved = 未能儲存詳細資訊。{ $reason }

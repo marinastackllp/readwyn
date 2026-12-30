@@ -273,7 +273,10 @@ health-fetch-saved = { $count ->
    *[other] 已保存 { $shown } 项详细信息。
 }
 health-fetch-saved-left-out = { $count ->
-   *[other] { $saved }有 { $shown } 项详细信息未保存：字段已有值，或图书已不在书库中。
+   *[other] { $saved }有 { $shown } 项详细信息未保存：字段已有值。
+}
+health-fetch-covers-gone = { $count ->
+   *[other] 有 { $shown } 张封面未能保存。请重新获取。
 }
 health-panel-reading-files = 正在读取书库中的文件：还剩 { $left } 个。
 health-panel-files-not-read = { $count ->
@@ -286,3 +289,4 @@ health-panel-books = { $count ->
    *[other] { $count } 本书
 }
 health-panel-from-book = 来自《{ $title }》
+health-not-merged = 图书未能合并。{ $reason }

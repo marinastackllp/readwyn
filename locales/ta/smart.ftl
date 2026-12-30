@@ -118,3 +118,5 @@ smart-delete-hand-message = { $count ->
    *[other] ஆனால் ஒவ்வொரு கணினியிலும் இந்த அலமாரியிலிருந்து வெளியேறும்
 }. இதைச் செயல்தவிர்க்க முடியாது.
 smart-delete-confirm = அலமாரியை நீக்கு
+smart-not-saved = அலமாரி சேமிக்கப்படவில்லை. { $reason }
+smart-not-deleted = அலமாரி நீக்கப்படவில்லை. { $reason }

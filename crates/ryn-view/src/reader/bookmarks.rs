@@ -1,5 +1,6 @@
 use ryn_api::{
-    ApiResult, Backend, BookId, Bookmark, LibraryId, ReadingPosition, ReadingView, Timestamp,
+    ApiError, ApiResult, Backend, BookId, Bookmark, LibraryId, ReadingPosition, ReadingView,
+    Timestamp,
 };
 
 use ryn_text::text;
@@ -160,7 +161,12 @@ pub struct RemovedBookmarks {
 }
 
 pub fn add_bookmark(backend: &dyn Backend, request: &AddBookmark) -> ApiResult<Bookmark> {
-    backend.add_bookmark(&request.library, request.book, &request.position)
+    backend
+        .add_bookmark(&request.library, request.book, &request.position)
+        .map_err(|error| ApiError {
+            message: ryn_text::text!("reader-bookmark-not-saved", reason = error.message.as_str()),
+            ..error
+        })
 }
 
 pub fn remove_bookmarks(backend: &dyn Backend, request: RemoveBookmarks) -> RemovedBookmarks {
@@ -169,7 +175,13 @@ pub fn remove_bookmarks(backend: &dyn Backend, request: RemoveBookmarks) -> Remo
         if let Err(error) = backend.remove_bookmark(&request.library, request.book, &id) {
             return RemovedBookmarks {
                 ids,
-                gone: Err(error),
+                gone: Err(ApiError {
+                    message: ryn_text::text!(
+                        "reader-bookmark-not-removed",
+                        reason = error.message.as_str()
+                    ),
+                    ..error
+                }),
             };
         }
         ids.push(id);

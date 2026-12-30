@@ -220,7 +220,6 @@ impl LibraryWindow {
             return;
         };
         let job = request.job;
-        let ticked = request.picks.len();
         window.focus(&self.focus.main);
         let stores = open_stores(cx);
         let store = ryn_view::health::actions::begin_save_details(&stores, &library, request);
@@ -231,7 +230,7 @@ impl LibraryWindow {
             move |view, reply, cx| match view
                 .state
                 .details_of(&library)
-                .apply_saved_details(job, reply, ticked)
+                .apply_saved_details(job, reply)
             {
                 Ok(then) => view.review_saved(then, cx),
                 Err(error) => view.state.notices.error(error.message),

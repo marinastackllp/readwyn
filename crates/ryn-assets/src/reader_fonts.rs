@@ -174,7 +174,10 @@ fn remove_of_with(
     unlink: impl Fn(&Path) -> io::Result<()>,
     sync: impl Fn(&Path) -> io::Result<()>,
 ) -> ApiResult<()> {
-    let not_removed = || ApiError::new(ErrorKind::Io, text!("core-font-not-removed"));
+    let not_removed = || {
+        ApiError::new(ErrorKind::Io, text!("core-font-not-removed"))
+            .marked(ryn_api::ErrorMark::SaysWhatFailed)
+    };
     let mut removed_by_another: Option<&Path> = None;
     for file in files {
         let face = match read_stored_face(file) {

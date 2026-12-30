@@ -4,11 +4,12 @@ use ryn_host::TestHost;
 
 use super::*;
 
-struct TestHealthHost {
-    host: TestHost,
-    health: KnownHealth,
-    thumbs: KnownThumbs,
-    runs: Mutex<Vec<Vec<(PathBuf, AddMode)>>>,
+pub(super) struct TestHealthHost {
+    pub host: TestHost,
+    pub health: KnownHealth,
+    pub thumbs: KnownThumbs,
+    pub runs: Mutex<Vec<Vec<(PathBuf, AddMode)>>>,
+    pub after_a_merge: Option<ApiError>,
 }
 
 ryn_host::forward_host!(TestHealthHost, host);
@@ -60,13 +61,13 @@ impl HealthHost for TestHealthHost {
     }
 
     fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
-        unreachable!("the add reads no detail")
+        Err(self.after_a_merge.clone().expect("the add reads no detail"))
     }
 
     fn forget_comics(&self, _: &LibraryId, _: &[String]) {}
 
     fn detect_voice(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
-        Ok(())
+        self.after_a_merge.clone().map_or(Ok(()), Err)
     }
 }
 
@@ -77,6 +78,7 @@ fn a_file_whose_match_is_gone_at_the_end_of_the_run_is_checked_again() {
         health: KnownHealth::default(),
         thumbs: KnownThumbs::default(),
         runs: Mutex::new(Vec::new()),
+        after_a_merge: None,
     };
     let library = host.host.add_library("main");
     let file = (PathBuf::from("dune.epub"), AddMode::Check);

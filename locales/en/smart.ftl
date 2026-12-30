@@ -161,3 +161,8 @@ smart-delete-hand-message = { $count ->
    *[other] on every computer
 }. This can’t be undone.
 smart-delete-confirm = Delete shelf
+# The errors of the sheet of a shelf.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
+# message of core.ftl about the shelf.
+smart-not-saved = The shelf was not saved. { $reason }
+smart-not-deleted = The shelf was not deleted. { $reason }

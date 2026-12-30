@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, ApiResult, BookDetail, BookId, CoverChange, CoverImage, CoverKept, CoverOrigin,
-    CoverSize, FoundCovers, Job, JobId, JobKind, JobState, KeptCover, LibraryId,
+    ApiError, ApiResult, AppliedFound, BookDetail, BookId, CoverChange, CoverImage, CoverKept,
+    CoverOrigin, CoverSize, FoundCovers, Job, JobId, JobKind, JobState, KeptCover, LibraryId,
 };
 use ryn_host::shared_work::END_STAYS;
 use ryn_store::{Event, Store};
@@ -502,7 +502,7 @@ impl dyn DetailsHost + '_ {
         Ok(self.run_of(job)?.lock().found.clone())
     }
 
-    pub fn apply_found(&self, job: JobId, books: &[BookId]) -> ApiResult<u32> {
+    pub fn apply_found(&self, job: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {
         let run = self.run_of(job)?;
         let (library, picked) = {
             let run = run.lock();
@@ -527,19 +527,22 @@ impl dyn DetailsHost + '_ {
         }
         // Read and store the covers without the library lock: the review can hold every book of the
         // library.
+        let mut applied = AppliedFound::default();
         let (picked, blobs) = self.with_store(&library, |store| {
-            let picked: Vec<_> = picked
-                .into_iter()
-                .filter(|(book, _, at_start, _)| {
-                    self.detail(store, *book)
-                        .is_ok_and(|d| d.row.cover_path == *at_start)
-                })
-                .collect();
-            Ok((picked, store.blobs().clone()))
+            let mut unchanged = Vec::with_capacity(picked.len());
+            for pick in picked {
+                match self.detail(store, pick.0) {
+                    Ok(detail) if detail.row.cover_path == pick.2 => unchanged.push(pick),
+                    Ok(_) => applied.changed_since += 1,
+                    Err(_) => {}
+                }
+            }
+            Ok((unchanged, store.blobs().clone()))
         })?;
         let mut stored = Vec::with_capacity(picked.len());
         for (book, file, at_start, source) in picked {
             let Some(bytes) = read_found(&file)? else {
+                applied.covers_gone += 1;
                 continue;
             };
             let extension = file
@@ -552,13 +555,13 @@ impl dyn DetailsHost + '_ {
         }
         self.with_store(&library, |store| {
             let mut events = Vec::new();
-            let mut count = 0;
             for (book, at_start, blob, source) in stored {
                 // The cover may have changed while the found covers were stored.
                 let Ok(detail) = self.detail(store, book) else {
                     continue;
                 };
                 if detail.row.cover_path != at_start {
+                    applied.changed_since += 1;
                     continue;
                 }
                 events.push(Event::CoverSet {
@@ -571,12 +574,12 @@ impl dyn DetailsHost + '_ {
                     sources: vec![source],
                     at: store.now(),
                 });
-                count += 1;
+                applied.saved += 1;
             }
             if !events.is_empty() {
                 append(store, events)?;
             }
-            Ok(count)
+            Ok(applied)
         })
     }
 }
