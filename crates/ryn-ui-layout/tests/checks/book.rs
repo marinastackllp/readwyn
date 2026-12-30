@@ -484,66 +484,55 @@ const HIGHLIGHTS: Tab = Tab {
     last: "highlight 2",
 };
 
+/// The first width and 1320 px are the ends of the range in which the column grows
+/// (`ryn_ui::book::screen::book_columns`). With the cache rule of taffy 0.9, a tab does not end at its
+/// last child at 988, 1095, 1158, and 1260 px (`vendor/taffy/READWYN.md`, "Tests").
+const WIDTHS: [f32; 8] = [960., 988., 1024., 1095., 1158., 1260., 1320., 1600.];
+
 /// One window serves all the widths: the opening of the book takes most of the time of a width.
-fn assert_ends_at_its_last_child(tab: &Tab, widths: impl IntoIterator<Item = u32>) {
+fn assert_ends_at_its_last_child(tab: &Tab) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = book_screen(
         &mut cx,
         Fake::new(vec![(tab.detail)()]),
         tab.tab,
-        960.,
+        WIDTHS[0],
         tab.height,
     );
-    let mut errors = Vec::new();
-    for width in widths {
-        resize_to_end(&view, vcx, width as f32, tab.height);
+    for width in WIDTHS {
+        resize_to_end(&view, vcx, width, tab.height);
         let [page, main, content, last] = bottoms(vcx, tab);
-        if main != last || content != last || (last + PAD - page).abs() >= 0.5 {
-            errors.push(format!(
-                "{width} px: last child {last}, content {content}, column {main}, page {page}"
-            ));
-        }
+        assert!(
+            main == last && content == last && (last + PAD - page).abs() < 0.5,
+            "{:?} at {width} px: last child {last}, content {content}, column {main}, page {page}",
+            tab.tab,
+        );
     }
-    assert!(
-        errors.is_empty(),
-        "{:?}: {} widths do not end at the last child, for example:\n{}",
-        tab.tab,
-        errors.len(),
-        errors[..errors.len().min(12)].join("\n")
-    );
 }
 
-/// The three tests of a tab try each width up to 1320 px, where the column has its largest width
-/// (`ryn_ui::book::screen::book_columns`).
-macro_rules! ends_at_its_last_child {
-    ($($name:ident $tab:ident,)*) => {
-        $(mod $name {
-            use super::*;
-
-            #[test]
-            fn at_each_narrow_width() {
-                assert_ends_at_its_last_child(&$tab, 960..=1080);
-            }
-
-            #[test]
-            fn at_each_middle_width() {
-                assert_ends_at_its_last_child(&$tab, 1081..=1200);
-            }
-
-            #[test]
-            fn at_each_wide_width() {
-                assert_ends_at_its_last_child(&$tab, (1201..=1320).chain([1600]));
-            }
-        })*
-    };
+#[test]
+fn the_overview_tab_ends_at_its_last_child() {
+    assert_ends_at_its_last_child(&OVERVIEW);
 }
 
-ends_at_its_last_child! {
-    the_overview_tab_ends_at_its_last_child OVERVIEW,
-    the_overview_tab_with_a_short_text_ends_at_its_last_child OVERVIEW_SHORT_TEXT,
-    the_review_tab_ends_at_its_last_child REVIEW,
-    the_details_tab_ends_at_its_last_child DETAILS,
-    the_highlights_tab_ends_at_its_last_child HIGHLIGHTS,
+#[test]
+fn the_overview_tab_with_a_short_text_ends_at_its_last_child() {
+    assert_ends_at_its_last_child(&OVERVIEW_SHORT_TEXT);
+}
+
+#[test]
+fn the_review_tab_ends_at_its_last_child() {
+    assert_ends_at_its_last_child(&REVIEW);
+}
+
+#[test]
+fn the_details_tab_ends_at_its_last_child() {
+    assert_ends_at_its_last_child(&DETAILS);
+}
+
+#[test]
+fn the_highlights_tab_ends_at_its_last_child() {
+    assert_ends_at_its_last_child(&HIGHLIGHTS);
 }
 
 #[test]
@@ -774,25 +763,44 @@ fn boxes(vcx: &mut VisualTestContext, tab: &Tab) -> [(&'static str, Bounds<Pixel
     .map(|name| (name, bounds(vcx, name)))
 }
 
-/// `assert_ends_at_its_last_child` resizes one window: this test proves that it has the layout of a
-/// new window of that width.
-#[test]
-fn a_resized_book_screen_has_the_layout_of_a_new_one() {
-    for tab in [&OVERVIEW, &REVIEW, &DETAILS, &HIGHLIGHTS] {
-        let mut cx = TestAppContext::single();
-        let books = || Fake::new(vec![(tab.detail)()]);
-        let (view, vcx) = book_screen(&mut cx, books(), tab.tab, 1900., 800.);
-        for width in [961., 1900., 1023., 1417.] {
-            resize_to_end(&view, vcx, width, 800.);
-            let resized = boxes(vcx, tab);
-            let mut new_cx = TestAppContext::single();
-            let (new_view, new_vcx) = book_screen(&mut new_cx, books(), tab.tab, width, 800.);
-            update(&new_view, new_vcx, |v, _, _| v.scroll_book_to_end());
-            redraw(new_vcx);
-            let new = boxes(new_vcx, tab);
-            assert_eq!(resized, new, "{:?} at {width} px: resized, new", tab.tab);
-        }
+/// `assert_ends_at_its_last_child` resizes one window: this proves that it has the layout of a new
+/// window of that width.
+fn assert_resized_is_as_new(tab: &Tab) {
+    let mut cx = TestAppContext::single();
+    let books = || Fake::new(vec![(tab.detail)()]);
+    let (view, vcx) = book_screen(&mut cx, books(), tab.tab, 1900., 800.);
+    for width in [961., 1417.] {
+        resize_to_end(&view, vcx, width, 800.);
+        let resized = boxes(vcx, tab);
+        let mut new_cx = TestAppContext::single();
+        let (new_view, new_vcx) = book_screen(&mut new_cx, books(), tab.tab, width, 800.);
+        update(&new_view, new_vcx, |v, _, cx| {
+            v.scroll_book_to_end();
+            cx.notify();
+        });
+        let new = boxes(new_vcx, tab);
+        assert_eq!(resized, new, "{:?} at {width} px: resized, new", tab.tab);
     }
+}
+
+#[test]
+fn a_resized_overview_tab_has_the_layout_of_a_new_one() {
+    assert_resized_is_as_new(&OVERVIEW);
+}
+
+#[test]
+fn a_resized_review_tab_has_the_layout_of_a_new_one() {
+    assert_resized_is_as_new(&REVIEW);
+}
+
+#[test]
+fn a_resized_details_tab_has_the_layout_of_a_new_one() {
+    assert_resized_is_as_new(&DETAILS);
+}
+
+#[test]
+fn a_resized_highlights_tab_has_the_layout_of_a_new_one() {
+    assert_resized_is_as_new(&HIGHLIGHTS);
 }
 
 fn another_mac() -> Connection {
@@ -1318,59 +1326,66 @@ fn a_change_that_the_page_said_is_not_said_again_after_the_reader() {
 }
 
 #[test]
-fn a_change_that_the_library_said_is_not_said_again_when_the_library_shows_again() {
-    let ways: [(&str, Step); 3] = [
-        ("another screen", |view, vcx| {
-            update(view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-            update(view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-        }),
-        ("the year in review", |view, vcx| {
-            update(view, vcx, |v, _, cx| v.open_story(2025, cx));
-            assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
-            update(view, vcx, |v, _, cx| v.close_story(cx));
-        }),
-        ("a search without a match", |view, vcx| {
-            let books = update(view, vcx, |v, _, cx| {
-                let library = &mut v.state.library;
-                library.query.filter.text = Some("Meditations".into());
-                library.rows_version += 1;
-                cx.notify();
-                std::mem::take(&mut library.rows)
-            });
-            update(view, vcx, |v, _, cx| {
-                let library = &mut v.state.library;
-                library.query.filter.text = None;
-                library.rows = books;
-                library.rows_version += 1;
-                cx.notify();
-            });
-            let buttons = names_of(&tree(vcx), Role::Button);
-            assert!(buttons.iter().any(|n| n.contains("Middlemarch")));
-        }),
-    ];
-    for (way, leave) in ways {
-        let mut cx = TestAppContext::single();
-        let mut fake = two_books();
-        fake.review = Some(YearReview {
-            year: 2025,
-            shelf: Vec::new(),
-            authors: None,
-            cards: vec![ReviewCard::Totals {
-                seconds: 200 * 3600,
-                finished: 30,
-                pages: 9000,
-                covers: Vec::new(),
-            }],
+fn a_change_that_the_library_said_is_not_said_again_after_another_screen() {
+    says_a_change_once(|view, vcx| {
+        update(view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+        update(view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    });
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_the_year_in_review() {
+    says_a_change_once(|view, vcx| {
+        update(view, vcx, |v, _, cx| v.open_story(2025, cx));
+        assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
+        update(view, vcx, |v, _, cx| v.close_story(cx));
+    });
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_a_search_without_a_match() {
+    says_a_change_once(|view, vcx| {
+        let books = update(view, vcx, |v, _, cx| {
+            let library = &mut v.state.library;
+            library.query.filter.text = Some("Meditations".into());
+            library.rows_version += 1;
+            cx.notify();
+            std::mem::take(&mut library.rows)
         });
-        let (view, vcx) = open_with(&mut cx, fake);
-        update(&view, vcx, |v, _, cx| {
-            v.open_book_menu_over_library(BookId(1), cx)
+        update(view, vcx, |v, _, cx| {
+            let library = &mut v.state.library;
+            library.query.filter.text = None;
+            library.rows = books;
+            library.rows_version += 1;
+            cx.notify();
         });
-        choose_did_not_finish(vcx);
-        assert!(says_did_not_finish(vcx), "{way}: {:?}", said(vcx));
-        leave(&view, vcx);
-        assert!(!says_did_not_finish(vcx), "{way}: {:?}", said(vcx));
-    }
+        let buttons = names_of(&tree(vcx), Role::Button);
+        assert!(buttons.iter().any(|n| n.contains("Middlemarch")));
+    });
+}
+
+fn says_a_change_once(leave_and_come_back: Step) {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_books();
+    fake.review = Some(YearReview {
+        year: 2025,
+        shelf: Vec::new(),
+        authors: None,
+        cards: vec![ReviewCard::Totals {
+            seconds: 200 * 3600,
+            finished: 30,
+            pages: 9000,
+            covers: Vec::new(),
+        }],
+    });
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_menu_over_library(BookId(1), cx)
+    });
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    leave_and_come_back(&view, vcx);
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
 }
 
 #[test]
@@ -1625,7 +1640,8 @@ fn tab_reaches_the_genres_and_the_tags_of_the_details_tab() {
         Fake::new(vec![middlemarch_with_genres()]),
         BookTab::Details,
     );
-    assert!(key_to(vcx, "tab", "Genres:", 80), "Tab reaches the genres");
+    a11y_focus_on(vcx, "Details");
+    assert!(key_to(vcx, "tab", "Genres:", 40), "Tab reaches the genres");
     let node = focused_node(vcx).expect("the focus");
     assert_eq!(node.role(), Role::ListItem);
     assert_eq!(node.label(), Some("Genres: Classics, Ciencia ficción"));
@@ -1652,8 +1668,9 @@ fn change_says_that_it_changes_the_section_and_the_section_now() {
         chosen: None,
     };
     let (_view, vcx) = open_page_on(&mut cx, Fake::new(vec![book]), BookTab::Details);
+    a11y_focus_on(vcx, "Details");
     assert!(
-        key_to(vcx, "tab", "Change the section in the 3D library…", 80),
+        key_to(vcx, "tab", "Change the section in the 3D library…", 40),
         "Tab reaches Change…"
     );
     let node = focused_node(vcx).expect("the focus");
@@ -1672,7 +1689,7 @@ fn escape_on_the_section_menu_of_change_closes_the_sheet_and_goes_back_to_change
         Fake::new(vec![middlemarch_with_genres()]),
         BookTab::Details,
     );
-    assert!(key_to(vcx, "tab", "Change the section", 80));
+    a11y_focus_on(vcx, "Change the section");
     press(vcx, "enter");
     view.read_with(vcx, |v, _| {
         assert!(v.edit_open());

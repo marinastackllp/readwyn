@@ -111,5 +111,5 @@ filter = "all()"
 run-wrapper = "cpu"
 
 [[profile.default.overrides]]
-filter = "binary(generate) | (binary_id(ryn-scene3d::checks) & test(/^(dressing|bases|dressing_plain)::/)) | test(/every_source_epub_converts_to_mobi6|the_panel_of_a_library_of_60000_books|fuzz_scan_of_long_names_with_many_digit_runs|a_resized_book_screen_has_the_layout_of_a_new_one|the_committed_assets_are_what_the_program_makes|a_lookup_in_a_large_index_takes_a_few_milliseconds|a_save_of_1000_books_is_quick/)"
+filter = "binary(generate) | (binary_id(ryn-scene3d::checks) & test(/^(dressing|bases|dressing_plain)::/)) | test(/every_source_epub_converts_to_mobi6|the_panel_of_a_library_of_60000_books|fuzz_scan_of_long_names_with_many_digit_runs|the_committed_assets_are_what_the_program_makes|a_lookup_in_a_large_index_takes_a_few_milliseconds|a_save_of_1000_books_is_quick/)"
 priority = 50

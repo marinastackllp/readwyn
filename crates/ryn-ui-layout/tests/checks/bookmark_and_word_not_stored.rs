@@ -13,7 +13,7 @@ const OFFLINE: &str = "The other computer is offline.";
 
 type Step = fn(&mut TestAppContext, Fake, bool) -> (Entity<LibraryWindow>, &mut VisualTestContext);
 
-const STEPS: [(&str, Step); 5] = [
+const OF_A_BOOK: [(&str, Step); 3] = [
     ("a new bookmark of a book", |cx, fake, close| {
         toggle_book_bookmark(cx, fake, Vec::new(), close)
     }),
@@ -24,6 +24,10 @@ const STEPS: [(&str, Step); 5] = [
         };
         toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
     }),
+    ("a saved word", toggle_word),
+];
+
+const OF_A_COMIC: [(&str, Step); 2] = [
     ("a new bookmark of a comic", |cx, fake, close| {
         toggle_comic_bookmark(cx, fake, comic(ReadingDirection::LeftToRight), close)
     }),
@@ -32,7 +36,6 @@ const STEPS: [(&str, Step); 5] = [
         comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
         toggle_comic_bookmark(cx, fake, comic, close)
     }),
-    ("a saved word", toggle_word),
 ];
 
 fn bookmark(position: ReadingPosition) -> Bookmark {
@@ -140,20 +143,38 @@ fn messages(step: Step, fails: bool, close: bool) -> Vec<String> {
     names_of_role(vcx, Role::Alert)
 }
 
+fn each_step_shows(steps: &[(&str, Step)], fails: bool, close: bool, wanted: &[&str]) {
+    for (what, step) in steps {
+        assert_eq!(messages(*step, fails, close), wanted, "{what}");
+    }
+}
+
 #[test]
 fn a_failed_store_after_the_book_closed_says_so_in_the_window() {
-    let shown = STEPS.map(|(what, step)| (what, messages(step, true, true)));
-    assert_eq!(shown, STEPS.map(|(what, _)| (what, vec![OFFLINE.into()])));
+    each_step_shows(&OF_A_BOOK, true, true, &[OFFLINE]);
+}
+
+#[test]
+fn a_failed_store_after_the_comic_closed_says_so_in_the_window() {
+    each_step_shows(&OF_A_COMIC, true, true, &[OFFLINE]);
 }
 
 #[test]
 fn a_failed_store_in_the_open_book_says_so_in_the_book() {
-    let shown = STEPS.map(|(what, step)| (what, messages(step, true, false)));
-    assert_eq!(shown, STEPS.map(|(what, _)| (what, vec![OFFLINE.into()])));
+    each_step_shows(&OF_A_BOOK, true, false, &[OFFLINE]);
+}
+
+#[test]
+fn a_failed_store_in_the_open_comic_says_so_in_the_comic() {
+    each_step_shows(&OF_A_COMIC, true, false, &[OFFLINE]);
 }
 
 #[test]
 fn a_store_that_works_after_the_book_closed_shows_no_message() {
-    let shown = STEPS.map(|(what, step)| (what, messages(step, false, true)));
-    assert_eq!(shown, STEPS.map(|(what, _)| (what, Vec::new())));
+    each_step_shows(&OF_A_BOOK, false, true, &[]);
+}
+
+#[test]
+fn a_store_that_works_after_the_comic_closed_shows_no_message() {
+    each_step_shows(&OF_A_COMIC, false, true, &[]);
 }
