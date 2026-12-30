@@ -641,3 +641,26 @@ fn a_failed_start_ends_only_the_status_of_its_own_wait() {
     listen.start_failed(&second);
     assert_eq!(listen.state.status, ListenStatus::Ended);
 }
+
+#[test]
+fn the_wait_stops_an_older_start_and_keeps_only_the_speed() {
+    let mut listen = ReaderListen::default();
+    let older = listen.begin_start();
+    listen.state = ListenState {
+        status: ListenStatus::Ended,
+        start: 10,
+        end: 50,
+        narrated: true,
+        speed: 1.5,
+        ..ListenState::default()
+    };
+    listen.await_page();
+    assert!(older.load(Ordering::SeqCst));
+    assert!(!listen.begin_start().load(Ordering::SeqCst));
+    let fresh = ListenState {
+        status: ListenStatus::Preparing,
+        speed: 1.5,
+        ..ListenState::default()
+    };
+    assert_eq!(listen.state, fresh);
+}

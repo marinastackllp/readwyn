@@ -158,7 +158,14 @@ impl ReaderListen {
 
     pub fn await_page(&mut self) {
         self.begin_open();
-        self.state.status = ListenStatus::Preparing;
+        // A start from before the wait would sound in it.
+        self.stopped.store(true, Ordering::SeqCst);
+        self.restart_follow();
+        self.state = ListenState {
+            status: ListenStatus::Preparing,
+            speed: self.state.speed,
+            ..ListenState::default()
+        };
         self.awaits_page = true;
     }
 
@@ -170,7 +177,7 @@ impl ReaderListen {
         self.state.status == ListenStatus::Paused
     }
 
-    /// The start takes what the person chose in the wait. True: the backend stores the choice.
+    /// True: the backend stores the choice.
     pub fn control_in_wait(&mut self, control: &ListenControl) -> bool {
         match control {
             ListenControl::Pause => self.state.status = ListenStatus::Paused,
@@ -436,19 +443,24 @@ impl ReaderListen {
         let Some(voice) = self.voices.iter().find(|v| v.id == voice).cloned() else {
             return false;
         };
-        if self.awaits_page {
-            self.next_start_voice = Some(voice.id.clone());
-        }
+        self.choose(Some(voice.id.clone()));
         self.state.voice = Some(voice);
         self.state.narration = false;
         self.state.automatic = !sets_book;
-        self.begin_choice();
         true
     }
 
     pub fn choose_narration(&mut self) {
         self.state.narration = true;
-        self.begin_choice();
+        self.choose(None);
+    }
+
+    fn choose(&mut self, voice: Option<String>) {
+        if self.awaits_page {
+            self.next_start_voice = voice;
+        } else {
+            self.begin_choice();
+        }
     }
 
     fn begin_choice(&mut self) {

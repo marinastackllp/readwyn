@@ -4,11 +4,11 @@ use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, opened_with, pass, p
 use super::*;
 use ryn_api::ListenState;
 
-type Act = fn(&mut ReaderView, &mut Context<ReaderView>);
+pub(super) type Act = fn(&mut ReaderView, &mut Context<ReaderView>);
 
 const RETRY: Duration = Duration::from_secs(7);
 
-fn finished_book<'a>(
+pub(super) fn finished_book<'a>(
     cx: &'a mut gpui::TestAppContext,
     book: Reads,
     view: ReadingView,
@@ -36,18 +36,18 @@ fn finished_book<'a>(
     }
 }
 
-fn end_of(book: &Reads) -> u32 {
+pub(super) fn end_of(book: &Reads) -> u32 {
     book.short.map_or(PARAGRAPHS, |(_, count)| count) * WORDS * 5
 }
 
-fn answers(book: &Reads) {
+pub(super) fn answers(book: &Reads) {
     *book.voice.lock().unwrap() = ListenState {
         status: ListenStatus::Preparing,
         ..ListenState::default()
     };
 }
 
-fn starts(listening: &Listening<'_>) -> Vec<((String, u32), Option<String>)> {
+pub(super) fn starts(listening: &Listening<'_>) -> Vec<((String, u32), Option<String>)> {
     let starts = listening.backend.starts.lock().unwrap();
     let start = |asked: &ryn_api::ListenRequest| {
         let from = (asked.from.chapter.clone(), asked.from.offset);
@@ -139,7 +139,7 @@ fn a_press_or_a_close_before_the_first_page_starts_no_voice(cx: &mut gpui::TestA
     }
 }
 
-fn state(listening: &mut Listening<'_>) -> (ListenStatus, f32) {
+pub(super) fn state(listening: &mut Listening<'_>) -> (ListenStatus, f32) {
     listening.reader.read_with(listening.cx, |reader, _| {
         let state = &reader.model.listen.state;
         (state.status.clone(), state.speed)
@@ -295,7 +295,6 @@ fn a_voice_that_comes_back_to_the_last_page_keeps_a_finished_book(
 
 in_each_view!(a_voice_that_comes_back_to_the_last_page_keeps_a_finished_book);
 
-/// The last chapter loads late, so the voice waits for its page.
 fn in_the_wait<'a>(cx: &'a mut gpui::TestAppContext, view: ReadingView) -> Listening<'a> {
     let book = Reads::default();
     answers(&book);
@@ -306,12 +305,26 @@ fn in_the_wait<'a>(cx: &'a mut gpui::TestAppContext, view: ReadingView) -> Liste
     })
 }
 
-fn the_page_loads(listening: &mut Listening<'_>) {
+pub(super) fn the_page_loads(listening: &mut Listening<'_>) {
     *listening.backend.failing.lock().unwrap() = None;
     pass(listening.cx, RETRY);
 }
 
-fn heart() -> Option<String> {
+pub(super) fn emma() -> ryn_api::VoiceOption {
+    ryn_api::VoiceOption {
+        id: "natural-emma".into(),
+        name: "Emma".into(),
+        tag: "en-GB".into(),
+        accent: "British".into(),
+        quality: ryn_api::VoiceQuality::Natural,
+        pack: "natural".into(),
+        ready: true,
+        prepares_ahead: false,
+        min_words: 0,
+    }
+}
+
+pub(super) fn heart() -> Option<String> {
     Some("natural-heart".to_owned())
 }
 
@@ -386,17 +399,7 @@ fn the_start_takes_the_voice_that_the_user_picks_in_the_wait(cx: &mut gpui::Test
         let mut listening = in_the_wait(cx, ReadingView::Pages);
         listening.act(|reader, cx| {
             reader.model.listen.read_only = read_only;
-            reader.model.listen.voices = vec![ryn_api::VoiceOption {
-                id: "natural-emma".into(),
-                name: "Emma".into(),
-                tag: "en-GB".into(),
-                accent: "British".into(),
-                quality: ryn_api::VoiceQuality::Natural,
-                pack: "natural".into(),
-                ready: true,
-                prepares_ahead: false,
-                min_words: 0,
-            }];
+            reader.model.listen.voices = vec![emma()];
             assert_eq!(reader.voice_sets_book(), !read_only);
             reader.listen_in_voice("natural-emma".into(), cx);
         });

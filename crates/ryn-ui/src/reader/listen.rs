@@ -143,7 +143,17 @@ impl ReaderView {
         self.finish_turn(cx);
         if self.model.awaits_last_page() {
             self.model.listen.await_page();
-            self.poll_listening(cx);
+            self.call_result(
+                cx,
+                |backend| listen::control(backend, &ListenControl::Stop),
+                |view, _, cx| {
+                    // The poll starts the voice, and a stop that ran after the start would end it.
+                    if view.model.listen.awaits_page() {
+                        view.poll_listening(cx);
+                    }
+                    true
+                },
+            );
             cx.notify();
             return;
         }
@@ -549,7 +559,14 @@ impl ReaderView {
     fn listen_control(&mut self, control: ListenControl, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
         cx.notify();
-        if self.model.listen.awaits_page() && !self.model.listen.control_in_wait(&control) {
+        if self.model.listen.awaits_page() {
+            if self.model.listen.control_in_wait(&control) {
+                let work = move |backend: &dyn Backend| {
+                    listen::control(backend, &control).map_err(setting_not_saved)
+                };
+                // The reply can be a state from before the start, which would close the player.
+                self.store(cx, Touched::listen_speed(), work, |_, _, _| {});
+            }
             return;
         }
         if control == ListenControl::Pause {
@@ -601,11 +618,12 @@ impl ReaderView {
         let library = library.filter(|_| self.voice_sets_book());
         let stores = open_stores(cx);
         let book = self.model.doc.book.book;
+        let then = (!self.model.listen.awaits_page()).then_some(then);
         let store = library.map(|of| listen::begin_voice_of_book(&stores, of, book, voice));
         background::run_past_close(
             &self.backend,
             cx,
-            move |backend| Some(listen::listen_after(backend, store, &then)),
+            move |backend| Some(listen::listen_after(backend, store, then.as_ref())),
             |view| !view.model.pages.closed,
             |view, after, cx| {
                 view.apply_voice_choice(after.reply);
@@ -616,9 +634,10 @@ impl ReaderView {
         );
     }
 
-    fn apply_voice_choice(&mut self, reply: ApiResult<ryn_api::ListenState>) {
+    fn apply_voice_choice(&mut self, reply: ApiResult<Option<ryn_api::ListenState>>) {
         match reply {
-            Ok(state) => {
+            Ok(None) => {}
+            Ok(Some(state)) => {
                 self.model.listen.apply_choice(state);
             }
             Err(error) => {
@@ -1393,6 +1412,10 @@ mod from_last_page_tests;
 #[cfg(test)]
 #[path = "listen_before_a_page_tests.rs"]
 mod before_a_page_tests;
+
+#[cfg(test)]
+#[path = "listen_wait_controls_tests.rs"]
+mod wait_controls_tests;
 
 #[cfg(test)]
 #[path = "listen_picture_page_tests.rs"]

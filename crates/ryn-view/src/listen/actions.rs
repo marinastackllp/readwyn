@@ -219,17 +219,20 @@ fn store_voice_of_book(
 
 pub struct ListenAfter {
     pub stored: ApiResult<()>,
-    pub reply: ApiResult<ListenState>,
+    /// `None`: no control was asked for.
+    pub reply: ApiResult<Option<ListenState>>,
 }
 
 pub fn listen_after(
     backend: &dyn Backend,
     voice_of_book: Option<OpenStore<ApiResult<()>>>,
-    then: &ListenControl,
+    then: Option<&ListenControl>,
 ) -> ListenAfter {
     let stored = voice_of_book.map_or(Ok(()), |store| store.store(backend));
     let stored = stored.map_err(setting_not_saved);
-    let reply = stored.clone().and_then(|()| control(backend, then));
+    let reply = stored
+        .clone()
+        .and_then(|()| then.map(|then| control(backend, then)).transpose());
     ListenAfter { stored, reply }
 }
 
