@@ -323,16 +323,35 @@ fn replace_needs_a_run_and_a_ticked_book() {
 
 #[test]
 fn a_replace_ends_the_run_and_counts_the_covers_that_stayed() {
-    for (replaced, toast) in [
-        (3, "Replaced 3 covers."),
+    for (saved, changed_since, covers_gone, toast) in [
+        (3, 0, 0, "Replaced 3 covers."),
         (
             2,
+            1,
+            0,
             "Replaced 2 covers. 1 cover changed since the search and stays.",
         ),
+        (
+            2,
+            0,
+            1,
+            "Replaced 2 covers. 1 cover could not be saved. Fetch it again.",
+        ),
+        (
+            1,
+            1,
+            2,
+            "Replaced 1 cover. 1 cover changed since the search and stays. 2 covers could not be saved. Fetch them again.",
+        ),
     ] {
+        let applied = AppliedFound {
+            saved,
+            changed_since,
+            covers_gone,
+        };
         let mut run = reviewing_run();
         assert_eq!(
-            run.apply_replaced(JobId(1), Ok(replaced), 3),
+            run.apply_replaced(JobId(1), Ok(applied)),
             Ok(ReviewSaved {
                 toast: toast.into(),
                 refresh: true,

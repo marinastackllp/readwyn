@@ -78,7 +78,8 @@ fn the_close_gives_the_failure_of_the_last_place() {
     };
     for (turned_to, last) in [(Some(40), None), (None, Some(40)), (Some(20), Some(40))] {
         let failure = failure(&shelf, &close(turned_to, last));
-        assert_eq!(failure.as_deref(), Some("no 40"), "{turned_to:?}, {last:?}");
+        let said = Some("Your place was not saved. no 40");
+        assert_eq!(failure.as_deref(), said, "{turned_to:?}, {last:?}");
     }
     assert_eq!(failure(&shelf, &close(Some(40), Some(80))), None);
 }

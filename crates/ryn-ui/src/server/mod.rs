@@ -2,6 +2,7 @@ use ryn_api::Connection;
 pub use ryn_view::server::ServerState;
 use ryn_view::server::{ConnectionFollowUp, QueuedFiles, VersionStep};
 use ryn_view::settings::state::{Tab, tray_hidden};
+use ryn_view::sync::DeviceOptionsRequest;
 
 use crate::window::prelude::*;
 
@@ -79,11 +80,11 @@ impl LibraryWindow {
                         }
                     });
                 }
-                if let Some(reader) = &self.reader {
+                for reader in self.reader.iter().chain(self.prepared_reader()) {
                     let settings = *settings;
                     reader.update(cx, |reader, cx| {
                         if reader.model.doc.settings != settings {
-                            reader.set_settings(settings, cx);
+                            reader.use_settings(settings, cx);
                         }
                     });
                 }
@@ -91,6 +92,7 @@ impl LibraryWindow {
             Change::Ereaders => {
                 let request = self.state.ereaders_changed_request();
                 let asked = request.clone();
+                let read = self.begin_options_read(request.load.key.as_deref(), cx);
                 self.call(
                     None,
                     cx,
@@ -99,28 +101,22 @@ impl LibraryWindow {
                             backend, &request,
                         ))
                     },
-                    move |view, reply, _| view.state.apply_ereaders_changed(&asked, reply),
+                    move |view, mut reply, cx| {
+                        if view.missed_a_choice(&asked.load, &read, cx) {
+                            reply.options = None;
+                        }
+                        view.state.apply_ereaders_changed(&asked, reply);
+                    },
                 );
             }
-            Change::EreaderOptions => {
-                let key = self.state.ereader_options_request();
-                let asked = key.clone();
-                self.call(
-                    None,
-                    cx,
-                    move |backend| {
-                        ryn_view::server::actions::load_ereader_options(backend, key.as_deref())
-                    },
-                    move |view, options, cx| {
-                        if view
-                            .state
-                            .apply_ereader_options(asked.as_deref(), options)
-                            .load_sync
-                        {
-                            view.load_sync(cx);
-                        }
-                    },
-                );
+            Change::EreaderOptions => self.load_options(cx),
+            Change::DefaultOptions(options) => {
+                let (key, options) = (None, *options);
+                let chosen = DeviceOptionsRequest { key, options };
+                self.state.sync.show_choice(&chosen);
+                // The window that stores it can fail to store it.
+                self.load_options_again(cx);
+                cx.notify();
             }
             // The library window made this change: it shows its devices already.
             Change::Devices(_) => {}
@@ -144,6 +140,11 @@ impl LibraryWindow {
             | Change::WordNotStored(why)
             | Change::SettingNotStored(why)
             | Change::PlaceNotStored(why) => self.say(why.clone(), true, cx),
+            Change::VoiceOfSettingsNotStored(why) => {
+                if crate::settings::window(cx).is_none() {
+                    self.say(why.clone(), true, cx);
+                }
+            }
             Change::Languages => {
                 self.load_languages(cx);
                 if let Some(reader) = &self.reader {

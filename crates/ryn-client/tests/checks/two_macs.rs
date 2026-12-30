@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection, CoverSource,
-    ErrorKind, FacetKind, FileContent, FileHash, FileOpening, Filter, HighlightChange,
+    Annotation, AppliedFound, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection,
+    CoverSource, ErrorKind, FacetKind, FileContent, FileHash, FileOpening, Filter, HighlightChange,
     HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
     PendingChanges, ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource,
     StatusFilter, Target, UpdateKind,
@@ -673,6 +673,29 @@ fn a_reading_mac_deletes_a_highlight_and_brings_it_back() {
         .restore_highlight(&library, book, &before[0])
         .unwrap();
     assert_eq!(a.client.book(&library, book).unwrap().annotations, before);
+}
+
+#[test]
+fn an_undo_in_a_kept_book_while_the_other_mac_is_away_gives_a_complete_message() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_a_book();
+    b.pair_with(&a, Level::Reading);
+    let highlight = highlighted(&b, &library, book);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    a.server.release();
+    b.client.open_reader(&library, book).unwrap();
+    let error = b
+        .client
+        .restore_highlight(&library, book, &highlight)
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        ryn_text::text!("client-highlight-cannot-come-back")
+    );
+    assert_eq!(error.mark, Some(ryn_api::ErrorMark::SaysWhatFailed));
 }
 
 #[test]
@@ -3516,9 +3539,9 @@ fn a_queue_that_cannot_go_still_gives_its_note_to_an_undo() {
 }
 
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
-    let lock = LibraryLock::try_take(&a.paths.app_support)
-        .unwrap()
-        .unwrap();
+    let lock = ryn_test_rules::waits::until_the_lock_is_free(|| {
+        LibraryLock::try_take(&a.paths.app_support).unwrap()
+    });
     let port = address.rsplit_once(':').unwrap().1.parse().unwrap();
     ServerConfig {
         enabled: true,
@@ -4902,7 +4925,8 @@ fn an_admin_mac_fetches_the_missing_details_on_the_mac_of_the_library() {
     assert!(found.changes.is_empty(), "{found:?}");
     assert_eq!(found.kept.len() as u32, findings.total);
     assert!(found.kept.iter().all(|k| k.reason == DetailsKept::NotFound));
-    assert_eq!(b.client.apply_found_details(job.id, &[]).unwrap(), 0);
+    let applied = b.client.apply_found_details(job.id, &[]).unwrap();
+    assert_eq!(applied, AppliedFound::default());
 }
 
 #[test]

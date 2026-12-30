@@ -37,7 +37,7 @@ impl HealthCalls for Core {
         &self,
         job: ryn_api::JobId,
         picks: &[ryn_api::health::FieldPick],
-    ) -> ApiResult<u32> {
+    ) -> ApiResult<ryn_api::AppliedFound> {
         self.as_details().apply_found_details_of(job, picks)
     }
 

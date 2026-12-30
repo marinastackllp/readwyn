@@ -9,7 +9,7 @@ use ryn_api::{
 
 use crate::book::BookTarget;
 use crate::open_stores::{OpenStore, OpenStores};
-use crate::reader::place::{PositionRequest, change_of_place, save_position};
+use crate::reader::place::{PositionRequest, change_of_place, place_not_saved, save_position};
 use crate::store_order::StoreOrder;
 
 /// The place in a file whose add runs. The reader closes before or after the library has the book:
@@ -163,7 +163,7 @@ fn store_place(
     let takes = match found.and_then(|found| found.takes_place) {
         // The offline queue still takes the place.
         Err(error) if book.is_new && error.kind == ErrorKind::Network => true,
-        takes => takes?,
+        takes => takes.map_err(place_not_saved)?,
     };
     if takes {
         let BookTarget { library, book } = book.target.clone();

@@ -72,6 +72,21 @@ fn an_error_toast_says_the_message_as_an_error() {
 }
 
 #[test]
+fn the_error_of_a_load_that_no_person_asked_for_keeps_the_error_that_shows() {
+    let mut notices = Notices::default();
+    notices.info("Saved.");
+    notices.error_too("The list failed.");
+    assert_eq!(notices.message.as_deref(), Some("The list failed."));
+    notices.error("Your place was not saved.");
+    let both = "Your place was not saved. The list failed.";
+    for time in ["first", "again"] {
+        notices.error_too("The list failed.");
+        assert_eq!(notices.message.as_deref(), Some(both), "{time}");
+        assert!(notices.is_error, "{time}");
+    }
+}
+
+#[test]
 fn the_busy_line_wins_over_the_message_in_the_toast() {
     let mut state = ViewState::default();
     assert_eq!(state.toast(), None);

@@ -219,6 +219,7 @@ impl LibraryWindow {
             book,
         };
         let seq = self.state.book.opens.ask(target.clone());
+        let read = crate::shared::store_orders(cx).reader.begin_read();
         let reader_library = request.library.clone();
         let asked = request.clone();
         background::run(
@@ -238,6 +239,7 @@ impl LibraryWindow {
                 let opened = opened.ok().flatten();
                 match (request.reply_step(waiting, opened.is_some()), opened) {
                     (PrepareReply::Make { show }, Some((reader_book, settings))) => {
+                        let settings = crate::shared::settings_of_open(&read, settings, cx);
                         let backend = view.backend.clone();
                         let reader = cx.new(|cx| {
                             ReaderView::new_as(
@@ -301,6 +303,10 @@ impl LibraryWindow {
         reader.update(cx, |reader, _| reader.model.doc.private = private);
         self.stop_word_speech(cx);
         self.show_reader(reader, cx);
+    }
+
+    pub(crate) fn prepared_reader(&self) -> Option<&Entity<ReaderView>> {
+        self.library3d_host.prepared.as_ref()?.reader.as_ref()
     }
 
     pub(crate) fn prepares_book(&self, target: &BookTarget) -> bool {

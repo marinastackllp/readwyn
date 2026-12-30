@@ -1,7 +1,10 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
-use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
+use ryn_api::{
+    Appearance, Backend, Connection, DeviceInfo, DeviceOptions, LibraryId, ReaderSettings,
+};
 use ryn_view::book::BookTarget;
 use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::edit::watched::WatchedBackend;
@@ -9,7 +12,8 @@ use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 use ryn_view::settings::actions::AppearanceStore;
-use ryn_view::store_order::StoreOrder;
+use ryn_view::store_order::{StoreOrder, StoreRead};
+use ryn_view::sync::option_orders::DeviceOptionOrders;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
@@ -21,6 +25,9 @@ pub enum Change {
     /// Not [`Change::Ereaders`]: with the library on another computer, its full load sends two
     /// copies of the device.
     EreaderOptions,
+    /// A choice for all e-readers, before its store. [`Change::EreaderOptions`] comes after the
+    /// store.
+    DefaultOptions(DeviceOptions),
     Devices(Vec<DeviceInfo>),
     Server,
     HighlightDeleted(Result<Box<DeletedHighlight>, String>),
@@ -40,6 +47,7 @@ pub enum Change {
     BookmarkNotStored(String),
     WordNotStored(String),
     SettingNotStored(String),
+    VoiceOfSettingsNotStored(String),
     PlaceNotStored(String),
     Languages,
 }
@@ -47,6 +55,7 @@ pub enum Change {
 #[derive(Default)]
 pub struct Hub {
     pub current_library: Option<LibraryId>,
+    reader: Option<ReaderSettings>,
 }
 
 impl EventEmitter<Change> for Hub {}
@@ -67,11 +76,26 @@ pub fn hub(cx: &mut App) -> Entity<Hub> {
 pub fn publish(change: Change, cx: &mut App) {
     let hub = hub(cx);
     hub.update(cx, |hub, cx| {
-        if let Change::CurrentLibrary(library) = &change {
-            hub.current_library = library.clone();
+        match &change {
+            Change::CurrentLibrary(library) => hub.current_library = library.clone(),
+            Change::Reader(settings) => hub.reader = Some(*settings),
+            _ => {}
         }
         cx.emit(change);
     });
+}
+
+/// The settings for a reader that opens. No [`Change::Reader`] reaches a reader before its open ends,
+/// so the settings that its open read can miss the last choice of the user.
+pub fn settings_of_open(
+    read: &StoreRead,
+    settings: ReaderSettings,
+    cx: &mut App,
+) -> ReaderSettings {
+    if read.has_last_choice() {
+        return settings;
+    }
+    hub(cx).read(cx).reader.unwrap_or(settings)
 }
 
 struct TypedNotes(UnsavedNotes);
@@ -122,7 +146,7 @@ pub(crate) fn publish_note_end(note: &NoteStore, cx: &mut App) {
 pub struct StoreOrders {
     pub appearance: StoreOrder,
     pub reader: StoreOrder,
-    pub device_options: StoreOrder,
+    pub device_options: DeviceOptionOrders,
     pub on_connect: StoreOrder,
     pub library3d: StoreOrder,
     pub libraries: StoreOrder,
@@ -134,6 +158,9 @@ impl Global for StoreOrders {}
 pub fn store_orders(cx: &mut App) -> &StoreOrders {
     cx.default_global::<StoreOrders>()
 }
+
+/// The wait before the next read, after a read that missed the last choice of the user.
+pub const READ_AGAIN_AFTER: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct AppAppearance(AppearanceStore);

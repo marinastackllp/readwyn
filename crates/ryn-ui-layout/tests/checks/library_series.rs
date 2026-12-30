@@ -312,13 +312,14 @@ fn the_cover_of_a_book_of_the_page_rises_under_the_pointer() {
     let book = bounds(vcx, "series-book 2");
     let rest = bounds(vcx, "series-book-cover 2");
     assert_eq!(rest.top(), book.top(), "{rest:?} in {book:?}");
-    assert!(vcx.debug_bounds("cover-ring").is_none());
+    let colors = crate::cover_rings::light();
+    let ringed = "series-book-cover 2";
+    assert!(!crate::cover_rings::has_ring(vcx, ringed, colors.ctrl_line));
     vcx.simulate_mouse_move(book.center(), None, gpui::Modifiers::none());
     settle(vcx);
     let up = bounds(vcx, "series-book-cover 2");
     assert_eq!(f(rest.top() - up.top()), 3., "{up:?} from {rest:?}");
-    let ring = bounds(vcx, "cover-ring");
-    assert_eq!(f(up.top() - ring.top()), 4., "{ring:?} around {up:?}");
+    crate::cover_rings::assert_rings(vcx, ringed, [colors.win, colors.ctrl_line], 4.);
     update(&view, vcx, |v, _, _| {
         assert_eq!(v.desk.hovered_book, Some(BookId(2)))
     });

@@ -155,6 +155,13 @@ pub struct ClosingBook {
     pub store: OpenStore<ApiResult<()>>,
 }
 
+pub fn close_failure(place: ApiResult<()>, note: Option<&NoteStore>) -> Option<String> {
+    let place = place.err().map(|error| error.message);
+    let failures = [place, note.and_then(NoteStore::failure)];
+    let text = ryn_text::join_sentences(failures.into_iter().flatten());
+    (!text.is_empty()).then_some(text)
+}
+
 #[derive(Debug, Clone)]
 pub struct BookClose {
     pub note: Option<NoteStore>,
@@ -203,7 +210,16 @@ impl BookClose {
 }
 
 pub fn save_position(backend: &dyn Backend, request: &PositionRequest) -> ApiResult<()> {
-    backend.set_reading_position(&request.library, request.book, &request.position)
+    backend
+        .set_reading_position(&request.library, request.book, &request.position)
+        .map_err(place_not_saved)
+}
+
+pub(crate) fn place_not_saved(error: ApiError) -> ApiError {
+    ApiError {
+        message: ryn_text::text!("reader-place-not-saved", reason = error.message.as_str()),
+        ..error
+    }
 }
 
 pub fn update_time_left(
@@ -223,10 +239,9 @@ pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResul
 }
 
 pub fn setting_not_saved(error: ApiError) -> ApiError {
-    ApiError {
-        message: ryn_text::text!("reader-setting-not-saved", reason = error.message.as_str()),
-        ..error
-    }
+    crate::failure::not_done(|reason| ryn_text::text!("reader-setting-not-saved", reason = reason))(
+        error,
+    )
 }
 
 /// The book closes after the position is stored: storing it reads the book.
@@ -236,9 +251,9 @@ fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()> {
     }
     let stored = match (request.source.library(), request.position, request.added) {
         (_, _, Some(added)) => added.store(backend),
-        (Some(library), Some(position), None) => {
-            backend.set_reading_position(library, request.book, &position)
-        }
+        (Some(library), Some(position), None) => backend
+            .set_reading_position(library, request.book, &position)
+            .map_err(place_not_saved),
         _ => Ok(()),
     };
     if !request.adding {

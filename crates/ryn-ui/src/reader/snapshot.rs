@@ -176,7 +176,8 @@ pub(crate) trait Canvas: Sized {
     fn into_rgba(self) -> Vec<u8> {
         let mut bytes = self.into_bytes();
         for pixel in bytes.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
+            let [r, g, b, a] = *pixel;
+            *pixel = [b, g, r, a];
         }
         bytes
     }

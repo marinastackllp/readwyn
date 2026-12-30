@@ -86,7 +86,11 @@ fn a_late_reply_of_the_library_before_does_not_fill_the_notebook() {
 fn a_reload_of_the_libraries_empties_the_notebook_only_if_its_library_is_gone() {
     let mut state = ViewState::default();
     let reload = |state: &mut ViewState, libraries| {
-        state.apply_libraries(libraries, Ok(Vec::new()), Ok(DeviceOptions::default()))
+        state.apply_libraries(
+            libraries,
+            Ok(Vec::new()),
+            Some(Ok(DeviceOptions::default())),
+        )
     };
     let novels = LibraryInfo {
         id: library("novels"),

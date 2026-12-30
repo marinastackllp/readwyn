@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -230,6 +231,8 @@ pub struct Fake {
     pub on_library_stats: OnCall,
     pub on_add_books: OnCall,
     pub on_open_reader: OnCall,
+    pub on_reader_settings: OnCall,
+    pub option_reads: Arc<AtomicUsize>,
     pub on_store_place: OnCall,
     /// The library then answers with the last place that it stored.
     pub keeps_places: bool,
@@ -449,6 +452,8 @@ impl Fake {
             on_library_stats: Arc::default(),
             on_add_books: Arc::default(),
             on_open_reader: Arc::default(),
+            on_reader_settings: Arc::default(),
+            option_reads: Arc::default(),
             on_store_place: Arc::default(),
             keeps_places: false,
             other_place: Arc::default(),
@@ -971,6 +976,12 @@ impl ryn_api::PartialBackend for Fake {
             ..SpeakSettings::default()
         })
     }
+    fn set_language_voice(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        self.saves()
+    }
+    fn remove_voice_pack(&self, _: &str) -> ApiResult<()> {
+        self.saves()
+    }
     fn download_voice_pack(&self, id: &str) -> ApiResult<()> {
         let mut packs = self.voice_packs.lock().unwrap();
         for pack in packs.iter_mut().filter(|pack| pack.id == id) {
@@ -1422,6 +1433,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn device_options(&self) -> ApiResult<DeviceOptions> {
         let stored = *self.stored_device_options.lock().unwrap();
+        self.option_reads.fetch_add(1, Ordering::SeqCst);
         Ok(stored.unwrap_or(DeviceOptions {
             skip_finished_when_reopened: true,
             convert_to_kepub: true,
@@ -1430,6 +1442,7 @@ impl ryn_api::PartialBackend for Fake {
         }))
     }
     fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()> {
+        self.saves()?;
         *self.stored_device_options.lock().unwrap() = Some(options);
         self.stores(format!(
             "keep finished: {}",
@@ -1667,11 +1680,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
-        Ok(self
-            .stored_reader
-            .lock()
-            .unwrap()
-            .unwrap_or(self.reader_settings))
+        let stored = *self.stored_reader.lock().unwrap();
+        call_back(&self.on_reader_settings);
+        Ok(stored.unwrap_or(self.reader_settings))
     }
     fn reading_time_left(
         &self,
@@ -2014,8 +2025,10 @@ impl ryn_api::PartialBackend for Fake {
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
         self.saves()?;
         self.edits.lock().unwrap().push((book, edit.clone()));
+        let title = edit.title.is_some().then(|| "title".into());
+        let series = edit.series.is_some().then(|| "series".into());
         Ok(EditReport {
-            changed_fields: vec!["title".into()],
+            changed_fields: title.into_iter().chain(series).collect(),
         })
     }
     fn start_health_fetch(
@@ -2118,15 +2131,23 @@ impl ryn_api::PartialBackend for Fake {
     fn set_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         self.stores(format!("not duplicates: {}", books.len()))
     }
-    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<u32> {
-        self.stores(format!("covers: {}", books.len())).map(|()| 1)
+    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {
+        self.stores(format!("covers: {}", books.len()))
+            .map(|()| AppliedFound {
+                saved: 1,
+                ..AppliedFound::default()
+            })
     }
     fn apply_found_details(
         &self,
         _: JobId,
         picks: &[ryn_api::health::FieldPick],
-    ) -> ApiResult<u32> {
-        self.stores(format!("details: {}", picks.len())).map(|()| 1)
+    ) -> ApiResult<AppliedFound> {
+        self.stores(format!("details: {}", picks.len()))
+            .map(|()| AppliedFound {
+                saved: 1,
+                ..AppliedFound::default()
+            })
     }
     fn undo_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         self.undone_not_duplicates

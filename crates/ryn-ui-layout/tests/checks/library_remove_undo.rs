@@ -349,27 +349,33 @@ fn a_removal_goes_to_the_other_computer_before_the_libraries_of_this_one_show() 
 }
 
 #[test]
-fn a_removal_goes_before_settings_connects_or_disconnects() {
-    let this_mac = Connection::this_mac("This Mac");
-    for (connection, library) in [(this_mac, "remote"), (another_mac(), "home")] {
-        let mut cx = TestAppContext::single();
-        let servers = TwoServers::new(connection.clone());
-        let (view, vcx) = two_servers_window(&mut cx, &servers);
-        let (settings, mut svcx) = devices_settings(vcx, &servers);
-        remove_middlemarch(&view, vcx);
-        if connection.shows_another_mac() {
-            press_button(&mut svcx, "Disconnect");
-            settle(&mut svcx);
-            click_on(&mut svcx, "confirm-go");
-        } else {
-            settings.update(&mut svcx, |v, cx| v.type_address("127.0.0.1:7410", cx));
-            settle(&mut svcx);
-            press_button(&mut svcx, "Connect");
-            settle(&mut svcx);
-        }
-        settle(vcx);
-        removed_before_the_switch(&view, vcx, &servers, library);
+fn a_removal_goes_before_settings_connects() {
+    a_removal_goes_before_the_change_of(Connection::this_mac("This Mac"), "remote");
+}
+
+#[test]
+fn a_removal_goes_before_settings_disconnects() {
+    a_removal_goes_before_the_change_of(another_mac(), "home");
+}
+
+fn a_removal_goes_before_the_change_of(connection: Connection, library: &str) {
+    let mut cx = TestAppContext::single();
+    let servers = TwoServers::new(connection.clone());
+    let (view, vcx) = two_servers_window(&mut cx, &servers);
+    let (settings, mut svcx) = devices_settings(vcx, &servers);
+    remove_middlemarch(&view, vcx);
+    if connection.shows_another_mac() {
+        press_button(&mut svcx, "Disconnect");
+        settle(&mut svcx);
+        click_on(&mut svcx, "confirm-go");
+    } else {
+        settings.update(&mut svcx, |v, cx| v.type_address("127.0.0.1:7410", cx));
+        settle(&mut svcx);
+        press_button(&mut svcx, "Connect");
+        settle(&mut svcx);
     }
+    settle(vcx);
+    removed_before_the_switch(&view, vcx, &servers, library);
 }
 
 #[test]

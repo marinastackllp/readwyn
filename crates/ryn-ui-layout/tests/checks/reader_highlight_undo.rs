@@ -231,7 +231,7 @@ fn an_undo_that_fails_stays_in_the_message() {
     settle(vcx);
     assert_eq!(
         toast(&view, vcx).as_deref(),
-        Some("The other computer is offline.")
+        Some("The highlight was not restored. The other computer is offline.")
     );
     *fails.lock().unwrap() = false;
     click_on(vcx, "undo-delete");
@@ -263,7 +263,7 @@ fn window_toast(
     toast
 }
 
-const OFFLINE: &str = "The other computer is offline.";
+const OFFLINE: &str = "The highlight was not restored. The other computer is offline.";
 
 #[test]
 fn an_undo_that_fails_after_the_book_closed_shows_in_the_window() {

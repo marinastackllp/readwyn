@@ -1,11 +1,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::{
-    ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenRequest,
+    ApiError, ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenRequest,
     ListenStart, ListenState, ReadingPosition, SpeakSettings,
 };
 
+use ryn_text::text;
+
 use super::reader::BookVoices;
+use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::reader::place::setting_not_saved;
 
@@ -48,8 +51,16 @@ pub fn stop_pack(
 
 pub fn begin_remove_pack(stores: &OpenStores, pack: String) -> OpenStore<ApiResult<()>> {
     stores.begin_change(Touched::default(), move |backend| {
-        backend.remove_voice_pack(&pack)
+        backend.remove_voice_pack(&pack).map_err(voices_not_removed)
     })
+}
+
+fn voices_not_removed(error: ApiError) -> ApiError {
+    not_done(|reason| text!("listen-voices-not-removed", reason = reason))(error)
+}
+
+fn audiobook_not_removed(error: ApiError) -> ApiError {
+    not_done(|reason| text!("listen-audiobook-not-removed", reason = reason))(error)
 }
 
 pub fn begin_choose_voice(
@@ -58,13 +69,19 @@ pub fn begin_choose_voice(
     voice: String,
 ) -> OpenStore<ApiResult<()>> {
     stores.begin_change(Touched::speech(), move |backend| {
-        backend.set_language_voice(&language, Some(&voice))
+        backend
+            .set_language_voice(&language, Some(&voice))
+            .map_err(setting_not_saved)
     })
 }
 
 pub fn begin_add_language(stores: &OpenStores, language: String) -> OpenStore<ApiResult<()>> {
     stores.begin_change(Touched::speech(), move |backend| {
-        backend.add_speak_language(&language)
+        backend
+            .add_speak_language(&language)
+            .map_err(not_done(|reason| {
+                text!("listen-language-not-added", reason = reason)
+            }))
     })
 }
 
@@ -75,8 +92,17 @@ pub fn speak_after(
     store: &OpenStore<ApiResult<()>>,
     picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
+    speak_after_store(backend, store, picker_language)?
+}
+
+/// The outer error is the one of the store.
+pub fn speak_after_store(
+    backend: &dyn Backend,
+    store: &OpenStore<ApiResult<()>>,
+    picker_language: Option<&str>,
+) -> ApiResult<ApiResult<SpeakSettings>> {
     store.store(backend)?;
-    load_speak(backend, picker_language)
+    Ok(load_speak(backend, picker_language))
 }
 
 pub fn play_sample(backend: &dyn Backend, voice: &str) -> ApiResult<()> {
@@ -151,10 +177,11 @@ pub fn begin_voice_of_audiobook(
 ) -> OpenStore<ApiResult<()>> {
     let touched = Touched::voice(&library, book);
     stores.begin_change_without_limit(touched, move |backend| {
-        if is_voice_of_book(backend, &library, book, &picked)? {
+        let is_stored = is_voice_of_book(backend, &library, book, &picked);
+        if is_stored.map_err(setting_not_saved)? {
             return Ok(());
         }
-        store_voice_of_book(backend, &library, book, Some(picked))
+        store_voice_of_book(backend, &library, book, Some(picked)).map_err(setting_not_saved)
     })
 }
 
@@ -266,7 +293,9 @@ pub fn begin_remove_audiobook(
 ) -> OpenStore<ApiResult<AudiobookState>> {
     let touched = Touched::audiobook(&library, book);
     stores.begin_change_without_limit(touched, move |backend| {
-        backend.remove_audiobook(&library, book)?;
+        backend
+            .remove_audiobook(&library, book)
+            .map_err(audiobook_not_removed)?;
         backend.audiobook(&library, book)
     })
 }

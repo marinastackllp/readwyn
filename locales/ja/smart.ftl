@@ -109,3 +109,5 @@ smart-delete-hand-message = { $system ->
    *[other] { $shown }冊の本はライブラリに残り、この本棚から外れます。
 }この操作は元に戻せません。
 smart-delete-confirm = 本棚を削除
+smart-not-saved = 本棚は保存されませんでした。{ $reason }
+smart-not-deleted = 本棚は削除されませんでした。{ $reason }

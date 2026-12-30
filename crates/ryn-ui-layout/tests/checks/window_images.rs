@@ -44,35 +44,42 @@ fn open_with_covers<'a>(
 }
 
 #[test]
-fn a_long_library_loads_the_covers_that_show_into_the_cache_of_its_window() {
+fn a_long_grid_loads_the_covers_that_show_into_the_cache_of_its_window() {
+    the_covers_that_show_are_in_the_cache_of_the_window(Layout::Grid);
+}
+
+#[test]
+fn a_long_list_loads_the_covers_that_show_into_the_cache_of_its_window() {
+    the_covers_that_show_are_in_the_cache_of_the_window(Layout::List);
+}
+
+fn the_covers_that_show_are_in_the_cache_of_the_window(layout: Layout) {
     let covers = tempfile::tempdir().unwrap();
-    for layout in [Layout::Grid, Layout::List] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_with_covers(&mut cx, covers.path());
-        let cached = |vcx: &mut VisualTestContext, book: u64| {
-            let file = covers.path().join(format!("{book}.png"));
-            view.read_with(vcx, |v, cx| v.cover_cached(&file, cx))
-        };
-        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
-        settle(vcx);
-        assert!(cached(vcx, 1), "{layout:?}");
-        assert!(!cached(vcx, BOOKS), "{layout:?}");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with_covers(&mut cx, covers.path());
+    let cached = |vcx: &mut VisualTestContext, book: u64| {
+        let file = covers.path().join(format!("{book}.png"));
+        view.read_with(vcx, |v, cx| v.cover_cached(&file, cx))
+    };
+    update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
+    settle(vcx);
+    assert!(cached(vcx, 1));
+    assert!(!cached(vcx, BOOKS));
 
-        update(&view, vcx, |v, _, _| {
-            v.scroll_books_to(gpui::ListOffset {
-                item_ix: BOOKS as usize,
-                offset_in_item: px(0.),
-            })
-        });
-        redraw(vcx);
-        assert!(cached(vcx, BOOKS), "{layout:?} at its end");
+    update(&view, vcx, |v, _, _| {
+        v.scroll_books_to(gpui::ListOffset {
+            item_ix: BOOKS as usize,
+            offset_in_item: px(0.),
+        })
+    });
+    redraw(vcx);
+    assert!(cached(vcx, BOOKS), "at the end");
 
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-        assert!(vcx.debug_bounds("notebook-book 1").is_some());
-        for book in [1, BOOKS] {
-            let file = covers.path().join(format!("{book}.png"));
-            assert!(!in_the_cache_of_the_app(vcx, &file), "{layout:?} {book}");
-        }
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    assert!(vcx.debug_bounds("notebook-book 1").is_some());
+    for book in [1, BOOKS] {
+        let file = covers.path().join(format!("{book}.png"));
+        assert!(!in_the_cache_of_the_app(vcx, &file), "{book}");
     }
 }

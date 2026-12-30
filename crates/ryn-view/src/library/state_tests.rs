@@ -684,7 +684,7 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
     let loads = state.apply_libraries(
         vec![library_info("main")],
         Ok(Vec::new()),
-        Ok(DeviceOptions::default()),
+        Some(Ok(DeviceOptions::default())),
     );
     assert_eq!(
         loads,
@@ -702,7 +702,7 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
     let again = state.apply_libraries(
         vec![library_info("main")],
         Ok(Vec::new()),
-        Ok(DeviceOptions::default()),
+        Some(Ok(DeviceOptions::default())),
     );
     assert!(!again.convert);
     assert!(again.open_urls);
@@ -717,7 +717,7 @@ fn a_new_version_loads_the_words_and_the_findings_only_while_they_show() {
         let loads = state.apply_libraries(
             vec![library_info("main")],
             Ok(Vec::new()),
-            Ok(DeviceOptions::default()),
+            Some(Ok(DeviceOptions::default())),
         );
         (loads.words, loads.health)
     };

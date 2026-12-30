@@ -97,46 +97,63 @@ fn a_library_keeps_its_found_details_and_covers_while_another_library_searches()
     }
 }
 
+struct Search {
+    check: Check,
+    fake: Fake,
+    button: &'static str,
+    review: &'static str,
+    title: &'static str,
+    keep: fn(&mut VisualTestContext),
+}
+
 #[test]
-fn a_second_search_in_a_library_asks_before_it_replaces_what_nobody_reviewed() {
-    let escape: fn(&mut VisualTestContext) = |vcx| press(vcx, "escape");
-    let cancel = |vcx: &mut VisualTestContext| click_on(vcx, "health-fetch-replace-cancel");
-    for (check, fake, button, review, title, keep) in [
-        (
-            Check::MissingDetails,
-            missing_details(),
-            "health-fetch-details",
-            "Review details",
-            "Replace the details that you did not review?",
-            escape,
-        ),
-        (
-            Check::SmallCover,
-            small_cover(),
-            "health-fetch-covers",
-            "Review covers",
-            "Replace the covers that you did not review?",
-            cancel,
-        ),
-    ] {
-        let mut cx = TestAppContext::single();
-        let fetches = fake.health_fetches.clone();
-        let (_view, vcx) = open_found(&mut cx, fake, check);
+fn a_second_search_for_details_asks_before_it_replaces_what_nobody_reviewed() {
+    a_second_search_asks(Search {
+        check: Check::MissingDetails,
+        fake: missing_details(),
+        button: "health-fetch-details",
+        review: "Review details",
+        title: "Replace the details that you did not review?",
+        keep: |vcx| press(vcx, "escape"),
+    });
+}
 
-        click_on(vcx, button);
-        assert_eq!(*fetches.lock().unwrap(), Vec::new(), "the search asks");
-        assert!(labeled(&tree(vcx), Role::Dialog, title).is_some());
-        keep(vcx);
-        assert!(labeled(&tree(vcx), Role::Dialog, title).is_none());
-        assert!(offers(vcx, review), "{review} stays");
-        assert_eq!(*fetches.lock().unwrap(), Vec::new());
+#[test]
+fn a_second_search_for_covers_asks_before_it_replaces_what_nobody_reviewed() {
+    a_second_search_asks(Search {
+        check: Check::SmallCover,
+        fake: small_cover(),
+        button: "health-fetch-covers",
+        review: "Review covers",
+        title: "Replace the covers that you did not review?",
+        keep: |vcx| click_on(vcx, "health-fetch-replace-cancel"),
+    });
+}
 
-        click_on(vcx, button);
-        click_on(vcx, "health-fetch-replace-search");
-        assert!(labeled(&tree(vcx), Role::Dialog, title).is_none());
-        assert_eq!(*fetches.lock().unwrap(), vec![check]);
-        assert!(!offers(vcx, review), "{review} was replaced");
-    }
+fn a_second_search_asks(search: Search) {
+    let mut cx = TestAppContext::single();
+    let fetches = search.fake.health_fetches.clone();
+    let (_view, vcx) = open_found(&mut cx, search.fake, search.check);
+    let asks =
+        |vcx: &mut VisualTestContext| labeled(&tree(vcx), Role::Dialog, search.title).is_some();
+
+    click_on(vcx, search.button);
+    assert_eq!(*fetches.lock().unwrap(), Vec::new(), "the search asks");
+    assert!(asks(vcx));
+    (search.keep)(vcx);
+    assert!(!asks(vcx));
+    assert!(offers(vcx, search.review), "{} stays", search.review);
+    assert_eq!(*fetches.lock().unwrap(), Vec::new());
+
+    click_on(vcx, search.button);
+    click_on(vcx, "health-fetch-replace-search");
+    assert!(!asks(vcx));
+    assert_eq!(*fetches.lock().unwrap(), vec![search.check]);
+    assert!(
+        !offers(vcx, search.review),
+        "{} was replaced",
+        search.review
+    );
 }
 
 #[test]

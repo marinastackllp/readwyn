@@ -11,6 +11,7 @@ pub struct StoreOrder(Arc<Order>);
 #[derive(Debug, Default)]
 struct Order {
     newest: AtomicU64,
+    ended: AtomicU64,
     failed: AtomicBool,
     storing: Mutex<()>,
 }
@@ -21,12 +22,38 @@ pub struct StoreTurn {
     number: u64,
 }
 
+/// A read of the value outside the order of the stores.
+#[derive(Debug, Clone)]
+pub struct StoreRead {
+    order: StoreOrder,
+    after: u64,
+}
+
+impl StoreRead {
+    /// False if a store of the user was open at the start of the read, or began since: the read
+    /// can have the value from before it.
+    pub fn has_last_choice(&self) -> bool {
+        self.order.0.newest.load(Ordering::SeqCst) == self.after
+    }
+}
+
 impl StoreOrder {
+    pub fn begin_read(&self) -> StoreRead {
+        StoreRead {
+            order: self.clone(),
+            after: self.0.ended.load(Ordering::SeqCst),
+        }
+    }
+
     pub fn next(&self) -> StoreTurn {
         StoreTurn {
             order: self.clone(),
             number: self.0.newest.fetch_add(1, Ordering::SeqCst) + 1,
         }
+    }
+
+    pub fn is_storing(&self) -> bool {
+        !self.begin_read().has_last_choice()
     }
 
     pub fn last_store_failed(&self) -> bool {
@@ -52,6 +79,7 @@ impl StoreTurn {
         }
         let stored = store();
         self.order.0.failed.store(stored.is_err(), Ordering::SeqCst);
+        self.order.0.ended.store(self.number, Ordering::SeqCst);
         stored
     }
 
@@ -61,3 +89,7 @@ impl StoreTurn {
         close()
     }
 }
+
+#[cfg(test)]
+#[path = "store_order_tests.rs"]
+mod tests;

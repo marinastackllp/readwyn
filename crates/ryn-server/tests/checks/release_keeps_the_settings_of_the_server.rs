@@ -29,9 +29,9 @@ fn core(paths: &Paths) -> Arc<Core> {
 }
 
 fn server(paths: &Paths) -> Arc<Server> {
-    let lock = LibraryLock::try_take(&paths.app_support)
-        .unwrap()
-        .expect("no other process holds the libraries");
+    let lock = ryn_test_rules::waits::until_the_lock_is_free(|| {
+        LibraryLock::try_take(&paths.app_support).unwrap()
+    });
     Server::with_lock(core(paths), clock(), lock, "Mac A".into()).unwrap()
 }
 
