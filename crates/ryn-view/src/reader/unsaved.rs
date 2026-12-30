@@ -177,6 +177,8 @@ struct Notes {
     typed: Vec<WaitingNote>,
     /// The texts that a check of a quit wrote.
     on_disk: Vec<WaitingNote>,
+    /// The failed stores of an emptied note, whose entry is not in `kept` any more.
+    not_emptied: HashMap<u64, String>,
     kept_at_end: Vec<Kept>,
 }
 
@@ -605,8 +607,9 @@ impl UnsavedNotes {
                 kept.is_undecided = true;
             }
             // A review that the user emptied stays: the page tries again.
-            Err(_) if notes.kept[at].note.text.is_none() && !notes.kept[at].is_review() => {
+            Err(error) if notes.kept[at].note.text.is_none() && !notes.kept[at].is_review() => {
                 notes.kept.remove(at);
+                notes.not_emptied.insert(number, error.message.clone());
             }
             Err(error) => notes.kept[at].failure = Some(error.message.clone()),
         }
@@ -709,8 +712,12 @@ impl NoteStore {
 
     pub fn failure(&self) -> Option<String> {
         let notes = self.notes.notes.lock();
-        let kept = notes.kept.iter().find(|k| k.number == self.number)?;
-        kept.failure.as_deref().map(note_not_saved_text)
+        let kept = notes.kept.iter().find(|k| k.number == self.number);
+        let failure = match kept {
+            Some(kept) => kept.failure.as_ref(),
+            None => notes.not_emptied.get(&self.number),
+        };
+        failure.map(|reason| note_not_saved_text(reason))
     }
 }
 

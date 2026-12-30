@@ -223,6 +223,23 @@ fn the_end_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close(
 }
 
 #[test]
+fn an_emptied_note_whose_store_fails_says_so_after_the_book_closed() {
+    let mut cx = TestAppContext::single();
+    let mut noted = left();
+    noted[0].note = Some("Old".into());
+    let (view, vcx, offline) = Offline::open(&mut cx, noted);
+    edit(&view, vcx);
+    type_note(&view, vcx, "");
+    update_reader(&view, vcx, |r, _, cx| {
+        r.save_note(cx);
+        r.close_book(cx);
+    });
+    assert_eq!(offline.newest_note().as_deref(), Some("Old"));
+    let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    assert_eq!(message.as_deref(), Some(OFFLINE));
+}
+
+#[test]
 fn cancel_and_escape_drop_a_note_whose_store_failed() {
     let mut cx = TestAppContext::single();
     let (view, vcx, _offline) = Offline::open(&mut cx, left());
