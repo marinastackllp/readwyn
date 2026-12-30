@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use incus::{Incus, Result};
 use locale::Locale;
 pub use ryn_incus::container::{TREE, cargo_words, test_run_words};
-use ryn_test_rules::{TEST_CPU_LIMIT, private};
+use ryn_test_rules::{INCREMENTAL, TEST_CPU_LIMIT, private};
 
 const VM_IMAGE: &str = "images:ubuntu/24.04/desktop";
 const BUILD_IMAGE: &str = "images:ubuntu/24.04";
@@ -243,7 +243,11 @@ fn run(args: &[String]) -> Result<i32> {
             incus.sh(
                 &config.build,
                 None,
-                &container_script(&cargo_words(rest), &private),
+                &container_script(
+                    &cargo_words(rest),
+                    &private,
+                    std::env::var_os(INCREMENTAL).is_some(),
+                ),
             )
         }
         "run" => {
@@ -417,11 +421,15 @@ pub fn ignored_excludes(listed: &[u8]) -> Vec<String> {
 /// process: 40 % of the CPU time of a test of two Macs.
 const NO_JITTER: &str = "AWS_LC_SYS_NO_JITTER_ENTROPY=1";
 
+/// The cache of rustc takes the incremental state away.
+const OWN_STATE: &str = " RUSTC_WRAPPER= CARGO_INCREMENTAL=1";
+
 /// Mode 1777: the profile `container` starts some tests as the user `nobody`.
-fn container_script(words: &[String], private: &str) -> String {
+fn container_script(words: &[String], private: &str, incremental: bool) -> String {
     let command = format!(
-        "cd {TREE} && export {NO_JITTER} {}={private} && {}",
+        "cd {TREE} && export {NO_JITTER} {}={private}{} && {}",
         private::VARIABLE,
+        if incremental { OWN_STATE } else { "" },
         shell::join(words)
     );
     if words.first().is_none_or(|w| w != "env") {

@@ -337,7 +337,7 @@ fn a_failed_check_prints_its_output_and_leaves_main() {
 fn each_check_runs_with_require_all_and_the_cpu_limit_of_a_test() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
-    let strict = "test \"$RYN_REQUIRE_ALL $RYN_TEST_CPU_LIMIT\" = '1 2000'";
+    let strict = "test \"$RYN_REQUIRE_ALL $RYN_TEST_CPU_LIMIT $RYN_INCREMENTAL\" = '1 2000 1'";
     let r = f.run(
         &f.work(),
         &[],
