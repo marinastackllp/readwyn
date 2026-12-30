@@ -214,13 +214,8 @@ fn cover_preview(image: &CoverImage) -> Arc<gpui::Image> {
     ))
 }
 
-/// GPUI paints a later shadow over an earlier one, CSS the other way round: the accent ring first,
-/// then the gap in `panel` over it.
-fn new_image_ring(colors: &theme::Colors) -> Vec<gpui::BoxShadow> {
-    theme::shadows(&[
-        theme::Shadow::new(0., 0., 0., 4., colors.accent),
-        theme::Shadow::new(0., 0., 0., 2., colors.panel),
-    ])
+fn new_image_rings(t: &Theme, radius: f32) -> gpui::Canvas<()> {
+    ui::gap_rings(radius, t.colors.panel, t.colors.accent)
 }
 
 fn spine_preview(spine: &NewSpine) -> Arc<gpui::Image> {
@@ -928,10 +923,13 @@ impl LibraryWindow {
         };
         let cover_changed = form.changed(&Field::Cover);
         let cover = cover::frame()
-            .rounded(px(4.))
+            .debug_selector(|| "edit-cover-picture".into())
+            .relative()
             .a11y_hidden()
             .child(cover)
-            .when(cover_changed, |d| d.shadow(new_image_ring(colors)));
+            .when(cover_changed, |d| {
+                d.child(new_image_rings(t, t.shape.cover))
+            });
         let open = self.desk.menu == Some(Menu::Cover);
         let change = cover::change_cover(open)
             .build(t)

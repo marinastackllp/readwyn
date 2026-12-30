@@ -19,6 +19,19 @@ fn edit_sheet(
     (view, vcx)
 }
 
+fn edit_sheet_with_more(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| {
+        v.open_edit(window, cx);
+        v.toggle_edit_more(window, cx);
+    });
+    (view, vcx)
+}
+
 fn open_more(view: &gpui::Entity<ryn_ui::LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
 }
@@ -100,8 +113,7 @@ fn the_voice_note_without_an_installed_voice_stays_in_the_voice_choice() {
         source: Some(VoiceSource::Spelling),
         chosen: None,
     };
-    let (view, vcx) = edit_sheet(&mut cx, fake);
-    open_more(&view, vcx);
+    let (_view, vcx) = edit_sheet_with_more(&mut cx, fake);
     let field = bounds(vcx, "edit-voice-field");
     let note = bounds(vcx, "edit-voice-note");
     let name = bounds(vcx, "edit-voice-name");
@@ -333,17 +345,20 @@ fn the_description_scrolls_its_caret_into_view() {
     );
 }
 
-#[test]
-fn a_click_in_the_section_menu_chooses_the_genre_and_automatic_clears_it() {
-    let mut cx = TestAppContext::single();
+fn middlemarch_in(chosen: Option<Genre>) -> Fake {
     let mut detail = detail(row(1, "Middlemarch", &["George Eliot"]));
     detail.section = BookSection {
         automatic: Genre::LiteraryFiction,
-        chosen: None,
+        chosen,
     };
-    let (view, vcx) = edit_sheet(&mut cx, Fake::new(vec![detail]));
-    open_more(&view, vcx);
-    update(&view, vcx, |v, _, _| v.scroll_edit_to_end());
+    Fake::new(vec![detail])
+}
+
+#[test]
+fn a_click_in_the_section_menu_chooses_the_genre() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = edit_sheet_with_more(&mut cx, middlemarch_in(None));
+    view.update(vcx, |v, _| v.scroll_edit_to_end());
     redraw(vcx);
     click_on(vcx, "edit-section-choice");
     assert_eq!(
@@ -360,15 +375,28 @@ fn a_click_in_the_section_menu_chooses_the_genre_and_automatic_clears_it() {
             Some(Some(Genre::HistoricalFiction))
         );
     });
-    click_on(vcx, "edit-section-choice");
+}
+
+#[test]
+fn automatic_in_the_section_menu_clears_the_chosen_genre() {
+    let mut cx = TestAppContext::single();
+    let chosen = middlemarch_in(Some(Genre::HistoricalFiction));
+    let (view, vcx) = edit_sheet_with_more(&mut cx, chosen);
+    view.update(vcx, |v, _| v.scroll_edit_to_end());
+    update(&view, vcx, |v, _, cx| {
+        v.toggle_menu(ryn_ui::window::Menu::Section, cx)
+    });
     click_on(vcx, "section-item automatic");
     view.read_with(vcx, |v, _| {
-        assert_eq!(v.edit_form().unwrap().edit().unwrap().section, None);
+        assert_eq!(v.desk.menu, None);
+        assert_eq!(v.edit_form().unwrap().edit().unwrap().section, Some(None));
     });
 }
 
+const SPINE: (u32, u32) = (12, 60);
+
 fn spine_png() -> Vec<u8> {
-    let image = image::RgbaImage::from_pixel(96, 480, image::Rgba([34, 70, 58, 255]));
+    let image = image::RgbaImage::from_pixel(SPINE.0, SPINE.1, image::Rgba([34, 70, 58, 255]));
     let mut bytes = std::io::Cursor::new(Vec::new());
     image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
     bytes.into_inner()
@@ -378,28 +406,32 @@ fn spine_preview(origin: SpineOrigin) -> SpinePreview {
     SpinePreview {
         bytes: spine_png(),
         extension: "png".into(),
-        width: 96,
-        height: 480,
+        width: SPINE.0,
+        height: SPINE.1,
         origin,
     }
 }
 
 fn open_spine_menu(view: &gpui::Entity<ryn_ui::LibraryWindow>, vcx: &mut VisualTestContext) {
-    update(view, vcx, |v, _, _| v.scroll_edit_to_end());
+    view.update(vcx, |v, _| v.scroll_edit_to_end());
     redraw(vcx);
     click_on(vcx, "change-spine");
 }
 
-#[test]
-fn change_spine_asks_the_backend_for_each_source_and_save_sends_the_new_spine() {
-    let mut cx = TestAppContext::single();
+fn middlemarch_with_a_file_spine() -> Fake {
     let mut detail = detail(row(1, "Middlemarch", &["George Eliot"]));
     detail.file_spine = true;
     let mut fake = Fake::new(vec![detail]);
     fake.spine_preview = Some(spine_preview(SpineOrigin::BookFile));
+    fake
+}
+
+#[test]
+fn change_spine_takes_the_spine_of_the_book_file() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch_with_a_file_spine();
     let (sources, edits) = (fake.spine_sources.clone(), fake.edits.clone());
-    let (view, vcx) = edit_sheet(&mut cx, fake);
-    open_more(&view, vcx);
+    let (view, vcx) = edit_sheet_with_more(&mut cx, fake);
     open_spine_menu(&view, vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.desk.menu),
@@ -415,12 +447,41 @@ fn change_spine_asks_the_backend_for_each_source_and_save_sends_the_new_spine() 
         assert_eq!(v.desk.menu, None);
         let form = v.edit_form().unwrap();
         assert_eq!(form.spine_line().as_deref(), Some("New spine"));
-        assert_eq!(
-            form.edit().unwrap().spine,
-            Some(Some(SpineSource::BookFile))
-        );
     });
     bounds(vcx, "edit-spine-line");
+    click_on(vcx, "edit-save");
+    let edits = edits.lock().unwrap();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].1.spine, Some(Some(SpineSource::BookFile)));
+}
+
+#[test]
+fn remove_spine_takes_back_the_spine_that_the_sheet_did_not_save() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch_with_a_file_spine();
+    let sources = fake.spine_sources.clone();
+    let (view, vcx) = edit_sheet_with_more(&mut cx, fake);
+    let file = SpineSource::File("/images/spine.png".into());
+    update(&view, vcx, |v, _, cx| v.load_spine(file.clone(), cx));
+    assert_eq!(
+        sources.lock().unwrap().as_slice(),
+        std::slice::from_ref(&file)
+    );
+    let spine = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| v.edit_form().unwrap().edit().unwrap().spine)
+    };
+    assert_eq!(spine(vcx), Some(Some(file)));
+    open_spine_menu(&view, vcx);
+    click_on(vcx, "spine-remove");
+    assert_eq!(spine(vcx), None);
+}
+
+#[test]
+fn change_spine_asks_the_backend_for_a_pasted_spine() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch_with_a_file_spine();
+    let sources = fake.spine_sources.clone();
+    let (view, vcx) = edit_sheet_with_more(&mut cx, fake);
     let png = spine_png();
     vcx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
@@ -430,28 +491,7 @@ fn change_spine_asks_the_backend_for_each_source_and_save_sends_the_new_spine() 
     });
     open_spine_menu(&view, vcx);
     click_on(vcx, "spine-paste");
-    assert_eq!(
-        sources.lock().unwrap().last(),
-        Some(&SpineSource::Pasted(png))
-    );
-    update(&view, vcx, |v, _, cx| {
-        v.load_spine(SpineSource::File("/images/spine.png".into()), cx)
-    });
-    assert_eq!(
-        sources.lock().unwrap().last(),
-        Some(&SpineSource::File("/images/spine.png".into()))
-    );
-    open_spine_menu(&view, vcx);
-    click_on(vcx, "spine-remove");
-    view.read_with(vcx, |v, _| {
-        assert_eq!(v.edit_form().unwrap().edit().unwrap().spine, None);
-    });
-    open_spine_menu(&view, vcx);
-    click_on(vcx, "spine-file");
-    click_on(vcx, "edit-save");
-    let edits = edits.lock().unwrap();
-    assert_eq!(edits.len(), 1);
-    assert_eq!(edits[0].1.spine, Some(Some(SpineSource::BookFile)));
+    assert_eq!(*sources.lock().unwrap(), [SpineSource::Pasted(png)]);
 }
 
 #[test]
@@ -465,13 +505,12 @@ fn remove_spine_of_a_stored_spine_sends_no_spine_and_the_file_item_needs_a_file_
     detail.spine = Some(SpineInfo {
         thumb_path: thumb.clone(),
         origin: SpineOrigin::Chosen,
-        width: 96,
-        height: 480,
+        width: SPINE.0,
+        height: SPINE.1,
     });
     let fake = Fake::new(vec![detail]);
     let edits = fake.edits.clone();
-    let (view, vcx) = edit_sheet(&mut cx, fake);
-    open_more(&view, vcx);
+    let (view, vcx) = edit_sheet_with_more(&mut cx, fake);
     open_spine_menu(&view, vcx);
     assert!(vcx.debug_bounds("spine-file").is_none());
     click_on(vcx, "spine-remove");
@@ -492,8 +531,7 @@ fn the_voice_menu_ends_over_the_label_of_the_voice_choice() {
         source: Some(VoiceSource::Spelling),
         chosen: None,
     };
-    let (view, vcx) = edit_sheet(&mut cx, fake);
-    open_more(&view, vcx);
+    let (view, vcx) = edit_sheet_with_more(&mut cx, fake);
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(ryn_ui::window::Menu::Voice, cx)
     });
@@ -552,8 +590,7 @@ fn an_identifier_row_has_the_line_of_the_window() {
     let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
     book.identifiers
         .insert("goodreads".into(), "35031085".into());
-    let (view, vcx) = edit_sheet(&mut cx, Fake::new(vec![book]));
-    open_more(&view, vcx);
+    let (_view, vcx) = edit_sheet_with_more(&mut cx, Fake::new(vec![book]));
     let first = bounds(vcx, "edit-identifier 0");
     let last = bounds(vcx, "edit-identifier 1");
     assert_eq!(f(first.size.height), 35., "{first:?}");
@@ -943,23 +980,16 @@ fn the_button_of_a_name_says_that_it_removes_it_and_the_removal_is_spoken() {
 }
 
 #[test]
-fn save_sends_the_names_the_identifiers_and_the_voice_that_the_user_changed() {
+fn save_sends_the_names_and_the_voice_that_the_user_changed() {
     let mut cx = TestAppContext::single();
     let fake = middlemarch();
     let edits = fake.edits.clone();
-    let (view, vcx) = edit_sheet(&mut cx, fake);
+    let (_view, vcx) = edit_sheet_with_more(&mut cx, fake);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    open_more(&view, vcx);
     press_button(vcx, "Remove George Eliot");
     a11y_focus_on(vcx, "Add author");
     vcx.simulate_input("A");
     press(vcx, "enter");
-    a11y_focus_on(vcx, "Identifier, ISBN");
-    vcx.simulate_input("1");
-    press_button(vcx, "Add identifier");
-    a11y_focus_on(vcx, "Goodreads");
-    press(vcx, "enter");
-    vcx.simulate_input("7");
     press_button(vcx, "Voice: ");
     a11y_focus_on(vcx, "System voice");
     press(vcx, "enter");
@@ -969,10 +999,30 @@ fn save_sends_the_names_the_identifiers_and_the_voice_that_the_user_changed() {
         panic!("{edits:?}");
     };
     assert_eq!(edit.authors.as_deref(), Some(&["A".to_owned()][..]));
+    assert_eq!(edit.voice, Some(Some("en".to_owned())));
+}
+
+#[test]
+fn save_sends_the_identifiers_that_the_user_changed() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch();
+    let edits = fake.edits.clone();
+    let (_view, vcx) = edit_sheet_with_more(&mut cx, fake);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    a11y_focus_on(vcx, "Identifier, ISBN");
+    vcx.simulate_input("1");
+    press_button(vcx, "Add identifier");
+    a11y_focus_on(vcx, "Goodreads");
+    press(vcx, "enter");
+    vcx.simulate_input("7");
+    press_button(vcx, "Save");
+    let edits = edits.lock().unwrap();
+    let [(BookId(1), edit)] = &edits[..] else {
+        panic!("{edits:?}");
+    };
     let identifiers = [("isbn", "97801414395491"), ("goodreads", "7")];
     let identifiers = identifiers.map(|(scheme, id)| (scheme.to_owned(), Some(id.to_owned())));
     assert_eq!(edit.identifiers, BTreeMap::from(identifiers));
-    assert_eq!(edit.voice, Some(Some("en".to_owned())));
 }
 
 #[test]
@@ -1323,7 +1373,6 @@ fn each_menu_of_the_sheet_says_its_field_or_its_button() {
             .map(|n| n.label().map(str::to_owned))
             .collect();
         assert_eq!(menus, vec![Some(name.to_owned())], "{menu:?}");
-        update(&view, vcx, move |v, _, cx| v.toggle_menu(menu, cx));
     }
 }
 

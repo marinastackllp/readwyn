@@ -43,7 +43,8 @@ fn takes_keys(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 #[test]
 fn a_deleted_library_closes_its_book_over_its_3d_library() {
     let mut cx = TestAppContext::single();
-    let fake = with_a_book(with_two_libraries());
+    let mut fake = with_a_book(with_two_libraries());
+    fake.reader_settings.page_turn = PageTurn::None;
     let (deleted, positions) = (fake.deleted_libraries.clone(), fake.positions.clone());
     let (listening, controls) = (fake.listening.clone(), fake.listen_controls.clone());
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);

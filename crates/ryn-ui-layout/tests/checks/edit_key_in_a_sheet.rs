@@ -80,7 +80,22 @@ fn a_late_answer_for_many_books_keeps_the_changes_of_the_open_sheet() {
 type Open = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
 #[test]
-fn a_figure_of_the_page_does_not_take_the_focus_from_what_opened_after_the_click_on_it() {
+fn the_progress_of_the_page_does_not_take_the_focus_from_what_opened_after_the_click_on_it() {
+    what_opens_later_keeps_the_focus("book-stats");
+}
+
+#[test]
+fn the_rating_of_the_page_does_not_take_the_focus_from_what_opened_after_the_click_on_it() {
+    what_opens_later_keeps_the_focus("book-rating");
+}
+
+fn focused_after_the_delay(vcx: &mut VisualTestContext) -> Option<(Role, String)> {
+    vcx.executor().advance_clock(Duration::from_secs(1));
+    settle(vcx);
+    focused(vcx)
+}
+
+fn what_opens_later_keeps_the_focus(figure: &'static str) {
     let opened: [(&str, Open); 3] = [
         ("Edit details", |_, vcx| press(vcx, &shortcut("cmd-e"))),
         ("the alert of Remove book", |view, vcx| {
@@ -91,40 +106,31 @@ fn a_figure_of_the_page_does_not_take_the_focus_from_what_opened_after_the_click
         }),
         ("the menu More", |_, vcx| press_button(vcx, "More")),
     ];
-    let figures = [
+    for (what, open) in opened {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_page(&mut cx, middlemarch_on_shelves());
+        click_on_figure(vcx, figure);
+        open(&view, vcx);
+        let before = focused(vcx);
+        assert!(before.is_some(), "{what} takes the focus");
+        assert_eq!(focused_after_the_delay(vcx), before, "{what}");
+    }
+}
+
+#[test]
+fn a_click_on_a_figure_of_the_page_gives_the_focus_to_its_control_after_a_delay() {
+    for (figure, role, name) in [
         ("book-stats", Role::TextInput, "Progress, in percent"),
         ("book-rating", Role::Slider, "Your rating"),
-    ];
-    let mut found = Vec::new();
-    for (figure, role, name) in figures {
-        for (what, open) in opened {
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = open_page(&mut cx, middlemarch_on_shelves());
-            click_on_figure(vcx, figure);
-            open(&view, vcx);
-            let before = focused(vcx);
-            assert!(before.is_some(), "{what} takes the focus");
-            vcx.executor().advance_clock(Duration::from_secs(1));
-            settle(vcx);
-            let now = focused(vcx);
-            if now != before {
-                found.push(format!("{what} after {figure}: {before:?}, then {now:?}"));
-            }
-        }
+    ] {
         let mut cx = TestAppContext::single();
         let (_view, vcx) = open_page(&mut cx, middlemarch_on_shelves());
         click_on_figure(vcx, figure);
-        vcx.executor().advance_clock(Duration::from_secs(1));
-        settle(vcx);
-        let now = focused(vcx).expect("the focus");
-        if now.0 != role || !now.1.starts_with(name) {
-            found.push(format!("{figure} alone: {now:?}"));
-        }
+        let now = focused_after_the_delay(vcx).expect("the focus");
+        assert!(now.0 == role && now.1.starts_with(name), "{now:?}");
     }
-    assert!(found.is_empty(), "{found:#?}");
 }
 
-/// The first figure of the page is the share read.
 pub fn click_on_figure(vcx: &mut VisualTestContext, figure: &'static str) {
     let area = bounds(vcx, figure);
     let at = area.origin + point(px(12.), area.size.height / 2.);

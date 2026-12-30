@@ -153,6 +153,7 @@ impl LibraryWindow {
                 match series {
                     Some(group) => self.series_stack(t, group, 30., true),
                     None => div()
+                        .debug_selector(move || format!("list-cover {}", id.0))
                         .relative()
                         .child(ui::cover_in(
                             t,
@@ -166,7 +167,7 @@ impl LibraryWindow {
                         }),
                 }
                 .when(self.state.row_is_new(row), |d| {
-                    d.children(ui::cover_rings(t, colors.accent))
+                    d.child(ui::cover_rings(t, colors.accent))
                 })
                 .children(self.tile_rings(t, row)),
             )
