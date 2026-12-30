@@ -9,7 +9,7 @@ area = "e-readers"
 
 A Kindle keeps less in files that a computer can reach over USB than a Kobo does. So Readwyn does less with a Kindle, and the Sync screen tells you what it leaves out.
 
-1. [Connect the Kindle](@/help/connect-your-kobo-or-kindle.md) with a USB cable, and give access to it in the Mac App Store build. The Sync screen names it "Kindle", the name of its drive, because a Kindle does not tell its model.
+1. [Connect the Kindle](@/help/connect-your-kobo-or-kindle.md) with a USB cable, and give access to it in the Mac App Store build. The Sync screen shows the name of its drive, "Kindle", or the name that a Kindle over MTP gives.
 2. Read the list "Not available on this Kindle" under the two cards: each thing that this Kindle cannot sync, with the reason.
 3. [Send books](@/help/send-a-book-to-your-kobo-or-kindle.md) as to a Kobo. Readwyn converts each book to MOBI and copies it to the folder `documents`.
 4. Run "Device → Readwyn" to bring your progress, highlights, and notes into Readwyn. From Kindle firmware 5.4.2, the words of the Vocabulary Builder come into My Words too, unless the Kindle hides them (see below).
