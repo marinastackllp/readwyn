@@ -713,6 +713,9 @@ pub(crate) struct A11yFrame {
     /// The places of the caret that an element asked for (`Window::a11y_caret_at`): the
     /// index and the id of the document, the key of the run, and the character.
     caret_at: Vec<(usize, NodeId, u64, usize)>,
+    /// The places to read on from (`Window::a11y_reads_on_from`): the index and the id of the
+    /// document, and the key of the run.
+    reads_on: Vec<(usize, NodeId, u64)>,
     /// The last run, if the next run goes on with its line (`A11yTextRun::next_on_line`):
     /// its index in `nodes` and its id.
     line_run: Option<(usize, NodeId)>,
@@ -768,6 +771,7 @@ impl A11yFrame {
         self.carets.clear();
         self.runs.clear();
         self.caret_at.clear();
+        self.reads_on.clear();
         self.line_run = None;
         self.keys.clear();
         self.reach.clear();
@@ -1264,6 +1268,16 @@ impl A11yFrame {
         }
     }
 
+    /// Gives the open document the run of `key` as the place where a screen reader reads on.
+    pub(crate) fn reads_on_from(&mut self, key: u64) {
+        if !self.collecting || self.hidden > 0 {
+            return;
+        }
+        if let Some((index, document)) = self.open_document() {
+            self.reads_on.push((index, document, key));
+        }
+    }
+
     /// Where a part of the tree that the frame gives anew starts.
     pub(crate) fn mark(&self) -> Option<Mark> {
         let parent = self.stack.last()?;
@@ -1386,17 +1400,24 @@ impl A11yFrame {
             .parts
             .retain(|key, _| kept.contains(key) || fresh.contains(key));
         // The caret goes to the run of its key, in the frame or in a part that it keeps.
+        let runs = &self.runs;
+        let run_of = |key: u64| {
+            let kept = || cache.parts.values().find_map(|p| p.runs.get(&key).copied());
+            runs.get(&key).copied().or_else(kept)
+        };
+        for (index, document, key) in std::mem::take(&mut self.reads_on) {
+            if self.carets.get(&document) == Some(&Caret::Selected) {
+                continue;
+            }
+            if let (Some(run), Some((_, node))) = (run_of(key), nodes.get_mut(index)) {
+                node.set_flow_to(vec![run]);
+            }
+        }
         for (index, document, key, character) in std::mem::take(&mut self.caret_at) {
             if self.carets.get(&document) == Some(&Caret::Selected) {
                 continue;
             }
-            let run = self.runs.get(&key).copied().or_else(|| {
-                cache
-                    .parts
-                    .values()
-                    .find_map(|part| part.runs.get(&key).copied())
-            });
-            let (Some(run), Some((_, node))) = (run, nodes.get_mut(index)) else {
+            let (Some(run), Some((_, node))) = (run_of(key), nodes.get_mut(index)) else {
                 continue;
             };
             let at = accesskit::TextPosition {
@@ -2424,6 +2445,48 @@ mod tests {
         // The second frame keeps the part of the second page.
         assert_eq!(caret_of(2, false), Some(("Page two".to_owned(), 3, 3)));
         assert_eq!(caret_of(2, true), Some(("Page three".to_owned(), 0, 4)));
+    }
+
+    /// The document names the run of a key as the place to read on from, also in a kept part,
+    /// and its caret stays. With a selection, the caret is the end of the selection.
+    #[test]
+    fn the_place_to_read_on_from_moves_no_caret() {
+        let mut cache = A11yCache::default();
+        for selected in [false, false, true] {
+            let mut frame = A11yFrame::default();
+            frame.begin("Readwyn", bounds(), 1.0);
+            let page = frame.push(Some(&A11y::new(Role::Document)), None, bounds(), None);
+            let mut first = keyed("Page one", 1);
+            first.selected = selected.then_some(0..3);
+            frame.text_run(&first, bounds());
+            if !frame.give_kept(&cache, 50, 1) {
+                let mark = frame.mark().unwrap_or_else(|| panic!("an open node"));
+                frame.text_run(&keyed("Page two", 2), bounds());
+                frame.built(mark, 50, 1);
+            }
+            frame.caret_at(1, 3);
+            frame.reads_on_from(2);
+            frame.pop(page);
+            let nodes = frame.take_nodes(&mut cache).0;
+            let mut all = nodes.clone();
+            all.extend(cache.parts.values().flat_map(|p| p.nodes.clone()));
+            let run = |text: &str| {
+                all.iter()
+                    .find(|(_, n)| n.value() == Some(text))
+                    .map(|(id, _)| *id)
+            };
+            let (_, document) = nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::Document)
+                .unwrap_or_else(|| panic!("the document"));
+            let reads_on_from = run("Page two").filter(|_| !selected);
+            assert_eq!(document.flow_to().first().copied(), reads_on_from);
+            let caret = document.text_selection().map(|s| s.focus);
+            assert_eq!(
+                caret.map(|c| (Some(c.node), c.character_index)),
+                Some((run("Page one"), 3))
+            );
+        }
     }
 
     /// A moved node has the translation, and the nodes in it keep the bounds relative to

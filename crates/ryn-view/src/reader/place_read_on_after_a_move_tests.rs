@@ -1,0 +1,178 @@
+use super::end_of_book_rule_tests::{COLUMN, ONE, Reading, Shape, TWO};
+use super::jump_before_a_frame_tests::at;
+use super::*;
+use crate::reader::continuous::Reach;
+use crate::reader::layout::Page;
+
+type Caret = Option<(u32, u32)>;
+type Step = (&'static str, fn(&mut Reading));
+
+fn scroll(reading: &mut Reading, dy: f32, moves_caret: bool) {
+    if reading.model.scrolls() {
+        reading.model.scroll_by_with(dy, moves_caret);
+        reading.frame();
+    }
+}
+
+fn turn(reading: &mut Reading, direction: Direction, moves_caret: bool) {
+    let model = &mut reading.model;
+    if let Some(to) = model
+        .turn_destination(direction, None)
+        .filter(|_| !model.scrolls())
+    {
+        model.begin_turn_with(to, direction, Instant::now(), moves_caret);
+        model.finish_turn();
+        reading.frame();
+    }
+}
+
+/// VoiceOver reads a line that shows, and it puts no caret.
+fn hear(reading: &mut Reading) {
+    let model = &mut reading.model;
+    model.pin_caret();
+    let (chapter, offset) = model.reading_place();
+    let after = model.caret_after_reach(chapter, offset, false);
+    model.put_back_caret(after);
+    reading.frame();
+}
+
+const SCROLL: Step = ("a scroll", |r| scroll(r, 1500.0, true));
+const SCROLL_BACK: Step = ("a scroll back", |r| scroll(r, -900.0, true));
+const ARROW_SCROLL: Step = ("a scroll with an arrow key", |r| scroll(r, 1500.0, false));
+const ARROW: Step = ("a turn with an arrow key", |r| {
+    turn(r, Direction::Forward, false)
+});
+const ARROW_BACK: Step = ("a turn back with an arrow key", |r| {
+    turn(r, Direction::Backward, false)
+});
+const HEAR: Step = ("a reading of VoiceOver", hear);
+const LARGER: Step = ("a larger text", |r| {
+    let shape = shown(&r.model);
+    r.use_shape((shape, 6));
+});
+const TO_COLUMN: Step = ("the view Scroll", |r| r.use_shape(COLUMN));
+
+fn shown(model: &ReaderModel) -> usize {
+    if model.scrolls() {
+        0
+    } else {
+        model.pages.pages_per_spread()
+    }
+}
+
+const READ_ON: Step = ("VoiceOver reads on", |r| {
+    let model = &mut r.model;
+    let (chapter, offset) = model.reading_place();
+    let after = model.caret_after_reach(chapter, offset, false);
+    assert!(model.scroll_by(1500.0));
+    model.put_back_caret(after);
+    r.frame();
+});
+const A_LITTLE_BACK: Step = ("a small scroll back", |r| scroll(r, -600.0, true));
+const TO_PAGES: Step = ("the pages", |r| r.use_shape(ONE));
+
+/// The place that a reading from `from` would store in place of the one that shows.
+fn goes_away(model: &ReaderModel, from: Caret) -> Caret {
+    let here = model.place.spread.chapter;
+    let (chapter, offset) = from.filter(|(of, _)| *of == here)?;
+    let shown: Vec<_> = if model.scrolls() {
+        let height = model.pages.geometry.expect("a size").view_height;
+        model.column().lines_in_view(model.column_place(), height)
+    } else {
+        let pages = model.spread_layout_pages();
+        let range = |page: &Page| (here, page.start..page.end);
+        pages.iter().map(|(_, page)| range(page)).collect()
+    };
+    (model.reach(chapter, offset, &shown) != Reach::Shown).then_some((chapter, offset))
+}
+
+/// A reading from an old caret would show and store the old place.
+#[test]
+fn a_reading_from_the_caret_stays_on_what_shows_after_a_move_or_a_layout() {
+    let user = Some((0, 77));
+    let cases: [(Shape, Caret, &[Step]); 8] = [
+        (COLUMN, user, &[SCROLL]),
+        (COLUMN, user, &[SCROLL_BACK]),
+        (COLUMN, user, &[SCROLL, SCROLL, SCROLL_BACK]),
+        (COLUMN, user, &[SCROLL, A_LITTLE_BACK, LARGER]),
+        (COLUMN, user, &[READ_ON, TO_PAGES]),
+        (COLUMN, user, &[ARROW_SCROLL, SCROLL, LARGER]),
+        (ONE, None, &[HEAR, LARGER]),
+        (ONE, None, &[HEAR, TO_COLUMN]),
+    ];
+    for (shape, caret, steps) in cases {
+        let reading = after(shape, caret, steps);
+        let caret = reading.model.place.a11y_caret;
+        let names: Vec<_> = steps.iter().map(|(name, _)| name).collect();
+        assert_eq!(
+            goes_away(&reading.model, caret),
+            None,
+            "{shape:?}, {names:?}"
+        );
+    }
+}
+
+fn after(shape: Shape, caret: Caret, steps: &[Step]) -> Reading {
+    let mut reading = Reading::open(&[200, 200], at("c0.xhtml", 77), shape);
+    reading.model.place.a11y_caret = caret;
+    reading.frame();
+    for (_, act) in steps {
+        act(&mut reading);
+    }
+    reading
+}
+
+/// The caret stays behind, and the document names what shows.
+#[test]
+fn orca_reads_on_from_what_shows_after_an_arrow_key() {
+    let caret = Some((0, 77));
+    let cases: [(Shape, &[Step]); 4] = [
+        (COLUMN, &[ARROW_SCROLL, ARROW_SCROLL]),
+        (ONE, &[ARROW]),
+        (TWO, &[ARROW, ARROW]),
+        (ONE, &[ARROW_BACK]),
+    ];
+    for (shape, steps) in cases {
+        let Reading { model, .. } = after(shape, caret, steps);
+        let what = format!("{shape:?}, {} moves", steps.len());
+        assert_eq!(model.place.a11y_caret, caret, "{what}");
+        assert!(
+            goes_away(&model, caret).is_some(),
+            "{what}: the caret is old"
+        );
+        let from = model.reads_on_from();
+        assert!(from.is_some(), "{what}");
+        assert_eq!(goes_away(&model, from), None, "{what}");
+    }
+}
+
+/// Orca says one character for a caret move after → and ←.
+#[test]
+fn a_scroll_with_an_arrow_key_moves_no_caret_in_the_chapter() {
+    for caret in [None, Some((0, 7))] {
+        let mut reading = Reading::open(&[400, 200], at("c0.xhtml", 5), COLUMN);
+        reading.model.place.a11y_caret = caret;
+        reading.frame();
+        let first = reading.model.first_line_in_view();
+        for scroll in 1..4 {
+            ARROW_SCROLL.1(&mut reading);
+            let kept = reading.model.place.a11y_caret;
+            assert_eq!(kept, caret.or(first), "scroll {scroll} from {caret:?}");
+            assert_eq!(reading.model.place.spread.chapter, 0);
+        }
+    }
+}
+
+/// VoiceOver ends its reading when the caret moves.
+#[test]
+fn a_scroll_of_the_reading_moves_no_caret() {
+    let mut reading = Reading::open(&[400, 200], at("c0.xhtml", 77), COLUMN);
+    let model = &mut reading.model;
+    model.pin_caret();
+    let caret = model.caret_after_reach(0, 177, false);
+    assert_eq!(caret, Some((0, 77)));
+    assert!(model.scroll_by(1500.0));
+    model.put_back_caret(caret);
+    reading.frame();
+    assert_eq!(reading.model.place.a11y_caret, caret);
+}

@@ -226,6 +226,109 @@ fn a_screen_reader_that_reads_on_after_a_scroll_and_the_pages_keeps_the_stored_p
     }
 }
 
+/// A screen reader starts to read at the place that the document names: `flow_to` for Orca, else
+/// the caret. `vendor/accesskit_atspi_common` answers Orca in this order.
+fn read_on(vcx: &mut VisualTestContext) {
+    let nodes = tree(vcx);
+    let focus = vcx.update(|window, _| window.a11y_focus());
+    let document = nodes.get(&focus.expect("a focus")).expect("the document");
+    let caret = document.text_selection().map(|caret| caret.focus.node);
+    let from = document.flow_to().first().copied().filter(|_| ORCA);
+    let line = from.or(caret).expect("the document has a caret");
+    vcx.update(|window, cx| {
+        window.a11y_perform(
+            gpui::accesskit::ActionRequest {
+                action: gpui::accesskit::Action::ScrollIntoView,
+                target_tree: gpui::accesskit::TreeId::ROOT,
+                target_node: line,
+                data: None,
+            },
+            cx,
+        )
+    });
+    settle(vcx);
+    rest(vcx);
+}
+
+fn use_view(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, shown: ReadingView) {
+    change_settings(view, vcx, |s| s.view = shown);
+}
+
+fn change_settings(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    change: impl FnOnce(&mut ReaderSettings),
+) {
+    update_reader(view, vcx, |r, _, cx| {
+        let mut settings = r.model.doc.settings;
+        change(&mut settings);
+        r.set_settings(settings, cx);
+    });
+    settle(vcx);
+    rest(vcx);
+}
+
+fn stored(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> u32 {
+    let saved = read_reader(view, vcx, |r| r.model.place.saved.clone());
+    saved.expect("a stored place").offset
+}
+
+fn put_caret(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, offset: u32) {
+    update_reader(view, vcx, |r, _, cx| r.reach(0, offset, true, cx));
+    settle(vcx);
+    assert_eq!(caret(view, vcx), Some((0, offset)));
+}
+
+#[test]
+fn a_screen_reader_that_reads_on_after_a_scroll_keeps_the_stored_place() {
+    for key in ["pagedown", "right"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+        use_view(&view, vcx, ReadingView::Scroll);
+        put_caret(&view, vcx, 5);
+        press(vcx, key);
+        press(vcx, key);
+        rest(vcx);
+        let scrolled_to = stored(&view, vcx);
+        assert!(scrolled_to > 500, "{key}: {scrolled_to}");
+        read_on(vcx);
+        assert_eq!(stored(&view, vcx), scrolled_to, "{key}");
+    }
+}
+
+#[test]
+fn a_screen_reader_that_reads_on_after_a_turn_with_an_arrow_keeps_the_stored_place() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    put_caret(&view, vcx, 5);
+    press(vcx, "right");
+    rest(vcx);
+    let turned_to = page_start(&view, vcx, 2);
+    assert_eq!(stored(&view, vcx), turned_to);
+    read_on(vcx);
+    assert_eq!(stored(&view, vcx), turned_to);
+}
+
+/// The reading of VoiceOver puts no caret. The page that shows starts before the stored place.
+#[test]
+fn a_screen_reader_that_reads_on_after_a_larger_text_keeps_the_stored_place() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+    use_view(&view, vcx, ReadingView::Scroll);
+    update_reader(&view, vcx, |r, _, cx| r.scroll_by(1500., cx));
+    settle(vcx);
+    rest(vcx);
+    let scrolled_to = stored(&view, vcx);
+    use_view(&view, vcx, ReadingView::Pages);
+    let page = read_reader(&view, vcx, |r| r.model.current_offset());
+    assert!(page.is_some_and(|start| start < scrolled_to), "{page:?}");
+    update_reader(&view, vcx, |r, _, cx| r.reach(0, scrolled_to, false, cx));
+    settle(vcx);
+    change_settings(&view, vcx, |s| s.font_size = Some(30.0));
+    read_on(vcx);
+    assert_eq!(stored(&view, vcx), scrolled_to);
+}
+
 #[test]
 fn the_page_keeps_the_focus_while_it_curls() {
     let mut cx = TestAppContext::single();

@@ -35,8 +35,10 @@ pub enum CaretKeep {
     MustShow,
 }
 
-/// The caret that a layout put at the place. A scroll drops it: if it stays behind, reading on from
-/// it brings the old place back.
+/// The caret that the reader put, not the user or the screen reader: at the place of a layout, on the
+/// first line after a scroll, or at the start of the page for a reading without a caret. A scroll
+/// that moves the caret and a new layout take it along: if it stays behind, reading on from it
+/// brings the old place back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlacedCaret {
     pub at: (u32, u32),

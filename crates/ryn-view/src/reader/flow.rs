@@ -571,6 +571,11 @@ impl ReaderModel {
     }
 
     pub fn scroll_by(&mut self, dy: f32) -> bool {
+        self.scroll_by_with(dy, true)
+    }
+
+    /// `moves_caret`: see [`ReaderModel::begin_turn_with`].
+    pub fn scroll_by_with(&mut self, dy: f32, moves_caret: bool) -> bool {
         let Some(geometry) = self.pages.geometry.filter(|g| g.scroll) else {
             return false;
         };
@@ -584,10 +589,37 @@ impl ReaderModel {
         }
         self.leave_kept_jump();
         self.listen.page_moved();
+        if !moves_caret {
+            // Without a caret, the document puts it on the first line in view.
+            self.place.a11y_caret = self.place.a11y_caret.or_else(|| self.first_line_in_view());
+        }
+        let placed = self.place.placed_caret().is_some();
         self.set_column_place(moved);
-        self.place.move_by_scroll(dy > 0.0);
+        self.place.held.turn(dy > 0.0);
+        self.move_caret_with_scroll(placed, moves_caret);
         self.keep_reading_position();
         true
+    }
+
+    /// A caret that stays behind is an old place: a screen reader that reads on from it brings that
+    /// place back.
+    fn move_caret_with_scroll(&mut self, placed: bool, moves_caret: bool) {
+        let Some((chapter, offset)) = self.place.a11y_caret else {
+            return;
+        };
+        let stays = if moves_caret {
+            !placed && self.spread_holds(chapter, offset, 1)
+        } else {
+            chapter == self.place.spread.chapter
+        };
+        if !stays {
+            self.place.place_caret(self.first_line_in_view());
+        }
+    }
+
+    pub fn first_line_in_view(&self) -> Option<(u32, u32)> {
+        let place = self.column_place();
+        Some((place.chapter, self.column().text_offset(place)?))
     }
 
     pub fn column_stays(&self, chapter: u32, offset: u32) -> bool {

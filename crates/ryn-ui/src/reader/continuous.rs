@@ -101,6 +101,11 @@ impl ReaderView {
                 .filter(|(c, _)| *c == chapter)
                 .map(|(_, offset)| offset)
                 .or_else(|| self.first_line_in_view(geometry, chapter)),
+            reads_on_from: self
+                .model
+                .reads_on_from()
+                .filter(|(c, _)| *c == chapter)
+                .map(|(_, offset)| offset),
             on_reach,
             layout,
         });
@@ -137,10 +142,10 @@ impl ReaderView {
     }
 
     fn first_line_in_view(&self, geometry: Geometry, chapter: u32) -> Option<u32> {
-        let place = self.model.column_place();
-        (geometry.scroll && place.chapter == chapter)
-            .then(|| self.model.column().text_offset(place))
-            .flatten()
+        let first = self.model.first_line_in_view();
+        first
+            .filter(|(of, _)| geometry.scroll && *of == chapter)
+            .map(|(_, offset)| offset)
     }
 
     fn column_places(&self, geometry: Geometry, scale: f32) -> Option<Places> {
@@ -198,6 +203,9 @@ impl ReaderView {
     pub fn reach(&mut self, chapter: u32, offset: u32, caret: bool, cx: &mut Context<Self>) {
         let end = self.model.chapter_end(chapter).filter(|end| offset >= *end);
         let offset = end.unwrap_or(offset);
+        if !caret {
+            self.model.pin_caret();
+        }
         let after = self.model.caret_after_reach(chapter, offset, caret);
         if caret && end.is_none() {
             self.model.say_caret_reach(chapter, offset);
@@ -217,7 +225,11 @@ impl ReaderView {
                 self.go_to(chapter, offset, cx);
             }
         }
-        self.model.place.a11y_caret = after;
+        if caret {
+            self.model.place.a11y_caret = after;
+        } else {
+            self.model.put_back_caret(after);
+        }
         self.model.place.quiet_place = (end.is_none() || !caret).then_some(quiet);
         cx.notify();
     }
@@ -226,6 +238,7 @@ impl ReaderView {
         let Some(start) = self.model.pages.page_start(chapter, picture.page) else {
             return;
         };
+        self.model.pin_caret();
         let after = self.model.caret_after_reach(chapter, start, false);
         let quiet = self.words_of_quiet_place();
         match self.model.reach_picture(chapter, picture) {
@@ -242,7 +255,7 @@ impl ReaderView {
                 self.model.show_picture(chapter, picture);
             }
         }
-        self.model.place.a11y_caret = after;
+        self.model.put_back_caret(after);
         self.model.place.quiet_place = Some(quiet);
         cx.notify();
     }

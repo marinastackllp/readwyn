@@ -139,6 +139,13 @@ impl Window {
         self.next_frame.a11y.caret_at(key, character);
     }
 
+    /// Gives the open document (of a custom element) the run with the key `key` as the place
+    /// where a screen reader reads on (`flow_to`), while its caret stays elsewhere. A
+    /// selected run of the document wins. Only the AT-SPI adapter reads it (`vendor/accesskit_atspi_common/READWYN.md`).
+    pub fn a11y_reads_on_from(&mut self, key: u64) {
+        self.next_frame.a11y.reads_on_from(key);
+    }
+
     /// Does what an assistive technology asks, as if its adapter asked it. Public for tests.
     pub fn a11y_perform(&mut self, request: ActionRequest, cx: &mut App) {
         self.in_user_act(|window| window.a11y_act(request, cx));

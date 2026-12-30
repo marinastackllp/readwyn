@@ -217,8 +217,10 @@ fn a_window_size_in_the_view_scroll_moves_no_caret() {
     reading.frame();
     assert!(reading.model.scroll_by(2400.0));
     reading.frame();
+    let caret = Some((0, 100));
+    assert_eq!(reading.model.place.a11y_caret, caret, "the scroll moves it");
     reading.resize(9);
-    assert_eq!(reading.model.place.a11y_caret, Some((0, 25)));
+    assert_eq!(reading.model.place.a11y_caret, caret);
 }
 
 #[test]
@@ -231,8 +233,14 @@ fn a_text_size_in_the_view_scroll_moves_no_caret() {
         reading.frame();
         assert_eq!(reading.model.place.spread.chapter, chapter);
         let stored = reading.library.clone();
+        let caret = reading.model.place.a11y_caret;
+        assert!(
+            reading
+                .model
+                .spread_holds(chapter, caret.expect("a caret").1, 1)
+        );
         reading.use_shape((0, 9));
-        assert_eq!(reading.model.place.a11y_caret, Some((0, 77)));
+        assert_eq!(reading.model.place.a11y_caret, caret);
         assert_eq!(reading.library, stored);
     }
 }

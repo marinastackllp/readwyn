@@ -10,7 +10,7 @@
 
 use accesskit::{
     Action, ActionData, ActionRequest, Affine, Live, NodeId, Orientation, Point, Rect, Role,
-    Toggled, TreeId,
+    TextPosition, Toggled, TreeId,
 };
 use accesskit_consumer::{FilterResult, FullNodeId, NodeRef, Tree, TreeState};
 use atspi_common::{
@@ -1506,8 +1506,16 @@ impl PlatformNode {
             let Some(selection) = node.raw_text_selection() else {
                 return Ok(-1);
             };
+            // Readwyn: `flow_to` of a document names the run where a screen reader reads on.
+            let focus = match node.data().flow_to() {
+                [run] => TextPosition {
+                    node: *run,
+                    character_index: 0,
+                },
+                _ => selection.focus,
+            };
             let indexed = context.text_index(&node).and_then(|index| {
-                let place = index.place_of(selection.focus)?;
+                let place = index.place_of(focus)?;
                 index.offset(node.tree_state, place)
             });
             match indexed {
@@ -2886,6 +2894,57 @@ mod readwyn_tests {
             ("how long \u{1f40b} precisely.".to_owned(), 44, 65)
         );
         assert_eq!(crate::text_index::builds() - builds, 2);
+    }
+
+    /// After → in the reader, the caret stays on the old page: Orca says one character for a
+    /// move of the caret after this key. Say All of Orca asks for the caret and reads on from
+    /// there, so the answer is the first line of the page that shows, and no event tells it.
+    #[test]
+    fn orca_reads_on_from_the_page_that_shows_and_hears_no_move_of_the_caret() {
+        let at = |reads_on_from: Option<u64>| {
+            let mut update = page(caret(3, 2), "precisely");
+            if let Some(run) = reads_on_from {
+                update.nodes[1].1.set_flow_to(vec![NodeId(run)]);
+            }
+            update
+        };
+        let (mut adapter, events) = recorded(at(None).nodes[1..].to_vec());
+        adapter.update_window_focus_state(true);
+        let (document, _) = first_child(&adapter);
+        let mut offset_after = |update: TreeUpdate| {
+            let focus = NodeId(1);
+            adapter.update(TreeUpdate {
+                focus,
+                ..only(update, &[1])
+            });
+            adapter
+                .platform_node(document)
+                .caret_offset()
+                .expect("a caret")
+        };
+        assert_eq!(offset_after(at(None)), 2);
+        events.lock().unwrap().clear();
+        assert_eq!(
+            offset_after(at(Some(7))),
+            44,
+            "the first character of the run"
+        );
+        let moves = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    Event::Object {
+                        event: ObjectEvent::CaretMoved(_),
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!(moves, 0, "no move of the caret for Orca");
+        assert_eq!(offset_after(at(None)), 2);
     }
 
     /// The focus events of each node in the order of the adapter: the node and whether it

@@ -373,7 +373,8 @@ impl ReaderModel {
 
     /// Call it while the old layout still gives the place.
     pub(super) fn leave_old_caret(&mut self) {
-        if self.place.held.caret() == CaretKeep::CanBeOld
+        let by_reader = self.place.placed_caret().is_some();
+        if (by_reader || self.place.held.caret() == CaretKeep::CanBeOld)
             && self.place.a11y_caret.is_some()
             && let Some(place) = self.place_to_show()
         {
