@@ -65,10 +65,12 @@ fn a_file_has_the_names_that_nextest_gives_to_its_binary_and_its_module() {
     );
 }
 
+type Item<'a> = (&'a str, Option<&'a str>);
+
 #[test]
 fn only_an_item_that_the_compiler_reads_is_a_module() {
     let tests = ("tests", Some("a_tests.rs"));
-    let cases: [(&str, &[(&str, Option<&str>)]); 25] = [
+    let cases: [(&str, &[Item]); 25] = [
         (
             "mod a;\npub mod b;\npub(crate) mod c;\n",
             &[("a", None), ("b", None), ("c", None)],
@@ -118,7 +120,7 @@ fn only_an_item_that_the_compiler_reads_is_a_module() {
     ];
     for (source, expected) in cases {
         let found = declared("a.rs", source);
-        let found: Vec<(&str, Option<&str>)> = found
+        let found: Vec<Item> = found
             .iter()
             .map(|m| (m.name.as_str(), m.path.as_deref()))
             .collect();
