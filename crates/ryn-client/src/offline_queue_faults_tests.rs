@@ -177,8 +177,8 @@ fn a_queue_that_does_not_read_keeps_the_place_of_the_copy() {
     let book = BookId(1);
     let dir = app.join("Offline/server/library/books/1");
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("book.epub"), b"the kept copy").unwrap();
-    fs::write(dir.join("detail.json"), b"{}").unwrap();
+    fs::write(super::epub_file(&dir, &[]), b"the kept copy").unwrap();
+    fs::write(dir.join("detail.json"), br#"{"files": []}"#).unwrap();
     let here = ReadingPosition {
         chapter: "ch2.xhtml".into(),
         offset: 900,

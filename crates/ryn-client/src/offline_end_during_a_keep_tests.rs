@@ -74,20 +74,25 @@ fn disk_at_each_end(root: &Path, work: impl FnOnce()) -> Vec<tempfile::TempDir> 
     ends.take()
 }
 
+fn epubs(folder: &Path) -> Vec<PathBuf> {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    let is_epub = |path: &PathBuf| path.extension().is_some_and(|kind| kind == "epub");
+    files.map(|file| file.path()).filter(is_epub).collect()
+}
+
+fn assert_opens(app: &Offline, versions: &[&Version]) {
+    let reader = app.open_copy(&library(), BOOK).unwrap();
+    let of = versions.iter().find(|v| v.detail.row.title == reader.title);
+    assert_eq!(reader.chapters.len(), of.unwrap().chapters);
+}
+
 fn assert_whole_or_absent(app: &Offline, versions: &[&Version], case: &str) {
     let is_kept = app.books(&library()) == [BOOK];
     assert_eq!(app.kept_storage().books, u32::from(is_kept), "{case}");
-    match app.open_copy(&library(), BOOK) {
-        Ok(reader) => {
-            let of = versions.iter().find(|v| v.detail.row.title == reader.title);
-            assert_eq!(reader.chapters.len(), of.unwrap().chapters, "{case}");
-            let file = app.book_file(&library(), BOOK).unwrap();
-            assert_eq!(
-                fs::read(file).unwrap(),
-                fs::read(&of.unwrap().epub).unwrap()
-            );
-        }
-        Err(error) => assert!(!is_kept, "{case}: {error:?}"),
+    if is_kept || app.book_file(&library(), BOOK).is_some() {
+        assert_opens(app, versions);
+    } else {
+        app.open_copy(&library(), BOOK).unwrap_err();
     }
 }
 
@@ -115,6 +120,10 @@ fn a_copy_is_whole_or_absent_after_an_end_at_each_step_of_a_keep() {
             for (at, end) in ends.iter().enumerate() {
                 let case = format!("{before:?}, for the reader: {for_reader}, end {at}");
                 let app = offline(end.path());
+                app.sweep_all();
+                let folder = app.book_dir(&library(), BOOK).unwrap();
+                let named = app.book_file(&library(), BOOK);
+                assert_eq!(epubs(&folder), Vec::from_iter(named), "{case}");
                 let is_kept = app.books(&library()) == [BOOK];
                 let was_kept = before == Before::OlderKept;
                 assert!(is_kept || !was_kept, "{case}");
@@ -123,6 +132,7 @@ fn a_copy_is_whole_or_absent_after_an_end_at_each_step_of_a_keep() {
                 keep(&app, &new, false).unwrap();
                 assert_eq!(app.books(&library()), [BOOK], "{case}");
                 assert_whole_or_absent(&app, &[&new], &case);
+                assert_eq!(epubs(&folder).len(), 1, "{case}");
             }
         }
     }
@@ -147,7 +157,10 @@ fn a_keep_whose_details_do_not_reach_the_disk_leaves_no_part_of_a_copy() {
             assert_whole_or_absent(app, &[&old, &new], "the details are held");
         }
         assert!(was_kept || tree_size(&folder) == 0);
-        drop(details);
+        // The next keep fails before its EPUB is in the folder.
+        let epub = hold(&epub_file(&folder, &new.detail.files), u32::MAX);
+        keep(&app, &new, false).unwrap_err();
+        drop((details, epub));
         app.write_unwritten();
         assert_whole_or_absent(&app, &[&old, &new], "the details went to the disk");
         keep(&app, &new, false).unwrap();
@@ -156,19 +169,62 @@ fn a_keep_whose_details_do_not_reach_the_disk_leaves_no_part_of_a_copy() {
 }
 
 #[test]
-fn an_epub_that_an_older_app_left_without_details_is_no_kept_book_until_the_next_keep() {
+fn an_epub_without_details_is_no_kept_book_and_goes_at_the_next_start() {
     let books = tempfile::tempdir().unwrap();
     let book = version(books.path(), "New", 3);
     let dir = tempfile::tempdir().unwrap();
     let app = offline(dir.path());
     let folder = app.book_dir(&library(), BOOK).unwrap();
     fs::create_dir_all(&folder).unwrap();
-    fs::copy(&book.epub, folder.join("book.epub")).unwrap();
+    fs::copy(&book.epub, epub_file(&folder, &book.detail.files)).unwrap();
     assert_eq!(app.books(&library()), []);
     assert_whole_or_absent(&app, &[&book], "without details");
+    offline(dir.path()).sweep_all();
+    assert_eq!(epubs(&folder), [PathBuf::new(); 0]);
+}
+
+#[test]
+fn a_start_removes_no_epub_beside_details_that_it_cannot_read() {
+    let books = tempfile::tempdir().unwrap();
+    let book = version(books.path(), "New", 3);
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
     keep(&app, &book, false).unwrap();
-    assert_eq!(app.books(&library()), [BOOK]);
-    assert_whole_or_absent(&app, &[&book], "with details");
+    let folder = app.book_dir(&library(), BOOK).unwrap();
+    fs::write(folder.join("detail.json"), b"no details").unwrap();
+    app.sweep_all();
+    assert_eq!(epubs(&folder).len(), 1);
+}
+
+/// The app and `readwyn-cli` each have an `Offline`, so only the lock file is common to them.
+#[test]
+fn two_processes_that_keep_one_book_leave_a_whole_copy() {
+    let books = tempfile::tempdir().unwrap();
+    let old = version(books.path(), "Old", 1);
+    let new = version(books.path(), "New", 3);
+    for second in [&new, &old] {
+        for _ in 0..40 {
+            let dir = tempfile::tempdir().unwrap();
+            let start = std::sync::Barrier::new(3);
+            std::thread::scope(|scope| {
+                for version in [&new, second] {
+                    let app = offline(dir.path());
+                    let start = &start;
+                    scope.spawn(move || {
+                        start.wait();
+                        keep(&app, version, false).unwrap();
+                    });
+                }
+                let app = offline(dir.path());
+                start.wait();
+                app.sweep_all();
+            });
+            let app = offline(dir.path());
+            assert_eq!(app.books(&library()), [BOOK]);
+            assert_whole_or_absent(&app, &[&old, &new], "two keeps");
+            assert_eq!(epubs(&app.book_dir(&library(), BOOK).unwrap()).len(), 1);
+        }
+    }
 }
 
 #[test]
@@ -195,4 +251,25 @@ fn a_removal_takes_the_copy_out_of_the_kept_books_before_it_removes_the_folder()
         }
         assert!(!app.book_dir(&library(), BOOK).unwrap().exists());
     }
+}
+
+#[test]
+fn a_book_opens_while_another_process_replaces_its_copy() {
+    let books = tempfile::tempdir().unwrap();
+    let old = version(books.path(), "Old", 1);
+    let new = version(books.path(), "New", 3);
+    let dir = tempfile::tempdir().unwrap();
+    let [app, other] = [(); 2].map(|()| offline(dir.path()));
+    keep(&app, &old, false).unwrap();
+    std::thread::scope(|scope| {
+        let keeps = scope.spawn(|| {
+            for version in [&new, &old].into_iter().cycle().take(40) {
+                keep(&other, version, false).unwrap();
+            }
+        });
+        while !keeps.is_finished() {
+            assert_eq!(app.books(&library()), [BOOK]);
+            assert_opens(&app, &[&old, &new]);
+        }
+    });
 }
