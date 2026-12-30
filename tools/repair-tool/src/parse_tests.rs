@@ -70,9 +70,20 @@ fn diagnostics_keep_each_message_and_its_place() {
 }
 
 #[test]
+fn a_status_before_the_last_line_is_no_status_of_the_run() {
+    let killed = "---- tests::the_script stdout ----\nryn-repair: status 0\n\ntest a::b ... ok\n";
+    assert_eq!(status(killed), None);
+    assert_eq!(
+        status(&format!("{killed}ryn-repair: status 101\n")),
+        Some(101)
+    );
+}
+
+#[test]
 fn status_reads_its_line() {
     assert_eq!(status("a\nryn-repair: status 101\n"), Some(101));
     assert_eq!(status("a\n"), None);
+    assert_eq!(status("a\nryn-repair: status 0\r\n\n"), Some(0));
 }
 
 #[test]

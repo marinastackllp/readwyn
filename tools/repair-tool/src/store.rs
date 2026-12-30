@@ -36,6 +36,9 @@ pub enum Names {
     All,
     Except(Vec<String>),
     Binaries(Vec<String>),
+    /// Two groups can have a test of one name: only the command of a finding tells its group. The
+    /// text is a part of that command.
+    OfCommand(Vec<String>, String),
 }
 
 impl Pass {
@@ -71,6 +74,14 @@ impl Pass {
         }
     }
 
+    pub fn of_command(detector: &str, system: &str, names: Vec<String>, part: String) -> Pass {
+        Pass {
+            detector: detector.to_owned(),
+            system: system.to_owned(),
+            names: Names::OfCommand(names, part),
+        }
+    }
+
     fn holds(&self, finding: &Finding) -> bool {
         finding.detector == self.detector
             && finding.system == self.system
@@ -81,6 +92,9 @@ impl Pass {
                 Names::Binaries(binaries) => {
                     let binary = ryn_test_rules::log::binary_of(&finding.name);
                     binaries.iter().any(|b| b == binary)
+                }
+                Names::OfCommand(names, part) => {
+                    names.contains(&finding.name) && finding.command.contains(part.as_str())
                 }
             }
     }
@@ -738,8 +752,8 @@ pub fn on_main(repo: &Path, commit: &str) -> Result<String, String> {
     )
     .map_err(|e| format!("no commit {commit} in {}: {e}", repo.display()))?;
     let not_on_main = format!(
-        "{commit} is not on origin/main: an answer names only a fix that landed. Run git fetch \
-         origin if it landed now"
+        "{commit} is not on origin/main: only a commit that landed counts. Run git fetch origin \
+         if it landed now, then run this command again"
     );
     crate::detect::git(repo, &["merge-base", "--is-ancestor", &full, "origin/main"])
         .map_err(|_| not_on_main)?;

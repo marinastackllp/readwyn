@@ -69,6 +69,24 @@ fn the_review_task_names_the_review_branch_that_the_cleanup_finds() {
 }
 
 #[test]
+fn no_task_leaves_a_build_of_altered_code_for_the_next_worktree() {
+    let path = Path::new("/state/open/x.json");
+    let review = task("review", &finding(), path, false).expect("review");
+    assert!(
+        review.contains(
+            "git cow remove ~/.worktrees/readwyn/macos-tests-ryn-core-a-fails-macos-review`"
+        ),
+        "{review}"
+    );
+    assert!(!review.contains("git cow remove --warm"), "{review}");
+    let repair = task("repair", &finding(), path, false).expect("repair");
+    assert!(
+        repair.contains("build again each crate that you built without the fix"),
+        "{repair}"
+    );
+}
+
+#[test]
 fn each_task_asks_for_the_faults_outside_the_task_and_for_the_proof_of_a_group() {
     let finding = finding();
     for role in ["repair", "review"] {
