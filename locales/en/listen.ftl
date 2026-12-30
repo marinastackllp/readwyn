@@ -257,6 +257,10 @@ listen-audiobook-not-made = The audiobook was not made. { $reason }
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.
 listen-audiobook-not-stopped = The audiobook was not stopped. { $reason }
+# The error if an audiobook was started, stopped, or removed, and its new state did not load.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+listen-audiobook-not-loaded = { -brand-name } could not check the audiobook. { $reason }
 # The error of the sample of a voice.
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.

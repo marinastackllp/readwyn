@@ -211,3 +211,4 @@ book-sources-waits-for = { $count ->
 }
 book-sources-not-loaded = 無法載入此頁面。{ $reason }
 book-sources-queue-not-changed = 下載項目未變更。{ $reason }
+book-sources-queue-not-loaded = { -brand-name } 無法檢查下載項目。{ $reason }

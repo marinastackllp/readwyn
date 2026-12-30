@@ -235,3 +235,4 @@ book-sources-waits-for = { $count ->
 }
 book-sources-not-loaded = பக்கத்தை ஏற்ற முடியவில்லை. { $reason }
 book-sources-queue-not-changed = பதிவிறக்கங்கள் மாற்றப்படவில்லை. { $reason }
+book-sources-queue-not-loaded = { -brand-name }-ஆல் பதிவிறக்கங்களைச் சரிபார்க்க முடியவில்லை. { $reason }

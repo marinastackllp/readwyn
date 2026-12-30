@@ -133,6 +133,7 @@ listen-picker-natural-ready-spoken = Voix naturelles : prêtes
 listen-picker-done = Terminé
 listen-audiobook-not-made = Le livre audio n’a pas été créé. { $reason }
 listen-audiobook-not-stopped = La création du livre audio n’a pas été arrêtée. { $reason }
+listen-audiobook-not-loaded = { -brand-name } n’a pas pu vérifier le livre audio. { $reason }
 listen-sample-not-played = L’extrait n’a pas été lu. { $reason }
 listen-sample-not-stopped = L’extrait n’a pas été arrêté. { $reason }
 listen-voices-not-loaded = Impossible de charger les voix. { $reason }

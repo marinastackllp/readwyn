@@ -340,3 +340,7 @@ book-sources-not-loaded = The page did not load. { $reason }
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.
 book-sources-queue-not-changed = The downloads were not changed. { $reason }
+# The error if the downloads changed, and their new state did not load.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+book-sources-queue-not-loaded = { -brand-name } could not check the downloads. { $reason }

@@ -5,6 +5,7 @@ use ryn_api::{BookEntry, BookQueue, BookQueueControl};
 use ryn_text::text;
 use ryn_view::book_sources::actions::{self, QueueRequest};
 use ryn_view::book_sources::{EntryAction, ListLoad, ListPlace, NoticeAction};
+use ryn_view::failure::already_said;
 
 use super::SourceFocus;
 use crate::window::prelude::*;
@@ -293,11 +294,7 @@ impl LibraryWindow {
                         view.queue_came(seq, queue, cx);
                         then(view, cx);
                     }
-                    Err(error) => view.failure(
-                        error,
-                        |reason| ryn_text::text!("book-sources-queue-not-changed", reason = reason),
-                        cx,
-                    ),
+                    Err(error) => view.failure(error, already_said, cx),
                 }
             },
         );

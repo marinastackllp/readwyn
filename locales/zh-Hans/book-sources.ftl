@@ -209,3 +209,4 @@ book-sources-waits-for = { $count ->
 }
 book-sources-not-loaded = 无法加载此页面。{ $reason }
 book-sources-queue-not-changed = 下载未更改。{ $reason }
+book-sources-queue-not-loaded = { -brand-name } 无法检查下载。{ $reason }

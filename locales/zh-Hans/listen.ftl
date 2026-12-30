@@ -125,6 +125,7 @@ listen-picker-natural-ready-spoken = 自然语音：已就绪
 listen-picker-done = 完成
 listen-audiobook-not-made = 有声书未能创建。{ $reason }
 listen-audiobook-not-stopped = 未能停止创建有声书。{ $reason }
+listen-audiobook-not-loaded = { -brand-name } 无法检查有声书。{ $reason }
 listen-sample-not-played = 试听未播放。{ $reason }
 listen-sample-not-stopped = 试听未停止。{ $reason }
 listen-voices-not-loaded = 无法加载语音。{ $reason }

@@ -206,3 +206,4 @@ book-sources-waits-for = { $count ->
 }
 book-sources-not-loaded = ページを読み込めませんでした。{ $reason }
 book-sources-queue-not-changed = ダウンロードは変更されませんでした。{ $reason }
+book-sources-queue-not-loaded = { -brand-name }はダウンロードを確認できませんでした。{ $reason }

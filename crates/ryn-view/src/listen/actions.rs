@@ -136,7 +136,11 @@ pub fn listen(
         return start;
     }
     if matches!(start, Ok(ListenStart::Started(_) | ListenStart::Narration)) {
-        backend.listen_control(&ListenControl::Stop)?;
+        backend
+            .listen_control(&ListenControl::Stop)
+            .map_err(not_done(|reason| {
+                text!("reader-listen-not-stopped", reason = reason)
+            }))?;
     }
     Ok(ListenStart::Stopped)
 }
@@ -147,7 +151,14 @@ pub fn listen_state(backend: &dyn Backend) -> ApiResult<ListenState> {
 
 pub fn control(backend: &dyn Backend, control: &ListenControl) -> ApiResult<ListenState> {
     backend.listen_control(control)?;
-    backend.listen_state()
+    state_after(backend)
+}
+
+/// The step before it is done, so its error must not have the sentence of that step.
+fn state_after(backend: &dyn Backend) -> ApiResult<ListenState> {
+    backend.listen_state().map_err(not_done(|reason| {
+        text!("reader-listen-not-followed", reason = reason)
+    }))
 }
 
 pub fn listen_from(
@@ -157,9 +168,13 @@ pub fn listen_from(
 ) -> ApiResult<ListenState> {
     backend.listen_control(&ListenControl::Seek(place))?;
     if paused {
-        backend.listen_control(&ListenControl::Resume)?;
+        backend
+            .listen_control(&ListenControl::Resume)
+            .map_err(not_done(|reason| {
+                text!("reader-listen-not-started", reason = reason)
+            }))?;
     }
-    backend.listen_state()
+    state_after(backend)
 }
 
 /// `None`: the narration of the book, because a voice that the user chose for the book wins over it.
@@ -276,6 +291,17 @@ pub fn audiobook(
     backend.audiobook(library, book)
 }
 
+/// The step before it is done, so its error must not have the sentence of that step.
+fn audiobook_after(
+    backend: &dyn Backend,
+    library: &LibraryId,
+    book: BookId,
+) -> ApiResult<AudiobookState> {
+    backend.audiobook(library, book).map_err(not_done(|reason| {
+        text!("listen-audiobook-not-loaded", reason = reason)
+    }))
+}
+
 pub fn create_audiobook_in(
     backend: &dyn Backend,
     library: &LibraryId,
@@ -288,7 +314,7 @@ pub fn create_audiobook_in(
         .map_err(not_done(|reason| {
             text!("listen-audiobook-not-made", reason = reason)
         }))?;
-    backend.audiobook(library, book)
+    audiobook_after(backend, library, book)
 }
 
 pub fn stop_audiobook(
@@ -301,7 +327,7 @@ pub fn stop_audiobook(
         .map_err(not_done(|reason| {
             text!("listen-audiobook-not-stopped", reason = reason)
         }))?;
-    backend.audiobook(library, book)
+    audiobook_after(backend, library, book)
 }
 
 pub fn begin_remove_audiobook(
@@ -314,7 +340,7 @@ pub fn begin_remove_audiobook(
         backend
             .remove_audiobook(&library, book)
             .map_err(audiobook_not_removed)?;
-        backend.audiobook(&library, book)
+        audiobook_after(backend, &library, book)
     })
 }
 

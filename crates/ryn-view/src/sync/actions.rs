@@ -344,7 +344,9 @@ pub fn choose_device_access(
         )));
     }
     backend.remember_folder(folder, ryn_api::FolderUse::ReadWrite)?;
-    backend.detect_devices()
+    backend.detect_devices().map_err(not_done(|reason| {
+        ryn_text::text!("sync-not-loaded", reason = reason)
+    }))
 }
 
 #[cfg(test)]

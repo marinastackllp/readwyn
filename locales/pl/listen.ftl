@@ -125,6 +125,7 @@ listen-picker-natural-ready-spoken = Głosy naturalne: gotowe
 listen-picker-done = Gotowe
 listen-audiobook-not-made = Audiobook nie został utworzony. { $reason }
 listen-audiobook-not-stopped = Tworzenie audiobooka nie zostało zatrzymane. { $reason }
+listen-audiobook-not-loaded = Aplikacja { -brand-name } nie mogła sprawdzić audiobooka. { $reason }
 listen-sample-not-played = Próbka nie została odtworzona. { $reason }
 listen-sample-not-stopped = Próbka nie została zatrzymana. { $reason }
 listen-voices-not-loaded = Nie udało się wczytać głosów. { $reason }

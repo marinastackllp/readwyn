@@ -265,3 +265,4 @@ book-sources-waits-for = { $count ->
 }
 book-sources-not-loaded = Não foi possível carregar a página. { $reason }
 book-sources-queue-not-changed = Os downloads não foram alterados. { $reason }
+book-sources-queue-not-loaded = O { -brand-name } não conseguiu verificar os downloads. { $reason }

@@ -125,6 +125,7 @@ listen-picker-natural-ready-spoken = ナチュラル音声：準備完了
 listen-picker-done = 完了
 listen-audiobook-not-made = オーディオブックは作成されませんでした。{ $reason }
 listen-audiobook-not-stopped = オーディオブックの作成は停止されませんでした。{ $reason }
+listen-audiobook-not-loaded = { -brand-name }はオーディオブックを確認できませんでした。{ $reason }
 listen-sample-not-played = サンプルは再生されませんでした。{ $reason }
 listen-sample-not-stopped = サンプルは停止されませんでした。{ $reason }
 listen-voices-not-loaded = 音声を読み込めませんでした。{ $reason }
