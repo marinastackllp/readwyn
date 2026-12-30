@@ -25,6 +25,13 @@ fn typed(text: &str) -> WaitingNote {
     }
 }
 
+fn typed_over(text: &str, replaced: &str) -> WaitingNote {
+    WaitingNote {
+        replaces: vec![Some(replaced.into())],
+        ..typed(text)
+    }
+}
+
 #[derive(Default)]
 struct Computer {
     review: Mutex<Option<String>>,
@@ -96,7 +103,7 @@ impl PartialBackend for Computer {
     ) -> Vec<WaitingNote> {
         let mut notes = self.file.lock().clone();
         notes.retain(|note| {
-            note.is_of(library, book, None) && note.review_step(stored) == ReviewStep::KeepBoth
+            note.is_of(library, book, None) && note.review_step(stored) != ReviewStep::Done
         });
         notes
     }
@@ -1145,5 +1152,49 @@ fn a_field_that_opens_again_during_a_late_check_of_a_quit_names_no_text_of_the_c
             assert_eq!(page.review().as_deref(), Some("Mine."), "{way}");
             assert_eq!(page.field, "Mine.\n\nOld. More.", "{way}");
         }
+    }
+}
+
+#[test]
+fn a_review_that_the_library_did_not_take_yet_is_the_text_of_the_field_and_goes_again() {
+    // `None`: the page tries again with the same text.
+    for change in [None, Some("Mine."), Some("Old.")] {
+        for is_beside in [false, true] {
+            let way = format!("{change:?}, beside an older one: {is_beside}");
+            let mut page = Page::open(Some("Old."), &["Typed."]);
+            assert_eq!(page.field, "Typed.", "{way}");
+            if is_beside {
+                let mut newest = typed("Typed.");
+                newest.replaces.push(Some("First.".into()));
+                let older = [typed_over("Other.", "Older."), typed("First.")];
+                *page.computer.file.lock() = [&older[..], &[newest]].concat();
+                page.state.book.review = Default::default();
+                page.unsaved = UnsavedNotes::default();
+                page.load(BOOK);
+                assert_eq!(page.field, "Typed.\n\nOther.", "{way}");
+            }
+            assert_eq!(page.line(), ReviewLine::NotSaved, "{way}");
+            page.load(BOOK);
+            assert_eq!(page.line(), ReviewLine::NotSaved, "a second load, {way}");
+            if let Some(text) = change {
+                page.change(text);
+            }
+            page.save();
+            let wanted = change.unwrap_or("Typed.");
+            assert_eq!(page.review().as_deref(), Some(wanted), "{way}");
+            let waits = change.is_none() && is_beside;
+            assert_eq!(page.waiting(), usize::from(waits), "{way}");
+            let line = [ReviewLine::Saved, ReviewLine::NotSaved][usize::from(waits)];
+            assert_eq!(page.line(), line, "{way}");
+        }
+    }
+}
+
+#[test]
+fn a_quit_before_the_next_try_keeps_a_review_that_waits() {
+    for is_away in [false, true] {
+        let mut page = Page::open(Some("Old."), &["Typed."]);
+        *page.computer.is_away.lock() = is_away;
+        assert_eq!(page.texts_at_the_end(), [Some("Typed.".to_owned())]);
     }
 }
