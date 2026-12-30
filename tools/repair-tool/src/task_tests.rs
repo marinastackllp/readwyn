@@ -106,7 +106,7 @@ fn each_task_names_the_rule_against_an_old_build_in_a_new_worktree() {
         .expect("the section");
     let section = section.split("\n## ").next().expect("its text");
     assert!(
-        section.contains("run `find crates tools -name '*.rs' -exec touch {} +`"),
+        section.contains("run `git ls-files -z | xargs -0 touch`"),
         "{section}"
     );
 }

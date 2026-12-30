@@ -64,3 +64,64 @@ fn a_file_has_the_names_that_nextest_gives_to_its_binary_and_its_module() {
         [("p::checks", "shared"), ("p::one", "support")]
     );
 }
+
+#[test]
+fn only_an_item_that_the_compiler_reads_is_a_module() {
+    let tests = ("tests", Some("a_tests.rs"));
+    let cases: [(&str, &[(&str, Option<&str>)]); 25] = [
+        (
+            "mod a;\npub mod b;\npub(crate) mod c;\n",
+            &[("a", None), ("b", None), ("c", None)],
+        ),
+        (
+            "#[cfg(test)]\n#[path = \"a_tests.rs\"]\nmod tests;\n",
+            &[tests],
+        ),
+        (
+            "/*\n#[cfg(test)]\n#[path = \"a_tests.rs\"]\nmod tests;\n*/\n",
+            &[],
+        ),
+        ("/*\n\nmod a;\n*/\nmod b;\n", &[("b", None)]),
+        ("const S: &str = r#\"\n\nmod a;\n\"#;\n", &[]),
+        ("const S: &str = r#\"say \"hi\n\nmod a;\n\"#;\n", &[]),
+        ("const S: &str = \"\n\nmod a;\n\";\n", &[]),
+        ("const S: &str = \"\\\"\n\nmod a;\n\";\n", &[]),
+        ("const C: (char, &str) = ('\"', \"\n\nmod a;\n\");\n", &[]),
+        ("// mod a;\n/// mod b;\nmod c;\n", &[("c", None)]),
+        ("mod a; // why\n", &[("a", None)]),
+        ("#[path = \"a_tests.rs\"]\nmod tests; // why\n", &[tests]),
+        ("#[path = \"a_tests.rs\"]\n// why\nmod tests;\n", &[tests]),
+        ("#[path = \"a_tests.rs\"]\n/// why\nmod tests;\n", &[tests]),
+        ("#[path = \"a_tests.rs\"]\n\nmod tests;\n", &[tests]),
+        ("#[path = \"a_tests.rs\"] // why\nmod tests;\n", &[tests]),
+        (
+            "#[path = \"a_tests.rs\"]\n#[cfg(all(\n    test,\n    unix\n))]\nmod tests;\n",
+            &[tests],
+        ),
+        ("#[path = \"a_tests.rs\"] mod tests;\n", &[tests]),
+        ("pub(in crate::a) mod b;\n", &[("b", None)]),
+        ("pub(super) mod b;\nfn mod_c() {}\n", &[("b", None)]),
+        (
+            "mod a {\n    #[path = \"a_tests.rs\"]\n    mod tests;\n}\n",
+            &[tests],
+        ),
+        ("const S: &str = r##\"\n\"#\n\nmod a;\n\"##;\n", &[]),
+        ("const S: &str = r###\"\n\"##\n\nmod a;\n\"###;\n", &[]),
+        (
+            "const S: &str = r\"\\\";\nmod a;\nconst T: &str = \"\n\nmod b;\n\";\n",
+            &[("a", None)],
+        ),
+        (
+            "fn f<'a>(_: &'a str) -> char {\n    '\\''\n}\nmod a;\n",
+            &[("a", None)],
+        ),
+    ];
+    for (source, expected) in cases {
+        let found = declared("a.rs", source);
+        let found: Vec<(&str, Option<&str>)> = found
+            .iter()
+            .map(|m| (m.name.as_str(), m.path.as_deref()))
+            .collect();
+        assert_eq!(found, expected, "{source}");
+    }
+}

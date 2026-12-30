@@ -8299,6 +8299,7 @@ name = "ryn-repo-rules"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
+ "regex",
  "ryn-knobs",
  "ryn-test-rules",
  "serde_json",

@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::daily::Entry;
 use crate::{members, read, toml_of, tracked_files};
@@ -44,31 +47,62 @@ struct Declared {
     path: Option<String>,
 }
 
-/// A full parse of all files uses more CPU time than a test may. rustfmt puts each top-level item at
-/// the start of a line; `None` asks for the full parse.
+static NOT_CODE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r###"(?xs)
+        (?<path> \#\[\s*path\s*=\s*"[^"\\\n]*"\s*\] )
+        | (?<block> /\* | \b(?:b|c)?r\#\#\#+" )
+        | //[^\n]*
+        | \b(?:b|c)?r"[^"]*" | \b(?:b|c)?r\#".*?"\# | \b(?:b|c)?r\#\#".*?"\#\#
+        | "(?:[^"\\]|\\.)*"
+        | '(?:[^'\\\n]|\\[^\n][^'\n]*)'
+        "###,
+    )
+    .expect("a pattern")
+});
+
+/// A full parse of all files uses more CPU time than a test may. `None` asks for the full parse: a
+/// block comment, or a `mod` that is not alone on its line.
 fn module_items(source: &str) -> Option<String> {
-    let lines: Vec<&str> = source.lines().collect();
-    let mut items = String::new();
-    for (at, line) in lines.iter().enumerate() {
-        if !(line.ends_with(';') && line.contains("mod ")) {
-            continue;
-        }
-        let item = line.trim_start();
-        let item = match item.strip_prefix("pub") {
-            Some(rest) => rest.split_once(' ').map_or("", |(_, item)| item),
-            None => item,
-        };
-        if !item.starts_with("mod ") {
-            continue;
-        }
-        let first = lines[..at]
-            .iter()
-            .rposition(|l| !l.starts_with("#["))
-            .map_or(0, |before| before + 1);
-        if line.starts_with(' ') || (first > 0 && lines[first - 1].ends_with(")]")) {
+    let mut code = String::with_capacity(source.len());
+    let mut end = 0;
+    for found in NOT_CODE.captures_iter(source) {
+        if found.name("block").is_some() {
             return None;
         }
-        for line in &lines[first..=at] {
+        let all = found.get(0)?;
+        code.push_str(&source[end..all.start()]);
+        if found.name("path").is_some() {
+            code.push_str(all.as_str());
+        } else if !all.as_str().starts_with("//") {
+            code.push_str("\"\"");
+        }
+        end = all.end();
+    }
+    code.push_str(&source[end..]);
+
+    let mut items = String::new();
+    for found in MOD.find_iter(&code) {
+        let start = code[..found.start()].rfind('\n').map_or(0, |end| end + 1);
+        let line = code[start..].lines().next().unwrap_or_default().trim_end();
+        if line.starts_with("mod ") && line.ends_with('{') {
+            continue;
+        }
+        if !PLAIN_ITEM.is_match(line) {
+            return None;
+        }
+        let attributes: Vec<&str> = code[..start]
+            .lines()
+            .rev()
+            .map(str::trim_end)
+            .take_while(|l| l.is_empty() || (l.starts_with("#[") && l.ends_with(']')))
+            .collect();
+        let before = code[..start].lines().rev().nth(attributes.len());
+        let ends_an_item = |line: &str| line.trim_end().ends_with([';', '}']);
+        if !before.is_none_or(|line| ends_an_item(line) || line.starts_with("#![")) {
+            return None;
+        }
+        for line in attributes.into_iter().rev().chain([line]) {
             items.push_str(line);
             items.push('\n');
         }
@@ -76,9 +110,17 @@ fn module_items(source: &str) -> Option<String> {
     Some(items)
 }
 
+static MOD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bmod\b").expect("a pattern"));
+
+static PLAIN_ITEM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:pub(?:\([^()]*\))? )?mod \w+;$").expect("a pattern"));
+
 fn declared(path: &str, source: &str) -> Vec<Declared> {
     let items = module_items(source);
-    let source = items.as_deref().unwrap_or(source);
+    parsed(path, items.as_deref().unwrap_or(source))
+}
+
+fn parsed(path: &str, source: &str) -> Vec<Declared> {
     #[derive(Default)]
     struct Modules {
         inside: Vec<String>,
