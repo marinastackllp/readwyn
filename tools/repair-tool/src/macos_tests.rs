@@ -1209,6 +1209,7 @@ fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
     assert_eq!(names, ["c1"]);
 }
 
+/// The VM reads the whole archive before its status, so an error of `git archive` comes first.
 fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
     std::fs::create_dir_all(dir.join("logs")).expect("logs");
     let file = dir.join(ryn_test_rules::private::COMMIT_FILE);
@@ -1219,7 +1220,7 @@ fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
     ryn_test_rules::script::write(
         &fake,
         &format!(
-            "#!/bin/sh\ncase \"$*\" in\n\
+            "#!/bin/sh\ncat >/dev/null\ncase \"$*\" in\n\
              *ryn-disk*) printf 'ryn-disk: free 99999999\\nryn-disk: now 1\\nryn-disk: end\\n';;\n\
              *'{step}'*) cat '{}'; exit;;\n\
              *'cat {MARKER}'*) echo c1;;\nesac\necho '{}0'\n",
