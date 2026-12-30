@@ -502,7 +502,7 @@ impl SettingsWindow {
         } else {
             state::stepped_share(share, steps, delta)
         };
-        self.set_share(slider, next, cx);
+        self.set_share(slider, next, SlidBy::Press, cx);
     }
 
     pub(super) fn slider(
@@ -616,32 +616,33 @@ impl SettingsWindow {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                     this.dragging = Some(slider);
-                    this.slide(slider, f32::from(event.position.x), cx);
+                    this.slide(slider, f32::from(event.position.x), SlidBy::Press, cx);
                 }),
             )
     }
 
-    pub(super) fn slide(&mut self, slider: Slider, x: f32, cx: &mut Context<Self>) {
+    pub(super) fn slide(&mut self, slider: Slider, x: f32, by: SlidBy, cx: &mut Context<Self>) {
         let Some(bounds) = self.slider_bounds.borrow().get(&slider).copied() else {
             return;
         };
         let width = f32::from(bounds.size.width).max(1.);
         let share = (x - f32::from(bounds.origin.x)) / width;
-        self.set_share(slider, share, cx);
+        self.set_share(slider, share, by, cx);
     }
 
-    fn set_share(&mut self, slider: Slider, share: f32, cx: &mut Context<Self>) {
+    fn set_share(&mut self, slider: Slider, share: f32, by: SlidBy, cx: &mut Context<Self>) {
         let text = match slider {
             Slider::Size => TextSlider::Size,
             Slider::Spacing => TextSlider::Spacing,
             Slider::Margins => TextSlider::Margins,
             Slider::LookSpeed => {
-                self.set_look_speed(ryn_view::library3d::state::look_speed_at(share), cx);
+                self.set_look_speed(ryn_view::library3d::state::look_speed_at(share), by, cx);
                 return;
             }
         };
         let next = self.state.slid(text, share, crate::a11y::zoom(cx));
-        if next != self.state.reader {
+        let again = by.stores_again(&shared::store_orders(cx).reader);
+        if next != self.state.reader || again {
             self.set_reader(next, cx);
         }
     }

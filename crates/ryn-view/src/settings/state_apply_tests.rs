@@ -505,8 +505,10 @@ fn each_fourth_tick_checks_the_list_of_the_libraries_that_the_tab_shows() {
 #[test]
 fn the_same_look_speed_changes_nothing() {
     let state = SettingsState::default();
-    assert_eq!(state.look_speed_settings(state.library3d.look_speed), None);
-    let faster = state.look_speed_settings(state.library3d.look_speed + 0.5);
+    let shown = state.library3d.look_speed;
+    assert_eq!(state.look_speed_settings(shown, false), None);
+    assert!(state.look_speed_settings(shown, true).is_some());
+    let faster = state.look_speed_settings(shown + 0.5, false);
     assert_eq!(
         faster.map(|s| s.look_speed),
         Some(state.library3d.look_speed + 0.5)
