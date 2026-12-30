@@ -231,30 +231,51 @@ fn told_after_the_close(choice: Choice) -> Vec<Change> {
     told
 }
 
-#[test]
-fn a_change_that_is_stored_after_settings_closed_reaches_the_library() {
-    let of = |what: &str| {
+#[track_caller]
+fn the_library_hears(changes: &[(&str, Change)]) {
+    for (what, change) in changes {
         let mut all = SETTINGS.iter().chain(NAMES).chain(REMOVALS).chain(SERVICES);
-        all.find(|(_, stored)| *stored == what).expect(what).0
-    };
-    for (what, change) in [
-        ("language Some(\"en\")", Change::Languages),
+        let choice = all.find(|(_, stored)| stored == what).expect(what).0;
+        assert_eq!(
+            told_after_the_close(choice),
+            std::slice::from_ref(change),
+            "{what}"
+        );
+    }
+}
+
+#[test]
+fn a_change_of_the_language_that_is_stored_after_settings_closed_reaches_the_library() {
+    the_library_hears(&[("language Some(\"en\")", Change::Languages)]);
+}
+
+#[test]
+fn a_change_of_the_libraries_that_is_stored_after_settings_closed_reaches_the_library() {
+    the_library_hears(&[
         ("library home is Novels", Change::Libraries),
         ("new library Comics", Change::Libraries),
         ("libraries kids home", Change::Libraries),
         ("no library kids", Change::Libraries),
+    ]);
+}
+
+#[test]
+fn a_change_of_an_ereader_that_is_stored_after_settings_closed_reaches_the_library() {
+    the_library_hears(&[
         ("e-reader kobo is Some(\"Libra\")", Change::Ereaders),
         ("no e-reader kobo", Change::Ereaders),
         ("merge true", Change::EreaderOptions),
+    ]);
+}
+
+#[test]
+fn a_change_of_a_service_that_is_stored_after_settings_closed_reaches_the_library() {
+    let key = Change::ServiceKey("goodreads".into());
+    the_library_hears(&[
         ("service goodreads", Change::Services),
         ("no service goodreads", Change::Services),
-        (
-            "key of goodreads: typed",
-            Change::ServiceKey("goodreads".into()),
-        ),
-    ] {
-        assert_eq!(told_after_the_close(of(what)), [change], "{what}");
-    }
+        ("key of goodreads: typed", key),
+    ]);
 }
 
 fn said_of_two_sizes(is_full_for_the_second: bool) -> Vec<String> {
