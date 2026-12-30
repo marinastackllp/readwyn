@@ -2,7 +2,6 @@ use super::end_of_book_rule_tests::{BOOK, COLUMN, ONE, Reading, Shape, TWO};
 use super::jump_before_a_frame_tests::{Stored, at, at_quit};
 use super::*;
 
-/// The contents panel makes one page of a spread of two, and the layout stays.
 const PANELS: [(Shape, usize); 2] = [(TWO, 1), (ONE, 2)];
 
 const DIRECTIONS: [Direction; 2] = [Direction::Forward, Direction::Backward];
