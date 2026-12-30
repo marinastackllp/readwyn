@@ -118,3 +118,7 @@ languages-reader-retry = Retry
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
 # another message of core.ftl.
 languages-not-loaded = The languages did not load. { $reason }
+# The error if the app language changed, but the font that draws it did not come.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+languages-font-not-downloaded = The font of the language was not downloaded. { $reason }

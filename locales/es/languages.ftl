@@ -58,3 +58,4 @@ languages-reader-not-now = Ahora no
 languages-reader-downloading = Descargando el tipo de letra { $script } · { $progress }
 languages-reader-retry = Reintentar
 languages-not-loaded = No se pudieron cargar los idiomas. { $reason }
+languages-font-not-downloaded = No se descargó el tipo de letra del idioma. { $reason }

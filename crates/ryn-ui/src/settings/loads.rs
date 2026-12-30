@@ -121,12 +121,12 @@ impl SettingsWindow {
         );
     }
 
-    pub(super) fn run_past_close<T: Send + 'static>(
+    pub(super) fn run_past_close<T: Send + 'static, I: IntoIterator<Item = Change>>(
         &mut self,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> Option<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-        closed: impl FnOnce(T) -> Option<Change> + 'static,
+        closed: impl FnOnce(T) -> I + 'static,
     ) {
         self.state.message = None;
         cx.notify();
@@ -162,13 +162,13 @@ impl SettingsWindow {
         });
     }
 
-    pub(super) fn change_with_reply<T: Send + 'static>(
+    pub(super) fn change_with_reply<T: Send + 'static, I: IntoIterator<Item = Change>>(
         &mut self,
         touched: Touched,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-        closed: impl FnOnce(T) -> Option<Change> + 'static,
+        closed: impl FnOnce(T) -> I + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
         self.run_past_close(cx, move |backend| store.run(backend), done, closed);

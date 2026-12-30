@@ -8,6 +8,7 @@ use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
 use ryn_view::open_stores::Touched;
 use ryn_view::settings::state::Confirm;
 
+use super::loads::after_close;
 use super::{Rows, SettingsWindow, list, list_row, row_text, small_button};
 use crate::assets::{Icon, icon};
 use crate::languages::fonts;
@@ -327,12 +328,23 @@ impl SettingsWindow {
             .languages
             .choose(language, &ryn_text::languages());
         cx.notify();
-        self.change(
+        self.change_with_reply(
             Touched::language(),
-            Some(Change::Languages),
             cx,
             move |backend| actions::choose(backend, &request),
-            |_, (), cx| publish(Change::Languages, cx),
+            |view, stored, cx| {
+                if let Some(font) = view.take_result(stored) {
+                    publish(Change::Languages, cx);
+                    view.take_result(font);
+                }
+            },
+            |stored| {
+                let told = match stored {
+                    Ok(font) => [Some(Change::Languages), after_close(font, |()| None)],
+                    Err(error) => [Some(Change::SettingNotStored(error.message)), None],
+                };
+                told.into_iter().flatten()
+            },
         );
     }
 

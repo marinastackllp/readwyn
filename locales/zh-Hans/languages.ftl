@@ -58,3 +58,4 @@ languages-reader-not-now = 暂不
 languages-reader-downloading = 正在下载{ $script }字体 · { $progress }
 languages-reader-retry = 重试
 languages-not-loaded = 无法加载语言。{ $reason }
+languages-font-not-downloaded = 语言的字体未能下载。{ $reason }

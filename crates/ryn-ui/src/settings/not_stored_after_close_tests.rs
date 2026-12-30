@@ -6,7 +6,7 @@ use super::quit_stores_a_choice_tests::{
     CONNECTIONS, Choice, NAMES, REMOVALS, SERVER, SERVICES, SETTINGS, ThisMac, opened,
 };
 use super::*;
-use ryn_api::{ApiError, DeviceBackup, DeviceInfo, DeviceKind};
+use ryn_api::{ApiError, DeviceBackup, DeviceInfo, DeviceKind, LanguageSetting};
 use ryn_text::text;
 
 const NOT_SAVED: &str = "The setting was not saved. The disk is full.";
@@ -210,6 +210,10 @@ fn a_reader_app_that_is_not_added_after_settings_closed_says_so_in_the_library()
 }
 
 fn told_after_the_close(choice: Choice) -> Vec<Change> {
+    told(choice, true).0
+}
+
+fn told(choice: Choice, closes: bool) -> (Vec<Change>, Option<String>) {
     let mut cx = gpui::TestAppContext::single();
     let (_, settings, _library) = opened(&mut cx);
     let told: Rc<RefCell<Vec<Change>>> = Rc::default();
@@ -222,13 +226,16 @@ fn told_after_the_close(choice: Choice) -> Vec<Change> {
     })
     .detach();
     settings.update(&mut cx, choice).unwrap();
-    close(&settings, &mut cx);
+    if closes {
+        close(&settings, &mut cx);
+    }
     told.take();
     cx.run_until_parked();
+    let message = settings.read_with(&cx, |view, _| view.state.message.clone());
     let mut told = told.take();
     // The library window sends it as it loads the libraries again.
     told.retain(|change| !matches!(change, Change::CurrentLibrary(_)));
-    told
+    (told, message.ok().flatten())
 }
 
 #[track_caller]
@@ -276,6 +283,26 @@ fn a_change_of_a_service_that_is_stored_after_settings_closed_reaches_the_librar
         ("no service goodreads", Change::Services),
         ("key of goodreads: typed", key),
     ]);
+}
+
+#[test]
+fn a_stored_language_reaches_the_windows_if_its_font_does_not_download() {
+    let tamil: Choice = |v, _, cx| {
+        let counter = v.state.languages.load();
+        let nothing_chosen = (LanguageSetting::default(), Vec::new());
+        v.state.languages.apply_load(counter, nothing_chosen);
+        v.choose_language(Some("ta".into()), cx);
+    };
+    let no_font = format!("The font of the language was not downloaded. {FULL}");
+    let (told_open, message) = told(tamil, false);
+    assert_eq!(told_open, [Change::Languages]);
+    assert_eq!(message.as_deref(), Some(no_font.as_str()));
+
+    let not_downloaded = Change::SettingNotStored(no_font);
+    assert_eq!(
+        told_after_the_close(tamil),
+        [Change::Languages, not_downloaded]
+    );
 }
 
 fn said_of_two_sizes(is_full_for_the_second: bool) -> Vec<String> {

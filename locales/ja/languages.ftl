@@ -58,3 +58,4 @@ languages-reader-not-now = 今はしない
 languages-reader-downloading = { $script }フォントをダウンロード中 · { $progress }
 languages-reader-retry = 再試行
 languages-not-loaded = 言語を読み込めませんでした。{ $reason }
+languages-font-not-downloaded = 言語のフォントはダウンロードされませんでした。{ $reason }

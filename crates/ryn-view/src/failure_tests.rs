@@ -416,8 +416,10 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
             "The device was not ejected.",
         ),
         (
-            languages::actions::choose(&full(), &language).unwrap_err(),
-            "The download did not start.",
+            languages::actions::choose(&full(), &language)
+                .expect("the language is stored")
+                .unwrap_err(),
+            "The font of the language was not downloaded.",
         ),
     ] {
         assert_says(&error.message, not_done);

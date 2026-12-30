@@ -58,3 +58,4 @@ languages-reader-not-now = இப்போது வேண்டாம்
 languages-reader-downloading = { $script } எழுத்துருவைப் பதிவிறக்குகிறது · { $progress }
 languages-reader-retry = மீண்டும் முயல்
 languages-not-loaded = மொழிகளை ஏற்ற முடியவில்லை. { $reason }
+languages-font-not-downloaded = மொழியின் எழுத்துரு பதிவிறக்கப்படவில்லை. { $reason }

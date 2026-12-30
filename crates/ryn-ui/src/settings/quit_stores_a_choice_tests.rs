@@ -153,6 +153,10 @@ impl PartialBackend for ThisMac {
         self.keep(format!("language {language:?}"))
     }
 
+    fn download_script_font(&self, _: Script) -> ApiResult<()> {
+        Err(ApiError::other("The disk is full."))
+    }
+
     fn set_script_font_use(&self, script: Script, used: ScriptFontUse) -> ApiResult<()> {
         self.keep(format!("font {script:?} {used:?}"))
     }
