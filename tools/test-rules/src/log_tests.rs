@@ -576,6 +576,15 @@ fn a_child_that_fails_in_a_test_that_passes_is_no_failed_test() {
     assert_eq!(failed_tests(&format!("{failed}{passed}")), names);
     let crashed = format!("{start}test a::q ... ok\n{rerun}");
     assert_eq!(failed_tests(&crashed), names[..1]);
+
+    let fail = "        FAIL [   0.100s] (1/2) ryn-core books::adds\n";
+    let output = "  stdout ───\n\n    running 1 test\n    test books::adds ... FAILED\n\n    \
+                  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out\n";
+    let start = " Nextest run ID 0-1 with nextest profile: default\n    Starting 2 tests\n";
+    for nextest in [fail.to_owned(), format!("{start}{fail}{output}{fail}")] {
+        let log = format!("{passed}{nextest}");
+        assert_eq!(failed_tests(&log), ["ryn-core books::adds"], "{log}");
+    }
 }
 
 #[test]

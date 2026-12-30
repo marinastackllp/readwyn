@@ -141,14 +141,11 @@ pub fn failed_tests(log: &str) -> Vec<String> {
         if binary_line(raw).is_some() {
             passed = runs
                 .next()
-                .is_some_and(|(one, lines)| each_test_passed(&one, &lines));
-        }
-        if passed {
-            // The child test process of a test that passed can fail.
-            continue;
+                .is_some_and(|(one, lines)| each_test_passed(&one, before_nextest(&lines)));
         }
         let name = match libtest_line(raw, &mut binary) {
-            Some((test, "FAILED")) => Some(format!("{binary} {test}").trim().to_owned()),
+            // The child test process of a test that passed can fail.
+            Some((test, "FAILED")) if !passed => Some(format!("{binary} {test}").trim().to_owned()),
             Some(_) => None,
             None => nextest_failed(raw),
         };
@@ -159,6 +156,13 @@ pub fn failed_tests(log: &str) -> Vec<String> {
         }
     }
     found
+}
+
+fn before_nextest<'a, 'b>(lines: &'b [&'a str]) -> &'b [&'a str] {
+    let start = lines
+        .iter()
+        .position(|line| line.trim_start().starts_with("Nextest run ID "));
+    &lines[..start.unwrap_or(lines.len())]
 }
 
 pub fn passed_tests(log: &str) -> Vec<String> {
