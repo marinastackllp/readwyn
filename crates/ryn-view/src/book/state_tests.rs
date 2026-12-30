@@ -845,6 +845,7 @@ fn the_audiobook_belongs_to_the_selected_book_and_creating_asks_again() {
     let creating = |percent| ryn_api::AudiobookState::Creating {
         percent,
         seconds_left: None,
+        voice_id: String::new(),
         voice: None,
         automatic: false,
     };
@@ -892,6 +893,7 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
         ryn_api::AudiobookState::Creating {
             percent: 40,
             seconds_left: None,
+            voice_id: String::new(),
             voice: None,
             automatic: false,
         },
@@ -917,6 +919,7 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
         ryn_api::AudiobookState::Creating {
             percent: 40,
             seconds_left: None,
+            voice_id: String::new(),
             voice: None,
             automatic: false,
         },
