@@ -801,3 +801,146 @@ fn the_focus_comes_back_to_a_toast_over_a_sheet() {
 fn a_sheet_that_opens_under_a_busy_line_keeps_the_focus() {
     assert!(!the_toast_has_its_focus_again(false));
 }
+
+fn toast_over_the_story(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let mut fake = crate::health::panel();
+    fake.review = Some(herbert_review());
+    let chapter = chapter(PROSE, 4, Vec::new());
+    fake.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
+    *fake.opening.lock().unwrap() = Some(Ok(FileOpening::InLibrary {
+        library: LibraryId("home".into()),
+        book: BookId(1),
+    }));
+    let (view, vcx) = open_with(cx, fake);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+    (view, vcx)
+}
+
+fn card(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<usize> {
+    view.read_with(vcx, |v, _| v.state.stats.story.as_ref().map(|s| s.index))
+}
+
+fn right_turns_the_card_of_the_story(button: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_story(&mut cx);
+    shift_tab_to(vcx, button);
+    count_words_starts(&view, vcx);
+    press(vcx, "right");
+    assert_eq!(card(&view, vcx), Some(1), "during the line");
+    count_words_ends(&view, vcx);
+    assert_eq!(focused(vcx), Some((Role::Button, button.to_owned())));
+    press(vcx, "right");
+    assert_eq!(card(&view, vcx), Some(2), "after the line");
+    press(vcx, "escape");
+    assert_eq!(card(&view, vcx), None, "Escape after the line");
+}
+
+#[test]
+fn right_turns_the_card_of_the_story_while_a_busy_line_hides_the_focused_undo() {
+    right_turns_the_card_of_the_story("Undo");
+}
+
+#[test]
+fn right_turns_the_card_of_the_story_while_a_busy_line_hides_the_focused_dismiss() {
+    right_turns_the_card_of_the_story("Dismiss");
+}
+
+fn escape_closes_the_story(button: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_story(&mut cx);
+    shift_tab_to(vcx, button);
+    count_words_starts(&view, vcx);
+    press(vcx, "escape");
+    assert_eq!(card(&view, vcx), None);
+}
+
+#[test]
+fn escape_closes_the_story_while_a_busy_line_hides_the_focused_undo() {
+    escape_closes_the_story("Undo");
+}
+
+#[test]
+fn escape_closes_the_story_while_a_busy_line_hides_the_focused_dismiss() {
+    escape_closes_the_story("Dismiss");
+}
+
+#[test]
+fn right_turns_the_card_of_the_story_while_a_file_of_the_file_manager_opens() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_story(&mut cx);
+    shift_tab_to(vcx, "Undo");
+    vcx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.open_book_files(vec!["/Downloads/Middlemarch.epub".into()], cx)
+        });
+        window.draw(cx).clear();
+        window.draw(cx).clear();
+        assert!(view.read(cx).state.toast().is_some_and(|toast| toast.busy));
+        window.dispatch_keystroke(gpui::Keystroke::parse("right").unwrap(), cx);
+    });
+    assert_eq!(card(&view, vcx), Some(1));
+}
+
+#[test]
+fn return_on_undo_and_on_dismiss_leaves_the_keys_of_the_story_working() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_story(&mut cx);
+    shift_tab_to(vcx, "Undo");
+    press(vcx, "enter");
+    press(vcx, "right");
+    assert_eq!(card(&view, vcx), Some(1), "after Undo");
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+    shift_tab_to(vcx, "Dismiss");
+    press(vcx, "enter");
+    press(vcx, "right");
+    assert_eq!(card(&view, vcx), Some(2), "after Dismiss");
+}
+
+#[test]
+fn return_on_undo_of_a_held_change_leaves_the_keys_of_the_story_working() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_story(&mut cx);
+    update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
+    update(&view, vcx, |v, _, cx| {
+        v.hold_change("Held".into(), |_| Ok(()), |_, _, _| {}, |_, _| {}, cx);
+    });
+    shift_tab_to(vcx, "Undo");
+    press(vcx, "enter");
+    press(vcx, "right");
+    assert_eq!(card(&view, vcx), Some(1));
+}
+
+#[test]
+fn slash_opens_the_search_of_the_3d_library_while_a_busy_line_hides_the_focused_undo() {
+    let mut cx = TestAppContext::single();
+    let mut fake = crate::library3d::fake();
+    let panel = crate::health::panel();
+    fake.health = panel.health;
+    fake.details = panel.details;
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+    update(&view, vcx, |v, window, cx| v.enter_library_3d(window, cx));
+    shift_tab_to(vcx, "Undo");
+    count_words_starts(&view, vcx);
+    let library = view.read_with(vcx, |v, _| v.library3d.clone()).unwrap();
+    press(vcx, "/");
+    assert!(library.read_with(vcx, |l, _| l.screen.search_open));
+}
+
+#[test]
+fn the_focus_does_not_come_back_to_undo_in_a_story_that_opened_under_the_busy_line() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = toast_over_the_story(&mut cx);
+    press(vcx, "escape");
+    shift_tab_to(vcx, "Undo");
+    count_words_starts(&view, vcx);
+    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+    count_words_ends(&view, vcx);
+    assert!(vcx.debug_bounds("undo-not-duplicates").is_some());
+    assert_ne!(focused(vcx), Some((Role::Button, "Undo".to_owned())));
+}

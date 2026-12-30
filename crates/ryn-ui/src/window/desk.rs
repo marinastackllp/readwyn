@@ -122,6 +122,7 @@ pub struct LibraryDesk {
 pub(crate) struct ToastLeft {
     pub(crate) message: u64,
     pub(crate) place: FocusHandle,
+    pub(crate) surface: FocusHandle,
     pub(crate) field_acts: u64,
 }
 

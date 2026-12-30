@@ -445,7 +445,7 @@ impl LibraryWindow {
         self.desk.focus_when_offer_waited = None;
     }
 
-    pub(crate) fn follow_hidden_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow_hidden_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.toast_is_busy() {
             let places = [
                 &self.focus.toast_eject,
@@ -462,6 +462,7 @@ impl LibraryWindow {
                 self.desk.toast_left = Some(ToastLeft {
                     message: self.desk.message_seq,
                     place,
+                    surface: self.surface_focus(cx),
                     field_acts: field_acts(window, cx),
                 });
             }
@@ -482,7 +483,8 @@ impl LibraryWindow {
         };
         // The home of the focus can be the search, so the place alone does not tell who chose it.
         let search = self.inputs.search.focus_handle(cx);
-        let nowhere = [&self.focus.main, &self.focus.welcome, &search]
+        let surface = self.surface_focus(cx);
+        let nowhere = [&surface, &self.focus.welcome, &search]
             .iter()
             .any(|handle| handle.is_focused(window));
         let user_went_on = window.focus_by_user().is_some()
@@ -490,6 +492,7 @@ impl LibraryWindow {
             || self.desk.menu.is_some();
         if nowhere
             && !user_went_on
+            && left.surface == surface
             && left.message == self.desk.message_seq
             && self.focus.toast.contains(&left.place, window)
         {
@@ -564,7 +567,26 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         if self.focus.toast.contains_focused(window, cx) {
-            window.focus(back.unwrap_or(&self.focus.main));
+            let surface = self.surface_focus(cx);
+            let back = back.filter(|back| surface.contains(back, window));
+            window.focus(back.unwrap_or(&surface));
+        }
+    }
+
+    /// The root of what the window shows now: the keys work only while the focus is in it.
+    pub(crate) fn surface_focus(&self, cx: &App) -> FocusHandle {
+        if let Some(comic) = &self.comic {
+            comic.read(cx).root_focus()
+        } else if let Some(reader) = &self.reader {
+            reader.focus_handle(cx)
+        } else if let Some(library) = &self.library3d
+            && self.state.screen == Screen::Library3d
+        {
+            library.focus_handle(cx)
+        } else if self.state.stats.story.is_some() {
+            self.focus.story_focus.clone()
+        } else {
+            self.focus.main.clone()
         }
     }
 
@@ -731,21 +753,22 @@ impl LibraryWindow {
     }
 
     pub(crate) fn render_toast(
-        &self,
+        &mut self,
         t: &Theme,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         self.render_toast_over(t, window, false, cx)
     }
 
     pub(crate) fn render_toast_over(
-        &self,
+        &mut self,
         t: &Theme,
-        window: &Window,
+        window: &mut Window,
         over_sheet: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        self.follow_hidden_toast(window, cx);
         let held = self.render_held_toasts(t, window, cx);
         let message = self.render_message_toast(t, window, cx);
         if held.is_empty() && message.is_none() {
