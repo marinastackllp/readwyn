@@ -16,14 +16,13 @@ fn open_tab(
     cx: &mut TestAppContext,
     annotations: Vec<Annotation>,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         cx,
         annotated_middlemarch(annotations),
         Appearance::default(),
         1280.,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Highlights, window, cx)
@@ -132,8 +131,7 @@ fn the_open_colour_menu_follows_its_highlight_when_the_list_loads_again() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(two_highlights());
     let details = backend.details.clone();
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     go_to_highlights(&view, vcx, Screen::Book);
     let reload = |vcx: &mut VisualTestContext, change: &dyn Fn(&mut Vec<Annotation>)| {
         change(&mut details.lock().unwrap()[0].annotations);
@@ -317,8 +315,7 @@ fn open_book_highlights(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(3), cx));
     update(&view, vcx, |v, w, cx| {
         v.set_book_tab(BookTab::Highlights, w, cx)
@@ -402,8 +399,7 @@ fn open_book_page(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(3), cx));
     settle(vcx);
     (view, vcx)
@@ -599,8 +595,7 @@ fn the_undo_of_a_delete_shows_while_add_books_runs() {
         ..Default::default()
     }));
     let details = backend.details.clone();
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     go_to_highlights(&view, vcx, Screen::Book);
     let toast = |vcx: &mut VisualTestContext| {
         let toast = view.read_with(vcx, |v, _| v.state.toast());
@@ -637,8 +632,7 @@ fn deleted_on_an_old_page(
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![anchored("tea", 5, 19, HighlightColor::Pink)]);
     let details = backend.details.clone();
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     go_to_highlights(&view, vcx, screen);
     change(&mut details.lock().unwrap()[0]);
     update(&view, vcx, |v, window, cx| {
@@ -698,8 +692,7 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
     let backend = annotated_middlemarch(vec![noted.clone()]);
     let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
     let stored = || details.lock().unwrap()[0].annotations.clone();
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     for screen in [Screen::Notebook, Screen::Book] {
         go_to_highlights(&view, vcx, screen);
         update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
@@ -763,8 +756,7 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
         stored.sort_by(|a, b| a.id.cmp(&b.id));
         stored
     };
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     for screen in [Screen::Notebook, Screen::Book] {
         go_to_highlights(&view, vcx, screen);
         let before = stored();
@@ -812,8 +804,7 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(two_highlights());
     let fails = backend.restore_fails.clone();
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     go_to_highlights(&view, vcx, Screen::Notebook);
     let toast = |vcx: &mut VisualTestContext| {
         let undo = find_node(vcx, Role::Button, "Undo").is_some();

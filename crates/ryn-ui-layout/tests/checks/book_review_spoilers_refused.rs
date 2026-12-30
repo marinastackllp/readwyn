@@ -50,10 +50,12 @@ fn a_refused_spoiler_flag_goes_back_and_the_toast_says_why() {
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
-    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
-    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(1200.)));
-    settle(vcx);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_view(
+        &mut cx,
+        gpui::size(gpui::px(1280.), gpui::px(1200.)),
+        true,
+        move |window, cx| LibraryWindow::new(backend, window, cx),
+    );
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| {
         v.set_book_tab(BookTab::Review, w, cx)

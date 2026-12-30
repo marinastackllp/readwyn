@@ -30,8 +30,7 @@ fn listen_of_the_book_menu_starts_at_the_reading_position() {
     let listens = fake.listens.clone();
 
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v: &mut LibraryWindow, _, cx| {
         v.toggle_menu(Menu::More, cx)
@@ -88,8 +87,7 @@ fn a_book_opened_to_read_after_a_listen_that_failed_does_not_listen() {
         let fails = fake.book_fails.clone();
 
         let mut cx = TestAppContext::single();
-        let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
-        vcx.update(|window, _| window.set_a11y_forced(true));
+        let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
         update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
         if from_the_audiobook {
             update(&view, vcx, |v, _, cx| {
@@ -123,8 +121,10 @@ fn a_book_opened_to_read_after_a_listen_that_failed_does_not_listen() {
         });
 
         *fails.lock().unwrap() = false;
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
-        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        update(&view, vcx, |v, window, cx| {
+            v.select_book(BookId(2), cx);
+            v.open_reader(window, cx);
+        });
         assert_eq!(
             read_reader(&view, vcx, |r| r.model.doc.book.book),
             BookId(2)
@@ -259,8 +259,7 @@ fn a_book_without_a_language_has_the_english_voices_in_the_voice_menu_and_in_the
     assert_eq!(book.language, None);
 
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
     let_the_voice_go_on(vcx);
     let voices = read_reader(&view, vcx, |r| r.model.listen.voices.len());

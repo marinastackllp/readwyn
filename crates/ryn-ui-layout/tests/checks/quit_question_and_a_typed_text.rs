@@ -22,17 +22,21 @@ use crate::quit_with_unsaved_details::type_description;
 use crate::reader_note_end_of_app as reader;
 use crate::restart_while_importing::language_settings;
 
-/// Each typed character draws a frame.
 pub const TYPED: &str = "Tea";
+const MORE: &str = "Teas";
 
 type View = Entity<LibraryWindow>;
 type Way = fn(&View, &mut VisualTestContext);
 
-const PAGES: [(&str, Way); 3] = [
-    ("Notebook", show_notebook),
-    ("Highlights tab", show_highlights_tab),
-    ("review", |_, _| {}),
-];
+const NOTEBOOK: Way = |view, vcx| {
+    show_notebook(view, vcx);
+    type_note(view, vcx, TYPED);
+};
+const HIGHLIGHTS: Way = |view, vcx| {
+    show_highlights_tab(view, vcx);
+    type_note(view, vcx, TYPED);
+};
+const REVIEW: Way = |view, vcx| type_review(view, vcx, TYPED);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Question {
@@ -40,8 +44,6 @@ enum Question {
     DetailsOfMany,
     Import,
 }
-
-const QUESTIONS: [Question; 3] = [Question::Details, Question::DetailsOfMany, Question::Import];
 
 impl Question {
     fn prepare(self, jobs: &Shared<Job>, view: &View, vcx: &mut VisualTestContext) {
@@ -80,42 +82,55 @@ impl Question {
     }
 }
 
-fn type_text(page: &str, show: Way, view: &View, vcx: &mut VisualTestContext) {
-    if page == "review" {
-        type_review(view, vcx, TYPED);
-    } else {
-        update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        show(view, vcx);
-        type_note(view, vcx, TYPED);
-    }
-}
-
 fn typed() -> Vec<Option<String>> {
     vec![Some(TYPED.to_owned())]
 }
 
+// The Notebook opens no "Edit details". The question of one book has the Highlights tab, so the
+// question of many books leaves it out.
 #[test]
-fn each_question_of_a_quit_by_the_system_shows_with_the_typed_text_on_the_disk() {
-    // The Notebook opens no "Edit details". The question of one book has the Highlights tab, so the
-    // question of many books leaves it out.
-    let pages = [&PAGES[1..], &PAGES[2..], &PAGES[..]];
-    for (question, pages) in QUESTIONS.into_iter().zip(pages) {
-        for (page, show) in pages.iter().copied() {
-            let way = format!("{question:?}, {page}");
-            let computer = Computer::new();
-            // The review saves itself after a pause.
-            *computer.review_fails.lock().unwrap() = true;
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            type_text(page, show, &view, vcx);
-            question.prepare(&computer.jobs, &view, vcx);
-            assert_eq!(computer.waiting(), [], "{way}");
-            assert!(!vcx.simulate_system_quit(), "{way}: the app did not ask");
-            settle(vcx);
-            assert!(question.shows(&view, vcx), "{way}: no question");
-            assert_eq!(computer.waiting(), typed(), "{way}");
-        }
-    }
+fn the_question_about_details_shows_with_the_typed_note_on_the_disk() {
+    assert_the_question_shows_with_the_text(Question::Details, HIGHLIGHTS);
+}
+
+#[test]
+fn the_question_about_details_shows_with_the_typed_review_on_the_disk() {
+    assert_the_question_shows_with_the_text(Question::Details, REVIEW);
+}
+
+#[test]
+fn the_question_about_many_books_shows_with_the_typed_review_on_the_disk() {
+    assert_the_question_shows_with_the_text(Question::DetailsOfMany, REVIEW);
+}
+
+#[test]
+fn the_question_about_an_import_shows_with_the_typed_note_of_the_notebook_on_the_disk() {
+    assert_the_question_shows_with_the_text(Question::Import, NOTEBOOK);
+}
+
+#[test]
+fn the_question_about_an_import_shows_with_the_typed_note_on_the_disk() {
+    assert_the_question_shows_with_the_text(Question::Import, HIGHLIGHTS);
+}
+
+#[test]
+fn the_question_about_an_import_shows_with_the_typed_review_on_the_disk() {
+    assert_the_question_shows_with_the_text(Question::Import, REVIEW);
+}
+
+fn assert_the_question_shows_with_the_text(question: Question, page: Way) {
+    let computer = Computer::new();
+    // The review saves itself after a pause.
+    *computer.review_fails.lock().unwrap() = true;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    page(&view, vcx);
+    question.prepare(&computer.jobs, &view, vcx);
+    assert_eq!(computer.waiting(), []);
+    assert!(!vcx.simulate_system_quit(), "the app did not ask");
+    settle(vcx);
+    assert!(question.shows(&view, vcx), "no question");
+    assert_eq!(computer.waiting(), typed());
 }
 
 #[test]
@@ -133,27 +148,41 @@ fn the_question_of_a_restart_shows_with_the_typed_text_on_the_disk() {
 }
 
 #[test]
-fn a_question_shows_with_the_typed_note_of_the_reader_on_the_disk() {
-    for question in [Question::Details, Question::Import] {
-        for library_fails in [false, true] {
-            let way = format!("{question:?}, the library fails: {library_fails}");
-            let mut cx = TestAppContext::single();
-            let (view, vcx, computer) = reader::Computer::start(&mut cx);
-            computer.fail(library_fails);
-            question.prepare(&computer.jobs, &view, vcx);
-            reader::type_note(&computer, &view, vcx, TYPED);
-            assert!(!vcx.simulate_system_quit(), "{way}: the app did not ask");
-            settle(vcx);
-            assert!(question.shows(&view, vcx), "{way}: no question");
-            // The question about the details closes the book, and that saves the note.
-            if question == Question::Details && !library_fails {
-                assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
-                assert_eq!(computer.waiting(), [], "{way}");
-            } else {
-                assert_eq!(computer.note(), None, "{way}");
-                assert_eq!(computer.waiting(), typed(), "{way}");
-            }
-        }
+fn the_question_about_details_shows_with_the_typed_note_of_the_reader_in_the_library() {
+    assert_the_question_shows_with_the_note_of_the_reader(Question::Details, false);
+}
+
+#[test]
+fn the_question_about_details_shows_with_the_typed_note_of_the_reader_on_the_disk() {
+    assert_the_question_shows_with_the_note_of_the_reader(Question::Details, true);
+}
+
+#[test]
+fn the_question_about_an_import_shows_with_the_typed_note_of_the_reader_on_the_disk() {
+    assert_the_question_shows_with_the_note_of_the_reader(Question::Import, false);
+}
+
+#[test]
+fn the_question_about_an_import_shows_with_the_refused_note_of_the_reader_on_the_disk() {
+    assert_the_question_shows_with_the_note_of_the_reader(Question::Import, true);
+}
+
+fn assert_the_question_shows_with_the_note_of_the_reader(question: Question, library_fails: bool) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = reader::Computer::start(&mut cx);
+    computer.fail(library_fails);
+    question.prepare(&computer.jobs, &view, vcx);
+    reader::type_note(&computer, &view, vcx, TYPED);
+    assert!(!vcx.simulate_system_quit(), "the app did not ask");
+    settle(vcx);
+    assert!(question.shows(&view, vcx), "no question");
+    // The question about the details closes the book, and that saves the note.
+    if question == Question::Details && !library_fails {
+        assert_eq!(computer.note().as_deref(), Some(TYPED));
+        assert_eq!(computer.waiting(), []);
+    } else {
+        assert_eq!(computer.note(), None);
+        assert_eq!(computer.waiting(), typed());
     }
 }
 
@@ -183,44 +212,54 @@ fn save_note(view: &View, vcx: &mut VisualTestContext) {
 }
 
 #[test]
-fn the_disk_follows_the_note_if_the_user_stays_after_the_question() {
-    let more = format!("{TYPED}s");
-    let [notebook, highlights, _] = PAGES;
-    let acts: [(_, &str, Way, &[&str], Option<&str>); 5] = [
-        (notebook, "cancels", cancel_note, &[], None),
-        (highlights, "cancels", cancel_note, &[], None),
-        (highlights, "saves", save_note, &[], Some(TYPED)),
-        (notebook, "types more", type_more, &[&more], Some(&more)),
-        (
-            highlights,
-            "types more and cancels",
-            |view, vcx| {
-                type_more(view, vcx);
-                cancel_note(view, vcx);
-            },
-            &[],
-            None,
-        ),
-    ];
-    for ((page, show), act, run, waits, stored) in acts {
-        let way = format!("{page}, {act}");
-        let computer = Computer::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        show(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        ask_about_the_import_and_stay(&computer, &view, vcx);
-        assert_eq!(computer.waiting(), typed(), "{way}");
-        run(&view, vcx);
-        let waits: Vec<_> = waits.iter().map(|text| Some((*text).to_owned())).collect();
-        assert_eq!(computer.waiting(), waits, "{way}");
+fn the_disk_follows_a_note_of_the_notebook_that_the_user_cancels_after_the_question() {
+    assert_the_disk_follows(NOTEBOOK, cancel_note, &[], None);
+}
 
-        computer.jobs.lock().unwrap().clear();
-        end(true, view, vcx);
-        assert_eq!(computer.note().as_deref(), stored, "{way}");
-        computer.start_again();
-        assert_eq!(computer.note().as_deref(), stored, "{way}");
-    }
+#[test]
+fn the_disk_follows_a_note_that_the_user_cancels_after_the_question() {
+    assert_the_disk_follows(HIGHLIGHTS, cancel_note, &[], None);
+}
+
+#[test]
+fn the_disk_follows_a_note_that_the_user_saves_after_the_question() {
+    assert_the_disk_follows(HIGHLIGHTS, save_note, &[], Some(TYPED));
+}
+
+#[test]
+fn the_disk_follows_a_note_that_the_user_types_on_after_the_question() {
+    assert_the_disk_follows(NOTEBOOK, type_more, &[MORE], Some(MORE));
+}
+
+#[test]
+fn the_disk_follows_a_note_that_the_user_types_on_and_cancels_after_the_question() {
+    assert_the_disk_follows(
+        HIGHLIGHTS,
+        |view, vcx| {
+            type_more(view, vcx);
+            cancel_note(view, vcx);
+        },
+        &[],
+        None,
+    );
+}
+
+fn assert_the_disk_follows(page: Way, act: Way, waits: &[&str], stored: Option<&str>) {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    page(&view, vcx);
+    ask_about_the_import_and_stay(&computer, &view, vcx);
+    assert_eq!(computer.waiting(), typed());
+    act(&view, vcx);
+    let waits: Vec<_> = waits.iter().map(|text| Some((*text).to_owned())).collect();
+    assert_eq!(computer.waiting(), waits);
+
+    computer.jobs.lock().unwrap().clear();
+    end(true, view, vcx);
+    assert_eq!(computer.note().as_deref(), stored);
+    computer.start_again();
+    assert_eq!(computer.note().as_deref(), stored);
 }
 
 #[test]
@@ -303,37 +342,55 @@ fn a_note_that_the_user_types_after_a_cancelled_quit_goes_to_no_disk() {
     assert_eq!(computer.waiting(), []);
 }
 
-/// The process ends after the last end of the window: the next start finds the file as it is then.
+const SLOW_WRITE: Duration = Duration::from_millis(1500);
+
 #[test]
-fn a_note_that_the_user_cancels_just_before_the_end_does_not_replace_the_stored_note() {
-    for takes in [Duration::ZERO, Duration::from_millis(1500)] {
-        for quit in [true, false] {
-            let way = format!("a write takes {takes:?}, quit: {quit}");
-            let computer = Computer::new();
-            computer.set_note("Old. ");
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            show_highlights_tab(&view, vcx);
-            type_note(&view, vcx, TYPED);
-            ask_about_the_import_and_stay(&computer, &view, vcx);
-            let edited = Some(format!("Old. {TYPED}"));
-            assert_eq!(computer.waiting(), [edited], "{way}");
-            *computer.disk_takes.lock().unwrap() = takes;
-            // Not `cancel_note`: it lets the disk follow before the end.
-            view.update_in(vcx, |v, w, cx| v.cancel_annotation_edit(0, w, cx));
-            drop(view);
-            if quit {
-                let app = vcx.cx.clone();
-                app.quit();
-            } else {
-                vcx.update(|window, _| window.remove_window());
-            }
-            assert_eq!(computer.waiting(), [], "{way}");
-            *computer.disk_takes.lock().unwrap() = Duration::ZERO;
-            computer.start_again();
-            assert_eq!(computer.note().as_deref(), Some("Old. "), "{way}");
-        }
+fn a_note_that_the_user_cancels_just_before_a_quit_does_not_replace_the_stored_note() {
+    assert_the_stored_note_stays(Duration::ZERO, true);
+}
+
+#[test]
+fn a_note_that_the_user_cancels_just_before_the_window_closes_does_not_replace_the_stored_note() {
+    assert_the_stored_note_stays(Duration::ZERO, false);
+}
+
+#[test]
+fn a_note_that_the_user_cancels_just_before_a_quit_with_a_slow_disk_does_not_replace_the_stored_note()
+ {
+    assert_the_stored_note_stays(SLOW_WRITE, true);
+}
+
+#[test]
+fn a_note_that_the_user_cancels_just_before_the_window_closes_with_a_slow_disk_does_not_replace_the_stored_note()
+ {
+    assert_the_stored_note_stays(SLOW_WRITE, false);
+}
+
+/// The process ends after the last end of the window: the next start finds the file as it is then.
+fn assert_the_stored_note_stays(takes: Duration, quit: bool) {
+    let computer = Computer::new();
+    computer.set_note("Old. ");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    ask_about_the_import_and_stay(&computer, &view, vcx);
+    let edited = Some(format!("Old. {TYPED}"));
+    assert_eq!(computer.waiting(), [edited]);
+    *computer.disk_takes.lock().unwrap() = takes;
+    // Not `cancel_note`: it lets the disk follow before the end.
+    view.update_in(vcx, |v, w, cx| v.cancel_annotation_edit(0, w, cx));
+    drop(view);
+    if quit {
+        let app = vcx.cx.clone();
+        app.quit();
+    } else {
+        vcx.update(|window, _| window.remove_window());
     }
+    assert_eq!(computer.waiting(), []);
+    *computer.disk_takes.lock().unwrap() = Duration::ZERO;
+    computer.start_again();
+    assert_eq!(computer.note().as_deref(), Some("Old. "));
 }
 
 struct HangingDisk {

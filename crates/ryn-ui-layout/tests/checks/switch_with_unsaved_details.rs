@@ -84,7 +84,7 @@ fn the_key_of_another_library_asks_for_many_books_too() {
     });
     press(vcx, &shortcut("cmd-e"));
     click(vcx, "many-well Tags");
-    vcx.simulate_input("Tea");
+    type_text(vcx, "Tea");
     settle(vcx);
     press(vcx, &shortcut("cmd-2"));
     assert_eq!(shown(&view, vcx), "home", "the library switched");
@@ -126,7 +126,7 @@ fn a_change_of_the_server_asks_first(
     });
     press(vcx, &shortcut("cmd-e"));
     click(vcx, "many-well Tags");
-    vcx.simulate_input("Tea");
+    type_text(vcx, "Tea");
     settle(vcx);
     let mut fake = two_libraries();
     fake.connection = connection;

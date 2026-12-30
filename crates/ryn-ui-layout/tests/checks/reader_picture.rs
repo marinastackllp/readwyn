@@ -24,14 +24,13 @@ fn open_with(
     cx: &mut TestAppContext,
     picture: RenderBlock,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let mut chapter = chapter(PROSE, 40, vec![]);
+    let mut chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     chapter.blocks.insert(0, picture);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut fake = middlemarch();
     fake.reader_settings.page_turn = PageTurn::None;
     fake.reader_settings.turn_on_side_click = true;
-    let (view, vcx) = open_reader(cx, fake, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(cx, fake, book, chapter, 1280., 800.);
     lay_out_or_stop(&view, vcx);
     (view, vcx)
 }

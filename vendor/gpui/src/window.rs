@@ -3673,6 +3673,19 @@ impl Window {
         });
     }
 
+    /// Readwyn: whether the sprite atlas holds an image.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn holds_image(&self, data: &RenderImage) -> bool {
+        let params = RenderImageParams {
+            image_id: data.id,
+            frame_index: 0,
+        };
+        let held = self
+            .sprite_atlas
+            .get_or_insert_with(&params.into(), &mut || Ok(None));
+        matches!(held, Ok(Some(_)))
+    }
+
     /// Removes an image from the sprite atlas.
     pub fn drop_image(&mut self, data: Arc<RenderImage>) -> Result<()> {
         for frame_index in 0..data.frame_count() {
