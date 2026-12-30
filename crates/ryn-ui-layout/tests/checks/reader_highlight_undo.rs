@@ -684,3 +684,28 @@ fn return_on_undo_over_the_text_panel_gives_the_focus_back_to_the_panel() {
 fn return_on_dismiss_over_the_text_panel_gives_the_focus_back_to_the_panel() {
     return_over_the_text_panel_gives_the_focus_back_to_it("Dismiss");
 }
+
+fn the_keys_reach_the_page_after_a_click_on(button: &'static str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_with(&mut cx, vec![plain()]);
+    let page = |vcx: &mut _| read_reader(&view, vcx, |r| r.model.place.spread.page);
+    let first = page(vcx);
+    open_bar(&view, vcx);
+    click_on(vcx, "delete-highlight");
+    click_on(vcx, button);
+    assert!(!undo_shows(vcx));
+    press(vcx, "right");
+    assert_ne!(page(vcx), first);
+    press(vcx, "escape");
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+}
+
+#[test]
+fn the_keys_reach_the_page_after_a_click_on_dismiss() {
+    the_keys_reach_the_page_after_a_click_on("reader-toast-dismiss");
+}
+
+#[test]
+fn the_keys_reach_the_page_after_a_click_on_undo() {
+    the_keys_reach_the_page_after_a_click_on("undo-delete");
+}

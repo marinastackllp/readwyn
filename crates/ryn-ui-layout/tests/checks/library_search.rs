@@ -456,3 +456,27 @@ fn each_switch_of_the_library_empties_the_search_field() {
         assert_eq!(opened, None, "{name}: Return in the empty field");
     }
 }
+
+#[test]
+fn a_book_that_the_wheel_moves_out_of_sight_and_back_keeps_the_focus() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(BOOKS)));
+    focus_first_book(&view, vcx);
+    let position = bounds(vcx, "tile 1").center();
+    let book = focused(vcx);
+    for (by, shows) in [(-3000., false), (3000., true)] {
+        vcx.simulate_event(gpui::ScrollWheelEvent {
+            position,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(by))),
+            ..Default::default()
+        });
+        settle(vcx);
+        assert_eq!(vcx.debug_bounds("tile 1").is_some(), shows);
+    }
+    assert_eq!(focused(vcx), book);
+    press(vcx, "right");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.desk.cursor_shown),
+        Some(BookId(2))
+    );
+}

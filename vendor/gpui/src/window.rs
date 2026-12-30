@@ -756,6 +756,9 @@ pub(crate) struct Frame {
     /// (`Window::reveal_focus`). A scroll container that holds it reads it after the paint
     /// of its children.
     pub(crate) focused_bounds: Option<Bounds<Pixels>>,
+    /// Readwyn: the focused element is in an item of a list that draws only the items in
+    /// sight.
+    pub(crate) focus_in_list: bool,
     /// Readwyn: a scroll container of this frame scrolled to the focused element.
     pub(crate) revealed: bool,
 }
@@ -822,6 +825,7 @@ impl Frame {
             first_focus_ids: FxHashSet::default(),
             focus_home: None,
             focused_bounds: None,
+            focus_in_list: false,
             revealed: false,
         }
     }
@@ -847,6 +851,7 @@ impl Frame {
         self.first_focus_ids.clear();
         self.focus_home = None;
         self.focused_bounds = None;
+        self.focus_in_list = false;
         self.revealed = false;
 
         // Readwyn: a test sees only the elements of the last frame.
@@ -2669,6 +2674,7 @@ impl Window {
 
         if reused_subtree.contains_focus() {
             self.next_frame.focus = self.focus;
+            self.next_frame.focus_in_list = self.rendered_frame.focus_in_list;
         }
 
         self.next_frame.deferred_draws.extend(

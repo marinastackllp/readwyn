@@ -1330,22 +1330,25 @@ impl LibraryWindow {
         {
             window.focus(&self.focus.sync_focus);
         }
-        match self.desk.eject_from.take() {
-            Some(EjectFrom::Card) => window.focus(&self.focus.nav_sync),
-            Some(EjectFrom::Toast(Some(back))) => window.focus(&back),
-            Some(EjectFrom::Toast(None)) | None => {}
+        if let Some(EjectFrom::Card) = self.desk.eject_from.take() {
+            window.focus(&self.focus.nav_sync);
         }
         cx.notify();
     }
 
-    fn close_eject_alert(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    /// The button of the toast that opened the alert is gone, so the alert cannot give the focus
+    /// back to it.
+    fn close_eject_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.eject_alert = false;
+        if let Some(EjectFrom::Toast(Some(back))) = &self.desk.eject_from {
+            window.focus(back);
+        }
         cx.notify();
     }
 
     fn wait_for_eject(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.desk.eject_from = None;
         self.close_eject_alert(window, cx);
+        self.desk.eject_from = None;
     }
 
     pub(crate) fn toggle_device_option(&mut self, option: DeviceOption, cx: &mut Context<Self>) {

@@ -732,6 +732,7 @@ impl Window {
                 _ => {}
             }
         }
+        self.leave_gone_control();
         // Outside the traps, a focus that is nowhere, or on a handle that the app names as
         // nowhere, goes to the home of the frame, if the home is a tab stop of it.
         if traps.is_empty()
@@ -778,9 +779,50 @@ impl Window {
         }
     }
 
+    /// Readwyn: prepaints an item of a list that draws only the items in sight
+    /// (`Frame::focus_in_list`).
+    pub(crate) fn prepaint_list_item(&mut self, prepaint: impl FnOnce(&mut Window)) {
+        let before = self.next_frame.focus;
+        prepaint(self);
+        if self.next_frame.focus != before {
+            self.next_frame.focus_in_list = true;
+        }
+    }
+
+    /// Readwyn: a focus on a control that the last frame drew and this frame does not goes to
+    /// the open trap, else to the nearest element around the control that remains: a key
+    /// without a focused element reaches only the root of the window. A focus on an element
+    /// that no frame drew yet stays: the app gives it before the element shows. A focus on an
+    /// item of a list stays too: the item can be out of sight only.
+    fn leave_gone_control(&mut self) {
+        let next = &self.next_frame;
+        let last = &self.rendered_frame;
+        let drawn = |id: &FocusId| next.dispatch_tree.focusable_node_id(*id).is_some();
+        let Some(gone) = self.focus.filter(|id| !drawn(id) && !last.focus_in_list) else {
+            return;
+        };
+        let path = last.dispatch_tree.focus_path(gone);
+        if path.is_empty() {
+            return;
+        }
+        let in_trap = next.traps.last().and_then(|trap| {
+            // A trap that opens in this frame takes its first focus itself.
+            let open = self.trap_stack.last().filter(|open| open.key == trap.key)?;
+            open.inside
+                .filter(|id| next.tab_stops.contains_in(trap, id))
+                .or_else(|| next.first_focus_in(trap).map(|first| first.id))
+        });
+        let to = in_trap.or_else(|| path.iter().rev().copied().find(|id| drawn(id)));
+        if to.is_some() {
+            self.focus = to;
+            self.redraw_after_draw();
+        }
+    }
+
     /// Readwyn: gives a focus outside the open tab trap back to it: to the tab stop in it that
     /// had the focus last, else to its first focus. The app calls it before a focused control
-    /// over the trap (a button of a toast) goes. False if no trap is open.
+    /// over the trap (a button of a toast) goes. False if no trap is open, or if the open trap
+    /// has no tab stop.
     pub fn focus_open_trap(&mut self) -> bool {
         let Some(open) = self.trap_stack.last() else {
             return false;

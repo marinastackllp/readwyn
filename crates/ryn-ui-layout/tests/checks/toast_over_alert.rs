@@ -177,3 +177,112 @@ fn return_on_dismiss_goes_to_the_window_if_the_books_of_the_send_do_not_show() {
     let window_has_it = view.update_in(vcx, |v, window, cx| v.focus_handle(cx).is_focused(window));
     assert!(window_has_it, "{:?}", focused(vcx));
 }
+
+fn eject_alert_over_the_remove_alert(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Pressed) {
+    let (view, vcx, ejected) = remove_alert_under_a_toast(cx);
+    update(&view, vcx, |v, _, cx| {
+        v.state.sync.devices[0].writing = true;
+        cx.notify();
+    });
+    shift_tab_to(vcx, "Eject device");
+    press(vcx, "enter");
+    assert!(view.read_with(vcx, |v, _| v.state.sync.eject_alert));
+    (view, vcx, ejected)
+}
+
+fn the_shortcut_opens_the_search(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
+}
+
+#[test]
+fn the_keys_work_if_the_alert_closes_while_the_eject_runs() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, ejected) = eject_alert_over_the_remove_alert(&mut cx);
+    assert!(press_to(vcx, "tab", 3, Role::Button, "Stop and eject"));
+    // `press` lets the eject end before the next key.
+    let ejects = vcx.update(|window, cx| {
+        for key in ["enter", "tab", "escape"] {
+            window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+            window.draw(cx).clear();
+            window.draw(cx).clear();
+        }
+        view.read(cx).state.sync.ejects()
+    });
+    assert!(ejects);
+    assert!(!asks(&view, vcx));
+    settle(vcx);
+    assert_eq!(ejected(), 1);
+    the_shortcut_opens_the_search(&view, vcx);
+}
+
+#[test]
+fn wait_in_the_eject_alert_gives_the_focus_back_to_the_alert_under_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, ejected) = eject_alert_over_the_remove_alert(&mut cx);
+    press(vcx, "escape");
+    assert!(!view.read_with(vcx, |v, _| v.state.sync.eject_alert));
+    assert!(asks(&view, vcx));
+    assert_eq!(focused(vcx), button("Remove book"));
+    press(vcx, "escape");
+    assert!(!asks(&view, vcx));
+    assert_eq!(ejected(), 0);
+    the_shortcut_opens_the_search(&view, vcx);
+}
+
+#[test]
+fn a_message_in_place_of_the_focused_button_gives_the_focus_back_to_the_alert_in_one_move() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = remove_alert_under_a_toast(&mut cx);
+    shift_tab_to(vcx, "Eject device");
+    vcx.update(|window, _| window.a11y_take_focus_moves());
+    update(&view, vcx, |v, _, cx| {
+        v.state.notices.error("Another message".to_owned());
+        cx.notify();
+    });
+    settle(vcx);
+    assert!(vcx.debug_bounds("toast-eject").is_none());
+    assert_eq!(focused(vcx), button("Remove book"));
+    let moves = vcx.update(|window, _| window.a11y_take_focus_moves());
+    assert_eq!(moves.len(), 1);
+    press(vcx, "escape");
+    assert!(!asks(&view, vcx));
+    the_shortcut_opens_the_search(&view, vcx);
+}
+
+fn the_eject_alert_gives_the_focus_back(answer: &str, ejects: usize) {
+    let mut cx = TestAppContext::single();
+    let backend = Devices::new(vec![kobo_with_id()]);
+    let ejected = backend.ejected.clone();
+    let (view, vcx) = open_devices(&mut cx, backend);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    for _ in 0..3 {
+        press(vcx, "tab");
+    }
+    let before = focused(vcx);
+    assert_eq!(before.as_ref().map(|(role, _)| *role), Some(Role::Button));
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    update(&view, vcx, |v, _, cx| {
+        v.state.sync.devices[0].writing = true;
+        cx.notify();
+    });
+    assert_eq!(focused(vcx), button("Eject device"));
+    press(vcx, "enter");
+    assert!(press_to(vcx, "tab", 3, Role::Button, answer));
+    press(vcx, "enter");
+    assert_eq!(focused(vcx), before);
+    assert_eq!(*ejected.lock().unwrap(), ejects);
+}
+
+#[test]
+fn wait_in_the_eject_alert_of_the_toast_gives_the_focus_back_to_the_page() {
+    the_eject_alert_gives_the_focus_back("Wait", 0);
+}
+
+#[test]
+fn stop_and_eject_in_the_eject_alert_of_the_toast_gives_the_focus_back_to_the_page() {
+    the_eject_alert_gives_the_focus_back("Stop and eject", 1);
+}
