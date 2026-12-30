@@ -8,7 +8,7 @@ use gpui::{Context, Modifiers, TestAppContext, Window};
 use ryn_api::*;
 use ryn_ui::reader::bookmarks::ContentsTab;
 use ryn_ui::reader::{ReaderPanel, ReaderView};
-use ryn_view::state::Screen;
+use ryn_view::state::{BookTab, Screen};
 
 #[test]
 fn the_highlights_key_opens_the_tab_and_return_opens_the_highlight() {
@@ -793,4 +793,70 @@ fn a_highlight_whose_store_fails_after_the_book_closed_says_so_in_the_window() {
 fn a_highlight_that_is_stored_after_the_book_closed_shows_no_message() {
     let expected = STORES.map(|(what, _, _)| (what, None, true));
     assert_eq!(store_and_close_before_the_reply(false), expected);
+}
+
+/// The colour and the note of each highlight that the window lists, after a slow store of a book
+/// that closed at once.
+fn listed_after_a_slow_store(screen: Screen, store: Act) -> Vec<(HighlightColor, Option<String>)> {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let slow = backend.slow_highlight.clone();
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
+    update(&view, vcx, |v, window, cx| match screen {
+        Screen::Notebook => v.open_in_notebook(BookId(1), window, cx),
+        _ => v.set_book_tab(BookTab::Highlights, window, cx),
+    });
+    *slow.lock().unwrap() = Some(vcx.executor());
+    update_reader(&view, vcx, |r, window, cx| {
+        store(r, window, cx);
+        r.close_book(cx);
+    });
+    vcx.executor().advance_clock(Duration::from_secs(1));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, screen);
+        let shown = v.state.shown_highlights().expect("the highlights show");
+        let listed = shown.annotations.iter();
+        listed.map(|a| (a.color, a.note.clone())).collect()
+    })
+}
+
+#[test]
+fn a_change_that_is_stored_after_the_book_closed_shows_in_the_lists_of_highlights() {
+    let before: Vec<_> = two_highlights()
+        .into_iter()
+        .map(|a| (a.color, a.note))
+        .collect();
+    let new = |color| {
+        let mut all = before.clone();
+        all.push((color, None));
+        all
+    };
+    let mut coloured = before.clone();
+    coloured[0].0 = HighlightColor::Green;
+    let mut noted = before.clone();
+    noted[0].1 = Some("Read it again.".into());
+    let save_note: Act = |r, window, cx| {
+        let highlight = r.model.pages.chapters[&0].highlights[0].clone();
+        r.open_highlight(&highlight, cx);
+        r.edit_note(window, cx);
+        r.set_note_text("Read it again.", cx);
+        r.save_note(cx);
+    };
+    let cases = [
+        (STORES[0].0, STORES[0].1, new(HighlightColor::Green)),
+        (STORES[2].0, STORES[2].1, coloured),
+        ("a saved note", save_note, noted),
+    ];
+    let mut wrong = Vec::new();
+    for (what, store, expected) in cases {
+        for screen in [Screen::Book, Screen::Notebook] {
+            let listed = listed_after_a_slow_store(screen, store);
+            if listed != expected {
+                wrong.push((what, screen, listed));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "an old list shows: {wrong:#?}");
 }

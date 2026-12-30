@@ -34,6 +34,8 @@ pub enum Change {
     ServiceKey(String),
     Library3d(ryn_api::Library3dSettings),
     NoteNotStored(String),
+    /// The reader that made the change closed before the store ended.
+    HighlightStoredAfterClose,
     HighlightNotStored(String),
     BookmarkNotStored(String),
     WordNotStored(String),
@@ -106,10 +108,12 @@ pub fn picked_colours(cx: &mut App) -> PickedColours {
     cx.default_global::<AppColours>().0.clone()
 }
 
-pub(crate) fn publish_note_failure(note: &NoteStore, cx: &mut App) {
-    if let Some(why) = note.failure() {
-        publish(Change::NoteNotStored(why), cx);
-    }
+pub(crate) fn publish_note_end(note: &NoteStore, cx: &mut App) {
+    let change = match note.failure() {
+        Some(why) => Change::NoteNotStored(why),
+        None => Change::HighlightStoredAfterClose,
+    };
+    publish(change, cx);
 }
 
 /// For the whole app: more than one window stores the same value.

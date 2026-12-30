@@ -922,7 +922,7 @@ impl LibraryWindow {
 
     /// The book list of the Notebook loads too: a book whose last highlight was deleted left
     /// it, and then no book of the Notebook loads its highlights again.
-    fn highlights_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn highlights_changed(&mut self, cx: &mut Context<Self>) {
         self.reload_annotations(cx);
         if self.state.screen == Screen::Notebook {
             self.load_notebook_books(cx);
