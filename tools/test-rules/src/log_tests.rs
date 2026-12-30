@@ -184,13 +184,21 @@ running 3 tests
 test books::adds ... ok
 test books::drops ... FAILED
 test books::slow ... ignored
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out
+error: test failed, to rerun pass `-p ryn-core --lib`
      Running tests/checks/main.rs (target/debug/deps/checks-89abcdef)
+running 2 tests
 test accessibility::reads ... ok
 test accessibility::writes ... FAILED
     test books::indented ... ok
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+error: test failed, to rerun pass `-p ryn-core --test checks`
    Doc-tests ryn_core
+running 2 tests
 test src/lib.rs - Book (line 3) ... ok
 test src/lib.rs - Shelf (line 9) ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+error: doctest failed, to rerun pass `-p ryn-core --doc`
 ";
     assert_eq!(
         passed_tests(log),
@@ -339,8 +347,10 @@ fn each_form_of_a_part_of_a_child_before_a_failed_line_ends_no_run() {
         ),
     ];
     for (form, log) in &forms {
-        assert!(
-            !failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+        let joined = ["A:", "E:"].iter().any(|name| form.starts_with(name));
+        assert_eq!(
+            failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+            joined,
             "{form}: {:?}",
             failed_tests(log)
         );
@@ -439,8 +449,9 @@ fn each_form_of_a_hidden_failure_or_a_crash_ends_no_run() {
         ),
     ];
     for (form, log) in &forms {
-        assert!(
-            !failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+        assert_eq!(
+            failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+            form.starts_with("T6:"),
             "{form}: {:?}",
             failed_tests(log)
         );
@@ -463,10 +474,7 @@ failures:
 test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
 "
     );
-    assert_eq!(
-        failed_tests(&glued),
-        ["ryn_convert a::child ... test a::still_fails"]
-    );
+    assert_eq!(failed_tests(&glued), ["ryn_convert a::still_fails"]);
     assert!(ended_binaries(&glued).is_empty());
     let cut = format!(
         "{CHILD_START}\
@@ -476,6 +484,128 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 "
     );
     assert!(ended_binaries(&cut).is_empty());
+}
+
+#[test]
+fn a_joined_line_keeps_a_name_that_holds_the_word_test() {
+    for name in [
+        "src/lib.rs - test (line 3)",
+        "src/lib.rs - f::a_test (line 3) - compile fail",
+        "a::the_test - should panic",
+    ] {
+        for before in ["", "a::child ... ", "a::i ... ignoredtest a::c ... "] {
+            let start = if before.is_empty() { "" } else { "test " };
+            let log = format!("   Doc-tests x\ntest {before}{start}{name} ... FAILED\n");
+            assert_eq!(failed_tests(&log), [format!("x doc {name}")], "{log}");
+        }
+    }
+}
+
+const CHILD_OK: &str = "test a::q ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out
+";
+
+#[test]
+fn a_test_passes_by_name_only_in_a_run_that_ended() {
+    let start = format!("{CHILD_START}{CHILD_OK}");
+    let good = "test a::q ... ok\ntest a::c ... ok\n\n\
+                test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let bad = good.replace("ok. 3 passed; 0 failed", "FAILED. 2 passed; 1 failed");
+    let overflow = "\nthread 'a::q' has overflowed its stack\n\
+                    fatal runtime error: stack overflow, aborting\n";
+    let rerun = "error: test failed, to rerun pass `-p ryn-convert --lib`\n";
+    let signal = "Caused by:\n  process didn't exit successfully: `x` (signal: 6, SIGABRT)\n";
+    let run = RUN_START;
+    for (form, log, passes) in [
+        (
+            "the child passes, the parent crashes",
+            format!("{start}{overflow}{rerun}{signal}"),
+            false,
+        ),
+        ("no line of cargo", format!("{start}{overflow}"), false),
+        (
+            "T14: the ok of the child ends the line of the parent",
+            format!(
+                "{run}test a::c ... ok\ntest a::q ... \nrunning 1 test\n{CHILD_OK}{overflow}{rerun}"
+            ),
+            false,
+        ),
+        (
+            "T22: the child filters nothing out",
+            format!("{run}test a::c ... ok\n\nrunning 1 test\n{good}{overflow}"),
+            false,
+        ),
+        (
+            "a crash after the result",
+            format!("{run}{good}{rerun}{signal}"),
+            false,
+        ),
+        ("no result", format!("{run}test a::q ... ok\n"), false),
+        (
+            "a failed run with a child",
+            format!("{start}{bad}{rerun}"),
+            false,
+        ),
+        ("a good run with a child", format!("{start}{good}"), true),
+        ("a good run", format!("{run}{good}"), true),
+        ("a failed run", format!("{run}{bad}{rerun}"), true),
+    ] {
+        let passed = passed_tests(&log).contains(&"ryn_convert a::q".to_owned());
+        assert_eq!(passed, passes, "{form}: {log}");
+    }
+}
+
+#[test]
+fn each_run_of_the_doctests_of_a_crate_has_its_own_count() {
+    let first = "   Doc-tests x\n\nrunning 2 tests\ntest src/a.rs - a (line 3) ... ok\n\
+                 test src/a.rs - b (line 9) ... ok\n\n\
+                 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+    let second = "running 1 test\ntest src/a.rs - c (line 20) - compile fail ... ok\n\n\
+                  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let failed = second
+        .replace("ok. 1 passed; 0 failed", "FAILED. 0 passed; 1 failed")
+        .replace("... ok", "... FAILED");
+    let rerun = "error: doctest failed, to rerun pass `-p x --doc`\n";
+    let signal = "Caused by:\n  process didn't exit successfully: `x` (signal: 6, SIGABRT)\n";
+    let child = "running 1 test\ntest src/a.rs - c (line 20) - compile fail ... ok\n";
+    for (form, log, passes, ended) in [
+        ("both pass", format!("{first}{second}"), 3, true),
+        (
+            "the second fails",
+            format!("{first}{failed}{rerun}"),
+            2,
+            false,
+        ),
+        (
+            "the second has no result",
+            format!("{first}{child}{rerun}{signal}"),
+            0,
+            false,
+        ),
+        ("no line of cargo", format!("{first}{child}"), 0, false),
+        (
+            "a crash after both",
+            format!("{first}{second}{rerun}{signal}"),
+            0,
+            false,
+        ),
+        (
+            "a run inside a run",
+            format!("{first}running 1 test\n{second}"),
+            0,
+            false,
+        ),
+        (
+            "a lost test",
+            format!("{first}{}", second.replace("1 test", "2 tests")),
+            0,
+            false,
+        ),
+    ] {
+        assert_eq!(passed_tests(&log).len(), passes, "{form}: {log}");
+        assert_eq!(!ended_binaries(&log).is_empty(), ended, "{form}: {log}");
+    }
 }
 
 #[test]
