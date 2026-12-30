@@ -6,7 +6,7 @@ use ryn_api::HighlightColor;
 use super::flow::has_text;
 use super::layout::{Fragment, Page, unspaced_letter, without_end_marks, word_range};
 use super::model::ReaderModel;
-use super::structure;
+use super::structure::ChapterTexts;
 
 pub const QUOTE_LENGTH: usize = 20;
 
@@ -164,10 +164,15 @@ impl ReaderModel {
             return range;
         };
         let words = word_range(&pages, range.clone());
-        match self.pages.chapters.get(&chapter) {
-            Some(render) => structure::words_in_text(render, words, &range),
+        match self.texts(chapter) {
+            Some(texts) => texts.words_in_text(words, &range),
             None => words,
         }
+    }
+
+    pub(super) fn texts(&self, chapter: u32) -> Option<Arc<ChapterTexts>> {
+        let render = self.pages.chapters.get(&chapter)?;
+        Some(self.pages.texts.of(render))
     }
 
     /// The word at `offset`. The spaces of an indent have one offset, before the one of the first
@@ -271,17 +276,21 @@ impl ReaderModel {
     }
 
     pub fn select_drag(&mut self, chapter: u32, character: Option<u32>, from: u32, to: u32) {
-        let render = self.pages.chapters.get(&chapter);
+        let texts = self.texts(chapter);
         // On the space between two words of two texts, only the way of the drag gives the word.
-        let on_a_word = |c: &u32| !render.is_some_and(|r| structure::is_in_two_texts(r, *c));
+        let on_a_word = |c: &u32| {
+            !texts
+                .as_ref()
+                .is_some_and(|texts| texts.is_in_two_texts(*c))
+        };
         let pressed = character.filter(on_a_word);
         let pressed = pressed.map(|c| self.pressed_word(chapter, c));
         let (first, last) = character.map_or((from, from), |c| (c, c.saturating_add(1)));
         let dragged = first.min(to)..last.max(to);
         // First without the end space: an empty line can have the offset of a space of the word before
         // it.
-        let dragged = match render {
-            Some(render) => structure::without_end_space(render, dragged),
+        let dragged = match &texts {
+            Some(texts) => texts.without_end_space(dragged),
             None => Some(dragged),
         };
         let dragged = dragged.map(|range| self.whole_words(chapter, range));
@@ -295,8 +304,8 @@ impl ReaderModel {
     /// Each drag and each selection of the keyboard goes through it: a highlight, a copy, and the
     /// voice take the selection as it is.
     pub(super) fn text_within(&self, chapter: u32, range: Range<u32>) -> Option<Range<u32>> {
-        match self.pages.chapters.get(&chapter) {
-            Some(render) => structure::text_within(render, range),
+        match self.texts(chapter) {
+            Some(texts) => texts.text_within(range),
             None => (!range.is_empty()).then_some(range),
         }
     }

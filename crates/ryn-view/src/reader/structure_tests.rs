@@ -615,26 +615,28 @@ fn a_selection_keeps_a_space_inside_a_text_and_none_at_its_end() {
         length: 14,
         ..chapter(blocks.map(RenderBlock::Text).to_vec())
     };
+    let texts = ChapterTexts::new(&chapter);
     for (range, text) in [
         (0..4, Some(0..4)),
         (3..5, Some(3..5)),
         (4..8, Some(4..8)),
         (3..10, Some(3..9)),
+        (1..1, None),
         (9..12, Some(10..12)),
         (9..10, None),
         (7..8, None),
         (14..15, None),
     ] {
-        assert_eq!(text_within(&chapter, range.clone()), text, "{range:?}");
+        assert_eq!(texts.text_within(range.clone()), text, "{range:?}");
     }
 }
 
 #[test]
 fn a_selection_ends_before_an_offset_that_the_end_and_an_indent_have() {
-    let texts = [paragraph("One\u{a0}", 0), paragraph("\u{a0}Next", 3)];
-    let chapter = chapter(texts.map(RenderBlock::Text).to_vec());
-    assert_eq!(text_within(&chapter, 0..4), Some(0..3));
-    assert_eq!(text_within(&chapter, 3..5), Some(3..5));
-    assert_eq!(words_in_text(&chapter, 0..8, &(3..4)), 0..4, "a press");
-    assert_eq!(words_in_text(&chapter, 0..8, &(3..5)), 3..8, "a drag");
+    let blocks = [paragraph("One\u{a0}", 0), paragraph("\u{a0}Next", 3)];
+    let texts = ChapterTexts::new(&chapter(blocks.map(RenderBlock::Text).to_vec()));
+    assert_eq!(texts.text_within(0..4), Some(0..3));
+    assert_eq!(texts.text_within(3..5), Some(3..5));
+    assert_eq!(texts.words_in_text(0..8, &(3..4)), 0..4, "a press");
+    assert_eq!(texts.words_in_text(0..8, &(3..5)), 3..8, "a drag");
 }

@@ -124,6 +124,7 @@ mod reader_contents;
 mod reader_failed_chapters;
 mod reader_find;
 mod reader_find_failed;
+mod reader_first_letters;
 mod reader_follow;
 mod reader_fonts;
 mod reader_full_screen;

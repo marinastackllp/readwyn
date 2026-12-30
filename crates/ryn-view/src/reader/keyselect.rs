@@ -4,7 +4,7 @@ use ryn_text::text;
 use super::held::ReadPoint;
 use super::layout::{Fragment, Line, Page};
 use super::model::{ReaderModel, SpreadRef};
-use super::structure::{self, cell_at};
+use super::structure::{ChapterTexts, cell_at};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyStep {
@@ -101,15 +101,14 @@ fn text_fragments<'a>(pages: &[&'a Page]) -> impl Iterator<Item = &'a Fragment> 
         .filter(|f| !f.text.trim().is_empty())
 }
 
-/// `text_starts`: `structure::text_starts` of the chapter.
-fn words_on(pages: &[&Page], text_starts: &[u32]) -> Vec<(u32, u32)> {
+fn words_on(pages: &[&Page], texts: Option<&ChapterTexts>) -> Vec<(u32, u32)> {
     let mut fragments: Vec<(u32, u32)> =
         text_fragments(pages).map(|f| (f.start, f.end())).collect();
     fragments.sort_unstable();
     let mut words: Vec<(u32, u32)> = Vec::new();
     for (start, end) in fragments {
         match words.last_mut() {
-            Some(last) if last.1 >= start && !text_starts.contains(&start) => {
+            Some(last) if last.1 >= start && !texts.is_some_and(|texts| texts.starts_at(start)) => {
                 last.1 = last.1.max(end)
             }
             _ => words.push((start, end)),
@@ -130,12 +129,7 @@ impl ReaderModel {
 
     fn shown_words(&self) -> Vec<(u32, u32)> {
         let chapter = self.place.text_chapter();
-        words_on(&self.shown_text_pages(), &self.text_starts(chapter))
-    }
-
-    fn text_starts(&self, chapter: u32) -> Vec<u32> {
-        let render = self.pages.chapters.get(&chapter);
-        render.map_or_else(Vec::new, |render| structure::text_starts(render))
+        words_on(&self.shown_text_pages(), self.texts(chapter).as_deref())
     }
 
     fn shown_lines(&self, keep: fn(&Line) -> bool) -> Vec<(u32, u32)> {
@@ -517,7 +511,7 @@ impl ReaderModel {
             .collect();
         let last = text_fragments(&pages).map(|f| f.start).max()?;
         let units = if by_word {
-            words_on(&pages, &self.text_starts(spread.chapter))
+            words_on(&pages, self.texts(spread.chapter).as_deref())
         } else {
             self.lines_on(spread.chapter, &pages, |_| true)
         };
