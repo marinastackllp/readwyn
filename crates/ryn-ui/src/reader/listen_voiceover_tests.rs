@@ -1,5 +1,6 @@
 use gpui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
 use gpui::{Entity, Focusable, VisualTestContext};
+use ryn_view::reader::continuous::CursorAt;
 use ryn_view::reader::keyselect::KeyStep;
 use std::collections::HashMap;
 
@@ -192,6 +193,35 @@ fn a_new_reading_of_voiceover_keeps_the_place_after_a_new_layout_of_selected_tex
         set_text_size(vo, 30.0);
         let selected = |reader: &ReaderView, _: &gpui::App| reader.model.marks.selection.is_some();
         assert!(vo.reader.read_with(vo.cx, selected));
+    });
+}
+
+/// The run of the broken word is on the page before. After a new layout, the cursor can be at any
+/// character of the word.
+#[gpui::test]
+fn the_cursor_of_voiceover_stays_on_a_page_that_starts_in_a_broken_word(
+    cx: &mut gpui::TestAppContext,
+) {
+    let book = Reads {
+        long_words: true,
+        ..Reads::default()
+    };
+    voiceover_at(cx, book, ReadingView::Pages, (1, 1500), |vo| {
+        set_text_size(vo, 17.0);
+        let start = vo.reader.read_with(vo.cx, |reader, _| {
+            let mut pages = reader.model.pages.layouts[&1].pages.iter();
+            let broken = pages.find(|page| page.start % 15 > 0);
+            broken.expect("a page that starts in a word").start
+        });
+        vo.act(|reader, cx| {
+            reader.go_to(1, start, cx);
+            reader.model.reach_cursor(1, CursorAt::Line(start + 1));
+        });
+        vo.assert_a_new_reading_stays();
+        let cursor = |reader: &ReaderView, _: &gpui::App| reader.model.place.a11y_cursor;
+        let cursor = vo.reader.read_with(vo.cx, cursor);
+        let on_page = |at: &CursorAt| matches!(at, CursorAt::Line(line) if *line >= start);
+        assert!(cursor.is_some_and(|(_, at)| on_page(&at)), "{cursor:?}");
     });
 }
 

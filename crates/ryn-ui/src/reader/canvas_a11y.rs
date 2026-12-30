@@ -1189,7 +1189,8 @@ impl PageCanvas {
                 reads_on = caret_on_page(text.reads_on_from);
             }
             if cursor.is_none() && cursor_line.is_some() {
-                cursor = caret_on_page(cursor_line);
+                cursor = line_after_broken_word(&page_runs, cursor_line)
+                    .or_else(|| caret_on_page(cursor_line));
             }
             if index == last {
                 end_run = run_end(&page_runs);
@@ -1307,6 +1308,19 @@ fn caret_at_line_start(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usiz
         .flatten()
         .flatten()
         .find(|piece| piece.line_start == Some(caret))
+        .and_then(|piece| piece.run.key)
+        .map(|key| (key, 0))
+}
+
+/// The line that shows the rest of a broken word, if `offset` is in that rest: the run of the word is
+/// on the line before, which can be on the page before.
+fn line_after_broken_word(runs: &PageRuns, offset: Option<u32>) -> Option<(u64, usize)> {
+    let offset = offset?;
+    let rest = |piece: &&Piece| Some(piece.line_start?..piece.start()?);
+    runs.iter()
+        .flatten()
+        .flatten()
+        .find(|piece| rest(piece).is_some_and(|rest| rest.contains(&offset)))
         .and_then(|piece| piece.run.key)
         .map(|key| (key, 0))
 }
