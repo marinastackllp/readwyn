@@ -23,7 +23,7 @@ If an earlier attempt left the branch, use the worktree that `git cow list` name
 1. Run the command of the finding before you change code: `{command}`. If the fault does not show, run it 5 times. If all runs pass, change nothing, and report "not reproduced" with the 5 results.
 2. Find what says which behavior is right: a document, a test, a design board, or the code.
 3. Remove the cause of the fault. Change no other behavior of the app.
-4. Prove the repair with a test that fails without the fix and passes with it. If the finding is not a failed test (a journey, a lint, a build, a fault from the owner), write a new test at the lowest level that can catch the fault, and commit it with the fix.
+4. Prove the repair with a test that fails without the fix and passes with it. If the finding is not a failed test (a journey, a lint, a build, a fault from the owner), write a new test at the lowest level that can catch the fault, and commit it with the fix. After you put the fix back, `touch` each file that you altered, and build again each crate that you built without the fix: the cleanup gives `target/` to each new worktree.
 5. Run the command of the finding again, and the checks that `AGENTS.md` asks for.
 6. Commit each finished part immediately. Push no branch. The commit message gives the cause, names the source of step 2, and says why no earlier test caught the fault.
 7. Report to the orchestrator. Another subagent reviews the repair. If the review names a fault, fix it, or disprove it with a rule or an output.
