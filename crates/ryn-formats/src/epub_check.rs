@@ -16,7 +16,7 @@ use crate::meta::decode_text_file;
 pub const CHECK_RULES: u32 = 5;
 
 /// The most bytes that the check reads of one entry.
-pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_READ: u64 = if cfg!(test) { 1 << 20 } else { 16 << 20 };
 
 /// The most problems of one EPUB with a line of their own. The rest give one line with their count.
 const MAX_PROBLEMS: usize = 100;

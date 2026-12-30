@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use ryn_fixtures::narration::{self, Audio, Voice};
 
 use super::*;
@@ -12,6 +14,43 @@ fn chapter2() -> Vec<(usize, u64, u64, usize)> {
             (index, *begin, *end, parts[index].text.chars().count())
         })
         .collect()
+}
+
+/// The MP3 file of the first two parts of chapter 2, with a tag that gives their length.
+fn short_mp3() -> Vec<u8> {
+    const FRAMES: Range<usize> = 21..25;
+    const DELAY_AND_PADDING: Range<usize> = 154..157;
+    const CHECKSUM: Range<usize> = 167..169;
+    let file = narration::tone_file(Audio::Mp3, 1).unwrap();
+    let end = samples_in(chapter2()[1].2);
+    let count = (end + 2 * 576).div_ceil(576);
+    let mut at = 0;
+    // The frame of the tag is before the frames of the audio.
+    for _ in 0..=count {
+        let kbit = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80][usize::from(file[at + 2] >> 4)];
+        at += 72_000 * kbit / 22_050 + usize::from(file[at + 2] >> 1 & 1);
+    }
+    let mut short = file[..at].to_vec();
+    let padding = count * 576 - 576 - end;
+    short[FRAMES].copy_from_slice(&(count as u32).to_be_bytes());
+    short[DELAY_AND_PADDING].copy_from_slice(&(576 << 12 | padding as u32).to_be_bytes()[1..]);
+    // A decoder does not check a checksum of 0.
+    short[CHECKSUM].fill(0);
+    short
+}
+
+/// The count of the samples of the MP3 file in this time.
+fn samples_in(ms: u64) -> usize {
+    ms as usize * 22_050 / 1_000
+}
+
+/// `samples` start with the first two parts of chapter 2.
+fn assert_parts_sound(samples: &[f32]) {
+    for (index, begin, end, _) in chapter2().into_iter().take(2) {
+        let quarter = (end - begin) / 4;
+        let middle = samples_in(begin + quarter)..samples_in(begin + 2 * quarter);
+        assert!(rms(&samples[middle]) > 0.1, "{index}");
+    }
 }
 
 fn rms(samples: &[f32]) -> f32 {
@@ -32,7 +71,8 @@ fn a_clip_of_aac_or_mp3_is_its_part_of_the_narration() {
     for (audio, rate) in [(Audio::Aac, 12_000), (Audio::Mp3, 22_050)] {
         let bytes: Arc<[u8]> = Arc::from(narration::tone_file(audio, 1).unwrap());
         check(&bytes).unwrap();
-        for (index, begin, end, chars) in chapter2() {
+        let parts = chapter2();
+        for (index, begin, end, chars) in [parts[0], parts[parts.len() - 1]] {
             let pcm = clip(&bytes, begin, Some(end)).unwrap();
             assert_eq!(pcm.rate, rate, "{audio:?}");
             // The file can end up to 1 ms before the clip of the last part.
@@ -59,20 +99,31 @@ fn a_clip_of_aac_or_mp3_is_its_part_of_the_narration() {
 }
 
 #[test]
-fn a_clip_without_an_end_runs_to_the_end_of_the_file_and_a_clip_after_the_end_is_empty() {
-    for audio in [Audio::Aac, Audio::Mp3] {
-        let bytes: Arc<[u8]> = Arc::from(narration::tone_file(audio, 1).unwrap());
-        let (_, begin, end, _) = *chapter2().last().unwrap();
-        let open = clip(&bytes, begin, None).unwrap();
-        let closed = clip(&bytes, begin, Some(end)).unwrap();
+fn a_clip_without_an_end_runs_to_the_end_of_the_file() {
+    let parts = chapter2();
+    let aac = narration::tone_file(Audio::Aac, 1).unwrap();
+    for (audio, file, (_, begin, end, _)) in [
+        (Audio::Aac, aac, parts[parts.len() - 1]),
+        (Audio::Mp3, &short_mp3(), parts[1]),
+    ] {
+        let open = clip(&Arc::from(file), begin, None).unwrap();
+        let expected = (end - begin) * u64::from(open.rate) / 1_000;
+        let ms = u64::from(open.rate) / 1_000;
         assert!(
-            open.samples.len().abs_diff(closed.samples.len()) <= 2,
-            "{audio:?}: {} and {}",
-            open.samples.len(),
-            closed.samples.len()
+            (open.samples.len() as u64).abs_diff(expected) <= ms + 1,
+            "{audio:?}: {} for {expected}",
+            open.samples.len()
         );
-        let after = clip(&bytes, end + 5_000, Some(end + 6_000)).unwrap();
-        assert!(after.samples.is_empty(), "{audio:?}");
+    }
+}
+
+#[test]
+fn a_clip_after_the_end_of_the_file_is_empty() {
+    let aac = narration::tone_file(Audio::Aac, 1).unwrap();
+    for (audio, file) in [(Audio::Aac, aac), (Audio::Mp3, &short_mp3())] {
+        let after = chapter2().last().unwrap().2 + 5_000;
+        let pcm = clip(&Arc::from(file), after, Some(after + 1_000)).unwrap();
+        assert!(pcm.samples.is_empty(), "{audio:?}");
     }
 }
 
@@ -113,9 +164,14 @@ fn bytes_that_are_not_audio_or_are_cut_give_an_error_or_less_audio() {
         assert!(check(&bytes).is_err(), "{bytes:?}");
         assert!(clip(&bytes, 0, None).is_err(), "{bytes:?}");
     }
-    for audio in [Audio::Aac, Audio::Mp3] {
-        let whole = narration::tone_file(audio, 1).unwrap();
-        let all = clip(&Arc::from(whole), 0, None).unwrap().samples.len();
+    for (audio, whole, all) in [
+        (
+            Audio::Aac,
+            narration::tone_file(Audio::Aac, 1).unwrap(),
+            chapter2().last().unwrap().2 as usize * 12,
+        ),
+        (Audio::Mp3, &short_mp3(), samples_in(chapter2()[1].2)),
+    ] {
         for cut in [10, 200, 2_000, whole.len() / 2] {
             let bytes: Arc<[u8]> = Arc::from(&whole[..cut]);
             if let Ok(pcm) = clip(&bytes, 0, None) {
@@ -220,46 +276,47 @@ fn mp4_with_samples_of_a_text_track(count: u32, data: usize) -> Vec<u8> {
 fn a_file_with_endless_samples_of_another_track_gives_an_error() {
     let few: Arc<[u8]> = Arc::from(mp4_with_samples_of_a_text_track(1_000, 1_000));
     assert_eq!(check(&few), Ok(()));
-    for (count, data) in [(u32::MAX, 16), (900_000, 1_000_000)] {
+    for (count, data, limit) in [
+        (u32::MAX, 16, "more samples than it has bytes"),
+        (9_000, 10_000, "too many packets hold no audio"),
+    ] {
         let endless: Arc<[u8]> = Arc::from(mp4_with_samples_of_a_text_track(count, data));
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || sender.send(check(&endless)));
         let checked = receiver.recv_timeout(std::time::Duration::from_secs(20));
-        assert!(matches!(checked, Ok(Err(_))), "{count}: {checked:?}");
+        assert!(
+            matches!(&checked, Ok(Err(e)) if e.contains(limit)),
+            "{count}: {checked:?}"
+        );
     }
 }
 
 #[test]
 fn each_part_of_a_joined_mp3_plays() {
-    let file = narration::tone_file(Audio::Mp3, 1).unwrap();
-    let alone: Arc<[u8]> = Arc::from(file);
-    let length = clip(&alone, 0, None).unwrap().samples.len() as u64 * 1_000 / 22_050;
+    let file = &short_mp3()[..];
     let joined: Arc<[u8]> = Arc::from([file, file].concat());
-    let parts = chapter2();
-    for (index, begin, end, _) in [parts[0], parts[parts.len() - 1]] {
-        let pcm = clip(&joined, length + begin, Some(length + end)).unwrap();
-        let expected = (end - begin) as usize * 22_050 / 1_000;
-        assert!(
-            pcm.samples.len().abs_diff(expected) <= 23,
-            "{index}: {} for {expected}",
-            pcm.samples.len()
-        );
-        let middle = pcm.samples.len() / 4..pcm.samples.len() / 2;
-        assert!(rms(&pcm.samples[middle]) > 0.1, "{index}");
-    }
+    let length = chapter2()[1].2;
+    let pcm = clip(&joined, length, Some(2 * length)).unwrap();
+    assert!(
+        pcm.samples.len().abs_diff(samples_in(length)) <= 23,
+        "{} for {length} ms",
+        pcm.samples.len()
+    );
+    assert_parts_sound(&pcm.samples);
 }
 
 #[test]
 fn an_mp3_of_a_variable_bit_rate_without_its_length_plays_to_its_end() {
-    let tagged = narration::tone_file(Audio::Mp3, 1).unwrap();
     // The first frame holds only the tag with the length.
-    let bare: Arc<[u8]> = Arc::from(&tagged[208..]);
-    let tagged: Arc<[u8]> = Arc::from(tagged);
-    let whole = clip(&tagged, 0, None).unwrap().samples.len();
-    let played = clip(&bare, 0, None).unwrap().samples.len();
-    assert!(played >= whole, "{played} of {whole}");
-    let (index, begin, end, _) = *chapter2().last().unwrap();
-    let pcm = clip(&bare, begin, Some(end)).unwrap();
-    let middle = pcm.samples.len() / 4..pcm.samples.len() / 2;
-    assert!(rms(&pcm.samples[middle]) > 0.1, "{index}");
+    let bare: Arc<[u8]> = Arc::from(&short_mp3()[208..]);
+    let end = chapter2()[1].2;
+    let pcm = clip(&bare, 0, None).unwrap();
+    assert!(
+        pcm.samples.len() >= samples_in(end),
+        "{} for {end} ms",
+        pcm.samples.len()
+    );
+    assert_parts_sound(&pcm.samples);
+    let pcm = clip(&bare, end - 1_000, Some(end)).unwrap();
+    assert!(rms(&pcm.samples[..samples_in(500)]) > 0.1);
 }

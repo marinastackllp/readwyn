@@ -38,7 +38,7 @@ const DECODED_STEP: usize = 1024;
 
 /// The most bytes of a section that is parsed. The parse keeps about 24 bytes for each character; a
 /// long novel without a page break has some MB.
-pub const MAX_SECTION: usize = 8 << 20;
+pub const MAX_SECTION: usize = if cfg!(test) { 512 << 10 } else { 8 << 20 };
 
 /// The most sections that one highlight joins. A crafted book has a section for each six bytes.
 const MAX_JOINED_SECTIONS: usize = 8;

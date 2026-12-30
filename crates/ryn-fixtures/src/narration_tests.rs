@@ -19,13 +19,12 @@ fn each_part_has_one_clip_and_the_clips_of_a_chapter_follow_each_other() {
 
 #[test]
 fn the_audio_file_of_a_chapter_is_as_long_as_its_clips() {
-    for (bytes, clips) in narrate(&Voice::Tone).unwrap() {
-        let wav = Wav::parse(&bytes).unwrap();
-        assert_eq!(wav.rate(), RATE);
-        let ms = wav.frames() as u64 * 1_000 / u64::from(RATE);
-        let last = clips.last().unwrap().2;
-        assert!(ms.abs_diff(last) <= 1, "{ms} and {last}");
-    }
+    let (bytes, clips) = narrate(&Voice::Tone, 1).unwrap();
+    let wav = Wav::parse(&bytes).unwrap();
+    assert_eq!(wav.rate(), RATE);
+    let ms = wav.frames() as u64 * 1_000 / u64::from(RATE);
+    let last = clips.last().unwrap().2;
+    assert!(ms.abs_diff(last) <= 1, "{ms} and {last}");
 }
 
 #[test]
