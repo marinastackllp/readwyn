@@ -333,9 +333,8 @@ impl ReaderModel {
     /// Where a new reading of VoiceOver starts: at its own cursor if that shows, else at the start of
     /// what shows. `None`: VoiceOver is on no line, so it starts at the first line of the document.
     pub fn cursor_goes_to(&self, shown: &[(u32, Range<u32>)]) -> Option<(u32, CursorAt)> {
-        let moves = self.place.turn.is_some() || self.place.target().is_some();
         // The voice of the reader says the text itself.
-        if moves || self.listen.plays() {
+        if self.place.turn.is_some() || self.listen.plays() {
             return None;
         }
         let own = self.place.a11y_cursor.filter(|(chapter, at)| {
@@ -359,7 +358,6 @@ impl ReaderModel {
         })
     }
 
-    /// The first picture of a page that has no line for a screen reader.
     fn picture_without_text(&self, chapter: u32, page: usize) -> Option<PicturePlace> {
         let pages = &self.pages.layouts.get(&chapter)?.pages;
         let shown = pages.get(page).filter(|page| !has_text(page))?;

@@ -260,7 +260,6 @@ fn voiceover_reads(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, of
     rest(vcx);
 }
 
-/// The run where the document asks VoiceOver to put its cursor.
 fn asked_cursor(vcx: &mut VisualTestContext) -> Option<NodeId> {
     let nodes = tree(vcx);
     let focus = vcx.update(|window, _| window.a11y_focus())?;

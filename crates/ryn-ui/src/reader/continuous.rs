@@ -119,8 +119,8 @@ impl ReaderView {
         });
     }
 
-    /// See `ReaderModel::cursor_goes_to`. A scroll must rest first: VoiceOver asks the reader to show
-    /// the line where its cursor comes, and that would pull the view back.
+    /// See `ReaderModel::cursor_goes_to`. A scroll must rest first: each frame of it would move the
+    /// cursor.
     pub fn cursor_goes_to(&self) -> Option<(u32, CursorAt)> {
         let rests = self.tasks.settling.is_none();
         rests.then(|| self.model.cursor_goes_to(&self.shown_ranges()))?

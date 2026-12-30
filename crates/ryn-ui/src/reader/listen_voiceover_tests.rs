@@ -41,7 +41,6 @@ impl VoiceOver<'_> {
         self.document().1.details().first().copied()
     }
 
-    /// The run or the picture where a new reading starts.
     fn start(&mut self) -> NodeId {
         let (nodes, document) = self.document();
         if let Some(asked) = document.details().first() {
@@ -182,14 +181,36 @@ fn a_new_reading_of_voiceover_keeps_the_place_at_the_blank_end_of_a_chapter(
     let (book, view) = (Reads::default(), ReadingView::Scroll);
     voiceover_at(cx, book, view, (1, 2900), |vo| {
         vo.act(|reader, cx| {
-            let end = reader.model.chapter_end(1).map(|end| (1, end));
+            let shows = |reader: &ReaderView| {
+                let shown = reader.shown_ranges();
+                shown.iter().any(|(chapter, _)| *chapter == 1)
+            };
             let mut steps = 0..200;
-            while steps.next().is_some() && reader.model.first_line_in_view() != end {
+            while steps.next().is_some() && shows(reader) {
                 reader.scroll_by(10.0, cx);
             }
+            let end = reader.model.chapter_end(1).map(|end| (1, end));
             assert_eq!(reader.model.first_line_in_view(), end);
         });
         vo.assert_a_new_reading_stays();
+    });
+}
+
+/// Each frame of a scroll would move the cursor.
+#[gpui::test]
+fn the_cursor_of_voiceover_waits_for_the_end_of_a_scroll(cx: &mut gpui::TestAppContext) {
+    let (book, view) = (Reads::default(), ReadingView::Scroll);
+    voiceover_at(cx, book, view, (1, 1500), |vo| {
+        let before = vo.asked();
+        let scroll = |reader: &mut ReaderView, cx: &mut Context<ReaderView>| {
+            reader.scroll_by(900.0, cx);
+        };
+        vo.reader.update(vo.cx, scroll);
+        vo.cx.run_until_parked();
+        vo.cx.simulate_next_frame();
+        assert_eq!(vo.asked(), None);
+        vo.rest();
+        assert!(vo.asked().is_some_and(|line| Some(line) != before));
     });
 }
 
@@ -200,7 +221,6 @@ fn with_pictures(before: u32) -> Reads {
     }
 }
 
-/// The reader names the picture that VoiceOver read, and not the text after it.
 #[gpui::test]
 fn a_new_reading_of_voiceover_starts_at_the_picture_that_it_read(cx: &mut gpui::TestAppContext) {
     let view = ReadingView::Pages;

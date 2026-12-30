@@ -318,7 +318,10 @@ fn the_cursor_of_voiceover_waits_for_the_end_of_a_move_and_of_the_voice() {
     assert_eq!(goes_to(model), None, "a turn");
     model.finish_turn();
     assert!(goes_to(model).is_some());
-    model.go_to(0, 5);
-    assert!(model.place.target().is_some());
-    assert_eq!(goes_to(model), None, "a jump before its frame");
+    for shape in [ONE, COLUMN] {
+        let mut reading = after(shape, None, &[]);
+        reading.model.go_to(0, 5);
+        assert!(reading.model.place.target().is_some());
+        assert_eq!(goes_to(&reading.model), None, "{shape:?}: before its frame");
+    }
 }
