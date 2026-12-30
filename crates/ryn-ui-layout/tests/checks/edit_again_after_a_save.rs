@@ -313,7 +313,7 @@ pub fn save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 }
 
 /// The change and the press of Save in one frame.
-fn change_and_save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, change: Change) {
+pub fn change_and_save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, change: Change) {
     view.update_in(vcx, |v, window, cx| {
         change(v.edit_form_mut().expect("the sheet"));
         v.edit_changed(cx);
@@ -564,8 +564,9 @@ fn a_sheet_that_opens_while_a_save_runs_waits_for_the_end_of_the_save() {
     ] {
         *library.save.lock().unwrap() = answer;
         *library.slow_save.lock().unwrap() = slow.then(|| vcx.executor());
-        add_tag(&view, vcx, tag);
         view.update_in(vcx, |v, window, cx| {
+            add(v.edit_form_mut().expect("the sheet"), Field::Tags, tag);
+            v.edit_changed(cx);
             v.save_edit(window, cx);
             v.close_edit(window, cx);
         });

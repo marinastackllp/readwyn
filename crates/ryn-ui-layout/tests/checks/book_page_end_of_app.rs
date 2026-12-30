@@ -551,8 +551,9 @@ fn replace_review(vcx: &mut VisualTestContext, text: &str) {
 
 #[test]
 fn the_choice_of_the_other_review_replaces_a_text_whose_reply_was_lost() {
+    let after_the_quit = quit_with_two_reviews();
     for saves in [true, false] {
-        let computer = quit_with_two_reviews();
+        let computer = after_the_quit.copy();
         let mut cx = TestAppContext::single();
         let (view, vcx) = computer.start(&mut cx);
         show_review(&view, vcx);

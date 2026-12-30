@@ -197,13 +197,18 @@ fn to_the_bar(_: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 
 fn opens_after_each_harmless_step(to_the_control: Do, key: &str) {
     let key = shortcut(key);
+    let mut cx = TestAppContext::single();
+    let (_library, view, vcx) = two_selected(&mut cx);
     for (what, step) in HARMLESS_STEPS {
         for writes in [true, false] {
             if !writes && what != HELD_KEY_OF_X11 {
                 continue;
             }
-            let mut cx = TestAppContext::single();
-            let (_library, view, vcx) = two_selected(&mut cx);
+            if is_open(&view, vcx) {
+                press(vcx, "escape");
+            }
+            assert!(!is_open(&view, vcx), "{what}, a write runs: {writes}");
+            view.update(vcx, |v, _| assert_eq!(v.state.selection.len(), 2));
             to_the_control(&view, vcx);
             let writing = writes.then(|| write_to_both(&view, vcx));
             key_down(vcx, &key, false);

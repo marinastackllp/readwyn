@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::edit_after_a_write::begin_write;
-use crate::edit_again_after_a_save::{TheLibrary, open_edit, open_page_of, save};
+use crate::edit_again_after_a_save::{TheLibrary, change_and_save, open_edit, open_page_of};
 use crate::edit_late_open::*;
 use crate::{common, library_series};
 
@@ -88,11 +88,7 @@ fn found_book_after_a_save(
     let (_library, view, vcx) = open_page_of(cx);
     find_the_book(&view, vcx);
     press(vcx, &shortcut("cmd-e"));
-    view.update_in(vcx, |v, _, cx| {
-        v.edit_form_mut().expect("the form").values.title = "Other".into();
-        v.edit_changed(cx);
-    });
-    save(&view, vcx);
+    change_and_save(&view, vcx, |form| form.values.title = "Other".into());
     (view, vcx)
 }
 
