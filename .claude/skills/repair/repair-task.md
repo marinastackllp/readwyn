@@ -16,6 +16,8 @@ Change files only in your own worktree. Make it from the main checkout:
 
 `git cow add -b {branch} {worktree} origin/main`
 
+Before the first `cargo` command there on the host, run the `touch` command of `docs/information/build-and-test.md`, "A new worktree".
+
 If an earlier attempt left the branch, use the worktree that `git cow list` names. Keep this path and this branch: the cleanup removes only them.
 
 ## The work

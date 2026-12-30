@@ -182,7 +182,7 @@ BookCalls {
 
 ReadingCalls {
     plain {
-        Reading after_queue SetShelf
+        Reading saves_field SetShelf
         fn set_shelf(
             &self,
             library: by_ref LibraryId,
@@ -191,7 +191,7 @@ ReadingCalls {
             on: copy bool,
         ) -> ApiResult<()>;
         // A rating goes to the read that a queued status made: after the queue.
-        Reading after_queue SetRating
+        Reading saves_field SetRating
         fn set_rating(
             &self,
             library: by_ref LibraryId,
@@ -220,14 +220,14 @@ ReadingCalls {
                     .set_review(library, book, change.review.clone())
                     .map(|()| ReviewAnswer::Stored),
             };
-        Reading after_queue SetReviewSpoilers
+        Reading saves_field SetReviewSpoilers
         fn set_review_spoilers(
             &self,
             library: by_ref LibraryId,
             book: copy BookId,
             spoilers: copy bool,
         ) -> ApiResult<()>;
-        Reading after_queue SetBooksShelf
+        Reading saves_shelf SetBooksShelf
         fn set_books_shelf(
             &self,
             library: by_ref LibraryId,
@@ -695,6 +695,8 @@ NotebookCalls {
         fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());
         fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> =
             self.keep_waiting_notes(std::slice::from_ref(review), over);
+        /// The last one can be a review that the library did not take yet: the page shows it instead of
+        /// `stored`.
         fn waiting_reviews(
             &self,
             library: &LibraryId,
