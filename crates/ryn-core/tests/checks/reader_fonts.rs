@@ -120,7 +120,7 @@ fn a_refused_face_leaves_the_stored_face_that_did_not_read_at_the_add() {
         ryn_test_rules::skip("the test runs as the superuser, who reads every file");
         return;
     }
-    let added = add_font_files(&env.core, vec![second]).unwrap();
+    let added = add_font_files(&env.core, vec![second]);
     mode(0o600);
     let refused = |_| Err("The system could not load this font.".to_owned());
     for (font, new_files) in doc().apply_add_font_files(added, &[], refused).forget {
@@ -141,7 +141,7 @@ fn a_refused_face_leaves_the_good_face_of_the_same_add() {
     let bold = write(&env, "Booker-Bold.ttf", &bold);
     let regular = write(&env, "Booker-Regular.ttf", &regular);
     let refused = Env::new().core.add_reader_font(&bold).unwrap().font.faces;
-    let added = add_font_files(&env.core, vec![bold, regular]).unwrap();
+    let added = add_font_files(&env.core, vec![bold, regular]);
     let applied = doc().apply_add_font_files(added, &[], |font| {
         if font.faces.contains(&refused[0]) {
             return Err("The system could not load this font.".to_owned());
