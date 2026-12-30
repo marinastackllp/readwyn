@@ -165,9 +165,12 @@ impl BlobStore {
         })
     }
 
-    /// The size first: it reads the content only of a file of the right size.
-    pub fn is_whole(&self, blob: &BlobRef, length: u64) -> bool {
+    /// An error if the file does not read now: such a file can be whole.
+    pub fn is_whole(&self, blob: &BlobRef, length: u64) -> Result<bool, StoreError> {
         let path = self.path(blob);
+        if is_not_regular(&path) {
+            return Ok(false);
+        }
         let read = || -> io::Result<bool> {
             let file = ryn_api::fs_open::read_no_wait(&path)?;
             let metadata = file.metadata()?;
@@ -175,7 +178,10 @@ impl BlobStore {
                 && metadata.len() == length
                 && ryn_hash::sha256_hex_of(file.take(length))? == blob.hash)
         };
-        !is_not_regular(&path) && read().unwrap_or(false)
+        match read() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            read => read.map_err(|e| StoreError::io(&path, e)),
+        }
     }
 
     fn put_reader(&self, mut reader: impl Read, extension: &str) -> Result<BlobRef, StoreError> {
@@ -203,7 +209,8 @@ impl BlobStore {
             extension,
         };
         let target = self.path(&blob);
-        if self.is_whole(&blob, length) {
+        // The new bytes have the hash of the name, so a file that does not read loses nothing.
+        if self.is_whole(&blob, length).unwrap_or(false) {
             temp.discard();
             return Ok(blob);
         }

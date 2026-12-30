@@ -445,7 +445,7 @@ fn put_back<S: StoreAccess>(
     let length = std::fs::metadata(path)
         .map_err(|e| ryn_host::config::io_error(path, e))?
         .len();
-    let source_put = !blobs.is_whole(source, length);
+    let source_put = !blobs.is_whole(source, length).map_err(store_error)?;
     if source_put {
         if blobs
             .put_file(path, format.extension())
@@ -466,19 +466,29 @@ fn put_back<S: StoreAccess>(
     let Some(stored) = conversions.into_iter().find(|c| c.source == *source) else {
         return Ok(source_put);
     };
-    let is_whole = match &stored.converted {
-        Some((blob, size)) => blobs.is_whole(blob, *size),
-        None => !source_put || stored.failure.is_none(),
+    let is_whole = || match &stored.converted {
+        Some((blob, size)) => blobs.is_whole(blob, *size).map_err(store_error),
+        None => Ok(!source_put || stored.failure.is_none()),
     };
-    if is_whole {
+    if is_whole()? {
         return Ok(source_put);
     }
     let (made, _) = converting(on_step, format, || convert_file(path, format, blobs))?;
+    let lost = stored.converted.as_ref().map(|(blob, _)| blob);
     if let Conversion::Converted { blob, .. } = &made
-        && stored.converted.is_none_or(|(stored, _)| stored != *blob)
+        && lost != Some(blob)
     {
-        let event = conversion_event(book, source, made);
-        store.with(|store| store.append(vec![event]).map_err(store_error))?;
+        store.with(|store| {
+            let converter = ryn_convert::CONVERTER_VERSION;
+            let cache = store.cache();
+            let still = cache.needs_conversion_again(book, source, converter, lost);
+            if still.map_err(store_error)? && !is_whole()? {
+                restore_blobs(store.blobs(), path, format, source, Some(&made), None)?;
+                let event = conversion_event(book, source, made);
+                store.append(vec![event]).map_err(store_error)?;
+            }
+            Ok(())
+        })?;
     }
     Ok(true)
 }

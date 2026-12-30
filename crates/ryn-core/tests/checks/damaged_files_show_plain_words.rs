@@ -3,9 +3,12 @@ use std::path::{Path, PathBuf};
 use crate::support::{self, Env};
 use ryn_api::calls::*;
 use ryn_api::{
-    ApiResult, BookId, BookQuery, ErrorKind, HighlightColor, LibraryId, NewHighlight, RenderChapter,
+    AddStep, ApiResult, BookDetail, BookId, BookQuery, ErrorKind, Format, HighlightColor,
+    LibraryId, NewHighlight, RenderChapter,
 };
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
+use ryn_host::add_files::AddMode;
+use ryn_store::{BlobRef, Event, Store};
 use ryn_text::text;
 
 fn library(env: &Env) -> (LibraryId, BookId) {
@@ -53,8 +56,14 @@ fn harbour() -> BookSpec {
 
 /// The app does not convert it: the reader reads the file that the user added.
 fn epub3() -> Vec<u8> {
+    converted_epub(&harbour())
+}
+
+fn converted_epub(spec: &BookSpec) -> Vec<u8> {
     let env = Env::new();
-    let (library, book) = library(&env);
+    let library = env.core.create_library("Library").unwrap().id;
+    let file = env.file("harbour.epub", &books::epub(spec));
+    let book = env.core.add_books(&library, &[file]).unwrap().added[0];
     let book = env.core.book(&library, book).unwrap();
     std::fs::read(&book.reading_epub().unwrap().path).unwrap()
 }
@@ -216,4 +225,147 @@ fn an_add_of_a_book_that_is_whole_changes_no_file_and_no_record() {
         assert_eq!(written, old, "{:?}", file.path);
     }
     assert_eq!(support::record_count(&data), records);
+}
+
+/// The converter of today gives other bytes than this conversion.
+fn older_conversion(env: &Env, library: &LibraryId, book: BookId) -> BlobRef {
+    let source = blob_of(&file_of_the_mobi(env, library, book));
+    let mut edition = harbour();
+    edition.chapters[0].push("A line of the older converter.".into());
+    let epub = converted_epub(&edition);
+    ryn_host::with_store(&env.core, library, |store| {
+        let blob = store.put_blob_bytes(&epub, "epub").unwrap();
+        store
+            .append(vec![Event::ConversionAdded {
+                book,
+                source,
+                blob: blob.clone(),
+                size: epub.len() as u64,
+                converter: ryn_convert::CONVERTER_VERSION,
+                notes: Vec::new(),
+            }])
+            .unwrap();
+        Ok(blob)
+    })
+    .unwrap()
+}
+
+fn blob_of(path: &Path) -> BlobRef {
+    path.file_name().unwrap().to_str().unwrap().parse().unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn an_add_replaces_no_file_that_only_does_not_read_now() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let env = Env::new();
+    let mobi = books::mobi(&harbour(), MobiCompression::None);
+    let (library, book, file) = read_book(&env, "harbour.mobi", &mobi);
+    older_conversion(&env, &library, book);
+    let data = support::data_folder(&env.core, &library);
+    let before = env.core.book(&library, book).unwrap().files;
+    assert_eq!(before.len(), 2, "setup: the MOBI and its older conversion");
+    let records = support::record_count(&data);
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    for stored in &before {
+        let inode = std::fs::metadata(&stored.path).unwrap().ino();
+        set_mode(&stored.path, 0o000);
+        let refused = std::fs::read(&stored.path).unwrap_err();
+        let report = env.core.add_books(&library, std::slice::from_ref(&file));
+        let failed = report.unwrap().failed;
+        set_mode(&stored.path, 0o644);
+        let reason = ryn_api::fault::io_error(&stored.path, &refused);
+        assert_eq!(failed, [(file.clone(), reason)]);
+        assert_eq!(std::fs::metadata(&stored.path).unwrap().ino(), inode);
+    }
+    assert_eq!(support::record_count(&data), records);
+    assert_eq!(env.core.book(&library, book).unwrap().files, before);
+}
+
+#[test]
+fn a_change_during_the_conversion_of_an_add_wins_over_the_conversion() {
+    type Change = fn(&mut Store, BookId, &BlobRef, &[u8]);
+    let changes: [Change; 4] = [
+        |store, book, _, _| {
+            store.append(vec![Event::BookRemoved { book }]).unwrap();
+        },
+        |store, book, _, _| {
+            let format = Format::Mobi;
+            let event = Event::FormatRemoved { book, format };
+            store.append(vec![event]).unwrap();
+        },
+        |store, book, source, _| {
+            let blob = store.put_blob_bytes(b"other", "epub").unwrap();
+            let event = Event::ConversionAdded {
+                book,
+                source: source.clone(),
+                blob,
+                size: 5,
+                converter: ryn_convert::CONVERTER_VERSION,
+                notes: Vec::new(),
+            };
+            store.append(vec![event]).unwrap();
+        },
+        |store, _, _, older| {
+            store.put_blob_bytes(older, "epub").unwrap();
+        },
+    ];
+    for change in changes {
+        let env = Env::new();
+        let mobi = books::mobi(&harbour(), MobiCompression::None);
+        let (library, book, file) = read_book(&env, "harbour.mobi", &mobi);
+        let lost = older_conversion(&env, &library, book);
+        let source = blob_of(&file_of_the_mobi(&env, &library, book));
+        let older = ryn_host::with_store(&env.core, &library, |store| {
+            let path = store.blobs().path(&lost);
+            let older = std::fs::read(&path).unwrap();
+            std::fs::remove_file(path).unwrap();
+            Ok(older)
+        })
+        .unwrap();
+        let data = support::data_folder(&env.core, &library);
+        let mut records = None;
+        let files = [(file, AddMode::Check)];
+        ryn_add::doors::add_book_files_seen(&env.core, &library, &files, &mut |progress| {
+            if progress.step == AddStep::Converting && records.is_none() {
+                ryn_host::with_store(&env.core, &library, |store| {
+                    change(store, book, &source, &older);
+                    Ok(())
+                })
+                .unwrap();
+                records = Some(support::record_count(&data));
+            }
+        })
+        .unwrap();
+        let records = records.expect("setup: the add converts the book");
+        assert_eq!(support::record_count(&data), records);
+    }
+}
+
+#[test]
+fn an_add_records_a_new_conversion_if_the_older_one_is_gone() {
+    let env = Env::new();
+    let mobi = books::mobi(&harbour(), MobiCompression::None);
+    let (library, book, file) = read_book(&env, "harbour.mobi", &mobi);
+    let before = env.core.book(&library, book).unwrap();
+    let read = chapter(&env, &library, book).unwrap();
+    older_conversion(&env, &library, book);
+    let older = env.core.book(&library, book).unwrap();
+    std::fs::remove_file(&older.reading_epub().unwrap().path).unwrap();
+    let report = env.core.add_books(&library, std::slice::from_ref(&file));
+    assert_eq!(report.unwrap().duplicates, [(file, book)]);
+    let after = env.core.book(&library, book).unwrap();
+    let hash = |book: &BookDetail| book.reading_epub().unwrap().content_hash.clone();
+    assert_ne!(hash(&older), hash(&before), "setup: other bytes");
+    assert_eq!(hash(&after), hash(&before));
+    assert_eq!(after.annotations, before.annotations);
+    assert_eq!(chapter(&env, &library, book).unwrap(), read);
+}
+
+fn file_of_the_mobi(env: &Env, library: &LibraryId, book: BookId) -> PathBuf {
+    let files = env.core.book(library, book).unwrap().files;
+    let mobi = files.into_iter().find(|file| file.format == Format::Mobi);
+    mobi.unwrap().path
 }
