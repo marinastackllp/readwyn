@@ -449,9 +449,9 @@ impl LibraryWindow {
         if self.toast_is_busy() {
             let places = [
                 &self.focus.toast_eject,
-                &self.focus.around_toast_undo,
-                &self.focus.around_toast_reveal,
-                &self.focus.around_toast_dismiss,
+                &self.focus.toast_undo,
+                &self.focus.toast_reveal,
+                &self.focus.toast_dismiss,
             ];
             let place = places
                 .into_iter()
@@ -497,9 +497,6 @@ impl LibraryWindow {
             && self.focus.toast.contains(&left.place, window)
         {
             window.focus(&left.place);
-            if left.place != self.focus.toast_eject {
-                window.focus_next();
-            }
         }
     }
 
@@ -837,9 +834,6 @@ impl LibraryWindow {
                 .label(ryn_text::text!("sync-screen-eject-device"))
                 .build(t)
                 .debug_selector(|| "toast-eject".into())
-                .track_focus(&self.focus.toast_eject)
-                // This handle takes the focus before the listener of the toast can prevent it.
-                .on_any_mouse_down(|_, window, _| window.prevent_default())
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     this.eject_from_toast(window, cx)
@@ -943,14 +937,12 @@ impl LibraryWindow {
                         .child(text),
                 )
                 .children(meter.map(|m| div().flex_none().a11y(not_live()).child(m)))
-                .children(undo.map(|undo| around_button(&self.focus.around_toast_undo, undo)))
-                .children(
-                    reveal.map(|reveal| around_button(&self.focus.around_toast_reveal, reveal)),
-                )
-                .children(eject.map(|eject| div().flex_none().a11y(not_live()).child(eject)))
+                .children(undo.map(|undo| toast_button(&self.focus.toast_undo, undo)))
+                .children(reveal.map(|reveal| toast_button(&self.focus.toast_reveal, reveal)))
+                .children(eject.map(|eject| toast_button(&self.focus.toast_eject, eject)))
                 .when(!busy, |d| {
-                    d.child(around_button(
-                        &self.focus.around_toast_dismiss,
+                    d.child(toast_button(
+                        &self.focus.toast_dismiss,
                         ui::button("toast-dismiss", Kind::Ghost)
                             .size(Size::Small)
                             .label(ryn_text::text!("window-toast-dismiss"))
@@ -1006,13 +998,13 @@ impl LibraryWindow {
     }
 }
 
-fn around_button(focus: &FocusHandle, button: Stateful<Div>) -> Div {
-    div()
-        .flex_none()
-        .a11y(not_live())
-        .track_focus(focus)
-        .on_any_mouse_down(|_, window, _| window.prevent_default())
-        .child(button)
+fn toast_button(focus: &FocusHandle, button: Stateful<Div>) -> Div {
+    div().flex_none().a11y(not_live()).child(
+        button
+            .track_focus(focus)
+            // This handle takes the focus before the listener of the toast can prevent it.
+            .on_any_mouse_down(|_, window, _| window.prevent_default()),
+    )
 }
 
 /// The toast says its message itself: a screen reader must not speak its parts as they show.

@@ -279,9 +279,9 @@ impl LibraryWindow {
                 nav_sync: cx.focus_handle().tab_stop(true),
                 device_more: cx.focus_handle().tab_stop(true),
                 toast_eject: cx.focus_handle().tab_stop(true),
-                around_toast_undo: cx.focus_handle(),
-                around_toast_reveal: cx.focus_handle(),
-                around_toast_dismiss: cx.focus_handle(),
+                toast_undo: cx.focus_handle().tab_stop(true),
+                toast_reveal: cx.focus_handle().tab_stop(true),
+                toast_dismiss: cx.focus_handle().tab_stop(true),
                 sync_directions: [
                     cx.focus_handle().tab_stop(true),
                     cx.focus_handle().tab_stop(true),

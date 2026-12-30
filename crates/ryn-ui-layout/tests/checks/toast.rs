@@ -944,3 +944,63 @@ fn the_focus_does_not_come_back_to_undo_in_a_story_that_opened_under_the_busy_li
     assert!(vcx.debug_bounds("undo-not-duplicates").is_some());
     assert_ne!(focused(vcx), Some((Role::Button, "Undo".to_owned())));
 }
+
+fn a_book_whose_send_offers_eject(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Pressed) {
+    let (view, vcx, ejected) = a_focused_button_of_a_toast(cx, "Eject device");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, "Eject device".to_owned()))
+    );
+    (view, vcx, ejected)
+}
+
+fn the_remove_alert_has_the_focus(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    assert!(view.read_with(vcx, |v, _| v.state.book.confirm_remove));
+    assert!(vcx.debug_bounds("toast-eject").is_some());
+    assert_eq!(focused(vcx), Some((Role::Button, "Remove book".to_owned())));
+}
+
+#[test]
+fn return_in_the_remove_alert_under_the_toast_of_a_send_removes_the_book_and_ejects_nothing() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, ejected) = a_book_whose_send_offers_eject(&mut cx);
+    press_button(vcx, "More actions");
+    assert!(key_to(vcx, "up", "Remove from library", 10));
+    press(vcx, "enter");
+    the_remove_alert_has_the_focus(&view, vcx);
+    press(vcx, "enter");
+    assert!(!view.read_with(vcx, |v, _| v.state.book.confirm_remove));
+    assert_eq!(ejected(), 0);
+}
+
+#[test]
+fn the_remove_alert_that_a_screen_reader_opens_under_the_toast_of_a_send_has_the_focus() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, ejected) = a_book_whose_send_offers_eject(&mut cx);
+    press_button(vcx, "More actions");
+    let nodes = tree(vcx);
+    let (remove, _) = find_with_id(&nodes, Role::MenuItem, "Remove from library").unwrap();
+    a11y_press(vcx, remove);
+    the_remove_alert_has_the_focus(&view, vcx);
+    press_button(vcx, "Remove book");
+    assert!(!view.read_with(vcx, |v, _| v.state.book.confirm_remove));
+    assert_eq!(ejected(), 0);
+}
+
+#[test]
+fn an_alert_takes_the_focus_from_a_toast_over_it_and_gives_it_back() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, ejected) = a_book_whose_send_offers_eject(&mut cx);
+    let before = focused(vcx);
+    update(&view, vcx, |v, _, cx| {
+        v.state.book.ask_removal();
+        cx.notify();
+    });
+    the_remove_alert_has_the_focus(&view, vcx);
+    press(vcx, "escape");
+    assert!(!view.read_with(vcx, |v, _| v.state.book.confirm_remove));
+    assert_eq!(focused(vcx), before);
+    assert_eq!(ejected(), 0);
+}

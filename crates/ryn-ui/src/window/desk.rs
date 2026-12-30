@@ -218,10 +218,9 @@ pub(crate) struct WindowFocus {
     pub(crate) nav_sync: FocusHandle,
     pub(crate) device_more: FocusHandle,
     pub(crate) toast_eject: FocusHandle,
-    /// Not on the buttons: a sheet that opens gives its first focus to a handle of the app.
-    pub(crate) around_toast_undo: FocusHandle,
-    pub(crate) around_toast_reveal: FocusHandle,
-    pub(crate) around_toast_dismiss: FocusHandle,
+    pub(crate) toast_undo: FocusHandle,
+    pub(crate) toast_reveal: FocusHandle,
+    pub(crate) toast_dismiss: FocusHandle,
     pub(crate) sync_directions: [FocusHandle; 2],
     pub(crate) sync_cards: [FocusHandle; 2],
     pub(crate) sync_result: Option<ryn_api::SyncDirection>,
