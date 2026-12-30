@@ -223,6 +223,7 @@ fn a_load_in_the_background_moves_no_caret_of_a_reading() {
             model.finish_turn();
         } else {
             assert!(model.scroll_by(600.0));
+            model.put_back_caret(Some((0, 0)));
         }
         draw(&mut model, view, 1);
         assert!(!model.spread_holds(0, 0, 1), "{view:?}");

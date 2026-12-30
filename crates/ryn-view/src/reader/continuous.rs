@@ -1,8 +1,10 @@
 use std::ops::Range;
 
 use super::flow::{Place, SCROLL_PAGE_HEIGHT};
+use super::held::{CaretKeep, ReadPlace};
 use super::layout::PlacedImage;
 use super::model::{ReaderModel, SpreadRef};
+use super::turn::Direction;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Reach {
@@ -142,6 +144,33 @@ impl ReaderModel {
         }
     }
 
+    /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
+    /// Call it before the move.
+    pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        // The place that waits for a layout can be the end of the book, after the line of the caret.
+        let waits = self.place.target().is_some();
+        let showed = waits && self.place.held.caret() != CaretKeep::CanBeOld;
+        let caret = self.place.a11y_caret.filter(|_| showed);
+        let here = self.reading_place();
+        self.end_ahead_if(caret.map_or(here, |caret| caret.min(here)) <= (chapter, offset))
+    }
+
+    pub fn end_ahead_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPlace> {
+        if self.place.target().is_some() {
+            let start = self.pages.page_start(chapter, picture.page)?;
+            return self.end_ahead_of(chapter, start);
+        }
+        // Pages of pictures can start at the same offset.
+        let SpreadRef { chapter: of, page } = self.place.spread;
+        self.end_ahead_if((of, page) < (chapter, picture.page))
+    }
+
+    fn end_ahead_if(&self, reads_on: bool) -> Option<ReadPlace> {
+        let turn = self.place.turn.map(|turn| turn.direction);
+        self.end_ahead()
+            .filter(|_| reads_on && turn != Some(Direction::Backward))
+    }
+
     pub fn show_picture(&mut self, chapter: u32, picture: PicturePlace) {
         if self.scrolls() {
             let Some(place) = self.column().place_of_picture(chapter, picture) else {
@@ -214,6 +243,48 @@ impl ReaderModel {
     pub(super) fn on_last_line(&self, chapter: u32, offset: u32, by: ReadBy) -> bool {
         let skips = |image: &PlacedImage| by == ReadBy::Voice || image.is_decoration();
         self.column().is_last_line(chapter, offset, skips)
+    }
+
+    /// Call it before the move of a reading that puts no caret. The document showed the caret at the
+    /// start of the page, which can be before the place.
+    pub fn pin_caret(&mut self) {
+        if self.place.a11y_caret.is_none()
+            && let Some(start) = self.current_offset()
+        {
+            let chapter = self.place.spread.chapter;
+            self.place.place_caret(Some((chapter, start)));
+        }
+    }
+
+    /// Call it after the move of that reading.
+    pub fn put_back_caret(&mut self, caret: Option<(u32, u32)>) {
+        if self.place.a11y_caret != caret {
+            self.place.a11y_caret = caret;
+            self.place.held.keep_caret(CaretKeep::CanBeOld);
+        }
+    }
+
+    /// The start of what shows, if a move left the caret behind. Orca reads on from it, and the caret
+    /// stays: after → and ←, Orca says a character for a move of the caret.
+    pub fn reads_on_from(&self) -> Option<(u32, u32)> {
+        let (chapter, caret) = self.place.a11y_caret?;
+        let turn = self.place.turn.map(|turn| turn.to);
+        let old = turn.is_some() || self.place.held.caret() == CaretKeep::CanBeOld;
+        if !old || self.place.target().is_some() || chapter != self.place.spread.chapter {
+            return None;
+        }
+        if self.scrolls() {
+            let behind = !self.spread_holds(chapter, caret, 1);
+            return self.first_line_in_view().filter(|_| behind);
+        }
+        let to = turn.unwrap_or(self.place.spread);
+        let layout = self.pages.layouts.get(&chapter)?;
+        let page = layout.page_for_offset(caret);
+        let shown = to.page..to.page.saturating_add(self.pages.pages_per_spread().max(1));
+        if to.chapter != chapter || shown.contains(&page) {
+            return None;
+        }
+        Some((chapter, layout.pages.get(to.page)?.start))
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the

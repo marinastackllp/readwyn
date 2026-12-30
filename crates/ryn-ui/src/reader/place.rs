@@ -215,7 +215,7 @@ impl ReaderView {
 
     fn start_turn(&mut self, direction: Direction, moves_caret: bool, cx: &mut Context<Self>) {
         if self.scrolls() {
-            self.scroll_page(direction, cx);
+            self.scroll_page(direction, moves_caret, cx);
             return;
         }
         self.finish_turn(cx);

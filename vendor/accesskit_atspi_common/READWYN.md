@@ -1,6 +1,6 @@
 # accesskit_atspi_common 0.21.1 with the Readwyn patch
 
-This folder is accesskit_atspi_common 0.21.1 from crates.io (MIT OR Apache-2.0, as its `Cargo.toml` states) with twelve changes. The workspace uses it through `[patch.crates-io]` in the root `Cargo.toml`. `accesskit_unix` uses it for the AT-SPI tree of GPUI on Linux (`vendor/gpui/READWYN.md`, "A tree for screen readers"). The package of crates.io has no licence file. The files `LICENSE-APACHE`, `LICENSE-MIT`, `LICENSE.chromium` (the parts that come from Chromium), and `AUTHORS` of this folder come from the tag `accesskit_atspi_common-v0.21.1` of https://github.com/AccessKit/accesskit.
+This folder is accesskit_atspi_common 0.21.1 from crates.io (MIT OR Apache-2.0, as its `Cargo.toml` states) with thirteen changes. The workspace uses it through `[patch.crates-io]` in the root `Cargo.toml`. `accesskit_unix` uses it for the AT-SPI tree of GPUI on Linux (`vendor/gpui/READWYN.md`, "A tree for screen readers"). The package of crates.io has no licence file. The files `LICENSE-APACHE`, `LICENSE-MIT`, `LICENSE.chromium` (the parts that come from Chromium), and `AUTHORS` of this folder come from the tag `accesskit_atspi_common-v0.21.1` of https://github.com/AccessKit/accesskit.
 
 The step `nextest` of `GATE` (`tools/land-tool/src/land.rs`) runs the tests of the crate. To run them alone: `cargo nextest run -p accesskit_atspi_common --lib`.
 
@@ -75,7 +75,7 @@ The patch keeps an index of the text runs of one document: for each run its offs
 
 Each call gives what the walk of AccessKit gives. A document whose text a call cannot index takes the walk: a password field, a run of another tree, a run whose character lengths do not match its text, and a run whose neighbour on the line is no run of the document.
 
-`Adapter::update` drops the index, while it holds the tree, after each update that changes more than text selections. An update that changes only text selections (a move of the caret) keeps it. Such an update also sends no change of a text without the comparison of the old and the new text of the whole document, and it takes the offset of the event `object:text-caret-moved` from the kept index.
+`Adapter::update` drops the index, while it holds the tree, after each update that changes more than text selections. An update that changes only text selections (a move of the caret) or `flow_to` keeps it. Such an update also sends no change of a text without the comparison of the old and the new text of the whole document, and it takes the offset of the event `object:text-caret-moved` from the kept index.
 
 The changed files:
 
@@ -98,3 +98,9 @@ The changed file is `src/adapter.rs`, in `AdapterChangeHandler::focus_moved`, wi
 accesskit_atspi_common 0.21.1 sends a change of each state of a node that an update changes. When a menu closed, its button got the focus back and closed in the same update. Orca said the change of the open state, "collapsed", and then the focused button with "collapsed" again (other-devices-05 of run 6). The patch sends no change of the states `Expanded` and `Expandable` of a node that gains the focus in the update: the event of the focus says the state. A node that keeps the focus still sends the change.
 
 The changed file is `src/node.rs`, in `NodeWrapper::notify_state_changes`, with the test `a_button_that_gets_the_focus_as_it_closes_sends_no_change_of_its_open_state` in the module `readwyn_tests`. The change carries a comment that starts with "Readwyn:".
+
+## The change: Orca reads on from the page that shows
+
+accesskit_atspi_common 0.21.1 answers a call for the caret of a document with the focus of its text selection. After → and ← in the reader, the caret stays on the old page, because Orca says one character for a move of the caret after these keys. Say All of Orca asks for the caret and reads on from there, so it went back to the old page, and Readwyn stored that place. If a document names one run in its property `flow_to`, the patch answers the call for the caret with the first character of that run. The caret does not move, so the adapter sends no event `object:text-caret-moved`. GPUI sets the property (`Window::a11y_reads_on_from`).
+
+The changed files are `src/node.rs`, in `PlatformNode::caret_offset`, and `src/text_index.rs`, in `same_but_text_selection`, with the test `orca_reads_on_from_the_page_that_shows_and_hears_no_move_of_the_caret` in the module `readwyn_tests` of `src/node.rs`. The change in `src/node.rs` carries a comment that starts with "Readwyn:".
