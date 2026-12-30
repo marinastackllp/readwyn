@@ -2,6 +2,7 @@
 title = "What are the .sdr folders and .mbp files on a Kindle, and can you delete them?"
 description = "They hold a Kindle's place, highlights and notes for each book. Deleting one leaves the book intact, but a book copied over USB loses what that file held."
 date = 2026-11-11
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -16,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-They're the Kindle's own notes on each book: where you stopped, what you highlighted, and the notes and bookmarks you left. A Kindle on firmware 1 to 4 (the Kindle 1 and 2, the DX, the Kindle Keyboard and the Kindle 4) writes an `.mbp` file beside the book. Firmware 5 and later (the Touch, the Paperwhite, the Voyage, the Oasis, the basic Kindle from 2014, the Scribe and the Colorsoft) keeps a folder ending in `.sdr` instead. You can delete either one without harming the book, and the Kindle starts a fresh one when you next open it. What goes with it is your place and, for a book you copied over a cable, the highlights and notes that only that file held. Readwyn, the Mac and Linux ebook library app behind this blog, can copy those into a library first, from a Kindle that the computer mounts as a drive. Amazon's [help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate application on a Mac, and that models released earlier (the Scribe aside) don't. Readwyn works with those earlier ones.
+They're the Kindle's own notes on each book: where you stopped, what you highlighted, and the notes and bookmarks you left. A Kindle on firmware 1 to 4 (the Kindle 1 and 2, the DX, the Kindle Keyboard and the Kindle 4) writes an `.mbp` file beside the book. Firmware 5 and later (the Touch, the Paperwhite, the Voyage, the Oasis, the basic Kindle from 2014, the Scribe and the Colorsoft) keeps a folder ending in `.sdr` instead. You can delete either one without harming the book, and the Kindle starts a fresh one when you next open it. What goes with it is your place and, for a book you copied over a cable, the highlights and notes that only that file held. Readwyn, the Mac and Linux ebook library app behind this blog, can copy those into a library first. It reads a Kindle that the computer mounts as a drive, and it reads one that connects over MTP instead, such as a model released in 2024.
 
 ## The `.mbp` file of an older Kindle
 

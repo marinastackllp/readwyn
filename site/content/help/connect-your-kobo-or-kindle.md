@@ -7,7 +7,7 @@ heading = "Connect your Kobo or Kindle"
 area = "e-readers"
 +++
 
-Connect your e-reader each time you want to send books to it, remove books from it, or sync your reading with it. Readwyn works with a Kobo, a Tolino, and a Kindle that shows up as a drive on your computer.
+Connect your e-reader each time you want to send books to it, remove books from it, or sync your reading with it. Readwyn works with a Kobo, a Tolino, and a Kindle.
 
 1. Plug the e-reader into your computer with a USB cable. On a Kobo, tap "Connect" on its screen.
 2. Readwyn shows the Sync screen of the e-reader. If you chose "Stay where I am" in Settings › E-readers, click "Sync" in the sidebar.
@@ -47,5 +47,5 @@ Connecting an e-reader only reads it. Readwyn writes to it only when you send a 
 
 - A Kobo with firmware 3.19 to 6.0, and a Tolino made by Kobo (firmware 5), sync both ways.
 - A Kindle syncs less than a Kobo, because it keeps less in files that a computer can reach. See [Send books to a Kindle and sync it](@/help/send-books-to-a-kindle-and-sync-it.md).
-- Readwyn does not find the newest Kindles: they do not show up as a drive. These are the Kindle (2024) and later, the Kindle Paperwhite (2024) and later, every Kindle Colorsoft, and the Kindle Scribe from firmware 5.16.3.
+- The newest Kindles connect over MTP and do not show up as a drive. Readwyn finds them over USB and syncs them like the other Kindles, but most of them hide their firmware version and the Vocabulary Builder. These are the Kindle (2024) and later, the Kindle Paperwhite (2024) and later, every Kindle Colorsoft, and the Kindle Scribe from firmware 5.16.3.
 - An older Tolino (firmware 1 to 16) takes the books that you send, and gives the highlights and notes of its file notes.txt. It keeps the rest of your reading inside the device, so nothing else goes either way. The list "Not available on this Tolino" on the Sync screen gives each reason.

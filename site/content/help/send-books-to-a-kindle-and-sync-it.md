@@ -12,7 +12,7 @@ A Kindle keeps less in files that a computer can reach over USB than a Kobo does
 1. [Connect the Kindle](@/help/connect-your-kobo-or-kindle.md) with a USB cable, and give access to it in the Mac App Store build. The Sync screen names it "Kindle", the name of its drive, because a Kindle does not tell its model.
 2. Read the list "Not available on this Kindle" under the two cards: each thing that this Kindle cannot sync, with the reason.
 3. [Send books](@/help/send-a-book-to-your-kobo-or-kindle.md) as to a Kobo. Readwyn converts each book to MOBI and copies it to the folder `documents`.
-4. Run "Device → Readwyn" to bring your progress, highlights, and notes into Readwyn. From Kindle firmware 5.4.2, the words of the Vocabulary Builder come into My Words too.
+4. Run "Device → Readwyn" to bring your progress, highlights, and notes into Readwyn. From Kindle firmware 5.4.2, the words of the Vocabulary Builder come into My Words too, unless the Kindle hides them (see below).
 5. On a classic Kindle (firmware 1 to 4), run "Readwyn → Device" to send your progress, and from firmware 2.5 your shelves, to it.
 6. If that sync wrote collections, eject the Kindle, unplug it, and restart it from its Settings menu (see below).
 
@@ -37,6 +37,6 @@ A classic Kindle reads its collections only when it restarts from its Settings m
 
 If the collections still do not show, the copy of your collections at Amazon can have replaced them. Turn off the wireless of the Kindle, sync again, and restart it again.
 
-## Kindles that Readwyn does not find
+## Kindles that connect over MTP
 
-The newest Kindles connect over MTP and do not show up as a drive, so Readwyn does not find them: the Kindle (2024) and later, the Kindle Paperwhite (2024) and later, every Kindle Colorsoft, and the Kindle Scribe from firmware 5.16.3. [The list of e-readers](@/e-readers.md) gives what Readwyn does with each Kindle firmware.
+The newest Kindles connect over MTP and do not show up as a drive. Readwyn finds them over USB, sends and removes books, and brings in your progress, highlights, and notes. Most of them hide the folder with the firmware version and the Vocabulary Builder, so Readwyn cannot read these. The newest Kindles are the Kindle (2024) and later, the Kindle Paperwhite (2024) and later, every Kindle Colorsoft, and the Kindle Scribe from firmware 5.16.3. [The list of e-readers](@/e-readers.md) gives what Readwyn does with each Kindle firmware.

@@ -3,7 +3,7 @@ title = "How to eject a Kindle or a Kobo from a Mac"
 description = "Eject it in Finder with File > Eject, the Eject button in the sidebar, or a drag to the Trash. In Readwyn, “Eject device” on the Sync screen waits for a write to end."
 date = 2026-11-11
 authors = ["Siddharth Venu"]
-updated = 2026-12-29
+updated = 2026-12-30
 draft = false
 
 [extra]
@@ -17,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-A Kindle or a Kobo that your Mac shows as a drive is ejected like any other storage device. [Apple’s guide](https://support.apple.com/guide/mac-help/connect-storage-devices-mac-mchl027f1d66/mac) lists three ways: select it and choose File > Eject, click the Eject button beside its name in the Finder sidebar, or drag its icon from the desktop to the Trash. Then unplug the cable. In Readwyn, “Eject device” at the top of the Sync screen ejects it from inside the app, and it waits if Readwyn is still writing to the e-reader. Readwyn works with a Kindle only when the Mac mounts it as a drive, and the Mac doesn’t mount every Kindle: [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate application to transfer files over USB on a Mac, such as Amazon’s own Send to Kindle app. For one of those Kindles there’s nothing to eject in Finder: the same page says to select Disconnect on the Kindle’s screen or to unplug the cable.
+A Kindle or a Kobo that your Mac shows as a drive is ejected like any other storage device. [Apple’s guide](https://support.apple.com/guide/mac-help/connect-storage-devices-mac-mchl027f1d66/mac) lists three ways: select it and choose File > Eject, click the Eject button beside its name in the Finder sidebar, or drag its icon from the desktop to the Trash. Then unplug the cable. In Readwyn, “Eject device” at the top of the Sync screen ejects it from inside the app, and it waits if Readwyn is still writing to the e-reader. The Mac doesn’t mount every Kindle: [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate application to transfer files over USB on a Mac, such as Amazon’s own Send to Kindle app. For one of those Kindles there’s nothing to eject in Finder: the same page says to select Disconnect on the Kindle’s screen or to unplug the cable. Readwyn connects to them over MTP, and its “Eject device” ends that connection.
 
 ## In Finder
 

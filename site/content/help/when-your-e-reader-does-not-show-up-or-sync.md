@@ -9,14 +9,13 @@ area = "e-readers"
 
 Use this page when the Sync screen says "No device connected" while your e-reader is plugged in, or when a sync does not do what you expect.
 
-1. Check that the e-reader shows up as a drive on your computer. On a Kobo, tap "Connect" on its screen after you plug it in.
+1. On a Kobo, tap "Connect" on its screen after you plug it in. Check that the e-reader shows up as a drive on your computer, unless it connects over MTP (see below).
 2. Find your e-reader and its firmware in [the list of e-readers](@/e-readers.md).
 3. If the e-reader shows up but a sync does not do what you expect, open the Sync screen and read the list "Not available on this Kobo" (or "on this Kindle", or "on this Tolino"). It gives each part that Readwyn leaves out for this device, with the reason.
 
 ## The Sync screen says "No device connected"
 
-- The newest Kindles connect over MTP and do not show up as a drive. Readwyn does not find them.
-- An older Tolino with Android 8.1 shows its storage over MTP only, so Readwyn shows nothing for it.
+- The newest Kindles and the Tolinos with Android 8.1 connect over MTP and never show up as a drive. Readwyn finds them over USB. If another program uses the e-reader, the Sync screen says so and tells you how to free it.
 - On Linux, Readwyn finds a drive that your desktop mounts in `/media/<your user name>` or `/run/media/<your user name>`.
 - On Windows, Readwyn finds a drive that Windows shows with a drive letter.
 

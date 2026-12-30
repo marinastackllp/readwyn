@@ -2,6 +2,7 @@
 title = "Bring your Kindle Vocabulary Builder words to your Mac"
 description = "A Device → Readwyn sync copies the Vocabulary Builder words of a Kindle into My Words on your Mac, for the books that are also in your library, each with its book and first lookup date."
 date = 2026-11-11
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -16,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-The words that a Kindle collects in its Vocabulary Builder come across to your Mac in one Device → Readwyn sync over a USB cable, for each book that is both on the Kindle and in your library. They land in Readwyn’s My Words, each with the book you met it in and the date you first looked it up. Words from a book in Amazon’s KFX format come too, matched by title and author. Readwyn reads a Kindle only as a drive that the Mac has mounted. [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate app, such as Amazon’s Send to Kindle, for a cable transfer on a Mac, so Readwyn can’t reach those. Models released before 2024, other than the Scribe, need no such app. If you don’t know which model you have, [this is how to find out](/blog/which-kindle-do-i-have/).
+The words that a Kindle collects in its Vocabulary Builder come across to your Mac in one Device → Readwyn sync over a USB cable, for each book that is both on the Kindle and in your library. They land in Readwyn’s My Words, each with the book you met it in and the date you first looked it up. Words from a book in Amazon’s KFX format come too, matched by title and author. Most Kindles that connect over MTP, such as the models released in 2024, hide the folder that holds the list. Readwyn syncs such a Kindle without its words, and the Sync screen names My Words under “Not available on this Kindle”. If you don’t know which model you have, [this is how to find out](/blog/which-kindle-do-i-have/).
 
 ## A list the Kindle writes by itself
 

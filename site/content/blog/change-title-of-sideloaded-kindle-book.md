@@ -2,6 +2,7 @@
 title = "How to change the title of a sideloaded book on a Kindle"
 description = "A Kindle lists a sideloaded MOBI book by the title inside the file. Change the title in Readwyn’s “Edit details”, then send the book to the Kindle again."
 date = 2026-11-11
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -16,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-The title that a Kindle lists for a sideloaded MOBI book is written inside the book file, so renaming the file in Finder doesn't change it. The title has to change in the file, and the file has to be copied again. In Readwyn, correct the title in “Edit details”, then choose “Send to device again” with the Kindle plugged in. The copy that lands on the Kindle carries the new title. This works for a Kindle that the Mac mounts as a disk, which is the only way Readwyn reads one. [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says a Kindle Scribe and the Kindles released in 2024 need a separate application on a Mac, and that models released earlier than 2024 (the Scribe aside) don't. Readwyn works with the earlier ones.
+The title that a Kindle lists for a sideloaded MOBI book is written inside the book file, so renaming the file in Finder doesn't change it. The title has to change in the file, and the file has to be copied again. In Readwyn, correct the title in “Edit details”, then choose “Send to device again” with the Kindle plugged in. The copy that lands on the Kindle carries the new title. This works with a Kindle that the Mac mounts as a disk, and with one that connects over MTP instead, such as a Kindle released in 2024.
 
 ## Change it and send the book again
 

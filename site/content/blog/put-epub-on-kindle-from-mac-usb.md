@@ -2,7 +2,7 @@
 title = "How to put an EPUB on a Kindle from a Mac with a USB cable"
 description = "No Kindle opens an EPUB copied over USB. Convert it to AZW3 (MOBI for the oldest models), copy it to documents, and check whether your Kindle needs an app on a Mac."
 date = 2026-11-11
-updated = 2026-12-05
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -19,7 +19,7 @@ go_live_at = "2026-11-11T00:00:00Z"
 
 Convert the EPUB first, because no Kindle opens an EPUB that arrives over a cable. Make an AZW3 for any Kindle from the Kindle Keyboard of 2010 onwards (the Keyboard, the Kindle 4 and the Kindle Touch only after a software update), or a MOBI for the first Kindle, the Kindle 2 and the Kindle DX. Then copy the file into the `documents` folder of the Kindle and eject it.
 
-On a Mac, how the copy happens depends on the model. [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says that the Kindle Scribe and the Kindles released in 2024 need a separate application there, such as Amazon's Send to Kindle app, and that the other models released before 2024 don't. Those show up in Finder as a disk. For a Kindle that shows up as a disk, Readwyn's “Send to device” does the conversion and the copy in one step.
+On a Mac, how the copy happens depends on the model. [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says that the Kindle Scribe and the Kindles released in 2024 need a separate application there, such as Amazon's Send to Kindle app, and that the other models released before 2024 don't. Those show up in Finder as a disk. Readwyn's “Send to device” does the conversion and the copy in one step, for both kinds.
 
 ## What a Kindle opens from its documents folder
 
@@ -75,9 +75,9 @@ calibre's FAQ puts the plain cover down to a bug of Amazon's: for a book that is
 
 ## Send to device in Readwyn
 
-Readwyn converts the book and writes it to the Kindle in one step, for a Kindle that the Mac mounts as a disk. That's the only way Readwyn reads a Kindle, so it can't see a Scribe with software 5.16.3 or later, the Kindles of 2024 and later, or any other Kindle that connects over MTP.
+Readwyn converts the book and writes it to the Kindle in one step. It reaches a Kindle that the Mac mounts as a disk, and it speaks MTP to the ones that don't mount: a Scribe with software 5.16.3 or later, and the Kindles of 2024 and later. If another program has an MTP Kindle open, Readwyn says so and asks you to quit that program.
 
-1. Connect the Kindle to the Mac with its USB cable. A card named “Kindle” appears in Readwyn's sidebar, and with the default setting Readwyn opens the Sync screen of the Kindle. Connecting only reads the Kindle. In the Mac App Store build, the first time the Kindle connects, the Sync screen asks once: “Give Readwyn access to Kindle”. Click “Select Kindle…”, then “Allow” in the Finder dialog, which opens at the Kindle.
+1. Connect the Kindle to the Mac with its USB cable. A card named “Kindle” appears in Readwyn's sidebar, and with the default setting Readwyn opens the Sync screen of the Kindle. Connecting only reads the Kindle. In the Mac App Store build, the first time a Kindle that mounts connects, the Sync screen asks once: “Give Readwyn access to Kindle”. Click “Select Kindle…”, then “Allow” in the Finder dialog, which opens at the Kindle.
 2. Open the book from your library. If the EPUB isn't there yet, [drag the file from Finder onto the Readwyn window](/blog/add-books-by-dragging/) first.
 3. On the book screen, click “…” (“More actions”) and then “Send to device”. In the library grid, point at the cover of a book that isn't on the Kindle yet: “Send to Kindle” appears over its foot and does the same in one click.
 

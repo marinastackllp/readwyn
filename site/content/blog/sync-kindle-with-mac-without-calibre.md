@@ -2,7 +2,7 @@
 title = "How to sync a Kindle with a Mac without calibre"
 description = "Amazon syncs a book of your own only if it went through Send to Kindle. For a book copied over USB, progress and highlights stay on the Kindle until a Mac reads its files."
 date = 2026-11-11
-updated = 2026-12-05
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -19,7 +19,7 @@ go_live_at = "2026-11-11T00:00:00Z"
 
 What syncs depends on how the book got onto the Kindle. A book that you send through Amazon's Send to Kindle is kept in your Amazon library, and with sync on, its last page read, highlights and notes follow you to your other Kindles and to the Kindle app for Mac. A book that you copy over USB never reaches Amazon. Its place, highlights and notes stay on that one Kindle, in files beside the book and in `My Clippings.txt`, and the only way to get them onto a Mac is to read those files over the cable. A Kindle released before 2024, other than a Scribe, mounts as a disk for that, and a Scribe or a Kindle from 2024 on needs an app such as Amazon's USB File Manager.
 
-Readwyn, the ebook library app that this blog belongs to, reads those files in one sync, from a Kindle that mounts as a disk. Progress, highlights, notes and Vocabulary Builder words come into its library. Progress goes back only to a classic Kindle, on firmware 1 to 4, and shelves, as an experiment, from firmware 2.5.
+Readwyn, the ebook library app that this blog belongs to, reads those files in one sync, from a Kindle that mounts as a disk and from one that doesn't. Progress, highlights, notes and Vocabulary Builder words come into its library, though most Kindles that don't mount hide the words. Progress goes back only to a classic Kindle, on firmware 1 to 4, and shelves, as an experiment, from firmware 2.5.
 
 ## What Amazon's sync covers
 
@@ -37,7 +37,7 @@ For a book that came over USB, the first question is how your Kindle connects. [
 
 **A Kindle Scribe or a Kindle released in 2024 or later** needs “a separate application”. These models talk MTP, the Media Transfer Protocol, which a Mac doesn't speak ([why they never mount](/blog/kindle-not-showing-up-on-mac/)). The Scribe [moved to MTP with update 5.16.3](https://blog.the-ebook-reader.com/2023/09/01/kindle-scribe-now-supports-mtp-instead-of-usb-mass-storage-after-update/), and [Readwyn's list of e-readers](/e-readers/) puts the later models with them. Amazon's app for these is Send to Kindle for Mac: Tools › USB File Manager browses the Kindle's files and its “Documents” folder, on an Intel Mac or a Mac with an M1 to M3 chip and macOS 12 or later. [Putting an EPUB on a Kindle](/blog/put-epub-on-kindle-from-mac-usb/) names other MTP apps.
 
-An MTP Kindle is out of Readwyn's reach. Readwyn reads a Kindle only as a mounted disk, so it doesn't see one.
+Readwyn speaks MTP too, so it finds these Kindles when you plug them in and syncs them. Most of them hide the `system` folder, which holds the firmware version and the Vocabulary Builder, so Readwyn can't read those two.
 
 ## Highlights from My Clippings.txt
 
@@ -47,17 +47,17 @@ Apps can do the sorting. [Readwise](https://docs.readwise.io/readwise/docs/impor
 
 ## What Readwyn's sync does
 
-Connect the Kindle and Readwyn opens its Sync screen (the default of “When an e-reader connects” in Settings › E-readers). In the Mac App Store build, the first connection asks “Give Readwyn access to Kindle”: click “Select Kindle…”, then “Allow” in the Finder dialog that opens at the Kindle. The screen has two cards, “Device → Readwyn” and “Readwyn → Device”. Each opens [a review](/blog/kobo-sync-preview/) that lists the changes book by book with a checkbox on each row, and only the ticked rows apply.
+Connect the Kindle and Readwyn opens its Sync screen (the default of “When an e-reader connects” in Settings › E-readers). In the Mac App Store build, the first connection of a Kindle that mounts asks “Give Readwyn access to Kindle”: click “Select Kindle…”, then “Allow” in the Finder dialog that opens at the Kindle. The screen has two cards, “Device → Readwyn” and “Readwyn → Device”. Each opens [a review](/blog/kobo-sync-preview/) that lists the changes book by book with a checkbox on each row, and only the ticked rows apply.
 
 A sync covers the books that are both in your library and on the Kindle. It never adds or deletes a book: the books that only the Kindle has are counted in one line, with “Show”, and with “Import…”, which copies them into the library. To put a book on the Kindle, use “Send to device” ([putting an EPUB on a Kindle](/blog/put-epub-on-kindle-from-mac-usb/)). A book that Readwyn sent is matched by its path. Any other book is matched through calibre's `metadata.calibre` file, if calibre ever wrote one to the Kindle, by the calibre book UUID that [the calibre import](/blog/import-calibre-library/) kept, and otherwise by its title, if the authors don't disagree.
 
 What travels depends on the firmware, and the Sync screen lists each missing part under “Not available on this Kindle” with its reason.
 
-**Firmware 5 and later** runs on every Kindle that mounts, from the Kindle Touch to the Kindle of 2022, apart from the Kindle 4 and 5, which stayed on firmware 4 ([which Kindle you have](/blog/which-kindle-do-i-have/)). The sync runs one way, Device → Readwyn:
+**Firmware 5 and later** runs on every Kindle from the Kindle Touch on, apart from the Kindle 4 and 5, which stayed on firmware 4 ([which Kindle you have](/blog/which-kindle-do-i-have/)). The sync runs one way, Device → Readwyn:
 
 - Progress of MOBI and AZW3 books, as a whole percent: the last-read position divided by the length of the book's text.
-- [Highlights and notes](/blog/kindle-highlights-in-ebook-library/), placed in the chapter of your library's EPUB that they belong to. They arrive yellow, because colour highlights came with the [Kindle Colorsoft](https://www.aboutamazon.com/news/devices/kindle-colorsoft-color-comics-manga-novels), and the Kindles with a colour screen connect over MTP. Readwyn would read the colour that firmware 5.18.1 can store. A colour that you set in Readwyn stays.
-- The words of [the Vocabulary Builder](/blog/kindle-vocabulary-builder-on-mac/), from firmware 5.4.2, into My Words.
+- [Highlights and notes](/blog/kindle-highlights-in-ebook-library/), placed in the chapter of your library's EPUB that they belong to. Colour highlights came with the [Kindle Colorsoft](https://www.aboutamazon.com/news/devices/kindle-colorsoft-color-comics-manga-novels): from firmware 5.18.1, a yellow, pink, blue or green highlight keeps its colour, and every other one arrives yellow. A colour that you set in Readwyn stays.
+- The words of [the Vocabulary Builder](/blog/kindle-vocabulary-builder-on-mac/), from firmware 5.4.2, into My Words, if the Kindle doesn't hide its `system` folder.
 
 A KFX book ([how to tell the files apart](/blog/azw-azw3-and-kfx-files/)) is the exception, because Readwyn can't read KFX. It gives no progress, and its highlights come from `My Clippings.txt`, found by their text in your EPUB. A PDF gives nothing: Readwyn reads no position from its files, and its clippings give a page but no location.
 

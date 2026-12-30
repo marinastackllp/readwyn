@@ -2,7 +2,7 @@
 title = "What is an ASIN, and how does it differ from an ISBN?"
 description = "An ASIN is Amazon's 10-character code for one product. A printed book's ASIN is often its ISBN-10; a Kindle edition gets its own B0 code. Where to find it, and what it does."
 date = 2026-11-11
-updated = 2026-12-05
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -56,7 +56,7 @@ The ASIN of a home-made file need not be Amazon's at all: the four calibre-made 
 
 A book sent with Send to Kindle avoids the problem, because it [arrives as a personal document](/blog/send-epub-to-kindle/), not a store book: calibre's FAQ notes that Amazon marks a file sent by email that way.
 
-Readwyn reads the ASIN in the header on a Kindle that the Mac mounts as a drive ([not every Kindle does](/blog/kindle-not-showing-up-on-mac/)). A book that Readwyn sends to a Kindle carries no ASIN at all, only its content type `EBOK`. Readwyn matches each [Vocabulary Builder](/blog/kindle-vocabulary-builder-on-mac/) word to its book by the unique ID in the header, else the ASIN, else the title.
+Readwyn reads the ASIN in the header of each book on a connected Kindle. A book that Readwyn sends to a Kindle carries no ASIN at all, only its content type `EBOK`. Readwyn matches each [Vocabulary Builder](/blog/kindle-vocabulary-builder-on-mac/) word to its book by the unique ID in the header, else the ASIN, else the title.
 
 ## For authors on KDP
 

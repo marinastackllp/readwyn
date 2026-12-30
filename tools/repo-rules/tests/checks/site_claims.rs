@@ -1,0 +1,79 @@
+use std::path::Path;
+
+use ryn_repo_rules::{read, root, tracked_files};
+
+fn page_files(root: &Path) -> Vec<String> {
+    tracked_files(root)
+        .into_iter()
+        .filter(|p| {
+            (p.starts_with("site/content/") && p.ends_with(".md"))
+                || (p.starts_with("site/templates/") && p.ends_with(".html"))
+        })
+        .collect()
+}
+
+fn sentences(line: &str) -> Vec<String> {
+    line.replace('’', "'")
+        .to_lowercase()
+        .split_inclusive(". ")
+        .map(|s| s.trim().to_owned())
+        .collect()
+}
+
+/// Each row holds the parts of one wrong statement about a Kindle: a sentence with all of them
+/// makes it.
+const MISSES_AN_MTP_KINDLE: [&[&str]; 15] = [
+    &["readwyn", " only ", "drive"],
+    &["readwyn", " only ", "disk"],
+    &["readwyn", " only ", "mount"],
+    &["readwyn", "does not find", "newest kindles"],
+    &["kindles that readwyn does not find"],
+    &["readwyn does not find them"],
+    &["readwyn", "only way", "read"],
+    &["only a kindle that", "mounts"],
+    &["needs a kindle that", "mounts"],
+    &["out of readwyn's reach"],
+    &["readwyn", "kindle", "can't see"],
+    &["mtp", "can't sync"],
+    &["readwyn works with", "earlier ones"],
+    &["readwyn", "not the 2024"],
+    &["mtp", "readwyn shows nothing"],
+];
+
+fn misses_an_mtp_kindle(line: &str) -> bool {
+    let line_of_a_device = ["Kindle", "Tolino"].iter().any(|d| line.contains(d));
+    line_of_a_device
+        && sentences(line).iter().any(|sentence| {
+            MISSES_AN_MTP_KINDLE
+                .iter()
+                .any(|parts| parts.iter().all(|part| sentence.contains(part)))
+        })
+}
+
+#[test]
+fn no_page_says_that_readwyn_misses_an_e_reader_over_mtp() {
+    let Some(root) = root() else { return };
+    let mut faults = Vec::new();
+    for path in page_files(&root) {
+        for (n, line) in read(&root, &path).lines().enumerate() {
+            if misses_an_mtp_kindle(line) {
+                faults.push(format!("{path}:{}", n + 1));
+            }
+        }
+    }
+    for page in [
+        "connect-your-kobo-or-kindle",
+        "send-books-to-a-kindle-and-sync-it",
+        "when-your-e-reader-does-not-show-up-or-sync",
+    ] {
+        let path = format!("site/content/help/{page}.md");
+        if !read(&root, &path).contains("Readwyn finds them over USB") {
+            faults.push(format!("{path} does not say that Readwyn finds them"));
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "Readwyn finds and syncs the Kindles and the Tolinos that connect over MTP \
+         (crates/ryn-core/tests/checks/mtp.rs), so no page says that it needs a drive: {faults:?}"
+    );
+}
