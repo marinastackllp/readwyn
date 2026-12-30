@@ -536,3 +536,37 @@ fn a_rule_of_a_newer_app_stays_in_the_cache() {
         .unwrap();
     assert_eq!(store.cache().smart_shelves().unwrap()[0].rules, rules);
 }
+
+/// A clean value would match other books, so only the screen shows the value clean.
+#[test]
+fn a_synced_rule_with_a_hidden_character_keeps_its_value_and_its_books() {
+    let d = dirs();
+    let mut store = library(&d);
+    let rules = SmartRules {
+        matching: SmartMatch::Any,
+        rules: vec![
+            rule(F::Shelf, C::Is, "Favour\u{202e}ites"),
+            rule(F::Tag, C::Is, "Sci\u{202e}ence"),
+            rule(F::Author, C::Is, "Jane \u{202e}Austen"),
+        ],
+    };
+    let set = Event::SmartShelfSet {
+        id: "s".into(),
+        name: "Zoo".into(),
+        rules: rules.clone(),
+    };
+    store.append(vec![set]).unwrap();
+    let kept = store.cache().smart_shelves().unwrap().remove(0).rules;
+    assert_eq!(kept, rules);
+    let none = |_: &str| Vec::new();
+    let count = |rules: &SmartRules| {
+        let sql = smart_sql(rules, NOW_TS, &none);
+        store.cache().smart_counts(&[sql]).unwrap()[0]
+    };
+    assert_eq!(count(&kept), 0);
+    let mut clean = kept;
+    for rule in &mut clean.rules {
+        rule.value.retain(|c| c != '\u{202e}');
+    }
+    assert_eq!(count(&clean), 3);
+}

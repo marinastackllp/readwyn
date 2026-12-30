@@ -146,7 +146,7 @@ impl LibraryWindow {
         let key = sheet.next_key;
         sheet.next_key += 1;
         let hint = placeholder(rule);
-        let value = rule.value.clone();
+        let value = rule.shown_value();
         let input = cx.new(|cx| {
             let mut input = TextInput::new(hint, cx).bare();
             input.set_text(&value, cx);
@@ -269,7 +269,7 @@ impl LibraryWindow {
             && let (Some(rule), Some(row)) =
                 (sheet.form.rules.rules.get(index), sheet.rows.get(index))
         {
-            let (hint, value) = (placeholder(rule), rule.value.clone());
+            let (hint, value) = (placeholder(rule), rule.shown_value());
             row.input.update(cx, |input, cx| {
                 input.set_placeholder(hint, cx);
                 input.set_text(&value, cx);
@@ -728,12 +728,13 @@ impl LibraryWindow {
 
     fn smart_match_line(&self, t: &Theme, matching: &SmartMatch, cx: &mut Context<Self>) -> Div {
         let open = self.desk.menu == Some(Menu::SmartMatch);
+        let shown = matching.shown();
         let choice = ui::inp(t, false, false)
             .id("smart-match")
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
-                    ryn_text::text!("smart-matching-spoken", matching = matching.as_str()),
+                    ryn_text::text!("smart-matching-spoken", matching = shown.as_str()),
                 )
                 .expanded(open),
             )
@@ -745,7 +746,7 @@ impl LibraryWindow {
             .cursor_pointer()
             .text_size(px(12.5))
             .font_weight(FontWeight(500.))
-            .child(matching.label().to_owned())
+            .child(shown.label().to_owned())
             .child(icon(Icon::Caret, 11., c(t.colors.icon)))
             .on_click(
                 cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(Menu::SmartMatch, cx)),
