@@ -518,7 +518,6 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
     assert_eq!(shown(&view, vcx), "");
 }
 
-/// Another call of the window shows its line for `seconds`.
 fn a_slow_call(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, seconds: u64) {
     let line = Some(ryn_text::text!("book-counting-words"));
     update(view, vcx, |v, _, cx| {
@@ -551,7 +550,6 @@ fn a_toast_with_undo_shows_for_its_full_time_after_a_busy_line_hid_it() {
         "undo-not-duplicates",
     );
     for (fake, screen, act, words, undo) in [deleted, marked] {
-        // The line ends before the time of the toast, and after it.
         for slow in [4, 12] {
             let mut cx = TestAppContext::single();
             let (view, vcx) = open_with(&mut cx, fake());
@@ -566,4 +564,78 @@ fn a_toast_with_undo_shows_for_its_full_time_after_a_busy_line_hid_it() {
             assert_eq!(shown(&view, vcx), "", "6 s after a line of {slow} s");
         }
     }
+}
+
+#[test]
+fn a_toast_with_undo_shows_for_its_full_time_after_a_slow_call_of_the_window() {
+    let mut cx = TestAppContext::single();
+    let mut fake = crate::health::small_cover();
+    fake.taller_cover = Some(CoverImage {
+        bytes: Vec::new(),
+        extension: "jpg".into(),
+        width: 800,
+        height: 1200,
+        origin: CoverOrigin::Fetched("google".into()),
+        replaces: None,
+    });
+    let slow = fake.on_taller_cover.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+    let executor = vcx.executor();
+    *slow.lock().unwrap() = Some(Box::new(move || {
+        executor.advance_clock(Duration::from_secs(12));
+        executor.run_until_parked();
+    }));
+    view.update_in(vcx, |v, window, cx| {
+        let from = ryn_view::health::EditFrom::FetchCover;
+        v.edit_from_health(BookId(1), from, window, cx)
+    });
+    assert_eq!(shown(&view, vcx), "Fetching a cover…");
+    settle(vcx);
+    assert!(slow.lock().unwrap().is_none(), "the call took its 12 s");
+    wait(vcx, 4);
+    assert_eq!(shown(&view, vcx), "Marked as not duplicates.");
+    assert!(vcx.debug_bounds("undo-not-duplicates").is_some());
+    wait(vcx, 2);
+    assert_eq!(shown(&view, vcx), "");
+}
+
+#[test]
+fn a_busy_line_over_a_toast_hides_its_undo_from_the_pointer_the_keys_and_the_screen_reader() {
+    let mut cx = TestAppContext::single();
+    let fake = crate::health::panel();
+    let undone = fake.undone_not_duplicates.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+    assert!(tab_to_named(vcx, "Undo", 150), "{:?}", focused(vcx));
+    let place = bounds(vcx, "undo-not-duplicates").center();
+    let line = Some(ryn_text::text!("book-counting-words"));
+    update(&view, vcx, |v, _, cx| {
+        v.state.begin_call(line);
+        cx.notify();
+    });
+    settle(vcx);
+
+    assert!(vcx.debug_bounds("undo-not-duplicates").is_none());
+    assert!(find_node(vcx, Role::Button, "Undo").is_none());
+    assert_ne!(focused(vcx), Some((Role::Button, "Undo".to_owned())));
+    press(vcx, "enter");
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.screen),
+        Screen::Library,
+        "the keys of the window work"
+    );
+    vcx.simulate_click(place, Modifiers::none());
+    settle(vcx);
+    assert!(!tab_to_named(vcx, "Undo", 150));
+    assert!(undone.lock().unwrap().is_empty());
+
+    update(&view, vcx, |v, _, cx| {
+        v.state.end_call(line);
+        v.refresh(cx);
+    });
+    assert!(find_node(vcx, Role::Button, "Undo").is_some());
 }

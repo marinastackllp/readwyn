@@ -934,6 +934,7 @@ impl LibraryWindow {
         let library_menu = self
             .render_library_menu(t, cx)
             .or_else(|| self.render_source_menu(t, cx));
+        self.leave_hidden_toast(window, cx);
         self.focus_eject_offer(sheets.any_open(), window, cx);
         let toast = self.render_toast_over(t, window, sheets.any_open(), cx);
         let body = &t.text.body;

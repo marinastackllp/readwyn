@@ -441,6 +441,13 @@ impl LibraryWindow {
         self.desk.focus_when_offer_waited = None;
     }
 
+    /// Without this, the focus stays on a button that goes when a busy line hides the toast.
+    pub(crate) fn leave_hidden_toast(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.toast().is_some_and(|toast| toast.busy) {
+            self.leave_toast(None, window, cx);
+        }
+    }
+
     /// The focus moves after the frame that draws the button.
     pub(crate) fn focus_eject_offer(
         &mut self,
@@ -742,8 +749,8 @@ impl LibraryWindow {
         const METER: f32 = crate::import::progress::ADD_METER_WIDTH;
         let body = &t.text.body;
         let edge = t.sheet_edge.map_or(0., |e| e.width);
-        let undo = self.toast_undo(t, cx);
-        let reveal = self.toast_reveal(t, cx);
+        let undo = (!busy).then(|| self.toast_undo(t, cx)).flatten();
+        let reveal = (!busy).then(|| self.toast_reveal(t, cx)).flatten();
         let eject = (!busy && self.state.eject_offered()).then(|| {
             ui::button("toast-eject", Kind::Normal)
                 .size(Size::Small)
