@@ -773,22 +773,23 @@ fn file_stem(path: &str) -> String {
     stem.to_owned()
 }
 
-/// `a` is a file of the computer, `b` a file of the e-reader.
-pub fn same_content(a: &Path, b: &Path) -> Result<bool, KoboError> {
+pub fn same_content(on_computer: &Path, on_device: &Path) -> Result<bool, KoboError> {
     use std::io::Read;
-    let ma = fs::metadata(a).map_err(source_error(a))?;
-    let mut device = match ryn_device::files::open_device_file(b) {
+    let computer = fs::metadata(on_computer).map_err(source_error(on_computer))?;
+    let mut device = match ryn_device::files::open_device_file(on_device) {
         Ok(file) => file,
-        Err(_) if fs::symlink_metadata(b).is_ok_and(|m| !m.is_file()) => return Ok(false),
+        Err(_) if fs::symlink_metadata(on_device).is_ok_and(|m| !m.is_file()) => return Ok(false),
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Ok(false),
-        Err(e) => return Err(read_error(b)(e)),
+        Err(e) => return Err(read_error(on_device)(e)),
     };
-    if ma.len() != device.metadata().map_err(read_error(b))?.len() {
+    if computer.len() != device.metadata().map_err(read_error(on_device))?.len() {
         return Ok(false);
     }
     let mut bytes = Vec::new();
-    device.read_to_end(&mut bytes).map_err(read_error(b))?;
-    Ok(fs::read(a).map_err(source_error(a))? == bytes)
+    device
+        .read_to_end(&mut bytes)
+        .map_err(read_error(on_device))?;
+    Ok(fs::read(on_computer).map_err(source_error(on_computer))? == bytes)
 }
 
 /// From a container path such as `span#kobo\.282\.1`.

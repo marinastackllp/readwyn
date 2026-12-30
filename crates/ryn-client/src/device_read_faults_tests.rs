@@ -104,3 +104,20 @@ fn a_folder_with_an_error_that_names_no_fault_is_no_empty_folder() {
             .is_empty()
     );
 }
+
+#[test]
+fn an_unknown_error_of_an_e_reader_shows_no_words_of_the_system() {
+    let base = tempfile::tempdir().unwrap();
+    let unknown = || ryn_device::DeviceError::Io {
+        path: "/x/a.sqlite".into(),
+        source: std::io::Error::other("the words of the system"),
+        access: Access::Read,
+    };
+    for error in [
+        kobo_error(base.path(), unknown().into()),
+        kindle_error(base.path(), unknown().into()),
+        device_write_error(base.path(), unknown()),
+    ] {
+        assert_eq!(error.message, Fault::FileFailed.message());
+    }
+}
