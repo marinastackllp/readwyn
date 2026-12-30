@@ -112,8 +112,8 @@ server-fallback-name = { $system ->
 server-network-wifi = Wi-Fi
 server-network-ethernet = 이더넷
 server-libraries-held = { $system ->
-    [mac] 다른 프로세스가 이 Mac의 서재를 점유하고 있습니다.
-   *[other] 다른 프로세스가 이 컴퓨터의 서재를 점유하고 있습니다.
+    [mac] 실행 중인 다른 { -brand-name }이 이 Mac의 서재를 사용하고 있습니다.
+   *[other] 실행 중인 다른 { -brand-name }이 이 컴퓨터의 서재를 사용하고 있습니다.
 }
 server-cannot-listen = { -brand-name } 서버가 포트 { $port }을(를) 사용할 수 없습니다. 이 포트를 사용하는 프로그램을 닫거나 다른 포트를 선택하십시오.
 server-catalogue-cannot-listen = 카탈로그가 포트 { $port }을(를) 사용할 수 없습니다. 이 포트를 사용하는 프로그램을 닫거나 다른 포트를 선택하십시오.

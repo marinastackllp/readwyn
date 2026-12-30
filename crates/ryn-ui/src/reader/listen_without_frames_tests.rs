@@ -31,6 +31,8 @@ pub(super) struct Reads {
     pub(super) pictures: Option<(u32, u32, usize)>,
     /// The last paragraph of this chapter is on no page.
     pub(super) hides_last: Option<u32>,
+    /// English words that a line can break.
+    pub(super) long_words: bool,
 }
 
 impl Reads {
@@ -62,7 +64,11 @@ impl ryn_api::PartialBackend for Reads {
         }
         let paragraph = |n: u32| {
             let run = StyledRun {
-                text: "word ".repeat(WORDS as usize),
+                text: if self.long_words {
+                    "representative ".repeat(PARAGRAPH as usize / 15)
+                } else {
+                    "word ".repeat(WORDS as usize)
+                },
                 start: n * PARAGRAPH,
                 ..Default::default()
             };
@@ -178,7 +184,7 @@ pub(super) fn opened_with(
             .collect(),
         toc: vec![],
         position,
-        language: None,
+        language: backend.long_words.then(|| "en".into()),
         bookmarks: vec![],
     };
     cx.update(|cx| {

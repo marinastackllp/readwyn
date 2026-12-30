@@ -6,6 +6,7 @@ fault-folder-gone = Falta una carpeta que { -brand-name } necesita. Conecta de n
 fault-file-gone = Falta un archivo que { -brand-name } necesita. Devuelve el archivo a su lugar y vuelve a intentarlo.
 fault-file-in-use = Otro programa usa un archivo que { -brand-name } necesita. Cierra ese programa y vuelve a intentarlo.
 fault-low-memory = No hay memoria suficiente. Sal de otras apps y vuelve a intentarlo.
+fault-file-failed = { -brand-name } no pudo leer ni escribir un archivo. Vuelve a intentarlo.
 
 fault-network-lost = Se perdió la conexión. Vuelve a intentarlo cuando la conexión funcione.
 fault-network-slow = La conexión es demasiado lenta. Vuelve a intentarlo más tarde.

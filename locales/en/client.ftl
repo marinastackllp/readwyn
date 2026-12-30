@@ -7,6 +7,8 @@
 
 client-server-needs-app = { -brand-name } server needs { -brand-name }.app: macOS starts it from the app bundle.
 client-server-did-not-start = { -brand-name } server did not start. Try again.
+# The app cannot reach the server that has the libraries of this computer.
+client-server-stopped = { -brand-name } server stopped. Quit { -brand-name } and open it again.
 # An answer of the other device that this version cannot read, for example an answer of a
 # newer version. $name is the name of the other device.
 client-bad-answer = { $name } sent an answer that this version of { -brand-name } cannot read. Update { -brand-name } on both devices.
@@ -17,8 +19,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] Choose This computer in Show libraries from to turn on { -brand-name } server.
 }
 client-libraries-held = { $system ->
-    [mac] Another process holds the libraries of this Mac.
-   *[other] Another process holds the libraries of this computer.
+    [mac] Another copy of { -brand-name } is using the libraries of this Mac.
+   *[other] Another copy of { -brand-name } is using the libraries of this computer.
 }
 # The name of this device in the switcher of the libraries.
 client-this-mac = { $system ->
@@ -33,7 +35,7 @@ client-cant-reach = Can’t reach { $name }. Check that { $name } is on, then tr
 client-cant-reach-address = Can’t reach { $address }. Check that both devices are on the same network and that { -brand-name } server is on there.
 client-not-readwyn = The device at { $address } did not answer as { -brand-name } server does. Check the address, then try again.
 # A local socket of Readwyn server that another user of this computer made.
-client-socket-of-another-user = { $path }: the socket belongs to another user
+client-socket-of-another-user = Another user of this computer is running { -brand-name } server.
 # Why the app or readwyn-cli does not start: { -brand-name } server or the app runs, and Windows did
 # not let it read the user of this program, for example in a terminal of the administrator.
 client-user-not-recognized = { -brand-name } already runs, but it could not check the user of this program. If this program runs as administrator, start it without administrator rights.

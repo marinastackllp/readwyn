@@ -6,6 +6,7 @@ fault-folder-gone = { -brand-name } 所需的文件夹已不存在。请重新�
 fault-file-gone = { -brand-name } 所需的文件已不存在。请放回该文件，然后重试。
 fault-file-in-use = 另一个程序正在使用 { -brand-name } 所需的文件。请关闭该程序，然后重试。
 fault-low-memory = 内存不足。请退出其他应用，然后重试。
+fault-file-failed = { -brand-name } 无法读取或写入文件。请重试。
 
 fault-network-lost = 连接已断开。请在连接恢复后重试。
 fault-network-slow = 连接速度太慢。请稍后重试。

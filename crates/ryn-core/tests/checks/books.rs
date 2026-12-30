@@ -2,7 +2,7 @@ use std::fs;
 
 use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{BookId, Format};
+use ryn_api::{ApiError, BookId, Format};
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
 use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 
@@ -401,9 +401,10 @@ fn a_mobi_book_whose_text_is_damaged_is_refused() {
     assert!(
         report.failed[0]
             .1
+            .message
             .contains(ryn_text::text!("core-file-does-not-read")),
         "{}",
-        report.failed[0].1
+        report.failed[0].1.message
     );
 }
 
@@ -423,9 +424,10 @@ fn a_mobi_book_cut_short_is_refused_with_the_message_of_a_damaged_file() {
     assert!(
         report.failed[0]
             .1
+            .message
             .contains(ryn_text::text!("core-file-does-not-read")),
         "{}",
-        report.failed[0].1
+        report.failed[0].1.message
     );
 }
 
@@ -441,7 +443,7 @@ fn a_file_named_pdf_without_the_pdf_header_is_no_book_file() {
         .unwrap();
     assert!(report.added.is_empty());
     assert_eq!(report.failed.len(), 1);
-    let message = &report.failed[0].1;
+    let message = &report.failed[0].1.message;
     assert!(
         message.contains(ryn_text::text!("core-not-a-book-file")),
         "{message}"
@@ -479,14 +481,10 @@ fn a_pdf_that_does_not_open_without_a_password_is_refused_with_its_reason() {
         .add_books(&lib, &[locked.clone(), bought.clone()])
         .unwrap();
     assert_eq!(report.added, []);
+    let needs_password = ApiError::invalid(ryn_text::text!("core-file-needs-password"));
+    let protected = ApiError::invalid(ryn_text::text!("core-file-protected"));
     assert_eq!(
         report.failed,
-        [
-            (
-                locked,
-                ryn_text::text!("core-file-needs-password").to_owned()
-            ),
-            (bought, ryn_text::text!("core-file-protected").to_owned()),
-        ]
+        [(locked, needs_password), (bought, protected)]
     );
 }

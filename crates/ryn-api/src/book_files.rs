@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{BookId, Format, health};
+use crate::{ApiError, BookId, Format, health};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ConversionReport {
@@ -14,7 +14,7 @@ pub struct ConversionReport {
 pub struct AddReport {
     pub added: Vec<BookId>,
     pub duplicates: Vec<(PathBuf, BookId)>,
-    pub failed: Vec<(PathBuf, String)>,
+    pub failed: Vec<(PathBuf, ApiError)>,
     #[serde(default)]
     pub skipped: Vec<(PathBuf, SkipReason)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

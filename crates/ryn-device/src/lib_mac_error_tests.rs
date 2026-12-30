@@ -24,11 +24,11 @@ fn a_missing_permission_of_the_mac_is_no_read_only_e_reader() {
 }
 
 #[test]
-fn an_error_without_a_fault_in_a_folder_that_works_keeps_its_words() {
+fn an_error_without_a_fault_in_a_folder_that_works_shows_no_words_of_the_system() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("KoboReader.sqlite");
     let error = mac_error(&path)(io::Error::other("a failed sync"));
-    assert!(error.to_string().contains("a failed sync"), "{error}");
+    assert_eq!(error.to_string(), Fault::FileFailed.message());
     assert_eq!(error.fault(), None);
 }
 
