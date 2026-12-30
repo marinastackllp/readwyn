@@ -59,6 +59,7 @@ impl ReaderView {
                                 view.reach(chapter, offset, puts_caret, cx)
                             }
                             Reached::Picture(picture) => view.reach_picture(chapter, picture, cx),
+                            Reached::Asked(at) => view.reach_asked(chapter, at, cx),
                         })
                         .ok();
                     },
@@ -248,6 +249,14 @@ impl ReaderView {
             self.model.put_back_caret(after);
         }
         self.model.place.quiet_place = (end.is_none() || !caret).then_some(quiet);
+        cx.notify();
+    }
+
+    /// The start of what shows can be a line above the view, so the view and the place stay.
+    fn reach_asked(&mut self, chapter: u32, at: CursorAt, cx: &mut Context<Self>) {
+        self.model.pin_caret();
+        self.model.reach_cursor(chapter, at);
+        self.model.place.quiet_place = Some(self.words_of_quiet_place());
         cx.notify();
     }
 

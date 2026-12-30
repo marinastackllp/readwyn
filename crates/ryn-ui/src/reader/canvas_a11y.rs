@@ -32,6 +32,7 @@ pub enum PageA11y {
 pub enum Reached {
     Text { offset: u32, puts_caret: bool },
     Picture(PicturePlace),
+    Asked(CursorAt),
 }
 
 pub type OnReach = Rc<dyn Fn(u32, Reached, &mut Window, &mut App)>;
@@ -1211,6 +1212,7 @@ impl PageCanvas {
         let caret = line_caret
             .or(caret)
             .or_else(|| end_run.filter(|_| caret_at_end(&text.layout, text.caret)));
+        let cursor = cursor.or_else(|| end_run.filter(|_| caret_at_end(&text.layout, cursor_line)));
         let caret_beyond = |offset: Option<u32>| {
             let offset = offset?;
             let index = text.layout.page_for_offset(offset);
@@ -1242,7 +1244,16 @@ impl PageCanvas {
         if let Some(key) = asked {
             window.a11y_cursor_goes_to(key);
         }
+        let chapter = text.chapter;
         window.a11y_on_reach(move |reach, window, cx| {
+            if !reach.caret && Some(reach.key) == asked {
+                let at = match picture_place(reach.key) {
+                    Some((_, picture)) => CursorAt::Picture(picture),
+                    None => CursorAt::Line(run_place(reach.key).1),
+                };
+                on_reach(chapter, Reached::Asked(at), window, cx);
+                return;
+            }
             if let Some((chapter, picture)) = picture_place(reach.key) {
                 on_reach(chapter, Reached::Picture(picture), window, cx);
                 return;

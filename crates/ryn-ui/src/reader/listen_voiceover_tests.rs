@@ -174,6 +174,25 @@ fn the_cursor_of_voiceover_goes_to_the_start_of_a_chapter_after_a_jump(
     });
 }
 
+/// The last line of the chapter is above the view, and no line of the chapter is in it.
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_at_the_blank_end_of_a_chapter(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (book, view) = (Reads::default(), ReadingView::Scroll);
+    voiceover_at(cx, book, view, (1, 2900), |vo| {
+        vo.act(|reader, cx| {
+            let end = reader.model.chapter_end(1).map(|end| (1, end));
+            let mut steps = 0..200;
+            while steps.next().is_some() && reader.model.first_line_in_view() != end {
+                reader.scroll_by(10.0, cx);
+            }
+            assert_eq!(reader.model.first_line_in_view(), end);
+        });
+        vo.assert_a_new_reading_stays();
+    });
+}
+
 fn with_pictures(before: u32) -> Reads {
     Reads {
         pictures: Some((1, before, 2)),
