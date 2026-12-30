@@ -1,19 +1,22 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 
 use crate::{BookId, Entry, LibraryId, Timestamp};
 
 pub fn word_key(term: &str) -> String {
-    term.replace(ryn_parse::chars::is_invisible_in_word, "")
+    let key = term
+        .replace(ryn_parse::chars::is_invisible_in_word, "")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .replace(['’', '‘'], "'")
-        .to_lowercase()
-        .nfc()
-        .collect()
+        .to_lowercase();
+    if is_nfc_quick(key.chars()) == IsNormalized::Yes {
+        return key;
+    }
+    key.nfc().collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

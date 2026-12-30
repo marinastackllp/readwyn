@@ -113,20 +113,25 @@ fn fuzz_a_zip_whose_entries_share_one_stream_is_refused() {
 
 #[test]
 fn fuzz_nested_metadata_elements_end_in_time() {
+    // The tree has at most 256 levels: a walk of the subtree of each element takes ten times the
+    // budget.
     let opf = format!(
         "<package version=\"2.0\" unique-identifier=\"id\"><metadata>{}x",
-        "<dc:title>".repeat(10_000)
+        "<dc:title>".repeat(4_000)
     );
     let zip = zip_of(&[
         ("mimetype", b"application/epub+zip".as_slice()),
         ("content.opf", opf.as_bytes()),
     ]);
-    ends_in_time("convert of nested metadata elements", move || {
-        let package = convert(&zip, Kind::Epub2).expect("the package reads");
-        let titles = package.metadata.dc.iter().filter(|d| d.name == "title");
-        let titles: Vec<_> = titles.map(|d| d.value.as_str()).collect();
-        assert_eq!(titles, ["x"], "only the outer element takes the text");
-    });
+    let package = ryn_test_rules::cpu::within_on_stack(
+        CONVERT_STACK,
+        Duration::from_millis(150),
+        "convert of nested metadata elements",
+        move || convert(&zip, Kind::Epub2).expect("the package reads"),
+    );
+    let titles = package.metadata.dc.iter().filter(|d| d.name == "title");
+    let titles: Vec<_> = titles.map(|d| d.value.as_str()).collect();
+    assert_eq!(titles, ["x"], "only the outer element takes the text");
 }
 
 #[test]

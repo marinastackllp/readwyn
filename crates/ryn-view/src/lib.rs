@@ -33,4 +33,5 @@ pub mod stats;
 pub mod store_order;
 pub mod sync;
 pub mod toasts;
+pub mod undos;
 pub mod update;

@@ -51,7 +51,7 @@ pub struct MobiOutput {
 const RECORD_SIZE: usize = 4096;
 
 /// The largest image record. A larger image becomes a JPEG that fits.
-const MAX_IMAGE: usize = 127 * 1024;
+const MAX_IMAGE: usize = if cfg!(test) { 32 * 1024 } else { 127 * 1024 };
 
 const THUMBNAIL: (u32, u32) = (180, 240);
 

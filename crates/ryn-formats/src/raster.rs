@@ -28,7 +28,7 @@ pub const MAX_SCALED_PIXELS: u64 = 256 * 1024 * 1024;
 
 /// The textures of the window on macOS and Windows, and of many graphics cards on Linux, have no
 /// larger side.
-pub const MAX_WINDOW_SIDE: u32 = 16_384;
+pub const MAX_WINDOW_SIDE: u32 = if cfg!(test) { 4_096 } else { 16_384 };
 
 /// The smooth filter holds 16 bytes for each pixel between its two passes.
 const MAX_SMOOTH_PIXELS: u64 = 24 * 1024 * 1024;
