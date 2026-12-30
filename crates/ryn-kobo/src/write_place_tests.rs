@@ -7,19 +7,23 @@ const BOOK: &str = "Books/A - B.kepub.epub";
 const VOLUME: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
 fn device() -> (tempfile::TempDir, KoboDevice) {
-    let root = tempfile::tempdir().unwrap();
-    let mount = root.path().join("KOBOeReader");
-    let mut book = KoboBook::new(BOOK, "B", "A");
-    book.chapters = (1..=3)
-        .map(|n| (format!("OEBPS/text/chapter{n}.xhtml"), None))
-        .collect();
-    write_device_at(&mount, &[book], &KoboLayout::owners_libra_colour());
     let mut spec = BookSpec::new("B", "A");
     spec.chapters = (1..=3)
         .map(|n| vec![format!("Chapter {n} has these words. ").repeat(20)])
         .collect();
+    device_with(&spec)
+}
+
+fn device_with(spec: &BookSpec) -> (tempfile::TempDir, KoboDevice) {
+    let root = tempfile::tempdir().unwrap();
+    let mount = root.path().join("KOBOeReader");
+    let mut book = KoboBook::new(BOOK, "B", "A");
+    book.chapters = (1..=spec.chapters.len())
+        .map(|n| (format!("OEBPS/text/chapter{n}.xhtml"), None))
+        .collect();
+    write_device_at(&mount, &[book], &KoboLayout::owners_libra_colour());
     let epub = root.path().join("B.epub");
-    fs::write(&epub, books::epub(&spec)).unwrap();
+    fs::write(&epub, books::epub(spec)).unwrap();
     let details = PackageDetails {
         title: "B".into(),
         authors: vec!["A".into()],
@@ -90,4 +94,26 @@ fn a_book_file_that_does_not_read_keeps_the_place_and_takes_the_progress() {
     let (chapter, _, percent) = place(&device);
     assert_eq!(chapter, None);
     assert_eq!(percent, 50);
+}
+
+#[test]
+fn progress_in_a_book_of_pictures_moves_the_place_to_the_picture_at_the_progress() {
+    let mut spec = BookSpec::new("B", "A");
+    spec.chapters = vec![vec![]; 5];
+    spec.images = vec![(
+        "page.jpg".to_owned(),
+        books::cover_jpeg([200, 30, 30], [30, 30, 200]),
+    )];
+    let picture = "<div><img src=\"../images/page.jpg\"/></div>";
+    spec.blocks = (0..5)
+        .map(|chapter| (chapter, 0, picture.repeat(2)))
+        .collect();
+    let (root, device) = device_with(&spec);
+    let backups = root.path().join("backups");
+    for (percent, chapter, share) in [(20, 2, 0.0), (50, 3, 0.5), (90, 5, 0.5), (100, 5, 1.0)] {
+        progress(&device, &backups, percent);
+        let path = format!("{}!!OEBPS/text/chapter{chapter}.xhtml", &VOLUME[7..]);
+        let (at, at_share, _) = place(&device);
+        assert_eq!((at, at_share), (Some(path), Some(share)), "{percent} %");
+    }
 }

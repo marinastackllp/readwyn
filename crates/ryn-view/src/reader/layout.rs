@@ -594,7 +594,15 @@ impl ChapterLayout {
             || self.pages.last().is_some_and(|p| p.end > offset)
     }
 
+    /// 0 is the start, also of a chapter without text and pictures.
+    pub fn ends_at(&self, offset: u32) -> bool {
+        self.complete && offset > 0 && self.pages.iter().all(|page| page.end <= offset)
+    }
+
     pub fn page_for_offset(&self, offset: u32) -> usize {
+        if self.ends_at(offset) {
+            return self.pages.len().saturating_sub(1);
+        }
         let after = page_holding(self.pages.iter().map(|p| p.start), offset);
         let reached = self.pages.get(after).map_or(0, |p| p.start);
         if reached == offset {
@@ -3462,7 +3470,10 @@ fn with_offsets(mut page: Page, length: u32, last_end: &mut u32) -> Page {
         .lines
         .iter()
         .flat_map(|l| &l.fragments)
-        .map(Fragment::end)
+        .map(|f| {
+            let is_empty_line = f.start >= length && f.text.trim().is_empty();
+            if is_empty_line { f.start } else { f.end() }
+        })
         .chain(
             page.images
                 .iter()

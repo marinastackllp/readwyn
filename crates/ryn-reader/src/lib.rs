@@ -215,13 +215,8 @@ impl ReaderDoc {
         &self.spine
     }
 
-    /// The offset of the end of each chapter. A chapter without text and pictures has the end 1: at
-    /// 0, its end would be its start.
     pub fn chapter_lengths(&self) -> Vec<u32> {
-        self.spine
-            .iter()
-            .map(|p| self.text.chapter(p).map_or(0, |c| c.end().max(1) as u32))
-            .collect()
+        self.text.chapter_ends()
     }
 
     pub fn toc(&self) -> &[TocEntry] {

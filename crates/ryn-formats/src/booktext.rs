@@ -870,11 +870,11 @@ impl ChapterText {
         self.len() + usize::from(!self.is_empty())
     }
 
-    /// The offset of the end of the chapter. Each picture after the last text takes one offset, so
-    /// its place is not the end.
-    pub fn end(&self) -> usize {
+    /// Each picture after the last text takes one offset, so its place is not the end. A chapter
+    /// without text and pictures has the end 1: at 0, its end would be its start.
+    fn end(&self) -> usize {
         match self.pictures_after_text {
-            0 => self.len(),
+            0 => self.len().max(1),
             pictures => self.offset_after_text() + pictures,
         }
     }
@@ -1962,6 +1962,13 @@ impl BookText {
 
     pub fn spine(&self) -> &[String] {
         &self.spine
+    }
+
+    /// The offset of the end of each chapter of the spine. The places of a book count in these
+    /// lengths, not in the lengths of the texts: a book of pictures has no text.
+    pub fn chapter_ends(&self) -> Vec<u32> {
+        let end = |path: &String| self.chapter(path).map_or(0, |c| c.end() as u32);
+        self.spine.iter().map(end).collect()
     }
 
     pub fn chapter_by_text(&self, chapter: &ChapterText) -> Option<&str> {

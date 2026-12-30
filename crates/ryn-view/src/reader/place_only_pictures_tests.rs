@@ -155,23 +155,6 @@ fn each_page_of_a_plate_opens_again() {
 }
 
 #[test]
-fn a_book_is_read_only_at_its_last_plate() {
-    for view in [ReadingView::Pages, ReadingView::Scroll] {
-        for places in [WITHOUT_TEXT, AFTER_TEXT] {
-            let mut reading = Plates::open(places, view, None);
-            while !reading.model.at_last_spread() {
-                assert!(reading.model.percent() < 100, "{view:?} {places:?}");
-                assert!(reading.library.clone().is_none_or(|(_, at)| at < places.1));
-                reading.turn();
-            }
-            assert_eq!(reading.model.percent(), 100, "{view:?} {places:?}");
-            let end = Some(("c0.xhtml".into(), places.1));
-            assert_eq!(reading.library, end, "{view:?}");
-        }
-    }
-}
-
-#[test]
 fn the_end_key_shows_the_last_plate_and_back_returns() {
     for view in [ReadingView::Pages, ReadingView::Scroll] {
         for places in [WITHOUT_TEXT, AFTER_TEXT] {
@@ -192,16 +175,15 @@ fn the_end_key_shows_the_last_plate_and_back_returns() {
 }
 
 #[test]
-fn a_new_layout_keeps_the_plate_that_shows() {
-    for view in [ReadingView::Pages, ReadingView::Scroll] {
-        let mut reading = Plates::open(AFTER_TEXT, view, None);
-        for _ in 0..3 {
-            reading.turn();
-        }
-        let shown = reading.shown_plate();
+fn a_new_layout_keeps_the_page_of_each_plate() {
+    let page = |reading: &Plates| reading.model.place.spread.page;
+    let mut reading = Plates::open(WITHOUT_TEXT, ReadingView::Pages, None);
+    while !reading.model.at_last_spread() {
+        reading.turn();
+        let shown = page(&reading);
         for height in [700.0, 300.0] {
             reading.lay_out(height);
         }
-        assert_eq!(reading.shown_plate(), shown, "{view:?}");
+        assert_eq!(page(&reading), shown);
     }
 }

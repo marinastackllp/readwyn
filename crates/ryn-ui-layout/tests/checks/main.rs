@@ -130,6 +130,7 @@ mod reader_highlight_undo;
 mod reader_highlights;
 mod reader_hold_then_drag;
 mod reader_jump_back;
+mod reader_last_pictures;
 mod reader_late_open;
 mod reader_listen_download;
 mod reader_listen_pictures;

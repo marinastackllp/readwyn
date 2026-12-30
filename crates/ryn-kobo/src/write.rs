@@ -1201,11 +1201,7 @@ impl KoboDevice {
             return None;
         }
         let text = ryn_formats::BookText::open(&file).ok()?;
-        let lengths: Vec<u32> = text
-            .spine()
-            .iter()
-            .map(|entry| text.chapter(entry).map_or(0, |c| c.len() as u32))
-            .collect();
+        let lengths = text.chapter_ends();
         let share = f32::from(percent.min(100)) / 100.0;
         let (index, offset) = ryn_api::reading_place::place_at_share(share, &lengths);
         let entry = text.spine().get(index as usize)?;

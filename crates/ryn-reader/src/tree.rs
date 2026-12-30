@@ -1694,14 +1694,25 @@ impl<'a> Builder<'a> {
         }));
     }
 
-    /// A picture that does not show takes its offset too: the places of the others stay if it shows
-    /// later.
+    /// A picture whose file is missing takes its offset too: the places of the others stay if it
+    /// shows later.
     fn next_picture_offset(&mut self, position: usize) -> usize {
         let Some(text) = self.text.filter(|text| position >= text.len()) else {
             return position;
         };
         self.pictures_after_text += 1;
         text.offset_after_text() + self.pictures_after_text - 1
+    }
+
+    /// An empty line after a picture has the offset of the next picture, or of the end. At the end
+    /// of the text, its place would be before the picture.
+    fn empty_line_offset(&self, position: usize) -> usize {
+        match self.text {
+            Some(text) if self.pictures_after_text > 0 => {
+                text.offset_after_text() + self.pictures_after_text
+            }
+            _ => position,
+        }
     }
 
     fn open_special(
@@ -2401,6 +2412,11 @@ impl<'a> Builder<'a> {
         if let Some((space, ink)) = self.pending_space.take() {
             self.push_char(' ', space, ink, None);
         }
+        let position = if c.is_whitespace() {
+            self.empty_line_offset(position)
+        } else {
+            position
+        };
         let before = self.pending_generated.take().map(|g| g.text);
         if before.is_none() && self.extend_run(c, position) {
             return;

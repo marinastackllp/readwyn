@@ -19,7 +19,6 @@ pub fn percent_at(lengths: &[u32], chapter: u32, offset: u32) -> u64 {
     (before * 100).checked_div(total).unwrap_or(0)
 }
 
-/// 0 for a chapter that the book does not have.
 pub fn end_of_chapter(lengths: &[u32], chapter: u32) -> u32 {
     lengths.get(chapter as usize).copied().unwrap_or(0)
 }
