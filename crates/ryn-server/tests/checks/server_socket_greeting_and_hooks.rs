@@ -200,14 +200,13 @@ fn mut_stop_closes_the_port_and_the_socket() {
 
 #[test]
 fn mut_release_gives_up_the_lock_of_the_libraries() {
+    ryn_test_rules::own_process!();
     let (_dir, server, app_support) = server(false);
     assert!(server.holds_libraries());
     assert!(LibraryLock::try_take(&app_support).unwrap().is_none());
     server.release();
     assert!(!server.holds_libraries());
-    drop(ryn_test_rules::waits::until_the_lock_is_free(|| {
-        LibraryLock::try_take(&app_support).unwrap()
-    }));
+    assert!(LibraryLock::try_take(&app_support).unwrap().is_some());
     let (mut mine, theirs) = UnixStream::pair().unwrap();
     let served = server.clone();
     std::thread::spawn(move || {
