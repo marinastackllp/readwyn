@@ -1038,6 +1038,7 @@ fn names_of(pass: &Pass) -> Vec<String> {
         Names::All => vec!["all".into()],
         Names::Except(names) => vec![format!("all but {names:?}")],
         Names::Binaries(binaries) => vec![format!("binaries {binaries:?}")],
+        Names::OfCommand(names, _) => names.clone(),
     }
 }
 
