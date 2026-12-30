@@ -671,7 +671,6 @@ fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 
 type Pressed = Box<dyn Fn() -> usize>;
 
-/// Undo on the page of Library health, or Eject device on the page of a book.
 fn a_focused_button_of_a_toast<'a>(
     cx: &'a mut TestAppContext,
     button: &str,

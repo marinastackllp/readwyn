@@ -988,7 +988,6 @@ fn around_button(focus: &FocusHandle, button: Stateful<Div>) -> Div {
         .flex_none()
         .a11y(not_live())
         .track_focus(focus)
-        // This handle takes the focus before the listener of the toast can prevent it.
         .on_any_mouse_down(|_, window, _| window.prevent_default())
         .child(button)
 }
