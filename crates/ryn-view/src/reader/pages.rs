@@ -432,11 +432,17 @@ impl ReaderModel {
 
     /// The contents panel can make one page of a spread of two and keep the layout key. The page
     /// of the old spread is still the one of the place here. `true`: another number of pages shows.
+    /// A turn that runs ends first: else its page counts in a spread that never showed it.
     fn follow_spread_pages(&mut self, per: usize) -> bool {
-        let before = self.pages.spread_pages.replace(per);
-        if before.is_none_or(|before| before == per) || self.place.turn.is_some() {
+        let Some(before) = self.pages.spread_pages.filter(|&before| before != per) else {
+            self.pages.spread_pages = Some(per);
             return false;
+        };
+        if self.place.turn.is_some() {
+            self.finish_turn_in_old_layout();
+            self.follow_caret(before);
         }
+        self.pages.spread_pages = Some(per);
         if self.place.target().is_none()
             && let Some((chapter, offset)) = self.place_to_show()
             && let Some(layout) = self.pages.layouts.get(&chapter).cloned()

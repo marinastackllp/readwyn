@@ -122,6 +122,12 @@ impl Reading {
         self.lay_out();
     }
 
+    /// As the contents panel: the settings and the layout stay.
+    pub(super) fn show_pages(&mut self, pages: usize) {
+        self.geometry.pages = pages;
+        self.frame();
+    }
+
     pub(super) fn resize(&mut self, characters: u32) {
         let old = self.model.pages.layout_key.expect("a layout");
         let height = PAGE_HEIGHT * characters as f32 / old.font_size;
