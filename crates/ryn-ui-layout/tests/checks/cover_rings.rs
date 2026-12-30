@@ -61,9 +61,9 @@ pub fn assert_rings(
 
     let gaps = borders_round(&quads, picture, gap);
     assert!(!gaps.is_empty(), "no gap round {name}");
-    for border in gaps {
+    for border in &gaps {
         let width = f(border.border_widths.left);
-        assert!((2. ..4.).contains(&width), "the gap is {width} px wide");
+        assert_eq!(width, 3., "2 px of gap, and 1 px under the ring");
         assert!(
             same(edges(border.bounds, -width), edges(picture, 0.)),
             "the inner edge of the gap {:?} is not the edge of {name} {picture:?} at {scale}",
@@ -84,6 +84,11 @@ pub fn assert_rings(
 
     let rings = borders_round(&quads, picture, ring);
     assert!(!rings.is_empty(), "no ring round {name}");
+    let place = |border: &PaintQuad| quads.iter().position(|q| std::ptr::eq(q, border));
+    assert!(
+        gaps.iter().map(|q| place(q)).max() < rings.iter().map(|q| place(q)).min(),
+        "the gap covers the ring of {name}"
+    );
     for border in rings {
         assert!(
             same(edges(border.bounds, 0.), edges(picture, 4.)),
@@ -219,8 +224,7 @@ fn the_ring_of_a_new_cover_shows_a_round_gap_inside_the_accent_and_moves_nothing
 }
 
 /// `design/quire/EditDetailsSpineDark.dc.html`: a spine of radius 2 px.
-#[test]
-fn the_ring_of_a_new_spine_is_round() {
+fn the_ring_of_a_new_spine_is_round(scale: (f32, LargerText)) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = edit_sheet(&mut cx, Scheme::Dark);
     update(&view, vcx, |v, window, cx| {
@@ -228,14 +232,27 @@ fn the_ring_of_a_new_spine_is_round() {
         v.load_spine(SpineSource::File("/images/spine.png".into()), cx);
     });
     let colors = &Theme::of(true, Accent::default()).colors;
-    for scale in FRACTIONS {
-        show_at(vcx, scale);
-        update(&view, vcx, |v, _, cx| {
-            v.scroll_edit_to_end();
-            cx.notify();
-        });
-        assert_rings(vcx, "edit-spine-picture", [colors.panel, colors.accent], 2.);
-    }
+    show_at(vcx, scale);
+    update(&view, vcx, |v, _, cx| {
+        v.scroll_edit_to_end();
+        cx.notify();
+    });
+    assert_rings(vcx, "edit-spine-picture", [colors.panel, colors.accent], 2.);
+}
+
+#[test]
+fn the_ring_of_a_new_spine_is_round_at_125_percent() {
+    the_ring_of_a_new_spine_is_round(FRACTIONS[0]);
+}
+
+#[test]
+fn the_ring_of_a_new_spine_is_round_at_150_percent() {
+    the_ring_of_a_new_spine_is_round(FRACTIONS[1]);
+}
+
+#[test]
+fn the_ring_of_a_new_spine_is_round_with_larger_text() {
+    the_ring_of_a_new_spine_is_round(FRACTIONS[2]);
 }
 
 /// `design/quire/ReaderHighContrast.dc.html`: a tile of radius 9 px.
