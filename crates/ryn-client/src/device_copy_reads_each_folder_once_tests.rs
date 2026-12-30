@@ -45,8 +45,6 @@ fn fix_the_copy_of_many_books_reads_each_folder_once() {
         "each book, by the name on the device"
     );
 
-    // The disk of a computer can need more time for each file than the work itself, so no limit on
-    // the clock tells a square from a slow disk.
     let made = Cell::new(0);
     ryn_test_rules::cpu::assert_linear(
         "the copy of books whose files are named in NFD",

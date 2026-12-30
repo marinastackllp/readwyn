@@ -60,7 +60,6 @@ fn device_with(root: PathBuf, on_device: usize) -> Device {
     }
 }
 
-/// A tenth of the books of the device changed, and as many are new.
 fn send(device: Device) -> Device {
     let mut sent = SentFiles::default();
     let details = PackageDetails::default();
@@ -96,8 +95,6 @@ fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
     }
     assert_eq!(fs::read_dir(&device.books).unwrap().count(), 22);
 
-    // The disk of a computer can need more time for each write than the work itself, so no limit on
-    // the clock tells a square from a slow disk.
     let made = Cell::new(0);
     ryn_test_rules::cpu::assert_linear(
         "the send to a Kobo whose files are named in NFD",
