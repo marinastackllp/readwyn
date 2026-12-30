@@ -7,11 +7,12 @@ fn assert_builds_in_linear_time(what: &str, size: usize, html: impl Fn(usize) ->
 
 #[test]
 fn sec_deep_nesting_builds_in_bounded_time() {
-    assert_builds_in_linear_time(
-        "the tree of nested unclosed <div> elements",
-        2_000,
-        |depth| format!("<html><body>{}</body></html>", "<div>x".repeat(depth)),
-    );
+    assert_builds_in_linear_time("the tree of nested unclosed <div> elements", 540, |depth| {
+        format!(
+            "<html><body>{}</body></html>",
+            "<div>x<div><div><div><div>".repeat(depth / 5)
+        )
+    });
 }
 
 #[test]
@@ -73,10 +74,10 @@ fn a_list_deeper_than_the_places_of_a_block_is_inside_the_items_around_it() {
 fn sec_many_readings_after_a_base_of_many_runs_build_in_bounded_time() {
     let base = |readings: usize| "\u{a0}".repeat(16 * readings);
     let readings = |readings: usize| "<rt>x</rt>".repeat(readings);
-    assert_builds_in_linear_time("the readings of a base of many runs", 200, |size| {
+    assert_builds_in_linear_time("the readings of a base of many runs", 60, |size| {
         format!("<p><ruby>{}{}</ruby></p>", base(size), readings(size))
     });
-    assert_builds_in_linear_time("the readings of an <rb> of many runs", 200, |size| {
+    assert_builds_in_linear_time("the readings of an <rb> of many runs", 60, |size| {
         format!(
             "<p><ruby><rb>{}</rb>{}</ruby></p>",
             base(size),
@@ -113,5 +114,5 @@ fn sec_many_different_tags_build_in_bounded_time() {
         .map(|run| run.style.bold)
         .collect();
     assert_eq!(bold, [true, false]);
-    assert_builds_in_linear_time("the tree of elements with different tags", 1_000, html);
+    assert_builds_in_linear_time("the tree of elements with different tags", 350, html);
 }

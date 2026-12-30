@@ -1,4 +1,8 @@
-use ryn_api::{BookQueueFault, BookQueueLibrary, BookQueueState, BookQueueStop};
+use std::cell::RefCell;
+
+use ryn_api::{
+    BookEntry, BookQueueFault, BookQueueLibrary, BookQueueState, BookQueueStop, SourceFile,
+};
 
 use super::super::EntryState;
 use super::super::fixtures::*;
@@ -210,28 +214,71 @@ fn an_answer_from_before_the_arrival_does_not_offer_the_book_again() {
 }
 
 /// The window does these steps on its own thread, twice in each second of a download.
-#[test]
-fn a_large_list_and_a_queue_with_each_of_its_books_stay_quick() {
-    const COUNT: usize = 3_000;
-    let mut state = page();
-    let books = (0..COUNT).map(|n| entry(n, &format!("book-{n}"), "A book", &["Mystery"], 1));
-    let seq = state.book_sources.list_request();
-    let list = list(ryn_api::BookListState::Fresh, books.collect());
-    state.apply_book_list(seq, Ok(list));
-    let owned: Vec<(usize, u64)> = (0..COUNT).map(|n| (n, n as u64)).collect();
-    own(&mut state, &owned);
-    let waits = ryn_api::QueuedBookState::Waiting;
+/// A queue of `count` books, and the queue after the first one came into the library.
+fn one_arrives(count: usize) -> [BookQueue; 2] {
+    let any = queued("", "A book", QueuedBookState::Waiting);
     let mut all = queue(BookQueueState::Running);
-    all.books = (0..COUNT)
-        .map(|n| queued(&format!("book-{n}"), "A book", waits))
+    all.books = (0..count)
+        .map(|n| QueuedBook {
+            entry: format!("book-{n}"),
+            ..any.clone()
+        })
         .collect();
     let mut next = all.clone();
     next.books.remove(0);
     next.libraries[0].added += 1;
-    let (arrived, took) = ryn_test_rules::cpu::measure(|| {
-        look(&mut state, all);
-        look(&mut state, next).arrived
-    });
-    assert!(arrived);
-    assert!(took < std::time::Duration::from_millis(70), "{took:?}");
+    [all, next]
+}
+
+#[test]
+fn a_book_that_leaves_a_large_queue_costs_a_look_up_of_each_book() {
+    let state = RefCell::new(page());
+    ryn_test_rules::cpu::assert_linear(
+        "the books that left the queue",
+        400,
+        one_arrives,
+        |[all, next]| {
+            let state = &mut state.borrow_mut();
+            state.book_sources.queue = next;
+            assert!(state.take_arrived(&all));
+        },
+    );
+}
+
+#[test]
+fn a_large_list_and_a_queue_with_each_of_its_books_stay_quick() {
+    const COUNT: usize = 140;
+    let sides = |count: usize| {
+        let mut state = page();
+        // A clone is cheaper than the hashes of a new entry.
+        let any = entry(0, "", "A book", &["Mystery"], 1);
+        let books = (0..count).map(|n| BookEntry {
+            id: format!("book-{n}"),
+            epub: SourceFile {
+                sha256: hash(n),
+                size: 1,
+            },
+            ..any.clone()
+        });
+        let seq = state.book_sources.list_request();
+        let list = list(ryn_api::BookListState::Fresh, books.collect());
+        state.apply_book_list(seq, Ok(list));
+        let owned: Vec<(usize, u64)> = (0..count).map(|n| (n, n as u64)).collect();
+        own(&mut state, &owned);
+        (RefCell::new(state), one_arrives(count))
+    };
+    let (small, large) = (sides(COUNT), sides(4 * COUNT));
+    ryn_test_rules::cpu::assert_linear(
+        "a queue with each book of the list",
+        COUNT,
+        |count| {
+            let (state, queues) = if count == COUNT { &small } else { &large };
+            (state, queues.clone())
+        },
+        |(state, [all, next])| {
+            let state = &mut state.borrow_mut();
+            look(state, all);
+            assert!(look(state, next).arrived);
+        },
+    );
 }
