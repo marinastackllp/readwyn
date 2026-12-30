@@ -57,7 +57,6 @@ impl ApiError {
         self
     }
 
-    /// The error is a [`crate::fault::Fault`] whose cause is known.
     pub fn is_known_fault(&self) -> bool {
         use ErrorMark::{DeviceGone, DiskFull, KnownFault};
         matches!(self.mark, Some(DeviceGone | DiskFull | KnownFault))
