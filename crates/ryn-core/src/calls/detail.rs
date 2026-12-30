@@ -27,7 +27,7 @@ impl DetailCalls for Core {
                         details::edit_events_with_cover(store.blobs(), book, &current, edit, None)?;
                     Ok((current, events))
                 })?;
-                crate::speech::voice_after(current, &events)
+                ryn_add::voice::voice_after(current, &events)
             }
             None => None,
         };
@@ -53,7 +53,7 @@ impl DetailCalls for Core {
                 // The language of the book changed after the detection above.
                 let voice = voice
                     .take()
-                    .or_else(|| crate::speech::voice_after(current, &events));
+                    .or_else(|| ryn_add::voice::voice_after(current, &events));
                 events.extend(voice);
             }
             ryn_host::store::append(store, events)?;
