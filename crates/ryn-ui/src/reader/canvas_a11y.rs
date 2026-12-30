@@ -46,6 +46,8 @@ pub struct ChapterText {
     pub shown: Vec<(usize, Vec<CanvasLink>)>,
     /// `None`: the start of the first line of this page.
     pub caret: Option<u32>,
+    /// See `ReaderModel::reads_on_from`.
+    pub reads_on_from: Option<u32>,
     pub on_reach: OnReach,
 }
 
@@ -1140,6 +1142,7 @@ impl PageCanvas {
         // The caret at the start of a line whose first word went to the line before: it wins over
         // the run that holds the word.
         let mut line_caret: Option<(u64, usize)> = None;
+        let mut reads_on: Option<(u64, usize)> = None;
         let last = text.layout.pages.len().saturating_sub(1);
         let mut end_run: Option<(u64, usize)> = None;
         for (index, page) in text.layout.pages.iter().enumerate() {
@@ -1186,12 +1189,18 @@ impl PageCanvas {
             if line_caret.is_none() {
                 line_caret = caret_at_line_start(&page_runs, text.caret);
             }
-            if caret.is_none() {
-                caret = caret_in(&page_runs, text.caret).or_else(|| {
+            let caret_on_page = |caret: Option<u32>| {
+                caret_in(&page_runs, caret).or_else(|| {
                     is_blank(&text.layout.pages, index)
-                        .then(|| no_text_caret(page, text.chapter, text.caret))
+                        .then(|| no_text_caret(page, text.chapter, caret))
                         .flatten()
-                });
+                })
+            };
+            if caret.is_none() {
+                caret = caret_on_page(text.caret);
+            }
+            if reads_on.is_none() && text.reads_on_from.is_some() {
+                reads_on = caret_on_page(text.reads_on_from);
             }
             if index == last {
                 end_run = run_end(&page_runs);
@@ -1214,8 +1223,8 @@ impl PageCanvas {
         let caret = line_caret
             .or(caret)
             .or_else(|| end_run.filter(|_| caret_at_end(&text.layout, text.caret)));
-        let caret = caret.or_else(|| {
-            let offset = text.caret?;
+        let caret_beyond = |offset: Option<u32>| {
+            let offset = offset?;
             let index = text.layout.page_for_offset(offset);
             let page = text.layout.pages.get(index)?;
             let before = index
@@ -1229,9 +1238,12 @@ impl PageCanvas {
                     .then(|| no_text_caret(page, text.chapter, Some(offset)))
                     .flatten()
             })
-        });
-        if let Some((key, character)) = caret {
+        };
+        if let Some((key, character)) = caret.or_else(|| caret_beyond(text.caret)) {
             window.a11y_caret_at(key, character);
+        }
+        if let Some((key, _)) = reads_on.or_else(|| caret_beyond(text.reads_on_from)) {
+            window.a11y_reads_on_from(key);
         }
         window.a11y_end();
     }

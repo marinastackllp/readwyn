@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use super::continuous::PicturePlace;
 use super::geometry::Geometry;
+use super::held::{CaretKeep, PlacedCaret};
 use super::layout::{ChapterLayout, Line, Measure, Need, Page, PlacedImage};
 use super::model::{ReaderModel, SpreadRef};
 
@@ -577,6 +578,11 @@ impl ReaderModel {
     }
 
     pub fn scroll_by(&mut self, dy: f32) -> bool {
+        self.scroll_by_with(dy, true)
+    }
+
+    /// `moves_caret`: see [`ReaderModel::begin_turn_with`].
+    pub fn scroll_by_with(&mut self, dy: f32, moves_caret: bool) -> bool {
         let Some(geometry) = self.pages.geometry.filter(|g| g.scroll) else {
             return false;
         };
@@ -590,10 +596,56 @@ impl ReaderModel {
         }
         self.leave_kept_jump();
         self.listen.page_moved();
+        if !moves_caret {
+            // Without a caret, the document puts it on the first line in view.
+            if self.place.a11y_caret.is_none() {
+                self.place.place_caret(self.first_line_in_view());
+            }
+        }
+        let placed = self.place.placed_caret();
         self.set_column_place(moved);
-        self.place.move_by_scroll(dy > 0.0);
+        self.place.held.turn(dy > 0.0);
+        self.move_caret_with_scroll(placed, moves_caret);
         self.keep_reading_position();
         true
+    }
+
+    /// A caret that stays behind is an old place: a screen reader that reads on from it brings that
+    /// place back.
+    fn move_caret_with_scroll(&mut self, placed: Option<PlacedCaret>, moves_caret: bool) {
+        let Some((chapter, offset)) = self.place.a11y_caret else {
+            return;
+        };
+        let stays = if moves_caret {
+            placed.is_none() && self.spread_holds(chapter, offset, 1)
+        } else {
+            chapter == self.place.spread.chapter
+        };
+        if stays {
+            self.place.held.leave_placed_caret(placed);
+        } else {
+            self.place.place_caret(self.first_line_in_view());
+        }
+    }
+
+    /// The view also moves without a scroll: a window size and the end of a look move it.
+    fn keep_placed_caret_in_view(&mut self) {
+        if self.place.target().is_some() || self.place.held.caret() == CaretKeep::CanBeOld {
+            return;
+        }
+        let Some(first) = self.first_line_in_view() else {
+            return;
+        };
+        let column = self.column();
+        let line = |(chapter, offset)| column.line_at(chapter, offset);
+        let place = self.place_to_show();
+        let place = place.filter(|place| line(*place) == line(first));
+        self.place.place_caret(place.or(Some(first)));
+    }
+
+    pub fn first_line_in_view(&self) -> Option<(u32, u32)> {
+        let place = self.column_place();
+        Some((place.chapter, self.column().text_offset(place)?))
     }
 
     pub fn column_stays(&self, chapter: u32, offset: u32) -> bool {
@@ -664,7 +716,11 @@ impl ReaderModel {
         if let (Some(first), Some(last)) = (strips.first(), strips.last()) {
             self.place.column_chapters = (first.chapter, last.chapter);
         }
-        self.follow_caret(1);
+        if self.place.placed_caret().is_some() {
+            self.keep_placed_caret_in_view();
+        } else {
+            self.follow_caret(1);
+        }
         self.keep_reading_position();
         self.forget_far_chapters();
     }

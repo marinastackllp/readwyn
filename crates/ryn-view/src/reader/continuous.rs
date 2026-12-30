@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use super::flow::{Place, SCROLL_PAGE_HEIGHT};
+use super::held::CaretKeep;
 use super::layout::PlacedImage;
 use super::model::{ReaderModel, SpreadRef};
 
@@ -214,6 +215,48 @@ impl ReaderModel {
     pub(super) fn on_last_line(&self, chapter: u32, offset: u32, by: ReadBy) -> bool {
         let skips = |image: &PlacedImage| by == ReadBy::Voice || image.is_decoration();
         self.column().is_last_line(chapter, offset, skips)
+    }
+
+    /// Call it before the move of a reading that puts no caret. The document showed the caret at the
+    /// start of the page, which can be before the place.
+    pub fn pin_caret(&mut self) {
+        if self.place.a11y_caret.is_none()
+            && let Some(start) = self.current_offset()
+        {
+            let chapter = self.place.spread.chapter;
+            self.place.place_caret(Some((chapter, start)));
+        }
+    }
+
+    /// Call it after the move of that reading.
+    pub fn put_back_caret(&mut self, caret: Option<(u32, u32)>) {
+        if self.place.a11y_caret != caret {
+            self.place.a11y_caret = caret;
+            self.place.held.keep_caret(CaretKeep::CanBeOld);
+        }
+    }
+
+    /// The start of what shows, if a move left the caret behind. Orca reads on from it, and the caret
+    /// stays: after → and ←, Orca says a character for a move of the caret.
+    pub fn reads_on_from(&self) -> Option<(u32, u32)> {
+        let (chapter, caret) = self.place.a11y_caret?;
+        let turn = self.place.turn.map(|turn| turn.to);
+        let old = turn.is_some() || self.place.held.caret() == CaretKeep::CanBeOld;
+        if !old || self.place.target().is_some() || chapter != self.place.spread.chapter {
+            return None;
+        }
+        if self.scrolls() {
+            let behind = !self.spread_holds(chapter, caret, 1);
+            return self.first_line_in_view().filter(|_| behind);
+        }
+        let to = turn.unwrap_or(self.place.spread);
+        let layout = self.pages.layouts.get(&chapter)?;
+        let page = layout.page_for_offset(caret);
+        let shown = to.page..to.page.saturating_add(self.pages.pages_per_spread().max(1));
+        if to.chapter != chapter || shown.contains(&page) {
+            return None;
+        }
+        Some((chapter, layout.pages.get(to.page)?.start))
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the
