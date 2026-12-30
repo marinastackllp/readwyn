@@ -9,6 +9,7 @@ pub mod dbus;
 #[cfg(feature = "deadlock")]
 pub mod deadlock;
 pub mod log;
+pub mod ports;
 pub mod private;
 pub mod process;
 pub mod script;

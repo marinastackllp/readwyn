@@ -9,6 +9,7 @@ use ryn_core::{Core, MemorySecrets, Services};
 use ryn_http::FakeHttp;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::{Clock, StepClock};
+use ryn_test_rules::ports::FIRST_GIVEN_PORT;
 use ryn_test_rules::waits::until_the_lock_is_free;
 
 /// A bounded wait for an event that comes. Only a fault reaches its end.
@@ -89,6 +90,11 @@ impl Home {
             until_the_lock_is_free(|| LibraryLock::try_take(&self.paths.app_support).unwrap());
         let server = Server::with_lock(core, self.clock.clone(), lock, "Mac A".into()).unwrap();
         server.start().unwrap();
+        assert!(
+            server.config().port < FIRST_GIVEN_PORT,
+            "another test can take the port: use `port_to_use_again`"
+        );
+        assert_eq!(server.status().listen_error, None);
         server
     }
 
