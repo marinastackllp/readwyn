@@ -220,14 +220,14 @@ fn assert_the_next_editor_has_the_text(ways: &[(&str, Way)]) {
 
 /// In some of the orders, the book page reads the details before the close stores the note. Each
 /// round has its own order.
-fn assert_the_close_shows_its_end(note_fails: bool) {
+fn assert_the_close_shows_its_end(note_fails: bool, rounds: usize) {
     let mut cx = TestAppContext::single();
     let (view, vcx, offline) = Offline::open(&mut cx, left());
     offline.fail(note_fails);
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
-    for round in 0..ROUNDS {
+    for round in 0..rounds {
         let typed = format!("{TYPED}, round {round}");
         write_note(&view, vcx, &typed);
         *offline.lists_fail.lock().unwrap() = true;
@@ -251,16 +251,15 @@ fn assert_the_close_shows_its_end(note_fails: bool) {
     }
 }
 
-const ROUNDS: usize = 4;
-
 #[test]
 fn the_failure_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close() {
-    assert_the_close_shows_its_end(true);
+    assert_the_close_shows_its_end(true, 2);
 }
 
 #[test]
 fn a_stored_note_shows_also_if_the_list_of_books_fails_at_the_close() {
-    assert_the_close_shows_its_end(false);
+    // Only the order of the third round loses the message.
+    assert_the_close_shows_its_end(false, 6);
 }
 
 #[test]

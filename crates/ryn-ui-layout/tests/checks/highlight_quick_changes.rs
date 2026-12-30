@@ -1,4 +1,5 @@
-use std::sync::mpsc::channel;
+use std::collections::HashSet;
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use common::{Shared, *};
 use gpui::{Context, Entity, TestAppContext, VisualTestContext, Window};
 use ryn_api::HighlightColor::{Blue, Green, Pink, Yellow};
 use ryn_api::*;
+use ryn_test_rules::waits::until_the_other_threads_wait;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderView;
 
@@ -150,21 +152,34 @@ impl Library {
         kept.map(|a| (a.color, a.note.clone()))
     }
 
-    /// The library is slow with the first colour: it ends after the newest change of the app, a
-    /// rating, came to the library. A newer colour that does not wait for it passes it.
-    fn is_slow(&self, view: &View, vcx: &mut VisualTestContext, colours: &[&Marked]) {
-        let ids: Vec<_> = colours.iter().map(|m| m.id.clone()).collect();
+    /// The library is slow with the first colour of each highlight: it ends after the newest change
+    /// of the app, a rating, came to the library. A newer colour that does not wait for it passes it.
+    /// The reply gets a message for each slow colour.
+    fn is_slow(
+        &self,
+        view: &View,
+        vcx: &mut VisualTestContext,
+        colours: &[&Marked],
+    ) -> Receiver<()> {
+        let count = colours.len();
+        let first = Mutex::new(colours.iter().map(|m| m.id.clone()).collect::<HashSet<_>>());
         let (newest, came) = channel();
-        let came = Mutex::new(Some(came));
+        let came = Mutex::new(came);
+        let (ends, ended) = channel();
         *self.on_edit.lock().unwrap() = Some(Arc::new(move |id| {
-            if ids.iter().any(|of| of == id)
-                && let Some(came) = came.lock().unwrap().take()
-            {
-                came.recv_timeout(Duration::from_secs(10)).unwrap();
+            let is_first = first.lock().unwrap().remove(id);
+            if is_first {
+                let came = came.lock().unwrap().recv_timeout(Duration::from_secs(10));
+                came.unwrap();
+                until_the_other_threads_wait();
+                ends.send(()).unwrap();
             }
         }));
-        *self.on_rating.lock().unwrap() = Some(Box::new(move || newest.send(()).unwrap()));
+        *self.on_rating.lock().unwrap() = Some(Box::new(move || {
+            (0..count).for_each(|_| newest.send(()).unwrap());
+        }));
         view.update(vcx, |v, cx| v.set_rating(Some(4), cx));
+        ended
     }
 }
 
@@ -388,8 +403,13 @@ fn wrong(page: Page, then: Then, parts: &[Part]) -> Vec<String> {
             // The end of the app stores the notes before the colours, one at a time.
             let has_note = |m: &Marked| m.case.0.iter().any(|change| matches!(change, Note(_)));
             let colours: Vec<_> = others.into_iter().filter(|m| !has_note(m)).collect();
-            library.is_slow(&view, vcx, &colours);
+            let ended = library.is_slow(&view, vcx, &colours);
             end(then == Then::Quits, view, vcx);
+            // The app does not wait for a colour that a newer one replaced.
+            for _ in &colours {
+                ended.recv_timeout(Duration::from_secs(10)).unwrap();
+            }
+            until_the_other_threads_wait();
         }
     }
     let last = rounds.last().copied().unwrap_or_default();
@@ -414,6 +434,7 @@ fn the_close_of_the_book_keeps_each_of_two_quick_changes_of_a_highlight_in_the_r
 
 #[test]
 fn the_end_of_the_app_keeps_each_of_two_quick_changes_of_a_highlight_in_the_reader() {
+    ryn_test_rules::own_process!();
     check(Page::Reader, Then::Quits, ALL);
 }
 
@@ -429,11 +450,13 @@ fn the_library_keeps_an_undo_of_a_highlight_in_the_tab_highlights() {
 
 #[test]
 fn the_end_of_the_app_keeps_each_of_two_quick_changes_of_a_highlight_in_the_notebook() {
+    ryn_test_rules::own_process!();
     check(Page::Notebook, Then::ClosesWindow, &[Part::Quick]);
 }
 
 #[test]
 fn the_end_of_the_app_keeps_an_undo_of_a_highlight_in_the_notebook() {
+    ryn_test_rules::own_process!();
     check(Page::Notebook, Then::ClosesWindow, &[Part::Undone]);
 }
 
@@ -449,10 +472,12 @@ fn the_library_keeps_an_undo_in_the_tab_highlights_after_a_change_in_the_closed_
 
 #[test]
 fn the_end_of_the_app_keeps_a_change_in_the_tab_highlights_after_one_in_the_closed_reader() {
+    ryn_test_rules::own_process!();
     check(Page::ReaderThenTab, Then::ClosesWindow, &[Part::Quick]);
 }
 
 #[test]
 fn the_end_of_the_app_keeps_an_undo_in_the_tab_highlights_after_a_change_in_the_closed_reader() {
+    ryn_test_rules::own_process!();
     check(Page::ReaderThenTab, Then::ClosesWindow, &[Part::Undone]);
 }

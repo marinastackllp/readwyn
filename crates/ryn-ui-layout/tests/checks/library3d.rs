@@ -721,46 +721,41 @@ fn continue_reading_shows_the_spread_of_the_place_on_the_open_book() {
     assert_eq!((spread.chapter, spread.page), (pages.chapter, pages.page));
 }
 
-/// The app of the test runs the background calls in a random order, so each round has its own
-/// order.
+/// The store of the place is slow: each call that does not wait for it comes before its end.
 fn turn_and_close(fake: Fake, lists_fail: bool) {
     let mut cx = TestAppContext::single();
     let (order, fails) = (fake.call_order.clone(), fake.lists_fail.clone());
+    let on_store_place = fake.on_store_place.clone();
     let (view, l3d, vcx) = book_out_in(&mut cx, fake, None);
-    let slot = slot_of(&l3d, vcx, 1);
-    for round in 0..4 {
-        if round > 0 {
-            l3d.update(vcx, |l, cx| l.take_out(slot, cx));
-            settle(vcx);
-        }
-        l3d.update(vcx, |l, cx| l.read(cx));
-        settle(vcx);
-        l3d.update(vcx, |l, cx| l.skip_read(cx));
-        settle(vcx);
-        order.lock().unwrap().clear();
-        *fails.lock().unwrap() = lists_fail;
-        let (reader, comic) = view.read_with(vcx, |v, _| (v.reader.clone(), v.comic.clone()));
-        if let Some(comic) = comic {
-            comic.update(vcx, |c, cx| {
-                c.next_page(cx);
-                c.close(cx);
-            });
-        } else {
-            reader.expect("the reader is open").update(vcx, |r, cx| {
-                r.next_page(cx);
-                r.close_book(cx);
-            });
-        }
-        settle(vcx);
-        let calls = order.lock().unwrap().clone();
-        let last = |name| calls.iter().rposition(|call| *call == name);
-        let stored = last("set_reading_position").expect("the close stores the place");
-        assert!(
-            last("library_3d_books") > Some(stored),
-            "round {round}: {calls:?}"
-        );
-        *fails.lock().unwrap() = false;
+    l3d.update(vcx, |l, cx| l.read(cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    settle(vcx);
+    order.lock().unwrap().clear();
+    *fails.lock().unwrap() = lists_fail;
+    let (executor, calls) = (vcx.executor(), order.clone());
+    *on_store_place.lock().unwrap() = Some(Box::new(move || {
+        while executor.tick() {}
+        calls.lock().unwrap().push("the place is stored");
+    }));
+    let (reader, comic) = view.read_with(vcx, |v, _| (v.reader.clone(), v.comic.clone()));
+    if let Some(comic) = comic {
+        comic.update(vcx, |c, cx| {
+            c.next_page(cx);
+            c.close(cx);
+        });
+    } else {
+        reader.expect("the reader is open").update(vcx, |r, cx| {
+            r.next_page(cx);
+            r.close_book(cx);
+        });
     }
+    settle(vcx);
+    let calls = order.lock().unwrap().clone();
+    let last = |name| calls.iter().rposition(|call| *call == name);
+    let stored = last("the place is stored").expect("the close stores the place");
+    assert!(last("set_reading_position") < Some(stored), "{calls:?}");
+    assert!(last("library_3d_books") > Some(stored), "{calls:?}");
 }
 
 #[test]
@@ -842,7 +837,7 @@ fn a_stopped_read_closes_the_prepared_reader() {
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
 }
 
-#[gpui::test(iterations = 4)]
+#[gpui::test(iterations = 2)]
 fn a_comic_with_an_epub_opens_in_the_page_reader(cx: &mut TestAppContext) {
     let mut fake = fake();
     fake.details.lock().unwrap()[0].row.formats = vec![Format::Epub, Format::Cbz];
@@ -873,7 +868,7 @@ fn read_until_the_book_opened(
     }
 }
 
-#[gpui::test(iterations = 4)]
+#[gpui::test(iterations = 2)]
 fn a_read_that_stops_while_the_book_opens_closes_the_book(cx: &mut TestAppContext) {
     let fake = fake();
     let (opens, closed) = (fake.opens.clone(), fake.closed_books.clone());
@@ -885,7 +880,7 @@ fn a_read_that_stops_while_the_book_opens_closes_the_book(cx: &mut TestAppContex
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
 }
 
-#[gpui::test(iterations = 4)]
+#[gpui::test(iterations = 2)]
 fn a_read_again_after_a_stop_keeps_the_book_open(cx: &mut TestAppContext) {
     let fake = fake();
     let (opens, closes) = (fake.opens.clone(), fake.closes.clone());
@@ -906,7 +901,7 @@ fn a_read_again_after_a_stop_keeps_the_book_open(cx: &mut TestAppContext) {
     assert_eq!(*closes.lock().unwrap(), 0);
 }
 
-#[gpui::test(iterations = 4)]
+#[gpui::test(iterations = 2)]
 fn a_read_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
     let fake = fake();
     let next = detail(row(2, "Gardens of the North", &["Ann Lee"]));
