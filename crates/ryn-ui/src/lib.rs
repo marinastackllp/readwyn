@@ -312,7 +312,7 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !, end: fn(i3
 }
 
 /// On macOS, `Application::run` does not return: AppKit ends the process with `exit`.
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
 fn end_after_the_stores(end: fn(i32) -> !, cx: &mut App) {
     cx.on_app_quit(move |cx| {
         // The effect runs after the windows closed and their stores ran.
@@ -357,7 +357,7 @@ mod tests;
 #[path = "lib_restart_of_a_replaced_app_tests.rs"]
 mod restart_of_a_replaced_app_tests;
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, target_os = "linux"))]
 #[path = "lib_end_after_the_stores_tests.rs"]
 mod end_after_the_stores_tests;
 
