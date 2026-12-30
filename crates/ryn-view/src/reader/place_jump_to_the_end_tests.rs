@@ -396,7 +396,7 @@ fn a_last_chapter_that_arrives_after_the_turn_is_the_end_of_the_book() {
     assert_eq!(frame(&mut model, two), None, "the chapter did not arrive");
     model.pages.layouts.insert(1, layout(20, 100.0));
     let end = frame(&mut model, two).expect("the end of the book");
-    assert_eq!((end.chapter.as_str(), end.offset), ("c1.xhtml", 20));
+    assert_eq!((end.chapter.as_str(), end.offset), ("c1.xhtml", 40));
     assert_eq!(frame(&mut model, one), None, "a place over the end");
     assert_eq!(model.percent(), 100);
 }

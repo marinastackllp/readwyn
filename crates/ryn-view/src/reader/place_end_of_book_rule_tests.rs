@@ -26,6 +26,8 @@ pub(super) struct Reading {
     geometry: Geometry,
     pub(super) library: Stored,
     pub(super) loaded: bool,
+    /// The characters of the last chapter after its last line, such as hidden text.
+    hidden: u32,
 }
 
 fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
@@ -57,6 +59,16 @@ impl Reading {
         shape: Shape,
         loaded: bool,
     ) -> Reading {
+        Reading::open_hidden(lengths, 0, stored, shape, loaded)
+    }
+
+    pub(super) fn open_hidden(
+        lengths: &[u32],
+        hidden: u32,
+        stored: Stored,
+        shape: Shape,
+        loaded: bool,
+    ) -> Reading {
         let doc = model(ReaderSettings::default(), 300.0).doc;
         let names = (0..lengths.len()).map(|chapter| format!("c{chapter}.xhtml"));
         let book = ReaderBook {
@@ -72,6 +84,7 @@ impl Reading {
             geometry: geometry_of(ReadingView::Pages),
             library: stored,
             loaded,
+            hidden,
         };
         reading.use_shape(shape);
         reading
@@ -88,8 +101,10 @@ impl Reading {
         let characters = (key.font_size * key.height / PAGE_HEIGHT) as u32;
         let lengths = self.model.doc.book.chapter_lengths.clone();
         for (chapter, length) in (0..).zip(lengths) {
-            if self.loaded || chapter + 1 < self.model.doc.book.chapters.len() as u32 {
-                let pages = pages(length, characters);
+            let last = chapter + 1 == self.model.doc.book.chapters.len() as u32;
+            if self.loaded || !last {
+                let end = if last { length - self.hidden } else { length };
+                let pages = pages(end, characters);
                 self.model.pages.layouts.insert(chapter, pages);
             }
         }
@@ -205,7 +220,7 @@ impl Reading {
         self.frame();
     }
 
-    fn turn_to(&mut self, ends: impl Fn(&ReaderModel) -> bool) {
+    pub(super) fn turn_to(&mut self, ends: impl Fn(&ReaderModel) -> bool) {
         for _ in 0..40 {
             if ends(&self.model) {
                 return;
@@ -224,7 +239,7 @@ impl Reading {
         at(book.chapters.last()?, *book.chapter_lengths.last()?)
     }
 
-    fn assert_read(&mut self, read: bool, what: &str) {
+    pub(super) fn assert_read(&mut self, read: bool, what: &str) {
         let percent = self.model.percent();
         assert_eq!(percent == 100, read, "{what}: {percent} % shows");
         assert_eq!(self.model.percent_share() == 1.0, read, "{what}");

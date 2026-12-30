@@ -848,11 +848,14 @@ impl ReaderModel {
         is_place.then_some(offset)
     }
 
+    /// Hidden text can follow the last line. The end of that line is then below 100 %, and a book
+    /// that was read would open there.
     fn book_end(&self) -> Option<(u32, usize, u32)> {
         let chapter = u32::try_from(self.doc.book.chapters.len().checked_sub(1)?).ok()?;
         let layout = self.pages.layouts.get(&chapter)?;
         let last = layout.pages.last()?;
-        Some((chapter, layout.pages.len() - 1, last.end))
+        let end = last.end.max(self.doc.chapter_length(chapter));
+        Some((chapter, layout.pages.len() - 1, end))
     }
 
     fn place_to_store(&mut self) -> Option<ReadingPosition> {
@@ -1167,3 +1170,7 @@ mod only_a_move_stores_tests;
 #[cfg(test)]
 #[path = "place_contents_panel_in_a_turn_tests.rs"]
 mod contents_panel_in_a_turn_tests;
+
+#[cfg(test)]
+#[path = "place_text_after_the_last_line_tests.rs"]
+mod text_after_the_last_line_tests;
