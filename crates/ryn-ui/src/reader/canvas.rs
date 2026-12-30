@@ -119,7 +119,8 @@ pub struct GpuiMeasure {
     text_system: Arc<WindowTextSystem>,
     family: SharedString,
     spacing: Spacing,
-    widths: RefCell<HashMap<(String, FragmentFont, u32), f32>>,
+    /// By font and size first, so that a look-up of a known word makes no copy of the word.
+    widths: RefCell<HashMap<(FragmentFont, u32), HashMap<String, f32>>>,
     metrics: RefCell<HashMap<(FragmentFont, u32), (f32, f32)>>,
     inks: RefCell<HashMap<(String, FragmentFont, u32), Ink>>,
     between_frames: Cell<bool>,
@@ -171,12 +172,16 @@ impl GpuiMeasure {
 
 impl Measure for GpuiMeasure {
     fn width(&self, text: &str, font: FragmentFont, size: f32) -> f32 {
-        let key = (text.to_owned(), font, size.to_bits());
-        if let Some(width) = self.widths.borrow().get(&key) {
+        let key = (font, size.to_bits());
+        if let Some(width) = self.widths.borrow().get(&key).and_then(|w| w.get(text)) {
             return *width;
         }
         let width = self.measured(text, font, size, |layout| f32::from(layout.width));
-        self.widths.borrow_mut().insert(key, width);
+        let mut widths = self.widths.borrow_mut();
+        widths
+            .entry(key)
+            .or_default()
+            .insert(text.to_owned(), width);
         width
     }
 
