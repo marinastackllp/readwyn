@@ -15,20 +15,21 @@ fn sec_the_ranges_of_a_tounicode_cmap_parse_in_linear_time() {
     };
     let unmatched = |ranges: usize| {
         let of_no_text = "<0000000000> <0000000000> <00>\n".to_owned();
-        let large = format!("<00000000> <{ranges:08X}> <0041>\n");
+        let large = format!("<00000000> <{:08X}> <0041>\n", 4 * ranges);
         bfranges(std::iter::repeat_n(of_no_text, ranges).chain([large]))
     };
-    let kinds: [(&str, &dyn Fn(usize) -> String); 2] = [
-        ("ranges of one code each", &single),
+    let kinds: [(&str, usize, &dyn Fn(usize) -> String); 2] = [
+        ("ranges of one code each", 150, &single),
         (
             "ranges of a code length that no text has, before one large range",
+            240,
             &unmatched,
         ),
     ];
-    for (what, ranges) in kinds {
+    for (what, size, ranges) in kinds {
         ryn_test_rules::cpu::assert_linear(
             what,
-            150,
+            size,
             |count| {
                 format!(
                     "1 begincodespacerange <00000000> <FFFFFFFF> endcodespacerange\n{}",
