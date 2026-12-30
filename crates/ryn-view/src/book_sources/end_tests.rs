@@ -214,7 +214,6 @@ fn an_answer_from_before_the_arrival_does_not_offer_the_book_again() {
     );
 }
 
-/// The window does these steps on its own thread, twice in each second of a download.
 /// A queue of `count` books, and the queue after the first one came into the library.
 fn one_arrives(count: usize) -> [BookQueue; 2] {
     let any = queued("", "A book", QueuedBookState::Waiting);
@@ -246,6 +245,7 @@ fn a_book_that_leaves_a_large_queue_costs_a_look_up_of_each_book() {
     );
 }
 
+/// The window does these steps on its own thread, twice in each second of a download.
 #[test]
 fn a_large_list_and_a_queue_with_each_of_its_books_stay_quick() {
     const COUNT: usize = 140;

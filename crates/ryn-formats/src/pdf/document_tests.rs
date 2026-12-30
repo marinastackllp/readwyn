@@ -185,7 +185,7 @@ trailer << /Root 1 0 R /Info 1 0 R >>\n%%EOF";
 
 #[test]
 fn sec_unterminated_strings_after_keywords_load_in_linear_time() {
-    // After `trailer`, the search for the next object goes to the end of the file.
+    // A search from each `trailer` to the end of the file is fast, so only many of them show it.
     for (count, strings) in [
         (60, &["1 0 obj (", "1 0 obj <", "1 0 obj << /A ("][..]),
         (400, &["trailer ("]),

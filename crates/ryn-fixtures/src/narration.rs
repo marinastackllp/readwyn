@@ -428,7 +428,6 @@ pub fn epub_in(voice: &Voice, audio: Audio) -> Result<Vec<u8>, String> {
     files_in(voice, audio).map(crate::structure::archive)
 }
 
-/// An edition with one format of the audio for each chapter.
 pub fn mixed_epub(voice: &Voice, audio: [Audio; CHAPTERS.len()]) -> Result<Vec<u8>, String> {
     files_of(voice, audio).map(crate::structure::archive)
 }

@@ -60,7 +60,7 @@ fn plays_on(plays: &Receiver<&'static str>, name: &str) -> bool {
     std::iter::from_fn(|| plays.recv_timeout(LONG).ok()).any(|device| device == name)
 }
 
-/// Listens to the end of the book, so that the narrator decodes few clips.
+/// Starts at the last part of the book, so that the narrator decodes few clips.
 fn listen(listening: &Listening, host: &TestHost, book: &Path) {
     let parts = narration::parts();
     let before = parts.iter().rev().skip(1).take_while(|p| p.chapter == 1);

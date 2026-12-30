@@ -92,3 +92,27 @@ fn a_device_word_with_removed_characters_matches_itself_after_a_sync() {
         );
     }
 }
+
+#[test]
+fn a_change_of_a_device_word_names_the_row_by_its_own_text() {
+    let text = "שלום\u{200F}";
+    let device = [device_word(text)];
+    let mut app = saved(&plan(SyncDirection::FromDevice, &[], &device));
+    app[0].saved_at = Timestamp(500_000);
+    let update = plan(SyncDirection::ToDevice, &app, &device);
+    assert_eq!(update.rows.len(), 1);
+    assert!(matches!(&update.rows[0].action, WordAction::Update(change) if change.text == text));
+    let delete = plan(SyncDirection::ToDevice, &[], &device);
+    assert_eq!(delete.rows.len(), 1);
+    assert_eq!(delete.rows[0].action, WordAction::Delete(text.to_owned()));
+}
+
+#[test]
+fn a_device_word_of_only_removed_characters_gives_no_row() {
+    let device = [device_word("\u{200F}")];
+    for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
+        let plan = plan(direction, &[], &device);
+        assert!(plan.rows.is_empty(), "{:?}", items(&plan));
+        assert!(plan.left_out.is_empty());
+    }
+}

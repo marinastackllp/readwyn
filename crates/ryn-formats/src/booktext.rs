@@ -244,7 +244,6 @@ struct Builder<'v> {
     stack: Vec<Open>,
     /// The count of each name in `stack`: a stray end tag then needs no search of a deep stack.
     open_names: HashMap<String, usize>,
-    /// The count of the headings in `stack`.
     open_headings: usize,
     visit: Option<Visitor<'v>>,
     math: Option<OpenFormula>,

@@ -579,7 +579,7 @@ fn a_new_text_size_window_size_or_view_neither_reads_nor_unreads_a_book() {
         (1, 40),
         (0, 20),
     ];
-    // The stored place and the layout give all of a book that opens again.
+    // A book that opens again depends only on the stored place and the layout.
     let mut opened = Vec::new();
     for shape in LAYOUTS {
         for (start, open, was_read) in STARTS {

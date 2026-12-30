@@ -618,7 +618,6 @@ pub struct Within {
     pub cut: bool,
 }
 
-/// `slots` has the slots of the start and the end of each element, in the order of the document.
 fn mark_safe(nodes: &mut [Node], slots: &[(usize, usize)], safe: &[bool]) {
     let mut slots = slots.iter();
     let mut work: Vec<&mut Node> = nodes.iter_mut().rev().collect();

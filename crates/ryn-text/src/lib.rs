@@ -89,7 +89,8 @@ impl Messages {
         messages
     }
 
-    /// `None`: the message has no value.
+    /// The outer `None`: this language has no value for `id`. The inner `None`: the value does not
+    /// format with `args`.
     fn format(&self, id: &str, args: &[(&str, Arg<'_>)]) -> Option<Option<String>> {
         let pattern = self.bundle.get_message(id)?.value()?;
         let mut fluent_args = FluentArgs::new();

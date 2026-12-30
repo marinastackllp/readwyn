@@ -104,7 +104,6 @@ fn a_story_with_and_without_the_licence_is_the_same_text() {
 
 #[test]
 fn the_other_books_of_an_omnibus_count() {
-    // More words than the licence of an edition can have.
     let other = prose(8, MOST_LICENCE_WORDS + 200);
     let first = gutenberg("THE", &prose(7, 1_000));
     let alone = keys(&fingerprint(&first).unwrap());

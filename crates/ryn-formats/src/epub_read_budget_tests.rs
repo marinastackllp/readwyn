@@ -115,8 +115,7 @@ fn the_documents_that_their_headers_put_over_the_limit_are_skipped_for_free() {
 #[test]
 fn the_overlay_of_each_spine_document_is_found_by_a_lookup() {
     const CHAPTERS: usize = 60;
-    /// The itemrefs of the last chapter, for each chapter.
-    const REPEATS: usize = 4;
+    const REPEATS_FOR_EACH_CHAPTER: usize = 4;
     let book = |chapters: usize| {
         let mut manifest = String::new();
         let mut spine = String::new();
@@ -129,7 +128,9 @@ fn the_overlay_of_each_spine_document_is_found_by_a_lookup() {
             spine.push_str(&format!("<itemref idref=\"c{i}\"/>"));
         }
         let last = chapters - 1;
-        spine.push_str(&format!("<itemref idref=\"c{last}\"/>").repeat(REPEATS * chapters));
+        spine.push_str(
+            &format!("<itemref idref=\"c{last}\"/>").repeat(REPEATS_FOR_EACH_CHAPTER * chapters),
+        );
         let opf = format!(
             "<package version=\"3.0\"><manifest>{manifest}</manifest><spine>{spine}</spine></package>"
         );
@@ -143,7 +144,7 @@ fn the_overlay_of_each_spine_document_is_found_by_a_lookup() {
         |chapters| if chapters == CHAPTERS { &small } else { &large },
         |(chapters, book)| {
             let overlays = book.overlay_files();
-            assert_eq!(overlays.len(), chapters * (1 + REPEATS));
+            assert_eq!(overlays.len(), chapters * (1 + REPEATS_FOR_EACH_CHAPTER));
             let last = chapters - 1;
             for (at, chapter) in [(0, 0), (last, last), (overlays.len() - 1, last)] {
                 assert_eq!(overlays[at], format!("OPS/mo/c{chapter}.smil"));

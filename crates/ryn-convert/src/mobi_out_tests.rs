@@ -219,7 +219,7 @@ fn tricky_epub3(cover: &[u8]) -> Vec<u8> {
     )
 }
 
-/// As narrow as a picture can be, so that the thumbnail costs little.
+/// A narrow cover, so that the thumbnail costs little.
 fn cover() -> Vec<u8> {
     cover_jpeg_sized([10, 20, 30], [200, 210, 220], 16, THUMBNAIL.1 as u16)
 }

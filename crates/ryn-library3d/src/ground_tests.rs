@@ -270,7 +270,6 @@ fn fingerprint(width: u32, cover_of: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
     out
 }
 
-/// The rules of version 2 gave the pinned values.
 fn assert_pinned(width: u32, cover_of: impl Fn(u32, u32) -> [u8; 3], pinned: &[u8]) {
     let now = fingerprint(width, cover_of);
     let same =

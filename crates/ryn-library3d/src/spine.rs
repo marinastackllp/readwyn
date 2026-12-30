@@ -63,7 +63,7 @@ pub fn color_groups(pixels: &[[u8; 3]]) -> Vec<ColorGroup> {
             [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])]
         })
         .collect();
-    // A cover has many pixels of few colours, so each colour counts once, with its pixels.
+    // Many pixels can have one colour, so the rounds measure each colour once, not each pixel.
     let colours: Vec<([u8; 3], usize)> = by_luma
         .chunk_by(|a, b| a == b)
         .map(|same| (same[0].1, same.len()))

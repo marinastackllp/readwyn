@@ -25,6 +25,8 @@ pub use remote_copy::{
 
 pub use ryn_http::NetFault;
 
+/// A longer review in the list of Goodreads is an error, and the import of an export file leaves it
+/// out. [`ryn_api::MAX_REVIEW`] gives the reason for the value.
 pub const MAX_REVIEW: usize = if cfg!(test) {
     1 << 16
 } else {
