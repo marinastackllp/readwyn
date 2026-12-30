@@ -137,7 +137,7 @@ impl Checkout {
         &self.repo
     }
 
-    /// The bytes of a hash do not compress, so the size of a file is the size of its send.
+    /// The bytes do not compress, so the size of a file is the size of its send.
     fn write(&self, name: &str, seed: u64) {
         let mut state = seed + 1;
         let bytes: Vec<u8> = std::iter::repeat_with(|| {
@@ -241,9 +241,7 @@ fn a_damaged_store_of_the_vm_repairs_itself() {
     std::fs::remove_file(&pack).expect("remove");
     std::fs::write(&pack, "damaged").expect("damage");
 
-    let first = vm.send(&checkout).0;
-    if first.is_err() {
-        assert_eq!(vm.send(&checkout).0, Ok(()));
-    }
+    let sends = [vm.send(&checkout).0, vm.send(&checkout).0];
+    assert_eq!(sends[1], Ok(()), "{sends:?}");
     vm.assert_tree_of(&checkout);
 }

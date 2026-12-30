@@ -3,11 +3,10 @@
 
 const STORE: &str = "$HOME/readwyn-check/objects.git";
 
-/// The reply of `git cat-file --batch-check` for an object that the store does not have.
 const MISSING: &str = " missing";
 
-/// It reads the names of the objects from stdin. The reply goes through a file: with a direct
-/// reply, a lost connection would look like a damaged store and remove the objects of a cut send.
+/// The reply goes through a file: with a direct reply, a lost connection would look like a damaged
+/// store and remove the objects of a cut send.
 pub fn ask() -> String {
     format!(
         "mkdir -p {STORE} \
@@ -27,9 +26,8 @@ pub fn missing(reply: &str) -> String {
         .collect()
 }
 
-/// It reads a pack from stdin, and `script` reads the `tar.gz` of `tree`. `unpack-objects` writes
-/// each object at once, so a cut send keeps what came; `index-pack` would keep nothing.
-/// `gc` removes each object that is not in `tree`: without it, the store grows with each commit.
+/// `unpack-objects` writes each object at once, so a cut send keeps what came; `index-pack` would
+/// keep nothing. Without `gc`, the store grows with each commit.
 pub fn unpack(tree: &str, script: &str) -> String {
     let archive = format!("{STORE}/tree.tar.gz");
     format!(
