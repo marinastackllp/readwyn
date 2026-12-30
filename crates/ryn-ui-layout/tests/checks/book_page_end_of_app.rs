@@ -142,7 +142,7 @@ pub fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestCon
 
 pub fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
-    vcx.simulate_input(text);
+    type_text(vcx, text);
     let typed = update(view, vcx, |v, _, cx| {
         let editor = v.annotation_editor(0).expect("the editor is open");
         editor.read(cx).text()
@@ -153,7 +153,7 @@ pub fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text
 pub fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
     update(view, vcx, |v, window, cx| v.focus_review(window, cx));
-    vcx.simulate_input(text);
+    type_text(vcx, text);
 }
 
 type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
@@ -301,7 +301,7 @@ fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
                 press(vcx, "secondary-a");
                 press(vcx, "backspace");
             } else {
-                vcx.simulate_input(text);
+                type_text(vcx, text);
             }
             save_note_at_once(&view, vcx, leaves);
             assert_eq!(computer.note(), before, "the store must not have run yet");
@@ -465,7 +465,7 @@ fn the_review_that_the_user_leaves_in_the_field_is_the_review_of_the_library() {
             show_review(&view, vcx);
             press(vcx, "secondary-a");
             press(vcx, "backspace");
-            vcx.simulate_input(wanted.unwrap_or_default());
+            type_text(vcx, wanted.unwrap_or_default());
             if saves {
                 wait_for_the_save(vcx);
                 assert_eq!(computer.review().as_deref(), wanted, "{way}");
@@ -505,7 +505,7 @@ fn a_change_that_the_user_takes_back_after_a_failed_save_decides_nothing() {
 fn replace_review(vcx: &mut VisualTestContext, text: &str) {
     press(vcx, "secondary-a");
     press(vcx, "backspace");
-    vcx.simulate_input(text);
+    type_text(vcx, text);
 }
 
 #[test]

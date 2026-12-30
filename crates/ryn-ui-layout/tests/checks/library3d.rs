@@ -136,9 +136,7 @@ fn the_entry_is_off_without_books() {
     let mut cx = TestAppContext::single();
     let mut fake = fake();
     fake.facets.total = 0;
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     let button = find_node(vcx, Role::Button, "Enter the 3D library").expect("the button");
     assert!(button.is_disabled());
     assert_eq!(button.description(), Some("Add books to fill your library"));
@@ -1092,9 +1090,7 @@ fn a_book_whose_cover_cannot_show_keeps_the_plain_cover_and_asks_at_most_once() 
 #[test]
 fn the_entry_button_says_that_it_opens_the_3d_library() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_a11y(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
     let nodes = tree(vcx);
     let button = nodes
         .values()
@@ -1109,8 +1105,7 @@ fn the_entry_button_says_that_it_opens_the_3d_library() {
 #[test]
 fn the_opening_of_the_3d_library_is_said() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
     let opening = "Opening your library…";
     let nodes = tree(vcx);

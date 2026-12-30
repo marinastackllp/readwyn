@@ -500,10 +500,12 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
     redraw(vcx);
     update(&view, vcx, |v, _, cx| v.send_to_device(cx));
     assert!(shown(&view, vcx).starts_with("Copied to the device."));
-    let during = update(&view, vcx, |v, window, cx| {
+    // `update` lets the eject end before the frame that shows its line.
+    let during = view.update_in(vcx, |v, window, cx| {
         v.eject_device(window, cx);
         v.state.toast()
     });
+    settle(vcx);
     let during = during.map(|t| t.text);
     assert_eq!(during.as_deref(), Some("Ejecting the device…"));
     assert_eq!(*ejected.lock().unwrap(), 1);

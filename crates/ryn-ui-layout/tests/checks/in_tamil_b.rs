@@ -113,14 +113,13 @@ fn more_actions(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualT
 
 fn selected(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_language("ta");
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         cx,
         Fake::new(numbered_books(4)),
         Appearance::default(),
         1280.,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(2));
         v.state.selection.toggle(BookId(3));
@@ -158,9 +157,7 @@ pub fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTest
         refused_pin: None,
         guest_sees: Default::default(),
     };
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 1400.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 1400.);
     (view, vcx)
 }
 

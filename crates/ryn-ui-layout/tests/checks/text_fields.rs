@@ -8,9 +8,7 @@ use ryn_ui::window::LibraryWindow;
 
 fn open_sheet(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
     let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
     (view, vcx)
@@ -67,7 +65,7 @@ fn a_multi_line_field_gives_its_lines_and_its_caret() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet(&mut cx);
     focus_description(&view, vcx, "A calm book.\nSecond");
-    vcx.simulate_input(" line");
+    type_text(vcx, " line");
     settle(vcx);
     let (field, runs) = field_runs(vcx);
     assert_eq!(field.role(), Role::MultilineTextInput);

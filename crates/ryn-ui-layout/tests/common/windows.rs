@@ -55,10 +55,12 @@ pub fn open_devices(
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
     let backend: Arc<dyn Backend> = Arc::new(backend);
-    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
-    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_view(
+        cx,
+        gpui::size(gpui::px(1280.), gpui::px(800.)),
+        true,
+        move |window, cx| LibraryWindow::new(backend, window, cx),
+    );
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     (view, vcx)
 }
@@ -86,8 +88,7 @@ pub fn open_library_with_kobo(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     (view, vcx)
 }
@@ -95,8 +96,7 @@ pub fn open_library_with_kobo(
 pub fn open_library_with_review(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, sync_fake(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, sync_fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     (view, vcx)
 }
@@ -148,9 +148,7 @@ pub fn open_middlemarch_page(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let books = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    let (view, vcx) = open(cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, books, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     settle(vcx);
     (view, vcx)
@@ -205,11 +203,12 @@ pub fn open_settings(
     });
     let backend = Arc::new(backend);
     cx.update(|cx| ryn_ui::shared::set_backend(backend.clone(), cx));
-    let (view, vcx) =
-        cx.add_window_view(move |window, cx| SettingsWindow::new(backend, tab, window, cx));
-    vcx.simulate_resize(size(px(780.), px(1000.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_view(
+        cx,
+        gpui::size(gpui::px(780.), gpui::px(1000.)),
+        true,
+        move |window, cx| SettingsWindow::new(backend, tab, window, cx),
+    );
     (view, vcx)
 }
 
@@ -217,8 +216,7 @@ pub fn open_sync(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
         v.go(Screen::Sync, cx);
         v.load_device_contents(cx);
@@ -229,14 +227,13 @@ pub fn open_sync(
 pub fn open_sync_focused(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         cx,
         sync_fake_with_words(),
         Appearance::default(),
         1280.,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, window, cx| {
         v.go(Screen::Sync, cx);
         v.load_device_contents(cx);
@@ -260,23 +257,20 @@ pub fn open_sync_from_library(
 pub fn open_two_books(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, two_books_counted(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, two_books_counted(), Appearance::default(), 1280., 800.);
     (view, vcx)
 }
 
 pub fn open_two_books_with_review(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         cx,
         two_books_review_fake(),
         Appearance::default(),
         1280.,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     (view, vcx)
 }
@@ -290,9 +284,7 @@ pub fn open_victorian_library(
 pub fn open_victorian_shelf(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, victorian_shelf(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, victorian_shelf(), Appearance::default(), 1280., 800.);
     (view, vcx)
 }
 
@@ -300,9 +292,7 @@ pub fn open_with(
     cx: &mut TestAppContext,
     books: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, books, Appearance::default(), 1280., 800.);
     (view, vcx)
 }
 

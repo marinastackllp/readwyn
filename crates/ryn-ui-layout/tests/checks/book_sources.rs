@@ -64,8 +64,7 @@ fn the_controls_of_the_page_come_in_the_order_of_the_board() {
 fn the_welcome_page_names_the_source_after_the_books_of_the_user() {
     let mut cx = TestAppContext::single();
     let fake = with_source(Fake::new(vec![]), source_entries());
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     let nodes = tree(vcx);
     let way = nodes
         .values()
@@ -120,8 +119,7 @@ fn the_entry_of_each_place_opens_the_page_with_the_pointer_and_with_the_keys() {
     ];
     for (way, fake, open_page) in ways {
         let mut cx = TestAppContext::single();
-        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
+        let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
         open_page(vcx);
         let screen = view.read_with(vcx, |v, _| v.state.screen);
         assert_eq!(screen, Screen::BookSources, "{way}");
@@ -476,9 +474,7 @@ fn a_page_that_waits_shows_the_places_of_the_books() {
     let fake = sample();
     let source = fake.source.clone();
     source.change(|a| a.list = None);
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
         v.open_book_source(cx);
         // The new question makes the running one stale.
@@ -599,9 +595,7 @@ fn an_answer_after_the_user_left_the_page_says_nothing() {
     let missing = BookListState::Missing(BookListFault::NoConnection);
     fake.source
         .change(|a| a.list = Some(source_list(missing, Vec::new())));
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
         v.open_book_source(cx);
         v.go(Screen::Stats, cx);

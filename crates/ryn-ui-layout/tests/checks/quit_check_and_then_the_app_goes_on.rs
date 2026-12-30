@@ -42,7 +42,9 @@ fn quit_that_loses_the_review(computer: &Computer, view: &View, vcx: &mut Visual
 }
 
 fn cancel_note(view: &View, vcx: &mut VisualTestContext) {
-    update(view, vcx, |v, w, cx| v.cancel_annotation_edit(0, w, cx));
+    // `update` lets a check that runs end before the frame that shows the cancel.
+    view.update_in(vcx, |v, w, cx| v.cancel_annotation_edit(0, w, cx));
+    settle(vcx);
 }
 
 fn has_editor(view: &View, vcx: &mut VisualTestContext) -> bool {

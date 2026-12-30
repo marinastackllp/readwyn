@@ -27,7 +27,7 @@ fn title_of_the_sheet(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext)
 fn find_the_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     over_the_library(view, vcx);
     press(vcx, &shortcut("cmd-f"));
-    vcx.simulate_input("Mid");
+    type_text(vcx, "Mid");
     vcx.executor().advance_clock(Duration::from_secs(1));
     settle(vcx);
     let rows = view.read_with(vcx, |v, _| v.state.library.rows.len());
@@ -358,7 +358,7 @@ fn a_press_beside_the_text_of_a_field_goes_to_the_field_and_ends_a_late_sheet() 
             vcx.simulate_click(at, Modifiers::none());
             end_of_the_write(&library, vcx, writing);
             assert!(!sheet_is_open(&view, vcx), "{what}");
-            vcx.simulate_input("mid");
+            type_text(vcx, "mid");
             settle(vcx);
             let typed = typed(&library, &view, vcx).unwrap_or_default();
             assert!(typed.contains("mid"), "{what}: {typed:?}");
@@ -389,7 +389,7 @@ fn a_press_beside_the_text_of_the_search_of_a_page_goes_to_the_search_once() {
         settle(vcx);
         let by_user = vcx.update(|window, _| window.focus_by_user());
         assert!(by_user.is_some(), "{index}");
-        vcx.simulate_input("mid");
+        type_text(vcx, "mid");
         let typed = view.read_with(vcx, |v, cx| v.search_text(cx));
         assert_eq!(typed, "mid", "{index}");
     }
@@ -421,7 +421,7 @@ fn a_late_sheet_ends_if_the_user_clears_the_search() {
         clear(&view, vcx);
         end_of_the_write(&library, vcx, writing);
         assert!(!sheet_is_open(&view, vcx), "{index}");
-        vcx.simulate_input("Mid");
+        type_text(vcx, "Mid");
         assert_eq!(
             view.read_with(vcx, |v, cx| v.search_text(cx)),
             "Mid",

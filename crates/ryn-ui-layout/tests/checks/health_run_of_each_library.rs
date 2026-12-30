@@ -42,8 +42,7 @@ fn open_found(
     check: Check,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     fake.libraries.push(library("work", "Work library"));
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     checks_of(&view, vcx, check);
     update(&view, vcx, |v, window, cx| match check {
         Check::SmallCover => v.set_find_covers(found_covers(), window, cx),

@@ -791,8 +791,7 @@ fn the_story_plays_by_itself_and_a_pause_stops_it() {
 #[test]
 fn the_controls_of_the_story_sit_over_the_card_and_press_with_their_keys() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
     let card = bounds(vcx, "story-card-body");
     let play = bounds(vcx, "story-play");
@@ -1009,9 +1008,7 @@ fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
     *fake.card.lock().unwrap() = Some(season_card(2026, false));
     let closed = fake.closed_cards.clone();
     let scopes = fake.story_scopes.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     let row = bounds(vcx, "nav-year-review");
     let stats = bounds(vcx, "nav-stats");
     let device = bounds(vcx, "no-device-card");
@@ -1229,8 +1226,7 @@ fn open_stats_of(
     books: Fake,
     height: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, books, Appearance::default(), 1280., height);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, books, Appearance::default(), 1280., height);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     (view, vcx)
 }
@@ -1567,8 +1563,7 @@ fn the_story_is_a_dialog_that_says_its_card_and_gives_the_focus_back() {
 #[test]
 fn escape_says_that_the_card_closed_and_the_next_escape_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
     let l3d = view
         .read_with(vcx, |v, _| v.library3d.clone())
@@ -1846,8 +1841,7 @@ fn year_2025_fake() -> Fake {
 }
 
 fn open_2025_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, year_2025_fake(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, year_2025_fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     (view, vcx)
 }
@@ -1952,8 +1946,7 @@ fn open_october_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut V
     let mut books = two_books_counted();
     books.stats = Some(october_with_top_lists());
     books.review = Some(year_review());
-    let (view, vcx) = open(cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(cx, books, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     (view, vcx)
 }
@@ -2226,8 +2219,7 @@ fn a_book_file_that_opens_over_the_story_ends_the_story_and_its_music() {
 #[test]
 fn a_screen_reader_and_the_keyboard_reach_the_button_in_the_closed_music_pill() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
     let muted = |vcx: &mut VisualTestContext| {
         view.update(vcx, |_, cx| ryn_ui::theme::appearance(cx).story_muted)
@@ -2417,8 +2409,7 @@ fn a_new_rating_from_the_menu_over_stats_changes_the_average_rating() {
     before.rated_books = 1;
     fake.stats = Some(before.clone());
     let next = fake.next_stats.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     let book = before.finished[0].row.id;
     let title = before.finished[0].row.title.clone();
@@ -2530,8 +2521,7 @@ fn all_finished_books_opens_a_library_that_has_one() {
         let stats = fake.stats.as_mut().unwrap();
         stats.finished_count = 30;
         stats.finished_libraries = libraries.iter().map(|l| LibraryId((*l).into())).collect();
-        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
+        let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
         update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
         update(&view, vcx, |v, _, cx| v.set_stats_scope(true, cx));
         press_button(vcx, "All finished books");
