@@ -863,6 +863,10 @@ impl LibraryWindow {
         let form = &sheet.form;
         let chosen = form.cover_book().map(|b| b.id);
         let mut menu = ui::menu(t, "merge-cover-menu")
+            .a11y(gpui::A11y::labeled(
+                gpui::Role::Menu,
+                text!("omnibus-change-cover"),
+            ))
             .debug_selector(|| "merge-cover-menu".into())
             .min_w(px(260.))
             .max_h(px(Self::room_below_or_over(

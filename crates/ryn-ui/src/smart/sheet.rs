@@ -489,8 +489,9 @@ impl LibraryWindow {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_menu(menu, cx)))
     }
 
-    fn smart_menu(&self, t: &Theme, id: SharedString, width: f32) -> Stateful<Div> {
+    fn smart_menu(&self, t: &Theme, id: &'static str, name: String, width: f32) -> Stateful<Div> {
         ui::menu(t, id)
+            .a11y(gpui::A11y::labeled(gpui::Role::Menu, name))
             .debug_selector(|| "smart-menu".into())
             .w(px(width))
             .max_h(px(360.))
@@ -518,12 +519,12 @@ impl LibraryWindow {
                 field.label().to_owned(),
                 false,
                 Menu::SmartField(index),
-                spoken,
+                spoken.clone(),
                 cx,
             )
             .track_focus(focus);
         let menu = open.then(|| {
-            let mut menu = self.smart_menu(t, "smart-fields".into(), 170.);
+            let mut menu = self.smart_menu(t, "smart-fields", spoken, 170.);
             for one in SmartField::ALL {
                 let chosen = one == *field;
                 let id = format!("smart-field-choice-{}", one.as_str());
@@ -561,11 +562,11 @@ impl LibraryWindow {
             condition.label(field).to_owned(),
             false,
             Menu::SmartCondition(index),
-            spoken,
+            spoken.clone(),
             cx,
         );
         let menu = open.then(|| {
-            let mut menu = self.smart_menu(t, "smart-conditions".into(), 170.);
+            let mut menu = self.smart_menu(t, "smart-conditions", spoken, 170.);
             for one in field.conditions() {
                 let id = format!("smart-condition-choice-{}", one.as_str());
                 let (one, label) = (one.clone(), one.label(field).to_owned());
@@ -606,11 +607,11 @@ impl LibraryWindow {
             words,
             faint,
             Menu::SmartValue(index),
-            spoken,
+            spoken.clone(),
             cx,
         );
         let menu = open.then(|| {
-            let mut menu = self.smart_menu(t, "smart-values".into(), 240.);
+            let mut menu = self.smart_menu(t, "smart-values", spoken, 240.);
             let list = choices(rule, facets);
             if list.is_empty() {
                 menu = menu.child(
@@ -729,15 +730,10 @@ impl LibraryWindow {
     fn smart_match_line(&self, t: &Theme, matching: &SmartMatch, cx: &mut Context<Self>) -> Div {
         let open = self.desk.menu == Some(Menu::SmartMatch);
         let shown = matching.shown();
+        let spoken = ryn_text::text!("smart-matching-spoken", matching = shown.as_str());
         let choice = ui::inp(t, false, false)
             .id("smart-match")
-            .a11y(
-                gpui::A11y::labeled(
-                    gpui::Role::Button,
-                    ryn_text::text!("smart-matching-spoken", matching = shown.as_str()),
-                )
-                .expanded(open),
-            )
+            .a11y(gpui::A11y::labeled(gpui::Role::Button, spoken.clone()).expanded(open))
             .w_auto()
             .min_h(px(26.))
             .py(px(2.))
@@ -752,7 +748,7 @@ impl LibraryWindow {
                 cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(Menu::SmartMatch, cx)),
             );
         let menu = open.then(|| {
-            let mut menu = self.smart_menu(t, "smart-matches".into(), 120.);
+            let mut menu = self.smart_menu(t, "smart-matches", spoken, 120.);
             for one in [SmartMatch::All, SmartMatch::Any] {
                 let chosen = one == *matching;
                 let id = format!("smart-match-{}", one.as_str());
