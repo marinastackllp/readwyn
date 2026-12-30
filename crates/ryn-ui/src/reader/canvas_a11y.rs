@@ -7,7 +7,7 @@ use gpui::{App, Bounds, Pixels, Point, ShapedLine, SharedString, Window, point, 
 use ryn_api::RenderChapter;
 use ryn_api::math::Part as MathPart;
 use ryn_view::reader::continuous::{
-    PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
+    CursorAt, PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
 };
 use ryn_view::reader::flow::{has_text, is_blank};
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
@@ -49,7 +49,7 @@ pub struct ChapterText {
     /// See `ReaderModel::reads_on_from`.
     pub reads_on_from: Option<u32>,
     /// See `ReaderModel::cursor_goes_to`.
-    pub cursor: Option<u32>,
+    pub cursor: Option<CursorAt>,
     pub on_reach: OnReach,
 }
 
@@ -1117,34 +1117,16 @@ impl PageCanvas {
             .collect();
         let layout = text.layout.clone();
         let render = structure.map(|s| s.chapter.clone());
-        window.a11y_on_reach(move |reach, window, cx| {
-            if let Some((chapter, picture)) = picture_place(reach.key) {
-                on_reach(chapter, Reached::Picture(picture), window, cx);
-                return;
-            }
-            let (chapter, offset) = run_place(reach.key);
-            let offset = if blank_keys.contains(&reach.key) {
-                offset
-            } else {
-                let render = render.as_deref();
-                reached_offset(&layout.pages, render, offset, reach.character)
-            };
-            on_reach(
-                chapter,
-                Reached::Text {
-                    offset,
-                    puts_caret: reach.caret,
-                },
-                window,
-                cx,
-            );
-        });
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
         let mut caret: Option<(u64, usize)> = None;
         // The caret at the start of a line whose first word went to the line before: it wins over
         // the run that holds the word.
         let mut line_caret: Option<(u64, usize)> = None;
         let mut reads_on: Option<(u64, usize)> = None;
+        let cursor_line = match text.cursor {
+            Some(CursorAt::Line(offset)) => Some(offset),
+            _ => None,
+        };
         let mut cursor: Option<(u64, usize)> = None;
         let last = text.layout.pages.len().saturating_sub(1);
         let mut end_run: Option<(u64, usize)> = None;
@@ -1205,8 +1187,8 @@ impl PageCanvas {
             if reads_on.is_none() && text.reads_on_from.is_some() {
                 reads_on = caret_on_page(text.reads_on_from);
             }
-            if cursor.is_none() && text.cursor.is_some() {
-                cursor = caret_on_page(text.cursor);
+            if cursor.is_none() && cursor_line.is_some() {
+                cursor = caret_on_page(cursor_line);
             }
             if index == last {
                 end_run = run_end(&page_runs);
@@ -1251,9 +1233,37 @@ impl PageCanvas {
         if let Some((key, _)) = reads_on.or_else(|| caret_beyond(text.reads_on_from)) {
             window.a11y_reads_on_from(key);
         }
-        if let Some((key, _)) = cursor.or_else(|| caret_beyond(text.cursor)) {
+        let asked = match text.cursor {
+            Some(CursorAt::Picture(picture)) => Some(picture_key(text.chapter, picture)),
+            _ => cursor
+                .or_else(|| caret_beyond(cursor_line))
+                .map(|(key, _)| key),
+        };
+        if let Some(key) = asked {
             window.a11y_cursor_goes_to(key);
         }
+        window.a11y_on_reach(move |reach, window, cx| {
+            if let Some((chapter, picture)) = picture_place(reach.key) {
+                on_reach(chapter, Reached::Picture(picture), window, cx);
+                return;
+            }
+            let (chapter, offset) = run_place(reach.key);
+            let offset = if blank_keys.contains(&reach.key) {
+                offset
+            } else {
+                let render = render.as_deref();
+                reached_offset(&layout.pages, render, offset, reach.character)
+            };
+            on_reach(
+                chapter,
+                Reached::Text {
+                    offset,
+                    puts_caret: reach.caret,
+                },
+                window,
+                cx,
+            );
+        });
         window.a11y_end();
     }
 }

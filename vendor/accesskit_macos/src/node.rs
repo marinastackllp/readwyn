@@ -31,6 +31,7 @@ use std::rc::{Rc, Weak};
 
 use crate::{
     context::Context,
+    cursor::first_line,
     filters::filter,
     search::{SearchKey, SearchPredicate, search},
     util::*,
@@ -1363,7 +1364,8 @@ declare_class!(
             crate::log::log(|| format!("perform {} {action}", self.log_name()));
             self.resolve_with_context(|node, tree, context| {
                 if action == ns_string!(SCROLL_TO_VISIBLE_ACTION) {
-                    context.put_cursor(node.id());
+                    let line = first_line(*node);
+                    context.reached.borrow_mut().line(line.id());
                     if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
                         context.do_action(ActionRequest {
                             action: Action::ScrollIntoView,

@@ -145,9 +145,8 @@ impl Window {
         self.next_frame.a11y.reads_on_from(key);
     }
 
-    /// Asks VoiceOver to put its cursor on the run with the key `key` of the open document
-    /// (`details`): the page moved away from the line of the cursor. A selected run of the
-    /// document wins.
+    /// Names the node with the key `key` of the open document as the place for the cursor of
+    /// VoiceOver (`details`). A selected run of the document wins.
     pub fn a11y_cursor_goes_to(&mut self, key: u64) {
         self.next_frame.a11y.cursor_goes_to(key);
     }

@@ -307,12 +307,13 @@ impl TreeChangeHandler for EventGenerator {
                 notification: unsafe { NSAccessibilitySelectedTextChangedNotification },
             });
         }
-        // Readwyn: the page moved away from the cursor of VoiceOver.
+        // Readwyn: a move of the user or a new layout took the page from the cursor of VoiceOver.
         if new_node.data().details() != old_node.data().details()
             && new_node.is_focused()
             && new_node.role() == Role::Document
             && voiceover_runs()
             && let Some(line) = asked_line(new_node)
+            && self.context.reached.borrow_mut().moves_to(line.id())
         {
             self.move_cursor(&line);
         }
@@ -341,9 +342,11 @@ impl TreeChangeHandler for EventGenerator {
                 return;
             }
             let focus = self.context.focus_of(*new_node);
+            self.context.reached.borrow_mut().clear();
             if focus.id() == new_node.id() {
                 self.events.push(focus_event(focus.id()));
             } else {
+                self.context.reached.borrow_mut().line(focus.id());
                 self.move_cursor(&focus);
             }
         }
@@ -354,6 +357,7 @@ impl TreeChangeHandler for EventGenerator {
         if let Some(true) = node.is_selected() {
             self.enqueue_selected_rows_change_if_needed(node);
         }
+        self.context.reached.borrow_mut().remove(node.id());
         self.events.push(QueuedEvent::NodeDestroyed(node.id()));
     }
 }

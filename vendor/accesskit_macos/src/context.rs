@@ -11,10 +11,7 @@ use objc2::rc::{Id, WeakId};
 use objc2_app_kit::*;
 use objc2_foundation::MainThreadMarker;
 use std::fmt::Debug;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 pub(crate) trait ActionHandlerNoMut {
     fn do_action(&self, request: ActionRequest);
@@ -39,8 +36,8 @@ pub(crate) struct Context {
     pub(crate) tree: RefCell<Tree>,
     pub(crate) action_handler: Rc<dyn ActionHandlerNoMut>,
     platform_nodes: RefCell<HashMap<FullNodeId, Id<PlatformNode>>>,
-    /// Readwyn: the line that VoiceOver read last (READWYN.md, "The cursor of VoiceOver").
-    cursor_line: Cell<Option<FullNodeId>>,
+    /// Readwyn: where VoiceOver is (READWYN.md, "The cursor of VoiceOver").
+    pub(crate) reached: RefCell<cursor::Reached<FullNodeId>>,
     pub(crate) mtm: MainThreadMarker,
 }
 
@@ -68,7 +65,7 @@ impl Context {
             tree: RefCell::new(tree),
             action_handler,
             platform_nodes: RefCell::new(HashMap::new()),
-            cursor_line: Cell::new(None),
+            reached: RefCell::new(cursor::Reached::new()),
             mtm,
         })
     }
@@ -89,16 +86,13 @@ impl Context {
         platform_nodes.remove(&id)
     }
 
-    pub(crate) fn put_cursor(&self, line: FullNodeId) {
-        self.cursor_line.set(Some(line));
-    }
-
     /// Readwyn: for VoiceOver see `cursor::focus_of`. Each other client gets the focused node itself.
     pub(crate) fn focus_of<'a>(&self, focus: NodeRef<'a>) -> NodeRef<'a> {
-        if !voiceover_runs() {
-            return focus;
+        if voiceover_runs() {
+            cursor::focus_of(focus)
+        } else {
+            focus
         }
-        cursor::focus_of(focus, self.cursor_line.get())
     }
 
     pub(crate) fn do_action(&self, request: ActionRequest) {

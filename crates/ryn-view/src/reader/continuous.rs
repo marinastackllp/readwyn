@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::flow::{Place, SCROLL_PAGE_HEIGHT};
+use super::flow::{Place, SCROLL_PAGE_HEIGHT, has_text, is_blank};
 use super::held::{CaretKeep, ReadPlace};
 use super::layout::PlacedImage;
 use super::model::{ReaderModel, SpreadRef};
@@ -330,29 +330,41 @@ impl ReaderModel {
         self.place.a11y_cursor = self.place.a11y_cursor.filter(|(of, _)| *of == chapter);
     }
 
-    /// The start of what shows, if the cursor of VoiceOver is not on it. A new reading starts at that
-    /// cursor and not at the caret: it would store an old place, or the start of the chapter if
-    /// VoiceOver read nothing of this document yet.
-    pub fn cursor_goes_to(&self, shown: &[(u32, Range<u32>)]) -> Option<(u32, u32)> {
+    /// Where a new reading of VoiceOver starts: at its own cursor if that shows, else at the start of
+    /// what shows. `None`: VoiceOver is on no line, so it starts at the first line of the document.
+    pub fn cursor_goes_to(&self, shown: &[(u32, Range<u32>)]) -> Option<(u32, CursorAt)> {
         let moves = self.place.turn.is_some() || self.place.target().is_some();
         // The voice of the reader says the text itself.
         if moves || self.listen.plays() {
             return None;
         }
-        let shows = self.place.a11y_cursor.is_some_and(|(chapter, at)| {
+        let own = self.place.a11y_cursor.filter(|(chapter, at)| {
             let reach = match at {
-                CursorAt::Line(offset) => self.reach(chapter, offset, shown),
-                CursorAt::Picture(picture) => self.reach_picture(chapter, picture),
+                CursorAt::Line(offset) => self.reach(*chapter, *offset, shown),
+                CursorAt::Picture(picture) => self.reach_picture(*chapter, *picture),
             };
             reach == Reach::Shown
         });
-        let start = if self.scrolls() {
-            self.first_line_in_view()
-        } else {
-            let chapter = self.place.spread.chapter;
-            self.current_offset().map(|start| (chapter, start))
-        };
-        start.filter(|(_, offset)| !shows && (*offset > 0 || self.place.a11y_cursor.is_some()))
+        own.or_else(|| {
+            let (page, (chapter, offset)) = if self.scrolls() {
+                (self.column_place().page, self.first_line_in_view()?)
+            } else {
+                let SpreadRef { chapter, page } = self.place.spread;
+                (page, (chapter, self.current_offset()?))
+            };
+            let moved = page > 0 || offset > 0 || self.place.a11y_cursor.is_some();
+            let picture = self.picture_without_text(chapter, page);
+            let start = picture.map_or(CursorAt::Line(offset), CursorAt::Picture);
+            moved.then_some((chapter, start))
+        })
+    }
+
+    /// The first picture of a page that has no line for a screen reader.
+    fn picture_without_text(&self, chapter: u32, page: usize) -> Option<PicturePlace> {
+        let pages = &self.pages.layouts.get(&chapter)?.pages;
+        let shown = pages.get(page).filter(|page| !has_text(page))?;
+        let number = shown.images.iter().position(|i| !i.is_decoration())?;
+        (!self.scrolls() && !is_blank(pages, page)).then_some(PicturePlace { page, number })
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the

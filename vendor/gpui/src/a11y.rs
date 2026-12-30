@@ -1281,7 +1281,7 @@ impl A11yFrame {
         }
     }
 
-    /// Gives the open document the run of `key` as the place for the cursor of VoiceOver.
+    /// Gives the open document the node of `key` as the place for the cursor of VoiceOver.
     pub(crate) fn cursor_goes_to(&mut self, key: u64) {
         if !self.collecting || self.hidden > 0 {
             return;
@@ -1430,8 +1430,12 @@ impl A11yFrame {
             if self.carets.get(&document) == Some(&Caret::Selected) {
                 continue;
             }
-            if let (Some(run), Some((_, node))) = (run_of(key), nodes.get_mut(index)) {
-                node.set_details(vec![run]);
+            // A picture has a key but no run. The last node with the key is the inner one.
+            let of_key = |id: &NodeId| self.keys.get(id).is_some_and(|(of, _)| *of == key);
+            let node_of = || nodes.iter().rev().map(|(id, _)| *id).find(of_key);
+            let to = run_of(key).or_else(node_of);
+            if let (Some(to), Some((_, node))) = (to, nodes.get_mut(index)) {
+                node.set_details(vec![to]);
             }
         }
         for (index, document, key, character) in std::mem::take(&mut self.caret_at) {
@@ -2513,19 +2517,30 @@ mod tests {
     /// The document asks for the cursor of VoiceOver with `details`: no adapter reads another
     /// meaning from it.
     #[test]
-    fn the_place_for_the_cursor_is_the_run_of_its_key() {
-        let mut frame = A11yFrame::default();
-        frame.begin("Readwyn", bounds(), 1.0);
-        let page = frame.push(Some(&A11y::new(Role::Document)), None, bounds(), None);
-        frame.text_run(&keyed("Page one", 1), bounds());
-        frame.text_run(&keyed("Page two", 2), bounds());
-        frame.cursor_goes_to(2);
-        frame.pop(page);
-        let nodes = frame.take_nodes(&mut A11yCache::default()).0;
-        let two = nodes.iter().find(|(_, n)| n.value() == Some("Page two"));
-        let document = nodes.iter().find(|(_, n)| n.role() == Role::Document);
-        let asked = document.map(|(_, n)| n.details().to_vec());
-        assert_eq!(asked, two.map(|(id, _)| vec![*id]));
+    fn the_place_for_the_cursor_is_the_node_of_its_key() {
+        let asked = |key: u64, selected: bool| {
+            let mut frame = A11yFrame::default();
+            frame.begin("Readwyn", bounds(), 1.0);
+            let page = frame.push(Some(&A11y::new(Role::Document)), None, bounds(), None);
+            let mut one = keyed("Page one", 1);
+            one.selected = selected.then_some(0..3);
+            frame.text_run(&one, bounds());
+            frame.text_run(&keyed("Page two", 2), bounds());
+            let picture = A11y::labeled(Role::Image, "A picture").reach(3);
+            let picture = frame.push(Some(&picture), None, bounds(), None);
+            frame.pop(picture);
+            frame.cursor_goes_to(key);
+            frame.pop(page);
+            let nodes = frame.take_nodes(&mut A11yCache::default()).0;
+            let document = nodes.iter().find(|(_, n)| n.role() == Role::Document);
+            let to = document.and_then(|(_, n)| n.details().first().copied())?;
+            let (_, node) = nodes.iter().find(|(id, _)| *id == to)?;
+            node.value().or(node.label()).map(str::to_owned)
+        };
+        assert_eq!(asked(2, false).as_deref(), Some("Page two"));
+        assert_eq!(asked(3, false).as_deref(), Some("A picture"));
+        assert_eq!(asked(4, false), None);
+        assert_eq!(asked(2, true), None, "a selection keeps the focus");
     }
 
     /// A moved node has the translation, and the nodes in it keep the bounds relative to

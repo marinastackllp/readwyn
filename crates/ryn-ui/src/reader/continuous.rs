@@ -21,9 +21,6 @@ pub(super) fn own_strip(strips: &[Strip], place: Place) -> Option<Strip> {
     strips.iter().find(own).or(strips.first()).copied()
 }
 
-/// Only VoiceOver has a cursor that the app can move.
-const VOICEOVER: bool = cfg!(target_os = "macos");
-
 impl ReaderView {
     pub(super) fn shown_ranges(&self) -> Vec<(u32, std::ops::Range<u32>)> {
         if let Some(geometry) = self.model.pages.geometry.filter(|g| g.scroll) {
@@ -93,6 +90,11 @@ impl ReaderView {
                 (*index != own).then(|| (*index, self.canvas_links(chapter, page)))
             })
             .collect();
+        let cursor = self.cursor_goes_to().filter(|(of, _)| *of == chapter);
+        // VoiceOver goes there, and it does not always ask the reader to show the line.
+        if let Some((_, at)) = cursor {
+            self.model.reach_cursor(chapter, at);
+        }
         self.paint.chapter_text = Some(ChapterText {
             chapter,
             own,
@@ -110,10 +112,7 @@ impl ReaderView {
                 .reads_on_from()
                 .filter(|(c, _)| *c == chapter)
                 .map(|(_, offset)| offset),
-            cursor: self
-                .cursor_goes_to()
-                .filter(|(c, _)| VOICEOVER && *c == chapter)
-                .map(|(_, offset)| offset),
+            cursor: cursor.map(|(_, at)| at),
             on_reach,
             layout,
         });
@@ -121,7 +120,7 @@ impl ReaderView {
 
     /// See `ReaderModel::cursor_goes_to`. A scroll must rest first: VoiceOver asks the reader to show
     /// the line where its cursor comes, and that would pull the view back.
-    pub fn cursor_goes_to(&self) -> Option<(u32, u32)> {
+    pub fn cursor_goes_to(&self) -> Option<(u32, CursorAt)> {
         let rests = self.tasks.settling.is_none();
         rests.then(|| self.model.cursor_goes_to(&self.shown_ranges()))?
     }

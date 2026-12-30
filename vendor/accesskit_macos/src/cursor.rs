@@ -1,40 +1,79 @@
 // Readwyn: the element for the cursor of VoiceOver (READWYN.md, "The cursor of VoiceOver"). It uses
 // no AppKit type: `crates/ryn-ui-layout/tests/checks/accessibility.rs` includes it with `#[path]`.
 
-use accesskit::Role;
-use accesskit_consumer::{FullNodeId, NodeRef, common_filter};
+use accesskit::{Action, Role};
+use accesskit_consumer::{NodeRef, common_filter};
 
-/// The element of the line where the document wants the cursor of VoiceOver (`details`). The filter
-/// hides the run of the line itself.
+/// The line or the picture where the document wants the cursor of VoiceOver (`details`). The filter
+/// hides the run of a line, and the element is the label around it.
 pub(crate) fn asked_line<'a>(document: &NodeRef<'a>) -> Option<NodeRef<'a>> {
-    let run = document.data().details().first()?;
+    let to = document.data().details().first()?;
     let (_, tree) = document.tree_state.locate_node(document.id())?;
-    let run = document.tree_state.node_by_tree_local_id(*run, tree)?;
-    run.filtered_parent(&common_filter)
+    let to = document.tree_state.node_by_tree_local_id(*to, tree)?;
+    if to.role() == Role::TextRun {
+        return to.filtered_parent(&common_filter);
+    }
+    Some(to)
 }
 
-/// The element that has the focus for VoiceOver. In a document it is the line that the document asks
-/// for, else the line that VoiceOver read last: with its cursor on the document itself, a new reading
-/// starts at the first line of the document. A selection of the document needs the focus on the
-/// document.
-pub(crate) fn focus_of<'a>(focus: NodeRef<'a>, read_last: Option<FullNodeId>) -> NodeRef<'a> {
-    let selects = focus
-        .raw_text_selection()
-        .is_some_and(|selection| selection.anchor != selection.focus);
-    if focus.role() != Role::Document || selects {
-        return focus;
+/// The element that has the focus for VoiceOver. With its cursor on the document itself, a new
+/// reading starts at the first line of the document.
+pub(crate) fn focus_of(focus: NodeRef) -> NodeRef {
+    let document = focus.role() == Role::Document;
+    let line = document.then(|| asked_line(&focus)).flatten();
+    line.unwrap_or(focus)
+}
+
+/// VoiceOver reaches a heading, a list, or a link as one element. The document then asks for the
+/// first line in it.
+pub(crate) fn first_line(reached: NodeRef) -> NodeRef {
+    let in_view = |node: &NodeRef| node.data().supports_action(Action::ScrollIntoView);
+    let inner = reached.filtered_children(&common_filter).find(in_view);
+    inner.map_or(reached, first_line)
+}
+
+/// The lines that VoiceOver reached and the document did not name yet. VoiceOver is on the last one.
+pub(crate) struct Reached<T>(Vec<T>);
+
+impl<T: Copy + PartialEq> Reached<T> {
+    pub(crate) fn new() -> Self {
+        Self(Vec::new())
     }
-    let read_last = || {
-        let line = focus.tree_state.node_by_id(read_last?)?;
-        line.is_descendant_of(&focus).then_some(line)
-    };
-    asked_line(&focus).or_else(read_last).unwrap_or(focus)
+
+    pub(crate) fn line(&mut self, line: T) {
+        if self.0.last() != Some(&line) {
+            self.0.push(line);
+        }
+    }
+
+    /// Whether the cursor must move to the line that the document names now. An answer to a line
+    /// that VoiceOver reached moves nothing: VoiceOver can be a line further.
+    pub(crate) fn moves_to(&mut self, asked: T) -> bool {
+        if let Some(answered) = self.0.iter().position(|line| *line == asked) {
+            self.0.drain(..answered);
+            return false;
+        }
+        self.0 = vec![asked];
+        true
+    }
+
+    /// The element of `line` is gone. If VoiceOver was on it, it goes to the document.
+    pub(crate) fn remove(&mut self, line: T) {
+        if self.0.last() == Some(&line) {
+            self.0.clear();
+        }
+        self.0.retain(|of| *of != line);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
+    }
 }
 
 #[cfg(test)]
 mod cursor_tests {
     use super::*;
-    use accesskit::{Node, NodeId, TextPosition, TextSelection, TreeId, TreeInfo, TreeUpdate};
+    use accesskit::{Node, NodeId, TreeId, TreeInfo, TreeUpdate};
     use accesskit_consumer::Tree;
 
     const WINDOW: u64 = 0;
@@ -60,7 +99,9 @@ mod cursor_tests {
             let mut text = node(Role::TextRun, &[]);
             text.set_value("Line. ");
             text.set_character_lengths([1; 6]);
-            nodes.push((NodeId(line), node(Role::Label, &[run])));
+            let mut label = node(Role::Label, &[run]);
+            label.add_action(Action::ScrollIntoView);
+            nodes.push((NodeId(line), label));
             nodes.push((NodeId(run), text));
         }
         let update = TreeUpdate {
@@ -72,47 +113,55 @@ mod cursor_tests {
         Tree::new(update, true)
     }
 
-    fn cursor(tree: &Tree, read_last: Option<u64>) -> u64 {
-        let state = tree.state();
-        let find = |local: u64| state.node_by_tree_local_id(NodeId(local), TreeId::ROOT);
-        let read_last = read_last.and_then(find).map(|node| node.id());
-        let to = focus_of(state.focus().expect("a focus"), read_last).id();
-        let all = [WINDOW, BUTTON, PAGE].into_iter().chain(LINES).chain(RUNS);
-        all.into_iter()
-            .find(|local| find(*local).is_some_and(|node| node.id() == to))
+    fn local(tree: &Tree, node: NodeRef) -> u64 {
+        let of = |local: &u64| {
+            let node = tree
+                .state()
+                .node_by_tree_local_id(NodeId(*local), TreeId::ROOT);
+            node.map(|node| node.id())
+        };
+        let mut all = [WINDOW, BUTTON, PAGE].into_iter().chain(LINES).chain(RUNS);
+        all.find(|local| of(local) == Some(node.id()))
             .expect("a node of the tree")
     }
 
-    #[test]
-    fn the_focus_of_a_document_is_the_line_that_voiceover_read_last() {
-        let page = tree(PAGE, |_| {});
-        assert_eq!(cursor(&page, None), PAGE);
-        assert_eq!(cursor(&page, Some(LINES[1])), LINES[1]);
-        assert_eq!(cursor(&page, Some(BUTTON)), PAGE);
-        assert_eq!(cursor(&tree(BUTTON, |_| {}), Some(LINES[1])), BUTTON);
+    fn cursor(tree: &Tree) -> u64 {
+        local(tree, focus_of(tree.state().focus().expect("a focus")))
     }
 
     #[test]
     fn the_focus_of_a_document_is_the_line_that_the_document_asks_for() {
-        let page = tree(PAGE, |page| page.set_details([NodeId(RUNS[0])]));
-        assert_eq!(cursor(&page, None), LINES[0]);
-        assert_eq!(cursor(&page, Some(LINES[1])), LINES[0]);
+        assert_eq!(cursor(&tree(PAGE, |_| {})), PAGE);
+        let asks = |to: u64| move |page: &mut Node| page.set_details([NodeId(to)]);
+        assert_eq!(cursor(&tree(PAGE, asks(RUNS[1]))), LINES[1]);
+        assert_eq!(cursor(&tree(BUTTON, asks(RUNS[1]))), BUTTON);
+        assert_eq!(cursor(&tree(PAGE, asks(LINES[0]))), LINES[0], "a picture");
     }
 
     #[test]
-    fn a_document_with_a_selection_keeps_the_focus() {
-        let at = |character_index: usize| TextPosition {
-            node: NodeId(RUNS[1]),
-            character_index,
+    fn a_part_that_voiceover_reaches_stands_for_its_first_line() {
+        let tree = tree(PAGE, |_| {});
+        let first = |of: u64| {
+            let node = tree.state().node_by_tree_local_id(NodeId(of), TreeId::ROOT);
+            local(&tree, first_line(node.expect("a node")))
         };
-        let selected = |from: usize, to: usize| {
-            let selection = TextSelection {
-                anchor: at(from),
-                focus: at(to),
-            };
-            tree(PAGE, |page| page.set_text_selection(selection))
-        };
-        assert_eq!(cursor(&selected(1, 1), Some(LINES[1])), LINES[1]);
-        assert_eq!(cursor(&selected(1, 4), Some(LINES[1])), PAGE);
+        assert_eq!(first(PAGE), LINES[0]);
+        assert_eq!(first(LINES[1]), LINES[1]);
+    }
+
+    #[test]
+    fn only_a_line_that_voiceover_did_not_reach_moves_its_cursor() {
+        let mut reached = Reached::new();
+        assert!(reached.moves_to(1), "a page that opens");
+        assert!(!reached.moves_to(1));
+        reached.line(2);
+        reached.line(3);
+        assert!(!reached.moves_to(2), "the answer comes late");
+        assert!(!reached.moves_to(3));
+        assert!(reached.moves_to(2), "a turn back");
+        reached.remove(2);
+        assert!(reached.moves_to(2), "a new layout has the line again");
+        reached.clear();
+        assert!(reached.moves_to(2), "VoiceOver was on the document");
     }
 }

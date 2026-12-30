@@ -1351,3 +1351,7 @@ mod finished_book_tests;
 #[cfg(test)]
 #[path = "listen_picture_page_tests.rs"]
 mod picture_page_tests;
+
+#[cfg(test)]
+#[path = "listen_voiceover_tests.rs"]
+mod voiceover_tests;

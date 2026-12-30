@@ -216,36 +216,51 @@ fn a_scroll_of_the_reading_moves_no_caret() {
     assert_eq!(reading.model.place.a11y_caret, caret);
 }
 
+fn goes_to(model: &ReaderModel) -> Option<(u32, CursorAt)> {
+    model.cursor_goes_to(&shown_ranges(model))
+}
+
+fn line_of(to: Option<(u32, CursorAt)>) -> Caret {
+    to.and_then(|(chapter, at)| match at {
+        CursorAt::Line(offset) => Some((chapter, offset)),
+        CursorAt::Picture(_) => None,
+    })
+}
+
+fn reach_cursor(model: &mut ReaderModel, line: Caret) {
+    let (chapter, offset) = line.expect("a line");
+    model.reach_cursor(chapter, CursorAt::Line(offset));
+}
+
+const TURN: Step = ("a turn", |r| turn(r, Direction::Forward, true));
+const TURN_BACK: Step = ("a turn back", |r| turn(r, Direction::Backward, true));
+
 /// VoiceOver starts a new reading at its own cursor, which does not follow a move of the user.
 #[test]
 fn the_cursor_of_voiceover_goes_to_what_shows_after_a_move_of_the_user() {
-    let turn_on: Step = ("a turn", |r| turn(r, Direction::Forward, true));
-    let turn_back: Step = ("a turn back", |r| turn(r, Direction::Backward, true));
     let cases: [(Shape, &[Step]); 6] = [
-        (ONE, &[turn_on]),
-        (TWO, &[turn_on, turn_on]),
-        (ONE, &[turn_back]),
-        (ONE, &[turn_on, turn_on, turn_back]),
+        (ONE, &[TURN]),
+        (TWO, &[TURN, TURN]),
+        (ONE, &[TURN_BACK]),
+        (ONE, &[TURN, TURN, TURN_BACK]),
         (COLUMN, &[SCROLL]),
         (COLUMN, &[SCROLL_BACK]),
     ];
     for (shape, steps) in cases {
         let mut reading = after(shape, None, &[]);
-        let (chapter, line) = reading.model.reading_place();
-        reading.model.reach_cursor(chapter, CursorAt::Line(line));
-        let goes_to = |model: &ReaderModel| model.cursor_goes_to(&shown_ranges(model));
+        let read = Some(reading.model.reading_place());
+        reach_cursor(&mut reading.model, read);
         let what = format!("{shape:?}, {:?}", steps.last().map(|(name, _)| name));
-        assert_eq!(goes_to(&reading.model), None, "{what}: before");
+        assert_eq!(line_of(goes_to(&reading.model)), read, "{what}: before");
         for (_, act) in steps {
             act(&mut reading);
         }
-        assert!(goes_away(&reading.model, Some((chapter, line))).is_some());
-        let to = goes_to(&reading.model);
+        assert!(goes_away(&reading.model, read).is_some());
+        let to = line_of(goes_to(&reading.model));
         assert!(to.is_some(), "{what}");
         assert_eq!(goes_away(&reading.model, to), None, "{what}");
-        let (chapter, line) = to.expect("a line");
-        reading.model.reach_cursor(chapter, CursorAt::Line(line));
-        assert_eq!(goes_to(&reading.model), None, "{what}: VoiceOver came");
+        reach_cursor(&mut reading.model, to);
+        assert_eq!(line_of(goes_to(&reading.model)), to, "{what}: it came");
     }
 }
 
@@ -253,23 +268,57 @@ fn the_cursor_of_voiceover_goes_to_what_shows_after_a_move_of_the_user() {
 #[test]
 fn the_cursor_of_voiceover_goes_to_the_place_of_a_new_document() {
     for shape in [ONE, TWO, COLUMN] {
-        let goes_to = |model: &ReaderModel| model.cursor_goes_to(&shown_ranges(model));
         let model = &after(shape, None, &[]).model;
-        let to = goes_to(model);
+        let to = line_of(goes_to(model));
         assert!(to.is_some_and(|(_, line)| line > 0), "{shape:?}: {to:?}");
         assert_eq!(goes_away(model, to), None, "{shape:?}");
 
         let mut reading = Reading::open(&[200, 200], at("c1.xhtml", 0), shape);
         reading.frame();
         assert_eq!(goes_to(&reading.model), None, "{shape:?}: the first line");
-        reading.model.reach_cursor(1, CursorAt::Line(3));
+        reach_cursor(&mut reading.model, Some((1, 3)));
         turn(&mut reading, Direction::Backward, true);
         scroll(&mut reading, -900.0, true);
         reading.model.leave_cursor_of_other_chapter();
-        let to = goes_to(&reading.model);
+        let to = line_of(goes_to(&reading.model));
         assert!(
             to.is_some_and(|(of, line)| of == 0 && line > 0),
             "{shape:?}: {to:?}"
         );
     }
+}
+
+/// VoiceOver forgot the line with the document of the chapter.
+#[test]
+fn a_chapter_that_the_user_opens_again_starts_at_what_shows() {
+    let mut reading = after(ONE, None, &[]);
+    let start = line_of(goes_to(&reading.model));
+    let (chapter, line) = start.expect("a line");
+    reach_cursor(&mut reading.model, Some((chapter, line + 5)));
+    let show = |reading: &mut Reading, chapter: u32| {
+        reading.model.place.spread.chapter = chapter;
+        reading.model.leave_cursor_of_other_chapter();
+    };
+    show(&mut reading, 1);
+    show(&mut reading, chapter);
+    assert_eq!(line_of(goes_to(&reading.model)), start);
+}
+
+#[test]
+fn the_cursor_of_voiceover_waits_for_the_end_of_a_move_and_of_the_voice() {
+    let mut reading = after(ONE, None, &[]);
+    let model = &mut reading.model;
+    assert!(goes_to(model).is_some());
+    model.listen.state.status = ryn_api::ListenStatus::Playing;
+    assert_eq!(goes_to(model), None, "the voice of the reader");
+    model.listen.state.status = ryn_api::ListenStatus::Off;
+    let to = model.turn_destination(Direction::Forward, None);
+    let to = to.expect("a next page");
+    model.begin_turn_with(to, Direction::Forward, Instant::now(), true);
+    assert_eq!(goes_to(model), None, "a turn");
+    model.finish_turn();
+    assert!(goes_to(model).is_some());
+    model.go_to(0, 5);
+    assert!(model.place.target().is_some());
+    assert_eq!(goes_to(model), None, "a jump before its frame");
 }

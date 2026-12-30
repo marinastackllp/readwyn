@@ -234,7 +234,10 @@ fn read_on(vcx: &mut VisualTestContext) {
     let document = nodes.get(&focus.expect("a focus")).expect("the document");
     let caret = document.text_selection().map(|caret| caret.focus.node);
     let from = document.flow_to().first().copied().filter(|_| ORCA);
-    let line = from.or(caret).expect("the document has a caret");
+    scroll_into_view(vcx, from.or(caret).expect("the document has a caret"));
+}
+
+fn scroll_into_view(vcx: &mut VisualTestContext, line: NodeId) {
     vcx.update(|window, cx| {
         window.a11y_perform(
             gpui::accesskit::ActionRequest {
@@ -277,19 +280,17 @@ fn the_cursor_of_voiceover_comes_along_with_a_turn_and_a_scroll_of_the_user() {
         let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
         use_view(&view, vcx, shown);
         voiceover_reads(&view, vcx, 5);
-        let goes_to = |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.cursor_goes_to());
-        assert_eq!(goes_to(vcx), None, "{shown:?}, {key}: the line shows");
+        let read = asked_cursor(vcx).expect("the line that VoiceOver read");
         press(vcx, key);
         press(vcx, key);
         rest(vcx);
         let moved_to = stored(&view, vcx);
         assert!(moved_to > 500, "{shown:?}, {key}: {moved_to}");
-        let (_, line) = goes_to(vcx).expect("the cursor is on an old page");
-        assert_eq!(asked_cursor(vcx).is_some(), !ORCA && !cfg!(windows));
-        voiceover_reads(&view, vcx, line);
+        let line = asked_cursor(vcx).expect("a line that shows");
+        assert_ne!(line, read, "{shown:?}, {key}");
+        scroll_into_view(vcx, line);
         assert_eq!(stored(&view, vcx), moved_to, "{shown:?}, {key}");
-        assert_eq!(goes_to(vcx), None, "{shown:?}, {key}: the cursor came");
-        assert_eq!(asked_cursor(vcx), None);
+        assert_eq!(asked_cursor(vcx), Some(line), "{shown:?}, {key}: it came");
     }
 }
 
