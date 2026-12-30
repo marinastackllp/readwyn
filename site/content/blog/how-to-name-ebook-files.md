@@ -2,6 +2,7 @@
 title = "How to name ebook files"
 description = "Put the author and the title in each name, in one order. Leave out < > : \" / \\ | ? *, which Windows and FAT drives refuse, and stay well under 255 characters."
 date = 2026-11-24
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -45,6 +46,6 @@ The same manual says that calibre cleans the values of a template, “replacing 
 
 ## The name of a book that Readwyn sends to a Kindle
 
-When Readwyn sends a book to a Kindle that the Mac mounts as a disk (the only way it reads a Kindle, so not the Kindle Scribe or the Kindles of 2024, which [don't mount](/blog/kindle-not-showing-up-on-mac/)), it converts the EPUB to MOBI and writes it to `documents/<title> - <first author>.mobi`. A book without an author becomes `documents/<title>.mobi`. Each of the nine reserved characters, and each control character, becomes `_`, and spaces and full stops at the end are trimmed. Letters of every script stay as they are, so a Tamil title keeps its Tamil name. The name stops at 200 UTF-16 units, below the 255 of the file system, which leaves room for the extension. A book with no author and an empty title is saved as `documents/Untitled.mobi`.
+When Readwyn sends a book to a Kindle, it converts the EPUB to MOBI and writes it to `documents/<title> - <first author>.mobi`. A book without an author becomes `documents/<title>.mobi`. Each of the nine reserved characters, and each control character, becomes `_`, and spaces and full stops at the end are trimmed. Letters of every script stay as they are, so a Tamil title keeps its Tamil name. The name stops at 200 UTF-16 units, below the 255 of the file system, which leaves room for the extension. A book with no author and an empty title is saved as `documents/Untitled.mobi`.
 
 Readwyn records that path, so a later send replaces the same file even after you change the title in the library. [Changing the title of a sideloaded Kindle book](/blog/change-title-of-sideloaded-kindle-book/) explains how to get the file renamed as well.

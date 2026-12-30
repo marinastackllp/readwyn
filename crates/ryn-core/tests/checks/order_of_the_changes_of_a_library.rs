@@ -356,7 +356,7 @@ const SETTINGS: &[(&str, Begin<Settings>)] = &[
     ("added font", |s, o| {
         let files = vec![s.font_file.clone()];
         run(o.begin_change(Touched::fonts(), move |backend| {
-            ryn_view::reader::text::add_font_files(backend, files)
+            Ok(ryn_view::reader::text::add_font_files(backend, files))
         }))
     }),
     ("removed font", |s, o| {

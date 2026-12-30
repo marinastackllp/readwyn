@@ -451,19 +451,23 @@ fn a_delete_whose_reply_comes_after_the_book_closed_leaves_the_highlights_tab() 
 }
 
 #[test]
-fn a_delete_that_fails_after_the_book_closed_says_so_in_the_window() {
+fn a_delete_that_fails_says_so_in_the_book_and_after_the_book_closed_in_the_window() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![noted()]);
     let (details, fails) = (backend.details.clone(), backend.delete_fails.clone());
     let (view, vcx) = open_short_highlighted(&mut cx, backend);
     *fails.lock().unwrap() = true;
+    let not_deleted = "The highlight was not deleted. The other computer is offline.";
+    open_bar(&view, vcx);
+    update_reader(&view, vcx, |r, _, cx| r.delete_highlight(cx));
+    assert_eq!(toast(&view, vcx).as_deref(), Some(not_deleted));
     delete_and_close_before_the_reply(&view, vcx);
     vcx.executor().advance_clock(Duration::from_secs(20));
     settle(vcx);
     let shown = view.read_with(vcx, |v, _| {
         (v.state.notices.message.clone(), v.state.notices.is_error)
     });
-    assert_eq!(shown, (Some(OFFLINE.to_owned()), true));
+    assert_eq!(shown, (Some(not_deleted.to_owned()), true));
     assert!(!undo_shows(vcx), "nothing is deleted");
     assert_eq!(stored(&details), vec![noted()]);
 }
