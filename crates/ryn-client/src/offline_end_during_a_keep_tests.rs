@@ -157,7 +157,6 @@ fn a_keep_whose_details_do_not_reach_the_disk_leaves_no_part_of_a_copy() {
             assert_whole_or_absent(app, &[&old, &new], "the details are held");
         }
         assert!(was_kept || tree_size(&folder) == 0);
-        // The next keep fails before its EPUB is in the folder.
         let epub = hold(&epub_file(&folder, &new.detail.files), u32::MAX);
         keep(&app, &new, false).unwrap_err();
         drop((details, epub));
@@ -180,7 +179,7 @@ fn an_epub_without_details_is_no_kept_book_and_goes_at_the_next_start() {
     assert_eq!(app.books(&library()), []);
     assert_whole_or_absent(&app, &[&book], "without details");
     offline(dir.path()).sweep_all();
-    assert_eq!(epubs(&folder), [PathBuf::new(); 0]);
+    assert!(epubs(&folder).is_empty());
 }
 
 #[test]

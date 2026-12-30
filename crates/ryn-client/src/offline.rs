@@ -1,5 +1,5 @@
 //! The app and `readwyn-cli` use these files at the same time: `queue.lock` guards each use of
-//! `queue.jsonl`, `flush.lock` a whole flush, and `copies.lock` each write of a copy.
+//! `queue.jsonl`, `flush.lock` a whole flush, and `copies.lock` the details and the EPUB of each copy.
 
 use ryn_text::text;
 use std::cmp::Ordering;
