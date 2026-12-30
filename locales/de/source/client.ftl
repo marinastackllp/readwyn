@@ -1,5 +1,6 @@
 client-server-needs-app = { -brand-name } server needs { -brand-name }.app: macOS starts it from the app bundle.
 client-server-did-not-start = { -brand-name } server did not start. Try again.
+client-server-stopped = { -brand-name } server stopped. Quit { -brand-name } and open it again.
 client-bad-answer = { $name } sent an answer that this version of { -brand-name } cannot read. Update { -brand-name } on both devices.
 client-server-did-not-stop = { -brand-name } server did not stop. Quit it in Activity Monitor.
 client-server-switch-in-the-app = Turn { -brand-name } server on or off in { -brand-name }: readwyn-cli does not hold the libraries.
@@ -8,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] Choose This computer in Show libraries from to turn on { -brand-name } server.
 }
 client-libraries-held = { $system ->
-    [mac] Another process holds the libraries of this Mac.
-   *[other] Another process holds the libraries of this computer.
+    [mac] Another copy of { -brand-name } is using the libraries of this Mac.
+   *[other] Another copy of { -brand-name } is using the libraries of this computer.
 }
 client-this-mac = { $system ->
     [mac] This Mac
@@ -20,7 +21,7 @@ client-enter-address = Enter the address of the other device.
 client-cant-reach = Can’t reach { $name }. Check that { $name } is on, then try again.
 client-cant-reach-address = Can’t reach { $address }. Check that both devices are on the same network and that { -brand-name } server is on there.
 client-not-readwyn = The device at { $address } did not answer as { -brand-name } server does. Check the address, then try again.
-client-socket-of-another-user = { $path }: the socket belongs to another user
+client-socket-of-another-user = Another user of this computer is running { -brand-name } server.
 client-user-not-recognized = { -brand-name } already runs, but it could not check the user of this program. If this program runs as administrator, start it without administrator rights.
 client-stopped-answering = the other device stopped answering
 client-queue-newer = A change that waits for the other device comes from a newer version of { -brand-name }. Update { -brand-name } to send it and the changes after it.

@@ -27,6 +27,25 @@ fn a_removed_audiobook_leaves_nothing_beside_it() {
 }
 
 #[test]
+fn a_removal_beside_a_run_that_takes_its_empty_folder_away_does_not_fail() {
+    let app = tempfile::tempdir().unwrap();
+    let dir = app.path().join("1");
+    let ends = AtomicBool::new(false);
+    let failed = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !ends.load(Ordering::SeqCst) {
+                let _ = fs::create_dir(&dir);
+                let _ = fs::remove_dir(&dir);
+            }
+        });
+        let failed = (0..2000).find_map(|_| remove_folder(&dir).err());
+        ends.store(true, Ordering::SeqCst);
+        failed
+    });
+    assert_eq!(failed, None);
+}
+
+#[test]
 fn the_sweep_removes_an_audiobook_that_a_stopped_removal_renamed_and_nothing_else() {
     let app = tempfile::tempdir().unwrap();
     let dir = audiobook(app.path());

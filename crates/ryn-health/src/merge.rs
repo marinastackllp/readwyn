@@ -191,9 +191,11 @@ fn new_shelves(kept: &Part, others: &[Part]) -> Vec<String> {
 fn new_identifiers(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for other in others {
+        // One book can hold two cases of a scheme, each with its own value: both stay.
+        let of_earlier_books = out.len();
         for (scheme, value) in &other.detail.identifiers {
             if stored_scheme(&kept.detail.identifiers, scheme).is_none()
-                && !out
+                && !out[..of_earlier_books]
                     .iter()
                     .any(|(s, _)| identifier_key(s) == identifier_key(scheme))
             {

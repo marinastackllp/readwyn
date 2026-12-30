@@ -1751,10 +1751,16 @@ fn the_ui_shows_no_text_of_an_error() {
     let Some(root) = root() else { return };
     let mut faults = Vec::new();
     for path in tracked_files(&root) {
-        let ui = ["crates/ryn-ui/src/", "crates/ryn-view/src/"]
-            .iter()
-            .any(|p| path.starts_with(p));
-        if !ui || !path.ends_with(".rs") || is_test_file(&path) {
+        // The last two make a message from an error of the system.
+        let shown = [
+            "crates/ryn-ui/src/",
+            "crates/ryn-view/src/",
+            "crates/ryn-api/src/fault.rs",
+            "crates/ryn-client/src/conn.rs",
+        ]
+        .iter()
+        .any(|p| path.starts_with(p));
+        if !shown || !path.ends_with(".rs") || is_test_file(&path) {
             continue;
         }
         for number in error_texts_in(&read(&root, &path)) {

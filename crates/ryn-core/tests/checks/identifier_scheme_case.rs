@@ -36,11 +36,15 @@ fn identifiers(env: &Env, lib: &LibraryId, book: BookId) -> BTreeMap<String, Str
 }
 
 fn one(scheme: &str, value: &str) -> BTreeMap<String, String> {
-    [(scheme.to_owned(), value.to_owned())].into()
+    all(&[(scheme, value)])
 }
 
-/// The steps of "Edit details": the message after the save.
-fn save(env: &Env, lib: &LibraryId, book: BookId, scheme: &str, value: &str) -> String {
+fn all(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    let pairs = pairs.iter();
+    pairs.map(|(s, v)| (s.to_string(), v.to_string())).collect()
+}
+
+fn message_of_save(env: &Env, lib: &LibraryId, book: BookId, scheme: &str, value: &str) -> String {
     let detail = env.core.book(lib, book).unwrap();
     let mut form = EditForm::new(lib.clone(), &detail, "", None);
     let mut shown = form.values.identifiers.iter_mut();
@@ -60,26 +64,37 @@ fn an_identifier_of_a_file_changes_and_goes_in_each_script() {
     for (at, (scheme, key)) in SCHEMES.into_iter().enumerate() {
         let book = book_with(&env, &lib, &format!("Volume{at}"), scheme);
         assert_eq!(identifiers(&env, &lib, book), one(key, "11"));
-        assert_eq!(save(&env, &lib, book, key, "22"), "Saved 1 change.");
+        assert_eq!(
+            message_of_save(&env, &lib, book, key, "22"),
+            "Saved 1 change."
+        );
         assert_eq!(identifiers(&env, &lib, book), one(key, "22"));
-        assert_eq!(save(&env, &lib, book, key, ""), "Saved 1 change.");
+        assert_eq!(
+            message_of_save(&env, &lib, book, key, ""),
+            "Saved 1 change."
+        );
         assert_eq!(identifiers(&env, &lib, book), BTreeMap::new(), "{scheme}");
     }
 }
 
 fn library_with_an_old_scheme(env: &mut Env) -> (LibraryId, BookId) {
+    library_with_stored(env, &[("КНИГА", "11")])
+}
+
+fn library_with_stored(env: &mut Env, stored: &[(&str, &str)]) -> (LibraryId, BookId) {
     let lib = env.home_library();
     let book = env.add_new_book(&lib, "old.epub", &BookSpec::new("Old", "A. Writer"));
-    let old = Event::IdentifierSet {
+    let events = stored.iter().map(|(scheme, value)| Event::IdentifierSet {
         book,
-        scheme: "КНИГА".into(),
-        value: Some("11".into()),
-    };
+        scheme: (*scheme).into(),
+        value: Some((*value).into()),
+    });
+    let events: Vec<Event> = events.collect();
     let folder = data_folder(&env.core, &lib);
     env.core.close_all();
-    write_records(&folder, Timestamp(START + 1_000_000), &[old]);
+    write_records(&folder, Timestamp(START + 1_000_000), &events);
     env.restart();
-    assert_eq!(identifiers(env, &lib, book), one("КНИГА", "11"));
+    assert_eq!(identifiers(env, &lib, book), all(stored));
     (lib, book)
 }
 
@@ -87,9 +102,15 @@ fn library_with_an_old_scheme(env: &mut Env) -> (LibraryId, BookId) {
 fn an_identifier_that_is_stored_with_capitals_changes_and_goes() {
     let mut env = Env::new();
     let (lib, book) = library_with_an_old_scheme(&mut env);
-    assert_eq!(save(&env, &lib, book, "КНИГА", "22"), "Saved 1 change.");
+    assert_eq!(
+        message_of_save(&env, &lib, book, "КНИГА", "22"),
+        "Saved 1 change."
+    );
     assert_eq!(identifiers(&env, &lib, book), one("КНИГА", "22"));
-    assert_eq!(save(&env, &lib, book, "КНИГА", ""), "Saved 1 change.");
+    assert_eq!(
+        message_of_save(&env, &lib, book, "КНИГА", ""),
+        "Saved 1 change."
+    );
     assert_eq!(identifiers(&env, &lib, book), BTreeMap::new());
 }
 
@@ -120,6 +141,40 @@ fn a_merge_takes_one_identifier_of_two_other_books() {
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
     assert_eq!(identifiers(&env, &lib, keep).len(), 1);
+}
+
+#[test]
+fn a_merge_keeps_both_values_of_one_book_with_two_cases() {
+    let two = [("КНИГА", "11"), ("книга", "22")];
+    let mut env = Env::new();
+    let (lib, other) = library_with_stored(&mut env, &two);
+    let keep = env.add_new_book(&lib, "keep.epub", &BookSpec::new("Keep", "B. Writer"));
+    let plan = env.core.merge_plan(&lib, keep, &[other]).unwrap();
+    let named = plan.identifiers.iter().filter(|s| *s != "uuid");
+    assert_eq!(named.collect::<Vec<_>>(), ["КНИГА", "книга"]);
+    let merge = BookMerge {
+        keep,
+        others: vec![other],
+        files: Vec::new(),
+    };
+    env.core.merge_duplicates(&lib, &merge).unwrap();
+    assert_eq!(identifiers(&env, &lib, keep), all(&two));
+}
+
+#[test]
+fn a_merge_keeps_the_value_of_the_kept_book_before_two_cases() {
+    let mut env = Env::new();
+    let (lib, other) = library_with_stored(&mut env, &[("КНИГА", "33"), ("книга", "22")]);
+    let keep = book_with(&env, &lib, "Keep", "книга");
+    let plan = env.core.merge_plan(&lib, keep, &[other]).unwrap();
+    assert!(plan.identifiers.iter().all(|s| s == "uuid"));
+    let merge = BookMerge {
+        keep,
+        others: vec![other],
+        files: Vec::new(),
+    };
+    env.core.merge_duplicates(&lib, &merge).unwrap();
+    assert_eq!(identifiers(&env, &lib, keep), one("книга", "11"));
 }
 
 #[test]

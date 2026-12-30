@@ -6,6 +6,7 @@ fault-folder-gone = { -brand-name }に必要なフォルダーが見つかりま
 fault-file-gone = { -brand-name }に必要なファイルが見つかりません。ファイルを元の場所に戻してから、もう一度お試しください。
 fault-file-in-use = { -brand-name }に必要なファイルを、別のプログラムが使用しています。そのプログラムを閉じてから、もう一度お試しください。
 fault-low-memory = メモリが不足しています。ほかのアプリを終了してから、もう一度お試しください。
+fault-file-failed = { -brand-name }はファイルを読み書きできませんでした。もう一度お試しください。
 
 fault-network-lost = 接続が切断されました。接続が回復してから、もう一度お試しください。
 fault-network-slow = 接続が遅すぎます。後でもう一度お試しください。

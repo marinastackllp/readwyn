@@ -46,7 +46,10 @@ fn a_book_added_after_the_folder_went_does_not_make_it_again() {
     env.move_folder(&folder, &away);
     let result = env.core.add_books(&lib, &[file]);
     let failed = match result {
-        Ok(report) => report.failed.first().map(|(_, reason)| reason.clone()),
+        Ok(report) => report
+            .failed
+            .first()
+            .map(|(_, error)| error.message.clone()),
         Err(e) => Some(e.message),
     };
     assert_eq!(

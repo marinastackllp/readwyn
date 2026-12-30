@@ -786,7 +786,7 @@ impl Builder<'_> {
             ("modern_arm_chair_01", 0.86, Some((0.44, -0.2))),
             ("mid_century_lounge_chair", 0.98, None),
             ("ArmChair_01", 0.98, Some((0.44, -0.22))),
-            ("GreenChair_01", 1.02, Some((0.45, -0.2))),
+            ("GreenChair_01", 1.02, Some((0.435, -0.2))),
             ("Rockingchair_01", 1.0, None),
         ];
         if !self.photo {

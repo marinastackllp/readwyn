@@ -22,6 +22,11 @@ pub enum ErrorMark {
     NotRun,
     /// The call may have done a part of its work.
     LibrariesClosed,
+    DeviceGone,
+    DiskFull,
+    /// Another [`crate::fault::Fault`] whose cause is known.
+    KnownFault,
+    SyncNotPreviewed,
     UnknownCall,
     FileDoesNotParse,
     AlmostOutOfSpace,
@@ -52,6 +57,11 @@ impl ApiError {
     pub fn marked(mut self, mark: ErrorMark) -> Self {
         self.mark = Some(mark);
         self
+    }
+
+    pub fn is_known_fault(&self) -> bool {
+        use ErrorMark::{DeviceGone, DiskFull, KnownFault};
+        matches!(self.mark, Some(DeviceGone | DiskFull | KnownFault))
     }
 
     pub fn not_found(message: impl Into<String>) -> Self {

@@ -828,6 +828,30 @@ fn no_message_takes_the_words_of_the_system() {
 }
 
 #[test]
+fn no_message_names_a_process_or_a_socket() {
+    // Only readwyn-cli gets this message.
+    const NOT_FOR_USERS: &str = "server-not-the-command-host = ";
+    let internal = ["process", "processes", "socket", "sockets"];
+    let mut failures = Vec::new();
+    for (file, source) in ryn_text::files(ryn_text::DEFAULT_LANGUAGE) {
+        for line in source.lines() {
+            let text = line.split_once(" = ").map_or(line, |(_, text)| text);
+            let names_one = text
+                .split(|c: char| !c.is_alphabetic())
+                .any(|word| internal.contains(&word.to_lowercase().as_str()));
+            if names_one && !line.starts_with('#') && !line.starts_with(NOT_FOR_USERS) {
+                failures.push(format!("locales/en/{file}: {line}"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "docs/information/text.md, \"Messages of failure\":\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
 fn no_message_of_the_code_takes_the_text_of_an_error() {
     let Some(root) = root() else { return };
     let mut failures = Vec::new();

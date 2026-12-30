@@ -1,5 +1,6 @@
 client-server-needs-app = Il server di { -brand-name } richiede { -brand-name }.app: macOS lo avvia dal pacchetto dell’app.
 client-server-did-not-start = Il server di { -brand-name } non si è avviato. Riprova.
+client-server-stopped = Il server di { -brand-name } si è arrestato. Esci da { -brand-name } e aprilo di nuovo.
 client-bad-answer = { $name } ha inviato una risposta che questa versione di { -brand-name } non riesce a leggere. Aggiorna { -brand-name } su entrambi i dispositivi.
 client-server-did-not-stop = Il server di { -brand-name } non si è arrestato. Chiudilo in Monitoraggio Attività.
 client-server-switch-in-the-app = Attiva o disattiva il server di { -brand-name } in { -brand-name }: readwyn-cli non gestisce le biblioteche.
@@ -8,8 +9,8 @@ client-choose-this-mac-for-server = { $system ->
    *[other] Per attivare il server di { -brand-name }, scegli Questo computer nel menu Mostra le biblioteche di.
 }
 client-libraries-held = { $system ->
-    [mac] Un altro processo occupa le biblioteche di questo Mac.
-   *[other] Un altro processo occupa le biblioteche di questo computer.
+    [mac] Un’altra copia di { -brand-name } sta usando le biblioteche di questo Mac.
+   *[other] Un’altra copia di { -brand-name } sta usando le biblioteche di questo computer.
 }
 client-this-mac = { $system ->
     [mac] Questo Mac
@@ -20,7 +21,7 @@ client-enter-address = Inserisci l’indirizzo dell’altro dispositivo.
 client-cant-reach = Impossibile raggiungere { $name }. Controlla che { $name } sia acceso, poi riprova.
 client-cant-reach-address = Impossibile raggiungere { $address }. Verifica che i due dispositivi siano sulla stessa rete e che il server di { -brand-name } sia attivo lì.
 client-not-readwyn = Il dispositivo all’indirizzo { $address } non ha risposto come risponde il server di { -brand-name }. Controlla l’indirizzo, poi riprova.
-client-socket-of-another-user = { $path }: il socket appartiene a un altro utente
+client-socket-of-another-user = Un altro utente di questo computer sta eseguendo il server di { -brand-name }.
 client-user-not-recognized = { -brand-name } è già in esecuzione, ma non ha potuto verificare l’utente di questo programma. Se questo programma è in esecuzione come amministratore, avvialo senza i diritti di amministratore.
 client-stopped-answering = l’altro dispositivo ha smesso di rispondere
 client-queue-newer = Una modifica in attesa dell’altro dispositivo viene da una versione più recente di { -brand-name }. Aggiorna { -brand-name } per inviarla insieme alle modifiche successive.

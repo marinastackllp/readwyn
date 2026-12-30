@@ -87,6 +87,11 @@ pub struct Welcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     Unreachable(String),
+    /// The background server of this computer. The words of the system are only for the log.
+    ServerStopped {
+        socket: PathBuf,
+        words: String,
+    },
     Refused {
         status: MacStatus,
         message: String,
@@ -137,6 +142,10 @@ impl Failure {
     pub fn into_error(self) -> ApiError {
         match self {
             Failure::Unreachable(message) => ApiError::new(ErrorKind::Network, message),
+            Failure::ServerStopped { socket, words } => {
+                log::warn!("no server at {}: {words}", socket.display());
+                ApiError::new(ErrorKind::Network, text!("client-server-stopped"))
+            }
             Failure::Refused { message, .. } => ApiError::new(ErrorKind::NotConnected, message),
             Failure::Waiting { server_name, .. } => ApiError::new(
                 ErrorKind::NotConnected,
@@ -346,19 +355,19 @@ fn streams(
 ) -> Result<(Reader, Writer, Option<ServerKey>), Failure> {
     match endpoint {
         Endpoint::Socket(path) => {
-            let stream = UnixStream::connect(path)
-                .map_err(|e| Failure::Unreachable(format!("{}: {e}", path.display())))?;
-            if !ryn_protocol::local::peer_is_this_user(&stream) {
-                return Err(Failure::Unreachable(text!(
-                    "client-socket-of-another-user",
-                    path = path.display().to_string()
-                )));
-            }
-            let clone = || {
-                stream
-                    .try_clone()
-                    .map_err(|e| Failure::Unreachable(e.to_string()))
+            let stopped = |error: io::Error| Failure::ServerStopped {
+                socket: path.clone(),
+                // Not UI text: the words of the system, for the log.
+                words: error.to_string(),
             };
+            let stream = UnixStream::connect(path).map_err(stopped)?;
+            if !ryn_protocol::local::peer_is_this_user(&stream) {
+                log::warn!("the server at {} is of another user", path.display());
+                return Err(Failure::Unreachable(
+                    text!("client-socket-of-another-user").to_owned(),
+                ));
+            }
+            let clone = || stream.try_clone().map_err(stopped);
             let (read, socket) = (clone()?, clone()?);
             Ok((
                 Source::new(read, local_handle(socket)),
@@ -980,7 +989,7 @@ impl Pool {
                     if closed && !fresh {
                         match self.open() {
                             Ok(link) => self.idle.lock().push(link),
-                            Err(failure @ Failure::Unreachable(_)) => drop(failure),
+                            Err(Failure::Unreachable(_) | Failure::ServerStopped { .. }) => {}
                             Err(refused) => return Err(refused.into_error()),
                         }
                     }

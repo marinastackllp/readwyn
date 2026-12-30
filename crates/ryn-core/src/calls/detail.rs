@@ -141,6 +141,6 @@ impl DetailCalls for Core {
         let Some(file) = detail.publisher_epub() else {
             return Ok(ryn_api::BookAccessibility::default());
         };
-        ryn_formats::read_accessibility(&file.path).map_err(|e| ApiError::invalid(e.to_string()))
+        ryn_formats::read_accessibility(&file.path).map_err(|e| e.into_error(&file.path))
     }
 }

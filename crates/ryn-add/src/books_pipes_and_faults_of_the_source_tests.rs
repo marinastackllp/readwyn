@@ -74,8 +74,8 @@ fn a_named_pipe_among_added_files_fails_and_the_next_file_is_added() {
     let folder = home.path().to_owned();
     let report = soon(move || add(&folder, files));
     assert_eq!(report.added.len(), 1, "{:?}", report.failed);
-    let reason = text!("core-not-a-book-file").to_owned();
-    assert_eq!(report.failed, [(pipe, reason)]);
+    let error = ApiError::invalid(text!("core-not-a-book-file"));
+    assert_eq!(report.failed, [(pipe, error)]);
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn a_file_that_is_gone_gives_its_fault_whatever_its_name() {
     for name in ["Dune", "Dune.kepub", "Dune.epub"] {
         let gone = home.path().join(name);
         let report = add(home.path(), vec![gone.clone()]);
-        assert_eq!(report.failed, [(gone, Fault::FileGone.message())]);
+        assert_eq!(report.failed, [(gone, Fault::FileGone.error())]);
     }
 }
 
@@ -94,6 +94,6 @@ fn a_folder_among_added_files_is_no_book() {
     let folder = home.path().join("Dune");
     std::fs::create_dir(&folder).unwrap();
     let report = add(home.path(), vec![folder.clone()]);
-    let reason = text!("core-not-a-book-file").to_owned();
-    assert_eq!(report.failed, [(folder, reason)]);
+    let error = ApiError::invalid(text!("core-not-a-book-file"));
+    assert_eq!(report.failed, [(folder, error)]);
 }

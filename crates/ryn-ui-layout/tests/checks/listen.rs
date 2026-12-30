@@ -1036,6 +1036,7 @@ fn the_voice_sheet_of_a_book_that_another_window_reads_ahead_does_not_open_for_t
     let creating = AudiobookState::Creating {
         percent: 1,
         seconds_left: None,
+        voice_id: String::new(),
         voice: None,
         automatic: false,
     };
