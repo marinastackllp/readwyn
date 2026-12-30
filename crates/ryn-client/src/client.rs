@@ -3829,11 +3829,15 @@ fn goes_to_queue<T>(remote: bool, result: &ApiResult<T>) -> bool {
 
 /// Run again only a call that did not run in the stopped process: a second run would save its
 /// change twice.
-/// `LibrariesClosed` through a socket comes from a call that ran in part.
 fn runs_again<T>(result: &ApiResult<T>, socket: bool) -> bool {
-    matches!(result, Err(e) if e.kind == ErrorKind::Network
-        && e.message != ryn_api::fault::Fault::NetworkLost.message()
-        && !(socket && e.mark == Some(ErrorMark::LibrariesClosed)))
+    matches!(result, Err(e) if e.kind == ErrorKind::Network && !can_have_run(e, socket))
+}
+
+/// `LibrariesClosed` through a socket comes from a call that ran in part.
+pub(crate) fn can_have_run(error: &ApiError, socket: bool) -> bool {
+    error.kind == ErrorKind::Network
+        && (error.message == ryn_api::fault::Fault::NetworkLost.message()
+            || socket && error.mark == Some(ErrorMark::LibrariesClosed))
 }
 
 #[cfg(test)]

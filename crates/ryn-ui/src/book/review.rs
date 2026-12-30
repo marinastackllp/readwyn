@@ -393,9 +393,19 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub(crate) fn review_stored(&mut self, saved: &BookTarget, text: &str, cx: &mut Context<Self>) {
+    fn review_stored(&mut self, saved: &BookTarget, text: &str, cx: &mut Context<Self>) {
         let current = self.inputs.review.read(cx).text();
-        match self.state.book.apply_review_saved(saved, text, &current) {
+        let ended = (self.state.book).apply_review_saved(saved, text, &current);
+        self.review_ended(saved, ended, cx);
+    }
+
+    pub(crate) fn review_ended(
+        &mut self,
+        saved: &BookTarget,
+        ended: ReviewSaved,
+        cx: &mut Context<Self>,
+    ) {
+        match ended {
             ReviewSaved::Edited => self.review_changed(cx),
             ReviewSaved::Next(next) => self.send_review(next, false, cx),
             ReviewSaved::Done if self.state.book.review.waits_for_decision() => {}

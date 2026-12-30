@@ -166,8 +166,11 @@ impl Joined {
 struct Notes {
     serial: u64,
     kept: Vec<Kept>,
-    /// The last text of each place that the library took: a page can still show the one before.
-    stored: HashMap<Place, Option<String>>,
+    /// The last text of each place that the library took: a page can still show the one before. Below
+    /// it, the later ones that the library can have: a check of a quit got no reply for them.
+    stored: HashMap<Place, Vec<Option<String>>>,
+    /// The serial number at the last load of each review field: it shows no earlier text of the user.
+    opened: HashMap<Place, u64>,
     /// The highlights of which the library took a text. It can have joined two texts there.
     joined: HashMap<Field, Joined>,
     /// The texts of the user at the last look at the open fields.
@@ -229,7 +232,10 @@ impl Notes {
 
     fn forget_stored(&mut self, target: &BookTarget, draft: u64) {
         let field = (target.library.clone(), target.book, None);
-        self.stored.remove(&(Page::Review(draft), field));
+        let place = (Page::Review(draft), field);
+        self.stored.remove(&place);
+        self.serial += 1;
+        self.opened.insert(place, self.serial);
     }
 
     fn in_library(&self, note: &WaitingNote) -> WaitingNote {
@@ -439,7 +445,8 @@ impl UnsavedNotes {
             joined.see(self.page, &note.replaces);
         }
         let seen = note.replaces.clone();
-        replaced.extend(notes.stored.get(&(self.page, field)).cloned());
+        let stored = notes.stored.get(&(self.page, field));
+        replaced.extend(stored.into_iter().flatten().cloned());
         for text in replaced {
             if !note.replaces.contains(&text) {
                 note.replaces.push(text);
@@ -514,7 +521,8 @@ impl UnsavedNotes {
             joined.open(self.page, shown);
         }
         let place = (self.page, field);
-        if notes.stored.get(&place).is_some_and(|text| text != shown) {
+        let mut stored = notes.stored.get(&place).into_iter().flatten();
+        if stored.any(|text| text != shown) {
             notes.stored.remove(&place);
         }
     }
@@ -588,7 +596,7 @@ impl UnsavedNotes {
         match &result {
             Ok(Took::Text) => {
                 let kept = notes.kept.remove(at);
-                notes.stored.insert(kept.place(), kept.note.text);
+                notes.stored.insert(kept.place(), vec![kept.note.text]);
             }
             Ok(Took::Nothing) => drop(notes.kept.remove(at)),
             Ok(Took::Undecided) => {

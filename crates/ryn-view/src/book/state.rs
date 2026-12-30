@@ -6,6 +6,7 @@ use ryn_api::{
 use std::collections::HashMap;
 
 use crate::asks::Asks;
+use crate::reader::unsaved::Checked;
 use crate::state::{BookTab, NotebookView, Screen, ViewState, device_label};
 
 #[derive(Debug, Clone, Default)]
@@ -288,6 +289,21 @@ impl BookState {
     ) -> super::ReviewSaved {
         self.library_has_review(target, text);
         self.review.saved(target, text, current)
+    }
+
+    pub fn apply_check_of_quit(
+        &mut self,
+        checked: &Checked,
+        current: &str,
+    ) -> (Vec<(BookTarget, super::ReviewSaved)>, bool) {
+        for save in &checked.reviews_in_library {
+            if self.review.takes_check_of(&save.target) {
+                self.library_has_review(&save.target, &save.text);
+            }
+        }
+        let (in_library, without_reply) =
+            (&checked.reviews_in_library, &checked.reviews_without_reply);
+        (self.review).end_check_of(in_library, without_reply, current)
     }
 
     pub fn apply_other_review(
