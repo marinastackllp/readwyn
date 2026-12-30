@@ -122,10 +122,11 @@ fn command(args: &[String]) -> Result<(), String> {
                 return Err(usage());
             };
             let repo = std::env::current_dir().map_err(|e| e.to_string())?;
+            let commit = store::on_main(&repo, commit)?;
             let changes = |commit: &str| store::changes_of(&repo, commit);
             let finding = {
                 let _lock = store.lock()?;
-                store.landed(id, commit, &now, &changes)?
+                store.landed(id, &commit, &now, &changes)?
             };
             say(&row(&store, &finding)?);
             remind(&store, &finding)?;
