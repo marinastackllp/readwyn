@@ -8,7 +8,7 @@ use ryn_api::{
 use super::*;
 
 #[derive(Default)]
-struct ThisMac {
+pub(super) struct ThisMac {
     appearance: Mutex<Appearance>,
     reader: Mutex<ReaderSettings>,
     options: Mutex<DeviceOptions>,
@@ -16,6 +16,20 @@ struct ThisMac {
     library3d: Mutex<Library3dSettings>,
     libraries: Mutex<Vec<LibraryInfo>>,
     dictionaries: Mutex<Vec<DictionaryInfo>>,
+    reads: Mutex<Vec<&'static str>>,
+}
+
+impl ThisMac {
+    fn read<T: Clone>(&self, place: &Mutex<T>) -> ApiResult<T> {
+        self.reads.lock().unwrap().push(std::any::type_name::<T>());
+        Ok(place.lock().unwrap().clone())
+    }
+
+    pub(super) fn reads_of<T>(&self) -> usize {
+        let reads = self.reads.lock().unwrap();
+        let of_type = |read: &&&str| **read == std::any::type_name::<T>();
+        reads.iter().filter(of_type).count()
+    }
 }
 
 fn store<T: Clone>(place: &Mutex<T>, value: &T) -> ApiResult<()> {
@@ -23,13 +37,9 @@ fn store<T: Clone>(place: &Mutex<T>, value: &T) -> ApiResult<()> {
     Ok(())
 }
 
-fn read<T: Clone>(place: &Mutex<T>) -> ApiResult<T> {
-    Ok(place.lock().unwrap().clone())
-}
-
 impl PartialBackend for ThisMac {
     fn appearance(&self) -> ApiResult<Appearance> {
-        read(&self.appearance)
+        self.read(&self.appearance)
     }
 
     fn set_appearance(&self, appearance: Appearance) -> ApiResult<()> {
@@ -37,7 +47,7 @@ impl PartialBackend for ThisMac {
     }
 
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
-        read(&self.reader)
+        self.read(&self.reader)
     }
 
     fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {
@@ -49,7 +59,7 @@ impl PartialBackend for ThisMac {
     }
 
     fn device_options(&self) -> ApiResult<DeviceOptions> {
-        read(&self.options)
+        self.read(&self.options)
     }
 
     fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()> {
@@ -57,7 +67,7 @@ impl PartialBackend for ThisMac {
     }
 
     fn on_device_connect(&self) -> ApiResult<OnDeviceConnect> {
-        read(&self.on_connect)
+        self.read(&self.on_connect)
     }
 
     fn set_on_device_connect(&self, action: OnDeviceConnect) -> ApiResult<()> {
@@ -65,7 +75,7 @@ impl PartialBackend for ThisMac {
     }
 
     fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {
-        read(&self.library3d)
+        self.read(&self.library3d)
     }
 
     fn set_library_3d_settings(&self, settings: &Library3dSettings) -> ApiResult<()> {
@@ -73,7 +83,7 @@ impl PartialBackend for ThisMac {
     }
 
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
-        read(&self.libraries)
+        self.read(&self.libraries)
     }
 
     fn set_library_order(&self, order: &[LibraryId]) -> ApiResult<()> {
@@ -83,7 +93,7 @@ impl PartialBackend for ThisMac {
     }
 
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
-        read(&self.dictionaries)
+        self.read(&self.dictionaries)
     }
 
     fn set_dictionary_order(&self, order: &[String]) -> ApiResult<()> {
@@ -95,7 +105,7 @@ impl PartialBackend for ThisMac {
 
 const ROUNDS: [bool; 4] = [true, false, true, false];
 
-fn opened(
+pub(super) fn opened(
     cx: &mut gpui::TestAppContext,
     tab: Tab,
     backend: ThisMac,
@@ -215,18 +225,39 @@ fn the_last_of_quick_look_speeds_is_stored(cx: &mut gpui::TestAppContext) {
     }
 }
 
-#[gpui::test(iterations = 2)]
-fn the_last_of_quick_moves_of_a_library_is_stored(cx: &mut gpui::TestAppContext) {
+pub(super) fn three_libraries() -> ThisMac {
     let library = |id: &str| LibraryInfo {
         id: LibraryId(id.into()),
         name: id.into(),
         data_folder: Default::default(),
     };
-    let this_mac = ThisMac {
+    ThisMac {
         libraries: Mutex::new(vec![library("home"), library("kids"), library("comics")]),
         ..ThisMac::default()
+    }
+}
+
+pub(super) fn three_dictionaries() -> ThisMac {
+    let dictionary = |name: &str| DictionaryInfo {
+        name: name.into(),
+        state: DictionaryState::Ready,
+        downloadable: false,
+        download_size: None,
+        disk_size: None,
+        kept: 0,
+        installed_at: None,
+        language: None,
+        attribution: None,
     };
-    let (backend, view, vcx) = opened(cx, Tab::Libraries, this_mac);
+    ThisMac {
+        dictionaries: Mutex::new(vec![dictionary("a"), dictionary("b"), dictionary("c")]),
+        ..ThisMac::default()
+    }
+}
+
+#[gpui::test(iterations = 2)]
+fn the_last_of_quick_moves_of_a_library_is_stored(cx: &mut gpui::TestAppContext) {
+    let (backend, view, vcx) = opened(cx, Tab::Libraries, three_libraries());
     let mut order = ["home", "kids", "comics"];
     for _ in ROUNDS {
         view.update(vcx, |v, cx| {
@@ -243,22 +274,7 @@ fn the_last_of_quick_moves_of_a_library_is_stored(cx: &mut gpui::TestAppContext)
 
 #[gpui::test(iterations = 3)]
 fn the_last_of_quick_moves_of_a_dictionary_is_stored(cx: &mut gpui::TestAppContext) {
-    let dictionary = |name: &str| DictionaryInfo {
-        name: name.into(),
-        state: DictionaryState::Ready,
-        downloadable: false,
-        download_size: None,
-        disk_size: None,
-        kept: 0,
-        installed_at: None,
-        language: None,
-        attribution: None,
-    };
-    let this_mac = ThisMac {
-        dictionaries: Mutex::new(vec![dictionary("a"), dictionary("b"), dictionary("c")]),
-        ..ThisMac::default()
-    };
-    let (backend, view, vcx) = opened(cx, Tab::Reading, this_mac);
+    let (backend, view, vcx) = opened(cx, Tab::Reading, three_dictionaries());
     let mut order = ["a", "b", "c"];
     for _ in ROUNDS {
         view.update(vcx, |v, cx| {

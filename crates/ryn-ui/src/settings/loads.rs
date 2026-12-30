@@ -1,18 +1,21 @@
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use gpui::Context;
 use ryn_api::{ApiResult, Backend};
 use ryn_view::open_stores::{OpenStore, Touched};
-use ryn_view::store_order::StoreTurn;
+use ryn_view::store_order::{StoreOrder, StoreTurn};
 
 use super::SettingsWindow;
 use crate::background;
-use crate::shared::open_stores;
+use crate::shared::{StoreOrders, open_stores, store_orders};
 
 pub(super) type Load = (
     &'static str,
     fn(&mut SettingsWindow, &mut Context<SettingsWindow>),
 );
+
+pub(super) const AGAIN_AFTER: Duration = Duration::from_millis(500);
 
 impl SettingsWindow {
     pub(super) fn load<T: Send + 'static>(
@@ -43,6 +46,35 @@ impl SettingsWindow {
                 done(view, value, cx);
             }
             cx.notify();
+        })
+        .detach();
+    }
+
+    /// For values that a store writes back whole: a reply without the last choice of the user would
+    /// put the old value on the screen, and the next choice would store it.
+    pub(super) fn load_choices<T: Send + 'static>(
+        &mut self,
+        load: Load,
+        orders: impl FnOnce(&StoreOrders) -> Vec<&StoreOrder>,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let orders = orders(store_orders(cx));
+        let reads: Vec<_> = orders.into_iter().map(StoreOrder::begin_read).collect();
+        self.load(load, cx, work, move |view, value, cx| {
+            if reads.iter().all(|read| read.has_last_choice()) {
+                done(view, value, cx);
+            } else {
+                Self::load_again(load.1, cx);
+            }
+        });
+    }
+
+    fn load_again(start: fn(&mut Self, &mut Context<Self>), cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(AGAIN_AFTER).await;
+            let _ = this.update(cx, |view, cx| view.poll_load(start, cx));
         })
         .detach();
     }

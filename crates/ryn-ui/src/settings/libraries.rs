@@ -785,8 +785,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_libraries(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("libraries", Self::load_libraries),
+            |orders| vec![&orders.libraries],
             cx,
             settings_actions::load_libraries,
             |view, reply, _| {

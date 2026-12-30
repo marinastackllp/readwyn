@@ -535,8 +535,9 @@ impl SettingsWindow {
     }
 
     fn load_library3d(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("library3d", Self::load_library3d),
+            |orders| vec![&orders.library3d],
             cx,
             settings_actions::load_library3d,
             |view, settings, _| view.state.apply_library3d(settings),
@@ -554,8 +555,9 @@ impl SettingsWindow {
     }
 
     fn load_reading(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("reading", Self::load_reading),
+            |orders| vec![&orders.reader],
             cx,
             settings_actions::load_reading,
             |view, settings, _| view.state.apply_reading(settings),
@@ -565,8 +567,9 @@ impl SettingsWindow {
     }
 
     fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("dictionaries", Self::load_dictionaries),
+            |orders| vec![&orders.dictionaries],
             cx,
             settings_actions::load_dictionaries,
             |view, dictionaries, _| view.state.apply_dictionaries(dictionaries),
@@ -613,8 +616,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_ereader_options(&mut self, cx: &mut Context<Self>) {
-        self.load(
+        self.load_choices(
             ("ereader-options", Self::load_ereader_options),
+            |orders| vec![&orders.device_options, &orders.on_connect],
             cx,
             settings_actions::load_ereader_options,
             |view, reply, _| view.state.apply_ereader_options(reply),
@@ -1841,6 +1845,10 @@ mod reload_tests;
 #[cfg(test)]
 #[path = "save_order_tests.rs"]
 mod save_order_tests;
+
+#[cfg(test)]
+#[path = "late_load_tests.rs"]
+mod late_load_tests;
 
 #[cfg(test)]
 #[path = "unread_tests.rs"]
