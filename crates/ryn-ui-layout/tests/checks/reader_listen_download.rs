@@ -79,8 +79,7 @@ fn offer_of(
     };
     let chapter = chapter(PROSE, 2, vec![]);
     let book = reader_book("Middlemarch", &chapter, 0);
-    let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(cx, fake, book, chapter, WIDTH, HEIGHT);
     update_reader(&view, vcx, |r, _, cx| listen(r, cx));
     let_the_voice_go_on(vcx);
     assert!(find_node(vcx, Role::Button, "Not now").is_some());
@@ -89,36 +88,40 @@ fn offer_of(
 
 #[test]
 fn the_offer_follows_a_download_of_the_voice_picker_and_then_listens() {
-    for (button, id) in [
-        ("Download", "natural"),
-        ("Download Cori, 64 MB", "standard-cori"),
-    ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, Offer { packs, .. }) = picker_of_the_offer(&mut cx);
-        let nodes = tree(vcx);
-        let (dialog, _) = dialog_of_sheet(&nodes);
-        let download = subtree(&nodes, dialog)
-            .into_iter()
-            .find(|id| nodes[id].role() == Role::Button && name(&nodes, &nodes[id]) == button)
-            .expect(button);
-        a11y_press(vcx, download);
-        let state = |id: &str| {
-            let packs = packs.lock().unwrap();
-            packs.iter().find(|p| p.id == id).unwrap().state.clone()
-        };
-        assert!(matches!(state(id), DictionaryState::Downloading { .. }));
-        click_on(vcx, "speak-picker-done");
-        let_the_voice_go_on(vcx);
-        assert!(find_node(vcx, Role::Button, "Stop").is_some(), "{id}");
-        assert!(find_node(vcx, Role::Button, "Not now").is_none(), "{id}");
+    assert_the_offer_follows_the_download("Download", "natural");
+}
 
-        for pack in packs.lock().unwrap().iter_mut().filter(|p| p.id == id) {
-            pack.state = DictionaryState::Ready;
-        }
-        let_the_voice_go_on(vcx);
-        let bar = read_reader(&view, vcx, |r| r.model.listen.bar_shows());
-        assert!(bar, "{id}: listening starts when the voice is ready");
+#[test]
+fn the_offer_follows_a_download_of_another_voice_of_the_voice_picker_and_then_listens() {
+    assert_the_offer_follows_the_download("Download Cori, 64 MB", "standard-cori");
+}
+
+fn assert_the_offer_follows_the_download(button: &str, id: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, Offer { packs, .. }) = picker_of_the_offer(&mut cx);
+    let nodes = tree(vcx);
+    let (dialog, _) = dialog_of_sheet(&nodes);
+    let download = subtree(&nodes, dialog)
+        .into_iter()
+        .find(|id| nodes[id].role() == Role::Button && name(&nodes, &nodes[id]) == button)
+        .expect(button);
+    a11y_press(vcx, download);
+    let state = |id: &str| {
+        let packs = packs.lock().unwrap();
+        packs.iter().find(|p| p.id == id).unwrap().state.clone()
+    };
+    assert!(matches!(state(id), DictionaryState::Downloading { .. }));
+    click_on(vcx, "speak-picker-done");
+    let_the_voice_go_on(vcx);
+    assert!(find_node(vcx, Role::Button, "Stop").is_some());
+    assert!(find_node(vcx, Role::Button, "Not now").is_none());
+
+    for pack in packs.lock().unwrap().iter_mut().filter(|p| p.id == id) {
+        pack.state = DictionaryState::Ready;
     }
+    let_the_voice_go_on(vcx);
+    let bar = read_reader(&view, vcx, |r| r.model.listen.bar_shows());
+    assert!(bar);
 }
 
 #[test]
@@ -180,8 +183,7 @@ fn the_picker_shows_the_voices_of_a_book_whose_language_no_library_has() {
     let mut book = reader_book("Candide", &chapter, 0);
     book.language = Some("fr".into());
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
     let_the_voice_go_on(vcx);
     assert!(find_node(vcx, Role::Dialog, "French voices").is_some());
@@ -223,8 +225,7 @@ fn the_picker_over_the_reader_names_the_voice_that_reads_the_book_now() {
     let chapter = chapter(PROSE, 2, vec![]);
     let book = reader_book("Middlemarch", &chapter, 0);
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
     let_the_voice_go_on(vcx);
     update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));

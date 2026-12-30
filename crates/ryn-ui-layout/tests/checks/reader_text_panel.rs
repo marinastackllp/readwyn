@@ -311,14 +311,16 @@ fn customize_says_its_level_and_the_fonts_say_the_note() {
 #[test]
 fn the_menu_of_the_page_turns_stays_in_a_small_window() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let mut fake = middlemarch();
     fake.reader = Some((reader_book("Middlemarch", &chapter, 3), chapter));
     let mut appearance = Appearance::default();
     appearance.accessibility.larger_text = LargerText::Percent200;
     let (view, vcx) = open(&mut cx, fake, appearance, 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     update_reader(&view, vcx, |r, _, cx| {
         r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
         r.open_customize(Some(ryn_ui::reader::text::TextRow::Layout), cx);

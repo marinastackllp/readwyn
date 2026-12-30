@@ -1,7 +1,8 @@
 //! A cache for storing the results of layout computation
 use crate::geometry::Size;
 use crate::style::AvailableSpace;
-use crate::tree::{LayoutOutput, RunMode};
+use crate::tree::{LayoutInput, LayoutOutput, RunMode};
+use crate::util::sys::Vec;
 
 /// The number of cache entries for each node in the tree
 const CACHE_SIZE: usize = 9;
@@ -26,6 +27,12 @@ pub struct Cache {
     final_layout_entry: Option<CacheEntry<LayoutOutput>>,
     /// The cache entries for the node's preliminary size measurements
     measure_entries: [Option<CacheEntry<Size<f32>>>; CACHE_SIZE],
+    /// Readwyn: each result of a request inside a measure, with its whole input (`READWYN.md`)
+    measured: Vec<(LayoutInput, LayoutOutput)>,
+    /// Readwyn: the last size that the measure function of this leaf gave
+    last_leaf_size: Option<Size<f32>>,
+    /// Readwyn: how many times a leaf in this node gave another size than its last one
+    leaf_changes: u32,
     /// Tracks if all cache entries are empty
     is_empty: bool,
 }
@@ -39,7 +46,14 @@ impl Default for Cache {
 impl Cache {
     /// Create a new empty cache
     pub const fn new() -> Self {
-        Self { final_layout_entry: None, measure_entries: [None; CACHE_SIZE], is_empty: true }
+        Self {
+            final_layout_entry: None,
+            measure_entries: [None; CACHE_SIZE],
+            measured: Vec::new(),
+            last_leaf_size: None,
+            leaf_changes: 0,
+            is_empty: true,
+        }
     }
 
     /// Return the cache slot to cache the current computed result in
@@ -178,6 +192,41 @@ impl Cache {
         }
     }
 
+    /// Readwyn: the result of the same request inside a measure. The whole input must be equal.
+    #[inline]
+    pub(crate) fn get_measured(&self, inputs: &LayoutInput) -> Option<LayoutOutput> {
+        self.measured.iter().find(|(measured, _)| measured == inputs).map(|(_, output)| *output)
+    }
+
+    /// Readwyn: keep the result of a request inside a measure. `leaf_changes` is the count of
+    /// [`Cache::leaf_changes`] before the request: if a leaf changed since then, the same request
+    /// can have another result.
+    pub(crate) fn store_measured(&mut self, inputs: LayoutInput, output: LayoutOutput, leaf_changes: u32) {
+        if self.leaf_changes == leaf_changes {
+            self.is_empty = false;
+            self.measured.push((inputs, output));
+        }
+    }
+
+    /// Readwyn: see the field
+    #[inline]
+    pub(crate) fn leaf_changes(&self) -> u32 {
+        self.leaf_changes
+    }
+
+    /// Readwyn: keep the size that the measure function gave. The result is true if the leaf gave
+    /// another size before, or none.
+    #[inline]
+    pub(crate) fn leaf_size_changes(&mut self, size: Size<f32>) -> bool {
+        self.last_leaf_size.replace(size) != Some(size)
+    }
+
+    /// Readwyn: a leaf in this node gave another size, so no kept result is sure.
+    pub(crate) fn drop_measured(&mut self) {
+        self.leaf_changes = self.leaf_changes.wrapping_add(1);
+        self.measured.clear();
+    }
+
     /// Clear all cache entries and reports clear operation outcome ([`ClearState`])
     pub fn clear(&mut self) -> ClearState {
         if self.is_empty {
@@ -186,12 +235,15 @@ impl Cache {
         self.is_empty = true;
         self.final_layout_entry = None;
         self.measure_entries = [None; CACHE_SIZE];
+        self.measured.clear();
         ClearState::Cleared
     }
 
     /// Returns true if all cache entries are None, else false
     pub fn is_empty(&self) -> bool {
-        self.final_layout_entry.is_none() && !self.measure_entries.iter().any(|entry| entry.is_some())
+        self.final_layout_entry.is_none()
+            && !self.measure_entries.iter().any(|entry| entry.is_some())
+            && self.measured.is_empty()
     }
 }
 

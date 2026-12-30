@@ -309,60 +309,67 @@ fn a_failed_undo_goes_with_its_error_to_the_window() {
     assert_eq!(stored(&details), vec![noted()]);
 }
 
+fn assert_a_failed_undo_keeps_a_newer_undo(close: bool, failed_last: bool) {
+    let mut cx = TestAppContext::single();
+    let at = format!("closed: {close}, the failure came last: {failed_last}");
+    let highlights = vec![anchored("gulls", 40, 60, HighlightColor::Yellow), noted()];
+    let backend = annotated_middlemarch(highlights);
+    let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
+    let slow = if failed_last {
+        backend.slow_restore.clone()
+    } else {
+        backend.slow_delete.clone()
+    };
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
+    let placed = drawn(&view, vcx);
+    assert_eq!(placed.len(), 2, "{at}");
+    let delete = |r: &mut ryn_ui::reader::ReaderView,
+                  index: usize,
+                  cx: &mut gpui::Context<ryn_ui::reader::ReaderView>| {
+        r.open_highlight(&placed[index], cx);
+        r.delete_highlight(cx);
+    };
+    update_reader(&view, vcx, |r, _, cx| delete(r, 0, cx));
+    *fails.lock().unwrap() = true;
+    *slow.lock().unwrap() = Some(vcx.executor());
+    update_reader(&view, vcx, |r, _, cx| {
+        r.undo_delete(cx);
+        delete(r, 1, cx);
+    });
+    assert!(stored(&details).is_empty(), "{at}");
+    let first = if failed_last {
+        OFFLINE
+    } else {
+        "Highlight and its note deleted."
+    };
+    assert_eq!(toast(&view, vcx).as_deref(), Some(first), "{at}");
+    if failed_last {
+        vcx.executor().advance_clock(Duration::from_secs(20));
+        settle(vcx);
+    }
+    if close {
+        update_reader_and_close(&view, vcx);
+    }
+
+    *fails.lock().unwrap() = false;
+    for undo in 1..=2 {
+        assert!(undo_shows(vcx), "{at}: Undo {undo} of 2 shows");
+        click_on(vcx, "undo-delete");
+    }
+    let mut ids: Vec<_> = stored(&details).into_iter().map(|a| a.id).collect();
+    ids.sort();
+    assert_eq!(ids, ["gulls", "tea"], "{at}");
+    assert!(!undo_shows(vcx), "{at}: no Undo is left");
+}
+
 #[test]
 fn a_failed_undo_keeps_the_undo_of_a_newer_delete_in_the_reader() {
-    for (close, failed_last) in [(false, true), (true, false)] {
-        let mut cx = TestAppContext::single();
-        let at = format!("closed: {close}, the failure came last: {failed_last}");
-        let highlights = vec![anchored("gulls", 40, 60, HighlightColor::Yellow), noted()];
-        let backend = annotated_middlemarch(highlights);
-        let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
-        let slow = if failed_last {
-            backend.slow_restore.clone()
-        } else {
-            backend.slow_delete.clone()
-        };
-        let (view, vcx) = open_short_highlighted(&mut cx, backend);
-        let placed = drawn(&view, vcx);
-        assert_eq!(placed.len(), 2, "{at}");
-        let delete = |r: &mut ryn_ui::reader::ReaderView,
-                      index: usize,
-                      cx: &mut gpui::Context<ryn_ui::reader::ReaderView>| {
-            r.open_highlight(&placed[index], cx);
-            r.delete_highlight(cx);
-        };
-        update_reader(&view, vcx, |r, _, cx| delete(r, 0, cx));
-        *fails.lock().unwrap() = true;
-        *slow.lock().unwrap() = Some(vcx.executor());
-        update_reader(&view, vcx, |r, _, cx| {
-            r.undo_delete(cx);
-            delete(r, 1, cx);
-        });
-        assert!(stored(&details).is_empty(), "{at}");
-        let first = if failed_last {
-            OFFLINE
-        } else {
-            "Highlight and its note deleted."
-        };
-        assert_eq!(toast(&view, vcx).as_deref(), Some(first), "{at}");
-        if failed_last {
-            vcx.executor().advance_clock(Duration::from_secs(20));
-            settle(vcx);
-        }
-        if close {
-            update_reader_and_close(&view, vcx);
-        }
+    assert_a_failed_undo_keeps_a_newer_undo(false, true);
+}
 
-        *fails.lock().unwrap() = false;
-        for undo in 1..=2 {
-            assert!(undo_shows(vcx), "{at}: Undo {undo} of 2 shows");
-            click_on(vcx, "undo-delete");
-        }
-        let mut ids: Vec<_> = stored(&details).into_iter().map(|a| a.id).collect();
-        ids.sort();
-        assert_eq!(ids, ["gulls", "tea"], "{at}");
-        assert!(!undo_shows(vcx), "{at}: no Undo is left");
-    }
+#[test]
+fn a_failed_undo_keeps_the_undo_of_a_newer_delete_after_the_close() {
+    assert_a_failed_undo_keeps_a_newer_undo(true, false);
 }
 
 #[test]
@@ -542,10 +549,11 @@ fn open_comic(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     backend.details.lock().unwrap()[0].row.formats = vec![Format::Cbz];
     backend.comic = Some(one_page_comic());
     let details = backend.details.clone();
-    let (view, vcx) = open(cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    let (view, vcx) = open_a11y(cx, backend, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     (view, vcx, details)
 }
 

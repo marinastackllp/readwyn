@@ -36,6 +36,21 @@ pub fn double_click_at(vcx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
     }
 }
 
+/// Types the whole text in one frame, as an input method does. `simulate_input` draws a frame for
+/// each character.
+pub fn type_text(vcx: &mut VisualTestContext, text: &str) {
+    let keystroke = Keystroke {
+        key_char: Some(text.into()),
+        ..Keystroke::default()
+    };
+    let window = vcx.window_handle();
+    vcx.before_frame(|cx| {
+        window.update(cx, |_, window, cx| window.dispatch_keystroke(keystroke, cx))
+    })
+    .expect("the window is open");
+    vcx.run_until_parked();
+}
+
 pub fn key_in_one_frame(vcx: &mut VisualTestContext, key: &str) {
     vcx.update(|window, cx| {
         window.dispatch_keystroke(Keystroke::parse(key).expect("a key"), cx);

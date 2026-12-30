@@ -277,9 +277,12 @@ pub fn open_page_of(
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
-    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
-    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_view(
+        cx,
+        gpui::size(gpui::px(1280.), gpui::px(800.)),
+        true,
+        move |window, cx| LibraryWindow::new(backend, window, cx),
+    );
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     (library, view, vcx)
 }
