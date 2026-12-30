@@ -1,7 +1,7 @@
 use gpui::Entity;
 
 use super::without_frames_tests::{
-    CHAPTERS, PARAGRAPH_STEP, PARAGRAPHS, Reads, WORDS, hear, opened, path_of, speak,
+    CHAPTERS, PARAGRAPH_STEP, PARAGRAPHS, Reads, WORDS, hear, opened, pass, path_of, speak,
 };
 use super::*;
 
@@ -44,8 +44,7 @@ impl Listening<'_> {
     }
 
     fn stored_place_shows(&mut self) -> bool {
-        self.cx.executor().advance_clock(Duration::from_secs(1));
-        self.cx.run_until_parked();
+        pass(self.cx, Duration::from_secs(1));
         let stored = self.backend.stored.lock().unwrap().clone();
         self.reader.read_with(self.cx, |reader, _| {
             stored.is_some_and(|place| {
@@ -87,9 +86,7 @@ fn listening(
         reader,
         cx,
     };
-    for word in (0..CHAPTER_WORDS).step_by(PARAGRAPH_STEP) {
-        listening.hear(0, word);
-    }
+    listening.hear(0, 0);
     listening.hear(0, LAST);
     assert!(listening.shows(0, LAST), "{view:?}: the voice starts");
     test(&mut listening);
