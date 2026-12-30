@@ -1,5 +1,6 @@
 use gpui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
 use gpui::{Entity, Focusable, VisualTestContext};
+use ryn_view::reader::keyselect::KeyStep;
 use std::collections::HashMap;
 
 use super::without_frames_tests::{Reads, hear, opened_at, path_of};
@@ -147,14 +148,50 @@ fn a_new_reading_of_voiceover_keeps_the_place_after_contents_opens(cx: &mut gpui
 
 #[gpui::test]
 fn a_new_reading_of_voiceover_keeps_the_place_after_a_new_text_size(cx: &mut gpui::TestAppContext) {
-    keeps_the_place_after(cx, ReadingView::Scroll, |vo| {
-        vo.act(|reader, cx| {
-            let settings = ReaderSettings {
-                font_size: Some(30.0),
-                ..reader.model.doc.settings
-            };
-            reader.set_settings(settings, cx);
-        });
+    keeps_the_place_after(cx, ReadingView::Scroll, |vo| set_text_size(vo, 30.0));
+}
+
+fn set_text_size(vo: &mut VoiceOver<'_>, size: f32) {
+    vo.act(|reader, cx| {
+        let settings = ReaderSettings {
+            font_size: Some(size),
+            ..reader.model.doc.settings
+        };
+        reader.set_settings(settings, cx);
+    });
+}
+
+fn select_word(vo: &mut VoiceOver<'_>) {
+    vo.act(|reader, cx| reader.select_by_key(KeyStep::NextWord, cx));
+}
+
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_with_selected_text(cx: &mut gpui::TestAppContext) {
+    voiceover_at(cx, Reads::default(), ReadingView::Pages, (1, 1500), |vo| {
+        let line = vo.start();
+        vo.read(line);
+        select_word(vo);
+        assert_eq!(vo.asked(), Some(line));
+        vo.assert_a_new_reading_stays();
+        let selection = |vo: &mut VoiceOver<'_>| {
+            let of = |reader: &ReaderView, _: &gpui::App| reader.model.marks.selection.clone();
+            vo.reader.read_with(vo.cx, of)
+        };
+        let one = selection(vo).expect("the word stays selected");
+        select_word(vo);
+        assert!(selection(vo).is_some_and(|two| two.start == one.start && two.end > one.end));
+    });
+}
+
+#[gpui::test]
+fn a_new_reading_of_voiceover_keeps_the_place_after_a_new_layout_of_selected_text(
+    cx: &mut gpui::TestAppContext,
+) {
+    keeps_the_place_after(cx, ReadingView::Pages, |vo| {
+        select_word(vo);
+        set_text_size(vo, 30.0);
+        let selected = |reader: &ReaderView, _: &gpui::App| reader.model.marks.selection.is_some();
+        assert!(vo.reader.read_with(vo.cx, selected));
     });
 }
 

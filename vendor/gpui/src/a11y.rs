@@ -716,8 +716,9 @@ pub(crate) struct A11yFrame {
     /// The places to read on from (`Window::a11y_reads_on_from`): the index and the id of the
     /// document, and the key of the run.
     reads_on: Vec<(usize, NodeId, u64)>,
-    /// The places for the cursor of VoiceOver (`Window::a11y_cursor_goes_to`), as `reads_on`.
-    cursor_to: Vec<(usize, NodeId, u64)>,
+    /// The places for the cursor of VoiceOver (`Window::a11y_cursor_goes_to`): the index in
+    /// `nodes` of the document, and the key of the node.
+    cursor_to: Vec<(usize, u64)>,
     /// The last run, if the next run goes on with its line (`A11yTextRun::next_on_line`):
     /// its index in `nodes` and its id.
     line_run: Option<(usize, NodeId)>,
@@ -1286,8 +1287,8 @@ impl A11yFrame {
         if !self.collecting || self.hidden > 0 {
             return;
         }
-        if let Some((index, document)) = self.open_document() {
-            self.cursor_to.push((index, document, key));
+        if let Some((index, _)) = self.open_document() {
+            self.cursor_to.push((index, key));
         }
     }
 
@@ -1426,10 +1427,7 @@ impl A11yFrame {
                 node.set_flow_to(vec![run]);
             }
         }
-        for (index, document, key) in std::mem::take(&mut self.cursor_to) {
-            if self.carets.get(&document) == Some(&Caret::Selected) {
-                continue;
-            }
+        for (index, key) in std::mem::take(&mut self.cursor_to) {
             // A picture has a key but no run. The last node with the key is the inner one.
             let of_key = |id: &NodeId| self.keys.get(id).is_some_and(|(of, _)| *of == key);
             let node_of = || nodes.iter().rev().map(|(id, _)| *id).find(of_key);
@@ -2540,7 +2538,7 @@ mod tests {
         assert_eq!(asked(2, false).as_deref(), Some("Page two"));
         assert_eq!(asked(3, false).as_deref(), Some("A picture"));
         assert_eq!(asked(4, false), None);
-        assert_eq!(asked(2, true), None, "a selection keeps the focus");
+        assert_eq!(asked(2, true).as_deref(), Some("Page two"), "a selection");
     }
 
     /// A moved node has the translation, and the nodes in it keep the bounds relative to

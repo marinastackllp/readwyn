@@ -146,7 +146,7 @@ impl Window {
     }
 
     /// Names the node with the key `key` of the open document as the place for the cursor of
-    /// VoiceOver (`details`). A selected run of the document wins.
+    /// VoiceOver (`details`), also while text is selected.
     pub fn a11y_cursor_goes_to(&mut self, key: u64) {
         self.next_frame.a11y.cursor_goes_to(key);
     }
