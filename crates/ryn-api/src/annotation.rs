@@ -294,6 +294,8 @@ impl ReviewChange {
 pub enum NoteEnd {
     InLibrary,
     BehindNewer,
+    /// Only for a review: the connection went, and the library can have it.
+    NoReply,
     Left,
 }
 

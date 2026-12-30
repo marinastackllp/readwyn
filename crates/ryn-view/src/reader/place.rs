@@ -1156,3 +1156,7 @@ mod end_of_book_rule_tests;
 #[cfg(test)]
 #[path = "place_only_a_move_stores_tests.rs"]
 mod only_a_move_stores_tests;
+
+#[cfg(test)]
+#[path = "place_contents_panel_in_a_turn_tests.rs"]
+mod contents_panel_in_a_turn_tests;

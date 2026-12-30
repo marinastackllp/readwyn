@@ -292,7 +292,8 @@ fn a_late_check_of_a_quit_sets_no_text_below_a_field_that_shows_an_older_one() {
         draft.load(library.clone(), BookId(2), "");
         let in_library = [save.clone()];
         if save_runs {
-            assert_eq!(draft.end_check_of(&in_library), (Vec::new(), true));
+            let ended = draft.end_check_of(&in_library, &[], "");
+            assert_eq!(ended, (Vec::new(), true));
             let shown = draft.load(library.clone(), BookId(1), "Old");
             assert_eq!(shown.as_deref(), Some("Old and long"));
         } else {
@@ -301,7 +302,7 @@ fn a_late_check_of_a_quit_sets_no_text_below_a_field_that_shows_an_older_one() {
             let shown = draft.load(library.clone(), BookId(1), "Old");
             assert_eq!(shown.as_deref(), Some("Old"));
             assert_eq!(draft.to_save("Old"), None);
-            assert_eq!(draft.end_check_of(&in_library).0, []);
+            assert_eq!(draft.end_check_of(&in_library, &[], "Old").0, []);
             assert_eq!(draft.saved, "Old");
         }
     }

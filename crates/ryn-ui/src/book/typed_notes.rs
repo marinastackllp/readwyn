@@ -168,10 +168,10 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let review = &mut self.state.book.review;
-        let (in_library, had_review) = review.end_check_of(&checked.reviews_in_library);
-        for save in &in_library {
-            self.review_stored(&save.target, &save.text, cx);
+        let field = self.inputs.review.read(cx).text();
+        let (ended, had_review) = self.state.book.apply_check_of_quit(checked, &field);
+        for (target, ended) in ended {
+            self.review_ended(&target, ended, cx);
         }
         if had_review {
             self.review_changed(cx);
