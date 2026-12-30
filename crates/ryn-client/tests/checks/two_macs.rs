@@ -7330,6 +7330,46 @@ fn a_refused_save_gives_the_review_of_the_library_to_the_offline_copy() {
 }
 
 #[test]
+fn the_end_of_the_process_during_a_slow_save_loses_no_later_text_of_the_quit() {
+    use ryn_view::book::{BookTarget, NoteEdit};
+    let (a, mut b, relay, library, book, id) = behind_a_relay();
+    let unsaved = UnsavedNotes::default();
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    let typed = |text: &str, opened: Option<&str>| {
+        let change = HighlightChange::note(Some(text.to_owned()));
+        let edit = NoteEdit {
+            id: id.clone(),
+            change,
+        };
+        unsaved.book_page_note(target.clone(), edit, Some(opened.map(str::to_owned)))
+    };
+    b.client.book(&library, book).unwrap();
+    typed("A", None).run(&b.client).unwrap();
+    let slow = typed("B", Some("A"));
+    let (asks, goes_on) = hold_an_answer(&a, &relay, |call| format!("{call:?}").contains("Update"));
+    let file = b.paths.app_support.join("waiting-notes.json");
+    std::thread::scope(|scope| {
+        let runs = scope.spawn(|| slow.run(&b.client).map(drop));
+        asks();
+        typed("A", Some("B"));
+        let quits = scope.spawn(|| unsaved.stop_at_end(&b.client));
+        wait_until("the text on the disk", || file.exists());
+        drop(goes_on);
+        runs.join().unwrap().unwrap();
+        assert_eq!(quits.join().unwrap().len(), 1);
+    });
+    assert_eq!(page_of(&a, &library, book, &id).note.as_deref(), Some("B"));
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    b.client.store_notes_of_last_run().unwrap();
+    assert_eq!(page_of(&b, &library, book, &id).note.as_deref(), Some("A"));
+    assert!(!file.exists());
+}
+
+#[test]
 fn a_highlight_during_a_read_keeps_no_older_review_in_the_offline_copy() {
     let (a, b, relay, library, book, _) = behind_a_relay();
     let on_a = |review: &str| {

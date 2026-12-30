@@ -53,6 +53,14 @@ impl App {
         self.mac.client.waiting_notes_come_first().unwrap();
     }
 
+    /// The library takes the notes, but the file does not lose them.
+    fn start_again_and_keep_the_file(&mut self) {
+        self.start_process();
+        let bytes = std::fs::read(self.file()).unwrap();
+        self.mac.client.store_notes_of_last_run().unwrap();
+        std::fs::write(self.file(), bytes).unwrap();
+    }
+
     fn typed(&self) -> WaitingNote {
         WaitingNote {
             library: self.library.clone(),
@@ -61,6 +69,14 @@ impl App {
             text: Some(TYPED.into()),
             replaces: vec![None],
             joined: Vec::new(),
+        }
+    }
+
+    fn typed_note_over(&self, replaces: &[Option<&str>]) -> WaitingNote {
+        let replaces = replaces.iter().map(|note| note.map(str::to_owned));
+        WaitingNote {
+            replaces: replaces.collect(),
+            ..self.typed()
         }
     }
 
@@ -119,6 +135,14 @@ impl App {
         let change = HighlightChange::note(Some(note.into())).over(over);
         self.mac
             .client
+            .update_highlight(&self.library, self.book, &self.highlight, &change)
+            .unwrap();
+    }
+
+    fn set_note_on_another_computer(&self, over: &str, note: &str) {
+        let change = HighlightChange::note(Some(note.into())).over(Some(over));
+        let library = self.mac.server.core();
+        library
             .update_highlight(&self.library, self.book, &self.highlight, &change)
             .unwrap();
     }
@@ -301,20 +325,67 @@ fn a_stored_note_leaves_the_file_also_if_a_later_note_changed_it_there() {
 
 #[test]
 fn a_stored_note_that_stays_in_the_file_does_not_come_back_after_a_change() {
-    for later in [Some("Read this again and more"), None] {
-        let mut app = App::new();
-        app.set_note(None, TYPED);
-        let client = &app.mac.client;
-        // The library has the note, but the file did not lose it.
-        client.keep_waiting_notes(&[app.typed()], &[]).unwrap();
-        let change = HighlightChange::note(later.map(str::to_owned)).over(Some(TYPED));
-        client
-            .update_highlight(&app.library, app.book, &app.highlight, &change)
-            .unwrap();
-        app.start_again();
-        assert_eq!(app.note().as_deref(), later);
-        assert_eq!(app.in_the_file(), []);
+    let of_others = "Newer";
+    let joined = format!("{of_others}\n\n{TYPED}");
+    for (before, by_others, shown) in [
+        (None, None, TYPED),
+        (Some(of_others), None, joined.as_str()),
+        (None, Some(of_others), of_others),
+    ] {
+        for later in [Some(format!("{shown} and more")), None] {
+            let way = format!("{before:?}, {by_others:?}, {later:?}");
+            let mut app = App::new();
+            app.quit_without_the_library();
+            if let Some(before) = before {
+                app.set_note(None, before);
+            }
+            app.start_again_and_keep_the_file();
+            if let Some(by_others) = by_others {
+                app.set_note_on_another_computer(TYPED, by_others);
+            }
+            assert_eq!(app.note().as_deref(), Some(shown), "{way}");
+            let change = HighlightChange::note(later.clone()).over(Some(shown));
+            let client = &app.mac.client;
+            client
+                .update_highlight(&app.library, app.book, &app.highlight, &change)
+                .unwrap();
+            assert_eq!(app.in_the_file(), [], "{way}");
+            app.start_again();
+            assert_eq!(app.note(), later, "{way}");
+        }
     }
+}
+
+#[test]
+fn a_save_ends_no_waiting_note_that_is_newer_or_that_the_library_did_not_have() {
+    let mut app = App::new();
+    let note = |text: &str, replaces: &[Option<&str>]| WaitingNote {
+        text: Some(text.into()),
+        ..app.typed_note_over(replaces)
+    };
+    let (first, last) = (note("B", &[None, Some("A")]), note("A", &[None]));
+    let waiting = [first.clone(), last.clone()];
+    app.mac.client.keep_waiting_notes(&waiting, &[]).unwrap();
+    app.start_process();
+    // The store of the first one at the start, and the end of the process after it.
+    let change = first.change();
+    let (library, id) = (&app.library, &app.highlight);
+    let client = &app.mac.client;
+    client
+        .update_highlight(library, app.book, id, &change)
+        .unwrap();
+    assert!(app.in_the_file().iter().any(|kept| kept.has_text_of(&last)));
+    app.start_again();
+    assert_eq!(app.note().as_deref(), Some("B\n\nA"));
+
+    let mut app = App::new();
+    app.quit_without_the_library();
+    app.start_process();
+    app.without_the_library(|client| client.store_notes_of_last_run().unwrap());
+    app.set_note(None, "Later");
+    assert_eq!(app.in_the_file().len(), 1, "the library never had it");
+    app.start_again();
+    assert_eq!(app.note(), Some(format!("Later\n\n{TYPED}")));
 }
 
 #[test]

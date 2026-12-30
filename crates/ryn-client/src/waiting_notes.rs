@@ -35,6 +35,8 @@ pub(crate) struct WaitingNotes {
     pub(crate) shown: Mutex<HashSet<LibraryId>>,
     pub(crate) come_first: AtomicBool,
     typed_now: Mutex<Vec<WaitingNote>>,
+    /// The notes of earlier runs that their library took. The file can still have them.
+    taken: Mutex<Vec<WaitingNote>>,
 }
 
 fn remove_each(notes: &mut Vec<WaitingNote>, old: &[WaitingNote]) {
@@ -58,6 +60,7 @@ impl WaitingNotes {
             shown: Mutex::default(),
             come_first: AtomicBool::new(false),
             typed_now: Mutex::default(),
+            taken: Mutex::default(),
         }
     }
 
@@ -181,23 +184,52 @@ impl WaitingNotes {
         undecided.map(|(_, note)| note.clone()).collect()
     }
 
-    /// Call it after the save. The library can have had a text that still waits: the file did not lose
-    /// it, or the reply was lost. Below the later note, the user would see it again.
-    pub(crate) fn end_replaced(
+    fn of_earlier_runs(&self, typed: &[WaitingNote]) -> Vec<WaitingNote> {
+        let mut notes = self.read();
+        remove_each(&mut notes, typed);
+        notes
+    }
+
+    fn is_taken(&self, note: &WaitingNote) -> bool {
+        let taken = self.taken.lock();
+        taken.iter().any(|taken| taken.has_text_of(note))
+    }
+
+    fn taken_of(&self, library: &LibraryId) -> Vec<WaitingNote> {
+        let mut notes = self.of_earlier_runs(&self.typed_now.lock());
+        notes.retain(|note| note.library == *library && self.is_taken(note));
+        notes
+    }
+
+    /// Call it after a save, with the note that the library had `before` it. Only the notes of an
+    /// earlier run, above the `saved` one, are older than the save.
+    pub(crate) fn end_older(
         &self,
         library: &LibraryId,
         book: BookId,
         highlight: &str,
-        replaced: &[Option<String>],
+        saved: &Option<String>,
+        before: &Option<String>,
     ) {
-        let is_replaced = |note: &WaitingNote| {
-            note.is_of(library, book, Some(highlight)) && replaced.contains(&note.text)
-        };
-        if !self.read().iter().any(is_replaced) {
+        let typed = self.typed_now.lock();
+        let mut older = self.of_earlier_runs(&typed);
+        older.retain(|note| note.is_of(library, book, Some(highlight)));
+        if let Some(at) = older.iter().position(|note| note.text == *saved) {
+            older.truncate(at);
+        }
+        older.retain(|note| note.change_of(before.as_deref()).is_none() || self.is_taken(note));
+        if older.is_empty() {
             return;
         }
-        if let Err(error) = self.update(|notes| notes.retain(|note| !is_replaced(note))) {
-            log::warn!("a replaced note still waits in the file: {}", error.message);
+        let ended = self.update(|notes| {
+            for old in &older {
+                if let Some(at) = notes.iter().position(|note| note == old) {
+                    notes.remove(at);
+                }
+            }
+        });
+        if let Err(error) = ended {
+            log::warn!("a stored note still waits in the file: {}", error.message);
         }
     }
 
@@ -258,8 +290,18 @@ impl Client {
         if notes.is_empty() {
             return false;
         }
+        // A second store would put them below a later note of another computer.
+        let mut ended = self.waiting_notes.taken_of(library);
+        remove_each(&mut notes, &ended);
         let stored = self.store_in_libraries(&notes);
-        if let Err(error) = self.waiting_notes.change(&[], &stored.ended) {
+        let mut taken = stored.ended.clone();
+        taken.retain(|note| {
+            let mut left = stored.left.iter();
+            note.highlight.is_some() && !left.any(|left| left.has_text_of(note))
+        });
+        self.waiting_notes.taken.lock().extend(taken);
+        ended.extend(stored.ended);
+        if let Err(error) = self.waiting_notes.change(&[], &ended) {
             log::warn!("stored notes still wait in the file: {}", error.message);
         }
         true

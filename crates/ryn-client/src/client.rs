@@ -2698,9 +2698,9 @@ impl NotebookCalls for Client {
                 .keep_later_save(library, book, Some(id), text.as_deref())?;
         }
         let changed = self.send_highlight_change(library, book, id, change)?;
-        if change.note.is_some() {
+        if let Some(text) = &change.note {
             self.waiting_notes
-                .end_replaced(library, book, id, &change.replaces);
+                .end_older(library, book, id, text, &changed.before);
         }
         Ok(changed)
     }
