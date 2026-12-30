@@ -160,3 +160,29 @@ fn the_manual_says_that_goodreads_takes_a_part_of_a_star() {
          stars (stars_number in crates/ryn-api/src/rating.rs)"
     );
 }
+
+#[test]
+fn each_page_gives_the_3d_library_on_each_system() {
+    let Some(root) = root() else { return };
+    let mut places = 0;
+    let mut faults = Vec::new();
+    for path in page_files(&root) {
+        for (n, line) in read(&root, &path).lines().enumerate() {
+            if !line.contains("3D library") {
+                continue;
+            }
+            for sentence in sentences(line).iter().filter(|s| s.starts_with("on macos")) {
+                places += 1;
+                if !sentence.contains("windows") {
+                    faults.push(format!("{path}:{}: {sentence}", n + 1));
+                }
+            }
+        }
+    }
+    assert!(places >= 2, "{places} pages give the systems");
+    assert!(
+        faults.is_empty(),
+        "the 3D library is on each system (AVAILABLE in crates/ryn-view/src/library3d/mod.rs): \
+         {faults:?}"
+    );
+}
