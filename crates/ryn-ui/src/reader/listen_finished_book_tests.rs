@@ -1,6 +1,7 @@
 use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, listening_to};
-use super::without_frames_tests::{Reads, WORDS, hear, path_of};
+use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, path_of};
 use super::*;
+use ryn_view::reader::continuous::PicturePlace;
 
 pub(super) fn use_lower_window(listening: &mut Listening<'_>) {
     let window = gpui::size(px(1024.0), px(420.0));
@@ -277,6 +278,141 @@ fn only_the_word_that_finishes_the_book_settles_the_page_again(cx: &mut gpui::Te
                 reader.model.place.settled_page.is_none()
             });
             assert!(!settles, "{view:?}");
+        });
+    }
+}
+
+fn finish_and_show_an_earlier_page(listening: &mut Listening<'_>) {
+    turn_to_the_end(listening);
+    listening.act(ReaderView::stop_listening);
+    assert_eq!(listening.percent(), 100, "the user turned to the end");
+    use_lower_window(listening);
+    use_larger_text(listening);
+}
+
+fn read_line(listening: &mut Listening<'_>, word: u32, puts_caret: bool) {
+    listening.act(|reader, cx| reader.reach(LAST_CHAPTER, word * 5, puts_caret, cx));
+    assert!(listening.shows(LAST_CHAPTER, word), "the line shows");
+}
+
+/// Orca puts its caret on each line, VoiceOver does not.
+const CARETS: [bool; 2] = [true, false];
+
+#[gpui::test]
+fn a_screen_reader_that_reads_on_after_a_new_layout_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    let start = (LAST_CHAPTER, 360);
+    for (view, puts_caret) in VIEWS.into_iter().flat_map(|v| CARETS.map(|c| (v, c))) {
+        listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+            finish_and_show_an_earlier_page(listening);
+            let ahead = LAST - 40;
+            let reach = listening.reader.read_with(listening.cx, |reader, _| {
+                let shown = reader.shown_ranges();
+                reader.model.reach(LAST_CHAPTER, ahead * 5, &shown)
+            });
+            let what = format!("{view:?}, puts the caret: {puts_caret}");
+            assert_eq!(reach, Reach::Go, "{what}: the line is far");
+            read_line(listening, ahead, puts_caret);
+            assert_read(listening, (LAST + 1) * 5, &what);
+            read_line(listening, 0, puts_caret);
+            assert!(listening.percent() < 100, "{what}: a reading back");
+        });
+    }
+}
+
+#[gpui::test]
+fn a_screen_reader_that_reads_on_before_the_new_layout_shows_keeps_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    let start = (LAST_CHAPTER, 360);
+    for view in VIEWS {
+        for (to, reads_on) in [(LAST - 39, true), (0, false)] {
+            listening_to(cx, Reads::default(), in_view(view), start, |listening| {
+                turn_to_the_end(listening);
+                listening.act(ReaderView::stop_listening);
+                read_line(listening, LAST - 40, true);
+                listening.act(|reader, cx| {
+                    let mut settings = reader.model.doc.settings;
+                    settings.font_size = Some(30.0);
+                    reader.set_settings(settings, cx);
+                    reader.reach(LAST_CHAPTER, to * 5, true, cx);
+                });
+                let read = listening.percent() == 100;
+                assert_eq!(read, reads_on, "{view:?}: the word {to}");
+            });
+        }
+    }
+}
+
+#[gpui::test]
+fn a_reading_that_ends_a_turn_back_lowers_the_place_of_a_finished_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    let settings = ReaderSettings {
+        page_turn: PageTurn::Slide,
+        ..in_view(ReadingView::Pages)
+    };
+    let start = (LAST_CHAPTER, 360);
+    listening_to(cx, Reads::default(), settings, start, |listening| {
+        finish_and_show_an_earlier_page(listening);
+        listening.act(|reader, cx| {
+            reader.previous_page(cx);
+            assert!(reader.is_turning());
+            reader.reach(LAST_CHAPTER, (LAST - 40) * 5, true, cx);
+        });
+        assert!(listening.percent() < 100);
+    });
+}
+
+/// The last spread is text and a picture, and a new layout shows only its text.
+fn finish_before_a_picture(listening: &mut Listening<'_>, view: ReadingView) {
+    for size in 14..24 {
+        listening.set(|settings| settings.font_size = Some(size as f32));
+        turn_to_the_end(listening);
+        let start = listening.reader.read_with(listening.cx, |reader, _| {
+            reader.model.current_offset().expect("a page")
+        });
+        if start <= LAST * 5 {
+            assert_eq!(listening.percent(), 100, "the user turned to the end");
+            listening.set(|settings| *settings = in_view(view));
+            use_lower_window(listening);
+            return use_larger_text(listening);
+        }
+    }
+    panic!("each last spread starts with the picture");
+}
+
+#[gpui::test]
+fn a_screen_reader_that_goes_on_to_a_picture_keeps_a_finished_book(cx: &mut gpui::TestAppContext) {
+    let start = (LAST_CHAPTER, 360);
+    for view in VIEWS {
+        let book = Reads {
+            pictures: Some((LAST_CHAPTER, PARAGRAPHS, 1)),
+            ..Reads::default()
+        };
+        let settings = in_view(ReadingView::Pages);
+        listening_to(cx, book, settings, start, |listening| {
+            listening.act(ReaderView::stop_listening);
+            finish_before_a_picture(listening, view);
+            let pages = |listening: &mut Listening<'_>| {
+                listening.reader.read_with(listening.cx, |reader, _| {
+                    let page = reader.model.place.spread.page;
+                    (page, reader.layout(LAST_CHAPTER).unwrap().pages.len())
+                })
+            };
+            let (page, count) = pages(listening);
+            let picture = PicturePlace {
+                page: count - 1,
+                number: 0,
+            };
+            listening.act(|reader, cx| {
+                let reach = reader.model.reach_picture(LAST_CHAPTER, picture);
+                assert_eq!(reach, Reach::Go, "{view:?}: the picture is far");
+                reader.reach_picture(LAST_CHAPTER, picture, cx);
+            });
+            assert!(pages(listening).0 > page, "{view:?}: the picture shows");
+            assert_read(listening, (LAST + 1) * 5, &format!("{view:?}"));
         });
     }
 }

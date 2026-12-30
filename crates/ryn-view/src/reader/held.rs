@@ -168,9 +168,9 @@ impl HeldPlace {
         self.read.filter(|read| read.end)
     }
 
-    /// No move back: the voice reads on in a book that was read.
-    pub fn keep_end(&mut self, end: ReadPlace) {
-        self.read = Some(end);
+    /// No move back: a voice or a screen reader reads on in a book that was read.
+    pub fn keep_end(&mut self, end: Option<ReadPlace>) {
+        self.read = end.or(self.read);
     }
 
     /// A move that does not change if the last spread is the end of the book.

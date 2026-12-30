@@ -1,9 +1,10 @@
 use std::ops::Range;
 
 use super::flow::{Place, SCROLL_PAGE_HEIGHT};
-use super::held::CaretKeep;
+use super::held::{CaretKeep, ReadPlace};
 use super::layout::PlacedImage;
 use super::model::{ReaderModel, SpreadRef};
+use super::turn::Direction;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Reach {
@@ -141,6 +142,33 @@ impl ReaderModel {
         } else {
             Reach::Go
         }
+    }
+
+    /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
+    /// Call it before the move.
+    pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        // The place that waits for a layout can be the end of the book, after the line of the caret.
+        let waits = self.place.target().is_some();
+        let showed = waits && self.place.held.caret() != CaretKeep::CanBeOld;
+        let caret = self.place.a11y_caret.filter(|_| showed);
+        let here = self.reading_place();
+        self.end_ahead_if(caret.map_or(here, |caret| caret.min(here)) <= (chapter, offset))
+    }
+
+    pub fn end_ahead_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPlace> {
+        if self.place.target().is_some() {
+            let start = self.pages.page_start(chapter, picture.page)?;
+            return self.end_ahead_of(chapter, start);
+        }
+        // Pages of pictures can start at the same offset.
+        let SpreadRef { chapter: of, page } = self.place.spread;
+        self.end_ahead_if((of, page) < (chapter, picture.page))
+    }
+
+    fn end_ahead_if(&self, reads_on: bool) -> Option<ReadPlace> {
+        let turn = self.place.turn.map(|turn| turn.direction);
+        self.end_ahead()
+            .filter(|_| reads_on && turn != Some(Direction::Backward))
     }
 
     pub fn show_picture(&mut self, chapter: u32, picture: PicturePlace) {

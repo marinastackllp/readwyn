@@ -203,6 +203,7 @@ impl ReaderView {
     pub fn reach(&mut self, chapter: u32, offset: u32, caret: bool, cx: &mut Context<Self>) {
         let end = self.model.chapter_end(chapter).filter(|end| offset >= *end);
         let offset = end.unwrap_or(offset);
+        let end_ahead = self.model.end_ahead_of(chapter, offset);
         if !caret {
             self.model.pin_caret();
         }
@@ -223,6 +224,7 @@ impl ReaderView {
             Reach::Go => {
                 self.model.read_over_kept_place(chapter, offset);
                 self.go_to(chapter, offset, cx);
+                self.model.keep_end(end_ahead);
             }
         }
         if caret {
@@ -234,10 +236,16 @@ impl ReaderView {
         cx.notify();
     }
 
-    fn reach_picture(&mut self, chapter: u32, picture: PicturePlace, cx: &mut Context<Self>) {
+    pub(super) fn reach_picture(
+        &mut self,
+        chapter: u32,
+        picture: PicturePlace,
+        cx: &mut Context<Self>,
+    ) {
         let Some(start) = self.model.pages.page_start(chapter, picture.page) else {
             return;
         };
+        let end_ahead = self.model.end_ahead_of_picture(chapter, picture);
         self.model.pin_caret();
         let after = self.model.caret_after_reach(chapter, start, false);
         let quiet = self.words_of_quiet_place();
@@ -253,6 +261,7 @@ impl ReaderView {
                 self.model.read_over_kept_place(chapter, start);
                 self.go_to(chapter, start, cx);
                 self.model.show_picture(chapter, picture);
+                self.model.keep_end(end_ahead);
             }
         }
         self.model.put_back_caret(after);

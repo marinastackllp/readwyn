@@ -322,3 +322,59 @@ fn the_end_of_the_chapter_shows_on_its_last_page() {
     };
     assert_eq!(model.reach(0, 100, &shown(&model)), Reach::Next);
 }
+
+#[test]
+fn only_a_reading_on_keeps_the_end_of_a_finished_book() {
+    let end = Some(ReadPlace {
+        chapter: 1,
+        offset: 100,
+        end: true,
+    });
+    let mut model = model(1);
+    let is_kept = |model: &ReaderModel, chapter, offset| {
+        let kept = model.end_ahead_of(chapter, offset);
+        assert!(kept.is_none() || kept == end);
+        kept.is_some()
+    };
+    assert!(!is_kept(&model, 1, 0), "the book is not finished");
+    model.keep_end(end);
+    assert!(is_kept(&model, 0, 75) && is_kept(&model, 1, 0));
+    assert!(!is_kept(&model, 0, 5));
+    model.place.spread.chapter = 1;
+    assert!(!is_kept(&model, 0, 75), "a chapter before");
+    model.place.spread.chapter = 0;
+
+    model.place.held.keep_caret(CaretKeep::Showed);
+    model.place.a11y_caret = Some((0, 5));
+    assert!(
+        !is_kept(&model, 0, 15),
+        "after the caret, but before the page"
+    );
+    model.place.a11y_caret = Some((0, 60));
+    model.place.held.wait_for(Some(100));
+    assert!(is_kept(&model, 0, 61) && !is_kept(&model, 0, 59));
+    model.place.held.keep_caret(CaretKeep::CanBeOld);
+    assert!(!is_kept(&model, 0, 61), "the caret did not show");
+}
+
+#[test]
+fn a_reading_on_to_a_picture_goes_by_the_pages() {
+    let mut model = model(1);
+    model.keep_end(Some(ReadPlace {
+        chapter: 1,
+        offset: 100,
+        end: true,
+    }));
+    let mut layout = ChapterLayout::clone(&model.pages.layouts[&0]);
+    for page in &mut layout.pages[..6] {
+        Arc::make_mut(page).start = 50;
+    }
+    model.pages.layouts.insert(0, Arc::new(layout));
+    let is_kept = |model: &ReaderModel, page| {
+        let picture = PicturePlace { page, number: 0 };
+        model.end_ahead_of_picture(0, picture).is_some()
+    };
+    assert!(is_kept(&model, 5) && !is_kept(&model, 0));
+    model.place.held.wait_for(Some(70));
+    assert!(is_kept(&model, 8) && !is_kept(&model, 5));
+}
