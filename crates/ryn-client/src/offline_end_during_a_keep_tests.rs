@@ -4,7 +4,7 @@ use std::rc::Rc;
 use ryn_api::fs_retry::test_holds::{before_each_call, hold};
 use ryn_fixtures::books::{BookSpec, epub};
 
-use super::tests::{library, offline, opened, row};
+use super::tests::{library, offline, opened, row, word};
 use super::*;
 
 const BOOK: BookId = BookId(1);
@@ -74,12 +74,6 @@ fn disk_at_each_end(root: &Path, work: impl FnOnce()) -> Vec<tempfile::TempDir> 
     ends.take()
 }
 
-fn epubs(folder: &Path) -> Vec<PathBuf> {
-    let files = fs::read_dir(folder).into_iter().flatten().flatten();
-    let is_epub = |path: &PathBuf| path.extension().is_some_and(|kind| kind == "epub");
-    files.map(|file| file.path()).filter(is_epub).collect()
-}
-
 fn assert_opens(app: &Offline, versions: &[&Version]) {
     let reader = app.open_copy(&library(), BOOK).unwrap();
     let of = versions.iter().find(|v| v.detail.row.title == reader.title);
@@ -123,7 +117,7 @@ fn a_copy_is_whole_or_absent_after_an_end_at_each_step_of_a_keep() {
                 app.sweep_all();
                 let folder = app.book_dir(&library(), BOOK).unwrap();
                 let named = app.book_file(&library(), BOOK);
-                assert_eq!(epubs(&folder), Vec::from_iter(named), "{case}");
+                assert!(epubs_in(&folder).eq(named), "{case}");
                 let is_kept = app.books(&library()) == [BOOK];
                 let was_kept = before == Before::OlderKept;
                 assert!(is_kept || !was_kept, "{case}");
@@ -132,7 +126,7 @@ fn a_copy_is_whole_or_absent_after_an_end_at_each_step_of_a_keep() {
                 keep(&app, &new, false).unwrap();
                 assert_eq!(app.books(&library()), [BOOK], "{case}");
                 assert_whole_or_absent(&app, &[&new], &case);
-                assert_eq!(epubs(&folder).len(), 1, "{case}");
+                assert_eq!(epubs_in(&folder).count(), 1, "{case}");
             }
         }
     }
@@ -179,7 +173,7 @@ fn an_epub_without_details_is_no_kept_book_and_goes_at_the_next_start() {
     assert_eq!(app.books(&library()), []);
     assert_whole_or_absent(&app, &[&book], "without details");
     offline(dir.path()).sweep_all();
-    assert!(epubs(&folder).is_empty());
+    assert_eq!(epubs_in(&folder).count(), 0);
 }
 
 #[test]
@@ -192,7 +186,7 @@ fn a_start_removes_no_epub_beside_details_that_it_cannot_read() {
     let folder = app.book_dir(&library(), BOOK).unwrap();
     fs::write(folder.join("detail.json"), b"no details").unwrap();
     app.sweep_all();
-    assert_eq!(epubs(&folder).len(), 1);
+    assert_eq!(epubs_in(&folder).count(), 1);
 }
 
 /// The app and `readwyn-cli` each have an `Offline`, so only the lock file is common to them.
@@ -221,7 +215,10 @@ fn two_processes_that_keep_one_book_leave_a_whole_copy() {
             let app = offline(dir.path());
             assert_eq!(app.books(&library()), [BOOK]);
             assert_whole_or_absent(&app, &[&old, &new], "two keeps");
-            assert_eq!(epubs(&app.book_dir(&library(), BOOK).unwrap()).len(), 1);
+            assert_eq!(
+                epubs_in(&app.book_dir(&library(), BOOK).unwrap()).count(),
+                1
+            );
         }
     }
 }
@@ -270,5 +267,97 @@ fn a_book_opens_while_another_process_replaces_its_copy() {
             assert_eq!(app.books(&library()), [BOOK]);
             assert_opens(&app, &[&old, &new]);
         }
+    });
+}
+
+#[test]
+fn a_kept_book_whose_details_do_not_read_stays_after_its_reader_closes() {
+    let books = tempfile::tempdir().unwrap();
+    let old = version(books.path(), "Old", 1);
+    let new = version(books.path(), "New", 3);
+    let here = |offset| ReadingPosition {
+        chapter: "one".into(),
+        offset,
+    };
+    for shown in [&old, &new] {
+        for refuses in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let app = offline(dir.path());
+            keep(&app, &old, false).unwrap();
+            app.push(&word("melange")).unwrap();
+            let folder = app.book_dir(&library(), BOOK).unwrap();
+            let details = folder.join("detail.json");
+            let whole = fs::read(&details).unwrap();
+            if refuses {
+                fs::remove_file(&details).unwrap();
+                fs::create_dir(&details).unwrap();
+            } else {
+                fs::write(&details, b"no details").unwrap();
+                app.remember_position(&library(), BOOK, &here(5));
+            }
+
+            app.sweep_all();
+            opened(&app, None);
+            let kept = keep(&app, shown, true);
+            app.reader_closed(&library(), BOOK);
+
+            assert_eq!(kept.is_err(), refuses);
+            assert_eq!(app.books(&library()), [BOOK]);
+            assert_eq!(app.queued().len(), 1);
+            if refuses {
+                fs::remove_dir(&details).unwrap();
+                fs::write(&details, whole).unwrap();
+                assert_opens(&app, &[&old]);
+            } else {
+                assert_eq!(app.place(&library(), BOOK), Some(here(5)));
+                assert_opens(&app, &[shown]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_start_and_an_open_without_a_copy_do_not_wait_for_another_process() {
+    let books = tempfile::tempdir().unwrap();
+    let book = version(books.path(), "New", 3);
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let folder = app.book_dir(&library(), BOOK).unwrap();
+    fs::create_dir_all(&folder).unwrap();
+    fs::copy(&book.epub, epub_file(&folder, &book.detail.files)).unwrap();
+    let held = ryn_api::fs_temp::hold_lock(&app.copies_lock()).unwrap();
+    app.sweep_all();
+    assert_eq!(epubs_in(&folder).count(), 1);
+    app.open_copy(&library(), BOOK).unwrap_err();
+    drop(held);
+    app.sweep_all();
+    assert_eq!(epubs_in(&folder).count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copy_that_is_replaced_during_the_read_of_its_details_stays_in_the_list() {
+    use std::io::Write as _;
+    use std::os::unix::ffi::OsStrExt as _;
+    let books = tempfile::tempdir().unwrap();
+    let old = version(books.path(), "Old", 1);
+    let new = version(books.path(), "New", 3);
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    keep(&app, &new, false).unwrap();
+    let folder = app.book_dir(&library(), BOOK).unwrap();
+    let (details, newer) = (folder.join("detail.json"), folder.join("newer.json"));
+    fs::rename(&details, &newer).unwrap();
+    let path = std::ffi::CString::new(details.as_os_str().as_bytes()).unwrap();
+    // SAFETY: the path ends with a zero byte.
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    std::thread::scope(|scope| {
+        let list = scope.spawn(|| app.books(&library()));
+        // The read of a pipe ends only when its writer goes.
+        let mut read = fs::OpenOptions::new().write(true).open(&details).unwrap();
+        read.write_all(&to_json(&old.detail).unwrap()).unwrap();
+        fs::rename(&newer, &details).unwrap();
+        drop(read);
+        assert_eq!(list.join().unwrap(), [BOOK]);
     });
 }

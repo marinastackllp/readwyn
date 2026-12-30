@@ -84,6 +84,19 @@ struct CopyPlace {
     turn: Option<String>,
 }
 
+enum CopyIn {
+    Absent,
+    /// The folder can hold a whole copy that the user kept: nothing may delete or mark it.
+    Unread,
+    Whole(PathBuf),
+}
+
+impl CopyIn {
+    fn may_be_there(&self) -> bool {
+        !matches!(self, CopyIn::Absent)
+    }
+}
+
 #[derive(Default)]
 struct CopyState {
     /// The count of the changes that the copies of the book got, also from another process.
@@ -243,8 +256,12 @@ impl Offline {
     /// Another process can remove an EPUB that the details on the disk do not name.
     fn hold_copies(&self) -> (MutexGuard<'_, CopyStates>, Option<fs::File>) {
         let states = self.details.lock();
-        let file = ryn_api::fs_temp::hold_lock(&self.root.join("copies.lock"));
+        let file = ryn_api::fs_temp::hold_lock(&self.copies_lock());
         (states, file)
+    }
+
+    fn copies_lock(&self) -> PathBuf {
+        self.root.join("copies.lock")
     }
 
     pub(crate) fn folder_of(&self, server: &str) -> PathBuf {
@@ -263,10 +280,15 @@ impl Offline {
     }
 
     pub fn sweep_all(&self) {
-        let _writing = self.hold_copies();
+        let _writing = self.details.lock();
+        // The start of the app does not wait for another process: the next start sweeps too.
+        let files = ryn_api::fs_temp::hold_free_lock(&self.copies_lock());
         for dir in subfolders(&self.root) {
             for folder in temp_folders(&dir) {
                 ryn_api::fs_temp::sweep(&folder);
+            }
+            if files.is_none() {
+                continue;
             }
             for library in subfolders(&dir) {
                 for book in subfolders(&library.join("books")) {
@@ -593,8 +615,9 @@ impl Offline {
 
     pub fn copy_detail(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
         let dir = self.book_dir(library, book)?;
-        named_epub(&dir)?;
-        self.read_file(&dir.join("detail.json"))
+        let detail: BookDetail = self.read_file(&dir.join("detail.json"))?;
+        let epub = epub_file(&dir, &detail.files);
+        epub.is_file().then_some(detail)
     }
 
     pub fn detail(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
@@ -677,7 +700,7 @@ impl Offline {
             .ok_or_else(|| ApiError::invalid(text!("client-books-always-available")))?;
         let marker = dir.join("for-reader");
         let (mut copies, _files) = self.hold_copies();
-        let kept = named_epub(&dir).is_some() && !marker.exists();
+        let kept = copy_in(&dir).may_be_there() && !marker.exists();
         if for_reader && !kept && !self.is_reading(library, book) {
             return Ok(true);
         }
@@ -692,10 +715,8 @@ impl Offline {
             fs::write(&marker, b"").map_err(|e| io(&dir, e))?;
         }
         if needs_epub && let Some(new_epub) = new_epub {
-            ryn_api::fs_retry::rename(new_epub, &epub)
-                .map_err(|e| io(&epub, e))
-                .and_then(|()| ryn_api::fs_temp::sync_folder_checked(&dir).map_err(|e| io(&dir, e)))
-                .inspect_err(|_| remove_unnamed_epubs(&dir))?;
+            ryn_api::fs_retry::rename(new_epub, &epub).map_err(|e| io(&epub, e))?;
+            ryn_api::fs_temp::sync_folder_checked(&dir).map_err(|e| io(&dir, e))?;
         }
         let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
@@ -727,7 +748,7 @@ impl Offline {
             return Ok(());
         }
         // The folder goes file by file: an end after the removal of the marker would leave a kept book.
-        if let Some(epub) = named_epub(dir) {
+        for epub in epubs_in(dir) {
             self.put(&epub, None)?;
         }
         match ryn_api::fs_retry::remove_dir_all(dir) {
@@ -773,7 +794,7 @@ impl Offline {
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|e| named_epub(&e.path()).is_some())
+            .filter(|e| copy_in(&e.path()).may_be_there())
             .filter_map(|e| e.file_name().to_str()?.parse().ok().map(BookId))
             .collect();
         books.sort();
@@ -795,7 +816,7 @@ impl Offline {
             })
             .flatten()
             .map(|book| book.path())
-            .filter(|dir| named_epub(dir).is_some() && !dir.join("for-reader").exists())
+            .filter(|dir| copy_in(dir).may_be_there() && !dir.join("for-reader").exists())
             .collect()
     }
 
@@ -815,7 +836,16 @@ impl Offline {
     }
 
     pub fn book_file(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {
-        named_epub(&self.book_dir(library, book)?)
+        match copy_in(&self.book_dir(library, book)?) {
+            CopyIn::Whole(epub) => Some(epub),
+            CopyIn::Absent | CopyIn::Unread => None,
+        }
+    }
+
+    /// Each page turn asks this, so it does not read the details, which can be large.
+    fn may_have_copy(&self, library: &LibraryId, book: BookId) -> bool {
+        let dir = self.book_dir(library, book);
+        dir.is_some_and(|dir| dir.join("detail.json").is_file())
     }
 
     fn open_doc(&self, library: &LibraryId, book: BookId) -> Option<OpenDoc> {
@@ -827,10 +857,12 @@ impl Offline {
             Some(OpenDoc { detail, file, doc })
         };
         // Without the hold at first: the open of a large book is slow, and a page turn waits for it.
-        open().filter(|open| open.doc.is_ok()).or_else(|| {
-            let _writing = self.hold_copies();
-            open()
-        })
+        let opened = open().filter(|open| open.doc.is_ok());
+        if opened.is_some() || !self.may_have_copy(library, book) {
+            return opened;
+        }
+        let _writing = self.hold_copies();
+        open()
     }
 
     pub fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
@@ -1302,7 +1334,7 @@ impl Offline {
 
     pub fn remember_position(&self, library: &LibraryId, book: BookId, position: &ReadingPosition) {
         let mut copies = self.details.lock();
-        if self.book_file(library, book).is_some() {
+        if self.may_have_copy(library, book) {
             let copy = self.copy_state(&mut copies, library, book);
             copy.has_place = self.turn_page(copy, library, book, position);
         }
@@ -1347,7 +1379,7 @@ impl Offline {
     ) {
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
-        if self.book_file(library, book).is_some() && copy.place.is_none() {
+        if self.may_have_copy(library, book) && copy.place.is_none() {
             self.keep_answer(copy, library, book, Some(position));
         }
     }
@@ -1381,7 +1413,7 @@ impl Offline {
     /// its reader moves the place.
     pub fn needs_place(&self, library: &LibraryId, book: BookId) -> bool {
         let mut copies = self.details.lock();
-        self.book_file(library, book).is_some()
+        self.may_have_copy(library, book)
             && !self.is_reading(library, book)
             && !self.copy_state(&mut copies, library, book).has_place
     }
@@ -1423,7 +1455,7 @@ impl Offline {
         book: BookId,
         (position, seen): (Option<&ReadingPosition>, PlaceChanges),
     ) {
-        if self.book_file(library, book).is_none() {
+        if !self.may_have_copy(library, book) {
             return;
         }
         let now = copy.place_changes;
@@ -2198,40 +2230,50 @@ fn epub_file(dir: &Path, files: &[FileInfo]) -> PathBuf {
     dir.join(format!("book-{}.epub", epub_key(files)))
 }
 
-fn epub_in_details(dir: &Path, details: &[u8]) -> Option<PathBuf> {
+fn copy_in(dir: &Path) -> CopyIn {
     #[derive(Deserialize)]
     struct Files {
         files: Vec<FileInfo>,
     }
-    let details: Files = serde_json::from_slice(details).ok()?;
-    Some(epub_file(dir, &details.files))
-}
-
-/// `None`: the folder holds no whole copy.
-fn named_epub(dir: &Path) -> Option<PathBuf> {
-    let named = || {
-        let details = fs::read(dir.join("detail.json")).ok()?;
-        epub_in_details(dir, &details).filter(|epub| epub.is_file())
+    let absent_or_unread = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => CopyIn::Absent,
+        _ => CopyIn::Unread,
     };
-    // A newer copy can remove the EPUB after the read of the details that name it.
-    named().or_else(named)
-}
-
-/// The caller holds the copies. Details that cannot be read can name each of the files.
-fn remove_unnamed_epubs(dir: &Path) {
-    let named = match fs::read(dir.join("detail.json")) {
-        Ok(details) => match epub_in_details(dir, &details) {
-            Some(named) => Some(named),
-            None => return,
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return,
-    };
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|kind| kind == "epub") && Some(&path) != named.as_ref() {
-            let _ = ryn_api::fs_retry::remove_file(&path);
+    let mut before = None;
+    loop {
+        let details = match fs::read(dir.join("detail.json")) {
+            Ok(details) => details,
+            Err(error) => return absent_or_unread(error),
+        };
+        let Ok(Files { files }) = serde_json::from_slice(&details) else {
+            return CopyIn::Unread;
+        };
+        let epub = epub_file(dir, &files);
+        match fs::metadata(&epub) {
+            Ok(_) => return CopyIn::Whole(epub),
+            // A newer copy of another process can remove the EPUB after the read of the details.
+            Err(_) if before.as_ref() != Some(&details) => before = Some(details),
+            Err(error) => return absent_or_unread(error),
         }
+    }
+}
+
+fn epubs_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    let files = fs::read_dir(dir).into_iter().flatten().flatten();
+    files
+        .map(|file| file.path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "epub"))
+}
+
+/// The caller holds the copies.
+fn remove_unnamed_epubs(dir: &Path) {
+    let named = match copy_in(dir) {
+        CopyIn::Whole(epub) => Some(epub),
+        CopyIn::Absent => None,
+        CopyIn::Unread => return,
+    };
+    for epub in epubs_in(dir).filter(|epub| Some(epub) != named.as_ref()) {
+        let _ = ryn_api::fs_retry::remove_file(&epub);
     }
 }
 

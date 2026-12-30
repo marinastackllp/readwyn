@@ -1774,11 +1774,7 @@ fn a_copy_with_an_older_epub_takes_the_notes_and_keeps_their_places() {
     // Nobody can say what a file that does not read holds.
     fs::write(folder.join("detail.json"), b"no details").unwrap();
     read_copy(&app, &new);
-    assert!(!app.details.lock()[&(library(), BookId(1))].has_details);
-    assert_eq!(app.books(&library()), []);
-    let kept = (&new, app.changes_of(&library(), BookId(1)));
-    app.keep_book(&library(), kept, &epub, false).unwrap();
-    assert_eq!(app.books(&library()), [BookId(1)]);
+    assert_eq!(app.unsettled_copies(), [(library(), BookId(1))]);
 }
 
 #[cfg(target_os = "linux")]
