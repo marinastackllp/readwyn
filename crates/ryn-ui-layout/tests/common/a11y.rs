@@ -1,7 +1,7 @@
 use super::*;
 use std::collections::HashSet;
 
-use gpui::accesskit::{Live, Node, NodeId, Role, Toggled};
+use gpui::accesskit::{Action, ActionRequest, Live, Node, NodeId, Role, Toggled, TreeId};
 
 pub fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     let mut out = Vec::new();
@@ -288,14 +288,36 @@ pub fn inside(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
 }
 
 pub fn a11y_press(vcx: &mut VisualTestContext, id: NodeId) {
-    a11y_click(vcx, id);
+    a11y_ask(vcx, Action::Click, id);
     settle(vcx);
 }
 
+fn a11y_ask(vcx: &mut VisualTestContext, action: Action, id: NodeId) {
+    let window = vcx.window_handle();
+    let request = ActionRequest {
+        action,
+        target_tree: TreeId::ROOT,
+        target_node: id,
+        data: None,
+    };
+    vcx.before_frame(|cx| window.update(cx, |_, window, cx| window.a11y_perform(request, cx)))
+        .expect("the window is open");
+}
+
 pub fn a11y_focus_on(vcx: &mut VisualTestContext, start: &str) {
+    a11y_focus_on_one(vcx, start, |_| true);
+}
+
+/// The page behind a menu can have a button of the same name.
+pub fn a11y_focus_on_role(vcx: &mut VisualTestContext, role: Role, start: &str) {
+    a11y_focus_on_one(vcx, start, |of| of == role);
+}
+
+fn a11y_focus_on_one(vcx: &mut VisualTestContext, start: &str, wanted: impl Fn(Role) -> bool) {
     let nodes = tree(vcx);
     let found: Vec<NodeId> = nodes
         .iter()
+        .filter(|(_, n)| wanted(n.role()))
         .filter(|(_, n)| n.supports_action(gpui::accesskit::Action::Focus))
         .filter(|(_, n)| name(&nodes, n).starts_with(start))
         .map(|(id, _)| *id)
@@ -303,17 +325,7 @@ pub fn a11y_focus_on(vcx: &mut VisualTestContext, start: &str) {
     let [id] = found[..] else {
         panic!("{} controls start with {start:?}", found.len());
     };
-    vcx.update(|window, cx| {
-        window.a11y_perform(
-            gpui::accesskit::ActionRequest {
-                action: gpui::accesskit::Action::Focus,
-                target_tree: gpui::accesskit::TreeId::ROOT,
-                target_node: id,
-                data: None,
-            },
-            cx,
-        )
-    });
+    a11y_ask(vcx, Action::Focus, id);
     settle(vcx);
 }
 

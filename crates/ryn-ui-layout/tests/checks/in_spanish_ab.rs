@@ -26,11 +26,12 @@ fn the_buttons_of_a_library_go_under_a_text_column_that_gets_too_narrow() {
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
     let backend = Arc::new(backend);
-    let (view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(backend, Tab::Libraries, window, cx)
-    });
-    vcx.simulate_resize(size(px(880.), px(900.)));
-    settle(vcx);
+    let (view, vcx) = open_view(
+        &mut cx,
+        gpui::size(gpui::px(880.), gpui::px(900.)),
+        false,
+        move |window, cx| SettingsWindow::new(backend, Tab::Libraries, window, cx),
+    );
     view.update_in(vcx, |view, _, cx| {
         let stats = [
             (

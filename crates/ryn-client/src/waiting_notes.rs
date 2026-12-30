@@ -39,6 +39,7 @@ pub(crate) struct WaitingNotes {
     typed_now: Mutex<Vec<WaitingNote>>,
     /// The IDs of the entries that the start ended. The file can still have them.
     ended: Mutex<HashSet<String>>,
+    reviews_without_reply: Mutex<HashSet<String>>,
 }
 
 /// Two entries can have the same text, also from two processes: only the ID says which one it is.
@@ -94,6 +95,7 @@ impl WaitingNotes {
             come_first: AtomicBool::new(false),
             typed_now: Mutex::default(),
             ended: Mutex::default(),
+            reviews_without_reply: Mutex::default(),
         }
     }
 
@@ -106,8 +108,10 @@ impl WaitingNotes {
     }
 
     fn read(&self) -> Vec<WaitingNote> {
-        let entries = self.entries().into_iter();
-        entries.map(|entry| entry.note).collect()
+        let mut entries = self.entries();
+        let ended = self.ended.lock();
+        entries.retain(|entry| !ended.contains(&entry.id));
+        entries.into_iter().map(|entry| entry.note).collect()
     }
 
     fn entries(&self) -> Vec<Entry> {
@@ -224,7 +228,29 @@ impl WaitingNotes {
         undecided.map(|(_, note)| note.clone()).collect()
     }
 
-    pub(crate) fn drop_ended(&self) {
+    /// `review` is an answer of the library, not of the offline copy.
+    pub(crate) fn end_without_reply(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        review: Option<&str>,
+    ) {
+        let mut reviews_without_reply = self.reviews_without_reply.lock();
+        if reviews_without_reply.is_empty() {
+            return;
+        }
+        let mut in_library = self.entries();
+        in_library.retain(|Entry { id, note }| {
+            note.is_of(library, book, None)
+                && note.review_step(review) == ReviewStep::Done
+                && reviews_without_reply.remove(id)
+        });
+        let ids = in_library.into_iter().map(|entry| entry.id);
+        self.ended.lock().extend(ids);
+        self.drop_ended();
+    }
+
+    fn drop_ended(&self) {
         let ended = self.ended.lock();
         if ended.is_empty() {
             return;
@@ -242,8 +268,10 @@ impl WaitingNotes {
         highlight: Option<&str>,
         text: Option<&str>,
     ) -> ApiResult<()> {
+        self.drop_ended();
         let is_of = |note: &WaitingNote| note.is_of(library, book, highlight);
-        if !self.read().iter().any(is_of) {
+        // Not `read`: an ended entry that the file still has comes back at the next start.
+        if !self.entries().iter().any(|entry| is_of(&entry.note)) {
             return Ok(());
         }
         self.update(|notes| {
@@ -296,10 +324,14 @@ impl Client {
         entries.retain(|entry| !ended.contains(&entry.id));
         let notes: Vec<_> = entries.iter().map(|entry| entry.note.clone()).collect();
         let ends = self.store_in_libraries(&notes).ends;
-        let ended = entries.into_iter().zip(ends);
-        let ended = ended.filter(|(_, end)| !waits(*end));
-        let ids = ended.map(|(entry, _)| entry.id);
-        self.waiting_notes.ended.lock().extend(ids);
+        for (entry, end) in entries.into_iter().zip(ends) {
+            let ids = match end {
+                NoteEnd::InLibrary | NoteEnd::BehindNewer => &self.waiting_notes.ended,
+                NoteEnd::NoReply => &self.waiting_notes.reviews_without_reply,
+                NoteEnd::Left => continue,
+            };
+            ids.lock().insert(entry.id);
+        }
         self.waiting_notes.drop_ended();
         true
     }

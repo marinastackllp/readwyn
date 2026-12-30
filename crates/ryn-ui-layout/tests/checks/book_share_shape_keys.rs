@@ -17,14 +17,13 @@ fn the_arrow_keys_and_escape_work_after_a_change_of_the_shape_of_a_shared_review
     let mut cx = TestAppContext::single();
     let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
     book.review = Some("A calm book.".into());
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         &mut cx,
         Fake::new(vec![book]),
         Appearance::default(),
         1280.,
         1200.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| {
         v.set_book_tab(BookTab::Review, w, cx)

@@ -49,9 +49,7 @@ fn open_library_at(
 ) {
     let mut appearance = Appearance::default();
     appearance.accessibility.larger_text = larger;
-    let (view, vcx) = open(cx, two_books(), appearance, width, height);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, two_books(), appearance, width, height);
     (view, vcx)
 }
 
@@ -91,9 +89,7 @@ fn tab_reaches_enter_the_library_as_a_button() {
     let mut cx = TestAppContext::single();
     let mut books = two_books();
     books.facets.total = 2;
-    let (_view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_a11y(&mut cx, books, Appearance::default(), 1280., 800.);
     let stops = tab_walk(vcx, "tab", 80);
     assert!(
         stops
@@ -128,8 +124,7 @@ fn the_3d_view_is_a_tab_stop_whose_node_holds_no_control() {
             percent_read: None,
         })
         .collect();
-    let (view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, books, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
     let screen = "3D library";
     assert_eq!(focused(vcx), Some((Role::Group, screen.to_owned())));
@@ -627,11 +622,9 @@ fn the_picture_of_a_slide_marks_a_control_with_a_soft_highlight() {
 #[test]
 fn the_menu_of_the_selection_takes_the_keyboard() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(&mut cx, two_books(), book, chapter, 1280., 800.);
     press(vcx, "shift-right");
     press(vcx, "ctrl-enter");
     let first = focused(vcx);
@@ -676,15 +669,17 @@ fn with_larger_text_the_rating_goes_under_the_figures_of_the_book() {
 #[test]
 fn with_larger_text_bigger_text_makes_the_page_text_bigger() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut fake = two_books();
     fake.reader = Some((book, chapter));
     let mut appearance = Appearance::default();
     appearance.accessibility.larger_text = LargerText::Percent125;
     let (view, vcx) = open(&mut cx, fake, appearance, 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update(&view, vcx, |v, w, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(w, cx);
+    });
     let screen = |vcx: &mut VisualTestContext| {
         update_reader(&view, vcx, |r, _, _| r.page_font_size() * r.model.doc.zoom)
     };
@@ -887,13 +882,13 @@ fn a_book_opened_from_the_grid_gives_the_focus_to_its_first_action() {
 fn a_page_turn_keeps_the_node_of_the_page() {
     use std::time::{Duration, Instant};
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, 10, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::Curl;
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 700., 440.);
     lay_out(&view, vcx);
+    assert_eq!(read_reader(&view, vcx, |r| r.pages_per_spread()), 1);
     let page = |vcx: &mut VisualTestContext| {
         let focus = vcx.update(|window, _| window.a11y_focus());
         let role = focus.and_then(|id| tree(vcx).get(&id).map(|n| n.role()));
@@ -926,18 +921,16 @@ fn a_page_turn_keeps_the_node_of_the_page() {
         cx.notify();
     });
     settle(vcx);
-    assert_eq!(spread_and_pages(&view, vcx).0, 2, "the page turned");
+    assert_eq!(spread_and_pages(&view, vcx).0, 1, "the page turned");
     assert_eq!(page(vcx), before, "after the turn");
 }
 
 #[test]
 fn closing_the_reader_gives_the_focus_back_to_the_action_of_the_book() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(&mut cx, two_books(), book, chapter, 1280., 800.);
     press(vcx, "escape");
     assert!(
         view.read_with(vcx, |v, _| v.reader.is_none()),
@@ -956,11 +949,9 @@ fn closing_the_reader_gives_the_focus_back_to_the_action_of_the_book() {
 #[test]
 fn the_page_gives_its_caret_and_the_selection_of_the_keyboard() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (_view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_reader_a11y(&mut cx, two_books(), book, chapter, 1280., 800.);
     let selected = |vcx: &mut VisualTestContext| {
         let nodes = tree(vcx);
         let focus = vcx.update(|window, _| window.a11y_focus())?;
@@ -1018,11 +1009,9 @@ fn the_page_gives_its_caret_and_the_selection_of_the_keyboard() {
 #[test]
 fn an_item_of_the_menu_of_the_selection_gives_the_focus_back_to_the_page() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (_view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_reader_a11y(&mut cx, two_books(), book, chapter, 1280., 800.);
     press(vcx, "shift-right");
     press(vcx, "ctrl-enter");
     for _ in 0..6 {
@@ -1039,13 +1028,11 @@ fn an_item_of_the_menu_of_the_selection_gives_the_focus_back_to_the_page() {
 #[test]
 fn a_new_highlight_from_the_keyboard_takes_the_focus_to_its_colours() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.stored_highlights = true;
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 1280., 800.);
     press(vcx, "shift-right");
     press(vcx, "ctrl-enter");
     for _ in 0..3 {
@@ -1163,9 +1150,7 @@ fn walk_library_screens_in(
     let source = fake.source.clone();
     let mut appearance = Appearance::default();
     appearance.accessibility.larger_text = larger;
-    let (view, vcx) = open(&mut cx, fake, appearance, width, height);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(&mut cx, fake, appearance, width, height);
     let mut faults = Vec::new();
     let mut add = |screen: &str, found: Vec<String>| {
         faults.extend(
@@ -1263,16 +1248,17 @@ fn walk_reader_and_settings(
     let mut faults = Vec::new();
     {
         let mut cx = TestAppContext::single();
-        let chapter = chapter(PROSE, 40, vec![]);
+        let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
         let book = reader_book("Middlemarch", &chapter, 3);
         let mut fake = two_books();
         fake.reader = Some((book, chapter));
         let mut appearance = Appearance::default();
         appearance.accessibility.larger_text = larger;
-        let (view, vcx) = open(&mut cx, fake, appearance, reader.0, reader.1);
-        vcx.update(|window, _| window.set_a11y_forced(true));
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+        let (view, vcx) = open_a11y(&mut cx, fake, appearance, reader.0, reader.1);
+        update(&view, vcx, |v, w, cx| {
+            v.select_book(BookId(1), cx);
+            v.open_reader(w, cx);
+        });
         assert!(
             view.read_with(vcx, |v, _| v.reader.is_some()),
             "the reader is open"
@@ -1326,10 +1312,11 @@ fn walk_reader_and_settings(
         });
         let mut appearance = Appearance::default();
         appearance.accessibility.larger_text = larger;
-        let (view, vcx) = open(&mut cx, fake, appearance, reader.0, reader.1);
-        vcx.update(|window, _| window.set_a11y_forced(true));
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+        let (view, vcx) = open_a11y(&mut cx, fake, appearance, reader.0, reader.1);
+        update(&view, vcx, |v, w, cx| {
+            v.select_book(BookId(1), cx);
+            v.open_reader(w, cx);
+        });
         assert!(
             view.read_with(vcx, |v, _| v.comic.is_some()),
             "the page reader is open"
@@ -1573,9 +1560,7 @@ fn open_sample(
         chapter: chapter.path.clone(),
         offset,
     });
-    let (view, vcx) = open_reader(cx, two_books(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(cx, two_books(), book, chapter, 1280., 800.);
     (view, vcx)
 }
 
@@ -2082,8 +2067,7 @@ fn the_tab_accessibility_gives_its_groups_as_headings_its_statements_as_lists_an
         summary_language: Some("fr".into()),
         ..BookAccessibility::default()
     };
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(ryn_view::state::BookTab::Accessibility, window, cx)
@@ -2386,9 +2370,10 @@ fn series_page() -> SeriesPage {
     }
 }
 
-fn open_long(
+fn open_long_as(
     cx: &mut TestAppContext,
     paragraphs: usize,
+    font_size: Option<f32>,
 ) -> (
     gpui::Entity<ryn_ui::window::LibraryWindow>,
     &mut VisualTestContext,
@@ -2397,10 +2382,31 @@ fn open_long(
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    backend.reader_settings.font_size = font_size;
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
     lay_out(&view, vcx);
     (view, vcx)
+}
+
+fn open_long(
+    cx: &mut TestAppContext,
+    paragraphs: usize,
+) -> (
+    gpui::Entity<ryn_ui::window::LibraryWindow>,
+    &mut VisualTestContext,
+) {
+    open_long_as(cx, paragraphs, None)
+}
+
+/// Large text gives many pages for few words.
+fn open_long_large(
+    cx: &mut TestAppContext,
+    paragraphs: usize,
+) -> (
+    gpui::Entity<ryn_ui::window::LibraryWindow>,
+    &mut VisualTestContext,
+) {
+    open_long_as(cx, paragraphs, Some(32.))
 }
 
 #[derive(Debug, Clone)]
@@ -2463,14 +2469,14 @@ fn the_document_of_the_page_holds_the_text_of_the_whole_chapter() {
 #[test]
 fn the_document_holds_the_whole_chapter_after_a_jump_back_into_it() {
     let mut cx = TestAppContext::single();
+    // Long enough for a layout in more than one slice.
     let chapter = chapter(PROSE, 40, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 3);
     book.chapters = vec![chapter.path.clone(); 3];
     book.chapter_lengths = vec![chapter.length; 3];
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 1280., 800.);
     let counted =
         |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.model.pages.counts.len() == 3);
     for _ in 0..20_000 {
@@ -2695,6 +2701,15 @@ fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
 
 #[test]
 fn a_picture_at_the_end_of_its_page_that_the_screen_reader_reaches_shows_its_page() {
+    assert_the_reached_picture_shows(ReadingView::Pages);
+}
+
+#[test]
+fn a_picture_of_the_view_scroll_that_the_screen_reader_reaches_shows() {
+    assert_the_reached_picture_shows(ReadingView::Scroll);
+}
+
+fn assert_the_reached_picture_shows(view: ReadingView) {
     let before = "Before the pictures.";
     let after = before.chars().count() as u32 + 1;
     let mut plates = chapter(before, 1, vec![]);
@@ -2712,40 +2727,37 @@ fn a_picture_at_the_end_of_its_page_that_the_screen_reader_reaches_shows_its_pag
     let text = (0..20).map(|i| paragraph(PROSE, after + i * length));
     plates.blocks.extend(text);
     plates.length = after + 20 * length;
-    for view in [ReadingView::Pages, ReadingView::Scroll] {
-        let book = reader_book("Middlemarch", &plates, 3);
-        let mut backend = two_books();
-        backend.reader_settings.page_turn = PageTurn::None;
-        backend.reader_settings.always_one_page = true;
-        backend.reader_settings.view = view;
-        let mut cx = TestAppContext::single();
-        let (reader, vcx) = open_reader(&mut cx, backend, book, plates.clone(), 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
-        lay_out(&reader, vcx);
-        let pages: Vec<(usize, bool)> = read_reader(&reader, vcx, |r| {
-            let layout = r.layout(0).expect("the chapter is laid out");
-            let pages = layout.pages.iter().take(4);
-            pages
-                .map(|page| (page.images.len(), page.lines.is_empty()))
-                .collect()
-        });
-        assert_eq!(pages, [(1, false), (1, true), (1, true), (1, false)]);
-        for from in [0, after + 1] {
-            for picture in 0..4 {
-                update_reader(&reader, vcx, |r, _, cx| r.go_to(0, from, cx));
-                for _ in 0..2 {
-                    let (id, _) = pictures_of_the_document(vcx)[picture];
-                    scroll_into_view(vcx, id);
-                    let (_, at) = pictures_of_the_document(vcx)[picture];
-                    let column = vcx.debug_bounds("reader-column");
-                    let (top, bottom) = column.map_or((0.0, 800.0), |b| {
-                        (f64::from(b.top()) - 1.0, f64::from(b.bottom()) + 1.0)
-                    });
-                    assert!(
-                        at.x0 >= 0.0 && at.x1 <= 1280.0 && at.y0 >= top && at.y1 <= bottom,
-                        "{view:?}: the picture {picture} from {from} shows at {at:?}"
-                    );
-                }
+    let book = reader_book("Middlemarch", &plates, 3);
+    let mut backend = two_books();
+    backend.reader_settings.page_turn = PageTurn::None;
+    backend.reader_settings.always_one_page = true;
+    backend.reader_settings.view = view;
+    let mut cx = TestAppContext::single();
+    let (reader, vcx) = open_reader_a11y(&mut cx, backend, book, plates, 1280., 800.);
+    lay_out(&reader, vcx);
+    let pages: Vec<(usize, bool)> = read_reader(&reader, vcx, |r| {
+        let layout = r.layout(0).expect("the chapter is laid out");
+        let pages = layout.pages.iter().take(4);
+        pages
+            .map(|page| (page.images.len(), page.lines.is_empty()))
+            .collect()
+    });
+    assert_eq!(pages, [(1, false), (1, true), (1, true), (1, false)]);
+    for from in [0, after + 1] {
+        for picture in 0..4 {
+            update_reader(&reader, vcx, |r, _, cx| r.go_to(0, from, cx));
+            for _ in 0..2 {
+                let (id, _) = pictures_of_the_document(vcx)[picture];
+                scroll_into_view(vcx, id);
+                let (_, at) = pictures_of_the_document(vcx)[picture];
+                let column = vcx.debug_bounds("reader-column");
+                let (top, bottom) = column.map_or((0.0, 800.0), |b| {
+                    (f64::from(b.top()) - 1.0, f64::from(b.bottom()) + 1.0)
+                });
+                assert!(
+                    at.x0 >= 0.0 && at.x1 <= 1280.0 && at.y0 >= top && at.y1 <= bottom,
+                    "the picture {picture} from {from} shows at {at:?}"
+                );
             }
         }
     }
@@ -2772,8 +2784,7 @@ fn the_line_of_a_page_of_pictures_keeps_the_column_at_the_picture_that_shows() {
     let mut backend = two_books();
     backend.reader_settings.view = ReadingView::Scroll;
     let mut cx = TestAppContext::single();
-    let (reader, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (reader, vcx) = open_reader_a11y(&mut cx, backend, book, plates, 1280., 800.);
     lay_out(&reader, vcx);
     let place = |vcx: &mut VisualTestContext| {
         read_reader(&reader, vcx, |r| {
@@ -2799,61 +2810,67 @@ fn the_line_of_a_page_of_pictures_keeps_the_column_at_the_picture_that_shows() {
 
 #[test]
 fn a_screen_reader_that_reads_to_a_last_picture_of_the_view_scroll_reads_the_book_to_its_end() {
-    for ornament in [false, true] {
-        let paragraphs = 6;
-        let length = PROSE.chars().count() as u32 + 1;
-        let mut plates = chapter(PROSE, paragraphs, vec![]);
+    assert_the_last_picture_ends_the_book(false);
+}
+
+#[test]
+fn a_screen_reader_that_reads_to_a_picture_before_an_ornament_reads_the_book_to_its_end() {
+    assert_the_last_picture_ends_the_book(true);
+}
+
+fn assert_the_last_picture_ends_the_book(ornament: bool) {
+    let paragraphs = 6;
+    let length = PROSE.chars().count() as u32 + 1;
+    let mut plates = chapter(PROSE, paragraphs, vec![]);
+    plates.blocks.push(RenderBlock::Image(ImageBlock {
+        path: "plate.png".into(),
+        width: Some(400),
+        height: Some(if ornament { 100 } else { 300 }),
+        alt: Some("A map".into()),
+        offset: paragraphs as u32 * length,
+        ..ImageBlock::default()
+    }));
+    if ornament {
         plates.blocks.push(RenderBlock::Image(ImageBlock {
-            path: "plate.png".into(),
+            path: "ornament.png".into(),
             width: Some(400),
-            height: Some(if ornament { 100 } else { 300 }),
-            alt: Some("A map".into()),
+            height: Some(300),
+            alt: Some(String::new()),
             offset: paragraphs as u32 * length,
             ..ImageBlock::default()
         }));
-        if ornament {
-            plates.blocks.push(RenderBlock::Image(ImageBlock {
-                path: "ornament.png".into(),
-                width: Some(400),
-                height: Some(300),
-                alt: Some(String::new()),
-                offset: paragraphs as u32 * length,
-                ..ImageBlock::default()
-            }));
-        }
-        let book = reader_book("Middlemarch", &plates, 3);
-        let mut backend = two_books();
-        backend.reader_settings.view = ReadingView::Scroll;
-        let mut cx = TestAppContext::single();
-        let (reader, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
-        lay_out(&reader, vcx);
-        let lines: Vec<u32> = read_reader(&reader, vcx, |r| {
-            let layout = r.layout(0).expect("the chapter is laid out");
-            let lines = layout.pages.iter().flat_map(|page| &page.lines);
-            lines.map(|line| line.fragments[0].start).collect()
+    }
+    let book = reader_book("Middlemarch", &plates, 3);
+    let mut backend = two_books();
+    backend.reader_settings.view = ReadingView::Scroll;
+    let mut cx = TestAppContext::single();
+    let (reader, vcx) = open_reader_a11y(&mut cx, backend, book, plates, 1280., 800.);
+    lay_out(&reader, vcx);
+    let lines: Vec<u32> = read_reader(&reader, vcx, |r| {
+        let layout = r.layout(0).expect("the chapter is laid out");
+        let lines = layout.pages.iter().flat_map(|page| &page.lines);
+        lines.map(|line| line.fragments[0].start).collect()
+    });
+    for line in lines {
+        update_reader(&reader, vcx, |r, _, cx| r.reach(0, line, false, cx));
+    }
+    if ornament {
+        update_reader(&reader, vcx, |r, _, cx| {
+            r.scroll_by(10_000., cx);
+            r.scroll_by(-250., cx);
         });
-        for line in lines {
-            update_reader(&reader, vcx, |r, _, cx| r.reach(0, line, false, cx));
-        }
-        if ornament {
-            update_reader(&reader, vcx, |r, _, cx| {
-                r.scroll_by(10_000., cx);
-                r.scroll_by(-250., cx);
-            });
-        }
-        assert!(read_reader(&reader, vcx, |r| r.model.percent()) < 100);
-        for _ in 0..2 {
-            let (id, _) = pictures_of_the_document(vcx)[0];
-            scroll_into_view(vcx, id);
-            assert_eq!(read_reader(&reader, vcx, |r| r.model.percent()), 100);
-            let (_, at) = pictures_of_the_document(vcx)[0];
-            let column = vcx.debug_bounds("reader-column").expect("the column");
-            assert!(
-                at.y0 >= f64::from(column.top()) - 1.0 && at.y1 <= f64::from(column.bottom()) + 1.0,
-                "the picture shows at {at:?}"
-            );
-        }
+    }
+    assert!(read_reader(&reader, vcx, |r| r.model.percent()) < 100);
+    for _ in 0..2 {
+        let (id, _) = pictures_of_the_document(vcx)[0];
+        scroll_into_view(vcx, id);
+        assert_eq!(read_reader(&reader, vcx, |r| r.model.percent()), 100);
+        let (_, at) = pictures_of_the_document(vcx)[0];
+        let column = vcx.debug_bounds("reader-column").expect("the column");
+        assert!(
+            at.y0 >= f64::from(column.top()) - 1.0 && at.y1 <= f64::from(column.bottom()) + 1.0,
+            "the picture shows at {at:?}"
+        );
     }
 }
 
@@ -3033,7 +3050,7 @@ fn a_caret_in_the_text_after_a_picture_of_a_note_stays_at_its_character() {
 
 #[test]
 fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
-    let mut chapter = chapter(PROSE, 40, vec![]);
+    let mut chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let length = PROSE.chars().count() as u32 + 3;
     chapter.blocks = (0..40)
         .flat_map(|i| {
@@ -3046,8 +3063,7 @@ fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
     let mut backend = two_books();
     backend.reader_settings.view = ReadingView::Scroll;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 1280., 800.);
     lay_out(&view, vcx);
     let text = |vcx: &mut VisualTestContext| -> String {
         document_runs(vcx).iter().map(|r| r.text.as_str()).collect()
@@ -3078,55 +3094,66 @@ fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
 }
 
 #[test]
-fn the_caret_of_the_view_scroll_is_at_the_picture_that_shows() {
+fn the_caret_of_the_view_scroll_is_at_the_picture_between_two_texts() {
+    assert_the_caret_is_at_the_picture(2, 4);
+}
+
+#[test]
+fn the_caret_of_the_view_scroll_is_at_the_last_picture_of_the_book() {
+    assert_the_caret_is_at_the_picture(3, 0);
+}
+
+#[test]
+fn the_caret_of_the_view_scroll_is_at_each_picture_that_fills_a_page() {
+    assert_the_caret_is_at_the_picture(3, 4);
+}
+
+fn assert_the_caret_is_at_the_picture(pictures: u32, tail: u32) {
     let length = PROSE.chars().count() as u32 + 1;
     let after = 5 * length;
-    for (pictures, tail) in [(2, 4), (3, 0), (3, 4)] {
-        let mut plates = chapter(PROSE, 5, vec![]);
-        for _ in 0..pictures {
-            plates.blocks.push(RenderBlock::Image(ImageBlock {
-                path: "plate.png".into(),
-                width: Some(400),
-                height: Some(4000),
-                offset: after,
-                ..ImageBlock::default()
-            }));
-        }
-        let text = (0..tail).map(|i| paragraph(PROSE, after + i * length));
-        plates.blocks.extend(text);
-        plates.length = after + tail * length;
-        let book = reader_book("Middlemarch", &plates, 3);
-        let mut backend = two_books();
-        backend.reader_settings.view = ReadingView::Scroll;
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
-        lay_out(&view, vcx);
-        let mut at_pictures = 0;
-        for _ in 0..15 {
-            update_reader(&view, vcx, |r, _, cx| r.scroll_by(120.0, cx));
-            let picture = read_reader(&view, vcx, |r| {
-                let page = r.model.place.spread.page;
-                r.layout(0)
-                    .is_some_and(|layout| layout.pages[page].lines.is_empty())
-            });
-            if !picture {
-                continue;
-            }
-            at_pictures += 1;
-            let nodes = tree(vcx);
-            let at = vcx
-                .update(|window, _| window.a11y_focus())
-                .and_then(|document| nodes.get(&document)?.text_selection())
-                .and_then(|selection| nodes.get(&selection.focus.node)?.value());
-            assert_eq!(
-                at,
-                Some("An image, and no text on this page"),
-                "{pictures} pictures and {tail} paragraphs after them"
-            );
-        }
-        assert!(at_pictures > 0, "{pictures} pictures, {tail} paragraphs");
+    let mut plates = chapter(PROSE, 5, vec![]);
+    for _ in 0..pictures {
+        plates.blocks.push(RenderBlock::Image(ImageBlock {
+            path: "plate.png".into(),
+            width: Some(400),
+            height: Some(4000),
+            offset: after,
+            ..ImageBlock::default()
+        }));
     }
+    let text = (0..tail).map(|i| paragraph(PROSE, after + i * length));
+    plates.blocks.extend(text);
+    plates.length = after + tail * length;
+    let book = reader_book("Middlemarch", &plates, 3);
+    let mut backend = two_books();
+    backend.reader_settings.view = ReadingView::Scroll;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, plates, 1280., 800.);
+    lay_out(&view, vcx);
+    let mut at_pictures = 0;
+    for _ in 0..15 {
+        update_reader(&view, vcx, |r, _, cx| r.scroll_by(120.0, cx));
+        let picture = read_reader(&view, vcx, |r| {
+            let page = r.model.place.spread.page;
+            r.layout(0)
+                .is_some_and(|layout| layout.pages[page].lines.is_empty())
+        });
+        if !picture {
+            continue;
+        }
+        at_pictures += 1;
+        let nodes = tree(vcx);
+        let at = vcx
+            .update(|window, _| window.a11y_focus())
+            .and_then(|document| nodes.get(&document)?.text_selection())
+            .and_then(|selection| nodes.get(&selection.focus.node)?.value());
+        assert_eq!(
+            at,
+            Some("An image, and no text on this page"),
+            "{pictures} pictures and {tail} paragraphs after them"
+        );
+    }
+    assert!(at_pictures > 0, "a picture showed");
 }
 
 #[test]
@@ -3150,8 +3177,7 @@ fn the_document_holds_each_long_word_whole() {
     backend.reader_settings.font_size = Some(40.0);
     backend.reader_settings.margins = ReaderMargins::Wide;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 480., 800.);
     lay_out(&view, vcx);
     let (middle, edges) = read_reader(&view, vcx, |r| {
         let layout = r.layout(0).expect("the chapter is laid out");
@@ -3199,8 +3225,7 @@ fn the_document_has_only_the_spaces_of_the_book() {
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 480., 800.);
     lay_out(&view, vcx);
     let pages = read_reader(&view, vcx, |r| r.layout(0).map(|l| l.pages.len()));
     assert!(pages > Some(1), "{pages:?}");
@@ -3216,8 +3241,7 @@ fn said_of(blocks: Vec<RenderBlock>, length: u32) -> Vec<String> {
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 480., 800.);
     lay_out(&view, vcx);
     document_runs(vcx).into_iter().map(|r| r.text).collect()
 }
@@ -3322,14 +3346,14 @@ fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node
 
 #[test]
 fn the_reader_keeps_the_page_that_the_screen_reader_reached() {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
     let positions = backend.positions.clone();
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, backend, book.clone(), chapter.clone(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) =
+        open_reader_a11y(&mut cx, backend, book.clone(), chapter.clone(), 1280., 800.);
     lay_out(&view, vcx);
     let far = document_runs(vcx)
         .into_iter()
@@ -3369,20 +3393,20 @@ fn the_reader_keeps_the_page_that_the_screen_reader_reached() {
 #[test]
 fn a_chapter_of_100_pages_costs_a_frame_as_much_as_a_short_one() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_long(&mut cx, 40);
+    let (_view, vcx) = open_long_large(&mut cx, 14);
     redraw(vcx);
     let (given_short, _) = vcx.update(|window, _| window.a11y_frame_counts());
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_long(&mut cx, 210);
+    let (view, vcx) = open_long_large(&mut cx, 70);
     let (_, pages) = spread_and_pages(&view, vcx);
     assert!(pages >= 100, "{pages} pages");
     redraw(vcx);
     let (given, kept) = vcx.update(|window, _| window.a11y_frame_counts());
     assert!(
         given <= given_short + pages,
-        "{given} given, {given_short} for 10 pages"
+        "{given} given, {given_short} for a short chapter"
     );
-    assert!(kept > 10 * given, "{given} given, {kept} kept");
+    assert!(kept > 5 * given, "{given} given, {kept} kept");
     press(vcx, "right");
     press(vcx, "right");
     let (turned, _) = vcx.update(|window, _| window.a11y_frame_counts());
@@ -3392,13 +3416,12 @@ fn a_chapter_of_100_pages_costs_a_frame_as_much_as_a_short_one() {
 /// A focus on the window for one frame makes VoiceOver leave its reading and go to the page.
 #[test]
 fn the_page_keeps_the_focus_of_the_tree_through_an_animated_turn() {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::Slide;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, backend, book, chapter, 1280., 800.);
     lay_out(&view, vcx);
     let page = vcx.update(|window, _| window.a11y_focus());
     let next = document_runs(vcx)

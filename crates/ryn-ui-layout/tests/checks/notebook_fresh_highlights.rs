@@ -165,8 +165,7 @@ fn open_walden_after_a_search(
         book(2, "Walden", walden),
     ]);
     let details = fake.details.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
     update(&view, vcx, |v, _, cx| v.set_notebook_query(query, cx));
     assert!(shows_words(vcx, query), "the field shows the search");

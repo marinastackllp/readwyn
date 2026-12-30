@@ -39,7 +39,7 @@ fn sheet_of_many(
 
 fn type_in(vcx: &mut VisualTestContext, well: &'static str, name: &str) {
     click(vcx, well);
-    vcx.simulate_input(name);
+    type_text(vcx, name);
     settle(vcx);
 }
 
