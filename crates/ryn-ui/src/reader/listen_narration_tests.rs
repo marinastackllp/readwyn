@@ -4,7 +4,7 @@ use super::without_frames_tests::{Reads, WORDS, hear, path_of};
 use super::*;
 
 const PASSAGE: std::ops::Range<u32> = LAST + 1 - WORDS..LAST + 1;
-const END: u32 = LAST * 5 + 4;
+const END: u32 = (LAST + 1) * 5;
 
 fn is_finished(listening: &mut Listening<'_>) -> bool {
     let percent = listening.percent();

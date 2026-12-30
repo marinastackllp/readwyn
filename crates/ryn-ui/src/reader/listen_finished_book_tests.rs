@@ -47,12 +47,16 @@ fn a_new_layout_does_not_unread_a_book_that_the_voice_turned_to_its_end(
             let start = (LAST_CHAPTER, 360);
             listening_to(cx, Reads::default(), settings, start, |listening| {
                 listening.hear(LAST_CHAPTER, 600);
-                assert_read(listening, LAST * 5 + 4, "the voice turned to the last page");
+                assert_read(
+                    listening,
+                    (LAST + 1) * 5,
+                    "the voice turned to the last page",
+                );
                 new_layout(listening);
                 for word in (601..LAST).step_by(20) {
                     listening.hear(LAST_CHAPTER, word);
                     assert!(listening.shows(LAST_CHAPTER, word), "the page follows");
-                    assert_read(listening, LAST * 5 + 4, "the voice reads on");
+                    assert_read(listening, (LAST + 1) * 5, "the voice reads on");
                 }
             });
         }
@@ -81,7 +85,7 @@ fn a_new_layout_does_not_unread_a_book_that_the_user_finished(
             for word in (start + 1..LAST).step_by(20) {
                 listening.hear(LAST_CHAPTER, word);
                 assert!(listening.shows(LAST_CHAPTER, word), "{view:?}: {word}");
-                assert_read(listening, LAST * 5 + 4, "the voice reads on");
+                assert_read(listening, (LAST + 1) * 5, "the voice reads on");
             }
         });
     }
@@ -124,7 +128,7 @@ fn a_new_layout_does_not_unread_a_book_with_a_short_last_chapter_in_the_view_scr
             for word in (0..=last).step_by(7) {
                 listening.hear(LAST_CHAPTER, word);
                 assert!(listening.shows(LAST_CHAPTER, word), "the page follows");
-                assert_read(listening, last * 5 + 4, "the voice reads on");
+                assert_read(listening, (last + 1) * 5, "the voice reads on");
             }
         });
     }
@@ -193,7 +197,7 @@ fn each_animated_turn_of_the_voice_keeps_a_finished_book(cx: &mut gpui::TestAppC
             let (_, next) = page(listening);
             listening.hear(LAST_CHAPTER, word);
             turns += u32::from(Some(page(listening).0) == next);
-            assert_read(listening, LAST * 5 + 4, "the voice reads on");
+            assert_read(listening, (LAST + 1) * 5, "the voice reads on");
         }
         assert!(turns > 2, "{turns} turns");
     });
@@ -220,7 +224,7 @@ fn a_move_forward_of_the_user_keeps_a_finished_book(cx: &mut gpui::TestAppContex
                     !listening.shows(LAST_CHAPTER, LAST),
                     "{what}: before the end"
                 );
-                assert_read(listening, LAST * 5 + 4, &what);
+                assert_read(listening, (LAST + 1) * 5, &what);
             });
         }
     }
@@ -242,7 +246,7 @@ fn a_new_start_of_the_sentence_keeps_a_finished_book(cx: &mut gpui::TestAppConte
             assert!(!listening.shows(LAST_CHAPTER, first), "{view:?}");
             listening.hear_in(LAST_CHAPTER, sentence.clone(), first);
             assert!(listening.shows(LAST_CHAPTER, first), "{view:?}");
-            assert_read(listening, LAST * 5 + 4, "the sentence starts again");
+            assert_read(listening, (LAST + 1) * 5, "the sentence starts again");
         });
     }
 }
@@ -256,7 +260,7 @@ fn back_to_a_voice_on_the_last_word_finishes_the_book(cx: &mut gpui::TestAppCont
             listening.act(|reader, cx| reader.go_to(1, 0, cx));
             assert!(listening.percent() < 100, "{view:?}: the user moved back");
             listening.act(ReaderView::back_to_voice);
-            assert_read(listening, LAST * 5 + 4, "the voice reads the last word");
+            assert_read(listening, (LAST + 1) * 5, "the voice reads the last word");
         });
     }
 }
