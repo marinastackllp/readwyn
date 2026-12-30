@@ -138,6 +138,7 @@ fn reason_in(language: &str, reason: String) -> String {
         "fault-file-gone",
         "fault-file-in-use",
         "fault-low-memory",
+        "fault-file-failed",
         "fault-network-lost",
         "fault-network-slow",
         "fault-network-offline",

@@ -145,6 +145,12 @@ impl Window {
         self.next_frame.a11y.reads_on_from(key);
     }
 
+    /// Names the node with the key `key` of the open document as the place for the cursor of
+    /// VoiceOver (`details`), also while text is selected.
+    pub fn a11y_cursor_goes_to(&mut self, key: u64) {
+        self.next_frame.a11y.cursor_goes_to(key);
+    }
+
     /// Does what an assistive technology asks, as if its adapter asked it. Public for tests.
     pub fn a11y_perform(&mut self, request: ActionRequest, cx: &mut App) {
         self.in_user_act(|window| window.a11y_act(request, cx));

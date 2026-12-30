@@ -70,6 +70,7 @@ features = [
     "NSText",
     "NSView",
     "NSWindow",
+    "NSWorkspace",
 ]
 
 [dependencies.objc2-foundation]

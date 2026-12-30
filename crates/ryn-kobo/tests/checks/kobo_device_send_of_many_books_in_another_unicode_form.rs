@@ -1,19 +1,12 @@
+use std::cell::Cell;
 use std::fs;
-use std::time::Duration;
+use std::path::PathBuf;
 
 use ryn_api::Timestamp;
 use ryn_fixtures::kobo::write_device;
 use ryn_formats::PackageDetails;
-use ryn_kobo::detect;
 use ryn_kobo::send::SentFiles;
-
-const ON_DEVICE: usize = 1_000;
-
-const CHANGED: usize = 100;
-
-const NEW: usize = 100;
-
-const LIMIT: Duration = Duration::from_secs(1);
+use ryn_kobo::{KoboDevice, detect};
 
 fn composed(i: usize) -> String {
     format!("Caf\u{e9} {i:05}.kepub.epub")
@@ -27,10 +20,15 @@ fn new_name(i: usize) -> String {
     format!("Nouveau {i:05}.kepub.epub")
 }
 
-#[test]
-fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
-    let root = tempfile::tempdir().unwrap();
-    let mount = root.path().join("KOBOeReader");
+struct Device {
+    kobo: KoboDevice,
+    books: PathBuf,
+    backups: PathBuf,
+    on_device: usize,
+}
+
+fn device_with(root: PathBuf, on_device: usize) -> Device {
+    let mount = root.join("KOBOeReader");
     write_device(&mount, &[]);
     let books = mount.join("Books");
     fs::create_dir_all(&books).unwrap();
@@ -44,7 +42,7 @@ fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
                  VALUES (?1, 6, 'application/kepub+zip', ?2, 'Someone', 0, 0, 'true', '')",
             )
             .unwrap();
-        for i in 0..ON_DEVICE {
+        for i in 0..on_device {
             let id = format!("file:///mnt/onboard/Books/{}", composed(i));
             insert
                 .execute(rusqlite::params![id, format!("Caf\u{e9} {i:05}")])
@@ -54,38 +52,57 @@ fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
     }
     rows.commit().unwrap();
     drop(conn);
-    let device = detect(root.path()).remove(0);
-    let backups = root.path().join("backups");
+    Device {
+        kobo: detect(&root).remove(0),
+        books,
+        backups: root.join("backups"),
+        on_device,
+    }
+}
 
-    ryn_test_rules::cpu::within(
-        LIMIT,
-        &format!(
-            "the send of {CHANGED} changed and {NEW} new books to a Kobo of {ON_DEVICE} books \
-             named in NFD"
-        ),
-        move || {
-            let mut sent = SentFiles::default();
-            let details = PackageDetails::default();
-            let changed = (0..CHANGED).map(composed);
-            for name in changed.chain((0..NEW).map(new_name)) {
-                let path = format!("Books/{name}");
-                let written = device.send_book(
-                    b"changed",
-                    &path,
-                    &details,
-                    &backups,
-                    Timestamp(0),
-                    &mut sent,
-                );
-                assert!(matches!(written, Ok(true)), "{path}: {written:?}");
-            }
+fn send(device: Device) -> Device {
+    let mut sent = SentFiles::default();
+    let details = PackageDetails::default();
+    let count = device.on_device / 10;
+    for name in (0..count).map(composed).chain((0..count).map(new_name)) {
+        let path = format!("Books/{name}");
+        let written = device.kobo.send_book(
+            b"changed",
+            &path,
+            &details,
+            &device.backups,
+            Timestamp(0),
+            &mut sent,
+        );
+        assert!(matches!(written, Ok(true)), "{path}: {written:?}");
+    }
+    device
+}
+
+#[test]
+fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
+    let root = tempfile::tempdir().unwrap();
+    let device = send(device_with(root.path().join("one"), 20));
+    for i in 0..2 {
+        assert_eq!(
+            fs::read(device.books.join(decomposed(i))).unwrap(),
+            b"changed"
+        );
+        assert_eq!(
+            fs::read(device.books.join(new_name(i))).unwrap(),
+            b"changed"
+        );
+    }
+    assert_eq!(fs::read_dir(&device.books).unwrap().count(), 22);
+
+    let made = Cell::new(0);
+    ryn_test_rules::cpu::assert_linear(
+        "the send to a Kobo whose files are named in NFD",
+        250,
+        |on_device| {
+            made.set(made.get() + 1);
+            device_with(root.path().join(made.get().to_string()), on_device)
         },
+        send,
     );
-    for i in 0..CHANGED {
-        assert_eq!(fs::read(books.join(decomposed(i))).unwrap(), b"changed");
-    }
-    for i in 0..NEW {
-        assert_eq!(fs::read(books.join(new_name(i))).unwrap(), b"changed");
-    }
-    assert_eq!(fs::read_dir(&books).unwrap().count(), ON_DEVICE + NEW);
 }

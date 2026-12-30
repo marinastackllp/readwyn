@@ -31,6 +31,7 @@ use std::rc::{Rc, Weak};
 
 use crate::{
     context::Context,
+    cursor::first_line,
     filters::filter,
     search::{SearchKey, SearchPredicate, search},
     util::*,
@@ -674,8 +675,12 @@ declare_class!(
 
         #[method(isAccessibilityFocused)]
         fn is_focused(&self) -> bool {
-            self.resolve(|node| node.is_focused() && can_be_focused(node))
-                .unwrap_or(false)
+            self.resolve_with_context(|node, tree, context| {
+                // Readwyn: the line of the cursor of VoiceOver.
+                let focus = tree.state().focus().map(|focus| context.focus_of(focus));
+                focus.is_some_and(|focus| focus.id() == node.id()) && can_be_focused(node)
+            })
+            .unwrap_or(false)
         }
 
         #[method(isAccessibilityEnabled)]
@@ -1359,6 +1364,8 @@ declare_class!(
             crate::log::log(|| format!("perform {} {action}", self.log_name()));
             self.resolve_with_context(|node, tree, context| {
                 if action == ns_string!(SCROLL_TO_VISIBLE_ACTION) {
+                    let line = first_line(*node);
+                    context.reached.borrow_mut().line(line.id());
                     if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
                         context.do_action(ActionRequest {
                             action: Action::ScrollIntoView,

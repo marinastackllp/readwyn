@@ -6,6 +6,7 @@ fault-folder-gone = Folder, którego potrzebuje { -brand-name }, zniknął. Pod�
 fault-file-gone = Plik, którego potrzebuje { -brand-name }, zniknął. Przywróć plik na miejsce, a potem spróbuj ponownie.
 fault-file-in-use = Inny program używa pliku, którego potrzebuje { -brand-name }. Zamknij ten program, a potem spróbuj ponownie.
 fault-low-memory = Za mało pamięci. Zakończ inne aplikacje, a potem spróbuj ponownie.
+fault-file-failed = { -brand-name } nie może odczytać ani zapisać pliku. Spróbuj ponownie.
 
 fault-network-lost = Połączenie zostało przerwane. Spróbuj ponownie, gdy połączenie zacznie działać.
 fault-network-slow = Połączenie jest zbyt wolne. Spróbuj ponownie później.

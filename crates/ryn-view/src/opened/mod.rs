@@ -245,8 +245,8 @@ fn book_of(report: &AddReport) -> Option<BookId> {
 }
 
 pub fn file_added(report: &AddReport) -> FileAdded {
-    if let Some((_, reason)) = report.failed.first() {
-        FileAdded::Failed(reason.clone())
+    if let Some((_, error)) = report.failed.first() {
+        FileAdded::Failed(error.message.clone())
     } else if !report.review.is_empty() {
         FileAdded::Review
     } else if let Some(book) = book_of(report) {
@@ -258,7 +258,9 @@ pub fn file_added(report: &AddReport) -> FileAdded {
 
 pub fn review_done(report: Option<&AddReport>) -> ReviewDone {
     match report {
-        Some(report) if !report.failed.is_empty() => ReviewDone::Failed(report.failed[0].1.clone()),
+        Some(report) if !report.failed.is_empty() => {
+            ReviewDone::Failed(report.failed[0].1.message.clone())
+        }
         Some(report) => match book_of(report) {
             Some(book) => ReviewDone::Attach(book),
             None => ReviewDone::Stop,

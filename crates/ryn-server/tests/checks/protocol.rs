@@ -509,14 +509,16 @@ fn a_paired_mac_uses_only_the_device_copies_that_it_uploaded() {
         ryn_api::fault::Fault::DeviceGone.message(),
         "{error:?}"
     );
-    refused(c.err(Call::ApplyDeviceSync {
+    let error = c.err(Call::ApplyDeviceSync {
         library: library.clone(),
         preview: preview.id,
         choices: SyncChoices {
             merge: true,
             unchecked: Vec::new(),
         },
-    }));
+    });
+    assert_eq!(error.mark, Some(ryn_api::ErrorMark::SyncNotPreviewed));
+    refused(error);
     let mut out = copy.clone();
     out.push("..");
     out.push("..");
