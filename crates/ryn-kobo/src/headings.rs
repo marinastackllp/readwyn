@@ -9,7 +9,6 @@ use ryn_device::{FileHeading, FileHeadings};
 use crate::kepub;
 
 /// The `ContentID` of a heading row is `<chapter ID>-<depth>` or `<chapter ID>#<anchor>-<depth>`.
-/// Gives the chapter ID and the anchor.
 pub(crate) fn target<'a>(
     volume_id: &str,
     heading_id: &'a str,
@@ -23,8 +22,7 @@ pub(crate) fn target<'a>(
     Some((file, anchor))
 }
 
-/// The rows of one book: the index of a chapter file in the spine, then the headings of the file
-/// with their index in the contents.
+/// By the index in the spine. The number beside a heading is its index in the contents.
 #[derive(Default)]
 pub(crate) struct Headings(BTreeMap<i64, Vec<(i64, FileHeading)>>);
 
@@ -50,11 +48,10 @@ impl Headings {
     }
 }
 
-/// For each file with a heading: its last title, and its headings if one is at an anchor.
+/// By the index in the spine: the last title, and the headings only if one is at an anchor.
 pub(crate) struct Titles(BTreeMap<i64, (Option<String>, Option<Arc<FileHeadings>>)>);
 
 impl Titles {
-    /// Gives the title, or the headings that need the place of the highlight in the file.
     pub(crate) fn of_file(&self, spine_index: i64) -> (Option<String>, Option<Arc<FileHeadings>>) {
         match self.0.range(..=spine_index).next_back() {
             Some((file, (_, Some(headings)))) if *file == spine_index => {

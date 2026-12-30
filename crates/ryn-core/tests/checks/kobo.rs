@@ -777,8 +777,8 @@ fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
     );
 }
 
-/// The KEPUB has other words than the library EPUB, so no highlight gets an anchor. Each highlight
-/// is a file and the number of its paragraph. The anchors are the IDs of the paragraphs.
+/// The KEPUB has other words than the library EPUB, so no highlight gets an anchor there. A
+/// highlight is a file and the number of a paragraph, and `kobo.N.1` is the ID of paragraph N.
 fn dune_of_another_edition(highlights: &[(u32, u32)]) -> KoboBook {
     let mut book = library_dune_on_kobo();
     let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
@@ -799,32 +799,40 @@ fn dune_of_another_edition(highlights: &[(u32, u32)]) -> KoboBook {
     book
 }
 
-/// Replaces the headings of the second file. Gives each highlight of the book with the heading over
-/// it in an export.
+fn kobo_with_headings(env: &Env, book: KoboBook, headings: &[(u32, &str, &str)]) {
+    let (volume, prefix) = (book.content_id(), book.chapter_prefix());
+    kobo_with(env, book);
+    let db = kobo_db(env);
+    db.execute("DELETE FROM content WHERE ContentType = '899'", [])
+        .unwrap();
+    for (n, (file, anchor, title)) in headings.iter().enumerate() {
+        db.execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
+             VALUES (?1, '899', 'application/x-kobo-epub+zip', ?2, ?3, ?4, '')",
+            rusqlite::params![
+                format!("{prefix}!OEBPS!text/chapter{file}.xhtml{anchor}-1"),
+                volume,
+                title,
+                n as i64
+            ],
+        )
+        .unwrap();
+    }
+}
+
 fn headings_in_an_export(
     book: KoboBook,
     of_second_file: &[(&str, &str)],
 ) -> Vec<(String, Option<String>)> {
     let env = Env::new();
     let lib = env.imported_books(&[BookId(1)]);
-    let volume = book.content_id();
-    let file = format!("{}!OEBPS!text/chapter2.xhtml", book.chapter_prefix());
-    kobo_with(&env, book);
-    let db = kobo_db(&env);
-    db.execute(
-        "DELETE FROM content WHERE ContentID = ?1",
-        [format!("{file}-1")],
-    )
-    .unwrap();
-    for (n, (anchor, title)) in of_second_file.iter().enumerate() {
-        db.execute(
-            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
-             VALUES (?1, '899', 'application/x-kobo-epub+zip', ?2, ?3, ?4, '')",
-            rusqlite::params![format!("{file}{anchor}-1"), volume, title, n as i64 + 1],
-        )
-        .unwrap();
-    }
-    drop(db);
+    let mut headings = vec![(1, "", "Book One")];
+    headings.extend(
+        of_second_file
+            .iter()
+            .map(|(anchor, title)| (2, *anchor, *title)),
+    );
+    kobo_with_headings(&env, book, &headings);
     env.sync(&lib, SyncDirection::FromDevice);
     let found = env.core.book(&lib, BookId(1)).unwrap().annotations;
     assert!(found.iter().all(|a| a.anchor.is_none()));
@@ -893,54 +901,55 @@ fn a_highlight_between_the_start_of_its_file_and_an_anchor_has_the_heading_of_th
     );
 }
 
-#[test]
-fn a_highlight_gets_its_title_when_a_later_sync_finds_its_place() {
+/// The first sync finds no book file on the Kobo. The second sync finds it, and `note` on the Kobo.
+fn titles_when_the_book_file_comes_back(note: Option<&str>) -> Vec<(String, Option<String>)> {
     let env = Env::new();
     let lib = env.imported_books(&[BookId(1)]);
-    let titles_after = |file: bool, second: &str| {
-        let mut book = dune_of_another_edition(&[(2, 3)]);
-        if !file {
-            book.file = None;
-        }
-        let _ = std::fs::remove_dir_all(env.kobo());
-        kobo_with(&env, book);
-        kobo_db(&env)
-            .execute_batch(&format!(
-                "UPDATE content SET ContentID = replace(ContentID, '.xhtml-1', '.xhtml#kobo.2.1-1')
-                 WHERE ContentType = '899';
-                 {second}"
-            ))
-            .unwrap();
-        env.sync(&lib, SyncDirection::FromDevice);
-        env.core.book(&lib, BookId(1)).unwrap().annotations[0]
-            .chapter_title
-            .clone()
-    };
-    let second = "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
-        SELECT replace(ContentID, 'kobo.2.1', 'kobo.9.1'), ContentType, MimeType, BookID, 'Night', 9, ''
-        FROM content WHERE ContentType = '899' AND Title = 'Book Two';";
-    assert_eq!(titles_after(false, second), None);
-    assert_eq!(titles_after(true, second).as_deref(), Some("Book Two"));
+    let headings = [
+        (1, "", "Dawn"),
+        (1, "#kobo.3.1", "Morning"),
+        (2, "#kobo.5.1", "Noon"),
+    ];
+    let book = || dune_of_another_edition(&[(2, 1), (2, 3), (2, 6)]);
+    let mut without_file = book();
+    without_file.file = None;
+    kobo_with_headings(&env, without_file, &headings);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let first = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    assert_eq!(first.len(), 3);
+    assert!(
+        first
+            .iter()
+            .all(|a| a.is_unplaced() && a.chapter_title.is_none())
+    );
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    let mut with_file = book();
+    for highlight in &mut with_file.highlights {
+        highlight.note = note.map(str::to_owned);
+    }
+    kobo_with_headings(&env, with_file, &headings);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let second = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    assert!(second.iter().all(|a| a.note.as_deref() == note));
+    second
+        .into_iter()
+        .map(|a| (a.id, a.chapter_title))
+        .collect()
 }
 
 #[test]
-fn a_highlight_without_its_book_file_has_the_only_heading_of_its_chapter_file() {
-    let env = Env::new();
-    let lib = env.imported_books(&[BookId(1)]);
-    let mut book = library_dune_on_kobo();
-    book.file = None;
-    kobo_with(&env, book);
-    let changed = kobo_db(&env)
-        .execute(
-            "UPDATE content SET ContentID = replace(ContentID, '.xhtml-1', '.xhtml#start-1')
-             WHERE ContentType = '899'",
-            [],
-        )
-        .unwrap();
-    assert_eq!(changed, 2);
-    env.sync(&lib, SyncDirection::FromDevice);
-    let highlight = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
-    assert_eq!(highlight.chapter_title.as_deref(), Some("Book Two"));
+fn a_highlight_gets_its_title_when_a_later_sync_finds_its_place() {
+    let shown = titles_when_the_book_file_comes_back(None);
+    let right = [("2-1", "Morning"), ("2-3", "Morning"), ("2-6", "Noon")];
+    assert_eq!(under(&shown), right);
+}
+
+#[test]
+fn a_highlight_with_a_new_note_gets_its_title_when_a_later_sync_finds_its_place() {
+    let shown = titles_when_the_book_file_comes_back(Some("A new note"));
+    let right = [("2-1", "Morning"), ("2-3", "Morning"), ("2-6", "Noon")];
+    assert_eq!(under(&shown), right);
 }
 
 #[test]

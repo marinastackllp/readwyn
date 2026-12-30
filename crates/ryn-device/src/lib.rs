@@ -174,7 +174,6 @@ pub struct DeviceAnnotation {
     pub headings: Option<Arc<FileHeadings>>,
 }
 
-/// The headings of a chapter file that has a heading at an anchor.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileHeadings {
     /// The title of the last heading before the file.
@@ -187,15 +186,6 @@ pub struct FileHeadings {
 pub struct FileHeading {
     pub anchor: Option<String>,
     pub title: String,
-}
-
-impl FileHeadings {
-    pub fn only_title(&self) -> Option<&str> {
-        match self.headings.as_slice() {
-            [heading] => Some(&heading.title),
-            _ => None,
-        }
-    }
 }
 
 impl DeviceAnnotation {

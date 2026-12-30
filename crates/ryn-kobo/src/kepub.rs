@@ -50,8 +50,7 @@ pub fn capture(
     capture_at(kepub, library, annotation, positions, &mut headings)
 }
 
-/// The places of the headings of each file, so that many highlights of one file place them once.
-/// Use one value for one book only.
+/// The key is the path in the book: use one value for one book only.
 #[derive(Default)]
 pub struct PlacedHeadings(HashMap<String, Vec<(usize, usize)>>);
 

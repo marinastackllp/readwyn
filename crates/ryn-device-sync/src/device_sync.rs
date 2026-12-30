@@ -1193,10 +1193,7 @@ impl BookPlanner<'_> {
                     }
                     let mut annotation = device_by_id[id.as_str()].clone();
                     if annotation.chapter_title.is_none() {
-                        annotation.chapter_title = match captured.contains_key(&id) {
-                            true => titles.get(&id).cloned(),
-                            false => title_without_place(&annotation),
-                        };
+                        annotation.chapter_title = titles.get(&id).cloned();
                     }
                     if let Some(text) = library_texts.get(&id) {
                         annotation.text = text.clone();
@@ -1653,11 +1650,6 @@ impl BookPlanner<'_> {
             self.push(book, title, item, false, action);
         }
     }
-}
-
-fn title_without_place(annotation: &DeviceAnnotation) -> Option<String> {
-    let headings = annotation.headings.as_ref()?;
-    headings.only_title().map(str::to_owned)
 }
 
 fn kindle_capture(
