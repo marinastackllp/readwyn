@@ -433,7 +433,7 @@ impl LibraryWindow {
         saves
     }
 
-    fn retry_reviews_later(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn retry_reviews_later(&mut self, cx: &mut Context<Self>) {
         self.book.review_retry = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(REVIEW_RETRY).await;
             crate::presence::shown(cx).await;

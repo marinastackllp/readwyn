@@ -1836,7 +1836,7 @@ impl ryn_api::PartialBackend for Fake {
     ) -> Vec<WaitingNote> {
         let mut waiting = self.waiting_notes.lock().unwrap().clone();
         waiting.retain(|note| {
-            note.is_of(library, book, None) && note.review_step(stored) == ReviewStep::KeepBoth
+            note.is_of(library, book, None) && note.review_step(stored) != ReviewStep::Done
         });
         waiting
     }

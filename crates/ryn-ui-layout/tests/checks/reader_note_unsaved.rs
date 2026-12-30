@@ -325,9 +325,21 @@ fn cancel(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, escape: boo
     }
 }
 
-fn press_beside(vcx: &mut VisualTestContext) {
+pub fn beside_the_editor(vcx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
     let spread = bounds(vcx, "reader-spread");
     let at = gpui::point(spread.right() - px(4.), spread.center().y);
+    // The press area of the page slider reaches over the end of the page.
+    for control in ["reader-track", "reader-next"] {
+        assert!(
+            !bounds(vcx, control).contains(&at),
+            "{control} is at {at:?}"
+        );
+    }
+    at
+}
+
+fn press_beside(vcx: &mut VisualTestContext) {
+    let at = beside_the_editor(vcx);
     vcx.simulate_click(at, gpui::Modifiers::none());
     settle(vcx);
 }

@@ -379,6 +379,50 @@ fn a_reading_on_to_a_picture_goes_by_the_pages() {
     assert!(is_kept(&model, 8) && !is_kept(&model, 5));
 }
 
+/// Each picture is at the offset 100, the end of the chapter.
+#[test]
+fn a_reading_on_goes_from_picture_to_picture_after_a_new_layout() {
+    let end = Some(ReadPlace {
+        chapter: 1,
+        offset: 100,
+        end: true,
+    });
+    let image = near_the_end_of_the_book(true).pages.layouts[&1]
+        .pages
+        .iter()
+        .find_map(|page| page.images.first().cloned())
+        .expect("a picture");
+    let mut model = model(1);
+    let mut layout = ChapterLayout::clone(&model.pages.layouts[&0]);
+    Arc::make_mut(&mut layout.pages[8]).images = vec![image.clone(); 3];
+    Arc::make_mut(&mut layout.pages[9]).images = vec![image];
+    model.pages.layouts.insert(0, Arc::new(layout));
+    model.place.spread.page = 9;
+    model.keep_end(end);
+    let picture = |page, number| PicturePlace { page, number };
+    let at = |model: &ReaderModel, picture| model.picture_point(0, picture).expect("a point");
+    let is_kept = |model: &ReaderModel, picture| model.end_ahead_of_picture(0, picture).is_some();
+    assert!(!is_kept(&model, picture(8, 2)), "nothing was read");
+
+    let second = at(&model, picture(8, 1));
+    model.finish_reading(second, None);
+    assert!(is_kept(&model, picture(8, 2)) && !is_kept(&model, picture(8, 0)));
+
+    let line_before = ReadPoint::text(0, 85);
+    model.finish_reading(line_before, None);
+    assert!(is_kept(&model, picture(8, 0)));
+    model.finish_reading(ReadPoint::text(0, 100), None);
+    assert!(!is_kept(&model, picture(8, 2)), "the text is after it");
+
+    let page = |page| SpreadRef { chapter: 0, page };
+    model.place.spread = page(7);
+    model.begin_turn(page(8), Direction::Forward, Instant::now());
+    model.finish_reading(second, None);
+    assert!(model.finish_turn());
+    model.place.spread = page(9);
+    assert!(is_kept(&model, picture(8, 2)) && !is_kept(&model, picture(8, 0)));
+}
+
 fn at_place(chapters: usize, length: u32, place: (u32, u32)) -> ReaderModel {
     let doc = model(1).doc;
     let names = (0..chapters).map(|chapter| format!("c{chapter}.xhtml"));

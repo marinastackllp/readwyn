@@ -649,8 +649,6 @@ fn the_calibre_library_is_one_folder_of_the_downloads_folder() {
 
 const EACH_FILE: &str = "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path";
 
-const LISTS_NOT_EACH_FILE: [&str; 2] = ["device-smoke", "device-smoke-kindle"];
-
 fn lists_each_file(checks: &[Check]) -> bool {
     checks
         .iter()
@@ -658,11 +656,11 @@ fn lists_each_file(checks: &[Check]) -> bool {
 }
 
 fn does_not_list_the_e_reader(journey: &Journey) -> Option<String> {
-    if journey.device.is_none() || LISTS_NOT_EACH_FILE.contains(&journey.id.as_str()) {
-        return None;
-    }
-    if !journey.steps.iter().any(|s| lists_each_file(&s.checks)) {
-        return Some("no step lists each file of the e-reader".to_owned());
+    journey.device.as_ref()?;
+    let mut steps = journey.steps.iter().rev();
+    let last_quit = steps.find(|s| matches!(s.verb, Verb::Quit {}));
+    if !last_quit.is_some_and(|s| lists_each_file(&s.checks)) {
+        return Some("the last quit does not list each file of the e-reader".to_owned());
     }
     let mut faults = journey.faults.iter();
     let (name, _) = faults.find(|(_, fault)| !lists_each_file(&fault.checks))?;
@@ -844,5 +842,22 @@ fn a_step_on_a_control_that_leaves_is_found() {
         [book.into(), OPEN.into(), add.clone()],
     ] {
         assert_eq!(add_books_while_the_library_loads(&steps(&ready)), None);
+    }
+}
+
+#[test]
+fn a_listing_of_the_e_reader_counts_only_on_the_last_quit() {
+    let listing =
+        format!(r#", "checks": [{{"device_sql": {{"sql": "{EACH_FILE}", "expect": [["a"]]}}}}]"#);
+    let two_quits = |first: &str, last: &str| {
+        let steps = format!(
+            r#"{OPEN}, {{"name": "quit", "quit": {{}}{first}}},
+            {{"name": "start again", "start": {{}}}}, {{"name": "quit again", "quit": {{}}{last}}}"#
+        );
+        journey(&steps, r#", "device": {"image": "kobo-libra-colour"}"#).unwrap()
+    };
+    assert_eq!(does_not_list_the_e_reader(&two_quits("", &listing)), None);
+    for (first, last) in [(listing.as_str(), ""), ("", "")] {
+        assert!(does_not_list_the_e_reader(&two_quits(first, last)).is_some());
     }
 }

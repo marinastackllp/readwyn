@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, AppliedFound, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection,
-    CoverSource, ErrorKind, FacetKind, FileHash, FileOpening, Filter, HighlightChange,
+    CoverSource, ErrorKind, FacetKind, FileContent, FileHash, FileOpening, Filter, HighlightChange,
     HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
     PendingChanges, ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource,
     StatusFilter, Target, UpdateKind,
@@ -16,9 +16,12 @@ use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, SecretStore};
 use ryn_fixtures::books::BookSpec;
 use ryn_http::FakeHttp;
+use ryn_protocol::wire::Call;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
+use ryn_view::book::state::BookTarget;
 use ryn_view::open_stores::{OpenStores, Touched};
+use ryn_view::opened::place::PlaceOfAdd;
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
 use ryn_view::reader::unsaved::{ReviewOutcome, UnsavedNotes};
@@ -6138,7 +6141,6 @@ fn a_finished_book_opens_at_its_start_after_its_copy_took_no_change_on_a_full_di
 }
 
 fn calls_of_a_book(a: &Mac, b: &Mac, read: impl Fn()) -> Vec<&'static str> {
-    use ryn_protocol::wire::Call;
     let (called, calls) = std::sync::mpsc::channel();
     a.server.watch_calls(move |call| {
         let name = match call {
@@ -6318,6 +6320,429 @@ fn a_copy_that_is_read_during_a_switch_stays_with_its_mac() {
         let has_library = server.path().join(&library.0).exists();
         assert_eq!(has_library, kept.starts_with(server.path()));
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Leaves {
+    ToAnotherMac,
+    AndComesBack,
+    ToThisMac,
+}
+
+const EACH_WAY: [Leaves; 3] = [
+    Leaves::ToAnotherMac,
+    Leaves::AndComesBack,
+    Leaves::ToThisMac,
+];
+
+type IsHeld = fn(&Call) -> bool;
+
+struct ThreeMacs {
+    a: Mac,
+    b: Mac,
+    c: Mac,
+    relay: Relay,
+    library: LibraryId,
+    book: BookId,
+}
+
+impl ThreeMacs {
+    fn new() -> ThreeMacs {
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        turn_to(&a, &library, book, 63);
+        let c = Mac::new("Mac C");
+        b.pair_with(&c, Level::Reading);
+        let macs = ThreeMacs {
+            a,
+            b,
+            c,
+            relay,
+            library,
+            book,
+        };
+        macs.connect(&macs.relay.address);
+        macs
+    }
+
+    fn with_a_kept_book() -> ThreeMacs {
+        let macs = ThreeMacs::new();
+        let client = &macs.b.client;
+        client
+            .set_available_offline(&macs.library, macs.book, true)
+            .unwrap();
+        macs
+    }
+
+    fn connect(&self, address: &str) {
+        let connection = self.b.client.connect_to(address).unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+
+    fn leave(&self, way: Leaves) {
+        match way {
+            Leaves::ToAnotherMac => self.connect(&self.c.address()),
+            Leaves::AndComesBack => {
+                self.connect(&self.c.address());
+                self.connect(&self.relay.address);
+            }
+            Leaves::ToThisMac => drop(self.b.client.use_this_mac().unwrap()),
+        }
+    }
+
+    fn during_the_download<T: Send>(
+        &self,
+        start: impl FnOnce() -> T + Send,
+        meanwhile: impl FnOnce(),
+    ) -> T {
+        self.before_the_answer(
+            |call| matches!(call, Call::GetFile { .. }),
+            start,
+            meanwhile,
+        )
+    }
+
+    fn before_the_answer<T: Send>(
+        &self,
+        is_held: IsHeld,
+        start: impl FnOnce() -> T + Send,
+        meanwhile: impl FnOnce(),
+    ) -> T {
+        let (asks, goes_on) = hold_an_answer(&self.a, &self.relay, is_held);
+        let done = std::thread::scope(|scope| {
+            let started = scope.spawn(start);
+            asks();
+            wait_until("the late answer", || {
+                self.relay.late.lock().unwrap().is_none()
+            });
+            meanwhile();
+            drop(goes_on);
+            started.join().unwrap()
+        });
+        copies_are_written(&self.b);
+        done
+    }
+
+    fn folder_of(&self, mac: &Mac) -> PathBuf {
+        let server = mac.server.core().device_id();
+        let offline = self.b.paths.app_support.join("Offline").join(server);
+        offline.join(&self.library.0)
+    }
+
+    fn copy_of(&self, mac: &Mac) -> PathBuf {
+        let book = self.book.0.to_string();
+        self.folder_of(mac).join("books").join(book)
+    }
+
+    fn place_in_the_copy(&self) -> u32 {
+        let place = std::fs::read(self.copy_of(&self.a).join("position.json")).unwrap();
+        let place: ReadingPosition = serde_json::from_slice(&place).unwrap();
+        place.offset
+    }
+
+    fn highlights_in_the_copy(&self) -> Vec<Annotation> {
+        let detail = std::fs::read(self.copy_of(&self.a).join("detail.json")).unwrap();
+        let detail: ryn_api::BookDetail = serde_json::from_slice(&detail).unwrap();
+        detail.annotations
+    }
+
+    fn notes_in_the_copy(&self) -> Vec<Option<String>> {
+        let highlights = self.highlights_in_the_copy().into_iter();
+        highlights.map(|highlight| highlight.note).collect()
+    }
+
+    fn servers_with_a_copy(&self) -> Vec<&str> {
+        [&self.a, &self.c]
+            .into_iter()
+            .filter(|mac| self.copy_of(mac).join("book.epub").exists())
+            .map(|mac| mac.name.as_str())
+            .collect()
+    }
+}
+
+#[test]
+fn a_book_made_available_offline_stays_with_its_mac_after_a_switch_during_the_download() {
+    for way in EACH_WAY {
+        let download = ThreeMacs::new();
+        let (client, library) = (&download.b.client, &download.library);
+        let made = download.during_the_download(
+            || client.set_available_offline(library, download.book, true),
+            || download.leave(way),
+        );
+        assert_eq!(made, Ok(()), "{way:?}");
+        assert_eq!(download.servers_with_a_copy(), ["Mac A"], "{way:?}");
+        assert!(!download.copy_of(&download.a).join("for-reader").exists());
+        download.connect(&download.relay.address);
+        assert_eq!(client.offline_books(library).unwrap(), [download.book]);
+    }
+}
+
+#[test]
+fn the_copy_of_a_reader_stays_with_its_mac_after_a_switch_during_the_download() {
+    for way in EACH_WAY {
+        let download = ThreeMacs::new();
+        let (client, library) = (&download.b.client, &download.library);
+        download.during_the_download(
+            || client.open_reader(library, download.book).unwrap(),
+            || download.leave(way),
+        );
+        assert_eq!(download.servers_with_a_copy(), ["Mac A"], "{way:?}");
+        assert_eq!(download.place_in_the_copy(), 63, "{way:?}");
+    }
+}
+
+#[test]
+fn a_reader_that_closes_after_a_switch_during_the_download_leaves_no_copy() {
+    let download = ThreeMacs::new();
+    let (client, library) = (&download.b.client, &download.library);
+    download.during_the_download(
+        || client.open_reader(library, download.book).unwrap(),
+        || {
+            download.leave(Leaves::ToAnotherMac);
+            let _ = client.close_reader(library, download.book);
+        },
+    );
+    assert!(download.servers_with_a_copy().is_empty());
+}
+
+#[test]
+fn a_reader_that_closes_after_a_switch_takes_its_copy_with_it() {
+    let macs = ThreeMacs::new();
+    let (client, library) = (&macs.b.client, &macs.library);
+    client.open_reader(library, macs.book).unwrap();
+    copies_are_written(&macs.b);
+    assert_eq!(macs.servers_with_a_copy(), ["Mac A"]);
+    macs.leave(Leaves::ToAnotherMac);
+    let _ = client.close_reader(library, macs.book);
+    assert!(!macs.copy_of(&macs.a).exists());
+}
+
+#[test]
+fn a_mac_that_goes_away_shows_its_own_libraries_after_a_late_list_of_another_mac() {
+    let macs = ThreeMacs::new();
+    let client = &macs.b.client;
+    let (of_c, _) = macs.c.library_with_a_book();
+    macs.connect(&macs.c.address());
+    client.libraries().unwrap();
+    macs.connect(&macs.relay.address);
+    let late = macs.before_the_answer(
+        |call| matches!(call, Call::Libraries),
+        || client.libraries().unwrap(),
+        || macs.leave(Leaves::ToAnotherMac),
+    );
+    assert!(late.iter().any(|library| library.id == macs.library));
+    macs.c.server.release();
+    let shown = client.libraries().unwrap();
+    assert!(shown.iter().any(|library| library.id == of_c), "{shown:?}");
+    assert!(shown.iter().all(|library| library.id != macs.library));
+}
+
+#[test]
+fn a_late_list_of_the_books_stays_with_its_mac() {
+    let macs = ThreeMacs::new();
+    let (client, library) = (&macs.b.client, &macs.library);
+    let added = macs.a.add(library, &small_book("The New Book"));
+    macs.before_the_answer(
+        |call| matches!(call, Call::ListBooks { .. }),
+        || drop(client.list_books(library, &BookQuery::default()).unwrap()),
+        || macs.leave(Leaves::ToAnotherMac),
+    );
+    assert!(!macs.folder_of(&macs.c).exists());
+    macs.connect(&macs.relay.address);
+    macs.relay.cut_open_connections();
+    let shown = listed(&macs.b, library, &BookQuery::default());
+    assert!(shown.contains(&vec![added]), "{shown:?}");
+}
+
+#[test]
+fn late_details_of_a_book_stay_with_its_mac() {
+    type Read = fn(&Client, &LibraryId, BookId);
+    let reads: [(&str, IsHeld, Read); 2] = [
+        (
+            "the page of the book",
+            |call| matches!(call, Call::Book { .. }),
+            |client, library, book| drop(client.book(library, book).unwrap()),
+        ),
+        (
+            "a chapter",
+            |call| matches!(call, Call::ReaderChapter { .. }),
+            |client, library, book| drop(client.reader_chapter(library, book, 0).unwrap()),
+        ),
+    ];
+    for (name, is_held, read) in reads {
+        let macs = ThreeMacs::with_a_kept_book();
+        let (client, library) = (&macs.b.client, &macs.library);
+        let id = macs.highlights_in_the_copy()[0].id.clone();
+        noted(&macs.a, library, macs.book, &id, (None, NEWER));
+        macs.before_the_answer(
+            is_held,
+            || read(client, library, macs.book),
+            || macs.leave(Leaves::ToAnotherMac),
+        );
+        assert_eq!(macs.notes_in_the_copy(), [Some(NEWER.into())], "{name}");
+        assert!(!macs.folder_of(&macs.c).exists(), "{name}");
+    }
+}
+
+#[test]
+fn a_late_place_of_a_reader_stays_with_its_mac() {
+    type Step = fn(&ThreeMacs);
+    let open: Step = |macs| {
+        let opened = macs.b.client.open_reader(&macs.library, macs.book);
+        assert_eq!(opened.unwrap().position.unwrap().offset, 40);
+    };
+    let close: Step = |macs| {
+        let closed = macs.b.client.close_reader(&macs.library, macs.book);
+        closed.unwrap();
+    };
+    let turn: Step = |macs| {
+        let reader = macs.a.client.reader_book(&macs.library, macs.book).unwrap();
+        let place = ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset: 40,
+        };
+        let client = &macs.b.client;
+        client
+            .set_reading_position(&macs.library, macs.book, &place)
+            .unwrap();
+    };
+    let of_another_mac: Step = |macs| turn_to(&macs.a, &macs.library, macs.book, 40);
+    let is_sent: IsHeld = |call| matches!(call, Call::SendQueued { .. });
+    let is_opened: IsHeld = |call| matches!(call, Call::OpenReader { .. });
+    let opens: Step = |macs| {
+        let client = &macs.b.client;
+        client.open_reader(&macs.library, macs.book).unwrap();
+        copies_are_written(&macs.b);
+        turn_to(&macs.a, &macs.library, macs.book, 40);
+    };
+    let nothing: Step = |_| ();
+    for (name, before, is_held, step) in [
+        ("an open", of_another_mac, is_opened, open),
+        ("a close", opens, is_sent, close),
+        ("a page turn", nothing, is_sent, turn),
+    ] {
+        let macs = ThreeMacs::with_a_kept_book();
+        before(&macs);
+        macs.before_the_answer(is_held, || step(&macs), || macs.leave(Leaves::ToAnotherMac));
+        assert_eq!(macs.place_in_the_copy(), 40, "{name}");
+    }
+}
+
+#[test]
+fn a_kept_book_whose_open_fails_after_a_switch_does_not_open_from_its_copy() {
+    let macs = ThreeMacs::with_a_kept_book();
+    let (client, library) = (&macs.b.client, &macs.library);
+    let opened = macs.before_the_answer(
+        |call| matches!(call, Call::OpenReader { .. }),
+        || client.open_reader(library, macs.book),
+        || {
+            macs.leave(Leaves::ToAnotherMac);
+            macs.relay.cut_open_connections();
+        },
+    );
+    assert_eq!(opened.unwrap_err().kind, ErrorKind::Network);
+}
+
+#[test]
+fn the_place_of_an_added_file_that_is_stored_during_a_switch_waits_for_its_mac() {
+    let mut macs = ThreeMacs::new();
+    macs.book = macs.a.add(&macs.library, &small_book("The New Book"));
+    let (client, library, book) = (&macs.b.client, &macs.library, macs.book);
+    client.set_available_offline(library, book, true).unwrap();
+    let on_a = || macs.a.client.reader_book(library, book).unwrap();
+    let mut left = on_a();
+    assert_eq!(left.position, None);
+    left.position = Some(ReadingPosition {
+        chapter: left.chapters[0].clone(),
+        offset: 12,
+    });
+    let add = PlaceOfAdd::default();
+    add.begin(true);
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    assert!(add.added(target, false).is_none());
+    let place = add.leave(FileContent::Book(left.clone())).unwrap();
+    let stores = OpenStores::default();
+    let store = place.begin(&stores);
+    let stored = macs.before_the_answer(
+        |call| matches!(call, Call::ReaderBook { .. }),
+        || store.run(client).unwrap(),
+        || {
+            macs.leave(Leaves::ToAnotherMac);
+            macs.relay.cut_open_connections();
+        },
+    );
+    assert_eq!(stored, Ok(()));
+    macs.relay.open();
+    macs.connect(&macs.relay.address);
+    client.check_connection().unwrap();
+    assert_eq!(on_a().position, left.position);
+}
+
+#[test]
+fn a_change_that_is_sent_during_a_switch_is_in_the_copy_of_its_mac() {
+    let macs = ThreeMacs::with_a_kept_book();
+    let (client, library) = (&macs.b.client, &macs.library);
+    let highlight = macs.highlights_in_the_copy()[0].clone();
+    macs.before_the_answer(
+        |call| matches!(call, Call::SendQueued { .. }),
+        || noted(&macs.b, library, macs.book, &highlight.id, (None, OLDER)),
+        || macs.leave(Leaves::ToAnotherMac),
+    );
+    assert_eq!(macs.notes_in_the_copy(), [Some(OLDER.into())]);
+
+    macs.connect(&macs.relay.address);
+    let shown = page_of(&macs.b, library, macs.book, &highlight.id);
+    delete(&macs.b, library, macs.book, &highlight.id);
+    assert!(macs.highlights_in_the_copy().is_empty());
+    macs.before_the_answer(
+        |call| matches!(call, Call::RestoreHighlight { .. }),
+        || {
+            client
+                .restore_highlight(library, macs.book, &shown)
+                .unwrap()
+        },
+        || macs.leave(Leaves::ToAnotherMac),
+    );
+    assert_eq!(macs.notes_in_the_copy(), [Some(OLDER.into())]);
+}
+
+#[test]
+fn a_waiting_change_that_is_sent_during_a_switch_is_in_the_copy_of_its_mac() {
+    let macs = ThreeMacs::with_a_kept_book();
+    let id = macs.highlights_in_the_copy()[0].id.clone();
+    macs.relay.cut_open_connections();
+    noted(&macs.b, &macs.library, macs.book, &id, (None, OLDER));
+    assert_eq!(macs.b.client.pending_changes().unwrap().highlights, 1);
+    macs.relay.open();
+    macs.before_the_answer(
+        |call| matches!(call, Call::SendQueued { .. }),
+        || drop(macs.b.client.check_connection().unwrap()),
+        // A connect to Mac C waits for the end of this flush.
+        || macs.leave(Leaves::ToThisMac),
+    );
+    assert_eq!(macs.notes_in_the_copy(), [Some(OLDER.into())]);
+}
+
+#[test]
+fn a_change_that_fails_after_a_switch_waits_for_its_mac() {
+    let macs = ThreeMacs::new();
+    let (client, library) = (&macs.b.client, &macs.library);
+    let read = Some(ReadingStatus::Read);
+    macs.before_the_answer(
+        |call| matches!(call, Call::SendQueued { .. }),
+        || client.set_status(library, macs.book, read).unwrap(),
+        || {
+            macs.leave(Leaves::ToAnotherMac);
+            macs.relay.cut_open_connections();
+        },
+    );
+    assert_eq!(client.pending_changes().unwrap(), PendingChanges::default());
+    macs.relay.open();
+    macs.connect(&macs.relay.address);
+    assert_eq!(status_of(&macs.a, library, macs.book), read);
+    assert!(client.take_refused_books().unwrap().is_empty());
 }
 
 #[test]
@@ -7024,6 +7449,16 @@ fn a_step_back_replaces_no_review_of_another_field_of_the_app() {
     );
 }
 
+/// The offline copy did not take the last save, for example on a full disk.
+fn with_the_older_copy(mac: &Mac, library: &LibraryId, book: BookId, save: impl FnOnce()) {
+    let books = kept_dir(mac, library, book);
+    let folder = books.parent().unwrap().with_file_name("details");
+    let file = folder.join(format!("{}.json", book.0));
+    let older = std::fs::read(&file).unwrap();
+    save();
+    std::fs::write(&file, older).unwrap();
+}
+
 #[test]
 fn a_save_over_the_offline_copy_replaces_no_saved_review_that_the_field_did_not_show() {
     let (a, b) = (Mac::new("Mac A"), Mac::new("Mac B"));
@@ -7038,7 +7473,7 @@ fn a_save_over_the_offline_copy_replaces_no_saved_review_that_the_field_did_not_
             .unwrap();
         let mut page = ReviewPage::open(&b, &library, book);
         let long = "Old. My long review.";
-        page.change(long);
+        with_the_older_copy(&b, &library, book, || page.change(long));
         assert_eq!(on_a().as_deref(), Some(long));
         if leaves {
             page.show(other);
@@ -7221,13 +7656,16 @@ fn a_save_over_the_offline_copy_that_opened_during_a_late_check_replaces_no_newe
     let mut page = ReviewPage::open(&b, &library, book);
     page.type_only(long);
     page.state.book.review.begin_check(long);
-    page.change(long);
+    with_the_older_copy(&b, &library, book, || page.change(long));
     assert_eq!(on_a().as_deref(), Some(long));
     let save = page.state.book.review.leave(long).unwrap();
     assert!(page.state.book.review.begin_save(&save));
     page.show(other);
-    let result = page.unsaved.review(save.clone()).run(&b.client);
-    page.answer(&save, result);
+    let mut result = None;
+    with_the_older_copy(&b, &library, book, || {
+        result = Some(page.unsaved.review(save.clone()).run(&b.client));
+    });
+    page.answer(&save, result.unwrap());
     relay.cut_open_connections();
     page.show(book);
     assert_eq!(page.field, "Old.");
@@ -7239,4 +7677,143 @@ fn a_save_over_the_offline_copy_that_opened_during_a_late_check_replaces_no_newe
     page.change("Old. One more word.");
     assert_eq!(on_a().as_deref(), Some(long));
     assert_eq!(page.field, format!("{long}\n\nOld. One more word."));
+}
+
+#[test]
+fn a_waiting_review_shows_as_not_saved_until_the_library_has_it() {
+    use ryn_view::book::ReviewLine;
+    // At `loses_reply`, the offline copy has the typed text already, and the library another one.
+    for (typed, loses_reply) in [("Typed.", false), ("", false), ("Old.", true)] {
+        let way = format!("{typed:?}, loses the reply: {loses_reply}");
+        let (a, mut b, relay, library, book, _) = behind_a_relay();
+        let on_a = || a.client.book(&library, book).unwrap().review;
+        let old = Some("Old.".to_owned());
+        a.client.set_review(&library, book, old).unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        if loses_reply {
+            relay.lose_answers();
+            page.change("Old. More.");
+        }
+        relay.cut_open_connections();
+        page.type_only(typed);
+        page.quit();
+        b.reopen_app();
+        b.client.waiting_notes_come_first().unwrap();
+        b.client.store_notes_of_last_run().unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        assert_eq!(page.field, typed, "{way}");
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::NotSaved, "{way}");
+        page.change(typed);
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::NotSaved, "still away: {way}");
+        relay.open();
+        b.client.check_connection().unwrap();
+        page.change(typed);
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::Saved, "{way}");
+        assert_eq!(on_a().unwrap_or_default(), typed, "{way}");
+        assert_eq!(b.client.waiting_reviews(&library, book, Some("-")), []);
+    }
+}
+
+#[test]
+fn the_offline_copy_has_each_saved_value_of_a_book() {
+    let (_a, b, relay, library, book, _) = behind_a_relay();
+    let client = &b.client;
+    let shelf = "Favourites";
+    client.book(&library, book).unwrap();
+    client
+        .set_status(&library, book, Some(ReadingStatus::ToRead))
+        .unwrap();
+    client.set_rating(&library, book, Some(14)).unwrap();
+    client.record_progress(&library, book, 40.).unwrap();
+    client.set_shelf(&library, book, shelf, true).unwrap();
+    client.set_review_spoilers(&library, book, true).unwrap();
+    client
+        .set_review(&library, book, Some("One.".into()))
+        .unwrap();
+    let change = ryn_api::ReviewChange {
+        review: Some(" Two.\n".into()),
+        replaces: vec![Some("One.".into())],
+    };
+    client.change_review(&library, book, &change).unwrap();
+    relay.cut_open_connections();
+    let copy = client.book(&library, book).unwrap();
+    assert_eq!(copy.review.as_deref(), Some("Two."));
+    assert!(copy.row.reviewed && copy.review_spoilers);
+    assert_eq!(copy.row.rating, Some(14));
+    assert_eq!(copy.row.status, Some(ReadingStatus::ToRead));
+    assert_eq!(copy.row.percent_read, Some(40.));
+    assert!(copy.row.shelves.iter().any(|on| on == shelf));
+    relay.open();
+    client.check_connection().unwrap();
+    client
+        .set_books_status(&library, &[book], Some(ReadingStatus::NextUp))
+        .unwrap();
+    client
+        .set_books_shelf(&library, &[book], shelf, false)
+        .unwrap();
+    client.set_review(&library, book, None).unwrap();
+    relay.cut_open_connections();
+    let copy = client.book(&library, book).unwrap();
+    assert_eq!((copy.review, copy.row.reviewed), (None, false));
+    assert_eq!(copy.row.status, Some(ReadingStatus::NextUp));
+    assert!(!copy.row.shelves.iter().any(|on| on == shelf));
+}
+
+#[test]
+fn a_refused_save_gives_the_review_of_the_library_to_the_offline_copy() {
+    let (a, b, relay, library, book, _) = behind_a_relay();
+    b.client.book(&library, book).unwrap();
+    let new = Some("New.".to_owned());
+    a.client.set_review(&library, book, new.clone()).unwrap();
+    let change = ryn_api::ReviewChange {
+        review: Some("Typed.".into()),
+        replaces: vec![None],
+    };
+    let answer = b.client.change_review(&library, book, &change).unwrap();
+    assert_eq!(answer, ryn_api::ReviewAnswer::Other(new.clone()));
+    relay.cut_open_connections();
+    assert_eq!(b.client.book(&library, book).unwrap().review, new);
+}
+
+#[test]
+fn the_end_of_the_process_during_a_slow_save_loses_no_later_text_of_the_quit() {
+    use ryn_view::book::{BookTarget, NoteEdit};
+    let (a, mut b, relay, library, book, id) = behind_a_relay();
+    let unsaved = UnsavedNotes::default();
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    let typed = |text: &str, opened: Option<&str>| {
+        let change = HighlightChange::note(Some(text.to_owned()));
+        let edit = NoteEdit {
+            id: id.clone(),
+            change,
+        };
+        unsaved.book_page_note(target.clone(), edit, Some(opened.map(str::to_owned)))
+    };
+    b.client.book(&library, book).unwrap();
+    typed("A", None).run(&b.client).unwrap();
+    let slow = typed("B", Some("A"));
+    let (asks, goes_on) = hold_an_answer(&a, &relay, |call| format!("{call:?}").contains("Update"));
+    let file = b.paths.app_support.join("waiting-notes.json");
+    std::thread::scope(|scope| {
+        let runs = scope.spawn(|| slow.run(&b.client).map(drop));
+        asks();
+        typed("A", Some("B"));
+        let quits = scope.spawn(|| unsaved.stop_at_end(&b.client));
+        wait_until("the text on the disk", || file.exists());
+        drop(goes_on);
+        runs.join().unwrap().unwrap();
+        assert_eq!(quits.join().unwrap().len(), 1);
+    });
+    assert_eq!(page_of(&a, &library, book, &id).note.as_deref(), Some("B"));
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    b.client.store_notes_of_last_run().unwrap();
+    assert_eq!(page_of(&b, &library, book, &id).note.as_deref(), Some("A"));
+    assert!(!file.exists());
 }

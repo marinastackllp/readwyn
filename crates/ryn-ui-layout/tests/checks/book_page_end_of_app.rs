@@ -223,6 +223,32 @@ fn a_review_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start(
 }
 
 #[test]
+fn a_waiting_review_shows_as_not_saved_and_the_window_tries_again() {
+    let computer = Computer::new();
+    computer.set_review("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    computer.fail(true);
+    show_review(&view, vcx);
+    replace_review(vcx, TYPED);
+    end(true, view, vcx);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    let line = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| v.state.book.review.line())
+    };
+    assert_eq!(review_field(&view, vcx), TYPED);
+    assert_eq!(line(&view, vcx), ReviewLine::NotSaved);
+    computer.fail(false);
+    vcx.executor().advance_clock(Duration::from_secs(40));
+    vcx.run_until_parked();
+    assert_eq!(computer.review().as_deref(), Some(TYPED));
+    assert_eq!(computer.waiting(), []);
+    assert_eq!(line(&view, vcx), ReviewLine::Saved);
+}
+
+#[test]
 fn a_review_that_the_user_emptied_stays_empty_after_a_failed_quit() {
     for leaves in [false, true] {
         for saves in [false, true] {

@@ -1,6 +1,7 @@
 use ryn_api::PlacedHighlight;
 use ryn_text::text;
 
+use super::held::ReadPoint;
 use super::layout::{Fragment, Line, Page};
 use super::model::{ReaderModel, SpreadRef};
 use super::structure::cell_at;
@@ -428,6 +429,8 @@ impl ReaderModel {
         }
         self.place.a11y_caret = Some((chapter, offset));
         self.place.held.take_placed_caret();
+        let at = ReadPoint::text(chapter, offset);
+        self.place.held.read_to(at);
         self.place.quiet_place = None;
     }
 
