@@ -183,47 +183,72 @@ fn a_new_layout_keeps_the_caret_of_the_screen_reader_on_the_pages_that_show() {
 
 #[test]
 fn a_screen_reader_that_reads_on_after_a_scroll_and_the_pages_keeps_the_stored_place() {
-    for resizes in [false, true] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
-        let set_view = |vcx: &mut VisualTestContext, shown: ReadingView| {
-            update_reader(&view, vcx, |r, _, cx| {
-                let settings = ReaderSettings {
-                    view: shown,
-                    ..r.model.doc.settings
-                };
-                r.set_settings(settings, cx);
-            });
-            settle(vcx);
-            rest(vcx);
-        };
-        for _ in 0..2 {
-            update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
-            settle(vcx);
-        }
-        let turned_to = caret(&view, vcx).expect("a turn moves the caret");
-        if resizes {
-            vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-            settle(vcx);
-        }
-        set_view(vcx, ReadingView::Scroll);
-        update_reader(&view, vcx, |r, _, cx| r.scroll_by(4000., cx));
-        settle(vcx);
-        rest(vcx);
-        let stored = |vcx: &mut VisualTestContext| {
-            read_reader(&view, vcx, |r| r.model.place.saved.clone()).expect("a stored place")
-        };
-        let scrolled_to = stored(vcx);
-        assert!(scrolled_to.offset > turned_to.1 + 1000, "{scrolled_to:?}");
-        set_view(vcx, ReadingView::Pages);
-        let (chapter, offset) = caret(&view, vcx).expect("a caret");
+    assert_the_scrolled_place_stays(false);
+}
+
+#[test]
+fn a_screen_reader_that_reads_on_after_a_new_size_and_a_scroll_keeps_the_stored_place() {
+    assert_the_scrolled_place_stays(true);
+}
+
+fn assert_the_scrolled_place_stays(resizes: bool) {
+    let mut cx = TestAppContext::single();
+    // A short chapter does not show a stored place that the change of the view loses.
+    let (view, vcx) = open_paragraphs(&mut cx, 40);
+    let set_view = |vcx: &mut VisualTestContext, shown: ReadingView| {
         update_reader(&view, vcx, |r, _, cx| {
-            r.reach(chapter, offset + 1, true, cx)
+            let settings = ReaderSettings {
+                view: shown,
+                ..r.model.doc.settings
+            };
+            r.set_settings(settings, cx);
         });
         settle(vcx);
         rest(vcx);
-        assert_eq!(stored(vcx), scrolled_to, "resizes: {resizes}");
+    };
+    for _ in 0..2 {
+        update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+        settle(vcx);
     }
+    let turned_to = caret(&view, vcx).expect("a turn moves the caret");
+    if resizes {
+        vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
+        settle(vcx);
+    }
+    set_view(vcx, ReadingView::Scroll);
+    update_reader(&view, vcx, |r, _, cx| r.scroll_by(4000., cx));
+    settle(vcx);
+    rest(vcx);
+    let stored = |vcx: &mut VisualTestContext| {
+        read_reader(&view, vcx, |r| r.model.place.saved.clone()).expect("a stored place")
+    };
+    let scrolled_to = stored(vcx);
+    assert!(scrolled_to.offset > turned_to.1 + 1000, "{scrolled_to:?}");
+    set_view(vcx, ReadingView::Pages);
+    let (chapter, offset) = caret(&view, vcx).expect("a caret");
+    update_reader(&view, vcx, |r, _, cx| {
+        r.reach(chapter, offset + 1, true, cx)
+    });
+    settle(vcx);
+    rest(vcx);
+    assert_eq!(stored(vcx), scrolled_to);
+}
+
+fn open_short(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_paragraphs(cx, 16)
+}
+
+fn open_paragraphs(
+    cx: &mut TestAppContext,
+    paragraphs: usize,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let mut backend = two_books();
+    backend.reader_settings.page_turn = PageTurn::None;
+    let chapter = chapter(PROSE, paragraphs, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
+    lay_out(&view, vcx);
+    (view, vcx)
 }
 
 /// A screen reader starts to read at the place that the document names: `flow_to` for Orca, else
@@ -280,20 +305,27 @@ fn put_caret(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, offset: 
 }
 
 #[test]
-fn a_screen_reader_that_reads_on_after_a_scroll_keeps_the_stored_place() {
-    for key in ["pagedown", "right"] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
-        use_view(&view, vcx, ReadingView::Scroll);
-        put_caret(&view, vcx, 5);
-        press(vcx, key);
-        press(vcx, key);
-        rest(vcx);
-        let scrolled_to = stored(&view, vcx);
-        assert!(scrolled_to > 500, "{key}: {scrolled_to}");
-        read_on(vcx);
-        assert_eq!(stored(&view, vcx), scrolled_to, "{key}");
-    }
+fn a_screen_reader_that_reads_on_after_page_down_keeps_the_stored_place() {
+    assert_the_place_of_the_key_stays("pagedown");
+}
+
+#[test]
+fn a_screen_reader_that_reads_on_after_the_right_key_keeps_the_stored_place() {
+    assert_the_place_of_the_key_stays("right");
+}
+
+fn assert_the_place_of_the_key_stays(key: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_short(&mut cx);
+    use_view(&view, vcx, ReadingView::Scroll);
+    put_caret(&view, vcx, 5);
+    press(vcx, key);
+    press(vcx, key);
+    rest(vcx);
+    let scrolled_to = stored(&view, vcx);
+    assert!(scrolled_to > 500);
+    read_on(vcx);
+    assert_eq!(stored(&view, vcx), scrolled_to);
 }
 
 #[test]
@@ -313,7 +345,7 @@ fn a_screen_reader_that_reads_on_after_a_turn_with_an_arrow_keeps_the_stored_pla
 #[test]
 fn a_screen_reader_that_reads_on_after_a_look_at_a_match_keeps_the_stored_place() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+    let (view, vcx) = open_short(&mut cx);
     use_view(&view, vcx, ReadingView::Scroll);
     for _ in 0..3 {
         press(vcx, "pagedown");
@@ -347,7 +379,7 @@ fn a_screen_reader_that_reads_on_after_a_look_at_a_match_keeps_the_stored_place(
 #[test]
 fn a_screen_reader_that_reads_on_after_a_larger_text_keeps_the_stored_place() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+    let (view, vcx) = open_short(&mut cx);
     use_view(&view, vcx, ReadingView::Scroll);
     update_reader(&view, vcx, |r, _, cx| r.scroll_by(1500., cx));
     settle(vcx);
@@ -368,9 +400,7 @@ fn the_page_keeps_the_focus_while_it_curls() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 10, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 700., 440.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(&mut cx, two_books(), book, chapter, 700., 440.);
     assert_eq!(read_reader(&view, vcx, |r| r.pages_per_spread()), 1);
     let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
     reader.update_in(vcx, |r, _, cx| r.next_page(cx));
@@ -397,13 +427,11 @@ fn the_page_keeps_the_focus_while_it_curls() {
 fn open_without_turn_animation(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(cx, backend, book, chapter, 1280., 800.);
     (view, vcx)
 }
 
@@ -1326,11 +1354,9 @@ fn tab_to_role_named_within(
 #[test]
 fn the_menu_key_on_a_control_of_a_bar_opens_no_menu_of_the_page() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_reader_a11y(&mut cx, middlemarch(), book, chapter, 1280., 800.);
     update_reader(&view, vcx, |r, _, cx| {
         r.model.place.a11y_caret = Some((0, 5));
         cx.notify();
@@ -1401,8 +1427,7 @@ fn a_caret_that_the_screen_reader_puts_in_a_cell_says_the_row_and_the_column() {
         chapter: chapter.path.clone(),
         offset: day,
     });
-    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, middlemarch(), book, chapter, 1280., 800.);
     lay_out_or_stop(&view, vcx);
     update_reader(&view, vcx, |r, _, _| {
         r.model.place.a11y_caret = Some((0, day))
@@ -1430,8 +1455,7 @@ fn the_document_of_the_view_scroll_is_the_chapter_that_shows() {
     book.chapter_lengths = vec![chapter.length; 2];
     let mut fake = middlemarch();
     fake.reader_settings = scroll_settings();
-    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_reader_a11y(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     rest(vcx);
     update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
     rest(vcx);

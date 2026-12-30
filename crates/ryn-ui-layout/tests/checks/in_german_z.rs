@@ -78,8 +78,7 @@ fn the_send_button_over_a_cover_names_the_device() {
         registered: None,
         not_yet_added: 0,
     });
-    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (_view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     let at = bounds(vcx, "tile 2").center();
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     settle(vcx);

@@ -173,9 +173,7 @@ fn open_remote(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
         level: Some(Level::Reading),
         ..Connection::default()
     };
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     (view, vcx)
 }
 
@@ -233,9 +231,7 @@ fn the_window_of_another_computer_names_it() {
 fn f1_in_the_library_says_its_keys() {
     let mut cx = TestAppContext::single();
     let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     assert!(live_status(vcx, "Tab goes").is_none());
     press(vcx, "f1");
     let first = live_status(vcx, "Tab goes").expect("F1 says the keys");

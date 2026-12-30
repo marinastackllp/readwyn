@@ -21,14 +21,13 @@ fn change_cover_of_the_merge_sheet_keeps_one_line() {
     ryn_test_rules::own_process!();
     in_language("ta");
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         &mut cx,
         Fake::new(numbered_books(4)),
         Appearance::default(),
         1280.,
         880.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(2));
         v.state.selection.toggle(BookId(3));
@@ -161,8 +160,7 @@ fn the_note_of_the_split_sheet_wraps_under_its_count() {
         words: 75_000,
         words_per_page: 250,
     });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
     update(&view, vcx, |v, _, cx| v.open_split(cx));

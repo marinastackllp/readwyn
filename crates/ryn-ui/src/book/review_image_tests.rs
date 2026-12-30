@@ -30,7 +30,7 @@ fn gray(l: f32) -> Hsla {
     }
 }
 
-fn card(review: &str, spoilers: bool) -> ReviewCard {
+pub(in crate::book) fn card(review: &str, spoilers: bool) -> ReviewCard {
     let accent = Hsla {
         h: 0.63,
         s: 1.,

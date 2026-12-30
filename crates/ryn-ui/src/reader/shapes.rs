@@ -12,6 +12,7 @@ use ryn_view::reader::pages::spread_need;
 use ryn_api::math::layout::Item as MathItem;
 
 use super::canvas::{PageColors, fragment_run, math_run};
+use super::canvas_a11y::KeptRuns;
 
 const KEEP: u64 = 3;
 
@@ -58,6 +59,7 @@ impl ShapeKey {
 pub struct Shapes {
     /// A `ShapedLine` has 3 KB: a page must not copy it for each word.
     lines: HashMap<ShapeKey, (Rc<ShapedLine>, u64)>,
+    pub(super) runs: KeptRuns,
     generation: u64,
     fonts: u64,
 }

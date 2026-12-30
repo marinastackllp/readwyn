@@ -280,6 +280,8 @@ pub enum ReaderEvent {
 }
 
 const COUNT_PAUSE: Duration = Duration::from_millis(4);
+/// The pause of the counting while it only waits for the next load of a chapter that failed.
+const COUNT_WAIT: Duration = Duration::from_millis(250);
 const LOAD_RETRY: Duration = Duration::from_secs(5);
 const COLUMN_REST: Duration = Duration::from_millis(400);
 /// Enough for a view and the views next to it.
