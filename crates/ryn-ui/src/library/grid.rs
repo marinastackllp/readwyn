@@ -908,7 +908,7 @@ impl LibraryWindow {
                     .when(row.thumb_path.is_none(), |d| {
                         d.child(ui::blank_cover_words(t, width, &row.title, &author))
                     })
-                    .children(ring.into_iter().flat_map(|color| ui::cover_rings(t, color)))
+                    .children(ring.map(|color| ui::cover_rings(t, color)))
                     .children(self.tile_rings(t, row))
                     .children(badge)
                     .children(send)
