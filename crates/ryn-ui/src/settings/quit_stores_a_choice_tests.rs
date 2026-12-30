@@ -266,11 +266,14 @@ fn stored_at_the_end(choices: &[(Choice, &str)], quit: bool) -> Vec<String> {
     let mut cx = gpui::TestAppContext::single();
     let (backend, settings, main) = opened(&mut cx);
     assert_eq!(backend.stored(), [""; 0], "no choice is made yet");
-    for (choice, stored) in choices {
-        settings.update(&mut cx, choice).unwrap();
-        let ran = backend.stored();
-        assert_eq!(ran, [""; 0], "{stored}: a store must not have run yet");
-    }
+    settings
+        .update(&mut cx, |view, window, cx| {
+            for (choice, _) in choices {
+                choice(view, window, cx);
+            }
+        })
+        .unwrap();
+    assert_eq!(backend.stored(), [""; 0], "a store must not have run yet");
     if quit {
         cx.quit();
     } else {
