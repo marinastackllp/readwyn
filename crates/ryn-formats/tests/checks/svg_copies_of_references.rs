@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use ryn_formats::MAX_COVER_PIXELS;
@@ -21,7 +22,10 @@ const RECT: &str = "<rect width=\"9\" height=\"9\"";
 
 const LONG: Duration = Duration::from_secs(60);
 
+/// The first limit of a process stays, so each test needs a process of its own.
 fn convert_within(time: Duration) {
+    static LIMIT: OnceLock<Duration> = OnceLock::new();
+    assert_eq!(LIMIT.set(time), Ok(()), "another test set the limit");
     convert_in(env!("CARGO_BIN_EXE_readwyn-images").into(), time);
 }
 
@@ -46,6 +50,7 @@ fn cycle_of_three(element: &str, attribute: &str) -> String {
 
 #[test]
 fn sec_svg_references_that_do_not_end_stop() {
+    ryn_test_rules::own_process!();
     convert_within(LONG);
     let start = Instant::now();
     for (case, body) in [
@@ -70,6 +75,7 @@ fn pattern_of_100(id: &str) -> String {
 
 #[test]
 fn sec_an_svg_that_takes_too_much_memory_stops() {
+    ryn_test_rules::own_process!();
     convert_within(LONG);
     let body = format!(
         "{}<marker id=\"m\">{RECT} fill=\"context-fill\"/></marker>\
@@ -97,6 +103,7 @@ fn children() -> String {
 #[cfg(target_os = "linux")]
 #[test]
 fn one_process_converts_the_images_that_come_one_after_another() {
+    ryn_test_rules::own_process!();
     convert_within(LONG);
     assert_the_next_image_shows();
     let first = children();
@@ -117,6 +124,7 @@ fn assert_no_process_stays() {
 
 #[test]
 fn sec_an_svg_that_takes_too_much_time_stops_and_its_process_ends() {
+    ryn_test_rules::own_process!();
     convert_within(Duration::from_secs(1));
     let endless = format!(
         "<pattern id=\"a\" href=\"#b\"/><pattern id=\"b\" href=\"#c\"/>\
@@ -130,6 +138,7 @@ fn sec_an_svg_that_takes_too_much_time_stops_and_its_process_ends() {
 
 #[test]
 fn sec_svg_drawings_that_do_not_end_stop() {
+    ryn_test_rules::own_process!();
     convert_within(Duration::from_millis(300));
     let layer = "<rect x=\"-1400\" y=\"-1400\" width=\"3500\" height=\"3500\"/>";
     let image = inside_an_image(&format!("{RECT}/>")).replace("<image", "<image id=\"i\"");
@@ -183,6 +192,7 @@ fn sec_svg_drawings_that_do_not_end_stop() {
 
 #[test]
 fn an_svg_with_usual_references_passes() {
+    ryn_test_rules::own_process!();
     convert_within(LONG);
     let mut shapes = String::new();
     for i in 0..500 {
