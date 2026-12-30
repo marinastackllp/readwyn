@@ -80,6 +80,7 @@ pub struct ViewState {
     pub notices: Notices,
     pub stats: crate::stats::StatsState,
     pub health: crate::health::HealthState,
+    pub undos: crate::undos::Undos,
     pub selection: crate::many::Selection,
     pub screen: Screen,
     pub from_3d: bool,
@@ -198,7 +199,7 @@ impl Notices {
         self.busy.is_some() && self.message.is_some() && !self.message_over_busy()
     }
 
-    /// True one time after the last busy line over the message ends.
+    /// True only at the first call after the message shows again: a second one restarts its time.
     pub fn shows_again(&mut self) -> bool {
         !self.hidden_by_busy() && std::mem::take(&mut self.was_hidden) && self.message.is_some()
     }

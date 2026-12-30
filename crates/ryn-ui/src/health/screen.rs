@@ -163,53 +163,43 @@ impl LibraryWindow {
             move |view, (), cx| {
                 view.state.apply_marked_not_duplicates();
                 view.message_shown(cx);
-                view.state.health.offer_undo(undo, view.desk.message_seq);
+                view.state.undos.offer(undo, view.desk.message_seq);
                 view.load_health(cx)
             },
         );
     }
 
     pub fn undo_not_duplicates(&mut self, cx: &mut Context<Self>) {
-        let Some(request) = self.state.health.take_undo() else {
+        let Some(request) = self.state.undos.take_not_duplicates() else {
             return;
         };
-        self.dismiss_message(cx);
+        self.drop_message(cx);
         let store = actions::begin_undo_not_duplicates(&open_stores(cx), request.clone());
         self.store_result(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
             store,
             move |view, result, cx| match result {
-                Ok(()) => view.load_health(cx),
-                Err(error) => {
-                    view.error(error.message, cx);
-                    let shown = view.desk.message_seq;
-                    view.state.health.offer_undo(request, shown);
+                Ok(()) => {
+                    view.load_health(cx);
+                    view.show_waiting_undo(cx);
                 }
+                Err(error) => view.show_undo(request.into(), Some(error.message), cx),
             },
         );
     }
 
-    pub(crate) fn health_toast_undo(
-        &self,
-        t: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        if !self.state.health_undo_offered(self.desk.message_seq) {
-            return None;
-        }
-        Some(
-            ui::button("undo-not-duplicates", Kind::Normal)
-                .size(Size::Small)
-                .label(ryn_text::text!("health-screen-undo"))
-                .build(t)
-                .debug_selector(|| "undo-not-duplicates".into())
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.leave_toast(None, window, cx);
-                    this.undo_not_duplicates(cx)
-                })),
-        )
+    pub(crate) fn health_toast_undo(&self, t: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        ui::button("undo-not-duplicates", Kind::Normal)
+            .size(Size::Small)
+            .label(ryn_text::text!("health-screen-undo"))
+            .build(t)
+            .debug_selector(|| "undo-not-duplicates".into())
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                this.leave_toast(None, window, cx);
+                this.undo_not_duplicates(cx)
+            }))
     }
 
     pub fn toggle_ignored_findings(&mut self, cx: &mut Context<Self>) {

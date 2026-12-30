@@ -500,7 +500,7 @@ impl LibraryWindow {
         let undo = self.state.apply_delete_annotation(restore, annotation);
         self.message_shown(cx);
         cx.notify();
-        self.state.book.offer_undo(undo, self.desk.message_seq);
+        self.state.undos.offer(undo, self.desk.message_seq);
     }
 
     pub fn close_annotations(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,4 +1,4 @@
-use ryn_view::book::UndoDelete;
+use ryn_view::undos::Undo;
 
 use crate::window::prelude::*;
 
@@ -313,7 +313,7 @@ impl LibraryWindow {
     pub(crate) fn message_shown(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         let is_error = self.state.notices.is_error;
-        self.state.book.undo_toast_replaced(is_error);
+        self.state.undos.toast_replaced(is_error);
         if is_error {
             self.watches._message_timer = Task::ready(());
             return;
@@ -340,8 +340,15 @@ impl LibraryWindow {
     }
 
     fn message_offers_undo(&self) -> bool {
-        let seq = self.desk.message_seq;
-        self.state.undo_offered(seq) || self.state.health_undo_offered(seq)
+        self.state.undo_offered(self.desk.message_seq)
+    }
+
+    fn toast_undo(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let undo = self.state.offered_undo(self.desk.message_seq)?;
+        Some(match undo {
+            Undo::Delete(_) => self.delete_toast_undo(t, cx),
+            Undo::NotDuplicates(_) => self.health_toast_undo(t, cx),
+        })
     }
 
     pub fn hover_highlight(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
@@ -379,7 +386,7 @@ impl LibraryWindow {
     pub(crate) fn drop_message(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         self.state.notices.message = None;
-        self.state.book.undo_toast_ended();
+        self.state.undos.toast_ended();
         if self.state.end_added() {
             self.refresh(cx);
         }
@@ -399,7 +406,7 @@ impl LibraryWindow {
     pub(crate) fn hold_undo_under_reader(&mut self, cx: &mut Context<Self>) {
         if self.under_reader()
             && self.state.undo_offered(self.desk.message_seq)
-            && self.state.book.hold_undo()
+            && self.state.undos.hold()
         {
             self.drop_message(cx);
         }
@@ -409,20 +416,15 @@ impl LibraryWindow {
         self.reader.is_some() || self.comic.is_some()
     }
 
-    pub(crate) fn show_undo(
-        &mut self,
-        undo: UndoDelete,
-        error: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn show_undo(&mut self, undo: Undo, error: Option<String>, cx: &mut Context<Self>) {
         self.state.say_undo(&undo, error.as_deref());
         self.undo_shown(undo, error, cx);
     }
 
-    fn undo_shown(&mut self, undo: UndoDelete, error: Option<String>, cx: &mut Context<Self>) {
+    fn undo_shown(&mut self, undo: Undo, error: Option<String>, cx: &mut Context<Self>) {
         self.message_shown(cx);
         let seq = self.desk.message_seq;
-        self.state.book.offer_undo_again(undo, error, seq);
+        self.state.undos.offer_again(undo, error, seq);
         cx.notify();
     }
 
@@ -740,9 +742,7 @@ impl LibraryWindow {
         const METER: f32 = crate::import::progress::ADD_METER_WIDTH;
         let body = &t.text.body;
         let edge = t.sheet_edge.map_or(0., |e| e.width);
-        let undo = self
-            .toast_undo(t, cx)
-            .or_else(|| self.health_toast_undo(t, cx));
+        let undo = self.toast_undo(t, cx);
         let reveal = self.toast_reveal(t, cx);
         let eject = (!busy && self.state.eject_offered()).then(|| {
             ui::button("toast-eject", Kind::Normal)
