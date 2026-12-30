@@ -35,7 +35,6 @@ pub enum Change {
     ServiceKey(String),
     Library3d(ryn_api::Library3dSettings),
     NoteNotStored(String),
-    /// The reader that made the change closed before the store ended.
     HighlightStoredAfterClose(BookTarget),
     HighlightNotStored(String),
     BookmarkNotStored(String),

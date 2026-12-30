@@ -860,7 +860,7 @@ fn slow_changes() -> [(&'static str, Option<Act>, Act, Listed); 6] {
 
 type Place = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
-/// `place` is where the window is below the reader. The book closes before the store ends.
+/// `place` is where the window is below the reader.
 fn assert_the_list_has_each_late_change(place: Place) {
     let mut wrong = Vec::new();
     for (what, before, change, expected) in slow_changes() {

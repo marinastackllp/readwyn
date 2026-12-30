@@ -920,9 +920,8 @@ impl LibraryWindow {
         );
     }
 
-    /// A load of the book that was asked before can hold the old highlights, so each place that has
-    /// the book loads it again. The book list of the Notebook loads too: a book whose last highlight
-    /// was deleted left it, and then no book of the Notebook loads its highlights again.
+    /// An earlier load can hold the old highlights. The book list of the Notebook loads too: a book
+    /// whose last highlight was deleted left it, and then the Notebook never loads its highlights.
     pub(crate) fn highlights_changed(&mut self, target: &BookTarget, cx: &mut Context<Self>) {
         if self.library().as_ref() != Some(&target.library) {
             return;
