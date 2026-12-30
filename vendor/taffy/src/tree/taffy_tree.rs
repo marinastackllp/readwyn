@@ -375,6 +375,17 @@ where
         //
         // If there was no cache match and a new result needs to be computed then that result will be added to the cache
         let output = compute_cached_layout(self, node, inputs, |tree, node, inputs| {
+            // Readwyn: a request inside a measure has only its result, so the same request gives
+            // the result again. Without this, a row or a block in each of n nested boxes was laid
+            // out again for each measure of each box around it (`READWYN.md`).
+            let is_measured = tree.measures > 0;
+            let cache = &tree.taffy.nodes[node.into()].cache;
+            let leaf_changes = cache.leaf_changes();
+            if is_measured {
+                if let Some(output) = cache.get_measured(&inputs) {
+                    return output;
+                }
+            }
             let display_mode = tree.taffy.nodes[node.into()].style.display;
             let has_children = tree.child_count(node) > 0;
 
@@ -388,7 +399,7 @@ where
             );
 
             // Dispatch to a layout algorithm based on the node's display style and whether the node has children or not.
-            match (display_mode, has_children) {
+            let output = match (display_mode, has_children) {
                 (Display::None, _) => compute_hidden_layout(tree, node),
                 #[cfg(feature = "block_layout")]
                 (Display::Block, true) => compute_block_layout(tree, node, inputs),
@@ -401,13 +412,31 @@ where
                     let style = &tree.taffy.nodes[node_key].style;
                     let has_context = tree.taffy.nodes[node_key].has_context;
                     let node_context = has_context.then(|| tree.taffy.node_context_data.get_mut(node_key)).flatten();
+                    let mut leaf_size = None;
                     let measure_function = |known_dimensions, available_space| {
-                        (tree.measure_function)(known_dimensions, available_space, node, node_context, style)
+                        let size =
+                            (tree.measure_function)(known_dimensions, available_space, node, node_context, style);
+                        leaf_size = has_context.then_some(size);
+                        size
                     };
                     // TODO: implement calc() in high-level API
-                    compute_leaf_layout(inputs, style, |_, _| 0.0, measure_function)
+                    let output = compute_leaf_layout(inputs, style, |_, _| 0.0, measure_function);
+                    // Readwyn: a text of GPUI that gets no width gives the size of its last layout,
+                    // so another size of a leaf can change the result of each node around it.
+                    if leaf_size.is_some_and(|size| tree.taffy.nodes[node_key].cache.leaf_size_changes(size)) {
+                        let mut changed = Some(node);
+                        while let Some(node) = changed {
+                            tree.taffy.nodes[node.into()].cache.drop_measured();
+                            changed = tree.taffy.parents[node.into()];
+                        }
+                    }
+                    output
                 }
+            };
+            if is_measured {
+                tree.taffy.nodes[node.into()].cache.store_measured(inputs, output, leaf_changes);
             }
+            output
         });
         self.measures -= u32::from(measures);
         output
@@ -1430,7 +1459,7 @@ mod tests {
 mod readwyn_measure_tests {
     use super::*;
     use crate::geometry::Line;
-    use crate::style::Display;
+    use crate::style::{Dimension, Display};
     use crate::tree::{RequestedAxis, SizingMode};
 
     const CHAR: f32 = 8.0;
@@ -1525,6 +1554,98 @@ mod readwyn_measure_tests {
             Size { width: 900.0, height: LINE },
             "the text has the layout at 900 px"
         );
+    }
+
+    /// Each box is a column in a block, as the parts of a sheet of Readwyn.
+    #[test]
+    fn a_text_in_more_boxes_is_not_measured_more_times() {
+        let measures_in = |depth: usize| {
+            let mut taffy: TaffyTree<usize> = TaffyTree::new();
+            let (_, mut inner) = text_in_block(100, &mut taffy);
+            for _ in 0..depth {
+                let column = Style { flex_direction: crate::style::FlexDirection::Column, ..Default::default() };
+                let column = taffy.new_with_children(column, &[inner]).unwrap();
+                inner = block(&[column], &mut taffy);
+            }
+            let mut measures = 0;
+            let space = Size { width: AvailableSpace::Definite(400.0), height: AvailableSpace::MaxContent };
+            taffy
+                .compute_layout_with_measure(inner, space, |known, available, node, chars, style| {
+                    measures += usize::from(chars.is_some());
+                    text_measure(known, available, node, chars, style)
+                })
+                .unwrap();
+            measures
+        };
+        let [some, more] = [4, 8].map(measures_in);
+        assert_eq!(some, more, "the measures of the text in 4 and in 8 boxes");
+    }
+
+    /// A text of GPUI that gets no width gives the size of its last layout. A box around it
+    /// gives that size too, also after the same request with another result.
+    #[test]
+    fn a_box_follows_a_text_that_gives_its_last_size() {
+        let mut taffy: TaffyTree<usize> = TaffyTree::new();
+        let (_, sm) = text_in_block(100, &mut taffy);
+        let outer = block(&[sm], &mut taffy);
+        let last = core::cell::Cell::new(None);
+        let mut view = TaffyView {
+            taffy: &mut taffy,
+            measure_function: |known: Size<Option<f32>>, available: Size<AvailableSpace>, node, chars, style: &Style| {
+                let has_width = known.width.is_some() || matches!(available.width, AvailableSpace::Definite(_));
+                match last.get() {
+                    Some(size) if !has_width => size,
+                    _ => {
+                        let size = text_measure(known, available, node, chars, style);
+                        last.set(Some(size));
+                        size
+                    }
+                }
+            },
+            measures: 1,
+        };
+        let mut width_in = |width: AvailableSpace| {
+            let input = LayoutInput {
+                known_dimensions: Size::NONE,
+                parent_size: Size::NONE,
+                available_space: Size { width, height: AvailableSpace::MaxContent },
+                sizing_mode: SizingMode::InherentSize,
+                axis: RequestedAxis::Both,
+                run_mode: RunMode::PerformLayout,
+                vertical_margins_are_collapsible: Line::FALSE,
+            };
+            view.compute_child_layout(outer, input).size.width
+        };
+        assert_eq!(width_in(AvailableSpace::MaxContent), 800.0, "the text on one line");
+        assert_eq!(width_in(AvailableSpace::MaxContent), 800.0, "the same request");
+        assert_eq!(width_in(AvailableSpace::Definite(400.0)), 400.0, "the text wraps");
+        assert_eq!(width_in(AvailableSpace::MaxContent), 400.0, "the text gives its last size");
+    }
+
+    /// A column without a width lays out its text at the width of the content, and only then its
+    /// largest width cuts the column. At that width as its known width, the text wraps.
+    #[test]
+    fn a_column_at_the_width_that_it_gave_before_is_laid_out_again() {
+        let mut taffy: TaffyTree<usize> = TaffyTree::new();
+        let (_, sm) = text_in_block(50, &mut taffy);
+        let max_size = Size { width: Dimension::length(200.0), height: Dimension::auto() };
+        let flex_direction = crate::style::FlexDirection::Column;
+        let column = taffy.new_with_children(Style { max_size, flex_direction, ..Default::default() }, &[sm]).unwrap();
+        let size = |known, taffy: &mut TaffyTree<usize>| {
+            let mut view = TaffyView { taffy, measure_function: text_measure, measures: 0 };
+            let input = LayoutInput {
+                known_dimensions: Size { width: known, height: None },
+                parent_size: Size::NONE,
+                available_space: Size { width: AvailableSpace::MaxContent, height: AvailableSpace::MaxContent },
+                sizing_mode: SizingMode::InherentSize,
+                axis: RequestedAxis::Both,
+                run_mode: RunMode::ComputeSize,
+                vertical_margins_are_collapsible: Line::FALSE,
+            };
+            view.compute_child_layout(column, input).size
+        };
+        assert_eq!(size(None, &mut taffy), Size { width: 200.0, height: LINE });
+        assert_eq!(size(Some(200.0), &mut taffy), Size { width: 200.0, height: 2.0 * LINE });
     }
 }
 

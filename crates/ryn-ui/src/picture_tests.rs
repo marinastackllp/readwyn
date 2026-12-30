@@ -21,6 +21,14 @@ fn level(picture: &RenderImage, x: usize, y: usize) -> u8 {
 }
 
 #[test]
+fn a_painted_picture_keeps_its_colours_on_the_screen() {
+    let painted = image::RgbaImage::from_raw(2, 1, vec![1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+    let picture = shown(painted);
+    assert_eq!(size(&picture), (2, 1));
+    assert_eq!(picture.as_bytes(0).unwrap(), [3, 2, 1, 4, 7, 6, 5, 8]);
+}
+
+#[test]
 fn a_cover_is_cropped_at_its_centre() {
     assert_eq!(centre_part(290, 475, (2, 3)), (0, 20, 290, 435));
     assert_eq!(centre_part(400, 300, (2, 3)), (100, 0, 200, 300));

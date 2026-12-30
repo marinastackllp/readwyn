@@ -1,6 +1,6 @@
 # taffy 0.9.0 with the Readwyn patch
 
-This folder is taffy 0.9.0 from crates.io with four changes. GPUI uses taffy for its layout. The workspace uses this folder through `[patch.crates-io]` in the root `Cargo.toml`.
+This folder is taffy 0.9.0 from crates.io with five changes. GPUI uses taffy for its layout. The workspace uses this folder through `[patch.crates-io]` in the root `Cargo.toml`.
 
 The crate states its licence in `Cargo.toml`: MIT. The crate archive on crates.io has no licence file. `LICENSE.md` is the licence file of the taffy repository at tag `v0.9.0` (https://github.com/DioxusLabs/taffy). `.cargo_vcs_info.json` names the commit of the taffy repository.
 
@@ -33,7 +33,9 @@ Without the second rule, taffy computes more nodes again. A headless measurement
 
 ## Tests
 
-The headless tests `crates/ryn-ui-layout/tests/checks/book.rs` open the book screen at each window width from 960 to 1900 px in 1 px steps, on Overview, Details, and Highlights. At each width, the tab and the column end at the bottom of their last child, and the scroll range ends at that bottom plus the page padding. With taffy 0.9, the Overview tests fail at 1074 px and at 970 px.
+The test `a_column_at_the_width_that_it_gave_before_is_laid_out_again` of `readwyn_measure_tests` in `src/tree/taffy_tree.rs` asks a column for its size without a width, and then at the width that it gave. With the second rule, the column kept the height of its text on one line. To run it: `cargo nextest run -p taffy --lib readwyn_measure`.
+
+The headless tests in the modules `the_*_ends_at_its_last_child` of `crates/ryn-ui-layout/tests/checks/book.rs` open the tabs of the book screen at each window width from 960 to 1320 px, and at 1600 px. At each width, the tab and the column end at the bottom of their last child, and the scroll range ends at that bottom plus the page padding. With the second rule, they fail at 988 and 1158 px (Overview), 1095 and 1158 px (Overview with a short text, Review), and 1260 px (Highlights).
 
 To check the whole change, compare this folder with the crate in the cargo registry.
 
@@ -72,6 +74,18 @@ The tests `readwyn_measure_tests` in `src/tree/taffy_tree.rs`:
 
 To run them: `cargo nextest run -p taffy --lib readwyn_measure`.
 
+
+## The change: a measure computes each request once
+
+A layout inside a measure is not a final layout, so the change above stores it in no cache. A block performs the layout of each child in a measure, so a node in n nested boxes was laid out again for each measure of each box around it. The sheet "Edit details" of Readwyn laid out each node about 34 times in one frame.
+
+`Cache::measured` keeps the result of each request inside a measure with its whole input (`LayoutInput`). A later request inside a measure takes the result only if the whole input is equal. A layout outside a measure never takes it, so each final layout still stores the layouts of the descendants.
+
+A text of GPUI that gets no width gives the size of its last layout, so the same request can have another result later. If the measure function of a leaf gives another size than its last one, `Cache::drop_measured` drops the kept results of the leaf and of each node around it. A result is not kept if a leaf in the node changed during its request.
+
+The changed files: `src/tree/cache.rs` (`Cache::get_measured`, `Cache::store_measured`, `Cache::leaf_size_changes`, `Cache::drop_measured`), and `src/tree/taffy_tree.rs` (`TaffyView::compute_child_layout`). The changes carry a comment that starts with "Readwyn:".
+
+The test `a_text_in_more_boxes_is_not_measured_more_times` of `readwyn_measure_tests` counts the measures of a text in 4 and in 8 nested boxes. The test `a_box_follows_a_text_that_gives_its_last_size` asks a box again after its text changed. To run them: `cargo nextest run -p taffy --lib readwyn_measure`.
 
 ## The change: an auto margin keeps the gaps
 

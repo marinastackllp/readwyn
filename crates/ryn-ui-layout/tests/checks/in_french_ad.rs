@@ -10,14 +10,13 @@ fn the_cover_of_the_merge_sheet_keeps_its_width_in_a_wider_column() {
     ryn_test_rules::own_process!();
     in_language("fr");
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         &mut cx,
         Fake::new(numbered_books(4)),
         Appearance::default(),
         1280.,
         880.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(2));
         v.state.selection.toggle(BookId(3));

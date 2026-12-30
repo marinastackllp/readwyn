@@ -12,14 +12,13 @@ fn selected(
     width: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_language("ta");
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         cx,
         Fake::new(numbered_books(books)),
         Appearance::default(),
         width,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(2));
         v.state.selection.toggle(BookId(3));
@@ -80,15 +79,13 @@ fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
     in_language("ta");
-    let (_view, vcx) = open(
+    let (_view, vcx) = open_a11y(
         &mut cx,
         Fake::new(numbered_books(4)),
         Appearance::default(),
         if cfg!(windows) { 960. } else { 860. },
         640.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
     let field = bounds(vcx, "library-search");
     let kbd = width_of(&ryn_ui::keys::label("⌘K"), 11.) + 2. * 5. + 2.;
     let least =

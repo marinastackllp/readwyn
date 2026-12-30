@@ -22,9 +22,7 @@ fn window(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 800.);
     (view, vcx)
 }
 
