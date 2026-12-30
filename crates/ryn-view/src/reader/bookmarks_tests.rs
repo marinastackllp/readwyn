@@ -13,6 +13,7 @@ use crate::reader::turn::Direction;
 fn page(start: u32) -> Arc<Page> {
     Arc::new(Page {
         start,
+        end: start,
         ..Page::default()
     })
 }

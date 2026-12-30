@@ -79,18 +79,19 @@ mod ticks {
     }
 
     #[test]
-    fn a_book_of_pictures_has_its_places_by_its_chapters() {
-        let lengths = [0; 5];
+    fn a_book_of_pictures_has_its_places_by_its_pictures() {
+        let lengths = [1; 5];
         assert_eq!(open_place(&lengths, None, Some(20.0)), Some((1, 0)));
         assert_eq!(open_place(&lengths, Some((3, 0)), Some(20.0)), Some((1, 0)));
-        assert_eq!(open_place(&lengths, Some((3, 0)), Some(75.0)), Some((3, 0)));
-        assert_eq!(open_place(&lengths, None, Some(100.0)), Some((4, 0)));
+        assert_eq!(open_place(&lengths, Some((3, 0)), Some(60.0)), Some((3, 0)));
+        assert_eq!(open_place(&lengths, None, Some(100.0)), Some((4, 1)));
         assert_eq!(place_at_share(0.0, &lengths), (0, 0));
-        assert_eq!(place_at_share(0.5, &lengths), (2, 0));
-        assert_eq!(place_at_share(1.0, &lengths), (4, 0));
-        assert_eq!(percent_at(&lengths, 1, 0), 25);
-        assert_eq!(share_at(&lengths, 2, 0), 0.5);
-        assert_eq!(share_at(&lengths, 4, 0), 1.0);
+        assert_eq!(place_at_share(0.4, &lengths), (2, 0));
+        assert_eq!(place_at_share(1.0, &lengths), (4, 1));
+        assert_eq!(percent_at(&lengths, 1, 0), 20);
+        assert_eq!(share_at(&lengths, 2, 0), 0.4);
+        assert_eq!(percent_at(&lengths, 4, 0), 80);
+        assert_eq!(share_at(&lengths, 4, 1), 1.0);
     }
 
     #[test]
@@ -101,18 +102,19 @@ mod ticks {
 
     #[test]
     fn one_chapter_of_pictures_has_an_end_that_is_not_its_start() {
-        let lengths = [0];
+        let lengths = [4];
         let end = (0, end_of_chapter(&lengths, 0));
         assert_ne!(end, (0, 0));
         assert_eq!(percent_at(&lengths, 0, 0), 0);
+        assert_eq!(percent_at(&lengths, 0, 3), 75);
         assert_eq!(percent_at(&lengths, end.0, end.1), 100);
         assert_eq!(share_at(&lengths, end.0, end.1), 1.0);
         assert_eq!(place_at_share(1.0, &lengths), end);
-        assert_eq!(place_at_share(0.99, &lengths), (0, 0));
+        assert_eq!(place_at_share(0.99, &lengths), (0, 3));
         assert_eq!(open_place(&lengths, Some(end), None), Some(end));
         assert_eq!(open_place(&lengths, Some(end), Some(100.0)), Some(end));
         assert_eq!(open_place(&lengths, Some(end), Some(0.0)), Some((0, 0)));
-        assert_eq!(open_place(&lengths, None, Some(60.0)), None);
+        assert_eq!(open_place(&lengths, None, Some(50.0)), Some((0, 2)));
     }
 
     #[test]

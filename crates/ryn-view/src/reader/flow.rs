@@ -271,7 +271,9 @@ impl Column<'_> {
     }
 
     pub fn offset(&self, place: Place) -> Option<u32> {
-        self.first_from(place, first_at)
+        self.first_from(place, |page, y| {
+            first_at(page, y).or_else(|| last_picture_at(page, y))
+        })
     }
 
     pub fn text_offset(&self, place: Place) -> Option<u32> {
@@ -441,6 +443,11 @@ impl Column<'_> {
 
     pub fn place_of(&self, chapter: u32, offset: u32) -> Option<Place> {
         let layout = self.layouts.get(&chapter)?;
+        if chapter == self.last_chapter() && layout.ends_at(offset) {
+            let page = layout.pages.len().checked_sub(1)?;
+            let y = self.extent(chapter, page)?;
+            return Some(Place { chapter, page, y });
+        }
         let mut images = layout.pages.iter().flat_map(|page| &page.images);
         if images.any(|image| image.offset == offset && !image.in_line) {
             return self.page_place(chapter, offset);
@@ -527,6 +534,14 @@ pub fn first_at(page: &Page, y: f32) -> Option<u32> {
         .filter(|(_, top)| *top >= y - 0.5)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(offset, _)| offset)
+}
+
+/// The last picture of a chapter can be taller than the view: while it shows, its end is not read.
+fn last_picture_at(page: &Page, y: f32) -> Option<u32> {
+    let shows = |image: &&PlacedImage| image.rect.y + image.rect.height > y + 0.5;
+    let blocks = page.images.iter().filter(|image| !image.in_line);
+    let last = blocks.filter(|image| image.offset + 1 == page.end);
+    last.filter(shows).map(|image| image.offset).next()
 }
 
 /// A page without text has one line for a screen reader, which starts with the page.
