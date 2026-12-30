@@ -901,7 +901,7 @@ impl LibraryWindow {
     }
 
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
-        let Some(undo) = self.state.book.take_undo() else {
+        let Some(undo) = self.state.undos.take_delete() else {
             return;
         };
         self.drop_message(cx);
@@ -915,7 +915,7 @@ impl LibraryWindow {
                     view.highlights_changed(&undo.target, cx);
                     view.show_waiting_undo(cx);
                 }
-                Err(error) => view.show_undo(undo, Some(error.message), cx),
+                Err(error) => view.show_undo(undo.into(), Some(error.message), cx),
             },
         );
     }
@@ -965,14 +965,14 @@ impl LibraryWindow {
         for notice in undos {
             if let Some(undo) = notice.undo {
                 let error = notice.error.then_some(notice.text);
-                self.state.book.keep_undo(undo.delete, error);
+                self.state.undos.keep(undo.delete, error);
             }
         }
         if let Some(notice) = newest
             && let Some(undo) = notice.undo
         {
             if notice.error || notice.after_error {
-                self.show_undo(undo.delete, notice.error.then_some(notice.text), cx);
+                self.show_undo(undo.delete.into(), notice.error.then_some(notice.text), cx);
             } else {
                 self.annotation_deleted(undo.delete.target, undo.delete.annotation, cx);
             }
@@ -1001,7 +1001,7 @@ impl LibraryWindow {
                 let deleted = undo.as_ref().map(|undo| &undo.annotation);
                 self.say(deleted_highlight_text(deleted).to_owned(), false, cx);
                 if let Some(undo) = undo {
-                    self.state.book.keep_undo(undo, None);
+                    self.state.undos.keep(undo, None);
                 }
             }
         }
@@ -1032,20 +1032,15 @@ impl LibraryWindow {
                 comic.show_notice(Notice::failure(error), cx)
             });
         }
-        self.show_undo(undo.delete, Some(error.to_owned()), cx);
+        self.show_undo(undo.delete.into(), Some(error.to_owned()), cx);
     }
 
-    pub(crate) fn toast_undo(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        if !self.state.undo_offered(self.desk.message_seq) {
-            return None;
-        }
-        Some(
-            undo_button(t).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                this.leave_toast(None, window, cx);
-                this.undo_delete(cx)
-            })),
-        )
+    pub(crate) fn delete_toast_undo(&self, t: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        undo_button(t).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            cx.stop_propagation();
+            this.leave_toast(None, window, cx);
+            this.undo_delete(cx)
+        }))
     }
 }
 

@@ -644,7 +644,7 @@ fn the_window_offers_the_undo(
     click_on(vcx, "undo-delete");
     let stored = details.lock().unwrap()[0].annotations.clone();
     assert_eq!(stored, [anchored("tea", 5, 19, HighlightColor::Pink)]);
-    assert!(view.read_with(vcx, |v, _| v.state.book.pending_undos.is_empty()));
+    assert!(view.read_with(vcx, |v, _| v.state.undos.is_empty()));
 }
 
 #[test]
@@ -762,7 +762,7 @@ fn a_file_over_a_book_does_not_hold_an_undo_without_a_failure() {
     for file in ["outside", "a comic", "in a library"] {
         over.open(file, vec![deleted()]);
         assert_eq!(close_later(&over.view, over.vcx), None, "{file}");
-        let held = |v: &LibraryWindow| !v.state.book.pending_undos.is_empty();
+        let held = |v: &LibraryWindow| !v.state.undos.is_empty();
         assert!(!over.view.read_with(over.vcx, |v, _| held(v)), "{file}");
     }
 }
