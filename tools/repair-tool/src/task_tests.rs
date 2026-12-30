@@ -87,6 +87,31 @@ fn no_task_leaves_a_build_of_altered_code_for_the_next_worktree() {
 }
 
 #[test]
+fn each_task_names_the_rule_against_an_old_build_in_a_new_worktree() {
+    for role in ["repair", "review"] {
+        let text = task(role, &finding(), Path::new("/state/open/x.json"), false).expect(role);
+        let (_, after) = text.split_once("`git cow add -b ").expect("a new worktree");
+        assert!(
+            after.contains(
+                "Before the first `cargo` command there on the host, run the `touch` command of \
+                 `docs/information/build-and-test.md`, \"A new worktree\""
+            ),
+            "{role}: {text}"
+        );
+    }
+    let document = ryn_test_rules::tree::tool_root().join("docs/information/build-and-test.md");
+    let document = std::fs::read_to_string(document).expect("the document");
+    let (_, section) = document
+        .split_once("\n## A new worktree\n")
+        .expect("the section");
+    let section = section.split("\n## ").next().expect("its text");
+    assert!(
+        section.contains("run `find crates tools -name '*.rs' -exec touch {} +`"),
+        "{section}"
+    );
+}
+
+#[test]
 fn each_task_asks_for_the_faults_outside_the_task_and_for_the_proof_of_a_group() {
     let finding = finding();
     for role in ["repair", "review"] {
