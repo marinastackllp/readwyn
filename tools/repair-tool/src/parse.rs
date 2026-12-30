@@ -310,15 +310,19 @@ pub fn diagnostics_of(log: &str, member: &Member) -> Vec<String> {
         .collect()
 }
 
-/// `orchard ssh` does not give the status of its command, so the script prints it.
+/// `orchard ssh` does not give the status of its command, so the script prints it as its last line.
+/// A test can print the same line before that.
 pub const STATUS_LINE: &str = "ryn-repair: status ";
 
 pub fn status(output: &str) -> Option<i32> {
     output
         .lines()
-        .rev()
-        .find_map(|l| l.trim().strip_prefix(STATUS_LINE))
-        .and_then(|s| s.trim().parse().ok())
+        .map(str::trim)
+        .rfind(|l| !l.is_empty())?
+        .strip_prefix(STATUS_LINE)?
+        .trim()
+        .parse()
+        .ok()
 }
 
 #[cfg(test)]

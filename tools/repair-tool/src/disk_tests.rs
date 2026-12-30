@@ -279,7 +279,7 @@ fn a_landed_repair_worktree_goes_with_its_merged_branch_and_an_open_one_stays() 
         [
             format!("cow remove --warm {}", f.path(0, "landed").display()),
             "branch -d repair/landed".to_owned(),
-            format!("cow remove --warm {}", f.path(0, "landed-review").display()),
+            format!("cow remove {}", f.path(0, "landed-review").display()),
         ],
         "{:?}",
         cleanup.lines

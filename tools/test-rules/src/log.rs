@@ -11,6 +11,10 @@ pub struct Summary {
 }
 
 impl Summary {
+    fn whole(&self, count: u64) -> bool {
+        self.filtered == 0 && self.ran() == count
+    }
+
     fn ran(&self) -> u64 {
         self.passed + self.failed + self.ignored + self.measured
     }
@@ -147,18 +151,75 @@ pub fn failed_tests(log: &str) -> Vec<String> {
 }
 
 pub fn passed_tests(log: &str) -> Vec<String> {
-    let mut binary = String::new();
     let mut seen = std::collections::HashSet::new();
     let mut found = Vec::new();
-    for raw in log.lines() {
-        if let Some((test, "ok")) = libtest_line(raw, &mut binary) {
-            let name = format!("{binary} {test}").trim().to_owned();
-            if seen.insert(name.clone()) {
-                found.push(name);
+    for (binary, lines) in runs(log) {
+        if !passes_count(&binary, &lines) {
+            continue;
+        }
+        for line in lines {
+            if let Some((test, "ok")) = result_line(line) {
+                let name = format!("{binary} {test}");
+                if seen.insert(name.clone()) {
+                    found.push(name);
+                }
             }
         }
     }
     found
+}
+
+/// Cargo names each binary that did not exit with 0. In the others each test passed, so a line of a
+/// child test process hides no failure there.
+fn passes_count(binary: &str, lines: &[&str]) -> bool {
+    let faults: Vec<&&str> = lines
+        .iter()
+        .filter(|line| line.contains(RERUN) || aborts(line))
+        .collect();
+    let only_failed = || faults.iter().all(|line| line.contains(RERUN));
+    if is_doc(binary) {
+        return doctest_results(lines).is_some_and(|results| {
+            if results.iter().all(|sums| sums.ok) {
+                faults.is_empty()
+            } else {
+                only_failed()
+            }
+        });
+    }
+    let running: Vec<u64> = lines
+        .iter()
+        .filter_map(|line| running_count(line))
+        .collect();
+    let results: Vec<Summary> = lines.iter().filter_map(|line| summary(line)).collect();
+    match (&running[..], &results[..]) {
+        ([count, ..], [.., sums]) if sums.ok && faults.is_empty() => sums.whole(*count),
+        ([count], [sums]) if !sums.ok => sums.whole(*count) && only_failed(),
+        _ => false,
+    }
+}
+
+fn is_doc(binary: &str) -> bool {
+    binary.ends_with(" doc")
+}
+
+/// From edition 2024, rustdoc runs the doctests of one crate in two runs of libtest: the merged
+/// ones, then the others, such as `compile_fail`. `None` if a run has no whole result of its own.
+fn doctest_results(lines: &[&str]) -> Option<Vec<Summary>> {
+    let mut results = Vec::new();
+    let mut open = None;
+    for line in lines {
+        if let Some(count) = running_count(line) {
+            if open.replace(count).is_some() {
+                return None;
+            }
+        } else if let Some(sums) = summary(line) {
+            if !sums.whole(open.take()?) {
+                return None;
+            }
+            results.push(sums);
+        }
+    }
+    (open.is_none() && !results.is_empty()).then_some(results)
 }
 
 fn runs(log: &str) -> Vec<(String, Vec<&str>)> {
@@ -183,7 +244,7 @@ pub fn crashed_binaries(log: &str) -> Vec<(String, Vec<&str>)> {
 }
 
 fn crashed(lines: &[&str]) -> bool {
-    let named = |line: &&str| line.contains("test failed, to rerun pass");
+    let named = |line: &&str| line.contains(RERUN);
     let Some(end) = lines.iter().rposition(named) else {
         return false;
     };
@@ -207,13 +268,26 @@ pub fn ended_binaries(log: &str) -> Vec<String> {
         if !found.contains(binary)
             && runs
                 .iter()
-                .all(|(other, lines)| other != binary || run_ended(lines))
+                .all(|(other, lines)| other != binary || binary_ended(other, lines))
         {
             found.push(binary.clone());
         }
     }
     found
 }
+
+fn binary_ended(binary: &str, lines: &[&str]) -> bool {
+    if !is_doc(binary) {
+        return run_ended(lines);
+    }
+    doctest_results(lines).is_some_and(|results| results.iter().all(|sums| sums.ok))
+        && !lines
+            .iter()
+            .any(|line| line.contains(RERUN) || aborts(line))
+}
+
+/// Cargo also writes `error: doctest failed, to rerun pass`.
+const RERUN: &str = "test failed, to rerun pass";
 
 const ABORT_LINES: [&str; 4] = [
     "error: test failed",
@@ -241,9 +315,11 @@ pub fn run_ended(lines: &[&str]) -> bool {
         && sums.failed == 0
         && sums.filtered == 0
         && sums.ran() == *count
-        && !lines
-            .iter()
-            .any(|line| ABORT_LINES.iter().any(|abort| line.contains(abort)))
+        && !lines.iter().any(|line| aborts(line))
+}
+
+fn aborts(line: &str) -> bool {
+    ABORT_LINES.iter().any(|abort| line.contains(abort))
 }
 
 fn running_count(line: &str) -> Option<u64> {
@@ -279,7 +355,19 @@ fn libtest_line<'a>(raw: &'a str, binary: &mut String) -> Option<(&'a str, &'a s
         *binary = started;
         return None;
     }
-    raw.strip_prefix("test ")?.rsplit_once(" ... ")
+    result_line(raw)
+}
+
+/// A part of a line of a child test process can stand before the line of the parent. `test (` and
+/// `test -` are in a name: `src/a.rs - test (line 3)`, `a::the_test - should panic`.
+fn result_line(raw: &str) -> Option<(&str, &str)> {
+    let (joined, result) = raw.strip_prefix("test ")?.rsplit_once(" ... ")?;
+    let name = joined
+        .rmatch_indices("test ")
+        .map(|(at, start)| &joined[at + start.len()..])
+        .find(|name| !name.starts_with(['(', '-']))
+        .unwrap_or(joined);
+    Some((name, result))
 }
 
 fn running_binary(rest: &str) -> String {
