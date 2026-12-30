@@ -871,6 +871,14 @@ impl VisualTestContext {
         self.simulate_window_resize(self.window, size)
     }
 
+    /// Readwyn: moves the window to a display with this scale.
+    pub fn simulate_scale_factor(&self, scale_factor: f32) {
+        let mut window = self.test_window(self.window);
+        window.0.lock().scale_factor = scale_factor;
+        let size = window.0.lock().bounds.size;
+        window.simulate_resize(size);
+    }
+
     /// Simulates a refresh of the display: runs the callbacks of `Window::on_next_frame` and draws.
     pub fn simulate_next_frame(&self) {
         self.test_window(self.window).simulate_next_frame();
@@ -889,6 +897,11 @@ impl VisualTestContext {
     /// debug_bounds returns the bounds of the element with the given selector.
     pub fn debug_bounds(&mut self, selector: &'static str) -> Option<Bounds<Pixels>> {
         self.update(|window, _| window.rendered_frame.debug_bounds.get(selector).copied())
+    }
+
+    /// Readwyn: the quads of the last frame, in window pixels.
+    pub fn painted_quads(&mut self) -> Vec<crate::PaintQuad> {
+        self.update(|window, _| window.painted_quads())
     }
 
     /// Draw an element to the window. Useful for simulating events or actions

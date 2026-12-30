@@ -167,26 +167,32 @@ fn a_save_of_many_books_saves_the_typed_tag() {
 }
 
 #[test]
-fn return_in_an_empty_field_of_names_saves_many_books() {
-    for well in ["many-well Authors", "many-well Genres", "many-well Tags"] {
-        let mut cx = TestAppContext::single();
-        let fake = Fake::new(numbered_books(2));
-        let edits = fake.book_edits.clone();
-        let (view, vcx) = sheet_of_many(&mut cx, fake);
-        type_in(vcx, well, "Ox");
-        press(vcx, "enter");
-        assert!(
-            view.read_with(vcx, |v, _| v.many_form().is_some()),
-            "{well}"
-        );
-        assert!(edits.lock().unwrap().is_empty(), "{well}");
-        press(vcx, "enter");
-        assert!(
-            view.read_with(vcx, |v, _| v.many_form().is_none()),
-            "{well}"
-        );
-        assert_eq!(edits.lock().unwrap().len(), 1, "{well}");
-    }
+fn return_in_an_empty_field_of_authors_saves_many_books() {
+    return_in_the_empty_field_saves("many-well Authors");
+}
+
+#[test]
+fn return_in_an_empty_field_of_genres_saves_many_books() {
+    return_in_the_empty_field_saves("many-well Genres");
+}
+
+#[test]
+fn return_in_an_empty_field_of_tags_saves_many_books() {
+    return_in_the_empty_field_saves("many-well Tags");
+}
+
+fn return_in_the_empty_field_saves(well: &'static str) {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(2));
+    let edits = fake.book_edits.clone();
+    let (view, vcx) = sheet_of_many(&mut cx, fake);
+    type_in(vcx, well, "Ox");
+    press(vcx, "enter");
+    assert!(view.read_with(vcx, |v, _| v.many_form().is_some()));
+    assert!(edits.lock().unwrap().is_empty());
+    press(vcx, "enter");
+    assert!(view.read_with(vcx, |v, _| v.many_form().is_none()));
+    assert_eq!(edits.lock().unwrap().len(), 1);
 }
 
 #[test]

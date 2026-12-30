@@ -782,7 +782,7 @@ fn a_press_of_delete_on_a_row_at_rest_deletes_the_highlight_and_other_presses_do
 fn shift_tab_from_after_the_list_reaches_the_actions_of_the_last_highlight() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_highlights(&mut cx, highlights_fake());
-    tab_to_highlight(vcx, "Gulls");
+    a11y_focus_on_role(vcx, Role::ListItem, "Gulls");
     assert!(
         press_until(vcx, "tab", 8, |_, n| !n.contains("Gulls settled on")),
         "Tab leaves the actions of the last highlight"
@@ -801,7 +801,7 @@ fn shift_tab_from_after_the_list_reaches_the_actions_of_the_last_highlight() {
 fn escape_and_cancel_close_the_note_editor_and_the_focus_goes_back_to_the_highlight() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlights(&mut cx, highlights_fake());
-    tab_to_highlight(vcx, "The log book");
+    a11y_focus_on_role(vcx, Role::ListItem, "The log book");
     for way in ["escape", "cancel"] {
         assert!(
             press_until(vcx, "tab", 3, |r, n| r == Role::Button
