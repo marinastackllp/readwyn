@@ -113,3 +113,25 @@ fn a_kobo_with_unknown_firmware_still_gives_what_the_site_says_that_it_reads() {
          site calls no read of an unknown firmware unsupported: {faults:?}"
     );
 }
+
+#[test]
+fn the_manual_says_what_stores_a_typed_note() {
+    let Some(root) = root() else { return };
+    let page = read(&root, "site/content/help/add-a-note-to-a-passage.md");
+    let stores = sentences(&page).into_iter().any(|sentence| {
+        [
+            "click outside the note field",
+            "turn the page",
+            "jump",
+            "close the book",
+            "saves the note",
+        ]
+        .iter()
+        .all(|part| sentence.contains(part))
+    });
+    assert!(
+        stores,
+        "site/content/help/add-a-note-to-a-passage.md names each action that saves a typed note \
+         (close_popovers and leave_popovers in crates/ryn-ui/src/reader/)"
+    );
+}
