@@ -433,6 +433,73 @@ fn chapter_of_the_highlight(device: &KoboDevice) -> (Option<u32>, Option<String>
     (found[0].chapter_index, found[0].chapter_title.clone())
 }
 
+fn book_with_few_headings() -> KoboBook {
+    let mut book = KoboBook::new("Books/A - Nights.kepub.epub", "Nights", "A");
+    book.opf_folder = Some("OPS".into());
+    book.chapters = vec![
+        ("cover.xhtml".into(), Some("Cover".into())),
+        ("ch1.xhtml".into(), Some("Nights".into())),
+        ("ch2.xhtml".into(), None),
+        ("ch3.xhtml".into(), None),
+        ("ch4.xhtml".into(), None),
+        ("copyright.xhtml".into(), Some("Copyright Page".into())),
+    ];
+    book.highlights = vec![KoboHighlight::new("h", "ch3.xhtml", "A minute.", None)];
+    book
+}
+
+fn add_heading(device: &KoboDevice, target: &str, title: &str, place: i64) {
+    let volume = book_with_few_headings().content_id();
+    let prefix = format!("{}!OPS", volume.trim_start_matches("file://"));
+    Connection::open(device.database())
+        .unwrap()
+        .execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
+             VALUES (?1, '899', 'application/x-kobo-epub+zip', ?2, ?3, ?4, '')",
+            rusqlite::params![format!("{prefix}!{target}"), volume, title, place],
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_highlight_has_the_heading_of_its_chapter_file_and_not_of_the_place_in_the_contents() {
+    let (_root, device) = device_with(&[book_with_few_headings()]);
+    assert_eq!(
+        chapter_of_the_highlight(&device),
+        (Some(3), Some("Nights".to_owned()))
+    );
+    // The contents can link to a file that is not in the spine.
+    add_heading(&device, "gone.xhtml-1", "Gone", 3);
+    assert_eq!(
+        chapter_of_the_highlight(&device).1.as_deref(),
+        Some("Nights")
+    );
+}
+
+#[test]
+fn a_highlight_after_a_file_with_many_headings_has_the_last_of_them() {
+    let (_root, device) = device_with(&[book_with_few_headings()]);
+    add_heading(&device, "ch2.xhtml#s-10-2", "The tenth part", 10);
+    add_heading(&device, "ch2.xhtml#s-9-2", "The ninth part", 9);
+    add_heading(&device, "ch2.xhtml-1", "The second night", 8);
+    assert_eq!(
+        chapter_of_the_highlight(&device).1.as_deref(),
+        Some("The tenth part")
+    );
+}
+
+#[test]
+fn a_highlight_in_a_file_with_a_heading_at_an_anchor_has_no_title_from_the_device() {
+    let (_root, device) = device_with(&[book_with_few_headings()]);
+    add_heading(&device, "ch3.xhtml-1", "The third night", 8);
+    assert_eq!(
+        chapter_of_the_highlight(&device).1.as_deref(),
+        Some("The third night")
+    );
+    add_heading(&device, "ch3.xhtml#morning-2", "Morning", 9);
+    assert_eq!(chapter_of_the_highlight(&device), (Some(3), None));
+}
+
 #[test]
 fn a_highlight_of_a_book_with_a_number_sign_in_its_name_has_its_chapter() {
     let mut book = KoboBook::new(

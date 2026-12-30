@@ -23,6 +23,7 @@ pub mod collections;
 pub mod color;
 mod facts;
 pub mod files;
+mod headings;
 pub mod identity;
 pub mod kepub;
 pub mod kepubify;
@@ -35,6 +36,8 @@ mod stops;
 pub mod store_books;
 pub mod words;
 pub mod write;
+
+use headings::Headings;
 
 pub const DEVICE_KIND: &str = "kobo";
 
@@ -923,7 +926,7 @@ impl KoboDevice {
         };
 
         let mut chapter_index: HashMap<String, i64> = HashMap::new();
-        let mut headings: HashMap<(String, bool), Vec<(i64, String)>> = HashMap::new();
+        let mut heading_rows = Vec::new();
         {
             let mut stmt = conn.prepare(&format!(
                 "SELECT ContentID, CAST(ContentType AS INTEGER), BookID,
@@ -950,14 +953,19 @@ impl KoboDevice {
                 if kind == Some(9) {
                     chapter_index.insert(nfc(&content_id), index);
                 } else if let Some(title) = title.filter(|t| !t.trim().is_empty())
-                    && let Some(place) = book_place(&volume, &twins)
+                    && let Some(book) = book_place(&volume, &twins)
+                    && let Some((file, at_anchor)) = headings::target(&volume, &content_id)
                 {
-                    headings.entry(place).or_default().push((index, title));
+                    heading_rows.push((book, nfc(file), index, title, at_anchor));
                 }
             }
         }
-        for list in headings.values_mut() {
-            list.sort_by_key(|(index, _)| *index);
+        let mut headings: HashMap<(String, bool), Headings> = HashMap::new();
+        for (book, file, contents_index, title, at_anchor) in heading_rows {
+            if let Some(&chapter) = chapter_index.get(&file) {
+                let of_book = headings.entry(book).or_default();
+                of_book.add(chapter, contents_index, title, at_anchor);
+            }
         }
 
         let mut stmt = conn.prepare(&format!(
@@ -1018,10 +1026,8 @@ impl KoboDevice {
             let chapter = nfc(kepub::without_anchor(&volume, &content_id));
             let index = chapter_index.get(&chapter).copied();
             let chapter_title = index.and_then(|index| {
-                let list = headings.get(&(book_path.clone(), on_card))?;
-                let after = list.partition_point(|(heading, _)| *heading <= index);
-                list.get(after.checked_sub(1)?)
-                    .map(|(_, title)| title.clone())
+                let of_book = headings.get(&(book_path.clone(), on_card))?;
+                of_book.title(index).map(str::to_owned)
             });
             let mut chapter_entry =
                 kepub::chapter_entry(volume.trim_start_matches("file://"), &content_id);

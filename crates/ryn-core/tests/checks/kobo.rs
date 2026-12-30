@@ -778,6 +778,26 @@ fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
 }
 
 #[test]
+fn a_highlight_whose_chapter_the_kobo_does_not_tell_has_the_title_of_the_library_contents() {
+    let env = Env::new();
+    let lib = env.imported_books(&[BookId(1)]);
+    kobo_with(&env, library_dune_on_kobo());
+    let changed = kobo_db(&env)
+        .execute(
+            "UPDATE content SET ContentID = replace(ContentID, '.xhtml-1', '.xhtml#part-1')
+             WHERE ContentType = '899'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 2);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let highlight = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
+    assert!(highlight.anchor.is_some());
+    // The contents of the library book have one entry, at the start of the first chapter.
+    assert_eq!(highlight.chapter_title.as_deref(), Some("Dune"));
+}
+
+#[test]
 fn a_kobo_highlight_of_a_book_whose_library_file_is_gone_gets_its_place_when_the_file_is_back() {
     let env = Env::new();
     let lib = env.imported_books(&[BookId(1)]);
