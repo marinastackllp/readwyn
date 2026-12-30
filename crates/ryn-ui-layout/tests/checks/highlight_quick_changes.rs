@@ -154,7 +154,6 @@ impl Library {
 
     /// The library is slow with the first colour of each highlight: it ends after the newest change
     /// of the app, a rating, came to the library. A newer colour that does not wait for it passes it.
-    /// The reply gets a message for each slow colour.
     fn is_slow(
         &self,
         view: &View,

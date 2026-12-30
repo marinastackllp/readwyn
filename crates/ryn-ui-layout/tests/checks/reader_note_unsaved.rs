@@ -258,7 +258,7 @@ fn the_failure_of_a_note_shows_also_if_the_list_of_books_fails_at_the_close() {
 
 #[test]
 fn a_stored_note_shows_also_if_the_list_of_books_fails_at_the_close() {
-    // Only the order of the third round loses the message.
+    // If the row does not follow the store, only the third round fails.
     assert_the_close_shows_its_end(false, 6);
 }
 
