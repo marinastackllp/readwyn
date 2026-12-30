@@ -71,15 +71,10 @@ impl LibraryWindow {
                     Err(error) => {
                         let notebook = &mut view.state.notebook;
                         notebook.apply_words_failed(&asked, &error.message);
-                        // The page itself says that the words did not load.
-                        let in_page = notebook.words_failed.is_some();
-                        if !quiet {
-                            view.state.notices.failure(error, |reason| match in_page {
-                                true => reason.to_owned(),
-                                false => ryn_text::text!(
-                                    "notebook-words-not-loaded-reason",
-                                    reason = reason
-                                ),
+                        // Without words, the page itself says that they did not load, and why.
+                        if !quiet && notebook.words.is_some() {
+                            view.state.notices.failure(error, |reason| {
+                                ryn_text::text!("notebook-words-not-loaded-reason", reason = reason)
                             });
                         }
                         return;
