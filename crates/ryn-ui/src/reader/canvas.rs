@@ -17,7 +17,7 @@ use ryn_view::reader::layout::{
 use ryn_view::reader::links::PageLink;
 use ryn_view::reader::structure::spoken_formulas;
 
-use super::canvas_a11y::{PageA11y, PageRuns, join_hyphenated, line_pieces};
+use super::canvas_a11y::{PageA11y, PageRuns, ShapedFragment, join_hyphenated, line_pieces};
 use super::shapes::Shapes;
 
 pub(crate) const MONOSPACE: &str = if cfg!(target_os = "macos") {
@@ -323,7 +323,7 @@ impl IntoElement for PageCanvas {
 }
 
 impl PageCanvas {
-    pub(super) fn shape(&self, fragment: &Fragment, window: &Window) -> ShapedLine {
+    pub(super) fn shape(&self, fragment: &Fragment, window: &Window) -> Rc<ShapedLine> {
         let text_run = fragment_run(fragment, &self.family, &self.colors, self.spacing);
         self.shapes.borrow_mut().shape(
             SharedString::from(fragment.text.clone()),
@@ -365,7 +365,7 @@ impl PageCanvas {
         gap: f32,
         window: &mut Window,
         cx: &mut App,
-    ) -> ShapedLine {
+    ) -> Rc<ShapedLine> {
         let color = fragment_run(fragment, &self.family, &self.colors, self.spacing).color;
         let line = self.shape(fragment, window);
         let ascent = f32::from(line.ascent);
@@ -605,7 +605,7 @@ impl Element for PageCanvas {
                 }
                 continue;
             }
-            let mut shaped: Vec<(&Fragment, Option<ShapedLine>)> = Vec::new();
+            let mut shaped: Vec<ShapedFragment> = Vec::new();
             if let Some(marker) = line.marker.as_ref().filter(|m| m.note) {
                 self.paint_note_label(marker, origin, line.top + line.baseline, window, cx);
             } else if let Some(marker) = &line.marker {

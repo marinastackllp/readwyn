@@ -2,6 +2,8 @@
 //! paints it. Without this preparation, one frame of a page turn took up to 29 ms in a VM.
 
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
 use gpui::{Font, Hsla, Pixels, Rgba, ShapedLine, SharedString, TextRun, Window, px};
 use ryn_view::reader::model::LayoutKey;
@@ -10,13 +12,14 @@ use ryn_view::reader::pages::spread_need;
 use ryn_api::math::layout::Item as MathItem;
 
 use super::canvas::{PageColors, fragment_run, math_run};
+use super::canvas_a11y::KeptRuns;
 
 const KEEP: u64 = 3;
 
 /// The frame that shows the new spread goes out first.
 pub const PREPARE_DELAY: std::time::Duration = std::time::Duration::from_millis(20);
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ShapeKey {
     text: SharedString,
     size: u32,
@@ -24,6 +27,15 @@ pub struct ShapeKey {
     color: [u32; 4],
     underline: bool,
     strikethrough: bool,
+}
+
+/// Few lines of one text and size differ in the font or the colour, and the hash of a font is slow:
+/// a frame looks up each word of its pages.
+impl Hash for ShapeKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.text.hash(state);
+        self.size.hash(state);
+    }
 }
 
 impl ShapeKey {
@@ -45,7 +57,8 @@ impl ShapeKey {
 
 #[derive(Default)]
 pub struct Shapes {
-    lines: HashMap<ShapeKey, (ShapedLine, u64)>,
+    lines: HashMap<ShapeKey, (Rc<ShapedLine>, u64)>,
+    pub(super) runs: KeptRuns,
     generation: u64,
     fonts: u64,
 }
@@ -57,7 +70,7 @@ impl Shapes {
         size: Pixels,
         run: TextRun,
         window: &Window,
-    ) -> ShapedLine {
+    ) -> Rc<ShapedLine> {
         let fonts = crate::languages::fonts::generation();
         if self.fonts != fonts {
             self.fonts = fonts;
@@ -67,7 +80,7 @@ impl Shapes {
         let generation = self.generation;
         let entry = self.lines.entry(key).or_insert_with(|| {
             let line = window.text_system().shape_line(text, size, &[run], None);
-            (line, generation)
+            (Rc::new(line), generation)
         });
         entry.1 = generation;
         entry.0.clone()
