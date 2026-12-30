@@ -21,6 +21,7 @@ fn unclear(error: &ApiError) -> bool {
         "(os error ",
     ];
     error.message == Fault::DiskError.message()
+        || error.message == Fault::FileFailed.message()
         || error.message == ryn_text::text!("dict-wordnet-not-saved")
         || SQLITE_WORDS
             .iter()

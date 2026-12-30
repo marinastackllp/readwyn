@@ -116,11 +116,13 @@ pub fn call_not_run() -> ApiError {
 }
 
 pub fn store_error(error: StoreError) -> ApiError {
+    if let StoreError::Io { path, source } = &error {
+        return ryn_api::fault::io_error(path, source);
+    }
     if let Some(fault) = error.fault() {
-        return ApiError::new(ErrorKind::Io, fault.message());
+        return fault.error();
     }
     let kind = match error {
-        StoreError::Io { .. } => ErrorKind::Io,
         StoreError::Invalid(_) => ErrorKind::Invalid,
         _ => ErrorKind::Other,
     };
@@ -185,3 +187,7 @@ mod upgrade_of_two_libraries_tests;
 #[cfg(test)]
 #[path = "store_damaged_cache_tests.rs"]
 mod damaged_cache_tests;
+
+#[cfg(test)]
+#[path = "store_unknown_faults_tests.rs"]
+mod unknown_faults_tests;

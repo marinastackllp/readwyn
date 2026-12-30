@@ -15,6 +15,8 @@ pub enum Fault {
     FileGone,
     FileInUse,
     LowMemory,
+    /// The cause is not known, so the message names no step but a new try.
+    FileFailed,
     NetworkLost,
     NetworkSlow,
     NetworkOffline,
@@ -32,7 +34,7 @@ pub enum Access {
 }
 
 impl Fault {
-    pub const ALL: [Fault; 15] = [
+    pub const ALL: [Fault; 16] = [
         Fault::DiskFull,
         Fault::DiskError,
         Fault::NoAccess,
@@ -41,6 +43,7 @@ impl Fault {
         Fault::FileGone,
         Fault::FileInUse,
         Fault::LowMemory,
+        Fault::FileFailed,
         Fault::NetworkLost,
         Fault::NetworkSlow,
         Fault::NetworkOffline,
@@ -60,6 +63,7 @@ impl Fault {
             Fault::FileGone => text!("fault-file-gone").to_owned(),
             Fault::FileInUse => text!("fault-file-in-use").to_owned(),
             Fault::LowMemory => text!("fault-low-memory").to_owned(),
+            Fault::FileFailed => text!("fault-file-failed").to_owned(),
             Fault::NetworkLost => text!("fault-network-lost").to_owned(),
             Fault::NetworkSlow => text!("fault-network-slow").to_owned(),
             Fault::NetworkOffline => text!("fault-network-offline").to_owned(),
@@ -205,18 +209,21 @@ pub fn is_file_fault(message: &str) -> bool {
 
 pub fn io_error(path: &Path, error: &io::Error) -> ApiError {
     match Fault::of_io(path, error) {
-        Some(fault) => ApiError::new(ErrorKind::Io, fault.message()),
-        // Not UI text: an error for developers: a fault that is not of the computer.
-        None => ApiError::new(ErrorKind::Io, format!("{}: {error}", path.display())),
+        Some(fault) => fault.error(),
+        None => unknown_io(path, error),
     }
 }
 
 pub fn device_io_error(path: &Path, error: &io::Error, access: Access) -> ApiError {
     match Fault::of_device_io(error, access) {
         Some(fault) => fault.error(),
-        // Not UI text: an error for developers: a fault that is not of the computer.
-        None => ApiError::new(ErrorKind::Io, format!("{}: {error}", path.display())),
+        None => unknown_io(path, error),
     }
+}
+
+fn unknown_io(path: &Path, error: &io::Error) -> ApiError {
+    log::warn!("a file does not read or write: {}: {error}", path.display());
+    Fault::FileFailed.error()
 }
 
 #[cfg(test)]

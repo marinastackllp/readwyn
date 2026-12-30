@@ -108,6 +108,9 @@ impl From<ImportError> for ApiError {
         if let Some(fault) = error.fault() {
             return fault.error();
         }
+        if let ImportError::Store(StoreError::Io { path, source }) = &error {
+            return ryn_api::fault::io_error(path, source);
+        }
         let kind = match error {
             ImportError::NotALibrary(_) => ErrorKind::NotFound,
             _ => ErrorKind::Other,

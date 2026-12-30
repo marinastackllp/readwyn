@@ -92,6 +92,19 @@ impl KoboError {
         }
     }
 
+    /// For the user: [`std::fmt::Display`] of an `Io` gives the path and the words of the system.
+    pub fn message(&self) -> String {
+        match self {
+            KoboError::Io {
+                path,
+                source,
+                access,
+            } => ryn_api::fault::device_io_error(path, source, *access).message,
+            KoboError::AfterCommit(inner) => inner.message(),
+            _ => self.to_string(),
+        }
+    }
+
     pub fn is_conflict(&self) -> bool {
         matches!(
             self,
