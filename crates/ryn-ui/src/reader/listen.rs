@@ -263,13 +263,13 @@ impl ReaderView {
         }
         self.keep_place_without_frame(cx);
         if self.model.listen.awaits_page() {
-            let shows = self.model.shows_spread();
-            if shows {
+            let starts = self.model.shows_spread() && !self.model.listen.is_paused();
+            if starts {
                 self.start_listening(cx);
             }
             // A start that succeeds polls again after its reply. A state from before it is off, and
             // would close the player.
-            return !shows;
+            return !starts;
         }
         // The answer of the page to a word can change the way back to the voice.
         let answers = !self.model.listen.is_answered();
@@ -499,12 +499,18 @@ impl ReaderView {
     }
 
     fn listen_from(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
+        let awaits_page = self.model.listen.awaits_page();
         let goes_on = self.model.listen.bar_shows()
+            && !awaits_page
             && !matches!(
                 self.model.listen.state.status,
                 ListenStatus::Off | ListenStatus::Failed(_)
             );
         if !goes_on {
+            if awaits_page {
+                // Its next poll would read a state from before the start.
+                self.tasks.listen_poll = None;
+            }
             self.start_listening_at(chapter, offset, true, cx);
             return;
         }
@@ -542,7 +548,8 @@ impl ReaderView {
 
     fn listen_control(&mut self, control: ListenControl, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
-        if self.model.listen.awaits_page() && !self.model.listen.takes_in_wait(&control) {
+        cx.notify();
+        if self.model.listen.awaits_page() && !self.model.listen.control_in_wait(&control) {
             return;
         }
         if control == ListenControl::Pause {
@@ -561,7 +568,6 @@ impl ReaderView {
         } else {
             self.call(cx, work, done);
         }
-        cx.notify();
     }
 
     pub fn play_pause(&mut self, cx: &mut Context<Self>) {

@@ -166,13 +166,19 @@ impl ReaderListen {
         self.awaits_page
     }
 
-    /// No voice is there yet for the other controls.
-    pub fn takes_in_wait(&mut self, control: &ListenControl) -> bool {
-        let ListenControl::Speed(speed) = control else {
-            return false;
-        };
-        self.state.speed = *speed;
-        true
+    pub fn is_paused(&self) -> bool {
+        self.state.status == ListenStatus::Paused
+    }
+
+    /// The start takes what the person chose in the wait. True: the backend stores the choice.
+    pub fn control_in_wait(&mut self, control: &ListenControl) -> bool {
+        match control {
+            ListenControl::Pause => self.state.status = ListenStatus::Paused,
+            ListenControl::Resume => self.state.status = ListenStatus::Preparing,
+            ListenControl::Speed(speed) => self.state.speed = *speed,
+            _ => {}
+        }
+        matches!(control, ListenControl::Speed(_))
     }
 
     /// `stopped`: of `begin_start`. A later start can prepare its voice already.
@@ -184,7 +190,10 @@ impl ReaderListen {
     }
 
     pub fn begin_start(&mut self) -> Arc<AtomicBool> {
-        self.awaits_page = false;
+        if self.awaits_page {
+            self.awaits_page = false;
+            self.state.status = ListenStatus::Preparing;
+        }
         if self.stopped.load(Ordering::SeqCst) {
             self.stopped = Arc::default();
         }
@@ -427,6 +436,9 @@ impl ReaderListen {
         let Some(voice) = self.voices.iter().find(|v| v.id == voice).cloned() else {
             return false;
         };
+        if self.awaits_page {
+            self.next_start_voice = Some(voice.id.clone());
+        }
         self.state.voice = Some(voice);
         self.state.narration = false;
         self.state.automatic = !sets_book;

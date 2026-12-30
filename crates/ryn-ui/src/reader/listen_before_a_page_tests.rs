@@ -154,8 +154,7 @@ fn the_voice_waits_for_a_last_chapter_that_fails_to_load(
     *book.failing.lock().unwrap() = Some(LAST_CHAPTER);
     let mut listening = finished_book(cx, book, view, ReaderView::toggle_listen);
     let listening = &mut listening;
-    let controls: [Act; 4] = [
-        ReaderView::play_pause,
+    let controls: [Act; 3] = [
         |reader, cx| reader.listen_control(ListenControl::Back, cx),
         |reader, cx| reader.listen_control(ListenControl::Forward, cx),
         |reader, cx| reader.listen_control(ListenControl::Speed(1.5), cx),
@@ -295,3 +294,113 @@ fn a_voice_that_comes_back_to_the_last_page_keeps_a_finished_book(
 }
 
 in_each_view!(a_voice_that_comes_back_to_the_last_page_keeps_a_finished_book);
+
+/// The last chapter loads late, so the voice waits for its page.
+fn in_the_wait<'a>(cx: &'a mut gpui::TestAppContext, view: ReadingView) -> Listening<'a> {
+    let book = Reads::default();
+    answers(&book);
+    *book.failing.lock().unwrap() = Some(LAST_CHAPTER);
+    finished_book(cx, book, view, |reader, cx| {
+        reader.model.listen.next_start_voice = heart();
+        reader.toggle_listen(cx);
+    })
+}
+
+fn the_page_loads(listening: &mut Listening<'_>) {
+    *listening.backend.failing.lock().unwrap() = None;
+    pass(listening.cx, RETRY);
+}
+
+fn heart() -> Option<String> {
+    Some("natural-heart".to_owned())
+}
+
+fn a_pause_in_the_wait_holds_until_play(cx: &mut gpui::TestAppContext, view: ReadingView) {
+    let mut listening = in_the_wait(cx, view);
+    let listening = &mut listening;
+    listening.act(ReaderView::play_pause);
+    assert_eq!(state(listening).0, ListenStatus::Paused);
+    the_page_loads(listening);
+    assert_eq!(state(listening).0, ListenStatus::Paused);
+    assert_eq!(
+        starts(listening),
+        [],
+        "the page shows, and the voice is paused"
+    );
+
+    listening.act(ReaderView::play_pause);
+    pass(listening.cx, Duration::from_secs(1));
+    starts_once_at_the_top(listening, heart());
+}
+
+in_each_view!(a_pause_in_the_wait_holds_until_play);
+
+#[gpui::test]
+fn play_after_a_pause_in_the_wait_waits_again(cx: &mut gpui::TestAppContext) {
+    let mut listening = in_the_wait(cx, ReadingView::Pages);
+    for status in [ListenStatus::Paused, ListenStatus::Preparing] {
+        listening.act(ReaderView::play_pause);
+        assert_eq!(state(&mut listening).0, status);
+    }
+    assert_eq!(starts(&listening), []);
+    the_page_loads(&mut listening);
+    starts_once_at_the_top(&mut listening, heart());
+}
+
+#[gpui::test]
+fn listen_after_a_pause_in_the_wait_ends_the_wait(cx: &mut gpui::TestAppContext) {
+    let mut listening = in_the_wait(cx, ReadingView::Pages);
+    listening.act(ReaderView::play_pause);
+    assert_eq!(state(&mut listening).0, ListenStatus::Paused);
+    listening.act(ReaderView::toggle_listen);
+    assert_eq!(state(&mut listening).0, ListenStatus::Off);
+    the_page_loads(&mut listening);
+    assert_eq!(starts(&listening), []);
+}
+
+#[gpui::test]
+fn listen_from_a_word_in_a_paused_wait_starts_there(cx: &mut gpui::TestAppContext) {
+    for refuses in [false, true] {
+        let mut listening = in_the_wait(cx, ReadingView::Pages);
+        listening.act(ReaderView::play_pause);
+        the_page_loads(&mut listening);
+        let (chapter, offset) = top(&mut listening);
+        *listening.backend.refuses.lock().unwrap() = refuses;
+        listening.act(|reader, cx| {
+            reader.listen_from(chapter, offset + 50, cx);
+            assert!(reader.tasks.listen_poll.is_none(), "the poll of the wait");
+        });
+        if refuses {
+            assert_eq!(state(&mut listening).0, ListenStatus::Off);
+        } else {
+            let start = ((path_of(chapter), offset + 50), heart());
+            assert_eq!(starts(&listening), [start]);
+            assert_eq!(state(&mut listening).0, ListenStatus::Preparing);
+        }
+    }
+}
+
+#[gpui::test]
+fn the_start_takes_the_voice_that_the_user_picks_in_the_wait(cx: &mut gpui::TestAppContext) {
+    for read_only in [false, true] {
+        let mut listening = in_the_wait(cx, ReadingView::Pages);
+        listening.act(|reader, cx| {
+            reader.model.listen.read_only = read_only;
+            reader.model.listen.voices = vec![ryn_api::VoiceOption {
+                id: "natural-emma".into(),
+                name: "Emma".into(),
+                tag: "en-GB".into(),
+                accent: "British".into(),
+                quality: ryn_api::VoiceQuality::Natural,
+                pack: "natural".into(),
+                ready: true,
+                prepares_ahead: false,
+                min_words: 0,
+            }];
+            assert_eq!(reader.voice_sets_book(), !read_only);
+            reader.listen_in_voice("natural-emma".into(), cx);
+        });
+        the_page_loads(&mut listening);
+        starts_once_at_the_top(&mut listening, Some("natural-emma".to_owned()));
+    }
+}
