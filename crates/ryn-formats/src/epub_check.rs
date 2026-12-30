@@ -4,6 +4,8 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
+use ryn_parse::clean::clean_text;
+
 use crate::FormatError;
 use crate::booktext::unless_damaged;
 use crate::epub::{Book, Source, entry_key, resolve_href, rootfile_of};
@@ -11,7 +13,7 @@ use crate::markup::{Element, parse_document};
 use crate::meta::decode_text_file;
 
 /// Raise it if a rule of [`check`] changes: only then is a file checked again.
-pub const CHECK_RULES: u32 = 4;
+pub const CHECK_RULES: u32 = 5;
 
 /// The most bytes that the check reads of one entry.
 pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
@@ -73,7 +75,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
     let Some(opf) = opf.map(parse) else {
         health.broken.push(text!(
             "formats-epub-package-missing",
-            path = opf_path.as_str()
+            path = clean_text(&opf_path)
         ));
         return Ok(health);
     };
@@ -115,7 +117,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
     missing.sort();
     let mut problems = Problems::default();
     for name in &missing {
-        problems.push(|| text!("formats-epub-manifest-missing", name = name.as_str()));
+        problems.push(|| text!("formats-epub-manifest-missing", name = clean_text(name)));
     }
     let mut unlisted: Vec<&String> = files
         .iter()
@@ -133,7 +135,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
         .collect();
     unlisted.sort();
     for name in unlisted {
-        problems.push(|| text!("formats-epub-not-in-manifest", name = name.as_str()));
+        problems.push(|| text!("formats-epub-not-in-manifest", name = clean_text(name)));
     }
     let mut targets = DistinctPaths::default();
     let mut toc_files: Vec<(String, bool)> = Vec::new();
@@ -205,7 +207,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
         }
     }
     for target in targets.paths {
-        problems.push(|| text!("formats-epub-link-missing", target = target.as_str()));
+        problems.push(|| text!("formats-epub-link-missing", target = clean_text(&target)));
     }
     health.broken.extend(problems.lines());
     Ok(health)
@@ -255,6 +257,10 @@ impl Problems {
 #[cfg(test)]
 #[path = "epub_check_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "epub_check_clean_text_tests.rs"]
+mod clean_text_tests;
 
 #[cfg(test)]
 #[path = "epub_check_read_faults_tests.rs"]
