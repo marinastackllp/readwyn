@@ -24,7 +24,7 @@ use ryn_tts::text::{Sentence, chapter_sentences_for, join_for_voices};
 use serde::{Deserialize, Serialize};
 
 use crate::narration::{BookNarration, KnownNarrations, LastNarration};
-use crate::wanted::{Run, Wanted};
+use crate::wanted::Wanted;
 use ryn_host::downloads::{self, End, Job as PackJob, file_len, part_of};
 use ryn_host::shared_work::{Elsewhere, SharedWork};
 use ryn_host::{Host, config};
@@ -1320,12 +1320,12 @@ impl Listening {
         host: &dyn Host,
         library: &LibraryId,
         book: BookId,
-    ) -> ApiResult<CreationTicket> {
-        Ok(CreationTicket {
-            number: Wanted::of(&shared_work(host, library, book)).issue()?,
+    ) -> CreationTicket {
+        CreationTicket {
+            number: Wanted::of(&shared_work(host, library, book)).issue(),
             library: library.clone(),
             book,
-        })
+        }
     }
 
     pub fn create_audiobook_with(
@@ -1351,25 +1351,27 @@ impl Listening {
         let stamp = pack.audio_stamp();
         let wanted = Wanted::of(&work);
         let turn = wanted.turn();
-        let mut record = wanted.read().unwrap_or_default();
-        if number < record.last {
+        let own = self.book_job(&library, book).filter(BookJob::runs);
+        let last = wanted.read().map(|record| record.last);
+        if last.max(own.as_ref().map(|job| job.run)) > Some(number) {
             return Ok(());
         }
-        record.last = number;
-        let works = |run: u64| {
-            let own = self.book_job(&library, book);
-            own.is_some_and(|job| job.run == run && job.runs())
-                || matches!(work.elsewhere::<Making>(), Some(Elsewhere::Runs(m)) if m.run == run)
+        let works = match own {
+            Some(job) => Some((job.run, job.voice.to_owned())),
+            None => match work.elsewhere::<Making>() {
+                Some(Elsewhere::Runs(making)) => Some((making.run, making.voice)),
+                _ => None,
+            },
         };
-        if (record.run.as_ref()).is_some_and(|run| run.voice == spec.id && works(run.number)) {
-            return wanted.write(&record);
+        if let Some((run, voice)) = works
+            && voice == spec.id
+            && wanted.names(run)
+        {
+            wanted.apply(number, Some(run));
+            return Ok(());
         }
         make_audiobook_folder(folder.dir())?;
-        record.run = Some(Run {
-            number,
-            voice: spec.id.to_owned(),
-        });
-        wanted.write(&record)?;
+        wanted.apply(number, Some(number));
         work.stop();
         let job = BookJob {
             run: number,
@@ -1505,7 +1507,9 @@ impl Listening {
         let wanted = Wanted::of(&shared_work(host, library, book));
         let _turn = wanted.turn();
         // The user can create the audiobook again while the removal waits.
-        if wanted.read().is_some_and(|record| record.last > number) {
+        let own = self.book_job(library, book).filter(BookJob::runs);
+        let run = wanted.read().and_then(|record| record.run);
+        if run.max(own.map(|job| job.run)) > Some(number) {
             return Ok(());
         }
         let folder = self.audiobook_folder(host, library, book);

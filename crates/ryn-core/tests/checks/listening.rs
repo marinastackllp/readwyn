@@ -412,8 +412,7 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
             .create_audiobook_with(
                 env.core
                     .listening()
-                    .begin_creation(&env.core, &library, book)
-                    .unwrap(),
+                    .begin_creation(&env.core, &library, book),
                 fetch,
                 Some("en"),
                 None,
@@ -923,6 +922,10 @@ fn end_is_the_last_choice(steps: &[Step]) {
         .audiobooks_folder()
         .join(&lib.0)
         .join(book.0.to_string());
+    let removed = steps
+        .iter()
+        .rfind(|step| !matches!(step, Step::Stop(_) | Step::Pause));
+    let removed = matches!(removed, Some(Step::Remove(_)));
     let ended = || {
         if cores.iter().any(|core| is_creating(core, &lib, book)) {
             return false;
@@ -930,7 +933,7 @@ fn end_is_the_last_choice(steps: &[Step]) {
         match (steps.last().unwrap(), other.audiobook(&lib, book).unwrap()) {
             (Step::Create(_, voice), AudiobookState::Ready { voice_id, .. }) => voice_id == *voice,
             (Step::Create(..), _) => false,
-            (Step::Remove(_), state) => {
+            (_, state) if removed => {
                 matches!(state, AudiobookState::None { .. }) && !folder.exists()
             }
             _ => true,
@@ -1022,23 +1025,120 @@ fn two_processes_end_with_one_audiobook_in_the_voice_of_the_last_choice() {
 
 #[test]
 fn an_audiobook_starts_again_after_the_process_that_wanted_it_crashed() {
-    for (runs, dead) in [(false, HEART), (false, EMMA), (true, HEART), (true, EMMA)] {
+    for runs in [false, true] {
         let env = Env::new();
         let (lib, book) = small_book(&env);
         ready(&env, "natural");
         let run = runs.then(|| HeldRun::start(&env, &lib, book));
-        let folder = env.paths.audiobook_work_folder();
-        std::fs::create_dir_all(&folder).unwrap();
-        let name = format!("{}.{}.wanted", ryn_api::id_folder_name(&lib.0), book.0);
-        let record = format!(r#"{{"issued":9,"last":9,"run":{{"number":9,"voice":"{dead}"}}}}"#);
-        std::fs::write(folder.join(name), record).unwrap();
-        fake_parts(&env.core, Arc::new(Manual::new(24_000)));
-        choose(&env, &lib, book, EMMA);
-        env.core.create_audiobook(&lib, book).unwrap();
+        let file = work_file(&env, &lib, book, "wanted");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let dead = u64::try_from(std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()).unwrap();
+        let record = format!(r#"{{"issued":{dead},"last":{dead},"run":{dead}}}"#);
+        std::fs::write(file, record).unwrap();
+        create_in(&env, &lib, book, EMMA);
         drop(run);
         let voice = voice_of_the_audiobook(&env.core, &lib, book);
-        assert_eq!(voice, EMMA, "{runs} {dead}");
+        assert_eq!(voice, EMMA, "{runs}");
     }
+}
+
+fn work_file(env: &Env, lib: &LibraryId, book: BookId, kind: &str) -> PathBuf {
+    let name = format!("{}.{}.{kind}", ryn_api::id_folder_name(&lib.0), book.0);
+    env.paths.audiobook_work_folder().join(name)
+}
+
+fn create_in(env: &Env, lib: &LibraryId, book: BookId, voice: &str) {
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    choose(env, lib, book, voice);
+    env.core.create_audiobook(lib, book).unwrap();
+}
+
+fn create_stop_and_remove_work(env: &Env, lib: &LibraryId, book: BookId, what: &str) {
+    for voice in [EMMA, BELLA, BELLA, HEART] {
+        create_in(env, lib, book, voice);
+        let made = voice_of_the_audiobook(&env.core, lib, book);
+        assert_eq!(made, voice, "{what}");
+    }
+    env.core.remove_audiobook(lib, book).unwrap();
+    let folder = env
+        .paths
+        .audiobooks_folder()
+        .join(&lib.0)
+        .join(book.0.to_string());
+    assert!(!folder.exists(), "{what}");
+    let run = HeldRun::start(env, lib, book);
+    env.core.stop_audiobook(lib, book).unwrap();
+    assert!(!is_creating(&env.core, lib, book), "{what}");
+    assert_eq!(run.end(), 2, "{what}: the run went on");
+}
+
+#[test]
+fn an_audiobook_needs_no_record_of_the_last_choice() {
+    let highest = format!(r#"{{"issued":{0},"last":{0},"run":null}}"#, u64::MAX);
+    for text in ["", "{\"issued\":9,\"la", "[]", &highest] {
+        let env = Env::new();
+        let (lib, book) = small_book(&env);
+        ready(&env, "natural");
+        let file = work_file(&env, &lib, book, "wanted");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+        create_stop_and_remove_work(&env, &lib, book, text);
+    }
+    for kind in ["wanted", "turn"] {
+        let env = Env::new();
+        let (lib, book) = small_book(&env);
+        ready(&env, "natural");
+        std::fs::create_dir_all(work_file(&env, &lib, book, kind)).unwrap();
+        create_stop_and_remove_work(&env, &lib, book, kind);
+    }
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    ready(&env, "natural");
+    let folder = env.paths.audiobook_work_folder();
+    std::fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    std::fs::write(folder, b"").unwrap();
+    create_stop_and_remove_work(&env, &lib, book, "no folder");
+}
+
+#[test]
+fn creations_go_on_after_the_record_was_lost_between_a_ticket_and_its_creation() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    ready(&env, "natural");
+    create_in(&env, &lib, book, HEART);
+    voice_of_the_audiobook(&env.core, &lib, book);
+    choose(&env, &lib, book, EMMA);
+    let ticket = env.core.listening().begin_creation(&env.core, &lib, book);
+    std::fs::remove_file(work_file(&env, &lib, book, "wanted")).unwrap();
+    let source = ListenSource::Book {
+        library: lib.clone(),
+        book,
+    };
+    let fetch = env.core.local_fetch(&source).unwrap();
+    let emma = env.core.book_voice(&lib, book).unwrap();
+    env.core
+        .create_audiobook_with(ticket, fetch, Some("en"), Some(&emma))
+        .unwrap();
+    assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), EMMA);
+    create_stop_and_remove_work(&env, &lib, book, "after the loss");
+}
+
+#[test]
+fn a_process_that_hangs_in_its_turn_blocks_no_audiobook() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    let run = HeldRun::start(&env, &lib, book);
+    let turn = std::fs::File::open(work_file(&env, &lib, book, "turn")).unwrap();
+    turn.lock().unwrap();
+    let start = Instant::now();
+    create_in(&env, &lib, book, EMMA);
+    drop(run);
+    assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), EMMA);
+    env.core.stop_audiobook(&lib, book).unwrap();
+    env.core.remove_audiobook(&lib, book).unwrap();
+    let state = env.core.audiobook(&lib, book).unwrap();
+    assert!(matches!(state, AudiobookState::None { .. }), "{state:?}");
+    assert!(start.elapsed() < Duration::from_secs(30));
 }
 
 #[test]
@@ -1086,11 +1186,7 @@ fn an_audiobook_in_work_names_its_own_voice_beside_the_voice_of_the_book() {
 fn a_creation_that_read_its_voice_late_does_not_stop_a_newer_one() {
     let env = Env::new();
     let (lib, book) = small_book(&env);
-    let late = env
-        .core
-        .listening()
-        .begin_creation(&env.core, &lib, book)
-        .unwrap();
+    let late = env.core.listening().begin_creation(&env.core, &lib, book);
     let run = HeldRun::start(&env, &lib, book);
     choose(&env, &lib, book, EMMA);
     let source = ListenSource::Book {
@@ -1916,10 +2012,11 @@ fn said(
         let fetch = env.core.local_fetch(&source).unwrap();
         env.core
             .create_audiobook_with(
-                env.core
-                    .listening()
-                    .begin_creation(&env.core, &LibraryId("a-library".to_owned()), PIRANESI)
-                    .unwrap(),
+                env.core.listening().begin_creation(
+                    &env.core,
+                    &LibraryId("a-library".to_owned()),
+                    PIRANESI,
+                ),
                 fetch,
                 book.language.as_deref(),
                 None,

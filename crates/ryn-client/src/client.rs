@@ -2925,7 +2925,7 @@ impl DictionaryCalls for Client {
         let ticket = self
             .local
             .listening()
-            .begin_creation(&*self.local, library, book)?;
+            .begin_creation(&*self.local, library, book);
         // An error stops here: the voice of another language would remove the audio of a stopped
         // audiobook.
         let (language, voice) = self.book_language_and_voice(library, book);

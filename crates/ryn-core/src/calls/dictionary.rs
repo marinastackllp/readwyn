@@ -123,7 +123,7 @@ impl DictionaryCalls for Core {
     }
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
-        let ticket = self.listening.begin_creation(self, library, book)?;
+        let ticket = self.listening.begin_creation(self, library, book);
         let fetch = self.local_fetch(&ryn_api::ListenSource::Book {
             library: library.clone(),
             book,

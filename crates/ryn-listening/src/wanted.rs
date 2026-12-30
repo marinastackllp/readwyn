@@ -1,27 +1,29 @@
 //! The audiobook that the user asked for last, for all processes: a record beside the lock of the
 //! audiobook. A run whose number the record does not name ends.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io;
 use std::path::PathBuf;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ryn_api::ApiResult;
 use ryn_host::shared_work::SharedWork;
 use serde::{Deserialize, Serialize};
 
+/// A turn takes a few milliseconds, so a longer wait is for a process that hangs.
+const TURN_WAIT: Duration = Duration::from_secs(2);
+
+const TURN_PAUSE: Duration = Duration::from_millis(5);
+
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Record {
-    pub issued: u64,
+    issued: u64,
     /// The number of the last creation, stop, or removal. A request with a lower number came late.
     pub last: u64,
-    pub run: Option<Run>,
+    pub run: Option<u64>,
 }
 
-#[derive(Serialize, Deserialize)]
-pub(crate) struct Run {
-    pub number: u64,
-    pub voice: String,
-}
-
+/// The record only helps: without it, each request still works, and only the other processes do not
+/// see its order.
 pub(crate) struct Wanted {
     file: PathBuf,
 }
@@ -39,22 +41,31 @@ impl Wanted {
         }
     }
 
-    /// Without the lock, only the order of two processes at the same moment is not sure.
     pub fn turn(&self) -> Turn {
-        let folder = self.file.parent().unwrap_or(&self.file);
-        let lock = fs::create_dir_all(folder).and_then(|()| {
-            let file = OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .write(true)
-                .open(self.file.with_extension("turn"))?;
-            file.lock()?;
-            Ok(file)
-        });
         Turn {
-            _lock: lock
+            _lock: self
+                .lock()
                 .inspect_err(|error| log::warn!("the turn of an audiobook: {error}"))
                 .ok(),
+        }
+    }
+
+    fn lock(&self) -> io::Result<File> {
+        fs::create_dir_all(self.file.parent().unwrap_or(&self.file))?;
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.file.with_extension("turn"))?;
+        let end = Instant::now() + TURN_WAIT;
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::WouldBlock) if Instant::now() < end => {
+                    std::thread::sleep(TURN_PAUSE);
+                }
+                Err(error) => return Err(error.into()),
+            }
         }
     }
 
@@ -62,37 +73,53 @@ impl Wanted {
         serde_json::from_slice(&fs::read(&self.file).ok()?).ok()
     }
 
-    pub fn write(&self, record: &Record) -> ApiResult<()> {
-        serde_json::to_vec(record)
-            .map_err(std::io::Error::other)
-            .and_then(|json| ryn_api::fs_temp::replace_without_sync(&self.file, &json))
-            .map_err(|error| ryn_api::fault::io_error(&self.file, &error))
+    fn write(&self, record: &Record) {
+        let written = serde_json::to_vec(record)
+            .map_err(io::Error::other)
+            .and_then(|json| ryn_api::fs_temp::replace_without_sync(&self.file, &json));
+        if let Err(error) = written {
+            log::warn!("the record of an audiobook: {error}");
+        }
     }
 
-    pub fn issue(&self) -> ApiResult<u64> {
+    pub fn issue(&self) -> u64 {
         let _turn = self.turn();
         let mut record = self.read().unwrap_or_default();
-        record.issued += 1;
-        self.write(&record)?;
-        Ok(record.issued)
+        record.issued = record.next();
+        self.write(&record);
+        record.issued
     }
 
-    /// macOS can delete the folder of the caches during a run: the run then goes on.
-    pub fn names(&self, number: u64) -> bool {
-        self.read()
-            .is_none_or(|record| record.run.is_some_and(|run| run.number == number))
+    pub fn apply(&self, number: u64, run: Option<u64>) {
+        let issued = self.read().unwrap_or_default().issued.max(number);
+        self.write(&Record {
+            issued,
+            last: number,
+            run,
+        });
     }
 
     pub fn end(&self) -> u64 {
-        let Some(mut record) = self.read() else {
-            return 0;
-        };
-        record.issued += 1;
-        record.last = record.issued;
-        record.run = None;
-        if let Err(error) = self.write(&record) {
-            log::warn!("the end of an audiobook: {}", error.message);
-        }
-        record.last
+        let number = self.read().unwrap_or_default().next();
+        self.apply(number, None);
+        number
+    }
+
+    /// `true` also if the record is lost or older than the run: a write can fail, and macOS can
+    /// delete the folder of the caches.
+    pub fn names(&self, run: u64) -> bool {
+        self.read()
+            .is_none_or(|record| record.run == Some(run) || record.last < run)
+    }
+}
+
+impl Record {
+    /// The time keeps the order of the numbers if the record is lost.
+    fn next(&self) -> u64 {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        let now = u64::try_from(now.as_nanos()).unwrap_or(u64::MAX);
+        self.issued.max(self.last).saturating_add(1).max(now)
     }
 }
