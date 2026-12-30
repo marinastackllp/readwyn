@@ -332,7 +332,7 @@ fn only_the_word_that_finishes_the_book_settles_the_page_again(cx: &mut gpui::Te
     for view in VIEWS {
         listening_to(cx, Reads::default(), in_view(view), start, |listening| {
             listening.hear_from_to(LAST_CHAPTER, 360, LAST - 1);
-            assert_eq!(listening.percent(), 100, "{view:?}");
+            assert_end_is_stored(listening, (LAST + 1) * 5);
             let settles = listening.reader.update(listening.cx, |reader, _| {
                 reader.model.hear(LAST_CHAPTER, Some(LAST * 5));
                 reader.model.settle(true)
