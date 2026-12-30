@@ -6309,7 +6309,6 @@ const EACH_WAY: [Leaves; 3] = [
     Leaves::ToThisMac,
 ];
 
-/// Mac B shows Mac A through the relay, and Mac C is paired with it too.
 struct Download {
     a: Mac,
     b: Mac,
