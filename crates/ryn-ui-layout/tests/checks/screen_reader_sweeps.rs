@@ -1,4 +1,7 @@
 use crate::common;
+use crate::settings_other_devices::with_request;
+use crate::smart_shelves::short_reads;
+use crate::speech_of_a_word::with_two_readings;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -10,6 +13,7 @@ use ryn_api::*;
 use ryn_ui::reader::ReaderView;
 use ryn_ui::window::{LibraryWindow, Menu, MenuSpot};
 use ryn_view::settings::state::Tab;
+use ryn_view::smart::SmartForm;
 use ryn_view::state::{BookTab, Screen};
 
 fn focus_id(vcx: &mut VisualTestContext) -> Option<NodeId> {
@@ -27,6 +31,12 @@ fn unnamed_menus(vcx: &mut VisualTestContext, at: &str) -> Vec<String> {
         .filter(|n| n.label().is_none_or(|l| l.trim().is_empty()))
         .map(|n| format!("{at}: a menu without a name over {:?}", name(&nodes, n)))
         .collect()
+}
+
+/// Also finds a name that a person does not expect: the name of a menu is that of its button.
+fn other_menu_name(vcx: &mut VisualTestContext, at: &str, right: &str) -> Option<String> {
+    let names = names_of_role(vcx, Role::Menu);
+    (names != [right]).then(|| format!("{at}: {names:?}, not {right:?}"))
 }
 
 fn sweep_window_menus(
@@ -130,6 +140,35 @@ fn every_menu_of_the_selection_bar_has_a_name() {
             ("… of the selection bar", Menu::SelectionMore),
         ],
     ));
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn every_menu_of_the_sheets_smart_shelf_and_merge_has_the_name_of_its_button() {
+    let mut found = Vec::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(4)));
+    let form = SmartForm::with("Soon", short_reads().rules);
+    update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));
+    for (menu, right) in [
+        (Menu::SmartMatch, "Books that match all of these rules"),
+        (Menu::SmartField(0), "Rule 1, field: Status"),
+        (Menu::SmartCondition(0), "Rule 1, condition: is"),
+        (Menu::SmartValue(0), "Rule 1, value: To read"),
+    ] {
+        update(&view, vcx, |v, _, cx| v.toggle_menu(menu, cx));
+        found.extend(other_menu_name(vcx, &format!("{menu:?}"), right));
+        update(&view, vcx, |v, _, cx| v.close_menu(cx));
+    }
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(4)));
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(2));
+        v.state.selection.toggle(BookId(3));
+        v.open_merge(cx);
+    });
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::MergeCover, cx));
+    found.extend(other_menu_name(vcx, "the cover of a merge", "Change cover"));
     assert!(found.is_empty(), "{found:#?}");
 }
 
@@ -278,6 +317,41 @@ fn every_menu_of_the_reader_has_a_name() {
         cx.notify();
     });
     found.extend(unnamed_menus(vcx, "Export of the tab Highlights"));
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn the_menu_of_the_dictionaries_of_look_up_has_the_name_of_its_button() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_short_with_highlights(&mut cx, with_two_readings(), Vec::new());
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update_reader(&view, vcx, |r, _, cx| r.look_up_at(0, cx));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_dictionaries(cx));
+    let found = other_menu_name(vcx, "Look Up", "Open English WordNet");
+    assert_eq!(found, None);
+}
+
+#[test]
+fn the_menus_of_the_network_and_of_the_3d_space_have_the_name_of_their_button() {
+    use ryn_ui::settings::SettingsMenu;
+    let home = SettingsMenu::Library3dTier(LibraryId("home".into()));
+    let mut found = Vec::new();
+    for (tab, menu, right) in [
+        (Tab::Devices, SettingsMenu::ListenAddress, "Network"),
+        (
+            Tab::Library3d,
+            home,
+            "3D space of Home library: Automatic · Reading nook",
+        ),
+    ] {
+        let mut cx = TestAppContext::single();
+        let mut books = with_request();
+        books.libraries = vec![library("home", "Home library")];
+        let (view, vcx) = open_settings(&mut cx, books, tab);
+        view.update_in(vcx, |v, _, cx| v.toggle_menu(menu, cx));
+        settle(vcx);
+        found.extend(other_menu_name(vcx, &format!("{tab:?}"), right));
+    }
     assert!(found.is_empty(), "{found:#?}");
 }
 

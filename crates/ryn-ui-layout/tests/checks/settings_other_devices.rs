@@ -8,7 +8,7 @@ use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::settings::state::{Confirm, Tab};
 
-fn with_request() -> Fake {
+pub fn with_request() -> Fake {
     let mut backend = middlemarch();
     backend.server = Some(ServerStatus {
         enabled: true,

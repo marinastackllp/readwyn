@@ -125,7 +125,7 @@ impl LibraryWindow {
         let Some(note) = note else { return };
         match note.failure() {
             Some(why) => self.say(why, true, cx),
-            None => self.reload_annotations(cx),
+            None => self.highlight_stored_after_close(&note.target, cx),
         }
     }
 

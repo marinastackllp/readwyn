@@ -68,6 +68,45 @@ fn each_chapter_title_shows_once_and_the_unplaced_highlights_come_last() {
 }
 
 #[test]
+fn a_highlight_without_a_title_never_shows_under_the_title_of_another_chapter() {
+    let untitled = |id: &str, chapter| Annotation {
+        chapter_index: Some(chapter),
+        ..highlight(id, HighlightColor::Pink, None)
+    };
+    let all = [
+        untitled("before the first title", 0),
+        highlight("a", HighlightColor::Yellow, Some("One")),
+        untitled("after a title", 5),
+        highlight("b", HighlightColor::Pink, Some("Two")),
+    ];
+    let shown = |color| {
+        let notebook = NotebookState {
+            color,
+            ..NotebookState::default()
+        };
+        highlight_sections(&all, None, &notebook).placed
+    };
+    assert_eq!(
+        shown(None),
+        [
+            placed(0, None),
+            placed(1, Some("One")),
+            placed(3, Some("Two")),
+            placed(2, Some("Chapter not known")),
+        ]
+    );
+    assert_eq!(
+        shown(Some(HighlightColor::Pink)),
+        [
+            placed(0, None),
+            placed(3, Some("Two")),
+            placed(2, Some("Chapter not known")),
+        ],
+        "a colour chip moves no highlight to another group"
+    );
+}
+
+#[test]
 fn the_colour_filter_narrows_the_list_but_not_the_chips() {
     let all = list();
     let notebook = NotebookState {
