@@ -1236,7 +1236,8 @@ impl Client {
                 let _ = self.agent.unregister();
                 server.save_enabled(false)?;
                 self.take_back_in_process()?;
-                return Err(ApiError::other(text!("client-server-did-not-start")));
+                return Err(ApiError::other(text!("client-server-did-not-start"))
+                    .marked(ErrorMark::SaysWhatFailed));
             }
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -1253,7 +1254,8 @@ impl Client {
                 break lock;
             }
             if Instant::now() > deadline {
-                return Err(ApiError::other(text!("client-server-did-not-stop")));
+                return Err(ApiError::other(text!("client-server-did-not-stop"))
+                    .marked(ErrorMark::SaysWhatFailed));
             }
             std::thread::sleep(Duration::from_millis(100));
         };

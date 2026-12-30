@@ -242,7 +242,7 @@ impl SettingsWindow {
                     view.state.apply_speak(speak);
                 }
             },
-            not_saved,
+            not_done,
         );
     }
 

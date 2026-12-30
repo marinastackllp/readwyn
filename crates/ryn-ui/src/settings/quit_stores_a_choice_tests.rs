@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::{
     Accent, ApiError, DamagedFile, DeveloperKeyState, DictionaryInfo, DictionaryState,
@@ -14,13 +13,13 @@ use crate::LibraryWindow;
 #[derive(Default)]
 pub(super) struct ThisMac {
     stored: Mutex<Vec<String>>,
-    pub(super) is_full: AtomicBool,
+    pub(super) refusal: Mutex<Option<ApiError>>,
 }
 
 impl ThisMac {
     fn keep(&self, choice: impl Into<String>) -> ApiResult<()> {
-        if self.is_full.load(Ordering::SeqCst) {
-            return Err(ApiError::other("The disk is full."));
+        if let Some(refusal) = self.refusal.lock().unwrap().clone() {
+            return Err(refusal);
         }
         self.stored.lock().unwrap().push(choice.into());
         Ok(())

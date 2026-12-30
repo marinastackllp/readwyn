@@ -272,7 +272,7 @@ impl Downloads {
                 *state.lock() = DictionaryState::Failed {
                     message: message.clone(),
                 };
-                ApiError::other(message)
+                ApiError::other(message).marked(ryn_api::ErrorMark::SaysWhatFailed)
             })?;
         Ok(())
     }
