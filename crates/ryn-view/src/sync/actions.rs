@@ -17,6 +17,7 @@ use super::state::{
     SyncPreviewReply, SyncPreviewRequest,
 };
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::store_order::StoreOrder;
 
 const RECENT: u32 = 5;
 
@@ -281,23 +282,28 @@ pub fn begin_rename_device(stores: &OpenStores, request: DeviceRename) -> OpenSt
 
 pub fn begin_device_option(
     stores: &OpenStores,
+    defaults: &StoreOrder,
     request: DeviceOptionsRequest,
 ) -> OpenStore<ApiResult<DeviceOptions>> {
     let touched = Touched::device_options(request.key.as_deref());
+    // The own options of one e-reader are another value: a choice for the defaults must not replace
+    // their store.
+    let turn = request.key.is_none().then(|| defaults.next());
     stores.begin_change(touched, move |backend| {
-        toggle_device_option(backend, &request)
+        let store = || toggle_device_option(backend, &request);
+        match turn {
+            Some(turn) => turn.store(store)?,
+            None => store()?,
+        }
+        Ok(request.options)
     })
 }
 
-fn toggle_device_option(
-    backend: &dyn Backend,
-    request: &DeviceOptionsRequest,
-) -> ApiResult<DeviceOptions> {
+fn toggle_device_option(backend: &dyn Backend, request: &DeviceOptionsRequest) -> ApiResult<()> {
     match &request.key {
-        Some(key) => backend.set_device_options_for(key, request.options)?,
-        None => backend.set_device_options(request.options)?,
+        Some(key) => backend.set_device_options_for(key, request.options),
+        None => backend.set_device_options(request.options),
     }
-    Ok(request.options)
 }
 
 pub fn choose_device_access(
@@ -321,3 +327,7 @@ pub fn choose_device_access(
 #[cfg(test)]
 #[path = "actions_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actions_options_order_tests.rs"]
+mod options_order_tests;

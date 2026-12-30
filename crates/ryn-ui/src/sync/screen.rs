@@ -1353,8 +1353,13 @@ impl LibraryWindow {
             return;
         };
         let asked = request.clone();
-        let store = ryn_view::sync::actions::begin_device_option(&open_stores(cx), request);
+        let stores = open_stores(cx);
+        let defaults = &crate::shared::store_orders(cx).device_options;
+        let store = ryn_view::sync::actions::begin_device_option(&stores, defaults, request);
         self.store(None, cx, store, move |view, options, cx| {
+            if asked.key.is_none() {
+                crate::shared::publish(crate::shared::Change::EreaderOptions, cx);
+            }
             if view
                 .state
                 .sync

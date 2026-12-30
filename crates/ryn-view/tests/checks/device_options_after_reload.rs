@@ -106,9 +106,10 @@ fn a_reload_of_the_libraries_puts_the_defaults_only_into_an_e_reader_without_own
         Some(KEY),
         "the click is for the Kobo"
     );
-    let Ok(applied) = begin_device_option(&OpenStores::default(), request.clone())
-        .run(&backend)
-        .unwrap()
+    let Ok(applied) =
+        begin_device_option(&OpenStores::default(), &Default::default(), request.clone())
+            .run(&backend)
+            .unwrap()
     else {
         panic!("toggle_device_option failed");
     };
