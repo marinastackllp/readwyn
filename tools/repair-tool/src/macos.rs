@@ -1,5 +1,5 @@
-//! Between two parts, another session can replace `~/readwyn-check/tree`. A part never tests that
-//! tree: it sends the commit, or reads the marker of the tree first.
+//! Between two parts, another session can replace `~/readwyn-check/tree`, and a test can write into
+//! it. Each part unpacks the tree of the commit again.
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -14,6 +14,7 @@ use crate::detectors::{
     Context, Outcome, diagnostics_or_tail, journeys, machine_failed, part, tail,
 };
 use crate::finding::{Kind, Observation, Why, last_lines};
+use crate::objects;
 use crate::parse;
 use crate::run::{self, Ended};
 use crate::store::{Names, Pass};
@@ -80,8 +81,6 @@ const VM_TEST_FREE_GIB: u64 = 15;
 const DISK: (&str, &str) = ("macos-disk", "full");
 pub const DISK_COMMAND: &str = "tools/land macos-space";
 
-const MARKER: &str = "~/readwyn-check/tree/.repair-commit";
-
 pub static CLIPPY_AND_APP: LazyLock<String> = LazyLock::new(|| {
     format!(
         "cd ~/readwyn-check/tree && {} && {}",
@@ -92,16 +91,11 @@ pub static CLIPPY_AND_APP: LazyLock<String> = LazyLock::new(|| {
 
 /// Without these steps, tests fail in `ryn-core` (the crates of Linux: `fetch` has no `--target`),
 /// `ryn-formats` (`7zz`), `ryn-tts` (espeak-ng), and `ryn-scene3d` (the 3D assets).
-fn finish_tree(commit: &str) -> String {
-    format!(
-        "mkdir -p ~/readwyn-check/dot-tools \
+const FINISH_TREE: &str = "mkdir -p ~/readwyn-check/dot-tools \
          && ln -sfn ~/readwyn-check/dot-tools ~/readwyn-check/tree/.tools \
          && (cd ~/readwyn-check/tree \
          && (command -v 7zz >/dev/null || brew install -q sevenzip) \
-         && cargo +1.97.0 fetch && cargo +1.97.0 run -q -p espeak-build && tools/fetch-tools && tools/fetch-library3d-assets) \
-         && echo {commit} > {MARKER}"
-    )
-}
+         && cargo +1.97.0 fetch && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=$HOME/readwyn-check/target cargo +1.97.0 run -q -p espeak-build && tools/fetch-tools && tools/fetch-library3d-assets)";
 
 fn private_folder(commit: &str) -> String {
     format!("~/.local/share/readwyn-private/{commit}")
@@ -440,8 +434,8 @@ fn clippy(hold: &Hold) -> Outcome {
         not_run(&mut outcome, &why);
         return outcome;
     }
-    let commit = &hold.context.commit;
-    hold.vm("macos-finish-tree", &finish_tree(commit));
+    // On a new VM, the downloads take minutes that the first group of the tests does not have.
+    hold.vm("macos-finish-tree", FINISH_TREE);
     match parse::status(&clippy.text) {
         Some(status) => {
             if status != 0 {
@@ -851,13 +845,7 @@ impl<'a> Hold<'a> {
 
     fn ready_to_build(&self, outcome: &mut Outcome) -> Result<(), Why> {
         disk_outcome(self.space(), outcome)?;
-        let marker = self.vm("macos-marker", &format!("cat {MARKER} 2>/dev/null; true"));
-        if parse::status(&marker.text).is_none() {
-            return Err(self.why_not_ended("the read of the marker of the tree", &marker));
-        }
-        if !marker.text.lines().any(|l| l.trim() == self.context.commit) {
-            self.send()?;
-        }
+        self.send()?;
         self.private_files()
     }
 
@@ -896,8 +884,7 @@ impl<'a> Hold<'a> {
     fn send(&self) -> Result<(), Why> {
         let unpack = format!(
             "rm -rf ~/readwyn-check/tree && mkdir -p ~/readwyn-check/tree \
-             && tar -xmzf - -C ~/readwyn-check/tree && {}",
-            finish_tree(&self.context.commit)
+             && tar -xmzf - -C ~/readwyn-check/tree && {FINISH_TREE}"
         );
         let send = self.send_and_run("macos-send", &unpack, self.left());
         match parse::status(&send.text) {
@@ -910,14 +897,36 @@ impl<'a> Hold<'a> {
         }
     }
 
+    /// `script` reads the `tar.gz` of the tree of the commit from stdin.
     fn send_and_run(&self, label: &str, script: &str, limit: Duration) -> Ended {
-        self.piped(
-            label,
-            "git -C \"$1\" archive --format=tar.gz \"$2\"",
-            &self.context.commit,
-            script,
+        let start = Instant::now();
+        let tree = format!("{}^{{tree}}", self.context.commit);
+        let reply = self.piped(
+            &format!("{label}-ask"),
+            "git -C \"$1\" rev-list --objects --no-object-names \"$2\"",
+            &tree,
+            &objects::ask(),
             limit,
-        )
+        );
+        if parse::status(&reply.text) != Some(0) {
+            return reply;
+        }
+        let list = self.context.logs.join(format!("{label}-missing"));
+        let written = std::fs::write(&list, objects::missing(&reply.text));
+        let id = match written.map_err(|e| format!("{}: {e}", list.display())) {
+            Ok(()) => crate::detect::git(&self.context.tree, &["rev-parse", "--verify", &tree]),
+            Err(why) => Err(why),
+        };
+        match id {
+            Ok(id) => self.piped(
+                label,
+                "git -C \"$1\" pack-objects -q --stdout < \"$2\"",
+                &list.to_string_lossy(),
+                &objects::unpack(&id, script),
+                limit.saturating_sub(start.elapsed()),
+            ),
+            Err(why) => Ended::not_started(self.context.logs.join(format!("{label}.log")), &why),
+        }
     }
 
     /// In `source`, `$1` is the tree of the run and `$2` is `value`.
@@ -1014,3 +1023,7 @@ pub fn watched(script: &str, limit: Duration) -> String {
 #[cfg(test)]
 #[path = "macos_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "macos_send_tests.rs"]
+mod send_tests;

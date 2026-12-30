@@ -402,7 +402,7 @@ fn a_mark_in_the_reader_is_stored_if_an_older_mark_or_colour_hangs() {
 #[test]
 fn the_end_waits_for_covers_that_a_change_of_one_of_the_books_went_past() {
     ryn_test_rules::own_process!();
-    let quit = Quit::after(Duration::from_millis(50));
+    let quit = Quit::after(Duration::from_millis(400));
     let stores = &quit.stores;
     let covers = |books: &[u64]| {
         let books: Vec<_> = books.iter().copied().map(BookId).collect();
@@ -410,12 +410,15 @@ fn the_end_waits_for_covers_that_a_change_of_one_of_the_books_went_past() {
     };
     let each = quit.slow_change("three covers");
     let (goes_past, has_gone_past) = channel();
+    let (begins, has_begun) = channel();
     let running = stores.begin_change_without_limit(covers(&[1, 2, 3]), move |backend| {
+        begins.send(()).unwrap();
         has_gone_past.recv().unwrap();
         each(backend);
     });
     std::thread::spawn(move || running.run(&Library));
-    until_the_other_threads_wait();
+    // `until_the_other_threads_wait` sleeps on macOS: the covers hang before the end begins.
+    has_begun.recv().unwrap();
     let one = quit.change("one cover");
     drop(
         stores.begin_change_without_limit(covers(&[1]), move |backend| {

@@ -271,7 +271,8 @@ fn a_fixture_that_did_not_fit_on_the_disk_is_written_by_the_next_minimize() {
         if let Some(limit) = limit {
             child.env(MINIMIZE_LIMIT, limit);
         }
-        child.status().expect("child").success()
+        // A child that writes to the output of this test gives the log a failed test.
+        child.output().expect("child").status.success()
     };
     let fixtures = || -> Vec<Vec<u8>> {
         fs::read_dir(fixture.root().join("crates/ryn-x/tests/fixtures/fuzz"))
