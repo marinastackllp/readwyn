@@ -197,6 +197,8 @@ pub struct SyncState {
     pub(crate) disconnect_alert: Option<(String, String)>,
     pub show_device_extras: bool,
     pub renaming: Option<String>,
+    /// The keys that got a new name here. A late load can show an old name of them again.
+    pub(crate) renamed: BTreeSet<String>,
     pub eject_offer: Option<String>,
     pub(crate) loads_asked: Asks,
     pub(crate) contents_asked: Asks,
@@ -316,9 +318,10 @@ impl SyncState {
         let key = self.renaming.take()?;
         let name = name.trim();
         let known = self.known.iter_mut().find(|k| k.key == key)?;
-        if name.is_empty() || known.name == name {
+        if name.is_empty() || (known.name == name && !self.renamed.contains(&key)) {
             return None;
         }
+        self.renamed.insert(key.clone());
         let name = name.to_owned();
         Some(DeviceRename {
             key,

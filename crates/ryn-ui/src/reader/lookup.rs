@@ -1110,6 +1110,10 @@ impl ReaderView {
         let t = self.theme;
         (picker && popover.picking).then(|| {
             let mut menu = ui::menu(t, "lookup-sources")
+                .a11y(gpui::A11y::labeled(
+                    gpui::Role::Menu,
+                    popover.lookup.source.clone(),
+                ))
                 .absolute()
                 .left(px(8.))
                 .bottom(px(40.))

@@ -652,6 +652,24 @@ fn a_close_closes_the_reader_of_only_its_book() {
 }
 
 #[test]
+fn a_read_without_a_reader_opens_no_copy_of_a_book_that_is_open_from_its_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    kept_book(&offline);
+    let read = || offline.open_copy(&library(), BookId(1)).unwrap();
+    let is_open = || offline.is_open(&library(), BookId(1));
+    read();
+    assert!(is_open(), "the next calls of the program read the copy");
+    opened(&offline, None);
+    assert!(!is_open());
+    read();
+    assert!(!is_open());
+    offline.reader_closed(&library(), BookId(1));
+    read();
+    assert!(is_open());
+}
+
+#[test]
 fn the_details_of_a_kept_book_show_a_queued_bookmark() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
@@ -902,7 +920,6 @@ fn send_all(offline: &Offline) {
     sent.unwrap();
 }
 
-#[cfg(target_os = "linux")]
 fn opened(offline: &Offline, place: Option<(&ReadingPosition, PlaceChanges)>) {
     let reading = OpenReading {
         comic: false,
@@ -1147,17 +1164,249 @@ fn a_book_that_the_user_keeps_while_its_reader_closes_stays() {
     let (app, folder, _) = settled_at_a_place(dir.path());
     let marker = folder.join("for-reader");
     fs::write(&marker, b"").unwrap();
+    opened(&app, None);
     thread::scope(|scope| {
         let keeps = app.details.lock();
-        let closes = scope.spawn(|| {
-            app.forget_reader_copy(&library(), BookId(1));
-        });
+        let closes = scope.spawn(|| app.reader_closed(&library(), BookId(1)));
         until_the_other_threads_wait();
+        // Else the copy thread, after the removal, would make a copy that no close removes.
+        assert!(!app.is_reading(&library(), BookId(1)));
         fs::remove_file(&marker).unwrap();
         drop(keeps);
         closes.join().unwrap();
     });
     assert_eq!(app.books(&library()), [BookId(1)]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_book_that_the_user_keeps_during_the_removal_of_its_reader_copy_stays() {
+    ryn_test_rules::own_process!();
+    let dir = tempfile::tempdir().unwrap();
+    let (app, folder, detail) = settled_at_a_place(dir.path());
+    fs::write(folder.join("for-reader"), b"").unwrap();
+    let epub = dir.path().join("emma.epub");
+    thread::scope(|scope| {
+        let removal = app.details.lock();
+        let keeps = scope.spawn(|| app.keep_book(&library(), (&detail, 0), &epub, false));
+        until_the_other_threads_wait();
+        fs::remove_dir_all(&folder).unwrap();
+        drop(removal);
+        keeps.join().unwrap().unwrap();
+    });
+    assert_eq!(app.books(&library()), [BookId(1)]);
+    assert_eq!(fs::read(folder.join("book.epub")).unwrap(), b"epub");
+}
+
+#[cfg(target_os = "linux")]
+type Step<'a> = Box<dyn Fn() + 'a>;
+
+#[cfg(target_os = "linux")]
+fn interleavings(lists: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    if lists.iter().all(Vec::is_empty) {
+        return vec![Vec::new()];
+    }
+    let mut all = Vec::new();
+    for (at, list) in lists.iter().enumerate() {
+        let Some((first, rest)) = list.split_first() else {
+            continue;
+        };
+        let mut left = lists.to_vec();
+        left[at] = rest.to_vec();
+        for mut order in interleavings(&left) {
+            order.insert(0, *first);
+            all.push(order);
+        }
+    }
+    all
+}
+
+/// Between the two steps of a keep, which copies the EPUB without a hold, each other step can come.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_book_that_the_user_keeps_stays_in_each_order_of_the_copy_thread_and_the_close() {
+    use std::cell::RefCell;
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Before {
+        NoCopy,
+        CopyOfTheReader,
+        OlderEpub,
+        Kept,
+    }
+    const KEEP: [usize; 2] = [0, 1];
+    const COPY_THREAD: [usize; 2] = [2, 3];
+    const CLOSE: usize = 4;
+    let lists = |user_keeps: bool| {
+        let keep = if user_keeps { KEEP.to_vec() } else { vec![] };
+        [keep, COPY_THREAD.to_vec(), vec![CLOSE]]
+    };
+    let (with_user, without_user) = (interleavings(&lists(true)), interleavings(&lists(false)));
+    assert_eq!((with_user.len(), without_user.len()), (30, 3));
+
+    for before in [
+        Before::NoCopy,
+        Before::CopyOfTheReader,
+        Before::OlderEpub,
+        Before::Kept,
+    ] {
+        for order in with_user.iter().chain(&without_user) {
+            let case = format!("{before:?}, {order:?}");
+            let dir = tempfile::tempdir().unwrap();
+            let (app, folder, detail) = settled_at_a_place(dir.path());
+            let epub = dir.path().join("emma.epub");
+            opened(&app, None);
+            match before {
+                Before::Kept => {}
+                Before::NoCopy => app.forget_book(&library(), BookId(1)).unwrap(),
+                Before::CopyOfTheReader => fs::write(folder.join("for-reader"), b"").unwrap(),
+                Before::OlderEpub => {
+                    fs::write(folder.join("for-reader"), b"").unwrap();
+                    let mut old = detail.clone();
+                    old.files = serde_json::from_value(serde_json::json!([{
+                        "format": "epub", "path": "emma.epub", "content_hash": "older",
+                        "size": 4, "original_name": null,
+                    }]))
+                    .unwrap();
+                    fs::write(folder.join("detail.json"), to_json(&old).unwrap()).unwrap();
+                    fs::write(folder.join("book.epub"), b"older").unwrap();
+                }
+            }
+
+            let copies = [RefCell::new(None), RefCell::new(None)];
+            let begin = |for_reader: bool| {
+                let is_done = app
+                    .keep_files(&library(), (&detail, 0), None, for_reader)
+                    .unwrap();
+                let copy = (!is_done).then(|| app.copy_epub(&library(), &epub).unwrap());
+                *copies[usize::from(for_reader)].borrow_mut() = copy;
+            };
+            let end = |for_reader: bool| {
+                let Some(copy) = copies[usize::from(for_reader)].take() else {
+                    return;
+                };
+                let is_done = app.keep_files(&library(), (&detail, 0), Some(&copy), for_reader);
+                assert!(is_done.unwrap(), "{case}");
+            };
+            let steps: [Step<'_>; 5] = [
+                Box::new(|| begin(false)),
+                Box::new(|| end(false)),
+                Box::new(|| begin(true)),
+                Box::new(|| end(true)),
+                Box::new(|| app.reader_closed(&library(), BookId(1))),
+            ];
+            for step in order {
+                steps[*step]();
+            }
+
+            if order.contains(&KEEP[0]) || before == Before::Kept {
+                assert_eq!(app.books(&library()), [BookId(1)], "{case}");
+                let kept = fs::read(folder.join("book.epub")).unwrap();
+                assert_eq!(kept, b"epub", "{case}");
+                let details = app.copy_detail(&library(), BookId(1));
+                assert_eq!(details.unwrap().files, detail.files, "{case}");
+            } else {
+                assert!(!folder.exists(), "{case}");
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_choice_of_the_user_before_the_hold_of_the_copy_thread_stays() {
+    ryn_test_rules::own_process!();
+    for keeps in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, folder, detail) = settled_at_a_place(dir.path());
+        opened(&app, None);
+        if keeps {
+            fs::write(folder.join("for-reader"), b"").unwrap();
+        }
+        let new_epub = app
+            .copy_epub(&library(), &dir.path().join("emma.epub"))
+            .unwrap();
+        thread::scope(|scope| {
+            let user = app.details.lock();
+            let copies =
+                scope.spawn(|| app.keep_files(&library(), (&detail, 0), Some(&new_epub), true));
+            until_the_other_threads_wait();
+            if keeps {
+                fs::remove_file(folder.join("for-reader")).unwrap();
+            } else {
+                fs::remove_dir_all(&folder).unwrap();
+            }
+            drop(user);
+            assert!(copies.join().unwrap().unwrap());
+        });
+        let kept = !app.books(&library()).is_empty();
+        assert_eq!(kept, keeps, "the user keeps the book: {keeps}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_switch_of_the_server_during_a_keep_leaves_the_copy_with_its_server() {
+    ryn_test_rules::own_process!();
+    for for_reader in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _, detail) = settled_at_a_place(dir.path());
+        app.forget_book(&library(), BookId(1)).unwrap();
+        opened(&app, None);
+        let epub = dir.path().join("emma.epub");
+        thread::scope(|scope| {
+            let hold = app.details.lock();
+            let keeps = scope.spawn(|| app.keep_book(&library(), (&detail, 0), &epub, for_reader));
+            until_the_other_threads_wait();
+            app.set_server(Some("other"));
+            drop(hold);
+            keeps.join().unwrap().unwrap();
+        });
+        assert!(!app.folder_of("other").exists(), "{for_reader}");
+        app.set_server(Some("server"));
+        assert_eq!(app.copies_of(&library()), [BookId(1)], "{for_reader}");
+    }
+}
+
+#[test]
+fn a_reader_copy_that_cannot_become_a_kept_book_gives_the_fault() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    kept_book(&offline);
+    let detail = offline.detail(&library(), BookId(1)).unwrap();
+    let epub = dir.path().join("emma.epub");
+    let folder = offline.book_dir(&library(), BookId(1)).unwrap();
+    let marker = folder.join("for-reader");
+    fs::write(&marker, b"").unwrap();
+    let keep = || offline.keep_book(&library(), (&detail, 0), &epub, false);
+
+    let held = hold(&marker, u32::MAX);
+    keep().unwrap_err();
+    assert!(offline.books(&library()).is_empty());
+    drop(held);
+    keep().unwrap();
+    assert_eq!(offline.books(&library()), [BookId(1)]);
+}
+
+/// The user can keep the book until the thread holds the state of the copy.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_copy_thread_of_the_reader_marks_no_copy_before_it_holds_the_state() {
+    ryn_test_rules::own_process!();
+    let dir = tempfile::tempdir().unwrap();
+    let (app, folder, detail) = settled_at_a_place(dir.path());
+    app.forget_book(&library(), BookId(1)).unwrap();
+    opened(&app, None);
+    let epub = dir.path().join("emma.epub");
+    thread::scope(|scope| {
+        let keeps = app.details.lock();
+        let copies = scope.spawn(|| app.keep_book(&library(), (&detail, 0), &epub, true));
+        until_the_other_threads_wait();
+        let is_marked = folder.join("for-reader").exists();
+        drop(keeps);
+        copies.join().unwrap().unwrap();
+        assert!(!is_marked);
+    });
 }
 
 #[cfg(target_os = "linux")]
@@ -1632,6 +1881,7 @@ fn a_kept_book_waits_for_another_program_that_holds_its_files() {
     fs::write(&file, b"epub").unwrap();
     let book = offline.book_dir(&library(), BookId(1)).unwrap();
 
+    opened(&offline, None);
     let copy = hold(&book.join("book.epub"), 2);
     offline
         .keep_book(&library(), (&detail, 0), &file, true)

@@ -138,7 +138,7 @@ impl LibraryWindow {
     ) {
         let voice = voice.map(|voice| {
             let library = target.library.clone();
-            listen::begin_voice_of_book(&open_stores(cx), library, target.book, Some(voice))
+            listen::begin_voice_of_audiobook(&open_stores(cx), library, target.book, voice)
         });
         let asked = target.clone();
         self.call(
@@ -806,7 +806,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(voice) = self.state.book.take_audiobook_voice(book) else {
+        let Some(voice) = self.state.book.take_audiobook_voice() else {
             return;
         };
         self.stop_audiobook_sample(cx);
@@ -818,7 +818,7 @@ impl LibraryWindow {
             library: shown.library,
             book,
         };
-        self.start_audiobook(target, voice, cx);
+        self.start_audiobook(target, Some(voice), cx);
     }
 }
 

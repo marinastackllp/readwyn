@@ -2555,7 +2555,6 @@ impl ReaderCalls for Client {
 
     fn close_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         let was_offline = self.offline.close_reader(library, book);
-        self.offline.forget_reader_copy(library, book);
         self.offline.reader_closed(library, book);
         if was_offline {
             let _ = self.offline.queue_close(library, book);
