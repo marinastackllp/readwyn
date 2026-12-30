@@ -1,5 +1,6 @@
 client-server-needs-app = { -brand-name } 服务器需要 { -brand-name }.app：macOS 从应用包启动它。
 client-server-did-not-start = { -brand-name } 服务器未能启动。请重试。
+client-server-stopped = { -brand-name } 服务器已停止。请退出 { -brand-name } 并重新打开。
 client-bad-answer = { $name } 发送的回应无法被此版本的 { -brand-name } 读取。请在两台设备上更新 { -brand-name }。
 client-server-did-not-stop = { -brand-name } 服务器无法停止。请在活动监视器中退出它。
 client-server-switch-in-the-app = 请在 { -brand-name } 中开启或关闭 { -brand-name } 服务器：readwyn-cli 不持有书库。
@@ -20,7 +21,7 @@ client-enter-address = 请输入另一台设备的地址。
 client-cant-reach = 无法连接到 { $name }。请检查 { $name } 是否已开机，然后重试。
 client-cant-reach-address = 无法连接到 { $address }。请检查两台设备是否在同一网络中，以及那台设备上的 { -brand-name } 服务器是否已开启。
 client-not-readwyn = 位于 { $address } 的设备没有像 { -brand-name } 服务器那样响应。请检查地址，然后重试。
-client-socket-of-another-user = { $path }：此套接字属于另一个用户
+client-socket-of-another-user = 这台电脑的另一个用户正在运行 { -brand-name } 服务器。
 client-user-not-recognized = { -brand-name } 已在运行，但无法确认此程序的用户。如果此程序以管理员身份运行，请在没有管理员权限的情况下启动它。
 client-stopped-answering = 另一台设备已停止响应
 client-queue-newer = 一项等待发送到另一台设备的更改来自更新版本的 { -brand-name }。请更新 { -brand-name }，以发送这项更改及其后的更改。

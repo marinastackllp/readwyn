@@ -1,5 +1,6 @@
 client-server-needs-app = Serwer { -brand-name } wymaga pakietu { -brand-name }.app: macOS uruchamia serwer z pakietu aplikacji.
 client-server-did-not-start = Serwer { -brand-name } się nie uruchomił. Spróbuj ponownie.
+client-server-stopped = Serwer { -brand-name } się zatrzymał. Zakończ aplikację { -brand-name } i otwórz ją ponownie.
 client-bad-answer = Urządzenie { $name } wysłało odpowiedź, której ta wersja aplikacji { -brand-name } nie może odczytać. Zaktualizuj aplikację { -brand-name } na obu urządzeniach.
 client-server-did-not-stop = Nie udało się zatrzymać serwera { -brand-name }. Zakończ go w aplikacji Monitor aktywności.
 client-server-switch-in-the-app = Włączaj i wyłączaj serwer { -brand-name } w aplikacji { -brand-name }: readwyn-cli nie przechowuje bibliotek.
@@ -20,7 +21,7 @@ client-enter-address = Wpisz adres drugiego urządzenia.
 client-cant-reach = Nie można połączyć się z urządzeniem { $name }. Sprawdź, czy urządzenie { $name } jest włączone, a potem spróbuj ponownie.
 client-cant-reach-address = Nie można połączyć się z adresem { $address }. Sprawdź, czy oba urządzenia są w tej samej sieci i czy serwer { -brand-name } jest tam włączony.
 client-not-readwyn = Urządzenie pod adresem { $address } nie odpowiada tak jak serwer { -brand-name }. Sprawdź adres, a potem spróbuj ponownie.
-client-socket-of-another-user = { $path }: gniazdo należy do innego użytkownika
+client-socket-of-another-user = Inny użytkownik tego komputera uruchomił serwer { -brand-name }.
 client-user-not-recognized = Aplikacja { -brand-name } już działa, ale nie udało się jej sprawdzić użytkownika tego programu. Jeśli ten program działa jako administrator, uruchom go bez uprawnień administratora.
 client-stopped-answering = drugie urządzenie przestało odpowiadać
 client-queue-newer = Zmiana, która czeka na drugie urządzenie, pochodzi z nowszej wersji aplikacji { -brand-name }. Zaktualizuj aplikację { -brand-name }, aby wysłać tę zmianę i kolejne.

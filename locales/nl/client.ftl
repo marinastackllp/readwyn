@@ -1,5 +1,6 @@
 client-server-needs-app = De { -brand-name }-server heeft { -brand-name }.app nodig: macOS start de server vanuit de appbundel.
 client-server-did-not-start = De { -brand-name }-server is niet gestart. Probeer het opnieuw.
+client-server-stopped = De { -brand-name }-server is gestopt. Stop { -brand-name } en open het opnieuw.
 client-bad-answer = { $name } stuurde een antwoord dat deze versie van { -brand-name } niet kan lezen. Werk { -brand-name } op beide apparaten bij.
 client-server-did-not-stop = De { -brand-name }-server is niet gestopt. Stop de server in Activiteitenweergave.
 client-server-switch-in-the-app = Schakel { -brand-name }-server in of uit in { -brand-name }: readwyn-cli beheert de bibliotheken niet.
@@ -20,7 +21,7 @@ client-enter-address = Voer het adres van het andere apparaat in.
 client-cant-reach = Kan { $name } niet bereiken. Controleer of { $name } aanstaat en probeer het opnieuw.
 client-cant-reach-address = Kan { $address } niet bereiken. Controleer of beide apparaten op hetzelfde netwerk zitten en of de { -brand-name }-server daar is ingeschakeld.
 client-not-readwyn = Het apparaat op { $address } reageerde niet zoals een { -brand-name }-server reageert. Controleer het adres en probeer het opnieuw.
-client-socket-of-another-user = { $path }: de socket is van een andere gebruiker
+client-socket-of-another-user = Een andere gebruiker van deze computer voert de { -brand-name }-server uit.
 client-user-not-recognized = { -brand-name } is al actief, maar kon de gebruiker van dit programma niet controleren. Als dit programma als administrator wordt uitgevoerd, start het dan zonder administratorrechten.
 client-stopped-answering = het andere apparaat reageert niet meer
 client-queue-newer = Een wijziging die wacht op het andere apparaat, komt van een nieuwere versie van { -brand-name }. Werk { -brand-name } bij om die wijziging en de wijzigingen erna te versturen.

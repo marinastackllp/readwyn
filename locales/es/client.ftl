@@ -1,5 +1,6 @@
 client-server-needs-app = El servidor de { -brand-name } necesita { -brand-name }.app: macOS lo inicia desde el paquete de la app.
 client-server-did-not-start = No se pudo iniciar el servidor de { -brand-name }. Vuelve a intentarlo.
+client-server-stopped = El servidor de { -brand-name } se detuvo. Sal de { -brand-name } y vuelve a abrir la app.
 client-bad-answer = { $name } envió una respuesta que esta versión de { -brand-name } no puede leer. Actualiza { -brand-name } en los dos dispositivos.
 client-server-did-not-stop = No se pudo detener el servidor de { -brand-name }. Ciérralo desde el Monitor de Actividad.
 client-server-switch-in-the-app = Activa o desactiva el servidor de { -brand-name } en { -brand-name }: readwyn-cli no tiene las bibliotecas.
@@ -20,7 +21,7 @@ client-enter-address = Escribe la dirección del otro dispositivo.
 client-cant-reach = No se puede contactar con { $name }. Comprueba que { $name } esté encendido y vuelve a intentarlo.
 client-cant-reach-address = No se puede contactar con { $address }. Comprueba que los dos dispositivos estén en la misma red y que el servidor de { -brand-name } esté activado allí.
 client-not-readwyn = El dispositivo de { $address } no respondió como responde un servidor de { -brand-name }. Comprueba la dirección y vuelve a intentarlo.
-client-socket-of-another-user = { $path }: el socket pertenece a otro usuario
+client-socket-of-another-user = Otro usuario de este equipo está ejecutando el servidor de { -brand-name }.
 client-user-not-recognized = { -brand-name } ya está en ejecución, pero no pudo comprobar el usuario de este programa. Si este programa se ejecuta como administrador, ábrelo sin permisos de administrador.
 client-stopped-answering = el otro dispositivo dejó de responder
 client-queue-newer = Un cambio que espera al otro dispositivo viene de una versión más reciente de { -brand-name }. Actualiza { -brand-name } para enviarlo junto con los cambios que van después.

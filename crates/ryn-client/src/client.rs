@@ -1004,6 +1004,10 @@ impl Client {
     fn store_failure(&self, address: &str, endpoint: Endpoint, failure: Failure) -> Connection {
         self.leave_remote();
         match failure {
+            stopped @ Failure::ServerStopped { .. } => {
+                let message = stopped.into_error().message;
+                self.store_failure(address, endpoint, Failure::Unreachable(message))
+            }
             Failure::Unreachable(message) => {
                 *self.pending.lock() = None;
                 self.set_state(self.remote_connection(

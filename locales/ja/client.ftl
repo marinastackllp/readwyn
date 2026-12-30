@@ -1,5 +1,6 @@
 client-server-needs-app = { -brand-name }サーバーには{ -brand-name }.appが必要です。macOSはアプリバンドルからサーバーを起動します。
 client-server-did-not-start = { -brand-name }サーバーが起動しませんでした。もう一度お試しください。
+client-server-stopped = { -brand-name }サーバーが停止しました。{ -brand-name }を終了して、もう一度開いてください。
 client-bad-answer = { $name }から、このバージョンの{ -brand-name }では読み取れない応答が届きました。両方のデバイスで{ -brand-name }をアップデートしてください。
 client-server-did-not-stop = { -brand-name }サーバーが停止しませんでした。アクティビティモニタで終了してください。
 client-server-switch-in-the-app = { -brand-name }サーバーのオンとオフは{ -brand-name }で切り替えてください：readwyn-cliはライブラリを保持していません。
@@ -20,7 +21,7 @@ client-enter-address = 相手のデバイスのアドレスを入力してくだ
 client-cant-reach = { $name }に接続できません。{ $name }の電源が入っていることを確認してから、もう一度お試しください。
 client-cant-reach-address = { $address }に接続できません。両方のデバイスが同じネットワーク上にあり、そのデバイスで{ -brand-name }サーバーがオンになっていることを確認してください。
 client-not-readwyn = { $address }のデバイスは、{ -brand-name }サーバーとして応答しませんでした。アドレスを確認してから、もう一度お試しください。
-client-socket-of-another-user = { $path }：このソケットは別のユーザーのものです
+client-socket-of-another-user = このコンピューターの別のユーザーが{ -brand-name }サーバーを実行しています。
 client-user-not-recognized = { -brand-name }はすでに実行中ですが、このプログラムのユーザーを確認できませんでした。このプログラムを管理者として実行している場合は、管理者権限なしで起動してください。
 client-stopped-answering = 相手のデバイスが応答しなくなりました
 client-queue-newer = 相手のデバイスへの送信を待っている変更が、新しいバージョンの{ -brand-name }で作成されています。その変更と以降の変更を送信するには、{ -brand-name }をアップデートしてください。
