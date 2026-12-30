@@ -183,6 +183,10 @@ pub struct Hold {
 }
 
 pub fn hold(path: &Path, stop: &AtomicBool) -> Result<Option<Hold>, String> {
+    hold_while(path, || !stop.load(Ordering::SeqCst))
+}
+
+pub fn hold_while(path: &Path, goes_on: impl Fn() -> bool) -> Result<Option<Hold>, String> {
     let file = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -193,7 +197,7 @@ pub fn hold(path: &Path, stop: &AtomicBool) -> Result<Option<Hold>, String> {
         match file.try_lock() {
             Ok(()) => return Ok(Some(Hold { _file: Some(file) })),
             Err(fs::TryLockError::WouldBlock) => {
-                if stop.load(Ordering::SeqCst) {
+                if !goes_on() {
                     return Ok(None);
                 }
                 std::thread::sleep(HOLD_PAUSE);

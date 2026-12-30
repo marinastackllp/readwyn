@@ -44,6 +44,11 @@ if [[ $store -eq 1 ]]; then
     [[ $knobs -eq 0 ]] || { echo "--store takes no --knobs" >&2; exit 2; }
     arch=$(uname -m)
     [[ "$arch" == arm64 ]] || {
+        # In a Rosetta shell, uname gives x86_64 on a Mac with Apple silicon.
+        if [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" == 1 ]]; then
+            echo "--store builds for Apple silicon only: this shell runs under Rosetta; run the command in a native shell (arch -arm64)" >&2
+            exit 2
+        fi
         echo "--store builds for Apple silicon only: this Mac is $arch; build on a Mac with Apple silicon" >&2
         exit 2
     }

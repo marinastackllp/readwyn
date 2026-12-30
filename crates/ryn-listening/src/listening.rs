@@ -24,6 +24,7 @@ use ryn_tts::text::{Sentence, chapter_sentences_for, join_for_voices};
 use serde::{Deserialize, Serialize};
 
 use crate::narration::{BookNarration, KnownNarrations, LastNarration};
+use crate::wanted::Wanted;
 use ryn_host::downloads::{self, End, Job as PackJob, file_len, part_of};
 use ryn_host::shared_work::{Elsewhere, SharedWork};
 use ryn_host::{Host, config};
@@ -57,6 +58,14 @@ pub struct Listening {
 
 #[derive(Debug, Clone, Copy)]
 pub struct StartTicket(u64);
+
+/// Take it before the read of the voice: a slow read can end after a newer creation started.
+#[derive(Debug, Clone)]
+pub struct CreationTicket {
+    number: u64,
+    library: LibraryId,
+    book: BookId,
+}
 
 struct Active {
     running: Arc<Running>,
@@ -112,6 +121,8 @@ impl Running {
 
 #[derive(Clone)]
 struct BookJob {
+    run: u64,
+    voice: &'static str,
     stop: Arc<AtomicBool>,
     progress: Arc<Progress>,
     failed: Arc<Mutex<Option<String>>>,
@@ -126,13 +137,17 @@ impl BookJob {
 
 #[derive(Serialize, Deserialize)]
 struct Making {
+    run: u64,
+    voice: String,
     percent: u32,
     seconds_left: Option<u64>,
 }
 
 impl Making {
-    fn of(progress: &Progress) -> Making {
+    fn of(run: u64, voice: &str, progress: &Progress) -> Making {
         Making {
+            run,
+            voice: voice.to_owned(),
             percent: progress.percent(),
             seconds_left: progress.seconds_left(),
         }
@@ -146,11 +161,11 @@ fn shared_work(host: &dyn Host, library: &LibraryId, book: BookId) -> SharedWork
 }
 
 /// Without the lock, only the other processes do not see the work.
-fn hold(work: &SharedWork, stop: &AtomicBool) -> Option<downloads::Hold> {
+fn hold(work: &SharedWork, goes_on: impl Fn() -> bool) -> Option<downloads::Hold> {
     let folder = work.lock().parent().unwrap_or(work.lock());
     fs::create_dir_all(folder)
         .map_err(|e| e.to_string())
-        .and_then(|()| downloads::hold(work.lock(), stop))
+        .and_then(|()| downloads::hold_while(work.lock(), goes_on))
         .unwrap_or_else(|error| {
             log::warn!("the lock of an audiobook: {error}");
             None
@@ -1226,7 +1241,7 @@ impl Listening {
         let job = self.book_job(library, book);
         let mut failed = job.as_ref().and_then(|job| job.failed.lock().clone());
         let making = match job.filter(BookJob::runs) {
-            Some(job) => Some(Making::of(&job.progress)),
+            Some(job) => Some(Making::of(job.run, job.voice, &job.progress)),
             None => match shared_work(host, library, book).elsewhere() {
                 Some(Elsewhere::Runs(making)) => {
                     self.audiobooks.lock().remove(&(library.clone(), book));
@@ -1243,6 +1258,7 @@ impl Listening {
             return AudiobookState::Creating {
                 percent: making.percent,
                 seconds_left: making.seconds_left,
+                voice_id: making.voice,
                 voice,
                 automatic,
             };
@@ -1289,11 +1305,23 @@ impl Listening {
         }
     }
 
-    pub fn create_audiobook_with(
+    pub fn begin_creation(
         &self,
         host: &dyn Host,
         library: &LibraryId,
         book: BookId,
+    ) -> CreationTicket {
+        CreationTicket {
+            number: Wanted::of(&shared_work(host, library, book)).next(),
+            library: library.clone(),
+            book,
+        }
+    }
+
+    pub fn create_audiobook_with(
+        &self,
+        host: &dyn Host,
+        ticket: CreationTicket,
         fetch: Fetch,
         language: Option<&str>,
         book_voice: Option<&BookVoice>,
@@ -1303,42 +1331,44 @@ impl Listening {
             .listening_voice(host, language, book_voice)
             .ok_or_else(|| ApiError::invalid(text!("core-voice-none-for-book")))?;
         let pack = catalog::pack(spec.pack).ok_or_else(|| not_found(spec.pack))?;
-        let key = (library.clone(), book);
-        let work = shared_work(host, library, book);
-        let job = {
-            let mut jobs = self.audiobooks.lock();
-            if jobs.get(&key).is_some_and(BookJob::runs)
-                || matches!(work.elsewhere::<Making>(), Some(Elsewhere::Runs(_)))
-            {
-                return Ok(());
-            }
-            let job = BookJob {
-                stop: Arc::new(AtomicBool::new(false)),
-                progress: Arc::new(Progress::default()),
-                failed: Arc::new(Mutex::new(None)),
-            };
-            jobs.insert(key.clone(), job.clone());
-            job
-        };
-        let folder = Folder::new(self.audiobook_folder(host, library, book));
+        let CreationTicket {
+            number,
+            library,
+            book,
+        } = ticket;
+        let work = shared_work(host, &library, book);
+        let folder = Folder::new(self.audiobook_folder(host, &library, book));
         let stamp = pack.audio_stamp();
-        if audiobook::manifest(&folder).is_some_and(|m| m.voice != spec.id)
-            || audiobook::kept(&folder).is_some_and(|k| !k.is_of(spec.id, &stamp))
-        {
-            let _ = fs::remove_dir_all(folder.dir());
+        let wanted = Wanted::of(&work);
+        let key = (library, book);
+        let mut jobs = self.audiobooks.lock();
+        let own = jobs.get(&key).filter(|job| job.runs());
+        let works = match own.map(|job| (job.run, job.voice.to_owned())) {
+            None => match work.elsewhere::<Making>() {
+                Some(Elsewhere::Runs(making)) => Some((making.run, making.voice)),
+                _ => None,
+            },
+            own => own,
+        };
+        let same = works
+            .filter(|(run, voice)| voice == spec.id && wanted.names(*run))
+            .map(|(run, _)| run);
+        if !wanted.apply(number, same.or(Some(number))) || same.is_some() {
+            return Ok(());
         }
-        let fresh = !folder.dir().exists();
-        if let Err(e) = make_audiobook_folder(folder.dir()) {
-            let mut jobs = self.audiobooks.lock();
-            if jobs
-                .get(&key)
-                .is_some_and(|j| Arc::ptr_eq(&j.stop, &job.stop))
-            {
-                jobs.remove(&key);
-            }
-            return Err(e);
+        work.stop_if(|| wanted.is_last(number));
+        make_audiobook_folder(folder.dir())?;
+        let job = BookJob {
+            run: number,
+            voice: spec.id,
+            stop: Arc::new(AtomicBool::new(false)),
+            progress: Arc::new(Progress::default()),
+            failed: Arc::new(Mutex::new(None)),
+        };
+        if let Some(old) = jobs.insert(key.clone(), job.clone()) {
+            old.stop.store(true, Ordering::SeqCst);
         }
-        sweep_audiobook(folder.dir());
+        drop(jobs);
         let loader = self.voice_maker_for(host, spec);
         let others = self.other_voices(host, language);
         let book_text = FetchBook::new(fetch, language, pack.engine, &others);
@@ -1352,25 +1382,43 @@ impl Listening {
                     voice: spec.id.to_owned(),
                     model: pack.model.to_owned(),
                 };
-                let held = hold(&work, &job.stop);
-                let shares = held.is_some() && !job.stop.load(Ordering::SeqCst);
-                let sharing = shares.then(|| {
+                let goes_on = || !job.stop.load(Ordering::SeqCst) && wanted.names(number);
+                let held = hold(&work, goes_on);
+                let sharing = held.is_some().then(|| {
                     let progress = job.progress.clone();
-                    work.share(move || Making::of(&progress), job.stop.clone())
+                    let making = move || Making::of(number, spec.id, &progress);
+                    work.share(making, job.stop.clone())
                 });
-                let result = audiobook::create(Job {
-                    book: &book_text,
-                    folder: &folder,
-                    voice: spec.id,
-                    revision: &stamp,
-                    mark: &mark,
-                    loader,
-                    others,
-                    cache: Some(&cache),
-                    stop: &job.stop,
-                    progress: &job.progress,
-                });
+                // After the share: a newer request of another process stops only a run that it sees.
+                let fresh = goes_on()
+                    .then(|| begin_in(&folder, spec.id, &stamp))
+                    .transpose();
+                let result = match &fresh {
+                    Ok(Some(_)) => audiobook::create(Job {
+                        book: &book_text,
+                        folder: &folder,
+                        voice: spec.id,
+                        revision: &stamp,
+                        mark: &mark,
+                        loader,
+                        others,
+                        cache: Some(&cache),
+                        stop: &job.stop,
+                        progress: &job.progress,
+                    }),
+                    Ok(None) => Ok(Outcome::Stopped),
+                    Err(error) => Err(error.message.clone()),
+                };
                 let result = at_its_place(result, &folder);
+                let result = if goes_on() {
+                    result
+                } else {
+                    if held.is_some() {
+                        // A removal can end before this run makes its folder.
+                        let _ = fs::remove_dir(folder.dir());
+                    }
+                    Ok(Outcome::Stopped)
+                };
                 if let Some(sharing) = sharing {
                     sharing.end(result.as_ref().err().map(String::as_str));
                 }
@@ -1391,12 +1439,14 @@ impl Listening {
                         // it.
                         let rolls_back = ryn_api::fault::is_file_fault(&message)
                             || audiobook::kept(&folder).is_none();
-                        let removed =
-                            if fresh && rolls_back && audiobook::manifest(&folder).is_none() {
-                                rename_away(folder.dir()).ok().flatten()
-                            } else {
-                                None
-                            };
+                        let removed = if fresh == Ok(Some(true))
+                            && rolls_back
+                            && audiobook::manifest(&folder).is_none()
+                        {
+                            rename_away(folder.dir()).ok().flatten()
+                        } else {
+                            None
+                        };
                         *job.failed.lock() = Some(message);
                         drop(jobs);
                         if let Some(removed) = removed {
@@ -1412,20 +1462,26 @@ impl Listening {
         Ok(())
     }
 
-    pub fn stop_audiobook_of(&self, host: &dyn Host, library: &LibraryId, book: BookId) {
+    pub fn stop_audiobook_of(&self, host: &dyn Host, library: &LibraryId, book: BookId) -> u64 {
+        let work = shared_work(host, library, book);
+        let wanted = Wanted::of(&work);
+        let number = wanted.next();
+        wanted.apply(number, None);
         if let Some(job) = self.audiobooks.lock().remove(&(library.clone(), book)) {
             job.stop.store(true, Ordering::SeqCst);
         }
-        shared_work(host, library, book).stop();
+        work.stop_if(|| wanted.is_last(number));
+        number
     }
 
     /// Waits only for another process: its next sentence can make the folder again.
-    fn end_audiobook_of(&self, host: &dyn Host, library: &LibraryId, book: BookId) {
+    fn end_audiobook_of(&self, host: &dyn Host, library: &LibraryId, book: BookId) -> u64 {
         let own = self.book_job(library, book).is_some_and(|job| job.runs());
-        self.stop_audiobook_of(host, library, book);
+        let number = self.stop_audiobook_of(host, library, book);
         if !own {
-            shared_work(host, library, book).stop_and_wait(STOP_WAIT);
+            shared_work(host, library, book).wait_for_the_end(STOP_WAIT);
         }
+        number
     }
 
     pub fn remove_audiobook_of(
@@ -1434,10 +1490,14 @@ impl Listening {
         library: &LibraryId,
         book: BookId,
     ) -> ApiResult<()> {
-        self.end_audiobook_of(host, library, book);
+        let number = self.end_audiobook_of(host, library, book);
         let folder = self.audiobook_folder(host, library, book);
         if let Some(parent) = folder.parent() {
             sweep_removed_in(parent);
+        }
+        // The user can create the audiobook again while the removal waits.
+        if Wanted::of(&shared_work(host, library, book)).has_run_after(number) {
+            return Ok(());
         }
         remove_folder(&folder)
     }
@@ -1520,6 +1580,19 @@ fn at_its_place(result: Result<Outcome, String>, folder: &Folder) -> Result<Outc
     }
 }
 
+/// Call it only with the lock of the audiobook: a run that stops still writes its last sentence.
+/// `true` if no audio of an earlier run is there.
+fn begin_in(folder: &Folder, voice: &str, stamp: &str) -> ApiResult<bool> {
+    if audiobook::manifest(folder).is_some_and(|m| m.voice != voice)
+        || audiobook::kept(folder).is_some_and(|k| !k.is_of(voice, stamp))
+    {
+        remove_folder(folder.dir())?;
+    }
+    make_audiobook_folder(folder.dir())?;
+    sweep_audiobook(folder.dir());
+    Ok(fs::read_dir(folder.dir()).is_ok_and(|mut files| files.next().is_none()))
+}
+
 fn make_audiobook_folder(dir: &Path) -> ApiResult<()> {
     config::make_folders(dir, 3)
 }
@@ -1539,7 +1612,11 @@ fn rename_away(dir: &Path) -> ApiResult<Option<PathBuf>> {
         return Ok(None);
     }
     let removed = parent.join(ryn_api::fs_temp::temporary_name(&name.to_string_lossy()));
-    ryn_api::fs_retry::rename(dir, &removed).map_err(|e| audiobook_stays(dir, &e))?;
+    match ryn_api::fs_retry::rename(dir, &removed) {
+        // A run that stops can take its empty folder away after the check.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        renamed => renamed.map_err(|e| audiobook_stays(dir, &e))?,
+    }
     ryn_api::fs_temp::sync_folder_checked(parent).map_err(|e| audiobook_stays(parent, &e))?;
     Ok(Some(removed))
 }
