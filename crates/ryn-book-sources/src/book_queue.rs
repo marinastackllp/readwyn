@@ -44,6 +44,16 @@ struct Shared {
     libraries: Mutex<Option<Weak<dyn QueueLibraries>>>,
 }
 
+impl Drop for QueueFields {
+    /// The thread of a worker without work can hold `Shared` a moment longer, and the lock with it.
+    fn drop(&mut self) {
+        let mut held = self.0.live.lock();
+        if held.as_ref().is_some_and(|live| !live.works) {
+            *held = None;
+        }
+    }
+}
+
 struct Live {
     file: QueueFile,
     folder: QueueFolder,
@@ -204,6 +214,16 @@ impl Live {
             }
         }
         self.remove_unneeded(&work.book.epub.sha256);
+        // Not in a later step: a user who sees the end can start the next download at once.
+        if self.saved.state() != BookQueueState::Running {
+            self.rest();
+        }
+    }
+
+    /// The worker must not touch the queue after this: the next change can start another worker.
+    fn rest(&mut self) {
+        self.works = false;
+        self.speed = None;
     }
 
     fn fail(&mut self, books: Vec<Serial>, fault: BookQueueFault) {
@@ -435,9 +455,7 @@ impl dyn BookSourcesHost + '_ {
                 _ => Ok(()),
             },
         };
-        if live.saved.state() == BookQueueState::Idle && !live.works {
-            *held = None;
-        }
+        close_if_empty(&mut held);
         self.work(&mut held)?;
         changed
     }
@@ -491,6 +509,13 @@ impl Shared {
     }
 }
 
+fn close_if_empty(held: &mut Option<Live>) {
+    let empty = |live: &Live| !live.works && live.saved.state() == BookQueueState::Idle;
+    if held.as_ref().is_some_and(empty) {
+        *held = None;
+    }
+}
+
 struct Worker {
     shared: Arc<Shared>,
     http: Arc<dyn HttpClient>,
@@ -503,8 +528,14 @@ impl Worker {
             // A file that breaks a parser must not stop the other books.
             let outcome = ryn_host::contained(|| self.bring(&work))
                 .unwrap_or(Outcome::Failed(BookQueueFault::LibraryRefused));
-            if let Some(live) = self.shared.live.lock().as_mut() {
-                live.end(&work, outcome);
+            let mut held = self.shared.live.lock();
+            let Some(live) = held.as_mut() else {
+                return;
+            };
+            live.end(&work, outcome);
+            if !live.works {
+                close_if_empty(&mut held);
+                return;
             }
         }
     }
@@ -529,11 +560,8 @@ impl Worker {
                 })
             });
         let Some(work) = next else {
-            live.works = false;
-            live.speed = None;
-            if live.saved.state() == BookQueueState::Idle {
-                *held = None;
-            }
+            live.rest();
+            close_if_empty(&mut held);
             return None;
         };
         live.present = Some(Present {

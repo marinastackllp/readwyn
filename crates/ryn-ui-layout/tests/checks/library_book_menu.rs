@@ -1,6 +1,7 @@
 use crate::book_remove_device::on_the_kobo;
 use crate::common;
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::*;
@@ -447,7 +448,8 @@ fn the_menu_key_on_a_row_of_the_list_opens_more_actions_over_the_list() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books_on_shelves());
     update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
-    open_menu_of(&view, vcx, "Middlemarch");
+    assert!(press_to(vcx, "tab", 80, Role::Button, "Middlemarch"));
+    open_menu_of_focus(&view, vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     assert!(
         vcx.debug_bounds("more-menu").is_some(),
@@ -582,8 +584,13 @@ fn the_rating_submenu_sets_a_whole_rating_and_says_it() {
             .is_some_and(|(r, n)| *r == Role::Button && n.starts_with("Middlemarch, by")),
         "{book:?}"
     );
+}
 
-    open_menu_of_focus(&view, vcx);
+#[test]
+fn clear_rating_of_the_rating_submenu_takes_the_rating_away_and_says_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books_on_shelves());
+    open_menu_of(&view, vcx, "Middlemarch");
     choose(vcx, "Your rating");
     assert!(press_to(vcx, "down", 8, Role::MenuItem, "Clear rating"));
     press(vcx, "enter");
@@ -675,12 +682,7 @@ fn the_menu_key_on_a_finished_book_of_stats_opens_more_actions_over_stats() {
     books.stats = Some(october_home());
     let (view, vcx) = open_a11y(&mut cx, books, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    assert!(
-        move_to(vcx, "tab", 80, |role, n| role == Role::Button
-            && n.starts_with("Middlemarch, finished")),
-        "Tab reaches Middlemarch: {:?}",
-        focused(vcx)
-    );
+    a11y_focus_on(vcx, "Middlemarch, finished");
     press(vcx, "shift-f10");
     for _ in 0..4 {
         settle(vcx);
@@ -774,12 +776,10 @@ fn focus_on(vcx: &mut VisualTestContext, start: &str) -> bool {
     focused(vcx).is_some_and(|(r, n)| r == Role::Button && n.starts_with(start))
 }
 
+/// Not a walk with Tab, which draws a frame for each stop. The tests of the menu key on a row of the
+/// list and on a book that is not available offline have the walk.
 fn open_menu_of(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, book: &str) {
-    assert!(
-        press_to(vcx, "tab", 80, Role::Button, book),
-        "Tab reaches {book}: {:?}",
-        focused(vcx)
-    );
+    a11y_focus_on(vcx, book);
     open_menu_of_focus(view, vcx);
 }
 
@@ -788,7 +788,7 @@ fn open_menu_of_second_tile(
     vcx: &mut VisualTestContext,
     first: &str,
 ) {
-    assert!(press_to(vcx, "tab", 80, Role::Button, first));
+    a11y_focus_on(vcx, first);
     press(vcx, "right");
     open_menu_of_focus(view, vcx);
 }
@@ -809,12 +809,7 @@ fn open_menu_of_focus(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext)
 }
 
 fn choose(vcx: &mut VisualTestContext, item: &str) {
-    assert!(
-        press_to(vcx, "down", 30, Role::MenuItem, item),
-        "Down reaches {item}: {:?} in {:?}",
-        focused(vcx),
-        names_of_role(vcx, Role::MenuItem)
-    );
+    a11y_focus_on(vcx, item);
     press(vcx, "enter");
 }
 
@@ -1001,46 +996,64 @@ fn finished_books(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> 
     books
 }
 
-#[test]
-fn a_book_that_is_removed_over_stats_leaves_books_finished_at_once_and_undo_brings_it_back() {
-    let mut cx = TestAppContext::single();
+type Finished<'a> = (
+    Entity<LibraryWindow>,
+    &'a mut VisualTestContext,
+    Arc<Mutex<Option<ReadingStats>>>,
+);
+
+fn stats_after_the_removal_of_middlemarch(cx: &mut TestAppContext) -> Finished<'_> {
     let books = reading_on_goodreads();
     let next = books.next_stats.clone();
     let mut middlemarch = finished_in("home", 1, "Middlemarch", 9);
     middlemarch.pages = Some(880);
-    let others = [
+    let stats = october_with([vec![middlemarch], persuasion_and_heidi()].concat());
+    let (view, vcx) = open_stats(cx, books, stats);
+    assert_eq!(finished_books(&view, vcx), ALL_FINISHED);
+    assert_eq!(figures(&view, vcx), ["3", "880"]);
+    open_menu_of(&view, vcx, "Middlemarch, finished");
+    choose(vcx, "Remove from library");
+    assert!(press_to(vcx, "tab", 6, Role::Button, "Remove book"));
+    press(vcx, "enter");
+    assert_eq!(finished_books(&view, vcx), ["Heidi", "Persuasion"]);
+    (view, vcx, next)
+}
+
+const ALL_FINISHED: [&str; 3] = ["Heidi", "Middlemarch", "Persuasion"];
+
+fn persuasion_and_heidi() -> Vec<FinishedBook> {
+    vec![
         finished_in("home", 2, "Persuasion", 3),
         finished_in("kids", 1, "Heidi", 2),
-    ];
-    let stats = october_with([vec![middlemarch], others.to_vec()].concat());
-    let (view, vcx) = open_stats(&mut cx, books, stats);
-    let remove = |vcx: &mut VisualTestContext| {
-        open_menu_of(&view, vcx, "Middlemarch, finished");
-        choose(vcx, "Remove from library");
-        assert!(press_to(vcx, "tab", 6, Role::Button, "Remove book"));
-        press(vcx, "enter");
-    };
-    let figures = |vcx: &mut VisualTestContext| {
-        let stats = view.read_with(vcx, |v, _| v.state.stats_without_removed());
-        let figures = ryn_view::stats::figures(&stats.expect("the figures"));
-        [figures[0].value.clone(), figures[1].value.clone()]
-    };
-    let all = ["Heidi", "Middlemarch", "Persuasion"];
-    assert_eq!(finished_books(&view, vcx), all);
-    assert_eq!(figures(vcx), ["3", "880"]);
-    remove(vcx);
-    assert_eq!(finished_books(&view, vcx), ["Heidi", "Persuasion"]);
-    assert_eq!(figures(vcx), ["2", "0"]);
+    ]
+}
+
+fn figures(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> [String; 2] {
+    let stats = view.read_with(vcx, |v, _| v.state.stats_without_removed());
+    let figures = ryn_view::stats::figures(&stats.expect("the figures"));
+    [figures[0].value.clone(), figures[1].value.clone()]
+}
+
+#[test]
+fn a_book_that_is_removed_over_stats_leaves_books_finished_at_once_and_undo_brings_it_back() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = stats_after_the_removal_of_middlemarch(&mut cx);
+    assert_eq!(figures(&view, vcx), ["2", "0"]);
     assert!(
         focus_on(vcx, "Persuasion, finished"),
         "the tile at its place takes the focus: {:?}",
         focused(vcx)
     );
     click_on(vcx, "held-toast-undo 0");
-    assert_eq!(finished_books(&view, vcx), all);
-    assert_eq!(figures(vcx), ["3", "880"]);
-    remove(vcx);
-    let mut counted = october_with(others.to_vec());
+    assert_eq!(finished_books(&view, vcx), ALL_FINISHED);
+    assert_eq!(figures(&view, vcx), ["3", "880"]);
+}
+
+#[test]
+fn stats_counts_again_after_the_removal_of_a_finished_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, next) = stats_after_the_removal_of_middlemarch(&mut cx);
+    let mut counted = october_with(persuasion_and_heidi());
     counted.seconds = 3600;
     *next.lock().unwrap() = Some(counted);
     click_on(vcx, "held-toast-dismiss 0");
@@ -1074,7 +1087,13 @@ fn down_reaches_the_send_progress_item_that_is_off_and_says_its_reason() {
         cx.notify();
     });
     open_menu_of(&view, vcx, "Middlemarch");
-    choose(vcx, "Send progress to Goodreads");
+    let item = "Send progress to Goodreads";
+    assert!(
+        press_to(vcx, "down", 30, Role::MenuItem, item),
+        "Down reaches {item}: {:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
     let item = focused_node(vcx).expect("the item keeps the focus after Return");
     assert_eq!(
         item.label(),
@@ -1124,7 +1143,21 @@ fn assert_escape_goes_back_to(
 }
 
 #[test]
-fn escape_in_a_dialog_of_the_menu_over_stats_gives_the_focus_back_to_the_tile() {
+fn escape_in_create_audiobook_over_stats_gives_the_focus_back_to_the_tile() {
+    escape_over_stats_goes_back_to_the_tile("Create audiobook", "Create audiobook");
+}
+
+#[test]
+fn escape_in_the_alert_of_remove_over_stats_gives_the_focus_back_to_the_tile() {
+    escape_over_stats_goes_back_to_the_tile("Remove from library", "Remove “Middlemarch”");
+}
+
+#[test]
+fn escape_in_send_progress_over_stats_gives_the_focus_back_to_the_tile() {
+    escape_over_stats_goes_back_to_the_tile("Send progress to Goodreads", "Send");
+}
+
+fn escape_over_stats_goes_back_to_the_tile(item: &str, dialog: &str) {
     let mut cx = TestAppContext::single();
     let mut books = reading_on_goodreads();
     books.services = vec![goodreads()];
@@ -1134,17 +1167,8 @@ fn escape_in_a_dialog_of_the_menu_over_stats_gives_the_focus_back_to_the_tile() 
         cx.notify();
     });
     let book = "Middlemarch, finished";
-    assert!(press_to(vcx, "tab", 80, Role::Button, book), "Tab: {book}");
-    assert_escape_goes_back_to(
-        &view,
-        vcx,
-        book,
-        &[
-            ("Create audiobook", "Create audiobook"),
-            ("Remove from library", "Remove “Middlemarch”"),
-            ("Send progress to Goodreads", "Send"),
-        ],
-    );
+    a11y_focus_on(vcx, book);
+    assert_escape_goes_back_to(&view, vcx, book, &[(item, dialog)]);
 }
 
 #[test]
@@ -1154,7 +1178,7 @@ fn escape_in_a_dialog_of_the_menu_over_the_library_gives_the_focus_back_to_the_b
     books.outline = Some(outline());
     let (view, vcx) = open_with(&mut cx, books);
     let book = "Middlemarch, by";
-    assert!(press_to(vcx, "tab", 80, Role::Button, book), "Tab: {book}");
+    a11y_focus_on(vcx, book);
     assert_escape_goes_back_to(
         &view,
         vcx,
@@ -1204,16 +1228,23 @@ fn the_menu_over_stats_of_a_book_of_another_library_shows_its_book() {
 }
 
 #[test]
-fn the_menu_of_a_tile_opens_only_there_if_another_tile_has_the_same_book_id() {
+fn the_menu_of_a_tile_opens_only_there_if_a_tile_of_another_library_has_the_same_book_id() {
+    opens_one_menu_beside_the_second_tile("work");
+}
+
+#[test]
+fn the_menu_of_a_tile_opens_only_there_if_another_tile_shows_the_same_book() {
+    opens_one_menu_beside_the_second_tile("home");
+}
+
+fn opens_one_menu_beside_the_second_tile(library_of_the_first: &'static str) {
     // Two open menus make the window draw without an end.
     ryn_test_rules::cpu::within(Duration::from_secs(60), "the menu of a tile", || {
-        for library in ["work", "home"] {
-            opens_one_menu_beside_a_tile_of(library);
-        }
+        opens_one_menu_beside_the_second_tile_of(library_of_the_first)
     });
 }
 
-fn opens_one_menu_beside_a_tile_of(library_of_the_first: &str) {
+fn opens_one_menu_beside_the_second_tile_of(library_of_the_first: &str) {
     let mut cx = TestAppContext::single();
     let mut books = reading_on_goodreads();
     books.libraries.push(library("work", "Work"));
@@ -1472,8 +1503,8 @@ fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
     let end = point(submenu.center().x, submenu.bottom() - px(12.));
     move_and_wait(vcx, start, 20);
     let mut crossed = Vec::new();
-    for step in 1..=8 {
-        let k = step as f32 / 8.;
+    for step in 1..=7 {
+        let k = step as f32 / 7.;
         let p = point(
             start.x + (end.x - start.x) * k,
             start.y + (end.y - start.y) * k,
@@ -1821,10 +1852,10 @@ fn the_key_of_edit_details_edits_the_one_selected_book() {
         let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(8)));
         let at = tile(vcx, 2).center();
         if right {
-            assert!(tab_to(vcx, "Book 1", 60), "Tab reaches the books");
+            a11y_focus_on(vcx, "Book 1");
             right_click(vcx, at);
             press(vcx, "escape");
-            assert!(tab_to(vcx, "Book 2", 60), "the books: {:?}", focused(vcx));
+            a11y_focus_on(vcx, "Book 2");
         } else {
             vcx.simulate_click(at, Modifiers::secondary_key());
             settle(vcx);

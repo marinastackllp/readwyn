@@ -1114,6 +1114,20 @@ fn assert_under(vcx: &mut VisualTestContext, above: &'static str, under: &'stati
     );
 }
 
+const FACTS_LEAST: f32 = 78. + 8. + 70.;
+
+fn set_copies(v: &mut LibraryWindow, copies: u64) {
+    let group = &mut v.state.health.health.as_mut().unwrap().duplicates[0];
+    let book = group.books[0].clone();
+    group.books = (0..copies)
+        .map(|n| {
+            let mut book = book.clone();
+            book.row.id = BookId(n + 1);
+            book
+        })
+        .collect();
+}
+
 #[test]
 fn each_copy_of_a_large_group_has_room_for_its_facts() {
     const FACTS: [&str; 6] = [
@@ -1124,37 +1138,18 @@ fn each_copy_of_a_large_group_has_room_for_its_facts() {
         "health-facts 0 4",
         "health-facts 0 5",
     ];
-    const KEEPS: [&str; 6] = [
-        "merge-keep 0",
-        "merge-keep 1",
-        "merge-keep 2",
-        "merge-keep 3",
-        "merge-keep 4",
-        "merge-keep 5",
-    ];
-    let facts_least = 78. + 8. + 70.;
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_health(&mut cx, panel());
     for copies in [3, 4, 5, 6] {
         update(&view, vcx, |v, _, cx| {
-            v.state.health.sheet = None;
-            let group = &mut v.state.health.health.as_mut().unwrap().duplicates[0];
-            let book = group.books[0].clone();
-            group.books = (0..copies)
-                .map(|n| {
-                    let mut book = book.clone();
-                    book.row.id = BookId(n + 1);
-                    book
-                })
-                .collect();
+            set_copies(v, copies);
             cx.notify();
         });
-        settle(vcx);
         let group = bounds(vcx, "health-group 0");
         for name in &FACTS[..copies as usize] {
             let facts = bounds(vcx, name);
             assert!(
-                f(facts.size.width) >= facts_least,
+                f(facts.size.width) >= FACTS_LEAST,
                 "{copies} copies, {name}: {facts:?}"
             );
             assert!(
@@ -1165,7 +1160,27 @@ fn each_copy_of_a_large_group_has_room_for_its_facts() {
         for (above, under) in FACTS.iter().zip(&FACTS[3..copies as usize]) {
             assert_under(vcx, above, under);
         }
-        update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
+    }
+}
+
+#[test]
+fn each_copy_in_the_merge_sheet_of_a_large_group_has_room_for_its_facts() {
+    const KEEPS: [&str; 6] = [
+        "merge-keep 0",
+        "merge-keep 1",
+        "merge-keep 2",
+        "merge-keep 3",
+        "merge-keep 4",
+        "merge-keep 5",
+    ];
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_health(&mut cx, panel());
+    for copies in [3, 4, 5, 6] {
+        update(&view, vcx, |v, _, cx| {
+            v.state.health.sheet = None;
+            set_copies(v, copies);
+            v.open_duplicate_merge(0, cx);
+        });
         let sheet = bounds(vcx, "health-sheet-sheet");
         for (above, under) in KEEPS.iter().zip(&KEEPS[2..copies as usize]) {
             assert_under(vcx, above, under);
@@ -1173,7 +1188,7 @@ fn each_copy_of_a_large_group_has_room_for_its_facts() {
         for name in &KEEPS[..copies as usize] {
             let card = bounds(vcx, name);
             assert!(
-                f(card.size.width) >= 28. + 60. + 14. + facts_least,
+                f(card.size.width) >= 28. + 60. + 14. + FACTS_LEAST,
                 "{copies} copies, {name}: {card:?}"
             );
             assert!(

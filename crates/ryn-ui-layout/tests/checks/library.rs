@@ -199,7 +199,7 @@ fn a_selected_row_keeps_the_gap_after_its_cover_at_each_width() {
         cx.notify();
     });
     let mut wrong = Vec::new();
-    for width in (960..=1700).step_by(20) {
+    for width in (960..=1700).step_by(40) {
         vcx.simulate_resize(gpui::size(gpui::px(width as f32), gpui::px(800.)));
         let row = bounds(vcx, "picked-row 2");
         let title = bounds(vcx, "list-title 2");

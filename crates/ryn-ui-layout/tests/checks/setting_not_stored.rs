@@ -21,7 +21,9 @@ type Change = fn(&View, &mut VisualTestContext);
 
 const NOT_SAVED: &str = "The setting was not saved. The disk is full.";
 
-const CHANGES: [(&str, Change, &str); 6] = [
+type Changes = [(&'static str, Change, &'static str); 2];
+
+const OF_THE_TEXT: Changes = [
     (
         "the text size",
         |view, vcx| {
@@ -40,6 +42,9 @@ const CHANGES: [(&str, Change, &str); 6] = [
         |_, vcx| click(vcx, Role::Button, "Not now"),
         NOT_SAVED,
     ),
+];
+
+const OF_THE_VOICE: Changes = [
     (
         "the speed of the voice",
         |view, vcx| {
@@ -60,6 +65,9 @@ const CHANGES: [(&str, Change, &str); 6] = [
         },
         NOT_SAVED,
     ),
+];
+
+const OF_THE_FONTS: Changes = [
     (
         "a new font",
         |view, vcx| {
@@ -152,36 +160,86 @@ fn alerts(change: Change, fails: bool, close: bool) -> Vec<String> {
     }
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
-    vcx.executor().advance_clock(Duration::from_secs(20));
+    // An open book looks at the voice each 100 ms, so its time is short.
+    let time = if close { 20 } else { 1 };
+    vcx.executor().advance_clock(Duration::from_secs(time));
     settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.reader.is_none()), close);
     names_of_role(vcx, Role::Alert)
 }
 
-#[test]
-fn a_setting_or_a_font_whose_store_fails_after_the_book_closed_says_so_in_the_window() {
-    ryn_test_rules::own_process!();
+fn closed_book_says_what_fails(changes: Changes) {
     in_english_for_tamil();
-    let shown = CHANGES.map(|(what, change, _)| (what, alerts(change, true, true)));
-    let expected = CHANGES.map(|(what, _, message)| (what, vec![message.to_owned()]));
-    assert_eq!(shown, expected);
+    for (what, change, message) in changes {
+        assert_eq!(alerts(change, true, true), [message], "{what}");
+    }
+}
+
+fn closed_book_says_nothing_of_what_is_stored(changes: Changes) {
+    in_english_for_tamil();
+    for (what, change, _) in changes {
+        assert_eq!(alerts(change, false, true), [""; 0], "{what}");
+    }
 }
 
 #[test]
-fn a_setting_or_a_font_that_is_stored_after_the_book_closed_shows_no_message() {
+fn a_setting_of_the_text_whose_store_fails_after_the_book_closed_says_so_in_the_window() {
     ryn_test_rules::own_process!();
-    in_english_for_tamil();
-    let shown = CHANGES.map(|(what, change, _)| (what, alerts(change, false, true)));
-    assert_eq!(shown, CHANGES.map(|(what, _, _)| (what, Vec::new())));
+    closed_book_says_what_fails(OF_THE_TEXT);
 }
 
 #[test]
-fn a_setting_whose_store_fails_in_the_open_book_says_so_in_the_book() {
+fn a_setting_of_the_voice_whose_store_fails_after_the_book_closed_says_so_in_the_window() {
     ryn_test_rules::own_process!();
+    closed_book_says_what_fails(OF_THE_VOICE);
+}
+
+#[test]
+fn a_font_whose_store_fails_after_the_book_closed_says_so_in_the_window() {
+    ryn_test_rules::own_process!();
+    closed_book_says_what_fails(OF_THE_FONTS);
+}
+
+#[test]
+fn a_setting_of_the_text_that_is_stored_after_the_book_closed_shows_no_message() {
+    ryn_test_rules::own_process!();
+    closed_book_says_nothing_of_what_is_stored(OF_THE_TEXT);
+}
+
+#[test]
+fn a_setting_of_the_voice_that_is_stored_after_the_book_closed_shows_no_message() {
+    ryn_test_rules::own_process!();
+    closed_book_says_nothing_of_what_is_stored(OF_THE_VOICE);
+}
+
+#[test]
+fn a_font_that_is_stored_after_the_book_closed_shows_no_message() {
+    ryn_test_rules::own_process!();
+    closed_book_says_nothing_of_what_is_stored(OF_THE_FONTS);
+}
+
+fn open_book_says_what_fails(changes: &[(&str, Change, &str)]) {
     in_english_for_tamil();
-    // The panel Text shows the error of a new font.
-    let changes = CHANGES.iter().filter(|(what, _, _)| *what != "a new font");
     for (what, change, message) in changes {
         assert_eq!(alerts(*change, true, false), [*message], "{what}");
     }
+}
+
+#[test]
+fn a_setting_of_the_text_whose_store_fails_in_the_open_book_says_so_in_the_book() {
+    ryn_test_rules::own_process!();
+    open_book_says_what_fails(&OF_THE_TEXT);
+}
+
+#[test]
+fn a_setting_of_the_voice_whose_store_fails_in_the_open_book_says_so_in_the_book() {
+    ryn_test_rules::own_process!();
+    open_book_says_what_fails(&OF_THE_VOICE);
+}
+
+#[test]
+fn a_font_whose_remove_fails_in_the_open_book_says_so_in_the_book() {
+    ryn_test_rules::own_process!();
+    // The panel Text shows the error of a new font.
+    open_book_says_what_fails(&OF_THE_FONTS[1..]);
 }

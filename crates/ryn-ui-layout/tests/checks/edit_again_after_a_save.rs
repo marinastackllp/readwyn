@@ -271,8 +271,20 @@ pub fn open_page_of(
     Entity<LibraryWindow>,
     &mut VisualTestContext,
 ) {
+    open_page_with(cx, |_| {})
+}
+
+pub fn open_page_with(
+    cx: &mut TestAppContext,
+    change: fn(&mut BookDetail),
+) -> (
+    Arc<TheLibrary>,
+    Entity<LibraryWindow>,
+    &mut VisualTestContext,
+) {
     let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
     book.tags = vec!["sea".into()];
+    change(&mut book);
     let other = detail(row(2, "Persuasion", &["Jane Austen"]));
     let library = Arc::new(TheLibrary {
         books: Mutex::new(vec![book, other]),
@@ -300,16 +312,22 @@ fn add(form: &mut EditForm, field: Field, name: &str) {
     let _ = form.add_name(&field, name);
 }
 
-fn change(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, change: Change) {
-    view.update_in(vcx, |v, _, cx| {
-        change(v.edit_form_mut().expect("the sheet"));
-        v.edit_changed(cx);
-    });
-}
-
 /// The save ends, and the page did not load the book again yet.
 pub fn save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     view.update_in(vcx, |v, window, cx| v.save_edit(window, cx));
+    until_the_save_ends(view, vcx);
+}
+
+pub fn change_and_save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, change: Change) {
+    view.update_in(vcx, |v, window, cx| {
+        change(v.edit_form_mut().expect("the sheet"));
+        v.edit_changed(cx);
+        v.save_edit(window, cx);
+    });
+    until_the_save_ends(view, vcx);
+}
+
+fn until_the_save_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     while view.read_with(vcx, |v, _| v.edit_open()) {
         assert!(vcx.executor().tick(), "the save does not end");
     }
@@ -319,62 +337,67 @@ pub fn open_edit(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.open_edit(window, cx));
 }
 
+type AfterASave = (&'static str, Change, Change, Stored, &'static str);
+
+const AFTER_A_SAVE: [AfterASave; 6] = [
+    (
+        "tags",
+        |f| add(f, Field::Tags, "tea"),
+        |f| add(f, Field::Tags, "gulls"),
+        |d| d.tags.join(", "),
+        "sea, tea, gulls",
+    ),
+    (
+        "genres",
+        |f| add(f, Field::Genres, "Classics"),
+        |f| add(f, Field::Genres, "Satire"),
+        |d| d.genres.join(", "),
+        "Fiction, Classics, Satire",
+    ),
+    (
+        "authors",
+        |f| add(f, Field::Authors, "Ova Lind"),
+        |f| add(f, Field::Authors, "Ada Pike"),
+        |d| d.row.authors.join(", "),
+        "George Eliot, Ova Lind, Ada Pike",
+    ),
+    (
+        "the series and its number",
+        |f| f.values.series = "Provincial Life".into(),
+        |f| f.values.number = "2".into(),
+        |d| format!("{:?}", d.row.series.as_ref().map(|s| (&s.name, s.index))),
+        r#"Some(("Provincial Life", 2.0))"#,
+    ),
+    (
+        "the description",
+        |f| f.values.description.push_str(" With tea."),
+        |f| f.values.description.push_str(" And gulls."),
+        |d| d.description.clone().unwrap_or_default(),
+        "A short description. With tea. And gulls.",
+    ),
+    (
+        "two fields",
+        |f| f.values.title = "Middlemarch, again".into(),
+        |f| f.values.publisher = "Penguin".into(),
+        |d| format!("{}, {:?}", d.row.title, d.publisher),
+        r#"Middlemarch, again, Some("Penguin")"#,
+    ),
+];
+
 #[test]
 fn a_sheet_that_opens_directly_after_a_save_keeps_the_saved_values() {
-    let cases: [(&str, Change, Change, Stored, &str); 6] = [
-        (
-            "tags",
-            |f| add(f, Field::Tags, "tea"),
-            |f| add(f, Field::Tags, "gulls"),
-            |d| d.tags.join(", "),
-            "sea, tea, gulls",
-        ),
-        (
-            "genres",
-            |f| add(f, Field::Genres, "Classics"),
-            |f| add(f, Field::Genres, "Satire"),
-            |d| d.genres.join(", "),
-            "Fiction, Classics, Satire",
-        ),
-        (
-            "authors",
-            |f| add(f, Field::Authors, "Ova Lind"),
-            |f| add(f, Field::Authors, "Ada Pike"),
-            |d| d.row.authors.join(", "),
-            "George Eliot, Ova Lind, Ada Pike",
-        ),
-        (
-            "the series and its number",
-            |f| f.values.series = "Provincial Life".into(),
-            |f| f.values.number = "2".into(),
-            |d| format!("{:?}", d.row.series.as_ref().map(|s| (&s.name, s.index))),
-            r#"Some(("Provincial Life", 2.0))"#,
-        ),
-        (
-            "the description",
-            |f| f.values.description.push_str(" With tea."),
-            |f| f.values.description.push_str(" And gulls."),
-            |d| d.description.clone().unwrap_or_default(),
-            "A short description. With tea. And gulls.",
-        ),
-        (
-            "two fields",
-            |f| f.values.title = "Middlemarch, again".into(),
-            |f| f.values.publisher = "Penguin".into(),
-            |d| format!("{}, {:?}", d.row.title, d.publisher),
-            r#"Middlemarch, again, Some("Penguin")"#,
-        ),
-    ];
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = open_page_of(&mut cx);
-    for (what, first, second, stored, wanted) in cases {
-        open_edit(&view, vcx);
-        change(&view, vcx, first);
-        save(&view, vcx);
-        open_edit(&view, vcx);
-        change(&view, vcx, second);
-        save(&view, vcx);
-        settle(vcx);
+    open_edit(&view, vcx);
+    change_and_save(&view, vcx, |f| {
+        AFTER_A_SAVE.iter().for_each(|(_, first, ..)| first(f))
+    });
+    open_edit(&view, vcx);
+    change_and_save(&view, vcx, |f| {
+        AFTER_A_SAVE.iter().for_each(|(_, _, second, ..)| second(f))
+    });
+    settle(vcx);
+    for (what, _, _, stored, wanted) in AFTER_A_SAVE {
         assert_eq!(stored(&library.book_now()), wanted, "{what}");
     }
 }
@@ -537,19 +560,20 @@ fn a_sheet_after_a_save_that_failed_shows_what_the_library_holds() {
 
 #[test]
 fn a_sheet_that_opens_while_a_save_runs_waits_for_the_end_of_the_save() {
-    for (answer, slow, wanted) in [
-        (Save::Answers, false, "sea, tea"),
-        (Save::Answers, true, "sea, tea"),
-        (Save::LosesItsAnswer, true, "sea, tea"),
-        (Save::Refused, true, "sea"),
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    open_edit(&view, vcx);
+    for (answer, slow, tag, wanted) in [
+        (Save::Answers, false, "tea", "sea, tea"),
+        (Save::Answers, true, "gulls", "sea, tea, gulls"),
+        (Save::LosesItsAnswer, true, "rain", "sea, tea, gulls, rain"),
+        (Save::Refused, true, "ships", "sea, tea, gulls, rain"),
     ] {
-        let mut cx = TestAppContext::single();
-        let (library, view, vcx) = open_page_of(&mut cx);
         *library.save.lock().unwrap() = answer;
         *library.slow_save.lock().unwrap() = slow.then(|| vcx.executor());
-        open_edit(&view, vcx);
-        add_tag(&view, vcx, "tea");
         view.update_in(vcx, |v, window, cx| {
+            add(v.edit_form_mut().expect("the sheet"), Field::Tags, tag);
+            v.edit_changed(cx);
             v.save_edit(window, cx);
             v.close_edit(window, cx);
         });
@@ -582,19 +606,22 @@ fn a_tag_of_another_computer_between_two_sheets_stays() {
 }
 
 #[test]
-fn the_section_menu_and_the_metadata_search_start_after_the_wait() {
+fn the_section_menu_starts_after_the_wait() {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = open_page_of(&mut cx);
     save_and_keep_the_old_page(&library, &view, vcx, "tea");
     update(&view, vcx, |v, window, cx| v.change_section(window, cx));
     assert_eq!(tags_of_the_sheet(&view, vcx).as_deref(), Some("sea, tea"));
     assert_eq!(view.read_with(vcx, |v, _| v.desk.menu), Some(Menu::Section));
+}
 
-    update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
-    save_and_keep_the_old_page(&library, &view, vcx, "gulls");
+#[test]
+fn the_metadata_search_starts_after_the_wait() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    save_and_keep_the_old_page(&library, &view, vcx, "tea");
     update(&view, vcx, |v, window, cx| v.fetch_into_edit(window, cx));
-    let shown = tags_of_the_sheet(&view, vcx);
-    assert_eq!(shown.as_deref(), Some("sea, tea, gulls"));
+    assert_eq!(tags_of_the_sheet(&view, vcx).as_deref(), Some("sea, tea"));
     assert_eq!(*library.lookups.lock().unwrap(), 1);
 }
 
@@ -613,28 +640,30 @@ fn the_edit_key_on_a_book_of_the_library_after_a_save_shows_the_saved_values() {
 }
 
 #[test]
-fn the_menu_of_a_book_of_the_library_after_a_save_opens_a_sheet_with_the_saved_values() {
+fn edit_details_of_a_book_of_the_library_after_a_save_shows_the_saved_values() {
+    the_menu_after_a_save_shows_the_saved_values("Edit details", 0);
+}
+
+#[test]
+fn fetch_details_of_a_book_of_the_library_after_a_save_shows_the_saved_values() {
+    the_menu_after_a_save_shows_the_saved_values("Fetch details", 1);
+}
+
+fn the_menu_after_a_save_shows_the_saved_values(item: &str, lookups: u32) {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = open_page_of(&mut cx);
-    for (item, tag, wanted, lookups) in [
-        ("Edit details", "tea", "sea, tea", 0),
-        ("Fetch details", "gulls", "sea, tea, gulls", 1),
-    ] {
-        save_and_keep_the_old_page(&library, &view, vcx, tag);
-        update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-        a11y_focus_on(vcx, "Middlemarch");
-        library.loads(Load::Fails);
-        press(vcx, "shift-f10");
-        library.loads(Load::Answers);
-        press_menu_item(vcx, item);
-        let shown = tags_of_the_sheet(&view, vcx);
-        assert_eq!(shown.as_deref(), Some(wanted), "{item}");
-        assert_eq!(*library.lookups.lock().unwrap(), lookups, "{item}");
-        update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
-        let screen = view.read_with(vcx, |v, _| v.state.screen);
-        assert_eq!(screen, Screen::Library, "{item}");
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    }
+    save_and_keep_the_old_page(&library, &view, vcx, "tea");
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    a11y_focus_on(vcx, "Middlemarch");
+    library.loads(Load::Fails);
+    press(vcx, "shift-f10");
+    library.loads(Load::Answers);
+    press_menu_item(vcx, item);
+    assert_eq!(tags_of_the_sheet(&view, vcx).as_deref(), Some("sea, tea"));
+    assert_eq!(*library.lookups.lock().unwrap(), lookups);
+    update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
+    let screen = view.read_with(vcx, |v, _| v.state.screen);
+    assert_eq!(screen, Screen::Library);
 }
 
 /// The menu of a series is a menu of the page of its book, and the page leaves with that menu.
