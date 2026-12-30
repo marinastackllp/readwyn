@@ -984,7 +984,7 @@ fn a_failed_undo_of_a_highlight_and_the_undo_of_not_duplicates_both_work() {
     *fails.lock().unwrap() = true;
     click_on(vcx, "undo-delete");
     *fails.lock().unwrap() = false;
-    let offline = says("The other computer is offline.");
+    let offline = says("The highlight was not restored. The other computer is offline.");
     assert_eq!(toast(&view, vcx), offline);
 
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
