@@ -2,6 +2,7 @@
 title = "Bring your Kindle Vocabulary Builder words to your Mac"
 description = "A Device → Readwyn sync copies the Vocabulary Builder words of a Kindle into My Words on your Mac, for the books that are also in your library, each with its book and first lookup date."
 date = 2026-11-11
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -16,13 +17,13 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-The words that a Kindle collects in its Vocabulary Builder come across to your Mac in one Device → Readwyn sync over a USB cable, for each book that is both on the Kindle and in your library. They land in Readwyn’s My Words, each with the book you met it in and the date you first looked it up. Words from a book in Amazon’s KFX format come too, matched by title and author. Readwyn reads a Kindle only as a drive that the Mac has mounted. [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate app, such as Amazon’s Send to Kindle, for a cable transfer on a Mac, so Readwyn can’t reach those. Models released before 2024, other than the Scribe, need no such app. If you don’t know which model you have, [this is how to find out](/blog/which-kindle-do-i-have/).
+The words that a Kindle collects in its Vocabulary Builder come across to your Mac in one Device → Readwyn sync over a USB cable, for each book that is both on the Kindle and in your library. They land in Readwyn’s My Words, each with the book you met it in and the date you first looked it up. Words from a book in Amazon’s KFX format come too, matched by title and author. Most Kindles that connect over MTP, such as the models released in 2024, hide the folder that holds the list. Readwyn syncs such a Kindle without its words, and the Sync screen names My Words under “Not available on this Kindle”. If you don’t know which model you have, [this is how to find out](/blog/which-kindle-do-i-have/).
 
 ## A list the Kindle writes by itself
 
 Amazon’s [Kindle Paperwhite User’s Guide](https://d1ergij2b6wmg5.cloudfront.net/EM10/Kindle_User_Guide_en-US.pdf) (2nd edition) puts it in one line: “Words you look up in the dictionary are automatically added to Vocabulary Builder.” The same guide has the switch for it under All Settings, Reading Options, Language Learning, and says that no word is added while it’s off. A [Kobo works the other way round](/blog/kobo-my-words-on-mac/) and keeps only the words you choose to save. On a Kindle the list is a record of your lookups, not a selection.
 
-On the Kindle’s drive the whole list is one file, `system/vocabulary/vocab.db`, an SQLite database. Readwyn opens it with a connection that can’t write. One of Readwyn’s tests runs on a real `vocab.db` from a Kindle with firmware 5: all 410 words come out with the time of their first lookup, and the database and its folder are unchanged afterwards.
+On the Kindle the whole list is one file, `system/vocabulary/vocab.db`, an SQLite database. Readwyn opens it with a connection that can’t write. One of Readwyn’s tests runs on a real `vocab.db` from a Kindle with firmware 5: all 410 words come out with the time of their first lookup, and the database and its folder are unchanged afterwards.
 
 Look a word up again in another book a year later and it still arrives once, under the first book and the first date. Nothing else is read: not the usage example that the Kindle shows with a word, and not the mark that says you’re still learning the word or have mastered it.
 

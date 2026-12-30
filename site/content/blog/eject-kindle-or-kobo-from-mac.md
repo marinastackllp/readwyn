@@ -3,7 +3,7 @@ title = "How to eject a Kindle or a Kobo from a Mac"
 description = "Eject it in Finder with File > Eject, the Eject button in the sidebar, or a drag to the Trash. In Readwyn, “Eject device” on the Sync screen waits for a write to end."
 date = 2026-11-11
 authors = ["Siddharth Venu"]
-updated = 2026-12-29
+updated = 2026-12-30
 draft = false
 
 [extra]
@@ -17,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-A Kindle or a Kobo that your Mac shows as a drive is ejected like any other storage device. [Apple’s guide](https://support.apple.com/guide/mac-help/connect-storage-devices-mac-mchl027f1d66/mac) lists three ways: select it and choose File > Eject, click the Eject button beside its name in the Finder sidebar, or drag its icon from the desktop to the Trash. Then unplug the cable. In Readwyn, “Eject device” at the top of the Sync screen ejects it from inside the app, and it waits if Readwyn is still writing to the e-reader. Readwyn works with a Kindle only when the Mac mounts it as a drive, and the Mac doesn’t mount every Kindle: [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate application to transfer files over USB on a Mac, such as Amazon’s own Send to Kindle app. For one of those Kindles there’s nothing to eject in Finder: the same page says to select Disconnect on the Kindle’s screen or to unplug the cable.
+A Kindle or a Kobo that your Mac shows as a drive is ejected like any other storage device. [Apple’s guide](https://support.apple.com/guide/mac-help/connect-storage-devices-mac-mchl027f1d66/mac) lists three ways: select it and choose File > Eject, click the Eject button beside its name in the Finder sidebar, or drag its icon from the desktop to the Trash. Then unplug the cable. In Readwyn, “Eject device” at the top of the Sync screen ejects it from inside the app, and it waits if Readwyn is still writing to the e-reader. The Mac doesn’t mount every Kindle: [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate application to transfer files over USB on a Mac, such as Amazon’s own Send to Kindle app. For one of those Kindles there’s nothing to eject in Finder: the same page says to select Disconnect on the Kindle’s screen or to unplug the cable. Readwyn connects to them over MTP, and its “Eject device” ends that connection.
 
 ## In Finder
 
@@ -33,7 +33,7 @@ The Sync screen has the button for a Kobo and for a Kindle alike.
 
 {{<plate screen="sync" alt="The Sync screen of a Kobo Clara 2E, connected over USB, with the button Eject device at the top right" caption="“Eject device”, at the top right of the Sync screen" />}}
 
-When the eject is done, a message names the e-reader: “Ejected Kobo Clara 2E. You can unplug it.” Readwyn never reads a Kindle’s serial number, so it doesn’t know the model, and for a Kindle the message uses the name of the drive, for example “Ejected Kindle. You can unplug it.”
+When the eject is done, a message names the e-reader: “Ejected Kobo Clara 2E. You can unplug it.” Readwyn never reads a Kindle’s serial number, so it doesn’t know the model of a Kindle that mounts as a drive. For such a Kindle, the message uses the name that you gave it in Readwyn, or else the name of its drive, for example “Ejected Kindle. You can unplug it.”
 
 The button knows when Readwyn itself is in the middle of a write. That can be a book going over with “Send to device”, the changes of a Readwyn → Device sync, a “Remove from device”, or the small file `.readwyn/device-id` that the first sync or send leaves on the e-reader. Click “Eject device” during one of these and an alert says “Readwyn is still writing to the Kindle” (or “the Kobo”), with the line “Wait for the sync to finish before you unplug it, or the device may lose its highlights.” “Wait” closes the alert and ejects nothing. “Stop and eject” ejects, but the eject still lets the write end first. If the write ends while the alert is open, the alert closes by itself.
 

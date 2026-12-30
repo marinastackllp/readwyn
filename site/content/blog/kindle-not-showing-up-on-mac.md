@@ -2,6 +2,7 @@
 title = "Why your Kindle does not show up on a Mac"
 description = "A Kindle Scribe or a 2024 Kindle never mounts on a Mac: it needs an app such as Amazon's Send to Kindle. An older Kindle should mount. If not, check the cable, a macOS alert, and a Finder setting."
 date = 2026-11-11
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -16,7 +17,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-If it's a Kindle Scribe or a Kindle released in 2024, nothing is broken. These models don't appear in Finder at all: [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says that on a Mac they “require a separate application”, such as its own Send to Kindle app. A Kindle released before 2024 (the Scribe aside) needs no app and should appear as a disk. When one of those stays out of sight, the things to check are the cable, a macOS alert, and a Finder setting. Readwyn reads a Kindle only as a mounted disk, so it works with the Kindles that Finder shows and can't see a Scribe or a 2024 model.
+If it's a Kindle Scribe or a Kindle released in 2024, nothing is broken. These models don't appear in Finder at all: [Amazon's help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says that on a Mac they “require a separate application”, such as its own Send to Kindle app. A Kindle released before 2024 (the Scribe aside) needs no app and should appear as a disk. When one of those stays out of sight, the things to check are the cable, a macOS alert, and a Finder setting. Readwyn works with both kinds: it reads the Kindles that Finder shows, and it reaches a Scribe or a 2024 model over MTP.
 
 ## Why a Scribe or a 2024 Kindle never mounts
 
