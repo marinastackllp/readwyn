@@ -279,15 +279,13 @@ fn a_right_click_on_a_row_of_the_list_opens_the_menu_at_the_pointer() {
 #[test]
 fn shift_f10_opens_more_actions_at_the_book_under_the_cursor_and_a_screen_reader_hears_a_menu() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
+    let (view, vcx) = open_a11y(
         &mut cx,
         Fake::new(numbered_books(8)),
         Appearance::default(),
         1280.,
         800.,
     );
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
     let mut on_book = false;
     for _ in 0..80 {
         vcx.simulate_keystrokes("tab");
@@ -675,8 +673,7 @@ fn the_menu_key_on_a_finished_book_of_stats_opens_more_actions_over_stats() {
     let mut cx = TestAppContext::single();
     let mut books = two_books_on_shelves();
     books.stats = Some(october_home());
-    let (view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, books, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     assert!(
         move_to(vcx, "tab", 80, |role, n| role == Role::Button
@@ -722,8 +719,7 @@ fn the_listen_item_of_the_book_menu_says_that_the_voice_is_automatic() {
         "Pride and Prejudice",
         &["Jane Austen"],
     ))]);
-    let (view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let (view, vcx) = open_a11y(&mut cx, books, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     // The menu asks for the audiobook state when it opens: apply the state of the test after that
     // reply.
@@ -1426,17 +1422,14 @@ fn open_submenu(vcx: &mut VisualTestContext) -> Option<String> {
     })
 }
 
-fn open_a11y(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(
+fn open_eight_books(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_a11y(
         cx,
         Fake::new(numbered_books(8)),
         Appearance::default(),
         1280.,
         800.,
-    );
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
+    )
 }
 
 fn move_and_wait(vcx: &mut VisualTestContext, at: Point<Pixels>, ms: u64) {
@@ -1449,7 +1442,7 @@ fn move_and_wait(vcx: &mut VisualTestContext, at: Point<Pixels>, ms: u64) {
 #[test]
 fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_a11y(&mut cx);
+    let (view, vcx) = open_eight_books(&mut cx);
     let at = tile(vcx, 2).center();
     right_click(vcx, at);
     let status = bounds(vcx, "more-status");
@@ -1510,7 +1503,7 @@ fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
 #[test]
 fn a_submenu_with_the_focus_in_its_field_stays_under_a_drifting_pointer() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_a11y(&mut cx);
+    let (view, vcx) = open_eight_books(&mut cx);
     let at = tile(vcx, 2).center();
     right_click(vcx, at);
     click_on(vcx, "more-shelves");
@@ -1531,7 +1524,7 @@ fn a_submenu_with_the_focus_in_its_field_stays_under_a_drifting_pointer() {
 #[test]
 fn a_press_on_the_item_of_the_open_submenu_keeps_it_open() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_a11y(&mut cx);
+    let (_view, vcx) = open_eight_books(&mut cx);
     let at = tile(vcx, 2).center();
     right_click(vcx, at);
     let add = bounds(vcx, "more-shelves");
@@ -1546,7 +1539,7 @@ fn a_press_on_the_item_of_the_open_submenu_keeps_it_open() {
 #[test]
 fn the_menu_of_the_next_book_opens_without_the_submenu_of_the_menu_before() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_a11y(&mut cx);
+    let (view, vcx) = open_eight_books(&mut cx);
     let at = tile(vcx, 2).center();
     right_click(vcx, at);
     let rating = bounds(vcx, "more-rating");
@@ -1714,7 +1707,7 @@ fn the_menu_key_of_a_guest_leaves_no_unseen_menu_on_the_page_or_the_search() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, as_guest(two_readable_books()));
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input("Middle");
+    type_text(vcx, "Middle");
     settle(vcx);
     press(vcx, "shift-f10");
     assert_eq!(menu_of(&view, vcx), None, "the search");

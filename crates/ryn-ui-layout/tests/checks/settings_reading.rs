@@ -22,11 +22,12 @@ fn install_with(cx: &mut TestAppContext, accessibility: Accessibility) {
 
 fn open_reading_of(cx: &mut TestAppContext, fake: Fake) -> &mut VisualTestContext {
     let backend = Arc::new(fake);
-    let (_view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx));
-    vcx.simulate_resize(size(px(880.), px(1100.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (_view, vcx) = open_view(
+        cx,
+        gpui::size(gpui::px(880.), gpui::px(1100.)),
+        true,
+        move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx),
+    );
     vcx
 }
 
@@ -203,11 +204,12 @@ fn a_language_without_a_ready_voice_opens_its_voices_from_settings() {
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
-    let (_view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(Arc::new(GermanOffer), Tab::Reading, window, cx)
-    });
-    vcx.simulate_resize(size(px(880.), px(2000.)));
-    settle(vcx);
+    let (_view, vcx) = open_view(
+        &mut cx,
+        gpui::size(gpui::px(880.), gpui::px(2000.)),
+        false,
+        move |window, cx| SettingsWindow::new(Arc::new(GermanOffer), Tab::Reading, window, cx),
+    );
     assert!(vcx.debug_bounds("speak-picker").is_none());
     let voices = bounds(vcx, "speak-voices-0");
     vcx.simulate_click(voices.center(), gpui::Modifiers::none());
@@ -266,11 +268,12 @@ fn the_download_line_of_a_voice_shrinks_its_bar_as_the_board() {
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
-    let (_view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(Arc::new(DutchDownload), Tab::Reading, window, cx)
-    });
-    vcx.simulate_resize(size(px(880.), px(2000.)));
-    settle(vcx);
+    let (_view, vcx) = open_view(
+        &mut cx,
+        gpui::size(gpui::px(880.), gpui::px(2000.)),
+        false,
+        move |window, cx| SettingsWindow::new(Arc::new(DutchDownload), Tab::Reading, window, cx),
+    );
     let bar = bounds(vcx, "progress-line-bar");
     let label = bounds(vcx, "progress-line-label");
     let voices = bounds(vcx, "speak-voices-0");

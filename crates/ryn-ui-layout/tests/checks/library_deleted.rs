@@ -32,7 +32,7 @@ fn shows_the_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, 
 
 fn takes_keys(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     press(vcx, &shortcut("cmd-k"));
-    vcx.simulate_input("dune");
+    type_text(vcx, "dune");
     assert_eq!(
         view.read_with(vcx, |v, cx| v.search_text(cx)),
         "dune",

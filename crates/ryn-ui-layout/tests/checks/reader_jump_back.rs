@@ -177,27 +177,31 @@ fn bookmark_jump(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, offs
 type Go = fn(&Entity<LibraryWindow>, &mut VisualTestContext, u32);
 
 #[test]
-fn a_wider_window_that_shows_the_last_page_keeps_the_end_after_a_search_only() {
-    for (what, go, reads) in [
-        ("a search", search_match as Go, true),
-        ("a jump", bookmark_jump, false),
-    ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, positions) = open_book(&mut cx);
-        vcx.simulate_resize(size(px(700.), px(800.)));
-        settle(vcx);
-        let end = read_to_the_end(&view, vcx, &positions);
-        let last_page = read_reader(&view, vcx, |r| r.current_offset()).expect("a page");
-        go(&view, vcx, last_page - 1);
-        assert!(way_back(vcx).is_some(), "{what}");
-        assert!(percent(&view, vcx) < 100, "{what}");
-        assert_eq!(last(&positions) == end, reads, "{what}");
-        vcx.simulate_resize(size(px(1280.), px(800.)));
-        settle(vcx);
-        assert_eq!(way_back(vcx), None, "{what}: the last page shows");
-        assert_eq!(percent(&view, vcx) == 100, reads, "{what}");
-        assert_eq!(last(&positions) == end, reads, "{what}");
-    }
+fn a_wider_window_that_shows_the_last_page_keeps_the_end_after_a_search() {
+    assert_a_wider_window_keeps_the_end(search_match, true);
+}
+
+#[test]
+fn a_wider_window_that_shows_the_last_page_does_not_keep_the_end_after_a_jump() {
+    assert_a_wider_window_keeps_the_end(bookmark_jump, false);
+}
+
+fn assert_a_wider_window_keeps_the_end(go: Go, reads: bool) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, positions) = open_book(&mut cx);
+    vcx.simulate_resize(size(px(700.), px(800.)));
+    settle(vcx);
+    let end = read_to_the_end(&view, vcx, &positions);
+    let last_page = read_reader(&view, vcx, |r| r.current_offset()).expect("a page");
+    go(&view, vcx, last_page - 1);
+    assert!(way_back(vcx).is_some());
+    assert!(percent(&view, vcx) < 100);
+    assert_eq!(last(&positions) == end, reads);
+    vcx.simulate_resize(size(px(1280.), px(800.)));
+    settle(vcx);
+    assert_eq!(way_back(vcx), None);
+    assert_eq!(percent(&view, vcx) == 100, reads);
+    assert_eq!(last(&positions) == end, reads);
 }
 
 #[test]
@@ -233,38 +237,49 @@ fn open_long_book(
 const LONG_BOOK_END: u32 = 12799;
 
 #[test]
-fn the_end_key_keeps_the_end_after_a_search_only() {
-    for view_of_pages in [ReadingView::Pages, ReadingView::Scroll] {
-        for (what, go, reads) in [
-            ("a search", search_match as Go, true),
-            ("a jump", bookmark_jump, false),
-        ] {
-            let what = format!("{view_of_pages:?}, {what}");
-            let settings = ReaderSettings {
-                view: view_of_pages,
-                page_turn: PageTurn::None,
-                ..Default::default()
-            };
-            let mut cx = TestAppContext::single();
-            let (view, vcx, positions) = open_long_book(&mut cx, settings, LONG_BOOK_END / 10 * 9);
-            assert!(percent(&view, vcx) < 100, "{what}");
-            read_to_the_end(&view, vcx, &positions);
-            rest(vcx);
-            let stored = |place: &Stored| last(place).map(|place| place.offset);
-            assert_eq!(stored(&positions), Some(LONG_BOOK_END), "{what}");
-            go(&view, vcx, 27);
-            assert!(percent(&view, vcx) < 100, "{what}");
-            update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
-            settle(vcx);
-            press(vcx, "end");
-            rest(vcx);
-            let back = read_reader(&view, vcx, |r| r.back_place());
-            assert_eq!(back, None, "{what}");
-            assert_eq!(percent(&view, vcx) == 100, reads, "{what}");
-            let at_end = stored(&positions) == Some(LONG_BOOK_END);
-            assert_eq!(at_end, reads, "{what}");
-        }
-    }
+fn the_end_key_of_the_pages_keeps_the_end_after_a_search() {
+    assert_the_end_key_keeps_the_end(ReadingView::Pages, search_match, true);
+}
+
+#[test]
+fn the_end_key_of_the_pages_does_not_keep_the_end_after_a_jump() {
+    assert_the_end_key_keeps_the_end(ReadingView::Pages, bookmark_jump, false);
+}
+
+#[test]
+fn the_end_key_of_the_scroll_keeps_the_end_after_a_search() {
+    assert_the_end_key_keeps_the_end(ReadingView::Scroll, search_match, true);
+}
+
+#[test]
+fn the_end_key_of_the_scroll_does_not_keep_the_end_after_a_jump() {
+    assert_the_end_key_keeps_the_end(ReadingView::Scroll, bookmark_jump, false);
+}
+
+fn assert_the_end_key_keeps_the_end(view_of_pages: ReadingView, go: Go, reads: bool) {
+    let settings = ReaderSettings {
+        view: view_of_pages,
+        page_turn: PageTurn::None,
+        ..Default::default()
+    };
+    let mut cx = TestAppContext::single();
+    let (view, vcx, positions) = open_long_book(&mut cx, settings, LONG_BOOK_END / 10 * 9);
+    assert!(percent(&view, vcx) < 100);
+    read_to_the_end(&view, vcx, &positions);
+    rest(vcx);
+    let stored = |place: &Stored| last(place).map(|place| place.offset);
+    assert_eq!(stored(&positions), Some(LONG_BOOK_END));
+    go(&view, vcx, 27);
+    assert!(percent(&view, vcx) < 100);
+    update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
+    settle(vcx);
+    press(vcx, "end");
+    rest(vcx);
+    let back = read_reader(&view, vcx, |r| r.back_place());
+    assert_eq!(back, None);
+    assert_eq!(percent(&view, vcx) == 100, reads);
+    let at_end = stored(&positions) == Some(LONG_BOOK_END);
+    assert_eq!(at_end, reads);
 }
 
 #[test]
