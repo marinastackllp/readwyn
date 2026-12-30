@@ -7,7 +7,7 @@ use ryn_view::listen::model::{self, SPEEDS};
 use ryn_view::listen::picker::PickerBook;
 use ryn_view::listen::reader::{self as reader_listen, ListenOffer};
 use ryn_view::reader::continuous::{Reach, ReadBy};
-use ryn_view::reader::place::setting_not_saved;
+use ryn_view::reader::place::setting_not_saved_text;
 
 use crate::job_notice;
 use crate::listen::picker::{PickerEvent, VoicePickerSheet};
@@ -40,6 +40,28 @@ fn left_slot(t: &Theme, window: &Window) -> f32 {
         LEFT_SLOT
     } else {
         away.ceil()
+    }
+}
+
+fn voices_not_loaded(reason: &str) -> String {
+    text!("listen-voices-not-loaded", reason = reason)
+}
+
+fn voice_not_changed(reason: &str) -> String {
+    text!("reader-listen-voice-not-changed", reason = reason)
+}
+
+fn control_failed(control: &ListenControl) -> fn(&str) -> String {
+    match control {
+        ListenControl::Pause | ListenControl::Stop => {
+            |reason| text!("reader-listen-not-stopped", reason = reason)
+        }
+        ListenControl::Resume => |reason| text!("reader-listen-not-started", reason = reason),
+        ListenControl::Forward | ListenControl::Back | ListenControl::Seek(_) => {
+            |reason| text!("reader-listen-not-moved", reason = reason)
+        }
+        ListenControl::Voice(_) | ListenControl::Narration => voice_not_changed,
+        ListenControl::Speed(_) => setting_not_saved_text,
     }
 }
 
@@ -79,6 +101,7 @@ impl ReaderView {
     fn refresh_voices(&mut self, cx: &mut Context<Self>) {
         let language = reader_listen::listening_language(&self.model.doc.book);
         self.call(
+            voices_not_loaded,
             cx,
             move |backend| backend.ready_voices(&language),
             |view, voices, cx| {
@@ -91,14 +114,10 @@ impl ReaderView {
     }
 
     fn refresh_read_only(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            cx,
-            |backend| Ok(listen::read_only(backend)),
-            |view, read_only, cx| {
-                view.model.listen.read_only = read_only;
-                cx.notify();
-            },
-        );
+        self.call_result(cx, listen::read_only, |view, read_only, _| {
+            view.model.listen.read_only = read_only;
+            true
+        });
     }
 
     /// An error gives no voices: the reader shows no error for a note.
@@ -110,17 +129,15 @@ impl ReaderView {
             .library()
             .cloned()
             .map(|library| (library, self.model.doc.book.book));
-        self.call(
+        self.call_result(
             cx,
             move |backend| {
-                Ok(
-                    listen::book_voices(backend, book.as_ref().map(|(l, b)| (l, *b)))
-                        .unwrap_or_default(),
-                )
+                listen::book_voices(backend, book.as_ref().map(|(l, b)| (l, *b)))
+                    .unwrap_or_default()
             },
-            |view, voices, cx| {
+            |view, voices, _| {
                 view.model.listen.book_voices = voices;
-                cx.notify();
+                true
             },
         );
     }
@@ -130,6 +147,7 @@ impl ReaderView {
         self.popovers.listen_menu = None;
         self.tasks.listen_poll = None;
         self.call(
+            |reason| text!("reader-listen-not-stopped", reason = reason),
             cx,
             |backend| listen::control(backend, &ListenControl::Stop),
             |_, _, _| {},
@@ -205,7 +223,10 @@ impl ReaderView {
                     Ok(started) => started,
                     Err(error) => {
                         view.model.listen.start_failed(listen_start);
-                        view.show_failure(error);
+                        view.show_failure(
+                            |reason| text!("reader-listen-not-started", reason = reason),
+                            error,
+                        );
                         return true;
                     }
                 };
@@ -239,7 +260,7 @@ impl ReaderView {
         let choice = self.model.listen.choice_mark();
         self.call_result(
             cx,
-            move |backend| listen::controls(backend, &choices),
+            move |backend| listen::controls(backend, &choices, control_failed),
             move |view, reply, _| {
                 view.apply_voice_choice(choice, reply.map(Some));
                 true
@@ -267,6 +288,7 @@ impl ReaderView {
         };
         let (id, language) = (pack.id.clone(), self.model.listen.language.clone());
         self.call(
+            voices_not_loaded,
             cx,
             move |backend| {
                 let settings = backend.speak_settings(std::slice::from_ref(&language))?;
@@ -306,26 +328,31 @@ impl ReaderView {
         // A state from before a choice of the voice menu would give the voice chip the old voice
         // again.
         let mark = self.model.listen.poll_mark();
-        self.call_quietly(cx, listen::listen_state, move |view, state, cx| {
-            if !view.model.listen.poll_is_current(mark) {
-                return false;
-            }
-            let ended = matches!(view.model.listen.state.status, ListenStatus::Ended);
-            let draws = answers
-                || state != view.model.listen.state
-                || matches!(state.status, ListenStatus::Off);
-            if let Some(new) = view.model.listen.apply_state(state) {
-                if let Some(words) = reader_listen::spoken_chapter(&view.model.doc.book, &new) {
-                    view.model.say(words);
+        self.call_quietly(
+            |reason| text!("reader-listen-not-followed", reason = reason),
+            cx,
+            listen::listen_state,
+            move |view, state, cx| {
+                if !view.model.listen.poll_is_current(mark) {
+                    return false;
                 }
-                view.model.voice_read_on(&new);
-                view.follow_voice(cx);
-            }
-            if !ended && matches!(view.model.listen.state.status, ListenStatus::Ended) {
-                view.model.say(text!("reader-listen-ended"));
-            }
-            draws
-        });
+                let ended = matches!(view.model.listen.state.status, ListenStatus::Ended);
+                let draws = answers
+                    || state != view.model.listen.state
+                    || matches!(state.status, ListenStatus::Off);
+                if let Some(new) = view.model.listen.apply_state(state) {
+                    if let Some(words) = reader_listen::spoken_chapter(&view.model.doc.book, &new) {
+                        view.model.say(words);
+                    }
+                    view.model.voice_read_on(&new);
+                    view.follow_voice(cx);
+                }
+                if !ended && matches!(view.model.listen.state.status, ListenStatus::Ended) {
+                    view.model.say(text!("reader-listen-ended"));
+                }
+                draws
+            },
+        );
         true
     }
 
@@ -562,7 +589,10 @@ impl ReaderView {
                     }
                     Err(error) => {
                         view.model.listen.choice_failed(seek);
-                        view.show_failure(error);
+                        view.show_failure(
+                            |reason| text!("reader-listen-not-moved", reason = reason),
+                            error,
+                        );
                     }
                 }
                 true
@@ -581,6 +611,7 @@ impl ReaderView {
             self.model.listen.state.status = ListenStatus::Paused;
         }
         let is_speed = matches!(control, ListenControl::Speed(_));
+        let failed = control_failed(&control);
         let work = move |backend: &dyn Backend| listen::control(backend, &control);
         let mark = self.model.listen.poll_mark();
         let done = move |view: &mut Self, state, cx: &mut Context<Self>| {
@@ -590,10 +621,9 @@ impl ReaderView {
             }
         };
         if is_speed {
-            let work = move |backend: &dyn Backend| work(backend).map_err(setting_not_saved);
-            self.store(cx, Touched::listen_speed(), work, done);
+            self.store(failed, cx, Touched::listen_speed(), work, done);
         } else {
-            self.call(cx, work, done);
+            self.call(failed, cx, work, done);
         }
     }
 
@@ -653,10 +683,7 @@ impl ReaderView {
             }
             Err(error) => {
                 self.model.listen.choice_failed(choice);
-                self.model
-                    .doc
-                    .notices
-                    .show(ryn_view::reader::source::Notice::failure(error.message));
+                self.show_failure(voice_not_changed, error);
             }
         }
     }
@@ -979,6 +1006,7 @@ impl ReaderView {
                             .on_click(cx.listener(move |view, _, _, cx| {
                                 let id = id.clone();
                                 view.call(
+                                    |reason| text!("shared-download-not-stopped", reason = reason),
                                     cx,
                                     move |backend| backend.stop_voice_pack_download(&id),
                                     |view, (), cx| view.stop_listening(cx),
@@ -1006,6 +1034,9 @@ impl ReaderView {
                                 .on_click(cx.listener(move |view, _, _, cx| {
                                     let id = id.clone();
                                     view.call(
+                                        |reason| {
+                                            text!("shared-download-not-started", reason = reason)
+                                        },
                                         cx,
                                         move |backend| backend.download_voice_pack(&id),
                                         |view, (), cx| {
@@ -1391,6 +1422,10 @@ mod without_frames_tests;
 #[cfg(test)]
 #[path = "listen_slow_chapter_tests.rs"]
 mod slow_chapter_tests;
+
+#[cfg(test)]
+#[path = "listen_failed_step_tests.rs"]
+mod failed_step_tests;
 
 #[cfg(test)]
 #[path = "listen_failed_chapter_tests.rs"]

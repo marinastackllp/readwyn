@@ -11,6 +11,7 @@ use gpui::{
 use ryn_api::{Entry, PartOfSpeech, Phrase, Reading, Sense, Timestamp};
 use ryn_text::text;
 use ryn_view::download_line::DownloadLine;
+use ryn_view::failure::already_said;
 use ryn_view::reader::layout::Rect;
 use ryn_view::reader::lookup::{
     self as actions, Offer, OfferProgress, phrase_mark, sense_label, sense_mark, speaking_text,
@@ -18,6 +19,7 @@ use ryn_view::reader::lookup::{
 };
 use ryn_view::reader::selection::{MenuItem, MenuTarget};
 
+use super::lookup_ops::word_not_looked_up;
 use super::{ReaderView, color};
 use crate::assets::{Icon, icon};
 use crate::job_notice;
@@ -694,6 +696,7 @@ impl ReaderView {
     pub fn act_on_offer(&mut self, offer: Offer, name: String, cx: &mut Context<Self>) {
         let acted = name.clone();
         self.call(
+            already_said,
             cx,
             move |backend| actions::act_on_offer(backend, offer, &name),
             move |view, (), cx| {
@@ -744,6 +747,7 @@ impl ReaderView {
         let context = popover.context.clone();
         let asked = context.clone();
         self.call(
+            word_not_looked_up,
             cx,
             move |backend| actions::look_up(backend, &asked),
             move |view, found, cx| view.show_looked_up_again(found, context, cx),

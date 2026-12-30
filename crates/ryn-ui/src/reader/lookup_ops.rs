@@ -2,6 +2,10 @@ use ryn_view::reader::lookup::{self as actions, ChosenReading, PickStart, Speech
 
 use super::*;
 
+pub(super) fn word_not_looked_up(reason: &str) -> String {
+    ryn_text::text!("reader-word-not-looked-up", reason = reason)
+}
+
 impl ReaderView {
     pub fn look_up_at(&mut self, offset: u32, cx: &mut Context<Self>) {
         self.pointer.press_serial += 1;
@@ -39,16 +43,17 @@ impl ReaderView {
             return;
         };
         let asked = context.clone();
-        self.call(
+        self.call_result(
             cx,
             move |backend| actions::open_menu(backend, &asked),
             move |view, found, _| {
                 if view.pointer.press_serial != serial || view.pointer.press.is_some() {
-                    return;
+                    return true;
                 }
                 let menu = view.model.word_menu(found, context, target, keeps);
                 view.popovers.lookup_measure = Rc::default();
                 view.popovers.word_menu = Some(WordMenu::new(menu, at));
+                true
             },
         );
     }
@@ -60,6 +65,7 @@ impl ReaderView {
         let serial = self.pointer.press_serial;
         let asked = context.clone();
         self.call(
+            word_not_looked_up,
             cx,
             move |backend| actions::look_up(backend, &asked),
             move |view, found, cx| {
@@ -95,7 +101,7 @@ impl ReaderView {
             move |view, result, cx| {
                 match result {
                     Ok(()) => view.model.marks.apply_saved_word(&term, saved),
-                    Err(error) => view.show_failure(error),
+                    Err(error) => view.show_failure(already_said, error),
                 }
                 cx.notify();
             },
@@ -152,6 +158,7 @@ impl ReaderView {
         };
         let asked = context.clone();
         self.call(
+            word_not_looked_up,
             cx,
             move |backend| actions::pick_dictionary(backend, &asked, &source),
             move |view, found, _| {

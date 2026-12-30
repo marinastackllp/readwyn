@@ -1267,6 +1267,8 @@ fn words_that_do_not_load_say_so_and_load_with_try_again() {
     settle(vcx);
     assert!(!shows_words(vcx, "Loading…"));
     assert!(shows_words(vcx, "The words did not load"));
+    let said = "The words did not load. The other computer cannot be reached.";
+    assert!(find_node(vcx, Role::Status, said).is_some());
 
     *fails.lock().unwrap() = false;
     press_button(vcx, "Try again");
@@ -1284,9 +1286,8 @@ fn words_that_do_not_load_again_give_no_toast_over_the_library() {
     let (view, vcx) = open_words_of(&mut cx, fake);
     let message =
         |vcx: &VisualTestContext| view.read_with(vcx, |v, _| v.state.notices.message.clone());
-    assert!(message(vcx).is_some(), "the visit says why");
+    assert_eq!(message(vcx), None, "the page itself says why");
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-    update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
 
     update(&view, vcx, |v, _, cx| v.reload_libraries(cx));
     assert_eq!(message(vcx), None);

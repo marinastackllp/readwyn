@@ -147,6 +147,7 @@ pub(crate) fn extract_page(
     archive: &Mutex<ZipPages>,
     folder: &Path,
     index: u32,
+    not_read: fn(&Path, ryn_formats::FormatError) -> ApiError,
 ) -> ApiResult<PathBuf> {
     let page = table
         .pages
@@ -174,7 +175,7 @@ pub(crate) fn extract_page(
     let bytes = archive
         .lock()
         .read(&page.name)
-        .map_err(|e| format_error(folder, e))?;
+        .map_err(|e| not_read(folder, e))?;
     if let Some((width, height)) = ryn_formats::comic::image_size(&bytes) {
         too_large(width, height)?;
     }
@@ -273,6 +274,11 @@ impl OpenComics {
         self.open
             .iter()
             .find(|open| open.library == *library && open.book == book)
+    }
+
+    pub(crate) fn forget(&mut self, library: &LibraryId, book: BookId) {
+        self.open
+            .retain(|open| !(open.library == *library && open.book == book));
     }
 
     pub(crate) fn close_library(&mut self, library: &LibraryId) {
@@ -473,7 +479,13 @@ impl dyn ReadingHost + '_ {
         index: u32,
     ) -> ApiResult<PathBuf> {
         let (hash, table, archive) = self.open_comic_entry(library, book)?;
-        extract_page(&table, &archive, &pages_folder(self, library, &hash), index)
+        extract_page(
+            &table,
+            &archive,
+            &pages_folder(self, library, &hash),
+            index,
+            format_error,
+        )
     }
 
     /// The comic stays in the list, as the next one to go: `keep_open` deletes its pages folder

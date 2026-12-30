@@ -6,8 +6,8 @@ use parking_lot::Mutex;
 use ryn_api::fault::Fault;
 use ryn_api::reading_place::{end_of_chapter, open_place, percent_at};
 use ryn_api::{
-    ApiError, ApiResult, BookId, DeviceKind, ErrorKind, LibraryId, ReaderBook, ReadingPosition,
-    RenderChapter, Timestamp,
+    ApiError, ApiResult, BookId, DeviceKind, ErrorKind, LibraryId, ListenSource, ReaderBook,
+    ReadingPosition, RenderChapter, Timestamp,
 };
 use ryn_reader::ReaderDoc;
 use ryn_store::{Event, Store};
@@ -35,10 +35,14 @@ pub(crate) fn format_fault(path: &Path, error: &ryn_formats::FormatError) -> Opt
 pub fn format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
     match format_fault(path, &error) {
         Some(fault) => fault.error(),
-        None => ApiError::other(match &error {
-            ryn_formats::FormatError::Io(e) => ryn_api::fault::io_error(path, e).message,
-            _ => error.to_string(),
-        }),
+        None => ApiError::other(error.into_error(path).message),
+    }
+}
+
+pub fn copy_format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
+    match format_fault(path, &error) {
+        Some(fault) => fault.error(),
+        None => ApiError::other(error.into_error_of_copy(path).message),
     }
 }
 
@@ -197,6 +201,27 @@ impl dyn ReadingHost + '_ {
         book: BookId,
     ) -> ApiResult<(Arc<Mutex<ReaderDoc>>, String)> {
         self.doc(library, book, false, false)
+    }
+
+    /// The chapters for the voice: `None` after the last one.
+    pub fn chapters_of(
+        &self,
+        source: &ListenSource,
+    ) -> ApiResult<impl Fn(u32) -> ApiResult<Option<RenderChapter>> + Send + Sync + use<>> {
+        let (doc, not_read): (_, fn(&Path, _) -> _) = match source {
+            ListenSource::Book { library, book } => {
+                (self.open_doc(library, *book)?.0, format_error)
+            }
+            ListenSource::File(file) => (self.open_doc_of(*file)?, copy_format_error),
+        };
+        Ok(move |index| {
+            let doc = doc.lock();
+            if index as usize >= doc.chapters().len() {
+                return Ok(None);
+            }
+            let chapter = doc.chapter(index as usize).map(Some);
+            chapter.map_err(|e| not_read(doc.file(), e))
+        })
     }
 
     pub(crate) fn open_doc_recent(

@@ -1,4 +1,5 @@
 use ryn_api::{BookRow, RuleState, SmartCondition, SmartField, SmartMatch, SmartShelf, SmartValue};
+use ryn_view::failure::already_said;
 use ryn_view::smart::actions;
 use ryn_view::smart::{PREVIEW_DELAY, SmartForm, choices, chosen_label, placeholder, unit};
 
@@ -397,7 +398,7 @@ impl LibraryWindow {
         let removed = request.shelf.clone();
         let asked = request.sheet;
         let store = actions::begin_delete_shelf(&open_stores(cx), request);
-        self.store(None, cx, store, move |view, (), cx| {
+        self.store(None, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
                 view.smart = None;
                 view.focus.smart_focus_back = true;
@@ -425,7 +426,7 @@ impl LibraryWindow {
         let removed = request.id.clone();
         let asked = request.sheet;
         let store = actions::begin_delete_smart_shelf(&open_stores(cx), request);
-        self.store(None, cx, store, move |view, (), cx| {
+        self.store(None, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
                 view.smart = None;
                 view.focus.smart_focus_back = true;
@@ -669,11 +670,15 @@ impl LibraryWindow {
         t: &Theme,
         (index, (field_width, condition_width)): (usize, (f32, f32)),
         rule: &ryn_api::SmartRule,
-        input: &Entity<TextInput>,
-        field_focus: &FocusHandle,
+        RuleRow {
+            key,
+            input,
+            field_focus,
+            ..
+        }: &RuleRow,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let remove = plain_icon(t, ("smart-remove", index), Icon::Close, REMOVE_WIDTH)
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Button,
@@ -683,6 +688,9 @@ impl LibraryWindow {
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.remove_smart_rule(index, cx)),
             );
         let row = div()
+            // The key, not the place: else "Remove rule 1" keeps the focus, and the next Return
+            // removes the rule that moved up.
+            .id(("smart-rule", *key))
             .debug_selector(move || format!("smart-rule {index}"))
             .flex()
             .items_center()
@@ -948,8 +956,7 @@ impl LibraryWindow {
                 t,
                 (index, widths),
                 rule,
-                &sheet.rows[index].input,
-                &sheet.rows[index].field_focus,
+                &sheet.rows[index],
                 window,
                 cx,
             ));

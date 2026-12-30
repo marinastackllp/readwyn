@@ -887,7 +887,7 @@ impl Offline {
         let unavailable = || ApiError::new(ErrorKind::Network, text!("client-not-offline"));
         let dir = self.book_dir(library, book).ok_or_else(unavailable)?;
         let OpenDoc { detail, file, doc } = self.open_doc(library, book).ok_or_else(unavailable)?;
-        let doc = doc.map_err(|e| ryn_core::book_file_error(&file, e))?;
+        let doc = doc.map_err(|e| ryn_core::copy_file_error(&file, e))?;
         let images = images_dir(&dir, &detail);
         let hash = reading_hash(&detail);
         let group = detail
@@ -972,7 +972,7 @@ impl Offline {
             let mut chapter = open
                 .doc
                 .chapter(index as usize)
-                .map_err(|e| ryn_core::book_file_error(&open.file, e))?;
+                .map_err(|e| ryn_core::copy_file_error(&open.file, e))?;
             let group: Vec<&str> = open.group.iter().map(String::as_str).collect();
             chapter.highlights =
                 open.doc

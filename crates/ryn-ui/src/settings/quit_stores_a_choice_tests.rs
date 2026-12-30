@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use ryn_api::{
-    Accent, ApiError, DamagedFile, DeveloperKeyState, DictionaryInfo, DictionaryState,
-    Library3dSettings, LibraryInfo, PageTheme, PartialBackend, Script, ScriptFontUse, ServiceInfo,
-    ServiceKey,
+    Accent, ApiError, DamagedFile, DeveloperKeyState, DictionaryInfo, DictionaryState, Job,
+    Library3dSettings, LibraryInfo, NewReaderApp, PageTheme, PartialBackend, RestoreReport, Script,
+    ScriptFontUse, ServiceInfo, ServiceKey, SpeakSettings,
 };
 
 use super::*;
@@ -14,6 +14,7 @@ use crate::LibraryWindow;
 pub(super) struct ThisMac {
     stored: Mutex<Vec<String>>,
     pub(super) refusal: Mutex<Option<ApiError>>,
+    pub(super) refusal_of_voices: Mutex<Option<ApiError>>,
 }
 
 impl ThisMac {
@@ -64,6 +65,11 @@ impl PartialBackend for ThisMac {
 
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         Ok(vec![library("home"), library("kids")])
+    }
+
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        let refusal = self.refusal_of_voices.lock().unwrap().clone();
+        refusal.map_or_else(|| Ok(SpeakSettings::default()), Err)
     }
 
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
@@ -153,6 +159,10 @@ impl PartialBackend for ThisMac {
         self.keep(format!("language {language:?}"))
     }
 
+    fn download_script_font(&self, _: Script) -> ApiResult<()> {
+        Err(ApiError::other("The disk is full."))
+    }
+
     fn set_script_font_use(&self, script: Script, used: ScriptFontUse) -> ApiResult<()> {
         self.keep(format!("font {script:?} {used:?}"))
     }
@@ -224,6 +234,25 @@ impl PartialBackend for ThisMac {
 
     fn ask_for_level(&self, level: Level) -> ApiResult<Connection> {
         self.connect(&format!("ask for {level:?}"))
+    }
+
+    fn start_compact(&self, _: &LibraryId) -> ApiResult<Job> {
+        self.keep("compact")?;
+        Err(ApiError::other("no job in this test"))
+    }
+
+    fn download_dictionary(&self, name: &str) -> ApiResult<()> {
+        self.keep(format!("download {name}"))
+    }
+
+    fn add_reader_app(&self, _: &str, _: bool) -> ApiResult<NewReaderApp> {
+        self.keep("new reader app")?;
+        Err(ApiError::other("no reader app in this test"))
+    }
+
+    fn restore_device_backup(&self, _: &Path, _: &str) -> ApiResult<RestoreReport> {
+        self.keep("backup")?;
+        Err(ApiError::other("no backup in this test"))
     }
 }
 

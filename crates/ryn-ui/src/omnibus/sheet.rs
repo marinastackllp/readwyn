@@ -41,6 +41,8 @@ pub(crate) struct SplitSheet {
     pub form: SplitForm,
     titles: HashMap<usize, Entity<TextInput>>,
     focus: FocusHandle,
+    /// The place of the label that Return replaced with a title field.
+    label_place: (Option<usize>, FocusHandle),
     scroll: gpui::ScrollHandle,
     subscriptions: Vec<Subscription>,
 }
@@ -49,7 +51,6 @@ pub(crate) struct OmnibusState {
     pub merge: Option<MergeSheet>,
     pub split: Option<SplitSheet>,
     focus_sheet: bool,
-    holds_focus: bool,
 }
 
 impl OmnibusState {
@@ -58,7 +59,6 @@ impl OmnibusState {
             merge: None,
             split: None,
             focus_sheet: false,
-            holds_focus: false,
         }
     }
 }
@@ -86,24 +86,6 @@ impl LibraryWindow {
         self.omnibus.split.as_ref().map(|s| &s.form)
     }
 
-    pub(crate) fn omnibus_focus_lost(window: &mut Window, cx: &mut Context<Self>) -> Subscription {
-        cx.on_focus_lost(window, |this, window, cx| {
-            if !this.omnibus.holds_focus {
-                return;
-            }
-            // GPUI calls this inside the draw, where a new focus asks for no frame.
-            cx.defer_in(window, |this, window, cx| {
-                let merge = this.omnibus.merge.as_ref().map(|sheet| &sheet.focus);
-                let split = this.omnibus.split.as_ref().map(|sheet| &sheet.focus);
-                if let Some(focus) = merge.or(split)
-                    && !focus.contains_focused(window, cx)
-                {
-                    window.focus(focus);
-                }
-            });
-        })
-    }
-
     pub(crate) fn close_omnibus(&mut self) {
         self.omnibus.merge = None;
         self.omnibus.split = None;
@@ -117,6 +99,7 @@ impl LibraryWindow {
         let asked = target.clone();
         self.call(
             Some(text!("omnibus-reading-books")),
+            |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_merge(backend, &target),
             move |view, pages, cx| {
@@ -246,7 +229,11 @@ impl LibraryWindow {
                         view.omnibus.merge = sheet;
                         view.omnibus.focus_sheet = true;
                     }
-                    view.error(error.message, cx);
+                    view.failure(
+                        error,
+                        |reason| ryn_text::text!("omnibus-not-merged", reason = reason),
+                        cx,
+                    );
                 }
             },
         );
@@ -268,6 +255,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             Some(text!("omnibus-reading-contents")),
+            |reason| ryn_text::text!("omnibus-contents-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_split(backend, &request),
             move |view, outline, cx| {
@@ -284,6 +272,7 @@ impl LibraryWindow {
             form,
             titles: HashMap::new(),
             focus: cx.focus_handle(),
+            label_place: (None, cx.focus_handle().tab_stop(true)),
             scroll: gpui::ScrollHandle::new(),
             subscriptions: Vec::new(),
         });
@@ -330,13 +319,25 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    fn check_split_label(&mut self, entry: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn check_split_label(
+        &mut self,
+        entry: usize,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.toggle_split_entry(entry, cx);
-        if let Some(sheet) = &self.omnibus.split
+        if let Some(sheet) = &mut self.omnibus.split
             && sheet.form.checked[entry]
             && let Some(input) = sheet.titles.get(&entry)
         {
-            window.focus(&input.focus_handle(cx));
+            // Return in a title field splits the book, so a second Return must not reach it.
+            if matches!(event, ClickEvent::Keyboard(_)) {
+                sheet.label_place.0 = Some(entry);
+                window.focus(&sheet.label_place.1);
+            } else {
+                window.focus(&input.focus_handle(cx));
+            }
         }
     }
 
@@ -385,7 +386,11 @@ impl LibraryWindow {
                         view.omnibus.split = sheet;
                         view.omnibus.focus_sheet = true;
                     }
-                    view.error(error.message, cx);
+                    view.failure(
+                        error,
+                        |reason| ryn_text::text!("omnibus-not-split", reason = reason),
+                        cx,
+                    );
                 }
             },
         );
@@ -510,7 +515,6 @@ impl LibraryWindow {
             window.focus(&sheet.focus);
         }
         let sheet = self.omnibus.merge.as_ref()?;
-        self.omnibus.holds_focus = sheet.focus.contains_focused(window, cx);
         let form = &sheet.form;
         let side = self.merge_side(t, sheet, window, cx);
         let fields = self.merge_fields(t, sheet, window, cx);
@@ -710,13 +714,12 @@ impl LibraryWindow {
             }));
         for (index, name) in form.authors.iter().enumerate() {
             let tip = text!("edit-remove-name", name = name.as_str());
-            let remove = sheet::name_remove(t, format!("merge-remove-author-{index}"), Some(tip))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            let id = sheet::name_remove_id("merge-author", &form.authors, index);
+            let remove = sheet::name_remove(t, id, Some(tip)).on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
                     this.merge_form_mut(cx, |form| form.remove_author(index));
-                    if let Some(sheet) = &this.omnibus.merge {
-                        window.focus(&sheet.authors.focus_handle(cx));
-                    }
-                }));
+                },
+            ));
             authors = authors.child(ui::removable_tok(t, name).child(remove));
         }
         authors.child(sheet::name_input(
@@ -918,7 +921,6 @@ impl LibraryWindow {
             window.focus(&sheet.focus);
         }
         let sheet = self.omnibus.split.as_ref()?;
-        self.omnibus.holds_focus = sheet.focus.contains_focused(window, cx);
         let form = &sheet.form;
         let colors = &t.colors;
         let mut toc = div()
@@ -935,8 +937,10 @@ impl LibraryWindow {
         for (n, row) in form.rows().into_iter().enumerate() {
             let entry = row.entry;
             let disclosure = if row.has_children {
+                let parts = text!("reader-contents-parts", title = row.label.as_str());
                 div()
                     .id(("split-open", entry))
+                    .a11y(gpui::A11y::labeled(gpui::Role::Button, parts).expanded(row.expanded))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -966,17 +970,24 @@ impl LibraryWindow {
             };
             let check = div()
                 .id(("split-check", entry))
+                .a11y(
+                    gpui::A11y::labeled(gpui::Role::CheckBox, row.label.clone())
+                        .toggled(row.checked),
+                )
                 .flex_none()
                 .when(row.splittable, |d| d.cursor_pointer())
                 .when(!row.splittable, |d| d.opacity(0.42))
-                .child(ui::check(
-                    t,
-                    if row.checked {
-                        ui::Check::On
-                    } else {
-                        ui::Check::Off
-                    },
-                ))
+                .child(
+                    ui::check(
+                        t,
+                        if row.checked {
+                            ui::Check::On
+                        } else {
+                            ui::Check::Off
+                        },
+                    )
+                    .a11y_hidden(),
+                )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.toggle_split_entry(entry, cx)
                 }));
@@ -986,12 +997,24 @@ impl LibraryWindow {
                     let focus = input.focus_handle(cx);
                     let focused = focus.is_focused(window);
                     let title = row.label.clone();
+                    let (place, held) = &sheet.label_place;
+                    let holds = *place == Some(entry) && held.is_focused(window);
                     ui::inp(t, false, focused)
+                        .when(holds, |d| {
+                            let name = row.label.clone();
+                            d.track_focus(held).a11y(
+                                gpui::A11y::labeled(gpui::Role::Group, name)
+                                    .description(text!("omnibus-part-checked-spoken")),
+                            )
+                        })
                         .debug_selector(move || format!("split-title {title}"))
                         .flex_1()
                         .min_w_0()
                         .cursor_text()
-                        .on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&focus))
+                        .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                            window.focus(&focus);
+                            window.prevent_default();
+                        })
                         .child(
                             div()
                                 .flex_1()
@@ -1010,8 +1033,8 @@ impl LibraryWindow {
                         SharedString::from(row.label.clone()),
                         1,
                     ))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.check_split_label(entry, window, cx)
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        this.check_split_label(entry, event, window, cx)
                     }))
                     .into_any_element(),
             };

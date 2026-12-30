@@ -16,7 +16,9 @@ use ryn_api::{
     ApiResult, Appearance, Backend, Connection, DeviceOptions, KindleContentType, Level, LibraryId,
     ReaderSettings, ServerStatus,
 };
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::open_stores::Touched;
+use ryn_view::reader::place::{setting_not_saved, setting_not_saved_text};
 use ryn_view::settings::actions as settings_actions;
 use ryn_view::settings::devices::{MacKind, mac_kind};
 use ryn_view::settings::state::{
@@ -51,7 +53,7 @@ mod service_key;
 mod speak;
 mod window_size;
 
-use loads::{not_done, not_saved};
+use loads::{after_close, after_close_always};
 use window_size::{max_height, resize_keep_top};
 
 pub use reader_apps::ReaderAppsView;
@@ -304,6 +306,15 @@ impl Focusable for SettingsWindow {
     }
 }
 
+fn shared_change(change: SharedChange) -> Change {
+    match change {
+        SharedChange::Libraries => Change::Libraries,
+        SharedChange::Ereaders => Change::Ereaders,
+        SharedChange::Server => Change::Server,
+        SharedChange::Services => Change::Services,
+    }
+}
+
 impl SettingsWindow {
     pub fn new(
         backend: Arc<dyn Backend>,
@@ -482,7 +493,7 @@ impl SettingsWindow {
         }
         self.tab = self.state.shown_tab(self.tab);
         if applied.other {
-            self.state.load_errors.clear();
+            self.state.clear_load_errors();
             self.load_tab(cx);
         }
         cx.notify();
@@ -519,13 +530,7 @@ impl SettingsWindow {
             SettingsList::Languages => self.load_languages(cx),
         }
         if let Some(change) = reload.publish {
-            let change = match change {
-                SharedChange::Libraries => Change::Libraries,
-                SharedChange::Ereaders => Change::Ereaders,
-                SharedChange::Server => Change::Server,
-                SharedChange::Services => Change::Services,
-            };
-            shared::publish(change, cx);
+            shared::publish(shared_change(change), cx);
         }
     }
 
@@ -1002,7 +1007,11 @@ impl SettingsWindow {
                     );
                 }
             },
-            not_done,
+            |reply| {
+                after_close(already_said, reply, |saved| {
+                    saved.reload().publish.map(shared_change)
+                })
+            },
         );
         cx.notify();
     }
@@ -1025,9 +1034,12 @@ impl SettingsWindow {
 
     fn run_confirmed(&mut self, call: ConfirmCall, cx: &mut Context<Self>) {
         let store = settings_actions::begin_confirmed(&shared::open_stores(cx), call);
-        self.run_store(store, cx, |view, done: Confirmed, cx| {
-            view.run_reload(done.reload(), cx)
-        });
+        self.run_store(
+            store,
+            cx,
+            |view, done: Confirmed, cx| view.run_reload(done.reload(), cx),
+            |done| done.reload().publish.map(shared_change),
+        );
     }
 
     fn render_toolbar(

@@ -463,7 +463,7 @@ fn the_audiobook_line_follows_its_state() {
             automatic: false,
             kept: None,
         }),
-        Some(("The disk is full.".into(), None))
+        Some(("The audiobook was not made. The disk is full.".into(), None))
     );
 }
 

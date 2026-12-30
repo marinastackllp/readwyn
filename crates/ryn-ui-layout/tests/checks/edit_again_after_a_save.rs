@@ -477,7 +477,10 @@ fn no_sheet_opens_with_old_values_if_the_load_after_a_save_fails() {
     library.loads(Load::Fails);
     open_edit(&view, vcx);
     assert_eq!(tags_of_the_sheet(&view, vcx), None);
-    assert_eq!(said(&view, vcx).as_deref(), Some("the load failed"));
+    assert_eq!(
+        said(&view, vcx).as_deref(),
+        Some("The details of the book did not load. the load failed")
+    );
 
     library.loads(Load::Answers);
     update(&view, vcx, |v, _, cx| v.refresh(cx));

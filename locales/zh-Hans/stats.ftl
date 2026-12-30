@@ -375,3 +375,5 @@ stats-story-song-title = Bluebonnet
 stats-story-song-artist = Kistol
 stats-story-song-spoken = 音乐：Kistol 的 Bluebonnet
 stats-shelf-spoken = 你这一年的书，按月份排列：{ $months }。
+stats-not-loaded = 无法加载统计。{ $reason }
+stats-story-not-loaded = 无法加载你的年度阅读。{ $reason }

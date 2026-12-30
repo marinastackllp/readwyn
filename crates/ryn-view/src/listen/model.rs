@@ -582,7 +582,10 @@ pub fn audiobook_line(state: &AudiobookState) -> Option<(String, Option<f32>)> {
             text!("listen-audiobook-ready", size = size_label(*bytes)),
             None,
         )),
-        AudiobookState::Failed { message, .. } => Some((message.clone(), None)),
+        AudiobookState::Failed { message, .. } => Some((
+            text!("listen-audiobook-not-made", reason = message.as_str()),
+            None,
+        )),
         AudiobookState::None {
             kept: Some(percent),
             ..

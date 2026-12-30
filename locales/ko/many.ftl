@@ -132,3 +132,5 @@ many-titles-more = { $all } { $more }
 many-status-not-saved = 책의 상태를 저장하지 못했습니다. { $reason }
 many-shelf-on-not-saved = 책을 { $shelf }에 추가하지 못했습니다. { $reason }
 many-shelf-off-not-saved = 책을 { $shelf }에서 제거하지 못했습니다. { $reason }
+many-details-not-loaded = 책들의 세부 정보를 불러오지 못했습니다. { $reason }
+many-not-removed = 책을 제거하지 못했습니다. { $reason }

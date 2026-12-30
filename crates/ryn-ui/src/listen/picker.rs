@@ -8,6 +8,7 @@ use gpui::{
 };
 use ryn_api::{ApiResult, Backend, SpeakSettings};
 use ryn_view::download_line::DownloadLine;
+use ryn_view::failure::not_done;
 use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{PickerGroup, PickerRow, RowAction};
 use ryn_view::listen::picker::{PickerBook, VoicePicker};
@@ -147,7 +148,12 @@ impl VoicePickerSheet {
     fn apply_reply(&mut self, reply: ApiResult<SpeakSettings>, cx: &mut Context<Self>) {
         match reply {
             Ok(speak) => self.apply_speak(speak, cx),
-            Err(error) => self.failure = Some(Notice::failure(error.message)),
+            Err(error) => {
+                let error = not_done(|reason| {
+                    ryn_text::text!("listen-voices-not-loaded", reason = reason)
+                })(error);
+                self.failure = Some(Notice::failure(error.message));
+            }
         }
         cx.notify();
     }
@@ -229,6 +235,9 @@ impl VoicePickerSheet {
                 move |sheet, result, cx| {
                     sheet.picker.sample.ended(run);
                     if let Err(error) = result {
+                        let error = not_done(|reason| {
+                            ryn_text::text!("listen-sample-not-played", reason = reason)
+                        })(error);
                         sheet.failure = Some(Notice::failure(error.message));
                     }
                     cx.notify();

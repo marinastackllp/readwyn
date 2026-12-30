@@ -554,7 +554,10 @@ fn another_tab_closes_the_edit_and_the_messages() {
         message: Some("Failed".into()),
         ..Default::default()
     };
-    state.set_load_error("ereaders", Some("The disk is full.".into()));
+    state.set_load_error(
+        "ereaders",
+        Some(ryn_api::ApiError::other("The disk is full.")),
+    );
     assert_eq!(state.show_tab(Tab::Reading, Tab::Reading), None);
     assert_eq!(state.editing, Some(Editing::NewLibrary));
     assert_eq!(state.message.as_deref(), Some("Failed"));
@@ -604,4 +607,31 @@ fn your_e_readers_names_a_connected_device_that_has_not_synced() {
         state.no_ereader_line(),
         "Kobo Libra Colour is connected. It shows here after its first sync or send."
     );
+}
+
+#[test]
+fn a_list_of_settings_that_does_not_load_says_so_before_the_reason() {
+    fn full<T>() -> ryn_api::ApiResult<T> {
+        Err(ApiError::other("The disk is full."))
+    }
+    let of_ereaders = |ereaders, backups| {
+        let mut state = SettingsState::default();
+        let reply = EreadersReply {
+            ereaders,
+            connected: Vec::new(),
+            backups,
+        };
+        let asked = state.ereaders_request();
+        state.apply_ereaders(&asked, reply);
+        state.error().map(str::to_owned)
+    };
+    let mut connection = SettingsState::default();
+    connection.apply_devices(DevicesReply {
+        connection: full(),
+        ..paired_devices(&[])
+    });
+    let said = Some("The settings did not load. The disk is full.".to_owned());
+    assert_eq!(connection.error().map(str::to_owned), said);
+    assert_eq!(of_ereaders(full(), Ok(Vec::new())), said);
+    assert_eq!(of_ereaders(Ok(Vec::new()), full()), said);
 }

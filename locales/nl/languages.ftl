@@ -57,3 +57,5 @@ languages-reader-download = Download
 languages-reader-not-now = Niet nu
 languages-reader-downloading = Lettertype ({ $script }) wordt gedownload · { $progress }
 languages-reader-retry = Probeer opnieuw
+languages-not-loaded = De talen konden niet worden geladen. { $reason }
+languages-font-not-downloaded = Het lettertype van de taal is niet gedownload. { $reason }

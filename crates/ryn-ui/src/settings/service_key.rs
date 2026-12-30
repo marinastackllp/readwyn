@@ -49,6 +49,13 @@ impl ServiceKeyFields {
     }
 }
 
+fn closed_key(reply: actions::KeyReply, service: String) -> Option<Change> {
+    match reply.saved.refusal() {
+        Some(message) => Some(Change::SettingNotStored(message)),
+        None => Some(Change::ServiceKey(service)),
+    }
+}
+
 impl SettingsWindow {
     pub fn open_service_key(
         &mut self,
@@ -102,12 +109,13 @@ impl SettingsWindow {
         };
         cx.notify();
         let service = request.service.clone();
+        let told = service.clone();
         self.change_with_reply(
             Touched::service(&service),
             cx,
             move |backend| actions::save_service_key(backend, &request),
             move |view, reply, cx| view.apply_service_key(service, reply, cx),
-            |reply| reply.saved.refusal(),
+            move |reply| closed_key(reply, told),
         );
     }
 
@@ -117,12 +125,13 @@ impl SettingsWindow {
         };
         cx.notify();
         let service = request.service.clone();
+        let told = service.clone();
         self.change_with_reply(
             Touched::service(&service),
             cx,
             move |backend| actions::remove_service_key(backend, &request),
             move |view, reply, cx| view.apply_service_key(service, reply, cx),
-            |reply| reply.saved.refusal(),
+            move |reply| closed_key(reply, told),
         );
     }
 

@@ -32,6 +32,7 @@ pub mod fs_open;
 pub mod fs_read_ahead;
 pub mod fs_retry;
 pub mod fs_temp;
+pub mod fs_version;
 mod guest;
 pub mod health;
 pub mod home;

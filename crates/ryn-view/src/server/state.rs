@@ -453,13 +453,17 @@ impl ViewState {
 
     pub fn apply_pair_answer(&mut self, answer: ApiResult<()>) {
         if let Err(error) = answer {
-            self.notices.error(error.message);
+            self.notices.failure(error, |reason| {
+                ryn_text::text!("server-request-not-answered", reason = reason)
+            });
         }
     }
 
     pub fn apply_access_answer(&mut self, reply: AccessAnswered) {
         if let Err(error) = reply.answer {
-            self.notices.error(error.message);
+            self.notices.failure(error, |reason| {
+                ryn_text::text!("server-request-not-answered", reason = reason)
+            });
         }
         self.server.macs = reply.macs;
     }

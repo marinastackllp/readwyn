@@ -14,6 +14,7 @@ impl LibraryWindow {
         let defaults = self.begin_options_read(None, cx);
         self.call(
             None,
+            |reason| ryn_text::text!("library-libraries-not-loaded", reason = reason),
             cx,
             ryn_view::library::actions::reload_libraries,
             move |view, reply, cx| {
@@ -330,6 +331,7 @@ impl LibraryWindow {
         let request = self.state.library_books_request();
         self.call(
             None,
+            |reason| ryn_text::text!("library-list-not-updated", reason = reason),
             cx,
             move |backend| ryn_view::library::actions::load_library_books(backend, request),
             |view, reply, cx| {

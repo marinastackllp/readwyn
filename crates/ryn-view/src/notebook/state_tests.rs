@@ -404,7 +404,7 @@ fn the_end_of_a_speech_clears_the_word_and_shows_an_error() {
         (
             Err(ApiError::invalid("no voice")),
             WordSpeechEnd::Failed,
-            Some("no voice"),
+            Some("The word was not spoken. no voice"),
         ),
     ] {
         let mut state = speaking("fog");

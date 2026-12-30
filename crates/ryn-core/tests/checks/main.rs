@@ -24,6 +24,7 @@ mod config_file_that_does_not_read;
 mod conversion;
 mod covers;
 mod covers_regular_files_only;
+mod damaged_files_show_plain_words;
 mod details;
 mod device_import;
 mod device_of_the_alert;

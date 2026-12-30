@@ -1,3 +1,4 @@
+use ryn_view::reader::place::setting_not_saved_text;
 use std::time::Instant;
 
 use gpui::{Hsla, KeyDownEvent};
@@ -592,6 +593,7 @@ impl LibraryWindow {
         }
         self.call(
             None,
+            |reason| ryn_text::text!("stats-story-not-loaded", reason = reason),
             cx,
             {
                 let request = request.clone();
@@ -813,6 +815,7 @@ impl LibraryWindow {
         };
         self.call(
             None,
+            |reason| ryn_text::text!("stats-story-not-loaded", reason = reason),
             cx,
             {
                 let library = library.clone();
@@ -835,6 +838,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
+            setting_not_saved_text,
             cx,
             Touched::default(),
             move |backend| ryn_view::stats::actions::close_review_card(backend, &library, year),

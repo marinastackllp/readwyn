@@ -290,6 +290,7 @@ impl ReaderView {
         let turn = self.model.place.order.next();
         let stored = turn.clone();
         self.call(
+            already_said,
             cx,
             move |backend| turn.store(|| ryn_view::reader::place::save_position(backend, &request)),
             move |view, (), _| {
@@ -304,10 +305,13 @@ impl ReaderView {
         let Some(request) = self.model.time_left_request() else {
             return;
         };
-        self.call(
+        self.call_result(
             cx,
             move |backend| ryn_view::reader::place::update_time_left(backend, request),
-            |view, (left, position), _| view.model.place.apply_time_left(left, &position),
+            |view, (left, position), _| {
+                view.model.place.apply_time_left(left, &position);
+                true
+            },
         );
     }
 
@@ -324,6 +328,7 @@ impl ReaderView {
         self.use_settings(settings, cx);
         let turn = crate::shared::store_orders(cx).reader.next();
         self.store(
+            already_said,
             cx,
             Touched::default(),
             move |backend| turn.store(|| ryn_view::reader::place::set_settings(backend, settings)),
@@ -437,6 +442,7 @@ impl ReaderView {
     pub fn discard(&mut self, cx: &mut Context<Self>) {
         let (source, book) = (self.model.doc.source.clone(), self.model.doc.book.book);
         self.call(
+            |reason| text!("opened-not-closed", reason = reason),
             cx,
             move |backend| ryn_view::reader::place::discard(backend, &source, book),
             |_, (), _| {},

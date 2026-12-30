@@ -10,6 +10,7 @@ use ryn_api::{Backend, ReaderSettings};
 use ryn_text::text;
 use ryn_view::intro::{Intro, IntroStep, SLIDES, actions};
 use ryn_view::open_stores::Touched;
+use ryn_view::reader::place::setting_not_saved_text;
 
 use crate::shared::open_stores;
 use crate::sheet;
@@ -109,12 +110,18 @@ impl LibraryWindow {
     }
 
     fn load_intro_reader(&mut self, cx: &mut Context<Self>) {
-        self.call(None, cx, actions::load_reader, |this, reader, cx| {
-            // A change that came during the read is newer than its reply.
-            if this.intro.as_ref().is_some_and(|s| s.reader.is_none()) {
-                this.set_intro_reader(reader, cx);
-            }
-        });
+        self.call(
+            None,
+            |reason| ryn_text::text!("settings-not-loaded", reason = reason),
+            cx,
+            actions::load_reader,
+            |this, reader, cx| {
+                // A change that came during the read is newer than its reply.
+                if this.intro.as_ref().is_some_and(|s| s.reader.is_none()) {
+                    this.set_intro_reader(reader, cx);
+                }
+            },
+        );
     }
 
     pub(crate) fn set_intro_reader(&mut self, reader: ReaderSettings, cx: &mut Context<Self>) {
@@ -191,7 +198,7 @@ impl LibraryWindow {
             let work =
                 move |backend: &dyn Backend| turn.store(|| actions::set_reader(backend, next));
             let store = open_stores(cx).begin_change(Touched::default(), work);
-            self.store(None, cx, store, |_, (), _| {});
+            self.store(None, setting_not_saved_text, cx, store, |_, (), _| {});
         }
         cx.notify();
     }

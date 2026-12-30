@@ -77,6 +77,7 @@ impl LibraryWindow {
         let asked = key.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("sync-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::server::actions::load_ereader_options(backend, key.as_deref()),
             move |view, options, cx| {

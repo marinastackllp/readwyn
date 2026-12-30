@@ -426,6 +426,15 @@ pub fn input_box(
         )
 }
 
+/// The id of the button that removes the name at `index`: the name, not its place, so no other name
+/// takes the id after the removal. A book can hold a name twice.
+pub fn name_remove_id(field: &str, names: &[String], index: usize) -> String {
+    let name = &names[index];
+    let same = |names: &[String]| names.iter().filter(|n| *n == name).count();
+    let (nth, of) = (same(&names[..index]), same(names));
+    format!("remove-{field}-{nth}-{of}-{name}")
+}
+
 pub fn name_remove(t: &Theme, id: impl Into<SharedString>, tip: Option<String>) -> Stateful<Div> {
     let hover = t.colors.hover;
     div()

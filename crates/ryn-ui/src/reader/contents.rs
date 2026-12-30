@@ -320,15 +320,20 @@ impl ReaderView {
             return;
         };
         let asked = request.clone();
-        self.call(
+        self.call_result(
             cx,
             move |backend| load_highlights(backend, &request),
             move |view, reply, _| {
                 if let HighlightsApplied::Failed(error) =
                     view.panels.highlights.tab.apply(&asked, reply)
+                    && view.panels.highlights.tab.not_loaded().is_none()
                 {
-                    view.model.doc.notices.show(Notice::failure(error));
+                    view.show_failure(
+                        |reason| text!("reader-highlights-not-loaded-spoken", reason = reason),
+                        error,
+                    );
                 }
+                true
             },
         );
     }
@@ -404,6 +409,7 @@ impl ReaderView {
             format,
         };
         self.call(
+            |reason| text!("notebook-not-exported", reason = reason),
             cx,
             move |backend| ryn_view::notebook::actions::export_notebook_book(backend, &request),
             |view, export, cx| {

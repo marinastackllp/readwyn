@@ -7,3 +7,4 @@ opened-file-add-failed = Could not add “{ $title }”. { $reason }
 opened-review-gone = The library already has a similar book. To choose what to do, open the file and add it again.
 opened-added-to = Added to { $name }.
 opened-added-not-open = Added to { $name }, but the book did not open. { $reason }
+opened-not-closed = The file of the book did not close. { $reason }

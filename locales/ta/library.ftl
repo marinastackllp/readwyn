@@ -272,3 +272,6 @@ library-libraries = { $count ->
 }
 library-offline-count = { $count } ஆஃப்லைனில்
 library-list-not-updated = புத்தகங்களின் பட்டியல் புதுப்பிக்கப்படவில்லை. { $reason }
+library-books-not-added = புத்தகங்கள் சேர்க்கப்படவில்லை. { $reason }
+library-libraries-not-loaded = நூலகங்களை ஏற்ற முடியவில்லை. { $reason }
+library-not-all-converted = எல்லாப் புத்தகங்களும் மாற்றப்படவில்லை. { $reason }

@@ -380,3 +380,27 @@ import-goodreads-state-imported = { $count ->
     [one] Imported the changes of 1 book from Goodreads.
    *[other] Imported the changes of { $count } books from Goodreads.
 }
+# The error of the list of the books on an e-reader.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+import-device-not-loaded = The books of the device did not load. { $reason }
+# The error of the import of a Goodreads export.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+import-goodreads-not-complete = The import from Goodreads did not complete. { $reason }
+# The error of the import from calibre as it reads the chosen library.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+import-library-not-read = The calibre library was not read. { $reason }
+# The error of the import from calibre as it looks for books that the library has.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+import-not-compared = The books were not compared with the library. { $reason }
+# The error of the button that starts the import from calibre.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+import-not-started = The import did not start. { $reason }
+# The error of the button that stops the import from calibre.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+import-not-stopped = The import was not stopped. { $reason }

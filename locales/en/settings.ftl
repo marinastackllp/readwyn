@@ -1086,3 +1086,75 @@ settings-devices-answer-not-paired-spoken = { $name } is not paired.
 settings-devices-answer-access-spoken = { $name } now has { $access }.
 # After Deny of an access request: "Sid’s iPad keeps Read access."
 settings-devices-answer-access-kept-spoken = { $name } keeps { $access }.
+# The error of the removal of a paired device.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-devices-not-removed = The device was not removed. { $reason }
+# The error if the user removes all books that this computer keeps for offline use.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-devices-offline-not-removed = The offline books were not removed. { $reason }
+# The error of the button that shows the backups of an e-reader in the file manager.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-ereaders-backups-not-shown = The folder of the backups was not shown. { $reason }
+# The error of Forget for an e-reader.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-ereaders-not-forgotten = The e-reader was not forgotten. { $reason }
+# The error of the restore of a backup of an e-reader.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-ereaders-not-restored = The backup was not restored. { $reason }
+# The error of the reset of a damaged file of settings.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-file-not-reset = The file was not reset. { $reason }
+# The error of the new name of a library.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-libraries-name-not-saved = The name of the library was not saved. { $reason }
+# The error of a new library.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-libraries-not-created = The library was not created. { $reason }
+# The error of Delete for a library.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-libraries-not-deleted = The library was not deleted. { $reason }
+# The error of Free up space for a library.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-libraries-space-not-freed = The space was not freed. { $reason }
+# The error if the user stops a work on a library, for example Free up space.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-libraries-work-not-stopped = The work on the library was not stopped. { $reason }
+# The error of the removal of the materials of the 3D library.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-library3d-not-removed = The materials were not removed. { $reason }
+# The error of the values that a page of Settings or the intro shows.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-not-loaded = The settings did not load. { $reason }
+# The error of a new reader app.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-reader-apps-not-added = The reader app was not added. { $reason }
+# The error of the removal of a reader app.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-reader-apps-not-removed = The reader app was not removed. { $reason }
+# The error of the removal of a dictionary.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-reading-dictionary-not-removed = The dictionary was not removed. { $reason }
+# The error of Remove key in the sheet of a developer key.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-service-key-not-removed = The key was not removed. { $reason }
+# The error of Save in the sheet of a developer key.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+settings-service-key-not-saved = The key was not saved. { $reason }

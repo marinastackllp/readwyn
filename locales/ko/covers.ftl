@@ -62,3 +62,5 @@ covers-gone = { $count ->
    *[other] 표지 { $shown }장을 저장하지 못했습니다. 다시 받아오십시오.
 }
 covers-not-replaced = 표지를 바꾸지 못했습니다. { $reason }
+covers-not-loaded = 표지를 불러오지 못했습니다. { $reason }
+covers-search-stopped = 표지 검색이 중단되었습니다. { $reason }

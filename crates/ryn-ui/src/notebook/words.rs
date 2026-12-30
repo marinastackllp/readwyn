@@ -83,7 +83,17 @@ impl LibraryWindow {
         let Some(words) = self.state.notebook.words.clone() else {
             if let Some(reason) = self.state.notebook.words_failed.clone() {
                 let title = ryn_text::text!("notebook-words-not-loaded");
-                return not_loaded(t, title, reason, cx, |this, cx| this.load_words(cx));
+                let said =
+                    ryn_text::text!("notebook-words-not-loaded-reason", reason = reason.as_str());
+                let said = gpui::A11y::new(gpui::Role::Status)
+                    .label(said)
+                    .live(gpui::Live::Polite);
+                return div()
+                    .child(div().id("words-not-loaded").absolute().size_0().a11y(said))
+                    .child(not_loaded(t, title, reason, cx, |this, cx| {
+                        this.load_words(cx)
+                    }))
+                    .into_any_element();
             }
             return ui::sm(t)
                 .child(ryn_text::text!("notebook-words-loading"))

@@ -34,6 +34,10 @@ impl AddHost for Core {
         self.as_reading().keep_comic(library, hash, archive, scan)
     }
 
+    fn file_put_back(&self, library: &LibraryId, book: BookId) {
+        self.as_reading().forget_open(library, book);
+    }
+
     fn book_file_spine(&self) -> SpineReader {
         crate::spines::book_file_spine
     }

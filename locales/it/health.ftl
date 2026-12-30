@@ -363,3 +363,12 @@ health-panel-books = { $count ->
 }
 health-panel-from-book = Da “{ $title }”
 health-not-merged = I libri non sono stati combinati. { $reason }
+health-cover-not-fetched = La copertina non è stata recuperata. { $reason }
+health-fetch-not-loaded = Impossibile caricare i dettagli trovati. { $reason }
+health-files-not-checked = I file dei libri non sono stati controllati. { $reason }
+health-finding-not-changed = L’elenco non è stato modificato. { $reason }
+health-mark-not-changed = { -brand-name } non ha potuto salvare se questi libri sono duplicati. { $reason }
+health-not-loaded = Impossibile caricare Pulizia. { $reason }
+health-preview-not-loaded = Impossibile caricare l’anteprima della modifica. { $reason }
+health-search-not-started = La ricerca non è stata avviata. { $reason }
+health-fetch-details-stopped = La ricerca dei dettagli si è interrotta. { $reason }

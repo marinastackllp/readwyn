@@ -3,10 +3,12 @@ use gpui::{
     prelude::*, px,
 };
 use ryn_api::{Backend, Script, ScriptFontUse};
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
 use ryn_view::open_stores::Touched;
 use ryn_view::settings::state::Confirm;
 
+use super::loads::after_close;
 use super::{Rows, SettingsWindow, list, list_row, row_text, small_button};
 use crate::assets::{Icon, icon};
 use crate::languages::fonts;
@@ -188,6 +190,7 @@ impl SettingsWindow {
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.call(
+                        |reason| ryn_text::text!("shared-download-not-stopped", reason = reason),
                         cx,
                         move |backend| actions::stop(backend, script),
                         |view, (), cx| view.load_languages(cx),
@@ -325,19 +328,36 @@ impl SettingsWindow {
             .languages
             .choose(language, &ryn_text::languages());
         cx.notify();
-        self.change(
+        self.change_with_reply(
             Touched::language(),
             cx,
             move |backend| actions::choose(backend, &request),
-            |_, (), cx| publish(Change::Languages, cx),
+            |view, stored, cx| {
+                if let Some(font) = view.take_result(already_said, stored) {
+                    publish(Change::Languages, cx);
+                    view.take_result(already_said, font);
+                }
+            },
+            |stored| {
+                let told = match stored {
+                    Ok(font) => [
+                        Some(Change::Languages),
+                        after_close(already_said, font, |()| None),
+                    ],
+                    Err(error) => [Some(Change::SettingNotStored(error.message)), None],
+                };
+                told.into_iter().flatten()
+            },
         );
     }
 
     fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        self.call(
+        self.call_and_tell(
+            |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,
             move |backend| actions::download(backend, script),
             |_, (), cx| publish(Change::Languages, cx),
+            |()| Some(Change::Languages),
         );
     }
 
@@ -349,6 +369,7 @@ impl SettingsWindow {
     ) {
         self.change(
             Touched::script_font(script),
+            None,
             cx,
             move |backend| actions::set_use(backend, script, used),
             |view, (), cx| {
@@ -375,9 +396,13 @@ impl SettingsWindow {
                 cx,
             ),
             None => {
-                let remove = move |backend: &dyn Backend| actions::remove(backend, script);
+                let remove = move |backend: &dyn Backend| {
+                    actions::remove(backend, script).map_err(not_done(|reason| {
+                        ryn_text::text!("reader-font-not-removed", reason = reason)
+                    }))
+                };
                 let store = open_stores(cx).begin_change(Touched::script_font(script), remove);
-                self.run_store(store, cx, |view, (), cx| view.load_languages(cx));
+                self.run_store(store, cx, |view, (), cx| view.load_languages(cx), |()| None);
             }
         }
     }

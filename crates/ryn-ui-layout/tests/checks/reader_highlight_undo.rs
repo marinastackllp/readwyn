@@ -658,3 +658,47 @@ fn a_highlight_of_a_later_chapter_goes_from_its_page_and_comes_back() {
     update_reader(&view, vcx, |r, _, cx| r.undo_delete(cx));
     assert_eq!(shown(vcx), Some(tea));
 }
+
+fn return_over_the_text_panel_gives_the_focus_back_to_it(button: &str) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_with(&mut cx, vec![noted()]);
+    open_bar(&view, vcx);
+    click_on(vcx, "delete-highlight");
+    update_reader(&view, vcx, |r, _, cx| {
+        r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx)
+    });
+    let first = focused(vcx);
+    assert!(press_to(vcx, "shift-tab", 2, Role::Button, button));
+    press(vcx, "enter");
+    assert!(!undo_shows(vcx));
+    assert!(vcx.debug_bounds("reader-panel").is_some());
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Dialog));
+    press(vcx, "tab");
+    assert_eq!(focused(vcx), first);
+}
+
+#[test]
+fn return_on_undo_over_the_text_panel_gives_the_focus_back_to_the_panel() {
+    return_over_the_text_panel_gives_the_focus_back_to_it("Undo");
+}
+
+#[test]
+fn return_on_dismiss_over_the_text_panel_gives_the_focus_back_to_the_panel() {
+    return_over_the_text_panel_gives_the_focus_back_to_it("Dismiss");
+}
+
+#[test]
+fn the_keys_reach_the_page_after_a_click_on_dismiss() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_with(&mut cx, vec![plain()]);
+    let page = |vcx: &mut _| read_reader(&view, vcx, |r| r.model.place.spread.page);
+    let first = page(vcx);
+    open_bar(&view, vcx);
+    click_on(vcx, "delete-highlight");
+    click_on(vcx, "reader-toast-dismiss");
+    assert!(!undo_shows(vcx));
+    press(vcx, "right");
+    assert_ne!(page(vcx), first);
+    press(vcx, "escape");
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+}

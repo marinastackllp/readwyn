@@ -258,3 +258,6 @@ library-libraries = { $count ->
 }
 library-offline-count = オフライン{ $count }冊
 library-list-not-updated = 本のリストは更新されませんでした。{ $reason }
+library-books-not-added = 本は追加されませんでした。{ $reason }
+library-libraries-not-loaded = ライブラリを読み込めませんでした。{ $reason }
+library-not-all-converted = 一部の本は変換されませんでした。{ $reason }

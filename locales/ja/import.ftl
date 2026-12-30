@@ -213,3 +213,9 @@ import-goodreads-left-unticked = チェックなし。
 import-goodreads-state-imported = { $count ->
    *[other] Goodreadsから{ $count }冊の本の変更をインポートしました。
 }
+import-device-not-loaded = デバイスの本を読み込めませんでした。{ $reason }
+import-goodreads-not-complete = Goodreadsからのインポートは完了しませんでした。{ $reason }
+import-library-not-read = calibreのライブラリは読み取られませんでした。{ $reason }
+import-not-compared = 本はライブラリと比較されませんでした。{ $reason }
+import-not-started = インポートは開始されませんでした。{ $reason }
+import-not-stopped = インポートは停止されませんでした。{ $reason }

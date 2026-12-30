@@ -96,13 +96,7 @@ impl LibraryWindow {
         self.sync_inputs(cx);
     }
 
-    pub(super) fn remove_name(
-        &mut self,
-        kind: Names,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn remove_name(&mut self, kind: Names, index: usize, cx: &mut Context<Self>) {
         let Some(edit) = self.edit_to_change() else {
             return;
         };
@@ -134,7 +128,6 @@ impl LibraryWindow {
             })
             .detach();
         }
-        window.focus(&edit.names(kind).focus_handle(cx));
         self.sync_inputs(cx);
     }
 
@@ -268,7 +261,7 @@ impl LibraryWindow {
             let place = ryn_view::edit::name_place_spoken(&field, index + 1, list.len());
             let remove = sheet::name_remove(
                 t,
-                format!("remove-{}-{index}", kind.label()),
+                sheet::name_remove_id(kind.label(), &list, index),
                 Some(tip.clone()),
             )
             .a11y(
@@ -276,9 +269,9 @@ impl LibraryWindow {
                     .description(place)
                     .key(chip_key(kind, name)),
             )
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.remove_name(kind, index, window, cx)
-            }));
+            .on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.remove_name(kind, index, cx)),
+            );
             let chip = name.clone();
             well = well.child(
                 ui::removable_tok(t, name)

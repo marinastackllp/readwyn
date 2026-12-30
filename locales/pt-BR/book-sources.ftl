@@ -263,3 +263,6 @@ book-sources-waits-for = { $count ->
     [many] Na fila atrás de outros { $shown } de livros
    *[other] Na fila atrás de outros { $shown } livros
 }
+book-sources-not-loaded = Não foi possível carregar a página. { $reason }
+book-sources-queue-not-changed = Os downloads não foram alterados. { $reason }
+book-sources-queue-not-loaded = O { -brand-name } não conseguiu verificar os downloads. { $reason }

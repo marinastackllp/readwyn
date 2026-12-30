@@ -248,7 +248,7 @@ impl SettingsWindow {
     }
 
     pub(crate) fn choice_stored(&mut self, stored: ApiResult<()>, cx: &mut Context<Self>) {
-        if self.take_result(stored).is_some() {
+        if self.take_result(already_said, stored).is_some() {
             self.note_applied();
         }
         cx.notify();

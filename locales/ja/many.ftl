@@ -132,3 +132,5 @@ many-titles-more = { $all }、{ $more }
 many-status-not-saved = 本のステータスは保存されませんでした。{ $reason }
 many-shelf-on-not-saved = 本は{ $shelf }に追加されませんでした。{ $reason }
 many-shelf-off-not-saved = 本は{ $shelf }から取り除かれませんでした。{ $reason }
+many-details-not-loaded = 選択した本の詳細を読み込めませんでした。{ $reason }
+many-not-removed = 本は取り除かれませんでした。{ $reason }

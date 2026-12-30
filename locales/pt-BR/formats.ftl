@@ -15,3 +15,5 @@ formats-font-damaged = Este arquivo de fonte está danificado. Escolha outro arq
 formats-font-too-large = Este arquivo de fonte é grande demais. Escolha um arquivo de fonte menor.
 formats-font-no-latin = Esta fonte não tem letras latinas, então nenhum livro pode usá-⁠la.
 formats-font-no-name = Esta fonte não tem um nome utilizável.
+formats-book-does-not-read = O { -brand-name } não consegue ler o arquivo deste livro. O arquivo está danificado ou o { -brand-name } não é compatível com ele. Adicione o livro novamente a partir do arquivo original.
+formats-file-does-not-read = O { -brand-name } não consegue ler este arquivo. O arquivo está danificado ou o { -brand-name } não é compatível com ele.

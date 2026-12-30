@@ -1,34 +1,15 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use parking_lot::Mutex;
 use ryn_api::{ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSource, ListenStart};
 use ryn_tts::output::Output;
 
 use crate::Core;
 use crate::listening::{CreationTicket, Fetch, Listening, StartTicket, VoiceMaker};
 
-fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
-    Arc::new(move |index| {
-        let doc = doc.lock();
-        if index as usize >= doc.chapters().len() {
-            return Ok(None);
-        }
-        doc.chapter(index as usize)
-            .map(Some)
-            .map_err(|e| crate::book_file_error(doc.file(), e))
-    })
-}
-
 impl Core {
     pub fn local_fetch(&self, source: &ListenSource) -> ApiResult<Fetch> {
-        match source {
-            ListenSource::Book { library, book } => {
-                let (doc, _) = self.as_reading().open_doc(library, *book)?;
-                Ok(doc_fetch(doc))
-            }
-            ListenSource::File(file) => Ok(doc_fetch(self.as_reading().open_doc_of(*file)?)),
-        }
+        Ok(Arc::new(self.as_reading().chapters_of(source)?))
     }
 
     pub fn book_language_and_voice(

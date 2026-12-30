@@ -190,3 +190,5 @@ edit-dialog-spoken-no-author = 编辑 { $title } 的详细信息
 edit-reader-closed-spoken = 阅读器已关闭。“编辑详细信息”会在图书页面上方打开。
 edit-dialog-keys = 在字段中按 Return 键可保存。描述之后的“更多详细信息”会显示其他字段。在“保存”之后，按 Tab 键可依次转到“获取详细信息”和封面。
 edit-not-saved = 详细信息未能保存。{ $reason }
+edit-cover-not-loaded = 无法加载封面。{ $reason }
+edit-spine-not-loaded = 无法加载书脊。{ $reason }

@@ -2,6 +2,7 @@ use ryn_view::book::dialog::moved_index;
 use ryn_view::book::{
     BookChange, BookTarget, DetailLoaded, FieldChangeApplied, FieldChangeRequest, UndoDelete,
 };
+use ryn_view::failure::already_said;
 
 use crate::window::prelude::*;
 
@@ -177,6 +178,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call(
             None,
+            |reason| ryn_text::text!("reader-highlights-not-loaded-spoken", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::reload_annotations(backend, &request),
             move |view, detail: BookDetail, cx| view.apply_reloaded(detail, &asked, cx),
@@ -195,6 +197,7 @@ impl LibraryWindow {
         let asked = request.clone();
         self.call_in(
             None,
+            |reason| ryn_text::text!("reader-highlights-not-loaded-spoken", reason = reason),
             window,
             cx,
             move |backend| ryn_view::book::actions::reload_annotations(backend, &request),
@@ -408,6 +411,7 @@ impl LibraryWindow {
             .begin(&open_stores(cx));
         self.store_in(
             Some(ryn_text::text!("book-saving-note")),
+            already_said,
             window,
             cx,
             store,
@@ -446,6 +450,7 @@ impl LibraryWindow {
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
         self.store(
             Some(ryn_text::text!("book-deleting-highlight")),
+            already_said,
             cx,
             store,
             move |view, undo, cx| {
@@ -469,6 +474,7 @@ impl LibraryWindow {
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
         self.store_in(
             Some(ryn_text::text!("book-deleting-highlight")),
+            already_said,
             window,
             cx,
             store,
@@ -660,7 +666,9 @@ impl LibraryWindow {
                 let detail = match detail {
                     Ok(detail) => detail,
                     Err(error) => {
-                        view.state.notices.error(error.message);
+                        view.state.notices.failure(error, |reason| {
+                            ryn_text::text!("book-details-not-loaded", reason = reason)
+                        });
                         view.close_menu_without_detail(&asked.target);
                         if view.state.failed_load_left_no_detail(&asked) {
                             view.detail_failed(cx);
@@ -712,6 +720,7 @@ impl LibraryWindow {
     fn change_book(
         &mut self,
         busy: Option<&str>,
+        failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend, &BookTarget) -> ApiResult<String> + Send + 'static,
     ) {
@@ -720,6 +729,7 @@ impl LibraryWindow {
         };
         self.call(
             busy,
+            failed,
             cx,
             move |backend| work(backend, &target),
             move |view, message, cx| view.book_changed(message, None, None, cx),
@@ -869,6 +879,7 @@ impl LibraryWindow {
     pub fn fetch_metadata(&mut self, cx: &mut Context<Self>) {
         self.change_book(
             Some(ryn_text::text!("book-fetching-metadata")),
+            |reason| ryn_text::text!("book-metadata-not-fetched", reason = reason),
             cx,
             ryn_view::book::actions::fetch_metadata,
         );
@@ -877,6 +888,7 @@ impl LibraryWindow {
     pub fn count_words(&mut self, cx: &mut Context<Self>) {
         self.change_book(
             Some(ryn_text::text!("book-counting-words")),
+            |reason| ryn_text::text!("book-words-not-counted", reason = reason),
             cx,
             ryn_view::book::actions::count_words,
         );
@@ -889,6 +901,7 @@ impl LibraryWindow {
         cx.notify();
         self.call(
             Some(ryn_text::text!("book-sending-progress")),
+            |reason| ryn_text::text!("book-progress-not-sent", reason = reason),
             cx,
             {
                 let request = request.clone();
@@ -904,6 +917,7 @@ impl LibraryWindow {
         };
         self.call(
             Some(ryn_text::text!("book-copying-to-device")),
+            |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::send_to_device(backend, &target),
             |view, report, cx| {
@@ -981,15 +995,17 @@ impl LibraryWindow {
             }
             cx.notify();
         };
+        let failed = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
         if on {
             self.call(
                 Some(ryn_text::text!("book-keeping-offline")),
+                failed,
                 cx,
                 work,
                 done,
             );
         } else {
-            self.store_change(cx, Touched::default(), work, done);
+            self.store_change(failed, cx, Touched::default(), work, done);
         }
     }
 
@@ -1012,6 +1028,7 @@ impl LibraryWindow {
         };
         self.call(
             None,
+            |reason| ryn_text::text!("book-not-opened", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::open_book(backend, &target),
             |_, path, cx| cx.open_with_system(&path),

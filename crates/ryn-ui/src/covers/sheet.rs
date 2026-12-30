@@ -50,6 +50,7 @@ impl LibraryWindow {
             };
             self.call(
                 None,
+                |reason| ryn_text::text!("covers-not-loaded", reason = reason),
                 cx,
                 move |backend| ryn_view::covers::actions::covers_jobs_finished(backend, id),
                 move |view, found: FoundCovers, cx| {

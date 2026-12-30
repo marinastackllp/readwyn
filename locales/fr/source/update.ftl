@@ -5,3 +5,4 @@ update-server-line = { $name } has { $current }. Install the new package there; 
 update-server-line-unnamed = The server has { $current }. Install the new package there; its libraries stay.
 update-download = Download
 update-later = Later
+update-not-loaded = The news about updates did not load. { $reason }

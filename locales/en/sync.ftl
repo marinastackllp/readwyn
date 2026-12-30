@@ -707,3 +707,35 @@ sync-service-left-while-syncing = Changed while the sync ran. The next sync send
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or a
 # message of core.ftl about the device.
 sync-device-name-not-saved = The name of the device was not saved. { $reason }
+# The error of the review of a sync, before the sync starts.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-changes-not-loaded = The changes of the sync did not load. { $reason }
+# The error if the user lets the app read a folder that macOS protects.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-folder-access-not-saved = The access to the folder was not saved. { $reason }
+# The error of a sync with an e-reader or a reading service.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-not-complete = The sync did not complete. { $reason }
+# The error of Eject.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-not-ejected = The device was not ejected. { $reason }
+# The error of the page of an e-reader.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-not-loaded = The state of the device did not load. { $reason }
+# The error of Connect for a reading service.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-service-not-connected = The service was not connected. { $reason }
+# The error of Disconnect for a reading service.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-service-not-disconnected = The service was not disconnected. { $reason }
+# The error of the list of the reading services.
+# `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved, or
+# another message of core.ftl.
+sync-services-not-loaded = The services did not load. { $reason }
