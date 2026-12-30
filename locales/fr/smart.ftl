@@ -124,3 +124,5 @@ smart-delete-hand-message = { $count ->
    *[other] sur chaque ordinateur
 }. Cette action est irréversible.
 smart-delete-confirm = Supprimer l’étagère
+smart-not-saved = L’étagère n’a pas été enregistrée. { $reason }
+smart-not-deleted = L’étagère n’a pas été supprimée. { $reason }

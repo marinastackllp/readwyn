@@ -527,3 +527,4 @@ sync-service-done-added = Ajouté à { $service }
 sync-service-left-unticked = Non coché. La prochaine vérification l’affiche à nouveau.
 sync-service-left-changed = Modifié après la vérification. Synchronisez à nouveau pour voir la modification.
 sync-service-left-while-syncing = Modifié pendant la synchronisation. La prochaine synchronisation envoie la modification.
+sync-device-name-not-saved = Le nom de l’appareil n’a pas été enregistré. { $reason }

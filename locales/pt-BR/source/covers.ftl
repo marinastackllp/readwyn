@@ -72,3 +72,8 @@ covers-changed-since = { $count ->
     [one] 1 cover changed since the search and stays.
    *[other] { $shown } covers changed since the search and stay.
 }
+covers-gone = { $count ->
+    [one] 1 cover could not be saved. Fetch it again.
+   *[other] { $shown } covers could not be saved. Fetch them again.
+}
+covers-not-replaced = The covers were not replaced. { $reason }

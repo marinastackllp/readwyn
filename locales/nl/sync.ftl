@@ -488,3 +488,4 @@ sync-service-done-added = Toegevoegd aan { $service }
 sync-service-left-unticked = Niet aangevinkt. De volgende controle toont dit opnieuw.
 sync-service-left-changed = Gewijzigd na de controle. Synchroniseer opnieuw om de wijziging te zien.
 sync-service-left-while-syncing = Gewijzigd tijdens de synchronisatie. De volgende synchronisatie verstuurt de wijziging.
+sync-device-name-not-saved = De naam van het apparaat is niet bewaard. { $reason }

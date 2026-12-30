@@ -40,6 +40,7 @@ pub enum Change {
     BookmarkNotStored(String),
     WordNotStored(String),
     SettingNotStored(String),
+    VoiceOfSettingsNotStored(String),
     PlaceNotStored(String),
     Languages,
 }

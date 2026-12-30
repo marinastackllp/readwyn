@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::support::{Env, OpenLibraryBook, data_folder, ended_job, log_text};
 use ryn_api::calls::*;
 use ryn_api::health::{Check, DetailField, DetailsKept, FieldPick, FoundValue};
-use ryn_api::{BookEdit, BookId, ErrorKind, JobId, JobKind, JobState, LibraryId};
+use ryn_api::{AppliedFound, BookEdit, BookId, ErrorKind, JobId, JobKind, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
 
@@ -181,7 +181,7 @@ fn applying_the_review_stores_only_the_ticked_fields_in_one_write() {
         )
         .unwrap();
 
-    assert_eq!(stored, 1);
+    assert_eq!(stored.saved, 1);
     let emma = env.core.book(&l.lib, l.emma).unwrap();
     assert_eq!(
         emma.description.as_deref(),
@@ -222,7 +222,12 @@ fn a_field_that_got_a_value_since_the_run_keeps_it() {
     });
     let stored = env.core.apply_found_details(job.id, &picks).unwrap();
 
-    assert_eq!(stored, 1, "only the cover");
+    let expected = AppliedFound {
+        saved: 1,
+        changed_since: 1,
+        ..AppliedFound::default()
+    };
+    assert_eq!(stored, expected, "only the cover");
     let emma = env.core.book(&l.lib, l.emma).unwrap();
     assert_eq!(emma.description.as_deref(), Some("Typed by hand."));
     let cover = emma.row.cover_path.expect("the found cover");
@@ -281,7 +286,15 @@ fn applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_g
     .map(|(book, field)| FieldPick { book, field });
     let stored = env.core.apply_found_details(job.id, &picks).unwrap();
 
-    assert_eq!(stored, 2, "the description of Emma and the other cover");
+    let expected = AppliedFound {
+        saved: 2,
+        covers_gone: 1,
+        ..AppliedFound::default()
+    };
+    assert_eq!(
+        stored, expected,
+        "the description of Emma and the other cover"
+    );
     let emma = env.core.book(&l.lib, l.emma).unwrap();
     assert_eq!(
         emma.description.as_deref(),
@@ -291,6 +304,26 @@ fn applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_g
     let other = env.core.book(&l.lib, l.unknown).unwrap();
     let cover = other.row.cover_path.expect("the found cover");
     assert_eq!(image::image_dimensions(&cover).unwrap(), (500, 750));
+}
+
+#[test]
+fn the_found_fields_of_a_book_that_was_removed_since_the_run_are_in_no_count() {
+    let env = Env::new();
+    let l = library(&env);
+    let job = env
+        .core
+        .start_health_fetch(&l.lib, Check::MissingDetails)
+        .unwrap();
+    ended_job(&env.core, job.id);
+    env.core.remove_book(&l.lib, l.emma).unwrap();
+
+    let picks = [DetailField::Cover, DetailField::Description].map(|field| FieldPick {
+        book: l.emma,
+        field,
+    });
+    let applied = env.core.apply_found_details(job.id, &picks).unwrap();
+
+    assert_eq!(applied, AppliedFound::default());
 }
 
 #[test]

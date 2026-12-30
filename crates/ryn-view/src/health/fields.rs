@@ -3,6 +3,7 @@ use ryn_api::{ApiResult, Connection};
 
 use super::toggle_field;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::reader::place::setting_not_saved;
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -97,7 +98,9 @@ impl ViewState {
             if backend.connection()?.is_other_server_than(&of) {
                 return Ok(());
             }
-            backend.set_health_fields(&chosen)
+            backend
+                .set_health_fields(&chosen)
+                .map_err(setting_not_saved)
         });
         SaveFieldsRequest {
             fields,

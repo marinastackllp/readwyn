@@ -109,3 +109,5 @@ smart-delete-hand-message = { $system ->
    *[other] 책 { $shown }권이 이 책장에서 빠지지만 서재에는 그대로 남습니다
 }. 이 작업은 실행 취소할 수 없습니다.
 smart-delete-confirm = 책장 삭제
+smart-not-saved = 책장을 저장하지 못했습니다. { $reason }
+smart-not-deleted = 책장을 삭제하지 못했습니다. { $reason }

@@ -125,3 +125,5 @@ smart-delete-hand-message = { $count ->
    *[other] en cada equipo
 }. Esta acción no se puede deshacer.
 smart-delete-confirm = Eliminar estante
+smart-not-saved = No se guardó el estante. { $reason }
+smart-not-deleted = No se eliminó el estante. { $reason }

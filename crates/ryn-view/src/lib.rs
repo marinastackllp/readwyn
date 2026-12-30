@@ -10,6 +10,7 @@ pub mod covers;
 pub mod crash;
 pub mod download_line;
 pub mod edit;
+mod failure;
 pub mod format;
 pub mod health;
 pub mod import;

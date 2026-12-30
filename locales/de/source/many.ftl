@@ -143,3 +143,6 @@ many-from-spoken = First number (1 if you leave it empty)
 many-undo-spoken = Undo the change of { $field }
 many-titles-and = { $all }, { $title }
 many-titles-more = { $all } { $more }
+many-status-not-saved = The status of the books was not saved. { $reason }
+many-shelf-on-not-saved = The books were not added to { $shelf }. { $reason }
+many-shelf-off-not-saved = The books were not removed from { $shelf }. { $reason }

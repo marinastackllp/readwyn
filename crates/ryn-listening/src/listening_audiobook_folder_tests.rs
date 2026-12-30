@@ -141,3 +141,11 @@ fn the_sweep_removes_the_audiobooks_of_a_library_whose_deletion_stopped() {
     assert_eq!(names(&audiobooks), ["lib"]);
     assert_eq!(names(&kept), ["audiobook.json", "cb"]);
 }
+
+#[test]
+fn a_removal_that_fails_without_a_known_fault_is_marked_as_a_complete_message() {
+    let unknown = std::io::Error::other("no reason");
+    let error = audiobook_stays(Path::new("/books/1"), &unknown);
+    assert_eq!(error.message, text!("core-audiobook-not-removed"));
+    assert_eq!(error.mark, Some(ryn_api::ErrorMark::SaysWhatFailed));
+}

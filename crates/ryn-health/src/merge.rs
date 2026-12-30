@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+use ryn_api::details::{identifier_key, stored_scheme};
 use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan, ReadingData};
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, BookKind, Bookmark, FileInfo, Format, ReadOutcome,
@@ -66,7 +67,8 @@ fn parts(
         rest.any(|other| BookKind::mix(one, other))
     };
     if formats.iter().enumerate().any(mixed) {
-        return Err(ApiError::invalid(text!("core-health-merge-comic-and-text")));
+        return Err(ApiError::invalid(text!("core-health-merge-comic-and-text"))
+            .marked(ryn_api::ErrorMark::SaysWhatFailed));
     }
     Ok((kept, others))
 }
@@ -189,9 +191,13 @@ fn new_shelves(kept: &Part, others: &[Part]) -> Vec<String> {
 fn new_identifiers(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for other in others {
+        // One book can hold two cases of a scheme, each with its own value: both stay.
+        let of_earlier_books = out.len();
         for (scheme, value) in &other.detail.identifiers {
-            if !kept.detail.identifiers.contains_key(scheme)
-                && !out.iter().any(|(s, _)| s == scheme)
+            if stored_scheme(&kept.detail.identifiers, scheme).is_none()
+                && !out[..of_earlier_books]
+                    .iter()
+                    .any(|(s, _)| identifier_key(s) == identifier_key(scheme))
             {
                 out.push((scheme.clone(), value.clone()));
             }

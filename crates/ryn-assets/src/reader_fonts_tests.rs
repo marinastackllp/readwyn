@@ -240,6 +240,8 @@ fn an_unlink_that_fails_stops_the_removal_with_its_fault() {
         )
         .unwrap_err();
         assert_eq!(error.message, message, "{kind:?}");
+        let is_complete = error.mark == Some(ryn_api::ErrorMark::SaysWhatFailed);
+        assert_eq!(is_complete, kind == io::ErrorKind::Other, "{kind:?}");
         assert_eq!(face_files(&paths).unwrap(), listing);
     }
 }

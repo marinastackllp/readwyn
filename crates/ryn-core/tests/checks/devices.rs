@@ -985,3 +985,29 @@ fn a_kobo_beside_an_android_tolino_still_syncs() {
     let row = env.core.book(&lib, DUNE).unwrap().row;
     assert_eq!(row.percent_read, Some(40.0));
 }
+
+#[test]
+fn a_refused_rename_says_once_what_was_not_done() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    let away = env.core.create_library("On a disk").unwrap();
+    env.kobo_with_dune(DUNE_PATH, &[dune_on_kobo()]);
+    apply_all(&env, &lib, SyncDirection::FromDevice, true);
+    apply_all(&env, &away.id, SyncDirection::FromDevice, true);
+    let key = env.core.known_devices().unwrap()[0].key.clone();
+    let folder = &away.data_folder;
+    env.move_folder(folder, &folder.with_extension("another-disk"));
+    let request = ryn_view::sync::state::DeviceRename {
+        key,
+        name: "Bedside Kobo".into(),
+        old_name: "Kobo".into(),
+        old_custom_name: None,
+    };
+    let stores = ryn_view::open_stores::OpenStores::default();
+    let store = ryn_view::sync::actions::begin_rename_device(&stores, request);
+    let message = store.run(&env.core).expect("runs").unwrap_err().message;
+    let own =
+        "The e-reader was not renamed, because the library “On a disk” can’t take the change.";
+    assert!(message.starts_with(own), "{message}");
+    assert_eq!(message.matches(" not ").count(), 1, "{message}");
+}

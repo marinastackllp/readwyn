@@ -143,3 +143,6 @@ many-from-spoken = முதல் எண் (காலியாக விட்
 many-undo-spoken = { $field } புலத்தின் மாற்றத்தைச் செயல்தவிர்
 many-titles-and = { $all }, { $title }
 many-titles-more = { $all } { $more }
+many-status-not-saved = புத்தகங்களின் நிலை சேமிக்கப்படவில்லை. { $reason }
+many-shelf-on-not-saved = புத்தகங்கள் { $shelf }-இல் சேர்க்கப்படவில்லை. { $reason }
+many-shelf-off-not-saved = புத்தகங்கள் { $shelf }-இலிருந்து அகற்றப்படவில்லை. { $reason }
