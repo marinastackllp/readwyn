@@ -43,26 +43,7 @@ fn pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
     })
 }
 
-fn picture_pages() -> Arc<ChapterLayout> {
-    let without_text = |page: &Arc<Page>| {
-        Arc::new(Page {
-            lines: vec![],
-            start: 0,
-            end: 0,
-            ..Page::clone(page)
-        })
-    };
-    let pages = layout(50, 300.0);
-    Arc::new(ChapterLayout {
-        pages: pages.pages.iter().map(without_text).collect(),
-        complete: true,
-    })
-}
-
 fn new_pages(end: u32, characters: u32) -> Arc<ChapterLayout> {
-    if end == 0 {
-        return picture_pages();
-    }
     let half = |page: &Arc<Page>| {
         let mut page = Page::clone(page);
         for at in [&mut page.start, &mut page.end] {
@@ -884,5 +865,20 @@ fn two_jumps_on_the_last_page_before_a_frame_keep_the_book_read() {
             reading.go((1, second));
             reading.assert_read(true, &format!("{shape:?}, {first}, {second}"));
         }
+    }
+}
+
+#[test]
+fn only_a_voice_that_begins_on_the_last_page_keeps_the_end_of_a_finished_book() {
+    for shape in LAYOUTS {
+        let mut model = opened_again(shape).model;
+        model.begin_voice((0, 0));
+        assert_eq!(
+            model.end_ahead(),
+            None,
+            "{shape:?}: far before the last page"
+        );
+        model.begin_voice(model.listen_start());
+        assert!(model.end_ahead().is_some(), "{shape:?}: the last page");
     }
 }

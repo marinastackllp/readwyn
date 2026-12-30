@@ -346,7 +346,8 @@ pub struct ImageBlock {
     /// An empty description marks a decoration: a screen reader skips it. `None` if the book gives
     /// no `alt`.
     pub alt: Option<String>,
-    /// The canonical offset of the text after the image.
+    /// The canonical offset of the text after the image. After the last text, each image has an
+    /// offset of its own: `RenderChapter::length` or more.
     pub offset: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<Arc<LinkTarget>>,

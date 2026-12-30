@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::{
-    DictionaryState, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
-    ReaderBook, ReadingPosition, VoiceOption, VoicePack,
+    DictionaryState, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState,
+    ListenStatus, ReaderBook, ReadingPosition, VoiceOption, VoicePack,
 };
 
 use super::picker::{BookReads, PickerBook};
@@ -42,6 +42,8 @@ pub struct ReaderListen {
     pub book_voices: BookVoices,
     pub read_only: bool,
     pub next_start_voice: Option<String>,
+    /// Listen began before a page showed, and the voice starts at the top of that page.
+    awaits_page: bool,
     pub followed: Option<(u32, Range<u32>)>,
     /// `followed` is a passage without word times, and the voice is somewhere in it.
     in_passage: bool,
@@ -154,7 +156,51 @@ impl ReaderListen {
         true
     }
 
+    pub fn await_page(&mut self) {
+        self.begin_open();
+        // A start from before the wait would sound in it.
+        self.stopped.store(true, Ordering::SeqCst);
+        self.restart_follow();
+        self.state = ListenState {
+            status: ListenStatus::Preparing,
+            speed: self.state.speed,
+            ..ListenState::default()
+        };
+        self.awaits_page = true;
+    }
+
+    pub fn awaits_page(&self) -> bool {
+        self.awaits_page
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.state.status == ListenStatus::Paused
+    }
+
+    /// True: the backend stores the choice.
+    pub fn control_in_wait(&mut self, control: &ListenControl) -> bool {
+        match control {
+            ListenControl::Pause => self.state.status = ListenStatus::Paused,
+            ListenControl::Resume => self.state.status = ListenStatus::Preparing,
+            ListenControl::Speed(speed) => self.state.speed = *speed,
+            _ => {}
+        }
+        matches!(control, ListenControl::Speed(_))
+    }
+
+    /// `stopped`: of `begin_start`. A later start can prepare its voice already.
+    pub fn start_failed(&mut self, stopped: &AtomicBool) {
+        let is_stopped = stopped.load(Ordering::SeqCst);
+        if !is_stopped && self.state.status == ListenStatus::Preparing {
+            self.state.status = ListenStatus::Off;
+        }
+    }
+
     pub fn begin_start(&mut self) -> Arc<AtomicBool> {
+        if self.awaits_page {
+            self.awaits_page = false;
+            self.state.status = ListenStatus::Preparing;
+        }
         if self.stopped.load(Ordering::SeqCst) {
             self.stopped = Arc::default();
         }
@@ -192,6 +238,9 @@ impl ReaderListen {
     }
 
     pub fn apply_state(&mut self, state: ListenState) -> Option<NewPlace> {
+        if self.awaits_page {
+            return None;
+        }
         let mut sentence = (
             state.chapter,
             state
@@ -383,6 +432,8 @@ impl ReaderListen {
         self.followed = None;
         self.state = ListenState::default();
         self.choosing = false;
+        self.awaits_page = false;
+        self.next_start_voice = None;
         self.stopped.store(true, Ordering::SeqCst);
     }
 
@@ -392,16 +443,24 @@ impl ReaderListen {
         let Some(voice) = self.voices.iter().find(|v| v.id == voice).cloned() else {
             return false;
         };
+        self.choose(Some(voice.id.clone()));
         self.state.voice = Some(voice);
         self.state.narration = false;
         self.state.automatic = !sets_book;
-        self.begin_choice();
         true
     }
 
     pub fn choose_narration(&mut self) {
         self.state.narration = true;
-        self.begin_choice();
+        self.choose(None);
+    }
+
+    fn choose(&mut self, voice: Option<String>) {
+        if self.awaits_page {
+            self.next_start_voice = voice;
+        } else {
+            self.begin_choice();
+        }
     }
 
     fn begin_choice(&mut self) {

@@ -446,7 +446,7 @@ fn a_reading_on_keeps_the_end_of_a_finished_book_that_opens_again() {
         end: true,
     });
     assert_eq!(at_place(2, 100, (1, 100)).end_ahead_of(1, 100), end);
-    let of_pictures = at_place(1, 0, (0, 1)).end_ahead_of(0, 1);
+    let of_pictures = at_place(1, 1, (0, 1)).end_ahead_of(0, 1);
     assert!(
         of_pictures.is_some_and(|read| read.end),
         "of one chapter of pictures"
@@ -454,7 +454,7 @@ fn a_reading_on_keeps_the_end_of_a_finished_book_that_opens_again() {
     for (what, chapters, length, place) in [
         ("one character before the end", 2, 100, (1, 99)),
         ("the end of a chapter before", 2, 100, (0, 100)),
-        ("the start of one chapter of pictures", 1, 0, (0, 0)),
+        ("the start of one chapter of pictures", 1, 1, (0, 0)),
     ] {
         let model = at_place(chapters, length, place);
         assert_eq!(model.end_ahead_of(place.0, place.1), None, "{what}");
