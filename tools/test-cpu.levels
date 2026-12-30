@@ -1,0 +1,35 @@
+# The CPU limit of a level of tests in ms, for `tools/test-cpu`. The levels are in
+# docs/information/build-and-test.md, "A good test". The columns are the limit, the program, and
+# the first part of the name of the test. A unit test without a line has the limit of the level
+# Logic, 50 ms. Each other test has the limit of the gate. Give a module the limit 2000 only if its
+# tests use a real file, a real store, a real server, a real process, or a real graphics device.
+300 ryn-ui-layout::checks *
+300 ryn-ui *
+2000 misaki-rs *
+2000 ryn-assets reader_fonts::*
+2000 ryn-book-sources book_queue::*
+2000 ryn-client *
+2000 ryn-core hosts::*
+2000 ryn-core jobs::*
+2000 ryn-core libraries::*
+2000 ryn-device calibre::*
+2000 ryn-importer *
+2000 ryn-kindle collections::*
+2000 ryn-kindle files_beside_a_book_of_each_kind_tests::*
+2000 ryn-kindle lib_book_files_by_one_read_of_each_folder_tests::*
+2000 ryn-kindle merge_many_annotations_tests::*
+2000 ryn-kobo *
+2000 ryn-land *
+2000 ryn-mtp *
+2000 ryn-platform crash::*
+2000 ryn-render3d wgpu_backend::*
+2000 ryn-repair *
+2000 ryn-server server::*
+2000 ryn-store *
+2000 ryn-test-rules private::*
+2000 ryn-tts catalog::*
+2000 ryn-tts espeak::*
+2000 ryn-tts phonemes::*
+2000 ryn-view open_stores::*
+2000 ryn-vnc capture::*
+2000 ryn-words dictionaries::*

@@ -1,12 +1,14 @@
 #!/bin/bash
 # Runs one test for nextest (`.config/nextest.toml`) and measures its CPU time, child processes
 # included. The load of the machine changes the clock time of a test much more than its CPU time.
-# RYN_TEST_CPU: the folder that gets one line for each test. RYN_TEST_CPU_LIMIT: the limit in ms.
+# RYN_TEST_CPU: the folder that gets one line for each test. RYN_TEST_CPU_LIMIT: the limit of the
+# gate in ms.
 [[ -n "${RYN_TEST_CPU:-}" ]] || exec "$@"
 
 # No two tests that run at one time have the same slot.
 times="$RYN_TEST_CPU/times-$NEXTEST_TEST_GLOBAL_SLOT"
-daily="${BASH_SOURCE[0]%/*}/land-tool/src/daily.rs"
+tools="${BASH_SOURCE[0]%/*}"
+test="$NEXTEST_BINARY_ID $NEXTEST_TEST_NAME"
 total=0
 
 measure() {
@@ -29,6 +31,22 @@ ms() {
     ms=$((${1%%m*} * 60000 + 10#${seconds/./}))
 }
 
+limit_of_the_level() {
+    local limit names
+    level=50
+    [[ $NEXTEST_BINARY_ID != *::* ]] || level=$1
+    while read -r limit names; do
+        # The names are a pattern.
+        # shellcheck disable=SC2053
+        [[ $limit == "#"* || $test != $names ]] || level=$limit
+    done <"$tools/test-cpu.levels"
+    ((level < $1)) || level=$1
+}
+
+in_the_daily_set() {
+    grep -qF "(binary_id($NEXTEST_BINARY_ID) & test(=$NEXTEST_TEST_NAME))" "$tools/land-tool/src/daily.rs"
+}
+
 # One run of the gate on a quiet server loads 1/4 of its threads. Under 5 times that load, a test
 # used up to 3.9 times its CPU time of a quiet run.
 raise_limit_by_load() {
@@ -39,9 +57,13 @@ raise_limit_by_load() {
 }
 
 measure "$@"
-limit="${RYN_TEST_CPU_LIMIT:-}"
-if [[ -n "$limit" && $status == 0 ]] && ((cpu > limit)) &&
-    ! grep -qF "(binary_id($NEXTEST_BINARY_ID) & test(=$NEXTEST_TEST_NAME))" "$daily"; then
+gate="${RYN_TEST_CPU_LIMIT:-}"
+if [[ -n "$gate" && $status == 0 ]]; then
+    limit_of_the_level "$gate"
+    limit=$level
+    ((cpu <= limit)) || ! grep -qxF "$test" "$tools/test-cpu.over" || limit=$gate
+fi
+if [[ -n "$gate" && $status == 0 ]] && ((cpu > limit)) && ! in_the_daily_set; then
     first=$cpu
     measure "$@"
     raise_limit_by_load
