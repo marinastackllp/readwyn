@@ -56,83 +56,100 @@ fn quit(vcx: &mut VisualTestContext) {
 }
 
 fn editor_text(view: &View, vcx: &mut VisualTestContext) -> Option<String> {
-    update(view, vcx, |v, _, cx| {
+    view.read_with(vcx, |v, cx| {
         let editor = v.annotation_editor(0)?;
         Some(editor.read(cx).text())
     })
 }
 
 #[test]
-fn each_way_to_quit_asks_if_no_place_takes_a_typed_note() {
-    let from_the_app: Way = |_, vcx| quit(vcx);
-    let ways: [(&str, Way, Way); 4] = [
-        ("Quit in the Notebook", show_notebook, from_the_app),
-        ("Quit in Highlights", show_highlights_tab, from_the_app),
-        ("the close of the window", show_notebook, |view, vcx| {
-            assert!(!update(view, vcx, |v, w, cx| v.close_may_go_on(w, cx)));
-        }),
-        ("the system", show_highlights_tab, |_, vcx| {
-            assert!(!vcx.simulate_system_quit())
-        }),
-    ];
-    for (way, show, ask) in ways {
-        let computer = Computer::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
-        show(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        no_place(&computer, true);
-        for _ in 0..2 {
-            ask(&view, vcx);
-            asks_about_the_note(&view, vcx, way);
-        }
-        click_on(vcx, "quit-alert-cancel");
-        assert_eq!(alert(&view, vcx), None, "{way}");
-        assert_eq!(editor_text(&view, vcx).as_deref(), Some(TYPED), "{way}");
+fn quit_in_the_notebook_asks_if_no_place_takes_a_typed_note() {
+    assert_the_quit_asks(show_notebook, |_, vcx| quit(vcx));
+}
 
-        no_place(&computer, false);
-        quit(vcx);
-        assert_eq!(alert(&view, vcx), None, "{way}");
-        assert_eq!(vcx.cx.quits(), 1, "{way}");
-        end(true, view, vcx);
-        assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
-        assert_eq!(computer.waiting(), [], "{way}");
+#[test]
+fn quit_in_the_highlights_asks_if_no_place_takes_a_typed_note() {
+    assert_the_quit_asks(show_highlights_tab, |_, vcx| quit(vcx));
+}
+
+#[test]
+fn the_close_of_the_window_asks_if_no_place_takes_a_typed_note() {
+    assert_the_quit_asks(show_notebook, |view, vcx| {
+        assert!(!update(view, vcx, |v, w, cx| v.close_may_go_on(w, cx)));
+    });
+}
+
+#[test]
+fn a_quit_by_the_system_asks_if_no_place_takes_a_typed_note() {
+    assert_the_quit_asks(show_highlights_tab, |_, vcx| {
+        assert!(!vcx.simulate_system_quit());
+    });
+}
+
+fn assert_the_quit_asks(show: Way, ask: Way) {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    no_place(&computer, true);
+    for _ in 0..2 {
+        ask(&view, vcx);
+        asks_about_the_note(&view, vcx, "the quit");
     }
+    click_on(vcx, "quit-alert-cancel");
+    assert_eq!(alert(&view, vcx), None);
+    assert_eq!(editor_text(&view, vcx).as_deref(), Some(TYPED));
+
+    no_place(&computer, false);
+    quit(vcx);
+    assert_eq!(alert(&view, vcx), None);
+    assert_eq!(vcx.cx.quits(), 1);
+    end(true, view, vcx);
+    assert_eq!(computer.note().as_deref(), Some(TYPED));
+    assert_eq!(computer.waiting(), []);
 }
 
 #[test]
 fn a_quit_asks_about_a_note_of_the_reader_and_cancel_keeps_it() {
-    for closed in [false, true] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, computer) = reader::Computer::start(&mut cx);
-        computer.fail(true);
-        *computer.disk_is_full.lock().unwrap() = true;
-        reader::type_note(&computer, &view, vcx, TYPED);
-        if closed {
-            update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-        }
-        quit(vcx);
-        asks_about_the_note(&view, vcx, "the reader");
-        press(vcx, "escape");
-        assert_eq!(alert(&view, vcx), None);
-        if !closed {
-            let typed = update_reader(&view, vcx, |r, _, cx| {
-                assert!(r.model.edited_highlight().is_some(), "the editor closed");
-                r.note_text(cx)
-            });
-            assert_eq!(typed, TYPED);
-        }
-        computer.fail(false);
-        if !closed {
-            update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
-            assert_eq!(computer.note().as_deref(), Some(TYPED), "a later save");
-        }
-        quit(vcx);
-        assert_eq!(alert(&view, vcx), None);
-        assert_eq!(vcx.cx.quits(), 1);
-        end(true, view, vcx);
-        assert_eq!(computer.note().as_deref(), Some(TYPED), "closed: {closed}");
+    assert_cancel_keeps_the_note_of_the_reader(false);
+}
+
+#[test]
+fn a_quit_asks_about_a_note_of_the_closed_reader_and_cancel_keeps_it() {
+    assert_cancel_keeps_the_note_of_the_reader(true);
+}
+
+fn assert_cancel_keeps_the_note_of_the_reader(closed: bool) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = reader::Computer::start(&mut cx);
+    computer.fail(true);
+    *computer.disk_is_full.lock().unwrap() = true;
+    reader::type_note(&computer, &view, vcx, TYPED);
+    if closed {
+        update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     }
+    quit(vcx);
+    asks_about_the_note(&view, vcx, "the reader");
+    press(vcx, "escape");
+    assert_eq!(alert(&view, vcx), None);
+    if !closed {
+        let typed = update_reader(&view, vcx, |r, _, cx| {
+            assert!(r.model.edited_highlight().is_some(), "the editor closed");
+            r.note_text(cx)
+        });
+        assert_eq!(typed, TYPED);
+    }
+    computer.fail(false);
+    if !closed {
+        update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+        assert_eq!(computer.note().as_deref(), Some(TYPED), "a later save");
+    }
+    quit(vcx);
+    assert_eq!(alert(&view, vcx), None);
+    assert_eq!(vcx.cx.quits(), 1);
+    end(true, view, vcx);
+    assert_eq!(computer.note().as_deref(), Some(TYPED));
 }
 
 #[test]
@@ -214,28 +231,30 @@ fn a_note_that_the_user_emptied_does_not_stop_the_quit() {
 }
 
 #[test]
+fn a_restart_asks_about_the_note_and_cancel_keeps_the_app() {
+    assert_the_restart_asks("quit-alert-cancel", 0);
+}
+
+#[test]
 fn a_restart_asks_about_the_note_and_quit_anyway_starts_the_app_again() {
-    for goes_on in [false, true] {
-        let computer = Computer::new();
-        let mut cx = TestAppContext::single();
-        let settings_cx = cx.clone();
-        let (view, vcx) = computer.start(&mut cx);
-        let restarts = count_restarts(vcx);
-        show_highlights_tab(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        no_place(&computer, true);
-        press_button(language_settings(settings_cx), "Restart now");
-        asks_about_the_note(&view, vcx, "Restart now");
-        assert_eq!(restarts.lock().unwrap().len(), 0);
-        let button = if goes_on {
-            "quit-alert-lose"
-        } else {
-            "quit-alert-cancel"
-        };
-        click_on(vcx, button);
-        assert_eq!(restarts.lock().unwrap().len(), usize::from(goes_on));
-        assert_eq!(vcx.cx.quits(), 0);
-    }
+    assert_the_restart_asks("quit-alert-lose", 1);
+}
+
+fn assert_the_restart_asks(button: &'static str, starts: usize) {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let settings_cx = cx.clone();
+    let (view, vcx) = computer.start(&mut cx);
+    let restarts = count_restarts(vcx);
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    no_place(&computer, true);
+    press_button(language_settings(settings_cx), "Restart now");
+    asks_about_the_note(&view, vcx, "Restart now");
+    assert_eq!(restarts.lock().unwrap().len(), 0);
+    click_on(vcx, button);
+    assert_eq!(restarts.lock().unwrap().len(), starts);
+    assert_eq!(vcx.cx.quits(), 0);
 }
 
 #[test]

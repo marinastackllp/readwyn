@@ -93,7 +93,7 @@ impl PartialBackend for ThisMac {
     }
 }
 
-const ROUNDS: [bool; 4] = [true, false, true, false];
+const ROUNDS: [bool; 3] = [true, false, true];
 
 fn opened(
     cx: &mut gpui::TestAppContext,

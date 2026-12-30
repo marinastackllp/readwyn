@@ -356,14 +356,16 @@ const ASKS: [(&str, Step); 2] = [
 fn assert_a_late_reply_opens_nothing(settings: ReaderSettings, leaves: &[(&str, Step)]) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_chapters_with_lookup(&mut cx, settings);
+    let open = |r: &ReaderView| r.popovers.word_menu.is_some() || r.model.marks.lookup.is_some();
     for (what, ask) in ASKS {
+        update_reader(&view, vcx, |r, _, cx| {
+            r.go_to(0, LAST_PARAGRAPH, cx);
+            ask(r, cx);
+        });
+        assert!(read_reader(&view, vcx, open), "{what} opens on its page");
+        press(vcx, "escape");
         for (how, leave) in leaves {
             update_reader(&view, vcx, |r, _, cx| r.go_to(0, LAST_PARAGRAPH, cx));
-            let open =
-                |r: &ReaderView| r.popovers.word_menu.is_some() || r.model.marks.lookup.is_some();
-            update_reader(&view, vcx, |r, _, cx| ask(r, cx));
-            assert!(read_reader(&view, vcx, open), "{what} opens on its page");
-            press(vcx, "escape");
             update_reader(&view, vcx, |r, _, cx| {
                 ask(r, cx);
                 leave(r, cx);
@@ -392,6 +394,10 @@ fn the_reply_of_a_lookup_opens_nothing_after_the_page_goes() {
             ("a jump", |r, cx| r.go_to(1, 0, cx)),
         ],
     );
+}
+
+#[test]
+fn the_reply_of_a_lookup_opens_nothing_after_a_scroll() {
     assert_a_late_reply_opens_nothing(
         scroll_settings(),
         &[("a scroll", |r, cx| r.scroll_by(-60., cx))],

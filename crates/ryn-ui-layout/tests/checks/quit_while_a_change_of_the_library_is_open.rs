@@ -211,9 +211,10 @@ fn the_end_of_the_app_stores_a_change_of_a_shelf() {
     ]);
 }
 
+const HEALTH: Act = |v, cx| v.go(Screen::Health, cx);
+
 #[test]
 fn the_end_of_the_app_stores_a_change_of_library_health() {
-    const HEALTH: Act = |v, cx| v.go(Screen::Health, cx);
     each_ends_with_its_store_one_time(&[
         (
             "not duplicates",
@@ -262,6 +263,12 @@ fn the_end_of_the_app_stores_a_change_of_library_health() {
             },
             "(BookId(3), Case)",
         ),
+    ]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_a_repair_of_library_health() {
+    each_ends_with_its_store_one_time(&[
         (
             "combined copies",
             |cx| {
@@ -507,7 +514,7 @@ fn the_end_of_the_app_stores_a_change_of_a_setting() {
             |cx| {
                 let fake = middlemarch();
                 let stored = sizes(&fake);
-                let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
+                let (view, vcx) = open_short_with_highlights(cx, fake, Vec::new());
                 in_reader(&view, vcx, |r, cx| {
                     let larger = ReaderSettings {
                         font_size: Some(24.),
@@ -564,7 +571,7 @@ fn the_end_of_the_app_stores_a_change_of_a_setting() {
             |cx| {
                 let fake = middlemarch();
                 let stored = changes(&fake);
-                let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
+                let (view, vcx) = open_short_with_highlights(cx, fake, Vec::new());
                 in_reader(&view, vcx, |r, cx| {
                     r.add_font_files(vec!["/fonts/booker.ttf".into()], cx);
                 });
@@ -599,7 +606,7 @@ fn the_end_of_the_app_stores_the_voice_of_a_book() {
             ..ListenState::default()
         });
         let stored = list_of(&fake.edits, |(_, edit)| format!("{:?}", edit.voice));
-        let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
+        let (view, vcx) = open_short_with_highlights(cx, fake, Vec::new());
         in_reader(&view, vcx, |r, cx| r.toggle_listen(cx));
         settle(vcx);
         click_on(vcx, "listen-voice");
@@ -637,7 +644,7 @@ fn the_end_of_the_app_stores_the_speed_of_the_listening() {
                 });
                 speeds.collect()
             };
-            let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
+            let (view, vcx) = open_short_with_highlights(cx, fake, Vec::new());
             in_reader(&view, vcx, |r, cx| r.toggle_listen(cx));
             settle(vcx);
             click_on(vcx, "listen-speed");

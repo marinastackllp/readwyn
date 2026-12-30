@@ -1551,6 +1551,9 @@ impl LibraryWindow {
             let target = BookTarget { library, book };
             crate::shared::unsaved_notes(cx).open_review(&target, &self.state.book.review);
         }
+        if !self.state.book.review.unstored().is_empty() {
+            self.retry_reviews_later(cx);
+        }
         self.fill_progress(library, &detail.row, cx);
         self.load_device_files(book, cx);
         self.load_page_starts(book, cx);

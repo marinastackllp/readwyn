@@ -103,10 +103,9 @@ fn measured(limit: Option<&str>, daily: &str, loops: u32, status: u32) -> (Optio
     measured_with(&lists, "0.00", limit, loops, status)
 }
 
-/// `lists`: the text of files below `tools/`.
 #[cfg(target_os = "linux")]
 fn measured_with(
-    lists: &[(&str, &str)],
+    tool_files: &[(&str, &str)],
     load: &str,
     limit: Option<&str>,
     loops: u32,
@@ -117,7 +116,7 @@ fn measured_with(
     script::copy(&root.join("tools/test-cpu"), &dir.path().join("test-cpu"));
     std::fs::create_dir_all(dir.path().join("land-tool/src")).unwrap();
     let empty = ["land-tool/src/daily.rs", "test-cpu.levels", "test-cpu.over"].map(|n| (n, ""));
-    for (name, text) in empty.iter().chain(lists) {
+    for (name, text) in empty.iter().chain(tool_files) {
         std::fs::write(dir.path().join(name), text).unwrap();
     }
     std::fs::write(dir.path().join("load"), format!("{load} 0.00 0.00 1/1 1\n")).unwrap();

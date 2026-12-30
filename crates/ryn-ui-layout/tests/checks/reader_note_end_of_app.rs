@@ -11,6 +11,8 @@ use ryn_ui::LibraryWindow;
 use ryn_view::reader::unsaved::NoteStore;
 use ryn_view::state::BookTab;
 
+use crate::reader_note_unsaved::beside_the_editor;
+
 const TYPED: &str = "Read this again";
 const WAIT: Duration = Duration::from_secs(30);
 
@@ -69,9 +71,11 @@ pub fn type_note(
         r.model.pages.chapters[&0].highlights[0].clone()
     });
     highlight.note = computer.note();
-    update_reader(view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
-    update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
-    update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
+    update_reader(view, vcx, |r, window, cx| {
+        r.open_highlight(&highlight, cx);
+        r.edit_note(window, cx);
+        r.set_note_text(text, cx);
+    });
 }
 
 pub fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -89,69 +93,87 @@ pub fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext)
 type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
 #[test]
-fn a_note_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start() {
-    let ways: [(&str, bool, Way); 3] = [
-        ("open editor, close of the window", false, |_, _| {}),
-        ("Save note, quit", true, |view, vcx| {
-            update_reader(view, vcx, |r, _, cx| r.save_note(cx));
-        }),
-        ("the book closed, quit", true, |view, vcx| {
-            update_reader(view, vcx, |r, _, cx| r.close_book(cx));
-        }),
-    ];
-    for (way, quit, before) in ways {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, computer) = Computer::start(&mut cx);
-        computer.fail(true);
-        type_note(&computer, &view, vcx, TYPED);
-        before(&view, vcx);
-        end(quit, view, vcx);
-        assert_eq!(computer.note(), None, "{way}");
-        assert_eq!(computer.waiting(), [Some(TYPED.to_owned())], "{way}");
-
-        let mut next = annotated_middlemarch(vec![]);
-        next.details = computer.details.clone();
-        next.waiting_notes = computer.waiting.clone();
-        let mut cx = TestAppContext::single();
-        let (_view, _vcx) = open(&mut cx, next, Appearance::default(), 1280., 800.);
-        assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
-    }
+fn a_note_whose_store_fails_at_the_close_of_the_window_is_stored_at_the_next_start() {
+    assert_the_next_start_stores_the_note(false, |_, _| {});
 }
 
 #[test]
-fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
-    // Four of the eight cases are sufficient: they have each pair of two values.
-    for (text, close_book, quit) in [
-        (TYPED, false, true),
-        (TYPED, true, false),
-        ("", false, false),
-        ("", true, true),
-    ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, computer) = Computer::start(&mut cx);
-        if text.is_empty() {
-            type_note(&computer, &view, vcx, "Old");
-            update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
-            assert_eq!(computer.note().as_deref(), Some("Old"));
-        }
-        let before = computer.note();
-        let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
-        type_note(&computer, &view, vcx, text);
-        // Not `update_reader`: it waits for the store.
-        reader.update_in(vcx, |r, _, cx| {
-            r.save_note(cx);
-            if close_book {
-                r.close_book(cx);
-            }
-        });
-        drop(reader);
-        assert_eq!(computer.note(), before, "the store must not have run yet");
-        end(quit, view, vcx);
-        let way = format!("{text:?}, quit: {quit}, closed: {close_book}");
-        let stored = (!text.is_empty()).then_some(text);
-        assert_eq!(computer.note().as_deref(), stored, "{way}");
-        assert!(computer.waiting().is_empty(), "{way}");
+fn a_saved_note_whose_store_fails_at_a_quit_is_stored_at_the_next_start() {
+    assert_the_next_start_stores_the_note(true, |view, vcx| {
+        update_reader(view, vcx, |r, _, cx| r.save_note(cx));
+    });
+}
+
+#[test]
+fn a_note_of_a_closed_book_whose_store_fails_at_a_quit_is_stored_at_the_next_start() {
+    assert_the_next_start_stores_the_note(true, |view, vcx| {
+        update_reader(view, vcx, |r, _, cx| r.close_book(cx));
+    });
+}
+
+fn assert_the_next_start_stores_the_note(quit: bool, before: Way) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = Computer::start(&mut cx);
+    computer.fail(true);
+    type_note(&computer, &view, vcx, TYPED);
+    before(&view, vcx);
+    end(quit, view, vcx);
+    assert_eq!(computer.note(), None);
+    assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
+
+    let mut next = annotated_middlemarch(vec![]);
+    next.details = computer.details.clone();
+    next.waiting_notes = computer.waiting.clone();
+    let mut cx = TestAppContext::single();
+    let (_view, _vcx) = open(&mut cx, next, Appearance::default(), 1280., 800.);
+    assert_eq!(computer.note().as_deref(), Some(TYPED));
+}
+
+// Four of the eight cases are sufficient: they have each pair of two values.
+#[test]
+fn a_note_whose_store_did_not_end_is_stored_before_a_quit() {
+    assert_the_end_waits_for_the_store(TYPED, false, true);
+}
+
+#[test]
+fn a_note_of_a_closed_book_whose_store_did_not_end_is_stored_before_the_window_closes() {
+    assert_the_end_waits_for_the_store(TYPED, true, false);
+}
+
+#[test]
+fn a_removed_note_whose_store_did_not_end_is_stored_before_the_window_closes() {
+    assert_the_end_waits_for_the_store("", false, false);
+}
+
+#[test]
+fn a_removed_note_of_a_closed_book_whose_store_did_not_end_is_stored_before_a_quit() {
+    assert_the_end_waits_for_the_store("", true, true);
+}
+
+fn assert_the_end_waits_for_the_store(text: &str, close_book: bool, quit: bool) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = Computer::start(&mut cx);
+    if text.is_empty() {
+        type_note(&computer, &view, vcx, "Old");
+        update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+        assert_eq!(computer.note().as_deref(), Some("Old"));
     }
+    let before = computer.note();
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
+    type_note(&computer, &view, vcx, text);
+    // Not `update_reader`: it waits for the store.
+    reader.update_in(vcx, |r, _, cx| {
+        r.save_note(cx);
+        if close_book {
+            r.close_book(cx);
+        }
+    });
+    drop(reader);
+    assert_eq!(computer.note(), before, "the store must not have run yet");
+    end(quit, view, vcx);
+    let stored = (!text.is_empty()).then_some(text);
+    assert_eq!(computer.note().as_deref(), stored);
+    assert!(computer.waiting().is_empty());
 }
 
 #[test]
@@ -159,8 +181,7 @@ fn a_note_that_a_press_beside_the_editor_saves_is_stored_before_the_app_ends() {
     let mut cx = TestAppContext::single();
     let (view, vcx, computer) = Computer::start(&mut cx);
     type_note(&computer, &view, vcx, TYPED);
-    let spread = bounds(vcx, "reader-spread");
-    let beside = gpui::point(spread.right() - gpui::px(4.), spread.center().y);
+    let beside = beside_the_editor(vcx);
     let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
     // Not `simulate_click`: it waits for the store.
     reader.update_in(vcx, |r, window, cx| r.mouse_down(beside, window, cx));
@@ -174,26 +195,32 @@ fn a_note_that_a_press_beside_the_editor_saves_is_stored_before_the_app_ends() {
 }
 
 #[test]
-fn a_text_that_the_user_took_back_is_not_stored_at_the_end() {
-    for (back, close_book) in [("Stored", true), ("", false)] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, computer) = Computer::start(&mut cx);
-        type_note(&computer, &view, vcx, "Stored");
-        update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
-        computer.fail(true);
-        type_note(&computer, &view, vcx, TYPED);
-        update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
-        computer.fail(false);
-        // The editor opened again with the text.
-        update_reader(&view, vcx, |r, _, cx| r.set_note_text(back, cx));
-        if close_book {
-            update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-        }
-        end(true, view, vcx);
-        let way = format!("{back:?}, closed: {close_book}");
-        assert_eq!(computer.note().as_deref(), Some("Stored"), "{way}");
-        assert!(computer.waiting().is_empty(), "{way}");
+fn a_text_that_the_user_took_back_is_not_stored_after_the_close_of_the_book() {
+    assert_the_end_stores_no_text("Stored", true);
+}
+
+#[test]
+fn a_text_that_the_user_removed_is_not_stored_at_the_end() {
+    assert_the_end_stores_no_text("", false);
+}
+
+fn assert_the_end_stores_no_text(back: &str, close_book: bool) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = Computer::start(&mut cx);
+    type_note(&computer, &view, vcx, "Stored");
+    update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+    computer.fail(true);
+    type_note(&computer, &view, vcx, TYPED);
+    update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+    computer.fail(false);
+    // The editor opened again with the text.
+    update_reader(&view, vcx, |r, _, cx| r.set_note_text(back, cx));
+    if close_book {
+        update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     }
+    end(true, view, vcx);
+    assert_eq!(computer.note().as_deref(), Some("Stored"));
+    assert!(computer.waiting().is_empty());
 }
 
 #[test]
@@ -222,12 +249,12 @@ fn the_end_of_the_app_keeps_the_text_of_the_reader_beside_an_open_editor_of_the_
     computer.fail(true);
     type_note(&computer, &view, vcx, TYPED);
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| {
+        v.select_book(BookId(1), cx);
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
     update(&view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
-    vcx.simulate_input("Another");
+    type_text(vcx, "Another");
     settle(vcx);
     computer.fail(false);
     end(true, view, vcx);
@@ -301,10 +328,11 @@ fn note_store(
     let highlight = read_reader(view, vcx, |r| {
         r.model.pages.chapters[&0].highlights[highlight].clone()
     });
-    update_reader(view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
-    update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
-    let store = update_reader(view, vcx, |r, _, _| r.model.save_note(text.into()));
-    redraw(vcx);
+    let store = update_reader(view, vcx, |r, window, cx| {
+        r.open_highlight(&highlight, cx);
+        r.edit_note(window, cx);
+        r.model.save_note(text.into())
+    });
     store.expect("a changed note")
 }
 

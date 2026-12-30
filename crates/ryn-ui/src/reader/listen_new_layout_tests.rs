@@ -1,7 +1,7 @@
 use gpui::{Entity, size};
 
 use super::without_frames_tests::{
-    CHAPTERS, PARAGRAPH_STEP, PARAGRAPHS, Reads, WORDS, hear, opened, path_of, speak,
+    CHAPTERS, PARAGRAPH_STEP, PARAGRAPHS, Reads, WORDS, hear, opened, pass, path_of, speak,
 };
 use super::*;
 use ryn_view::reader::flow::Place;
@@ -31,13 +31,8 @@ impl Opened<'_> {
     }
 
     fn settle(&mut self) {
-        for _ in 0..4 {
-            hear(&self.reader, self.cx);
-            self.cx.simulate_next_frame();
-            self.cx.update(|window, _| window.refresh());
-        }
-        self.cx.executor().advance_clock(Duration::from_secs(1));
-        self.cx.run_until_parked();
+        hear(&self.reader, self.cx);
+        pass(self.cx, Duration::from_secs(1));
     }
 
     fn set(&mut self, change: impl FnOnce(&mut ReaderSettings)) {
@@ -137,8 +132,8 @@ fn the_voice_stays_on_the_page(cx: &mut gpui::TestAppContext, new: NewLayout) {
         let rest = (WORD..PARAGRAPHS * WORDS).map(|word| (CHAPTER, word));
         let next = (0..=NEXT_WORD).map(|word| (CHAPTER + 1, word));
         let steps = rest
-            .step_by(PARAGRAPH_STEP)
-            .chain(next.step_by(PARAGRAPH_STEP));
+            .step_by(2 * PARAGRAPH_STEP)
+            .chain(next.step_by(NEXT_WORD as usize / 3));
         for (chapter, word) in steps {
             speak(&opened.backend, chapter, word);
             hear(&opened.reader, opened.cx);

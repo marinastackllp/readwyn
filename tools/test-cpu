@@ -2,7 +2,7 @@
 # Runs one test for nextest (`.config/nextest.toml`) and measures its CPU time, child processes
 # included. The load of the machine changes the clock time of a test much more than its CPU time.
 # RYN_TEST_CPU: the folder that gets one line for each test. RYN_TEST_CPU_LIMIT: the limit of the
-# gate in ms. `test-cpu.levels` gives the lower limit of a level of tests.
+# gate in ms.
 [[ -n "${RYN_TEST_CPU:-}" ]] || exec "$@"
 
 # No two tests that run at one time have the same slot.
@@ -61,7 +61,6 @@ gate="${RYN_TEST_CPU_LIMIT:-}"
 if [[ -n "$gate" && $status == 0 ]]; then
     limit_of_the_level "$gate"
     limit=$level
-    # A test of `test-cpu.over` has only the limit of the gate until it is cheaper.
     ((cpu <= limit)) || ! grep -qxF "$test" "$tools/test-cpu.over" || limit=$gate
 fi
 if [[ -n "$gate" && $status == 0 ]] && ((cpu > limit)) && ! in_the_daily_set; then

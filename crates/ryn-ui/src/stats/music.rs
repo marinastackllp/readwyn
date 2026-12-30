@@ -78,10 +78,14 @@ pub fn decode(bytes: &'static [u8]) -> Result<Track, String> {
         };
         let channels = decoded.spec().channels().count().max(1);
         decoded.copy_to_vec_interleaved(&mut buffer);
-        frames.extend(buffer.chunks_exact(channels).map(|frame| {
-            let left = frame[0];
-            [left, frame.get(1).copied().unwrap_or(left)]
-        }));
+        if channels == 2 {
+            frames.extend_from_slice(buffer.as_chunks::<2>().0);
+        } else {
+            frames.extend(buffer.chunks_exact(channels).map(|frame| {
+                let left = frame[0];
+                [left, frame.get(1).copied().unwrap_or(left)]
+            }));
+        }
     }
     Ok(Track { frames, rate })
 }
@@ -179,13 +183,15 @@ impl StoryMusic {
             // Not UI text: the name of a thread.
             .name("Year in review music".to_owned())
             .spawn(move || {
-                let Ok(track) = decode(TRACK) else {
-                    return;
-                };
                 let filled = played.clone();
+                // Before the decoder, which takes most of the time: a computer without a sound
+                // output plays nothing. The deck is silent until its track loads.
                 let Some((stream, rate)) =
                     crate::sound::output(move |data, channels| filled.lock().fill(data, channels))
                 else {
+                    return;
+                };
+                let Ok(track) = decode(TRACK) else {
                     return;
                 };
                 played.lock().load(Arc::new(track), rate);

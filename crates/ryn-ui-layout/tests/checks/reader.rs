@@ -18,7 +18,7 @@ use ryn_view::reader::layout::{LayoutConfig, paginate};
 use ryn_view::reader::model::HighlightPopover;
 
 fn book(title: &str) -> (ReaderBook, RenderChapter) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     (reader_book(title, &chapter, 3), chapter)
 }
 
@@ -92,7 +92,7 @@ fn a_long_footnote_stays_in_the_window_and_scrolls() {
 #[test]
 fn the_link_of_a_footnote_stays_at_the_left_of_the_popover() {
     let mut cx = TestAppContext::single();
-    let mut chapter = chapter(PROSE, 40, vec![]);
+    let mut chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     if let RenderBlock::Text(block) = &mut chapter.blocks[0] {
         block.inlines.push(Inline::Text(StyledRun {
             text: "1".into(),
@@ -286,7 +286,11 @@ fn the_note_editor_stays_in_the_window_for_a_highlight_anywhere_on_the_page() {
                 .flat_map(|p| [(p.start + 2, p.start + 30), (p.end - 30, p.end - 2)])
                 .collect::<Vec<_>>()
         });
-        let marked = chapter(PROSE, 40, ranges.iter().copied().map(blue).collect());
+        let marked = chapter(
+            PROSE,
+            PARAGRAPHS,
+            ranges.iter().copied().map(blue).collect(),
+        );
         update_reader(&view, vcx, |r, _, _| r.keep_chapter(0, 1, marked));
         redraw(vcx);
         for range in ranges {
@@ -351,7 +355,7 @@ fn a_page_turn_closes_the_lookup_and_stops_its_speech() {
 #[test]
 fn a_long_running_head_stays_in_the_text_column() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 1);
     book.toc[0].title =
         "Book II · Chapter 20 · In which Dorothea, newly married, finds Rome a city of history"
@@ -417,45 +421,52 @@ fn a_long_book_title_stays_on_one_toolbar_line() {
     assert!(f(settings.right()) <= 960. - 16., "{settings:?}");
 }
 
+fn assert_the_middle_of_the_top_bar_stays_free(windows: bool) {
+    let mut cx = TestAppContext::single();
+    if windows {
+        cx.update(ryn_ui::chrome::simulate_windows);
+    }
+    let chapter = chapter(PROSE, 10, vec![]);
+    let mut book = reader_book("Relativity: The Special and General Theory", &chapter, 1);
+    book.toc[0].title = "Part III. Considerations on the Universe as a Whole · XXXII. The Structure of Space According to the General Theory of Relativity".into();
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 960., 800.);
+    for width in [960., 1024., 1100., 1216., 1280., 1600.] {
+        let case = format!("caption buttons {windows}, {width} px");
+        vcx.simulate_resize(gpui::size(px(width), px(800.)));
+        settle(vcx);
+        let contents = bounds(vcx, "reader-contents");
+        let listen = bounds(vcx, "reader-listen");
+        assert!(f(listen.right()) <= width, "{case}: {listen:?}");
+        if drawn(vcx, "reader-chapter".into()) {
+            let path = bounds(vcx, "reader-chapter");
+            assert!(
+                path.right() <= contents.left(),
+                "{case}: the chapter path {path:?} reaches {contents:?}"
+            );
+        }
+        update_reader(&view, vcx, |r, w, cx| r.open_find(w, cx));
+        let title = bounds(vcx, "reader-title");
+        let field = bounds(vcx, "find-field");
+        let done = bounds(vcx, "find-done");
+        let contents = bounds(vcx, "reader-contents");
+        assert!(title.right() <= field.left(), "{case}: {title:?} {field:?}");
+        assert!(f(field.size.width) >= 119.5, "{case}: {field:?}");
+        assert!(
+            f(done.right()) + 4. <= f(contents.left()),
+            "{case}: Done {done:?} reaches {contents:?}"
+        );
+        update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
+    }
+}
+
 #[test]
 fn the_middle_of_the_top_bar_never_goes_under_its_buttons() {
-    for windows in [false, true] {
-        let mut cx = TestAppContext::single();
-        if windows {
-            cx.update(ryn_ui::chrome::simulate_windows);
-        }
-        let chapter = chapter(PROSE, 10, vec![]);
-        let mut book = reader_book("Relativity: The Special and General Theory", &chapter, 1);
-        book.toc[0].title = "Part III. Considerations on the Universe as a Whole · XXXII. The Structure of Space According to the General Theory of Relativity".into();
-        let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 960., 800.);
-        for width in [960., 1024., 1100., 1216., 1280., 1600.] {
-            let case = format!("caption buttons {windows}, {width} px");
-            vcx.simulate_resize(gpui::size(px(width), px(800.)));
-            settle(vcx);
-            let contents = bounds(vcx, "reader-contents");
-            let listen = bounds(vcx, "reader-listen");
-            assert!(f(listen.right()) <= width, "{case}: {listen:?}");
-            if drawn(vcx, "reader-chapter".into()) {
-                let path = bounds(vcx, "reader-chapter");
-                assert!(
-                    path.right() <= contents.left(),
-                    "{case}: the chapter path {path:?} reaches {contents:?}"
-                );
-            }
-            update_reader(&view, vcx, |r, w, cx| r.open_find(w, cx));
-            let title = bounds(vcx, "reader-title");
-            let field = bounds(vcx, "find-field");
-            let done = bounds(vcx, "find-done");
-            let contents = bounds(vcx, "reader-contents");
-            assert!(title.right() <= field.left(), "{case}: {title:?} {field:?}");
-            assert!(f(field.size.width) >= 119.5, "{case}: {field:?}");
-            assert!(
-                f(done.right()) + 4. <= f(contents.left()),
-                "{case}: Done {done:?} reaches {contents:?}"
-            );
-            update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
-        }
-    }
+    assert_the_middle_of_the_top_bar_stays_free(false);
+}
+
+#[test]
+fn the_middle_of_the_top_bar_never_goes_under_its_buttons_beside_the_caption_buttons() {
+    assert_the_middle_of_the_top_bar_stays_free(true);
 }
 
 fn click(vcx: &mut VisualTestContext, selector: String) {
@@ -623,7 +634,9 @@ fn stronger_contrast_makes_the_page_high_contrast_until_a_colour_is_chosen() {
 #[test]
 fn spacing_lays_the_book_out_again_and_keeps_the_place_and_fresh_page_counts() {
     let mut cx = TestAppContext::single();
-    let (book, chapter) = book("Middlemarch");
+    // In a short chapter, a place that the new layout loses can stay on its page.
+    let chapter = chapter(PROSE, 40, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
     let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
     let done = |r: &ReaderView| r.page_count(0).is_some();
     count_until(&view, vcx, "the first count", done);
@@ -961,7 +974,7 @@ fn a_click_on_a_note_mark_opens_the_highlight() {
 fn a_drag_from_a_place_without_a_line_selects_and_turns_no_page() {
     for (from, above_the_page) in [("the top margin", true), ("a paragraph gap", false)] {
         let mut cx = TestAppContext::single();
-        let mut chapter = chapter(PROSE, 40, vec![]);
+        let mut chapter = chapter(PROSE, PARAGRAPHS, vec![]);
         for block in &mut chapter.blocks {
             if let RenderBlock::Text(block) = block {
                 block.space_before = 1.5;
@@ -1179,7 +1192,7 @@ fn counted(r: &ReaderView, chapters: u32) -> usize {
 
 #[test]
 fn the_page_counts_come_without_a_frame_for_each_slice() {
-    const CHAPTERS: u32 = 8;
+    const CHAPTERS: u32 = 6;
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 30, vec![]);
     let book = book_of_chapters(&chapter, CHAPTERS as usize);

@@ -10,14 +10,11 @@ const MARGIN: f64 = 0.1;
 const SEARCHES: [(f64, f64); 3] = [(MARGIN, CELL), (0.02, CELL), (0.01, 0.02)];
 
 pub(crate) fn clear(world: &World, x: f64, z: f64, floor_y: f64, margin: f64) -> bool {
-    world.is_free(x, z, floor_y) && clear_around(world, x, z, floor_y, margin)
-}
-
-fn clear_around(world: &World, x: f64, z: f64, floor_y: f64, margin: f64) -> bool {
-    margin == 0.0
-        || [(margin, 0.0), (-margin, 0.0), (0.0, margin), (0.0, -margin)]
-            .iter()
-            .all(|(dx, dz)| world.is_free(x + dx, z + dz, floor_y))
+    world.is_free(x, z, floor_y)
+        && (margin == 0.0
+            || [(margin, 0.0), (-margin, 0.0), (0.0, margin), (0.0, -margin)]
+                .iter()
+                .all(|(dx, dz)| world.is_free(x + dx, z + dz, floor_y)))
 }
 
 pub(crate) fn leg_clear(world: &World, a: Vec3, b: Vec3, floor_y: f64, margin: f64) -> bool {
@@ -207,15 +204,11 @@ impl Reach {
         let nx = ((hi.x - lo.x) / CELL).ceil() as usize + 1;
         let nz = ((hi.z - lo.z) / CELL).ceil() as usize + 1;
         let mut levels = vec![0u8; nx * nz];
-        let mut free = vec![true; nx * nz];
         for (level, margin) in [(1u8, 0.0), (2u8, MARGIN)] {
-            for (c, free) in free.iter_mut().enumerate() {
+            let free = |c: usize| {
                 let (x, z) = (lo.x + (c % nx) as f64 * CELL, lo.z + (c / nx) as f64 * CELL);
-                *free = match level {
-                    1 => world.is_free(x, z, floor_y),
-                    _ => *free && clear_around(world, x, z, floor_y, margin),
-                };
-            }
+                clear(world, x, z, floor_y, margin)
+            };
             let i = ((start.x - lo.x) / CELL)
                 .round()
                 .clamp(0.0, (nx - 1) as f64) as usize;
@@ -225,10 +218,9 @@ impl Reach {
             let mut stack = vec![k * nx + i];
             let mut seen = vec![false; nx * nz];
             while let Some(c) = stack.pop() {
-                if seen[c] || !free[c] {
+                if std::mem::replace(&mut seen[c], true) || !free(c) {
                     continue;
                 }
-                seen[c] = true;
                 levels[c] = level;
                 let (i, k) = (c % nx, c / nx);
                 if i > 0 {

@@ -171,7 +171,7 @@ fn the_line_of_the_filters_is_said_once_for_its_words() {
     settle(vcx);
     assert!(!showing(&said(vcx)), "{:?}", said(vcx));
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-    vcx.simulate_input("Middle");
+    type_text(vcx, "Middle");
     settle(vcx);
     assert!(!showing(&said(vcx)), "{:?}", said(vcx));
 }

@@ -179,14 +179,14 @@ impl Numbers {
     }
 }
 
-/// Returns the page numbers in brackets of each page, which go back into the text at the page
-/// break.
 /// `pages` can hold each page of the book, so a check of one page must not visit all of them.
 fn repeats_near(pages: &HashSet<usize>, p: usize) -> bool {
     pages.len() - usize::from(pages.contains(&p)) >= 2
         && (p.saturating_sub(2)..=p.saturating_add(2)).any(|q| q != p && pages.contains(&q))
 }
 
+/// Returns the page numbers in brackets of each page, which go back into the text at the page
+/// break.
 pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
     // A running header is not larger than the body text; a chapter title at the top of a page often
     // is.

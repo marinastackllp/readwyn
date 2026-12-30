@@ -455,6 +455,15 @@ impl TestAppContext {
         }
     }
 
+    /// Readwyn: runs `f` and draws no frame for its changes. The next [`Self::run_until_parked`]
+    /// runs the ready tasks and then draws one frame, as the display does.
+    pub fn before_frame<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.app.borrow_mut().draws_later, true);
+        let result = f(self);
+        self.app.borrow_mut().draws_later = outer;
+        result
+    }
+
     /// Simulate dispatching an action to the currently focused node in the window.
     pub fn dispatch_action<A>(&mut self, window: AnyWindowHandle, action: A)
     where
@@ -479,7 +488,7 @@ impl TestAppContext {
             .map(Keystroke::parse)
             .map(Result::unwrap)
         {
-            self.dispatch_keystroke(window, keystroke);
+            self.before_frame(|cx| cx.dispatch_keystroke(window, keystroke));
         }
 
         self.park()
@@ -491,7 +500,7 @@ impl TestAppContext {
     /// This will also run the background executor until it's parked.
     pub fn simulate_input(&mut self, window: AnyWindowHandle, input: &str) {
         for keystroke in input.split("").map(Keystroke::parse).map(Result::unwrap) {
-            self.dispatch_keystroke(window, keystroke);
+            self.before_frame(|cx| cx.dispatch_keystroke(window, keystroke));
         }
 
         self.park()
@@ -911,8 +920,11 @@ impl VisualTestContext {
     /// Simulate an event from the platform, e.g. a ScrollWheelEvent
     /// Make sure you've called [VisualTestContext::draw] first!
     pub fn simulate_event<E: InputEvent>(&mut self, event: E) {
-        self.test_window(self.window)
-            .simulate_input(event.to_platform_input());
+        let window = self.window;
+        self.before_frame(|cx| {
+            cx.test_window(window)
+                .simulate_input(event.to_platform_input())
+        });
         self.park();
     }
 
