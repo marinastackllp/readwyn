@@ -656,6 +656,9 @@ impl Render for LibraryWindow {
         self.keep_disk_as_typed(cx);
         let drawn = self.book.said_drawn.take();
         let frame = self.render_frame(window, cx);
+        // A frame without the page (a comic, the reader) ends the request: later, the focus would
+        // go to the field when the book closes.
+        self.book.focus_field = None;
         // A screen reader says a live node again each time it enters the tree.
         if drawn == Some(self.book.said_count) && self.book.said_drawn.get().is_none() {
             self.book.said = None;
@@ -936,6 +939,7 @@ impl LibraryWindow {
             .or_else(|| self.render_source_menu(t, cx));
         self.leave_hidden_toast(window, cx);
         self.focus_eject_offer(sheets.any_open(), window, cx);
+        self.focus_field_of_page(sheets.any_open(), window, cx);
         let toast = self.render_toast_over(t, window, sheets.any_open(), cx);
         let body = &t.text.body;
         let root = self.on_file_drag(div(), cx);

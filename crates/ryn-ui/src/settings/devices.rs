@@ -874,7 +874,12 @@ impl SettingsWindow {
                 this.toggle_menu(SettingsMenu::ListenAddress, cx)
             }));
         let menu = open.then(|| {
-            let mut m = ui::menu(t, "listen-menu").w(px(300.));
+            let mut m = ui::menu(t, "listen-menu")
+                .a11y(gpui::A11y::labeled(
+                    gpui::Role::Menu,
+                    ryn_text::text!("settings-devices-listen-on"),
+                ))
+                .w(px(300.));
             for (index, choice) in actions::listen_choices(status).into_iter().enumerate() {
                 let request = choice.request;
                 m = m.child(
