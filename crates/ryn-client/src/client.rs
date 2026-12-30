@@ -2985,14 +2985,14 @@ impl DictionaryCalls for Client {
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         match &request.source {
             ListenSource::Book { library, book } => {
-                let ticket = self.local.listening().begin_start();
+                self.local.listening().begin_start(request.listening);
                 self.restored()?;
                 let fetch = self.book_fetch(library, *book);
                 let voice = self.lib(|b| b.book_voice(library, *book));
                 let voice = or_kept(voice, || self.kept_voice(library, *book));
                 let file = self.narration_file(library, *book);
                 self.local
-                    .listen_with(ticket, request, fetch, voice, file.as_deref())
+                    .listen_with(request, fetch, voice, file.as_deref())
             }
             ListenSource::File(_) => self.local.listen(request),
         }
@@ -3002,8 +3002,8 @@ impl DictionaryCalls for Client {
         self.local.listen_state()
     }
 
-    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
-        self.local.listen_control(control)
+    fn listen_control(&self, turn: ListenTurn, control: &ListenControl) -> ApiResult<()> {
+        self.local.listen_control(turn, control)
     }
 
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> {

@@ -1,4 +1,5 @@
 use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use super::*;
@@ -166,6 +167,7 @@ fn start_on(output: Arc<Manual>, heard: Arc<dyn Output>, opts: Opts) -> Run {
         audiobook: opts.audiobook,
         output: heard,
         speed: 1.0,
+        paused: false,
         narration: opts.narration,
     });
     Run {
@@ -1143,6 +1145,7 @@ fn a_passage_of_another_language_speaks_in_the_voice_of_that_language() {
             audiobook: None,
             output: Arc::new(Manual::new(RATE)),
             speed: 1.0,
+            paused: false,
             narration: None,
         });
         let started = Instant::now();

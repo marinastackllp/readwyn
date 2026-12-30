@@ -1,5 +1,6 @@
 use super::before_a_page_tests::{
-    Act, answers, emma, end_of, finished_book, heart, starts, state, the_page_loads,
+    Act, NARRATION_ONLY, answers, emma, end_of, finished_book, heart, starts, state,
+    the_page_loads, voice_of,
 };
 use super::page_follows_tests::{LAST_CHAPTER, Listening};
 use super::without_frames_tests::{Reads, path_of};
@@ -120,7 +121,7 @@ const VOICES: &[Row] = &[
         &[PICKS_EMMA, NARRATION],
         ListenStatus::Preparing,
         &[],
-        TOP,
+        Sounds::TheTop(Some(NARRATION_ONLY)),
     ),
 ];
 
@@ -311,7 +312,7 @@ fn a_voice_that_the_library_cannot_store_starts_and_the_reader_says_it(
 ) {
     let mut listening = finished(cx);
     enter_the_wait(&mut listening, Before::Closed);
-    listening.act(|reader, _| reader.model.listen.next_start_voice = heart());
+    listening.act(|reader, _| reader.model.listen.voice = voice_of(heart()));
     listening.act(PICKS_EMMA);
     let says = |reader: &ReaderView, _: &gpui::App| reader.model.doc.notices.shown().is_some();
     assert!(listening.reader.read_with(listening.cx, says));

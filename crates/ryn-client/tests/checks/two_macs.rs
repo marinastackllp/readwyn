@@ -4099,6 +4099,7 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
 
     let reader = b.client.open_reader(&library, book).unwrap();
     let request = ryn_api::ListenRequest {
+        listening: ryn_api::ListenTurn::begin().listening,
         source: ryn_api::ListenSource::Book {
             library: library.clone(),
             book,
@@ -4110,7 +4111,8 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
         chapters: reader.chapters,
         word: false,
         language: Some("de".into()),
-        voice: None,
+        voice: ryn_api::ListenVoice::OfBook,
+        paused: false,
     };
     let listening = match b.client.listen(&request).unwrap() {
         ryn_api::ListenStart::Started(voice) => voice.id,
@@ -4164,6 +4166,7 @@ fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy()
 
     let reader = b.client.open_reader(&library, book).unwrap();
     let request = ryn_api::ListenRequest {
+        listening: ryn_api::ListenTurn::begin().listening,
         source: ryn_api::ListenSource::Book {
             library: library.clone(),
             book,
@@ -4175,7 +4178,8 @@ fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy()
         chapters: reader.chapters,
         word: false,
         language: Some("eng".into()),
-        voice: None,
+        voice: ryn_api::ListenVoice::OfBook,
+        paused: false,
     };
     let started = b.client.listen(&request).unwrap();
     assert!(

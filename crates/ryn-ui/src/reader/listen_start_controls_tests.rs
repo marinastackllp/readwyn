@@ -1,8 +1,11 @@
-use super::before_a_page_tests::{Act, answers, end_of, starts, state, the_page_loads};
+use super::before_a_page_tests::{
+    Act, NARRATION_ONLY, answers, end_of, starts, state, the_page_loads, voice_of,
+};
 use super::page_follows_tests::{LAST_CHAPTER, Listening};
 use super::wait_controls_tests::*;
 use super::without_frames_tests::{Reads, path_of};
 use super::*;
+use ryn_api::ListenVoice;
 
 #[derive(Clone, Copy)]
 enum At {
@@ -10,106 +13,119 @@ enum At {
     Word(u32, u32),
 }
 
-/// What a person does before the reply of the start, the status of the player at once, the place
-/// and the voice of the last start, and what its voice gets.
+/// What the voice of the newest listening does after all calls, in their order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Wanted {
+    voice: Option<&'static str>,
+    paused: bool,
+    speed: Option<f32>,
+}
+
+const PLAYS: Wanted = Wanted {
+    voice: None,
+    paused: false,
+    speed: None,
+};
+const WAITS: Wanted = Wanted {
+    paused: true,
+    ..PLAYS
+};
+const FAST: Wanted = Wanted {
+    speed: Some(1.5),
+    ..PLAYS
+};
+const IN_EMMA: Wanted = Wanted {
+    voice: EMMA,
+    ..PLAYS
+};
+const NARRATES: Wanted = Wanted {
+    voice: Some(NARRATION_ONLY),
+    ..PLAYS
+};
+
+/// What a person does before the reply of the start, the status of the player at once, and the
+/// place and the voice at the end. `None`: no voice.
 struct Row(
     &'static str,
     &'static [Act],
     ListenStatus,
-    Option<(At, Option<&'static str>)>,
-    fn() -> Vec<ListenControl>,
+    Option<(At, Wanted)>,
 );
 
-const TOP: Option<(At, Option<&str>)> = Some((At::Top, None));
-
-fn in_emma() -> ListenControl {
-    ListenControl::Voice("natural-emma".into())
-}
+const PREPARES: ListenStatus = ListenStatus::Preparing;
+const PAUSED: ListenStatus = ListenStatus::Paused;
 
 const PLAYER: &[Row] = &[
-    Row("nothing", &[], ListenStatus::Preparing, TOP, Vec::new),
-    Row("pause", &[PAUSE], ListenStatus::Paused, TOP, || {
-        vec![ListenControl::Pause]
-    }),
+    Row("nothing", &[], PREPARES, Some((At::Top, PLAYS))),
+    Row("pause", &[PAUSE], PAUSED, Some((At::Top, WAITS))),
     Row(
         "pause, play",
         &[PAUSE, PAUSE],
-        ListenStatus::Preparing,
-        TOP,
-        Vec::new,
+        PREPARES,
+        Some((At::Top, PLAYS)),
     ),
     Row(
         "back, forward",
         &[BACK, FORWARD],
-        ListenStatus::Preparing,
-        TOP,
-        Vec::new,
+        PREPARES,
+        Some((At::Top, PLAYS)),
     ),
-    Row("speed", &[FASTER], ListenStatus::Preparing, TOP, || {
-        vec![ListenControl::Speed(1.5)]
-    }),
+    Row("speed", &[FASTER], PREPARES, Some((At::Top, FAST))),
 ];
 
 const VOICES: &[Row] = &[
-    Row(
-        "a voice",
-        &[PICKS_EMMA],
-        ListenStatus::Preparing,
-        TOP,
-        || vec![in_emma()],
-    ),
+    Row("a voice", &[PICKS_EMMA], PREPARES, Some((At::Top, IN_EMMA))),
     Row(
         "pause, a voice",
         &[PAUSE, PICKS_EMMA],
-        ListenStatus::Paused,
-        TOP,
-        || vec![ListenControl::Pause, in_emma()],
+        PAUSED,
+        Some((
+            At::Top,
+            Wanted {
+                paused: true,
+                ..IN_EMMA
+            },
+        )),
     ),
     Row(
         "pause, a voice, play",
         &[PAUSE, PICKS_EMMA, PAUSE],
-        ListenStatus::Preparing,
-        TOP,
-        || vec![in_emma()],
+        PREPARES,
+        Some((At::Top, IN_EMMA)),
     ),
     Row(
         "a voice, the narration",
         &[PICKS_EMMA, NARRATION],
-        ListenStatus::Preparing,
-        TOP,
-        || vec![ListenControl::Narration],
+        PREPARES,
+        Some((At::Top, NARRATES)),
     ),
 ];
 
 const PLACES: &[Row] = &[
-    Row("a jump", &[JUMP], ListenStatus::Preparing, TOP, Vec::new),
+    Row("a jump", &[JUMP], PREPARES, Some((At::Top, PLAYS))),
     Row(
         "pause, a jump",
         &[PAUSE, JUMP],
-        ListenStatus::Paused,
-        TOP,
-        || vec![ListenControl::Pause],
+        PAUSED,
+        Some((At::Top, WAITS)),
     ),
     Row(
         "a voice, a jump",
         &[PICKS_EMMA, JUMP],
-        ListenStatus::Preparing,
-        Some((At::Top, EMMA)),
-        Vec::new,
+        PREPARES,
+        Some((At::Top, IN_EMMA)),
     ),
     Row(
         "the narration, a jump",
         &[NARRATION, JUMP],
-        ListenStatus::Preparing,
-        TOP,
-        || vec![ListenControl::Narration],
+        PREPARES,
+        Some((At::Top, NARRATES)),
     ),
     Row(
         "pause, a word, a jump",
         &[PAUSE, LISTEN_FROM_A_WORD, JUMP],
-        ListenStatus::Preparing,
-        Some((At::Word(1, 350), None)),
-        Vec::new,
+        PREPARES,
+        Some((At::Word(1, 350), PLAYS)),
     ),
 ];
 
@@ -119,14 +135,12 @@ const ENDS: &[Row] = &[
         &[ReaderView::toggle_listen],
         ListenStatus::Off,
         None,
-        || vec![ListenControl::Stop],
     ),
     Row(
         "pause, close",
         &[PAUSE, ReaderView::close_book],
         ListenStatus::Off,
         None,
-        || vec![ListenControl::Stop],
     ),
     Row(
         "a voice, listen, listen",
@@ -135,11 +149,54 @@ const ENDS: &[Row] = &[
             ReaderView::toggle_listen,
             ReaderView::toggle_listen,
         ],
-        ListenStatus::Preparing,
-        TOP,
-        Vec::new,
+        PREPARES,
+        Some((At::Top, IN_EMMA)),
     ),
 ];
+
+/// As the backend orders the calls: by their numbers, not by their arrival.
+fn at_the_end(backend: &Reads) -> Option<((String, u32), Wanted)> {
+    let newest = *backend.newest.lock().unwrap();
+    let starts = backend.starts.lock().unwrap();
+    let start = starts.iter().find(|start| start.listening == newest)?;
+    let mut place = (start.from.chapter.clone(), start.from.offset);
+    let named = |voice: &ListenVoice| match voice {
+        ListenVoice::OfBook => None,
+        ListenVoice::Voice(id) if Some(&**id) == EMMA => EMMA,
+        ListenVoice::Voice(id) => panic!("no act picks {id}"),
+        ListenVoice::Narration => Some(NARRATION_ONLY),
+    };
+    let mut wanted = Wanted {
+        voice: named(&start.voice),
+        paused: start.paused,
+        speed: None,
+    };
+    let mut turns = backend.turns.lock().unwrap().clone();
+    turns.sort_by_key(|(turn, _)| turn.order);
+    for (turn, control) in turns {
+        let is_newest = turn.listening == newest;
+        match control {
+            ListenControl::Speed(speed) => wanted.speed = Some(speed),
+            ListenControl::Pause if is_newest => wanted.paused = true,
+            ListenControl::Resume if is_newest => wanted.paused = false,
+            ListenControl::Voice(id) if is_newest => wanted.voice = named(&ListenVoice::Voice(id)),
+            ListenControl::Narration if is_newest => wanted.voice = Some(NARRATION_ONLY),
+            ListenControl::Seek(to) if is_newest => place = (to.chapter, to.offset),
+            ListenControl::Back | ListenControl::Forward if is_newest => panic!("a lost step"),
+            _ => {}
+        }
+    }
+    Some((place, wanted))
+}
+
+fn forget_the_calls(listening: &mut Listening<'_>) {
+    listening.reader.update(listening.cx, |reader, _| {
+        reader.model.listen = ryn_view::listen::reader::ReaderListen::default();
+    });
+    listening.backend.starts.lock().unwrap().clear();
+    listening.backend.turns.lock().unwrap().clear();
+    *listening.backend.stores_the_voice.lock().unwrap() = true;
+}
 
 fn each_choice_before_the_reply_reaches_the_voice(cx: &mut gpui::TestAppContext, rows: &[Row]) {
     finished(cx).without_frames(|listening| {
@@ -160,29 +217,25 @@ fn acts_in_the_start(listening: &mut Listening<'_>, acts: &[Act]) -> ListenStatu
     })
 }
 
-fn assert_row(listening: &mut Listening<'_>, Row(what, acts, status, start, hears): &Row) {
-    listening.reader.update(listening.cx, |reader, _| {
-        reader.model.listen = ryn_view::listen::reader::ReaderListen::default();
-    });
+fn assert_row(listening: &mut Listening<'_>, Row(what, acts, status, end): &Row) {
     listening.act(|reader, cx| reader.jump_to(LAST_CHAPTER, 0, cx));
+    forget_the_calls(listening);
     answers(&listening.backend);
-    listening.backend.starts.lock().unwrap().clear();
-    listening.backend.heard.lock().unwrap().clear();
     assert_eq!(acts_in_the_start(listening, acts), *status, "{what}");
     listening.cx.run_until_parked();
     let top = |reader: &ReaderView, _: &gpui::App| reader.model.listen_start();
     let top = listening.reader.read_with(listening.cx, top);
-    let start = start.map(|(at, voice)| {
+    let open = |reader: &ReaderView, _: &gpui::App| reader.model.listen.open;
+    let is_open = listening.reader.read_with(listening.cx, open);
+    assert_eq!(is_open, end.is_some(), "{what}");
+    let end = end.map(|(at, wanted)| {
         let (chapter, offset) = match at {
             At::Top => top,
             At::Word(chapter, offset) => (chapter, offset),
         };
-        ((path_of(chapter), offset), voice.map(str::to_owned))
+        ((path_of(chapter), offset), wanted)
     });
-    assert_eq!(starts(listening).pop(), start, "{what}");
-    let mut heard = listening.backend.heard.lock().unwrap().clone();
-    heard.dedup();
-    assert_eq!(heard, hears(), "{what}");
+    assert_eq!(at_the_end(&listening.backend), end, "{what}");
 }
 
 #[gpui::test]
@@ -207,21 +260,19 @@ fn no_voice_sounds_after_a_close_before_the_reply(cx: &mut gpui::TestAppContext)
 
 #[gpui::test]
 fn a_choice_around_a_refused_start_waits_for_the_next_start(cx: &mut gpui::TestAppContext) {
-    let choices: [(Act, Option<&str>, &[ListenControl]); 4] = [
-        (PAUSE, None, &[]),
-        (FASTER, None, &[ListenControl::Speed(1.5)]),
-        (PICKS_EMMA_AS_A_MEMBER, EMMA, &[]),
-        (NARRATION, None, &[ListenControl::Narration]),
+    let choices: [(Act, Wanted); 4] = [
+        (PAUSE, PLAYS),
+        (FASTER, FAST),
+        (PICKS_EMMA_AS_A_MEMBER, IN_EMMA),
+        (NARRATION, NARRATES),
     ];
     finished(cx).without_frames(|listening| {
-        for (n, (choice, voice, hears)) in choices.into_iter().enumerate() {
+        for (n, (choice, wanted)) in choices.into_iter().enumerate() {
             for after_the_refusal in [false, true] {
                 if after_the_refusal && n == 0 {
                     continue;
                 }
-                listening.reader.update(listening.cx, |reader, _| {
-                    reader.model.listen = ryn_view::listen::reader::ReaderListen::default();
-                });
+                forget_the_calls(listening);
                 *listening.backend.voice.lock().unwrap() = ryn_api::ListenState::default();
                 *listening.backend.refuses.lock().unwrap() = true;
                 let early: &[Act] = if after_the_refusal { &[] } else { &[choice] };
@@ -238,26 +289,48 @@ fn a_choice_around_a_refused_start_waits_for_the_next_start(cx: &mut gpui::TestA
                 *listening.backend.refuses.lock().unwrap() = false;
                 answers(&listening.backend);
                 listening.act(PAUSE);
-                let last = starts(listening).pop().expect("a start");
-                assert_eq!(last.1.as_deref(), voice, "{case}");
-                let mut heard = listening.backend.heard.lock().unwrap().clone();
-                heard.dedup();
-                let hears = if after_the_refusal && n == 1 {
-                    &[]
-                } else {
-                    hears
-                };
-                assert_eq!(heard, hears, "{case}");
+                let end = at_the_end(&listening.backend).expect("a start");
+                assert_eq!(end.1, wanted, "{case}");
             }
         }
     });
+}
+
+/// The player closes while it is paused, and a state from before the close comes after it.
+#[gpui::test]
+fn a_late_state_of_a_paused_player_does_not_pause_the_next_start(cx: &mut gpui::TestAppContext) {
+    let asks: [Act; 2] = [
+        |reader, _| reader.model.listen.state.status = ListenStatus::Playing,
+        |reader, cx| {
+            assert!(reader.listen_tick(cx));
+        },
+    ];
+    for (n, ask) in asks.into_iter().enumerate() {
+        let mut listening = finished(cx);
+        listening.act(ReaderView::toggle_listen);
+        listening.voice_is(ListenStatus::Paused);
+        listening.reader.update(listening.cx, |reader, cx| {
+            ask(reader, cx);
+            if n == 0 {
+                reader.play_pause(cx);
+            }
+            reader.toggle_listen(cx);
+        });
+        listening.cx.run_until_parked();
+        assert_eq!(state(&mut listening).0, ListenStatus::Off, "{n}");
+        answers(&listening.backend);
+        listening.act(ReaderView::toggle_listen);
+        let end = at_the_end(&listening.backend).expect("a start");
+        assert_eq!(end.1, PLAYS, "{n}");
+        assert_eq!(state(&mut listening).0, ListenStatus::Preparing, "{n}");
+    }
 }
 
 #[gpui::test]
 fn a_voice_of_the_wait_stays_for_the_start_after_a_refused_one(cx: &mut gpui::TestAppContext) {
     let mut listening = finished(cx);
     *listening.backend.refuses.lock().unwrap() = true;
-    listening.act(|reader, _| reader.model.listen.next_start_voice = EMMA.map(str::to_owned));
+    listening.act(|reader, _| reader.model.listen.voice = voice_of(EMMA.map(str::to_owned)));
     acts_in_the_start(&mut listening, &[]);
     listening.cx.run_until_parked();
     *listening.backend.refuses.lock().unwrap() = false;
@@ -269,6 +342,7 @@ fn a_voice_of_the_wait_stays_for_the_start_after_a_refused_one(cx: &mut gpui::Te
 #[gpui::test]
 fn a_jump_to_a_page_that_loads_keeps_the_choices_before_the_reply(cx: &mut gpui::TestAppContext) {
     let mut listening = finished(cx);
+    *listening.backend.stores_the_voice.lock().unwrap() = true;
     listening.act(JUMP);
     let to_the_end: Act = |reader, cx| {
         without_the_last_chapter(reader);

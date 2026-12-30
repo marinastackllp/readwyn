@@ -1,14 +1,12 @@
+use std::cmp::Ordering;
 use std::ops::Range;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::{
     DictionaryState, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState,
-    ListenStatus, ReaderBook, ReadingPosition, VoiceOption, VoicePack,
+    ListenStatus, ListenTurn, ListenVoice, ReaderBook, ReadingPosition, VoiceOption, VoicePack,
 };
 
 use super::picker::{BookReads, PickerBook};
-use crate::asks::Asks;
 use crate::reader::source::Source;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,15 +39,12 @@ pub struct ReaderListen {
     pub voices: Vec<VoiceOption>,
     pub book_voices: BookVoices,
     pub read_only: bool,
-    pub next_start_voice: Option<String>,
+    /// What the user chose for this listening. `state` holds the other choices.
+    pub voice: ListenVoice,
+    /// While the library stores `voice`, a start that asks for the voice of the book gets the old one.
+    open_stores: u32,
     /// Listen began before a page showed, and the voice starts at the top of that page.
     awaits_page: bool,
-    /// The last start has no reply yet, so each state of the backend can be from before it.
-    starting: bool,
-    starts: Asks,
-    /// The session of the last start gets the voice or the speed after its reply.
-    chose_voice: bool,
-    chose_speed: bool,
     pub followed: Option<(u32, Range<u32>)>,
     /// `followed` is a passage without word times, and the voice is somewhere in it.
     in_passage: bool,
@@ -58,9 +53,12 @@ pub struct ReaderListen {
     /// Only a move of the user sets it: a new layout, a load, or a page turn that runs also changes
     /// what shows.
     user_moved: bool,
-    polls: Asks,
-    choosing: bool,
-    stopped: Arc<AtomicBool>,
+    /// Of the last call to the voice.
+    turn: ListenTurn,
+    /// The calls of this listening without a reply: a state can be from before each of them.
+    open_calls: u32,
+    /// The start is one of the open calls.
+    starting: bool,
 }
 
 pub fn request(
@@ -90,7 +88,9 @@ pub fn request(
         chapters: book.chapters.clone(),
         language: book.language.clone(),
         word,
-        voice: None,
+        listening: 0,
+        voice: ListenVoice::OfBook,
+        paused: false,
     }
 }
 
@@ -162,14 +162,37 @@ impl ReaderListen {
         true
     }
 
-    pub fn await_page(&mut self) {
+    /// The turn of the "Stop" for the old voice.
+    pub fn await_page(&mut self) -> ListenTurn {
         self.begin_open();
-        // A start from before the wait would sound in it.
-        self.stopped.store(true, Ordering::SeqCst);
         self.restart_follow();
-        self.start_with(ListenState::default());
-        self.starting = false;
+        self.show_no_place();
         self.awaits_page = true;
+        self.begin_listening()
+    }
+
+    /// Each reply of the listening before it comes too late.
+    fn begin_listening(&mut self) -> ListenTurn {
+        self.turn = ListenTurn::begin();
+        self.open_calls = 0;
+        self.starting = false;
+        self.turn
+    }
+
+    fn show_no_place(&mut self) {
+        let shown = std::mem::take(&mut self.state);
+        self.state = ListenState {
+            status: match shown.status {
+                ListenStatus::Paused => ListenStatus::Paused,
+                _ => ListenStatus::Preparing,
+            },
+            voice: shown.voice,
+            speed: shown.speed,
+            narration: shown.narration,
+            narrated: shown.narrated,
+            automatic: shown.automatic,
+            ..ListenState::default()
+        };
     }
 
     pub fn awaits_page(&self) -> bool {
@@ -180,86 +203,128 @@ impl ReaderListen {
         self.state.status == ListenStatus::Paused
     }
 
-    /// True: the backend stores the choice.
-    pub fn control_in_wait(&mut self, control: &ListenControl) -> bool {
+    /// The player shows the control at once. False: no voice needs it.
+    pub fn show_control(&mut self, control: &ListenControl) -> bool {
+        let has_voice = self.has_voice();
         match control {
             ListenControl::Pause => self.state.status = ListenStatus::Paused,
             ListenControl::Resume => self.state.status = ListenStatus::Preparing,
-            ListenControl::Speed(speed) => {
-                self.state.speed = *speed;
-                self.chose_speed = self.starting;
-            }
+            ListenControl::Speed(speed) => self.state.speed = *speed,
             _ => {}
         }
-        matches!(control, ListenControl::Speed(_))
-    }
-
-    pub fn before_start(&self) -> bool {
-        self.awaits_page || self.starting
-    }
-
-    /// Also after a refused start.
-    pub fn has_no_session(&self) -> bool {
-        self.before_start() || (self.bar_shows() && self.state.status == ListenStatus::Off)
-    }
-
-    pub fn start_failed(&mut self, start: u64) {
-        if self.end_start(start) {
-            self.state.status = ListenStatus::Off;
+        match control {
+            ListenControl::Speed(_) => true,
+            ListenControl::Forward | ListenControl::Back => has_voice && !self.starting,
+            _ => has_voice,
         }
+    }
+
+    /// Also for a start without a reply. After a refused start, there is none.
+    fn has_voice(&self) -> bool {
+        !self.awaits_page && self.state.status != ListenStatus::Off
+    }
+
+    /// A new place goes to the voice, not to a new start.
+    pub fn can_seek(&self) -> bool {
+        self.bar_shows()
+            && self.has_voice()
+            && !self.starting
+            && !matches!(self.state.status, ListenStatus::Failed(_))
+    }
+
+    /// [`Self::end_call`] gets the turn back with the reply.
+    pub fn begin_call(&mut self) -> ListenTurn {
+        self.open_calls += 1;
+        self.turn = self.turn.next();
+        self.turn
+    }
+
+    /// True: the reply of the last call, and no other call is open. Its state is the newest one.
+    pub fn end_call(&mut self, turn: ListenTurn) -> bool {
+        if turn.listening != self.turn.listening {
+            return false;
+        }
+        self.open_calls -= 1;
+        self.open_calls == 0 && turn == self.turn
+    }
+
+    /// The old place plays until the seek ends, so only its reply restarts the follow.
+    pub fn end_seek(&mut self, turn: ListenTurn) {
+        if turn.listening == self.turn.listening {
+            self.restart_follow();
+        }
+    }
+
+    pub fn begin_store(&mut self) {
+        self.open_stores += 1;
+    }
+
+    pub fn end_store(&mut self) {
+        self.open_stores = self.open_stores.saturating_sub(1);
+        if !self.open {
+            self.forget_stored_voice();
+        }
+    }
+
+    fn forget_stored_voice(&mut self) {
+        if self.open_stores == 0 {
+            self.voice = ListenVoice::OfBook;
+        }
+    }
+
+    /// The library did not store the voice, so the next start takes the voice that it has.
+    pub fn choice_failed(&mut self, turn: ListenTurn) {
+        if turn.listening == self.turn.listening {
+            self.voice = ListenVoice::OfBook;
+        }
+    }
+
+    /// The request takes the turn, the voice, and the pause.
+    pub fn begin_start(&mut self) -> ListenTurn {
+        self.awaits_page = false;
+        self.show_no_place();
+        let turn = self.begin_listening();
+        self.open_calls = 1;
+        self.starting = true;
+        turn
     }
 
     /// False: the player closed, or a later start began.
-    pub fn end_start(&mut self, start: u64) -> bool {
-        let is_current = self.starting && self.starts.is_latest(start);
-        if is_current {
-            self.starting = false;
-            // No state that the backend was asked for before this reply changes the player.
-            self.polls.end_all();
-            self.choosing = false;
-        }
+    pub fn end_start(&mut self, start: ListenTurn) -> bool {
+        let is_current = start.listening == self.turn.listening;
+        self.end_call(start);
+        self.starting &= !is_current;
         is_current
     }
 
-    pub fn begin_start(&mut self) -> (u64, Arc<AtomicBool>) {
-        self.awaits_page = false;
-        let shown = std::mem::take(&mut self.state);
-        self.state = ListenState {
-            status: status_before_start(&shown),
-            voice: shown.voice,
-            speed: shown.speed,
-            narration: shown.narration,
-            narrated: shown.narrated,
-            automatic: shown.automatic,
-            ..ListenState::default()
-        };
-        // The request holds a voice, but not the narration.
-        self.chose_voice &= self.state.narration;
-        if self.stopped.load(Ordering::SeqCst) {
-            self.stopped = Arc::default();
-        }
-        self.starting = true;
-        (self.starts.ask(), self.stopped.clone())
+    pub fn start_failed(&mut self) {
+        // The backend can know the refused listening, and a state of it would close the player.
+        self.begin_listening();
+        self.state.status = ListenStatus::Off;
     }
 
     pub fn apply_start(&mut self, start: ListenStart) {
         match start {
             ListenStart::Stopped => {
-                self.open = false;
-                self.state.status = ListenStatus::Off;
+                self.close();
             }
-            ListenStart::Started(voice) => self.start_with(ListenState {
-                voice: Some(voice),
-                ..ListenState::default()
-            }),
-            ListenStart::Narration => self.start_with(ListenState {
-                narration: true,
-                narrated: true,
-                ..ListenState::default()
-            }),
+            ListenStart::Started(voice) => {
+                if !self.show_started() {
+                    self.state.voice = Some(voice);
+                    self.state.narration = false;
+                    self.state.narrated = false;
+                }
+            }
+            ListenStart::Narration => {
+                if !self.show_started() {
+                    self.state.voice = None;
+                    self.state.narration = true;
+                }
+                self.state.narrated = true;
+            }
             ListenStart::NoVoice { language, offer } => {
-                self.language = language;
                 self.state.status = ListenStatus::Off;
+                self.language = language;
                 self.offer = Some(match offer {
                     Some(pack) => ListenOffer::Download(pack),
                     None => ListenOffer::NoVoices,
@@ -268,47 +333,24 @@ impl ReaderListen {
         }
     }
 
-    fn start_with(&mut self, started: ListenState) {
+    /// True: the player already shows what the user chose, which can be newer than the start.
+    fn show_started(&mut self) -> bool {
         self.offer = None;
-        let shown = std::mem::take(&mut self.state);
-        self.state = ListenState {
-            status: status_before_start(&shown),
-            speed: shown.speed,
-            ..started
-        };
-        if self.chose_voice {
-            self.state.voice = shown.voice;
-            self.state.narration = shown.narration;
-            self.state.automatic = shown.automatic;
+        self.show_no_place();
+        match &self.voice {
+            ListenVoice::OfBook => false,
+            ListenVoice::Voice(id) => self.state.voice.as_ref().is_some_and(|v| v.id == *id),
+            ListenVoice::Narration => self.state.narration,
         }
     }
 
-    /// What the user chose between a start and its reply. The caller sends it to the backend and
-    /// gives the reply to [`Self::apply_choice`].
-    pub fn take_choices(&mut self) -> Vec<ListenControl> {
-        self.next_start_voice = None;
-        let mut choices = Vec::new();
-        if self.is_paused() {
-            choices.push(ListenControl::Pause);
-        }
-        if std::mem::take(&mut self.chose_voice) {
-            choices.extend(match &self.state.voice {
-                _ if self.state.narration => Some(ListenControl::Narration),
-                voice => voice.as_ref().map(|v| ListenControl::Voice(v.id.clone())),
-            });
-        }
-        if std::mem::take(&mut self.chose_speed) {
-            choices.push(ListenControl::Speed(self.state.speed));
-        }
-        if !choices.is_empty() {
-            self.begin_choice();
-        }
-        choices
-    }
-
-    pub fn apply_state(&mut self, state: ListenState) -> Option<NewPlace> {
-        if self.before_start() {
-            return None;
+    pub fn apply_state(&mut self, mut state: ListenState) -> Option<NewPlace> {
+        match state.listening.cmp(&self.turn.listening) {
+            _ if self.awaits_page => return None,
+            Ordering::Less => return None,
+            Ordering::Equal => {}
+            // The voice reads for another window now.
+            Ordering::Greater => state = ListenState::default(),
         }
         let mut sentence = (
             state.chapter,
@@ -457,8 +499,8 @@ impl ReaderListen {
         }
         match self.state.status {
             ListenStatus::Playing | ListenStatus::Preparing => PlayPause::Pause,
-            ListenStatus::Paused => PlayPause::Resume,
             ListenStatus::Failed(_) | ListenStatus::Ended | ListenStatus::Off => PlayPause::Start,
+            ListenStatus::Paused => PlayPause::Resume,
         }
     }
 
@@ -495,26 +537,24 @@ impl ReaderListen {
         ready
     }
 
-    pub fn close(&mut self) {
+    /// The turn of the "Stop".
+    pub fn close(&mut self) -> ListenTurn {
         self.open = false;
         self.offer = None;
         self.followed = None;
         self.state = ListenState::default();
-        self.choosing = false;
-        self.starting = false;
+        self.forget_stored_voice();
         self.awaits_page = false;
-        self.next_start_voice = None;
-        self.chose_speed = false;
-        self.stopped.store(true, Ordering::SeqCst);
+        self.begin_listening()
     }
 
     /// The voice chip gets the focus back before the backend replies, so the state takes the voice
     /// at once.
     pub fn choose_voice(&mut self, voice: &str, sets_book: bool) -> bool {
+        self.voice = ListenVoice::Voice(voice.to_owned());
         let Some(voice) = self.voices.iter().find(|v| v.id == voice).cloned() else {
             return false;
         };
-        self.choose(Some(voice.id.clone()));
         self.state.voice = Some(voice);
         self.state.narration = false;
         self.state.automatic = !sets_book;
@@ -523,70 +563,16 @@ impl ReaderListen {
 
     pub fn choose_narration(&mut self) {
         self.state.narration = true;
-        self.choose(None);
+        self.voice = ListenVoice::Narration;
     }
 
-    fn choose(&mut self, voice: Option<String>) {
-        if self.has_no_session() {
-            self.next_start_voice = voice;
-            self.chose_voice = !self.awaits_page;
-        } else {
-            self.begin_choice();
-        }
+    /// `None`: the backend can still answer with a state from before an open call.
+    pub fn poll_mark(&self) -> Option<ListenTurn> {
+        (self.open_calls == 0).then_some(self.turn)
     }
 
-    fn begin_choice(&mut self) {
-        self.polls.end_all();
-        self.choosing = true;
-    }
-
-    pub fn choice_mark(&self) -> u64 {
-        self.polls.last()
-    }
-
-    pub fn apply_choice(&mut self, choice: u64, state: ListenState) -> Option<NewPlace> {
-        if !self.polls.is_latest(choice) {
-            return None;
-        }
-        self.choosing = false;
-        self.apply_state(state)
-    }
-
-    pub fn begin_seek(&mut self) -> u64 {
-        self.begin_choice();
-        self.choice_mark()
-    }
-
-    /// The old place plays until the seek ends, so only its reply restarts the follow.
-    pub fn apply_seek(&mut self, seek: u64, state: ListenState) -> Option<NewPlace> {
-        if !self.polls.is_latest(seek) {
-            return None;
-        }
-        self.restart_follow();
-        self.apply_choice(seek, state)
-    }
-
-    pub fn choice_failed(&mut self, choice: u64) {
-        if self.polls.is_latest(choice) {
-            self.choosing = false;
-        }
-    }
-
-    /// A state from before the backend had the choice would give the voice chip the old voice
-    /// again.
-    pub fn poll_mark(&self) -> Option<u64> {
-        (!self.choosing && !self.has_no_session()).then_some(self.polls.last())
-    }
-
-    pub fn poll_is_current(&self, mark: Option<u64>) -> bool {
+    pub fn poll_is_current(&self, mark: Option<ListenTurn>) -> bool {
         mark.is_some() && mark == self.poll_mark()
-    }
-}
-
-fn status_before_start(shown: &ListenState) -> ListenStatus {
-    match shown.status {
-        ListenStatus::Paused => ListenStatus::Paused,
-        _ => ListenStatus::Preparing,
     }
 }
 

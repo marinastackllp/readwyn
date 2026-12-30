@@ -4,11 +4,12 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::support::Env;
+use crate::support::{Env, control, listen};
 use ryn_api::calls::*;
 use ryn_api::{
     AudiobookState, BookEdit, BookId, JobState, LibraryId, ListenControl, ListenRequest,
-    ListenSource, ListenStart, ListenStatus, ReadingPosition, VoiceQuality, WordBook,
+    ListenSource, ListenStart, ListenStatus, ListenTurn, ListenVoice, ReadingPosition,
+    VoiceQuality, WordBook,
 };
 use ryn_core::Core;
 use ryn_tts::TtsError;
@@ -60,6 +61,7 @@ fn request(env: &Env, lib: &ryn_api::LibraryId) -> ListenRequest {
 fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenRequest {
     let opened = env.core.open_reader(lib, book).unwrap();
     ListenRequest {
+        listening: ListenTurn::begin().listening,
         source: ListenSource::Book {
             library: lib.clone(),
             book,
@@ -71,7 +73,8 @@ fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenReques
         word: false,
         chapters: opened.chapters,
         language: opened.language,
-        voice: None,
+        voice: ListenVoice::OfBook,
+        paused: false,
     }
 }
 
@@ -118,7 +121,7 @@ fn without_a_voice_the_row_and_the_reader_offer_the_natural_download() {
     assert_eq!(ja.language, "ja");
     assert!(ja.voices.is_empty() && ja.offer.is_none());
 
-    match env.core.listen(&request(&env, &lib)).unwrap() {
+    match listen(&env.core, &request(&env, &lib)).unwrap() {
         ListenStart::NoVoice { language, offer } => {
             assert_eq!(language, "en");
             assert_eq!(offer.map(|o| o.id).as_deref(), Some("natural"));
@@ -142,8 +145,8 @@ fn a_book_whose_file_has_no_code_of_its_language_reads_aloud() {
         let book = env.add_new_book(&lib, &format!("{title}.epub"), &spec);
         let row = env.core.book(&lib, book).unwrap().row;
         assert_eq!(row.languages, languages, "{named}");
-        let started = env.core.listen(&request_of(&env, &lib, book)).unwrap();
-        env.core.listen_control(&ListenControl::Stop).unwrap();
+        let started = listen(&env.core, &request_of(&env, &lib, book)).unwrap();
+        control(&env.core, &ListenControl::Stop).unwrap();
         assert!(
             matches!(started, ListenStart::Started(_)),
             "{named}: {started:?}"
@@ -193,7 +196,7 @@ fn the_voice_of_the_book_wins_over_the_language_and_automatic() {
         row.voice.as_ref().map(|v| v.id.as_str()),
         Some("natural-george")
     );
-    match env.core.listen(&request(&env, &lib)).unwrap() {
+    match listen(&env.core, &request(&env, &lib)).unwrap() {
         ListenStart::Started(voice) => assert_eq!(voice.id, "natural-george"),
         other => panic!("{other:?}"),
     }
@@ -215,7 +218,7 @@ fn the_voice_of_the_book_wins_over_the_language_and_automatic() {
             .as_deref(),
         Some("natural-fable")
     );
-    match env.core.listen(&request(&env, &lib)).unwrap() {
+    match listen(&env.core, &request(&env, &lib)).unwrap() {
         ListenStart::Started(voice) => assert_eq!(voice.id, "natural-fable"),
         other => panic!("{other:?}"),
     }
@@ -238,11 +241,11 @@ fn the_states_say_whether_the_voice_is_automatic_or_chosen_for_the_book() {
     };
     assert!(automatic(env.core.audiobook(&lib, PIRANESI).unwrap()));
     assert!(matches!(
-        env.core.listen(&request(&env, &lib)).unwrap(),
+        listen(&env.core, &request(&env, &lib)).unwrap(),
         ListenStart::Started(_)
     ));
     assert!(env.core.listen_state().unwrap().automatic);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     env.core
         .edit_details(
             &lib,
@@ -254,7 +257,7 @@ fn the_states_say_whether_the_voice_is_automatic_or_chosen_for_the_book() {
         )
         .unwrap();
     assert!(!automatic(env.core.audiobook(&lib, PIRANESI).unwrap()));
-    match env.core.listen(&request(&env, &lib)).unwrap() {
+    match listen(&env.core, &request(&env, &lib)).unwrap() {
         ListenStart::Started(voice) => assert_eq!(voice.id, "natural-fable"),
         other => panic!("{other:?}"),
     }
@@ -264,7 +267,7 @@ fn the_states_say_whether_the_voice_is_automatic_or_chosen_for_the_book() {
         Some("natural-fable")
     );
     assert!(!state.automatic);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     assert!(!env.core.listen_state().unwrap().automatic);
 }
 
@@ -276,7 +279,7 @@ fn listening_moves_through_the_book_and_follows_the_player_bar() {
     fake_parts(&env.core, output.clone());
     ready(&env, "natural");
     assert!(matches!(
-        env.core.listen(&request(&env, &lib)).unwrap(),
+        listen(&env.core, &request(&env, &lib)).unwrap(),
         ListenStart::Started(_)
     ));
     let first = wait("playing", || {
@@ -295,23 +298,23 @@ fn listening_moves_through_the_book_and_follows_the_player_bar() {
         let s = env.core.listen_state().unwrap();
         (s.start >= first.end).then_some(s)
     });
-    env.core.listen_control(&ListenControl::Pause).unwrap();
+    control(&env.core, &ListenControl::Pause).unwrap();
     assert_eq!(
         env.core.listen_state().unwrap().status,
         ListenStatus::Paused
     );
-    env.core.listen_control(&ListenControl::Resume).unwrap();
-    env.core.listen_control(&ListenControl::Back).unwrap();
+    control(&env.core, &ListenControl::Resume).unwrap();
+    control(&env.core, &ListenControl::Back).unwrap();
     wait("back", || {
         let s = env.core.listen_state().unwrap();
         (s.start == first.start).then_some(())
     });
-    env.core.listen_control(&ListenControl::Speed(1.5)).unwrap();
+    control(&env.core, &ListenControl::Speed(1.5)).unwrap();
     wait("speed", || {
         (env.core.listen_state().unwrap().speed == 1.5).then_some(())
     });
     assert!(second.start > first.start);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     assert_eq!(env.core.listen_state().unwrap().status, ListenStatus::Off);
 }
 
@@ -358,7 +361,7 @@ fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
         .filter(|p| p.extension().is_some_and(|e| e == "opus"))
         .all(|p| ryn_tts::audio::is_marked(&std::fs::read(p).unwrap()));
     assert!(marked);
-    env.core.listen(&request_of(&env, &lib, book)).unwrap();
+    listen(&env.core, &request_of(&env, &lib, book)).unwrap();
     wait("playing", || {
         (env.core.listen_state().unwrap().status == ListenStatus::Playing).then_some(())
     });
@@ -370,7 +373,7 @@ fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
         spoken,
         "listening reads the audiobook, not the voice"
     );
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     env.core.remove_audiobook(&lib, book).unwrap();
     assert!(matches!(
         env.core.audiobook(&lib, book).unwrap(),
@@ -597,7 +600,7 @@ fn a_looked_up_term_and_listening_have_one_voice_if_the_chosen_voice_is_not_here
     env.core.speak("colour", Some(&book)).unwrap();
     let spoken = used.lock().unwrap().clone();
     let request = request_of(&env, &book.library, book.book);
-    match env.core.listen(&request).unwrap() {
+    match listen(&env.core, &request).unwrap() {
         ListenStart::Started(voice) => assert_eq!(spoken, [voice.id]),
         other => panic!("{other:?}"),
     }
@@ -1638,8 +1641,10 @@ fn a_full_book_audiobook_plays_after_a_restart() {
         AudiobookState::Ready { .. }
     ));
     let reader = env.core.open_reader(&lib, book).unwrap();
-    env.core
-        .listen(&ListenRequest {
+    listen(
+        &env.core,
+        &ListenRequest {
+            listening: ListenTurn::begin().listening,
             source: ListenSource::Book {
                 library: lib.clone(),
                 book,
@@ -1651,15 +1656,17 @@ fn a_full_book_audiobook_plays_after_a_restart() {
             word: false,
             chapters: reader.chapters,
             language: reader.language,
-            voice: None,
-        })
-        .unwrap();
+            voice: ListenVoice::OfBook,
+            paused: false,
+        },
+    )
+    .unwrap();
     wait("playing", || {
         (env.core.listen_state().unwrap().status == ListenStatus::Playing).then_some(())
     });
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(calls.load(Ordering::SeqCst), 0, "the voice spoke again");
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
 }
 
 struct WordVoice {
@@ -1693,7 +1700,7 @@ fn a_new_voice_goes_on_from_the_word_that_plays() {
     ready(&env, "natural");
     let state = || env.core.listen_state().unwrap();
     assert!(matches!(
-        env.core.listen(&request(&env, &lib)).unwrap(),
+        listen(&env.core, &request(&env, &lib)).unwrap(),
         ListenStart::Started(_)
     ));
     let mut playing = wait("playing", || {
@@ -1704,7 +1711,7 @@ fn a_new_voice_goes_on_from_the_word_that_plays() {
         if playing.end - playing.start > 40 {
             break;
         }
-        env.core.listen_control(&ListenControl::Forward).unwrap();
+        control(&env.core, &ListenControl::Forward).unwrap();
         let before = playing.start;
         playing = wait("the next sentence", || {
             let s = state();
@@ -1715,9 +1722,11 @@ fn a_new_voice_goes_on_from_the_word_that_plays() {
     let len = wait("its clip", || output.playing()).len;
     // Less than half leaves enough words for the new voice (`MIN_HEAD_WORDS`).
     output.advance(len * 4 / 10);
-    env.core
-        .listen_control(&ListenControl::Voice("natural-george".to_owned()))
-        .unwrap();
+    control(
+        &env.core,
+        &ListenControl::Voice("natural-george".to_owned()),
+    )
+    .unwrap();
     let first = wait("the new voice", || {
         let texts = texts.lock().unwrap();
         texts
@@ -1737,7 +1746,7 @@ fn a_new_voice_goes_on_from_the_word_that_plays() {
         (s.status == ListenStatus::Playing).then_some(s)
     });
     assert_eq!((now.chapter, now.start), (playing.chapter, playing.start));
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
 }
 
 #[test]
@@ -1756,27 +1765,26 @@ fn a_choice_before_the_text_is_there_reaches_the_voice() {
         drop(opens.lock());
         text(chapter)
     });
-    let ticket = env.core.listening().begin_start();
-    let start = env.core.listen_with(ticket, &request, fetch, None, None);
+    let start = env.core.listen_with(&request, fetch, None, None);
     assert!(matches!(start, Ok(ListenStart::Started(_))), "{start:?}");
-    for control in [
+    for call in [
         ListenControl::Pause,
         ListenControl::Voice("natural-george".to_owned()),
     ] {
-        env.core.listen_control(&control).unwrap();
+        control(&env.core, &call).unwrap();
     }
     let state = || env.core.listen_state().unwrap();
     let voice = state().voice.map(|voice| voice.id);
     assert_eq!(voice.as_deref(), Some("natural-george"));
     assert_eq!(state().status, ListenStatus::Paused);
     drop(closed);
-    env.core.listen_control(&ListenControl::Resume).unwrap();
+    control(&env.core, &ListenControl::Resume).unwrap();
     let playing = wait("playing", || {
         let now = state();
         (now.status == ListenStatus::Playing).then_some(now)
     });
     assert_eq!(playing.chapter, 1);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
 }
 
 #[test]
@@ -1788,27 +1796,30 @@ fn a_stop_while_listening_starts_cancels_only_that_start() {
     ready(&env, "natural");
     let request = request(&env, &lib);
     let state = || env.core.listen_state().unwrap().status;
-    let start = |ticket| {
+    let start = |listening| {
+        let request = ListenRequest {
+            listening,
+            ..request.clone()
+        };
         let fetch = env.core.local_fetch(&request.source).unwrap();
-        env.core
-            .listen_with(ticket, &request, fetch, None, None)
-            .unwrap()
+        env.core.listen_with(&request, fetch, None, None).unwrap()
     };
 
-    let slow = env.core.listening().begin_start();
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    let slow = ListenTurn::begin().listening;
+    env.core.listening().begin_start(slow);
+    control(&env.core, &ListenControl::Stop).unwrap();
     let late = start(slow);
     assert_eq!(state(), ListenStatus::Off);
     assert_eq!(late, ListenStart::Stopped);
 
-    let next = start(env.core.listening().begin_start());
+    let next = start(ListenTurn::begin().listening);
     assert!(matches!(next, ListenStart::Started(_)), "{next:?}");
     start(slow);
     wait("playing", || {
         (state() == ListenStatus::Playing).then_some(())
     });
     assert!(!output.queued().is_empty());
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     assert_eq!(state(), ListenStatus::Off);
 }
 
@@ -1829,23 +1840,21 @@ fn a_seek_to_a_chapter_that_does_not_load_says_why_and_the_voice_reads_on() {
         }
         book(index)
     });
-    let ticket = env.core.listening().begin_start();
-    env.core
-        .listen_with(ticket, &request, fetch, None, None)
-        .unwrap();
+    env.core.listen_with(&request, fetch, None, None).unwrap();
     let playing = || {
         let state = env.core.listen_state().unwrap();
         (state.status == ListenStatus::Playing).then_some(state)
     };
     let before = wait("playing", playing);
-    let seek = env
-        .core
-        .listen_control(&ListenControl::Seek(ReadingPosition {
+    let seek = control(
+        &env.core,
+        &ListenControl::Seek(ReadingPosition {
             chapter: request.chapters[last].clone(),
             offset: 0,
-        }));
+        }),
+    );
     let after = env.core.listen_state().unwrap();
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     assert_eq!(seek.unwrap_err().message, "The computer is away.");
     assert_eq!(after.status, ListenStatus::Playing);
     assert_eq!((after.chapter, after.start), (before.chapter, before.start));
@@ -1860,6 +1869,7 @@ fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest)
     let book = env.core.add_books(lib, &[file]).unwrap().added[0];
     let opened = env.core.open_reader(lib, book).unwrap();
     let request = ListenRequest {
+        listening: ListenTurn::begin().listening,
         source: ListenSource::Book {
             library: lib.clone(),
             book,
@@ -1871,7 +1881,8 @@ fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest)
         word: false,
         chapters: opened.chapters,
         language: opened.language,
-        voice: None,
+        voice: ListenVoice::OfBook,
+        paused: false,
     };
     (book, request)
 }
@@ -1899,7 +1910,7 @@ fn a_narrated_book_plays_its_narration_with_no_voice_and_the_mark_follows_its_pa
     let output = Arc::new(Manual::new(24_000));
     let calls = fake_parts(&env.core, output.clone());
     let (_, request) = narrated_book(&env, &lib);
-    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
+    assert_eq!(listen(&env.core, &request).unwrap(), ListenStart::Narration);
     let state = || env.core.listen_state().unwrap();
     let first = wait("playing", || {
         let s = state();
@@ -1918,13 +1929,13 @@ fn a_narrated_book_plays_its_narration_with_no_voice_and_the_mark_follows_its_pa
     });
     assert_eq!(marked(&next), ranges[1]);
     assert_eq!(calls.load(Ordering::SeqCst), 0, "no voice speaks");
-    env.core.listen_control(&ListenControl::Forward).unwrap();
+    control(&env.core, &ListenControl::Forward).unwrap();
     let third = wait("forward", || {
         let s = state();
         (s.start > next.start).then_some(s)
     });
     assert_eq!(marked(&third), ranges[2]);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     assert_eq!(state().status, ListenStatus::Off);
 }
 
@@ -1935,15 +1946,17 @@ fn a_seek_in_a_narrated_book_goes_to_the_part_of_the_place() {
     let output = Arc::new(Manual::new(24_000));
     fake_parts(&env.core, output.clone());
     let (_, request) = narrated_book(&env, &lib);
-    env.core.listen(&request).unwrap();
+    listen(&env.core, &request).unwrap();
     let ranges = part_ranges(1);
     let offset = ranges[2].start + 3;
-    env.core
-        .listen_control(&ListenControl::Seek(ReadingPosition {
+    control(
+        &env.core,
+        &ListenControl::Seek(ReadingPosition {
             chapter: request.chapters[1].clone(),
             offset,
-        }))
-        .unwrap();
+        }),
+    )
+    .unwrap();
     let state = wait("the part of the place", || {
         let s = env.core.listen_state().unwrap();
         (s.chapter == 1 && s.status == ListenStatus::Playing).then_some(s)
@@ -1960,13 +1973,15 @@ fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narr
     ready(&env, "natural");
     let (book, request) = narrated_book(&env, &lib);
     let state = || env.core.listen_state().unwrap();
-    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
+    assert_eq!(listen(&env.core, &request).unwrap(), ListenStart::Narration);
     wait("playing", || {
         (state().status == ListenStatus::Playing).then_some(())
     });
-    env.core
-        .listen_control(&ListenControl::Voice("natural-george".to_owned()))
-        .unwrap();
+    control(
+        &env.core,
+        &ListenControl::Voice("natural-george".to_owned()),
+    )
+    .unwrap();
     let voiced = wait("the voice", || {
         let s = state();
         (s.status == ListenStatus::Playing && !s.narration).then_some(s)
@@ -1980,7 +1995,7 @@ fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narr
     wait("the voice speaks", || {
         (calls.load(Ordering::SeqCst) > 0).then_some(())
     });
-    env.core.listen_control(&ListenControl::Narration).unwrap();
+    control(&env.core, &ListenControl::Narration).unwrap();
     let narrated = wait("the narration again", || {
         let s = state();
         (s.status == ListenStatus::Playing && s.narration).then_some(s)
@@ -1996,7 +2011,7 @@ fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narr
             },
         )
         .unwrap();
-    match env.core.listen(&request).unwrap() {
+    match listen(&env.core, &request).unwrap() {
         ListenStart::Started(voice) => assert_eq!(voice.id, "natural-fable"),
         other => panic!("{other:?}"),
     }
@@ -2005,12 +2020,12 @@ fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narr
         (s.status == ListenStatus::Playing).then_some(s)
     });
     assert!(!s.narration && s.narrated);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
 }
 
 fn voice_that_reads(core: &Core, request: &ListenRequest) -> ryn_api::VoiceOption {
-    let start = core.listen(request).unwrap();
-    core.listen_control(&ListenControl::Stop).unwrap();
+    let start = listen(core, request).unwrap();
+    control(core, &ListenControl::Stop).unwrap();
     match start {
         ListenStart::Started(voice) => voice,
         other => panic!("{other:?}"),
@@ -2101,10 +2116,13 @@ fn listen_in_the_reader_plays_the_audiobook_after_the_user_went_back_to_the_narr
     let spoken = calls.load(Ordering::SeqCst);
     let page = page_of(&env, &lib, book);
     let asked = ListenRequest {
-        voice: page.book.audiobook_voice_over_narration(book),
+        voice: page
+            .book
+            .audiobook_voice_over_narration(book)
+            .map_or(ListenVoice::OfBook, ListenVoice::Voice),
         ..request.clone()
     };
-    match env.core.listen(&asked).unwrap() {
+    match listen(&env.core, &asked).unwrap() {
         ListenStart::Started(voice) => assert_eq!(voice.id, "natural-emma"),
         other => panic!("{other:?}"),
     }
@@ -2113,8 +2131,8 @@ fn listen_in_the_reader_plays_the_audiobook_after_the_user_went_back_to_the_narr
     });
     assert_eq!(calls.load(Ordering::SeqCst), spoken, "the audiobook plays");
     assert_eq!(env.core.book_voice(&lib, book).unwrap().chosen, None);
-    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert_eq!(listen(&env.core, &request).unwrap(), ListenStart::Narration);
+    control(&env.core, &ListenControl::Stop).unwrap();
 }
 
 #[test]
@@ -2124,7 +2142,7 @@ fn a_book_without_media_overlays_is_not_narrated() {
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
     ready(&env, "natural");
     assert!(matches!(
-        env.core.listen(&request(&env, &lib)).unwrap(),
+        listen(&env.core, &request(&env, &lib)).unwrap(),
         ListenStart::Started(_)
     ));
     let s = wait("playing", || {
@@ -2132,7 +2150,7 @@ fn a_book_without_media_overlays_is_not_narrated() {
         (s.status == ListenStatus::Playing).then_some(s)
     });
     assert!(!s.narration && !s.narrated);
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
 }
 
 #[test]
@@ -2152,6 +2170,7 @@ fn a_narrated_book_file_outside_the_libraries_plays_its_narration() {
         panic!("not a book");
     };
     let request = ListenRequest {
+        listening: ListenTurn::begin().listening,
         source: ListenSource::File(file.id),
         from: ReadingPosition {
             chapter: book.chapters[1].clone(),
@@ -2160,16 +2179,17 @@ fn a_narrated_book_file_outside_the_libraries_plays_its_narration() {
         word: false,
         chapters: book.chapters.clone(),
         language: book.language.clone(),
-        voice: None,
+        voice: ListenVoice::OfBook,
+        paused: false,
     };
-    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
+    assert_eq!(listen(&env.core, &request).unwrap(), ListenStart::Narration);
     let s = wait("playing", || {
         let s = env.core.listen_state().unwrap();
         (s.status == ListenStatus::Playing).then_some(s)
     });
     assert_eq!(s.chapter, 1);
     assert_eq!(s.word, Some(part_ranges(1)[0].clone()));
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
 }
 
 #[test]
@@ -2346,6 +2366,7 @@ fn said(
             .unwrap();
     } else {
         let request = ListenRequest {
+            listening: ListenTurn::begin().listening,
             source,
             from: ReadingPosition {
                 chapter: book.chapters[0].clone(),
@@ -2354,10 +2375,11 @@ fn said(
             word: false,
             chapters: book.chapters.clone(),
             language: book.language.clone(),
-            voice: None,
+            voice: ListenVoice::OfBook,
+            paused: false,
         };
         assert!(matches!(
-            env.core.listen(&request).unwrap(),
+            listen(&env.core, &request).unwrap(),
             ListenStart::Started(_)
         ));
     }
@@ -2367,7 +2389,7 @@ fn said(
             .any(|(_, text): &(String, String)| text.ends_with(last))
             .then_some(said)
     });
-    env.core.listen_control(&ListenControl::Stop).unwrap();
+    control(&env.core, &ListenControl::Stop).unwrap();
     said
 }
 
@@ -2506,4 +2528,180 @@ fn an_abbreviation_that_starts_a_chapter_keeps_its_capitals() {
         );
         assert_eq!(said.last().unwrap().1, text);
     }
+}
+
+struct Gate(Arc<Mutex<()>>);
+
+/// The book, whose chapter `held` loads only while the gate is open.
+fn gated(env: &Env, request: &ListenRequest, held: u32) -> (Gate, ryn_core::listening::Fetch) {
+    let text = env.core.local_fetch(&request.source).unwrap();
+    let gate = Arc::new(Mutex::new(()));
+    let opens = gate.clone();
+    let fetch: ryn_core::listening::Fetch = Arc::new(move |chapter| {
+        if chapter == held {
+            drop(opens.lock());
+        }
+        let mut read = text(chapter)?;
+        if chapter == 1
+            && let Some(read) = &mut read
+        {
+            read.blocks.clear();
+        }
+        Ok(read)
+    });
+    (Gate(gate), fetch)
+}
+
+fn at(request: &ListenRequest, chapter: usize) -> ListenControl {
+    ListenControl::Seek(ReadingPosition {
+        chapter: request.chapters[chapter].clone(),
+        offset: 0,
+    })
+}
+
+fn plays(env: &Env) -> ryn_api::ListenState {
+    wait("playing", || {
+        let now = env.core.listen_state().unwrap();
+        (now.status == ListenStatus::Playing).then_some(now)
+    })
+}
+
+#[test]
+fn a_new_voice_goes_on_at_the_last_jump_while_its_text_loads() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let request = request_of(&env, &lib, book);
+    let (gate, fetch) = gated(&env, &request, 2);
+    let closed = gate.0.lock().unwrap();
+    env.core.listen_with(&request, fetch, None, None).unwrap();
+    assert_eq!(plays(&env).chapter, 0);
+    control(&env.core, &at(&request, 1)).unwrap();
+    let george = ListenControl::Voice("natural-george".to_owned());
+    control(&env.core, &george).unwrap();
+    let now = env.core.listen_state().unwrap();
+    assert_eq!(now.voice.unwrap().id, "natural-george");
+    drop(closed);
+    assert_eq!(plays(&env).chapter, 2, "chapter 1 has no text");
+    control(&env.core, &ListenControl::Stop).unwrap();
+}
+
+#[test]
+fn a_jump_before_the_text_of_the_start_wins_over_the_start() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let request = request_of(&env, &lib, book);
+    let (gate, fetch) = gated(&env, &request, 0);
+    let closed = gate.0.lock().unwrap();
+    env.core.listen_with(&request, fetch, None, None).unwrap();
+    control(&env.core, &at(&request, 2)).unwrap();
+    drop(closed);
+    assert_eq!(plays(&env).chapter, 2);
+    control(&env.core, &ListenControl::Stop).unwrap();
+}
+
+#[test]
+fn the_calls_of_a_listening_have_the_same_result_in_each_order() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    let output = Arc::new(Manual::new(24_000));
+    fake_parts(&env.core, output.clone());
+    ready(&env, "natural");
+    let request = request_of(&env, &lib, book);
+    let voice = |id: &str| ListenControl::Voice(id.to_owned());
+    let calls = [
+        None,
+        Some(ListenControl::Pause),
+        Some(voice("natural-george")),
+        Some(ListenControl::Resume),
+        Some(voice("natural-emma")),
+        Some(ListenControl::Pause),
+        Some(at(&request, 2)),
+    ];
+    for shift in 0..calls.len() {
+        for reversed in [false, true] {
+            let turn = ListenTurn::begin();
+            let mut order: Vec<_> = calls
+                .iter()
+                .scan(turn, |turn, call| {
+                    *turn = turn.next();
+                    Some((*turn, call))
+                })
+                .collect();
+            if reversed {
+                order.reverse();
+            }
+            order.rotate_left(shift);
+            for (turn, call) in order {
+                match call {
+                    Some(call) => env.core.listen_control(turn, call).unwrap(),
+                    None => {
+                        let request = ListenRequest {
+                            listening: turn.listening,
+                            ..request.clone()
+                        };
+                        env.core.listen(&request).unwrap();
+                    }
+                }
+            }
+            let now = wait("the text", || {
+                let now = env.core.listen_state().unwrap();
+                (now.end > 0).then_some(now)
+            });
+            let case = format!("shift {shift}, reversed: {reversed}");
+            assert_eq!(now.status, ListenStatus::Paused, "{case}");
+            assert_eq!(now.voice.unwrap().id, "natural-emma", "{case}");
+            assert_eq!(now.chapter, 2, "{case}");
+            wait("a clip", || output.playing());
+            output.advance(100);
+            let played = output.playing().unwrap().played;
+            assert_eq!(played, 0, "{case}: a sound of a paused voice");
+        }
+    }
+    control(&env.core, &ListenControl::Stop).unwrap();
+}
+
+#[test]
+fn an_older_listening_changes_nothing_and_a_refused_start_ends_it() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    let output = Arc::new(Manual::new(24_000));
+    fake_parts(&env.core, output.clone());
+    ready(&env, "natural");
+    let request = request_of(&env, &lib, book);
+    let old = ListenTurn {
+        listening: request.listening,
+        order: request.listening,
+    };
+    let stop = ListenTurn::begin();
+    listen(&env.core, &request).unwrap();
+    for (turn, call) in [
+        (stop, ListenControl::Stop),
+        (old.next(), ListenControl::Pause),
+        (old.next(), at(&request, 2)),
+    ] {
+        env.core.listen_control(turn, &call).unwrap();
+        assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Stopped);
+        assert_eq!(plays(&env).chapter, 0, "{call:?}");
+    }
+    let emma = ListenControl::Voice("natural-emma".to_owned());
+    control(&env.core, &emma).unwrap();
+    assert_eq!(
+        plays(&env).voice.unwrap().id,
+        "natural-emma",
+        "no old pause"
+    );
+
+    let mut gone = request;
+    gone.listening = ListenTurn::begin().listening;
+    gone.source = ListenSource::Book {
+        library: LibraryId("gone".into()),
+        book,
+    };
+    env.core.listen(&gone).unwrap_err();
+    assert_eq!(env.core.listen_state().unwrap().status, ListenStatus::Off);
+    assert!(output.queued().is_empty());
 }

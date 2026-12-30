@@ -1,4 +1,4 @@
-use ryn_api::{ListenControl, ListenStatus, VoiceQuality};
+use ryn_api::{ListenControl, ListenState, ListenStatus, ListenTurn, VoiceQuality};
 use ryn_text::text;
 
 use ryn_view::download_line::DownloadLine;
@@ -143,13 +143,13 @@ impl ReaderView {
     }
 
     pub fn stop_listening(&mut self, cx: &mut Context<Self>) {
-        self.model.listen.close();
+        let turn = self.model.listen.close();
         self.popovers.listen_menu = None;
         self.tasks.listen_poll = None;
         self.call(
             |reason| text!("reader-listen-not-stopped", reason = reason),
             cx,
-            |backend| listen::control(backend, &ListenControl::Stop),
+            move |backend| listen::control(backend, turn, &ListenControl::Stop),
             |_, _, _| {},
         );
         cx.notify();
@@ -159,12 +159,11 @@ impl ReaderView {
         self.finish_turn(cx);
         if self.model.awaits_last_page() {
             self.tasks.listen_poll = None;
-            self.model.listen.await_page();
+            let turn = self.model.listen.await_page();
             self.call_result(
                 cx,
-                |backend| listen::control(backend, &ListenControl::Stop),
+                move |backend| listen::control(backend, turn, &ListenControl::Stop),
                 |view, _, cx| {
-                    // The poll starts the voice, and a stop that ran after the start would end it.
                     if view.model.listen.awaits_page() {
                         view.poll_listening(cx);
                     }
@@ -207,22 +206,27 @@ impl ReaderView {
             offset,
             word,
         );
-        request.voice = self.model.listen.next_start_voice.clone();
         let language = reader_listen::listening_language(&self.model.doc.book);
         self.tasks.listen_poll = None;
-        let (listen_start, stop) = self.model.listen.begin_start();
+        let turn = self.model.listen.begin_start();
+        request.listening = turn.listening;
+        request.voice = self.model.listen.voice.clone();
+        request.paused = self.model.listen.is_paused();
         self.call_result(
             cx,
             move |backend| {
-                let start = listen::listen(backend, &request, &stop)?;
+                let start = backend.listen(&request)?;
                 let voices = backend.ready_voices(&language).unwrap_or_default();
                 Ok((start, voices))
             },
             move |view, reply, cx| {
+                let is_current = view.model.listen.end_start(turn);
                 let (start, voices) = match reply {
                     Ok(started) => started,
                     Err(error) => {
-                        view.model.listen.start_failed(listen_start);
+                        if is_current {
+                            view.model.listen.start_failed();
+                        }
                         view.show_failure(
                             |reason| text!("reader-listen-not-started", reason = reason),
                             error,
@@ -230,7 +234,7 @@ impl ReaderView {
                         return true;
                     }
                 };
-                if !view.model.listen.end_start(listen_start) {
+                if !is_current {
                     return true;
                 }
                 view.model.listen.voices = voices;
@@ -240,7 +244,6 @@ impl ReaderView {
                         view.start_listening(cx);
                         return true;
                     }
-                    view.send_choices(cx);
                     let words = reader_listen::spoken_start(&view.model.listen.state);
                     view.model.say(words);
                 }
@@ -250,22 +253,6 @@ impl ReaderView {
             },
         );
         cx.notify();
-    }
-
-    fn send_choices(&mut self, cx: &mut Context<Self>) {
-        let choices = self.model.listen.take_choices();
-        if choices.is_empty() {
-            return;
-        }
-        let choice = self.model.listen.choice_mark();
-        self.call_result(
-            cx,
-            move |backend| listen::controls(backend, &choices, control_failed),
-            move |view, reply, _| {
-                view.apply_voice_choice(choice, reply.map(Some));
-                true
-            },
-        );
     }
 
     fn poll_listening(&mut self, cx: &mut Context<Self>) {
@@ -325,8 +312,6 @@ impl ReaderView {
         // The answer of the page to a word can change the way back to the voice.
         let answers = !self.model.listen.is_answered();
         self.follow_voice(cx);
-        // A state from before a choice of the voice menu would give the voice chip the old voice
-        // again.
         let mark = self.model.listen.poll_mark();
         self.call_quietly(
             |reason| text!("reader-listen-not-followed", reason = reason),
@@ -555,22 +540,17 @@ impl ReaderView {
     }
 
     fn listen_from(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
-        let goes_on = self.model.listen.bar_shows()
-            && !self.model.listen.before_start()
-            && !matches!(
-                self.model.listen.state.status,
-                ListenStatus::Off | ListenStatus::Failed(_)
-            );
-        if !goes_on {
-            self.model.listen.control_in_wait(&ListenControl::Resume);
+        let paused = !self.model.listen.plays();
+        let can_seek = self.model.listen.can_seek();
+        self.model.listen.show_control(&ListenControl::Resume);
+        if !can_seek {
             self.start_listening_at(chapter, offset, true, cx);
             return;
         }
         let Some(path) = self.model.doc.book.chapters.get(chapter as usize).cloned() else {
             return;
         };
-        let paused = !self.model.listen.plays();
-        let seek = self.model.listen.begin_seek();
+        let turn = self.model.listen.begin_call();
         self.model.begin_voice((chapter, offset));
         let place = ryn_api::ReadingPosition {
             chapter: path,
@@ -579,22 +559,17 @@ impl ReaderView {
         self.popovers.listen_menu = None;
         self.call_result(
             cx,
-            move |backend| listen::listen_from(backend, place, paused),
+            move |backend| listen::listen_from(backend, turn, place, paused),
             move |view, reply, cx| {
-                match reply {
-                    Ok(state) => {
-                        if view.model.listen.apply_seek(seek, state).is_some() {
-                            view.follow_voice(cx);
-                        }
-                    }
-                    Err(error) => {
-                        view.model.listen.choice_failed(seek);
-                        view.show_failure(
-                            |reason| text!("reader-listen-not-moved", reason = reason),
-                            error,
-                        );
-                    }
+                if reply.is_ok() {
+                    view.model.listen.end_seek(turn);
                 }
+                view.end_listen_call(
+                    turn,
+                    |reason| text!("reader-listen-not-moved", reason = reason),
+                    reply,
+                    cx,
+                );
                 true
             },
         );
@@ -604,26 +579,52 @@ impl ReaderView {
     fn listen_control(&mut self, control: ListenControl, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
         cx.notify();
-        if self.model.listen.has_no_session() && !self.model.listen.control_in_wait(&control) {
+        if !self.model.listen.show_control(&control) {
             return;
         }
-        if control == ListenControl::Pause {
-            self.model.listen.state.status = ListenStatus::Paused;
-        }
-        let is_speed = matches!(control, ListenControl::Speed(_));
+        let turn = self.model.listen.begin_call();
         let failed = control_failed(&control);
-        let work = move |backend: &dyn Backend| listen::control(backend, &control);
-        let mark = self.model.listen.poll_mark();
-        let done = move |view: &mut Self, state, cx: &mut Context<Self>| {
-            let listen = &mut view.model.listen;
-            if listen.poll_is_current(mark) && listen.apply_state(state).is_some() {
-                view.follow_voice(cx);
+        let is_speed = matches!(control, ListenControl::Speed(_));
+        let work = move |backend: &dyn Backend| listen::control(backend, turn, &control);
+        if !is_speed {
+            self.call_result(cx, work, move |view, reply, cx| {
+                view.end_listen_call(turn, failed, reply, cx);
+                true
+            });
+            return;
+        }
+        let store = open_stores(cx).begin_change(Touched::listen_speed(), work);
+        self.store_past_close(
+            cx,
+            store,
+            move |view, reply, cx| {
+                view.end_listen_call(turn, failed, reply, cx);
+                cx.notify();
+            },
+            move |reply| {
+                Some(Change::SettingNotStored(
+                    not_done(failed)(reply.err()?).message,
+                ))
+            },
+        );
+    }
+
+    fn end_listen_call(
+        &mut self,
+        turn: ListenTurn,
+        failed: fn(&str) -> String,
+        reply: ApiResult<ListenState>,
+        cx: &mut Context<Self>,
+    ) {
+        let is_last = self.model.listen.end_call(turn);
+        match reply {
+            Ok(state) if is_last => {
+                if self.model.listen.apply_state(state).is_some() {
+                    self.follow_voice(cx);
+                }
             }
-        };
-        if is_speed {
-            self.store(failed, cx, Touched::listen_speed(), work, done);
-        } else {
-            self.call(failed, cx, work, done);
+            Ok(_) => {}
+            Err(error) => self.show_failure(failed, error),
         }
     }
 
@@ -658,16 +659,27 @@ impl ReaderView {
         let library = library.filter(|_| self.voice_sets_book());
         let stores = open_stores(cx);
         let book = self.model.doc.book.book;
-        let then = (!self.model.listen.has_no_session()).then_some(then);
-        let choice = self.model.listen.choice_mark();
+        let turn = self
+            .model
+            .listen
+            .show_control(&then)
+            .then(|| self.model.listen.begin_call());
+        let then = turn.map(|turn| (turn, then));
         let store = library.map(|of| listen::begin_voice_of_book(&stores, of, book, voice));
+        let sets_book = store.is_some();
+        if sets_book {
+            self.model.listen.begin_store();
+        }
         background::run_past_close(
             &self.backend,
             cx,
-            move |backend| Some(listen::listen_after(backend, store, then.as_ref())),
+            move |backend| Some(listen::listen_after(backend, store, then)),
             |view| !view.model.pages.closed,
             move |view, after, cx| {
-                view.apply_voice_choice(choice, after.reply);
+                if sets_book {
+                    view.model.listen.end_store();
+                }
+                view.apply_voice_choice(turn, after.reply, cx);
                 view.refresh_book_voices(cx);
                 cx.notify();
             },
@@ -675,16 +687,23 @@ impl ReaderView {
         );
     }
 
-    fn apply_voice_choice(&mut self, choice: u64, reply: ApiResult<Option<ryn_api::ListenState>>) {
-        match reply {
-            Ok(None) => {}
-            Ok(Some(state)) => {
-                self.model.listen.apply_choice(choice, state);
+    /// `turn`: `None` if no voice needed the choice yet.
+    fn apply_voice_choice(
+        &mut self,
+        turn: Option<ListenTurn>,
+        reply: ApiResult<Option<ListenState>>,
+        cx: &mut Context<Self>,
+    ) {
+        match (turn, reply) {
+            (Some(turn), reply) => {
+                if reply.is_err() {
+                    self.model.listen.choice_failed(turn);
+                }
+                let reply = reply.map(Option::unwrap_or_default);
+                self.end_listen_call(turn, voice_not_changed, reply, cx);
             }
-            Err(error) => {
-                self.model.listen.choice_failed(choice);
-                self.show_failure(voice_not_changed, error);
-            }
+            (None, Err(error)) => self.show_failure(voice_not_changed, error),
+            (None, Ok(_)) => {}
         }
     }
 
@@ -1456,12 +1475,13 @@ mod finished_book_tests;
 mod from_last_page_tests;
 
 #[cfg(test)]
+#[path = "listen_start_controls_tests.rs"]
+mod start_controls_tests;
+
+#[cfg(test)]
 #[path = "listen_before_a_page_tests.rs"]
 mod before_a_page_tests;
 
-#[cfg(test)]
-#[path = "listen_start_controls_tests.rs"]
-mod start_controls_tests;
 #[cfg(test)]
 #[path = "listen_wait_controls_tests.rs"]
 mod wait_controls_tests;

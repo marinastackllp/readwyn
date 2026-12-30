@@ -293,6 +293,8 @@ pub struct Fake {
     pub slow_listen: SlowCall,
     pub voice_packs: Shared<VoicePack>,
     pub voice_reads: Arc<Mutex<bool>>,
+    /// The newest listening.
+    pub newest_listening: Arc<Mutex<u64>>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub stored_device_options: Arc<Mutex<Option<DeviceOptions>>>,
@@ -396,6 +398,11 @@ pub struct Fake {
 }
 
 impl Fake {
+    fn begin_listening(&self, listening: u64) {
+        let mut newest = self.newest_listening.lock().unwrap();
+        *newest = listening.max(*newest);
+    }
+
     fn chapter_fails_now(&self, index: u32) -> bool {
         let mut failures = self.chapter_failures.lock().unwrap();
         let left = failures.entry(index).or_default();
@@ -508,6 +515,7 @@ impl Fake {
             slow_listen: Arc::default(),
             voice_packs: Arc::default(),
             voice_reads: Arc::default(),
+            newest_listening: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
             stored_device_options: Arc::default(),
@@ -1606,7 +1614,11 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         self.listens.lock().unwrap().push(request.clone());
+        self.begin_listening(request.listening);
         wait_for_others(&self.slow_listen);
+        if *self.newest_listening.lock().unwrap() != request.listening {
+            return Ok(ListenStart::Stopped);
+        }
         let packs = self.voice_packs.lock().unwrap();
         if !packs.is_empty() && packs.iter().all(|p| p.state != DictionaryState::Ready) {
             return Ok(ListenStart::NoVoice {
@@ -1622,12 +1634,13 @@ impl ryn_api::PartialBackend for Fake {
             None => unsupported(),
         }
     }
-    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+    fn listen_control(&self, turn: ListenTurn, control: &ListenControl) -> ApiResult<()> {
         if matches!(control, ListenControl::Speed(_)) {
             self.saves()?;
         }
         self.listen_controls.lock().unwrap().push(control.clone());
         if *control == ListenControl::Stop {
+            self.begin_listening(turn.listening);
             *self.voice_reads.lock().unwrap() = false;
         }
         if let ListenControl::Seek(place) = control {
@@ -1653,7 +1666,10 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn listen_state(&self) -> ApiResult<ListenState> {
-        Ok(self.listening.lock().unwrap().clone().unwrap_or_default())
+        Ok(ListenState {
+            listening: *self.newest_listening.lock().unwrap(),
+            ..self.listening.lock().unwrap().clone().unwrap_or_default()
+        })
     }
     fn create_audiobook(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
         self.audiobooks_created.lock().unwrap().push(book);

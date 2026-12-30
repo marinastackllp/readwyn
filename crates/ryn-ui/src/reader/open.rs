@@ -78,7 +78,10 @@ impl LibraryWindow {
                         });
                         if let AfterOpen::Listen { voice } = after {
                             reader.update(cx, |reader, cx| {
-                                reader.model.listen.next_start_voice = voice;
+                                reader.model.listen.voice = voice.map_or(
+                                    ryn_api::ListenVoice::OfBook,
+                                    ryn_api::ListenVoice::Voice,
+                                );
                                 reader.toggle_listen(cx);
                             });
                         }
