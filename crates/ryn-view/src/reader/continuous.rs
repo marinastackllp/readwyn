@@ -154,12 +154,26 @@ impl ReaderModel {
     /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
     /// Call it before the move.
     pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
-        // The place that waits for a layout can be the end of the book, after the line of the caret.
-        let waits = self.place.target().is_some();
-        let showed = waits && self.place.held.caret() != CaretKeep::CanBeOld;
+        let here = self.start_before_new_layout();
+        let here = here.unwrap_or_else(|| self.reading_place());
+        self.end_ahead_if(here <= (chapter, offset))
+    }
+
+    /// `None`: a layout shows the place, or no start is known. The place that waits can be the end of
+    /// the book, after the line that was read last: VoiceOver moves no caret.
+    fn start_before_new_layout(&self) -> Option<(u32, u32)> {
+        let target = self.place.target();
+        if target.is_none() && self.current_offset().is_some() {
+            return None;
+        }
+        let held = &self.place.held;
+        let showed = held.caret() != CaretKeep::CanBeOld;
         let caret = self.place.a11y_caret.filter(|_| showed);
-        let here = self.reading_place();
-        self.end_ahead_if(caret.map_or(here, |caret| caret.min(here)) <= (chapter, offset))
+        let target = target.map(|offset| (self.place.spread.chapter, offset));
+        [caret, held.showed_from(), target]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub fn end_ahead_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPlace> {
@@ -175,7 +189,19 @@ impl ReaderModel {
     fn end_ahead_if(&self, reads_on: bool) -> Option<ReadPlace> {
         let turn = self.place.turn.map(|turn| turn.direction);
         self.end_ahead()
+            .or_else(|| self.stored_end())
             .filter(|_| reads_on && turn != Some(Direction::Backward))
+    }
+
+    /// The end of a book that was read before it opened. It is not in `end_ahead`: a voice that
+    /// starts far before it reads the book again.
+    fn stored_end(&self) -> Option<ReadPlace> {
+        let read = self.place.held.read()?;
+        let (chapter, offset) = (read.chapter, read.offset);
+        // The start of a book that is one chapter of pictures is at `end_of_book` too, with 0 %.
+        let is_end =
+            (chapter, offset) >= self.end_of_book(true) && self.percent_at(chapter, offset) >= 100;
+        is_end.then_some(ReadPlace { end: true, ..read })
     }
 
     pub fn show_picture(&mut self, chapter: u32, picture: PicturePlace) {

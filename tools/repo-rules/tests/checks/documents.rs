@@ -1086,6 +1086,132 @@ fn each_component_of_the_site_has_a_call() {
     );
 }
 
+fn class_words(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .filter(|w| !w.is_empty())
+        .map(str::to_owned)
+}
+
+fn classes_of_a_page(text: &str) -> HashSet<String> {
+    let mut classes = HashSet::new();
+    for (at, start) in text.match_indices("class=\"") {
+        let mut rest = &text[at + start.len()..];
+        let mut literal = String::new();
+        while let Some(c) = rest.chars().next().filter(|c| *c != '"') {
+            let close = match rest.get(..2) {
+                Some("{{") => "}}",
+                Some("{%") => "%}",
+                _ => {
+                    literal.push(c);
+                    rest = &rest[c.len_utf8()..];
+                    continue;
+                }
+            };
+            let end = rest.find(close).map_or(rest.len(), |e| e + close.len());
+            for quoted in rest[..end].split('"').skip(1).step_by(2) {
+                classes.extend(class_words(quoted));
+            }
+            rest = &rest[end..];
+        }
+        classes.extend(class_words(&literal));
+    }
+    classes
+}
+
+fn classes_of_a_script(text: &str) -> HashSet<String> {
+    let mut classes = HashSet::new();
+    for quote in ['"', '\'', '`'] {
+        for line in text.lines() {
+            for quoted in line.split(quote).skip(1).step_by(2) {
+                classes.extend(class_words(quoted));
+            }
+        }
+    }
+    classes
+}
+
+/// Without the classes inside `:not()`: the selector also matches an element that has none of them.
+fn classes_that_a_selector_needs(selector: &str) -> Vec<String> {
+    let mut needed = String::new();
+    let mut rest = selector;
+    while let Some(at) = rest.find(":not(") {
+        needed.push_str(&rest[..at]);
+        rest = &rest[at + ":not".len()..];
+        let mut depth = 0;
+        let end = rest.find(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth == 0
+        });
+        rest = end.map_or("", |e| &rest[e + 1..]);
+    }
+    needed.push_str(rest);
+    needed
+        .split('.')
+        .skip(1)
+        .filter_map(|after| {
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                .collect();
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
+}
+
+fn classes_of_a_style_sheet(text: &str) -> std::collections::BTreeSet<String> {
+    let mut code = String::new();
+    for (n, part) in text.split("/*").enumerate() {
+        code.push_str(match part.split_once("*/") {
+            Some((_, after)) if n > 0 => after,
+            _ => part,
+        });
+    }
+    code.split('{')
+        .map(|before| before.rsplit(['}', ';']).next().unwrap_or(before).trim())
+        .filter(|selector| !selector.starts_with('@'))
+        .flat_map(classes_that_a_selector_needs)
+        .collect()
+}
+
+#[test]
+fn the_classes_of_a_style_sheet_a_page_and_a_script_are_found() {
+    let style = "/* .no { */ .a, .b-c:hover > li:not(.d:is(.e)).f { top: .5em; }\n\
+                 @media (max-width: 1.5em) { .g { margin: 0; } }";
+    assert_eq!(
+        Vec::from_iter(classes_of_a_style_sheet(style)),
+        ["a", "b-c", "f", "g"]
+    );
+    let page = r#"<p class="a b{% if x == "c" %} d{% endif %} {{ e }}">f</p>"#;
+    let mut classes = Vec::from_iter(classes_of_a_page(page));
+    classes.sort();
+    assert_eq!(classes, ["a", "b", "c", "d"]);
+    let mut classes = Vec::from_iter(classes_of_a_script("el.className = \"a b\" + 'c' + d;"));
+    classes.sort();
+    assert_eq!(classes, ["a", "b", "c"]);
+}
+
+#[test]
+fn each_class_of_the_style_sheet_of_the_site_is_in_a_page() {
+    let Some(root) = root() else { return };
+    let mut used = HashSet::new();
+    for path in tracked_files(&root) {
+        let page = path.starts_with("site/templates/") || path.starts_with("site/content/");
+        if page && (path.ends_with(".html") || path.ends_with(".md")) {
+            used.extend(classes_of_a_page(&read(&root, &path)));
+        } else if path.starts_with("site/static/js/") && path.ends_with(".js") {
+            used.extend(classes_of_a_script(&read(&root, &path)));
+        }
+    }
+    let classes = classes_of_a_style_sheet(&read(&root, "site/static/css/site.css"));
+    assert!(!classes.is_empty(), "site.css has no class");
+    let faults: Vec<_> = classes.iter().filter(|c| !used.contains(*c)).collect();
+    assert!(
+        faults.is_empty(),
+        "site/static/css/site.css has rules for classes that no template, page, or script of \
+         the site sets. Remove these rules: {faults:?}"
+    );
+}
+
 fn table_rows(text: &str, header: &str) -> (Vec<String>, Vec<Vec<String>>) {
     let cells = |line: &str| -> Vec<String> {
         line.trim_matches('|')

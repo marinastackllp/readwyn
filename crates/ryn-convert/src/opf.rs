@@ -1240,15 +1240,15 @@ fn convert_within(
         drop(source);
         if bytes.len() > limits.document_bytes {
             notes.push(ConversionNote::DocumentTooLarge {
-                document: item.full.clone(),
+                document: clean_text(&item.full),
             });
         } else if within.cut && node_budget < limits.document_nodes {
             notes.push(ConversionNote::BookTooComplex {
-                document: item.full.clone(),
+                document: clean_text(&item.full),
             });
         } else if within.cut {
             notes.push(ConversionNote::DocumentTooComplex {
-                document: item.full.clone(),
+                document: clean_text(&item.full),
             });
         }
         node_budget = node_budget.saturating_sub(within.used);
@@ -1511,7 +1511,7 @@ fn convert_within(
                 {
                     unread_notes += 1;
                     notes.push(ConversionNote::DocumentLeftOut {
-                        document: document.clone(),
+                        document: clean_text(document),
                     });
                 }
                 continue;

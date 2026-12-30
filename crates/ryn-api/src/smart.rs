@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use ryn_parse::clean::clean_text;
 use serde::de::{self, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -234,6 +235,14 @@ impl SmartMatch {
             SmartMatch::Other(name) => name,
         }
     }
+
+    /// Only for the screen: see [`SmartRule::shown_value`].
+    pub fn shown(&self) -> SmartMatch {
+        match self {
+            SmartMatch::Other(name) => SmartMatch::Other(clean_text(name)),
+            known => known.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,6 +281,12 @@ impl SmartRule {
             condition,
             value: String::new(),
         }
+    }
+
+    /// Only for the screen. The rule keeps the value of its record: a clean value can match other
+    /// books.
+    pub fn shown_value(&self) -> String {
+        clean_text(&self.value)
     }
 
     pub fn value_kind(&self) -> Option<SmartValue> {

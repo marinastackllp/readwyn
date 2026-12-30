@@ -2,7 +2,7 @@
 title = "Does a Kindle sync sideloaded books?"
 description = "Not a book copied over USB. A file sent with Send to Kindle and kept in your library syncs its last page read, highlights and notes to your other Kindles and the apps."
 date = 2026-11-11
-updated = 2026-12-05
+updated = 2026-12-30
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -54,4 +54,4 @@ If the Kindle lists the book twice, one copy probably came by cable and one by S
 
 A file you keep sideloaded, for whatever reason, has no sync from Amazon. Note the location or the percentage when you switch devices, or move to sending. Moving loses the place in the cable copy, since the sent copy starts fresh. To set up a second Kindle once, copy the same book file together with its .sdr folder: a MobileRead user who did this with AZW3 books [saw the highlights on the new Kindle](https://www.mobileread.com/forums/showthread.php?p=3962743). That is a copy, not a sync, so the two Kindles drift apart again as you read. A Kobo is stricter still: [its sync carries no book that you add yourself](/blog/does-kobo-sync-sideloaded-books/), not even one that you import into Kobo's own app.
 
-Readwyn, the ebook library app for Mac and Linux that this blog belongs to, can read the place that a Kindle keeps for a cable copy, from a Kindle that the computer mounts as a drive (not the 2024 and later models, and not a Scribe on current software). It brings the progress, highlights and notes of MOBI and AZW3 books that are also in your library onto the computer, with progress as a whole percent. On a Kindle with firmware 5 or later it writes no progress back, so it's a record on your computer rather than a sync between Kindles. [Syncing a Kindle with a Mac without calibre](/blog/sync-kindle-with-mac-without-calibre/) gives the steps.
+Readwyn, the ebook library app for Mac and Linux that this blog belongs to, can read the place that a Kindle keeps for a cable copy, whether the Kindle shows up as a drive or, like the models of 2024 and later, connects over MTP. It brings the progress, highlights and notes of MOBI and AZW3 books that are also in your library onto the computer, with progress as a whole percent. On a Kindle with firmware 5 or later it writes no progress back, so it's a record on your computer rather than a sync between Kindles. [Syncing a Kindle with a Mac without calibre](/blog/sync-kindle-with-mac-without-calibre/) gives the steps.

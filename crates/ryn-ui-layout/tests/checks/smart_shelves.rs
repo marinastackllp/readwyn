@@ -512,3 +512,41 @@ fn the_check_box_of_a_smart_shelf_says_that_it_is_a_smart_shelf() {
     let plain = node_of(&nodes, Role::CheckBox, "Victorian");
     assert_eq!(plain.description(), Some("2 of 2"));
 }
+
+#[test]
+fn a_synced_rule_shows_no_hidden_character_and_a_save_keeps_its_value() {
+    let mut cx = TestAppContext::single();
+    let mut fake = library();
+    let rule = |field, value: &str| SmartRule {
+        field,
+        condition: SmartCondition::Is,
+        value: value.into(),
+    };
+    let rules = SmartRules {
+        matching: SmartMatch::Other("mo\u{202e}st".into()),
+        rules: vec![
+            rule(SmartField::Shelf, "Vic\u{202e}torian"),
+            rule(SmartField::Tag, "Fan\u{202e}tasy"),
+        ],
+    };
+    fake.facets.smart_shelves[0].rules = rules.clone();
+    let shelf = fake.facets.smart_shelves[0].clone();
+    let saved = fake.smart_saved.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.edit_smart_shelf(&shelf, cx));
+    let texts: Vec<String> = tree(vcx)
+        .values()
+        .flat_map(|node| [node.label(), node.value()])
+        .flatten()
+        .map(str::to_owned)
+        .collect();
+    for shown in ["most", "Victorian", "Fantasy"] {
+        assert!(
+            texts.iter().any(|text| text.contains(shown)),
+            "{shown}: {texts:?}"
+        );
+    }
+    assert!(!texts.iter().any(|t| t.contains('\u{202e}')), "{texts:?}");
+    update(&view, vcx, |v, _, cx| v.save_smart_shelf(cx));
+    assert_eq!(saved.lock().unwrap()[0].2, rules);
+}
