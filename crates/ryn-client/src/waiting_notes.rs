@@ -14,7 +14,7 @@ use ryn_api::{
 };
 use ryn_core::config::{set_aside, write_if_changed};
 
-use crate::client::Client;
+use crate::client::{Client, can_have_run};
 
 enum Took {
     Text,
@@ -266,6 +266,9 @@ impl Client {
                 if error.kind == ErrorKind::Network {
                     away.insert(note.library.clone());
                 }
+                if note.highlight.is_none() && can_have_run(error, true) {
+                    ends[at] = NoteEnd::NoReply;
+                }
             } else {
                 ends[at] = NoteEnd::InLibrary;
             }
@@ -298,7 +301,7 @@ impl Client {
         };
         for (note, end) in notes.into_iter().zip(&ends) {
             match end {
-                NoteEnd::Left => stored.left.push(note),
+                NoteEnd::Left | NoteEnd::NoReply => stored.left.push(note),
                 NoteEnd::InLibrary | NoteEnd::BehindNewer => stored.ended.push(note),
             }
         }
