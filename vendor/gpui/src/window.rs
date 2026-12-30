@@ -743,8 +743,8 @@ pub(crate) struct Frame {
     pub(crate) a11y: crate::a11y::A11yFrame,
     /// Readwyn: the focus rings that the window paints last.
     pub(crate) focus_rings: Vec<FocusRingRequest>,
-    /// Readwyn: the keys of the tab traps that the paint met, in paint order.
-    pub(crate) traps: Vec<u64>,
+    /// Readwyn: the tab traps that the paint met, in paint order.
+    pub(crate) traps: Vec<crate::tab_stop::TabTrap>,
     /// Readwyn: the tab stops that a click listener made.
     pub(crate) auto_focus_ids: FxHashSet<FocusId>,
     /// Readwyn: the tab stops that a trap gives the focus to first (`first_focus`).

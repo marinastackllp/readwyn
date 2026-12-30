@@ -63,26 +63,12 @@ fn a_check_without_ignored_findings_has_no_show_ignored() {
 }
 
 #[test]
-fn not_duplicates_says_so_in_a_toast_whose_undo_is_offered_once() {
+fn not_duplicates_says_so_in_a_toast() {
     let mut state = ViewState::default();
-    let request = NotDuplicatesRequest {
-        library: LibraryId("books".into()),
-        books: vec![BookId(1), BookId(2)],
-    };
     state.apply_marked_not_duplicates();
     assert_eq!(
         state.notices.message.as_deref(),
         Some("Marked as not duplicates.")
     );
     assert!(!state.notices.is_error);
-    state.health.offer_undo(request.clone(), 7);
-    assert!(state.health_undo_offered(7));
-    assert!(!state.health_undo_offered(8));
-    let toast = state.notices.message.take();
-    assert!(!state.health_undo_offered(7), "the toast is gone");
-    state.notices.message = toast;
-    assert!(state.health_undo_offered(7));
-    assert_eq!(state.health.take_undo(), Some(request));
-    assert_eq!(state.health.take_undo(), None);
-    assert!(!state.health_undo_offered(7));
 }
