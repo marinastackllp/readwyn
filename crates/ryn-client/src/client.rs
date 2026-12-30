@@ -2833,7 +2833,9 @@ impl NotebookCalls for Client {
         book: BookId,
         stored: Option<&str>,
     ) -> Vec<WaitingNote> {
-        self.waiting_notes.undecided_reviews(library, book, stored)
+        let is_away = self.remote_wired().is_some() && self.state.lock().is_unreachable();
+        self.waiting_notes
+            .reviews_of_page(library, book, stored, is_away)
     }
 
     fn store_notes_of_last_run(&self) -> ApiResult<()> {

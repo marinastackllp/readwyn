@@ -695,6 +695,8 @@ NotebookCalls {
         fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());
         fn keep_undecided_review(&self, review: &WaitingNote, over: &[WaitingNote]) -> ApiResult<()> =
             self.keep_waiting_notes(std::slice::from_ref(review), over);
+        /// The last one can be a review that the library did not take yet: the page shows it instead of
+        /// `stored`.
         fn waiting_reviews(
             &self,
             library: &LibraryId,

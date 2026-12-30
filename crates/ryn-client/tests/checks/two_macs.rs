@@ -7231,6 +7231,44 @@ fn a_save_over_the_offline_copy_that_opened_during_a_late_check_replaces_no_newe
 }
 
 #[test]
+fn a_waiting_review_shows_as_not_saved_until_the_library_has_it() {
+    use ryn_view::book::ReviewLine;
+    // At `loses_reply`, the offline copy has the typed text already, and the library another one.
+    for (typed, loses_reply) in [("Typed.", false), ("", false), ("Old.", true)] {
+        let way = format!("{typed:?}, loses the reply: {loses_reply}");
+        let (a, mut b, relay, library, book, _) = behind_a_relay();
+        let on_a = || a.client.book(&library, book).unwrap().review;
+        let old = Some("Old.".to_owned());
+        a.client.set_review(&library, book, old).unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        if loses_reply {
+            relay.lose_answers();
+            page.change("Old. More.");
+        }
+        relay.cut_open_connections();
+        page.type_only(typed);
+        page.quit();
+        b.reopen_app();
+        b.client.waiting_notes_come_first().unwrap();
+        b.client.store_notes_of_last_run().unwrap();
+        let mut page = ReviewPage::open(&b, &library, book);
+        assert_eq!(page.field, typed, "{way}");
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::NotSaved, "{way}");
+        page.change(typed);
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::NotSaved, "still away: {way}");
+        relay.open();
+        b.client.check_connection().unwrap();
+        page.change(typed);
+        let line = page.state.book.review.line();
+        assert_eq!(line, ReviewLine::Saved, "{way}");
+        assert_eq!(on_a().unwrap_or_default(), typed, "{way}");
+        assert_eq!(b.client.waiting_reviews(&library, book, Some("-")), []);
+    }
+}
+
+#[test]
 fn the_offline_copy_has_each_saved_value_of_a_book() {
     let (_a, b, relay, library, book, _) = behind_a_relay();
     let client = &b.client;

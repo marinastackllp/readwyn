@@ -10,7 +10,7 @@ use ryn_api::calls::*;
 use ryn_api::fault::io_error;
 use ryn_api::{
     ApiError, ApiResult, BookId, ErrorKind, LibraryId, NoteEnd, ReviewAnswer, ReviewStep,
-    Timestamp, WaitingNote,
+    Timestamp, WaitingNote, review_text,
 };
 use ryn_core::config::{set_aside, write_if_changed};
 
@@ -137,16 +137,35 @@ impl WaitingNotes {
         })
     }
 
-    pub(crate) fn undecided_reviews(
+    /// The page shows a review that the library did not take yet instead of `stored`: it is the last
+    /// one, below the ones that it replaces and the ones that wait for a decision.
+    pub(crate) fn reviews_of_page(
         &self,
         library: &LibraryId,
         book: BookId,
         stored: Option<&str>,
+        is_away: bool,
     ) -> Vec<WaitingNote> {
         let typed = self.typed_now.lock();
         let mut notes = self.read();
         remove_each(&mut notes, &typed);
         notes.retain(|note| note.is_of(library, book, None));
+        let is_not_stored = |note: &mut WaitingNote| match note.review_step(stored) {
+            ReviewStep::Store => true,
+            // The offline copy can have a text that the library does not have.
+            ReviewStep::Done => is_away && review_text(note.text.as_deref()) == review_text(stored),
+            ReviewStep::KeepBoth => false,
+        };
+        if let Some(newest) = notes.pop_if(is_not_stored) {
+            let text = newest.text.as_deref();
+            notes.retain(|older| {
+                let mut after = older.clone();
+                after.keep_later_save(text);
+                newest.is_over(older) || after.review_step(text) == ReviewStep::KeepBoth
+            });
+            notes.push(newest);
+            return notes;
+        }
         let is_undecided = |(at, note): &(usize, &WaitingNote)| match note.review_step(stored) {
             ReviewStep::Done => false,
             ReviewStep::KeepBoth => true,
@@ -160,6 +179,26 @@ impl WaitingNotes {
         };
         let undecided = notes.iter().enumerate().filter(is_undecided);
         undecided.map(|(_, note)| note.clone()).collect()
+    }
+
+    /// Call it after the save. The library can have had a text that still waits: the file did not lose
+    /// it, or the reply was lost. Below the later note, the user would see it again.
+    pub(crate) fn end_replaced(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        highlight: &str,
+        replaced: &[Option<String>],
+    ) {
+        let is_replaced = |note: &WaitingNote| {
+            note.is_of(library, book, Some(highlight)) && replaced.contains(&note.text)
+        };
+        if !self.read().iter().any(is_replaced) {
+            return;
+        }
+        if let Err(error) = self.update(|notes| notes.retain(|note| !is_replaced(note))) {
+            log::warn!("a replaced note still waits in the file: {}", error.message);
+        }
     }
 
     /// Call it before the save: the process can end between the two.
@@ -181,26 +220,6 @@ impl WaitingNotes {
         })
     }
 }
-    /// Call it after the save. The library can have had a text that still waits: the file did not lose
-    /// it, or the reply was lost. Below the later note, the user would see it again.
-    pub(crate) fn end_replaced(
-        &self,
-        library: &LibraryId,
-        book: BookId,
-        highlight: &str,
-        replaced: &[Option<String>],
-    ) {
-        let is_replaced = |note: &WaitingNote| {
-            note.is_of(library, book, Some(highlight)) && replaced.contains(&note.text)
-        };
-        if !self.read().iter().any(is_replaced) {
-            return;
-        }
-        if let Err(error) = self.update(|notes| notes.retain(|note| !is_replaced(note))) {
-            log::warn!("a replaced note still waits in the file: {}", error.message);
-        }
-    }
-
 
 impl Client {
     pub(crate) fn after_waiting_notes<T>(

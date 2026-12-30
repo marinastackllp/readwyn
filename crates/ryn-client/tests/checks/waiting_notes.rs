@@ -478,6 +478,30 @@ fn a_quit_puts_no_typed_review_over_another_one_and_each_page_gives_it() {
 }
 
 #[test]
+fn a_review_that_the_library_did_not_take_yet_is_the_last_one_of_the_page() {
+    let mut app = App::new();
+    app.start_process();
+    app.set_review(Some("Old"));
+    assert_eq!(app.undecided(), []);
+    let older = app.typed_review(Some("one"), &[Some("Old")]);
+    let replaced = app.typed_review(Some("two"), &[Some("Old")]);
+    let newest = app.typed_review(Some(TYPED), &[Some("Old"), Some("two")]);
+    let waiting = [older, replaced, newest];
+    app.without_the_library(|client| {
+        client.keep_waiting_notes(&waiting, &[]).unwrap();
+        client.store_notes_of_last_run().unwrap();
+        client.book(&app.library, app.book).unwrap();
+    });
+    let client = &app.mac.client;
+    // A window closed: no field shows the texts now.
+    assert_eq!(client.store_waiting_notes(&[]), []);
+    assert_eq!(app.undecided(), waiting);
+    app.set_review(Some(TYPED));
+    let is_newest = |note: &WaitingNote| note.text.as_deref() == Some(TYPED);
+    assert!(!app.undecided().iter().any(is_newest), "the library has it");
+}
+
+#[test]
 fn a_typed_review_shows_also_if_the_library_was_away_at_the_quit_and_at_the_start() {
     let mut app = App::new();
     app.set_review(None);
