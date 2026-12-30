@@ -1046,14 +1046,18 @@ fn an_audiobook_starts_again_after_the_process_that_wanted_it_crashed() {
         let run = runs.then(|| HeldRun::start(&env, &lib, book));
         let file = work_file(&env, &lib, book, "wanted");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let dead = u64::try_from(std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()).unwrap();
-        let record = format!(r#"{{"issued":{dead},"last":{dead},"run":{dead}}}"#);
+        let record = format!(r#"{{"last":{0},"run":{0}}}"#, now());
         std::fs::write(file, record).unwrap();
         create_in(&env, &lib, book, EMMA);
         drop(run);
         let voice = voice_of_the_audiobook(&env.core, &lib, book);
         assert_eq!(voice, EMMA, "{runs}");
     }
+}
+
+fn now() -> u64 {
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap();
+    now.as_nanos().try_into().unwrap()
 }
 
 fn work_file(env: &Env, lib: &LibraryId, book: BookId, kind: &str) -> PathBuf {
@@ -1088,8 +1092,9 @@ fn create_stop_and_remove_work(env: &Env, lib: &LibraryId, book: BookId, what: &
 
 #[test]
 fn an_audiobook_needs_no_record_of_the_last_choice() {
-    let highest = format!(r#"{{"issued":{0},"last":{0},"run":null}}"#, u64::MAX);
-    for text in ["{\"issued\":9,\"la", &highest] {
+    let tomorrow = now() + 24 * 60 * 60 * 1_000_000_000;
+    let of_a_clock_that_went_back = format!(r#"{{"last":{tomorrow},"run":null}}"#);
+    for text in ["{\"last\":9,\"ru", &of_a_clock_that_went_back] {
         let env = Env::new();
         let (lib, book) = small_book(&env);
         ready(&env, "natural");
@@ -1112,48 +1117,139 @@ fn an_audiobook_needs_no_record_of_the_last_choice() {
     create_stop_and_remove_work(&env, &lib, book, "no folder");
 }
 
+#[cfg(unix)]
 #[test]
-fn creations_go_on_after_the_record_was_lost_between_a_ticket_and_its_creation() {
+fn an_audiobook_is_made_while_the_record_reads_and_takes_no_change() {
+    use std::os::unix::fs::PermissionsExt;
     let env = Env::new();
     let (lib, book) = small_book(&env);
     ready(&env, "natural");
-    create_in(&env, &lib, book, HEART);
-    voice_of_the_audiobook(&env.core, &lib, book);
-    choose(&env, &lib, book, EMMA);
-    let mut ticket = env.core.listening().begin_creation(&env.core, &lib, book);
-    for _ in 0..9 {
-        ticket = env.core.listening().begin_creation(&env.core, &lib, book);
+    let file = work_file(&env, &lib, book, "wanted");
+    let folder = file.parent().unwrap();
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(&file, r#"{"last":1,"run":1}"#).unwrap();
+    let mode = std::fs::Permissions::from_mode;
+    std::fs::set_permissions(folder, mode(0o500)).unwrap();
+    if std::fs::write(folder.join("probe"), b"").is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who writes every folder");
+        return;
     }
-    std::fs::remove_file(work_file(&env, &lib, book, "wanted")).unwrap();
+    create_in(&env, &lib, book, EMMA);
+    let voice = voice_of_the_audiobook(&env.core, &lib, book);
+    std::fs::set_permissions(folder, mode(0o700)).unwrap();
+    assert_eq!(voice, EMMA);
+}
+
+/// The creation of a ticket that read the voice Emma.
+fn create_late(
+    env: &Env,
+    lib: &LibraryId,
+    book: BookId,
+    late: ryn_core::listening::CreationTicket,
+) {
     let source = ListenSource::Book {
         library: lib.clone(),
         book,
     };
     let fetch = env.core.local_fetch(&source).unwrap();
-    let emma = env.core.book_voice(&lib, book).unwrap();
+    choose(env, lib, book, EMMA);
+    let emma = env.core.book_voice(lib, book).unwrap();
     env.core
-        .create_audiobook_with(ticket, fetch, Some("en"), Some(&emma))
+        .create_audiobook_with(late, fetch, Some("en"), Some(&emma))
         .unwrap();
-    assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), EMMA);
-    create_stop_and_remove_work(&env, &lib, book, "after the loss");
 }
 
 #[test]
-fn a_process_that_hangs_in_its_turn_blocks_no_audiobook() {
+fn a_late_creation_stays_late_after_the_record_was_lost() {
     let env = Env::new();
     let (lib, book) = small_book(&env);
+    ready(&env, "natural");
+    create_in(&env, &lib, book, HEART);
+    voice_of_the_audiobook(&env.core, &lib, book);
+    let late = env.core.listening().begin_creation(&env.core, &lib, book);
+    std::fs::remove_file(work_file(&env, &lib, book, "wanted")).unwrap();
+    create_in(&env, &lib, book, BELLA);
+    voice_of_the_audiobook(&env.core, &lib, book);
+    create_late(&env, &lib, book, late);
+    assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), BELLA);
+}
+
+#[test]
+fn a_removal_that_waited_keeps_an_audiobook_that_the_user_created_after_it() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    ready(&env, "natural");
+    let other = Env::core_with(&env.paths, &env.http, &env.secrets);
+    create_in(&env, &lib, book, HEART);
+    voice_of_the_audiobook(&env.core, &lib, book);
+    let lock = std::fs::File::open(work_file(&env, &lib, book, "lock")).unwrap();
+    lock.lock().unwrap();
+    let file = work_file(&env, &lib, book, "wanted");
+    let before = std::fs::read(&file).unwrap();
+    let calls = fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    std::thread::scope(|scope| {
+        let removal = scope.spawn(|| other.remove_audiobook(&lib, book));
+        wait("the start of the removal", || {
+            (std::fs::read(&file).unwrap() != before).then_some(())
+        });
+        env.core.create_audiobook(&lib, book).unwrap();
+        drop(lock);
+        removal.join().unwrap().unwrap();
+    });
+    assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), HEART);
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "the audio went");
+}
+
+#[test]
+fn another_voice_in_one_process_stops_the_run_of_the_other() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    let other = Env::core_with(&env.paths, &env.http, &env.secrets);
     let run = HeldRun::start(&env, &lib, book);
-    let turn = std::fs::File::open(work_file(&env, &lib, book, "turn")).unwrap();
-    turn.lock().unwrap();
-    let start = Instant::now();
-    create_in(&env, &lib, book, EMMA);
-    drop(run);
+    fake_parts(&other, Arc::new(Manual::new(24_000)));
+    choose(&env, &lib, book, EMMA);
+    other.create_audiobook(&lib, book).unwrap();
+    wait("the stop", || {
+        (!is_creating(&env.core, &lib, book)).then_some(())
+    });
+    assert_eq!(run.end(), 2, "the run went on");
     assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), EMMA);
-    env.core.stop_audiobook(&lib, book).unwrap();
-    env.core.remove_audiobook(&lib, book).unwrap();
-    let state = env.core.audiobook(&lib, book).unwrap();
-    assert!(matches!(state, AudiobookState::None { .. }), "{state:?}");
-    assert!(start.elapsed() < Duration::from_secs(30));
+}
+
+struct FailsAfterWait(Receiver<()>);
+
+impl Synth for FailsAfterWait {
+    fn speak(&mut self, _text: &str) -> Result<Vec<f32>, TtsError> {
+        let _ = self.0.recv();
+        Err(TtsError::Engine("no sound".to_owned()))
+    }
+}
+
+#[test]
+fn a_failure_of_a_run_that_another_process_replaced_does_not_show() {
+    let env = Env::new();
+    let (lib, book) = small_book(&env);
+    ready(&env, "natural");
+    let other = Env::core_with(&env.paths, &env.http, &env.secrets);
+    let (held, wait_for) = std::sync::mpsc::channel();
+    let wait_for = Mutex::new(Some(wait_for));
+    env.core.set_listening_parts(
+        Arc::new(Manual::new(24_000)),
+        Arc::new(move |_: &Path, _| {
+            let wait_for = wait_for.lock().unwrap().take().unwrap();
+            Ok(Box::new(FailsAfterWait(wait_for)) as Box<dyn Synth>)
+        }),
+    );
+    env.core.create_audiobook(&lib, book).unwrap();
+    wait("the run in the other process", || {
+        is_creating(&other, &lib, book).then_some(())
+    });
+    fake_parts(&other, Arc::new(Manual::new(24_000)));
+    choose(&env, &lib, book, EMMA);
+    other.create_audiobook(&lib, book).unwrap();
+    drop(held);
+    assert_eq!(voice_of_the_audiobook(&other, &lib, book), EMMA);
+    assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), EMMA);
 }
 
 #[test]
@@ -1203,19 +1299,13 @@ fn a_creation_that_read_its_voice_late_does_not_stop_a_newer_one() {
     let (lib, book) = small_book(&env);
     let late = env.core.listening().begin_creation(&env.core, &lib, book);
     let run = HeldRun::start(&env, &lib, book);
-    choose(&env, &lib, book, EMMA);
-    let source = ListenSource::Book {
-        library: lib.clone(),
-        book,
-    };
-    let fetch = env.core.local_fetch(&source).unwrap();
-    let emma = env.core.book_voice(&lib, book).unwrap();
-    env.core
-        .create_audiobook_with(late, fetch, Some("en"), Some(&emma))
-        .unwrap();
+    create_late(&env, &lib, book, late);
+    let late = env.core.listening().begin_creation(&env.core, &lib, book);
+    choose(&env, &lib, book, HEART);
+    env.core.create_audiobook(&lib, book).unwrap();
+    create_late(&env, &lib, book, late);
     drop(run.held);
-    let voice = voice_of_the_audiobook(&env.core, &lib, book);
-    assert_eq!(voice, "natural-heart");
+    assert_eq!(voice_of_the_audiobook(&env.core, &lib, book), HEART);
 }
 
 #[test]

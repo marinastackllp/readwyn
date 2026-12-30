@@ -1250,11 +1250,7 @@ impl Listening {
             Some(job) => Some(Making::of(job.run, job.voice, &job.progress)),
             None => match shared_work(host, library, book).elsewhere() {
                 Some(Elsewhere::Runs(making)) => {
-                    let mut jobs = self.audiobooks.lock();
-                    let key = (library.clone(), book);
-                    if jobs.get(&key).is_some_and(|job| !job.runs()) {
-                        jobs.remove(&key);
-                    }
+                    self.audiobooks.lock().remove(&(library.clone(), book));
                     Some(making)
                 }
                 Some(Elsewhere::Failed(message)) => {
@@ -1322,7 +1318,7 @@ impl Listening {
         book: BookId,
     ) -> CreationTicket {
         CreationTicket {
-            number: Wanted::of(&shared_work(host, library, book)).issue(),
+            number: Wanted::of(&shared_work(host, library, book)).next(),
             library: library.clone(),
             book,
         }
@@ -1350,29 +1346,24 @@ impl Listening {
         let folder = Folder::new(self.audiobook_folder(host, &library, book));
         let stamp = pack.audio_stamp();
         let wanted = Wanted::of(&work);
-        let turn = wanted.turn();
-        let own = self.book_job(&library, book).filter(BookJob::runs);
-        let last = wanted.read().map(|record| record.last);
-        if last.max(own.as_ref().map(|job| job.run)) > Some(number) {
-            return Ok(());
-        }
-        let works = match own {
-            Some(job) => Some((job.run, job.voice.to_owned())),
+        let key = (library, book);
+        let mut jobs = self.audiobooks.lock();
+        let own = jobs.get(&key).filter(|job| job.runs());
+        let works = match own.map(|job| (job.run, job.voice.to_owned())) {
             None => match work.elsewhere::<Making>() {
                 Some(Elsewhere::Runs(making)) => Some((making.run, making.voice)),
                 _ => None,
             },
+            own => own,
         };
-        if let Some((run, voice)) = works
-            && voice == spec.id
-            && wanted.names(run)
-        {
-            wanted.apply(number, Some(run));
+        let same = works
+            .filter(|(run, voice)| voice == spec.id && wanted.names(*run))
+            .map(|(run, _)| run);
+        if !wanted.apply(number, same.or(Some(number))) || same.is_some() {
             return Ok(());
         }
-        make_audiobook_folder(folder.dir())?;
-        wanted.apply(number, Some(number));
         work.stop();
+        make_audiobook_folder(folder.dir())?;
         let job = BookJob {
             run: number,
             voice: spec.id,
@@ -1380,11 +1371,10 @@ impl Listening {
             progress: Arc::new(Progress::default()),
             failed: Arc::new(Mutex::new(None)),
         };
-        let key = (library, book);
-        if let Some(old) = self.audiobooks.lock().insert(key.clone(), job.clone()) {
+        if let Some(old) = jobs.insert(key.clone(), job.clone()) {
             old.stop.store(true, Ordering::SeqCst);
         }
-        drop(turn);
+        drop(jobs);
         let loader = self.voice_maker_for(host, spec);
         let others = self.other_voices(host, language);
         let book_text = FetchBook::new(fetch, language, pack.engine, &others);
@@ -1400,17 +1390,15 @@ impl Listening {
                 };
                 let goes_on = || !job.stop.load(Ordering::SeqCst) && wanted.names(number);
                 let held = hold(&work, goes_on);
-                let turn = wanted.turn();
-                let begins = goes_on();
-                let sharing = (begins && held.is_some()).then(|| {
+                let sharing = held.is_some().then(|| {
                     let progress = job.progress.clone();
                     let making = move || Making::of(number, spec.id, &progress);
                     work.share(making, job.stop.clone())
                 });
-                let fresh = begins
+                // After the share: a newer request of another process stops only a run that it sees.
+                let fresh = goes_on()
                     .then(|| begin_in(&folder, spec.id, &stamp))
                     .transpose();
-                drop(turn);
                 let result = match &fresh {
                     Ok(Some(_)) => audiobook::create(Job {
                         book: &book_text,
@@ -1479,12 +1467,14 @@ impl Listening {
     pub fn stop_audiobook_of(&self, host: &dyn Host, library: &LibraryId, book: BookId) -> u64 {
         let work = shared_work(host, library, book);
         let wanted = Wanted::of(&work);
-        let _turn = wanted.turn();
-        if let Some(job) = self.audiobooks.lock().remove(&(library.clone(), book)) {
-            job.stop.store(true, Ordering::SeqCst);
+        let number = wanted.next();
+        if wanted.apply(number, None) {
+            if let Some(job) = self.audiobooks.lock().remove(&(library.clone(), book)) {
+                job.stop.store(true, Ordering::SeqCst);
+            }
+            work.stop();
         }
-        work.stop();
-        wanted.end()
+        number
     }
 
     /// Waits only for another process: its next sentence can make the folder again.
@@ -1504,17 +1494,13 @@ impl Listening {
         book: BookId,
     ) -> ApiResult<()> {
         let number = self.end_audiobook_of(host, library, book);
-        let wanted = Wanted::of(&shared_work(host, library, book));
-        let _turn = wanted.turn();
-        // The user can create the audiobook again while the removal waits.
-        let own = self.book_job(library, book).filter(BookJob::runs);
-        let run = wanted.read().and_then(|record| record.run);
-        if run.max(own.map(|job| job.run)) > Some(number) {
-            return Ok(());
-        }
         let folder = self.audiobook_folder(host, library, book);
         if let Some(parent) = folder.parent() {
             sweep_removed_in(parent);
+        }
+        // The user can create the audiobook again while the removal waits.
+        if Wanted::of(&shared_work(host, library, book)).has_run_after(number) {
+            return Ok(());
         }
         remove_folder(&folder)
     }
