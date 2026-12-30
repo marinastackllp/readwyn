@@ -345,15 +345,19 @@ fn the_description_scrolls_its_caret_into_view() {
     );
 }
 
-#[test]
-fn a_click_in_the_section_menu_chooses_the_genre_and_automatic_clears_it() {
-    let mut cx = TestAppContext::single();
+fn middlemarch_in(chosen: Option<Genre>) -> Fake {
     let mut detail = detail(row(1, "Middlemarch", &["George Eliot"]));
     detail.section = BookSection {
         automatic: Genre::LiteraryFiction,
-        chosen: None,
+        chosen,
     };
-    let (view, vcx) = edit_sheet_with_more(&mut cx, Fake::new(vec![detail]));
+    Fake::new(vec![detail])
+}
+
+#[test]
+fn a_click_in_the_section_menu_chooses_the_genre() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = edit_sheet_with_more(&mut cx, middlemarch_in(None));
     view.update(vcx, |v, _| v.scroll_edit_to_end());
     redraw(vcx);
     click_on(vcx, "edit-section-choice");
@@ -371,12 +375,21 @@ fn a_click_in_the_section_menu_chooses_the_genre_and_automatic_clears_it() {
             Some(Some(Genre::HistoricalFiction))
         );
     });
+}
+
+#[test]
+fn automatic_in_the_section_menu_clears_the_chosen_genre() {
+    let mut cx = TestAppContext::single();
+    let chosen = middlemarch_in(Some(Genre::HistoricalFiction));
+    let (view, vcx) = edit_sheet_with_more(&mut cx, chosen);
+    view.update(vcx, |v, _| v.scroll_edit_to_end());
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(ryn_ui::window::Menu::Section, cx)
     });
     click_on(vcx, "section-item automatic");
     view.read_with(vcx, |v, _| {
-        assert_eq!(v.edit_form().unwrap().edit().unwrap().section, None);
+        assert_eq!(v.desk.menu, None);
+        assert_eq!(v.edit_form().unwrap().edit().unwrap().section, Some(None));
     });
 }
 
