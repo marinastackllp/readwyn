@@ -4,6 +4,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use ryn_api::fs_version::FileVersion;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -181,6 +182,16 @@ impl BlobStore {
         match read() {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
             read => read.map_err(|e| StoreError::io(&path, e)),
+        }
+    }
+
+    /// `None`: the file is missing.
+    pub fn version(&self, blob: &BlobRef) -> Result<Option<FileVersion>, StoreError> {
+        let path = self.path(blob);
+        match ryn_api::fs_version::version(&path) {
+            Ok(version) => Ok(Some(version)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(StoreError::io(&path, e)),
         }
     }
 

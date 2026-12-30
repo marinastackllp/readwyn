@@ -470,27 +470,48 @@ fn put_back<S: StoreAccess>(
         Some((blob, size)) => blobs.is_whole(blob, *size).map_err(store_error),
         None => Ok(!source_put || stored.failure.is_none()),
     };
+    let version = || match &stored.converted {
+        Some((blob, _)) => blobs.version(blob).map_err(store_error),
+        None => Ok(None),
+    };
+    let mut hashed = version()?;
     if is_whole()? {
         return Ok(source_put);
     }
     let (made, _) = converting(on_step, format, || convert_file(path, format, blobs))?;
     let lost = stored.converted.as_ref().map(|(blob, _)| blob);
-    if let Conversion::Converted { blob, .. } = &made
-        && lost != Some(blob)
-    {
-        store.with(|store| {
+    if !matches!(&made, Conversion::Converted { blob, .. } if lost != Some(blob)) {
+        return Ok(true);
+    }
+    let mut made = Some(made);
+    for _ in 0..2 {
+        let done = store.with(|store| {
             let converter = ryn_convert::CONVERTER_VERSION;
             let cache = store.cache();
             let still = cache.needs_conversion_again(book, source, converter, lost);
-            if still.map_err(store_error)? && !is_whole()? {
+            if !still.map_err(store_error)? {
+                return Ok(true);
+            }
+            // A hash here would hold the lock while it reads a large file.
+            if version()? != hashed {
+                return Ok(false);
+            }
+            if let Some(made) = made.take() {
                 restore_blobs(store.blobs(), path, format, source, Some(&made), None)?;
                 let event = conversion_event(book, source, made);
                 store.append(vec![event]).map_err(store_error)?;
             }
-            Ok(())
+            Ok(true)
         })?;
+        if done {
+            return Ok(true);
+        }
+        hashed = version()?;
+        if is_whole()? {
+            return Ok(true);
+        }
     }
-    Ok(true)
+    Err(ApiError::other(text!("core-file-changed-while-added")))
 }
 
 /// The size of the blob, not of the file that the user added: that file can be gone.
@@ -1147,3 +1168,7 @@ mod comic_tests;
 #[cfg(test)]
 #[path = "books_pipes_and_faults_of_the_source_tests.rs"]
 mod pipes_and_faults_of_the_source_tests;
+
+#[cfg(test)]
+#[path = "books_put_back_tests.rs"]
+mod put_back_tests;
