@@ -708,12 +708,13 @@ impl ReaderModel {
             .is_some_and(|old| layout::note_ends(old) != ends);
         self.check_count(index, &ends);
         if marks_moved {
-            // The view Scroll keeps its page and its distance: the note moves a few words.
-            if index == self.place.spread.chapter
-                && self.place.target().is_none()
-                && !self.scrolls()
-            {
-                self.show_again(self.place_to_show());
+            if index == self.place.spread.chapter && self.place.target().is_none() {
+                // The view Scroll keeps its page and its distance: the note moves a few words.
+                if self.scrolls() {
+                    self.leave_view();
+                } else {
+                    self.show_again(self.place_to_show());
+                }
             }
             self.pages.layouts.remove(&index);
             self.pages.paginators.remove(&index);

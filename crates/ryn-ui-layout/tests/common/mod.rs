@@ -307,6 +307,8 @@ pub struct Fake {
     pub words_fail: Arc<Mutex<bool>>,
     pub slow_delete: SlowCall,
     pub slow_restore: SlowCall,
+    /// A new highlight, and a new colour or note of a highlight.
+    pub slow_highlight: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
@@ -517,6 +519,7 @@ impl Fake {
             words_fail: Arc::default(),
             slow_delete: Arc::default(),
             slow_restore: Arc::default(),
+            slow_highlight: Arc::default(),
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
@@ -1714,6 +1717,7 @@ impl ryn_api::PartialBackend for Fake {
         book: BookId,
         new: &NewHighlight,
     ) -> ApiResult<Annotation> {
+        wait_for_others(&self.slow_highlight);
         if *self.create_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -1748,6 +1752,7 @@ impl ryn_api::PartialBackend for Fake {
         if !self.stored_highlights {
             return unsupported();
         }
+        wait_for_others(&self.slow_highlight);
         let on_edit = self.on_highlight_edit.lock().unwrap().clone();
         if let Some(on_edit) = on_edit {
             on_edit(id);
