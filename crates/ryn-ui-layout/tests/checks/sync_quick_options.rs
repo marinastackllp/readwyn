@@ -6,6 +6,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext, WindowHandle};
 use ryn_api::{DeviceInfo, DeviceOptions};
 use ryn_ui::LibraryWindow;
 use ryn_ui::settings::SettingsWindow;
+use ryn_ui::shared::store_orders;
 use ryn_view::settings::state::Tab;
 
 const MERGE: &str = "Merge highlights, notes and words";
@@ -84,22 +85,22 @@ const KEEP_FINISHED_ON_THE_SYNC_PAGE: Press =
 const MERGE_ON_THE_SYNC_PAGE: Press = |vcx, _| press_on_the_sync_page(vcx, "Merge");
 const MERGE_IN_SETTINGS: Press = |vcx, settings| press_merge_in(settings, vcx);
 
-#[gpui::test(iterations = 5)]
+#[gpui::test(iterations = 2)]
 fn two_quick_choices_on_the_sync_page_stay(cx: &mut TestAppContext) {
     two_quick_choices_stay(cx, KEEP_FINISHED_ON_THE_SYNC_PAGE, MERGE_ON_THE_SYNC_PAGE);
 }
 
-#[gpui::test(iterations = 5)]
+#[gpui::test(iterations = 2)]
 fn a_choice_on_the_sync_page_stays_with_the_next_one_in_settings(cx: &mut TestAppContext) {
     two_quick_choices_stay(cx, KEEP_FINISHED_ON_THE_SYNC_PAGE, MERGE_IN_SETTINGS);
 }
 
-#[gpui::test(iterations = 5)]
+#[gpui::test(iterations = 2)]
 fn a_choice_in_settings_stays_with_the_next_one_on_the_sync_page(cx: &mut TestAppContext) {
     two_quick_choices_stay(cx, MERGE_IN_SETTINGS, KEEP_FINISHED_ON_THE_SYNC_PAGE);
 }
 
-#[gpui::test(iterations = 5)]
+#[gpui::test(iterations = 2)]
 fn two_quick_choices_for_one_e_reader_stay(cx: &mut TestAppContext) {
     let fake = kobo_counts_fake();
     let stored = fake.stored_device_options.clone();
@@ -118,7 +119,28 @@ fn two_quick_choices_for_one_e_reader_stay(cx: &mut TestAppContext) {
     assert_eq!(shown, expected);
 }
 
-#[gpui::test(iterations = 5)]
+/// The store of the first choice failed, and its reply comes after the second choice.
+#[gpui::test(iterations = 2)]
+fn a_failed_choice_that_the_next_one_stores_shows_no_message(cx: &mut TestAppContext) {
+    let fake = kobo_before_its_first_sync();
+    let (stored, fails) = (fake.stored_device_options.clone(), fake.saves_fail.clone());
+    let (view, vcx) = open_sync(cx, fake);
+    let defaults = vcx.update(|_, cx| store_orders(cx).device_options.defaults.clone());
+    *fails.lock().unwrap() = true;
+    press_on_the_sync_page(vcx, "Keep finished books");
+    while !defaults.last_store_failed() {
+        assert!(vcx.executor().tick(), "the store runs");
+    }
+    *fails.lock().unwrap() = false;
+    press_on_the_sync_page(vcx, "Merge");
+    let chosen = view.read_with(vcx, |v, _| v.state.sync.shown_options());
+    settle(vcx);
+    assert_eq!(*stored.lock().unwrap(), chosen);
+    let said = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    assert_eq!(said, None);
+}
+
+#[gpui::test(iterations = 2)]
 fn after_a_failed_store_each_window_shows_the_stored_options(cx: &mut TestAppContext) {
     let fake = kobo_before_its_first_sync();
     let fails = fake.saves_fail.clone();

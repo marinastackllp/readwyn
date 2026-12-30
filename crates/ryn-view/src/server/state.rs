@@ -545,5 +545,9 @@ pub fn takes_shows(
 mod device_options_tests;
 
 #[cfg(test)]
+#[path = "state_counts_after_a_choice_tests.rs"]
+mod counts_after_a_choice_tests;
+
+#[cfg(test)]
 #[path = "state_refused_tests.rs"]
 mod refused_tests;

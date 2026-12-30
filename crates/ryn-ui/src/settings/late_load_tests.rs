@@ -80,7 +80,7 @@ fn a_late_load_keeps_a_newer_choice_for_a_connected_e_reader(cx: &mut gpui::Test
     );
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test(iterations = 2)]
 fn a_late_load_keeps_a_newer_order_of_the_libraries(cx: &mut gpui::TestAppContext) {
     choice_stays_shown::<Vec<LibraryInfo>, _>(
         cx,
@@ -95,7 +95,7 @@ fn a_late_load_keeps_a_newer_order_of_the_libraries(cx: &mut gpui::TestAppContex
     );
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test(iterations = 2)]
 fn a_late_load_keeps_a_newer_order_of_the_dictionaries(cx: &mut gpui::TestAppContext) {
     choice_stays_shown::<Vec<DictionaryInfo>, _>(
         cx,

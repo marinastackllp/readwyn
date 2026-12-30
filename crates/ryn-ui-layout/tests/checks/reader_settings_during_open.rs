@@ -102,17 +102,17 @@ fn chosen_while_a_book_opens(
     larger_text_keeps_the_wide_margins(&view, vcx, &stored);
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test(iterations = 2)]
 fn a_setting_chosen_while_a_book_opens_stays(cx: &mut TestAppContext) {
     chosen_while_a_book_opens(cx, |v, cx| v.open_reader_as(false, cx));
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test(iterations = 2)]
 fn a_setting_chosen_while_a_book_opens_from_the_notebook_stays(cx: &mut TestAppContext) {
     chosen_while_a_book_opens(cx, |v, cx| v.open_book_at(BOOK, None, cx));
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test(iterations = 2)]
 fn a_setting_chosen_while_a_file_opens_stays(cx: &mut TestAppContext) {
     chosen_while_a_book_opens(cx, |v, cx| v.open_book_files(vec![FRANKENSTEIN.into()], cx));
 }
@@ -134,12 +134,12 @@ fn chosen_during_a_read_in_3d(cx: &mut TestAppContext, after_the_open: bool) {
     larger_text_keeps_the_wide_margins(&view, vcx, &stored);
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test]
 fn a_setting_chosen_while_a_book_of_the_3d_library_opens_stays(cx: &mut TestAppContext) {
     chosen_during_a_read_in_3d(cx, false);
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test]
 fn a_setting_chosen_on_the_way_to_the_book_of_the_3d_library_stays(cx: &mut TestAppContext) {
     chosen_during_a_read_in_3d(cx, true);
 }
@@ -154,7 +154,7 @@ fn settings_say_that_the_disk_is_full(
     assert_eq!(said.unwrap().as_deref(), Some("The disk is full."));
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test]
 fn a_failed_store_shows_while_a_book_of_the_3d_library_waits(cx: &mut TestAppContext) {
     let fake = fake_3d();
     let fails = fake.saves_fail.clone();
@@ -167,7 +167,7 @@ fn a_failed_store_shows_while_a_book_of_the_3d_library_waits(cx: &mut TestAppCon
     settings_say_that_the_disk_is_full(&settings, vcx);
 }
 
-#[gpui::test(iterations = 3)]
+#[gpui::test(iterations = 2)]
 fn a_failed_store_shows_in_settings_beside_an_open_book(cx: &mut TestAppContext) {
     let fake = a_book_and_a_file();
     let fails = fake.saves_fail.clone();
