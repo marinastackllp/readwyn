@@ -724,7 +724,7 @@ impl KoboDevice {
         finder: &mut FileFinder,
     ) -> Result<bool, KoboError> {
         let target = self.device_file_with(relative, finder)?;
-        let mut input = fs::File::open(source).map_err(source_error(source))?;
+        let mut input = write::Watched::new(fs::File::open(source).map_err(source_error(source))?);
         let there = fs::symlink_metadata(&target).is_ok_and(|m| m.is_file());
         if there && same_content(source, &target)? {
             return Ok(false);
@@ -733,9 +733,15 @@ impl KoboDevice {
         let parent = target.parent().expect("a device path is below the mount");
         fs::create_dir_all(parent).map_err(write_error(parent))?;
         let temp = ryn_device::files::temp_file_of(&target);
-        ryn_device::files::write_through(&temp, &target, |out| {
+        let written = ryn_device::files::write_through(&temp, &target, |out| {
             io::copy(&mut input, out).map(|_| ())
-        })?;
+        });
+        match written {
+            Err(DeviceError::Io { source: error, .. }) if input.failed => {
+                return Err(source_error(source)(error));
+            }
+            written => written?,
+        }
         self.learn(relative, &target, finder);
         Ok(true)
     }
@@ -767,9 +773,10 @@ fn file_stem(path: &str) -> String {
     stem.to_owned()
 }
 
+/// `a` is a file of the computer, `b` a file of the e-reader.
 pub fn same_content(a: &Path, b: &Path) -> Result<bool, KoboError> {
     use std::io::Read;
-    let ma = fs::metadata(a).map_err(read_error(a))?;
+    let ma = fs::metadata(a).map_err(source_error(a))?;
     let mut device = match ryn_device::files::open_device_file(b) {
         Ok(file) => file,
         Err(_) if fs::symlink_metadata(b).is_ok_and(|m| !m.is_file()) => return Ok(false),
@@ -781,7 +788,7 @@ pub fn same_content(a: &Path, b: &Path) -> Result<bool, KoboError> {
     }
     let mut bytes = Vec::new();
     device.read_to_end(&mut bytes).map_err(read_error(b))?;
-    Ok(fs::read(a).map_err(read_error(a))? == bytes)
+    Ok(fs::read(a).map_err(source_error(a))? == bytes)
 }
 
 /// From a container path such as `span#kobo\.282\.1`.
@@ -1341,6 +1348,10 @@ mod device_files_stay_on_the_device_tests;
 #[cfg(test)]
 #[path = "lib_conflict_tests.rs"]
 mod conflict_tests;
+
+#[cfg(test)]
+#[path = "lib_source_faults_of_the_computer_tests.rs"]
+mod source_faults_of_the_computer_tests;
 
 #[cfg(test)]
 #[path = "lib_after_commit_tests.rs"]
