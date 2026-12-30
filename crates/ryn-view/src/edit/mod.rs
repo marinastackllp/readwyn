@@ -9,7 +9,7 @@ pub use fields::{EditTarget, VoiceChoice, VoiceMenu, language_choices};
 
 use std::path::PathBuf;
 
-use ryn_api::details::{description_text, pubdate_text, series_index_text};
+use ryn_api::details::{description_text, identifier_key, pubdate_text, series_index_text};
 use ryn_api::{
     ApiError, BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind,
     EditReport, ErrorKind, Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage,
@@ -174,7 +174,7 @@ fn report_key(field: &Field) -> String {
         Field::Description => "description",
         Field::Cover => "cover",
         Field::Spine => "spine",
-        Field::Identifier(scheme) => return format!("{} identifier", scheme.trim()),
+        Field::Identifier(scheme) => return format!("{} identifier", identifier_key(scheme)),
     };
     key.to_owned()
 }
@@ -1336,11 +1336,7 @@ impl ViewState {
         fields: &[Field],
         default_number: Option<&str>,
     ) -> EditSaved {
-        let is_saved = |field: &&Field| {
-            let key = report_key(field);
-            let mut changed = report.changed_fields.iter();
-            changed.any(|changed| changed.eq_ignore_ascii_case(&key))
-        };
+        let is_saved = |field: &&Field| report.changed_fields.contains(&report_key(field));
         let count = fields.iter().filter(is_saved).count();
         let saved = text!("edit-saved", count = count);
         let message = match default_number.filter(|_| count > 0) {

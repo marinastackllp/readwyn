@@ -207,14 +207,16 @@ pub fn edit_events_with_cover(
         }
     }
     for (scheme, value) in &edit.identifiers {
-        let scheme = scheme.trim().to_lowercase();
-        if scheme.is_empty() {
+        let key = ryn_api::details::identifier_key(scheme);
+        if key.is_empty() {
             continue;
         }
-        let value = clean_name(value.as_deref()).map(|v| identifier(&scheme, &v));
+        let stored = ryn_api::details::stored_scheme(&current.identifiers, scheme);
+        let scheme = stored.unwrap_or(&key).to_owned();
+        let value = clean_name(value.as_deref()).map(|v| identifier(&key, &v));
         if value.as_ref() != current.identifiers.get(&scheme) {
             // Not UI text: the key of a changed field; ryn-view gives its words (book::actions::field_words).
-            let field = format!("{scheme} identifier");
+            let field = format!("{key} identifier");
             push(
                 Event::IdentifierSet {
                     book,

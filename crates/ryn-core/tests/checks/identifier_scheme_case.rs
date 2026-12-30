@@ -1,0 +1,121 @@
+use std::collections::BTreeMap;
+
+use crate::support::{Env, START, data_folder, write_records};
+use ryn_api::calls::*;
+use ryn_api::health::BookMerge;
+use ryn_api::{BookId, BookQuery, LibraryId, Timestamp};
+use ryn_fixtures::books::{self, BookSpec};
+use ryn_fixtures::calibre;
+use ryn_store::Event;
+use ryn_view::edit::EditForm;
+use ryn_view::state::ViewState;
+
+const SCHEMES: [(&str, &str); 6] = [
+    ("GOOGLE", "google"),
+    ("КНИГА", "книга"),
+    ("ÉDITEUR", "éditeur"),
+    ("ΣΟΦΟΣ", "σοφος"),
+    ("İD", "i\u{307}d"),
+    ("x-y", "x-y"),
+];
+
+fn book_with(env: &Env, lib: &LibraryId, name: &str, scheme: &str) -> BookId {
+    let mut spec = BookSpec::new(name, &format!("Writer {name}"));
+    spec.chapters = vec![vec![format!("The text of {name}.")]];
+    spec.language = format!(
+        "en</dc:language><dc:identifier opf:scheme=\"{scheme}\">11</dc:identifier><dc:language>en"
+    );
+    let file = env.file(&format!("{name}.epub"), &books::epub(&spec));
+    env.core.add_books(lib, &[file]).unwrap().added[0]
+}
+
+fn identifiers(env: &Env, lib: &LibraryId, book: BookId) -> BTreeMap<String, String> {
+    let mut found = env.core.book(lib, book).unwrap().identifiers;
+    found.remove("uuid");
+    found
+}
+
+fn one(scheme: &str, value: &str) -> BTreeMap<String, String> {
+    [(scheme.to_owned(), value.to_owned())].into()
+}
+
+/// The steps of "Edit details": the message after the save.
+fn save(env: &Env, lib: &LibraryId, book: BookId, scheme: &str, value: &str) -> String {
+    let detail = env.core.book(lib, book).unwrap();
+    let mut form = EditForm::new(lib.clone(), &detail, "", None);
+    let mut shown = form.values.identifiers.iter_mut();
+    shown.find(|(s, _)| s == scheme).expect("the field").1 = value.into();
+    let request = form.save_request().unwrap();
+    let changes = &request.changes;
+    let report = env.core.edit_details(lib, book, changes).unwrap();
+    let mut state = ViewState::default();
+    state.apply_saved_edit(&report, &request.fields, None);
+    state.notices.message.expect("a message")
+}
+
+#[test]
+fn an_identifier_of_a_file_changes_and_goes_in_each_script() {
+    let env = Env::new();
+    let lib = env.home_library();
+    for (at, (scheme, key)) in SCHEMES.into_iter().enumerate() {
+        let book = book_with(&env, &lib, &format!("Volume{at}"), scheme);
+        assert_eq!(identifiers(&env, &lib, book), one(key, "11"));
+        assert_eq!(save(&env, &lib, book, key, "22"), "Saved 1 change.");
+        assert_eq!(identifiers(&env, &lib, book), one(key, "22"));
+        assert_eq!(save(&env, &lib, book, key, ""), "Saved 1 change.");
+        assert_eq!(identifiers(&env, &lib, book), BTreeMap::new(), "{scheme}");
+    }
+}
+
+fn library_with_an_old_scheme(env: &mut Env) -> (LibraryId, BookId) {
+    let lib = env.home_library();
+    let book = env.add_new_book(&lib, "old.epub", &BookSpec::new("Old", "A. Writer"));
+    let old = Event::IdentifierSet {
+        book,
+        scheme: "КНИГА".into(),
+        value: Some("11".into()),
+    };
+    let folder = data_folder(&env.core, &lib);
+    env.core.close_all();
+    write_records(&folder, Timestamp(START + 1_000_000), &[old]);
+    env.restart();
+    assert_eq!(identifiers(env, &lib, book), one("КНИГА", "11"));
+    (lib, book)
+}
+
+#[test]
+fn an_identifier_that_is_stored_with_capitals_changes_and_goes() {
+    let mut env = Env::new();
+    let (lib, book) = library_with_an_old_scheme(&mut env);
+    assert_eq!(save(&env, &lib, book, "КНИГА", "22"), "Saved 1 change.");
+    assert_eq!(identifiers(&env, &lib, book), one("КНИГА", "22"));
+    assert_eq!(save(&env, &lib, book, "КНИГА", ""), "Saved 1 change.");
+    assert_eq!(identifiers(&env, &lib, book), BTreeMap::new());
+}
+
+#[test]
+fn a_merge_keeps_one_identifier_of_two_cases() {
+    let mut env = Env::new();
+    let (lib, keep) = library_with_an_old_scheme(&mut env);
+    let other = book_with(&env, &lib, "Other", "книга");
+    let merge = BookMerge {
+        keep,
+        others: vec![other],
+        files: Vec::new(),
+    };
+    env.core.merge_duplicates(&lib, &merge).unwrap();
+    assert_eq!(identifiers(&env, &lib, keep), one("КНИГА", "11"));
+}
+
+#[test]
+fn an_import_from_calibre_uses_the_same_key() {
+    let env = Env::new();
+    let mut books = calibre::standard_books();
+    books.truncate(1);
+    books[0].identifiers = vec![("КНИГА".into(), "11".into())];
+    let root = env.home().join("Calibre Library");
+    calibre::write_library(&root, &calibre::standard_columns(), &books);
+    let lib = env.core.import_calibre(None).unwrap().library.id;
+    let found = env.core.list_books(&lib, &BookQuery::default()).unwrap();
+    assert_eq!(identifiers(&env, &lib, found[0].id), one("книга", "11"));
+}

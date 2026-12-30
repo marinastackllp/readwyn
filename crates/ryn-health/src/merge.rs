@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+use ryn_api::details::{identifier_key, stored_scheme};
 use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan, ReadingData};
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, BookKind, Bookmark, FileInfo, Format, ReadOutcome,
@@ -191,8 +192,10 @@ fn new_identifiers(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for other in others {
         for (scheme, value) in &other.detail.identifiers {
-            if !kept.detail.identifiers.contains_key(scheme)
-                && !out.iter().any(|(s, _)| s == scheme)
+            if stored_scheme(&kept.detail.identifiers, scheme).is_none()
+                && !out
+                    .iter()
+                    .any(|(s, _)| identifier_key(s) == identifier_key(scheme))
             {
                 out.push((scheme.clone(), value.clone()));
             }
