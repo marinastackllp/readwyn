@@ -243,7 +243,6 @@ fn a_late_sheet_of_a_found_cover_of_library_health_opens_after_each_harmless_ste
     });
 }
 
-/// The sheet waits for the details of the book, also if no write runs.
 #[test]
 fn a_sheet_of_library_health_that_loads_its_details_opens_after_the_held_key() {
     let mut cx = TestAppContext::single();
@@ -277,7 +276,6 @@ fn a_late_sheet_opens_after_the_app_moved_the_focus() {
     assert!(sheet_is_open(&view, vcx));
 }
 
-/// What the user opens after the request, on the screen that asked.
 struct Cover {
     opens_from: (&'static str, Screen, crate::edit_after_a_write::Act),
     width: f32,
@@ -285,7 +283,6 @@ struct Cover {
     end: Do,
 }
 
-/// If it closed before the details came, the sheet opens.
 fn opens_only_after_the_end_of(cover: Cover) {
     let (from, screen, open) = cover.opens_from;
     for closes_first in [true, false] {

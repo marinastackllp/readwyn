@@ -91,7 +91,6 @@ struct Write {
     write: Act,
     field: Field,
     stored: fn(&BookDetail) -> String,
-    /// With "Satire", which the sheet adds.
     wanted: &'static str,
 }
 

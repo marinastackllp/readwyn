@@ -968,10 +968,8 @@ fn assert_under(vcx: &mut VisualTestContext, above: &'static str, under: &'stati
     );
 }
 
-/// The least width of the facts of a copy.
 const FACTS_LEAST: f32 = 78. + 8. + 70.;
 
-/// The first group of duplicates has `copies` books.
 fn set_copies(v: &mut LibraryWindow, copies: u64) {
     let group = &mut v.state.health.health.as_mut().unwrap().duplicates[0];
     let book = group.books[0].clone();

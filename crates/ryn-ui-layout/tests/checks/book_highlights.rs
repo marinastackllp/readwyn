@@ -126,7 +126,6 @@ fn a_highlight_row_changes_its_colour_from_its_menu() {
     );
 }
 
-/// Changes the highlights of the library and loads the list again. The result is the open menu.
 fn reload_highlights(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,

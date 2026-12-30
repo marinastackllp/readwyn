@@ -81,7 +81,6 @@ fn a_late_sheet_opens_after_the_app_went_to_the_search_of_an_empty_list() {
     }
 }
 
-/// The save gives the found book a title that the search does not match.
 fn found_book_after_a_save(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -338,7 +337,6 @@ fn a_late_sheet_waits_until_no_button_of_the_mouse_is_down() {
 
 type Place = fn(Bounds<Pixels>) -> Point<Pixels>;
 
-/// The icon or the padding on the left.
 const LEFT_OF_THE_TEXT: [Place; 2] = [
     |area| gpui::point(area.left() + gpui::px(14.), area.center().y),
     |area| gpui::point(area.left() + gpui::px(4.), area.center().y),

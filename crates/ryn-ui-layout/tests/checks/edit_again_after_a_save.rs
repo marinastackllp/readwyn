@@ -312,7 +312,6 @@ pub fn save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     until_the_save_ends(view, vcx);
 }
 
-/// The change and the press of Save in one frame.
 pub fn change_and_save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, change: Change) {
     view.update_in(vcx, |v, window, cx| {
         change(v.edit_form_mut().expect("the sheet"));
@@ -332,7 +331,6 @@ pub fn open_edit(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.open_edit(window, cx));
 }
 
-/// What the first sheet saves, what the next sheet saves, and what the library then holds.
 type AfterASave = (&'static str, Change, Change, Stored, &'static str);
 
 const AFTER_A_SAVE: [AfterASave; 6] = [
