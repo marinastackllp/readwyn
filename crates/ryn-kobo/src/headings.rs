@@ -2,58 +2,66 @@
 //! a chapter row counts the files of the spine: never compare the two.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use ryn_device::{FileHeading, FileHeadings};
 
 use crate::kepub;
 
 /// The `ContentID` of a heading row is `<chapter ID>-<depth>` or `<chapter ID>#<anchor>-<depth>`.
-/// Gives the chapter ID, and whether there is an anchor.
-pub(crate) fn target<'a>(volume_id: &str, heading_id: &'a str) -> Option<(&'a str, bool)> {
+/// Gives the chapter ID and the anchor.
+pub(crate) fn target<'a>(
+    volume_id: &str,
+    heading_id: &'a str,
+) -> Option<(&'a str, Option<&'a str>)> {
     let (target, depth) = heading_id.rsplit_once('-')?;
     if depth.is_empty() || !depth.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let file = kepub::without_anchor(volume_id, target);
-    Some((file, file.len() < target.len()))
+    let anchor = target.get(file.len()..)?.strip_prefix('#');
+    Some((file, anchor))
 }
 
-struct Last {
-    contents_index: i64,
-    title: String,
-    at_anchor: bool,
-}
-
+/// The rows of one book: the index of a chapter file in the spine, then the headings of the file
+/// with their index in the contents.
 #[derive(Default)]
-pub(crate) struct Headings {
-    by_spine_index: BTreeMap<i64, Last>,
-}
+pub(crate) struct Headings(BTreeMap<i64, Vec<(i64, FileHeading)>>);
 
 impl Headings {
-    pub(crate) fn add(
-        &mut self,
-        spine_index: i64,
-        contents_index: i64,
-        title: String,
-        at_anchor: bool,
-    ) {
-        let last = self
-            .by_spine_index
-            .entry(spine_index)
-            .or_insert_with(|| Last {
-                contents_index,
-                title: String::new(),
-                at_anchor: false,
-            });
-        last.at_anchor |= at_anchor;
-        if contents_index >= last.contents_index {
-            last.contents_index = contents_index;
-            last.title = title;
-        }
+    pub(crate) fn add(&mut self, spine_index: i64, contents_index: i64, heading: FileHeading) {
+        let of_file = self.0.entry(spine_index).or_default();
+        of_file.push((contents_index, heading));
     }
 
-    /// `None` if a heading of the same file has an anchor: the database does not tell whether a
-    /// highlight is before or after it.
-    pub(crate) fn title(&self, spine_index: i64) -> Option<&str> {
-        let (file, last) = self.by_spine_index.range(..=spine_index).next_back()?;
-        (*file < spine_index || !last.at_anchor).then_some(last.title.as_str())
+    pub(crate) fn titles(self) -> Titles {
+        let mut titles = BTreeMap::new();
+        let mut before: Option<String> = None;
+        for (spine_index, mut of_file) in self.0 {
+            of_file.sort_by_key(|(contents_index, _)| *contents_index);
+            let headings: Vec<FileHeading> = of_file.into_iter().map(|(_, h)| h).collect();
+            let last = headings.last().map(|h| h.title.clone());
+            let at_anchor = headings.iter().any(|h| h.anchor.is_some());
+            let file = at_anchor.then(|| Arc::new(FileHeadings { before, headings }));
+            before = last.clone();
+            titles.insert(spine_index, (last, file));
+        }
+        Titles(titles)
+    }
+}
+
+/// For each file with a heading: its last title, and its headings if one is at an anchor.
+pub(crate) struct Titles(BTreeMap<i64, (Option<String>, Option<Arc<FileHeadings>>)>);
+
+impl Titles {
+    /// Gives the title, or the headings that need the place of the highlight in the file.
+    pub(crate) fn of_file(&self, spine_index: i64) -> (Option<String>, Option<Arc<FileHeadings>>) {
+        match self.0.range(..=spine_index).next_back() {
+            Some((file, (_, Some(headings)))) if *file == spine_index => {
+                (None, Some(Arc::clone(headings)))
+            }
+            Some((_, (last, _))) => (last.clone(), None),
+            None => (None, None),
+        }
     }
 }

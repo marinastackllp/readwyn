@@ -28,6 +28,7 @@ fn clipping(id: &str, text: &str) -> DeviceAnnotation {
         end: None,
         color: Some(HighlightColor::Yellow),
         points: None,
+        headings: None,
     }
 }
 

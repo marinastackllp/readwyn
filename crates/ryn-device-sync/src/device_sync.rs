@@ -431,6 +431,7 @@ fn updated_event(
         chapter_title: current
             .chapter_title
             .clone()
+            .or_else(|| device.chapter_title.clone())
             .or_else(|| place.and_then(|p| p.title.clone())),
         chapter_index,
         chapter_progress,
@@ -453,6 +454,7 @@ struct StoredCapture {
     position: String,
     capture: AnnotationCapture,
     text: Option<String>,
+    chapter_title: Option<String>,
 }
 
 impl StoredCapture {
@@ -491,6 +493,7 @@ fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCaptu
         position: annotation.position.clone(),
         capture: capture.clone(),
         text: from_clippings(annotation).then(|| annotation.text.clone()),
+        chapter_title: annotation.chapter_title.clone(),
     })
 }
 
@@ -529,6 +532,7 @@ fn captured_event(
         chapter_title: current
             .chapter_title
             .clone()
+            .or_else(|| stored.chapter_title.clone())
             .or_else(|| place.and_then(|p| p.title.clone())),
         chapter_index,
         chapter_progress,
@@ -1070,6 +1074,7 @@ impl BookPlanner<'_> {
         // earlier sync could not place.
         let mut captured: HashMap<String, AnnotationCapture> = HashMap::new();
         let mut library_texts: HashMap<String, String> = HashMap::new();
+        let mut titles: HashMap<String, String> = HashMap::new();
         if self.direction == SyncDirection::FromDevice && !self.count_only {
             let stored = &known.captures;
             let complete = |id: &str| stored.get(id).is_some_and(|c| c.location.is_some());
@@ -1109,6 +1114,9 @@ impl BookPlanner<'_> {
                 }
                 .into_iter()
                 .map(|(id, c)| {
+                    if let Some(title) = c.chapter_title {
+                        titles.insert(id.clone(), title);
+                    }
                     let capture = AnnotationCapture {
                         context: Some(c.context),
                         anchor: c.anchor,
@@ -1135,6 +1143,8 @@ impl BookPlanner<'_> {
                         position: device_by_id[id.as_str()].position.clone(),
                         capture: capture.clone(),
                         text: library_texts.get(id).cloned(),
+                        chapter_title: (device_by_id[id.as_str()].chapter_title.clone())
+                            .or_else(|| titles.get(id).cloned()),
                     });
                 }
             }
@@ -1182,6 +1192,12 @@ impl BookPlanner<'_> {
                         self.unplaced += 1;
                     }
                     let mut annotation = device_by_id[id.as_str()].clone();
+                    if annotation.chapter_title.is_none() {
+                        annotation.chapter_title = match captured.contains_key(&id) {
+                            true => titles.get(&id).cloned(),
+                            false => title_without_place(&annotation),
+                        };
+                    }
                     if let Some(text) = library_texts.get(&id) {
                         annotation.text = text.clone();
                     }
@@ -1206,6 +1222,9 @@ impl BookPlanner<'_> {
                 (SyncDirection::FromDevice, Change::Update { id, target_newer }) => {
                     let current = by_id[id.as_str()];
                     let mut annotation = device_by_id[id.as_str()].clone();
+                    if annotation.chapter_title.is_none() {
+                        annotation.chapter_title = titles.get(&id).cloned();
+                    }
                     if annotation.color.is_none() {
                         annotation.color = Some(current.color);
                     }
@@ -1634,6 +1653,11 @@ impl BookPlanner<'_> {
             self.push(book, title, item, false, action);
         }
     }
+}
+
+fn title_without_place(annotation: &DeviceAnnotation) -> Option<String> {
+    let headings = annotation.headings.as_ref()?;
+    headings.only_title().map(str::to_owned)
 }
 
 fn kindle_capture(

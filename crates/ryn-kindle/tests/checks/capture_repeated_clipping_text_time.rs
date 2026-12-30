@@ -23,6 +23,7 @@ fn clip(id: &str, location: u32, text: &str) -> DeviceAnnotation {
         end: None,
         color: None,
         points: None,
+        headings: None,
     }
 }
 

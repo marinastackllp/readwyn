@@ -17,7 +17,9 @@ use ryn_device::calibre::{
 use ryn_device::files::{
     FileFinder, device_file, read_device_file, sanitize_component, stays_inside,
 };
-use ryn_device::{CARD_PREFIX, CONTENT_PREFIX, DeviceAnnotation, DeviceBook, DeviceError, nfc};
+use ryn_device::{
+    CARD_PREFIX, CONTENT_PREFIX, DeviceAnnotation, DeviceBook, DeviceError, FileHeading, nfc,
+};
 
 pub mod collections;
 pub mod color;
@@ -37,7 +39,7 @@ pub mod store_books;
 pub mod words;
 pub mod write;
 
-use headings::Headings;
+use headings::{Headings, Titles};
 
 pub const DEVICE_KIND: &str = "kobo";
 
@@ -954,19 +956,24 @@ impl KoboDevice {
                     chapter_index.insert(nfc(&content_id), index);
                 } else if let Some(title) = title.filter(|t| !t.trim().is_empty())
                     && let Some(book) = book_place(&volume, &twins)
-                    && let Some((file, at_anchor)) = headings::target(&volume, &content_id)
+                    && let Some((file, anchor)) = headings::target(&volume, &content_id)
                 {
-                    heading_rows.push((book, nfc(file), index, title, at_anchor));
+                    let anchor = anchor.map(str::to_owned);
+                    heading_rows.push((book, nfc(file), index, title, anchor));
                 }
             }
         }
         let mut headings: HashMap<(String, bool), Headings> = HashMap::new();
-        for (book, file, contents_index, title, at_anchor) in heading_rows {
+        for (book, file, contents_index, title, anchor) in heading_rows {
             if let Some(&chapter) = chapter_index.get(&file) {
                 let of_book = headings.entry(book).or_default();
-                of_book.add(chapter, contents_index, title, at_anchor);
+                of_book.add(chapter, contents_index, FileHeading { anchor, title });
             }
         }
+        let headings: HashMap<(String, bool), Titles> = headings
+            .into_iter()
+            .map(|(book, of_book)| (book, of_book.titles()))
+            .collect();
 
         let mut stmt = conn.prepare(&format!(
             "SELECT BookmarkID, VolumeID, ContentID, Text, Annotation, ChapterProgress,
@@ -1025,10 +1032,12 @@ impl KoboDevice {
             };
             let chapter = nfc(kepub::without_anchor(&volume, &content_id));
             let index = chapter_index.get(&chapter).copied();
-            let chapter_title = index.and_then(|index| {
-                let of_book = headings.get(&(book_path.clone(), on_card))?;
-                of_book.title(index).map(str::to_owned)
-            });
+            let (chapter_title, headings) = index
+                .and_then(|index| {
+                    let of_book = headings.get(&(book_path.clone(), on_card))?;
+                    Some(of_book.of_file(index))
+                })
+                .unwrap_or_default();
             let mut chapter_entry =
                 kepub::chapter_entry(volume.trim_start_matches("file://"), &content_id);
             let start = kobo_span(start_path.as_deref(), start_offset);
@@ -1052,6 +1061,7 @@ impl KoboDevice {
                 start,
                 end,
                 points,
+                headings,
                 color: has_color.then(|| color::from_kobo(color)),
                 id,
                 book_path,
@@ -1225,8 +1235,11 @@ impl KoboDevice {
                 .and_then(Option::as_ref)
                 .map(|(text, hash)| (text, *hash));
             let points = epub_points(&file, &kepub_book, &list)?;
+            let mut headings = kepub::PlacedHeadings::default();
             for (annotation, points) in list.iter().zip(points) {
-                if let Some(capture) = kepub::capture_at(&kepub_book, library, annotation, points) {
+                let capture =
+                    kepub::capture_at(&kepub_book, library, annotation, points, &mut headings);
+                if let Some(capture) = capture {
                     captures.insert(annotation.id.clone(), capture);
                 }
             }

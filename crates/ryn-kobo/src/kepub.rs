@@ -1,10 +1,11 @@
 //! A highlight's start and end are a span ID and an offset in that span, counted in UTF-16 units.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use ryn_formats::{BookText, ChapterText, carry_range, make_anchor};
 
-use ryn_device::{Capture, DeviceAnnotation};
+use ryn_device::{Capture, DeviceAnnotation, FileHeadings};
 
 pub fn locate(
     chapter: &ChapterText,
@@ -45,7 +46,43 @@ pub fn capture(
         }
         _ => None,
     };
-    capture_at(kepub, library, annotation, positions)
+    let mut headings = PlacedHeadings::default();
+    capture_at(kepub, library, annotation, positions, &mut headings)
+}
+
+/// The places of the headings of each file, so that many highlights of one file place them once.
+/// Use one value for one book only.
+#[derive(Default)]
+pub struct PlacedHeadings(HashMap<String, Vec<(usize, usize)>>);
+
+impl PlacedHeadings {
+    /// A heading whose anchor is not in the file is at the start of the file, as in the contents of
+    /// the reader.
+    fn title(
+        &mut self,
+        (path, chapter): (&str, &ChapterText),
+        of_file: &FileHeadings,
+        start: usize,
+    ) -> Option<String> {
+        if !self.0.contains_key(path) {
+            let place = |anchor: &str| {
+                let found = chapter.element(anchor);
+                found.or_else(|| chapter.element(&decoded_entry(anchor)))
+            };
+            let of_anchor = |anchor: &String| place(anchor).map(|range| range.start);
+            let mut placed: Vec<(usize, usize)> = (of_file.headings.iter().enumerate())
+                .map(|(at, h)| (h.anchor.as_ref().and_then(of_anchor).unwrap_or(0), at))
+                .collect();
+            placed.sort_unstable();
+            self.0.insert(path.to_owned(), placed);
+        }
+        let placed = self.0.get(path)?;
+        let after = placed.partition_point(|(place, _)| *place <= start);
+        match after.checked_sub(1).and_then(|last| placed.get(last)) {
+            Some((_, at)) => of_file.headings.get(*at).map(|h| h.title.clone()),
+            None => of_file.before.clone(),
+        }
+    }
 }
 
 pub type PointPositions = (Option<usize>, Option<usize>);
@@ -55,6 +92,7 @@ pub fn capture_at(
     library: Option<(&BookText, &str)>,
     annotation: &DeviceAnnotation,
     positions: Option<PointPositions>,
+    headings: &mut PlacedHeadings,
 ) -> Option<Capture> {
     let entry = annotation.chapter_entry.as_deref()?;
     let kepub_path = chapter_path(kepub, entry)?;
@@ -75,6 +113,10 @@ pub fn capture_at(
             )?
         }
     };
+    let chapter_title = annotation
+        .headings
+        .as_ref()
+        .and_then(|of_file| headings.title((kepub_path, kepub_chapter), of_file, range.start));
     let anchored = library.and_then(|(library, hash)| {
         let place = |path| {
             let chapter = library.chapter(path)?;
@@ -100,6 +142,7 @@ pub fn capture_at(
         context: book.context(path, range.clone())?,
         location: book.location(path, range.start),
         anchor: anchored.map(|(_, _, _, anchor)| anchor),
+        chapter_title,
     })
 }
 

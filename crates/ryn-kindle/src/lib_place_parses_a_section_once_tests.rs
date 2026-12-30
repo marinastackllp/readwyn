@@ -27,6 +27,7 @@ fn annotation(path: &str, start: u64, end: u64) -> DeviceAnnotation {
         end: None,
         color: None,
         points: None,
+        headings: None,
     }
 }
 

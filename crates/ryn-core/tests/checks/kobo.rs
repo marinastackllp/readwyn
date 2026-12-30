@@ -777,14 +777,162 @@ fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
     );
 }
 
-#[test]
-fn a_highlight_whose_chapter_the_kobo_does_not_tell_has_the_title_of_the_library_contents() {
+/// The KEPUB has other words than the library EPUB, so no highlight gets an anchor. Each highlight
+/// is a file and the number of its paragraph. The anchors are the IDs of the paragraphs.
+fn dune_of_another_edition(highlights: &[(u32, u32)]) -> KoboBook {
+    let mut book = library_dune_on_kobo();
+    let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = vec![ryn_fixtures::books::paragraphs(30, 25, "dune"); 2];
+    book.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    let highlight = |(file, paragraph): &(u32, u32)| {
+        let mut h = ryn_fixtures::kobo::KoboHighlight::new(
+            &format!("{file}-{paragraph}"),
+            &format!("text/chapter{file}.xhtml"),
+            "dune dune",
+            None,
+        );
+        h.start = Some((format!("kobo.{paragraph}.1"), 0));
+        h.end = Some((format!("kobo.{paragraph}.1"), 9));
+        h
+    };
+    book.highlights = highlights.iter().map(highlight).collect();
+    book
+}
+
+/// Replaces the headings of the second file. Gives each highlight of the book with the heading over
+/// it in an export.
+fn headings_in_an_export(
+    book: KoboBook,
+    of_second_file: &[(&str, &str)],
+) -> Vec<(String, Option<String>)> {
     let env = Env::new();
     let lib = env.imported_books(&[BookId(1)]);
-    kobo_with(&env, library_dune_on_kobo());
+    let volume = book.content_id();
+    let file = format!("{}!OEBPS!text/chapter2.xhtml", book.chapter_prefix());
+    kobo_with(&env, book);
+    let db = kobo_db(&env);
+    db.execute(
+        "DELETE FROM content WHERE ContentID = ?1",
+        [format!("{file}-1")],
+    )
+    .unwrap();
+    for (n, (anchor, title)) in of_second_file.iter().enumerate() {
+        db.execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
+             VALUES (?1, '899', 'application/x-kobo-epub+zip', ?2, ?3, ?4, '')",
+            rusqlite::params![format!("{file}{anchor}-1"), volume, title, n as i64 + 1],
+        )
+        .unwrap();
+    }
+    drop(db);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let found = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    assert!(found.iter().all(|a| a.anchor.is_none()));
+    let text = ryn_api::notebook::annotations_copy_text("Dune", &[], &found);
+    let mut heading = None;
+    let mut shown = Vec::new();
+    for line in text.lines() {
+        if let Some(title) = line.strip_prefix("## ") {
+            heading = Some(title.to_owned());
+        } else if line.starts_with('“') {
+            shown.push(heading.clone());
+        }
+    }
+    assert_eq!(shown.len(), found.len(), "{text}");
+    found.into_iter().map(|a| a.id).zip(shown).collect()
+}
+
+fn under(shown: &[(String, Option<String>)]) -> Vec<(&str, &str)> {
+    shown
+        .iter()
+        .map(|(id, title)| (id.as_str(), title.as_deref().unwrap_or_default()))
+        .collect()
+}
+
+#[test]
+fn a_highlight_of_another_edition_has_the_only_heading_of_its_file() {
+    let book = || dune_of_another_edition(&[(1, 1), (2, 3)]);
+    // The file has no element `start`.
+    for anchor in ["#start", "#kobo.1.1", "#kobo.3.1"] {
+        let shown = headings_in_an_export(book(), &[(anchor, "Book Two")]);
+        assert_eq!(
+            under(&shown),
+            [("1-1", "Book One"), ("2-3", "Book Two")],
+            "{anchor}"
+        );
+    }
+}
+
+#[test]
+fn a_highlight_of_another_edition_has_the_last_heading_before_it_in_its_file() {
+    let book = dune_of_another_edition(&[(1, 1), (2, 1), (2, 3), (2, 6), (2, 8)]);
+    let headings = [
+        ("#kobo.2.1", "Morning"),
+        ("#kobo.5.1", "Noon"),
+        ("#kobo.8.1", "Night"),
+    ];
+    assert_eq!(
+        under(&headings_in_an_export(book, &headings)),
+        [
+            ("1-1", "Book One"),
+            ("2-1", "Book One"),
+            ("2-3", "Morning"),
+            ("2-6", "Noon"),
+            ("2-8", "Night")
+        ]
+    );
+}
+
+#[test]
+fn a_highlight_between_the_start_of_its_file_and_an_anchor_has_the_heading_of_the_start() {
+    let book = dune_of_another_edition(&[(1, 1), (2, 3), (2, 6)]);
+    let headings = [("", "Book Two"), ("#kobo.5.1", "Noon")];
+    assert_eq!(
+        under(&headings_in_an_export(book, &headings)),
+        [("1-1", "Book One"), ("2-3", "Book Two"), ("2-6", "Noon")]
+    );
+}
+
+#[test]
+fn a_highlight_gets_its_title_when_a_later_sync_finds_its_place() {
+    let env = Env::new();
+    let lib = env.imported_books(&[BookId(1)]);
+    let titles_after = |file: bool, second: &str| {
+        let mut book = dune_of_another_edition(&[(2, 3)]);
+        if !file {
+            book.file = None;
+        }
+        let _ = std::fs::remove_dir_all(env.kobo());
+        kobo_with(&env, book);
+        kobo_db(&env)
+            .execute_batch(&format!(
+                "UPDATE content SET ContentID = replace(ContentID, '.xhtml-1', '.xhtml#kobo.2.1-1')
+                 WHERE ContentType = '899';
+                 {second}"
+            ))
+            .unwrap();
+        env.sync(&lib, SyncDirection::FromDevice);
+        env.core.book(&lib, BookId(1)).unwrap().annotations[0]
+            .chapter_title
+            .clone()
+    };
+    let second = "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
+        SELECT replace(ContentID, 'kobo.2.1', 'kobo.9.1'), ContentType, MimeType, BookID, 'Night', 9, ''
+        FROM content WHERE ContentType = '899' AND Title = 'Book Two';";
+    assert_eq!(titles_after(false, second), None);
+    assert_eq!(titles_after(true, second).as_deref(), Some("Book Two"));
+}
+
+#[test]
+fn a_highlight_without_its_book_file_has_the_only_heading_of_its_chapter_file() {
+    let env = Env::new();
+    let lib = env.imported_books(&[BookId(1)]);
+    let mut book = library_dune_on_kobo();
+    book.file = None;
+    kobo_with(&env, book);
     let changed = kobo_db(&env)
         .execute(
-            "UPDATE content SET ContentID = replace(ContentID, '.xhtml-1', '.xhtml#part-1')
+            "UPDATE content SET ContentID = replace(ContentID, '.xhtml-1', '.xhtml#start-1')
              WHERE ContentType = '899'",
             [],
         )
@@ -792,9 +940,7 @@ fn a_highlight_whose_chapter_the_kobo_does_not_tell_has_the_title_of_the_library
     assert_eq!(changed, 2);
     env.sync(&lib, SyncDirection::FromDevice);
     let highlight = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
-    assert!(highlight.anchor.is_some());
-    // The contents of the library book have one entry, at the start of the first chapter.
-    assert_eq!(highlight.chapter_title.as_deref(), Some("Dune"));
+    assert_eq!(highlight.chapter_title.as_deref(), Some("Book Two"));
 }
 
 #[test]

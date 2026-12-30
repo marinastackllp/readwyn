@@ -43,6 +43,7 @@ fn annotation(id: &str, position: String, text: &str) -> DeviceAnnotation {
         end: None,
         color: None,
         points: None,
+        headings: None,
     }
 }
 

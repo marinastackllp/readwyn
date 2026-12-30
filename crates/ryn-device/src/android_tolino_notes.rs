@@ -69,6 +69,7 @@ pub fn annotations(path: &str, entries: &[&NoteEntry]) -> Vec<crate::DeviceAnnot
             end: None,
             color: None,
             points: None,
+            headings: None,
         })
         .collect()
 }

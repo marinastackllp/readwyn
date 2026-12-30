@@ -489,7 +489,7 @@ fn a_highlight_after_a_file_with_many_headings_has_the_last_of_them() {
 }
 
 #[test]
-fn a_highlight_in_a_file_with_a_heading_at_an_anchor_has_no_title_from_the_device() {
+fn a_highlight_in_a_file_with_a_heading_at_an_anchor_has_the_headings_of_its_file() {
     let (_root, device) = device_with(&[book_with_few_headings()]);
     add_heading(&device, "ch3.xhtml-1", "The third night", 8);
     assert_eq!(
@@ -497,7 +497,16 @@ fn a_highlight_in_a_file_with_a_heading_at_an_anchor_has_no_title_from_the_devic
         Some("The third night")
     );
     add_heading(&device, "ch3.xhtml#morning-2", "Morning", 9);
-    assert_eq!(chapter_of_the_highlight(&device), (Some(3), None));
+    let found = device.read_annotations().unwrap().remove(0);
+    assert_eq!((found.chapter_index, found.chapter_title), (Some(3), None));
+    let headings = found.headings.unwrap();
+    assert_eq!(headings.before.as_deref(), Some("Nights"));
+    let rows = headings.headings.iter();
+    let rows: Vec<_> = rows.map(|h| (h.anchor.as_deref(), &*h.title)).collect();
+    assert_eq!(
+        rows,
+        [(None, "The third night"), (Some("morning"), "Morning")]
+    );
 }
 
 #[test]
