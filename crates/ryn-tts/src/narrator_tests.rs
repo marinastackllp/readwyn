@@ -1278,6 +1278,23 @@ fn a_control_never_hides_that_the_text_of_the_start_did_not_load() {
 }
 
 #[test]
+fn the_state_names_no_sentence_before_the_place_of_the_start() {
+    let book = SlowStart::new(|_| false);
+    let closed = book.gate.lock();
+    let run = book.start(Opts {
+        offset: 11,
+        paused: true,
+        ..opts()
+    });
+    run.narrator.shared.chapter(0).unwrap();
+    let state = run.narrator.state();
+    assert_eq!((text(&state), state.word.clone()), (None, None));
+    drop(closed);
+    let state = wait(&run, "the place", |s| s.sentence.is_some());
+    assert_eq!(text(&state), Some("Three."));
+}
+
+#[test]
 fn a_step_whose_text_did_not_load_leaves_the_place_of_the_start() {
     for step in [Narrator::back, Narrator::forward] {
         let book = SlowStart::new(|load| load == 1);

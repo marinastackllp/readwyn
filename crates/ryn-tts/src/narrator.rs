@@ -798,6 +798,9 @@ impl Shared {
         inner: &'a Inner,
         lead: usize,
     ) -> Option<(&'a Sentence, &'a str, usize, f64)> {
+        if !inner.placed {
+            return None;
+        }
         let cursor = inner.cursor;
         let sentence = inner.chapters.get(&cursor.0)?.get(cursor.1)?;
         let text = head_text(inner.head.as_ref(), cursor).unwrap_or(&sentence.text);
@@ -818,23 +821,18 @@ impl Shared {
 
     fn state(&self) -> NarratorState {
         let inner = self.inner.lock();
-        let sentence = inner
-            .chapters
-            .get(&inner.cursor.0)
-            .and_then(|c| c.get(inner.cursor.1))
-            .cloned();
+        let spoken = self.spoken(&inner, 0);
+        let sentence = spoken.map(|(sentence, ..)| sentence.clone());
         let per_char = inner.spoken.per_char();
-        let word = self
-            .spoken(&inner, 0)
-            .map(|(sentence, text, before, part)| {
-                if self.narration.is_some() {
-                    return sentence.start..sentence.end;
-                }
-                let range = word_at(text, part);
-                let start = word_offset(sentence, before + range.start);
-                let end = word_end_offset(sentence, before + range.end);
-                start..end.max(start)
-            });
+        let word = spoken.map(|(sentence, text, before, part)| {
+            if self.narration.is_some() {
+                return sentence.start..sentence.end;
+            }
+            let range = word_at(text, part);
+            let start = word_offset(sentence, before + range.start);
+            let end = word_end_offset(sentence, before + range.end);
+            start..end.max(start)
+        });
         let left = inner.chapters.get(&inner.cursor.0).and_then(|chapter| {
             let mut seconds = 0.0;
             let mut guessed = false;
