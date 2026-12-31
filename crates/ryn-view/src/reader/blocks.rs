@@ -6,6 +6,8 @@ use ryn_api::{Inline, RenderBlock, RenderChapter};
 use super::layout::{Fragment, Line, Page};
 use super::structure::{render_range, text_blocks};
 
+const PICTURE_EDGE: f32 = 8.0;
+
 /// `block`: see [`ryn_api::ReadingPosition::block`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Spot {
@@ -173,7 +175,7 @@ impl BlockCount {
         }
         let bottom = |cell: &[Line]| cell.last().map_or(0.0, |line| line.top + line.height);
         let Some(cell) = cells.max_by(|a, b| bottom(a).total_cmp(&bottom(b))) else {
-            return vec![self.add(top, top)];
+            return Vec::new();
         };
         let marks = cell.iter().flat_map(|line| self.add_line(line));
         marks.flatten().collect()
@@ -220,9 +222,10 @@ pub fn page_of_block(
 }
 
 /// The block at `y` in a page of the view Scroll, or the first one below it: 0 is a text line that
-/// no group comes before. A picture that shows in part counts as shown.
+/// no group comes before. A picture that the top cuts is the place if more than its edge shows: the
+/// view would else open at the start of the picture, with the text below it out of view.
 pub fn block_at(page: &Page, y: f32) -> Option<u32> {
-    let shows = |mark: &&Mark| mark.top < y - 0.5 && mark.bottom > y + 0.5;
+    let shows = |mark: &&Mark| mark.top < y - 0.5 && mark.bottom > y + PICTURE_EDGE;
     let cut = page.marks.iter().find(shows);
     cut.map(|mark| mark.block).or_else(|| block_below(page, y))
 }

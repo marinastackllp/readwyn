@@ -318,7 +318,7 @@ impl<'a> Reader<'a> {
             0.0
         };
         let mut below = self.items.iter().copied().filter(|item| {
-            let is_cut = item.top < y && item.bottom > y + 0.5;
+            let is_cut = item.top < y && item.bottom > y + 8.0;
             item.page > place.page || item.page == place.page && (item.top >= y - 0.5 || is_cut)
         });
         below.next()
@@ -822,4 +822,44 @@ fn a_view_of_pictures_and_a_text_in_one_line_opens_in_a_narrow_window_at_the_fir
     let again = reader.close_and_open();
     assert!(lines(&again) > 0, "a precondition: more than one line");
     assert_eq!(again.top(), Some(Top::Block(0)));
+}
+
+/// Scrolls to `above` points above the first line of the text at `offset`, and closes there.
+fn close_above_a_text<'a>(chapter: &'a Chapter, offset: u32, above: f32) -> Reader<'a> {
+    let shape = Shape::all(ReadingView::Scroll).next().expect("a shape");
+    let mut reader = Reader::open(chapter, chapter.book.clone(), shape);
+    reader.lay_out_whole();
+    reader.go_to(Spot::text(0, offset));
+    reader.model.scroll_by(-above);
+    reader.frame();
+    let closed = reader.model.close_request().position;
+    reader.stored = closed.or(reader.stored.take());
+    reader
+}
+
+#[test]
+fn a_view_with_the_edge_of_a_picture_above_a_text_opens_again_at_the_text() {
+    let line = format!("<div>{}</div>", TEXT.repeat(30));
+    let chapter = book_of(&[TEXT.repeat(2), line_of_plates(3, ""), line]);
+    for (above, top) in [(5.0, Top::Text(120)), (40.0, Top::Block(0))] {
+        let reader = close_above_a_text(&chapter, 120, above);
+        let picture = reader.items.iter().find(|item| item.bottom > item.top);
+        let text = reader.items.iter().find(|item| item.what == Top::Text(120));
+        let (picture, text) = (picture.expect("a picture"), text.expect("a text"));
+        assert_eq!(picture.bottom, text.top, "a precondition");
+        assert_eq!(reader.close_and_open().top(), Some(top), "{above}");
+    }
+}
+
+/// The empty row can stand at the end of the page before the text.
+#[test]
+fn a_view_of_a_text_after_an_empty_table_row_opens_in_the_view_pages_at_the_text() {
+    for texts in 1..=12 {
+        let chapter = book_of(&[TEXT.repeat(texts), row(&[""]), TEXT.repeat(30)]);
+        let offset = texts as u32 * 60;
+        let mut reader = close_above_a_text(&chapter, offset, 26.0);
+        reader.shape.view = ReadingView::Pages;
+        let again = reader.close_and_open();
+        assert!(again.shows(Some(Top::Text(offset))), "{texts} texts");
+    }
 }
