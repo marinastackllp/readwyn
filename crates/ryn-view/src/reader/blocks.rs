@@ -6,6 +6,8 @@ use ryn_api::{Inline, RenderBlock, RenderChapter};
 use super::layout::{Fragment, Line, Page};
 use super::structure::{render_range, text_blocks};
 
+/// A view opens at the start of the picture that its top cuts. If only the edge of the picture
+/// shows, the text below it is the place, or it would go out of view.
 const PICTURE_EDGE: f32 = 8.0;
 
 /// `block`: see [`ryn_api::ReadingPosition::block`].
@@ -159,7 +161,7 @@ impl BlockCount {
     }
 
     /// `cells`: the lines of each cell. Cells stand side by side, so only one of them counts its
-    /// blocks: the highest one, which is on each page of the row.
+    /// blocks: the tallest one, which is on each page of the row.
     pub fn add_row(&mut self, lines: &[Line], cells: &[Range<usize>]) -> Vec<Mark> {
         let cells = cells.iter().map(|cell| &lines[cell.clone()]);
         let cells = cells.filter(|cell| !cell.is_empty());
@@ -198,8 +200,7 @@ pub fn opening(page: &Page) -> Option<&Mark> {
     tops.all(|top| top >= mark.top - 0.5).then_some(mark)
 }
 
-/// `None`: `pages` do not hold a mark of the group of `offset`. If the group goes on after them,
-/// they do not tell the page of a later block.
+/// `None`: `pages` hold no mark of the group of `offset`.
 pub(super) fn group_reaches(pages: &[Arc<Page>], offset: u32, block: u32) -> Option<bool> {
     let mut marks = pages.iter().rev().flat_map(|page| page.marks.iter().rev());
     let last = marks.find(|mark| mark.from <= offset)?;
@@ -222,8 +223,7 @@ pub fn page_of_block(
 }
 
 /// The block at `y` in a page of the view Scroll, or the first one below it: 0 is a text line that
-/// no group comes before. A picture that the top cuts is the place if more than its edge shows: the
-/// view would else open at the start of the picture, with the text below it out of view.
+/// no group comes before.
 pub fn block_at(page: &Page, y: f32) -> Option<u32> {
     let shows = |mark: &&Mark| mark.top < y - 0.5 && mark.bottom > y + PICTURE_EDGE;
     let cut = page.marks.iter().find(shows);
