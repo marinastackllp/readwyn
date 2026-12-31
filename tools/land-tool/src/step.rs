@@ -158,7 +158,14 @@ pub fn run_in_waits(
         }
     };
     let end = watch_wait(watch, child, |child| {
-        wait_ticking(child, wait.saturating_mul(waits), stop, false, &mut tick)
+        wait_ticking(
+            child,
+            wait.saturating_mul(waits),
+            stop,
+            false,
+            &mut tick,
+            &mut poll,
+        )
     });
     (end, current)
 }
@@ -189,7 +196,11 @@ pub fn wait(child: Child, limit: Duration, stop: &AtomicBool) -> End {
 }
 
 fn wait_with(child: Child, limit: Duration, stop: &AtomicBool, group: bool) -> End {
-    wait_ticking(child, limit, stop, group, &mut |_| {})
+    wait_ticking(child, limit, stop, group, &mut |_| {}, &mut poll)
+}
+
+fn poll() {
+    std::thread::sleep(Duration::from_millis(100));
 }
 
 fn wait_ticking(
@@ -198,6 +209,7 @@ fn wait_ticking(
     stop: &AtomicBool,
     group: bool,
     tick: &mut dyn FnMut(Duration),
+    pause: &mut dyn FnMut(),
 ) -> End {
     let start = Instant::now();
     loop {
@@ -206,13 +218,14 @@ fn wait_ticking(
             Ok(None) => {}
             Err(_) => return End::Exit(None),
         }
-        tick(start.elapsed());
+        let elapsed = start.elapsed();
+        tick(elapsed);
         let end = if stop.load(Ordering::Relaxed) || crate::signals::signalled() {
             End::Stopped
-        } else if start.elapsed() > limit {
+        } else if elapsed > limit {
             End::TimedOut
         } else {
-            std::thread::sleep(Duration::from_millis(100));
+            pause();
             continue;
         };
         end_child(&mut child, group);
@@ -403,3 +416,7 @@ pub fn report(text: &str) -> String {
 pub fn report_of(path: &Path) -> String {
     report(&std::fs::read_to_string(path).unwrap_or_default())
 }
+
+#[cfg(test)]
+#[path = "step_tests.rs"]
+mod tests;
