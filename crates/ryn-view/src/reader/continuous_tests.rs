@@ -109,16 +109,16 @@ fn a_line_of_the_spread_needs_no_turn() {
     assert_eq!(model.reach(0, 39, &shown(&model)), Reach::Shown);
 }
 
-fn near_the_end_of_the_book(has_picture_after_the_text: bool) -> ReaderModel {
+fn near_the_end_of_the_book(picture_after_the_text: Option<u32>) -> ReaderModel {
     let mut blocks: Vec<RenderBlock> = (0..10)
         .map(|i| RenderBlock::Text(paragraph("word word", i * 10)))
         .collect();
-    if has_picture_after_the_text {
+    if let Some(height) = picture_after_the_text {
         blocks.push(RenderBlock::Image(ImageBlock {
             path: "map.png".into(),
             alt: Some("A map".into()),
             width: Some(20),
-            height: Some(20),
+            height: Some(height),
             offset: 100,
             ..ImageBlock::default()
         }));
@@ -183,7 +183,7 @@ fn the_view_scroll_goes_to_the_end_of_the_book_with_its_last_line() {
         (true, ReadBy::ScreenReader, false),
     ] {
         let case = format!("a picture after the text: {has_picture}, {by:?}");
-        let mut model = near_the_end_of_the_book(has_picture);
+        let mut model = near_the_end_of_the_book(has_picture.then_some(20));
         assert_eq!(model.scroll_to_end(1, 85, by), None, "{case}");
         assert_eq!(model.scroll_to_end(0, LAST_LINE, by), None, "{case}");
         let dy = model.scroll_to_end(1, LAST_LINE, by);
@@ -194,6 +194,17 @@ fn the_view_scroll_goes_to_the_end_of_the_book_with_its_last_line() {
         assert_eq!(model.percent(), 100, "{case}");
         assert_eq!(model.scroll_to_end(1, LAST_LINE, by), None, "{case}");
     }
+}
+
+#[test]
+fn the_view_scroll_hides_the_last_line_for_a_tall_picture_only_after_the_last_word() {
+    let mut model = near_the_end_of_the_book(Some(300));
+    let voice = ReadBy::Voice;
+    assert_eq!(model.scroll_to_end(1, 95, voice), None, "the line shows");
+    let end = model.chapter_end(1).unwrap();
+    let dy = model.scroll_to_end(1, end, voice).expect("all is read");
+    assert!(model.scroll_by(dy));
+    assert_eq!(model.percent(), 100);
 }
 
 #[test]
@@ -385,7 +396,7 @@ fn a_reading_on_goes_from_picture_to_picture_after_a_new_layout() {
         at: (1, 100).into(),
         end: true,
     });
-    let image = near_the_end_of_the_book(true).pages.layouts[&1]
+    let image = near_the_end_of_the_book(Some(20)).pages.layouts[&1]
         .pages
         .iter()
         .find_map(|page| page.images.first().cloned())
