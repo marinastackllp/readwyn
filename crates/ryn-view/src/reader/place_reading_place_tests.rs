@@ -9,10 +9,7 @@ fn opened_at_a_place() -> ReaderModel {
         chapters: vec!["c0.xhtml".into(), "c1.xhtml".into()],
         chapter_lengths: vec![100; 2],
         toc: vec![],
-        position: Some(ReadingPosition {
-            chapter: "c1.xhtml".into(),
-            offset: 40,
-        }),
+        position: Some(ReadingPosition::new("c1.xhtml".into(), 40)),
         language: None,
         bookmarks: vec![],
     };

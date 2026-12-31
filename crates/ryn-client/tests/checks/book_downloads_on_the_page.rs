@@ -226,10 +226,7 @@ fn a_corrected_book_leaves_the_copy_of_the_library_as_it_is() {
     };
     let client = window.computer.client.clone();
     let reader = client.open_reader(&library, book).unwrap();
-    let place = ReadingPosition {
-        chapter: reader.chapters.last().unwrap().clone(),
-        offset: 4,
-    };
+    let place = ReadingPosition::new(reader.chapters.last().unwrap().clone(), 4);
     client.set_reading_position(&library, book, &place).unwrap();
     let highlight = NewHighlight {
         chapter: reader.chapters.len() as u32 - 1,

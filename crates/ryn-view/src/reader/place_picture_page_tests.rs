@@ -154,10 +154,10 @@ fn each_page_is_reached_by_go_to_page(mut model: ReaderModel) {
         .pages
         .len();
     for number in 1..=pages {
-        let (chapter, offset) = model
+        let place = model
             .page_place(number)
             .expect("the page is in the counted pages");
-        model.go_to(chapter, offset);
+        model.go_to_spot(place);
         model.update_spread_layouts(geometry(), &FakeMeasure);
         assert_eq!(
             model.current_page(),

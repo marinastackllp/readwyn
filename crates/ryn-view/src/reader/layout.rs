@@ -11,6 +11,7 @@ use ryn_api::{
     TextBlock, TextTransform, font_scale,
 };
 
+use super::blocks::{BlockCount, Mark, Spot, has_block, place_of_block, place_of_page};
 use super::picture::LargePicture;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -422,6 +423,12 @@ impl Line {
         self.fragments.iter().any(|f| !f.text.trim().is_empty())
     }
 
+    /// `false` for an empty line, which can have the offset of a text.
+    fn holds_text(&self, offset: u32) -> bool {
+        let mut texts = self.fragments.iter().filter(|f| !f.text.trim().is_empty());
+        texts.any(|f| (f.start..f.end()).contains(&offset))
+    }
+
     pub fn rule_gap(&self, index: usize) -> f32 {
         let (Some(this), Some(next)) = (self.fragments.get(index), self.fragments.get(index + 1))
         else {
@@ -521,6 +528,8 @@ pub struct Page {
     pub lines: Vec<Line>,
     pub images: Vec<PlacedImage>,
     pub rules: Vec<Rect>,
+    /// In the order of the book.
+    pub marks: Vec<Mark>,
     pub start: u32,
     pub end: u32,
     /// In the view Scroll: the text, and the space before the text of the next page. Pages put edge
@@ -558,6 +567,14 @@ impl Page {
             && fragments.any(|f| f.start <= offset && offset < f.end())
     }
 
+    pub fn spot(&self, chapter: u32) -> Spot {
+        let (offset, block) = place_of_page(self);
+        Spot {
+            block,
+            ..Spot::text(chapter, offset)
+        }
+    }
+
     fn is_empty(&self) -> bool {
         self.lines.is_empty() && self.images.is_empty() && self.rules.is_empty()
     }
@@ -578,6 +595,7 @@ fn pages_have(pages: &[Arc<Page>], need: Need) -> bool {
             pages.last().is_some_and(|page| page.start > offset)
                 || pages.iter().rev().any(|page| page.shows_text(offset))
         }
+        Need::Block { offset, block } => has_block(pages, offset, block),
         Need::All => false,
     }
 }
@@ -589,9 +607,31 @@ impl ChapterLayout {
 
     /// More pages of the chapter do not move `offset` to a later page.
     pub fn reaches(&self, offset: u32) -> bool {
+        let page = self.page_for_offset(offset);
+        // In a group of blocks, a page can start before the page that it follows.
+        let is_known = |p: &Arc<Page>| p.start == offset || p.end > offset;
         self.complete
-            || self.page_for_offset(offset) + 1 < self.pages.len()
+            || page + 1 < self.pages.len() && self.pages.iter().any(is_known)
             || self.pages.last().is_some_and(|p| p.end > offset)
+    }
+
+    pub fn reaches_spot(&self, at: Spot) -> bool {
+        match at.block {
+            0 => self.reaches(at.offset),
+            _ => self.has(Need::of(at)),
+        }
+    }
+
+    pub fn page_of(&self, at: Spot) -> usize {
+        let block = self.block_place(at);
+        block.map_or_else(|| self.page_for_offset(at.offset), |(page, _)| page)
+    }
+
+    /// `None`: the offset of `at` alone gives the place.
+    pub fn block_place(&self, at: Spot) -> Option<(usize, f32)> {
+        let pages = self.pages.iter().enumerate();
+        let marks = pages.flat_map(|(index, page)| page.marks.iter().map(move |m| (index, m)));
+        place_of_block(marks, at)
     }
 
     /// 0 is the start, also of a chapter without text and pictures.
@@ -618,7 +658,11 @@ impl ChapterLayout {
         };
         let starts = self.pages.iter().map(|page| {
             if page.start < offset && page.end > reached {
-                nearest(page)
+                if page.lines.iter().any(|line| line.holds_text(offset)) {
+                    offset
+                } else {
+                    nearest(page)
+                }
             } else {
                 page.start
             }
@@ -1915,6 +1959,7 @@ struct Pager {
     beside: Option<(usize, f32)>,
     settled: usize,
     after_picture: bool,
+    blocks: BlockCount,
     shrinks: HashMap<u32, (Vec<TextBlock>, Option<f32>)>,
 }
 
@@ -1986,6 +2031,7 @@ impl Pager {
             beside: None,
             settled: 0,
             after_picture: false,
+            blocks: BlockCount::new(chapter),
             shrinks: shrink_groups(chapter),
         }
     }
@@ -2025,6 +2071,19 @@ impl Pager {
         }
         self.y = 0.0;
         self.after = 0.0;
+    }
+
+    fn mark(&mut self, block: &RenderBlock) {
+        let page = self.page();
+        let rect = match block {
+            RenderBlock::Image(_) => page.images.last().map(|image| image.rect),
+            RenderBlock::Rule { .. } => page.rules.last().copied(),
+            RenderBlock::Text(_) | RenderBlock::Table { .. } => None,
+        };
+        if let Some(rect) = rect {
+            let mark = self.blocks.add(rect.y, rect.y + rect.height);
+            self.page().marks.push(mark);
+        }
     }
 
     fn page_number(&self) -> usize {
@@ -2073,6 +2132,8 @@ impl Pager {
             self.room(line.height);
             line.top = self.y + dy;
             self.y += line.height;
+            let marks = self.blocks.add_line(&line);
+            self.page().marks.extend(marks.into_iter().flatten());
             self.page().add_line(line);
         }
     }
@@ -2095,7 +2156,20 @@ pub fn paginate(
 pub enum Need {
     Pages(usize),
     Offset(u32),
+    Block { offset: u32, block: u32 },
     All,
+}
+
+impl Need {
+    pub fn of(at: Spot) -> Need {
+        match at.block {
+            0 => Need::Offset(at.offset),
+            block => Need::Block {
+                offset: at.offset,
+                block,
+            },
+        }
+    }
 }
 
 pub struct Paginator {
@@ -2230,6 +2304,7 @@ fn place_block(pager: &mut Pager, block: &RenderBlock, measure: &dyn Measure) {
     let notes = std::mem::take(&mut pager.notes);
     let formulas = pager.formulas.clone();
     place_block_with(pager, block, measure, config, &notes, &formulas);
+    pager.mark(block);
     pager.notes = notes;
     if let Some(range) = super::structure::render_range(block) {
         pager.placed_end = Some(range.end);
@@ -2805,9 +2880,12 @@ fn place_block_with(
                 if height <= config.height {
                     pager.room(height);
                 }
+                let marks = lines.iter().flat_map(|line| pager.blocks.add_line(line));
+                let marks = marks.flatten().collect();
                 place_row(
                     pager,
                     lines,
+                    marks,
                     height,
                     pad,
                     row_rules.then_some((grid.left, grid.width())),
@@ -3374,6 +3452,7 @@ fn draw_boxes(
 fn place_row(
     pager: &mut Pager,
     mut lines: Vec<Line>,
+    mut marks: Vec<Mark>,
     height: f32,
     pad: f32,
     rules: Option<(f32, f32)>,
@@ -3427,10 +3506,18 @@ fn place_row(
             before = Some(line);
         }
         rule(pager, top);
+        let (shown, later): (Vec<Mark>, Vec<Mark>) = marks
+            .into_iter()
+            .partition(|mark| rest.is_empty() || mark.top < cut);
+        marks = later;
+        // One way to round: a mark is never below its line.
+        let on_page = |y: f32| top + pad + y - from;
+        let shown = shown.into_iter().map(|mark| mark.moved(on_page));
+        pager.page().marks.extend(shown);
         let mut bottom = 0.0f32;
         for mut line in here {
             bottom = bottom.max(line.top - from + line.height);
-            line.top = top + pad + line.top - from;
+            line.top = on_page(line.top);
             pager.page().add_line(line);
         }
         if rest.is_empty() {
@@ -3484,6 +3571,9 @@ fn with_offsets(mut page: Page, length: u32, last_end: &mut u32) -> Page {
         Some(first) => first,
         None => *last_end,
     };
+    if !text && let Some(mark) = page.marks.first() {
+        page.start = mark.offset_near(page.start);
+    }
     page.end = ends.max().unwrap_or(page.start).max(page.start);
     if text || *last_end == 0 || page.end > length {
         *last_end = page.end;

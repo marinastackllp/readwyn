@@ -21,10 +21,7 @@ fn read(core: &Core, clock: &StepClock, library: &LibraryId, book: BookId) {
         core.set_reading_position(
             library,
             book,
-            &ReadingPosition {
-                chapter: chapter.clone(),
-                offset: turn * 40,
-            },
+            &ReadingPosition::new(chapter.clone(), turn * 40),
         )
         .unwrap();
     }

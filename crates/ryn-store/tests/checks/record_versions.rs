@@ -353,6 +353,7 @@ fn reading_position_events() -> Vec<Event> {
         book: BookId(42),
         chapter: "OEBPS/text/அறம் 1.xhtml".into(),
         offset: 1234,
+        block: 0,
         at: Timestamp(1_700_000_000_000),
     }]
 }
@@ -600,6 +601,7 @@ fn bookmark_events() -> Vec<Event> {
             id: "7c9e6679-7425-40de-944b-e07fc1f90ae7".into(),
             chapter: "OEBPS/text/chapter20.xhtml".into(),
             offset: 1234,
+            block: 0,
             title: Some("Book II · Chapter XX".into()),
             text: "Two hours later, Dorothea was seated".into(),
             created: Timestamp(1_793_800_000_000),
@@ -609,6 +611,7 @@ fn bookmark_events() -> Vec<Event> {
             id: "b".into(),
             chapter: "OEBPS/cover.xhtml".into(),
             offset: 0,
+            block: 0,
             title: None,
             text: String::new(),
             created: Timestamp(1_793_800_000_000),

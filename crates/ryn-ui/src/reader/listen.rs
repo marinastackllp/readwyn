@@ -553,10 +553,7 @@ impl ReaderView {
         };
         let turn = self.model.listen.begin_call();
         self.model.begin_voice((chapter, offset));
-        let place = ryn_api::ReadingPosition {
-            chapter: path,
-            offset,
-        };
+        let place = ryn_api::ReadingPosition::new(path, offset);
         self.popovers.listen_menu = None;
         self.call_result(
             cx,

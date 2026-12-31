@@ -635,10 +635,7 @@ fn progress_to_chapter(ctx: &Ctx<'_>, library: &LibraryId, chapter: usize) -> Cl
     let mut answers = Vec::new();
     for book in books {
         let path = crate::reading::chapter_path(api, library, book, chapter)?;
-        let position = ReadingPosition {
-            chapter: path.clone(),
-            offset: 0,
-        };
+        let position = ReadingPosition::new(path.clone(), 0);
         api.set_reading_position(library, book, &position)?;
         let progress = api.book(library, book)?.row.percent_read;
         answers.push(json!({

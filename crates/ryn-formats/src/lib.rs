@@ -39,7 +39,10 @@ mod words;
 mod test_zip;
 
 pub use accessibility::read_accessibility;
-pub use anchor::{ANCHOR_CONTEXT, Placement, carry_bookmarks, make_anchor, place, place_in_group};
+pub use anchor::{
+    ANCHOR_CONTEXT, Placement, carry_bookmarks, carry_by_chapter_number, make_anchor, place,
+    place_in_group,
+};
 pub use booktext::{
     BookText, CANONICAL_RULES, ChapterText, Link, MAX_CONTEXT, NoteText, WalkEvent, carry_range,
     footnote_aside, hidden_by_markup, unless_damaged, walk,

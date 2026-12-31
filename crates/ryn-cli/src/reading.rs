@@ -429,10 +429,7 @@ pub(crate) fn bookmark_add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         .get(found.chapter as usize)
         .cloned()
         .ok_or_else(|| CliError::not_found("the chapter of the match is gone"))?;
-    let position = ReadingPosition {
-        chapter,
-        offset: found.start,
-    };
+    let position = ReadingPosition::new(chapter, found.start);
     let made = api.add_bookmark(&library.id, book, &position)?;
     let mut value = json::bookmark(&made);
     value["book"] = json!(book.0);

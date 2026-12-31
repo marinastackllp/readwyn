@@ -108,10 +108,7 @@ fuzz_target!(|data: &[u8]| {
         let _ = doc.place_highlights(0, &["a"], &[stored, moved]);
         let _ = doc.capture(0, range.clone());
         let _ = doc.chapter_title(0, range.start as u32);
-        let position = ReadingPosition {
-            chapter: path,
-            offset: range.start as u32,
-        };
+        let position = ReadingPosition::new(path, range.start as u32);
         let _ = doc.bookmark(&position, "m".to_owned(), Timestamp(0));
     }
     let _ = std::fs::remove_dir_all(dir.join("images"));

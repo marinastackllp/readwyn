@@ -35,10 +35,7 @@ impl Reading {
         let reader = core
             .open_reader_for(&SessionOwner::ThisMac, &library, book, false)
             .unwrap();
-        let position = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset: 5,
-        };
+        let position = ReadingPosition::new(reader.chapters[0].clone(), 5);
         Reading {
             dir,
             clock,

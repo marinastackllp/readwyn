@@ -195,10 +195,7 @@ fn a_turn_back_and_then_the_view_scroll_show_the_end_of_a_chapter_that_loads_lat
             let mut book = reader_book("Middlemarch", &chapter, 0);
             book.chapters = vec!["c0.xhtml".into(), "c1.xhtml".into()];
             book.chapter_lengths = vec![chapter.length; 2];
-            book.position = Some(ryn_api::ReadingPosition {
-                chapter: "c1.xhtml".into(),
-                offset: 0,
-            });
+            book.position = Some(ryn_api::ReadingPosition::new("c1.xhtml".into(), 0));
             let mut cx = TestAppContext::single();
             fake.reader = Some((book, chapter));
             let (view, vcx) = open(&mut cx, fake, ryn_api::Appearance::default(), 1280., 800.);

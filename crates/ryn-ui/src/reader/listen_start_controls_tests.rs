@@ -218,7 +218,7 @@ fn acts_in_the_start(listening: &mut Listening<'_>, acts: &[Act]) -> ListenStatu
 }
 
 fn assert_row(listening: &mut Listening<'_>, Row(what, acts, status, end): &Row) {
-    listening.act(|reader, cx| reader.jump_to(LAST_CHAPTER, 0, cx));
+    listening.act(|reader, cx| reader.jump_to((LAST_CHAPTER, 0).into(), cx));
     forget_the_calls(listening);
     answers(&listening.backend);
     assert_eq!(acts_in_the_start(listening, acts), *status, "{what}");

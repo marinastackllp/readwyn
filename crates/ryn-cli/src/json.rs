@@ -110,6 +110,7 @@ pub(crate) fn bookmark(bookmark: &Bookmark) -> Value {
         "id": bookmark.id,
         "chapter": bookmark.position.chapter,
         "offset": bookmark.position.offset,
+        "block": bookmark.position.block,
         "title": bookmark.title,
         "text": bookmark.text,
         "created": time(Some(bookmark.created)),
@@ -119,3 +120,7 @@ pub(crate) fn bookmark(bookmark: &Bookmark) -> Value {
 pub(crate) fn book_ref(id: u64, title: &str, authors: &[String]) -> Value {
     json!({ "id": id, "title": title, "authors": authors })
 }
+
+#[cfg(test)]
+#[path = "json_tests.rs"]
+mod tests;

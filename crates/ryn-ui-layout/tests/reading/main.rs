@@ -63,6 +63,7 @@ mod reader_opened_file;
 mod reader_opens_again;
 mod reader_page;
 mod reader_picture;
+mod reader_picture_groups;
 mod reader_place_of_an_add;
 mod reader_scroll;
 mod reader_scroll_keeps_place;

@@ -142,13 +142,13 @@ impl ReaderView {
     }
 
     pub fn open_bookmark(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some((chapter, offset)) = self.model.bookmark_place(id) else {
+        let Some(place) = self.model.bookmark_place(id) else {
             return;
         };
         self.panels.panel = None;
         self.note.focus_pages = true;
         self.panels.bookmark_removed = false;
-        self.jump_to(chapter, offset, cx);
+        self.jump_to(place, cx);
     }
 
     pub fn show_contents_tab(&mut self, tab: ContentsTab, cx: &mut Context<Self>) {

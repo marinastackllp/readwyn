@@ -178,6 +178,7 @@ fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
             lines: vec![],
             images: vec![],
             rules: vec![],
+            marks: Vec::new(),
             start: p * 10,
             end: (p + 1) * 10,
             height: 100.0,
@@ -193,10 +194,7 @@ fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
 fn the_saved_page_is_exact_in_a_laid_out_chapter_and_estimated_elsewhere() {
     let mut model = model(2);
     assert_eq!(model.saved_page(), None);
-    model.doc.book.position = Some(ReadingPosition {
-        chapter: "c1.xhtml".into(),
-        offset: 25,
-    });
+    model.doc.book.position = Some(ReadingPosition::new("c1.xhtml".into(), 25));
     model.pages.counts.insert(0, 4);
     model.pages.counts.insert(1, 3);
     assert_eq!(model.saved_page(), Some(5));
@@ -245,7 +243,7 @@ fn back_to_shows_the_kept_place_once_no_place_waits() {
     let mut model = model(2);
     model.place.held.wait_for(None);
     assert_eq!(model.back_item(), None);
-    model.place.back_to = Some((1, 50));
+    model.place.back_to = Some((1, 50).into());
     let back = model.back_item().expect("the kept place");
     assert_eq!(back.label(), "Back to 75%", "150 of 200 characters");
     assert_eq!((back.place.as_str(), back.share), ("75%", 0.75));
@@ -291,7 +289,7 @@ fn the_end_of_the_footer_shows_the_address_of_a_web_link_under_the_pointer_or_th
 fn back_to_names_a_page_also_when_its_chapter_is_not_laid_out() {
     let mut model = model(2);
     model.place.held.wait_for(None);
-    model.place.back_to = Some((1, 50));
+    model.place.back_to = Some((1, 50).into());
     model.pages.counts.insert(0, 4);
     model.pages.counts.insert(1, 2);
     assert_eq!(
@@ -309,13 +307,13 @@ fn back_to_names_a_page_also_when_its_chapter_is_not_laid_out() {
 fn back_to_names_the_page_of_a_layout_that_is_not_complete_yet() {
     let mut model = model(2);
     model.place.held.wait_for(None);
-    model.place.back_to = Some((0, 25));
+    model.place.back_to = Some((0, 25).into());
     model.pages.layouts.insert(0, layout(4, false));
     assert_eq!(
         model.back_item().map(|b| b.label()).as_deref(),
         Some("Back to p. 3")
     );
-    model.place.back_to = Some((0, 60));
+    model.place.back_to = Some((0, 60).into());
     assert_eq!(
         model.back_item().map(|b| b.label()).as_deref(),
         Some("Back to 30%"),

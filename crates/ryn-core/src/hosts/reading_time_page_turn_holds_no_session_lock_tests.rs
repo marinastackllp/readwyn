@@ -13,10 +13,7 @@ fn a_close_of_a_session_does_not_wait_for_a_page_turn_that_waits_for_the_store()
     let (_dir, core, library, book) = core_with_a_book(Arc::new(ryn_store::SystemClock), &spec);
     let owner = SessionOwner::ThisMac;
     let reader = core.open_reader_for(&owner, &library, book, false).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 1,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 1);
     core.stores.lock().remove(&library);
     let (waits, gate) = pause_first_open(&core, &library);
     let (core, library, owner, position) = (&core, &library, &owner, &position);

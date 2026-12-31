@@ -75,10 +75,7 @@ impl PartialBackend for Controls {
 
 #[test]
 fn listen_from_here_jumps_and_plays_a_paused_voice() {
-    let place = ReadingPosition {
-        chapter: "c.xhtml".into(),
-        offset: 120,
-    };
+    let place = ReadingPosition::new("c.xhtml".into(), 120);
     let backend = Controls::default();
     listen_from(&backend, ListenTurn::begin(), place.clone(), true).unwrap();
     assert_eq!(

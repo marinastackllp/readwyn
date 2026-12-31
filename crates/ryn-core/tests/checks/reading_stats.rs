@@ -30,10 +30,7 @@ fn read(env: &Env, clock: &StepClock, lib: &LibraryId, minutes: u32) {
             .set_reading_position(
                 lib,
                 PIRANESI,
-                &ReadingPosition {
-                    chapter: chapter.clone(),
-                    offset: turn * 40,
-                },
+                &ReadingPosition::new(chapter.clone(), turn * 40),
             )
             .unwrap();
     }

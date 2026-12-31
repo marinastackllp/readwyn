@@ -572,10 +572,7 @@ fn a_bookmark_that_waited_for_another_computer_is_removed_when_it_is_back() {
         .open_reader(&paired.library, paired.book)
         .unwrap()
         .chapters;
-    let place = ReadingPosition {
-        chapter: chapters[1].clone(),
-        offset: 0,
-    };
+    let place = ReadingPosition::new(chapters[1].clone(), 0);
     let mark = app
         .add_bookmark(&paired.library, paired.book, &place)
         .unwrap();

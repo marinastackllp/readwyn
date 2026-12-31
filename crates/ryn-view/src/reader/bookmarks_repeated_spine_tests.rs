@@ -15,10 +15,7 @@ fn book() -> ReaderBook {
         language: None,
         bookmarks: vec![Bookmark {
             id: "m".into(),
-            position: ReadingPosition {
-                chapter: "a.xhtml".into(),
-                offset: 7,
-            },
+            position: ReadingPosition::new("a.xhtml".into(), 7),
             title: None,
             text: String::new(),
             created: Timestamp(0),
@@ -36,6 +33,6 @@ fn a_bookmark_in_a_file_that_the_spine_lists_twice_is_in_its_first_chapter() {
         ReaderSettings::default(),
     );
     assert_eq!(first, 0);
-    assert_eq!(model.bookmark_place("m"), Some((first, 7)));
+    assert_eq!(model.bookmark_place("m"), Some((first, 7).into()));
     assert_eq!(model.doc.chapter_numbers.get("b.xhtml"), Some(&1));
 }

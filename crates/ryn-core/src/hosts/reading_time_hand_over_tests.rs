@@ -62,10 +62,7 @@ impl Env {
 
     fn page(&self, core: &Core, offset: u32) {
         self.clock.advance(60);
-        let position = ReadingPosition {
-            chapter: self.chapter.clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(self.chapter.clone(), offset);
         core.set_reading_position(&self.library, self.book, &position)
             .unwrap();
     }

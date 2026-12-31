@@ -59,10 +59,7 @@ fn a_book_that_stays_open_through_the_switch_counts_each_minute_once() {
     let mut read_a_minute = |client: &Client| {
         clock.advance(60);
         offset += 1;
-        let position = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(reader.chapters[0].clone(), offset);
         client
             .set_reading_position(&library, book, &position)
             .unwrap();
@@ -109,10 +106,7 @@ fn a_book_that_a_paired_mac_reads_counts_after_the_server_starts_again() {
     let reader = paired.open_reader(&library, book).unwrap();
     let page = |offset| {
         clock.advance(60);
-        let position = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(reader.chapters[0].clone(), offset);
         paired
             .set_reading_position(&library, book, &position)
             .unwrap();
@@ -136,10 +130,7 @@ fn a_book_without_a_page_turn_before_the_switch_counts_each_minute() {
     let (library, book) = library_with_a_book(&home, &client);
     let chapter = client.open_reader(&library, book).unwrap().chapters[0].clone();
     let page = |offset| {
-        let position = ReadingPosition {
-            chapter: chapter.clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(chapter.clone(), offset);
         client
             .set_reading_position(&library, book, &position)
             .unwrap();
@@ -196,10 +187,7 @@ fn a_paired_mac_reads_on_without_a_page_turn_and_a_private_reading_leaves_no_tra
     on(address.port()).save(&a.paths.app_support).unwrap();
     let _again = a.server();
     clock.advance(60);
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 1,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 1);
     paired
         .set_reading_position(&library, book, &position)
         .unwrap();

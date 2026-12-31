@@ -336,10 +336,7 @@ impl dyn ReadingHost + '_ {
             && let Some((index, offset)) = place
             && let Some(chapter) = doc.chapters().get(index as usize)
         {
-            position = Some(ReadingPosition {
-                chapter: chapter.clone(),
-                offset,
-            });
+            position = Some(ReadingPosition::new(chapter.clone(), offset));
             opened_from_device = device;
         }
         if again {
@@ -374,7 +371,7 @@ impl dyn ReadingHost + '_ {
         let Some(index) = doc.chapter_index(&position.chapter) else {
             return Ok(None);
         };
-        if index == 0 && position.offset == 0 {
+        if index == 0 && position.is_start_of_chapter() {
             return Ok(None);
         }
         let lengths = doc.chapter_lengths();
@@ -447,6 +444,7 @@ pub(crate) fn position_events(
         book,
         chapter: position.chapter.clone(),
         offset: position.offset,
+        block: position.block,
         at,
     }])
 }

@@ -7,6 +7,7 @@ use ryn_api::{
     ReadingPosition, RenderChapter, TimeLeft,
 };
 
+use super::blocks::{Mark, Spot};
 use super::find::Find;
 use super::flow;
 use super::folio;
@@ -110,9 +111,9 @@ pub struct ReaderPlace {
     pub saved: Option<ReadingPosition>,
     pub unstored: Option<ReadingPosition>,
     pub order: StoreOrder,
-    pub back_to: Option<(u32, u32)>,
+    pub back_to: Option<Spot>,
     pub kept_for: KeptFor,
-    pub kept_jump: Option<(u32, u32)>,
+    pub kept_jump: Option<Spot>,
     pub kept_heard: bool,
     pub kept_for_add: Option<ReadingPosition>,
     pub time_left: Option<TimeLeft>,
@@ -191,11 +192,18 @@ impl ReaderModel {
     ) -> ReaderModel {
         let start = at.or_else(|| book.position.clone());
         let chapter = start_chapter(&book, start.as_ref());
-        let target = start.as_ref().map(|position| position.offset);
+        let target = start.as_ref().map(|position| Spot {
+            chapter,
+            offset: position.offset,
+            block: position.block,
+        });
         // The chapter of a stored place can be gone from the book. The open stores no other place.
-        let saved = target.and_then(|offset| {
+        let saved = start.and_then(|position| {
             let chapter = book.chapters.get(chapter as usize)?.clone();
-            Some(ReadingPosition { chapter, offset })
+            Some(ReadingPosition {
+                chapter,
+                ..position
+            })
         });
         let part_labels: Vec<Option<String>> = (0..book.chapters.len() as u32)
             .map(|chapter| folio::part_label(&book.toc, chapter))
@@ -258,7 +266,7 @@ impl ReaderModel {
                 column_chapters: (chapter, chapter),
                 settled_page: None,
                 pressed_chapter: None,
-                held: HeldPlace::open(target.map(|offset| (chapter, offset))),
+                held: HeldPlace::open(target),
                 turn: None,
                 frozen_turn: None,
                 saved,
@@ -272,7 +280,7 @@ impl ReaderModel {
                 time_left: None,
                 time_left_for: None,
                 // Orca reads the line of this place, not the top of the page.
-                a11y_caret: target.map(|offset| (chapter, offset)),
+                a11y_caret: target.map(Spot::text_place),
                 a11y_cursor: None,
                 end_caret: None,
                 quiet_place: None,
@@ -337,15 +345,37 @@ pub struct HighlightPopover {
 }
 
 /// `notes`: a note mark takes room in its line, so other note ends can give other pages.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CountedChapter {
     pub starts: Vec<u32>,
+    pub marks: Vec<(usize, Mark)>,
+    /// The offset and the block of each page that its start alone does not give.
+    pub openings: Vec<(usize, (u32, u32))>,
     pub notes: Vec<u32>,
 }
 
 impl CountedChapter {
     pub fn page_for_offset(&self, offset: u32) -> usize {
         super::layout::page_holding(self.starts.iter().copied(), offset)
+    }
+
+    pub(super) fn page_of(&self, at: Spot) -> usize {
+        let marks = self.marks.iter().map(|(page, mark)| (*page, mark));
+        let block = super::blocks::place_of_block(marks, at);
+        block.map_or_else(|| self.page_for_offset(at.offset), |(page, _)| page)
+    }
+
+    pub(super) fn spot(&self, chapter: u32, page: usize) -> Option<Spot> {
+        let mut openings = self.openings.iter();
+        let opening = openings.find(|(of, _)| *of == page);
+        let (offset, block) = match opening {
+            Some((_, place)) => *place,
+            None => (*self.starts.get(page)?, 0),
+        };
+        Some(Spot {
+            block,
+            ..Spot::text(chapter, offset)
+        })
     }
 }
 

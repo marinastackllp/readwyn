@@ -57,20 +57,14 @@ fn a_position_with_a_chapter_too_long_changes_nothing() {
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let before = record_count(&data);
-    let position = ReadingPosition {
-        chapter: "c".repeat(MAX_POSITION_CHAPTER + 1),
-        offset: 0,
-    };
+    let position = ReadingPosition::new("c".repeat(MAX_POSITION_CHAPTER + 1), 0);
     let error = env
         .core
         .set_reading_position(&lib, PIRANESI, &position)
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);
     assert_eq!(record_count(&data), before);
-    let valid = ReadingPosition {
-        chapter: book.chapters[1].clone(),
-        offset: 120,
-    };
+    let valid = ReadingPosition::new(book.chapters[1].clone(), 120);
     env.core
         .set_reading_position(&lib, PIRANESI, &valid)
         .unwrap();
@@ -87,10 +81,7 @@ fn a_comic_position_with_a_chapter_too_long_turns_no_page() {
     let book = report.added[0];
     let comic = env.core.open_comic(&lib, book).unwrap();
     assert_eq!(comic.position, None);
-    let position = ReadingPosition {
-        chapter: "p".repeat(MAX_POSITION_CHAPTER + 1),
-        offset: 0,
-    };
+    let position = ReadingPosition::new("p".repeat(MAX_POSITION_CHAPTER + 1), 0);
     let error = env
         .core
         .set_reading_position(&lib, book, &position)

@@ -35,6 +35,7 @@ fn layout(pages: u32) -> Arc<ChapterLayout> {
                     lines: vec![],
                     images: vec![],
                     rules: vec![],
+                    marks: Vec::new(),
                     start: p * 10,
                     end: (p + 1) * 10,
                     height: 100.0,
@@ -63,10 +64,7 @@ fn pages_view() -> Geometry {
 }
 
 fn reading() -> ReadingPosition {
-    ReadingPosition {
-        chapter: "c2.xhtml".into(),
-        offset: 40,
-    }
+    ReadingPosition::new("c2.xhtml".into(), 40)
 }
 
 fn show_in_book(position: Option<ReadingPosition>, private: bool) -> ReaderModel {

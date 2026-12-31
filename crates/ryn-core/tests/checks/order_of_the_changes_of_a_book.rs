@@ -57,10 +57,7 @@ impl Book {
                         adding: false,
                         spent: None,
                         added: None,
-                        position: Some(ReadingPosition {
-                            chapter: self.chapter.clone(),
-                            offset,
-                        }),
+                        position: Some(ReadingPosition::new(self.chapter.clone(), offset)),
                     },
                     turn: StoreOrder::default().next(),
                 };

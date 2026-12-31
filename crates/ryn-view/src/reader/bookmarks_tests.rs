@@ -21,10 +21,7 @@ fn page(start: u32) -> Arc<Page> {
 fn mark(offset: u32) -> Bookmark {
     Bookmark {
         id: offset.to_string(),
-        position: ReadingPosition {
-            chapter: "c".into(),
-            offset,
-        },
+        position: ReadingPosition::new("c".into(), offset),
         title: None,
         text: String::new(),
         created: Timestamp(0),
@@ -131,10 +128,7 @@ fn a_new_bookmark_marks_the_start_of_the_page_and_waits_for_its_answer() {
         Some(BookmarkToggle::Add(AddBookmark {
             library: library(),
             book: BookId(1),
-            position: ReadingPosition {
-                chapter: "c".into(),
-                offset: 5,
-            },
+            position: ReadingPosition::new("c".into(), 5),
         }))
     );
     assert!(model.marks.bookmark_busy);
@@ -287,7 +281,7 @@ fn a_bookmark_of_a_chapter_that_the_book_lacks_goes_nowhere() {
     away.id = "away".into();
     away.position.chapter = "gone".into();
     model.doc.book.bookmarks = vec![mark(100), away];
-    assert_eq!(model.bookmark_place("100"), Some((0, 100)));
+    assert_eq!(model.bookmark_place("100"), Some((0, 100).into()));
     assert_eq!(model.bookmark_place("away"), None);
     assert_eq!(model.bookmark_place("missing"), None);
 }

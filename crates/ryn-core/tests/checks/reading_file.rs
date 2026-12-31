@@ -105,10 +105,7 @@ fn adding_a_mobi_to_a_book_that_i_read_in_epub_3_keeps_my_place_and_my_highlight
             },
         )
         .unwrap();
-    let place = ReadingPosition {
-        chapter: chapter_path.clone(),
-        offset: start,
-    };
+    let place = ReadingPosition::new(chapter_path.clone(), start);
     env.core.set_reading_position(&lib, book, &place).unwrap();
     let placed = env.core.reader_chapter(&lib, book, 0).unwrap().highlights;
     assert!(

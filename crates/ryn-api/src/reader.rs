@@ -10,6 +10,30 @@ use crate::{BookId, ComicBook, LibraryId, Timestamp, TocEntry};
 pub struct ReadingPosition {
     pub chapter: String,
     pub offset: u32,
+    /// 0: `offset` alone gives the place. Pictures, rules, and empty lines have no offset of their
+    /// own: 1 is the first after a text, and [`Self::TEXT_AFTER_BLOCKS`] is the text after them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub block: u32,
+}
+
+fn is_zero(block: &u32) -> bool {
+    *block == 0
+}
+
+impl ReadingPosition {
+    pub const TEXT_AFTER_BLOCKS: u32 = u32::MAX;
+
+    pub fn new(chapter: String, offset: u32) -> ReadingPosition {
+        ReadingPosition {
+            chapter,
+            offset,
+            block: 0,
+        }
+    }
+
+    pub fn is_start_of_chapter(&self) -> bool {
+        self.offset == 0 && self.block <= 1
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,13 +134,13 @@ pub enum FileOpening {
 }
 
 impl ReaderBook {
-    fn reading_order(&self, position: &ReadingPosition) -> (usize, u32) {
+    fn reading_order(&self, position: &ReadingPosition) -> (usize, u32, u32) {
         let chapter = self
             .chapters
             .iter()
             .position(|c| *c == position.chapter)
             .unwrap_or(self.chapters.len());
-        (chapter, position.offset)
+        (chapter, position.offset, position.block)
     }
 
     pub fn set_bookmarks(&mut self, mut bookmarks: Vec<Bookmark>) {

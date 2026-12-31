@@ -331,9 +331,13 @@ fn a_look_keeps_the_place_on_its_way_else_the_page_that_shows() {
         model.keep_place(KeptFor::Look, 0, 40);
         model.place.back_to
     };
-    assert_eq!(kept(2, Some(&layout), None), Some((1, 20)), "the page");
-    assert_eq!(kept(2, None, Some(50)), Some((1, 50)), "a jump");
-    assert_eq!(kept(0, None, None), Some((1, 0)), "no layout yet");
+    assert_eq!(
+        kept(2, Some(&layout), None),
+        Some((1, 20).into()),
+        "the page"
+    );
+    assert_eq!(kept(2, None, Some(50)), Some((1, 50).into()), "a jump");
+    assert_eq!(kept(0, None, None), Some((1, 0).into()), "no layout yet");
     assert_eq!(kept(2, None, None), None, "a page that is not known");
 }
 
@@ -345,16 +349,16 @@ fn a_jump_keeps_the_first_place_and_a_search_after_it_keeps_the_page_of_the_jump
         .layouts
         .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
     assert!(model.keep_place(KeptFor::Jump, 1, 40).back.is_some());
-    assert_eq!(model.place.back_to, Some((0, 0)));
+    assert_eq!(model.place.back_to, Some((0, 0).into()));
     model.place.spread.page = 1;
     assert!(model.keep_place(KeptFor::Jump, 1, 60).back.is_none());
-    assert_eq!(model.place.back_to, Some((0, 0)));
+    assert_eq!(model.place.back_to, Some((0, 0).into()));
     assert!(model.keep_place(KeptFor::Look, 1, 60).back.is_some());
-    assert_eq!(model.place.back_to, Some((0, 10)));
+    assert_eq!(model.place.back_to, Some((0, 10).into()));
     assert_eq!(model.place.kept_for, KeptFor::Look);
     model.place.spread.page = 2;
     assert!(model.keep_place(KeptFor::Jump, 1, 60).back.is_none());
-    assert_eq!(model.place.back_to, Some((0, 10)));
+    assert_eq!(model.place.back_to, Some((0, 10).into()));
     assert_eq!(model.place.kept_for, KeptFor::Look);
 }
 
@@ -394,9 +398,9 @@ fn the_kept_place_ends_once_the_spread_shows_it() {
         false,
     ));
     model.place.settled_page = settled;
-    model.place.back_to = Some((0, 15));
+    model.place.back_to = Some((0, 15).into());
     model.settle_back();
-    assert_eq!(model.place.back_to, Some((0, 15)));
+    assert_eq!(model.place.back_to, Some((0, 15).into()));
     assert_eq!(model.place.settled_page, settled);
     let mut geometry = crate::reader::geometry::geometry(1280.0, 694.0, &model.doc.settings, false);
     geometry.scroll = false;
@@ -411,15 +415,21 @@ fn the_kept_place_ends_once_the_spread_shows_it() {
 fn a_place_is_its_page_in_the_book_or_its_percent() {
     let mut model = model();
     let counts = [Some(10), Some(5)];
-    assert_eq!(model.place_text(&counts, 1, 50, 42.9), "p. 13");
-    assert_eq!(model.place_text(&counts, 1, 5, 42.9), "p. 11");
-    assert_eq!(model.place_text(&[Some(10), None], 1, 50, 42.9), "42%");
+    assert_eq!(model.place_text(&counts, (1, 50).into(), 42.9), "p. 13");
+    assert_eq!(model.place_text(&counts, (1, 5).into(), 42.9), "p. 11");
+    assert_eq!(
+        model.place_text(&[Some(10), None], (1, 50).into(), 42.9),
+        "42%"
+    );
     model
         .pages
         .layouts
         .insert(1, laid_out(&[(0, 10), (10, 20)]));
-    assert_eq!(model.place_text(&counts, 1, 15, 42.9), "p. 12");
-    assert_eq!(model.place_text(&[None, Some(2)], 1, 15, 42.9), "42%");
+    assert_eq!(model.place_text(&counts, (1, 15).into(), 42.9), "p. 12");
+    assert_eq!(
+        model.place_text(&[None, Some(2)], (1, 15).into(), 42.9),
+        "42%"
+    );
 }
 
 #[test]
@@ -479,10 +489,14 @@ fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
     for elsewhere in [voice(None, 12), voice(Some(2), 6), voice(Some(14), 16)] {
         model.voice_read_on(&elsewhere);
         model.end_heard_place();
-        assert_eq!(model.place.back_to, Some((0, 10)), "{elsewhere:?}");
+        assert_eq!(model.place.back_to, Some((0, 10).into()), "{elsewhere:?}");
     }
     model.voice_read_on(&voice(Some(8), 12));
-    assert_eq!(model.place.back_to, Some((0, 10)), "the page is elsewhere");
+    assert_eq!(
+        model.place.back_to,
+        Some((0, 10).into()),
+        "the page is elsewhere"
+    );
     model.end_heard_place();
     assert_eq!(model.place.back_to, None);
     assert!(!model.place.kept_heard);
@@ -516,9 +530,13 @@ fn a_look_from_the_page_that_the_voice_reads_ends_when_the_voice_goes_on() {
             ..ListenState::default()
         };
         model.keep_place(KeptFor::Look, 1, 40);
-        assert_eq!(model.place.back_to, Some((0, 10)));
+        assert_eq!(model.place.back_to, Some((0, 10).into()));
         model.end_heard_place();
-        assert_eq!(model.place.back_to, back, "the voice reads {sentence:?}");
+        assert_eq!(
+            model.place.back_to,
+            back.map(Spot::from),
+            "the voice reads {sentence:?}"
+        );
     }
 }
 
@@ -601,10 +619,10 @@ fn a_new_jump_ends_a_kept_place_that_shows_beside_the_jump_before() {
     ];
     for (kept, to, back, way) in cases {
         let mut model = column_that_shows_a_page_and_a_half();
-        model.place.back_to = Some(kept);
-        model.place.kept_jump = Some((0, 14));
+        model.place.back_to = Some(kept.into());
+        model.place.kept_jump = Some((0, 14).into());
         model.go_to(to.0, to.1);
-        assert_eq!(model.place.back_to, back, "{way}");
+        assert_eq!(model.place.back_to, back.map(Spot::from), "{way}");
     }
 }
 

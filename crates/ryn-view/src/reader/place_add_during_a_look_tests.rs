@@ -50,7 +50,11 @@ fn an_add_during_a_look_stores_the_place_that_the_look_keeps() {
             assert_eq!((save.library, save.book), (home(), BookId(44)));
             let stored = place(Some(save.position.clone()));
             assert_eq!(stored, at("c0.xhtml", to), "{view:?}: {what}");
-            assert_eq!(model.place.back_to, Some((0, to)), "the look goes on");
+            assert_eq!(
+                model.place.back_to,
+                Some((0, to).into()),
+                "the look goes on"
+            );
             model.position_stored(&save.position);
             assert_eq!(frame(&mut model, geometry_of(view)), None, "{what}");
             assert_eq!(at_quit(&mut model), None, "{view:?}: {what} is stored once");
@@ -216,10 +220,7 @@ fn opened_again(view: ReadingView, from: (&str, u32), frames: usize) -> (ReaderM
     } else {
         // A smaller window left it: its page starts inside a spread of this window.
         let mut book = model.doc.book.clone();
-        book.position = Some(ReadingPosition {
-            chapter: from.0.into(),
-            offset: from.1,
-        });
+        book.position = Some(ReadingPosition::new(from.0.into(), from.1));
         assert_eq!(add.leave(FileContent::Book(book)), None);
     }
     let running = model.doc.running_add().expect("the add runs");

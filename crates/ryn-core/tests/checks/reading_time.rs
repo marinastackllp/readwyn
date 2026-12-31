@@ -22,10 +22,7 @@ fn chapters(env: &Env, lib: &LibraryId) -> Vec<String> {
 }
 
 fn at(chapters: &[String], index: usize, offset: u32) -> ReadingPosition {
-    ReadingPosition {
-        chapter: chapters[index].clone(),
-        offset,
-    }
+    ReadingPosition::new(chapters[index].clone(), offset)
 }
 
 fn time_read(env: &Env, lib: &LibraryId) -> u64 {

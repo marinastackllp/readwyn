@@ -1111,10 +1111,7 @@ fn open_marked(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
     }
     book.bookmarks = vec![Bookmark {
         id: "mid".into(),
-        position: ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset: middle,
-        },
+        position: ReadingPosition::new("c.xhtml".into(), middle),
         title: Some("Chapter 1".into()),
         text: "Some discouragement".into(),
         created: Timestamp::now(),

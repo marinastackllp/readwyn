@@ -369,6 +369,7 @@ fn mut_reading_position_and_service_sync_read_back() {
                 book: BookId(1),
                 chapter: "OEBPS/ch2.xhtml".into(),
                 offset: 1234,
+                block: 0,
                 at: Timestamp(50),
             },
             Event::ServiceSynced {
@@ -381,10 +382,7 @@ fn mut_reading_position_and_service_sync_read_back() {
     let cache = store.cache();
     assert_eq!(
         cache.reading_position(BookId(1)).unwrap(),
-        Some(ReadingPosition {
-            chapter: "OEBPS/ch2.xhtml".into(),
-            offset: 1234,
-        })
+        Some(ReadingPosition::new("OEBPS/ch2.xhtml".into(), 1234))
     );
     assert_eq!(
         cache.service_synced(BookId(1), "goodreads").unwrap(),

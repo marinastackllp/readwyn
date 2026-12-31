@@ -16,19 +16,35 @@ fn book(chapters: &[&[&str]]) -> BookText {
 }
 
 fn carried(book: &BookText, chapter: usize, offset: u32, text: &str) -> (String, u32) {
+    let place = carried_block(book, chapter, offset, 0, text);
+    (place.chapter, place.offset)
+}
+
+fn carried_block(
+    book: &BookText,
+    chapter: usize,
+    offset: u32,
+    block: u32,
+    text: &str,
+) -> ReadingPosition {
     let mut bookmarks = [Bookmark {
         id: "one".into(),
-        position: ReadingPosition {
-            chapter: format!("OEBPS/text/chapter{chapter}.xhtml"),
-            offset,
-        },
+        position: block_at(chapter, offset, block),
         title: None,
         text: text.into(),
         created: Timestamp(1),
     }];
     carry_bookmarks(book, &mut bookmarks);
     let [bookmark] = bookmarks;
-    (bookmark.position.chapter, bookmark.position.offset)
+    bookmark.position
+}
+
+fn block_at(chapter: usize, offset: u32, block: u32) -> ReadingPosition {
+    let (chapter, offset) = at(chapter, offset);
+    ReadingPosition {
+        block,
+        ..ReadingPosition::new(chapter, offset)
+    }
 }
 
 fn at(chapter: usize, offset: u32) -> (String, u32) {
@@ -63,9 +79,12 @@ fn a_text_that_is_not_in_the_book_has_no_page() {
 }
 
 #[test]
-fn a_bookmark_without_text_has_no_page() {
-    let book = book(&[&["The lamp burns."]]);
-    assert_eq!(carried(&book, 1, 0, ""), no_page());
+fn a_bookmark_without_text_keeps_its_place() {
+    let book = book(&[&["The lamp burns."], &["The tide."]]);
+    for (offset, block) in [(0, 0), (16, 0), (17, 3), (900, 2)] {
+        let kept = carried_block(&book, 1, offset, block, "");
+        assert_eq!(kept, block_at(1, offset, block));
+    }
 }
 
 #[test]
@@ -87,4 +106,12 @@ fn a_text_across_hidden_text_gives_its_place() {
     let ruby = "The <ruby>lamp<rt>light</rt></ruby> burns.";
     let book = book(&[&["The tide."], &["The boats.", ruby]]);
     assert_eq!(carried(&book, 1, 0, "The lamp burns."), at(2, 11));
+}
+
+#[test]
+fn a_bookmark_at_a_picture_before_a_text_goes_to_that_picture_before_its_text() {
+    let book = book(&[&["The lamp burns."], &["The tide.", "The boats are home."]]);
+    let text = "The boats are home.";
+    assert_eq!(carried_block(&book, 1, 0, 3, text), block_at(2, 10, 3));
+    assert_eq!(carried_block(&book, 2, 10, 3, text), block_at(2, 10, 3));
 }

@@ -32,10 +32,7 @@ fn open_book(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTest
 fn mark(id: &str, offset: u32) -> Bookmark {
     Bookmark {
         id: id.into(),
-        position: ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset,
-        },
+        position: ReadingPosition::new("c.xhtml".into(), offset),
         title: Some("Chapter 1".into()),
         text: "Some discouragement".into(),
         created: Timestamp::now(),

@@ -18,6 +18,7 @@ fn bookmark_event(book: BookId, bookmark: Bookmark) -> Event {
         id: bookmark.id,
         chapter: bookmark.position.chapter,
         offset: bookmark.position.offset,
+        block: bookmark.position.block,
         title: bookmark.title,
         text: bookmark.text,
         created: bookmark.created,

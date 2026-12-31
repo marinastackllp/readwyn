@@ -18,10 +18,7 @@ fn a_queued_bookmark_with_a_long_entry_title_reaches_the_other_mac() {
     other.keep(&offline, book);
 
     let reader = offline.open_reader(library, book).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: reader.toc[0].offset,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), reader.toc[0].offset);
     let made = offline.queue_bookmark(library, book, &position).unwrap();
     assert!(made.title.is_some_and(|title| title.len() > LIMIT));
     offline.close_reader(library, book);

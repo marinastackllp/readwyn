@@ -126,10 +126,10 @@ fn the_current_library_wins_over_a_library_where_the_reader_read_it_later() {
 
 fn read_some(env: &Env, library: &LibraryId, book: BookId, share: u32) {
     let reader = env.core.open_reader(library, book).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: reader.chapter_lengths[0] * share / 100,
-    };
+    let position = ReadingPosition::new(
+        reader.chapters[0].clone(),
+        reader.chapter_lengths[0] * share / 100,
+    );
     env.core
         .set_reading_position(library, book, &position)
         .unwrap();
@@ -613,10 +613,9 @@ fn an_add_stores_the_place_of_a_reader_that_closed_before_its_end() {
         let home = env.core.create_library("Home").unwrap().id;
         let file = outside(env.core.open_file(&env.file(name, &bytes), None).unwrap());
         let place = match &file.content {
-            FileContent::Book(book) => ReadingPosition {
-                chapter: book.chapters[0].clone(),
-                offset: book.chapter_lengths[0] / 2,
-            },
+            FileContent::Book(book) => {
+                ReadingPosition::new(book.chapters[0].clone(), book.chapter_lengths[0] / 2)
+            }
             FileContent::Comic(comic) => comic.position_of(2),
         };
         let add = |library: &LibraryId, place: &ReadingPosition| {
@@ -666,9 +665,11 @@ fn the_last_place_of_a_file_that_opens_again_after_its_add_replaces_only_its_own
         // A book at its last place is read.
         let places: Vec<ReadingPosition> = match &file.content {
             FileContent::Book(book) => (1..=5)
-                .map(|part| ReadingPosition {
-                    chapter: book.chapters.last().unwrap().clone(),
-                    offset: book.chapter_lengths.last().unwrap() * part / 5,
+                .map(|part| {
+                    ReadingPosition::new(
+                        book.chapters.last().unwrap().clone(),
+                        book.chapter_lengths.last().unwrap() * part / 5,
+                    )
                 })
                 .collect(),
             FileContent::Comic(comic) => [1, 2, 3, 4, 5].map(|at| comic.position_of(at)).into(),
@@ -708,10 +709,7 @@ fn the_last_place_of_a_file_that_opens_again_after_its_add_replaces_only_its_own
         }
 
         let start = match &file.content {
-            FileContent::Book(book) => ReadingPosition {
-                chapter: book.chapters[0].clone(),
-                offset: 0,
-            },
+            FileContent::Book(book) => ReadingPosition::new(book.chapters[0].clone(), 0),
             FileContent::Comic(comic) => comic.position_of(0),
         };
         for place in [&places[4], &start, &places[2]] {
@@ -744,9 +742,11 @@ fn finished_by_another_reader(check: impl Fn(&Env, &AttachRequest, &FileContent)
         let file = outside(env.core.open_file(&env.file(name, &bytes), None).unwrap());
         let (end, middle, last) = match &file.content {
             FileContent::Book(book) => {
-                let at = |part| ReadingPosition {
-                    chapter: book.chapters.last().unwrap().clone(),
-                    offset: book.chapter_lengths.last().unwrap() * part / 5,
+                let at = |part| {
+                    ReadingPosition::new(
+                        book.chapters.last().unwrap().clone(),
+                        book.chapter_lengths.last().unwrap() * part / 5,
+                    )
                 };
                 (at(5), at(2), at(4))
             }

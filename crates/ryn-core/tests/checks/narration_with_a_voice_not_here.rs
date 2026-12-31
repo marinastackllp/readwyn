@@ -53,10 +53,7 @@ fn a_chosen_voice_that_is_not_here_does_not_stop_the_narration() {
             library: lib.clone(),
             book,
         },
-        from: ReadingPosition {
-            chapter: opened.chapters[0].clone(),
-            offset: 0,
-        },
+        from: ReadingPosition::new(opened.chapters[0].clone(), 0),
         word: false,
         chapters: opened.chapters,
         language: opened.language,

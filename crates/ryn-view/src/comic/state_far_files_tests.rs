@@ -33,10 +33,7 @@ fn a_new_spread_forgets_the_files_of_far_pages_but_not_of_bookmarks() {
     let mut state = state(100);
     state.comic.bookmarks.push(Bookmark {
         id: "b".into(),
-        position: ReadingPosition {
-            chapter: "p0.png".into(),
-            offset: 0,
-        },
+        position: ReadingPosition::new("p0.png".into(), 0),
         title: None,
         text: String::new(),
         created: Timestamp(0),

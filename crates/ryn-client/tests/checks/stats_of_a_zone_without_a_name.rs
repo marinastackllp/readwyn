@@ -24,10 +24,7 @@ fn stats_count_in_the_local_time_of_a_copied_zone_file() {
     let chapter = mac.client.open_reader(&library, book).unwrap().chapters[0].clone();
     for offset in 1..=6 {
         clock.advance(60);
-        let position = ReadingPosition {
-            chapter: chapter.clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(chapter.clone(), offset);
         mac.client
             .set_reading_position(&library, book, &position)
             .unwrap();

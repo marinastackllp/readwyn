@@ -185,10 +185,8 @@ fn the_end_of_the_app_stores_the_remove_of_a_bookmark_that_did_not_run() {
         }
     }
     fn removed(fake: &Fake) -> Stored {
-        fake.details.lock().unwrap()[0].bookmarks = vec![mark(ReadingPosition {
-            chapter: "any".into(),
-            offset: 0,
-        })];
+        fake.details.lock().unwrap()[0].bookmarks =
+            vec![mark(ReadingPosition::new("any".into(), 0))];
         of_book(fake, |detail| match detail.bookmarks.is_empty() {
             true => vec!["removed".into()],
             false => Vec::new(),
@@ -202,10 +200,7 @@ fn the_end_of_the_app_stores_the_remove_of_a_bookmark_that_did_not_run() {
                 let stored = removed(&fake);
                 let chapter = chapter(PROSE, PARAGRAPHS, vec![]);
                 let mut book = reader_book("Middlemarch", &chapter, 1);
-                book.bookmarks = vec![mark(ReadingPosition {
-                    chapter: "c.xhtml".into(),
-                    offset: 0,
-                })];
+                book.bookmarks = vec![mark(ReadingPosition::new("c.xhtml".into(), 0))];
                 let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
                 in_reader(&view, vcx, |r, cx| r.toggle_bookmark(cx));
                 (view, vcx, stored)

@@ -406,10 +406,7 @@ pub fn add_reading_time_between(
             core.set_reading_position(
                 &library.id,
                 book,
-                &ryn_api::ReadingPosition {
-                    chapter: chapter.clone(),
-                    offset: page as u32 * 30,
-                },
+                &ryn_api::ReadingPosition::new(chapter.clone(), page as u32 * 30),
             )
             .map_err(|e| e.message)?;
         }

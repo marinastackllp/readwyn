@@ -24,10 +24,7 @@ fn comic(names: &[&str]) -> ComicBook {
 #[test]
 fn a_position_names_its_page_by_name_then_by_index() {
     let book = comic(&["a.jpg", "b.jpg", "c.jpg"]);
-    let at = |chapter: &str, offset| ReadingPosition {
-        chapter: chapter.into(),
-        offset,
-    };
+    let at = |chapter: &str, offset| ReadingPosition::new(chapter.into(), offset);
     assert_eq!(book.page_of(None), 0);
     assert_eq!(book.page_of(Some(&at("c.jpg", 0))), 2);
     assert_eq!(book.page_of(Some(&at("gone.jpg", 1))), 1);
@@ -38,10 +35,7 @@ fn a_position_names_its_page_by_name_then_by_index() {
 fn mark(id: &str, chapter: &str, offset: u32, created: i64) -> Bookmark {
     Bookmark {
         id: id.into(),
-        position: ReadingPosition {
-            chapter: chapter.into(),
-            offset,
-        },
+        position: ReadingPosition::new(chapter.into(), offset),
         title: None,
         text: String::new(),
         created: Timestamp(created),

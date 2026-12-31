@@ -5,6 +5,7 @@ use ryn_api::{BookMatch, MatchContext};
 
 use super::*;
 
+use ryn_view::reader::blocks::Spot;
 use ryn_view::reader::find::FindStart;
 pub use ryn_view::reader::find::{Find, chunks};
 use ryn_view::reader::model::KeptFor;
@@ -249,19 +250,19 @@ impl ReaderView {
         Some(text!("reader-back-kept", place = back.place.as_str()))
     }
 
-    pub(super) fn jump_to(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
-        if let Some(back) = self.model.keep_place(KeptFor::Jump, chapter, offset).back {
+    pub(super) fn jump_to(&mut self, to: Spot, cx: &mut Context<Self>) {
+        if let Some(back) = self.model.keep_place_for(KeptFor::Jump, to).back {
             self.model.say(text!(
                 "reader-back-offered",
                 place = back.place.as_str(),
                 shortcut = crate::keys::label("⌘[")
             ));
         }
-        self.go_to(chapter, offset, cx);
+        self.go_to_spot(to, cx);
     }
 
     pub fn back_place(&self) -> Option<(u32, u32)> {
-        self.model.place.back_to
+        self.model.place.back_to.map(Spot::text_place)
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
@@ -298,7 +299,7 @@ impl ReaderView {
 
     pub(super) fn place_text(&self, chapter: u32, offset: u32, percent: f32) -> String {
         self.model
-            .place_text(&self.page_counts(), chapter, offset, percent)
+            .place_text(&self.page_counts(), Spot::text(chapter, offset), percent)
     }
 
     pub fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {

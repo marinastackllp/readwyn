@@ -18,10 +18,7 @@ const NO_WORD: Step = |cx, fake, close| toggle_word(cx, fake, true, close);
 const NEW_BOOKMARK: Step = |cx, fake, close| toggle_book_bookmark(cx, fake, Vec::new(), close);
 
 const NO_BOOKMARK: Step = |cx, fake, close| {
-    let first = ReadingPosition {
-        chapter: "c.xhtml".into(),
-        offset: 0,
-    };
+    let first = ReadingPosition::new("c.xhtml".into(), 0);
     toggle_book_bookmark(cx, fake, vec![bookmark(first)], close)
 };
 

@@ -161,7 +161,8 @@ fn the_way_back_of_a_jump_stores_the_kept_place() {
         assert!(model.keep_place(KeptFor::Jump, 0, 65).back.is_some());
         model.go_to(0, 65);
         frame(&mut model, geometry_of(view)).expect("the place of the jump");
-        let (chapter, offset) = model.place.back_to.take().expect("a kept place");
+        let back = model.place.back_to.take().expect("a kept place");
+        let (chapter, offset) = back.text_place();
         model.go_to(chapter, offset);
         assert_eq!(at_quit(&mut model), at("c0.xhtml", 20), "{view:?}");
 
@@ -182,7 +183,7 @@ fn a_search_before_the_frame_of_a_jump_keeps_the_place_of_the_jump() {
         let mut model = reading(view);
         model.go_to(0, 45);
         model.keep_place(KeptFor::Look, 0, 5);
-        assert_eq!(model.place.back_to, Some((0, 45)), "{view:?}");
+        assert_eq!(model.place.back_to, Some((0, 45).into()), "{view:?}");
     }
 }
 
@@ -206,10 +207,7 @@ fn new_text_settings_before_the_frame_of_a_jump_keep_the_place_of_the_jump() {
 fn a_book_that_closes_before_its_first_frame_keeps_its_stored_place() {
     for chapter in ["c1.xhtml", "gone.xhtml"] {
         for end in ENDS {
-            let position = ReadingPosition {
-                chapter: chapter.into(),
-                offset: 30,
-            };
+            let position = ReadingPosition::new(chapter.into(), 30);
             let book = ReaderBook {
                 position: Some(position),
                 ..model(ReaderSettings::default(), 100.0).doc.book
@@ -226,10 +224,7 @@ fn a_bookmark_of_the_first_page_stays_while_a_jump_waits_for_its_frame() {
     let mut model = reading(ReadingView::Pages);
     model.doc.book.bookmarks = vec![Bookmark {
         id: "first".into(),
-        position: ReadingPosition {
-            chapter: "c0.xhtml".into(),
-            offset: 0,
-        },
+        position: ReadingPosition::new("c0.xhtml".into(), 0),
         title: None,
         text: String::new(),
         created: Timestamp(0),

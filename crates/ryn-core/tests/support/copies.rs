@@ -53,10 +53,7 @@ impl Env {
         offset: u32,
     ) -> ReadingPosition {
         let reader = self.core.open_reader(lib, book).unwrap();
-        let place = ReadingPosition {
-            chapter: reader.chapters[chapter].clone(),
-            offset,
-        };
+        let place = ReadingPosition::new(reader.chapters[chapter].clone(), offset);
         self.core.set_reading_position(lib, book, &place).unwrap();
         self.core.close_reader(lib, book).unwrap();
         place

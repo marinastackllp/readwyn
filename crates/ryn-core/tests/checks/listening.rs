@@ -66,10 +66,7 @@ fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenReques
             library: lib.clone(),
             book,
         },
-        from: ReadingPosition {
-            chapter: opened.chapters[0].clone(),
-            offset: 0,
-        },
+        from: ReadingPosition::new(opened.chapters[0].clone(), 0),
         word: false,
         chapters: opened.chapters,
         language: opened.language,
@@ -1649,10 +1646,7 @@ fn a_full_book_audiobook_plays_after_a_restart() {
                 library: lib.clone(),
                 book,
             },
-            from: ReadingPosition {
-                chapter: reader.chapters[0].clone(),
-                offset: 0,
-            },
+            from: ReadingPosition::new(reader.chapters[0].clone(), 0),
             word: false,
             chapters: reader.chapters,
             language: reader.language,
@@ -1848,10 +1842,7 @@ fn a_seek_to_a_chapter_that_does_not_load_says_why_and_the_voice_reads_on() {
     let before = wait("playing", playing);
     let seek = control(
         &env.core,
-        &ListenControl::Seek(ReadingPosition {
-            chapter: request.chapters[last].clone(),
-            offset: 0,
-        }),
+        &ListenControl::Seek(ReadingPosition::new(request.chapters[last].clone(), 0)),
     );
     let after = env.core.listen_state().unwrap();
     control(&env.core, &ListenControl::Stop).unwrap();
@@ -1874,10 +1865,7 @@ fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest)
             library: lib.clone(),
             book,
         },
-        from: ReadingPosition {
-            chapter: opened.chapters[0].clone(),
-            offset: 0,
-        },
+        from: ReadingPosition::new(opened.chapters[0].clone(), 0),
         word: false,
         chapters: opened.chapters,
         language: opened.language,
@@ -1951,10 +1939,7 @@ fn a_seek_in_a_narrated_book_goes_to_the_part_of_the_place() {
     let offset = ranges[2].start + 3;
     control(
         &env.core,
-        &ListenControl::Seek(ReadingPosition {
-            chapter: request.chapters[1].clone(),
-            offset,
-        }),
+        &ListenControl::Seek(ReadingPosition::new(request.chapters[1].clone(), offset)),
     )
     .unwrap();
     let state = wait("the part of the place", || {
@@ -2172,10 +2157,7 @@ fn a_narrated_book_file_outside_the_libraries_plays_its_narration() {
     let request = ListenRequest {
         listening: ListenTurn::begin().listening,
         source: ListenSource::File(file.id),
-        from: ReadingPosition {
-            chapter: book.chapters[1].clone(),
-            offset: 0,
-        },
+        from: ReadingPosition::new(book.chapters[1].clone(), 0),
         word: false,
         chapters: book.chapters.clone(),
         language: book.language.clone(),
@@ -2368,10 +2350,7 @@ fn said(
         let request = ListenRequest {
             listening: ListenTurn::begin().listening,
             source,
-            from: ReadingPosition {
-                chapter: book.chapters[0].clone(),
-                offset: 0,
-            },
+            from: ReadingPosition::new(book.chapters[0].clone(), 0),
             word: false,
             chapters: book.chapters.clone(),
             language: book.language.clone(),
@@ -2553,10 +2532,7 @@ fn gated(env: &Env, request: &ListenRequest, held: u32) -> (Gate, ryn_core::list
 }
 
 fn at(request: &ListenRequest, chapter: usize) -> ListenControl {
-    ListenControl::Seek(ReadingPosition {
-        chapter: request.chapters[chapter].clone(),
-        offset: 0,
-    })
+    ListenControl::Seek(ReadingPosition::new(request.chapters[chapter].clone(), 0))
 }
 
 fn plays(env: &Env) -> ryn_api::ListenState {

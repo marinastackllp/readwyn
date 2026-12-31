@@ -499,10 +499,7 @@ fn a_reading_mac_changes_reading_data_but_not_books() {
         .unwrap();
     assert_eq!(status_of(&a, &library, book), Some(ReadingStatus::Read));
     let reader = b.client.open_reader(&library, book).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters.last().unwrap().clone(),
-        offset: 1,
-    };
+    let position = ReadingPosition::new(reader.chapters.last().unwrap().clone(), 1);
     b.client
         .set_reading_position(&library, book, &position)
         .unwrap();
@@ -631,10 +628,7 @@ fn the_spoiler_flag_the_notebook_search_and_the_time_left_reach_another_mac() {
     assert!(!there.is_empty());
     assert_eq!(here, there);
     let reader = b.client.open_reader(&library, book).unwrap();
-    let start = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 0,
-    };
+    let start = ReadingPosition::new(reader.chapters[0].clone(), 0);
     let left = b.client.reading_time_left(&library, book, &start).unwrap();
     assert_eq!(left.words_per_minute, 250);
     assert!(left.book_seconds.is_some_and(|s| s > 0));
@@ -707,10 +701,7 @@ fn a_reading_mac_sets_and_removes_a_bookmark() {
     let comic = a.add_comic(&library);
     b.pair_with(&a, Level::Reading);
     let reader = b.client.open_reader(&library, book).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 0,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 0);
     let made = b.client.add_bookmark(&library, book, &position).unwrap();
     assert_eq!(
         a.client.book(&library, book).unwrap().bookmarks,
@@ -830,10 +821,7 @@ fn a_mark_in_an_open_book_waits_in_the_queue_when_the_other_mac_goes_away() {
         b.client.reader_chapter(&library, book, 0).unwrap();
         running.release();
 
-        let place = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset: 1,
-        };
+        let place = ReadingPosition::new(reader.chapters[0].clone(), 1);
         let bookmark = || b.client.add_bookmark(&library, book, &place).unwrap();
         let highlight = || b.client.create_highlight(&library, book, &new).unwrap();
         let (bookmark, highlight) = if highlight_first {
@@ -897,10 +885,7 @@ fn a_mark_in_an_open_book_is_stored_once_after_the_answer_of_the_other_mac_was_l
             assert!(made.page.is_some(), "{made:?}");
             made.id
         } else {
-            let place = ReadingPosition {
-                chapter: reader.chapters[0].clone(),
-                offset: 1,
-            };
+            let place = ReadingPosition::new(reader.chapters[0].clone(), 1);
             b.client.add_bookmark(&library, book, &place).unwrap().id
         };
         assert!(marks().contains(&made), "Mac A stored the mark");
@@ -958,10 +943,7 @@ fn a_guest_mac_reads_and_changes_nothing() {
     let before = a.client.book(&library, book).unwrap();
     let reader = b.client.open_reader(&library, book).unwrap();
     b.client.reader_chapter(&library, book, 0).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters.last().unwrap().clone(),
-        offset: 1,
-    };
+    let position = ReadingPosition::new(reader.chapters.last().unwrap().clone(), 1);
     let into = ImportInto::NewLibrary("X".into());
     let calibre = Some(a.paths.home.join("Calibre Library"));
     let client = &b.client;
@@ -1510,7 +1492,7 @@ fn a_change_that_a_switch_passes_keeps_the_open_book_of_the_mac_of_now() {
     let turn_page = |offset| {
         clock.advance(60);
         let chapter = reader.chapters[0].clone();
-        let position = ReadingPosition { chapter, offset };
+        let position = ReadingPosition::new(chapter, offset);
         b.client.set_reading_position(&library, book, &position)
     };
     b.pair_with(&a, Level::Reading);
@@ -2244,10 +2226,7 @@ fn a_book_available_offline_reads_while_the_other_mac_is_away() {
     assert_eq!(b.client.connection().unwrap().state, LinkState::Unreachable);
     let reader = b.client.open_reader(&library, book).unwrap();
     b.client.reader_chapter(&library, book, 0).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters.last().unwrap().clone(),
-        offset: 1,
-    };
+    let position = ReadingPosition::new(reader.chapters.last().unwrap().clone(), 1);
     b.client
         .set_reading_position(&library, book, &position)
         .unwrap();
@@ -2347,10 +2326,7 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
         .add_bookmark(
             &library,
             book,
-            &ReadingPosition {
-                chapter: chapters[chapter as usize].clone(),
-                offset: 0,
-            },
+            &ReadingPosition::new(chapters[chapter as usize].clone(), 0),
         )
         .unwrap();
     assert!(b.client.pending_changes().unwrap().is_empty());
@@ -3143,10 +3119,7 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
     let reader = b.client.open_reader(&library, book).unwrap();
     b.client.reader_chapter(&library, book, 0).unwrap();
     for offset in [1, 2] {
-        let position = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset,
-        };
+        let position = ReadingPosition::new(reader.chapters[0].clone(), offset);
         b.client
             .set_reading_position(&library, book, &position)
             .unwrap();
@@ -3178,10 +3151,7 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
         .create_highlight(&library, book, &highlight(20))
         .unwrap();
     b.client.delete_highlight(&library, book, &gone.id).unwrap();
-    let place = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 7,
-    };
+    let place = ReadingPosition::new(reader.chapters[0].clone(), 7);
     let mark = b.client.add_bookmark(&library, book, &place).unwrap();
     b.client.remove_bookmark(&library, book, &mark.id).unwrap();
     b.client.close_reader(&library, book).unwrap();
@@ -3667,10 +3637,7 @@ fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
         .set_status(&away, away_book, Some(ReadingStatus::DidNotFinish))
         .unwrap();
     let reader = b.client.open_reader(&library, book).unwrap();
-    let turned = ReadingPosition {
-        chapter: reader.chapters.last().unwrap().clone(),
-        offset: 1,
-    };
+    let turned = ReadingPosition::new(reader.chapters.last().unwrap().clone(), 1);
     b.client
         .set_reading_position(&library, book, &turned)
         .unwrap();
@@ -4104,10 +4071,7 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
             library: library.clone(),
             book,
         },
-        from: ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset: 0,
-        },
+        from: ReadingPosition::new(reader.chapters[0].clone(), 0),
         chapters: reader.chapters,
         word: false,
         language: Some("de".into()),
@@ -4171,10 +4135,7 @@ fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy()
             library: library.clone(),
             book,
         },
-        from: ReadingPosition {
-            chapter: reader.chapters.last().unwrap().clone(),
-            offset: 0,
-        },
+        from: ReadingPosition::new(reader.chapters.last().unwrap().clone(), 0),
         chapters: reader.chapters,
         word: false,
         language: Some("eng".into()),
@@ -5876,10 +5837,7 @@ fn an_offline_copy_keeps_its_reading_values_as_a_guest() {
     let file = epub(&a.paths.home, "A book that somebody reads");
     let book = a.client.add_books(&library, &[file]).unwrap().added[0];
     let reader = a.client.open_reader(&library, book).unwrap();
-    let place = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 9,
-    };
+    let place = ReadingPosition::new(reader.chapters[0].clone(), 9);
     a.client
         .set_reading_position(&library, book, &place)
         .unwrap();
@@ -5901,10 +5859,7 @@ fn an_offline_copy_takes_the_bookmarks_that_a_guest_sees() {
     a.client.set_guest_sees(sees).unwrap();
     let reader = a.client.open_reader(&library, book).unwrap();
     let add = |offset| {
-        let place = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset,
-        };
+        let place = ReadingPosition::new(reader.chapters[0].clone(), offset);
         a.client.add_bookmark(&library, book, &place).unwrap()
     };
     let first = add(0);
@@ -5941,10 +5896,7 @@ fn keeps_its_notes_as_a_guest(
     noted(a, library, book, &id, (None, OLDER));
     // An open book on the other Mac would make its copy again in a thread.
     let reader = a.client.open_reader(library, book).unwrap();
-    let place = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 3,
-    };
+    let place = ReadingPosition::new(reader.chapters[0].clone(), 3);
     a.client.add_bookmark(library, book, &place).unwrap();
     a.client.close_reader(library, book).unwrap();
     b.client.libraries().unwrap();
@@ -6044,10 +5996,7 @@ fn kept_at_a_place() -> (Mac, Mac, Relay, LibraryId, BookId) {
 
 fn turn_to(mac: &Mac, library: &LibraryId, book: BookId, offset: u32) {
     let reader = mac.client.open_reader(library, book).unwrap();
-    let place = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset,
-    };
+    let place = ReadingPosition::new(reader.chapters[0].clone(), offset);
     mac.client
         .set_reading_position(library, book, &place)
         .unwrap();
@@ -6253,10 +6202,7 @@ fn a_late_answer_of_a_check_replaces_no_page_turn_of_a_book_that_opened_meanwhil
     asks();
     // The copy of the reader has its place now, not after the page turn. The check still waits.
     wait_until("the copy of the reader", || b.client.copy_threads() == 1);
-    let place = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 63,
-    };
+    let place = ReadingPosition::new(reader.chapters[0].clone(), 63);
     b.client
         .set_reading_position(&library, book, &place)
         .unwrap();
@@ -6282,10 +6228,7 @@ fn a_reader_whose_copy_loses_the_connection_leaves_the_newest_place_in_the_copy(
         asks();
         wait_until("the late answer", || relay.late.lock().unwrap().is_none());
         if has_copy {
-            let place = ReadingPosition {
-                chapter: reader.chapters[0].clone(),
-                offset: 63,
-            };
+            let place = ReadingPosition::new(reader.chapters[0].clone(), 63);
             b.client
                 .set_reading_position(&library, book, &place)
                 .unwrap();
@@ -6610,10 +6553,7 @@ fn a_late_place_of_a_reader_stays_with_its_mac() {
     };
     let turn: Step = |macs| {
         let reader = macs.a.client.reader_book(&macs.library, macs.book).unwrap();
-        let place = ReadingPosition {
-            chapter: reader.chapters[0].clone(),
-            offset: 40,
-        };
+        let place = ReadingPosition::new(reader.chapters[0].clone(), 40);
         let client = &macs.b.client;
         client
             .set_reading_position(&macs.library, macs.book, &place)
@@ -6665,10 +6605,7 @@ fn the_place_of_an_added_file_that_is_stored_during_a_switch_waits_for_its_mac()
     let on_a = || macs.a.client.reader_book(library, book).unwrap();
     let mut left = on_a();
     assert_eq!(left.position, None);
-    left.position = Some(ReadingPosition {
-        chapter: left.chapters[0].clone(),
-        offset: 12,
-    });
+    left.position = Some(ReadingPosition::new(left.chapters[0].clone(), 12));
     let add = PlaceOfAdd::default();
     add.begin(true);
     let target = BookTarget {
@@ -6840,10 +6777,7 @@ fn a_save_after_a_refused_one_replaces_the_note_that_the_user_replaced() {
 }
 
 fn place_in(reader: &ryn_api::ReaderBook, offset: u32) -> ReadingPosition {
-    ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset,
-    }
+    ReadingPosition::new(reader.chapters[0].clone(), offset)
 }
 
 fn check_until_settled(a: &Mac, b: &Mac) {

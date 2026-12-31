@@ -88,7 +88,7 @@ impl Reading {
             chapter_lengths: lengths.to_vec(),
             position: stored
                 .clone()
-                .map(|(chapter, offset)| ReadingPosition { chapter, offset }),
+                .map(|(chapter, offset)| ReadingPosition::new(chapter, offset)),
             ..book()
         };
         let mut reading = Reading {

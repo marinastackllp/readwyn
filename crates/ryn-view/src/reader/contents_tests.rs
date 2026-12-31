@@ -158,6 +158,8 @@ fn the_page_is_exact_in_a_far_chapter_that_the_counting_laid_out() {
         1,
         CountedChapter {
             starts: vec![0, 10, 20, 90],
+            marks: Vec::new(),
+            openings: Vec::new(),
             notes: vec![],
         },
     );
@@ -165,8 +167,8 @@ fn the_page_is_exact_in_a_far_chapter_that_the_counting_laid_out() {
     assert_eq!(model.page_of(&counts, 1, 15), Some(4));
     assert_eq!(model.page_of(&counts, 1, 50), Some(5));
     assert_eq!(model.page_of(&counts, 1, 95), Some(6));
-    assert_eq!(model.page_place(5), Some((1, 20)));
-    assert_eq!(model.page_place(6), Some((1, 90)));
+    assert_eq!(model.page_place(5), Some((1, 20).into()));
+    assert_eq!(model.page_place(6), Some((1, 90).into()));
 }
 
 #[test]

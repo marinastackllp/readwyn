@@ -19,10 +19,7 @@ fn page(start: u32, end: u32) -> Arc<Page> {
 fn mark(offset: u32) -> Bookmark {
     Bookmark {
         id: offset.to_string(),
-        position: ReadingPosition {
-            chapter: "c".into(),
-            offset,
-        },
+        position: ReadingPosition::new("c".into(), offset),
         title: None,
         text: String::new(),
         created: Timestamp(0),

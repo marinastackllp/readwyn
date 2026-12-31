@@ -16,10 +16,7 @@ fn the_first_pages_of_a_book_start_a_read() {
 
     let offset = (total / 200).clamp(1, book.chapter_lengths[0]);
     assert!(u64::from(offset) * 100 < u64::from(total));
-    let position = ReadingPosition {
-        chapter: book.chapters[0].clone(),
-        offset,
-    };
+    let position = ReadingPosition::new(book.chapters[0].clone(), offset);
     env.core
         .set_reading_position(&lib, PIRANESI, &position)
         .unwrap();

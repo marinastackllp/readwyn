@@ -59,10 +59,7 @@ fn heard_during_a_failed_load(
     };
     let backend = Arc::new(Reads::default());
     *backend.failing.lock().unwrap() = Some(chapter);
-    let position = ReadingPosition {
-        chapter: path_of(chapter),
-        offset: from * 5,
-    };
+    let position = ReadingPosition::new(path_of(chapter), from * 5);
     let (screen, cx) = opened_at(cx, backend.clone(), settings, Some(position));
     let reader = screen.read_with(cx, |screen, _| screen.reader.clone());
     speak(&backend, chapter, from);

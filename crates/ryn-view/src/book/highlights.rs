@@ -213,7 +213,7 @@ impl ReaderLayoutPages {
                     chapter,
                     CountedChapter {
                         starts,
-                        notes: Vec::new(),
+                        ..CountedChapter::default()
                     },
                 ))
             })

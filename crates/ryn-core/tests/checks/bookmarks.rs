@@ -5,10 +5,7 @@ use ryn_api::{BookId, Bookmark, ErrorKind, LibraryId, ReaderBook, ReadingPositio
 const PIRANESI: BookId = BookId(7);
 
 fn place(reader: &ReaderBook, chapter: usize, offset: u32) -> ReadingPosition {
-    ReadingPosition {
-        chapter: reader.chapters[chapter].clone(),
-        offset,
-    }
+    ReadingPosition::new(reader.chapters[chapter].clone(), offset)
 }
 
 fn marks(env: &Env, lib: &LibraryId) -> Vec<Bookmark> {
@@ -52,12 +49,14 @@ fn a_bookmark_is_still_there_after_a_restart() {
     let mut env = Env::new();
     let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
-    let made = env
-        .core
-        .add_bookmark(&lib, PIRANESI, &place(&reader, 0, 40))
-        .unwrap();
+    let position = ReadingPosition {
+        block: 3,
+        ..place(&reader, 0, 40)
+    };
+    let made = env.core.add_bookmark(&lib, PIRANESI, &position).unwrap();
     env.core.close_reader(&lib, PIRANESI).unwrap();
     env.restart();
+    assert_eq!(made.position, position);
     assert_eq!(marks(&env, &lib), [made]);
 }
 
@@ -67,21 +66,24 @@ fn the_reader_gets_the_bookmarks_in_reading_order() {
     let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(reader.chapters.len() >= 2);
-    for (chapter, offset) in [(1, 0), (0, 90), (0, 10)] {
-        env.core
-            .add_bookmark(&lib, PIRANESI, &place(&reader, chapter, offset))
-            .unwrap();
+    for (chapter, offset, block) in [(1, 0, 0), (0, 90, 2), (0, 90, 1), (0, 10, 3)] {
+        let position = ReadingPosition {
+            block,
+            ..place(&reader, chapter, offset)
+        };
+        env.core.add_bookmark(&lib, PIRANESI, &position).unwrap();
     }
-    let places: Vec<(String, u32)> = marks(&env, &lib)
+    let places: Vec<(String, u32, u32)> = marks(&env, &lib)
         .into_iter()
-        .map(|b| (b.position.chapter, b.position.offset))
+        .map(|b| (b.position.chapter, b.position.offset, b.position.block))
         .collect();
     assert_eq!(
         places,
         [
-            (reader.chapters[0].clone(), 10),
-            (reader.chapters[0].clone(), 90),
-            (reader.chapters[1].clone(), 0),
+            (reader.chapters[0].clone(), 10, 3),
+            (reader.chapters[0].clone(), 90, 1),
+            (reader.chapters[0].clone(), 90, 2),
+            (reader.chapters[1].clone(), 0, 0),
         ]
     );
 }
@@ -107,10 +109,7 @@ fn a_place_in_no_chapter_of_the_book_is_refused() {
     let env = Env::new();
     let lib = env.imported_books(&[PIRANESI]);
     env.core.open_reader(&lib, PIRANESI).unwrap();
-    let position = ReadingPosition {
-        chapter: "no/such/chapter.xhtml".into(),
-        offset: 0,
-    };
+    let position = ReadingPosition::new("no/such/chapter.xhtml".into(), 0);
     let error = env
         .core
         .add_bookmark(&lib, PIRANESI, &position)

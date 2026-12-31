@@ -766,10 +766,7 @@ fn a_highlight_with_a_place_moves_the_start_of_the_reader() {
     at.chapter_progress = 0.5;
     assert_eq!(
         open_place(&reader_book(), Some(&at), &[]),
-        Some(ReadingPosition {
-            chapter: "two.xhtml".into(),
-            offset: 100,
-        })
+        Some(ReadingPosition::new("two.xhtml".into(), 100))
     );
 }
 

@@ -33,6 +33,7 @@ fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
             lines: vec![],
             images: vec![],
             rules: vec![],
+            marks: Vec::new(),
             start: p * 10,
             end: (p + 1) * 10,
             height: 100.0,

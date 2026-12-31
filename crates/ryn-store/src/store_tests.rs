@@ -1208,6 +1208,7 @@ fn bookmark(book: u64, id: &str, offset: u32, created: i64) -> Event {
         id: id.into(),
         chapter: "text/ch1.xhtml".into(),
         offset,
+        block: 0,
         title: Some("Chapter I".into()),
         text: "Two hours later".into(),
         created: Timestamp(created),
@@ -1241,20 +1242,14 @@ fn a_bookmark_keeps_its_place_and_goes_with_its_record() {
         [
             ryn_api::Bookmark {
                 id: "a".into(),
-                position: ryn_api::ReadingPosition {
-                    chapter: "text/ch1.xhtml".into(),
-                    offset: 10,
-                },
+                position: ryn_api::ReadingPosition::new("text/ch1.xhtml".into(), 10),
                 title: Some("Chapter I".into()),
                 text: "Two hours later".into(),
                 created: Timestamp(1000),
             },
             ryn_api::Bookmark {
                 id: "b".into(),
-                position: ryn_api::ReadingPosition {
-                    chapter: "text/ch1.xhtml".into(),
-                    offset: 91,
-                },
+                position: ryn_api::ReadingPosition::new("text/ch1.xhtml".into(), 91),
                 title: Some("Chapter I".into()),
                 text: "Two hours later".into(),
                 created: Timestamp(2000),
@@ -1269,10 +1264,7 @@ fn bookmarks_survive_a_restart_a_rebuild_and_a_compaction() {
     let mut store = open(&d);
     let page = ryn_api::Bookmark {
         id: "page of a comic".into(),
-        position: ryn_api::ReadingPosition {
-            chapter: "Issue 1/page10.jpg".into(),
-            offset: 9,
-        },
+        position: ryn_api::ReadingPosition::new("Issue 1/page10.jpg".into(), 9),
         title: None,
         text: String::new(),
         created: Timestamp(2000),
@@ -1287,6 +1279,7 @@ fn bookmarks_survive_a_restart_a_rebuild_and_a_compaction() {
                 id: page.id.clone(),
                 chapter: page.position.chapter.clone(),
                 offset: page.position.offset,
+                block: 0,
                 title: None,
                 text: String::new(),
                 created: page.created,

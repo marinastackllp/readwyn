@@ -125,14 +125,13 @@ impl ComicBook {
     }
 
     pub fn position_of(&self, index: usize) -> ReadingPosition {
-        ReadingPosition {
-            chapter: self
-                .pages
+        ReadingPosition::new(
+            self.pages
                 .get(index)
                 .map(|p| p.name.clone())
                 .unwrap_or_default(),
-            offset: index as u32,
-        }
+            index as u32,
+        )
     }
 
     pub fn marked_page(&self, position: &ReadingPosition) -> Option<usize> {

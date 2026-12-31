@@ -42,10 +42,7 @@ impl PartialBackend for Calls {
 #[test]
 fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
     let library = LibraryId("lib".into());
-    let position = |offset| ReadingPosition {
-        chapter: "ch1.xhtml".into(),
-        offset,
-    };
+    let position = |offset| ReadingPosition::new("ch1.xhtml".into(), offset);
     let close = BookClose {
         note: None,
         save: Some(PositionRequest {

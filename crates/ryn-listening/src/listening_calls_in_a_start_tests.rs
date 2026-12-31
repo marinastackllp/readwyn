@@ -95,10 +95,7 @@ impl Room {
                 library: LibraryId("library".to_owned()),
                 book: BookId(1),
             },
-            from: ReadingPosition {
-                chapter: "chapter1.xhtml".to_owned(),
-                offset: 0,
-            },
+            from: ReadingPosition::new("chapter1.xhtml".to_owned(), 0),
             word: false,
             chapters: vec!["chapter1.xhtml".to_owned()],
             language: Some("en".to_owned()),

@@ -30,6 +30,7 @@ fn model(per: usize) -> ReaderModel {
             lines: vec![],
             images: vec![],
             rules: vec![],
+            marks: Vec::new(),
             start: p * 10,
             end: (p + 1) * 10,
             height: 100.0,
@@ -326,8 +327,7 @@ fn the_end_of_the_chapter_shows_on_its_last_page() {
 #[test]
 fn only_a_reading_on_keeps_the_end_of_a_finished_book() {
     let end = Some(ReadPlace {
-        chapter: 1,
-        offset: 100,
+        at: (1, 100).into(),
         end: true,
     });
     let mut model = model(1);
@@ -361,8 +361,7 @@ fn only_a_reading_on_keeps_the_end_of_a_finished_book() {
 fn a_reading_on_to_a_picture_goes_by_the_pages() {
     let mut model = model(1);
     model.keep_end(Some(ReadPlace {
-        chapter: 1,
-        offset: 100,
+        at: (1, 100).into(),
         end: true,
     }));
     let mut layout = ChapterLayout::clone(&model.pages.layouts[&0]);
@@ -383,8 +382,7 @@ fn a_reading_on_to_a_picture_goes_by_the_pages() {
 #[test]
 fn a_reading_on_goes_from_picture_to_picture_after_a_new_layout() {
     let end = Some(ReadPlace {
-        chapter: 1,
-        offset: 100,
+        at: (1, 100).into(),
         end: true,
     });
     let image = near_the_end_of_the_book(true).pages.layouts[&1]
@@ -431,18 +429,17 @@ fn at_place(chapters: usize, length: u32, place: (u32, u32)) -> ReaderModel {
         chapter_lengths: vec![length; chapters],
         ..doc.book
     };
-    book.position = Some(ryn_api::ReadingPosition {
-        chapter: book.chapters[place.0 as usize].clone(),
-        offset: place.1,
-    });
+    book.position = Some(ryn_api::ReadingPosition::new(
+        book.chapters[place.0 as usize].clone(),
+        place.1,
+    ));
     ReaderModel::new(doc.source, book, doc.settings)
 }
 
 #[test]
 fn a_reading_on_keeps_the_end_of_a_finished_book_that_opens_again() {
     let end = Some(ReadPlace {
-        chapter: 1,
-        offset: 100,
+        at: (1, 100).into(),
         end: true,
     });
     assert_eq!(at_place(2, 100, (1, 100)).end_ahead_of(1, 100), end);

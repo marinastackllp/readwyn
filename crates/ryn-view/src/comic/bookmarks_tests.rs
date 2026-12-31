@@ -13,10 +13,7 @@ fn library() -> LibraryId {
 }
 
 fn place(page: usize) -> ReadingPosition {
-    ReadingPosition {
-        chapter: format!("p{page}.jpg"),
-        offset: page as u32,
-    }
+    ReadingPosition::new(format!("p{page}.jpg"), page as u32)
 }
 
 fn mark(id: &str, page: usize) -> Bookmark {
@@ -173,10 +170,7 @@ fn private_reading_and_a_file_change_no_bookmark() {
 fn a_bookmark_goes_to_the_place_of_its_spread() {
     let mut state = state();
     let mut gone = mark("gone", 0);
-    gone.position = ReadingPosition {
-        chapter: "missing.jpg".into(),
-        offset: 40,
-    };
+    gone.position = ReadingPosition::new("missing.jpg".into(), 40);
     state.comic.set_bookmarks(vec![mark("m3", 3), gone]);
     assert_eq!(state.bookmark_target("m3"), Some(4));
     assert_eq!(state.bookmark_target("gone"), None);
@@ -201,10 +195,7 @@ fn a_row_of_the_list_names_its_page_else_its_title_else_the_comic() {
     assert_eq!(state.bookmark_title(&mark("m1", 3)), "Page 4");
 
     let mut lost = mark("m2", 0);
-    lost.position = ReadingPosition {
-        chapter: "gone.jpg".into(),
-        offset: 99,
-    };
+    lost.position = ReadingPosition::new("gone.jpg".into(), 99);
     assert_eq!(state.bookmark_title(&lost), "The Lantern Keeper");
     lost.title = Some("Chapter 2".into());
     assert_eq!(state.bookmark_title(&lost), "Chapter 2");

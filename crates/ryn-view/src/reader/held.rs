@@ -1,3 +1,5 @@
+use super::blocks::Spot;
+
 /// The way to the place that shows. Until a layout knows if this is the last spread, a turn, a
 /// scroll, or the open can still read the book to its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,8 +18,7 @@ pub enum Arrival {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadPlace {
-    pub chapter: u32,
-    pub offset: u32,
+    pub at: Spot,
     /// A turn, a scroll, or the open showed the last spread of the book: the place is 100 %, and it
     /// is not at the top of the view.
     pub end: bool,
@@ -71,7 +72,8 @@ pub struct PlacedCaret {
 /// that moves one of them alone would store the place before its move.
 #[derive(Debug)]
 pub struct HeldPlace {
-    target: Option<u32>,
+    /// The offset, and the block: see [`Spot`].
+    target: Option<(u32, u32)>,
     /// The start of the view that showed before its layout went. It is old if a layout shows the
     /// place again.
     showed_from: Option<(u32, u32)>,
@@ -85,7 +87,7 @@ pub struct HeldPlace {
     arrival: Arrival,
     /// The place that each new layout shows again. It is not `read`: the page of a jump can start
     /// far before the place of the jump.
-    anchor: Option<(u32, u32)>,
+    anchor: Option<Spot>,
     /// A new layout moved the pages of the anchor, and nothing moved the place since.
     relaid: bool,
     caret: CaretKeep,
@@ -100,16 +102,12 @@ pub struct HeldPlace {
 }
 
 impl HeldPlace {
-    pub fn open(at: Option<(u32, u32)>) -> HeldPlace {
+    pub fn open(at: Option<Spot>) -> HeldPlace {
         HeldPlace {
-            target: at.map(|(_, offset)| offset),
+            target: at.map(|at| (at.offset, at.block)),
             showed_from: None,
             awaited_highlight: None,
-            read: at.map(|(chapter, offset)| ReadPlace {
-                chapter,
-                offset,
-                end: false,
-            }),
+            read: at.map(|at| ReadPlace { at, end: false }),
             arrival: if at.is_some() {
                 Arrival::Shown
             } else {
@@ -126,7 +124,15 @@ impl HeldPlace {
     }
 
     pub fn target(&self) -> Option<u32> {
-        self.target
+        self.target.map(|(offset, _)| offset)
+    }
+
+    pub fn target_in(&self, chapter: u32) -> Option<Spot> {
+        self.target.map(|(offset, block)| Spot {
+            chapter,
+            offset,
+            block,
+        })
     }
 
     pub fn showed_from(&self) -> Option<(u32, u32)> {
@@ -145,7 +151,7 @@ impl HeldPlace {
         self.arrival
     }
 
-    pub fn anchor(&self) -> Option<(u32, u32)> {
+    pub fn anchor(&self) -> Option<Spot> {
         self.anchor
     }
 
@@ -189,8 +195,9 @@ impl HeldPlace {
     }
 
     /// `read`: the reading position, if the jump goes to a place that it holds already.
-    pub fn jump(&mut self, offset: u32, read: Option<ReadPlace>) {
-        self.move_on(Some(offset), read);
+    pub fn jump(&mut self, to: Spot, read: Option<ReadPlace>) {
+        self.move_on(None, read);
+        self.wait_again(to);
         self.arrival = Arrival::Shown;
     }
 
@@ -237,8 +244,7 @@ impl HeldPlace {
 
     /// A move that does not change if the last spread is the end of the book.
     pub fn move_on(&mut self, target: Option<u32>, read: Option<ReadPlace>) {
-        self.target = target;
-        self.showed_from = None;
+        self.wait_for(target);
         self.awaited_highlight = None;
         self.read = read;
         self.anchor = None;
@@ -259,13 +265,13 @@ impl HeldPlace {
 
     /// No move: a layout must show `target`.
     pub fn wait_for(&mut self, target: Option<u32>) {
-        self.target = target;
+        self.target = target.map(|offset| (offset, 0));
         self.showed_from = None;
     }
 
     /// No move: a new layout must show `target` again.
-    pub fn wait_again(&mut self, target: u32) {
-        self.target = Some(target);
+    pub fn wait_again(&mut self, target: Spot) {
+        self.target = Some((target.offset, target.block));
     }
 
     /// No move. `None`: the layout went before, and the start that it left stays.
@@ -274,15 +280,19 @@ impl HeldPlace {
     }
 
     /// No move: the pages of a new layout show the place.
-    pub fn relay(&mut self, chapter: u32, offset: u32) {
-        self.anchor = Some((chapter, offset));
+    pub fn relay(&mut self, at: Spot) {
+        self.anchor = Some(at);
         self.relaid = true;
     }
 
     /// No move: a layout shows the target.
     pub fn reach(&mut self, chapter: u32, offset: u32) {
-        self.target = None;
-        self.anchor = Some((chapter, offset));
+        let block = self.target.take().map_or(0, |(_, block)| block);
+        self.anchor = Some(Spot {
+            chapter,
+            offset,
+            block,
+        });
     }
 
     /// No move: a layout shows the place.

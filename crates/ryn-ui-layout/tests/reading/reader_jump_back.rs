@@ -15,10 +15,7 @@ type Stored = Arc<Mutex<Vec<ReadingPosition>>>;
 fn bookmark(offset: u32) -> Bookmark {
     Bookmark {
         id: "far".into(),
-        position: ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset,
-        },
+        position: ReadingPosition::new("c.xhtml".into(), offset),
         title: Some("Chapter 1".into()),
         text: "Some discouragement".into(),
         created: Timestamp::now(),
@@ -222,10 +219,7 @@ fn open_long_book(
     let chapter = chapter(PROSE, 40, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 0);
     book.chapter_lengths = vec![LONG_BOOK_END];
-    book.position = Some(ReadingPosition {
-        chapter: "c.xhtml".into(),
-        offset,
-    });
+    book.position = Some(ReadingPosition::new("c.xhtml".into(), offset));
     let mut fake = middlemarch();
     fake.reader_settings = settings;
     let positions = fake.positions.clone();
@@ -355,5 +349,5 @@ fn go_to_page_by_its_key_shows_in_its_place_while_the_way_back_shows() {
     press(vcx, "enter");
     settle(vcx);
     let wanted = read_reader(&view, vcx, |r| r.model.page_place(2)).expect("page 2");
-    assert_eq!(caret(&view, vcx), Some(wanted));
+    assert_eq!(caret(&view, vcx), Some(wanted.text_place()));
 }

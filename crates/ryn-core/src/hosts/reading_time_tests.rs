@@ -54,10 +54,7 @@ fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
     let time_read = || time_read(&core, &library, book);
     let mac = SessionOwner::Mac("mac-a".into());
     let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 5,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 5);
     clock.advance(60);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
@@ -101,10 +98,7 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
     let mac = SessionOwner::Mac("mac-a".into());
     let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(60);
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 5,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 5);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     core.end_sessions_of(&mac, &|| false);
@@ -180,10 +174,7 @@ fn a_page_turn_during_the_close_of_the_reader_counts_the_reading_time_once() {
             sent.send(close).unwrap();
         }),
     });
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 5,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 5);
     core.set_reading_position(&library, book, &position)
         .unwrap();
     closed
@@ -206,10 +197,7 @@ fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
     let (_dir, clock, core, library, book) = piranesi();
     let mac = SessionOwner::Mac("mac-a".into());
     let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
-    let position = ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 5,
-    };
+    let position = ReadingPosition::new(reader.chapters[0].clone(), 5);
     clock.advance(60);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();

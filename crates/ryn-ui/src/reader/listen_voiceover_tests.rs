@@ -97,10 +97,7 @@ fn voiceover_at(
     (chapter, offset): (u32, u32),
     test: impl FnOnce(&mut VoiceOver<'_>),
 ) {
-    let place = ryn_api::ReadingPosition {
-        chapter: path_of(chapter),
-        offset,
-    };
+    let place = ryn_api::ReadingPosition::new(path_of(chapter), offset);
     let backend = Arc::new(book);
     *backend.stored.lock().unwrap() = Some(place.clone());
     let settings = ReaderSettings {

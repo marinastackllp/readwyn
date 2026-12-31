@@ -616,10 +616,7 @@ fn an_add_that_opens_a_new_reader_keeps_the_undo_of_the_old_one() {
         let mut cx = TestAppContext::single();
         let mut backend = fake(&[("home", "Home library")]);
         let (book, chapter) = backend.reader.as_mut().expect("the book");
-        book.position = Some(ReadingPosition {
-            chapter: chapter.path.clone(),
-            offset: 0,
-        });
+        book.position = Some(ReadingPosition::new(chapter.path.clone(), 0));
         *backend.add_answer.lock().unwrap() = Some(Ok(AddReport {
             added: vec![BookId(1)],
             ..AddReport::default()

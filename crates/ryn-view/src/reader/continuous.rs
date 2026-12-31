@@ -241,8 +241,7 @@ impl ReaderModel {
     /// starts far before it reads the book again.
     fn stored_end(&self) -> Option<ReadPlace> {
         let read = self.place.held.read()?;
-        let (chapter, offset) = (read.chapter, read.offset);
-        let is_end = (chapter, offset) >= self.end_of_book(true);
+        let is_end = read.at.text_place() >= self.end_of_book(true);
         is_end.then_some(ReadPlace { end: true, ..read })
     }
 

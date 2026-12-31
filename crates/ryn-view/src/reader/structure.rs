@@ -280,7 +280,7 @@ impl KeptTexts {
     }
 }
 
-fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {
+pub(super) fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {
     match block {
         RenderBlock::Text(text) => vec![text],
         RenderBlock::Table { rows, .. } => rows.iter().flatten().flatten().collect(),
