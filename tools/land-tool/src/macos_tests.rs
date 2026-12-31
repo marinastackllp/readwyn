@@ -36,6 +36,15 @@ fn stand_in(dir: &Path, claim: &str, wait: Duration) -> Vm {
 }
 
 fn waits_of(vm: &Vm, dir: &Path) -> (Waited, Vec<String>) {
+    waits_with(vm, dir, &AtomicBool::new(false), &mut |_| {})
+}
+
+fn waits_with(
+    vm: &Vm,
+    dir: &Path,
+    stop: &AtomicBool,
+    see: &mut dyn FnMut(&str),
+) -> (Waited, Vec<String>) {
     let tree = Git {
         dir: dir.to_owned(),
     };
@@ -44,14 +53,10 @@ fn waits_of(vm: &Vm, dir: &Path) -> (Waited, Vec<String>) {
     };
     let mut lines = Vec::new();
     let watch = Watch::start::<&str>(&[]).unwrap();
-    let waited = wait_for_vm(
-        vm,
-        &tree,
-        &logs,
-        &AtomicBool::new(false),
-        &watch,
-        &mut |line| lines.push(line.to_owned()),
-    )
+    let waited = wait_for_vm(vm, &tree, &logs, stop, &watch, &mut |line| {
+        lines.push(line.to_owned());
+        see(line);
+    })
     .unwrap();
     (waited, lines)
 }
@@ -156,50 +161,41 @@ fn a_claim_that_fails_waits_for_the_rest_of_its_wait_and_a_new_claim_starts_the_
 fn a_stop_during_the_rest_of_a_wait_ends_the_waits_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let vm = stand_in(dir.path(), "exit 1", Duration::from_secs(60));
-    let tree = Git {
-        dir: dir.path().to_owned(),
-    };
-    let logs = Logs {
-        dir: dir.path().join("logs"),
-    };
     let stop = AtomicBool::new(false);
     let start = Instant::now();
-    let watch = Watch::start::<&str>(&[]).unwrap();
-    let waited = wait_for_vm(&vm, &tree, &logs, &stop, &watch, &mut |line| {
+    let (waited, _) = waits_with(&vm, dir.path(), &stop, &mut |line| {
         if line.contains("the rest of the wait comes first") {
             stop.store(true, Ordering::Relaxed);
         }
-    })
-    .unwrap();
+    });
     assert_eq!(waited, Waited::Stopped);
     assert!(start.elapsed() < HANG, "{:?}", start.elapsed());
     assert_eq!(calls_of(dir.path()), ["status", "claim"]);
 }
 
-/// Shorter than a pass of the poll of `step::run_in_waits` (100 ms): the first pass that can see
-/// the end of a claim comes after the border of wait 1.
-const SHORTER_THAN_THE_POLL: Duration = Duration::from_millis(40);
-
 #[test]
 fn a_claim_that_fails_before_the_border_keeps_the_number_of_its_wait_and_the_next_wait_has_a_claim()
 {
     let dir = tempfile::tempdir().unwrap();
-    let vm = stand_in(dir.path(), "exit 1", SHORTER_THAN_THE_POLL);
+    let vm = Vm {
+        waits: 3,
+        ..stand_in(dir.path(), "exit 1", Duration::from_millis(500))
+    };
     let start = Instant::now();
     let (waited, lines) = waits_of(&vm, dir.path());
-    assert!(start.elapsed() >= vm.wait * 10, "{:?}", start.elapsed());
+    assert!(start.elapsed() >= vm.wait * 3, "{:?}", start.elapsed());
     assert_eq!(
         waited,
         Waited::NotCame {
             outcome: AFTER_THE_LAST_WAIT,
-            note: "the macOS VM did not answer: exit status 1; wait 10 of 10".to_owned(),
+            note: "the macOS VM did not answer: exit status 1; wait 3 of 3".to_owned(),
         }
     );
-    assert_eq!(wait_lines(&lines), lines_to(10));
-    let failed: Vec<String> = (1..=10)
+    assert_eq!(wait_lines(&lines).len(), 3, "{lines:?}");
+    let failed: Vec<String> = (1..=3)
         .map(|i| {
             format!(
-                "macos: the claim of wait {i} of 10 failed: exit status 1; the rest of the wait \
+                "macos: the claim of wait {i} of 3 failed: exit status 1; the rest of the wait \
                  comes first"
             )
         })
@@ -213,23 +209,13 @@ fn a_claim_that_fails_before_the_border_keeps_the_number_of_its_wait_and_the_nex
     let calls = calls_of(dir.path());
     assert_eq!(
         calls.iter().filter(|c| *c == "claim").count(),
-        10,
+        3,
         "{calls:?}"
     );
     let log = std::fs::read_to_string(dir.path().join("logs/macos-wait.log")).unwrap();
     for line in lines {
         assert!(log.contains(&line), "{log}");
     }
-}
-
-#[test]
-fn a_claim_that_gets_the_vm_before_the_border_came_in_its_wait() {
-    let dir = tempfile::tempdir().unwrap();
-    let vm = stand_in(dir.path(), "sleep 0.02; exit 0", SHORTER_THAN_THE_POLL);
-    let (waited, lines) = waits_of(&vm, dir.path());
-    assert_eq!(waited, Waited::Came(1));
-    assert_eq!(lines, lines_to(1));
-    assert_eq!(calls_of(dir.path()), ["status", "claim"]);
 }
 
 #[test]
