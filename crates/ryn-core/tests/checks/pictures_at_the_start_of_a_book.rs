@@ -10,7 +10,6 @@ use ryn_view::opened::AttachRequest;
 use ryn_view::opened::actions::{add_reader_file, attach_reader};
 use ryn_view::opened::place::PlaceOfAdd;
 
-/// Six pictures before the first text.
 fn picture_book(title: &str) -> Vec<u8> {
     let text = |name| {
         vec![format!(

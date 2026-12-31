@@ -872,7 +872,7 @@ impl ChapterText {
 
     /// Each picture after the last text takes one offset, so its place is not the end. A chapter
     /// without text and pictures has the end 1: at 0, its end would be its start.
-    fn end(&self) -> usize {
+    pub(crate) fn end(&self) -> usize {
         match self.pictures_after_text {
             0 => self.len().max(1),
             pictures => self.offset_after_text() + pictures,
@@ -1955,7 +1955,7 @@ impl BookText {
         Ok(text)
     }
 
-    fn spine_index(&self, path: &str) -> Option<usize> {
+    pub(crate) fn spine_index(&self, path: &str) -> Option<usize> {
         self.spine_lookup.find(path)
     }
 

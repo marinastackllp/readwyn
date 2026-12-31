@@ -4,6 +4,7 @@ use ryn_api::calls::*;
 use ryn_api::{BookId, Bookmark, Format, LibraryId, Queued, ReadingPosition};
 use ryn_core::reading_time::SessionOwner;
 use ryn_fixtures::books::{BookSpec, cover_jpeg};
+use ryn_fixtures::plain_book;
 
 fn mark(env: &Env, lib: &LibraryId, book: BookId, chapter: usize, offset: u32) -> Bookmark {
     let reader = env.core.open_reader(lib, book).unwrap();
@@ -126,7 +127,6 @@ fn a_bookmark_that_comes_after_the_merge_goes_to_its_text_in_the_kept_file() {
     assert_same_text(text_at(&env, &lib, kept, &made.id), &made);
 }
 
-/// Pictures before the last text of the chapter 2, and pictures after it.
 fn with_pictures(env: &Env, lib: &LibraryId, title: &str, first: &str, pictures: usize) -> BookId {
     let picture = "<div><img src=\"../images/page.jpg\" alt=\"\"/></div>".repeat(pictures);
     let mut spec = BookSpec::new(title, "Mira Okafor");
@@ -180,5 +180,64 @@ fn a_bookmark_at_a_picture_keeps_its_page_if_the_other_file_has_fewer_pictures()
             ..before_text.position.clone()
         };
         assert_eq!(place(&before_text), moved);
+    }
+}
+
+/// `name`: of each chapter, before its number. A number gives a chapter of so many pictures.
+fn with_plates(name: &str, chapters: &[Result<&str, usize>]) -> Vec<u8> {
+    let page = |chapter: &Result<&str, usize>| match chapter {
+        Ok(text) => format!("<p>{text}</p>"),
+        Err(plates) => "<div><img src=\"plate.jpg\"/></div>".repeat(*plates),
+    };
+    let pages = chapters.iter().enumerate().map(|(number, chapter)| {
+        let page = page(chapter);
+        let html = format!("<html><body>{page}</body></html>");
+        (format!("{name}{number}.xhtml"), html.into_bytes())
+    });
+    let plate = cover_jpeg([200, 30, 30], [30, 30, 200]);
+    let mut files: Vec<(String, Vec<u8>)> = pages.collect();
+    files.push(("plate.jpg".to_owned(), plate));
+    plain_book::epub(&files)
+}
+
+#[test]
+fn a_bookmark_in_a_chapter_of_pictures_goes_to_the_same_chapter_with_another_file_name() {
+    let (lamp, hut) = (Ok("The lamp burns."), Ok("The hut stands."));
+    let old = [lamp, Err(6), hut];
+    let files = [
+        (vec![lamp, Err(6), hut], "leaf1.xhtml"),
+        (vec![lamp, Err(6), hut, hut], "part1.xhtml"),
+        (vec![lamp, hut], "part1.xhtml"),
+        (vec![lamp, Err(5), hut], "part1.xhtml"),
+        (vec![lamp, Err(6), lamp], "part1.xhtml"),
+        (vec![hut, Err(6), hut], "part1.xhtml"),
+    ];
+    for file_of_other in [false, true] {
+        for (new, there) in &files {
+            let env = Env::new();
+            let lib = env.home_library();
+            let marked = env.add_new_file(&lib, "Harbour.epub", &with_plates("part", &old));
+            let file = env.add_new_file(&lib, "Leaves.epub", &with_plates("leaf", new));
+            let reader = env.core.reader_book(&lib, marked).unwrap();
+            let position = ReadingPosition {
+                block: 4,
+                ..ReadingPosition::new(reader.chapters[1].clone(), 3)
+            };
+            let made = env.core.add_bookmark(&lib, marked, &position).unwrap();
+            assert_eq!(made.text, "", "a precondition");
+
+            let (kept, gone) = match file_of_other {
+                true => (marked, file),
+                false => (file, marked),
+            };
+            env.merge(&lib, kept, gone, Some((Format::Epub, file)));
+
+            let bookmarks = env.core.book(&lib, kept).unwrap().bookmarks;
+            let moved = ReadingPosition {
+                chapter: (*there).to_owned(),
+                ..position
+            };
+            assert_eq!(bookmarks[0].position, moved, "{new:?}");
+        }
     }
 }

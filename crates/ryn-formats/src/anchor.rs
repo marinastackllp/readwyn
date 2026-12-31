@@ -286,6 +286,25 @@ pub fn carry_bookmarks(book: &BookText, bookmarks: &mut [Bookmark]) {
     }
 }
 
+/// For a bookmark without text: `carry_bookmarks` has nothing to find. Two chapters are the same
+/// one only if the chapters beside them are the same too: a chapter of pictures has no text.
+pub fn carry_by_chapter_number(old: &BookText, new: &BookText, position: &mut ReadingPosition) {
+    let Some(number) = old.spine_index(&position.chapter) else {
+        return;
+    };
+    let same = |number: usize| match (old.spine().get(number), new.spine().get(number)) {
+        (Some(from), Some(to)) => match (old.chapter(from), new.chapter(to)) {
+            (Some(from), Some(to)) => from.chars() == to.chars() && from.end() == to.end(),
+            _ => false,
+        },
+        (from, to) => from.is_none() && to.is_none(),
+    };
+    let mut beside = number.saturating_sub(1)..=number + 1;
+    if old.spine().len() == new.spine().len() && beside.all(same) {
+        position.chapter.clone_from(&new.spine()[number]);
+    }
+}
+
 #[cfg(test)]
 #[path = "anchor_tests.rs"]
 mod tests;

@@ -2,7 +2,7 @@
 //! the removed books and frees their blobs.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ryn_api::details::{identifier_key, stored_scheme};
 use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan, ReadingData};
@@ -438,6 +438,8 @@ fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<Rea
 pub(crate) struct Carry {
     file: PathBuf,
     bookmarks: Vec<Bookmark>,
+    /// The file of each bookmark before the merge.
+    old_files: Vec<PathBuf>,
 }
 
 pub(crate) struct Carried {
@@ -446,12 +448,28 @@ pub(crate) struct Carried {
 }
 
 impl Carry {
+    fn carry_without_text(&self, new: &BookText, bookmarks: &mut [Bookmark]) {
+        let mut opened: HashMap<&Path, Option<BookText>> = HashMap::new();
+        for (bookmark, file) in bookmarks.iter_mut().zip(&self.old_files) {
+            let position = &mut bookmark.position;
+            if !bookmark.text.trim().is_empty() || new.chapter(&position.chapter).is_some() {
+                continue;
+            }
+            let old = opened.entry(file);
+            let old = old.or_insert_with(|| BookText::open_for_reading(file).ok());
+            if let Some(old) = old {
+                ryn_formats::carry_by_chapter_number(old, new, position);
+            }
+        }
+    }
+
     /// It reads and parses the file, so it runs without the lock of the library.
     pub(crate) fn find(self) -> ApiResult<Carried> {
         let found = ryn_host::contained(|| {
             let text = BookText::open_for_reading(&self.file)?;
             let mut bookmarks = self.bookmarks.clone();
             ryn_formats::carry_bookmarks(&text, &mut bookmarks);
+            self.carry_without_text(&text, &mut bookmarks);
             Ok(bookmarks)
         });
         let bookmarks = match found {
@@ -476,17 +494,19 @@ pub(crate) enum Step {
 fn bookmarks_to_carry(kept: &Part, others: &[Part], after: &BookDetail) -> Option<Carry> {
     let hash = reading_hash(after)?;
     let own = kept.detail.bookmarks.iter().map(|b| (kept, b));
-    let bookmarks: Vec<Bookmark> = own
+    let file = |detail: &BookDetail| {
+        let file = detail.reading_epub().map(|f| f.path.clone());
+        file.unwrap_or_default()
+    };
+    let (bookmarks, old_files): (Vec<Bookmark>, Vec<PathBuf>) = own
         .chain(new_bookmarks(kept, others))
         .filter(|(p, _)| reading_hash(&p.detail) != Some(hash))
-        .map(|(_, b)| b.clone())
-        .collect();
+        .map(|(p, b)| (b.clone(), file(&p.detail)))
+        .unzip();
     (!bookmarks.is_empty()).then(|| Carry {
-        file: after
-            .reading_epub()
-            .map(|f| f.path.clone())
-            .unwrap_or_default(),
+        file: file(after),
         bookmarks,
+        old_files,
     })
 }
 

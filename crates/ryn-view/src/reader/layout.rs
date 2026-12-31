@@ -11,7 +11,9 @@ use ryn_api::{
     TextBlock, TextTransform, font_scale,
 };
 
-use super::blocks::{BlockCount, Mark, Spot, group_reaches, opening, page_of_block};
+use super::blocks::{
+    BlockCount, Mark, Spot, group_reaches, is_beside_group, opening, page_of_block,
+};
 use super::picture::LargePicture;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -3505,13 +3507,7 @@ fn place_row(
             true => marks.len(),
             false => marks.partition_point(|mark| mark.top < cut),
         });
-        let mut shown = std::mem::replace(&mut marks, later);
-        // The line of another cell can stand above the first line of the cell that counts.
-        if let Some(first) = shown.first_mut() {
-            let others = here.iter().filter(|line| !line.has_text());
-            let tops = others.map(|line| line.top);
-            first.top = tops.fold(first.top, f32::min);
-        }
+        let shown = std::mem::replace(&mut marks, later);
         // One way to round: a mark is never below its line.
         let on_page = |y: f32| top + pad + y - from;
         let shown = shown.into_iter().map(|mark| mark.moved(on_page));
@@ -3552,6 +3548,7 @@ fn with_offsets(mut page: Page, length: u32, last_end: &mut u32) -> Page {
     let starts = page
         .lines
         .iter()
+        .filter(|line| !is_beside_group(&page, line))
         .flat_map(|l| &l.fragments)
         .map(|f| f.start)
         .chain(page.images.iter().map(|i| i.offset));
@@ -3573,7 +3570,7 @@ fn with_offsets(mut page: Page, length: u32, last_end: &mut u32) -> Page {
         Some(first) => first,
         None => *last_end,
     };
-    if !text && let Some(mark) = opening(&page) {
+    if !text && let Some(mark) = page.marks.first() {
         page.start = mark.offset_near(page.start);
     }
     page.end = ends.max().unwrap_or(page.start).max(page.start);

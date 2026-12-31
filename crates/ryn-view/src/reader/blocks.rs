@@ -160,27 +160,35 @@ impl BlockCount {
         [first, text]
     }
 
-    /// `cells`: the lines of each cell. Cells stand side by side, so only one of them counts its
-    /// blocks: the tallest one, which is on each page of the row.
+    /// `cells`: the lines of each cell. Only the tallest cell that holds a picture or an empty line
+    /// counts its blocks: a page of the row below that cell holds only texts.
     pub fn add_row(&mut self, lines: &[Line], cells: &[Range<usize>]) -> Vec<Mark> {
-        let cells = cells.iter().map(|cell| &lines[cell.clone()]);
-        let cells = cells.filter(|cell| !cell.is_empty());
-        let text_ends = lines.iter().filter(|line| line.has_text()).map(text_end);
-        let row_end = text_ends.max();
-        let tops = lines.iter().map(|line| line.top);
-        let first = tops.filter(|top| top.is_finite()).min_by(f32::total_cmp);
-        let top = first.unwrap_or(0.0);
-        if let Some(end) = row_end
-            && cells.clone().count() > 1
-        {
-            return self.end_group(top, end).into_iter().collect();
-        }
-        let bottom = |cell: &[Line]| cell.last().map_or(0.0, |line| line.top + line.height);
-        let Some(cell) = cells.max_by(|a, b| bottom(a).total_cmp(&bottom(b))) else {
-            return Vec::new();
+        let is_block = |line: &Line| !line.has_text() || pictures(line).next().is_some();
+        let bottom = |cell: &Range<usize>| {
+            let lines = lines[cell.clone()].iter();
+            let bottoms = lines.map(|line| line.top + line.height);
+            bottoms.max_by(f32::total_cmp).unwrap_or(0.0)
         };
-        let marks = cell.iter().flat_map(|line| self.add_line(line));
-        marks.flatten().collect()
+        let with_blocks = cells
+            .iter()
+            .filter(|cell| lines[(*cell).clone()].iter().any(is_block));
+        let counted = with_blocks.max_by(|a, b| bottom(a).total_cmp(&bottom(b)));
+        let counted = counted.cloned().unwrap_or(lines.len()..lines.len());
+        let end_of_texts = |lines: &[Line]| {
+            let texts = lines.iter().filter(|line| line.has_text());
+            texts.map(text_end).max()
+        };
+        let tops = lines.iter().map(|line| line.top);
+        let top = tops.filter(|top| top.is_finite()).min_by(f32::total_cmp);
+        let text_before = end_of_texts(&lines[..counted.start]);
+        let before = text_before.and_then(|end| self.end_group(top.unwrap_or(0.0), end));
+        let own = lines[counted.clone()].iter();
+        let own = own.flat_map(|line| self.add_line(line)).flatten();
+        let marks = before.into_iter().chain(own).collect();
+        if let Some(end) = end_of_texts(&lines[counted.end..]) {
+            self.end_group(0.0, end);
+        }
+        marks
     }
 }
 
@@ -193,11 +201,23 @@ fn text_end(line: &Line) -> u32 {
     text.map(|f| f.end()).max().unwrap_or(0)
 }
 
+/// A line without text in a cell beside the one that counts its blocks: it has no mark, and its
+/// offset can be far before the text beside it.
+pub fn is_beside_group(page: &Page, line: &Line) -> bool {
+    let marks = |f: &Fragment| {
+        let here = |mark: &&Mark| (mark.top - line.top).abs() < 0.5;
+        page.marks
+            .iter()
+            .filter(here)
+            .any(|mark| mark.is_at(f.start))
+    };
+    !line.has_text() && !line.fragments.iter().any(marks)
+}
+
+/// `None`: `page` starts in a text.
 pub fn opening(page: &Page) -> Option<&Mark> {
-    let mark = page.marks.first()?;
-    let lines = page.lines.iter().map(|line| line.top);
-    let mut tops = lines.chain(super::flow::block_pictures(page).map(|image| image.rect.y));
-    tops.all(|top| top >= mark.top - 0.5).then_some(mark)
+    let first = page.marks.first();
+    first.filter(|mark| mark.is_at(page.start))
 }
 
 /// `None`: `pages` hold no mark of the group of `offset`.
@@ -222,21 +242,36 @@ pub fn page_of_block(
     Some(page.unwrap_or(first.saturating_sub(1)))
 }
 
-/// The block at `y` in a page of the view Scroll, or the first one below it: 0 is a text line that
-/// no group comes before.
-pub fn block_at(page: &Page, y: f32) -> Option<u32> {
+/// The offset and the block at `y` in a page of the view Scroll, or the first ones below it. The
+/// block 0 is a text that no group comes before. `offset`: of the first line or picture below `y`.
+pub fn block_at(page: &Page, y: f32, offset: u32) -> Option<(u32, u32)> {
     let shows = |mark: &&Mark| mark.top < y - 0.5 && mark.bottom > y + PICTURE_EDGE;
-    let cut = page.marks.iter().find(shows);
-    cut.map(|mark| mark.block).or_else(|| block_below(page, y))
+    let next = next_item(page, y);
+    let is_place = |mark: &&Mark| mark.is_at(offset) || is_alone(mark, next);
+    let cut = page.marks.iter().filter(shows).find(is_place);
+    cut.map(|mark| (mark.offset_near(offset), mark.block))
+        .or_else(|| block_below(page, y, offset))
 }
 
-pub fn block_below(page: &Page, y: f32) -> Option<u32> {
-    let below = |top: &f32| *top >= y - 0.5;
-    let marks = page.marks.iter().filter(|mark| below(&mark.top));
+pub fn block_below(page: &Page, y: f32, offset: u32) -> Option<(u32, u32)> {
+    let next = next_item(page, y);
+    let is_first = |mark: &Mark| next.is_none_or(|top| mark.top <= top);
+    let is_place = |mark: &&Mark| {
+        mark.top >= y - 0.5 && (mark.is_at(offset) && is_first(mark) || is_alone(mark, next))
+    };
+    let marks = page.marks.iter().filter(is_place);
     let mark = marks.min_by(|a, b| a.top.total_cmp(&b.top));
-    let item = super::flow::items(page).map(|(_, top)| top).filter(below);
-    match (mark, item.min_by(f32::total_cmp)) {
-        (Some(mark), item) if item.is_none_or(|top| mark.top <= top) => Some(mark.block),
-        (_, item) => item.map(|_| 0),
-    }
+    mark.map(|mark| (mark.offset_near(offset), mark.block))
+        .or(next.map(|_| (offset, 0)))
+}
+
+fn next_item(page: &Page, y: f32) -> Option<f32> {
+    let tops = super::flow::items(page).map(|(_, top)| top);
+    tops.filter(|top| *top >= y - 0.5).min_by(f32::total_cmp)
+}
+
+/// No line stands beside the block. A line of pictures alone is no item, so `next` can be the top
+/// of a line after its group.
+fn is_alone(mark: &Mark, next: Option<f32>) -> bool {
+    next.is_none_or(|top| top > mark.top && top >= mark.bottom - 0.5)
 }

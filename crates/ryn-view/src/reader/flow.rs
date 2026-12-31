@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::blocks::{Spot, block_at, block_below};
+use super::blocks::{Spot, block_at, block_below, is_beside_group};
 use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::held::{CaretKeep, PlacedCaret};
@@ -279,9 +279,12 @@ impl Column<'_> {
     }
 
     pub fn spot(&self, place: Place) -> Option<Spot> {
+        let offset = self.offset(place)?;
+        let at = self.first_from(place, |page, y| block_at(page, y, offset));
+        let (offset, block) = at.unwrap_or((offset, 0));
         Some(Spot {
-            block: self.first_from(place, block_at).unwrap_or(0),
-            ..Spot::text(place.chapter, self.offset(place)?)
+            block,
+            ..Spot::text(place.chapter, offset)
         })
     }
 
@@ -290,7 +293,7 @@ impl Column<'_> {
             .or_else(|| self.end_from(place))
     }
 
-    fn first_from(&self, place: Place, first: impl Fn(&Page, f32) -> Option<u32>) -> Option<u32> {
+    fn first_from<T>(&self, place: Place, first: impl Fn(&Page, f32) -> Option<T>) -> Option<T> {
         let layout = self.layouts.get(&place.chapter)?;
         let mut y = place.y;
         for (index, page) in layout.pages.iter().enumerate().skip(place.page) {
@@ -311,12 +314,12 @@ impl Column<'_> {
     pub fn first_start(&self, place: Place, height: f32) -> Option<Spot> {
         self.shown(place, height, 0.0).iter().find_map(|strip| {
             let page = self.layouts.get(&strip.chapter)?.pages.get(strip.page)?;
-            let block = block_below(page, -strip.text_top())?;
             let offset = self.offset(Place {
                 chapter: strip.chapter,
                 page: strip.page,
                 y: -strip.top,
             })?;
+            let (offset, block) = block_below(page, -strip.text_top(), offset)?;
             Some(Spot {
                 block,
                 ..Spot::text(strip.chapter, offset)
@@ -562,6 +565,7 @@ pub fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
 
 fn line_starts(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
     let lines = page.lines.iter();
+    let lines = lines.filter(|line| !is_beside_group(page, line));
     lines.filter_map(|l| Some((l.fragments.first()?.start, l.top)))
 }
 
