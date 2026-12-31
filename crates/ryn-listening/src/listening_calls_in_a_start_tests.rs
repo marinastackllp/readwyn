@@ -71,7 +71,7 @@ fn rooms() -> [Room; 2] {
         fs::write(folder.join(READY), stamp).unwrap();
         let file = narrated.then(|| {
             let file = host.paths.app_support.join("night.epub");
-            let book = narration::mixed_epub(&Voice::Tone, [Audio::Wav, Audio::Wav]);
+            let book = narration::mixed_epub(&Voice::Tone, [Audio::Mp3, Audio::Mp3]);
             fs::write(&file, book.unwrap()).unwrap();
             file
         });
