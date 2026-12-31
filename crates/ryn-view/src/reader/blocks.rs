@@ -1,6 +1,9 @@
+use std::ops::Range;
+use std::sync::Arc;
+
 use ryn_api::{Inline, RenderBlock, RenderChapter};
 
-use super::layout::{Line, Page};
+use super::layout::{Fragment, Line, Page};
 use super::structure::{render_range, text_blocks};
 
 /// `block`: see [`ryn_api::ReadingPosition::block`].
@@ -41,11 +44,20 @@ pub struct Mark {
     from: u32,
     /// The start of the text after the group, or `u32::MAX`.
     pub(super) to: u32,
+    is_text: bool,
     pub top: f32,
     bottom: f32,
 }
 
 impl Mark {
+    pub(super) fn moved(self, to: impl Fn(f32) -> f32) -> Mark {
+        Mark {
+            top: to(self.top),
+            bottom: to(self.bottom),
+            ..self
+        }
+    }
+
     pub(super) fn is_at(&self, offset: u32) -> bool {
         (self.from..=self.to).contains(&offset)
     }
@@ -96,6 +108,7 @@ impl BlockCount {
             block: self.block.saturating_add(1),
             from: self.text_end,
             to: self.text_starts.get(next).copied().unwrap_or(u32::MAX),
+            is_text: false,
             top,
             bottom,
         }
@@ -112,7 +125,10 @@ impl BlockCount {
     }
 
     fn end_group(&mut self, top: f32, text_end: u32) -> Option<Mark> {
-        let mark = (self.block > 0).then(|| self.mark(top, top));
+        let mark = (self.block > 0).then(|| Mark {
+            is_text: true,
+            ..self.mark(top, top)
+        });
         self.block = 0;
         self.text_end = self.text_end.max(text_end);
         mark
@@ -122,8 +138,7 @@ impl BlockCount {
     pub fn add_line(&mut self, line: &Line) -> [Option<Mark>; 2] {
         let texts = line.fragments.iter().filter(|f| !f.text.trim().is_empty());
         let texts: Vec<f32> = texts.map(|f| f.x).collect();
-        let pictures = line.generated.iter().filter(|f| f.picture.is_some());
-        let (before, after): (Vec<f32>, Vec<f32>) = pictures
+        let (before, after): (Vec<f32>, Vec<f32>) = pictures(line)
             .map(|picture| picture.x)
             .filter(|x| texts.iter().all(|text| x < text) || texts.iter().all(|text| x > text))
             .partition(|x| texts.iter().all(|text| x < text));
@@ -141,14 +156,32 @@ impl BlockCount {
         [first, text]
     }
 
-    /// `here` and `rest`: the lines of a table row, which can go on on the next page.
-    pub fn add_row(&mut self, here: &[Line], rest: &[Line], top: f32) -> Option<Mark> {
-        let lines = here.iter().chain(rest).filter(|line| line.has_text());
-        match lines.map(text_end).max() {
-            Some(end) => self.end_group(top, end),
-            None => Some(self.add(top, top)),
+    /// `cells`: the lines of each cell. Cells stand side by side, so only one of them counts its
+    /// blocks: the highest one, which is on each page of the row.
+    pub fn add_row(&mut self, lines: &[Line], cells: &[Range<usize>]) -> Vec<Mark> {
+        let cells = cells.iter().map(|cell| &lines[cell.clone()]);
+        let cells = cells.filter(|cell| !cell.is_empty());
+        let text_ends = lines.iter().filter(|line| line.has_text()).map(text_end);
+        let row_end = text_ends.max();
+        let tops = lines.iter().map(|line| line.top);
+        let first = tops.filter(|top| top.is_finite()).min_by(f32::total_cmp);
+        let top = first.unwrap_or(0.0);
+        if let Some(end) = row_end
+            && cells.clone().count() > 1
+        {
+            return self.end_group(top, end).into_iter().collect();
         }
+        let bottom = |cell: &[Line]| cell.last().map_or(0.0, |line| line.top + line.height);
+        let Some(cell) = cells.max_by(|a, b| bottom(a).total_cmp(&bottom(b))) else {
+            return vec![self.add(top, top)];
+        };
+        let marks = cell.iter().flat_map(|line| self.add_line(line));
+        marks.flatten().collect()
     }
+}
+
+fn pictures(line: &Line) -> impl Iterator<Item = &Fragment> {
+    line.generated.iter().filter(|f| f.picture.is_some())
 }
 
 fn text_end(line: &Line) -> u32 {
@@ -161,6 +194,15 @@ pub fn opening(page: &Page) -> Option<&Mark> {
     let lines = page.lines.iter().map(|line| line.top);
     let mut tops = lines.chain(super::flow::block_pictures(page).map(|image| image.rect.y));
     tops.all(|top| top >= mark.top - 0.5).then_some(mark)
+}
+
+/// `None`: `pages` do not hold a mark of the group of `offset`. If the group goes on after them,
+/// they do not tell the page of a later block.
+pub(super) fn group_reaches(pages: &[Arc<Page>], offset: u32, block: u32) -> Option<bool> {
+    let mut marks = pages.iter().rev().flat_map(|page| page.marks.iter().rev());
+    let last = marks.find(|mark| mark.from <= offset)?;
+    last.is_at(offset)
+        .then_some(last.is_text || last.block >= block)
 }
 
 /// `None`: no page starts in the group, so the offset alone gives the page. A `block` after the last

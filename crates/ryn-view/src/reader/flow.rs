@@ -802,13 +802,14 @@ impl ReaderModel {
         let to_show = self.place_to_show()?;
         let (column, here) = (self.column(), self.column_place());
         let top = column.spot(here)?;
+        if to_show.block == 0 && top.text_place() >= to_show.text_place() {
+            return None;
+        }
         let place = column.place_of_spot(to_show)?;
         let order = |place: Place| (place.chapter, place.page);
-        let above = if to_show.block == 0 {
-            top.text_place() < to_show.text_place()
-        } else {
-            order(here) < order(place) || (order(here) == order(place) && here.y < place.y)
-        };
+        let above = to_show.block == 0
+            || order(here) < order(place)
+            || (order(here) == order(place) && here.y < place.y);
         // A note that goes can move the start of the line, and the view stays.
         (above && column.place_of_spot(top) != Some(place)).then_some(place)
     }

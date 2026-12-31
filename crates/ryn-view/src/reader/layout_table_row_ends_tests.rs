@@ -28,6 +28,7 @@ fn a_table_row_with_a_line_at_an_infinite_top_ends() {
     place_row(
         &mut pager,
         lines,
+        Vec::new(),
         f32::INFINITY,
         7.6,
         Some((0.0, 560.0)),

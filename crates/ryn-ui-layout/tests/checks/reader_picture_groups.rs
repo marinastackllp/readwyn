@@ -13,7 +13,8 @@ use ryn_view::reader::blocks::Spot;
 use ryn_view::reader::bookmarks::BookmarkToggle;
 use ryn_view::reader::geometry::{Geometry, geometry};
 use ryn_view::reader::layout::{
-    ChapterLayout, FragmentFont, Line, Measure, Need, PlacedImage, Spacing,
+    ChapterLayout, FragmentFont, LayoutConfig, Line, Measure, PlacedImage, Spacing, hyphenates,
+    paginate,
 };
 use ryn_view::reader::model::{KeptFor, LayoutKey, ReaderModel};
 use ryn_view::reader::source::Source;
@@ -114,7 +115,10 @@ struct Chapter {
     laid: RefCell<Vec<Laid>>,
 }
 
-fn items(layout: &ChapterLayout) -> Vec<Item> {
+fn items(layout: &ChapterLayout, render: &RenderChapter) -> Vec<Item> {
+    let is_table = |block: &RenderBlock| matches!(block, RenderBlock::Table { .. });
+    // The rules of such a chapter are the lines of its tables.
+    let has_rules = !render.blocks.iter().any(is_table);
     let mut blocks = 0;
     let mut items = Vec::new();
     for (page, shown) in layout.pages.iter().enumerate() {
@@ -131,6 +135,7 @@ fn items(layout: &ChapterLayout) -> Vec<Item> {
         let rules = shown
             .rules
             .iter()
+            .filter(|_| has_rules)
             .map(|rule| (rule.y, rule.x, rule.y, None));
         let holds_picture = |line: &Line| {
             let mut of_images = shown.images.iter().filter_map(line_of);
@@ -164,6 +169,8 @@ struct Reader<'a> {
     chapter: &'a Chapter,
     items: Rc<Vec<Item>>,
     stored: Option<ReadingPosition>,
+    /// The app lays out the rest of a chapter after the page shows.
+    is_laid_out_whole: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -193,12 +200,24 @@ impl<'a> Reader<'a> {
             chapter,
             items: Rc::default(),
             stored,
+            is_laid_out_whole: false,
         };
         reader.show_in(shape);
         reader
     }
 
+    fn lay_out_whole(&mut self) {
+        self.is_laid_out_whole = true;
+        self.show_in(self.shape);
+    }
+
     fn close_and_open(&self) -> Self {
+        let mut again = self.close_and_open_first_pages();
+        again.lay_out_whole();
+        again
+    }
+
+    fn close_and_open_first_pages(&self) -> Self {
         let book = ReaderBook {
             position: self.stored.clone(),
             ..self.model.doc.book.clone()
@@ -226,19 +245,30 @@ impl<'a> Reader<'a> {
 
     fn lay_out(&mut self) {
         let mut made = self.chapter.laid.borrow_mut();
-        if let Some(laid) = made.iter().find(|laid| laid.shape == self.shape) {
-            self.model.pages.layouts.insert(0, laid.layout.clone());
-            self.items = laid.items.clone();
-            return;
-        }
-        self.model.lay_out(0, Need::All, None, &EqualLetters);
-        let layout = self.model.pages.layouts[&0].clone();
-        self.items = Rc::new(items(&layout));
-        made.push(Laid {
-            shape: self.shape,
-            layout,
-            items: self.items.clone(),
+        let known = made.iter().position(|laid| laid.shape == self.shape);
+        let known = known.unwrap_or_else(|| {
+            let geometry = self.shape.geometry();
+            let config = LayoutConfig {
+                width: geometry.text_width(),
+                height: geometry.text_height(),
+                font_size: self.shape.text_size,
+                line_spacing: 1.5,
+                hyphenate: hyphenates(self.chapter.book.language.as_deref()),
+                scroll: geometry.scroll,
+            };
+            let layout = Arc::new(paginate(&self.chapter.render, &config, &EqualLetters));
+            made.push(Laid {
+                shape: self.shape,
+                items: Rc::new(items(&layout, &self.chapter.render)),
+                layout,
+            });
+            made.len() - 1
         });
+        self.items = made[known].items.clone();
+        if self.is_laid_out_whole {
+            let layout = made[known].layout.clone();
+            self.model.pages.layouts.insert(0, layout);
+        }
     }
 
     fn frame(&mut self) {
@@ -267,7 +297,7 @@ impl<'a> Reader<'a> {
             };
             self.model.scroll_by(self.shape.window.1 * step);
         } else {
-            let to = self.model.turn_destination(direction, None);
+            let to = self.model.turn_destination(direction, Some(&EqualLetters));
             let to = to.expect("a spread to turn to");
             self.model.begin_turn(to, direction, Instant::now());
             assert!(self.model.finish_turn());
@@ -343,8 +373,21 @@ fn check(reader: &mut Reader, others: &[Shape], at_end: bool, faults: &mut Vec<S
         }
     };
     if !at_end {
-        let mut again = reader.close_and_open();
-        expect(again.top() == top, "close and open");
+        let mut again = reader.close_and_open_first_pages();
+        expect(again.top() == top, "close and open, the first pages");
+        // A layout of the first pages takes long, so not each page gets a new window.
+        if spread.page.is_multiple_of(3) {
+            let other = others[spread.page / 3 % others.len()];
+            again.show_in(other);
+            expect(again.shows(top), &format!("the first pages in {other:?}"));
+            again.show_in(shape);
+            expect(
+                again.top() == top,
+                &format!("the first pages back from {other:?}"),
+            );
+        }
+        again.lay_out_whole();
+        expect(again.top() == top, "the rest of the chapter");
         again.go(Direction::Forward);
         again.go(Direction::Backward);
         let turned = again.top();
@@ -378,6 +421,11 @@ fn check(reader: &mut Reader, others: &[Shape], at_end: bool, faults: &mut Vec<S
     marked.go_to(far);
     marked.go_to(place);
     expect(marked.top() == top, "to the bookmark");
+    for other in others.iter().filter(|_| !at_end) {
+        marked.show_in(*other);
+        let shows = marked.shows(top) == is_shown(&marked);
+        expect(shows, &format!("the bookmark in {other:?}"));
+    }
 }
 
 fn is_at_start(reader: &Reader) -> bool {
@@ -409,6 +457,7 @@ fn sweep(view: ReadingView, blocks: &[String]) {
         ];
         let mut reader = Reader::open(&chapter, chapter.book.clone(), *shape);
         assert!(is_at_start(&reader), "{shape:?}: opened, not read");
+        reader.lay_out_whole();
         loop {
             stops += 1;
             let at_end = reader.model.at_last_spread();
@@ -454,14 +503,53 @@ fn before_a_caption() -> Vec<String> {
     blocks(&[(TEXT, 3), (PLATE, 4), (CAPTION, 1)])
 }
 
-fn of_rules_and_empty_lines() -> Vec<String> {
+fn of_pictures_and_empty_lines() -> Vec<String> {
     blocks(&[
+        (EMPTY_LINE, 6),
+        (PLATE, 1),
+        (EMPTY_LINE, 6),
+        (PLATE, 1),
         (TEXT, 2),
-        (RULE, 60),
-        (TEXT, 2),
-        (EMPTY_LINE, 60),
+        (&[PLATE, EMPTY_LINE].concat(), 4),
         (TEXT, 2),
     ])
+}
+
+/// The space keeps the pictures in the line: a cell shows no other pictures.
+fn line_of_plates(count: usize, text: &str) -> String {
+    let image = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:4em;height:3em\"/>";
+    format!("<p>&#160;{} {text}</p>", image.repeat(count))
+}
+
+fn row(cells: &[&str]) -> String {
+    let cells = cells.iter().map(|cell| format!("<td>{cell}</td>"));
+    format!("<table><tr>{}</tr></table>", cells.collect::<String>())
+}
+
+fn of_pictures_in_a_cell() -> Vec<String> {
+    let row = row(&[&line_of_plates(60, "")]);
+    vec![TEXT.repeat(2), row, TEXT.repeat(4)]
+}
+
+fn of_empty_lines_in_a_cell() -> Vec<String> {
+    let empty = EMPTY_LINE.repeat(20);
+    let words = "<p>One.</p>";
+    let texts = TEXT.repeat(2);
+    let between = row(&[&[words, &empty, words].concat()]);
+    vec![texts.clone(), row(&[&empty]), texts.clone(), between, texts]
+}
+
+fn before_a_text_in_its_line() -> Vec<String> {
+    let line = line_of_plates(40, "The lanterns go out one by one.");
+    vec![TEXT.repeat(2), line, TEXT.repeat(14)]
+}
+
+fn of_rules() -> Vec<String> {
+    blocks(&[(TEXT, 2), (RULE, 60), (TEXT, 6)])
+}
+
+fn of_empty_lines() -> Vec<String> {
+    blocks(&[(TEXT, 2), (EMPTY_LINE, 45), (TEXT, 2)])
 }
 
 #[test]
@@ -480,8 +568,13 @@ fn each_page_of_a_book_opens_again_with_pictures_before_a_caption() {
 }
 
 #[test]
-fn each_page_of_a_book_opens_again_with_rules_and_empty_lines() {
-    sweep(ReadingView::Pages, &of_rules_and_empty_lines());
+fn each_page_of_a_book_opens_again_with_rules() {
+    sweep(ReadingView::Pages, &of_rules());
+}
+
+#[test]
+fn each_page_of_a_book_opens_again_with_empty_lines() {
+    sweep(ReadingView::Pages, &of_empty_lines());
 }
 
 #[test]
@@ -500,16 +593,28 @@ fn each_view_of_a_column_opens_again_with_pictures_before_a_caption() {
 }
 
 #[test]
-fn each_view_of_a_column_opens_again_with_rules_and_empty_lines() {
-    sweep(ReadingView::Scroll, &of_rules_and_empty_lines());
+fn each_view_of_a_column_opens_again_with_rules() {
+    sweep(ReadingView::Scroll, &of_rules());
+}
+
+#[test]
+fn each_view_of_a_column_opens_again_with_empty_lines() {
+    sweep(ReadingView::Scroll, &of_empty_lines());
 }
 
 fn in_a_paragraph() -> Vec<String> {
     let image = "<img src=\"../images/plate.jpg\" alt=\"\"/>";
-    let small = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:10em\"/>";
+    vec![between_words(image, 6), TEXT.repeat(4)]
+}
+
+fn side_by_side_in_a_paragraph() -> Vec<String> {
+    let image = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:10em\"/>";
+    vec![between_words(image, 12), TEXT.repeat(4)]
+}
+
+fn between_words(image: &str, count: usize) -> String {
     let words = "The lanterns go out one by one on the long road.";
-    let of = |image: &str, count| format!("<p>{words} {} {words}</p>", image.repeat(count));
-    vec![of(image, 6), of(small, 16), TEXT.repeat(4)]
+    format!("<p>{words} {} {words}</p>", image.repeat(count))
 }
 
 #[test]
@@ -518,14 +623,24 @@ fn each_page_of_a_book_opens_again_with_pictures_in_a_paragraph() {
 }
 
 #[test]
+fn each_page_of_a_book_opens_again_with_pictures_side_by_side_in_a_paragraph() {
+    sweep(ReadingView::Pages, &side_by_side_in_a_paragraph());
+}
+
+#[test]
 fn each_view_of_a_column_opens_again_with_pictures_in_a_paragraph() {
     sweep(ReadingView::Scroll, &in_a_paragraph());
+}
+
+#[test]
+fn each_view_of_a_column_opens_again_with_pictures_side_by_side_in_a_paragraph() {
+    sweep(ReadingView::Scroll, &side_by_side_in_a_paragraph());
 }
 
 fn of_small_pictures_in_a_paragraph() -> Vec<String> {
     let image = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:1.5em\"/>";
     let words = "One two three.";
-    let paragraph = format!("<p>{words} {} {words}</p>", image.repeat(300));
+    let paragraph = format!("<p>{words} {} {words}</p>", image.repeat(240));
     vec![paragraph, TEXT.repeat(4)]
 }
 
@@ -575,4 +690,136 @@ fn a_place_after_the_last_text_opens_at_the_picture_of_a_file_with_fewer_picture
             }
         }
     }
+}
+
+#[test]
+fn each_page_of_a_book_opens_again_with_pictures_and_empty_lines() {
+    sweep(ReadingView::Pages, &of_pictures_and_empty_lines());
+}
+
+#[test]
+fn each_view_of_a_column_opens_again_with_pictures_and_empty_lines() {
+    sweep(ReadingView::Scroll, &of_pictures_and_empty_lines());
+}
+
+#[test]
+fn each_page_of_a_book_opens_again_with_pictures_in_a_cell_of_a_table() {
+    sweep(ReadingView::Pages, &of_pictures_in_a_cell());
+}
+
+#[test]
+fn each_page_of_a_book_opens_again_with_empty_lines_in_a_cell_of_a_table() {
+    sweep(ReadingView::Pages, &of_empty_lines_in_a_cell());
+}
+
+#[test]
+fn each_view_of_a_column_opens_again_with_pictures_in_a_cell_of_a_table() {
+    sweep(ReadingView::Scroll, &of_pictures_in_a_cell());
+}
+
+#[test]
+fn each_view_of_a_column_opens_again_with_empty_lines_in_a_cell_of_a_table() {
+    sweep(ReadingView::Scroll, &of_empty_lines_in_a_cell());
+}
+
+#[test]
+fn each_page_of_a_book_opens_again_with_pictures_before_a_text_in_its_line() {
+    sweep(ReadingView::Pages, &before_a_text_in_its_line());
+}
+
+#[test]
+fn each_view_of_a_column_opens_again_with_pictures_before_a_text_in_its_line() {
+    sweep(ReadingView::Scroll, &before_a_text_in_its_line());
+}
+
+#[test]
+fn a_view_beside_the_pictures_of_a_table_row_opens_again_at_the_picture_before_it() {
+    let cells = [line_of_plates(30, ""), EMPTY_LINE.repeat(15)];
+    let row = row(&[&cells[0], &cells[1]]);
+    let chapter = book_of(&[TEXT.repeat(2), row, TEXT.repeat(9)]);
+    for shape in Shape::all(ReadingView::Scroll).take(1) {
+        let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+        reader.lay_out_whole();
+        let y = |reader: &Reader| {
+            let place = reader.model.column_place();
+            let column = reader.model.column();
+            let before = (0..place.page).filter_map(|page| column.extent(0, page));
+            before.sum::<f32>() + place.y
+        };
+        let pictures = reader.items.iter().filter(|item| item.bottom > item.top);
+        let picture = pictures.map(|item| item.bottom - item.top);
+        let picture = picture.fold(0.0, f32::max);
+        while !reader.model.at_last_spread() {
+            reader.model.scroll_by(4.0);
+            reader.frame();
+            if !matches!(reader.top(), Some(Top::Block(_))) {
+                continue;
+            }
+            let closed = reader.model.close_request().position;
+            reader.stored = closed.or(reader.stored.take());
+            let again = reader.close_and_open();
+            let moved = y(&again) - y(&reader);
+            // The line that the top cuts, and the space above a table.
+            let below = shape.text_size * 2.5;
+            let is_near = (-picture - 1.0..=below).contains(&moved);
+            assert!(
+                is_near || reader.model.at_last_spread(),
+                "{shape:?}: {moved} from {}",
+                y(&reader)
+            );
+        }
+    }
+}
+
+/// The row stands at the top of a page, and its picture stands lower, beside the empty lines.
+#[test]
+fn a_page_that_starts_with_a_table_row_opens_again_at_the_row() {
+    let of = |plates, lines| row(&[&line_of_plates(plates, ""), &EMPTY_LINE.repeat(lines)]);
+    let mut blocks = vec![[TEXT.repeat(3), of(1, 12)].concat(); 4];
+    // No line of one cell has the top of a line of the other cell.
+    blocks.push(of(60, 40));
+    blocks.push(TEXT.repeat(3));
+    let chapter = book_of(&blocks);
+    let mut rows = 0;
+    for shape in Shape::all(ReadingView::Pages) {
+        let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+        reader.lay_out_whole();
+        while !reader.model.at_last_spread() {
+            let page = reader.model.place.spread.page;
+            let again = reader.close_and_open_first_pages();
+            assert_eq!(again.model.place.spread.page, page, "{shape:?}");
+            rows += usize::from(matches!(reader.top(), Some(Top::Block(_))));
+            reader.go(Direction::Forward);
+        }
+    }
+    assert!(rows > 3, "a precondition: {rows} pages start with a row");
+}
+
+#[test]
+fn a_view_of_pictures_and_a_text_in_one_line_opens_in_a_narrow_window_at_the_first_picture() {
+    let line = line_of_plates(7, "One.");
+    let chapter = book_of(&[TEXT.repeat(2), line, TEXT.repeat(30)]);
+    let shape = |window| Shape {
+        view: ReadingView::Scroll,
+        window,
+        text_size: 18.0,
+    };
+    let mut reader = Reader::open(&chapter, chapter.book.clone(), shape((1280.0, 800.0)));
+    let lines = |reader: &Reader| {
+        let pictures = reader.items.iter().filter(|item| item.bottom > item.top);
+        let tops: Vec<f32> = pictures.map(|item| item.top).collect();
+        tops.iter().filter(|top| **top != tops[0]).count()
+    };
+    assert_eq!(lines(&reader), 0, "a precondition: one line");
+    while reader.top() != Some(Top::Block(0)) {
+        assert!(!reader.model.at_last_spread(), "the line has the top");
+        reader.model.scroll_by(20.0);
+        reader.frame();
+    }
+    let closed = reader.model.close_request().position;
+    reader.stored = closed.or(reader.stored.take());
+    reader.shape = shape((520.0, 420.0));
+    let again = reader.close_and_open();
+    assert!(lines(&again) > 0, "a precondition: more than one line");
+    assert_eq!(again.top(), Some(Top::Block(0)));
 }

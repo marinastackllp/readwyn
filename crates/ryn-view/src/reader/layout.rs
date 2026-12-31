@@ -11,7 +11,7 @@ use ryn_api::{
     TextBlock, TextTransform, font_scale,
 };
 
-use super::blocks::{BlockCount, Mark, Spot, opening, page_of_block};
+use super::blocks::{BlockCount, Mark, Spot, group_reaches, opening, page_of_block};
 use super::picture::LargePicture;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -588,14 +588,8 @@ fn pages_have(pages: &[Arc<Page>], need: Need) -> bool {
             pages.last().is_some_and(|page| page.start > offset)
                 || pages.iter().rev().any(|page| page.shows_text(offset))
         }
-        Need::Block { offset, block } => {
-            let marks = pages.iter().flat_map(|page| &page.marks);
-            let group = marks.filter(|mark| mark.is_at(offset));
-            match group.max_by_key(|mark| mark.block) {
-                Some(last) => last.block >= block || pages_have(pages, Need::Offset(last.to)),
-                None => pages_have(pages, Need::Offset(offset)),
-            }
-        }
+        Need::Block { offset, block } => group_reaches(pages, offset, block)
+            .unwrap_or_else(|| pages_have(pages, Need::Offset(offset))),
         Need::All => false,
     }
 }
@@ -2827,6 +2821,7 @@ fn place_block_with(
                     .collect();
                 let height: f32 = heights.iter().sum();
                 let mut lines = Vec::new();
+                let mut cells_of_lines = Vec::new();
                 let mut boxes = Vec::new();
                 for k in r..end {
                     for (c, (cell_lines, cell_end)) in
@@ -2843,10 +2838,12 @@ fn place_block_with(
                                 CellPlace::Middle => free / 2.0,
                                 CellPlace::Bottom => free,
                             };
+                        let before = lines.len();
                         lines.extend(cell_lines.into_iter().map(|mut line| {
                             line.top += shift;
                             line
                         }));
+                        cells_of_lines.push(before..lines.len());
                         let sides = style.edges.get(k).and_then(|e| e.get(c)).copied();
                         if let Some(sides) = sides.filter(|s| *s != 0) {
                             let (x, width) = grid.cell(k, c);
@@ -2879,9 +2876,11 @@ fn place_block_with(
                 if height <= config.height {
                     pager.room(height);
                 }
+                let marks = pager.blocks.add_row(&lines, &cells_of_lines);
                 place_row(
                     pager,
                     lines,
+                    marks,
                     height,
                     pad,
                     row_rules.then_some((grid.left, grid.width())),
@@ -3448,6 +3447,7 @@ fn draw_boxes(
 fn place_row(
     pager: &mut Pager,
     mut lines: Vec<Line>,
+    mut marks: Vec<Mark>,
     height: f32,
     pad: f32,
     rules: Option<(f32, f32)>,
@@ -3501,16 +3501,25 @@ fn place_row(
             before = Some(line);
         }
         rule(pager, top);
-        if from == 0.0 {
-            let first = here.iter().map(|l| l.top).min_by(f32::total_cmp);
-            let first = first.filter(|first| first.is_finite()).unwrap_or(0.0);
-            let mark = pager.blocks.add_row(&here, &rest, top + pad + first);
-            pager.page().marks.extend(mark);
+        let later = marks.split_off(match rest.is_empty() {
+            true => marks.len(),
+            false => marks.partition_point(|mark| mark.top < cut),
+        });
+        let mut shown = std::mem::replace(&mut marks, later);
+        // The line of another cell can stand above the first line of the cell that counts.
+        if let Some(first) = shown.first_mut() {
+            let others = here.iter().filter(|line| !line.has_text());
+            let tops = others.map(|line| line.top);
+            first.top = tops.fold(first.top, f32::min);
         }
+        // One way to round: a mark is never below its line.
+        let on_page = |y: f32| top + pad + y - from;
+        let shown = shown.into_iter().map(|mark| mark.moved(on_page));
+        pager.page().marks.extend(shown);
         let mut bottom = 0.0f32;
         for mut line in here {
             bottom = bottom.max(line.top - from + line.height);
-            line.top = top + pad + line.top - from;
+            line.top = on_page(line.top);
             pager.page().add_line(line);
         }
         if rest.is_empty() {
