@@ -16,8 +16,8 @@ pub const FLOOR_GIB: u64 = 20;
 /// `target/debug` has 2.5 GiB and `target/journeys` 1.3 GiB, rounded up.
 pub const WORKTREE_GIB: u64 = 4;
 
-/// 3 repairs and 3 reviews at one time.
-pub const PEAK_WORKTREES: u64 = 6;
+/// 5 repairs and 5 reviews at one time.
+pub const PEAK_WORKTREES: u64 = 10;
 
 /// The trees of the daily check (1.8 GiB) and of the landings (0.4 GiB), rounded up.
 pub const TREES_GIB: u64 = 3;

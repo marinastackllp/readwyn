@@ -80,8 +80,11 @@ One fault can give more than 100 findings. Findings have one cause if their `out
 
 ### The limits
 
-- At most 3 repairs are in progress at a time. The disk limit of the host depends on this number (`PEAK_WORKTREES` in `tools/land-tool/src/host_disk.rs`).
-- One run calls `tools/repair start` 10 times at most. Count the calls.
+- One run calls `tools/repair start` 20 times at most (the owner, 2026-12-31). Count the calls.
+- The run holds at most 6 slots of `readwyn-linux` at a time (the owner, 2026-12-31). To keep this limit:
+  - At most 5 repairs are in progress: while one lands, the 4 others and the landing hold 6 slots. The disk limit of the host depends on this number (`PEAK_WORKTREES` in `tools/land-tool/src/host_disk.rs`).
+  - Each repair holds one slot: release the lease of the repair worktree before its review starts and before its landing, and the lease of the review worktree when the review ends.
+  - One landing runs at a time, because it takes 2 slots. Tell the next repair subagent to land only after the landing before it ended.
 - If the account reaches a usage limit, start no more repairs. Wait for the repairs in progress to end, then write the report.
 - Never stop or delete a VM or a container that another session has under a lease, also if a repair waits for it. `dc-lease status` shows the holders.
 - Never end a process by name or pattern (`pkill -f`, `killall`) on the host.
