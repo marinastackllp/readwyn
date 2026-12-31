@@ -327,6 +327,29 @@ fn a_late_state_of_a_paused_player_does_not_pause_the_next_start(cx: &mut gpui::
 }
 
 #[gpui::test]
+fn a_window_that_lost_the_voice_to_another_window_starts_as_a_new_one(
+    cx: &mut gpui::TestAppContext,
+) {
+    let mut listening = finished(cx);
+    *listening.backend.stores_the_voice.lock().unwrap() = true;
+    listening.act(ReaderView::toggle_listen);
+    listening.act(PICKS_EMMA);
+    let end = at_the_end(&listening.backend).expect("a start");
+    assert_eq!(end.1, IN_EMMA);
+    listening.act(|reader, _| reader.popovers.listen_menu = Some(ListenMenu::Speed));
+    *listening.backend.newest.lock().unwrap() = ryn_api::ListenTurn::begin().listening;
+    listening.act(|reader, cx| assert!(reader.listen_tick(cx)));
+    let reader = listening.reader.clone();
+    reader.read_with(listening.cx, |reader, _| {
+        assert!(!reader.model.listen.open, "another window has the voice");
+        assert_eq!(reader.popovers.listen_menu, None);
+    });
+    listening.act(ReaderView::toggle_listen);
+    let end = at_the_end(&listening.backend).expect("a start");
+    assert_eq!(end.1, PLAYS, "the voice of the book");
+}
+
+#[gpui::test]
 fn a_voice_of_the_wait_stays_for_the_start_after_a_refused_one(cx: &mut gpui::TestAppContext) {
     let mut listening = finished(cx);
     *listening.backend.refuses.lock().unwrap() = true;

@@ -106,8 +106,8 @@ pub enum ListenSource {
 /// The place of a call in the order of the calls to the voice. They can arrive in any order.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListenTurn {
-    /// The backend ignores each call of a listening that is not the newest one. "Stop" also begins a
-    /// new one.
+    /// The backend ignores each call of a listening that is not the newest one, except a speed.
+    /// "Stop" also begins a new one.
     pub listening: u64,
     pub order: u64,
 }

@@ -983,7 +983,7 @@ impl Narrator {
         }
         match self.place() {
             Some((chapter, offset)) => (chapter, offset, true),
-            // The text of the chapter is not there yet, or the chapter has none.
+            // The chapter has no text.
             None => (self.shared.inner.lock().cursor.0, 0, false),
         }
     }
@@ -1004,8 +1004,11 @@ impl Narrator {
         }
     }
 
+    /// Without the text of the start, there is no step: the start thread shows why it did not load.
     pub fn forward(&self) {
-        let _ = self.shared.place_start();
+        if self.shared.place_start().is_err() {
+            return;
+        }
         let cursor = self.shared.inner.lock().cursor;
         if let Ok(Some(next)) = self.shared.next(cursor) {
             self.shared.jump(next, None);
@@ -1013,7 +1016,9 @@ impl Narrator {
     }
 
     pub fn back(&self) {
-        let _ = self.shared.place_start();
+        if self.shared.place_start().is_err() {
+            return;
+        }
         let (cursor, played) = {
             let inner = self.shared.inner.lock();
             let played = self

@@ -293,7 +293,6 @@ pub struct Fake {
     pub slow_listen: SlowCall,
     pub voice_packs: Shared<VoicePack>,
     pub voice_reads: Arc<Mutex<bool>>,
-    /// The newest listening.
     pub newest_listening: Arc<Mutex<u64>>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,

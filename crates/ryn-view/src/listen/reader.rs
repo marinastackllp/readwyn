@@ -352,6 +352,10 @@ impl ReaderListen {
             // The voice reads for another window now.
             Ordering::Greater => state = ListenState::default(),
         }
+        if matches!(state.status, ListenStatus::Off) && self.offer.is_none() {
+            self.close();
+            return None;
+        }
         let mut sentence = (
             state.chapter,
             state
@@ -370,9 +374,6 @@ impl ReaderListen {
         let new = (plays || ends_passage)
             && state.end > state.start
             && self.followed.as_ref() != Some(&sentence);
-        if matches!(state.status, ListenStatus::Off) && self.offer.is_none() {
-            self.open = false;
-        }
         self.state = state;
         if new {
             self.in_passage = plays && self.state.passage;
@@ -537,14 +538,18 @@ impl ReaderListen {
         ready
     }
 
-    /// The turn of the "Stop".
+    /// The one end of a listening. It keeps only what is of the book. Gives the turn of the "Stop".
     pub fn close(&mut self) -> ListenTurn {
-        self.open = false;
-        self.offer = None;
-        self.followed = None;
-        self.state = ListenState::default();
+        let ended = std::mem::take(self);
+        *self = ReaderListen {
+            voices: ended.voices,
+            book_voices: ended.book_voices,
+            read_only: ended.read_only,
+            voice: ended.voice,
+            open_stores: ended.open_stores,
+            ..ReaderListen::default()
+        };
         self.forget_stored_voice();
-        self.awaits_page = false;
         self.begin_listening()
     }
 

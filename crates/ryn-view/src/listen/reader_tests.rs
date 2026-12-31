@@ -765,3 +765,57 @@ fn the_player_keeps_each_choice_when_the_start_replies() {
         assert_eq!((listen.open, listen.plays()), (open, false));
     }
 }
+
+#[test]
+fn each_end_of_a_listening_forgets_all_that_is_not_of_the_book() {
+    type End = fn(&mut ReaderListen);
+    let ends: [(&str, End); 4] = [
+        ("a close", |listen| {
+            listen.close();
+        }),
+        ("a start that came too late", |listen| {
+            listen.apply_start(ListenStart::Stopped);
+        }),
+        ("the voice stopped", |listen| {
+            listen.apply_state(ListenState {
+                listening: listen.turn.listening,
+                ..ListenState::default()
+            });
+        }),
+        ("another window has the voice", |listen| {
+            listen.apply_state(ListenState {
+                listening: ListenTurn::begin().listening,
+                ..playing(1, 0, 20)
+            });
+        }),
+    ];
+    for (what, end) in ends {
+        let mut listen = ReaderListen {
+            voices: vec![heart(), emma()],
+            read_only: true,
+            ..ReaderListen::default()
+        };
+        listen.begin_open();
+        listen.start_word = Some((0, 10));
+        let start = listen.begin_start();
+        listen.end_start(start);
+        listen.apply_start(ListenStart::Started(heart()));
+        listen.apply_state(ListenState {
+            listening: start.listening,
+            speed: 1.5,
+            ..playing(0, 10, 40)
+        });
+        listen.page_moved();
+        listen.choose_voice("natural-emma", false);
+        listen.begin_call();
+        end(&mut listen);
+        assert_ne!(listen.turn.listening, start.listening, "{what}");
+        let ended = ReaderListen {
+            voices: vec![heart(), emma()],
+            read_only: true,
+            turn: listen.turn,
+            ..ReaderListen::default()
+        };
+        assert_eq!(format!("{listen:?}"), format!("{ended:?}"), "{what}");
+    }
+}

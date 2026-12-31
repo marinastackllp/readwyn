@@ -97,6 +97,7 @@ struct Opts {
     voice: bool,
     narration: Option<Arc<dyn Narration>>,
     fails: Vec<&'static str>,
+    paused: bool,
 }
 
 fn opts() -> Opts {
@@ -111,6 +112,7 @@ fn opts() -> Opts {
         voice: true,
         narration: None,
         fails: Vec::new(),
+        paused: false,
     }
 }
 
@@ -167,7 +169,7 @@ fn start_on(output: Arc<Manual>, heard: Arc<dyn Output>, opts: Opts) -> Run {
         audiobook: opts.audiobook,
         output: heard,
         speed: 1.0,
-        paused: false,
+        paused: opts.paused,
         narration: opts.narration,
     });
     Run {
@@ -1205,4 +1207,116 @@ fn a_paused_voice_whose_sound_output_goes_away_keeps_its_place_until_it_goes_on(
     assert_eq!(run.narrator.state().status, Status::Paused);
     run.narrator.resume();
     wait(&run, "failed", |s| matches!(s.status, Status::Failed(_)));
+}
+
+/// The first load, of the start, waits for the gate.
+struct SlowStart {
+    /// By the number of the load.
+    fails: fn(usize) -> bool,
+    loads: AtomicUsize,
+    gate: Mutex<()>,
+}
+
+impl SlowStart {
+    fn new(fails: fn(usize) -> bool) -> Arc<SlowStart> {
+        Arc::new(SlowStart {
+            fails,
+            loads: AtomicUsize::new(0),
+            gate: Mutex::new(()),
+        })
+    }
+
+    /// The narrator waits in the load of the start.
+    fn start(self: &Arc<Self>, opts: Opts) -> Run {
+        let run = start_with(Opts {
+            book: self.clone(),
+            ..opts
+        });
+        wait(&run, "the first load", |_| {
+            self.loads.load(Ordering::SeqCst) > 0
+        });
+        run
+    }
+}
+
+impl Book for SlowStart {
+    fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
+        let load = self.loads.fetch_add(1, Ordering::SeqCst);
+        if load == 0 {
+            drop(self.gate.lock());
+        }
+        if (self.fails)(load) {
+            return Err("The connection is down.".to_owned());
+        }
+        book().sentences(chapter)
+    }
+}
+
+#[test]
+fn a_control_never_hides_that_the_text_of_the_start_did_not_load() {
+    type Press = fn(&Narrator);
+    let presses: [(&str, Press); 6] = [
+        ("nothing", |_| {}),
+        ("back", Narrator::back),
+        ("forward", Narrator::forward),
+        ("a jump", |n| assert!(n.seek(1, 0).is_err())),
+        ("pause", Narrator::pause),
+        ("a speed", |n| n.set_speed(1.5)),
+    ];
+    for chapter in [0, 2] {
+        for (what, press) in &presses {
+            let book = SlowStart::new(|_| true);
+            let closed = book.gate.lock();
+            let run = book.start(Opts { chapter, ..opts() });
+            press(&run.narrator);
+            drop(closed);
+            let state = wait(&run, what, |s| matches!(s.status, Status::Failed(_)));
+            let down = Status::Failed("The connection is down.".to_owned());
+            assert_eq!(state.status, down, "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_step_whose_text_did_not_load_leaves_the_place_of_the_start() {
+    for step in [Narrator::back, Narrator::forward] {
+        let book = SlowStart::new(|load| load == 1);
+        let closed = book.gate.lock();
+        let run = book.start(Opts {
+            offset: 11,
+            ..opts()
+        });
+        step(&run.narrator);
+        drop(closed);
+        let state = wait(&run, "playing", |s| s.status == Status::Playing);
+        assert_eq!(text(&state), Some("Three."));
+    }
+}
+
+#[test]
+fn another_voice_starts_at_the_place_of_a_start_whose_text_still_loads() {
+    let book = SlowStart::new(|_| false);
+    let closed = book.gate.lock();
+    let run = book.start(Opts {
+        offset: 6,
+        word: true,
+        ..opts()
+    });
+    assert_eq!(run.narrator.goes_on_at(), (0, 6, true));
+    drop(closed);
+}
+
+#[test]
+fn a_voice_that_starts_paused_makes_no_sound() {
+    let run = start_with(Opts {
+        paused: true,
+        ..opts()
+    });
+    wait(&run, "two clips", |_| run.output.queued().len() == 2);
+    run.output.advance(100);
+    assert_eq!(run.output.playing().map(|p| p.played), Some(0));
+    assert_eq!(run.narrator.state().status, Status::Paused);
+    run.narrator.resume();
+    run.output.advance(100);
+    assert_eq!(run.output.playing().map(|p| p.played), Some(100));
 }

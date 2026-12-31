@@ -911,7 +911,7 @@ impl Listening {
                 audiobook: None,
                 output: output.clone(),
                 speed: stored_speed(host),
-                paused: self.now.lock().wants.paused.value,
+                paused: self.starts_paused(),
                 narration: Some(book),
             });
             let active = Active {
@@ -968,7 +968,7 @@ impl Listening {
             audiobook,
             output: output.clone(),
             speed: stored_speed(host),
-            paused: self.now.lock().wants.paused.value,
+            paused: self.starts_paused(),
             narration: None,
         });
         let voice = self.option(host, spec);
@@ -998,6 +998,10 @@ impl Listening {
         // A speed that was stored during the start found no voice.
         take_speed(host, &running);
         start
+    }
+
+    fn starts_paused(&self) -> bool {
+        self.now.lock().wants.paused.value
     }
 
     /// The place where the next voice starts: `at`, or where the old one ends.
@@ -1845,3 +1849,7 @@ mod listening_languages_to_speak_tests;
 #[cfg(test)]
 #[path = "listening_sound_output_tests.rs"]
 mod listening_sound_output_tests;
+
+#[cfg(test)]
+#[path = "listening_calls_in_a_start_tests.rs"]
+mod listening_calls_in_a_start_tests;

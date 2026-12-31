@@ -239,6 +239,7 @@ impl ReaderView {
                 }
                 view.model.listen.voices = voices;
                 view.model.listen.apply_start(start);
+                view.close_menu_with_player();
                 if view.model.listen.bar_shows() {
                     if !word && view.model.listen.user_moved() {
                         view.start_listening(cx);
@@ -325,7 +326,7 @@ impl ReaderView {
                 let draws = answers
                     || state != view.model.listen.state
                     || matches!(state.status, ListenStatus::Off);
-                if let Some(new) = view.model.listen.apply_state(state) {
+                if let Some(new) = view.apply_listen_state(state) {
                     if let Some(words) = reader_listen::spoken_chapter(&view.model.doc.book, &new) {
                         view.model.say(words);
                     }
@@ -609,6 +610,18 @@ impl ReaderView {
         );
     }
 
+    fn apply_listen_state(&mut self, state: ListenState) -> Option<reader_listen::NewPlace> {
+        let new = self.model.listen.apply_state(state);
+        self.close_menu_with_player();
+        new
+    }
+
+    fn close_menu_with_player(&mut self) {
+        if !self.model.listen.open {
+            self.popovers.listen_menu = None;
+        }
+    }
+
     fn end_listen_call(
         &mut self,
         turn: ListenTurn,
@@ -619,7 +632,7 @@ impl ReaderView {
         let is_last = self.model.listen.end_call(turn);
         match reply {
             Ok(state) if is_last => {
-                if self.model.listen.apply_state(state).is_some() {
+                if self.apply_listen_state(state).is_some() {
                     self.follow_voice(cx);
                 }
             }
