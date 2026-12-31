@@ -372,4 +372,13 @@ mod paragraphs {
         ]);
         assert_eq!(paragraph_at(&chapter, 4).unwrap().0, "two");
     }
+
+    #[test]
+    fn the_first_word_after_an_empty_line_is_in_its_own_paragraph() {
+        let chapter = chapter(vec![
+            RenderBlock::Text(paragraph("\u{a0}", 0)),
+            RenderBlock::Text(paragraph("one", 0)),
+        ]);
+        assert_eq!(paragraph_at(&chapter, 0).unwrap().0, "one");
+    }
 }
