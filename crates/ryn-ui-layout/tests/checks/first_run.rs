@@ -558,7 +558,7 @@ fn the_slides_have_the_keys_until_escape(
 #[test]
 fn the_slides_show_over_an_open_book() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    let (view, vcx) = crate::common::quit_over_other_views::in_a_book(&mut cx);
     the_slides_have_the_keys_until_escape(&view, vcx);
     show_slides(vcx);
     for _ in 1..ryn_view::intro::SLIDES.len() {
@@ -579,7 +579,7 @@ fn the_slides_show_over_an_open_book() {
 #[test]
 fn a_book_that_opens_under_the_slides_leaves_them_the_keys() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    let (view, vcx) = crate::common::quit_over_other_views::in_a_book(&mut cx);
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
@@ -606,7 +606,7 @@ fn a_book_that_opens_under_the_slides_leaves_them_the_keys() {
 #[test]
 fn a_book_that_opens_under_the_choices_leaves_them_the_keys() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    let (view, vcx) = crate::common::quit_over_other_views::in_a_book(&mut cx);
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
     settle(vcx);
@@ -645,7 +645,7 @@ fn a_note_that_the_user_writes_has_the_keys_again_after_the_slides() {
 #[test]
 fn the_first_run_waits_under_a_book_until_the_user_asks_for_it() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    let (view, vcx) = crate::common::quit_over_other_views::in_a_book(&mut cx);
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
     settle(vcx);
     assert!(!dialog_open(vcx), "the book stays readable");
@@ -662,7 +662,7 @@ fn the_first_run_waits_under_a_book_until_the_user_asks_for_it() {
 #[test]
 fn the_slides_show_over_an_open_comic() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = crate::quit_over_other_views::in_a_comic(&mut cx);
+    let (view, vcx) = crate::common::quit_over_other_views::in_a_comic(&mut cx);
     let place = |vcx: &mut VisualTestContext| {
         view.read_with(vcx, |v, cx| {
             v.comic.as_ref().map(|c| c.read(cx).spread_place())
@@ -679,7 +679,7 @@ fn the_slides_show_over_an_open_comic() {
 #[test]
 fn the_slides_show_over_the_3d_library_and_free_the_pointer() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = crate::quit_over_other_views::in_the_3d_library(&mut cx);
+    let (view, vcx) = crate::common::quit_over_other_views::in_the_3d_library(&mut cx);
     let l3d = view.read_with(vcx, |v, _| v.library3d.clone());
     let l3d = l3d.expect("the 3D library");
     l3d.update(vcx, |l, cx| l.lock_pointer(cx));
@@ -697,7 +697,7 @@ fn the_slides_show_over_the_3d_library_and_free_the_pointer() {
 #[test]
 fn the_slides_show_over_the_story() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = crate::quit_over_other_views::in_the_story(&mut cx);
+    let (view, vcx) = crate::common::quit_over_other_views::in_the_story(&mut cx);
     the_slides_have_the_keys_until_escape(&view, vcx);
     vcx.dispatch_action(ryn_ui::menus::ShowIntroduction);
     settle(vcx);

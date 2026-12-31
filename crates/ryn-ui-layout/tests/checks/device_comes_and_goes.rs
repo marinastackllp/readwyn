@@ -9,7 +9,7 @@ use ryn_api::*;
 use ryn_view::settings::state::Tab;
 use ryn_view::state::{NotebookView, Screen};
 
-use super::notebook::two_saved_words;
+use crate::common::notebook::two_saved_words;
 
 type Connected = Arc<Mutex<Option<Vec<DeviceInfo>>>>;
 

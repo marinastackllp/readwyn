@@ -1,0 +1,110 @@
+use crate::common;
+use crate::common::quit_over_other_views::*;
+
+use common::*;
+use gpui::accesskit::Role;
+use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
+use ryn_ui::LibraryWindow;
+
+use crate::quit_while_importing::alert_open;
+
+fn asks(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    assert!(alert_open(view, vcx), "the quit did not ask");
+    for _ in 0..3 {
+        settle(vcx);
+        assert_eq!(
+            focused(vcx),
+            Some((Role::Button, "Keep importing".to_owned())),
+            "the alert has the focus"
+        );
+    }
+}
+
+fn quit_and_close_ask(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    let before = focused(vcx);
+    vcx.dispatch_action(ryn_ui::Quit);
+    settle(vcx);
+    asks(view, vcx);
+    press(vcx, "escape");
+    assert!(!alert_open(view, vcx), "Escape closes the alert");
+    assert_eq!(focused(vcx), before, "the focus goes back");
+
+    let goes_on = update(view, vcx, |v, window, cx| v.close_may_go_on(window, cx));
+    assert!(!goes_on, "the window closed in the middle of the import");
+    asks(view, vcx);
+    press(vcx, "escape");
+    assert!(!alert_open(view, vcx), "Escape closes the alert");
+    assert_eq!(focused(vcx), before, "the focus goes back");
+}
+
+#[test]
+fn a_quit_asks_over_a_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = in_a_book(&mut cx);
+    quit_and_close_ask(&view, vcx);
+    let reader = view.read_with(vcx, |v, _| v.reader.clone());
+    let reader = reader.expect("the book stays open");
+    assert!(
+        reader.update_in(vcx, |r, window, cx| r.focus_handle(cx).is_focused(window)),
+        "the pages have the keys again"
+    );
+}
+
+#[test]
+fn a_quit_asks_over_a_comic() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = in_a_comic(&mut cx);
+    quit_and_close_ask(&view, vcx);
+    assert!(
+        view.read_with(vcx, |v, _| v.comic.is_some()),
+        "the comic stays open"
+    );
+}
+
+#[test]
+fn a_quit_asks_over_the_story() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = in_the_story(&mut cx);
+    quit_and_close_ask(&view, vcx);
+    assert!(story_shows(&view, vcx), "the story stays open");
+}
+
+#[test]
+fn a_quit_asks_over_the_3d_library_and_frees_the_pointer() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = in_the_3d_library(&mut cx);
+    quit_and_close_ask(&view, vcx);
+    let l3d = view.read_with(vcx, |v, _| v.library3d.clone());
+    let l3d = l3d.expect("the 3D library stays open");
+    l3d.update(vcx, |l, cx| l.lock_pointer(cx));
+    settle(vcx);
+    assert!(
+        l3d.read_with(vcx, |l, _| l.pointer_locked()),
+        "the mouse look"
+    );
+    vcx.dispatch_action(ryn_ui::Quit);
+    settle(vcx);
+    asks(&view, vcx);
+    assert!(
+        !l3d.read_with(vcx, |l, _| l.pointer_locked()),
+        "no pointer for the buttons of the alert"
+    );
+}
+
+#[test]
+fn the_wait_of_stop_and_quit_shows_over_a_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = in_a_book(&mut cx);
+    update(&view, vcx, |v, _, cx| {
+        v.state.quit.stopping = true;
+        v.state.begin_call(Some("Stopping the import"));
+        cx.notify();
+    });
+    let nodes = tree(vcx);
+    assert!(
+        with_role(&nodes, Role::Status)
+            .iter()
+            .any(|(_, name)| name == "Stopping the import…"),
+        "the busy line"
+    );
+}

@@ -7,7 +7,8 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::library3d::Library3dEvent;
 use ryn_view::state::Screen;
 
-use crate::library3d::{text_of_the_book, with_two_libraries};
+use crate::common::library3d::text_of_the_book;
+use crate::library3d::with_two_libraries;
 
 fn with_a_book(mut fake: Fake) -> Fake {
     fake.reader = Some(text_of_the_book(None));
@@ -72,9 +73,9 @@ fn a_deleted_library_closes_its_book_over_its_3d_library() {
 #[test]
 fn a_deleted_library_closes_its_comic() {
     let mut cx = TestAppContext::single();
-    let mut fake = Fake::new(vec![crate::comic::comic_detail()]);
+    let mut fake = Fake::new(vec![crate::common::comic::comic_detail()]);
     fake.libraries.push(library("work", "Work library"));
-    fake.comic = Some(crate::comic::comic(ReadingDirection::LeftToRight));
+    fake.comic = Some(crate::common::comic::comic(ReadingDirection::LeftToRight));
     let deleted = fake.deleted_libraries.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
@@ -108,10 +109,11 @@ fn a_deleted_library_that_does_not_show_closes_its_book() {
 #[test]
 fn a_book_file_from_the_desktop_stays_open_when_the_library_is_deleted() {
     let mut cx = TestAppContext::single();
-    let fake = crate::reader_opened_file::fake(&[("home", "Home library"), ("work", "Work")]);
+    let fake =
+        crate::common::reader_opened_file::fake(&[("home", "Home library"), ("work", "Work")]);
     let deleted = fake.deleted_libraries.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    crate::reader_opened_file::double_click(&view, vcx);
+    crate::common::reader_opened_file::double_click(&view, vcx);
     delete(&deleted, "home", vcx);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.state.library.current, Some(LibraryId("work".into())));

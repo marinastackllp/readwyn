@@ -397,7 +397,8 @@ fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
 fn an_incremental_build_in_the_container_uses_no_cache() {
     let build = cargo_words(&args(&["build", "-p", "ryn-app"]));
     let script = container_script(&build, "/private", true);
-    let variables = "READWYN_PRIVATE=/private RUSTC_WRAPPER= CARGO_INCREMENTAL=1 && cargo build";
+    let variables = "READWYN_PRIVATE=/private RUSTC_WRAPPER= CARGO_INCREMENTAL=1 \
+                     CARGO_PROFILE_DEV_DEBUG=0 && cargo build";
     assert!(script.contains(variables), "{script}");
 }
 

@@ -1,5 +1,5 @@
-use crate::book_controls::copied;
 use crate::common;
+use crate::common::book_controls::copied;
 use crate::text_field_menu::window_of_a_field;
 
 use common::*;

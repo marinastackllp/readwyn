@@ -19,14 +19,35 @@ mod a11y;
 mod book_sources;
 mod fixtures;
 mod keys;
-mod languages;
 mod windows;
+
+pub mod book_controls;
+pub mod book_remove_device;
+pub mod comic;
+pub mod edit_key_in_a_sheet;
+pub mod health;
+pub mod health_run_of_each_library;
+pub mod import_over_a_sheet;
+pub mod languages;
+pub mod library3d;
+pub mod library_book_menu;
+pub mod notebook;
+pub mod pairing;
+pub mod quit_over_other_views;
+pub mod quit_while_a_change_of_the_library_is_open;
+pub mod quit_while_a_store_is_open;
+pub mod quit_while_importing;
+pub mod reader_opened_file;
+pub mod setting_not_stored;
+pub mod smart_shelves;
+pub mod speech_of_a_word;
+pub mod updates;
+pub mod voice_picker_closed;
 
 pub use a11y::*;
 pub use book_sources::*;
 pub use fixtures::*;
 pub use keys::*;
-pub use languages::*;
 pub use windows::*;
 
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;

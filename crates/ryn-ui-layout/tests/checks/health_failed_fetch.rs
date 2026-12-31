@@ -8,7 +8,8 @@ use ryn_api::health::Check;
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-use crate::health::{checks_of, found_details, missing_details, small_cover};
+use crate::common::health::{checks_of, found_details, small_cover};
+use crate::health::missing_details;
 
 const LOST: &str = "The connection was lost.";
 

@@ -39,7 +39,7 @@ fn smart_sheet_with_rules(
     let saved = fake.smart_saved.clone();
     let (view, vcx) = open_with(cx, fake);
     update(&view, vcx, |v, _, cx| {
-        v.edit_smart_shelf(&crate::smart_shelves::short_reads(), cx);
+        v.edit_smart_shelf(&crate::common::smart_shelves::short_reads(), cx);
     });
     for index in 1..=more {
         update(&view, vcx, |v, _, cx| {
@@ -318,7 +318,7 @@ fn the_keys_after_a_removed_name_do_not_save_many_books() {
 #[test]
 fn return_after_not_duplicates_does_not_answer_for_the_next_group() {
     let mut cx = TestAppContext::single();
-    let mut fake = crate::health::panel();
+    let mut fake = crate::common::health::panel();
     let health = fake.health.as_mut().expect("the health of the library");
     let mut next = health.duplicates[0].clone();
     for (book, id) in next.books.iter_mut().zip([2, 3]) {
