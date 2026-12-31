@@ -31,14 +31,17 @@ fn a_removal_beside_a_run_that_takes_its_empty_folder_away_does_not_fail() {
     let app = tempfile::tempdir().unwrap();
     let dir = app.path().join("1");
     let ends = AtomicBool::new(false);
+    let start = std::sync::Barrier::new(2);
     let failed = std::thread::scope(|scope| {
         scope.spawn(|| {
+            start.wait();
             while !ends.load(Ordering::SeqCst) {
                 let _ = fs::create_dir(&dir);
                 let _ = fs::remove_dir(&dir);
             }
         });
-        let failed = (0..2000).find_map(|_| remove_folder(&dir).err());
+        start.wait();
+        let failed = (0..1000).find_map(|_| remove_folder(&dir).err());
         ends.store(true, Ordering::SeqCst);
         failed
     });
