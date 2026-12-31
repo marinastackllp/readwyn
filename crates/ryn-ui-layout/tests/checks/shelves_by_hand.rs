@@ -116,7 +116,10 @@ fn a_taken_name_shows_under_the_field_and_save_stays_off() {
     let fake = library();
     let (renamed, saved) = (fake.shelves_renamed.clone(), fake.smart_saved.clone());
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    let smart = SmartForm::with("victorian", crate::smart_shelves::short_reads().rules);
+    let smart = SmartForm::with(
+        "victorian",
+        crate::common::smart_shelves::short_reads().rules,
+    );
     for form in [typed("Victorian", "book club 2026"), smart] {
         let taken = form.name.clone();
         update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));

@@ -1,7 +1,7 @@
 use crate::common;
+use crate::common::smart_shelves::short_reads;
+use crate::common::speech_of_a_word::with_two_readings;
 use crate::settings_other_devices::with_request;
-use crate::smart_shelves::short_reads;
-use crate::speech_of_a_word::with_two_readings;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

@@ -1,4 +1,5 @@
 use crate::common;
+use crate::common::smart_shelves::*;
 
 use common::*;
 use gpui::accesskit::{Role, Toggled};
@@ -7,22 +8,6 @@ use ryn_api::*;
 use ryn_ui::window::Menu;
 use ryn_view::smart::{PREVIEW_DELAY, SmartForm};
 use ryn_view::state::FacetKind;
-
-pub fn short_reads() -> SmartShelf {
-    SmartShelf {
-        id: "a".into(),
-        name: "Short unread books".into(),
-        rules: SmartRules {
-            matching: SmartMatch::All,
-            rules: vec![SmartRule {
-                field: SmartField::Status,
-                condition: SmartCondition::Is,
-                value: "to-read".into(),
-            }],
-        },
-        count: 23,
-    }
-}
 
 pub fn library() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);

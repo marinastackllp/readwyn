@@ -4,6 +4,7 @@
 # Logic, 50 ms. Each other test has the limit of the gate. Give a module the limit 2000 only if its
 # tests use a real file, a real store, a real server, a real process, or a real graphics device.
 300 ryn-ui-layout::checks *
+300 ryn-ui-layout::reading *
 300 ryn-ui *
 2000 misaki-rs *
 2000 ryn-add books::progress_tests::*

@@ -1,4 +1,5 @@
 use crate::common;
+use crate::common::library3d::*;
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -12,55 +13,6 @@ use ryn_ui::library3d::{Library3dEvent, Library3dView, ReturnPhase};
 use ryn_ui::reader::print::PRINT_HEIGHT;
 use ryn_view::library3d::state::Card;
 use ryn_view::state::Screen;
-
-fn book_3d(id: u64, title: &str, author: &str, genre: Genre) -> Library3dBook {
-    Library3dBook {
-        language: None,
-        spine_ratio: None,
-        id: BookId(id),
-        title: title.into(),
-        authors: vec![author.into()],
-        surname: author.rsplit(' ').next().unwrap().into(),
-        series: None,
-        year: Some(1989),
-        pages: Some(333),
-        genre,
-        genre_chosen: false,
-        has_cover: false,
-        cover_color: None,
-        readable: true,
-        status: Some(ReadingStatus::ToRead),
-        percent_read: None,
-    }
-}
-
-pub fn fake() -> Fake {
-    let mut fake = Fake::new(vec![detail(row(
-        1,
-        "A Winter in Ostrava Road",
-        &["Ingrid Greer"],
-    ))]);
-    fake.facets.total = 22;
-    fake.books_3d = (1..=22)
-        .map(|i| {
-            book_3d(
-                i,
-                if i == 1 {
-                    "A Winter in Ostrava Road"
-                } else {
-                    "Gardens of the North"
-                },
-                if i == 1 { "Ingrid Greer" } else { "Ann Lee" },
-                if i % 2 == 0 {
-                    Genre::LiteraryFiction
-                } else {
-                    Genre::Fantasy
-                },
-            )
-        })
-        .collect();
-    fake
-}
 
 /// Longer than a frame of the app, so that a test draws few frames.
 const FRAME: Duration = Duration::from_millis(50);
@@ -102,11 +54,6 @@ fn draw_until(
     panic!("after 5000 frames: {what}");
 }
 
-fn view_3d(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Entity<Library3dView> {
-    view.read_with(vcx, |v, _| v.library3d.clone())
-        .expect("the 3D library is open")
-}
-
 fn enter(
     fake: Fake,
 ) -> (
@@ -115,20 +62,6 @@ fn enter(
     &'static mut VisualTestContext,
 ) {
     enter_in(Box::leak(Box::new(TestAppContext::single())), fake)
-}
-
-pub fn enter_in(
-    cx: &mut TestAppContext,
-    fake: Fake,
-) -> (
-    Entity<LibraryWindow>,
-    Entity<Library3dView>,
-    &mut VisualTestContext,
-) {
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    let l3d = view_3d(&view, vcx);
-    (view, l3d, vcx)
 }
 
 #[test]
@@ -426,40 +359,6 @@ fn book_out(
     &'static mut VisualTestContext,
 ) {
     book_out_in(Box::leak(Box::new(TestAppContext::single())), fake, share)
-}
-
-/// The print of the pages is small: at its full size, a debug build paints it in 270 ms.
-pub fn text_of_the_book(share: Option<f32>) -> (ReaderBook, RenderChapter) {
-    PRINT_HEIGHT.store(96, Ordering::Relaxed);
-    let chapter = chapter(PROSE, 40, vec![]);
-    let mut book = reader_book("A Winter in Ostrava Road", &chapter, 3);
-    book.position = share.map(|s| ReadingPosition {
-        chapter: chapter.path.clone(),
-        offset: (chapter.length as f32 * s) as u32,
-    });
-    (book, chapter)
-}
-
-pub fn book_out_in(
-    cx: &mut TestAppContext,
-    mut fake: Fake,
-    share: Option<f32>,
-) -> (
-    Entity<LibraryWindow>,
-    Entity<Library3dView>,
-    &mut VisualTestContext,
-) {
-    fake.settings_3d.lock().unwrap().controls_shown = true;
-    if fake.comic.is_none() {
-        fake.reader = Some(text_of_the_book(share));
-    }
-    let (view, l3d, vcx) = enter_in(cx, fake);
-    let slot = l3d.read_with(vcx, |l, _| {
-        l.library.as_ref().unwrap().slot_of(BookId(1)).unwrap()
-    });
-    l3d.update(vcx, |l, cx| l.take_out(slot, cx));
-    settle(vcx);
-    (view, l3d, vcx)
 }
 
 #[test]
@@ -1267,7 +1166,7 @@ fn library_of_the_next_visit(
 }
 
 pub fn with_two_libraries() -> Fake {
-    let two = crate::import_over_a_sheet::two_libraries();
+    let two = crate::common::import_over_a_sheet::two_libraries();
     Fake {
         libraries: two.libraries,
         calibre: two.calibre,
@@ -1308,7 +1207,7 @@ fn another_library_leaves_the_3d_library_of_the_library_before() {
 #[test]
 fn an_import_into_another_library_leaves_the_3d_library_of_the_library_before() {
     assert_the_next_visit_shows_the_other_library(|view, vcx| {
-        crate::import_over_a_sheet::import_into(view, vcx, 1);
+        crate::common::import_over_a_sheet::import_into(view, vcx, 1);
     });
 }
 
@@ -1550,15 +1449,6 @@ fn the_words_of_a_closed_card_name_the_next_card() {
         words_of_the_3d_library(&l3d, vcx),
         "The card is closed. Another card shows: Escape closes it."
     );
-}
-
-pub fn fake_without_materials() -> Fake {
-    let mut fake = fake();
-    fake.materials_3d = Library3dMaterials {
-        missing: 40_000_000,
-        ..Library3dMaterials::default()
-    };
-    fake
 }
 
 #[test]

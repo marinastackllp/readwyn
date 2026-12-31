@@ -1,9 +1,10 @@
+use crate::common::edit_key_in_a_sheet::*;
 use std::time::Duration;
 
 use crate::common;
 
 use common::*;
-use gpui::{Entity, Modifiers, Role, TestAppContext, VisualTestContext, point, px};
+use gpui::{Entity, Role, TestAppContext, VisualTestContext};
 use ryn_ui::LibraryWindow;
 use ryn_view::many::ManyText;
 
@@ -129,11 +130,4 @@ fn a_click_on_a_figure_of_the_page_gives_the_focus_to_its_control_after_a_delay(
         let now = focused_after_the_delay(vcx).expect("the focus");
         assert!(now.0 == role && now.1.starts_with(name), "{now:?}");
     }
-}
-
-pub fn click_on_figure(vcx: &mut VisualTestContext, figure: &'static str) {
-    let area = bounds(vcx, figure);
-    let at = area.origin + point(px(12.), area.size.height / 2.);
-    vcx.simulate_click(at, Modifiers::none());
-    settle(vcx);
 }

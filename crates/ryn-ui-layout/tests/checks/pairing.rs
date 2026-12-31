@@ -1,4 +1,5 @@
 use crate::common;
+use crate::common::pairing::*;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -123,26 +124,6 @@ fn only_an_app_that_must_pair_again_opens_settings_at_other_devices() {
         });
         assert_eq!(tab, opened, "{state:?}");
     }
-}
-
-pub fn server_with_request(backend: &mut Fake) {
-    backend.server = Some(ServerStatus {
-        enabled: true,
-        running: true,
-        name: "Sid’s iMac".into(),
-        listen: ListenAddress::Network("192.168.1.20".into()),
-        port: 7313,
-        addresses: vec!["192.168.1.20:7313".into()],
-        requests: 1,
-        ..ServerStatus::default()
-    });
-    backend.macs.lock().unwrap().requests = vec![PairRequest {
-        id: "macbook-air".into(),
-        name: "Sid’s MacBook Air".into(),
-        address: "192.168.1.31".into(),
-        number: "731054".into(),
-        at: Timestamp(0),
-    }];
 }
 
 struct Asked {

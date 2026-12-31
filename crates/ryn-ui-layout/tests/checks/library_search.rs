@@ -429,7 +429,7 @@ fn each_switch_of_the_library_empties_the_search_field() {
     );
     let switches: [(&str, &str, Switch); 3] = [
         ("an import shows its library", "work", |view, vcx, _| {
-            crate::import_over_a_sheet::import_into(view, vcx, 1)
+            crate::common::import_over_a_sheet::import_into(view, vcx, 1)
         }),
         ("the user chooses it", "home", |view, vcx, _| {
             update(view, vcx, |v, _, cx| {
@@ -442,7 +442,7 @@ fn each_switch_of_the_library_empties_the_search_field() {
         }),
     ];
     let mut cx = TestAppContext::single();
-    let fake = crate::import_over_a_sheet::two_libraries();
+    let fake = crate::common::import_over_a_sheet::two_libraries();
     let deleted = fake.deleted_libraries.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
     for (name, shown, switch) in switches {

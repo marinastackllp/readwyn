@@ -1,7 +1,7 @@
 use crate::common;
+use crate::common::quit_while_a_change_of_the_library_is_open::click;
+use crate::common::quit_while_a_store_is_open::in_reader;
 use crate::languages::in_english_for_tamil;
-use crate::quit_while_a_change_of_the_library_is_open::click;
-use crate::quit_while_a_store_is_open::in_reader;
 use crate::setting_not_stored::fake;
 
 use common::*;

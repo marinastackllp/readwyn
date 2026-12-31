@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use crate::common;
+use crate::common::quit_while_a_change_of_the_library_is_open::click;
+use crate::common::quit_while_a_store_is_open::in_reader;
 use crate::languages::{in_english_for_tamil, script_fonts};
-use crate::quit_while_a_change_of_the_library_is_open::click;
-use crate::quit_while_a_store_is_open::in_reader;
 
 use common::*;
 use gpui::accesskit::Role;
