@@ -158,6 +158,7 @@ fn the_page_is_exact_in_a_far_chapter_that_the_counting_laid_out() {
         1,
         CountedChapter {
             starts: vec![0, 10, 20, 90],
+            marks: Vec::new(),
             openings: Vec::new(),
             notes: vec![],
         },

@@ -10,8 +10,8 @@ use crate::{BookId, ComicBook, LibraryId, Timestamp, TocEntry};
 pub struct ReadingPosition {
     pub chapter: String,
     pub offset: u32,
-    /// 0: `offset` alone gives the place. Pictures, rules, and empty lines share the offset of the
-    /// text after them: 1 is the first of them, and the number after the last one is that text.
+    /// 0: `offset` alone gives the place. Pictures, rules, and empty lines have no offset of their
+    /// own: 1 is the first after a text, and [`Self::TEXT_AFTER_BLOCKS`] is the text after them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub block: u32,
 }
@@ -21,6 +21,8 @@ fn is_zero(block: &u32) -> bool {
 }
 
 impl ReadingPosition {
+    pub const TEXT_AFTER_BLOCKS: u32 = u32::MAX;
+
     pub fn new(chapter: String, offset: u32) -> ReadingPosition {
         ReadingPosition {
             chapter,

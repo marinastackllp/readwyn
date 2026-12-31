@@ -100,6 +100,7 @@ fn reader() -> ReaderModel {
         2,
         crate::reader::model::CountedChapter {
             starts: last_chapter().pages.iter().map(|p| p.start).collect(),
+            marks: Vec::new(),
             openings: Vec::new(),
             notes: vec![],
         },

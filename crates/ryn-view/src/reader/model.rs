@@ -348,8 +348,9 @@ pub struct HighlightPopover {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CountedChapter {
     pub starts: Vec<u32>,
-    /// The pages that start with a mark.
-    pub openings: Vec<(usize, Mark)>,
+    pub marks: Vec<(usize, Mark)>,
+    /// The offset and the block of each page that its start alone does not give.
+    pub openings: Vec<(usize, (u32, u32))>,
     pub notes: Vec<u32>,
 }
 
@@ -359,19 +360,21 @@ impl CountedChapter {
     }
 
     pub(super) fn page_of(&self, at: Spot) -> usize {
-        let openings = self.openings.iter().copied();
-        (at.block > 0)
-            .then(|| super::blocks::page_of_block(openings, at.offset, at.block))
-            .flatten()
-            .unwrap_or_else(|| self.page_for_offset(at.offset))
+        let marks = self.marks.iter().map(|(page, mark)| (*page, mark));
+        let block = super::blocks::place_of_block(marks, at);
+        block.map_or_else(|| self.page_for_offset(at.offset), |(page, _)| page)
     }
 
     pub(super) fn spot(&self, chapter: u32, page: usize) -> Option<Spot> {
         let mut openings = self.openings.iter();
-        let mark = openings.find(|(of, _)| *of == page);
+        let opening = openings.find(|(of, _)| *of == page);
+        let (offset, block) = match opening {
+            Some((_, place)) => *place,
+            None => (*self.starts.get(page)?, 0),
+        };
         Some(Spot {
-            block: mark.map_or(0, |(_, mark)| mark.block),
-            ..Spot::text(chapter, *self.starts.get(page)?)
+            block,
+            ..Spot::text(chapter, offset)
         })
     }
 }

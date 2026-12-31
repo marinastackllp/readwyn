@@ -328,6 +328,14 @@ impl<'a> Reader<'a> {
         below.next()
     }
 
+    fn items_at_top(&self) -> impl Iterator<Item = &Item> {
+        let top = self.top_item();
+        let is_there = move |item: &&Item| {
+            top.is_some_and(|top| item.page == top.page && (item.top - top.top).abs() < 0.5)
+        };
+        self.items.iter().filter(is_there)
+    }
+
     fn top(&self) -> Option<Top> {
         self.top_item().map(|item| item.what)
     }
@@ -986,6 +994,197 @@ fn a_view_in_a_table_row_opens_again_with_empty_lines_between_the_texts_of_a_cel
         ReadingView::Scroll,
         &empty_lines_between_the_texts_of_a_cell(),
     );
+}
+
+fn close_on_each_page_that_starts_with_a_text(table: &str, others: &[ReadingView]) {
+    let chapter = book_of(&[TEXT.repeat(2), table.to_owned(), TEXT.repeat(9)]);
+    let mut texts = 0;
+    for shape in Shape::all(ReadingView::Pages) {
+        let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+        reader.lay_out_whole();
+        reader.go(Direction::Forward);
+        while !reader.model.at_last_spread() {
+            let page = reader.model.place.spread.page;
+            let mut row = reader.items_at_top();
+            let top = row.find(|item| matches!(item.what, Top::Text(_)));
+            let top = top.map(|item| item.what);
+            drop(row);
+            let mut again = reader.close_and_open_first_pages();
+            reader.go(Direction::Forward);
+            if top.is_none() {
+                continue;
+            }
+            texts += 1;
+            assert_eq!(again.model.place.spread.page, page, "{shape:?}");
+            let others = others.iter().flat_map(|view| Shape::all(*view));
+            for other in others.skip(texts % 3).step_by(3) {
+                again.show_in(other);
+                assert!(again.shows(top), "{top:?} of {shape:?} in {other:?}");
+            }
+        }
+    }
+    assert!(texts > 4, "a precondition: {texts} pages");
+}
+
+/// The width of the window gives the cell that is taller.
+#[test]
+fn a_text_after_rows_of_a_picture_and_empty_lines_shows_in_each_window() {
+    let row = row(&[&line_of_plates(1, ""), &EMPTY_LINE.repeat(8)]);
+    let views = [ReadingView::Pages, ReadingView::Scroll];
+    close_on_each_page_that_starts_with_a_text(&row.repeat(5), &views);
+}
+
+#[test]
+fn a_text_beside_a_cell_of_two_rows_opens_again_at_its_page() {
+    let first = format!("{}{}", TEXT.repeat(4), line_of_plates(1, ""));
+    let second = format!("{}{}", EMPTY_LINE.repeat(40), TEXT.repeat(4));
+    let table = format!(
+        "<table><tr><td rowspan=\"2\">{first}</td><td>{second}</td></tr>\
+         <tr><td>{}</td></tr></table>",
+        TEXT.repeat(9)
+    );
+    close_on_each_page_that_starts_with_a_text(&table, &[]);
+}
+
+#[test]
+fn a_text_beside_empty_lines_shows_in_each_window() {
+    let row = row(&[&EMPTY_LINE.repeat(30), &TEXT.repeat(15)]);
+    close_on_each_page_that_starts_with_a_text(&row, &[ReadingView::Pages]);
+}
+
+fn close_on_each_page_that_starts_with_a_picture(blocks: &[String]) {
+    let chapter = book_of(blocks);
+    let pictures = |reader: &Reader| {
+        let is_picture = |item: &&Item| item.bottom > item.top;
+        let pictures = reader.items.iter().filter(is_picture).copied();
+        pictures.enumerate().collect::<Vec<_>>()
+    };
+    let mut stops = 0;
+    for shape in Shape::all(ReadingView::Pages) {
+        let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+        while !reader.model.at_last_spread() {
+            let row: Vec<Item> = reader.items_at_top().copied().collect();
+            let has_text = row.iter().any(|item| matches!(item.what, Top::Text(_)));
+            let is_picture = |item: &&Item| !has_text && item.bottom > item.top;
+            let top = row.iter().find(is_picture);
+            let is_top = |item: &Item| top.is_some_and(|top| item.what == top.what);
+            let picture = pictures(&reader).iter().position(|(_, item)| is_top(item));
+            let mut again = reader.close_and_open_first_pages();
+            reader.go(Direction::Forward);
+            let Some(picture) = picture else {
+                continue;
+            };
+            stops += 1;
+            for other in Shape::all(ReadingView::Pages).skip(stops % 3).step_by(3) {
+                again.show_in(other);
+                let first = again.model.place.spread.page;
+                let spread = first..first + other.geometry().pages;
+                let page = pictures(&again)[picture].1.page;
+                assert!(
+                    spread.contains(&page),
+                    "{picture} of {shape:?} in {other:?}"
+                );
+            }
+        }
+    }
+    assert!(stops > 4, "a precondition: {stops} pages");
+}
+
+/// A narrow page breaks a paragraph of blanks into more lines.
+#[test]
+fn a_picture_after_paragraphs_of_blanks_shows_in_each_window() {
+    let blanks = format!("<p>{}</p>", "&#160; ".repeat(70)).repeat(6);
+    let blocks = [TEXT.repeat(2), blanks, PLATE.repeat(6), TEXT.repeat(9)];
+    close_on_each_page_that_starts_with_a_picture(&blocks);
+}
+
+/// The width of the window tells if the small pictures are in the line of the text.
+#[test]
+fn a_picture_after_small_pictures_in_the_line_of_a_text_shows_in_each_window() {
+    let small = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:1em;height:1em\"/>";
+    let line = format!("<p>The end. {}</p>", small.repeat(9));
+    let blocks = [TEXT.repeat(2), line, PLATE.repeat(6), TEXT.repeat(9)];
+    close_on_each_page_that_starts_with_a_picture(&blocks);
+}
+
+#[test]
+fn a_picture_at_the_end_of_a_text_shows_in_each_window() {
+    let small = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:6em;height:1em\"/>";
+    let line = |words: usize| format!("<p>{} {small}</p>", "lantern ".repeat(words));
+    let lines: String = (0..45).map(|index| line(3 + index % 7)).collect();
+    close_on_each_page_that_starts_with_a_picture(&[TEXT.repeat(2), lines, TEXT.repeat(9)]);
+}
+
+#[test]
+fn a_picture_after_a_row_that_ends_with_empty_lines_shows_in_each_window() {
+    let row = row(&[&EMPTY_LINE.repeat(40), TEXT]);
+    let blocks = [TEXT.repeat(2), row, PLATE.repeat(6), TEXT.repeat(9)];
+    close_on_each_page_that_starts_with_a_picture(&blocks);
+}
+
+/// Each line has one height. The width of the window moves the pictures past other empty lines.
+#[test]
+fn a_picture_beside_an_empty_line_shows_in_each_window() {
+    let small = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:1em;height:0.5em\"/>";
+    let pictures = format!("<p>&#160;{small}</p>").repeat(30);
+    let row = row(&[
+        &EMPTY_LINE.repeat(55),
+        &[&TEXT.repeat(9), &*pictures].concat(),
+    ]);
+    close_on_each_page_that_starts_with_a_picture(&[row, TEXT.repeat(9)]);
+}
+
+/// The app has only the first pages of the chapter, and none of the text of the jump.
+#[test]
+fn a_book_closed_after_a_jump_from_rules_and_a_picture_opens_at_the_text() {
+    let group = [RULE.repeat(20), PLATE.to_owned(), RULE.repeat(60)].concat();
+    let chapter = book_of(&[TEXT.to_owned(), group, TEXT.repeat(30)]);
+    let offset = 60 * 20;
+    let mut stops = 0;
+    for shape in Shape::all(ReadingView::Pages) {
+        for turns in 1..6 {
+            let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+            (0..turns).for_each(|_| reader.go(Direction::Forward));
+            if !matches!(reader.top(), Some(Top::Block(_))) {
+                break;
+            }
+            stops += 1;
+            reader.go_to(Spot::text(0, offset));
+            let again = reader.close_and_open_first_pages();
+            let page = again.model.place.spread.page;
+            assert_eq!(page, reader.model.place.spread.page, "{turns} {shape:?}");
+        }
+    }
+    assert!(stops > 6, "a precondition: {stops} pages");
+}
+
+#[test]
+fn a_bookmark_of_a_text_beside_more_empty_lines_shows_only_on_its_page() {
+    let row = row(&[&EMPTY_LINE.repeat(60), TEXT]);
+    let chapter = book_of(&[row, TEXT.repeat(30)]);
+    for shape in Shape::all(ReadingView::Pages) {
+        let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+        reader.lay_out_whole();
+        let id = reader.bookmark();
+        assert_eq!(reader.model.shown_bookmarks(), [id], "{shape:?}");
+        reader.go(Direction::Forward);
+        assert!(reader.model.shown_bookmarks().is_empty(), "{shape:?}");
+    }
+}
+
+#[test]
+fn a_jump_to_a_text_beside_more_empty_lines_shows_the_text() {
+    let row = row(&[&EMPTY_LINE.repeat(40), TEXT]);
+    let chapter = book_of(&[row, TEXT.repeat(30)]);
+    let views = [ReadingView::Pages, ReadingView::Scroll];
+    for shape in views.into_iter().flat_map(Shape::all) {
+        for offset in [1, 5, 50] {
+            let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+            reader.go_to(Spot::text(0, offset));
+            let text = Some(Top::Text(offset));
+            assert!(reader.shows(text), "{offset} in {shape:?}");
+        }
+    }
 }
 
 #[test]

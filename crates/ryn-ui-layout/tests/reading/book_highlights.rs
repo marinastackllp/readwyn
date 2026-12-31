@@ -296,6 +296,7 @@ fn remember_reader_layout() {
             0,
             CountedChapter {
                 starts: vec![0],
+                marks: Vec::new(),
                 openings: Vec::new(),
                 notes: vec![],
             },
@@ -304,6 +305,7 @@ fn remember_reader_layout() {
             1,
             CountedChapter {
                 starts: vec![0, 300, 600, 900],
+                marks: Vec::new(),
                 openings: Vec::new(),
                 notes: vec![],
             },

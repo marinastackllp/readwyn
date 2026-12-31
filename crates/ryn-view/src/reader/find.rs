@@ -762,7 +762,7 @@ impl ReaderModel {
         let layout = self.pages.layouts.get(&chapter);
         let mark = layout.and_then(|layout| opening(layout.pages.get(page)?));
         match layout {
-            Some(layout) if at.block > 0 || mark.is_some_and(|mark| mark.is_at(at.offset)) => {
+            Some(layout) if at.block > 0 || mark.is_some() => {
                 chapter == at.chapter
                     && layout.reaches_spot(at)
                     && self.pages.spread_start(layout.page_of(at)) == page

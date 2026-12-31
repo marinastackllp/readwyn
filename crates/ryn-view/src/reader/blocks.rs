@@ -1,7 +1,7 @@
-use std::ops::Range;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-use ryn_api::{Inline, RenderBlock, RenderChapter};
+use ryn_api::{Inline, ReadingPosition, RenderBlock, RenderChapter};
 
 use super::layout::{Fragment, Line, Page};
 use super::structure::{render_range, text_blocks};
@@ -39,16 +39,20 @@ impl From<(u32, u32)> for Spot {
     }
 }
 
-/// A picture, a rule, or an empty line of a group without text, or the text line after the group.
+/// A picture, a rule, or an empty line of a group, or the text line after it. A group has no text.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mark {
-    /// From 1 in each group. A new layout keeps it.
+    /// From 1 in each group, in the order of the document.
     pub block: u32,
+    /// More than `block` for a line of more than one picture or blank.
+    last: u32,
     /// The end of the text before the group.
     from: u32,
     /// The start of the text after the group, or `u32::MAX`.
     pub(super) to: u32,
-    is_text: bool,
+    is_in_text_line: bool,
+    /// Only for the search: a view that shows this picture is at its text.
+    is_after_text: bool,
     pub top: f32,
     bottom: f32,
 }
@@ -64,6 +68,10 @@ impl Mark {
 
     pub(super) fn is_at(&self, offset: u32) -> bool {
         (self.from..=self.to).contains(&offset)
+    }
+
+    fn is_text(&self) -> bool {
+        self.block == ReadingPosition::TEXT_AFTER_BLOCKS
     }
 
     /// The pages of one group can start at different offsets, and one of them can be in the text
@@ -106,13 +114,15 @@ impl BlockCount {
         }
     }
 
-    fn mark(&self, top: f32, bottom: f32) -> Mark {
+    fn mark(&self, blocks: RangeInclusive<u32>, top: f32, bottom: f32) -> Mark {
         let next = self.text_starts.partition_point(|s| *s < self.text_end);
         Mark {
-            block: self.block.saturating_add(1),
+            block: *blocks.start(),
+            last: *blocks.end(),
             from: self.text_end,
             to: self.text_starts.get(next).copied().unwrap_or(u32::MAX),
-            is_text: false,
+            is_in_text_line: false,
+            is_after_text: false,
             top,
             bottom,
         }
@@ -123,72 +133,52 @@ impl BlockCount {
     }
 
     fn add_many(&mut self, blocks: u32, top: f32, bottom: f32) -> Mark {
-        let mark = self.mark(top, bottom);
-        self.block = self.block.saturating_add(blocks);
+        let last = self.block.saturating_add(blocks);
+        let mark = self.mark(self.block.saturating_add(1)..=last, top, bottom);
+        self.block = last;
         mark
     }
 
     fn end_group(&mut self, top: f32, text_end: u32) -> Option<Mark> {
-        let mark = (self.block > 0).then(|| Mark {
-            is_text: true,
-            ..self.mark(top, top)
-        });
+        const TEXT: u32 = ReadingPosition::TEXT_AFTER_BLOCKS;
+        let mark = (self.block > 0).then(|| self.mark(TEXT..=TEXT, top, top));
         self.block = 0;
         self.text_end = self.text_end.max(text_end);
         mark
     }
 
-    /// The width of the page moves a picture of a paragraph to another line, but not past a text.
-    pub fn add_line(&mut self, line: &Line) -> [Option<Mark>; 2] {
-        let texts = line.fragments.iter().filter(|f| !f.text.trim().is_empty());
+    /// The width of the page moves a picture or a blank of a paragraph to another line, but not past
+    /// a text. So each of them counts, and not the line.
+    pub fn add_line(&mut self, line: &Line) -> [Option<Mark>; 3] {
+        let is_blank = |f: &&Fragment| f.text.trim().is_empty();
+        let texts = line.fragments.iter().filter(|f| !is_blank(f));
         let texts: Vec<f32> = texts.map(|f| f.x).collect();
-        let (before, after): (Vec<f32>, Vec<f32>) = pictures(line)
-            .map(|picture| picture.x)
-            .filter(|x| texts.iter().all(|text| x < text) || texts.iter().all(|text| x > text))
-            .partition(|x| texts.iter().all(|text| x < text));
+        let is_before = |x: f32| texts.iter().all(|text| x < *text);
+        let is_after = |x: f32| texts.iter().all(|text| x > *text);
+        let count = |is_there: &dyn Fn(f32) -> bool| {
+            let pictures = pictures(line).filter(|f| is_there(f.x)).count();
+            let blanks = line.fragments.iter().filter(is_blank);
+            let blanks = blanks.filter(|f| is_there(f.x));
+            let blanks: usize = blanks.map(|f| f.text.chars().count()).sum();
+            (pictures > 0, (pictures + blanks) as u32)
+        };
         let (top, bottom) = (line.top, line.top + line.height);
+        let (starts_with_picture, before) = count(&is_before);
         if texts.is_empty() {
-            let mark = match before.len() {
-                0 => self.add(top, top),
-                pictures => self.add_many(pictures as u32, top, bottom),
-            };
-            return [Some(mark), None];
+            let bottom = if starts_with_picture { bottom } else { top };
+            return [Some(self.add_many(before.max(1), top, bottom)), None, None];
         }
-        let first = (!before.is_empty()).then(|| self.add_many(before.len() as u32, top, bottom));
+        let first = starts_with_picture.then(|| Mark {
+            is_in_text_line: true,
+            ..self.add_many(before, top, bottom)
+        });
         let text = self.end_group(top, text_end(line));
-        self.block = after.len() as u32;
-        [first, text]
-    }
-
-    /// `cells`: the lines of each cell. Only the tallest cell that holds a picture or an empty line
-    /// counts its blocks: a page of the row below that cell holds only texts.
-    pub fn add_row(&mut self, lines: &[Line], cells: &[Range<usize>]) -> Vec<Mark> {
-        let is_block = |line: &Line| !line.has_text() || pictures(line).next().is_some();
-        let bottom = |cell: &Range<usize>| {
-            let lines = lines[cell.clone()].iter();
-            let bottoms = lines.map(|line| line.top + line.height);
-            bottoms.max_by(f32::total_cmp).unwrap_or(0.0)
-        };
-        let with_blocks = cells
-            .iter()
-            .filter(|cell| lines[(*cell).clone()].iter().any(is_block));
-        let counted = with_blocks.max_by(|a, b| bottom(a).total_cmp(&bottom(b)));
-        let counted = counted.cloned().unwrap_or(lines.len()..lines.len());
-        let end_of_texts = |lines: &[Line]| {
-            let texts = lines.iter().filter(|line| line.has_text());
-            texts.map(text_end).max()
-        };
-        let tops = lines.iter().map(|line| line.top);
-        let top = tops.filter(|top| top.is_finite()).min_by(f32::total_cmp);
-        let text_before = end_of_texts(&lines[..counted.start]);
-        let before = text_before.and_then(|end| self.end_group(top.unwrap_or(0.0), end));
-        let own = lines[counted.clone()].iter();
-        let own = own.flat_map(|line| self.add_line(line)).flatten();
-        let marks = before.into_iter().chain(own).collect();
-        if let Some(end) = end_of_texts(&lines[counted.end..]) {
-            self.end_group(0.0, end);
-        }
-        marks
+        let after = count(&is_after).1;
+        let last = (after > 0).then(|| Mark {
+            is_after_text: true,
+            ..self.add_many(after, top, bottom)
+        });
+        [first, text, last]
     }
 }
 
@@ -201,45 +191,86 @@ fn text_end(line: &Line) -> u32 {
     text.map(|f| f.end()).max().unwrap_or(0)
 }
 
-/// A line without text in a cell beside the one that counts its blocks: it has no mark, and its
-/// offset can be far before the text beside it.
-pub fn is_beside_group(page: &Page, line: &Line) -> bool {
-    let marks = |f: &Fragment| {
-        let here = |mark: &&Mark| (mark.top - line.top).abs() < 0.5;
-        page.marks
-            .iter()
-            .filter(here)
-            .any(|mark| mark.is_at(f.start))
-    };
-    !line.has_text() && !line.fragments.iter().any(marks)
+fn places(page: &Page) -> impl Iterator<Item = &Mark> {
+    page.marks.iter().filter(|mark| !mark.is_after_text)
 }
 
 /// `None`: `page` starts in a text.
 pub fn opening(page: &Page) -> Option<&Mark> {
-    let first = page.marks.first();
-    first.filter(|mark| mark.is_at(page.start))
+    places(page).find(|mark| mark.is_at(page.start))
 }
 
-/// `None`: `pages` hold no mark of the group of `offset`.
-pub(super) fn group_reaches(pages: &[Arc<Page>], offset: u32, block: u32) -> Option<bool> {
+/// The offset and the block that give `page` again.
+pub(super) fn place_of_page(page: &Page) -> (u32, u32) {
+    let Some(mark) = opening(page) else {
+        return (page.start, 0);
+    };
+    let marks = page.marks.iter().map(|mark| mark.top);
+    let tops = marks.chain(page.lines.iter().map(|line| line.top));
+    let top = tops.min_by(f32::total_cmp).unwrap_or(mark.top);
+    place_at(page, mark, top, page.start)
+}
+
+/// Two cells of a table row can show at one `top`, and another width moves them apart: a person looks
+/// at the text, then at the picture, and not at the empty line.
+fn place_at(page: &Page, mark: &Mark, top: f32, offset: u32) -> (u32, u32) {
+    let is_picture = |mark: &&Mark| (mark.top - top).abs() < 0.5 && mark.bottom > mark.top;
+    text_beside(page, mark, top, offset).unwrap_or_else(|| {
+        let mark = places(page).find(is_picture).unwrap_or(mark);
+        (mark.offset_near(offset), mark.block)
+    })
+}
+
+fn text_beside(page: &Page, mark: &Mark, top: f32, offset: u32) -> Option<(u32, u32)> {
+    let lines = page.lines.iter().filter(|_| !mark.is_in_text_line);
+    let lines = lines.filter(|line| (line.top - top).abs() < 0.5);
+    let texts = lines.flat_map(|line| &line.fragments);
+    let texts = texts.filter(|f| !f.text.trim().is_empty());
+    let starts = texts.map(|f| f.start);
+    let start = starts.filter(|start| *start >= mark.from).min()?;
+    let mut marks = page.marks.iter().filter(|mark| mark.is_text());
+    let Some(after) = marks.find(|mark| mark.to == start) else {
+        return Some((start, 0));
+    };
+    let offset = if after.is_at(offset) { offset } else { start };
+    Some((offset, after.block))
+}
+
+/// `pages` can be the first pages of the chapter.
+pub(super) fn has_block(pages: &[Arc<Page>], offset: u32, block: u32) -> bool {
     let mut marks = pages.iter().rev().flat_map(|page| page.marks.iter().rev());
-    let last = marks.find(|mark| mark.from <= offset)?;
-    last.is_at(offset)
-        .then_some(last.is_text || last.block >= block)
+    let last = marks.find(|mark| mark.from <= offset);
+    let last = last.filter(|mark| mark.is_at(offset));
+    let end = last.map_or(offset, |mark| mark.to);
+    let is_shown = |mark: &Mark| mark.is_at(offset) && (mark.block..=mark.last).contains(&block);
+    // The search through each page is slow, and a layout asks after each block.
+    last.is_some_and(|mark| mark.last >= block)
+        && pages.iter().any(|page| page.marks.iter().any(is_shown))
+        || pages.last().is_some_and(|page| page.start > end)
 }
 
-/// `None`: no page starts in the group, so the offset alone gives the page. A `block` after the last
-/// one of the group is that last one: a new file of the book can have fewer pictures.
-pub fn page_of_block(
-    openings: impl Iterator<Item = (usize, Mark)>,
-    offset: u32,
-    block: u32,
-) -> Option<usize> {
-    let mut group = openings.filter(|(_, mark)| mark.is_at(offset)).peekable();
-    let (first, _) = *group.peek()?;
-    let before = group.take_while(|(_, mark)| mark.block <= block);
-    let page = before.last().map(|(page, _)| page);
-    Some(page.unwrap_or(first.saturating_sub(1)))
+/// The page and the top of `at`. A `block` after the last one of the group is that last one: a new
+/// file of the book can have fewer pictures. `None`: the offset alone gives the place.
+pub fn place_of_block<'a>(
+    marks: impl Iterator<Item = (usize, &'a Mark)>,
+    at: Spot,
+) -> Option<(usize, f32)> {
+    let before = marks.filter(|(_, mark)| mark.is_at(at.offset) && mark.block <= at.block);
+    let mark = before.max_by_key(|(_, mark)| mark.block);
+    mark.map(|(page, mark)| (page, mark.top))
+}
+
+/// The marks where the page changes, which give the page of each block. The cells of a table row
+/// stand side by side, so a page can come again in one group.
+pub fn page_changes(pages: &[Arc<Page>]) -> Vec<(usize, Mark)> {
+    let marks = |(index, page): (usize, &Arc<Page>)| {
+        let marks = page.marks.clone();
+        marks.into_iter().map(move |mark| (index, mark))
+    };
+    let mut marks: Vec<_> = pages.iter().enumerate().flat_map(marks).collect();
+    marks.sort_by_key(|(_, mark)| (mark.from, mark.block));
+    marks.dedup_by_key(|(page, mark)| (*page, mark.from));
+    marks
 }
 
 /// The offset and the block at `y` in a page of the view Scroll, or the first ones below it. The
@@ -248,7 +279,7 @@ pub fn block_at(page: &Page, y: f32, offset: u32) -> Option<(u32, u32)> {
     let shows = |mark: &&Mark| mark.top < y - 0.5 && mark.bottom > y + PICTURE_EDGE;
     let next = next_item(page, y);
     let is_place = |mark: &&Mark| mark.is_at(offset) || is_line_of_pictures(page, mark, next);
-    let cut = page.marks.iter().filter(shows).find(is_place);
+    let cut = places(page).filter(shows).find(is_place);
     cut.map(|mark| (mark.offset_near(offset), mark.block))
         .or_else(|| block_below(page, y, offset))
 }
@@ -260,9 +291,9 @@ pub fn block_below(page: &Page, y: f32, offset: u32) -> Option<(u32, u32)> {
         mark.top >= y - 0.5
             && (mark.is_at(offset) && is_first(mark) || is_line_of_pictures(page, mark, next))
     };
-    let marks = page.marks.iter().filter(is_place);
+    let marks = places(page).filter(is_place);
     let mark = marks.min_by(|a, b| a.top.total_cmp(&b.top));
-    mark.map(|mark| (mark.offset_near(offset), mark.block))
+    mark.map(|mark| place_at(page, mark, mark.top, offset))
         .or(next.map(|_| (offset, 0)))
 }
 
@@ -278,3 +309,7 @@ fn is_line_of_pictures(page: &Page, mark: &Mark, next: Option<f32>) -> bool {
     let mut lines = page.lines.iter().filter(|l| l.fragments.is_empty());
     !is_beside && lines.any(|line| (line.top - mark.top).abs() < 0.5)
 }
+
+#[cfg(test)]
+#[path = "blocks_tests.rs"]
+mod tests;

@@ -12,7 +12,7 @@ use crate::book::state::BookTarget;
 use crate::edit::actions::listening;
 use crate::edit::voice_name;
 
-use super::blocks::{Spot, opening};
+use super::blocks::{Spot, opening, page_changes, place_of_page};
 use super::folio;
 use super::geometry::Geometry;
 use super::held::CaretKeep;
@@ -509,9 +509,11 @@ impl ReaderModel {
                     chapter,
                     CountedChapter {
                         starts: layout.pages.iter().map(|p| p.start).collect(),
+                        marks: page_changes(&layout.pages),
                         openings: (0..)
                             .zip(&layout.pages)
-                            .filter_map(|(index, page)| Some((index, *opening(page)?)))
+                            .filter(|(_, page)| opening(page).is_some())
+                            .map(|(index, page)| (index, place_of_page(page)))
                             .collect(),
                         notes,
                     },

@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::blocks::{Spot, block_at, block_below, is_beside_group};
+use super::blocks::{Spot, block_at, block_below};
 use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::held::{CaretKeep, PlacedCaret};
@@ -421,14 +421,17 @@ impl Column<'_> {
         if offset >= pages.last()?.end || (0..pages.len()).any(of_blank) {
             return self.page_place(chapter, offset);
         }
-        let lines = pages.iter().enumerate().flat_map(|(index, page)| {
-            line_starts(page).map(move |(start, top)| (start, index, top))
-        });
+        let lines = pages
+            .iter()
+            .enumerate()
+            .flat_map(|(index, page)| page.lines.iter().map(move |line| (index, line)));
+        // An empty line of the next cell can have the start of a line of text.
         let line = lines
+            .filter_map(|(index, line)| Some((line.fragments.first()?.start, index, line)))
             .filter(|(start, _, _)| *start <= offset)
-            .max_by_key(|(start, _, _)| *start);
+            .max_by_key(|(start, _, line)| (*start, line.has_text()));
         match line {
-            Some((_, index, top)) => Some(self.place_at(chapter, index, top)),
+            Some((_, index, line)) => Some(self.place_at(chapter, index, line.top)),
             None => self.page_place(chapter, offset),
         }
     }
@@ -565,7 +568,6 @@ pub fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
 
 fn line_starts(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
     let lines = page.lines.iter();
-    let lines = lines.filter(|line| !is_beside_group(page, line));
     lines.filter_map(|l| Some((l.fragments.first()?.start, l.top)))
 }
 

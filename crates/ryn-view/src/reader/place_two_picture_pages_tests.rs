@@ -2,10 +2,12 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ryn_api::{
-    BookId, ImageBlock, LibraryId, ReaderBook, ReaderSettings, ReadingPosition, RenderBlock,
-    RenderChapter,
+    BookId, Bookmark, ImageBlock, LibraryId, ReaderBook, ReaderSettings, ReadingPosition,
+    RenderBlock, RenderChapter, Timestamp,
 };
 
+use crate::reader::blocks::Spot;
+use crate::reader::bookmarks::on_page;
 use crate::reader::geometry::Geometry;
 use crate::reader::layout::tests::{FakeMeasure, paragraph};
 use crate::reader::layout::{Need, Spacing};
@@ -200,14 +202,55 @@ fn page_of(offset: u32, block: u32) -> usize {
 #[test]
 fn each_picture_and_the_text_after_them_opens_at_its_own_page() {
     let text = text_page_after_the_pictures(&opened(None));
-    let pages = [1, 2, 3].map(|block| page_of(20, block));
+    let pages = [1, 2, ReadingPosition::TEXT_AFTER_BLOCKS].map(|block| page_of(20, block));
     assert_eq!(pages, [text - 2, text - 1, text]);
 }
 
 #[test]
-fn a_place_from_a_file_with_more_pictures_opens_after_the_last_one() {
+fn the_counted_pages_have_the_places_of_the_layout() {
+    let model = opened(None);
+    let layout = model.pages.layout(0).expect("the chapter is laid out");
+    let counted = &model.pages.counted[&0];
+    for (index, page) in layout.pages.iter().enumerate() {
+        let place = page.spot(0);
+        assert_eq!(counted.spot(0, index), Some(place));
+        assert_eq!(counted.page_of(place), index, "{place:?}");
+    }
+}
+
+#[test]
+fn a_place_without_a_block_shows_on_one_page_of_the_group() {
+    let mut model = opened(None);
+    let text = text_page_after_the_pictures(&model);
+    let starts = [text - 2, text - 1].map(|page| model.pages.layouts[&0].pages[page].start);
+    assert_eq!(starts[0], starts[1], "a precondition");
+    let place = Spot::text(0, starts[0]);
+    let bookmark = Bookmark {
+        id: "mark".into(),
+        position: ReadingPosition::new("c0.xhtml".into(), place.offset),
+        title: None,
+        text: String::new(),
+        created: Timestamp(0),
+    };
+    let layout = model
+        .pages
+        .layout(0)
+        .expect("the chapter is laid out")
+        .clone();
+    let shown = layout.page_of(place);
+    for page in text - 2..=text {
+        let marks = [(0, &bookmark)];
+        let has_bookmark = on_page(&marks, &layout, 0, page, 1).next().is_some();
+        assert_eq!(has_bookmark, page == shown, "the bookmark, page {page}");
+        model.place.spread = SpreadRef { chapter: 0, page };
+        assert_eq!(model.shows_place(place), page == shown, "page {page}");
+    }
+}
+
+#[test]
+fn a_place_from_a_file_with_more_pictures_opens_at_the_last_one() {
     let text = text_page_after_the_pictures(&opened(None));
-    assert_eq!(page_of(20, 9), text);
+    assert_eq!(page_of(20, 9), text - 1);
     assert_eq!(
         page_of(39, 9),
         page_of(39, 0),

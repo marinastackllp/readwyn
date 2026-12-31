@@ -5,7 +5,7 @@ use ryn_api::{
 
 use ryn_text::text;
 
-use super::blocks::{Spot, opening};
+use super::blocks::{Spot, opening, page_changes, place_of_block};
 use super::flow::{self, Column, Place, Strip};
 use super::geometry::Geometry;
 use super::layout::ChapterLayout;
@@ -128,16 +128,23 @@ pub fn on_page<'a, 'b>(
         .filter(|_| !page.is_multiple_of(per.max(1)))
         .and_then(|before| layout.pages.get(before))
         .map(|p| p.start);
-    let mark = layout.pages.get(page).and_then(|page| opening(page));
-    let mark = mark.copied();
+    let opening = layout.pages.get(page).and_then(|page| opening(page));
+    let starts_in_group = opening.is_some();
+    let has_blocks = marks.iter().any(|(_, b)| b.position.block > 0);
+    let changes = has_blocks.then(|| page_changes(&layout.pages));
+    let page_of = move |at: Spot| {
+        let changes = changes.iter().flatten().map(|(page, mark)| (*page, mark));
+        let block = place_of_block(changes, at).map(|(page, _)| page);
+        block.unwrap_or_else(|| layout.page_for_offset(at.offset))
+    };
     marks
         .iter()
         .filter(move |(c, b)| {
             let at = spot_of(*c, b);
-            let in_group = at.block > 0 || mark.is_some_and(|mark| mark.is_at(at.offset));
+            let in_group = at.block > 0 || starts_in_group;
             *c == chapter
                 && match (page, start) {
-                    _ if in_group => layout.reaches_spot(at) && layout.page_of(at) == page,
+                    _ if in_group => layout.reaches_spot(at) && page_of(at) == page,
                     (_, Some(start)) if start == b.position.offset => before != Some(start),
                     (0, Some(_)) => next.is_none_or(|end| b.position.offset < end),
                     (_, Some(start)) => {
@@ -250,8 +257,7 @@ impl ReaderModel {
                 let offset = bookmark.position.offset;
                 let block = layout.block_place(spot_of(mark.0, bookmark));
                 let one = std::slice::from_ref(mark);
-                let held = on_page(one, layout, strip.chapter, strip.page, 1)
-                    .map(|_| flow::top_of(page, offset));
+                let held = || on_page(one, layout, strip.chapter, strip.page, 1);
                 let tops: Vec<f32> = match block {
                     Some((index, top)) => {
                         (index == strip.page).then_some(top).into_iter().collect()
@@ -259,7 +265,7 @@ impl ReaderModel {
                     None => flow::items(page)
                         .filter(|(start, _)| *start == offset)
                         .map(|(_, top)| top)
-                        .chain(held)
+                        .chain(held().map(|_| flow::top_of(page, offset)))
                         .collect(),
                 };
                 let top = tops
