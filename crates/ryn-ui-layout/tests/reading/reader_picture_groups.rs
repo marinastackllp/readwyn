@@ -885,24 +885,12 @@ fn each_view_of_a_column_opens_again_after_a_row_of_a_text_and_an_empty_line() {
     sweep(ReadingView::Scroll, &blocks);
 }
 
-fn close_on_each_page_of_a_row(view: ReadingView) {
-    let empty = EMPTY_LINE.repeat(45);
-    let pictures = line_of_plates(60, "");
-    let (short, long) = (TEXT.repeat(2), TEXT.repeat(40));
-    let between = format!("{short}{empty}{short}");
-    let rows = [
-        row(&["One.", &empty]),
-        row(&[&empty, "One."]),
-        row(&["One.", &pictures, "One."]),
-        row(&[&long, &empty]),
-        row(&[&empty, &long]),
-        row(&[&EMPTY_LINE.repeat(30), &between]),
-    ];
-    for (number, row) in rows.iter().enumerate() {
+fn close_on_each_page_of_a_row(view: ReadingView, rows: &[String]) {
+    for row in rows {
         let before = format!("{}{}", TEXT.repeat(2), PLATE.repeat(3));
         let after = [EMPTY_LINE, PLATE, EMPTY_LINE].concat().repeat(3);
         let chapter = book_of(&[before, row.clone(), after, TEXT.repeat(9)]);
-        for shape in Shape::all(view).skip(number % 2) {
+        for shape in Shape::all(view) {
             let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
             reader.lay_out_whole();
             while !reader.model.at_last_spread() {
@@ -911,19 +899,146 @@ fn close_on_each_page_of_a_row(view: ReadingView) {
                     let page = reader.model.place.spread.page;
                     (reader.top(), (!reader.model.scrolls()).then_some(page))
                 };
-                assert_eq!(place(&again), place(&reader), "row {number}, {shape:?}");
+                assert_eq!(place(&again), place(&reader), "{shape:?}, {row}");
                 reader.go(Direction::Forward);
             }
         }
     }
 }
 
-#[test]
-fn a_page_in_a_table_row_of_empty_lines_and_texts_opens_again() {
-    close_on_each_page_of_a_row(ReadingView::Pages);
+fn empty_lines_beside_a_short_text() -> [String; 2] {
+    let empty = EMPTY_LINE.repeat(45);
+    [row(&["One.", &empty]), row(&[&empty, "One."])]
+}
+
+fn pictures_between_two_texts() -> [String; 1] {
+    [row(&["One.", &line_of_plates(60, ""), "One."])]
+}
+
+fn empty_lines_before_a_long_text() -> [String; 1] {
+    [row(&[&EMPTY_LINE.repeat(24), &TEXT.repeat(20)])]
+}
+
+fn empty_lines_after_a_long_text() -> [String; 1] {
+    [row(&[&TEXT.repeat(20), &EMPTY_LINE.repeat(24)])]
+}
+
+fn empty_lines_between_the_texts_of_a_cell() -> [String; 2] {
+    let short = TEXT.repeat(2);
+    let between = format!("{short}{}{short}", EMPTY_LINE.repeat(45));
+    [
+        row(&[&EMPTY_LINE.repeat(30), &between]),
+        row(&[&between, EMPTY_LINE]),
+    ]
 }
 
 #[test]
-fn a_view_in_a_table_row_of_empty_lines_and_texts_opens_again() {
-    close_on_each_page_of_a_row(ReadingView::Scroll);
+fn a_page_in_a_table_row_opens_again_with_empty_lines_beside_a_short_text() {
+    close_on_each_page_of_a_row(ReadingView::Pages, &empty_lines_beside_a_short_text());
+}
+
+#[test]
+fn a_view_in_a_table_row_opens_again_with_empty_lines_beside_a_short_text() {
+    close_on_each_page_of_a_row(ReadingView::Scroll, &empty_lines_beside_a_short_text());
+}
+
+#[test]
+fn a_page_in_a_table_row_opens_again_with_pictures_between_two_texts() {
+    close_on_each_page_of_a_row(ReadingView::Pages, &pictures_between_two_texts());
+}
+
+#[test]
+fn a_view_in_a_table_row_opens_again_with_pictures_between_two_texts() {
+    close_on_each_page_of_a_row(ReadingView::Scroll, &pictures_between_two_texts());
+}
+
+#[test]
+fn a_page_in_a_table_row_opens_again_with_empty_lines_before_a_long_text() {
+    close_on_each_page_of_a_row(ReadingView::Pages, &empty_lines_before_a_long_text());
+}
+
+#[test]
+fn a_view_in_a_table_row_opens_again_with_empty_lines_before_a_long_text() {
+    close_on_each_page_of_a_row(ReadingView::Scroll, &empty_lines_before_a_long_text());
+}
+
+#[test]
+fn a_page_in_a_table_row_opens_again_with_empty_lines_after_a_long_text() {
+    close_on_each_page_of_a_row(ReadingView::Pages, &empty_lines_after_a_long_text());
+}
+
+#[test]
+fn a_view_in_a_table_row_opens_again_with_empty_lines_after_a_long_text() {
+    close_on_each_page_of_a_row(ReadingView::Scroll, &empty_lines_after_a_long_text());
+}
+
+#[test]
+fn a_page_in_a_table_row_opens_again_with_empty_lines_between_the_texts_of_a_cell() {
+    close_on_each_page_of_a_row(
+        ReadingView::Pages,
+        &empty_lines_between_the_texts_of_a_cell(),
+    );
+}
+
+#[test]
+fn a_view_in_a_table_row_opens_again_with_empty_lines_between_the_texts_of_a_cell() {
+    close_on_each_page_of_a_row(
+        ReadingView::Scroll,
+        &empty_lines_between_the_texts_of_a_cell(),
+    );
+}
+
+#[test]
+fn a_view_that_cuts_a_line_of_a_text_with_a_picture_at_its_start_opens_again_at_the_next_line() {
+    let image = "<img src=\"../images/plate.jpg\" alt=\"\" style=\"width:1em;height:1em\"/>";
+    let line = format!("<p>The first line.<br/>{image} the second line.<br/>The third line.</p>");
+    let chapter = book_of(&[TEXT.repeat(9), line, TEXT.repeat(30)]);
+    let mut reader = close_above_a_text(&chapter, 9 * 60, 0.0);
+    let line_height = reader.shape.text_size * 1.5;
+    reader.model.scroll_by(line_height * 1.4);
+    reader.frame();
+    let is_third = |line: &&Line| line.fragments.iter().any(|f| f.text.trim() == "third");
+    let layout = &reader.model.pages.layouts[&0];
+    let mut lines = layout.pages.iter().flat_map(|page| &page.lines);
+    let third = lines.find(is_third).expect("the line").fragments[0].start;
+    assert_eq!(reader.model.place_to_show(), Some(Spot::text(0, third)));
+}
+
+fn beside_empty_lines() -> Chapter {
+    let row = row(&[&TEXT.repeat(40), &EMPTY_LINE.repeat(45)]);
+    book_of(&[TEXT.repeat(2), row, TEXT.repeat(30)])
+}
+
+#[test]
+fn a_page_of_a_text_beside_empty_lines_keeps_the_offset_of_the_text() {
+    let chapter = beside_empty_lines();
+    for shape in Shape::all(ReadingView::Pages) {
+        let mut reader = Reader::open(&chapter, chapter.book.clone(), shape);
+        reader.go(Direction::Forward);
+        let place = reader.model.place_to_show().expect("a place");
+        assert!((120..120 + 40 * 60).contains(&place.offset), "{place:?}");
+        assert_eq!(place.block, 0, "{shape:?}");
+    }
+}
+
+#[test]
+fn a_view_of_a_text_beside_empty_lines_keeps_the_offset_of_the_text() {
+    let chapter = beside_empty_lines();
+    let mut reader = close_above_a_text(&chapter, 120, 0.0);
+    let mut texts = 0;
+    for _ in 0..9 {
+        reader.model.scroll_by(33.0);
+        reader.frame();
+        let top = reader.top_item().expect("a line");
+        let mut row = reader.items.iter();
+        let text = row.find_map(|item| match item.what {
+            Top::Text(start) if (item.page, item.top) == (top.page, top.top) => Some(start),
+            _ => None,
+        });
+        if let Some(text) = text {
+            texts += 1;
+            assert_eq!(reader.model.place_to_show(), Some(Spot::text(0, text)));
+        }
+    }
+    assert!(texts > 1, "a precondition");
 }

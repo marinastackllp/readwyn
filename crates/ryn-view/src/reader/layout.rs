@@ -591,7 +591,8 @@ fn pages_have(pages: &[Arc<Page>], need: Need) -> bool {
                 || pages.iter().rev().any(|page| page.shows_text(offset))
         }
         Need::Block { offset, block } => group_reaches(pages, offset, block)
-            .unwrap_or_else(|| pages_have(pages, Need::Offset(offset))),
+            // `shows_text` is not enough: an empty cell of a row before the group can have its offset.
+            .unwrap_or_else(|| pages.last().is_some_and(|page| page.start > offset)),
         Need::All => false,
     }
 }

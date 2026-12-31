@@ -247,7 +247,7 @@ pub fn page_of_block(
 pub fn block_at(page: &Page, y: f32, offset: u32) -> Option<(u32, u32)> {
     let shows = |mark: &&Mark| mark.top < y - 0.5 && mark.bottom > y + PICTURE_EDGE;
     let next = next_item(page, y);
-    let is_place = |mark: &&Mark| mark.is_at(offset) || is_alone(mark, next);
+    let is_place = |mark: &&Mark| mark.is_at(offset) || is_line_of_pictures(page, mark, next);
     let cut = page.marks.iter().filter(shows).find(is_place);
     cut.map(|mark| (mark.offset_near(offset), mark.block))
         .or_else(|| block_below(page, y, offset))
@@ -257,7 +257,8 @@ pub fn block_below(page: &Page, y: f32, offset: u32) -> Option<(u32, u32)> {
     let next = next_item(page, y);
     let is_first = |mark: &Mark| next.is_none_or(|top| mark.top <= top);
     let is_place = |mark: &&Mark| {
-        mark.top >= y - 0.5 && (mark.is_at(offset) && is_first(mark) || is_alone(mark, next))
+        mark.top >= y - 0.5
+            && (mark.is_at(offset) && is_first(mark) || is_line_of_pictures(page, mark, next))
     };
     let marks = page.marks.iter().filter(is_place);
     let mark = marks.min_by(|a, b| a.top.total_cmp(&b.top));
@@ -270,8 +271,10 @@ fn next_item(page: &Page, y: f32) -> Option<f32> {
     tops.filter(|top| *top >= y - 0.5).min_by(f32::total_cmp)
 }
 
-/// No line stands beside the block. A line of pictures alone is no item, so `next` can be the top
-/// of a line after its group.
-fn is_alone(mark: &Mark, next: Option<f32>) -> bool {
-    next.is_none_or(|top| top > mark.top && top >= mark.bottom - 0.5)
+/// A line of pictures alone is no item, so `next` can be the top of a line after its group. A line
+/// beside the pictures is a place of its own.
+fn is_line_of_pictures(page: &Page, mark: &Mark, next: Option<f32>) -> bool {
+    let is_beside = next.is_some_and(|top| top < mark.bottom - 0.5);
+    let mut lines = page.lines.iter().filter(|l| l.fragments.is_empty());
+    !is_beside && lines.any(|line| (line.top - mark.top).abs() < 0.5)
 }
