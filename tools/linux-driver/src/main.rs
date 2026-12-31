@@ -421,8 +421,9 @@ pub fn ignored_excludes(listed: &[u8]) -> Vec<String> {
 /// process: 40 % of the CPU time of a test of two Macs.
 const NO_JITTER: &str = "AWS_LC_SYS_NO_JITTER_ENTROPY=1";
 
-/// The cache of rustc takes the incremental state away.
-const OWN_STATE: &str = " RUSTC_WRAPPER= CARGO_INCREMENTAL=1";
+/// The cache of rustc takes the incremental state away. The debug information of the workspace
+/// takes a quarter of the compile, and a failed test names its line without it.
+const OWN_STATE: &str = " RUSTC_WRAPPER= CARGO_INCREMENTAL=1 CARGO_PROFILE_DEV_DEBUG=0";
 
 /// Mode 1777: the profile `container` starts some tests as the user `nobody`.
 fn container_script(words: &[String], private: &str, incremental: bool) -> String {
