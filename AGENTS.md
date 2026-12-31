@@ -19,7 +19,7 @@ To find the code of a feature, read `docs/map.md`: it names the job of each crat
 
 `docs/README.md` is the index of the documents: it names the file to read for each kind of work.
 
-The GitHub issues of this repository are the roadmap: one issue for each idea or piece of planned work. The milestones "Before Beta", "During Beta", and "After Beta" give the time of the work, and the label `needs-decision` marks an issue that waits for the owner. The issues are public too. Create or change an issue only if the owner asks.
+The GitHub issues of this repository are the roadmap and the known faults: one issue for each idea, piece of planned work, or fault. The milestones "Before Beta", "During Beta", and "After Beta" give the time of the work, and the label `needs-decision` marks an issue that waits for the owner. The issues are public too. Create or change an issue only if the owner asks, or as the skill `repair` says ("The issues"). Never write a comment by hand: `tools/repair` takes it for a decision of the owner.
 
 A fault that a person finds gets a test in the change of its fix: `docs/information/process.md`, "Make a change".
 

@@ -11,26 +11,10 @@ pub(crate) fn context(state: &Path) -> Context {
         mac_wait: Duration::from_secs(1),
         macos_closed: None,
         dc_lease: "dc-lease".into(),
+        gh: "false".into(),
         now: time::macros::datetime!(2026-12-18 02:30 UTC),
         started: std::time::Instant::now(),
     }
-}
-
-#[test]
-fn an_inbox_file_becomes_a_finding_of_the_owner_and_moves_to_read() {
-    let (_dir, store) = store_with(vec![]);
-    let inbox = store.dir.join("inbox");
-    std::fs::write(
-        inbox.join("slow-start.txt"),
-        "The app takes 9 s to start.\n",
-    )
-    .expect("write");
-    std::fs::write(inbox.join(".hidden"), "x").expect("write");
-    let tally = record_owner(&store, "t2");
-    assert_eq!(tally.new, ["owner-slow-start-any"]);
-    assert_eq!(texts(&store), ["The app takes 9 s to start."]);
-    assert!(!inbox.join("slow-start.txt").exists());
-    assert!(inbox.join("read/slow-start.txt").exists());
 }
 
 #[test]
@@ -39,139 +23,36 @@ fn a_run_of_owner_passes_each_finding_of_owner_so_that_a_landed_one_is_confirmed
     let id = seen.id();
     let (_dir, store) = store_with(vec![seen]);
     land(&store, &id);
-    std::fs::remove_dir_all(store.dir.join("inbox")).expect("inbox");
     let tally = record_owner(&store, "t2");
     assert_eq!(tally.confirmed, [id]);
     assert!(tally.new.is_empty(), "{tally:?}");
 }
 
 fn record_owner(store: &crate::store::Store, now: &str) -> crate::store::Tally {
-    let outcome = owner(&context(&store.dir));
+    let outcome = owner(&with_gh(&store.dir));
     let run = crate::store::Run {
         main: "c2".into(),
         now: now.into(),
         found: outcome.found,
         passed: outcome.passed,
     };
-    let tally = store.record(&run, &|_, _| true).expect("record");
-    move_recorded_files(store, now, &outcome.inbox_files);
-    tally
+    store.record(&run, &|_, _| true).expect("record")
 }
 
-fn texts(store: &crate::store::Store) -> Vec<String> {
-    let all = store.all().expect("all");
-    let mut texts: Vec<String> = all.iter().map(|f| f.output.join("\n")).collect();
-    texts.sort();
-    texts
-}
-
-#[test]
-fn each_inbox_file_gives_its_own_finding_whatever_its_name() {
-    for names in [
-        ["a b.txt", "a-b.md"],
-        ["a-b.txt", "A B.txt"],
-        ["மெதுவான தொடக்கம்.txt", "本が開かない.txt"],
-    ] {
-        let (_dir, store) = store_with(vec![]);
-        let inbox = store.dir.join("inbox");
-        std::fs::write(inbox.join(names[0]), "first fault\n").expect("write");
-        std::fs::write(inbox.join(names[1]), "second fault\n").expect("write");
-        record_owner(&store, "t2");
-        assert_eq!(texts(&store), ["first fault", "second fault"], "{names:?}");
+fn with_gh(state: &Path) -> Context {
+    Context {
+        gh: crate::issues::tests::FakeGh::new(state).program(),
+        ..context(state)
     }
 }
 
 #[test]
-fn a_second_fault_in_a_file_of_the_same_name_does_not_replace_a_fault_in_repair() {
-    let (_dir, store) = store_with(vec![]);
-    let file = store.dir.join("inbox/slow-start.txt");
-    let id = "owner-slow-start-any";
-    std::fs::write(&file, "first fault\n").expect("write");
-    record_owner(&store, "t2");
-    store
-        .start(id, &format!("repair/{id}"), "t3")
-        .expect("start");
-    std::fs::write(&file, "second fault\n").expect("write");
-    record_owner(&store, "t4");
-    assert_eq!(texts(&store), ["first fault", "second fault"]);
-    assert_eq!(store.need(id).expect("first").output, ["first fault"]);
-    let mut kept: Vec<String> = std::fs::read_dir(store.dir.join("inbox/read"))
-        .expect("read")
-        .flatten()
-        .map(|e| std::fs::read_to_string(e.path()).expect("text"))
-        .collect();
-    kept.sort();
-    assert_eq!(kept, ["first fault\n", "second fault\n"]);
-}
-
-#[test]
-fn a_file_with_the_name_of_a_landed_fault_finds_it_again_and_keeps_the_first_text() {
-    let (_dir, store) = store_with(vec![]);
-    let file = store.dir.join("inbox/slow-start.txt");
-    let id = "owner-slow-start-any";
-    std::fs::write(&file, "first text\n").expect("write");
-    record_owner(&store, "t2");
-    land(&store, id);
-    std::fs::write(&file, "it is back\n").expect("write");
-    let tally = record_owner(&store, "t4");
-    assert_eq!(tally.failed_repairs, [id], "{tally:?}");
-    let finding = store.need(id).expect("again");
-    assert_eq!(finding.output, ["it is back"]);
-    assert!(
-        finding.notes.iter().any(|n| n.contains("first text")),
-        "{:?}",
-        finding.notes
-    );
-}
-
-#[test]
-fn an_inbox_file_that_is_not_utf_8_becomes_a_finding() {
-    let (_dir, store) = store_with(vec![]);
-    let inbox = store.dir.join("inbox");
-    std::fs::write(inbox.join("latin.txt"), b"caf\xe9 crashes\n").expect("write");
-    let utf16 = |text: &str, bytes: fn(u16) -> [u8; 2]| -> Vec<u8> {
-        text.encode_utf16().flat_map(bytes).collect()
-    };
-    let little = utf16("\u{feff}the café closes\r\n", u16::to_le_bytes);
-    std::fs::write(inbox.join("little.txt"), little).expect("write");
-    let big = utf16("\u{feff}the café is slow\r\n", u16::to_be_bytes);
-    std::fs::write(inbox.join("big.txt"), big).expect("write");
-    record_owner(&store, "t2");
-    assert_eq!(
-        texts(&store),
-        ["caf\u{fffd} crashes", "the café closes", "the café is slow"]
-    );
-}
-
-#[test]
-fn an_inbox_file_that_does_not_read_is_named_and_waits_in_the_inbox() {
-    let (_dir, store) = store_with(vec![]);
-    let file = store.dir.join("inbox/slow-start.txt");
-    std::os::unix::fs::symlink(store.dir.join("away.txt"), &file).expect("link");
-    let outcome = owner(&context(&store.dir));
-    assert!(
-        outcome.lines.iter().any(|l| l.contains("slow-start.txt")),
-        "{:?}",
-        outcome.lines
-    );
-    record_owner(&store, "t2");
-    let id = "owner-slow-start-any-not-run";
-    assert_eq!(state_of(&store, id), crate::finding::State::Open);
-    assert!(file.symlink_metadata().is_ok());
-    std::fs::write(store.dir.join("away.txt"), "it takes 9 s\n").expect("write");
-    let tally = record_owner(&store, "t3");
-    assert_eq!(tally.new, ["owner-slow-start-any"]);
-    assert_eq!(tally.confirmed, [id]);
-}
-
-#[test]
-fn an_inbox_or_a_log_of_the_landings_that_does_not_read_is_no_pass() {
+fn issues_or_a_log_of_the_landings_that_do_not_read_are_no_pass() {
     let dir = tempfile::tempdir().expect("temp");
-    std::fs::write(dir.path().join("inbox"), "a file, not a folder").expect("write");
     std::fs::create_dir(dir.path().join("landings.log")).expect("folder");
     let context = context(dir.path());
     for (outcome, id) in [
-        (owner(&context), "owner-inbox-any-not-run"),
+        (owner(&context), "owner-issues-any-not-run"),
         (landings(&context), "landings-run-linux-not-run"),
     ] {
         let found: Vec<String> = outcome.found.iter().map(Observation::id).collect();

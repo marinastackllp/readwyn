@@ -7,7 +7,7 @@ use std::time::Duration;
 use ryn_repair::detect::{self, Options};
 use ryn_repair::finding::{Decision, Finding};
 use ryn_repair::store::{self, Store};
-use ryn_repair::{disk, macos, say, task, usage};
+use ryn_repair::{disk, issues, macos, say, task, usage};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -129,6 +129,7 @@ fn command(args: &[String]) -> Result<(), String> {
                 store.landed(id, &commit, &now, &changes)?
             };
             say(&row(&store, &finding)?);
+            show_in_issue(&store, &finding);
             remind(&store, &finding)?;
             remove_worktrees_of(&finding);
         }
@@ -154,6 +155,7 @@ fn command(args: &[String]) -> Result<(), String> {
                 store.escalate(&id, &question, &options, &now)?
             };
             say(&row(&store, &finding)?);
+            show_in_issue(&store, &finding);
             remind(&store, &finding)?;
             remove_worktrees_of(&finding);
         }
@@ -169,8 +171,17 @@ fn command(args: &[String]) -> Result<(), String> {
                 store.answer(id, &decision, &text, &now, &store::Git(&repo))?
             };
             say(&row(&store, &finding)?);
+            show_in_issue(&store, &finding);
             remind(&store, &finding)?;
             remove_worktrees_of(&finding);
+        }
+        "link" => {
+            let [id, issue] = args.as_slice() else {
+                return Err(usage());
+            };
+            let finding = issues::link(&store, &issues::gh_program(), id, issue)?;
+            show_in_issue(&store, &finding);
+            say(&row(&store, &store.need(id)?)?);
         }
         other => return Err(format!("unknown command {other}\n\n{}", usage())),
     }
@@ -215,6 +226,13 @@ fn remove_worktrees_of(finding: &Finding) {
     match done {
         Ok(lines) => lines.iter().for_each(|l| say(l)),
         Err(e) => say(&format!("the worktrees of {} stay: {e}", finding.id)),
+    }
+}
+
+fn show_in_issue(store: &Store, finding: &Finding) {
+    let program = issues::gh_program();
+    for line in issues::push(store, &program, std::slice::from_ref(finding)) {
+        say(&line);
     }
 }
 

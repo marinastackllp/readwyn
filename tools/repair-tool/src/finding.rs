@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::issues::Link;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -81,6 +83,10 @@ impl State {
             State::Kept => "kept",
         }
     }
+
+    pub fn ended(self) -> bool {
+        matches!(self, State::Landed | State::Confirmed | State::Kept)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +133,13 @@ pub struct Answer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asked {
+    pub at: String,
+    /// False for a question of a detector: it can hold paths and names of the host.
+    pub public: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attempt {
     pub started: String,
     pub branch: String,
@@ -163,6 +176,10 @@ pub struct Finding {
     pub options: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<Answer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<Link>,
     #[serde(default)]
     pub notes: Vec<String>,
 }
@@ -222,8 +239,12 @@ impl Finding {
                 _ => None,
             })
             .unwrap_or_default();
+        let issue = self
+            .issue
+            .as_ref()
+            .map_or_else(String::new, |link| format!("\t{}", link.issue));
         format!(
-            "{}\t{}\t{}\t{}\tfound {}\tattempts {}\t{end}",
+            "{}\t{}\t{}\t{}\tfound {}\tattempts {}\t{end}{issue}",
             self.id,
             self.detector,
             self.system,
@@ -244,6 +265,7 @@ pub struct Observation {
     pub output: Vec<String>,
     pub alone: Vec<String>,
     pub cause: Option<Cause>,
+    pub issue: Option<String>,
 }
 
 impl Observation {
@@ -257,6 +279,7 @@ impl Observation {
             output: Vec::new(),
             alone: Vec::new(),
             cause: None,
+            issue: None,
         }
     }
 

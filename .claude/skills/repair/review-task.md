@@ -52,7 +52,7 @@ At the end, release each lease of your worktree with `dc-lease release POOL --re
 
 Report each fault outside the task under the heading "Other faults", in one of two lists:
 
-- **Repair**: the fault can lose or change the data of a user or of a device, a user of the app can meet it, or it lets a check, a review, or a landing pass that must fail. Give the fault, the file and line, the steps that show it, and the broken rule. If it can lose data, write "data loss" first. The orchestrator records each one as a finding.
+- **Repair**: the fault can lose or change the data of a user or of a device, a user of the app can meet it, or it lets a check, a review, or a landing pass that must fail. Give the fault, the file and line, the steps that show it, and the broken rule. If it can lose data, write "data loss" first. The orchestrator records each one as a finding, in a public issue.
 - **Later**: each other fault, in one line with the file and line. No repair starts for it.
 
 ## The report

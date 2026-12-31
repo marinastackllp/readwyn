@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::cut::{Cut, Joined, Mark, Parts};
 use crate::detectors::{self, Context, Outcome};
+use crate::issues;
 use crate::macos;
 use crate::say;
 use crate::store::{MAIN, Pass, Run, Store, Tally, holds_landing};
@@ -149,6 +150,7 @@ pub struct Report {
     pub tally: Tally,
     pub lines: Vec<String>,
     pub released: Vec<String>,
+    pub answers: Vec<String>,
     pub carried: Vec<String>,
     pub seconds: u64,
 }
@@ -162,6 +164,7 @@ fn machine(dc_lease: String) -> Machine {
         macos_closed: macos::pool_closed(&dc_lease),
         dc_lease,
         df: "df".to_owned(),
+        gh: issues::gh_program(),
     }
 }
 
@@ -179,6 +182,7 @@ struct Machine {
     dc_lease: String,
     df: String,
     macos_closed: Option<String>,
+    gh: String,
 }
 
 fn run_detect(
@@ -243,6 +247,7 @@ fn run_detect(
         mac_wait: options.mac_wait,
         macos_closed: machine.macos_closed.clone(),
         dc_lease: machine.dc_lease.clone(),
+        gh: machine.gh.clone(),
         now: at,
         started: start,
     };
@@ -328,12 +333,20 @@ fn run_detect(
     if !left.is_empty() {
         recorder.line(&format!("detect: no result of {}", left.join(", ")));
     }
+    let shown = store.all().unwrap_or_default();
+    for line in issues::push(store, &machine.gh, &shown) {
+        recorder.line(&line);
+    }
     let seconds = start.elapsed().as_secs();
     recorder.line(&format!("detect: {seconds} s in all"));
     let (tally, lines) = recorder
         .sums
         .into_inner()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let answers = store.all().map_or_else(
+        |e| vec![format!("answer: the records could not be read: {e}")],
+        |all| issues::answers(&all),
+    );
     let carried = store
         .all_reminders()
         .unwrap_or_else(|e| vec![format!("carried: the records could not be read: {e}")]);
@@ -342,6 +355,7 @@ fn run_detect(
         tally,
         lines,
         released,
+        answers,
         carried,
         seconds,
     })
@@ -448,9 +462,7 @@ impl Recorder<'_> {
             self.line(line);
         }
         let head = outcome.land_check_head.take();
-        let inbox_files = std::mem::take(&mut outcome.inbox_files);
         let saved = self.save(&self.run_of(outcome));
-        detectors::move_recorded_files(self.store, &self.now, &inbox_files);
         if let Err(e) = saved {
             self.failed(&e);
             return false;
@@ -580,10 +592,15 @@ impl Report {
                 list(&tally.kept_changed)
             ),
             format!(
-                "carried findings whose carrier ended:{}",
-                if self.carried.is_empty() { " none" } else { "" }
+                "answers of the owner in the issues:{}",
+                if self.answers.is_empty() { " none" } else { "" }
             ),
         ]);
+        lines.extend(self.answers.iter().map(|line| format!("  {line}")));
+        lines.extend([format!(
+            "carried findings whose carrier ended:{}",
+            if self.carried.is_empty() { " none" } else { "" }
+        )]);
         lines.extend(self.carried.iter().map(|line| format!("  {line}")));
         lines.extend([
             format!("leases released: {}", list(&self.released)),

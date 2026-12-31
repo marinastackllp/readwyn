@@ -3,7 +3,8 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::finding::{Answer, Attempt, Cause, Decision, Finding, Kind, Observation, State};
+use crate::finding::{Answer, Asked, Attempt, Cause, Decision, Finding, Kind, Observation, State};
+use crate::issues::Link;
 
 pub const FOLDERS: [&str; 3] = ["open", "closed", "escalated"];
 
@@ -165,7 +166,7 @@ impl Counted {
 
 impl Store {
     pub fn open(dir: &Path) -> Result<Store, String> {
-        for folder in FOLDERS.iter().chain(&["inbox", "logs"]) {
+        for folder in FOLDERS.iter().chain(&["logs"]) {
             let path = dir.join(folder);
             std::fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
@@ -460,7 +461,11 @@ impl Store {
         if finding.state == State::InRepair {
             return Err(format!("{id} is in repair: end the repair first"));
         }
-        to_owner(&mut finding, question, options.to_vec());
+        let asked = Asked {
+            at: now.to_owned(),
+            public: true,
+        };
+        to_owner(&mut finding, asked, question, options.to_vec());
         finding.notes.push(format!("{now}: escalated: {question}"));
         self.save(&finding)?;
         Ok(finding)
@@ -634,7 +639,15 @@ enum Ended {
     Without(&'static str, bool),
 }
 
-fn to_owner(finding: &mut Finding, question: &str, options: Vec<String>) {
+fn by_detector(now: &str) -> Asked {
+    Asked {
+        at: now.to_owned(),
+        public: false,
+    }
+}
+
+fn to_owner(finding: &mut Finding, asked: Asked, question: &str, options: Vec<String>) {
+    finding.asked = Some(asked);
     finding.state = State::Escalated;
     finding.question = Some(question.to_owned());
     finding.options = options;
@@ -675,6 +688,11 @@ fn new_finding(id: &str, seen: &Observation, run: &Run) -> Finding {
         question: None,
         options: Vec::new(),
         answer: None,
+        asked: None,
+        issue: seen.issue.clone().map(|issue| Link {
+            issue,
+            closed: false,
+        }),
         notes: Vec::new(),
     }
 }
@@ -840,6 +858,7 @@ fn found_again(
                 ));
                 to_owner(
                     &mut finding,
+                    by_detector(now),
                     &question,
                     vec![
                         "repair: a repair finds the cause".to_owned(),
@@ -955,6 +974,7 @@ fn kept_again(finding: &mut Finding, now: &str, main: &str) {
     ));
     to_owner(
         finding,
+        by_detector(now),
         &question,
         vec![
             "keep: the new fault is right as it is too".to_owned(),

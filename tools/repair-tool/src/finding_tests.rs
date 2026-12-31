@@ -63,6 +63,8 @@ fn the_record_reads_back_with_its_state_words() {
         question: None,
         options: Vec::new(),
         answer: None,
+        asked: None,
+        issue: None,
         notes: Vec::new(),
     };
     let text = serde_json::to_string(&finding).expect("json");
@@ -187,6 +189,8 @@ fn answered(id: &str, state: State, decision: Option<Decision>) -> Finding {
             saw: Vec::new(),
             cause: None,
         }),
+        asked: None,
+        issue: None,
         notes: Vec::new(),
     }
 }
