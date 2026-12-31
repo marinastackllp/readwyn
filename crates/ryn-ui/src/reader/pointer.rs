@@ -49,6 +49,18 @@ impl ReaderView {
         layout::char_at(&shown.page, x, y, &measure)
     }
 
+    /// An empty line has no word for a menu, but it can be inside a selection or a highlight.
+    fn marked_empty_line_under(&self, position: gpui::Point<gpui::Pixels>) -> Option<u32> {
+        if self.model.place.turn.is_some() {
+            return None;
+        }
+        let (shown, x, y) = self.page_point(position)?;
+        let offset = layout::empty_line_at(&shown.page, x, y)?;
+        let highlight = self.model.pages.highlight_at(shown.chapter, offset);
+        (highlight.is_some() || self.model.kept_selection(offset, false).is_some())
+            .then_some(offset)
+    }
+
     pub(super) fn close_popovers(&mut self, cx: &mut Context<Self>) -> bool {
         let typed = self.store_typed_note(cx);
         self.drop_popovers(cx) || typed
@@ -186,7 +198,10 @@ impl ReaderView {
         if self.text_chapter() != selected_in {
             self.model.marks.end_selection();
         }
-        match self.character_under(window, position) {
+        let character = self
+            .character_under(window, position)
+            .or_else(|| self.marked_empty_line_under(position));
+        match character {
             Some(character) => {
                 let at = (f32::from(position.x), f32::from(position.y));
                 self.open_word_menu_at(character, at, cx);

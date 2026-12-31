@@ -6,6 +6,7 @@ use ryn_api::HighlightColor;
 use super::flow::has_text;
 use super::layout::{Fragment, Page, unspaced_letter, without_end_marks, word_range};
 use super::model::ReaderModel;
+use super::structure::ChapterTexts;
 
 pub const QUOTE_LENGTH: usize = 20;
 
@@ -159,16 +160,39 @@ pub fn quote(text: &str, max: usize) -> String {
 
 impl ReaderModel {
     pub fn whole_words(&self, chapter: u32, range: Range<u32>) -> Range<u32> {
-        match self.word_pages(chapter, &range) {
-            Some(pages) => word_range(&pages, range),
-            None => range,
+        let Some(pages) = self.word_pages(chapter, &range) else {
+            return range;
+        };
+        let words = word_range(&pages, range.clone());
+        match self.texts(chapter) {
+            Some(texts) => texts.words_in_text(words, &range),
+            None => words,
         }
+    }
+
+    pub(super) fn texts(&self, chapter: u32) -> Option<Arc<ChapterTexts>> {
+        let render = self.pages.chapters.get(&chapter)?;
+        Some(self.pages.texts.of(render))
+    }
+
+    /// The word at `offset`. The spaces of an indent have one offset, before the one of the first
+    /// letter, and they belong to the word after them.
+    fn pressed_word(&self, chapter: u32, offset: u32) -> Range<u32> {
+        let word = |at: u32| self.whole_words(chapter, at..at.saturating_add(1));
+        let has_letter = |word: &Range<u32>| self.text_within(chapter, word.clone()).is_some();
+        let pressed = word(offset);
+        if has_letter(&pressed) {
+            return pressed;
+        }
+        let after = word(offset.saturating_add(1));
+        if has_letter(&after) { after } else { pressed }
     }
 
     pub fn bare_word(&self, chapter: u32, range: Range<u32>) -> Range<u32> {
         match self.word_pages(chapter, &range) {
-            Some(pages) => unspaced_letter(&pages, range.start)
-                .unwrap_or_else(|| without_end_marks(&pages, word_range(&pages, range))),
+            Some(pages) => unspaced_letter(&pages, range.start).unwrap_or_else(|| {
+                without_end_marks(&pages, self.pressed_word(chapter, range.start))
+            }),
             None => range,
         }
     }
@@ -252,12 +276,38 @@ impl ReaderModel {
     }
 
     pub fn select_drag(&mut self, chapter: u32, character: Option<u32>, from: u32, to: u32) {
-        let (first, last) = match character {
-            Some(c) => (c, c + 1),
-            None => (from, from),
+        let texts = self.texts(chapter);
+        // On the space between two words of two texts, only the way of the drag gives the word.
+        let on_a_word = |c: &u32| {
+            !texts
+                .as_ref()
+                .is_some_and(|texts| texts.is_in_two_texts(*c))
         };
-        let range = self.whole_words(chapter, first.min(to)..last.max(to));
-        self.marks.selection = (!range.is_empty()).then_some(range);
+        let pressed = character.filter(on_a_word);
+        let pressed = pressed.map(|c| self.pressed_word(chapter, c));
+        let (first, last) = character.map_or((from, from), |c| (c, c.saturating_add(1)));
+        let dragged = first.min(to)..last.max(to);
+        // First without the end space: an empty line can have the offset of a space of the word before
+        // it.
+        let dragged = match &texts {
+            Some(texts) => texts.without_end_space(dragged),
+            None => Some(dragged),
+        };
+        let dragged = dragged.map(|range| self.whole_words(chapter, range));
+        let words = pressed
+            .into_iter()
+            .chain(dragged)
+            .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end));
+        self.marks.selection = words.and_then(|range| self.text_within(chapter, range));
+    }
+
+    /// Each drag and each selection of the keyboard goes through it: a highlight, a copy, and the
+    /// voice take the selection as it is.
+    pub(super) fn text_within(&self, chapter: u32, range: Range<u32>) -> Option<Range<u32>> {
+        match self.texts(chapter) {
+            Some(texts) => texts.text_within(range),
+            None => (!range.is_empty()).then_some(range),
+        }
     }
 
     pub fn in_text_chapter(&self, chapter: u32, offset: u32) -> u32 {

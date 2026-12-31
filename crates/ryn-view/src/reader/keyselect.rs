@@ -4,7 +4,7 @@ use ryn_text::text;
 use super::held::ReadPoint;
 use super::layout::{Fragment, Line, Page};
 use super::model::{ReaderModel, SpreadRef};
-use super::structure::cell_at;
+use super::structure::{ChapterTexts, cell_at};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyStep {
@@ -101,14 +101,16 @@ fn text_fragments<'a>(pages: &[&'a Page]) -> impl Iterator<Item = &'a Fragment> 
         .filter(|f| !f.text.trim().is_empty())
 }
 
-fn words_on(pages: &[&Page]) -> Vec<(u32, u32)> {
+fn words_on(pages: &[&Page], texts: Option<&ChapterTexts>) -> Vec<(u32, u32)> {
     let mut fragments: Vec<(u32, u32)> =
         text_fragments(pages).map(|f| (f.start, f.end())).collect();
     fragments.sort_unstable();
     let mut words: Vec<(u32, u32)> = Vec::new();
     for (start, end) in fragments {
         match words.last_mut() {
-            Some(last) if last.1 >= start => last.1 = last.1.max(end),
+            Some(last) if last.1 >= start && !texts.is_some_and(|texts| texts.starts_at(start)) => {
+                last.1 = last.1.max(end)
+            }
             _ => words.push((start, end)),
         }
     }
@@ -126,18 +128,20 @@ impl ReaderModel {
     }
 
     fn shown_words(&self) -> Vec<(u32, u32)> {
-        words_on(&self.shown_text_pages())
+        let chapter = self.place.text_chapter();
+        words_on(&self.shown_text_pages(), self.texts(chapter).as_deref())
     }
 
-    fn shown_lines(&self) -> Vec<(u32, u32)> {
-        self.lines_on(self.place.text_chapter(), &self.shown_text_pages())
+    fn shown_lines(&self, keep: fn(&Line) -> bool) -> Vec<(u32, u32)> {
+        self.lines_on(self.place.text_chapter(), &self.shown_text_pages(), keep)
     }
 
-    fn shown_characters(&self) -> Vec<(u32, u32)> {
+    fn shown_characters(&self, keep: fn(&Line) -> bool) -> Vec<(u32, u32)> {
         let mut characters: Vec<(u32, u32)> = self
             .shown_text_pages()
             .into_iter()
             .flat_map(|page| &page.lines)
+            .filter(|line| keep(line))
             .filter_map(|line| {
                 let start = line.fragments.iter().map(|f| f.start).min()?;
                 let end = line.fragments.iter().map(|f| f.end()).max()?;
@@ -152,7 +156,7 @@ impl ReaderModel {
 
     /// A word that the layout breaks belongs to its first line, also over the end of a page, as in
     /// the lines that a screen reader reads (`canvas_a11y` of `ryn-ui`).
-    fn lines_on(&self, chapter: u32, shown: &[&Page]) -> Vec<(u32, u32)> {
+    fn lines_on(&self, chapter: u32, shown: &[&Page], keep: fn(&Line) -> bool) -> Vec<(u32, u32)> {
         let pages: &[std::sync::Arc<Page>] = self
             .pages
             .layouts
@@ -189,7 +193,7 @@ impl ReaderModel {
                     }
                     None => end,
                 };
-                if start < end {
+                if start < end && keep(line) {
                     lines.push((start, end));
                 }
             }
@@ -200,10 +204,12 @@ impl ReaderModel {
 
     pub fn select_by_key(&mut self, step: KeyStep) -> bool {
         let units = match step {
-            KeyStep::NextCharacter | KeyStep::PreviousCharacter => self.shown_characters(),
+            KeyStep::NextCharacter | KeyStep::PreviousCharacter => {
+                self.shown_characters(Line::has_text)
+            }
             KeyStep::NextWord | KeyStep::PreviousWord => self.shown_words(),
             KeyStep::NextLine | KeyStep::PreviousLine | KeyStep::LineStart | KeyStep::LineEnd => {
-                self.shown_lines()
+                self.shown_lines(Line::has_text)
             }
         };
         let forward = matches!(
@@ -213,7 +219,7 @@ impl ReaderModel {
         let kept = self
             .marks
             .key_selection
-            .filter(|k| self.marks.selection.clone().unwrap_or(k.anchor..k.anchor) == k.range());
+            .filter(|k| self.marks.selection == self.selected_by_key(*k));
         let current = kept.or_else(|| {
             self.marks.selection.clone().map(|r| KeySelection {
                 anchor: r.start,
@@ -234,6 +240,9 @@ impl ReaderModel {
             }
         };
         let edge = matches!(step, KeyStep::LineStart | KeyStep::LineEnd);
+        if edge && current.is_none() && caret.is_some_and(|at| self.on_empty_line(at, &units)) {
+            return false;
+        }
         let next = match current {
             _ if edge => {
                 let shown = |offset: &u32| {
@@ -284,12 +293,20 @@ impl ReaderModel {
             return false;
         };
         next.after_line = step == KeyStep::NextLine && next.head > next.anchor;
-        let range = next.range();
-        let selection = (!range.is_empty()).then_some(range);
+        let selection = self.selected_by_key(next);
         let changed = selection != self.marks.selection;
         self.marks.selection = selection;
         self.marks.key_selection = Some(next);
         changed
+    }
+
+    fn selected_by_key(&self, key: KeySelection) -> Option<std::ops::Range<u32>> {
+        self.text_within(self.place.text_chapter(), key.range())
+    }
+
+    fn on_empty_line(&self, offset: u32, text_lines: &[(u32, u32)]) -> bool {
+        let on = |lines: &[(u32, u32)]| lines.iter().any(|l| l.0 <= offset && offset < l.1);
+        !on(text_lines) && on(&self.shown_lines(|_| true))
     }
 
     /// ↑ from inside a line goes to the line before: else a screen reader says the line again after
@@ -300,9 +317,9 @@ impl ReaderModel {
             return self.move_caret_in_line(step == KeyStep::LineEnd);
         }
         let units = match step {
-            KeyStep::NextCharacter | KeyStep::PreviousCharacter => self.shown_characters(),
+            KeyStep::NextCharacter | KeyStep::PreviousCharacter => self.shown_characters(|_| true),
             KeyStep::NextWord | KeyStep::PreviousWord => self.shown_words(),
-            _ => self.shown_lines(),
+            _ => self.shown_lines(|_| true),
         };
         let forward = matches!(
             step,
@@ -356,7 +373,7 @@ impl ReaderModel {
     /// cell says nothing of the table.
     pub fn say_caret_reach(&mut self, chapter: u32, offset: u32) {
         self.place.held.take_placed_caret();
-        let lines = self.shown_lines();
+        let lines = self.shown_lines(|_| true);
         let unit = |at: u32| {
             line_of(&lines, at)
                 .filter(|line| line.0 <= at && at < line.1.max(line.0.saturating_add(1)))
@@ -435,7 +452,7 @@ impl ReaderModel {
     }
 
     fn move_caret_in_line(&mut self, end: bool) -> CaretMove {
-        let lines = self.shown_lines();
+        let lines = self.shown_lines(|_| true);
         let (Some(first), Some(last)) = (lines.first().copied(), lines.last().copied()) else {
             return CaretMove::Stayed;
         };
@@ -494,9 +511,9 @@ impl ReaderModel {
             .collect();
         let last = text_fragments(&pages).map(|f| f.start).max()?;
         let units = if by_word {
-            words_on(&pages)
+            words_on(&pages, self.texts(spread.chapter).as_deref())
         } else {
-            self.lines_on(spread.chapter, &pages)
+            self.lines_on(spread.chapter, &pages, |_| true)
         };
         units
             .iter()
@@ -520,7 +537,9 @@ impl ReaderModel {
 
     pub fn spoken_key_selection(&self) -> Option<String> {
         let key = self.marks.key_selection?;
-        let range = self.marks.selection.clone().filter(|r| *r == key.range())?;
+        let range = self
+            .selected_by_key(key)
+            .filter(|range| self.marks.selection.as_ref() == Some(range))?;
         let chapter = self.place.text_chapter();
         let words = self.spoken_acted_text(range.clone(), chapter).or_else(|| {
             let words: Vec<String> = self

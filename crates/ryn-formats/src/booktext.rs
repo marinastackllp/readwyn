@@ -993,6 +993,20 @@ impl ChapterText {
         text
     }
 
+    /// The range and the text of a highlight, without the spaces at its ends. `None`: the range has
+    /// no text, or it is not of this chapter.
+    pub fn highlighted(&self, range: Range<usize>) -> Option<(Range<usize>, String)> {
+        let selected = self.chars.get(range.clone())?;
+        let leading = selected.iter().take_while(|c| **c == ' ').count();
+        let trailing = selected.iter().rev().take_while(|c| **c == ' ').count();
+        if leading == selected.len() {
+            return None;
+        }
+        let range = range.start + leading..range.end - trailing;
+        let text = self.shown_slice(range.clone());
+        (!text.is_empty()).then_some((range, text))
+    }
+
     pub fn shown_from(&self, start: usize, count: usize) -> String {
         self.shown(start..self.chars.len(), false, count)
             .into_iter()
