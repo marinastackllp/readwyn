@@ -813,7 +813,7 @@ impl LibraryWindow {
                     window.viewport_size().width,
                 ))))
                 .right_0()
-                .px(px(16.))
+                .px(px(TOAST_MARGIN))
                 .flex()
                 .flex_col()
                 .gap(px(crate::window::toast_stack::TOAST_GAP))
@@ -844,7 +844,6 @@ impl LibraryWindow {
         self.desk
             .toast_focused
             .set(self.focus.toast.contains_focused(window, cx));
-        const WIDTH: f32 = 640.;
         const PAD_LEFT: f32 = 14.;
         const PAD: f32 = 8.;
         const GAP: f32 = 12.;
@@ -910,7 +909,7 @@ impl LibraryWindow {
             body.family,
             body.size,
             body.weight,
-            WIDTH - PAD_LEFT - PAD - 2. * edge - parts,
+            TOAST_WIDTH - PAD_LEFT - PAD - 2. * edge - parts,
         );
         Some(
             ui::menu_list(t, "toast")
@@ -927,8 +926,8 @@ impl LibraryWindow {
                 .items_center()
                 .gap(px(GAP))
                 .min_w_0()
-                .max_w(px(WIDTH))
-                .when(long, |d| d.w(px(WIDTH)))
+                .max_w(px(TOAST_WIDTH))
+                .when(long, |d| d.w(px(TOAST_WIDTH)))
                 .rounded(px(12.))
                 .pl(px(PAD_LEFT))
                 .pr(px(if busy { PAD_LEFT } else { PAD }))
@@ -1044,6 +1043,10 @@ pub(crate) enum ToastSpot {
     Top(f32),
     Bottom(f32),
 }
+
+pub(crate) const TOAST_WIDTH: f32 = 640.;
+
+pub(crate) const TOAST_MARGIN: f32 = 16.;
 
 /// The sheets start 32 px or more from the top, and their title is 20 px lower: the toast covers no
 /// title and no button.

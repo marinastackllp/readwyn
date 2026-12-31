@@ -1,5 +1,6 @@
-use crate::book_remove_device::on_the_kobo;
 use crate::common;
+use crate::common::book_remove_device::on_the_kobo;
+use crate::common::library_book_menu::*;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -829,32 +830,6 @@ fn two_voices(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
         );
         cx.notify();
     });
-}
-
-pub fn goodreads() -> ServiceInfo {
-    ServiceInfo {
-        id: "goodreads".into(),
-        name: "Goodreads".into(),
-        connected: true,
-        unreadable: false,
-        last_synced: None,
-        developer_key: Default::default(),
-    }
-}
-
-pub fn reading_on_goodreads() -> Fake {
-    let mut middlemarch = detail(row(1, "Middlemarch", &["George Eliot"]));
-    middlemarch.service_progress = vec![ServiceProgress {
-        service: "goodreads".into(),
-        currently_reading: true,
-        last_sent: None,
-    }];
-    let mut books = Fake::new(vec![
-        middlemarch,
-        detail(row(2, "Persuasion", &["Jane Austen"])),
-    ]);
-    books.facets.total = 2;
-    books
 }
 
 fn open_stats(

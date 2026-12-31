@@ -25,6 +25,10 @@ pub(super) struct Reads {
     pub(super) asked: Mutex<Option<ReadingPosition>>,
     pub(super) refuses: Mutex<bool>,
     pub(super) controls: Mutex<Vec<ListenControl>>,
+    pub(super) turns: Mutex<Vec<(ryn_api::ListenTurn, ListenControl)>>,
+    pub(super) stores_the_voice: Mutex<bool>,
+    /// The newest listening that began or ended.
+    pub(super) newest: Mutex<u64>,
     pub(super) starts: Mutex<Vec<ryn_api::ListenRequest>>,
     /// A chapter with this number of paragraphs. Without one, it is only a picture.
     pub(super) short: Option<(u32, u32)>,
@@ -37,6 +41,13 @@ pub(super) struct Reads {
 }
 
 impl Reads {
+    /// False: a newer listening began.
+    fn begins(&self, listening: u64) -> bool {
+        let mut newest = self.newest.lock().unwrap();
+        *newest = listening.max(*newest);
+        *newest == listening
+    }
+
     fn paragraphs(&self, chapter: u32) -> u32 {
         let short = self.short.filter(|(of, _)| *of == chapter);
         short.map_or(PARAGRAPHS, |(_, paragraphs)| paragraphs)
@@ -129,21 +140,43 @@ impl ryn_api::PartialBackend for Reads {
         if *self.refuses.lock().unwrap() {
             return Err(ryn_api::ApiError::other("The connection is down."));
         }
+        if !self.begins(request.listening) {
+            return Ok(ryn_api::ListenStart::Stopped);
+        }
         *self.asked.lock().unwrap() = Some(request.from.clone());
         self.starts.lock().unwrap().push(request.clone());
         Ok(ryn_api::ListenStart::Narration)
     }
 
-    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+    fn listen_control(&self, turn: ryn_api::ListenTurn, control: &ListenControl) -> ApiResult<()> {
         self.controls.lock().unwrap().push(control.clone());
+        self.turns.lock().unwrap().push((turn, control.clone()));
+        if !matches!(control, ListenControl::Speed(_)) {
+            self.begins(turn.listening);
+        }
         if let ListenControl::Seek(place) = control {
             *self.asked.lock().unwrap() = Some(place.clone());
         }
         Ok(())
     }
 
+    fn edit_details(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &ryn_api::BookEdit,
+    ) -> ApiResult<ryn_api::EditReport> {
+        if *self.stores_the_voice.lock().unwrap() {
+            return Ok(ryn_api::EditReport::default());
+        }
+        Err(ryn_api::ApiError::other("The connection is down."))
+    }
+
     fn listen_state(&self) -> ApiResult<ListenState> {
-        Ok(self.voice.lock().unwrap().clone())
+        Ok(ListenState {
+            listening: *self.newest.lock().unwrap(),
+            ..self.voice.lock().unwrap().clone()
+        })
     }
 
     fn set_reading_position(
@@ -200,17 +233,37 @@ pub(super) fn opened_with(
     position: Option<ReadingPosition>,
     before_a_frame: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>),
 ) -> (Entity<Screen>, &mut gpui::VisualTestContext) {
-    let book = ReaderBook {
+    let lengths = (0..CHAPTERS).map(|chapter| backend.end(chapter)).collect();
+    let language = backend.long_words.then(|| "en".into());
+    let book = book_of(lengths, position, language);
+    opened_as(cx, backend, book, settings, before_a_frame)
+}
+
+pub(super) fn book_of(
+    chapter_lengths: Vec<u32>,
+    position: Option<ReadingPosition>,
+    language: Option<String>,
+) -> ReaderBook {
+    ReaderBook {
         opened_from_device: None,
         book: BookId(7),
         title: "A book".into(),
         chapters: (0..CHAPTERS).map(path_of).collect(),
-        chapter_lengths: (0..CHAPTERS).map(|chapter| backend.end(chapter)).collect(),
+        chapter_lengths,
         toc: vec![],
         position,
-        language: backend.long_words.then(|| "en".into()),
+        language,
         bookmarks: vec![],
-    };
+    }
+}
+
+pub(super) fn opened_as(
+    cx: &mut gpui::TestAppContext,
+    backend: Arc<dyn Backend>,
+    book: ReaderBook,
+    settings: ReaderSettings,
+    before_a_frame: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>),
+) -> (Entity<Screen>, &mut gpui::VisualTestContext) {
     cx.update(|cx| {
         crate::install(cx);
         theme::apply(ryn_api::Appearance::default(), cx);

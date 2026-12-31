@@ -1,4 +1,5 @@
 use crate::common;
+use crate::common::health::*;
 
 use common::*;
 use gpui::accesskit::Role;
@@ -8,49 +9,6 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::health::{EditFrom, FixSheet, HealthSheet, HealthTab};
 use ryn_view::state::Screen;
-
-pub fn panel() -> Fake {
-    let mut fake = Fake::new(vec![
-        detail(row(1, "Middlemarch", &["George Eliot"])),
-        detail(row(2, "Middlemarch", &["Eliot, George"])),
-        detail(row(3, "MIDDLEMARCH", &["George Eliot"])),
-    ]);
-    let book = |id: u64, author: &str| DuplicateBook {
-        row: row(id, "Middlemarch", &[author]),
-        size: 1_800_000,
-    };
-    let counts = Check::ALL
-        .iter()
-        .map(|check| CheckCount {
-            check: *check,
-            count: u32::from(*check == Check::Case),
-            ignored: 0,
-        })
-        .collect();
-    fake.health = Some(LibraryHealth {
-        duplicates: vec![DuplicateGroup {
-            strength: MatchStrength::SameEdition,
-            reason: "ISBN 9780141439549".into(),
-            books: vec![book(1, "George Eliot"), book(2, "Eliot, George")],
-        }],
-        duplicate_count: 1,
-        checks: counts,
-        fields: DetailField::DEFAULT.to_vec(),
-        unchecked: 0,
-    });
-    fake.findings = vec![Findings {
-        check: Check::Case,
-        findings: vec![Finding {
-            row: row(3, "MIDDLEMARCH", &["George Eliot"]),
-            detail: "Title in capitals".into(),
-        }],
-        total: 1,
-        ignored: 0,
-        settled: 0,
-        ignored_findings: Vec::new(),
-    }];
-    fake
-}
 
 fn open_health(
     cx: &mut TestAppContext,
@@ -194,22 +152,6 @@ fn the_review_of_add_books_stays_at_a_switch_and_names_its_library() {
     assert_eq!(focused(vcx), main, "the focus goes back to the window");
 }
 
-pub fn small_cover() -> Fake {
-    let mut fake = panel();
-    fake.findings = vec![Findings {
-        check: Check::SmallCover,
-        findings: vec![Finding {
-            row: row(1, "Middlemarch", &["George Eliot"]),
-            detail: "The cover is 500 pixels high".into(),
-        }],
-        total: 1,
-        ignored: 0,
-        settled: 2,
-        ignored_findings: Vec::new(),
-    }];
-    fake
-}
-
 #[test]
 fn fetch_a_cover_without_a_taller_cover_says_so_and_loads_the_findings_again() {
     let mut cx = TestAppContext::single();
@@ -297,14 +239,6 @@ pub fn missing_details() -> Fake {
         ignored_findings: Vec::new(),
     }];
     fake
-}
-
-pub fn checks_of(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, check: Check) {
-    update(view, vcx, |v, _, cx| {
-        v.go(Screen::Health, cx);
-        v.set_health_tab(HealthTab::Checks, cx);
-        v.select_check(check, cx);
-    });
 }
 
 #[test]
@@ -409,45 +343,6 @@ fn the_heads_of_missing_details_and_small_cover_have_their_bulk_fetch() {
     assert!(f(button.right()) <= f(findings.right()) + 0.5, "{button:?}");
     press_button(vcx, "Fetch missing details");
     assert_eq!(*fetches.lock().unwrap(), vec![Check::MissingDetails]);
-}
-
-pub fn found_details() -> ryn_view::health::fetch::FetchDetails {
-    ryn_view::health::fetch::FetchDetails {
-        job: Some(JobId(7)),
-        library: Some(LibraryId("home".into())),
-        found: Some(FoundDetails {
-            job: Some(JobId(7)),
-            books: 2,
-            changes: vec![DetailsChange {
-                book: BookId(1),
-                title: "Middlemarch".into(),
-                authors: vec!["George Eliot".into()],
-                thumb: None,
-                fields: vec![
-                    FoundField {
-                        field: DetailField::Description,
-                        value: FoundValue::Text("A study of provincial life.".into()),
-                        source: "openlibrary".into(),
-                        source_name: "Open Library".into(),
-                    },
-                    FoundField {
-                        field: DetailField::Isbn,
-                        value: FoundValue::Text("9780141439549".into()),
-                        source: "openlibrary".into(),
-                        source_name: "Open Library".into(),
-                    },
-                ],
-            }],
-            kept: vec![KeptDetails {
-                book: BookId(2),
-                title: "Middlemarch".into(),
-                reason: DetailsKept::NotFound,
-            }],
-        }),
-        reviewing: false,
-        saving: false,
-        unticked: Default::default(),
-    }
 }
 
 #[test]

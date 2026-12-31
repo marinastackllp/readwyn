@@ -1,9 +1,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::support::Env;
+use crate::support::{Env, control, listen};
 use ryn_api::calls::*;
-use ryn_api::{BookEdit, ListenRequest, ListenSource, ListenStart, ReadingPosition};
+use ryn_api::{
+    BookEdit, ListenRequest, ListenSource, ListenStart, ListenTurn, ListenVoice, ReadingPosition,
+};
 use ryn_tts::TtsError;
 use ryn_tts::engine::Synth;
 use ryn_tts::output::Manual;
@@ -46,6 +48,7 @@ fn a_chosen_voice_that_is_not_here_does_not_stop_the_narration() {
 
     let opened = env.core.open_reader(&lib, book).unwrap();
     let request = ListenRequest {
+        listening: ListenTurn::begin().listening,
         source: ListenSource::Book {
             library: lib.clone(),
             book,
@@ -54,11 +57,12 @@ fn a_chosen_voice_that_is_not_here_does_not_stop_the_narration() {
         word: false,
         chapters: opened.chapters,
         language: opened.language,
-        voice: None,
+        voice: ListenVoice::OfBook,
+        paused: false,
     };
 
-    let start = env.core.listen(&request).unwrap();
-    let _ = env.core.listen_control(&ryn_api::ListenControl::Stop);
+    let start = listen(&env.core, &request).unwrap();
+    let _ = control(&env.core, &ryn_api::ListenControl::Stop);
     assert_eq!(
         start,
         ListenStart::Narration,

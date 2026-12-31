@@ -575,7 +575,7 @@ fn the_toast_of_a_delete_shows_for_its_full_time_after_a_busy_line_hid_it() {
 #[test]
 fn the_toast_of_not_duplicates_shows_for_its_full_time_after_a_busy_line_hid_it() {
     shows_its_full_time_after_a_busy_line(
-        crate::health::panel,
+        crate::common::health::panel,
         Screen::Health,
         |v, cx| v.mark_not_duplicates(0, cx),
         ("Marked as not duplicates.", "undo-not-duplicates"),
@@ -585,7 +585,7 @@ fn the_toast_of_not_duplicates_shows_for_its_full_time_after_a_busy_line_hid_it(
 #[test]
 fn a_toast_with_undo_shows_for_its_full_time_after_a_slow_call_of_the_window() {
     let mut cx = TestAppContext::single();
-    let mut fake = crate::health::small_cover();
+    let mut fake = crate::common::health::small_cover();
     fake.taller_cover = Some(CoverImage {
         bytes: Vec::new(),
         extension: "jpg".into(),
@@ -630,7 +630,7 @@ pub fn shift_tab_to(vcx: &mut VisualTestContext, button: &str) {
 #[test]
 fn a_busy_line_over_a_toast_hides_its_undo_from_the_pointer_the_keys_and_the_screen_reader() {
     let mut cx = TestAppContext::single();
-    let fake = crate::health::panel();
+    let fake = crate::common::health::panel();
     let undone = fake.undone_not_duplicates.clone();
     let (view, vcx) = open_with(&mut cx, fake);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
@@ -686,7 +686,7 @@ pub fn a_focused_button_of_a_toast<'a>(
     button: &str,
 ) -> (Entity<LibraryWindow>, &'a mut VisualTestContext, Pressed) {
     if button == "Undo" {
-        let fake = crate::health::panel();
+        let fake = crate::common::health::panel();
         let undone = fake.undone_not_duplicates.clone();
         let (view, vcx) = open_with(cx, fake);
         update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
@@ -815,7 +815,7 @@ fn a_sheet_that_opens_under_a_busy_line_keeps_the_focus() {
 fn toast_over_the_story(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let mut fake = crate::health::panel();
+    let mut fake = crate::common::health::panel();
     fake.review = Some(herbert_review());
     let chapter = chapter(PROSE, 4, Vec::new());
     fake.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
@@ -927,8 +927,8 @@ fn return_on_undo_of_a_held_change_leaves_the_keys_of_the_story_working() {
 pub fn toast_over_the_3d_library(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let mut fake = crate::library3d::fake();
-    let panel = crate::health::panel();
+    let mut fake = crate::common::library3d::fake();
+    let panel = crate::common::health::panel();
     fake.health = panel.health;
     fake.details = panel.details;
     let (view, vcx) = open_with(cx, fake);

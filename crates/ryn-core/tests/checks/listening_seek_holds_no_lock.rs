@@ -3,11 +3,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use crate::support::Env;
+use crate::support::{Env, control};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
-    ReadingPosition,
+    ListenTurn, ListenVoice, ReadingPosition,
 };
 use ryn_core::Core;
 use ryn_core::listening::Fetch;
@@ -90,12 +90,14 @@ fn stalled_seek() -> Stalled {
     let far = count + 10;
     chapters.extend((count..=far).map(|i| format!("after-{i}.xhtml")));
     let request = ListenRequest {
+        listening: ListenTurn::begin().listening,
         source: source.clone(),
         from: ReadingPosition::new(book.chapters[0].clone(), 0),
         word: false,
         chapters: chapters.clone(),
         language: book.language,
-        voice: None,
+        voice: ListenVoice::OfBook,
+        paused: false,
     };
 
     let base = env.core.local_fetch(&source).unwrap();
@@ -117,8 +119,7 @@ fn stalled_seek() -> Stalled {
     let Env { dir, core, .. } = env;
     let core: &'static Core = Box::leak(Box::new(core));
     assert!(matches!(
-        core.listen_with(core.listening().begin_start(), &request, fetch, None, None)
-            .unwrap(),
+        core.listen_with(&request, fetch, None, None).unwrap(),
         ListenStart::Started(_)
     ));
     let start = Instant::now();
@@ -132,7 +133,7 @@ fn stalled_seek() -> Stalled {
     std::thread::Builder::new()
         .name(SEEK.to_owned())
         .spawn(move || {
-            let _ = core.listen_control(&ListenControl::Seek(place));
+            let _ = control(core, &ListenControl::Seek(place));
             let _ = done_tx.send(());
         })
         .unwrap();
@@ -175,12 +176,12 @@ fn a_stop_during_a_seek_stops_the_sound_at_once_and_leaves_the_output_unpaused()
     assert!(!s.output.queued().is_empty(), "the sound plays");
     let (pause_tx, pause_done) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = core.listen_control(&ListenControl::Pause);
+        let _ = control(core, &ListenControl::Pause);
         let _ = pause_tx.send(());
     });
     let (stop_tx, stop_done) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = core.listen_control(&ListenControl::Stop);
+        let _ = control(core, &ListenControl::Stop);
         let _ = stop_tx.send(());
     });
     let start = Instant::now();

@@ -16,7 +16,7 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
-use crate::quit_while_importing::{importing, open_with_jobs};
+use crate::common::quit_while_importing::{importing, open_with_jobs};
 
 const ROOT: NodeId = NodeId(0);
 

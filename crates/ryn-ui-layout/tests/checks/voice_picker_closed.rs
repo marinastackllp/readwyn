@@ -1,23 +1,13 @@
 use crate::common;
+use crate::common::quit_while_a_change_of_the_library_is_open::click;
+use crate::common::quit_while_a_store_is_open::in_reader;
+use crate::common::voice_picker_closed::{CHOICE, Step, open_book};
 use crate::languages::in_english_for_tamil;
-use crate::quit_while_a_change_of_the_library_is_open::click;
-use crate::quit_while_a_store_is_open::in_reader;
-use crate::setting_not_stored::fake;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, TestAppContext, VisualTestContext};
-use ryn_api::*;
-use ryn_ui::LibraryWindow;
+use gpui::{TestAppContext, VisualTestContext};
 use ryn_view::settings::state::Tab;
-
-type View = Entity<LibraryWindow>;
-type Step = fn(&mut VisualTestContext);
-
-const CHOICE: (Step, &str) = (
-    |vcx| click(vcx, Role::RadioButton, "Emma, British"),
-    "The setting was not saved. The disk is full.",
-);
 
 const REMOVAL: (Step, &str) = (
     |vcx| {
@@ -26,25 +16,6 @@ const REMOVAL: (Step, &str) = (
     },
     "The voices were not removed. The disk is full.",
 );
-
-fn open_book(cx: &mut TestAppContext, fails: bool) -> (View, &mut VisualTestContext) {
-    let chapter = chapter("吾輩は猫である。", 4, vec![]);
-    let mut book = reader_book("吾輩は猫である", &chapter, 0);
-    book.language = Some("ja".into());
-    let fake = fake();
-    *fake.voice_packs.lock().unwrap() = vec![VoicePack {
-        id: "natural".into(),
-        quality: VoiceQuality::Natural,
-        languages: vec!["ja".into()],
-        size: 123_000_000,
-        state: DictionaryState::Ready,
-        kept: 0,
-    }];
-    let saves_fail = fake.saves_fail.clone();
-    let (view, vcx) = open_reader(cx, fake, book, chapter, 1280., 800.);
-    *saves_fail.lock().unwrap() = fails;
-    (view, vcx)
-}
 
 fn alerts(vcx: &mut VisualTestContext) -> Vec<String> {
     vcx.update(|window, _| window.set_a11y_forced(true));

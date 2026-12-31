@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn a_state_goes_over_the_wire_and_back() {
     let state = ListenState {
+        listening: 7,
         status: ListenStatus::Playing,
         source: Some(ListenSource::Book {
             library: LibraryId("lib".to_owned()),

@@ -750,7 +750,8 @@ DictionaryCalls {
         fn ready_voices(&self, language: &str) -> ApiResult<Vec<VoiceOption>> = Ok(Vec::new());
         fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart>;
         fn listen_state(&self) -> ApiResult<ListenState> = Ok(ListenState::default());
-        fn listen_control(&self, control: &ListenControl) -> ApiResult<()> = Ok(());
+        fn listen_control(&self, turn: ListenTurn, control: &ListenControl) -> ApiResult<()> =
+            Ok(());
         fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> =
             Ok(AudiobookState::None {
                 voice: None,

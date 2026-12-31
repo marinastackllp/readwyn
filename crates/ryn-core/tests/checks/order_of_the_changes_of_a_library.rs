@@ -298,7 +298,7 @@ fn name_of_the_kobo(stores: &OpenStores, name: &str) -> Run {
 fn speed(stores: &OpenStores, speed: f32) -> Run {
     run(
         stores.begin_change(Touched::listen_speed(), move |backend| {
-            backend.listen_control(&ListenControl::Speed(speed))
+            backend.listen_control(ListenTurn::begin(), &ListenControl::Speed(speed))
         }),
     )
 }
@@ -799,7 +799,7 @@ counts_calls! {
     fn apply_found_covers(JobId, &[BookId]) -> AppliedFound;
     fn apply_found_details(JobId, &[FieldPick]) -> AppliedFound;
     fn rename_device(&str, Option<&str>) -> ();
-    fn listen_control(&ListenControl) -> ();
+    fn listen_control(ListenTurn, &ListenControl) -> ();
     fn add_reader_font(&Path) -> FontAdd;
     fn remove_reader_font(u64, Option<&[PathBuf]>) -> ();
     fn set_reader_settings(ReaderSettings) -> ();
