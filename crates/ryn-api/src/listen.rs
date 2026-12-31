@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde::{Deserialize, Serialize};
 
 use crate::{BookId, BookVoice, DictionaryState, FileId, LibraryId, ReadingPosition};
@@ -101,8 +103,52 @@ pub enum ListenSource {
     File(FileId),
 }
 
+/// The place of a call in the order of the calls to the voice. They can arrive in any order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListenTurn {
+    /// The backend ignores each call of a listening that is not the newest one, except a speed.
+    /// "Stop" also begins a new one.
+    pub listening: u64,
+    pub order: u64,
+}
+
+impl ListenTurn {
+    pub fn begin() -> ListenTurn {
+        let order = Self::next_order();
+        ListenTurn {
+            listening: order,
+            order,
+        }
+    }
+
+    #[must_use]
+    pub fn next(self) -> ListenTurn {
+        ListenTurn {
+            order: Self::next_order(),
+            ..self
+        }
+    }
+
+    fn next_order() -> u64 {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        LAST.fetch_add(1, Ordering::SeqCst) + 1
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ListenVoice {
+    /// The voice that the user chose for the book, or its narration, or the automatic voice.
+    #[default]
+    OfBook,
+    Voice(String),
+    Narration,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListenRequest {
+    /// [`ListenTurn::listening`].
+    pub listening: u64,
     pub source: ListenSource,
     pub chapters: Vec<String>,
     pub from: ReadingPosition,
@@ -111,9 +157,11 @@ pub struct ListenRequest {
     pub word: bool,
     /// As the book stores it: "eng" or "en-GB".
     pub language: Option<String>,
-    /// The ID of a voice for this start only. `None`: the voice of the book, or its narration.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<String>,
+    /// For this listening only.
+    #[serde(default)]
+    pub voice: ListenVoice,
+    #[serde(default)]
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -141,6 +189,9 @@ pub enum ListenStatus {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListenState {
+    /// The newest listening that the backend knows.
+    #[serde(default)]
+    pub listening: u64,
     pub status: ListenStatus,
     pub source: Option<ListenSource>,
     /// `chapter` is a spine index, `start..end` a canonical range in it.
@@ -167,6 +218,7 @@ pub struct ListenState {
 impl Default for ListenState {
     fn default() -> Self {
         ListenState {
+            listening: 0,
             status: ListenStatus::Off,
             source: None,
             chapter: 0,

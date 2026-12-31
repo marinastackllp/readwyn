@@ -63,7 +63,7 @@ fn a_picked_voice_becomes_the_voice_of_the_book_before_the_audiobook_starts() {
 struct Controls(Mutex<Vec<ListenControl>>);
 
 impl PartialBackend for Controls {
-    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+    fn listen_control(&self, _: ListenTurn, control: &ListenControl) -> ApiResult<()> {
         self.0.lock().push(control.clone());
         Ok(())
     }
@@ -80,13 +80,13 @@ fn listen_from_here_jumps_and_plays_a_paused_voice() {
         offset: 120,
     };
     let backend = Controls::default();
-    listen_from(&backend, place.clone(), true).unwrap();
+    listen_from(&backend, ListenTurn::begin(), place.clone(), true).unwrap();
     assert_eq!(
         *backend.0.lock(),
         [ListenControl::Seek(place.clone()), ListenControl::Resume]
     );
     let backend = Controls::default();
-    listen_from(&backend, place.clone(), false).unwrap();
+    listen_from(&backend, ListenTurn::begin(), place.clone(), false).unwrap();
     assert_eq!(*backend.0.lock(), [ListenControl::Seek(place)]);
 }
 
@@ -104,7 +104,7 @@ impl PartialBackend for Chip {
         Ok(EditReport::default())
     }
 
-    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+    fn listen_control(&self, _: ListenTurn, control: &ListenControl) -> ApiResult<()> {
         self.0.lock().push(format!("{control:?}"));
         Ok(())
     }
@@ -119,14 +119,22 @@ fn narration_of_the_voice_chip_sets_the_voice_of_the_book_to_automatic_first() {
     let library = LibraryId("home".into());
     let backend = Chip::default();
     let voice = begin_voice_of_book(&OpenStores::default(), library, BookId(7), None);
-    listen_after(&backend, Some(voice), Some(&ListenControl::Narration))
-        .reply
-        .unwrap();
+    listen_after(
+        &backend,
+        Some(voice),
+        Some((ListenTurn::begin(), ListenControl::Narration)),
+    )
+    .reply
+    .unwrap();
     assert_eq!(*backend.0.lock(), ["voice Some(None)", "Narration"]);
     let backend = Chip::default();
-    listen_after(&backend, None, Some(&ListenControl::Narration))
-        .reply
-        .unwrap();
+    listen_after(
+        &backend,
+        None,
+        Some((ListenTurn::begin(), ListenControl::Narration)),
+    )
+    .reply
+    .unwrap();
     assert_eq!(*backend.0.lock(), ["Narration"]);
 }
 
@@ -223,57 +231,5 @@ fn the_picker_gets_its_language_also_when_no_book_has_it() {
         let backend = Shelves(Mutex::default());
         load_speak(&backend, picker).unwrap();
         assert_eq!(*backend.0.lock(), [asked], "{picker:?}");
-    }
-}
-
-struct ClosesDuringTheStart {
-    start: ListenStart,
-    stopped: AtomicBool,
-    controls: Controls,
-}
-
-impl PartialBackend for ClosesDuringTheStart {
-    fn listen(&self, _request: &ListenRequest) -> ApiResult<ListenStart> {
-        self.stopped.store(true, Ordering::SeqCst);
-        Ok(self.start.clone())
-    }
-
-    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
-        self.controls.listen_control(control)
-    }
-}
-
-#[test]
-fn a_voice_that_starts_after_the_user_closed_the_player_stops() {
-    let request = ListenRequest {
-        source: ryn_api::ListenSource::Book {
-            library: LibraryId("home".into()),
-            book: BookId(7),
-        },
-        from: ReadingPosition {
-            chapter: "c.xhtml".into(),
-            offset: 0,
-        },
-        chapters: vec!["c.xhtml".into()],
-        language: None,
-        word: false,
-        voice: None,
-    };
-    let no_voice = ListenStart::NoVoice {
-        language: "ja".into(),
-        offer: None,
-    };
-    for (start, controls) in [
-        (ListenStart::Narration, &[ListenControl::Stop][..]),
-        (no_voice, &[]),
-    ] {
-        let backend = ClosesDuringTheStart {
-            start,
-            stopped: AtomicBool::new(false),
-            controls: Controls::default(),
-        };
-        let end = listen(&backend, &request, &backend.stopped);
-        assert_eq!(end, Ok(ListenStart::Stopped));
-        assert_eq!(*backend.controls.0.lock(), controls);
     }
 }

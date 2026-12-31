@@ -1,5 +1,6 @@
 use super::before_a_page_tests::{
-    Act, answers, emma, end_of, finished_book, heart, starts, state, the_page_loads,
+    Act, NARRATION_ONLY, answers, emma, end_of, finished_book, heart, starts, state,
+    the_page_loads, voice_of,
 };
 use super::page_follows_tests::{LAST_CHAPTER, Listening};
 use super::without_frames_tests::{Reads, path_of};
@@ -30,24 +31,24 @@ struct Row(
     Sounds,
 );
 
-const EMMA: Option<&str> = Some("natural-emma");
+pub(super) const EMMA: Option<&str> = Some("natural-emma");
 const TOP: Sounds = Sounds::TheTop(None);
 
-const PAUSE: Act = ReaderView::play_pause;
-const BACK: Act = |reader, cx| reader.listen_control(ListenControl::Back, cx);
-const FORWARD: Act = |reader, cx| reader.listen_control(ListenControl::Forward, cx);
-const FASTER: Act = |reader, cx| reader.listen_control(ListenControl::Speed(1.5), cx);
-const PICKS_EMMA: Act = |reader, cx| {
+pub(super) const PAUSE: Act = ReaderView::play_pause;
+pub(super) const BACK: Act = |reader, cx| reader.listen_control(ListenControl::Back, cx);
+pub(super) const FORWARD: Act = |reader, cx| reader.listen_control(ListenControl::Forward, cx);
+pub(super) const FASTER: Act = |reader, cx| reader.listen_control(ListenControl::Speed(1.5), cx);
+pub(super) const PICKS_EMMA: Act = |reader, cx| {
     reader.model.listen.voices = vec![emma()];
     reader.listen_in_voice("natural-emma".into(), cx);
 };
-const PICKS_EMMA_AS_A_MEMBER: Act = |reader, cx| {
+pub(super) const PICKS_EMMA_AS_A_MEMBER: Act = |reader, cx| {
     reader.model.listen.read_only = true;
     PICKS_EMMA(reader, cx);
 };
-const NARRATION: Act = ReaderView::listen_in_narration;
-const JUMP: Act = |reader, cx| reader.jump_to(1, 300, cx);
-const LISTEN_FROM_A_WORD: Act = |reader, cx| reader.listen_from(1, 350, cx);
+pub(super) const NARRATION: Act = ReaderView::listen_in_narration;
+pub(super) const JUMP: Act = |reader, cx| reader.jump_to(1, 300, cx);
+pub(super) const LISTEN_FROM_A_WORD: Act = |reader, cx| reader.listen_from(1, 350, cx);
 const LARGER_TEXT: Act = |reader, cx| {
     let mut settings = reader.model.doc.settings;
     settings.font_size = Some(30.0);
@@ -120,7 +121,7 @@ const VOICES: &[Row] = &[
         &[PICKS_EMMA, NARRATION],
         ListenStatus::Preparing,
         &[],
-        TOP,
+        Sounds::TheTop(Some(NARRATION_ONLY)),
     ),
 ];
 
@@ -165,10 +166,17 @@ const NEW_LAYOUT: Row = Row(
     TOP,
 );
 
-fn finished<'a>(cx: &'a mut gpui::TestAppContext) -> Listening<'a> {
+pub(super) fn finished<'a>(cx: &'a mut gpui::TestAppContext) -> Listening<'a> {
     let book = Reads::default();
     answers(&book);
     finished_book(cx, book, ReadingView::Pages, |_, _| {})
+}
+
+pub(super) fn without_the_last_chapter(reader: &mut ReaderView) {
+    let pages = &mut reader.model.pages;
+    pages.chapters.remove(&LAST_CHAPTER);
+    pages.layouts.remove(&LAST_CHAPTER);
+    pages.paginators.remove(&LAST_CHAPTER);
 }
 
 fn enter_the_wait(listening: &mut Listening<'_>, before: Before) {
@@ -189,10 +197,7 @@ fn enter_the_wait(listening: &mut Listening<'_>, before: Before) {
     answers(&listening.backend);
     *listening.backend.failing.lock().unwrap() = Some(LAST_CHAPTER);
     listening.act(|reader, cx| {
-        let pages = &mut reader.model.pages;
-        pages.chapters.remove(&LAST_CHAPTER);
-        pages.layouts.remove(&LAST_CHAPTER);
-        pages.paginators.remove(&LAST_CHAPTER);
+        without_the_last_chapter(reader);
         reader.go_to(LAST_CHAPTER, end_of(&Reads::default()), cx);
         reader.play_pause(cx);
     });
@@ -307,7 +312,7 @@ fn a_voice_that_the_library_cannot_store_starts_and_the_reader_says_it(
 ) {
     let mut listening = finished(cx);
     enter_the_wait(&mut listening, Before::Closed);
-    listening.act(|reader, _| reader.model.listen.next_start_voice = heart());
+    listening.act(|reader, _| reader.model.listen.voice = voice_of(heart()));
     listening.act(PICKS_EMMA);
     let says = |reader: &ReaderView, _: &gpui::App| reader.model.doc.notices.shown().is_some();
     assert!(listening.reader.read_with(listening.cx, says));
@@ -346,4 +351,73 @@ fn a_late_reply_to_a_choice_in_the_wait_does_not_close_the_player(cx: &mut gpui:
         let open = |reader: &ReaderView, _: &gpui::App| reader.model.listen.open;
         assert!(listening.reader.read_with(listening.cx, open));
     }
+}
+
+fn after_a_failed_voice<'a>(cx: &'a mut gpui::TestAppContext) -> Listening<'a> {
+    let mut listening = finished(cx);
+    listening.act(JUMP);
+    listening.act(ReaderView::toggle_listen);
+    listening.hear(1, 70);
+    listening.voice_is(ListenStatus::Failed("No sound.".into()));
+    listening.backend.starts.lock().unwrap().clear();
+    listening
+}
+
+fn presses_play(listening: &mut Listening<'_>, waits: bool) {
+    listening.reader.update(listening.cx, |reader, cx| {
+        if waits {
+            without_the_last_chapter(reader);
+            reader.go_to(LAST_CHAPTER, end_of(&Reads::default()), cx);
+        }
+        reader.play_pause(cx);
+        assert_eq!(reader.model.listen.awaits_page(), waits);
+        assert!(
+            reader.tasks.listen_poll.is_none(),
+            "the poll of the old voice"
+        );
+    });
+}
+
+fn space_tries_a_refused_start_again(cx: &mut gpui::TestAppContext, waits: bool) {
+    for has_failed in [false, true] {
+        let mut listening = if has_failed {
+            after_a_failed_voice(cx)
+        } else {
+            finished(cx)
+        };
+        *listening.backend.refuses.lock().unwrap() = true;
+        presses_play(&mut listening, waits);
+        the_page_loads(&mut listening);
+        assert_eq!(starts(&listening), []);
+        *listening.backend.refuses.lock().unwrap() = false;
+        answers(&listening.backend);
+        listening.act(ReaderView::play_pause);
+        assert_eq!(starts(&listening).len(), 1, "failed before: {has_failed}");
+        assert_eq!(state(&mut listening).0, ListenStatus::Preparing);
+    }
+}
+
+#[gpui::test]
+fn space_tries_again_after_a_refused_start(cx: &mut gpui::TestAppContext) {
+    space_tries_a_refused_start_again(cx, false);
+}
+
+#[gpui::test]
+fn space_tries_again_after_a_refused_start_of_the_wait(cx: &mut gpui::TestAppContext) {
+    space_tries_a_refused_start_again(cx, true);
+}
+
+#[gpui::test]
+fn listen_from_a_word_before_the_reply_of_a_start_starts_there(cx: &mut gpui::TestAppContext) {
+    let mut listening = after_a_failed_voice(cx);
+    listening.voice_is(ListenStatus::Ended);
+    listening.backend.controls.lock().unwrap().clear();
+    listening.reader.update(listening.cx, |reader, cx| {
+        reader.play_pause(cx);
+        reader.listen_from(1, 350, cx);
+    });
+    listening.cx.run_until_parked();
+    assert_eq!(*listening.backend.controls.lock().unwrap(), []);
+    let last = starts(&listening).pop();
+    assert_eq!(last, Some(((path_of(1), 350), None)));
 }

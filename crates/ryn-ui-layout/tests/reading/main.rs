@@ -71,6 +71,7 @@ mod reader_settings_during_open;
 mod reader_shapes;
 mod reader_stored_place;
 mod reader_text_panel;
+mod reader_toast;
 mod restart_while_importing;
 mod speech_of_a_word;
 mod stats;

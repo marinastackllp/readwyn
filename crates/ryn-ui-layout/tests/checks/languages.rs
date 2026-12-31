@@ -1,3 +1,4 @@
+use crate::common::languages::*;
 use std::sync::{Arc, Mutex};
 
 use crate::common::*;
@@ -21,21 +22,6 @@ pub fn in_english_for_tamil() {
     ryn_ui::languages::system_fonts::assume(
         Script::ALL.into_iter().map(|s| (s, font(s))).collect(),
     );
-}
-
-pub fn script_fonts(ready: bool) -> Vec<ScriptFont> {
-    Script::ALL
-        .into_iter()
-        .map(|script| ScriptFont {
-            script,
-            size: 800_000,
-            ready,
-            download: DictionaryState::NotDownloaded,
-            used: None,
-            families: vec![],
-            serif_families: vec![],
-        })
-        .collect()
 }
 
 #[test]

@@ -52,7 +52,7 @@ impl PartialBackend for Refuses {
     fn listen_state(&self) -> ApiResult<ListenState> {
         refuse()
     }
-    fn listen_control(&self, _: &ListenControl) -> ApiResult<()> {
+    fn listen_control(&self, _: ryn_api::ListenTurn, _: &ListenControl) -> ApiResult<()> {
         refuse()
     }
     fn download_dictionary(&self, _: &str) -> ApiResult<()> {
@@ -163,7 +163,8 @@ fn a_step_of_listen_that_fails_says_what_was_not_done() {
         (
             |v, cx| {
                 listens(v);
-                v.apply_voice_choice(refuse());
+                let turn = v.model.listen.begin_call();
+                v.apply_voice_choice(Some(turn), refuse(), cx);
                 cx.notify();
             },
             "The voice was not changed.",

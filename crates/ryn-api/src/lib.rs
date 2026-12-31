@@ -156,7 +156,8 @@ pub use library3d::{
 };
 pub use listen::{
     AudiobookState, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState,
-    ListenStatus, SpeakLanguage, SpeakSettings, VoiceCredit, VoiceOption, VoicePack, VoiceQuality,
+    ListenStatus, ListenTurn, ListenVoice, SpeakLanguage, SpeakSettings, VoiceCredit, VoiceOption,
+    VoicePack, VoiceQuality,
 };
 pub use many::{BooksDetails, BooksEdit, BooksEditReport, NamesChange, Shared};
 pub use notebook::{

@@ -65,6 +65,7 @@ fn listen(listening: &Listening, host: &TestHost, book: &Path) {
     let parts = narration::parts();
     let before = parts.iter().rev().skip(1).take_while(|p| p.chapter == 1);
     let request = ListenRequest {
+        listening: ListenTurn::begin().listening,
         source: ListenSource::Book {
             library: LibraryId("library".to_owned()),
             book: BookId(1),
@@ -78,12 +79,13 @@ fn listen(listening: &Listening, host: &TestHost, book: &Path) {
             .map(str::to_owned)
             .to_vec(),
         language: Some("en".to_owned()),
-        voice: None,
+        voice: ListenVoice::OfBook,
+        paused: false,
     };
-    let ticket = listening.begin_start();
+    listening.begin_start(request.listening);
     let fetch: Fetch = Arc::new(|_| Ok(None));
     let start = listening
-        .listen_with(host, ticket, &request, fetch, None, Some(book))
+        .listen_with(host, &request, fetch, None, Some(book))
         .unwrap();
     assert_eq!(start, ListenStart::Narration);
 }
@@ -106,7 +108,7 @@ fn a_new_start_of_listening_plays_on_the_device_that_is_there_now() {
     listen(&listening, &host, &book);
     assert!(plays_on(&plays, "silent"), "the first start");
     listening
-        .control_listening(&host, &ListenControl::Stop)
+        .control_listening(&host, ListenTurn::begin(), &ListenControl::Stop)
         .unwrap();
     listen(&listening, &host, &book);
     assert!(plays_on(&plays, "headphones"), "the second start");

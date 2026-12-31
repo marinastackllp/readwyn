@@ -1,9 +1,10 @@
+use crate::common::setting_not_stored::fake;
 use std::time::Duration;
 
 use crate::common;
 use crate::common::quit_while_a_change_of_the_library_is_open::click;
 use crate::common::quit_while_a_store_is_open::in_reader;
-use crate::languages::{in_english_for_tamil, script_fonts};
+use crate::languages::in_english_for_tamil;
 
 use common::*;
 use gpui::accesskit::Role;
@@ -118,31 +119,6 @@ fn press_without_a_reply(vcx: &mut VisualTestContext, name: &'static str) {
         };
         window.dispatch_event(PlatformInput::MouseUp(up), cx);
     });
-}
-
-pub fn fake() -> Fake {
-    let mut fake = middlemarch();
-    *fake.script_fonts.lock().unwrap() = script_fonts(false);
-    let voices = vec![
-        natural_voice("natural-heart", "Heart", "American"),
-        natural_voice("natural-emma", "Emma", "British"),
-    ];
-    let japanese = SpeakLanguage {
-        language: "ja".into(),
-        voice: voices.first().cloned(),
-        chosen: false,
-        voices,
-        offer: None,
-    };
-    fake.speak_languages = [("ja".to_owned(), japanese)].into();
-    *fake.listening.lock().unwrap() = Some(ListenState {
-        status: ListenStatus::Playing,
-        end: 10,
-        narration: true,
-        narrated: true,
-        ..ListenState::default()
-    });
-    fake
 }
 
 fn alerts(change: Change, fails: bool, close: bool) -> Vec<String> {

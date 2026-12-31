@@ -5,7 +5,6 @@ use ryn_text::text;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
@@ -259,6 +258,7 @@ pub struct Setup {
     pub audiobook: Option<(Arc<dyn Store>, String)>,
     pub output: Arc<dyn Output>,
     pub speed: f32,
+    pub paused: bool,
     pub narration: Option<Arc<dyn Narration>>,
 }
 
@@ -275,7 +275,12 @@ struct Inner {
     end: Option<u32>,
     head: Option<Head>,
     jumps: u64,
+    /// False: `cursor` is not at the place of the start yet, because its text loads.
+    placed: bool,
 }
+
+/// The chapter, the offset, and true to start at the word there, not at its sentence.
+pub type StartAt = (u32, u32, bool);
 
 struct Shared {
     book: Arc<dyn Book>,
@@ -286,13 +291,13 @@ struct Shared {
     audiobook: Option<(Arc<dyn Store>, String)>,
     output: Arc<dyn Output>,
     narration: Option<Arc<dyn Narration>>,
+    start: StartAt,
     inner: Mutex<Inner>,
     changed: Condvar,
 }
 
 pub struct Narrator {
     shared: Arc<Shared>,
-    stopped: Arc<AtomicBool>,
 }
 
 pub fn background_priority() {
@@ -722,8 +727,27 @@ impl Shared {
         }
     }
 
+    /// A jump that came before the text of the start wins over the start.
+    fn place_start(&self) -> Result<(), String> {
+        let (chapter, offset, word) = self.start;
+        let sentences = self.chapter(chapter);
+        let mut inner = self.inner.lock();
+        if inner.placed {
+            return Ok(());
+        }
+        let sentences = sentences?;
+        let pos = (chapter, sentence_at(&sentences, offset));
+        inner.cursor = pos;
+        if word {
+            inner.head = sentences.get(pos.1).and_then(|s| word_head(pos, s, offset));
+        }
+        inner.placed = true;
+        Ok(())
+    }
+
     fn jump(&self, pos: Pos, head: Option<Head>) {
         let mut inner = self.inner.lock();
+        inner.placed = true;
         self.jump_locked(&mut inner, pos, head);
     }
 
@@ -774,6 +798,9 @@ impl Shared {
         inner: &'a Inner,
         lead: usize,
     ) -> Option<(&'a Sentence, &'a str, usize, f64)> {
+        if !inner.placed {
+            return None;
+        }
         let cursor = inner.cursor;
         let sentence = inner.chapters.get(&cursor.0)?.get(cursor.1)?;
         let text = head_text(inner.head.as_ref(), cursor).unwrap_or(&sentence.text);
@@ -794,23 +821,18 @@ impl Shared {
 
     fn state(&self) -> NarratorState {
         let inner = self.inner.lock();
-        let sentence = inner
-            .chapters
-            .get(&inner.cursor.0)
-            .and_then(|c| c.get(inner.cursor.1))
-            .cloned();
+        let spoken = self.spoken(&inner, 0);
+        let sentence = spoken.map(|(sentence, ..)| sentence.clone());
         let per_char = inner.spoken.per_char();
-        let word = self
-            .spoken(&inner, 0)
-            .map(|(sentence, text, before, part)| {
-                if self.narration.is_some() {
-                    return sentence.start..sentence.end;
-                }
-                let range = word_at(text, part);
-                let start = word_offset(sentence, before + range.start);
-                let end = word_end_offset(sentence, before + range.end);
-                start..end.max(start)
-            });
+        let word = spoken.map(|(sentence, text, before, part)| {
+            if self.narration.is_some() {
+                return sentence.start..sentence.end;
+            }
+            let range = word_at(text, part);
+            let start = word_offset(sentence, before + range.start);
+            let end = word_end_offset(sentence, before + range.end);
+            start..end.max(start)
+        });
         let left = inner.chapters.get(&inner.cursor.0).and_then(|chapter| {
             let mut seconds = 0.0;
             let mut guessed = false;
@@ -885,6 +907,7 @@ pub fn sentence_at(sentences: &[Sentence], offset: u32) -> usize {
 
 impl Narrator {
     pub fn start(setup: Setup) -> Narrator {
+        setup.output.set_paused(setup.paused);
         let shared = Arc::new(Shared {
             book: setup.book,
             voice: setup.voice,
@@ -894,44 +917,37 @@ impl Narrator {
             audiobook: setup.audiobook,
             output: setup.output,
             narration: setup.narration,
+            start: (setup.chapter, setup.offset, setup.word),
             inner: Mutex::new(Inner {
                 chapters: HashMap::new(),
                 cursor: (setup.chapter, 0),
                 audio: HashMap::new(),
                 pushed: Vec::new(),
                 next_id: 0,
-                status: Status::Preparing,
+                status: if setup.paused {
+                    Status::Paused
+                } else {
+                    Status::Preparing
+                },
                 speed: setup.speed.clamp(0.5, 3.0),
                 stop: false,
                 spoken: Spoken::default(),
                 end: None,
                 head: None,
                 jumps: 0,
+                placed: false,
             }),
             changed: Condvar::new(),
         });
-        let stopped = Arc::new(AtomicBool::new(false));
         let start = shared.clone();
         let voices = Voices::new(setup.loader, setup.others);
-        let (chapter, offset, word) = (setup.chapter, setup.offset, setup.word);
         let _ = std::thread::Builder::new()
             // Not UI text: the name of a thread.
             .name("listen synthesis".to_owned())
             .spawn(move || {
-                match start.chapter(chapter) {
-                    Ok(sentences) => {
-                        let pos = (chapter, sentence_at(&sentences, offset));
-                        let mut inner = start.inner.lock();
-                        inner.cursor = pos;
-                        if word {
-                            inner.head =
-                                sentences.get(pos.1).and_then(|s| word_head(pos, s, offset));
-                        }
-                    }
-                    Err(e) => {
-                        start.inner.lock().status = Status::Failed(e);
-                        return;
-                    }
+                if let Err(e) = start.place_start() {
+                    start.inner.lock().status = Status::Failed(e);
+                    return;
                 }
                 let feeder = start.clone();
                 let _ = std::thread::Builder::new()
@@ -940,7 +956,7 @@ impl Narrator {
                     .spawn(move || feeder.feed());
                 start.synthesis(voices);
             });
-        Narrator { shared, stopped }
+        Narrator { shared }
     }
 
     pub fn state(&self) -> NarratorState {
@@ -956,6 +972,18 @@ impl Narrator {
             word = 0;
         }
         Some((sentence.chapter, word_offset(sentence, word)))
+    }
+
+    /// Where another voice goes on.
+    pub fn goes_on_at(&self) -> StartAt {
+        if !self.shared.inner.lock().placed {
+            return self.shared.start;
+        }
+        match self.place() {
+            Some((chapter, offset)) => (chapter, offset, true),
+            // The chapter has no text.
+            None => (self.shared.inner.lock().cursor.0, 0, false),
+        }
     }
 
     pub fn pause(&self) {
@@ -974,7 +1002,11 @@ impl Narrator {
         }
     }
 
+    /// Without the text of the start, there is no step: the start thread shows why it did not load.
     pub fn forward(&self) {
+        if self.shared.place_start().is_err() {
+            return;
+        }
         let cursor = self.shared.inner.lock().cursor;
         if let Ok(Some(next)) = self.shared.next(cursor) {
             self.shared.jump(next, None);
@@ -982,6 +1014,9 @@ impl Narrator {
     }
 
     pub fn back(&self) {
+        if self.shared.place_start().is_err() {
+            return;
+        }
         let (cursor, played) = {
             let inner = self.shared.inner.lock();
             let played = self
@@ -1026,8 +1061,10 @@ impl Narrator {
     }
 
     pub fn stop(&self) {
-        if !self.stopped.swap(true, Ordering::SeqCst) {
-            let mut inner = self.shared.inner.lock();
+        // Under the lock: when it returns, no other stop empties the output, which the next narrator
+        // uses.
+        let mut inner = self.shared.inner.lock();
+        if !inner.stop {
             inner.stop = true;
             self.shared.output.clear();
             self.shared.output.set_paused(false);

@@ -3,14 +3,15 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use ryn_api::{
     ApiError, ApiResult, AudiobookState, Backend, BookId, BookVoice, DictionaryState, ErrorKind,
     LibraryId, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
-    RenderChapter, SpeakLanguage, SpeakSettings, VoiceCredit, VoiceOption, VoicePack, VoiceQuality,
+    ListenTurn, ListenVoice, ReadingPosition, RenderChapter, SpeakLanguage, SpeakSettings,
+    VoiceCredit, VoiceOption, VoicePack, VoiceQuality,
 };
 use ryn_speech::Turn;
 use ryn_tts::audio::Mark;
@@ -18,7 +19,7 @@ use ryn_tts::audiobook::{self, Job, Outcome, Progress};
 use ryn_tts::cache::{AudioCache, CACHE_LIMIT, Folder, Store};
 use ryn_tts::catalog::{self, Engine, Pack, Quality, VoiceSpec};
 use ryn_tts::engine::Synth;
-use ryn_tts::narrator::{self, Book, Narrator, Setup, Status};
+use ryn_tts::narrator::{self, Book, Narrator, Setup, StartAt, Status};
 use ryn_tts::output::{KeptOutput, Output, OutputState};
 use ryn_tts::text::{Sentence, chapter_sentences_for, join_for_voices};
 use serde::{Deserialize, Serialize};
@@ -42,9 +43,7 @@ const SPEEDS: &str = "speeds.json";
 pub struct Listening {
     speech: ryn_speech::Speech,
     downloads: Arc<Mutex<HashMap<String, PackJob>>>,
-    active: Mutex<Option<Active>>,
-    /// Changes only under the lock `active`.
-    stops: AtomicU64,
+    now: Mutex<Now>,
     /// One start at a time: the narrators share the output, and the end of one empties it.
     starting: Mutex<()>,
     output: KeptOutput,
@@ -56,9 +55,6 @@ pub struct Listening {
     known_narrations: KnownNarrations,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct StartTicket(u64);
-
 /// Take it before the read of the voice: a slow read can end after a newer creation started.
 #[derive(Debug, Clone)]
 pub struct CreationTicket {
@@ -67,18 +63,75 @@ pub struct CreationTicket {
     book: BookId,
 }
 
-struct Active {
-    running: Arc<Running>,
+#[derive(Default)]
+struct Now {
+    active: Option<Active>,
+    wants: Wants,
+}
+
+impl Now {
+    /// False: a newer listening began.
+    fn begin(&mut self, listening: u64) -> bool {
+        if listening > self.wants.listening {
+            self.wants = Wants {
+                listening,
+                ..Wants::default()
+            };
+        }
+        listening == self.wants.listening
+    }
+
+    fn active_of(&self, listening: u64) -> Option<&Active> {
+        let active = self.active.as_ref();
+        active.filter(|a| a.asked.listening == listening && listening == self.wants.listening)
+    }
+}
+
+/// What the person wants of the newest listening. A control that comes before the voice waits here.
+#[derive(Default)]
+struct Wants {
+    listening: u64,
+    paused: Newest<bool>,
+    voice: Newest<ListenVoice>,
+    /// Until a narrator takes it.
+    place: Newest<Option<ReadingPosition>>,
+}
+
+/// The calls can come in any order: the one with the highest number wins.
+#[derive(Default)]
+struct Newest<T> {
+    order: u64,
+    value: T,
+}
+
+impl<T> Newest<T> {
+    fn set(&mut self, order: u64, value: T) {
+        if order > self.order {
+            *self = Newest { order, value };
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Asked {
+    listening: u64,
     source: ListenSource,
     chapters: Vec<String>,
-    voice: Option<VoiceOption>,
     language: Option<String>,
     fetch: Fetch,
     book_voice: Option<BookVoice>,
     narration: Option<Arc<BookNarration>>,
 }
 
-/// Never call the narrator while you hold the lock `active`: a seek or a step loads a chapter (a
+struct Active {
+    running: Arc<Running>,
+    asked: Asked,
+    voice: Option<VoiceOption>,
+    /// The order of the choice that gave `voice`.
+    voice_order: u64,
+}
+
+/// Never call the narrator while you hold the lock `now`: a seek or a step loads a chapter (a
 /// file read or the network), and the poll of the player bar would wait for it.
 struct Running {
     narrator: Narrator,
@@ -109,6 +162,15 @@ impl Running {
             self.output.clear();
             self.output.set_paused(false);
         }
+    }
+
+    /// Where another voice goes on. No control runs after it, so none is lost in between.
+    fn end(&self) -> StartAt {
+        let _turn = self.turn.lock();
+        let at = self.narrator.goes_on_at();
+        self.stopping.store(true, Ordering::SeqCst);
+        self.narrator.stop();
+        at
     }
 
     /// The lock waits for the control that runs, so no control runs after this returns.
@@ -224,6 +286,21 @@ fn chapter_of(request: &ListenRequest) -> u32 {
         .iter()
         .position(|c| *c == request.from.chapter)
         .unwrap_or(0) as u32
+}
+
+fn stored_speed(host: &dyn Host) -> f32 {
+    let settings = config::Settings::load(host.paths());
+    settings.listen_speed.unwrap_or(1.0).clamp(0.5, 3.0)
+}
+
+/// It reads the speed in the turn of the narrator: the last of two callers then gives the last speed.
+fn take_speed(host: &dyn Host, running: &Running) {
+    running.control(|narrator| {
+        let speed = stored_speed(host);
+        if narrator.state().speed != speed {
+            narrator.set_speed(speed);
+        }
+    });
 }
 
 fn quality(q: Quality) -> VoiceQuality {
@@ -666,14 +743,10 @@ impl Listening {
     pub fn remove_pack(&self, host: &dyn Host, id: &str) -> ApiResult<()> {
         let pack = catalog::pack(id).ok_or_else(|| not_found(id))?;
         self.stop_pack_download(id)?;
-        let playing = self
-            .active
-            .lock()
-            .as_ref()
-            .is_some_and(|a| a.voice.as_ref().is_some_and(|v| v.pack == id));
-        if playing {
-            self.stop_listening();
-        }
+        self.stop_voice_if(|now| {
+            let voice = now.active.as_ref().and_then(|a| a.voice.as_ref());
+            voice.is_some_and(|v| v.pack == id)
+        });
         let _ = pack;
         let folder = self.pack_folder(host, id);
         let voices = host.paths().voices_folder();
@@ -737,49 +810,71 @@ impl Listening {
         library_folder(host, library).join(book.0.to_string())
     }
 
-    /// Call it before the first wait of a start: a stop after it cancels the start.
-    pub fn begin_start(&self) -> StartTicket {
-        StartTicket(self.stops.load(Ordering::SeqCst))
-    }
-
-    fn is_cancelled(&self, ticket: StartTicket) -> bool {
-        self.stops.load(Ordering::SeqCst) != ticket.0
+    /// Call it before the first wait of a start: the voice of an older listening ends also if this
+    /// start fails.
+    pub fn begin_start(&self, listening: u64) {
+        self.now.lock().begin(listening);
+        self.stop_older();
     }
 
     pub fn listen_with(
         &self,
         host: &dyn Host,
-        ticket: StartTicket,
         request: &ListenRequest,
         fetch: Fetch,
         book_voice: Option<BookVoice>,
         book_file: Option<&Path>,
     ) -> ApiResult<ListenStart> {
-        let narration = book_file.and_then(|path| self.narration.of(path));
-        let book_voice = match &request.voice {
-            Some(voice) => Some(BookVoice {
-                chosen: Some(voice.clone()),
-                ..book_voice.unwrap_or_default()
-            }),
-            None => book_voice,
+        let listening = request.listening;
+        let asked = Asked {
+            listening,
+            source: request.source.clone(),
+            chapters: request.chapters.clone(),
+            language: request.language.clone(),
+            fetch,
+            book_voice,
+            narration: book_file.and_then(|path| self.narration.of(path)),
         };
-        self.listen_start(host, ticket, request, fetch, book_voice, narration)
+        {
+            let mut now = self.now.lock();
+            if now.begin(listening) {
+                now.wants.voice.set(listening, request.voice.clone());
+                now.wants.paused.set(listening, request.paused);
+            }
+        }
+        let at = (chapter_of(request), request.from.offset, request.word);
+        let start = {
+            let _starting = self.starting.lock();
+            self.start_voice(host, asked, Some(at))?
+        };
+        if let Err(e) = self.catch_up(host, listening, None) {
+            self.stop_voice_if(|now| now.active_of(listening).is_some());
+            return Err(e);
+        }
+        Ok(start)
     }
 
-    fn listen_start(
+    /// The caller holds the lock `starting`. `at`: `None` for the place of the voice that plays.
+    fn start_voice(
         &self,
         host: &dyn Host,
-        ticket: StartTicket,
-        request: &ListenRequest,
-        fetch: Fetch,
-        book_voice: Option<BookVoice>,
-        narration: Option<Arc<BookNarration>>,
+        mut asked: Asked,
+        at: Option<StartAt>,
     ) -> ApiResult<ListenStart> {
-        let _starting = self.starting.lock();
-        if self.is_cancelled(ticket) {
-            return Ok(ListenStart::Stopped);
+        let (voice_order, wanted) = {
+            let now = self.now.lock();
+            if now.wants.listening != asked.listening {
+                return Ok(ListenStart::Stopped);
+            }
+            (now.wants.voice.order, now.wants.voice.value.clone())
+        };
+        match wanted {
+            ListenVoice::OfBook => {}
+            ListenVoice::Voice(id) => asked.book_voice.get_or_insert_default().chosen = Some(id),
+            ListenVoice::Narration => asked.book_voice.get_or_insert_default().chosen = None,
         }
-        let language = request
+        let (book_voice, narration) = (asked.book_voice.as_ref(), asked.narration.as_ref());
+        let language = asked
             .language
             .clone()
             .unwrap_or_else(|| ryn_api::voice::DEFAULT_LANGUAGE_TAG.to_owned());
@@ -787,24 +882,22 @@ impl Listening {
         // removed. Then the narration plays.
         let chosen_voice = narration.is_some()
             && book_voice
-                .as_ref()
                 .and_then(|v| v.chosen.as_deref())
                 .filter(|id| ryn_api::listen::is_voice_id(id))
                 .is_some_and(|id| {
-                    self.listening_voice(host, &language, book_voice.as_ref())
+                    self.listening_voice(host, &language, book_voice)
                         .is_some_and(|spec| spec.id == id)
                 });
-        if let Some(book) = narration.clone().filter(|_| !chosen_voice) {
-            self.stop_listening();
-            let speed = config::Settings::load(host.paths())
-                .listen_speed
-                .unwrap_or(1.0);
+        if let Some(book) = narration.cloned().filter(|_| !chosen_voice) {
+            let Some((chapter, offset, word)) = self.end_voice(at) else {
+                return Ok(ListenStart::Stopped);
+            };
             let output = self.output.get();
             let narrator = Narrator::start(Setup {
                 book: book.clone(),
-                chapter: chapter_of(request),
-                offset: request.from.offset,
-                word: request.word,
+                chapter,
+                offset,
+                word,
                 voice: String::new(),
                 revision: String::new(),
                 mark: Mark {
@@ -817,34 +910,29 @@ impl Listening {
                 cache: None,
                 audiobook: None,
                 output: output.clone(),
-                speed,
+                speed: stored_speed(host),
+                paused: self.starts_paused(),
                 narration: Some(book),
             });
             let active = Active {
                 running: Running::new(narrator, output),
-                source: request.source.clone(),
-                chapters: request.chapters.clone(),
+                asked,
                 voice: None,
-                language: request.language.clone(),
-                fetch,
-                book_voice,
-                narration,
+                voice_order,
             };
-            return Ok(self.set_active(ticket, active, ListenStart::Narration));
+            return Ok(self.set_active(host, active, ListenStart::Narration));
         }
-        let Some(spec) = self.listening_voice(host, &language, book_voice.as_ref()) else {
+        let Some(spec) = self.listening_voice(host, &language, book_voice) else {
             let lang = catalog::primary(&language);
             return Ok(ListenStart::NoVoice {
                 offer: self.offer(host, &lang),
                 language: lang,
             });
         };
-        self.stop_listening();
         let pack = catalog::pack(spec.pack).ok_or_else(|| not_found(spec.pack))?;
-        let chapter = chapter_of(request);
         // The stamp of the manifest, not of the pack: an audiobook of an older front end still
         // plays.
-        let audiobook: Option<(Arc<dyn Store>, String)> = match &request.source {
+        let audiobook: Option<(Arc<dyn Store>, String)> = match &asked.source {
             ListenSource::Book { library, book } => {
                 let folder = Folder::new(self.audiobook_folder(host, library, *book));
                 let revision =
@@ -853,21 +941,21 @@ impl Listening {
             }
             ListenSource::File(_) => None,
         };
-        let speed = config::Settings::load(host.paths())
-            .listen_speed
-            .unwrap_or(1.0);
-        let output = self.output.get();
         let others = self.other_voices(host, &language);
+        let Some((chapter, offset, word)) = self.end_voice(at) else {
+            return Ok(ListenStart::Stopped);
+        };
+        let output = self.output.get();
         let narrator = Narrator::start(Setup {
             book: Arc::new(FetchBook::new(
-                fetch.clone(),
+                asked.fetch.clone(),
                 &language,
                 pack.engine,
                 &others,
             )),
             chapter,
-            offset: request.from.offset,
-            word: request.word,
+            offset,
+            word,
             voice: spec.id.to_owned(),
             revision: pack.audio_stamp(),
             mark: Mark {
@@ -879,67 +967,97 @@ impl Listening {
             cache: Some(self.audio_cache(host)),
             audiobook,
             output: output.clone(),
-            speed,
+            speed: stored_speed(host),
+            paused: self.starts_paused(),
             narration: None,
         });
         let voice = self.option(host, spec);
         let active = Active {
             running: Running::new(narrator, output),
-            source: request.source.clone(),
-            chapters: request.chapters.clone(),
+            asked,
             voice: Some(voice.clone()),
-            language: Some(language),
-            fetch,
-            book_voice,
-            narration,
+            voice_order,
         };
-        Ok(self.set_active(ticket, active, ListenStart::Started(voice)))
+        Ok(self.set_active(host, active, ListenStart::Started(voice)))
     }
 
-    fn set_active(&self, ticket: StartTicket, active: Active, start: ListenStart) -> ListenStart {
-        let (old, start) = {
-            let mut now = self.active.lock();
-            if self.is_cancelled(ticket) {
-                (Some(active), ListenStart::Stopped)
-            } else {
-                (now.replace(active), start)
+    fn set_active(&self, host: &dyn Host, active: Active, start: ListenStart) -> ListenStart {
+        let running = active.running.clone();
+        let is_newest = {
+            let mut now = self.now.lock();
+            let is_newest = now.wants.listening == active.asked.listening;
+            if is_newest {
+                now.active = Some(active);
             }
+            is_newest
         };
-        if let Some(old) = old {
-            old.running.stop();
+        if !is_newest {
+            running.stop();
+            return ListenStart::Stopped;
         }
+        // A speed that was stored during the start found no voice.
+        take_speed(host, &running);
         start
     }
 
-    fn stop_and_cancel_starts(&self) {
-        {
-            let _active = self.active.lock();
-            self.stops.fetch_add(1, Ordering::SeqCst);
-        }
-        self.stop_listening();
+    fn starts_paused(&self) -> bool {
+        self.now.lock().wants.paused.value
     }
 
-    pub(crate) fn stop_listening(&self) {
-        // Stop outside the lock, because the stop waits for a control that runs. A drop is not
-        // enough: a control can still hold the narrator.
-        let old = self.active.lock().take();
-        if let Some(old) = old {
-            old.running.stop();
+    /// The place where the next voice starts: `at`, or where the old one ends.
+    fn end_voice(&self, at: Option<StartAt>) -> Option<StartAt> {
+        let old = self.now.lock().active.as_ref().map(|a| a.running.clone());
+        let at = at.or_else(|| old.map(|old| old.end()));
+        self.stop_voice_if(|_| true);
+        at
+    }
+
+    fn stop_older(&self) {
+        self.stop_voice_if(|now| now.active_of(now.wants.listening).is_none());
+    }
+
+    fn stop_voice_if(&self, ends: impl FnOnce(&Now) -> bool) {
+        let old = {
+            let now = self.now.lock();
+            let ends = ends(&now);
+            now.active
+                .as_ref()
+                .filter(|_| ends)
+                .map(|a| a.running.clone())
+        };
+        let Some(old) = old else {
+            return;
+        };
+        // Outside the lock, because the stop waits for a control that runs. The voice leaves its
+        // place only after it: a start that finds no voice can use the output.
+        old.stop();
+        let mut now = self.now.lock();
+        if now
+            .active
+            .as_ref()
+            .is_some_and(|a| Arc::ptr_eq(&a.running, &old))
+        {
+            now.active = None;
         }
     }
 
     pub fn listen_state_now(&self) -> ListenState {
-        let (running, source, voice, narrated, book_voice) = {
-            let active = self.active.lock();
-            let Some(active) = active.as_ref() else {
-                return ListenState::default();
+        let (running, source, voice, narrated, book_voice, listening) = {
+            let now = self.now.lock();
+            let listening = now.wants.listening;
+            let Some(active) = now.active_of(listening) else {
+                return ListenState {
+                    listening,
+                    ..ListenState::default()
+                };
             };
             (
                 active.running.clone(),
-                active.source.clone(),
+                active.asked.source.clone(),
                 active.voice.clone(),
-                active.narration.is_some(),
-                active.book_voice.clone(),
+                active.asked.narration.is_some(),
+                active.asked.book_voice.clone(),
+                listening,
             )
         };
         let state = running.narrator.state();
@@ -948,6 +1066,7 @@ impl Listening {
             .as_ref()
             .map_or((0, 0, 0), |s| (s.chapter, s.start, s.end));
         ListenState {
+            listening,
             status: match state.status {
                 Status::Preparing => ListenStatus::Preparing,
                 Status::Playing => ListenStatus::Playing,
@@ -972,41 +1091,85 @@ impl Listening {
         }
     }
 
-    pub fn control_listening(&self, host: &dyn Host, control: &ListenControl) -> ApiResult<()> {
-        match control {
-            ListenControl::Stop => {
-                self.stop_and_cancel_starts();
-                return Ok(());
+    pub fn control_listening(
+        &self,
+        host: &dyn Host,
+        turn: ListenTurn,
+        control: &ListenControl,
+    ) -> ApiResult<()> {
+        if let ListenControl::Speed(speed) = control {
+            // Store the speed first: the narrator can hold its lock for seconds.
+            let speed = speed.clamp(0.5, 3.0);
+            config::Settings::update(host.paths(), |settings| {
+                settings.listen_speed = Some(speed);
+                Ok(())
+            })?;
+            let running = self.now.lock().active.as_ref().map(|a| a.running.clone());
+            if let Some(running) = running {
+                take_speed(host, &running);
             }
-            ListenControl::Voice(id) => {
-                let spec = catalog::voice(id).ok_or_else(|| not_found(id))?;
-                return self.go_on_in(host, Some(spec.id));
-            }
-            ListenControl::Narration => return self.go_on_in(host, None),
-            ListenControl::Speed(speed) => {
-                // Store the speed first: the narrator can hold its lock for seconds.
-                let speed = speed.clamp(0.5, 3.0);
-                config::Settings::update(host.paths(), |settings| {
-                    settings.listen_speed = Some(speed);
-                    Ok(())
-                })?;
-                if let Some((running, _)) = self.running() {
-                    running.control(|narrator| narrator.set_speed(speed));
-                }
-                return Ok(());
-            }
-            _ => {}
+            return Ok(());
         }
-        let Some((running, chapters)) = self.running() else {
+        if let ListenControl::Voice(id) = control {
+            catalog::voice(id).ok_or_else(|| not_found(id))?;
+        }
+        let mut step = None;
+        {
+            let mut now = self.now.lock();
+            if !now.begin(turn.listening) {
+                return Ok(());
+            }
+            let wants = &mut now.wants;
+            match control {
+                ListenControl::Pause => wants.paused.set(turn.order, true),
+                ListenControl::Resume => wants.paused.set(turn.order, false),
+                ListenControl::Voice(id) => {
+                    wants.voice.set(turn.order, ListenVoice::Voice(id.clone()));
+                }
+                ListenControl::Narration => wants.voice.set(turn.order, ListenVoice::Narration),
+                ListenControl::Seek(place) => wants.place.set(turn.order, Some(place.clone())),
+                ListenControl::Forward | ListenControl::Back => {
+                    step = (turn.order > wants.place.order).then_some(control);
+                }
+                ListenControl::Stop | ListenControl::Speed(_) => {}
+            }
+        }
+        if *control == ListenControl::Stop {
+            self.stop_older();
+            return Ok(());
+        }
+        self.catch_up(host, turn.listening, step)
+    }
+
+    /// Gives the voice what the person wants and what it does not have yet.
+    fn catch_up(
+        &self,
+        host: &dyn Host,
+        listening: u64,
+        step: Option<&ListenControl>,
+    ) -> ApiResult<()> {
+        self.change_voice(host, listening)?;
+        let running = {
+            let now = self.now.lock();
+            let active = now.active_of(listening);
+            active.map(|a| (a.running.clone(), a.asked.chapters.clone()))
+        };
+        let Some((running, chapters)) = running else {
             return Ok(());
         };
         let mut seek = Ok(());
-        running.control(|narrator| match control {
-            ListenControl::Pause => narrator.pause(),
-            ListenControl::Resume => narrator.resume(),
-            ListenControl::Forward => narrator.forward(),
-            ListenControl::Back => narrator.back(),
-            ListenControl::Seek(place) => {
+        running.control(|narrator| {
+            let (paused, place) = {
+                let mut now = self.now.lock();
+                if now.active_of(listening).is_none() {
+                    return;
+                }
+                (now.wants.paused.value, now.wants.place.value.take())
+            };
+            if paused {
+                narrator.pause();
+            }
+            if let Some(place) = place {
                 let chapter = chapters
                     .iter()
                     .position(|c| *c == place.chapter)
@@ -1015,61 +1178,34 @@ impl Listening {
                     .unwrap_or(0);
                 seek = narrator.seek(chapter, place.offset);
             }
-            ListenControl::Stop
-            | ListenControl::Voice(_)
-            | ListenControl::Narration
-            | ListenControl::Speed(_) => {}
+            match step {
+                Some(ListenControl::Forward) => narrator.forward(),
+                Some(ListenControl::Back) => narrator.back(),
+                _ => {}
+            }
+            if !paused {
+                narrator.resume();
+            }
         });
         seek.map_err(ApiError::other)
     }
 
-    fn running(&self) -> Option<(Arc<Running>, Vec<String>)> {
-        let active = self.active.lock();
-        let active = active.as_ref()?;
-        Some((active.running.clone(), active.chapters.clone()))
-    }
-
-    fn go_on_in(&self, host: &dyn Host, voice: Option<&str>) -> ApiResult<()> {
-        let ticket = self.begin_start();
-        let (running, source, chapters, language, fetch, mut book_voice, narration) = {
-            let active = self.active.lock();
-            let Some(active) = active.as_ref() else {
-                return Ok(());
-            };
-            (
-                active.running.clone(),
-                active.source.clone(),
-                active.chapters.clone(),
-                active.language.clone(),
-                active.fetch.clone(),
-                active.book_voice.clone(),
-                active.narration.clone(),
-            )
+    fn change_voice(&self, host: &dyn Host, listening: u64) -> ApiResult<()> {
+        let asked = || {
+            let now = self.now.lock();
+            let active = now.active_of(listening);
+            let old = active.filter(|a| a.voice_order < now.wants.voice.order);
+            old.map(|a| a.asked.clone())
         };
-        let state = running.narrator.state();
-        let Some(sentence) = state.sentence else {
+        // Only a new voice waits for the voice that starts now.
+        if asked().is_none() {
             return Ok(());
-        };
-        let (spine, offset) = running
-            .narrator
-            .place()
-            .unwrap_or((sentence.chapter, sentence.start));
-        let chapter = chapters.get(spine as usize).cloned().unwrap_or_default();
-        let request = ListenRequest {
-            source,
-            chapters,
-            from: ryn_api::ReadingPosition { chapter, offset },
-            word: true,
-            language,
-            voice: None,
-        };
-        let paused = state.status == Status::Paused;
-        book_voice.get_or_insert_with(BookVoice::default).chosen = voice.map(str::to_owned);
-        let start = self.listen_start(host, ticket, &request, fetch, book_voice, narration)?;
-        if paused && matches!(start, ListenStart::Started(_) | ListenStart::Narration) {
-            self.control_listening(host, &ListenControl::Pause)?;
         }
-        Ok(())
+        let _starting = self.starting.lock();
+        match asked() {
+            Some(asked) => self.start_voice(host, asked, None).map(drop),
+            None => Ok(()),
+        }
     }
 
     pub fn ready_voice_options(&self, host: &dyn Host, language: &str) -> Vec<VoiceOption> {
@@ -1713,3 +1849,7 @@ mod listening_languages_to_speak_tests;
 #[cfg(test)]
 #[path = "listening_sound_output_tests.rs"]
 mod listening_sound_output_tests;
+
+#[cfg(test)]
+#[path = "listening_calls_in_a_start_tests.rs"]
+mod listening_calls_in_a_start_tests;

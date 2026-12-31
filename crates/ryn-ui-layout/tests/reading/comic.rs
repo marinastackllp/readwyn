@@ -9,7 +9,7 @@ use ryn_ui::LibraryWindow;
 use ryn_view::comic::layout::Fit;
 use ryn_view::reader::geometry::{COMIC_FOOTER_HEIGHT, TOOLBAR_HEIGHT};
 
-fn open_comic(
+pub fn open_comic(
     cx: &mut TestAppContext,
     comic: ComicBook,
     width: f32,
@@ -30,7 +30,7 @@ fn open_comic(
     (view, vcx, probe)
 }
 
-fn update_comic<R>(
+pub fn update_comic<R>(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
     f: impl FnOnce(

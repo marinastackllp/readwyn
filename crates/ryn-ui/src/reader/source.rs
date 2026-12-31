@@ -5,6 +5,7 @@ use ryn_api::{BookId, FileId, LibraryId};
 use crate::assets::Icon;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, Size, c};
+use crate::window::toast::{TOAST_MARGIN, TOAST_WIDTH};
 use ryn_text::text;
 
 pub use ryn_view::reader::source::{
@@ -300,6 +301,7 @@ pub fn toast(toast_box: Stateful<Div>) -> AnyElement {
         .left_0()
         .right_0()
         .bottom(px(76.))
+        .px(px(TOAST_MARGIN))
         .flex()
         .justify_center()
         .child(toast_box)
@@ -340,7 +342,8 @@ pub(crate) fn toast_box(
         .flex()
         .items_center()
         .gap(px(12.))
-        .max_w(px(640.))
+        .min_w_0()
+        .max_w(px(TOAST_WIDTH))
         .pl(px(14.))
         .pr(px(8.))
         .py(px(8.))
@@ -354,7 +357,13 @@ pub(crate) fn toast_box(
         } else {
             t.colors.ink
         }))
-        .child(div().a11y_hidden().min_w_0().child(notice.text.clone()))
+        .child(
+            div()
+                .debug_selector(|| "reader-toast-text".into())
+                .a11y_hidden()
+                .min_w_0()
+                .child(notice.text.clone()),
+        )
         .children(undo.map(|undo| div().flex_none().a11y(quiet()).child(undo)))
         .child(
             div().flex_none().a11y(quiet()).child(
