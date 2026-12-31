@@ -6,8 +6,8 @@ use ryn_api::{PageTurn, ReaderBook, ReaderSettings, ReadingView, RenderChapter};
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 use ryn_ui::LibraryWindow;
 
-const PLATE: &str = "<div><img src=\"../images/plate.jpg\" alt=\"\"/></div>";
-const EMPTY_LINE: &str = "<p>&#160;</p>";
+pub(crate) const PLATE: &str = "<div><img src=\"../images/plate.jpg\" alt=\"\"/></div>";
+pub(crate) const EMPTY_LINE: &str = "<p>&#160;</p>";
 /// It fills the width of the page, so in a low window it is taller than the view.
 const TALL_PLATE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" \
     xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 600 800\">\
@@ -15,19 +15,19 @@ const TALL_PLATE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" \
 
 const LOW: (f32, f32) = (520., 420.);
 
-type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
+pub(crate) type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
 
 /// The places come from a real book file, not from the test.
-fn book_that_ends_with(body: &str) -> (ReaderBook, RenderChapter) {
+fn book_that_ends_with(prose: usize, body: &str) -> (ReaderBook, RenderChapter) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plates.epub");
     let mut spec = BookSpec::new("Plates", "Wren Aldous");
-    spec.chapters = vec![vec![PROSE.to_owned(); 3]];
+    spec.chapters = vec![vec![PROSE.to_owned(); prose]];
     spec.images = vec![(
         "plate.jpg".to_owned(),
         cover_jpeg([200, 30, 30], [30, 30, 200]),
     )];
-    spec.blocks = vec![(0, 3, body.to_owned())];
+    spec.blocks = vec![(0, prose, body.to_owned())];
     std::fs::write(&path, epub(&spec)).unwrap();
     let doc = ryn_reader::ReaderDoc::open(&path, &dir.path().join("images")).unwrap();
     let chapter = doc.chapter(0).unwrap();
@@ -40,10 +40,21 @@ fn open<'a>(
     cx: &'a mut TestAppContext,
     body: &str,
     view: ReadingView,
+    size: (f32, f32),
+) -> Window<'a> {
+    let fake = Fake::new(vec![detail(row(1, "Plates", &["Wren Aldous"]))]);
+    open_book(cx, fake, (3, body), view, size)
+}
+
+/// A chapter of `prose` paragraphs, then `body`.
+pub(crate) fn open_book<'a>(
+    cx: &'a mut TestAppContext,
+    mut fake: Fake,
+    (prose, body): (usize, &str),
+    view: ReadingView,
     (width, height): (f32, f32),
 ) -> Window<'a> {
-    let (book, chapter) = book_that_ends_with(body);
-    let mut fake = Fake::new(vec![detail(row(1, "Plates", &["Wren Aldous"]))]);
+    let (book, chapter) = book_that_ends_with(prose, body);
     fake.reader_settings = ReaderSettings {
         view,
         page_turn: PageTurn::None,
