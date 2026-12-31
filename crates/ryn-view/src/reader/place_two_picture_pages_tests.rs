@@ -274,4 +274,8 @@ fn the_voice_leaves_the_pictures_or_the_rules_before_its_text() {
     }
     model.pages.chapters.insert(0, Arc::new(rules));
     assert_eq!(model.voice_offset(0, 20..38), 21, "after the rules");
+    model.pages.chapters.remove(&0);
+    let start = "after the pictures that a chapter can start with";
+    assert_eq!(model.voice_offset(0, 0..18), 1, "{start}");
+    assert_eq!(model.voice_offset(0, 20..38), 20, "before the load");
 }

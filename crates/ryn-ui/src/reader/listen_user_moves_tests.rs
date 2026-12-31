@@ -175,6 +175,21 @@ fn the_page_waits_for_the_end_of_a_sentence_that_starts_before_it(cx: &mut gpui:
 }
 
 #[gpui::test]
+fn the_player_bar_offers_no_way_back_in_a_sentence_that_ends_on_the_page_of_the_user(
+    cx: &mut gpui::TestAppContext,
+) {
+    listening(cx, in_view(ReadingView::Pages), (1, 0), |listening| {
+        let first = start_in_a_sentence_of_two_pages(listening);
+        listening.act(ReaderView::previous_page);
+        listening.act(ReaderView::next_page);
+        assert_eq!(listening.first_shown(), (1, first));
+        assert!(!listening.is_away(), "the voice comes to this page");
+        listening.act(ReaderView::next_page);
+        assert!(listening.is_away(), "the sentence ends before this page");
+    });
+}
+
+#[gpui::test]
 fn skip_back_takes_the_page_along_from_a_sentence_that_starts_before_it(
     cx: &mut gpui::TestAppContext,
 ) {
@@ -187,6 +202,22 @@ fn skip_back_takes_the_page_along_from_a_sentence_that_starts_before_it(
             assert!(!listening.is_away(), "{view:?}");
         });
     }
+}
+
+#[gpui::test]
+fn the_last_line_takes_the_column_to_its_end_also_if_it_shows(cx: &mut gpui::TestAppContext) {
+    let settings = in_view(ReadingView::Scroll);
+    listening(cx, settings, (LAST_CHAPTER, LAST - 60), |listening| {
+        listening.act(|reader, cx| reader.go_to_end_of_book(true, cx));
+        let end = listening.scroll_place();
+        listening.act(|reader, cx| reader.scroll_by(-20.0, cx));
+        assert!(listening.scroll_place() != end && listening.shows(LAST_CHAPTER, LAST));
+        listening.reader.update(listening.cx, |reader, _| {
+            reader.model.listen.restart_follow();
+        });
+        listening.hear(LAST_CHAPTER, LAST - 5);
+        assert_eq!(listening.scroll_place(), end);
+    });
 }
 
 #[gpui::test]
