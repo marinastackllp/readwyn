@@ -141,15 +141,13 @@ fn right_crosses_into_the_next_bay_and_stops_at_the_end_of_the_row() {
 
 #[test]
 fn up_and_down_go_from_shelf_to_shelf_and_stop_at_the_top_and_the_bottom() {
-    for lib in all() {
-        let start = 0;
-        let mut slot = start;
-        let mut tops = 0;
+    let climb = |lib: &Library3d, mut slot: usize| {
+        let mut ups = 0;
         loop {
             let moved = lib.nav(slot, Move::Up);
             if moved.edge == Some(Edge::Top) {
                 assert_eq!(moved.slot, slot);
-                break;
+                return (slot, ups);
             }
             assert_eq!(moved.edge, None);
             let (a, b) = (&lib.books[slot], &lib.books[moved.slot]);
@@ -157,9 +155,12 @@ fn up_and_down_go_from_shelf_to_shelf_and_stop_at_the_top_and_the_bottom() {
                 |p: &BookPlacement| lib.bays[p.bay].origin.y + lib.bays[p.bay].shelves[p.shelf].y;
             assert!(y(b) > y(a), "{:?}", lib.tier);
             slot = moved.slot;
-            tops += 1;
-            assert!(tops < 20);
+            ups += 1;
+            assert!(ups < 20);
         }
+    };
+    for lib in all() {
+        let (mut slot, _) = climb(lib, 0);
         let mut downs = 0;
         loop {
             let moved = lib.nav(slot, Move::Down);
@@ -170,7 +171,8 @@ fn up_and_down_go_from_shelf_to_shelf_and_stop_at_the_top_and_the_bottom() {
             downs += 1;
             assert!(downs < 20);
         }
-        assert!(downs >= tops, "{:?}", lib.tier);
+        assert!(downs > 1, "{:?}", lib.tier);
+        assert_eq!(climb(lib, slot).1, downs, "{:?}", lib.tier);
     }
     let lib = home();
     let moved = lib.nav(0, Move::Down);

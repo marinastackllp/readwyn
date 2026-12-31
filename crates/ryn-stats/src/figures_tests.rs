@@ -159,6 +159,18 @@ fn streaks_need_five_minutes_a_day() {
         TODAY,
     );
     assert_eq!(f.longest_streak.map(|s| s.days), Some(7), "5 to 11 October");
+    let f = figures(
+        &Fixed(0),
+        &october(),
+        StatsRange::Week,
+        Day::new(2026, 10, 1),
+        TODAY,
+    );
+    assert_eq!(
+        f.longest_streak.map(|s| s.days),
+        Some(5),
+        "30 September to 4 October"
+    );
     let mut facts = october();
     facts.sessions.push(session(1, "2026-10-15T09:00:00Z", 2));
     let f = figures(&Fixed(0), &facts, StatsRange::Month, TODAY, TODAY);
