@@ -1,8 +1,6 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use ryn_api::{
-    ApiError, ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenRequest,
-    ListenStart, ListenState, ReadingPosition, SpeakSettings,
+    ApiError, ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenState,
+    ListenTurn, ReadingPosition, SpeakSettings,
 };
 
 use ryn_text::text;
@@ -121,36 +119,16 @@ pub fn stop_sample(backend: &dyn Backend) -> ApiResult<()> {
     backend.stop_speaking()
 }
 
-/// The backend gives a stop and a start no order, so a stop can run before a start that the user
-/// asked for first.
-pub fn listen(
-    backend: &dyn Backend,
-    request: &ListenRequest,
-    stopped: &AtomicBool,
-) -> ApiResult<ListenStart> {
-    if stopped.load(Ordering::SeqCst) {
-        return Ok(ListenStart::Stopped);
-    }
-    let start = backend.listen(request);
-    if !stopped.load(Ordering::SeqCst) {
-        return start;
-    }
-    if matches!(start, Ok(ListenStart::Started(_) | ListenStart::Narration)) {
-        backend
-            .listen_control(&ListenControl::Stop)
-            .map_err(not_done(|reason| {
-                text!("reader-listen-not-stopped", reason = reason)
-            }))?;
-    }
-    Ok(ListenStart::Stopped)
-}
-
 pub fn listen_state(backend: &dyn Backend) -> ApiResult<ListenState> {
     backend.listen_state()
 }
 
-pub fn control(backend: &dyn Backend, control: &ListenControl) -> ApiResult<ListenState> {
-    backend.listen_control(control)?;
+pub fn control(
+    backend: &dyn Backend,
+    turn: ListenTurn,
+    control: &ListenControl,
+) -> ApiResult<ListenState> {
+    backend.listen_control(turn, control)?;
     state_after(backend)
 }
 
@@ -163,13 +141,14 @@ fn state_after(backend: &dyn Backend) -> ApiResult<ListenState> {
 
 pub fn listen_from(
     backend: &dyn Backend,
+    turn: ListenTurn,
     place: ReadingPosition,
     paused: bool,
 ) -> ApiResult<ListenState> {
-    backend.listen_control(&ListenControl::Seek(place))?;
+    backend.listen_control(turn, &ListenControl::Seek(place))?;
     if paused {
         backend
-            .listen_control(&ListenControl::Resume)
+            .listen_control(turn, &ListenControl::Resume)
             .map_err(not_done(|reason| {
                 text!("reader-listen-not-started", reason = reason)
             }))?;
@@ -248,13 +227,14 @@ pub struct ListenAfter {
 pub fn listen_after(
     backend: &dyn Backend,
     voice_of_book: Option<OpenStore<ApiResult<()>>>,
-    then: Option<&ListenControl>,
+    then: Option<(ListenTurn, ListenControl)>,
 ) -> ListenAfter {
     let stored = voice_of_book.map_or(Ok(()), |store| store.store(backend));
     let stored = stored.map_err(setting_not_saved);
-    let reply = stored
-        .clone()
-        .and_then(|()| then.map(|then| control(backend, then)).transpose());
+    let reply = stored.clone().and_then(|()| {
+        then.map(|(turn, then)| control(backend, turn, &then))
+            .transpose()
+    });
     ListenAfter { stored, reply }
 }
 

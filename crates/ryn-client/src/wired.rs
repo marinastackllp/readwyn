@@ -1371,7 +1371,7 @@ impl DictionaryCalls for Wired {
         Ok(ListenState::default())
     }
 
-    fn listen_control(&self, _control: &ListenControl) -> ApiResult<()> {
+    fn listen_control(&self, _turn: ListenTurn, _control: &ListenControl) -> ApiResult<()> {
         Ok(())
     }
 

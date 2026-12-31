@@ -47,7 +47,7 @@ fn plain_comic(direction: ReadingDirection) -> ComicBook {
     }
 }
 
-fn open_comic(
+pub fn open_comic(
     cx: &mut TestAppContext,
     comic: ComicBook,
     width: f32,
@@ -68,7 +68,7 @@ fn open_comic(
     (view, vcx, probe)
 }
 
-fn update_comic<R>(
+pub fn update_comic<R>(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
     f: impl FnOnce(

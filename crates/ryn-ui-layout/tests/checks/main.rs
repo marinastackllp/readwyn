@@ -155,6 +155,7 @@ mod reader_settings_during_open;
 mod reader_shapes;
 mod reader_stored_place;
 mod reader_text_panel;
+mod reader_toast;
 mod remove_double_click;
 mod restart_while_importing;
 mod review;

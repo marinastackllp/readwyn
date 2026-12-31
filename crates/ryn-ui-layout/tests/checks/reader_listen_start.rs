@@ -101,7 +101,7 @@ fn listen_in_the_reader_asks_for_the_audiobook_of_a_narrated_book_that_the_user_
     });
     click_on(vcx, "audiobook-listen");
     let asked = listens.lock().unwrap().last().map(|l| l.voice.clone());
-    assert_eq!(asked, Some(Some("natural-heart".to_owned())));
+    assert_eq!(asked, Some(ListenVoice::Voice("natural-heart".to_owned())));
     assert!(edits.lock().unwrap().is_empty());
 }
 

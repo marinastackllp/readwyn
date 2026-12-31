@@ -450,13 +450,16 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
         crate::listen::model::spoken_chip_label(&listen.state),
         "Emma, British, Natural"
     );
+    let choice = listen.begin_call();
     assert!(!listen.poll_is_current(before));
     assert_eq!(listen.poll_mark(), None);
     assert!(!listen.poll_is_current(listen.poll_mark()));
-    listen.apply_choice(ListenState {
+    let state = ListenState {
         voice: Some(emma()),
         ..playing(0, 0, 10)
-    });
+    };
+    assert!(listen.end_call(choice));
+    listen.apply_state(state);
     let after = listen.poll_mark();
     assert!(after.is_some());
     assert!(listen.poll_is_current(after));
@@ -464,7 +467,10 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     assert!(listen.poll_is_current(after));
     assert!(listen.choose_voice("natural-heart", false));
     assert!(listen.state.automatic);
-    listen.choice_failed();
+    let failed = listen.begin_call();
+    listen.choice_failed(failed);
+    assert!(listen.end_call(failed));
+    assert_eq!(listen.voice, ListenVoice::OfBook, "the library has it");
     assert!(listen.poll_mark().is_some());
 }
 
@@ -480,6 +486,7 @@ fn a_choice_of_the_narration_shows_at_once() {
     };
     let before = listen.poll_mark();
     listen.choose_narration();
+    listen.begin_call();
     assert_eq!(crate::listen::model::chip_label(&listen.state), "Narration");
     assert!(
         !listen.poll_is_current(before),
@@ -563,22 +570,23 @@ fn only_the_reply_of_the_last_seek_moves_the_page() {
     listen.begin_open();
     listen.apply_start(ListenStart::Started(heart()));
     listen.apply_state(playing(0, 10, 40));
-    let first = listen.begin_seek();
+    let first = listen.begin_call();
     assert_eq!(listen.poll_mark(), None);
-    let last = listen.begin_seek();
-    assert_eq!(listen.apply_seek(first, playing(1, 0, 9)), None);
-    listen.seek_failed(first);
+    let last = listen.begin_call();
+    assert!(!listen.end_call(first), "the state of an older place");
     assert_eq!(listen.poll_mark(), None);
+    listen.end_seek(last);
+    assert!(listen.end_call(last));
     assert_eq!(
-        listen.apply_seek(last, playing(2, 0, 9)),
+        listen.apply_state(playing(2, 0, 9)),
         Some(NewPlace {
             place: (2, 0..9),
             previous: None
         })
     );
     assert!(listen.poll_mark().is_some());
-    let failed = listen.begin_seek();
-    listen.seek_failed(failed);
+    let failed = listen.begin_call();
+    assert!(listen.end_call(failed));
     assert!(listen.poll_mark().is_some());
 }
 
@@ -630,37 +638,184 @@ fn a_failed_start_ends_only_the_status_of_its_own_wait() {
     let first = listen.begin_start();
     listen.close();
     listen.await_page();
-    listen.start_failed(&first);
+    assert!(!listen.end_start(first));
     assert_eq!(listen.state.status, ListenStatus::Preparing);
 
     let second = listen.begin_start();
-    listen.start_failed(&second);
+    assert!(listen.end_start(second));
+    listen.start_failed();
     assert_eq!(listen.state.status, ListenStatus::Off);
-
-    listen.state.status = ListenStatus::Ended;
-    listen.start_failed(&second);
-    assert_eq!(listen.state.status, ListenStatus::Ended);
+    let refused = ListenState {
+        listening: second.listening,
+        ..ListenState::default()
+    };
+    listen.apply_state(refused);
+    assert!(listen.open, "Play tries again");
+    assert_eq!(listen.play_pause(), PlayPause::Start);
 }
 
 #[test]
-fn the_wait_stops_an_older_start_and_keeps_only_the_speed() {
-    let mut listen = ReaderListen::default();
-    let older = listen.begin_start();
-    listen.state = ListenState {
-        status: ListenStatus::Ended,
-        start: 10,
-        end: 50,
-        narrated: true,
-        speed: 1.5,
-        ..ListenState::default()
+fn the_wait_keeps_no_place_of_the_old_voice() {
+    let mut listen = ReaderListen {
+        state: ListenState {
+            status: ListenStatus::Ended,
+            speed: 1.5,
+            ..playing(2, 10, 50)
+        },
+        ..ReaderListen::default()
     };
+    let old = listen.begin_start();
     listen.await_page();
-    assert!(older.load(Ordering::SeqCst));
-    assert!(!listen.begin_start().load(Ordering::SeqCst));
+    assert!(!listen.end_start(old));
     let fresh = ListenState {
         status: ListenStatus::Preparing,
         speed: 1.5,
         ..ListenState::default()
     };
     assert_eq!(listen.state, fresh);
+}
+
+#[test]
+fn a_state_of_another_listening_never_changes_the_player() {
+    let of = |turn: ListenTurn, state| ListenState {
+        listening: turn.listening,
+        ..state
+    };
+    let mut listen = ReaderListen::default();
+    listen.begin_open();
+    let old = listen.begin_start();
+    let mark = listen.poll_mark();
+    assert_eq!(mark, None, "the start has no reply");
+    let now = listen.begin_start();
+    assert!(!listen.end_start(old));
+    assert!(listen.end_start(now));
+    listen.apply_start(ListenStart::Started(heart()));
+    let started = listen.state.clone();
+    for state in [ListenState::default(), playing(0, 10, 40)] {
+        assert_eq!(listen.apply_state(of(old, state)), None);
+        assert!(listen.open);
+        assert_eq!(listen.state, started);
+    }
+    assert!(listen.apply_state(of(now, playing(0, 10, 40))).is_some());
+
+    let before_the_close = listen.poll_mark();
+    let pause = listen.begin_call();
+    listen.close();
+    assert!(!listen.poll_is_current(before_the_close));
+    assert!(!listen.end_call(pause));
+    assert!(listen.poll_mark().is_some(), "no call of the closed player");
+
+    listen.begin_open();
+    let mine = listen.begin_start();
+    listen.end_start(mine);
+    listen.apply_start(ListenStart::Started(heart()));
+    listen.apply_state(of(ListenTurn::begin(), playing(0, 10, 40)));
+    assert!(!listen.open, "another window has the voice");
+}
+
+#[test]
+fn the_player_keeps_each_choice_when_the_start_replies() {
+    let mut listen = ReaderListen {
+        voices: vec![heart(), emma()],
+        ..ReaderListen::default()
+    };
+    listen.begin_open();
+    listen.apply_state(ListenState {
+        status: ListenStatus::Ended,
+        ..playing(0, 10, 40)
+    });
+    let start = listen.begin_start();
+    assert_eq!(listen.spoken_place(), None, "the old place");
+    assert_eq!(listen.play_pause(), PlayPause::Pause);
+    let emma_reads = ListenControl::Voice("natural-emma".into());
+    assert!(listen.choose_voice("natural-emma", true));
+    for (control, needs_the_voice) in [
+        (ListenControl::Pause, true),
+        (ListenControl::Speed(1.5), true),
+        (emma_reads, true),
+        (ListenControl::Back, false),
+    ] {
+        assert_eq!(listen.show_control(&control), needs_the_voice);
+    }
+    assert!(!listen.can_seek(), "a new place needs a new start");
+    assert!(listen.end_start(start));
+    listen.apply_start(ListenStart::Started(heart()));
+    let chosen = ListenState {
+        status: ListenStatus::Paused,
+        speed: 1.5,
+        voice: Some(emma()),
+        ..ListenState::default()
+    };
+    assert_eq!(listen.state, chosen);
+    assert_eq!(listen.voice, ListenVoice::Voice("natural-emma".into()));
+    assert!(listen.can_seek());
+
+    listen.close();
+    assert_eq!(listen.voice, ListenVoice::OfBook);
+    assert!(!listen.is_paused());
+    let no_voice = ListenStart::NoVoice {
+        language: "en".into(),
+        offer: None,
+    };
+    for (nothing_sounds, open) in [(no_voice, true), (ListenStart::Stopped, false)] {
+        listen.begin_open();
+        let start = listen.begin_start();
+        listen.end_start(start);
+        listen.apply_start(nothing_sounds);
+        assert_eq!((listen.open, listen.plays()), (open, false));
+    }
+}
+
+#[test]
+fn each_end_of_a_listening_forgets_all_that_is_not_of_the_book() {
+    type End = fn(&mut ReaderListen);
+    let ends: [(&str, End); 4] = [
+        ("a close", |listen| {
+            listen.close();
+        }),
+        ("a start that came too late", |listen| {
+            listen.apply_start(ListenStart::Stopped);
+        }),
+        ("the voice stopped", |listen| {
+            listen.apply_state(ListenState {
+                listening: listen.turn.listening,
+                ..ListenState::default()
+            });
+        }),
+        ("another window has the voice", |listen| {
+            listen.apply_state(ListenState {
+                listening: ListenTurn::begin().listening,
+                ..playing(1, 0, 20)
+            });
+        }),
+    ];
+    for (what, end) in ends {
+        let mut listen = ReaderListen {
+            voices: vec![heart(), emma()],
+            read_only: true,
+            ..ReaderListen::default()
+        };
+        listen.begin_open();
+        listen.start_word = Some((0, 10));
+        let start = listen.begin_start();
+        listen.end_start(start);
+        listen.apply_start(ListenStart::Started(heart()));
+        listen.apply_state(ListenState {
+            listening: start.listening,
+            speed: 1.5,
+            ..playing(0, 10, 40)
+        });
+        listen.page_moved();
+        listen.choose_voice("natural-emma", false);
+        listen.begin_call();
+        end(&mut listen);
+        assert_ne!(listen.turn.listening, start.listening, "{what}");
+        let ended = ReaderListen {
+            voices: vec![heart(), emma()],
+            read_only: true,
+            turn: listen.turn,
+            ..ReaderListen::default()
+        };
+        assert_eq!(format!("{listen:?}"), format!("{ended:?}"), "{what}");
+    }
 }

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, Job, JobId, JobState, LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport,
-    Timestamp,
+    ApiResult, BookId, Job, JobId, JobState, LibraryId, ListenControl, ListenRequest, ListenStart,
+    ListenTurn, SyncChoices, SyncDirection, SyncPreview, SyncReport, Timestamp,
 };
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
@@ -466,4 +466,22 @@ pub fn renamed(family: &str) -> Vec<u8> {
     assert_eq!(family.len(), "Lexend".len());
     let font = replaced(REGULAR.to_vec(), &utf16("Lexend"), &utf16(family));
     replaced(font, b"Lexend", family.as_bytes())
+}
+
+/// A new listening, also for a request that listened before.
+pub fn listen(core: &Core, request: &ListenRequest) -> ApiResult<ListenStart> {
+    core.listen(&ListenRequest {
+        listening: ListenTurn::begin().listening,
+        ..request.clone()
+    })
+}
+
+/// A control of the listening that the core has now.
+pub fn control(core: &Core, control: &ListenControl) -> ApiResult<()> {
+    let turn = ListenTurn::begin();
+    let listening = match control {
+        ListenControl::Stop => turn.listening,
+        _ => core.listen_state()?.listening,
+    };
+    core.listen_control(ListenTurn { listening, ..turn }, control)
 }

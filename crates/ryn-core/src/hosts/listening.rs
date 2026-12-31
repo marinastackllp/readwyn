@@ -5,7 +5,7 @@ use ryn_api::{ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSour
 use ryn_tts::output::Output;
 
 use crate::Core;
-use crate::listening::{CreationTicket, Fetch, Listening, StartTicket, VoiceMaker};
+use crate::listening::{CreationTicket, Fetch, Listening, VoiceMaker};
 
 impl Core {
     pub fn local_fetch(&self, source: &ListenSource) -> ApiResult<Fetch> {
@@ -33,14 +33,13 @@ impl Core {
 
     pub fn listen_with(
         &self,
-        ticket: StartTicket,
         request: &ListenRequest,
         fetch: Fetch,
         book_voice: Option<BookVoice>,
         book_file: Option<&Path>,
     ) -> ApiResult<ListenStart> {
         self.listening
-            .listen_with(self, ticket, request, fetch, book_voice, book_file)
+            .listen_with(self, request, fetch, book_voice, book_file)
     }
 
     pub fn listening(&self) -> &Listening {

@@ -2,9 +2,12 @@ use super::finished_book_tests::{place_stored_at_quit, use_larger_text, use_lowe
 use super::page_follows_tests::{LAST_CHAPTER, Listening, in_each_view, in_view};
 use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, opened_with, pass, path_of};
 use super::*;
-use ryn_api::ListenState;
+use ryn_api::{ListenState, ListenVoice};
 
 pub(super) type Act = fn(&mut ReaderView, &mut Context<ReaderView>);
+
+/// The voice of a start that the user asked to play the narration.
+pub(super) const NARRATION_ONLY: &str = "narration";
 
 const RETRY: Duration = Duration::from_secs(7);
 
@@ -51,7 +54,12 @@ pub(super) fn starts(listening: &Listening<'_>) -> Vec<((String, u32), Option<St
     let starts = listening.backend.starts.lock().unwrap();
     let start = |asked: &ryn_api::ListenRequest| {
         let from = (asked.from.chapter.clone(), asked.from.offset);
-        (from, asked.voice.clone())
+        let voice = match &asked.voice {
+            ListenVoice::OfBook => None,
+            ListenVoice::Voice(id) => Some(id.clone()),
+            ListenVoice::Narration => Some(NARRATION_ONLY.to_owned()),
+        };
+        (from, voice)
     };
     starts.iter().map(start).collect()
 }
@@ -90,7 +98,7 @@ fn listen_of_a_finished_book_starts_at_the_top_of_its_last_page(
         let end = Some((path_of(LAST_CHAPTER), end_of(&book)));
         let chosen = voice.clone();
         let mut listening = finished_book(cx, book, view, |reader, cx| {
-            reader.model.listen.next_start_voice = chosen;
+            reader.model.listen.voice = voice_of(chosen);
             reader.toggle_listen(cx);
         });
         let listening = &mut listening;
@@ -127,7 +135,7 @@ fn a_press_or_a_close_before_the_first_page_starts_no_voice(cx: &mut gpui::TestA
         let book = Reads::default();
         answers(&book);
         let listening = finished_book(cx, book, ReadingView::Pages, |reader, cx| {
-            reader.model.listen.next_start_voice = Some("natural-heart".to_owned());
+            reader.model.listen.voice = voice_of(heart());
             reader.toggle_listen(cx);
             act(reader, cx);
         });
@@ -300,7 +308,7 @@ fn in_the_wait<'a>(cx: &'a mut gpui::TestAppContext, view: ReadingView) -> Liste
     answers(&book);
     *book.failing.lock().unwrap() = Some(LAST_CHAPTER);
     finished_book(cx, book, view, |reader, cx| {
-        reader.model.listen.next_start_voice = heart();
+        reader.model.listen.voice = voice_of(heart());
         reader.toggle_listen(cx);
     })
 }
@@ -322,6 +330,11 @@ pub(super) fn emma() -> ryn_api::VoiceOption {
         prepares_ahead: false,
         min_words: 0,
     }
+}
+
+/// As the page of the book gives it.
+pub(super) fn voice_of(chosen: Option<String>) -> ListenVoice {
+    chosen.map_or(ListenVoice::OfBook, ListenVoice::Voice)
 }
 
 pub(super) fn heart() -> Option<String> {

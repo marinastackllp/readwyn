@@ -471,7 +471,7 @@ impl PartialBackend for FailsAt {
     fn audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<AudiobookState> {
         Err(ApiError::other(FULL))
     }
-    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+    fn listen_control(&self, _: ryn_api::ListenTurn, control: &ListenControl) -> ApiResult<()> {
         self.step(match control {
             ListenControl::Resume => "resume",
             _ => "control",
@@ -523,41 +523,20 @@ fn a_step_on_an_audiobook_that_is_done_does_not_say_that_it_was_not_done() {
 
 #[test]
 fn a_step_of_listen_says_only_what_was_not_done() {
-    use crate::listen::actions::{control, listen, listen_from};
+    use crate::listen::actions::{control, listen_from};
+    let turn = ryn_api::ListenTurn::begin();
     let not_followed = "The page did not follow the voice.";
     let seek = |fails, paused| {
         let place = ReadingPosition::default();
-        shown(listen_from(&FailsAt(fails), place, paused))
+        shown(listen_from(&FailsAt(fails), turn, place, paused))
     };
     assert_says(
-        &shown(control(&FailsAt("read"), &ListenControl::Pause)),
+        &shown(control(&FailsAt("read"), turn, &ListenControl::Pause)),
         not_followed,
     );
     assert_says(&seek("read", false), not_followed);
     assert_says(&seek("resume", true), "Listening did not start.");
     assert_says(&seek("control", true), "The step was not done.");
-
-    struct StoppedMeanwhile(std::sync::atomic::AtomicBool);
-    impl PartialBackend for StoppedMeanwhile {
-        fn listen(&self, _: &ListenRequest) -> ApiResult<ListenStart> {
-            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
-            Ok(ListenStart::Narration)
-        }
-        fn listen_control(&self, _: &ListenControl) -> ApiResult<()> {
-            Err(ApiError::other(FULL))
-        }
-    }
-    let backend = StoppedMeanwhile(false.into());
-    let request = ListenRequest {
-        source: ListenSource::File(FileId(1)),
-        chapters: Vec::new(),
-        from: ReadingPosition::default(),
-        word: false,
-        language: None,
-        voice: None,
-    };
-    let late = listen(&backend, &request, &backend.0);
-    assert_says(&shown(late), "Listening did not stop.");
 }
 
 #[test]
