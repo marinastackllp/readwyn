@@ -242,6 +242,11 @@ fn a_surname_of_each_length_has_a_layout_on_each_spine() {
                     let title = |d: &Drawn| d.text.to_lowercase().starts_with("the");
                     assert!(spine.drawn.iter().any(title), "{case}: {:?}", spine.drawn);
                     spine.check_room(w / 2.0, (head, H - tail), &case);
+                    for d in &spine.drawn {
+                        let shown = d.text.to_lowercase().matches('x').count();
+                        let whole = shown == 0 || shown == chars;
+                        assert!(whole || d.text.ends_with('…'), "{case}: {d:?} is cut");
+                    }
                 }
             }
         }

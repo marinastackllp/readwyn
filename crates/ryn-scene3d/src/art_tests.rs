@@ -122,3 +122,16 @@ fn the_marks_of_an_artwork_do_not_repeat_in_bands() {
         }
     }
 }
+
+#[test]
+fn the_noise_of_the_artworks_has_no_stripes() {
+    for (dx, dy) in [(24.0, 0.0), (0.0, 24.0)] {
+        let change: f32 = (0..200)
+            .map(|i| {
+                let (x, y) = (hash(i, 1) * 256.0, hash(i, 2) * 256.0);
+                (noise().at(x, y) - noise().at(x + dx, y + dy)).abs()
+            })
+            .sum();
+        assert!(change / 200.0 > 0.1, "{dx} {dy}: {}", change / 200.0);
+    }
+}
