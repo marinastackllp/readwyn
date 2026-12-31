@@ -109,6 +109,7 @@ impl Bench {
             "dc-lease",
             "case \"$1\" in status) echo 'readwyn-macos:'; exit 0;; claim) wait_for_the_end;; esac",
         );
+        stand_in("gh", "case \"$1\" in api) echo sam;; *) echo '[]';; esac");
         stand_in(
             "df",
             "echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n\
@@ -141,7 +142,8 @@ impl Bench {
             .current_dir(&self.repo)
             .env("PATH", format!("{}:{path}", bin.display()))
             .env("RYN_REPAIR_DIR", &self.store.dir)
-            .env(ryn_land::DC_LEASE_VARIABLE, bin.join("dc-lease"));
+            .env(ryn_land::DC_LEASE_VARIABLE, bin.join("dc-lease"))
+            .env(ryn_repair::issues::GH_VARIABLE, bin.join("gh"));
         command
     }
 

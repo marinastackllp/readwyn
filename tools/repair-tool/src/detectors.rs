@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::cut::Parts;
-use crate::finding::{Kind, Observation, State, Why, id_of, last_lines, slug};
+use crate::finding::{Kind, Observation, State, Why, last_lines, slug};
+use crate::issues;
 use crate::mark::shows_only;
 use crate::parse::{self, Verdict};
 use crate::run::{self, Ended};
@@ -41,6 +41,7 @@ pub struct Context {
     pub mac_wait: Duration,
     pub macos_closed: Option<String>,
     pub dc_lease: String,
+    pub gh: String,
     pub now: time::OffsetDateTime,
     pub started: std::time::Instant,
 }
@@ -51,13 +52,6 @@ pub struct Outcome {
     pub passed: Vec<Pass>,
     pub lines: Vec<String>,
     pub land_check_head: Option<String>,
-    pub inbox_files: Vec<InboxFile>,
-}
-
-#[derive(Debug)]
-pub struct InboxFile {
-    path: PathBuf,
-    finding: String,
 }
 
 impl Outcome {
@@ -85,21 +79,7 @@ impl Outcome {
         self.passed.extend(other.passed);
         self.lines.extend(other.lines);
         self.land_check_head = other.land_check_head.or(self.land_check_head.take());
-        self.inbox_files.extend(other.inbox_files);
     }
-}
-
-fn inbox_name(file: &OsStr, text: Option<&str>) -> String {
-    let stem = Path::new(file).file_stem().unwrap_or(file);
-    let stem = slug(&stem.to_string_lossy());
-    if text.is_none() && !stem.is_empty() && file == OsStr::new(&format!("{stem}.txt")) {
-        return stem;
-    }
-    let whole = [file.as_encoded_bytes(), text.unwrap_or_default().as_bytes()].concat();
-    let hash = ryn_hash::fnv1a_32(&whole);
-    format!("{stem}-{hash:08x}")
-        .trim_start_matches('-')
-        .to_owned()
 }
 
 fn read_text(path: &Path) -> io::Result<String> {
@@ -124,80 +104,19 @@ fn read_text(path: &Path) -> io::Result<String> {
 
 pub fn owner(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
-    let inbox = context.state.join("inbox");
-    let command = "none: the owner wrote the fault in free text";
-    let entries = std::fs::read_dir(&inbox)
-        .and_then(|entries| entries.map(|e| Ok(e?.path())).collect::<io::Result<_>>());
-    let mut files: Vec<PathBuf> = match entries {
-        Ok(files) => files,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => {
-            let why = Why::machine(format!("{}: {e}", inbox.display()));
-            outcome.not_run("owner", "any", "inbox", command, &why);
-            return outcome;
-        }
-    };
-    files.retain(|p| {
-        let hidden = p
-            .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with('.'));
-        !hidden && !std::fs::metadata(p).is_ok_and(|m| !m.is_file())
-    });
-    files.sort();
     let store = crate::store::Store::at(&context.state);
-    for file in files {
-        let Some(file_name) = file.file_name() else {
-            continue;
-        };
-        let mut name = inbox_name(file_name, None);
-        let text = match read_text(&file) {
-            Ok(text) => text,
-            Err(e) => {
-                let why = Why::machine(format!("{}: {e}", file.display()));
-                outcome.not_run("owner", "any", &name, command, &why);
-                continue;
-            }
-        };
-        let output: Vec<String> = text.lines().take(200).map(str::to_owned).collect();
-        let earlier = store.get(&id_of("owner", &name, "any", Kind::Fault));
-        if earlier.ok().flatten().is_some_and(|f| {
-            matches!(f.state, State::Open | State::InRepair | State::Escalated)
-                && f.output != output
-        }) {
-            name = inbox_name(file_name, Some(&text));
+    match issues::pull(&store, &context.gh, &crate::detect::stamp(context.now)) {
+        Ok(pulled) => {
+            outcome.found = pulled.found;
+            outcome.lines = pulled.lines;
+            outcome.passed.push(Pass::all("owner", "any"));
+            outcome.ran("owner", "any", 0);
         }
-        let seen =
-            Observation::new("owner", Kind::Fault, "any", &name, command).with_output(output);
-        outcome.inbox_files.push(InboxFile {
-            finding: seen.id(),
-            path: file,
-        });
-        outcome.found.push(seen);
+        Err(e) => {
+            outcome.not_run("owner", "any", "issues", issues::COMMAND, &Why::machine(e));
+        }
     }
-    outcome.passed.push(Pass::all("owner", "any"));
-    outcome.ran("owner", "any", 0);
     outcome
-}
-
-pub fn move_recorded_files(store: &crate::store::Store, now: &str, files: &[InboxFile]) {
-    let read = store.dir.join("inbox").join("read");
-    for file in files {
-        let recorded = store.get(&file.finding).ok().flatten();
-        let Some(file_name) = file.path.file_name() else {
-            continue;
-        };
-        if recorded.is_none_or(|finding| finding.last_found != now) {
-            continue;
-        }
-        let _ = std::fs::create_dir_all(&read);
-        let mut kept = read.join(file_name);
-        let mut number = 1;
-        while kept.exists() {
-            number += 1;
-            kept = read.join(format!("{number}-{}", file_name.to_string_lossy()));
-        }
-        let _ = std::fs::rename(&file.path, kept);
-    }
 }
 
 pub fn landings(context: &Context) -> Outcome {

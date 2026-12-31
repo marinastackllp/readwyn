@@ -56,6 +56,7 @@ fn closed_machine(dir: &Path) -> (Machine, PathBuf) {
     );
     let machine = Machine {
         df: df_with(dir, detectors::HOST_FREE_GIB),
+        gh: issues::tests::FakeGh::new(dir).program(),
         ..machine(fake.to_string_lossy().into_owned())
     };
     assert!(
@@ -95,42 +96,6 @@ fn a_run_with_the_pool_closed_by_the_owner_records_one_finding_and_claims_no_vm(
         .collect();
     assert!(logs.is_empty(), "{logs:?}");
     assert!(!calls.exists(), "no call of dc-lease");
-}
-
-#[test]
-fn an_inbox_file_waits_in_the_inbox_until_its_finding_is_saved() {
-    let (dir, repo, store) = clone_and_store();
-    let (machine, _calls) = closed_machine(dir.path());
-    let inbox = store.dir.join("inbox");
-    for name in ["a", "b", "c"] {
-        std::fs::write(inbox.join(format!("{name}.txt")), "a fault\n").expect("write");
-    }
-    let damaged = store.dir.join("open").join("owner-b-any.json");
-    std::fs::write(&damaged, "no JSON").expect("write");
-    let owner = Options {
-        only: Some(vec!["owner".into()]),
-        ..Options::default()
-    };
-    let waits = || ["a", "b", "c"].map(|name| inbox.join(format!("{name}.txt")).exists());
-    let found = |name: &str| store.need(&format!("owner-{name}-any")).map(|f| f.found);
-
-    let report = run_detect(&repo, &store, &owner, &machine).expect("detect");
-    assert!(
-        report
-            .lines
-            .iter()
-            .any(|l| l.contains("the record failed") && l.contains("owner-b-any.json")),
-        "{:?}",
-        report.lines
-    );
-    assert_eq!(found("a"), Ok(1));
-    assert!(found("c").is_err());
-    assert_eq!(waits(), [false, true, true]);
-
-    std::fs::remove_file(&damaged).expect("remove");
-    run_detect(&repo, &store, &owner, &machine).expect("detect");
-    assert_eq!(["a", "b", "c"].map(found), [Ok(1), Ok(1), Ok(1)]);
-    assert_eq!(waits(), [false, false, false]);
 }
 
 #[test]
@@ -287,6 +252,7 @@ fn the_report_names_each_list_of_the_tally_on_its_own_line() {
         tally,
         lines: vec!["owner any: ran in 0 s".into()],
         released: Vec::new(),
+        answers: Vec::new(),
         carried: vec!["carried: f: run this".into()],
         seconds: 3,
     };

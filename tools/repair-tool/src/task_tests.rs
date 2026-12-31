@@ -23,6 +23,8 @@ fn finding() -> Finding {
         question: None,
         options: Vec::new(),
         answer: None,
+        asked: None,
+        issue: None,
         notes: Vec::new(),
     }
 }

@@ -36,6 +36,8 @@ fn finding(id: &str, state: State, branches: &[&str]) -> Finding {
         question: None,
         options: Vec::new(),
         answer: None,
+        asked: None,
+        issue: None,
         notes: Vec::new(),
     }
 }

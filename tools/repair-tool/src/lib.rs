@@ -7,6 +7,7 @@ pub mod detect;
 pub mod detectors;
 pub mod disk;
 pub mod finding;
+pub mod issues;
 pub mod kept;
 pub mod macos;
 pub mod mark;
@@ -43,6 +44,7 @@ usage: tools/repair detect [--commit REF] [--only DETECTOR,...] [--mac-wait MINU
        tools/repair failed ID --why TEXT
        tools/repair escalate ID --question TEXT [--option TEXT]...
        tools/repair answer ID --text TEXT repair|keep|landed COMMIT|carried ID
+       tools/repair link ID marinastackllp/readwyn#NUMBER
 
 tools/repair detect   runs the detectors on origin/main (or REF) in the tree of the daily
                       check, and records each finding in ~/.local/state/readwyn-repair/.
@@ -51,7 +53,10 @@ tools/repair detect   runs the detectors on origin/main (or REF) in the tree of 
                       macOS). --mac-wait: the wait for the lease of the macOS VM
                       (default 60). --tree: another tree than daily-check, for a check
                       beside it. It saves each macOS result when its part (a journey,
-                      clippy, or a group of the tests) ends.
+                      clippy, or a group of the tests) ends. owner reads the issues: a new
+                      one with the label repair becomes a finding, a closed one ends its
+                      finding, and a comment of the owner goes into the notes. A line
+                      answer: names a comment that answers an escalated finding.
 tools/repair clean    removes the worktrees of the repairs that ended and, under {limit} GiB
                       free, the cargo output of the landed idle worktrees; still under the
                       limit, it records a finding for the owner. --dry-run: names each path that
@@ -62,7 +67,10 @@ tools/repair show     prints the record of a finding.
 tools/repair task     prints the task text of the repair or the review subagent.
 tools/repair start, landed, failed, escalate
                       change the state of a finding. landed and escalate also remove the
-                      worktrees of the repair and of its review.
+                      worktrees of the repair and of its review. Each of them, answer, and
+                      detect also change the issue of the finding: its label, the question
+                      of an escalate (public text), and its end.
+tools/repair link     gives the finding an issue that exists.
 tools/repair answer   records the answer of the owner to an escalated finding: TEXT word for
                       word in its notes, and the result. repair: open again, with new
                       attempts. keep: closed while a detector finds the same fault again

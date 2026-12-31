@@ -32,7 +32,7 @@ pub fn person_found_rule(role: &str, finding: &Finding) -> String {
         )
     };
     format!(
-        "## A fault that a person found\n\nThe owner found this fault: \
+        "## A fault that a person found\n\nA person found this fault: \
          `docs/information/process.md`, \"Make a change\", holds. {rule}\n\n"
     )
 }
