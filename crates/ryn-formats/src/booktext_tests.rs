@@ -671,3 +671,14 @@ fn an_element_inside_a_heading_is_in_the_heading_and_the_next_one_is_not() {
         .map(|id| text.is_heading_or_page_break(id));
     assert_eq!(found, [false, true, false, false, false]);
 }
+
+#[test]
+fn a_highlight_has_no_space_at_its_ends_and_no_place_outside_the_text() {
+    let chapter = ChapterText::parse("<body><p>The lanterns</p><p>go out</p></body>");
+    let of = |range| chapter.highlighted(range);
+    assert_eq!(of(3..13), Some((4..12, "lanterns".to_owned())));
+    assert_eq!(of(16..19), Some((16..19, "out".to_owned())));
+    for range in [3..4, 5..5, 16..20, 20..21] {
+        assert_eq!(of(range.clone()), None, "{range:?}");
+    }
+}

@@ -16,6 +16,7 @@ use super::held::HeldPlace;
 use super::layout::{ChapterLayout, Paginator, Spacing};
 use super::lookup::LookupPopover;
 use super::source::{Notices, OutsideFile, Source};
+use super::structure::KeptTexts;
 use super::turn::Direction;
 use crate::asks::Asks;
 use crate::store_order::StoreOrder;
@@ -62,6 +63,7 @@ pub struct ReaderDoc {
 
 pub struct ReaderPages {
     pub chapters: HashMap<u32, Arc<RenderChapter>>,
+    pub texts: KeptTexts,
     pub chapter_reads: HashMap<u32, u64>,
     /// A read of a chapter holds the lock while it reads, so a higher number is a later read. Loads
     /// can end in another order than their reads.
@@ -237,6 +239,7 @@ impl ReaderModel {
             },
             pages: ReaderPages {
                 chapters: HashMap::new(),
+                texts: KeptTexts::default(),
                 chapter_reads: HashMap::new(),
                 reads: Arc::default(),
                 loading: HashSet::new(),
