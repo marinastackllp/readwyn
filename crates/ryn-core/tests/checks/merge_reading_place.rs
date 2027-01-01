@@ -242,17 +242,63 @@ fn a_kept_book_with_a_progress_and_no_place_opens_at_its_own_progress() {
 
 #[test]
 fn a_kept_book_that_the_user_started_again_stays_at_0_percent() {
-    let env = Env::new();
-    let (lib, kept, other) = two_books(&env);
-    env.read_to(&lib, other, 2, 100);
-    for status in [ReadingStatus::Read, ReadingStatus::CurrentlyReading] {
-        env.core.set_status(&lib, kept, Some(status)).unwrap();
+    use ReadingStatus::{CurrentlyReading, DidNotFinish, Read};
+    let cases: [&[ReadingStatus]; 3] = [
+        &[Read, CurrentlyReading],
+        &[DidNotFinish, CurrentlyReading],
+        // The page that opens after the finish starts the book again. The status stays "Read".
+        &[Read],
+    ];
+    for statuses in cases {
+        let env = Env::new();
+        let (lib, kept, other) = two_books(&env);
+        env.read_to(&lib, other, 2, 100);
+        for status in statuses {
+            env.core.set_status(&lib, kept, Some(*status)).unwrap();
+        }
+        env.read_to(&lib, kept, 0, 5);
+
+        env.merge(&lib, kept, other, None);
+
+        let row = env.core.book(&lib, kept).unwrap().row;
+        assert_eq!(row.percent_read, Some(0.0), "{statuses:?}");
     }
+}
 
-    env.merge(&lib, kept, other, None);
+#[test]
+fn a_kept_book_that_the_user_stopped_at_0_percent_gives_way() {
+    use ReadingStatus::{DidNotFinish, ToRead};
+    let cases: [&[ReadingStatus]; 3] = [
+        &[DidNotFinish],
+        &[DidNotFinish, ToRead],
+        &[DidNotFinish, ToRead, DidNotFinish],
+    ];
+    for statuses in cases {
+        for file_of_the_other in [false, true] {
+            let env = Env::new();
+            let (lib, kept, other) = two_books(&env);
+            let percent = |book| env.core.book(&lib, book).unwrap().row.percent_read;
+            env.read_to(&lib, other, 2, 100);
+            env.read_to(&lib, kept, 0, 5);
+            for status in statuses {
+                env.core.set_status(&lib, kept, Some(*status)).unwrap();
+            }
+            let further = percent(other).unwrap();
+            assert_eq!(percent(kept), Some(0.0), "setup");
+            let plan = env.core.merge_plan(&lib, kept, &[other]).unwrap();
+            assert!(plan.reading.contains(&ReadingData::Progress), "{plan:?}");
 
-    let row = env.core.book(&lib, kept).unwrap().row;
-    assert_eq!(row.percent_read, Some(0.0));
+            let file = if file_of_the_other { other } else { kept };
+            env.merge(&lib, kept, other, Some((Format::Epub, file)));
+
+            assert_eq!(percent(kept), Some(further), "{statuses:?}");
+            let (_, at) = opened(&env, &lib, kept);
+            assert!(
+                (at - further).abs() <= 1.0,
+                "the book shows {further} % and opens at {at} %"
+            );
+        }
+    }
 }
 
 #[test]

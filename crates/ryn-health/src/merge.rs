@@ -388,11 +388,13 @@ fn first_with<'a>(
 }
 
 /// A look into the first 1 % of a book stores 0 %, so a book at 0 % gives way.
-/// If the user read the kept book before, its 0 % is the start of a new read.
+/// A finish stores 100 %, so a finished book at 0 % was started again. A stop keeps the 0 %.
 fn first_further<'a>(kept: &Part, others: &'a [Part]) -> Option<&'a Part> {
     let percent = kept.state.percent_read;
-    let read_before = kept.state.reads.iter().any(|read| !in_progress(read));
-    if percent.is_some_and(|own| own >= 1.0 || read_before) {
+    let has = |outcome| kept.state.reads.iter().any(|read| read.outcome == outcome);
+    let started_again =
+        has(ReadOutcome::Finished) || (has(ReadOutcome::Abandoned) && has(ReadOutcome::InProgress));
+    if percent.is_some_and(|own| own >= 1.0 || started_again) {
         return None;
     }
     let further = others.iter().find(|p| p.state.percent_read >= Some(1.0));
