@@ -611,7 +611,11 @@ impl Element for PageCanvas {
         }
         let mask = window.content_mask().bounds;
         let page = self.page.clone();
-        let collecting = window.a11y_collecting() && matches!(self.a11y, PageA11y::Own);
+        let (collecting, own) = match &self.a11y {
+            PageA11y::Own(own) => (window.a11y_collecting(), own.clone()),
+            _ => (false, None),
+        };
+        let keyed = own.as_ref().map(|own| own.chapter);
         let mut runs: PageRuns = Vec::new();
         let mut painted: Vec<bool> = Vec::with_capacity(page.lines.len());
         let formulas = match (&self.structure, collecting) {
@@ -624,7 +628,14 @@ impl Element for PageCanvas {
             painted.push(shows);
             if !shows {
                 if collecting {
-                    runs.push(None);
+                    // A screen reader that reads on to a line under the view scrolls to it.
+                    let reads_on = own.is_some() && top > mask.bottom();
+                    let fragments = line.fragments.iter().chain(&line.hyphen);
+                    let shaped: Vec<ShapedFragment> = fragments.map(|f| (f, None)).collect();
+                    let pieces = reads_on.then(|| {
+                        line_pieces(line, &shaped, &self.links, None, &formulas, origin, keyed)
+                    });
+                    runs.push(pieces.filter(|pieces| !pieces.is_empty()));
                 }
                 continue;
             }
@@ -682,7 +693,7 @@ impl Element for PageCanvas {
                     self.selection.as_ref(),
                     &formulas,
                     origin,
-                    None,
+                    keyed,
                 );
                 runs.push((!pieces.is_empty()).then_some(pieces));
             }
@@ -692,8 +703,8 @@ impl Element for PageCanvas {
         }
         self.paint_link_stops(&page, &painted, origin, window, cx);
         if collecting {
-            join_hyphenated(&page.lines, &mut runs, None);
-            self.give_structure(&page, runs, &formulas, bounds, window);
+            join_hyphenated(&page.lines, &mut runs, keyed);
+            self.give_structure(&page, own.as_ref(), runs, &formulas, bounds, window);
         } else if window.a11y_collecting()
             && let PageA11y::Chapter(text) = &self.a11y
         {

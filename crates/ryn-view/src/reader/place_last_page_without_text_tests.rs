@@ -4,12 +4,12 @@ use ryn_api::{ImageBlock, ReaderBook, RenderBlock, RenderChapter};
 
 use super::jump_to_the_end_tests::{book, key, source, turn};
 use super::*;
-use crate::reader::continuous::Reach;
+use crate::reader::continuous::{PicturePlace, Reach};
 use crate::reader::flow::{SCROLL_PAGE_HEIGHT, is_blank};
 use crate::reader::geometry::Geometry;
 use crate::reader::held::ReadPoint;
-use crate::reader::layout::Need;
 use crate::reader::layout::tests::{FakeMeasure, paragraph};
+use crate::reader::layout::{Line, Need};
 use crate::reader::model::LayoutKey;
 
 const TEXT: &str =
@@ -269,7 +269,28 @@ impl Reading {
         lines
     }
 
-    fn reach_of(&self, offset: u32) -> Reach {
+    fn shows_text_from(&self, offset: u32) -> bool {
+        let model = &self.model;
+        let starts_there = |line: &Line| line.has_text() && line.fragments[0].start == offset;
+        if self.geometry.scroll {
+            let (place, height) = (model.column_place(), self.geometry.view_height);
+            let lines = model.column().text_lines_in_view(place, height);
+            return lines
+                .iter()
+                .any(|(c, line)| (*c, line.start) == (1, offset));
+        }
+        let pages = model.shown_layout_pages();
+        pages
+            .iter()
+            .any(|(_, page)| page.lines.iter().any(starts_there))
+    }
+
+    fn place(&self) -> (u32, u32) {
+        let place = self.model.spread_position().expect("a place");
+        (self.model.doc.chapter_numbers[&place.chapter], place.offset)
+    }
+
+    fn reach_of(&self, chapter: u32, offset: u32) -> Reach {
         let model = &self.model;
         let shown: Vec<_> = if self.geometry.scroll {
             let column = model.column();
@@ -278,26 +299,37 @@ impl Reading {
             let pages = model.shown_layout_pages().into_iter();
             pages.map(|(c, page)| (c, page.start..page.end)).collect()
         };
-        model.reach(1, offset, &shown)
+        model.reach(chapter, offset, &shown)
     }
 
     fn reach(&mut self, offset: u32) -> Reach {
-        let reach = self.reach_of(offset);
+        self.reach_in(1, offset)
+    }
+
+    fn reach_in(&mut self, chapter: u32, offset: u32) -> Reach {
+        let reach = self.reach_of(chapter, offset);
         let model = &mut self.model;
-        let end = model.end_ahead_of(1, offset);
+        let mut end = model.end_ahead_of(chapter, offset);
         match reach {
             Reach::Next => turn(model, Direction::Forward),
-            Reach::Go => model.go_to(1, offset),
-            Reach::Shown => {}
+            Reach::Go => model.go_to(chapter, model.offset_in_line(chapter, offset)),
+            Reach::Shown => end = model.read_shown_line(chapter, offset),
             Reach::Scroll(dy) => {
                 model.scroll_by(dy);
             }
             Reach::Previous => panic!("{reach:?} to {offset}"),
         }
-        let end = end.filter(|_| reach != Reach::Shown);
-        model.finish_reading(ReadPoint::text(1, offset), end);
+        model.finish_reading(ReadPoint::text(chapter, offset), end);
         self.frame();
         reach
+    }
+
+    fn assert_stores_the_end(&mut self, what: &str) {
+        let (chapter, end) = self.model.end_of_book(true);
+        let stored = self.model.close_request().position;
+        let end = self.model.position_of(Spot::text(chapter, end));
+        assert!(stored.is_some(), "{what}");
+        assert_eq!(stored, end, "{what}");
     }
 
     fn is_finished(&self, place: &ReadingPosition) -> bool {
@@ -373,7 +405,7 @@ fn turn_to_the_last_page(tail: Tail) {
 for_each_ending!(
     a_screen_reader_that_reads_each_line_finishes_the_book_at_its_last_page,
     |tail: Tail| {
-        let can_go_over = matches!(tail, Tail::PictureInEmptyLines(_));
+        let can_go_over = matches!(tail, Tail::EmptyLines(5) | Tail::PictureInEmptyLines(_));
         assert_eq!(read_each_line(tail) > 0, can_go_over);
     }
 );
@@ -394,11 +426,7 @@ fn read_each_line(tail: Tail) -> u32 {
                 continue;
             }
             assert_eq!(reading.model.percent(), 100, "{what}");
-            let (chapter, end) = reading.model.end_of_book(true);
-            let stored = reading.model.close_request().position;
-            let end = reading.model.position_of(Spot::text(chapter, end));
-            assert!(stored.is_some(), "{what}");
-            assert_eq!(stored, end, "{what}");
+            reading.assert_stores_the_end(&what);
         }
     }
     went_over
@@ -433,7 +461,7 @@ fn jump_over_a_line(tail: Tail, view: View) {
             };
             let ends: Vec<_> = (from + 2..lines.len())
                 .filter(over_a_line)
-                .filter(|to| reading.reach_of(lines[*to]) == Reach::Go)
+                .filter(|to| reading.reach_of(1, lines[*to]) == Reach::Go)
                 .collect();
             for to in &ends {
                 let what = || format!("{book:?}, {view:?}, {} to {}", lines[from], lines[*to]);
@@ -476,11 +504,14 @@ fn read_each_line_of_the_column(tails: &[Tail], paragraphs: u32) -> u32 {
             for line in reading.lines() {
                 reading.reach(line);
             }
+            let what = format!("{book:?}, {view:?}");
+            let ends_with_line = !matches!(tail, Tail::Pictures(_) | Tail::PictureInEmptyLines(_));
+            if ends_with_line {
+                assert_eq!(reading.model.percent(), 100, "{what}: each line");
+            }
             let end = reading.model.chapter_end(1).expect("a whole chapter");
             went_over += u32::from(reading.reach(end) == Reach::Go);
-            if reading.model.at_last_spread() {
-                assert_eq!(reading.model.percent(), 100, "{book:?}, {view:?}");
-            }
+            assert_eq!(reading.model.percent(), 100, "{what}: the end");
         }
     }
     went_over
@@ -586,4 +617,201 @@ fn the_book_opens_again_at_the_empty_page_of_a_jump() {
     assert!(reading.model.percent() < 100);
     let again = reading.open_again(PAGES[0], Some(stored));
     assert_eq!(again.model.place.spread, reading.model.place.spread);
+}
+
+fn ends_with_empty_pages() -> impl Iterator<Item = (Book, View)> {
+    let books = [5, 15, 40].into_iter().flat_map(|count| {
+        let tail = Tail::EmptyLines(count);
+        [1, 3].map(|paragraphs| Book { paragraphs, tail })
+    });
+    books.flat_map(|book| PAGES.map(|view| (book, view)))
+}
+
+#[test]
+fn a_screen_reader_that_reads_each_line_turns_to_the_last_of_the_empty_pages() {
+    for (book, view) in ends_with_empty_pages() {
+        let what = format!("{book:?}, {view:?}");
+        let mut reading = book.open(view);
+        reading.turn_to_last_chapter();
+        for line in reading.lines() {
+            reading.reach(line);
+        }
+        assert!(reading.model.at_last_spread(), "{what}");
+        assert_eq!(reading.model.percent(), 100, "{what}");
+        reading.assert_stores_the_end(&what);
+    }
+}
+
+#[test]
+fn a_jump_of_a_screen_reader_over_a_line_to_the_empty_pages_does_not_finish_the_book() {
+    for (book, view) in ends_with_empty_pages() {
+        for reads_first_line in [true, false] {
+            let what = format!("{book:?}, {view:?}, reads the first line: {reads_first_line}");
+            let mut reading = book.open(view);
+            reading.turn_to_last_chapter();
+            if reads_first_line {
+                reading.reach(0);
+            }
+            let end = reading.model.chapter_end(1).expect("a whole chapter");
+            reading.reach(end);
+            assert!(reading.model.percent() < 100, "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_screen_reader_comes_to_the_last_line_after_pictures() {
+    for (pages, view_height) in [PAGES[0], PAGES[1], SCROLL[1], SCROLL[2]] {
+        for count in [1, 4, 8] {
+            let what = format!("{pages} pages, {view_height}, {count} pictures");
+            let tail = Tail::PicturesBeforeText(count);
+            let book = Book {
+                paragraphs: 1,
+                tail,
+            };
+            let mut reading = book.open((pages, view_height));
+            if pages > 0 {
+                reading.turn_to_last_chapter();
+            }
+            let lines = reading.lines();
+            let (last, before) = lines.split_last().expect("lines");
+            for line in before {
+                reading.reach(*line);
+            }
+            let first_line = TEXT_LENGTH + 1;
+            reading.reach(first_line);
+            assert!(reading.shows_text_from(first_line), "{what}");
+            reading.reach(*last);
+            assert_eq!(reading.model.percent(), 100, "{what}");
+        }
+    }
+}
+
+/// The view shows all of the book, and the book opened at the start of its first chapter.
+fn before_a_short_last_chapter() -> Reading {
+    let view = (0, 600.0);
+    let book = Book {
+        paragraphs: 1,
+        tail: Tail::Text,
+    };
+    let opened = book.open(view);
+    let start = opened.model.position_of(Spot::text(0, 1));
+    let reading = opened.open_again(view, start);
+    assert!(reading.model.at_last_spread());
+    assert!(reading.model.percent() < 100);
+    reading
+}
+
+#[test]
+fn the_place_goes_with_a_screen_reader_into_a_short_last_chapter() {
+    let mut reading = before_a_short_last_chapter();
+    for line in reading.lines() {
+        reading.reach_in(0, line.min(TEXT_LENGTH));
+    }
+    let lines = reading.lines();
+    let (last, before) = lines.split_last().expect("lines");
+    for line in before {
+        assert_eq!(reading.reach(*line), Reach::Shown);
+        assert_eq!(reading.place(), (1, *line));
+    }
+    reading.reach(before[0]);
+    let furthest = (1, before[before.len() - 1]);
+    assert_eq!(reading.place(), furthest, "a reading back");
+    for line in lines.iter().filter(|line| *line > &before[0]) {
+        reading.reach(*line);
+    }
+    assert!(last > &before[0]);
+    assert_eq!(reading.model.percent(), 100);
+    reading.assert_stores_the_end("the last line");
+}
+
+#[test]
+fn a_step_of_a_screen_reader_over_a_line_of_a_short_last_chapter_does_not_finish_the_book() {
+    let lines = before_a_short_last_chapter().lines();
+    let last = lines[lines.len() - 1];
+    for first in [None, Some((0, 0)), Some((1, 0))] {
+        let mut reading = before_a_short_last_chapter();
+        if let Some((chapter, line)) = first {
+            reading.reach_in(chapter, line);
+        }
+        reading.reach(last);
+        assert_eq!(reading.place(), (1, last), "{first:?}");
+        assert!(reading.model.percent() < 100, "{first:?}");
+    }
+}
+
+#[test]
+fn a_reading_at_a_match_of_find_keeps_the_place_of_the_reader() {
+    let view = (0, 100.0);
+    let book = Book {
+        paragraphs: 3,
+        tail: Tail::Text,
+    };
+    let opened = book.open(view);
+    let start = opened.model.position_of(Spot::text(0, 1));
+    let mut reading = opened.open_again(view, start);
+    let lines = reading.lines();
+    let last_lines = &lines[lines.len() - 3..];
+    let to = Spot::text(1, last_lines[0]);
+    reading.model.keep_place_for(KeptFor::Look, to);
+    reading.model.go_to_spot(to);
+    reading.frame();
+    assert!(reading.model.at_last_spread());
+    for line in last_lines {
+        assert_eq!(reading.reach(*line), Reach::Shown);
+    }
+    assert_eq!(reading.model.close_request().position, None);
+    reading.model.go_back();
+    reading.frame();
+    assert_eq!(reading.place(), (0, 1));
+    assert!(reading.model.percent() < 100);
+}
+
+#[test]
+fn a_jump_of_a_screen_reader_to_the_text_after_pictures_shows_it_and_does_not_finish_the_book() {
+    for count in 1..=4 {
+        let book = Book {
+            paragraphs: 0,
+            tail: Tail::PicturesBeforeText(count),
+        };
+        for view in PAGES {
+            let mut reading = book.open(view);
+            reading.turn_to_last_chapter();
+            reading.reach(0);
+            assert!(reading.shows_text_from(0), "{book:?}, {view:?}");
+            assert!(reading.model.percent() < 100, "{book:?}, {view:?}");
+        }
+    }
+}
+
+#[test]
+fn a_screen_reader_that_reads_each_picture_of_a_short_last_chapter_finishes_the_book() {
+    let book = Book {
+        paragraphs: 1,
+        tail: Tail::Pictures(2),
+    };
+    let view = (0, 900.0);
+    let opened = book.open(view);
+    let start = opened.model.position_of(Spot::text(0, 1));
+    for reads_first in [true, false] {
+        let mut reading = opened.open_again(view, start.clone());
+        for line in reading.lines() {
+            if line < TEXT_LENGTH {
+                reading.reach(line);
+            }
+        }
+        let pages = &reading.model.pages.layouts[&1].pages;
+        let pictures = pages.iter().enumerate().flat_map(|(page, of)| {
+            (0..of.images.len()).map(move |number| PicturePlace { page, number })
+        });
+        for picture in pictures.skip(usize::from(!reads_first)).collect::<Vec<_>>() {
+            let model = &mut reading.model;
+            assert_eq!(model.reach_picture(1, picture), Reach::Shown);
+            assert!(model.percent() < 100);
+            let end = model.read_shown_picture(1, picture);
+            let at = model.picture_point(1, picture).expect("a picture");
+            model.finish_reading(at, end);
+        }
+        assert_eq!(reading.model.percent() == 100, reads_first);
+    }
 }

@@ -21,10 +21,10 @@ use ryn_text::text;
 
 use super::canvas::{CanvasLink, PageCanvas, PageStructure};
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub enum PageA11y {
-    #[default]
-    Own,
+    /// `None`: no chapter has a document, so nothing answers a reach.
+    Own(Option<OwnPage>),
     Elsewhere,
     Chapter(ChapterText),
 }
@@ -34,6 +34,15 @@ pub enum Reached {
     Text { offset: u32, puts_caret: bool },
     Picture(PicturePlace),
     Asked(CursorAt),
+}
+
+/// A page of another chapter than the document has, in the view Scroll.
+#[derive(Clone)]
+pub struct OwnPage {
+    pub chapter: u32,
+    pub index: usize,
+    pub layout: Arc<ChapterLayout>,
+    pub on_reach: OnReach,
 }
 
 pub type OnReach = Rc<dyn Fn(u32, Reached, &mut Window, &mut App)>;
@@ -1017,6 +1026,7 @@ impl PageCanvas {
     pub(super) fn give_structure(
         &self,
         page: &Page,
+        own: Option<&OwnPage>,
         runs: PageRuns,
         formulas: &[SpokenFormula],
         bounds: Bounds<Pixels>,
@@ -1040,11 +1050,25 @@ impl PageCanvas {
             formulas,
             origin: bounds.origin,
             bounds,
-            chapter: None,
-            index: 0,
-            blank: !has_text(page),
+            chapter: own.map(|own| own.chapter),
+            index: own.map_or(0, |own| own.index),
+            blank: own.map_or(!has_text(page), |own| {
+                is_blank(&own.layout.pages, own.index)
+            }),
         }
         .give(self.structure.as_ref(), window);
+        if let Some(own) = own {
+            let render = structure.map(|s| s.chapter.clone());
+            let on_reach = own.on_reach.clone();
+            give_reach(
+                own.chapter,
+                own.layout.clone(),
+                render,
+                None,
+                on_reach,
+                window,
+            );
+        }
         window.a11y_end();
     }
 
@@ -1203,13 +1227,6 @@ impl PageCanvas {
             None => window.a11y_begin(&document, bounds),
         }
         let on_reach = text.on_reach.clone();
-        // The line of a page without text is no text of the book: a reach of it is the start of its
-        // page, not a later offset.
-        let blank_keys: Vec<u64> = (0..text.layout.pages.len())
-            .filter(|index| is_blank(&text.layout.pages, *index))
-            .filter_map(|index| text.layout.pages.get(index))
-            .map(|page| run_key(text.chapter, page.start))
-            .collect();
         let layout = text.layout.clone();
         let render = structure.map(|s| s.chapter.clone());
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
@@ -1340,39 +1357,56 @@ impl PageCanvas {
         if let Some(key) = asked {
             window.a11y_cursor_goes_to(key);
         }
-        let chapter = text.chapter;
-        window.a11y_on_reach(move |reach, window, cx| {
-            if !reach.caret && Some(reach.key) == asked {
-                let at = match picture_place(reach.key) {
-                    Some((_, picture)) => CursorAt::Picture(picture),
-                    None => CursorAt::Line(run_place(reach.key).1),
-                };
-                on_reach(chapter, Reached::Asked(at), window, cx);
-                return;
-            }
-            if let Some((chapter, picture)) = picture_place(reach.key) {
-                on_reach(chapter, Reached::Picture(picture), window, cx);
-                return;
-            }
-            let (chapter, offset) = run_place(reach.key);
-            let offset = if blank_keys.contains(&reach.key) {
-                offset
-            } else {
-                let render = render.as_deref();
-                reached_offset(&layout.pages, render, offset, reach.character)
-            };
-            on_reach(
-                chapter,
-                Reached::Text {
-                    offset,
-                    puts_caret: reach.caret,
-                },
-                window,
-                cx,
-            );
-        });
+        give_reach(text.chapter, layout, render, asked, on_reach, window);
         window.a11y_end();
     }
+}
+
+fn give_reach(
+    chapter: u32,
+    layout: Arc<ChapterLayout>,
+    render: Option<Arc<RenderChapter>>,
+    asked: Option<u64>,
+    on_reach: OnReach,
+    window: &mut Window,
+) {
+    // The line of a page without text is no text of the book: a reach of it is the start of its
+    // page, not a later offset.
+    let blank_keys: Vec<u64> = (0..layout.pages.len())
+        .filter(|index| is_blank(&layout.pages, *index))
+        .filter_map(|index| layout.pages.get(index))
+        .map(|page| run_key(chapter, page.start))
+        .collect();
+    window.a11y_on_reach(move |reach, window, cx| {
+        if !reach.caret && Some(reach.key) == asked {
+            let at = match picture_place(reach.key) {
+                Some((_, picture)) => CursorAt::Picture(picture),
+                None => CursorAt::Line(run_place(reach.key).1),
+            };
+            on_reach(chapter, Reached::Asked(at), window, cx);
+            return;
+        }
+        if let Some((chapter, picture)) = picture_place(reach.key) {
+            on_reach(chapter, Reached::Picture(picture), window, cx);
+            return;
+        }
+        let (chapter, offset) = run_place(reach.key);
+        let offset = if blank_keys.contains(&reach.key) {
+            offset
+        } else {
+            let render = render.as_deref();
+            reached_offset(&layout.pages, render, offset, reach.character)
+        };
+        on_reach(
+            chapter,
+            Reached::Text {
+                offset,
+                puts_caret: reach.caret,
+            },
+            window,
+            cx,
+        );
+    });
 }
 
 fn caret_in(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usize)> {

@@ -55,6 +55,25 @@ impl VoiceOver<'_> {
         node
     }
 
+    /// In the order of the reading, also of the page of a chapter under the document.
+    fn lines(&mut self) -> Vec<NodeId> {
+        let nodes = self.cx.update(|window, _| window.a11y_nodes());
+        let root = nodes[0].0;
+        let nodes: HashMap<_, _> = nodes.into_iter().collect();
+        let mut lines = Vec::new();
+        let mut open = vec![(root, false)];
+        while let Some((id, in_document)) = open.pop() {
+            let node = &nodes[&id];
+            if in_document && node.role() == Role::TextRun {
+                lines.push(id);
+            }
+            let in_document = in_document || node.role() == Role::Document;
+            let children = node.children().iter().rev();
+            open.extend(children.map(|child| (*child, in_document)));
+        }
+        lines
+    }
+
     fn read(&mut self, line: NodeId) {
         let request = ActionRequest {
             action: Action::ScrollIntoView,
@@ -338,5 +357,71 @@ fn the_cursor_of_voiceover_goes_to_the_picture_of_a_page_without_text(
         let asked = vo.asked().map(|asked| nodes[&asked].role());
         assert_eq!(asked, Some(Role::Image));
         vo.assert_a_new_reading_stays();
+    });
+}
+
+const LAST_CHAPTER: u32 = CHAPTERS - 1;
+
+fn read_on_into_a_short_last_chapter(
+    cx: &mut gpui::TestAppContext,
+    before_the_end: u32,
+    shows_all: bool,
+) {
+    let book = Reads {
+        short: Some((LAST_CHAPTER, 2)),
+        ..Reads::default()
+    };
+    let start = PARAGRAPHS * WORDS * 5 - before_the_end;
+    let view = ReadingView::Scroll;
+    voiceover_at(cx, book, view, (LAST_CHAPTER - 1, start), |vo| {
+        let at_end = |reader: &ReaderView, _: &gpui::App| reader.model.at_last_spread();
+        assert_eq!(vo.reader.read_with(vo.cx, at_end), shows_all);
+        let mut line = vo.start();
+        loop {
+            let percent = vo
+                .reader
+                .read_with(vo.cx, |reader, _| reader.model.percent());
+            assert!(percent < 100 || !shows_all, "before the last line");
+            vo.read(line);
+            let lines = vo.lines();
+            let read = lines.iter().position(|of| *of == line).expect("the line");
+            let Some(next) = lines.get(read + 1) else {
+                break;
+            };
+            line = *next;
+        }
+        assert_eq!(vo.stored(), (path_of(LAST_CHAPTER), 2 * WORDS * 5));
+    });
+}
+
+#[gpui::test]
+fn voiceover_reads_on_into_a_last_chapter_that_shows_with_the_chapter_before(
+    cx: &mut gpui::TestAppContext,
+) {
+    read_on_into_a_short_last_chapter(cx, 5, true);
+}
+
+#[gpui::test]
+fn voiceover_reads_on_into_a_last_chapter_that_goes_on_under_the_view(
+    cx: &mut gpui::TestAppContext,
+) {
+    read_on_into_a_short_last_chapter(cx, 300, false);
+}
+
+#[gpui::test]
+fn the_place_goes_with_voiceover_into_a_short_last_chapter(cx: &mut gpui::TestAppContext) {
+    let book = Reads {
+        short: Some((LAST_CHAPTER, 2)),
+        ..Reads::default()
+    };
+    let (view, end) = (ReadingView::Scroll, PARAGRAPHS * WORDS * 5);
+    voiceover_at(cx, book, view, (LAST_CHAPTER - 1, end - 5), |vo| {
+        let view = vo.view();
+        let lines = vo.lines();
+        vo.read(lines[lines.len() - 3]);
+        assert_eq!(vo.view(), view);
+        let (chapter, offset) = vo.stored();
+        assert_eq!(chapter, path_of(LAST_CHAPTER));
+        assert!((1..2 * WORDS * 5).contains(&offset), "{offset}");
     });
 }

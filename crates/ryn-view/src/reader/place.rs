@@ -567,10 +567,10 @@ impl ReaderModel {
 
     pub fn hear(&mut self, chapter: u32, start: u32, read_to: Option<u32>) {
         self.place.held.hear(chapter, read_to);
-        self.keep_line_of_voice(Spot::text(chapter, start));
+        self.keep_line_of_reading(Spot::text(chapter, start));
     }
 
-    fn keep_line_of_voice(&mut self, line: Spot) {
+    pub(super) fn keep_line_of_reading(&mut self, line: Spot) {
         if !self.scrolls() || self.place.target().is_some() || !self.at_last_spread() {
             return;
         }

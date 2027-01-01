@@ -429,7 +429,10 @@ impl Column<'_> {
         let line = lines
             .filter_map(|(index, line)| Some((line.fragments.first()?.start, index, line)))
             .filter(|(start, _, _)| *start <= offset)
-            .max_by_key(|(start, _, line)| (*start, line.has_text()));
+            .max_by(|(start, _, line), (other_start, _, other)| {
+                let has_text = || line.has_text().cmp(&other.has_text());
+                start.cmp(other_start).then_with(has_text)
+            });
         match line {
             Some((_, index, line)) => Some(self.place_at(chapter, index, line.top)),
             None => self.page_place(chapter, offset),
@@ -560,13 +563,15 @@ pub fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
     };
     !has_text(page)
         && !pages.iter().any(|other| {
-            has_text(other)
-                && other.start <= page.start
+            other.start <= page.start
                 && page.start < other.end.max(other.start + 1)
+                && has_text(other)
         })
 }
 
-pub(super) fn spoken_lines(pages: &[Arc<Page>]) -> impl Iterator<Item = Range<u32>> + '_ {
+pub(super) fn spoken_lines(
+    pages: &[Arc<Page>],
+) -> impl DoubleEndedIterator<Item = Range<u32>> + '_ {
     pages.iter().enumerate().flat_map(|(index, page)| {
         let blank = is_blank(pages, index).then_some(page.start..page.start);
         let texts = page.lines.iter().filter(|line| line.has_text());

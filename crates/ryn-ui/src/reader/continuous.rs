@@ -8,7 +8,7 @@ use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::Page;
 
 use super::ReaderView;
-use super::canvas_a11y::{ChapterText, PageA11y, Reached};
+use super::canvas_a11y::{ChapterText, OwnPage, PageA11y, Reached};
 
 /// The chapter, the page of the canvas that gives it, and for each page: its index, the place of
 /// its text column from that canvas, and whether it shows.
@@ -196,10 +196,19 @@ impl ReaderView {
 
     pub(super) fn page_a11y(&self, chapter: u32, page: &Arc<Page>, focused: bool) -> PageA11y {
         let Some(text) = &self.paint.chapter_text else {
-            return PageA11y::Own;
+            return PageA11y::Own(None);
         };
         if text.chapter != chapter {
-            return PageA11y::Own;
+            let own = self.model.pages.layouts.get(&chapter).and_then(|layout| {
+                let index = layout.pages.iter().position(|p| Arc::ptr_eq(p, page))?;
+                Some(OwnPage {
+                    chapter,
+                    index,
+                    layout: layout.clone(),
+                    on_reach: text.on_reach.clone(),
+                })
+            });
+            return PageA11y::Own(own);
         }
         let own = text
             .layout
@@ -218,7 +227,7 @@ impl ReaderView {
     pub fn reach(&mut self, chapter: u32, offset: u32, caret: bool, cx: &mut Context<Self>) {
         let end = self.model.chapter_end(chapter).filter(|end| offset >= *end);
         let offset = end.unwrap_or(offset);
-        let end_ahead = self.model.end_ahead_of(chapter, offset);
+        let mut read_end = self.model.end_ahead_of(chapter, offset);
         if !caret {
             self.model.pin_caret();
             self.model.reach_cursor(chapter, CursorAt::Line(offset));
@@ -231,7 +240,7 @@ impl ReaderView {
         let shown = self.shown_ranges();
         let reach = self.model.reach(chapter, offset, &shown);
         match reach {
-            Reach::Shown => {}
+            Reach::Shown => read_end = self.model.read_shown_line(chapter, offset),
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
             Reach::Scroll(dy) => {
@@ -240,12 +249,12 @@ impl ReaderView {
             }
             Reach::Go => {
                 self.model.read_over_kept_place(chapter, offset);
-                self.go_to(chapter, offset, cx);
+                let to = self.model.offset_in_line(chapter, offset);
+                self.go_to(chapter, to, cx);
             }
         }
-        let kept_end = end_ahead.filter(|_| reach != Reach::Shown);
         let at = ReadPoint::text(chapter, offset);
-        self.model.finish_reading(at, kept_end);
+        self.model.finish_reading(at, read_end);
         if caret {
             self.model.place.a11y_caret = after;
         } else {
@@ -272,7 +281,7 @@ impl ReaderView {
         let Some(start) = self.model.pages.page_start(chapter, picture.page) else {
             return;
         };
-        let end_ahead = self.model.end_ahead_of_picture(chapter, picture);
+        let mut read_end = self.model.end_ahead_of_picture(chapter, picture);
         self.model.pin_caret();
         self.model.reach_cursor(chapter, CursorAt::Picture(picture));
         let after = self.model.caret_after_reach(chapter, start, false);
@@ -280,7 +289,7 @@ impl ReaderView {
         let at = self.model.picture_point(chapter, picture);
         let reach = self.model.reach_picture(chapter, picture);
         match reach {
-            Reach::Shown => {}
+            Reach::Shown => read_end = self.model.read_shown_picture(chapter, picture),
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
             Reach::Scroll(dy) => {
@@ -294,8 +303,7 @@ impl ReaderView {
             }
         }
         if let Some(at) = at {
-            let kept_end = end_ahead.filter(|_| reach != Reach::Shown);
-            self.model.finish_reading(at, kept_end);
+            self.model.finish_reading(at, read_end);
         }
         self.model.put_back_caret(after);
         self.model.place.quiet_place = Some(quiet);

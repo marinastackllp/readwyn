@@ -45,6 +45,10 @@ impl ReadPoint {
             picture: number,
         }
     }
+
+    pub fn chapter(&self) -> u32 {
+        self.chapter
+    }
 }
 
 /// What a new layout does with the caret of the screen reader.
