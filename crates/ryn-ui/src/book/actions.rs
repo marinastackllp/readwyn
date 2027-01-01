@@ -448,7 +448,7 @@ impl LibraryWindow {
             return;
         };
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
-        self.store_before_quit(
+        self.store(
             Some(ryn_text::text!("book-deleting-highlight")),
             already_said,
             cx,

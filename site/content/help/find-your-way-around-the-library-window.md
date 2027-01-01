@@ -30,6 +30,10 @@ Above "Settings", the device card shows your e-reader. Without one, it says "No 
 - "Readwyn closed unexpectedly": Readwyn saved a report of the problem. "Show report" shows the report file, and "Dismiss" hides the card.
 - On Linux, "Readwyn 0.2.0 is out" (with the new number), when a new version is out: see [Update Readwyn to a new version](@/help/update-readwyn-to-a-new-version.md).
 
+## If Readwyn cannot save a change
+
+If Readwyn cannot save a change that you make in the library window, for example to a shelf, a highlight, or a saved word, a message says why. If that happens when you quit, Readwyn stays open with the message: make the change again, or quit again without it.
+
 ## The menu bar on a Mac, and Windows and Linux
 
 On a Mac, the Go menu has the places of the sidebar (Library, Notebook, Stats, Clean Up, Sync), and File › Libraries lists your libraries (⌘1 to ⌘9). Windows and Linux have no menu bar: use the sidebar, and Ctrl+1 to Ctrl+9 for the libraries.

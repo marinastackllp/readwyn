@@ -53,6 +53,8 @@ pub(crate) struct QuitCheck {
     /// meanwhile.
     writes: usize,
     clears_disk: bool,
+    /// The typed texts that "Quit Anyway" loses: the quit does not ask about them again.
+    given_up: Vec<WaitingNote>,
     pub(crate) details: KeptDetails,
 }
 
@@ -184,6 +186,13 @@ impl LibraryWindow {
         if !self.changes_are_stored(window, cx) {
             return QuitStep::Wait;
         }
+        match self.ask_about_lost_texts(window, cx) {
+            QuitStep::Now if !self.held_changes_are_stored(window, cx) => QuitStep::Wait,
+            step => step,
+        }
+    }
+
+    fn ask_about_lost_texts(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
         if self.quit_check.late.is_some() {
             self.quit_check.is_wanted = true;
             return QuitStep::Wait;
@@ -191,6 +200,11 @@ impl LibraryWindow {
         self.quit_check.tried = None;
         let texts = self.typed_texts(cx);
         let unsaved = crate::shared::unsaved_notes(cx);
+        let given_up = &self.quit_check.given_up;
+        let is_given_up = |text: &WaitingNote| given_up.iter().any(|one| one.has_text_of(text));
+        if !given_up.is_empty() && unsaved.typed().iter().all(is_given_up) {
+            return QuitStep::Now;
+        }
         let answer = self.quit_check.answer.take();
         if let Some(lost) = answer.and_then(|answer| answer.lost(&unsaved.typed())) {
             return self.lost_found(lost, window, cx);
@@ -222,13 +236,22 @@ impl LibraryWindow {
         }
     }
 
+    /// One by one and after each question: if the quit stops, the other ones keep "Undo".
+    fn held_changes_are_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        while self.end_oldest_held(cx) {
+            if !self.changes_are_stored(window, cx) {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The library can refuse a change, and only an open app can tell the user.
     fn changes_are_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.quit_check.late_changes.is_some() {
             self.quit_check.is_wanted = true;
             return false;
         }
-        self.end_each_held(cx);
         let awaited = self.quit_check.awaited.iter();
         let awaited: Vec<StoreAtEnd> = awaited.map(|one| one.store.clone()).collect();
         let fields = self.state.open_field_changes();
@@ -599,6 +622,7 @@ impl LibraryWindow {
     }
 
     fn end_app(&mut self, cx: &mut Context<Self>) {
+        self.quit_check.given_up.clear();
         if self.state.quit.restart {
             // The system can refuse the restart, and then the app goes on: a later quit must not
             // wait for the stop of the imports.
@@ -611,13 +635,17 @@ impl LibraryWindow {
 
     fn quit_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.cancel_quit(window, cx);
-        self.end_app(cx);
+        self.quit_check.given_up = crate::shared::unsaved_notes(cx).typed();
+        if self.lost_step(window, cx) == QuitStep::Now {
+            self.end_app(cx);
+        }
     }
 
     /// The late check goes on, because the library can have a text of it already.
     fn leave_quit(&mut self) {
         self.state.cancel_quit();
         self.quit_check.is_wanted = false;
+        self.quit_check.given_up.clear();
     }
 
     fn cancel_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {

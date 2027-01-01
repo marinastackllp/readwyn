@@ -28,6 +28,7 @@ mod quit_by_the_system;
 mod quit_check_and_each_field;
 mod quit_check_and_then_the_app_goes_on;
 mod quit_details_typed_during_the_stop;
+mod quit_keeps_undo_of_a_removal;
 mod quit_over_other_views;
 mod quit_question_and_a_typed_text;
 mod quit_while_a_change_of_the_library_is_open;

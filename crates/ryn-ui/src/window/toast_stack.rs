@@ -75,11 +75,12 @@ impl LibraryWindow {
         }
     }
 
-    pub(super) fn end_each_held(&mut self, cx: &mut Context<Self>) {
-        let ids: Vec<u64> = self.desk.held.iter().map(|entry| entry.id).collect();
-        for id in ids {
+    pub(super) fn end_oldest_held(&mut self, cx: &mut Context<Self>) -> bool {
+        let oldest = self.desk.held.first().map(|entry| entry.id);
+        if let Some(id) = oldest {
             self.end_held(id, cx);
         }
+        oldest.is_some()
     }
 
     pub(super) fn begin_held_at_end(&mut self, stores: &OpenStores) {

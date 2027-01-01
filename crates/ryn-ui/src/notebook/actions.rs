@@ -162,7 +162,7 @@ impl LibraryWindow {
             return;
         };
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
-        self.store_before_quit(None, already_said, cx, store, move |view, (), cx| {
+        self.store(None, already_said, cx, store, move |view, (), cx| {
             view.words_removed(&request, cx);
             view.load_words(cx);
         });
