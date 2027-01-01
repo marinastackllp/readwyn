@@ -138,12 +138,24 @@ fn the_keyboard_and_a_screen_reader_reach_the_note_and_its_buttons() {
     press(vcx, "enter");
     assert_eq!(*kept.lock().unwrap(), []);
     assert!(!shows(vcx));
-    let search = (Role::TextInput, "Search titles, authors, series".to_owned());
-    assert_eq!(
-        focused(vcx),
-        Some(search),
-        "the library has the focus again"
-    );
+}
+
+#[test]
+fn the_3d_library_has_the_focus_again_after_a_button_of_the_note() {
+    for button in ["Copy", "Dismiss"] {
+        let mut cx = TestAppContext::single();
+        let fake = common::library3d::fake();
+        fake.refused_notes.lock().unwrap().push(refused(TYPED));
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, window, cx| v.enter_library_3d(window, cx));
+        poll(vcx);
+        let scene = focused(vcx);
+        assert!(scene.is_some() && shows(vcx));
+        assert!(tab_to_named(vcx, button, 80));
+        press(vcx, "enter");
+        assert!(!shows(vcx));
+        assert_eq!(focused(vcx), scene, "{button}");
+    }
 }
 
 #[test]

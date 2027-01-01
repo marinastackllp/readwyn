@@ -37,10 +37,10 @@ impl LibraryWindow {
             .label(ryn_text::text!("server-note-refused-copy"))
             .build(t)
             .debug_selector(|| "refused-note-copy".into())
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                this.end_refused_notes(copied.clone(), window, cx);
+                this.end_refused_notes(copied.clone(), cx);
                 if this
                     .state
                     .notices
@@ -54,9 +54,9 @@ impl LibraryWindow {
             .label(ryn_text::text!("window-toast-dismiss"))
             .build(t)
             .debug_selector(|| "refused-note-dismiss".into())
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
-                this.end_refused_notes(ids.clone(), window, cx);
+                this.end_refused_notes(ids.clone(), cx);
             }));
         Some(
             ui::menu_list(t, "refused-note")
@@ -108,10 +108,7 @@ impl LibraryWindow {
         )
     }
 
-    fn end_refused_notes(&mut self, ids: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.focus.refused_note.contains_focused(window, cx) {
-            self.focus_under_toast(None, window, cx);
-        }
+    fn end_refused_notes(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         self.state.server.refused_notes.begin_end(&ids);
         cx.notify();
         let ended = ids.clone();

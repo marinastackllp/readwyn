@@ -76,7 +76,7 @@ fn flush_around_a_damaged_file(
     let server = other.started_again();
     offline.flush(&*server).unwrap();
     assert!(offline.queued().is_empty());
-    assert_eq!(take_refused(&offline), []);
+    assert_eq!(take_refused(offline), []);
     server
 }
 
