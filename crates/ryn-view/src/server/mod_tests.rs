@@ -449,6 +449,7 @@ fn poll(version: Option<SeenVersion>) -> ServerPoll {
         version,
         gone: None,
         refused: Vec::new(),
+        refused_notes: None,
         dictionaries: None,
         pending: None,
     }
@@ -580,6 +581,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             version: None,
             gone: None,
             refused: Vec::new(),
+            refused_notes: None,
             dictionaries: None,
             pending: None,
         },
@@ -612,6 +614,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             version: None,
             gone: None,
             refused: Vec::new(),
+            refused_notes: None,
             dictionaries: None,
             pending: None,
         },

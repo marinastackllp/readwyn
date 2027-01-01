@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use parking_lot::Mutex;
 use ryn_api::{
     ApiResult, BookDetail, BookId, BookOrigin, BookRow, BookVoice, Connection, LibraryId,
-    LinkState, PartialBackend, RefusedBook, SeriesGroup, Target, Timestamp,
+    LinkState, PartialBackend, RefusedBook, RefusedNote, SeriesGroup, Target, Timestamp,
 };
 
 use super::{PollRequest, VersionStep};
@@ -32,6 +32,7 @@ fn refused(library: &str, book: u64, title: Option<&str>) -> RefusedBook {
         library: LibraryId(library.to_owned()),
         book: BookId(book),
         title: title.map(str::to_owned),
+        only_notes: false,
     }
 }
 
@@ -302,4 +303,57 @@ fn a_failed_take_gives_no_refused_book() {
     assert!(poll.refused.is_empty());
     state.apply_poll(poll, false, Timestamp(0));
     assert_eq!(state.toast(), None);
+}
+
+#[test]
+fn a_book_with_only_refused_notes_reloads_without_a_second_message() {
+    let mut state = remote_state();
+    state.screen = Screen::Book;
+    state.book.selected = Some(BookId(1));
+    let only_notes = RefusedBook {
+        only_notes: true,
+        ..refused("main", 1, Some("Middlemarch"))
+    };
+    let follow_up = check(&mut state, &Refusing::new(vec![only_notes]));
+    assert_eq!(state.toast(), None);
+    assert_eq!(
+        follow_up.version,
+        VersionStep::Reload {
+            load_detail: Some(BookId(1))
+        }
+    );
+}
+
+#[test]
+fn the_check_of_this_mac_shows_a_refused_note_and_keeps_it_when_the_read_fails() {
+    struct Keeps(bool);
+    impl PartialBackend for Keeps {
+        fn refused_notes(&self) -> ApiResult<Vec<RefusedNote>> {
+            if self.0 {
+                return Err(ryn_api::ApiError::other("the file is not readable"));
+            }
+            Ok(vec![RefusedNote {
+                id: "a".to_owned(),
+                server_id: "imac".to_owned(),
+                server_name: NAME.to_owned(),
+                library: main_library(),
+                book: BookId(1),
+                title: None,
+                text: "My plan.".to_owned(),
+                highlight: None,
+            }])
+        }
+    }
+    let mut state = ViewState::default();
+    for fails in [false, true] {
+        let request = state.poll_request(1, 2);
+        assert!(!request.remote);
+        let follow_up = state.apply_poll(poll_server(&Keeps(fails), request), false, Timestamp(0));
+        assert_eq!(follow_up.redraw, !fails);
+        let shown = state.server.refused_notes.shown();
+        assert_eq!(
+            shown.map(|shown| shown.texts),
+            Some(vec!["My plan.".to_owned()])
+        );
+    }
 }

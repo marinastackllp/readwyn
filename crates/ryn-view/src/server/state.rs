@@ -2,10 +2,11 @@ use std::path::PathBuf;
 
 use ryn_api::{
     ApiResult, BookId, ConnectedMacs, Connection, DeviceOptions, Level, LibraryId, LinkState,
-    RefusedBook, ServerStatus, ShowRequest, Timestamp,
+    RefusedBook, RefusedNote, ServerStatus, ShowRequest, Timestamp,
 };
 
 use crate::library::QueueFound;
+use crate::server::refused_notes::RefusedNotes;
 use crate::state::{Screen, ViewState};
 use crate::sync::{DeviceOptionsApplied, EreadersChanged, EreadersReloaded};
 
@@ -26,6 +27,7 @@ pub struct ServerState {
     pub seen_version: Option<SeenVersion>,
     pub seen_show: Option<u64>,
     pub connection_seen: bool,
+    pub refused_notes: RefusedNotes,
 }
 
 impl Default for ServerState {
@@ -39,6 +41,7 @@ impl Default for ServerState {
             seen_version: None,
             seen_show: None,
             connection_seen: false,
+            refused_notes: RefusedNotes::default(),
         }
     }
 }
@@ -99,6 +102,8 @@ pub struct ServerPoll {
     pub version: Option<SeenVersion>,
     pub gone: Option<LibraryId>,
     pub refused: Vec<RefusedBook>,
+    /// `None`: they do not read now.
+    pub refused_notes: Option<Vec<RefusedNote>>,
     pub dictionaries: Option<Vec<String>>,
     pub pending: Option<QueueFound>,
 }
@@ -327,6 +332,7 @@ impl ViewState {
             version,
             gone,
             refused,
+            refused_notes,
             dictionaries,
             pending,
         } = poll;
@@ -361,13 +367,15 @@ impl ViewState {
         let macs_changed = self.server.apply_polled_macs(macs.unwrap_or_default());
         let pending_changed =
             pending.is_some_and(|pending| self.library.extras.apply_queue(pending));
+        let notes_changed =
+            refused_notes.is_some_and(|notes| self.server.refused_notes.apply_polled(notes));
         PollFollowUp {
             version,
             connection,
             shows,
             load_words: dictionaries
                 .is_some_and(|ready| self.notebook.apply_polled_dictionaries(ready)),
-            redraw: status_changed || macs_changed || pending_changed,
+            redraw: status_changed || macs_changed || pending_changed || notes_changed,
         }
     }
 
@@ -376,21 +384,22 @@ impl ViewState {
     /// `None`: no reload. `Some(None)`: reload the list, and no detail.
     pub fn apply_refused_books(&mut self, refused: &[RefusedBook]) -> Option<Option<BookId>> {
         let name = self.server.connection.name.as_str();
-        match refused.iter().find_map(|book| self.refused_title(book)) {
+        let named: Vec<&RefusedBook> = refused.iter().filter(|book| !book.only_notes).collect();
+        match named.iter().find_map(|book| self.refused_title(book)) {
             Some(title) => {
                 let message = ryn_text::text!(
                     "server-offline-refused",
                     name = name,
                     title = title.as_str(),
-                    more = refused.len() - 1
+                    more = named.len() - 1
                 );
                 self.notices.error(message);
             }
-            None if !refused.is_empty() => {
+            None if !named.is_empty() => {
                 let message = ryn_text::text!(
                     "server-offline-refused-untitled",
                     name = name,
-                    count = refused.len()
+                    count = named.len()
                 );
                 self.notices.error(message);
             }
