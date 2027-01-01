@@ -195,10 +195,21 @@ fn the_queues_count_their_lines() {
     std::fs::create_dir_all(offline.path().join("no-queue")).unwrap();
     std::fs::write(a.join("queue.jsonl"), "{\"x\":1}\n{\"x\":2}\n\n").unwrap();
     std::fs::write(b.join("queue.jsonl"), "").unwrap();
+    std::fs::write(offline.path().join("copies.lock"), "").unwrap();
     assert_eq!(
         queues(offline.path()).unwrap(),
         vec![(a.join("queue.jsonl"), 2), (b.join("queue.jsonl"), 0)]
     );
+}
+
+#[test]
+fn a_queue_that_cannot_be_read_is_an_error() {
+    let offline = tempfile::tempdir().unwrap();
+    std::fs::write(offline.path().join("copies.lock"), "").unwrap();
+    let queue = offline.path().join("server").join("queue.jsonl");
+    std::fs::create_dir_all(&queue).unwrap();
+    let error = queues(offline.path()).unwrap_err();
+    assert!(error.contains(&queue.display().to_string()), "{error}");
 }
 
 #[test]

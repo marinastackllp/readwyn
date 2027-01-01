@@ -126,6 +126,10 @@ pub fn queues(offline: &Path) -> Result<Vec<(PathBuf, usize)>> {
     };
     let mut queues = Vec::new();
     for entry in list.flatten() {
+        // The app puts this lock file beside the folders of the other computers.
+        if entry.file_name() == "copies.lock" {
+            continue;
+        }
         let queue = entry.path().join("queue.jsonl");
         match std::fs::read_to_string(&queue) {
             Ok(text) => {
