@@ -72,6 +72,14 @@ impl ManySheet {
             .1
     }
 
+    pub(crate) fn typed(&self, cx: &App) -> Option<ryn_api::TypedDetails> {
+        let mut form = self.form.clone();
+        for (field, input) in self.names.iter().filter(|_| !self.saving) {
+            form.add_name(*field, &input.read(cx).text());
+        }
+        form.typed()
+    }
+
     fn first_focus(&self, cx: &App) -> FocusHandle {
         self.names(ManyField::Authors).focus_handle(cx)
     }
@@ -1727,7 +1735,10 @@ fn titles_spoken(form: &ManyForm) -> String {
     }
 }
 
-fn view_open_sheet(view: &mut LibraryWindow, form: ManyForm, cx: &mut Context<LibraryWindow>) {
+fn view_open_sheet(view: &mut LibraryWindow, mut form: ManyForm, cx: &mut Context<LibraryWindow>) {
+    view.quit_check
+        .details
+        .show_in_many(&form.sheet(), &mut form);
     let sheet = view.build_many_sheet(form, cx);
     view.many.sheet = Some(sheet);
     view.many.focus_sheet = true;

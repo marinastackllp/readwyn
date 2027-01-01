@@ -65,8 +65,7 @@ enum Action {
     },
     LibraryProgress {
         percent: u8,
-        at: Timestamp,
-        undated: bool,
+        read_at: Option<Timestamp>,
         rest_estimate: Option<u64>,
         was: (Option<f32>, Option<Timestamp>),
     },
@@ -1455,8 +1454,7 @@ impl BookPlanner<'_> {
                     let action = match direction {
                         SyncDirection::FromDevice => Action::LibraryProgress {
                             percent: to.percent,
-                            at: to.last_read.or(state.last_read).unwrap_or(self.now),
-                            undated: to.last_read.or(state.last_read).is_none(),
+                            read_at: to.last_read,
                             rest_estimate: device_book.rest_estimate_seconds,
                             was: (state.percent_read, state.last_read),
                         },
@@ -2379,24 +2377,20 @@ fn library_events(
         }
         Action::LibraryProgress {
             percent,
-            at,
-            undated,
+            read_at,
             rest_estimate,
             ..
         } => {
             report.values_set += 1;
-            let mut events = vec![Event::ProgressRecorded {
-                book,
-                percent: f32::from(*percent),
-                at: *at,
-                source: Some(device.to_owned()),
-                undated: *undated,
-            }];
+            let current = &*state_of(store, states, book)?;
+            let percent = f32::from(*percent);
+            let mut events =
+                reading::device_progress_events(store, (book, current), device, percent, *read_at)?;
             if let Some(seconds) = rest_estimate {
                 events.push(Event::RestEstimateRecorded {
                     book,
                     seconds: *seconds,
-                    at: *at,
+                    at: read_at.unwrap_or(now),
                 });
             }
             events

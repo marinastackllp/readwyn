@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use ryn_parse::clean::clean_value;
+use serde::{Deserialize, Serialize};
 
 use crate::details::{
     parse_estimate, parse_page_count, parse_pubdate, parse_series_index, stored_description,
@@ -102,7 +103,8 @@ impl EditField {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EditValues {
     pub title: String,
     pub authors: Vec<String>,
@@ -110,11 +112,14 @@ pub struct EditValues {
     pub number: String,
     pub publisher: String,
     pub published: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     pub pages: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
     pub genres: Vec<String>,
     pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<Genre>,
     pub description: String,
     pub identifiers: Vec<(String, String)>,
@@ -173,11 +178,10 @@ impl EditValues {
             EditField::Cover | EditField::Spine => {}
             EditField::Identifier(scheme) => {
                 match s.identifiers.iter().find(|(k, _)| k == scheme) {
-                    Some((_, value)) => {
-                        if let Some(entry) = v.identifiers.iter_mut().find(|(k, _)| k == scheme) {
-                            entry.1 = value.clone();
-                        }
-                    }
+                    Some((_, value)) => match v.identifiers.iter_mut().find(|(k, _)| k == scheme) {
+                        Some(entry) => entry.1 = value.clone(),
+                        None => v.identifiers.push((scheme.clone(), value.clone())),
+                    },
                     None => v.identifiers.retain(|(k, _)| k != scheme),
                 }
             }

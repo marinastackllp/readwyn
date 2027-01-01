@@ -346,6 +346,12 @@ DetailCalls {
         fn found_covers(&self, job: JobId) -> ApiResult<FoundCovers> =
             // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no such job"));
+        /// Writes the changes of an open sheet "Edit details" to the disk of this computer, in the place
+        /// of the ones that the disk has for the same books. `None` takes those off it.
+        fn keep_typed_details(&self, sheet: &SheetOf, typed: Option<&TypedDetails>) -> ApiResult<()> =
+            Ok(());
+        /// The newest changes are last.
+        fn typed_details(&self) -> ApiResult<Vec<TypedDetails>> = Ok(Vec::new());
     }
 }
 

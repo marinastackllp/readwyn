@@ -25,6 +25,8 @@ mod open;
 mod save;
 #[path = "sheet_spine.rs"]
 mod spine;
+#[path = "sheet_typed.rs"]
+mod typed;
 #[path = "sheet_voice.rs"]
 mod voice;
 pub(crate) use names::AuthorMenu;
@@ -313,9 +315,14 @@ impl LibraryWindow {
         if self.an_edit_sheet_is_open() {
             return;
         }
-        let Some(form) = self.state.edit_form(detail) else {
+        let Some(mut form) = self.state.edit_form(detail) else {
             return;
         };
+        self.quit_check.details.show_in(&mut form);
+        self.open_edit_form(form, window, cx);
+    }
+
+    fn open_edit_form(&mut self, form: EditForm, window: &mut Window, cx: &mut Context<Self>) {
         self.desk.menu = None;
         let scroll = gpui::ScrollHandle::new();
         let mut subscriptions = Vec::new();
@@ -409,7 +416,9 @@ impl LibraryWindow {
             _subscriptions: subscriptions,
         });
         self.sync_identifier_inputs(cx);
-        if let Some(edit) = &self.edit {
+        if let Some(edit) = &mut self.edit {
+            edit.show_new_cover();
+            edit.show_new_spine();
             window.focus(&edit.text(Text::Title).focus_handle(cx));
         }
         self.load_voice(cx);
