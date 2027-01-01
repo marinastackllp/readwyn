@@ -32,6 +32,10 @@ impl Render for DictionaryGhost {
     }
 }
 
+pub(crate) fn reader_try(before: &ReaderSettings, now: &ReaderSettings) -> Try {
+    Try::of_fields("reader", &stored_fields(before), stored_fields(now))
+}
+
 impl SettingsWindow {
     pub(super) fn render_reading(
         &mut self,
@@ -656,7 +660,7 @@ impl SettingsWindow {
         shared::publish(Change::Reader(settings), cx);
         let turn = shared::store_orders(cx).reader.next();
         self.save(
-            Try::of_fields("reader", &stored_fields(&before), stored_fields(&settings)),
+            reader_try(&before, &settings),
             Touched::default(),
             turn,
             None,

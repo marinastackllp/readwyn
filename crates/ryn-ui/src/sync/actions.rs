@@ -268,10 +268,7 @@ impl LibraryWindow {
                     ryn_view::sync::actions::finish_connect(backend, &service)
                 });
                 self.store_result_before_quit(
-                    Some(Step::of(
-                        ryn_text::text!("sync-ui-actions-connecting"),
-                        &asked,
-                    )),
+                    Step::of(ryn_text::text!("sync-ui-actions-connecting"), &asked),
                     cx,
                     store,
                     move |view, result: ApiResult<()>, cx| {

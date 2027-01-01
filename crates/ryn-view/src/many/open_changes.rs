@@ -3,6 +3,7 @@ use ryn_api::{ApiResult, Backend, ReadingStatus};
 use super::SelectionTarget;
 use super::actions::{begin_selection_shelf, begin_selection_status};
 use crate::book::BookField;
+use crate::failure::Step;
 use crate::open_stores::{OpenStore, OpenStores, StoreAtEnd};
 use crate::state::ViewState;
 
@@ -101,11 +102,14 @@ impl ViewState {
         open.retain(|older| !ended.replaces(older));
         let is_replaced = newer.iter().any(|newer| newer.replaces(ended));
         open.extend(newer);
+        let target = (&ended.target.library, &ended.target.books, &ended.field);
+        let tried = Step::quiet("books-field", target).into();
         let Err(error) = result else {
+            self.notices.saved(&tried);
             return false;
         };
         if !is_replaced {
-            self.notices.error(error.message.as_str());
+            self.notices.refused(&tried, &error.message);
         }
         !is_replaced
     }

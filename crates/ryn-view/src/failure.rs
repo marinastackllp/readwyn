@@ -30,6 +30,7 @@ const MAX_SHOWN: usize = 3;
 pub struct Step {
     line: String,
     target: String,
+    is_quiet: bool,
 }
 
 impl Step {
@@ -37,7 +38,20 @@ impl Step {
         Self {
             line: line.to_owned(),
             target: format!("{target:?}"),
+            is_quiet: false,
         }
+    }
+
+    /// For a step that shows no busy line.
+    pub fn quiet(name: &str, target: impl std::fmt::Debug) -> Self {
+        Self {
+            is_quiet: true,
+            ..Self::of(name, target)
+        }
+    }
+
+    pub(crate) fn is_quiet(&self) -> bool {
+        self.is_quiet
     }
 
     pub fn line(&self) -> &str {
@@ -51,6 +65,7 @@ impl From<&str> for Step {
         Self {
             line: line.to_owned(),
             target: String::new(),
+            is_quiet: false,
         }
     }
 }
@@ -143,7 +158,9 @@ impl FieldsTry {
 struct Failure {
     text: String,
     step: Option<Step>,
-    ends_with_next: bool,
+    is_tried_again: bool,
+    /// The toast has the button of its Undo.
+    has_undo: bool,
 }
 
 /// The failures that the user did not dismiss, oldest first.
@@ -156,14 +173,23 @@ impl Failures {
     }
 
     pub fn add_of(&mut self, text: String, step: Option<Step>) {
-        let is_same = |failure: &Failure| failure.text == text && failure.step == step;
-        if !self.0.iter().any(is_same) {
-            self.0.push(Failure {
-                text,
-                step,
-                ends_with_next: false,
-            });
+        self.0.push(Failure {
+            text,
+            step,
+            is_tried_again: false,
+            has_undo: false,
+        });
+    }
+
+    pub fn add_with_undo(&mut self, text: String, step: Option<Step>) {
+        self.add_of(text, step);
+        if let Some(added) = self.0.last_mut() {
+            added.has_undo = true;
         }
+    }
+
+    pub fn append(&mut self, mut later: Failures) {
+        self.0.append(&mut later.0);
     }
 
     /// The failures of two steps can have equal words.
@@ -177,12 +203,25 @@ impl Failures {
         texts
     }
 
+    /// The failures that the toast names, and the number of the others. Without its name, the
+    /// "Dismiss" of the toast would end an Undo of which the user knows nothing.
+    fn named(&self) -> (Vec<&str>, usize) {
+        let mut texts = self.texts();
+        let more = texts.len().saturating_sub(MAX_SHOWN);
+        let of_undo = self.0.iter().find(|failure| failure.has_undo);
+        let at = of_undo.and_then(|failure| texts.iter().position(|text| *text == failure.text));
+        if let Some(at) = at.filter(|at| *at >= MAX_SHOWN) {
+            texts.swap(MAX_SHOWN - 1, at);
+        }
+        texts.truncate(MAX_SHOWN);
+        (texts, more)
+    }
+
     pub fn text(&self) -> Option<String> {
-        let texts = self.texts();
-        let (first, more) = texts.split_at(texts.len().min(MAX_SHOWN));
-        let shown = ryn_text::join_sentences(first.iter().copied());
-        match more.len() {
-            0 => (!first.is_empty()).then_some(shown),
+        let (named, more) = self.named();
+        let shown = ryn_text::join_sentences(named.iter().copied());
+        match more {
+            0 => (!named.is_empty()).then_some(shown),
             more => Some(ryn_text::text!(
                 "window-toast-more-failures",
                 shown = shown,
@@ -201,8 +240,7 @@ impl Failures {
 
     /// The failures that [`Self::text`] gave only as a number stay.
     pub fn dismiss_shown(&mut self) {
-        let shown = self.texts().into_iter().take(MAX_SHOWN);
-        let shown: Vec<String> = shown.map(str::to_owned).collect();
+        let shown: Vec<String> = self.named().0.into_iter().map(str::to_owned).collect();
         self.0.retain(|failure| !shown.contains(&failure.text));
     }
 
@@ -230,19 +268,20 @@ impl Failures {
     /// The next message tells how the new try of `step` ended.
     pub fn try_again(&mut self, step: &Step) {
         for failure in &mut self.0 {
-            failure.ends_with_next |= failure.step.as_ref() == Some(step);
+            failure.is_tried_again |= failure.step.as_ref() == Some(step);
         }
     }
 
-    /// For a failure that its Undo shows again.
-    pub fn end_with_next(&mut self, text: &str) {
-        for failure in &mut self.0 {
-            failure.ends_with_next |= failure.text == text;
-        }
+    /// The new try of `step` ended, and each failure of it that came since then stays.
+    pub fn end_tried_again(&mut self, step: &Step) {
+        self.0
+            .retain(|failure| !(failure.is_tried_again && failure.step.as_ref() == Some(step)));
     }
 
+    /// The Undo of a failure shows it again.
     pub fn next_comes(&mut self) {
-        self.0.retain(|failure| !failure.ends_with_next);
+        self.0
+            .retain(|failure| !failure.is_tried_again && !failure.has_undo);
     }
 }
 

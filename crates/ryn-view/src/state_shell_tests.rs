@@ -163,6 +163,32 @@ fn after_a_mark(fix_works: bool) -> (ViewState, String) {
     (state, of_mark)
 }
 
+/// The information of the reply waits behind the error, so it does not end the failure.
+#[test]
+fn a_new_try_that_works_ends_its_failure_without_a_message_or_with_one_that_waits() {
+    for waits in [false, true] {
+        for step in [Step::of("Copying", 1), Step::quiet("rating", 1)] {
+            let mut state = ViewState::default();
+            for works in [false, true] {
+                state.notices.begin_busy("Syncing");
+                state.begin_call(Some(step.clone()));
+                state.end_call(Some(step.clone()));
+                if !works {
+                    state.notices.error(RATING);
+                } else if waits {
+                    state.notices.hold(Wait::Kept);
+                    state.notices.info("Copied.");
+                }
+                state.notices.uncover();
+                let shown = state.notices.message.as_deref();
+                assert_eq!(shown == Some(RATING), !works, "{step:?} {waits}");
+                state.notices.end_busy("Syncing");
+                state.notices.uncover();
+            }
+        }
+    }
+}
+
 #[test]
 fn a_step_with_the_same_busy_line_and_another_target_ends_no_failure() {
     let (state, of_mark) = after_a_mark(false);

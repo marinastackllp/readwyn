@@ -129,7 +129,6 @@ pub struct Notices {
 impl Notices {
     pub fn info(&mut self, message: impl Into<String>) {
         self.end_dismissed();
-        self.failures.next_comes();
         self.give(message.into(), false);
     }
 
@@ -146,14 +145,33 @@ impl Notices {
 
     /// The failures that the user did not dismiss stay, with this one after them.
     pub fn error(&mut self, message: impl Into<String>) {
+        let step = self.ended_step.clone();
+        self.begin_failure();
+        self.failures.add_of(message.into(), step);
+        self.show_failures();
+    }
+
+    fn begin_failure(&mut self) {
         self.end_dismissed();
         self.failures.next_comes();
         if self.failures.is_empty() {
             self.failures_since = self.given + 1;
         }
-        self.failures
-            .add_of(message.into(), self.ended_step.clone());
-        self.show_failures();
+    }
+
+    /// For those of a book that closed. They show at once only in an error that shows already:
+    /// [`Self::show_covered`] shows them after the other messages of the close.
+    pub fn keep_failures(&mut self, failures: crate::failure::Failures) {
+        self.end_dismissed();
+        if self.failures.is_empty() {
+            self.failures_since = self.given + 1;
+        }
+        self.failures.append(failures);
+        self.show_rest();
+    }
+
+    pub fn has_failures(&self) -> bool {
+        !self.failures.is_empty()
     }
 
     /// Over an information. False: there is no failure.
@@ -172,9 +190,11 @@ impl Notices {
         }
     }
 
-    /// The next failure is of this step, until [`Self::uncover`].
-    pub fn reply_of(&mut self, step: Option<Step>) {
-        self.ended_step = step;
+    /// A try of this step ended: the next failure is of it, until [`Self::uncover`]. There, the
+    /// failures of its earlier tries end.
+    pub fn reply_of(&mut self, step: Step) {
+        self.failures.try_again(&step);
+        self.ended_step = Some(step);
     }
 
     /// The same value means that the failures never all ended between the two calls.
@@ -195,8 +215,10 @@ impl Notices {
 
     /// For a failure that waits with its Undo while another message shows.
     pub(crate) fn error_of_undo(&mut self, error: &str) {
-        self.error(error);
-        self.failures.end_with_next(error);
+        let step = self.ended_step.clone();
+        self.begin_failure();
+        self.failures.add_with_undo(error.to_owned(), step);
+        self.show_failures();
     }
 
     pub fn end_error(&mut self, error: &str) {
@@ -218,10 +240,7 @@ impl Notices {
     }
 
     pub fn refused(&mut self, tried: &Try, error: &str) {
-        self.end_dismissed();
-        if self.failures.is_empty() {
-            self.failures_since = self.given + 1;
-        }
+        self.begin_failure();
         self.failures.add_refused(tried, error);
         self.show_failures();
     }
@@ -233,6 +252,9 @@ impl Notices {
         if waits == Some(Wait::Kept) && self.over_busy && self.message.is_some() {
             self.covered.push(message);
             return;
+        }
+        if !is_error {
+            self.failures.next_comes();
         }
         if self.waits == Some(Wait::Kept)
             && let Some(covered) = self.message.take().filter(|covered| *covered != message)
@@ -251,6 +273,9 @@ impl Notices {
     pub fn begin_busy(&mut self, step: impl Into<Step>) {
         let step = step.into();
         self.failures.try_again(&step);
+        if step.is_quiet() {
+            return;
+        }
         let line = step.line();
         if !self.runs(line) {
             self.busy_over.push(line.to_owned());
@@ -265,6 +290,14 @@ impl Notices {
 
     pub fn end_busy(&mut self, step: impl Into<Step>) {
         let step = step.into();
+        self.end_line(&step);
+        self.reply_of(step);
+    }
+
+    fn end_line(&mut self, step: &Step) {
+        if step.is_quiet() {
+            return;
+        }
         let line = step.line();
         if self.busy.as_deref() == Some(line) {
             self.busy = self.busy_under.pop();
@@ -274,7 +307,6 @@ impl Notices {
         if !self.runs(line) {
             self.busy_over.retain(|over| over != line);
         }
-        self.ended_step = Some(step);
     }
 
     pub fn message_over_busy(&self) -> bool {
@@ -305,7 +337,11 @@ impl Notices {
 
     pub fn uncover(&mut self) -> bool {
         self.next_waits = None;
-        self.ended_step = None;
+        if let Some(step) = self.ended_step.take() {
+            self.end_dismissed();
+            self.failures.end_tried_again(&step);
+            self.show_rest();
+        }
         if self.busy.is_some() {
             return false;
         }
@@ -404,6 +440,14 @@ impl ViewState {
         self.notices.pending = self.notices.pending.saturating_sub(1);
         if let Some(busy) = busy {
             self.notices.end_busy(busy);
+        }
+    }
+
+    /// The check of a quit can have the reply already: [`Notices::reply_of`] tells how it ended.
+    pub fn end_awaited_call(&mut self, step: Option<&Step>) {
+        self.end_call(None::<Step>);
+        if let Some(step) = step {
+            self.notices.end_line(step);
         }
     }
 

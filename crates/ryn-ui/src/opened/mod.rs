@@ -428,7 +428,6 @@ impl LibraryWindow {
                     self.show_reader(reader, cx);
                 }
                 Attached::Comic(found) => {
-                    self.comic = None;
                     let reader =
                         cx.new(|cx| ComicView::new_as(backend, keep, found, settings, private, cx));
                     self.show_comic(reader, cx);

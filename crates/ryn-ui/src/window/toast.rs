@@ -395,9 +395,14 @@ impl LibraryWindow {
             && self.message_stays_hidden();
         if self.state.notices.uncover() || starts_again {
             self.hide_message_later(self.desk.message_seq, cx);
-        } else if self.state.notices.show_covered() {
+        } else if !self.holds_failures() && self.state.notices.show_covered() {
             self.message_shown(cx);
         }
+    }
+
+    /// The user sees them only after the book closes, and an Undo that waits shows before them.
+    fn holds_failures(&self) -> bool {
+        self.under_reader() && self.state.notices.has_failures()
     }
 
     fn drop_message(&mut self, cx: &mut Context<Self>) {

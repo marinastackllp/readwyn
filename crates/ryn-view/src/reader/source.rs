@@ -276,6 +276,12 @@ impl Notices {
         self.shown.take_if(|notice| notice.undo.is_some())?.undo
     }
 
+    /// Without those of an Undo ([`Self::take_undos`]).
+    pub fn take_failures(&mut self) -> Failures {
+        self.shown.take_if(|notice| notice.is_plain_failure());
+        std::mem::take(&mut self.failures)
+    }
+
     pub fn take_undos(&mut self) -> Vec<Notice> {
         let shown = self.shown.take_if(|notice| notice.undo.is_some());
         let mut undos = std::mem::take(&mut self.waiting);

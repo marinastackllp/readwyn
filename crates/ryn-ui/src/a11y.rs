@@ -158,15 +158,17 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
                 let _ = settings.update(cx, |view, _, cx| view.choice_sent(cx));
             });
         }
+        let tried = appearance_try(&before, &appearance);
         let library = crate::library_window(cx).filter(|_| settings.is_none());
         if let Some(library) = library {
             // The choice can come from an update of this window.
             cx.defer(move |cx| {
-                let _ = library.update(cx, |view, _, cx| view.store_setting(turn, cx, store));
+                let _ =
+                    library.update(cx, |view, _, cx| view.store_setting(tried, turn, cx, store));
             });
             return;
         }
-        let tried = crate::shared::settings_notices(cx).begin(appearance_try(&before, &appearance));
+        let tried = crate::shared::settings_notices(cx).begin(tried);
         crate::background::run_app(
             &backend,
             cx,

@@ -336,7 +336,9 @@ impl LibraryWindow {
                     return;
                 };
                 let shows_refusal = view.shows_refusal_of_quit();
-                view.state.notices.reply_of(step);
+                if let Some(step) = step {
+                    view.state.notices.reply_of(step);
+                }
                 let given = view.state.notices.given;
                 done(view, reply, cx);
                 let notices = &view.state.notices;

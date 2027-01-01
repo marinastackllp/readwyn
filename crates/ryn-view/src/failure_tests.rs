@@ -620,3 +620,27 @@ fn two_steps_that_fail_with_equal_words_show_one_time_and_end_one_by_one() {
     failures.dismiss_shown();
     assert!(failures.is_empty());
 }
+
+#[test]
+fn the_failure_with_an_undo_is_among_the_named_ones() {
+    for (before, shown, after) in [
+        (vec![], "Undo.", None),
+        (vec!["A.", "B."], "A. B. Undo.", None),
+        (
+            vec!["A.", "B.", "C."],
+            "A. B. Undo. And 1 more problem.",
+            Some("C."),
+        ),
+        (
+            vec!["A.", "B.", "C.", "D."],
+            "A. B. Undo. And 2 more problems.",
+            Some("C. D."),
+        ),
+    ] {
+        let mut failures = failures(&before);
+        failures.add_with_undo("Undo.".to_owned(), None);
+        assert_eq!(failures.text().as_deref(), Some(shown));
+        failures.dismiss_shown();
+        assert_eq!(failures.text().as_deref(), after, "{before:?}");
+    }
+}

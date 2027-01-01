@@ -226,10 +226,10 @@ impl LibraryWindow {
         let stores = open_stores(cx);
         let store = ryn_view::health::actions::begin_save_details(&stores, &library, request);
         self.store_result_before_quit(
-            Some(Step::of(
+            Step::of(
                 ryn_text::text!("health-fetch-saving-the-details"),
                 (&library, job),
-            )),
+            ),
             cx,
             store,
             move |view, reply, cx| match view

@@ -1,3 +1,4 @@
+use ryn_view::failure::Step;
 use ryn_view::reader::place::setting_not_saved;
 
 use super::*;
@@ -477,7 +478,8 @@ impl Library3dView {
         match crate::library_window(cx) {
             // The choice comes from an update of this window.
             Some(window) => cx.defer(move |cx| {
-                let _ = window.update(cx, |view, _, cx| view.store_setting(turn, cx, store));
+                let tried = Step::quiet("library-3d-controls", ()).into();
+                let _ = window.update(cx, |view, _, cx| view.store_setting(tried, turn, cx, store));
             }),
             None => background::send(&self.backend, cx, move |backend| store.run(backend)),
         }

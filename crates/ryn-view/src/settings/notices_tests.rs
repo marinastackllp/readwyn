@@ -148,3 +148,15 @@ fn the_refused_value_pressed_again_is_a_try_of_it() {
     notices.begin(again).saved();
     shows(&notices, "");
 }
+
+#[test]
+fn a_refused_value_that_is_refused_again_shows_only_the_new_reason() {
+    let notices = SettingsNotices::default();
+    notices
+        .begin(look(("light", "10"), ("dark", "10")))
+        .refused(DARK);
+    notices
+        .begin(look(("dark", "10"), ("dark", "10")))
+        .refused("The theme was not saved. No access.");
+    shows(&notices, "The theme was not saved. No access.");
+}

@@ -29,6 +29,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
+            Step::quiet("access-request", level),
             |reason| ryn_text::text!("server-request-not-sent", reason = reason),
             cx,
             Touched::default(),
@@ -342,9 +343,14 @@ impl LibraryWindow {
         let store = shared::open_stores(cx).begin_switch(move |backend| {
             held.run_then(backend, ryn_view::server::actions::use_this_mac)
         });
-        self.store_result_before_quit(None, cx, store, |view, switched, cx| {
-            switched.show(|connection| view.show_this_mac(connection, cx));
-        });
+        self.store_result_before_quit(
+            Step::quiet("server-switch", ()),
+            cx,
+            store,
+            |view, switched, cx| {
+                switched.show(|connection| view.show_this_mac(connection, cx));
+            },
+        );
     }
 
     fn show_this_mac(&mut self, connection: ApiResult<Connection>, cx: &mut Context<Self>) {
@@ -371,8 +377,10 @@ impl LibraryWindow {
         allow: bool,
         cx: &mut Context<Self>,
     ) {
+        let step = Step::quiet("pair-answer", &id);
         let answer = self.state.server.pair_answer(id, at, allow);
         self.store_change(
+            step,
             |reason| ryn_text::text!("server-not-loaded", reason = reason),
             cx,
             Touched::server(),

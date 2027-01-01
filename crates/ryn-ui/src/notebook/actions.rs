@@ -167,9 +167,10 @@ impl LibraryWindow {
         let Some(request) = self.begin_remove_words(index, cx) else {
             return;
         };
+        let step = Step::quiet("words-removal", &request.terms);
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
         let window = window.window_handle();
-        self.store_before_quit(None, already_said, cx, store, move |view, (), cx| {
+        self.store_before_quit(step, already_said, cx, store, move |view, (), cx| {
             view.words_removed(&request, cx);
             if refocus {
                 Self::after_update_in(window, cx, move |view, window, cx| {

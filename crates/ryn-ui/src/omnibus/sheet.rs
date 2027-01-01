@@ -218,28 +218,23 @@ impl LibraryWindow {
         let stores = open_stores(cx);
         let step = Step::of(text!("omnibus-merging"), (&library, &request.books));
         let store = ryn_view::omnibus::actions::begin_merge(&stores, library, request);
-        self.store_result_before_quit(
-            Some(step),
-            cx,
-            store,
-            move |view, result, cx| match result {
-                Ok(_) => {
-                    view.state.apply_merge_now(count, &title);
-                    view.refresh(cx);
+        self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
+            Ok(_) => {
+                view.state.apply_merge_now(count, &title);
+                view.refresh(cx);
+            }
+            Err(error) => {
+                if view.has_room_for_sheet(&asked) {
+                    view.omnibus.merge = sheet;
+                    view.omnibus.focus_sheet = true;
                 }
-                Err(error) => {
-                    if view.has_room_for_sheet(&asked) {
-                        view.omnibus.merge = sheet;
-                        view.omnibus.focus_sheet = true;
-                    }
-                    view.failure(
-                        error,
-                        |reason| ryn_text::text!("omnibus-not-merged", reason = reason),
-                        cx,
-                    );
-                }
-            },
-        );
+                view.failure(
+                    error,
+                    |reason| ryn_text::text!("omnibus-not-merged", reason = reason),
+                    cx,
+                );
+            }
+        });
     }
 
     pub fn merge_with_others(&mut self, cx: &mut Context<Self>) {
@@ -375,30 +370,25 @@ impl LibraryWindow {
         let asked = library.clone();
         let step = Step::of(text!("omnibus-splitting"), (&library, request.book));
         let store = ryn_view::omnibus::actions::begin_split(&open_stores(cx), library, request);
-        self.store_result_before_quit(
-            Some(step),
-            cx,
-            store,
-            move |view, result, cx| match result {
-                Ok(report) => {
-                    if view.state.apply_split_now(report, &title, removed) {
-                        view.go(Screen::Library, cx);
-                    }
-                    view.refresh(cx);
+        self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
+            Ok(report) => {
+                if view.state.apply_split_now(report, &title, removed) {
+                    view.go(Screen::Library, cx);
                 }
-                Err(error) => {
-                    if view.has_room_for_sheet(&asked) {
-                        view.omnibus.split = sheet;
-                        view.omnibus.focus_sheet = true;
-                    }
-                    view.failure(
-                        error,
-                        |reason| ryn_text::text!("omnibus-not-split", reason = reason),
-                        cx,
-                    );
+                view.refresh(cx);
+            }
+            Err(error) => {
+                if view.has_room_for_sheet(&asked) {
+                    view.omnibus.split = sheet;
+                    view.omnibus.focus_sheet = true;
                 }
-            },
-        );
+                view.failure(
+                    error,
+                    |reason| ryn_text::text!("omnibus-not-split", reason = reason),
+                    cx,
+                );
+            }
+        });
     }
 
     pub(crate) fn selection_more(&self, t: &Theme, cx: &mut Context<Self>) -> Div {

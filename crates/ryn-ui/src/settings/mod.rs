@@ -63,6 +63,7 @@ use window_size::{max_height, resize_keep_top};
 
 pub(crate) use appearance::appearance_try;
 pub use reader_apps::ReaderAppsView;
+pub(crate) use reading::reader_try;
 pub use service_key::ServiceKeyFields;
 
 actions!(readwyn_settings, [CloseSettings, Dismiss]);

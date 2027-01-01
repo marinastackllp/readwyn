@@ -465,22 +465,16 @@ impl LibraryWindow {
         let step = delete_step(&shown);
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
         let window = window.window_handle();
-        self.store_before_quit(
-            Some(step),
-            already_said,
-            cx,
-            store,
-            move |view, undo, cx| {
-                view.annotation_deleted(undo.target, undo.annotation, cx);
-                if refocus {
-                    Self::after_update_in(window, cx, |view, window, cx| {
-                        view.reload_annotations_then_focus(next, window, cx);
-                    });
-                } else {
-                    view.reload_annotations(cx);
-                }
-            },
-        );
+        self.store_before_quit(step, already_said, cx, store, move |view, undo, cx| {
+            view.annotation_deleted(undo.target, undo.annotation, cx);
+            if refocus {
+                Self::after_update_in(window, cx, |view, window, cx| {
+                    view.reload_annotations_then_focus(next, window, cx);
+                });
+            } else {
+                view.reload_annotations(cx);
+            }
+        });
     }
 
     fn shown_highlight(&self, index: usize) -> Option<UndoDelete> {
@@ -999,6 +993,7 @@ impl LibraryWindow {
             cx,
         );
         if let Some(entry) = self.desk.held.iter_mut().find(|entry| entry.id == id) {
+            entry.step = Step::quiet("removal", (&library, &books));
             entry.touched = Touched::whole_books(&library, books);
             entry.removes_from = Some(library);
         }
@@ -1025,7 +1020,7 @@ impl LibraryWindow {
         if on {
             self.call(Some(step), failed, cx, work, done);
         } else {
-            self.store_change(failed, cx, Touched::default(), work, done);
+            self.store_change(step, failed, cx, Touched::default(), work, done);
         }
     }
 

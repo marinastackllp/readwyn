@@ -4,6 +4,7 @@ use gpui::{AppContext, Context, Entity, WeakEntity, Window};
 use ryn_api::{ApiResult, BookId, LibraryId};
 use ryn_library3d::Tier;
 use ryn_view::book::BookTarget;
+use ryn_view::failure::Step;
 use ryn_view::library3d::{PrepareReply, PrepareStart, ReadEnd, actions, state};
 use ryn_view::open_stores::OpenStore;
 use ryn_view::state::Screen;
@@ -188,7 +189,8 @@ impl LibraryWindow {
         store: OpenStore<ApiResult<()>>,
         cx: &mut Context<Self>,
     ) {
-        self.store_result_before_quit(None, cx, store, move |view, started, cx| {
+        let step = Step::quiet("materials", tier);
+        self.store_result_before_quit(step, cx, store, move |view, started, cx| {
             let error = started.clone().err();
             let has_reason = asked_by
                 .update(cx, |l3d, cx| l3d.download_answered(tier, started, cx))
