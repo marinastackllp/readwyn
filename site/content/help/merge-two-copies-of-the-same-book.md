@@ -13,7 +13,7 @@ If your library holds one book twice, for example an EPUB that you bought and a 
 2. Find the group of the book. Its label says how sure the match is, for example "Same edition", and what matches, for example "ISBN 9780141439549".
 3. Compare the books side by side: the formats, the size, the date added, the status, the highlights, and the shelves. If they are not the same book, click "Not duplicates" and stop here.
 4. Click "Combine copies…", then click "Keep this book" on the copy to keep. The other copy is removed when you combine them.
-5. If the kept book is at 0% and the other copy is further, the sheet shows "Progress". Choose the progress to keep, for example "Progress: 0%" or "Progress: 59%". The place in the book comes with it. Readwyn selects the one that you most likely want.
+5. If the kept book is at 0% and the other copy is further, choose the progress to keep under "Progress", for example "Progress: 59%". The place in the book comes with it.
 6. Under "Files", if both books have a file of one format, choose the file to keep: "From the kept book" or "From the other book".
 7. Read "The kept book gets", then click "Combine".
 

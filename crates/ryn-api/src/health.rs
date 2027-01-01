@@ -419,7 +419,7 @@ pub struct BookProgress {
 pub struct ProgressChoice {
     /// The kept book comes first.
     pub books: Vec<BookProgress>,
-    /// The book that the user most likely wants. Nothing but the choice of the user uses it.
+    /// The sheet selects it first.
     pub likely: BookId,
 }
 

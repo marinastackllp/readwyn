@@ -2,6 +2,7 @@
 title = "How to find and merge duplicate books without calibre"
 description = "Readwyn lists the books you hold twice under Library health, Duplicates. “Combine copies…” keeps one book and gives it the files, highlights and reads of the others."
 date = 2026-11-24
+updated = 2027-01-01
 authors = ["Siddharth Venu"]
 draft = false
 

@@ -394,7 +394,6 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
-/// It selects the first choice of the sheet, and the merge never uses it.
 fn seems_started_again(p: &Part) -> bool {
     let (open, closed): (Vec<_>, Vec<_>) = p.state.reads.iter().partition(|r| in_progress(r));
     let last_end = closed.iter().map(|read| read.finished).max();
@@ -443,21 +442,20 @@ fn chosen_progress<'a>(
     others: &'a [Part],
     chosen: Option<BookId>,
 ) -> ApiResult<Option<&'a Part>> {
-    match chosen {
-        Some(book) if book == kept.detail.row.id => Ok(None),
-        Some(book) => {
-            let mut with_progress = others.iter().filter(|p| p.state.percent_read.is_some());
-            let source = with_progress.find(|p| p.detail.row.id == book);
-            // Not UI text: an error for developers: the sheet offers only the books of the plan.
-            let error = || ApiError::invalid(format!("book {book} has no progress in the merge"));
-            source.map(Some).ok_or_else(error)
-        }
-        // The progress of a copy can change after the sheet asked for the plan.
-        None if progress_choice(kept, others).is_some() => Err(ApiError::invalid(text!(
-            "core-health-merge-progress-changed"
-        ))),
-        None => Ok(first_progress(kept, others)),
+    if chosen == Some(kept.detail.row.id) {
+        return Ok(None);
     }
+    let choice = progress_choice(kept, others);
+    let source = match (chosen, &choice) {
+        (None, None) => return Ok(first_progress(kept, others)),
+        (Some(book), Some(choice)) if choice.books.iter().any(|of| of.book == book) => {
+            others.iter().find(|p| p.detail.row.id == book)
+        }
+        _ => None,
+    };
+    // The progress of a copy can change after the sheet asked for the plan.
+    let changed = || ApiError::invalid(text!("core-health-merge-progress-changed"));
+    source.map(Some).ok_or_else(changed)
 }
 
 /// A merge never lowers the time read of the kept book. Without this rule, a short time of an

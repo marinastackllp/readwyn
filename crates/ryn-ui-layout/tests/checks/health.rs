@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::common;
 use crate::common::health::*;
 
@@ -598,6 +600,39 @@ fn the_merge_sheet_shows_the_choice_of_the_progress_only_if_the_plan_has_it() {
     assert_eq!(other.top() - own.top(), second.top() - first.top());
     assert_eq!(own.left(), first.left());
     assert!(other.bottom() < first.top(), "{other:?} above {first:?}");
+}
+
+#[test]
+fn a_screen_reader_says_the_place_and_the_reason_of_each_choice_of_the_progress() {
+    let mut cx = TestAppContext::single();
+    let mut fake = panel();
+    fake.merge_plan = Some(asks_for_the_progress(&[0.0, 59.0]));
+    let (_view, vcx) = open_health(&mut cx, fake);
+    press_button(vcx, "Combine copies");
+    let nodes = tree(vcx);
+    let reason =
+        "The kept book is at 0%, and another book is further. Choose the progress to keep.";
+    let groups = with_role(&nodes, Role::Group).into_iter();
+    let mut groups = groups.filter(|(_, name)| name == "Progress");
+    let (group, _) = groups.next().expect("the section is a group");
+    let mut inside = HashSet::new();
+    for id in group.children() {
+        collect_subtree(&nodes, *id, &mut inside);
+    }
+    let mut section = nodes.clone();
+    section.retain(|id, _| inside.contains(id));
+    let radios = with_role(&section, Role::RadioButton).into_iter();
+    let mut radios: Vec<_> = radios
+        .map(|(node, name)| (name, node.description().map(str::to_owned)))
+        .collect();
+    radios.sort();
+    let [own, other] = own_and_other(false).map(|(name, _)| name);
+    let said = |place| Some(format!("{place}. {reason}"));
+    assert_eq!(radios, [(own, said("1 of 2")), (other, said("2 of 2"))]);
+    let drawn = nodes
+        .values()
+        .filter(|node| [node.label(), node.value()].contains(&Some(reason)));
+    assert_eq!(drawn.count(), 0, "each radio button says the line");
 }
 
 #[test]

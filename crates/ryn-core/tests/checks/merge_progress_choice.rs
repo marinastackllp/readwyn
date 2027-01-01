@@ -118,6 +118,52 @@ fn a_merge_without_the_choice_is_refused_and_keeps_each_book() {
     }
 }
 
+#[test]
+fn a_choice_that_the_sheet_offers_no_more_is_refused_and_keeps_each_book() {
+    let (first, at_59, at_75, at_83) = ((0, 5), (2, 100), (3, 9), (3, 100));
+    // The book that moved after the sheet opened, where it is now, and the book that the user chose.
+    for (moved, now, chosen, works) in [
+        (0, Some(at_83), 1, false),
+        (0, None, 1, false),
+        (1, Some(first), 1, false),
+        (1, Some(at_83), 1, true),
+        (0, Some(at_83), 0, true),
+        (1, Some(at_83), 0, true),
+    ] {
+        let case = format!("{moved} moved to {now:?}, {chosen} is chosen");
+        let env = Env::new();
+        let lib = env.home_library();
+        let books = ["Persuasion", "Emma", "Evelina"].map(|title| book(&env, &lib, title));
+        for (book, (chapter, offset)) in books.into_iter().zip([first, at_59, at_75]) {
+            env.read_to(&lib, book, chapter, offset);
+        }
+        let [kept, other, third] = books;
+        let plan = env.core.merge_plan(&lib, kept, &[other, third]).unwrap();
+        assert_eq!(plan.progress.unwrap().books.len(), 3, "setup: {case}");
+        match now {
+            Some((chapter, offset)) => drop(env.read_to(&lib, books[moved], chapter, offset)),
+            None => env.core.set_status(&lib, books[moved], Some(Read)).unwrap(),
+        }
+        let before = books.map(|book| percent(&env, &lib, book));
+        let merge = BookMerge {
+            keep: kept,
+            others: vec![other, third],
+            files: Vec::new(),
+            progress: Some(books[chosen]),
+        };
+        let merged = env.core.merge_duplicates(&lib, &merge);
+        assert_eq!(merged.is_ok(), works, "{case}: {merged:?}");
+        if works {
+            assert_eq!(percent(&env, &lib, kept), before[chosen], "{case}");
+        } else {
+            let error = merged.unwrap_err();
+            assert_eq!(error.kind, ErrorKind::Invalid, "{case}: {error}");
+            let after = books.map(|book| percent(&env, &lib, book));
+            assert_eq!(after, before, "{case}");
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Open,

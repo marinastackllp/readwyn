@@ -2217,6 +2217,24 @@ fn a_merge_after_a_sync_keeps_the_last_read_date_and_the_progress() {
 }
 
 #[test]
+fn a_synced_book_that_gets_the_file_of_a_copy_keeps_its_last_read_date() {
+    let book = PlacedBook::at(0.0);
+    let (env, lib) = (&book.env, &book.lib);
+    book.read_on_kobo(40, KOBO_DATES[1]);
+    env.sync(lib, SyncDirection::FromDevice);
+    book.turn_to(0.0);
+    let synced = (Some(40.0), KOBO_DATES[1].map(ts));
+    let row = book.row();
+    assert_eq!((row.percent_read, row.last_read), synced, "setup");
+    let text = crate::support::copies::paragraphs("lighthouse", 12);
+    let copy = env.added_text(lib, "Dune copy", &text, 3);
+    let file = Some((ryn_api::Format::Epub, copy));
+    env.merge(lib, PlacedBook::DUNE, copy, file);
+    let row = book.row();
+    assert_eq!((row.percent_read, row.last_read), synced);
+}
+
+#[test]
 fn an_older_progress_of_a_kobo_starts_unticked_and_then_changes_nothing() {
     let book = PlacedBook::at(0.5);
     let before = book.row();
