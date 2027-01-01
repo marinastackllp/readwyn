@@ -2,8 +2,7 @@ use std::collections::HashSet;
 
 use ryn_api::{RefusedNote, refused_notes_copy_text};
 
-/// The typed notes that another computer refused. Their message is apart from `Notices`, where the
-/// next message takes the place of the last one.
+/// Apart from `Notices`, where the next message takes the place of the last one.
 #[derive(Debug, Clone, Default)]
 pub struct RefusedNotes {
     notes: Vec<RefusedNote>,
@@ -14,7 +13,6 @@ pub struct RefusedNotes {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RefusedNotesShown {
     pub message: String,
-    /// Each note without its line breaks.
     pub texts: Vec<String>,
     pub copy: String,
     pub ids: Vec<String>,

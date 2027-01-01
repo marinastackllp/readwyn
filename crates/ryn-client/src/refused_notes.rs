@@ -1,6 +1,3 @@
-//! The typed notes that the library of another computer refused, for example because the book is gone
-//! there. They wait in a file of this computer, and go to the library again when it can take them.
-
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -46,7 +43,6 @@ impl Entry {
         self.changes.iter().any(|change| change.mark == mark)
     }
 
-    /// The user typed the note of `change` over this one.
     fn is_under(&self, change: &HighlightChange) -> bool {
         change.note.is_none()
             || self.note.text.is_empty()
@@ -89,7 +85,6 @@ fn types_a_text(change: &Queued) -> bool {
     clean_note(note).is_some()
 }
 
-/// Gives the marks of the changes that are in an entry.
 fn add_refused(entries: &mut Vec<Entry>, refused: Vec<Entry>) -> HashSet<String> {
     for mut new in refused {
         let Some(Marked { mark, change }) = new.changes.first().cloned() else {
@@ -118,7 +113,6 @@ fn add_refused(entries: &mut Vec<Entry>, refused: Vec<Entry>) -> HashSet<String>
     changes.map(|change| change.mark.clone()).collect()
 }
 
-/// What the last try saw. A second try waits for a change of it.
 #[derive(PartialEq)]
 struct Tried {
     ids: Vec<String>,
@@ -178,7 +172,6 @@ impl Client {
         Ok(true)
     }
 
-    /// The user typed over a refused note, and the library took the new text.
     pub(crate) fn end_replaced_notes(&self, wired: &Arc<Wired>) -> ApiResult<()> {
         let Some((server_id, _)) = self.computer_of(wired) else {
             return Ok(());
@@ -198,7 +191,6 @@ impl Client {
         })
     }
 
-    /// `None`: the change is not one of a highlight.
     fn refused_entry(&self, refused: Marked, computer: &(String, String)) -> Option<Entry> {
         let (library, book) = refused.change.book();
         let copy = self.copy_of(library, book);
@@ -275,7 +267,6 @@ impl Client {
         Ok(())
     }
 
-    /// `false`: the library refuses the note still.
     fn send_refused_note(&self, wired: &Arc<Wired>, entry: &Entry) -> ApiResult<bool> {
         let mut took = false;
         for Marked { mark, change } in &entry.changes {

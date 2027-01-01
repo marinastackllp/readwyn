@@ -47,7 +47,6 @@ impl Pair {
         }
     }
 
-    /// `b` types while `a` is away. `meanwhile` runs on `a` before the two meet again.
     fn type_offline(
         &self,
         type_on_b: impl FnOnce(),
@@ -110,7 +109,6 @@ fn a_note_of_a_book_that_the_other_mac_removed_stays_until_the_user_ends_it() {
     let books = pair.b.client.take_refused_books().unwrap();
     assert!(books.iter().all(|book| book.only_notes), "{books:?}");
 
-    // The app ends and starts again while the message shows.
     let next_start = pair.b.another_client();
     let notes = next_start.refused_notes().unwrap();
     let [note] = notes.as_slice() else {
@@ -299,7 +297,6 @@ fn two_texts_that_do_not_replace_each_other_both_stay_and_both_go_back() {
     let again = pair.type_offline(
         || {
             pair.update(&typed(TYPED, Some(SEEN)));
-            // Typed in another window, which shows the note of before.
             pair.update(&typed("From the other window.", Some(SEEN)));
         },
         |again| pair.remove_the_book(again),

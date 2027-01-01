@@ -100,7 +100,6 @@ pub enum Fault {
     AppStops,
 }
 
-/// As the client does it, for a computer that keeps no note.
 pub fn take_refused(offline: &Offline) -> Vec<Refused> {
     offline.settle_refused(|_| Ok(HashSet::new())).unwrap();
     offline.take_refused().unwrap()

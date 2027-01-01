@@ -22,7 +22,6 @@ type Of = (LibraryId, BookId, String);
 pub(crate) struct SentNotes {
     sent: Mutex<HashMap<Of, SentNote>>,
     refused: Mutex<HashMap<Of, HighlightChange>>,
-    /// For `settle_taken`.
     taken: Mutex<Vec<Queued>>,
 }
 

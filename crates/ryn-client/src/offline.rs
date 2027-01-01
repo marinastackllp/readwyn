@@ -2029,7 +2029,6 @@ impl Offline {
         self.write_lines(&file, &lines)
     }
 
-    /// As the flush sends it.
     pub(crate) fn send_again(
         &self,
         backend: &dyn Backend,
@@ -2206,12 +2205,11 @@ impl Offline {
     }
 }
 
-/// A change that the server refused.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Refused {
     #[serde(flatten)]
     pub change: Queued,
-    /// This computer keeps the change in a note. `None`: `settle_refused` did not get it yet.
+    /// `None`: `settle_refused` did not get it yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_note: Option<bool>,
 }
