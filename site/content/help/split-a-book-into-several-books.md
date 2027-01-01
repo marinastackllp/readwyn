@@ -27,6 +27,10 @@ Each new book gets the authors of the source book, and no cover. It starts witho
 
 With "Remove the source book" off, the source book stays, with its highlights, progress, and reads. With it on, the source book goes with them, and the library shows after the split.
 
+## If the split fails
+
+If Readwyn cannot save the new books, a message says why: "The book was not split." with the reason. If you quit Readwyn during the split, Readwyn waits for its end. If the split fails, Readwyn stays open with the message: split the book again, or quit again without the new books.
+
 ## The text before the first checked entry
 
 The text before the first checked entry is in no new book. The sheet says so, for example "Prelude comes before the first checked entry: it is in no new book." To keep the text of such an entry, check that entry too.

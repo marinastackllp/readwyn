@@ -120,7 +120,9 @@ fn the_end_of_the_app_stores_a_change_of_the_words() {
                     v.go(Screen::Notebook, cx);
                     v.set_notebook_view(NotebookView::Words, cx);
                 };
-                opened(cx, fake, stored, words, |v, cx| v.remove_word_group(0, cx))
+                let (view, vcx, stored) = opened(cx, fake, stored, words, |_, _| {});
+                view.update_in(vcx, |v, window, cx| v.remove_word_group_in(0, window, cx));
+                (view, vcx, stored)
             },
             "forlorn",
         ),
@@ -138,19 +140,20 @@ fn the_end_of_the_app_stores_a_change_of_the_words() {
     ]);
 }
 
+pub fn library_with_shelves() -> Fake {
+    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    fake.facets.shelves = vec![value("Victorian", 18)];
+    fake.facets.smart_shelves = vec![short_reads()];
+    fake
+}
+
 #[test]
 fn the_end_of_the_app_stores_a_change_of_a_shelf() {
-    fn library() -> Fake {
-        let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-        fake.facets.shelves = vec![value("Victorian", 18)];
-        fake.facets.smart_shelves = vec![short_reads()];
-        fake
-    }
     each_ends_with_its_store_one_time(&[
         (
             "a new smart shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.smart_saved, |saved| saved.1.clone());
                 let form: Act = |v, cx| {
                     v.open_smart_form(SmartForm::with("Soon", short_reads().rules), cx);
@@ -162,7 +165,7 @@ fn the_end_of_the_app_stores_a_change_of_a_shelf() {
         (
             "a deleted smart shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.smart_removed, String::clone);
                 let form: Act = |v, cx| v.edit_smart_shelf(&short_reads(), cx);
                 opened(cx, fake, stored, form, |v, cx| v.delete_smart_shelf(cx))
@@ -172,7 +175,7 @@ fn the_end_of_the_app_stores_a_change_of_a_shelf() {
         (
             "a renamed shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.shelves_renamed, |(_, name)| name.clone());
                 let form: Act = |v, cx| {
                     let mut form = SmartForm::of_hand_shelf("Victorian");
@@ -186,7 +189,7 @@ fn the_end_of_the_app_stores_a_change_of_a_shelf() {
         (
             "a deleted shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.shelves_removed, String::clone);
                 let form: Act = |v, cx| v.edit_hand_shelf("Victorian", cx);
                 opened(cx, fake, stored, form, |v, cx| v.delete_smart_shelf(cx))
@@ -333,6 +336,23 @@ fn the_end_of_the_app_stores_a_repair_of_library_health() {
             "covers: 1",
         ),
     ]);
+}
+
+#[test]
+fn the_end_of_the_app_waits_for_a_merge() {
+    each_ends_with_its_store_one_time(&[(
+        "Merge into one book",
+        |cx| {
+            let fake = Fake::new(numbered_books(2));
+            let stored = list_of(&fake.merges, |merge| merge.title.clone());
+            let select: Act = |v, cx| {
+                v.state.selection.select_all(&[BookId(1), BookId(2)]);
+                v.open_merge(cx);
+            };
+            opened(cx, fake, stored, select, |v, cx| v.merge_now(cx))
+        },
+        "Book 1 & Book 2",
+    )]);
 }
 
 #[test]

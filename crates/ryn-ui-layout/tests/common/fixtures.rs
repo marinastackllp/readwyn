@@ -7,6 +7,7 @@ pub struct Devices {
     pub connected: Arc<Mutex<Vec<DeviceInfo>>>,
     pub known: Mutex<Vec<KnownDevice>>,
     pub renamed: Renames,
+    pub rename_fails: Arc<Mutex<bool>>,
     pub ejected: Arc<Mutex<usize>>,
 }
 
@@ -16,6 +17,7 @@ impl Devices {
             connected: Arc::new(Mutex::new(connected)),
             known: Mutex::new(vec![record()]),
             renamed: Arc::default(),
+            rename_fails: Arc::default(),
             ejected: Arc::default(),
         }
     }
@@ -64,6 +66,9 @@ impl ryn_api::PartialBackend for Devices {
         Ok(self.known.lock().unwrap().clone())
     }
     fn rename_device(&self, key: &str, name: Option<&str>) -> ApiResult<()> {
+        if *self.rename_fails.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
         self.renamed
             .lock()
             .unwrap()
@@ -371,6 +376,19 @@ pub fn libra_kobo() -> DeviceInfo {
 
 pub fn middlemarch() -> Fake {
     Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))])
+}
+
+pub fn finished_middlemarch() -> BookDetail {
+    let mut read = detail(row(1, "Middlemarch", &["George Eliot"]));
+    read.row.status = Some(ReadingStatus::Read);
+    read.reads = vec![ReadRecord {
+        number: 1,
+        started: None,
+        finished: Timestamp::parse_rfc3339("2026-10-12T12:00:00Z"),
+        outcome: ReadOutcome::Finished,
+        rating: None,
+    }];
+    read
 }
 
 pub fn middlemarch_on_shelves() -> Fake {

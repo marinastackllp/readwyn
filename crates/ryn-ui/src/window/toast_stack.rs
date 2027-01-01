@@ -7,15 +7,11 @@ use crate::window::prelude::*;
 pub(crate) const HELD_FOR: Duration = Duration::from_secs(5);
 pub(crate) const TOAST_GAP: f32 = 8.;
 
-struct HeldResults {
-    results: Vec<ApiResult<()>>,
-    same_server: bool,
-}
-
 #[derive(Default)]
 pub(crate) struct HeldBeforeCall {
-    runs: Vec<OpenStore<ApiResult<()>>>,
-    ended: Option<oneshot::Sender<HeldResults>>,
+    runs: Vec<StoreAtEnd>,
+    /// Gets true if the server is the same after the call.
+    ended: Option<oneshot::Sender<bool>>,
 }
 
 impl HeldBeforeCall {
@@ -28,16 +24,15 @@ impl HeldBeforeCall {
             return call(backend);
         };
         let before = backend.connection();
-        let results = self.runs.iter().map(|run| run.store(backend)).collect();
+        for run in &self.runs {
+            run.run_with_older(backend);
+        }
         let answer = call(backend);
         let same_server = matches!(
             (before, backend.connection()),
             (Ok(before), Ok(now)) if !now.is_other_server_than(&before)
         );
-        let _ = ended.send(HeldResults {
-            results,
-            same_server,
-        });
+        let _ = ended.send(same_server);
         answer
     }
 }
@@ -78,6 +73,14 @@ impl LibraryWindow {
         for entry in &mut self.desk.held {
             entry.hovered = true;
         }
+    }
+
+    pub(super) fn end_oldest_held(&mut self, cx: &mut Context<Self>) -> bool {
+        let oldest = self.desk.held.first().map(|entry| entry.id);
+        if let Some(id) = oldest {
+            self.end_held(id, cx);
+        }
+        oldest.is_some()
     }
 
     pub(super) fn begin_held_at_end(&mut self, stores: &OpenStores) {
@@ -123,7 +126,7 @@ impl LibraryWindow {
         };
         let store = open_stores(cx).begin_change_without_limit(entry.touched, entry.run);
         let done = entry.done;
-        self.store_result(None, cx, store, move |view, result: ApiResult<()>, cx| {
+        self.store_result_before_quit(None, cx, store, move |view, result, cx| {
             view.held_ended(done, result, cx);
             view.refresh(cx);
         });
@@ -167,29 +170,29 @@ impl LibraryWindow {
             return HeldBeforeCall::default();
         }
         let stores = open_stores(cx);
-        let (runs, dones): (Vec<_>, Vec<_>) = ids
-            .into_iter()
-            .filter_map(|id| self.take_held(id))
-            .map(|entry| {
-                (
-                    stores.begin_change_without_limit(entry.touched, entry.run),
-                    entry.done,
-                )
-            })
-            .unzip();
-        let (ended, results) = oneshot::channel();
-        cx.spawn(async move |this, cx| {
-            let Ok(HeldResults {
-                results,
-                same_server,
-            }) = results.await
+        let mut runs = Vec::new();
+        for id in ids {
+            let Some(HeldEntry {
+                touched, run, done, ..
+            }) = self.take_held(id)
             else {
+                continue;
+            };
+            let store = stores.begin_change_without_limit(touched, run);
+            runs.push(self.quit_waits_for(store, move |view, result, cx| {
+                view.held_ended(done, result, cx)
+            }));
+        }
+        let (ended, same_server) = oneshot::channel();
+        let stored = runs.clone();
+        cx.spawn(async move |this, cx| {
+            let Ok(same_server) = same_server.await else {
                 return;
             };
             let _ = this.update(cx, |view, cx| {
                 view.take_reply(cx, |view, cx| {
-                    for (done, result) in dones.into_iter().zip(results) {
-                        view.held_ended(done, result, cx);
+                    for store in &stored {
+                        view.awaited_store_ended(store, cx);
                     }
                     // Another server does not have the library that the window still shows.
                     if same_server {

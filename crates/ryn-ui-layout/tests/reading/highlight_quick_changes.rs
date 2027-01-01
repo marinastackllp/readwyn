@@ -226,7 +226,7 @@ fn in_window(
             editor.update(cx, |editor, cx| editor.set_text(text, cx));
             v.save_annotation(index, window, cx);
         }
-        (Delete, Some(index)) => v.delete_annotation(index, cx),
+        (Delete, Some(index)) => v.delete_annotation_in(index, window, cx),
         (Undo, None) => v.undo_delete(cx),
         _ => unreachable!("{change:?} of a highlight at {index:?} is no change of the page"),
     }

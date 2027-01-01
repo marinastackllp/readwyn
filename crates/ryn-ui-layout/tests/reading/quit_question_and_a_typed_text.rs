@@ -272,7 +272,9 @@ fn the_note_of_a_highlight_that_the_user_deletes_after_the_question_leaves_the_d
     type_note(&view, vcx, TYPED);
     ask_about_the_import_and_stay(&computer, &view, vcx);
     assert_eq!(computer.waiting(), typed());
-    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
     assert_eq!(computer.waiting(), []);
 }
 

@@ -342,7 +342,7 @@ impl LibraryWindow {
         let store = shared::open_stores(cx).begin_switch(move |backend| {
             held.run_then(backend, ryn_view::server::actions::use_this_mac)
         });
-        self.store_result(None, cx, store, |view, switched, cx| {
+        self.store_result_before_quit(None, cx, store, |view, switched, cx| {
             switched.show(|connection| view.show_this_mac(connection, cx));
         });
     }

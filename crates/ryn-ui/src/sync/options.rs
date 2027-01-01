@@ -19,7 +19,7 @@ impl LibraryWindow {
         let orders = store_orders(cx).device_options.clone();
         let store = begin_device_option(&open_stores(cx), &orders, chosen.clone());
         let order = orders.of(chosen.key.as_deref());
-        self.store_result(None, cx, store, move |view, stored, cx| {
+        self.store_result_before_quit(None, cx, store, move |view, stored, cx| {
             // A newer choice holds this one too, and its store shows how it ended.
             if order.is_storing() {
                 return;

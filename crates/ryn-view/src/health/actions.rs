@@ -11,7 +11,7 @@ use ryn_text::text;
 use super::fetch::{BulkStart, SaveDetailsRequest};
 use super::{
     ApplyFixRequest, DuplicateMergeRequest, FindingsRequest, FixPreviewRequest, MergePlanRequest,
-    NotDuplicatesRequest, SaveFieldsRequest,
+    NotDuplicatesRequest,
 };
 use crate::failure::not_done;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
@@ -84,10 +84,6 @@ pub fn begin_ignore_finding(
     stores.begin_change_without_limit(touched, move |backend| {
         backend.ignore_finding(&library, book, check, ignored)
     })
-}
-
-pub fn save_health_fields(backend: &dyn Backend, request: &SaveFieldsRequest) -> ApiResult<()> {
-    request.store.store(backend)
 }
 
 pub fn load_fix_preview(

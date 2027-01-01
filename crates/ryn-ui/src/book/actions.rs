@@ -443,23 +443,6 @@ impl LibraryWindow {
         Some((editor, item.row.clone()))
     }
 
-    pub fn delete_annotation(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(shown) = self.shown_highlight(index) else {
-            return;
-        };
-        let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
-        self.store(
-            Some(ryn_text::text!("book-deleting-highlight")),
-            already_said,
-            cx,
-            store,
-            move |view, undo, cx| {
-                view.annotation_deleted(undo.target, undo.annotation, cx);
-                view.reload_annotations(cx)
-            },
-        );
-    }
-
     pub fn delete_annotation_in(
         &mut self,
         index: usize,
@@ -472,16 +455,18 @@ impl LibraryWindow {
             return;
         };
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
-        self.store_in(
+        let window = window.window_handle();
+        self.store_before_quit(
             Some(ryn_text::text!("book-deleting-highlight")),
             already_said,
-            window,
             cx,
             store,
-            move |view, undo, window, cx| {
+            move |view, undo, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 if refocus {
-                    view.reload_annotations_then_focus(next, window, cx);
+                    Self::after_update_in(window, cx, |view, window, cx| {
+                        view.reload_annotations_then_focus(next, window, cx);
+                    });
                 } else {
                     view.reload_annotations(cx);
                 }
@@ -792,11 +777,23 @@ impl LibraryWindow {
         result: ApiResult<()>,
         cx: &mut Context<Self>,
     ) {
+        let store = asked.store_at_end();
+        self.end_change(&store, cx, |view, cx| {
+            view.take_field_change(asked, result, cx);
+        });
+    }
+
+    fn take_field_change(
+        &mut self,
+        asked: FieldChangeRequest,
+        result: ApiResult<()>,
+        cx: &mut Context<Self>,
+    ) {
         let shows_refusal = self.shows_refusal_of_quit();
         let refused = self.state.refused_field_changes();
         let applied = self.state.apply_field_change(&asked, result);
         if self.state.refused_field_changes() != refused {
-            self.field_change_refused(shows_refusal, cx);
+            self.change_refused(shows_refusal, cx);
         }
         match applied {
             FieldChangeApplied::Confirmed => {

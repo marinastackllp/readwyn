@@ -792,7 +792,7 @@ impl LibraryWindow {
         let said = ryn_view::book::highlights::colour_saved(colour);
         let stores = open_stores(cx);
         let store = ryn_view::book::actions::begin_highlight_edit(&stores, &picked, target, edit);
-        self.store(None, already_said, cx, store, move |view, _, cx| {
+        self.store_before_quit(None, already_said, cx, store, move |view, _, cx| {
             view.say_in_highlights(said, cx);
             view.reload_annotations(cx)
         });
@@ -907,7 +907,7 @@ impl LibraryWindow {
         };
         self.drop_message(cx);
         let store = ryn_view::book::actions::begin_undo_delete(&open_stores(cx), undo.clone());
-        self.store_result(
+        self.store_result_before_quit(
             Some(ryn_text::text!("book-restoring-highlight")),
             cx,
             store,

@@ -753,6 +753,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn set_available_offline(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("offline {}: {on}", book.0))
     }
     fn answer_access_request(
@@ -762,9 +763,11 @@ impl ryn_api::PartialBackend for Fake {
         level: Level,
         _: Timestamp,
     ) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("access {id}: {allow} {level:?}"))
     }
     fn remember_folder(&self, folder: &std::path::Path, with: FolderUse) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("folder {}: {with:?}", folder.display()))
     }
     fn close_language_offer(&self, language: &str) -> ApiResult<()> {
@@ -772,9 +775,11 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("no offer of {language}"))
     }
     fn dismiss_crash_report(&self, report: &CrashReport) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no {}", report.path.display()))
     }
     fn remove_audiobook(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no audiobook {}", book.0))
     }
     fn download_library_3d_materials(&self, tier: &str) -> ApiResult<()> {
@@ -802,6 +807,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn remove_smart_shelf(&self, _: &LibraryId, id: &str) -> ApiResult<()> {
+        self.saves()?;
         self.smart_removed.lock().unwrap().push(id.to_owned());
         Ok(())
     }
@@ -812,6 +818,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn remove_shelf(&self, _: &LibraryId, shelf: &str) -> ApiResult<()> {
+        self.saves()?;
         self.shelves_removed.lock().unwrap().push(shelf.to_owned());
         Ok(())
     }
@@ -835,6 +842,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.card.lock().unwrap().clone())
     }
     fn close_year_review_card(&self, library: &LibraryId, year: i32) -> ApiResult<()> {
+        self.saves()?;
         self.closed_cards
             .lock()
             .unwrap()
@@ -851,6 +859,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(now)
     }
     fn dismiss_update(&self, kind: UpdateKind, version: &str) -> ApiResult<()> {
+        self.saves()?;
         self.dismissed
             .lock()
             .unwrap()
@@ -877,6 +886,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn answer_request(&self, id: &str, _: Timestamp, allow: bool, level: Level) -> ApiResult<()> {
+        self.saves()?;
         self.requests_answered
             .lock()
             .unwrap()
@@ -890,6 +900,7 @@ impl ryn_api::PartialBackend for Fake {
         self.connection()
     }
     fn use_this_mac(&self) -> ApiResult<Connection> {
+        self.saves()?;
         self.connection()
     }
     fn forget_server(&self, server_id: &str) -> ApiResult<Connection> {
@@ -1313,6 +1324,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn remove_book(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.saves()?;
         self.call_order.lock().unwrap().push("remove_book");
         self.removals
             .lock()
@@ -1321,6 +1333,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn remove_books(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.saves()?;
         self.removals
             .lock()
             .unwrap()
@@ -1508,6 +1521,7 @@ impl ryn_api::PartialBackend for Fake {
         ))
     }
     fn disconnect_service(&self, service: &str) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no {service}"))
     }
     fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
@@ -1520,6 +1534,7 @@ impl ryn_api::PartialBackend for Fake {
         unsupported()
     }
     fn finish_connect(&self, service: &str) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("connected {service}"))
     }
     fn sync_service(
@@ -1840,6 +1855,7 @@ impl ryn_api::PartialBackend for Fake {
             return unsupported();
         }
         wait_for_others(&self.slow_highlight);
+        self.saves()?;
         let on_edit = self.on_highlight_edit.lock().unwrap().clone();
         if let Some(on_edit) = on_edit {
             on_edit(id);
@@ -1938,6 +1954,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         wait_for_others(&self.slow_delete);
+        self.saves()?;
         if *self.delete_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -1957,6 +1974,7 @@ impl ryn_api::PartialBackend for Fake {
         annotation: &Annotation,
     ) -> ApiResult<()> {
         wait_for_others(&self.slow_restore);
+        self.saves()?;
         if *self.restore_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -2016,6 +2034,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn remove_words(&self, terms: &[String]) -> ApiResult<()> {
+        self.saves()?;
         self.stores_bookmark_or_word()?;
         self.removed_words
             .lock()
@@ -2187,6 +2206,7 @@ impl ryn_api::PartialBackend for Fake {
         check: ryn_api::health::Check,
         ignored: bool,
     ) -> ApiResult<()> {
+        self.saves()?;
         let list = if ignored {
             &self.ignored
         } else {
@@ -2208,9 +2228,11 @@ impl ryn_api::PartialBackend for Fake {
         self.saves()
     }
     fn set_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("not duplicates: {}", books.len()))
     }
     fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {
+        self.saves()?;
         self.stores(format!("covers: {}", books.len()))
             .map(|()| AppliedFound {
                 saved: 1,
@@ -2222,6 +2244,7 @@ impl ryn_api::PartialBackend for Fake {
         _: JobId,
         picks: &[ryn_api::health::FieldPick],
     ) -> ApiResult<AppliedFound> {
+        self.saves()?;
         self.stores(format!("details: {}", picks.len()))
             .map(|()| AppliedFound {
                 saved: 1,
