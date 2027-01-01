@@ -117,6 +117,24 @@ fn a_quit_after_settings_closed_stops_with_the_message_in_the_library() {
     }
 }
 
+#[test]
+fn a_quit_after_the_sheet_of_a_key_closed_stops_with_the_message_in_settings() {
+    for (ticks, (choice, what)) in [(1000, SERVICES[1]), (0, SERVICES[2])] {
+        let mut cx = gpui::TestAppContext::single();
+        let (_, settings, _) = opened_with_a_full_disk(&mut cx);
+        let cancelled = settings.update(&mut cx, |view, window, cx| {
+            choice(view, window, cx);
+            view.close_service_key(cx);
+        });
+        cancelled.unwrap();
+        assert_eq!(quit_with_check_in(ticks, &mut cx), 0, "{what}");
+        let said = settings
+            .read_with(&cx, |view, _| in_settings(view))
+            .unwrap();
+        assert_eq!(said, [not_done(what)]);
+    }
+}
+
 type End = fn(&Library, &mut gpui::TestAppContext) -> bool;
 
 const ENDS: [(&str, End); 4] = [
