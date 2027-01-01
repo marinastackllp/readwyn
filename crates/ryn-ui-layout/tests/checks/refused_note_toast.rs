@@ -138,6 +138,12 @@ fn the_keyboard_and_a_screen_reader_reach_the_note_and_its_buttons() {
     press(vcx, "enter");
     assert_eq!(*kept.lock().unwrap(), []);
     assert!(!shows(vcx));
+    let search = (Role::TextInput, "Search titles, authors, series".to_owned());
+    assert_eq!(
+        focused(vcx),
+        Some(search),
+        "the library has the focus again"
+    );
 }
 
 #[test]
