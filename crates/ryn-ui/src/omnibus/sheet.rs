@@ -215,10 +215,12 @@ impl LibraryWindow {
         let count = request.books.len();
         let title = request.title.clone();
         let asked = library.clone();
-        self.call_result(
+        let stores = open_stores(cx);
+        let store = ryn_view::omnibus::actions::begin_merge(&stores, library, request);
+        self.store_before_quit(
             Some(text!("omnibus-merging")),
             cx,
-            move |backend| ryn_view::omnibus::actions::merge_now(backend, &library, &request),
+            store,
             move |view, result, cx| match result {
                 Ok(_) => {
                     view.state.apply_merge_now(count, &title);

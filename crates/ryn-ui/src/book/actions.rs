@@ -796,7 +796,7 @@ impl LibraryWindow {
         let refused = self.state.refused_field_changes();
         let applied = self.state.apply_field_change(&asked, result);
         if self.state.refused_field_changes() != refused {
-            self.field_change_refused(shows_refusal, cx);
+            self.change_refused(shows_refusal, cx);
         }
         match applied {
             FieldChangeApplied::Confirmed => {

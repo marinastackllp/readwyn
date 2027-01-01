@@ -5,6 +5,7 @@ use ryn_api::{
 
 use super::state::OpenSplitRequest;
 use crate::many::SelectionTarget;
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 pub fn open_merge(backend: &dyn Backend, target: &SelectionTarget) -> ApiResult<Vec<Option<u32>>> {
     target
@@ -20,6 +21,17 @@ pub fn merge_now(
     request: &MergeRequest,
 ) -> ApiResult<MergeReport> {
     backend.merge_books(library, request)
+}
+
+pub fn begin_merge(
+    stores: &OpenStores,
+    library: LibraryId,
+    request: MergeRequest,
+) -> OpenStore<ApiResult<MergeReport>> {
+    let touched = Touched::whole_books(&library, request.books.iter().copied());
+    stores.begin_change_without_limit(touched, move |backend| {
+        merge_now(backend, &library, &request)
+    })
 }
 
 pub fn open_split(backend: &dyn Backend, request: &OpenSplitRequest) -> ApiResult<SplitOutline> {

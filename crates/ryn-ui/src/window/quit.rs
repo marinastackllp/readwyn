@@ -5,7 +5,7 @@ use ryn_view::book::actions::send_field_changes;
 use ryn_view::edit::typed::KeptDetails;
 use ryn_view::import::{QuitStep, quit};
 use ryn_view::many::open_changes::{SelectionChange, send_selection_changes};
-use ryn_view::open_stores::{OpenStores, Touched};
+use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::LastPlace;
 use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes};
 
@@ -27,12 +27,21 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
 
 type Ended<T> = Vec<(T, ApiResult<()>)>;
 
+type TakeReply = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>)>;
+
+struct AwaitedStore {
+    store: StoreAtEnd,
+    is_refused: Box<dyn Fn() -> bool>,
+    take_reply: TakeReply,
+}
+
 #[derive(Default)]
 pub(crate) struct QuitCheck {
     /// The check of the typed texts that did not end in time. The quit waits for it.
     late: Option<Task<()>>,
-    /// The same for the changes of the fields of a book and of the selected books.
-    late_fields: Option<Task<()>>,
+    /// The same for the changes that the library can refuse.
+    late_changes: Option<Task<()>>,
+    awaited: Vec<AwaitedStore>,
     /// The message of a change that the library refused at a quit: a book shows it too.
     refusal: Option<String>,
     /// The user still wants the quit that waits for a late check.
@@ -172,7 +181,7 @@ impl LibraryWindow {
 
     /// The last question of a quit: after it, nothing can keep a typed text that no place takes.
     fn lost_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
-        if !self.fields_are_stored(window, cx) {
+        if !self.changes_are_stored(window, cx) {
             return QuitStep::Wait;
         }
         if self.quit_check.late.is_some() {
@@ -214,36 +223,43 @@ impl LibraryWindow {
     }
 
     /// The library can refuse a change, and only an open app can tell the user.
-    fn fields_are_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.quit_check.late_fields.is_some() {
+    fn changes_are_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.quit_check.late_changes.is_some() {
             self.quit_check.is_wanted = true;
             return false;
         }
+        self.end_each_held(cx);
+        let awaited = self.quit_check.awaited.iter();
+        let awaited: Vec<StoreAtEnd> = awaited.map(|one| one.store.clone()).collect();
         let fields = self.state.open_field_changes();
         let of_many = self.state.open_selection_changes();
-        if fields.is_empty() && of_many.is_empty() {
+        if fields.is_empty() && of_many.is_empty() && awaited.is_empty() {
             return true;
         }
         self.quit_check.is_wanted = true;
         let check =
             background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
+                for store in &awaited {
+                    store.run_with_older(backend);
+                }
                 (
+                    awaited,
                     send_field_changes(backend, fields),
                     send_selection_changes(backend, of_many),
                 )
             });
         match check {
             Ok(ended) => {
-                self.fields_ended(ended, cx);
+                self.changes_ended(ended, cx);
                 std::mem::take(&mut self.quit_check.is_wanted)
             }
             Err(late) => {
                 self.write_before_question(cx);
-                self.quit_check.late_fields = Some(cx.spawn_in(window, async move |this, cx| {
+                self.quit_check.late_changes = Some(cx.spawn_in(window, async move |this, cx| {
                     let ended = late.await;
                     let _ = this.update_in(cx, |view, window, cx| {
-                        view.quit_check.late_fields = None;
-                        view.fields_ended(ended, cx);
+                        view.quit_check.late_changes = None;
+                        view.changes_ended(ended, cx);
                         if view.quit_check.is_wanted {
                             view.quit_after_late_check(None, window, cx);
                         } else if view.shows_refusal_of_quit() {
@@ -257,23 +273,75 @@ impl LibraryWindow {
         }
     }
 
-    fn fields_ended(
+    fn changes_ended(
         &mut self,
-        (fields, of_many): (Ended<FieldChangeRequest>, Ended<SelectionChange>),
+        (awaited, fields, of_many): (
+            Vec<StoreAtEnd>,
+            Ended<FieldChangeRequest>,
+            Ended<SelectionChange>,
+        ),
         cx: &mut Context<Self>,
     ) {
         self.take_reply(cx, |view, cx| {
+            let (refused, stored): (Vec<_>, Vec<_>) =
+                awaited.iter().partition(|store| view.is_refused(store));
+            for store in stored {
+                view.awaited_store_ended(store, cx);
+            }
             for (asked, result) in fields {
                 view.field_change_ended(asked, result, cx);
             }
             for (change, result) in of_many {
                 view.selection_change_ended(&change, &result, cx);
             }
+            // Last: the message of a stored change must not hide a refusal.
+            for store in refused {
+                view.awaited_store_ended(store, cx);
+            }
         });
     }
 
+    pub(crate) fn quit_waits_for<T: Send + 'static>(
+        &mut self,
+        store: OpenStore<ApiResult<T>>,
+        done: impl FnOnce(&mut Self, ApiResult<T>, &mut Context<Self>) + 'static,
+    ) -> StoreAtEnd {
+        let awaited = store.without_reply();
+        let reply = store.clone();
+        self.quit_check.awaited.push(AwaitedStore {
+            store: awaited.clone(),
+            is_refused: Box::new(move || reply.is_refused()),
+            take_reply: Box::new(move |view, cx| {
+                let Some(reply) = store.take_reply() else {
+                    return;
+                };
+                let shows_refusal = view.shows_refusal_of_quit();
+                let is_refused = reply.is_err();
+                done(view, reply, cx);
+                if is_refused {
+                    view.change_refused(shows_refusal, cx);
+                }
+            }),
+        });
+        awaited
+    }
+
+    fn is_refused(&self, store: &StoreAtEnd) -> bool {
+        let mut awaited = self.quit_check.awaited.iter();
+        awaited.any(|one| one.store == *store && (one.is_refused)())
+    }
+
+    /// The call of the window and the check of a quit both come here: the first one takes the reply.
+    pub(crate) fn awaited_store_ended(&mut self, store: &StoreAtEnd, cx: &mut Context<Self>) {
+        let awaited = &mut self.quit_check.awaited;
+        if let Some(at) = awaited.iter().position(|one| one.store == *store) {
+            let ended = awaited.remove(at);
+            (ended.take_reply)(self, cx);
+        }
+    }
+
     /// A refusal ends the quit in each of its steps, also while the imports stop.
-    pub(crate) fn field_change_refused(&mut self, shows_refusal: bool, cx: &mut Context<Self>) {
+    pub(crate) fn change_refused(&mut self, shows_refusal: bool, cx: &mut Context<Self>) {
         let asks = self.state.quit_alert().is_some();
         let quits = asks || self.state.quit.stopping || self.quit_check.is_wanted;
         if quits || shows_refusal {
@@ -345,7 +413,7 @@ impl LibraryWindow {
     /// The app can go on after a write, and the user can type while the imports stop. Each frame calls
     /// it, because any change of a field draws one.
     pub(super) fn keep_disk_as_typed(&mut self, cx: &mut Context<Self>) {
-        let is_late = self.quit_check.late.is_some() || self.quit_check.late_fields.is_some();
+        let is_late = self.quit_check.late.is_some() || self.quit_check.late_changes.is_some();
         if is_late || self.state.quit.stopping || self.disk_can_have_texts(cx) {
             self.write_typed_texts(cx);
         }

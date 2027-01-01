@@ -1302,6 +1302,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn remove_book(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.saves()?;
         self.call_order.lock().unwrap().push("remove_book");
         self.removals
             .lock()
@@ -1310,6 +1311,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn remove_books(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.saves()?;
         self.removals
             .lock()
             .unwrap()
@@ -2199,6 +2201,7 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("not duplicates: {}", books.len()))
     }
     fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {
+        self.saves()?;
         self.stores(format!("covers: {}", books.len()))
             .map(|()| AppliedFound {
                 saved: 1,
@@ -2210,6 +2213,7 @@ impl ryn_api::PartialBackend for Fake {
         _: JobId,
         picks: &[ryn_api::health::FieldPick],
     ) -> ApiResult<AppliedFound> {
+        self.saves()?;
         self.stores(format!("details: {}", picks.len()))
             .map(|()| AppliedFound {
                 saved: 1,

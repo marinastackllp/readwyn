@@ -17,6 +17,8 @@ Join books when you want them as one book, for example the novels of a trilogy o
 6. Leave "Remove the merged books" unticked to keep the books, or tick it to remove them.
 7. Click "Merge 3 books" (the button counts the books). "Cancel" or Esc changes nothing.
 
+If Readwyn cannot save the new book, a message says why: "The books were not merged." with the reason. If you quit Readwyn during the merge, Readwyn waits for its end. If the merge fails, Readwyn stays open with the message: merge the books again, or quit again without the new book.
+
 {{<plate screen="merge-bar" alt="The library with two books selected, the selection bar at the foot, and its menu open with Merge into one book…, A new book from the 2 books, and Fetch missing details…." caption="Merge into one book… is in the … menu of the selection bar." system="help" w={1280} h={800} />}}
 
 {{<plate screen="merge" alt="The sheet Merge into one book: the cover, the two books in order, the title The Remains of the Day & Klara and the Sun, the authors, the series, and the checkboxes Start each book with its cover and Remove the merged books." caption="Set the order, the title, and the cover of the new book." system="help" w={1280} h={880} />}}

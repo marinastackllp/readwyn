@@ -336,6 +336,23 @@ fn the_end_of_the_app_stores_a_repair_of_library_health() {
 }
 
 #[test]
+fn the_end_of_the_app_waits_for_a_merge() {
+    each_ends_with_its_store_one_time(&[(
+        "Merge into one book",
+        |cx| {
+            let fake = Fake::new(numbered_books(2));
+            let stored = list_of(&fake.merges, |merge| merge.title.clone());
+            let select: Act = |v, cx| {
+                v.state.selection.select_all(&[BookId(1), BookId(2)]);
+                v.open_merge(cx);
+            };
+            opened(cx, fake, stored, select, |v, cx| v.merge_now(cx))
+        },
+        "Book 1 & Book 2",
+    )]);
+}
+
+#[test]
 fn the_end_of_the_app_stores_each_click_on_the_fields_that_count() {
     ryn_test_rules::own_process!();
     const FIELDS: Act = |v, cx| {

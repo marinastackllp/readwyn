@@ -686,7 +686,7 @@ impl LibraryWindow {
     ) {
         let shows_refusal = self.shows_refusal_of_quit();
         if self.state.end_selection_change(change, result) {
-            self.field_change_refused(shows_refusal, cx);
+            self.change_refused(shows_refusal, cx);
         }
     }
 
