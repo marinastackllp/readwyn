@@ -143,16 +143,19 @@ fn the_keyboard_and_a_screen_reader_reach_the_note_and_its_buttons() {
 
 #[test]
 fn a_long_note_and_many_notes_fit_a_small_window() {
+    ryn_test_rules::own_process!();
     long_notes_fit_a_small_window("en");
 }
 
 #[test]
 fn a_long_note_and_many_notes_fit_a_small_window_in_german() {
+    ryn_test_rules::own_process!();
     long_notes_fit_a_small_window("de");
 }
 
 #[test]
 fn a_long_note_and_many_notes_fit_a_small_window_in_tamil() {
+    ryn_test_rules::own_process!();
     long_notes_fit_a_small_window("ta");
 }
 
