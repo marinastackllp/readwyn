@@ -107,7 +107,7 @@ pub fn blank_page(pages: &[Arc<Page>], line: BlankLine) -> Option<usize> {
     is_blank(pages, index).then_some(index)
 }
 
-/// The page, and the place on it. After the end, the page is the count of the pages.
+/// The page, and the place on it.
 pub fn node_place(pages: &[Arc<Page>], at: ReadPoint) -> Option<(usize, usize)> {
     let (page, node) = match at.kind() {
         PointKind::Text => return text_place(pages, at.offset()),

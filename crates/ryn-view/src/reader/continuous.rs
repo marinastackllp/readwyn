@@ -128,7 +128,7 @@ impl ReaderModel {
                 return Reach::Go;
             }
             let scroll = |dy| self.scroll_or_jump(at, dy, by);
-            // A picture after the line stops a voice too, until it read the line: see `follow_voice`.
+            // Also for a voice: only `follow_voice` scrolls on over a picture after the last line.
             if let Some(dy) = self.scroll_to_end(chapter, offset, ReadBy::ScreenReader) {
                 return scroll(dy);
             }
