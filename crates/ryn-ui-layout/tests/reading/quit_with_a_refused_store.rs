@@ -246,6 +246,27 @@ fn a_stored_change_does_not_hide_the_change_that_the_library_refuses_at_the_same
 }
 
 #[test]
+fn two_refused_changes_show_one_time_each_beside_a_stored_change_at_the_same_quit() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(2)));
+    open_merge(&view, vcx);
+    view.update(vcx, |v, cx| {
+        hold(v, Err(ApiError::other("The disk is full.")), cx);
+        hold(v, Err(ApiError::other("The file is locked.")), cx);
+        // The last two send the first two before the merge.
+        for _ in 0..3 {
+            hold(v, Ok(()), cx);
+        }
+        v.merge_now(cx);
+    });
+    vcx.executor().set_block_on_ticks(1000..=1000);
+    view.update_in(vcx, |v, window, cx| v.request_quit(window, cx));
+    let both = "The disk is full. The file is locked.";
+    assert_eq!(message(&view, vcx).as_deref(), Some(both));
+    assert_eq!(vcx.cx.quits(), 0);
+}
+
+#[test]
 fn the_time_of_an_older_message_does_not_end_the_message_of_a_refused_change() {
     let mut cx = TestAppContext::single();
     let noted = anchored("tea", 5, 19, HighlightColor::Pink);
