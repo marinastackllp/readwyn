@@ -153,6 +153,16 @@ pub fn assert_linear<I, T>(
     input: impl Fn(usize) -> I,
     work: impl Fn(I) -> T,
 ) {
+    assert_linear_on(work_cpu_time, what, size, input, work);
+}
+
+fn assert_linear_on<I, T>(
+    clock: impl Fn() -> Duration,
+    what: &str,
+    size: usize,
+    input: impl Fn(usize) -> I,
+    work: impl Fn(I) -> T,
+) {
     const MOST: f64 = 8.0;
     // The load of the machine can slow one measure, but not each of them.
     const TRIES: usize = 3;
@@ -161,9 +171,9 @@ pub fn assert_linear<I, T>(
         let mut spent = Duration::ZERO;
         while spent < LEAST_MEASURE {
             let input = input(size);
-            let before = work_cpu_time();
+            let before = clock();
             let out = work(input);
-            spent += work_cpu_time().saturating_sub(before);
+            spent += clock().saturating_sub(before);
             drop(std::hint::black_box(out));
             runs += 1;
         }

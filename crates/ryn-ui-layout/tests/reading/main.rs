@@ -35,6 +35,7 @@ mod quit_while_a_change_of_the_library_is_open;
 mod quit_while_a_store_is_open;
 mod quit_while_importing;
 mod quit_with_a_refused_change_of_a_list;
+mod quit_with_a_refused_choice_of_the_3d_library;
 mod quit_with_a_refused_setting;
 mod quit_with_a_refused_store;
 mod quit_with_unsaved_details;
