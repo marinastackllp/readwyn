@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use ryn_api::health::{Check, DetailField, FieldPick, FixChange, FixField};
 use ryn_api::server::ChosenServer;
-use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
+use ryn_api::{ApiError, ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
@@ -917,6 +917,10 @@ impl OpenStore<ApiResult<()>> {
         // The reply stays: the check of a quit asks for it beside the call of the window.
         self.reply.lock().clone().unwrap_or(Ok(()))
     }
+
+    pub fn refusal(&self) -> Option<ApiError> {
+        self.reply.lock().clone()?.err()
+    }
 }
 
 #[derive(Clone)]
@@ -938,6 +942,29 @@ impl StoreAtEnd {
 
     pub fn run_with_older(&self, backend: &dyn Backend) {
         self.stores.run(self.id, RunBy::Call, backend);
+    }
+
+    fn is(&self, what: impl Fn(&Open) -> bool) -> bool {
+        let list = self.stores.0.list.lock();
+        list.position(self.id)
+            .is_some_and(|at| what(&list.open[at]))
+    }
+
+    /// The end of the app waits for it only for a time.
+    pub fn has_limit(&self) -> bool {
+        self.is(Open::has_limit)
+    }
+
+    pub fn is_let_go(&self) -> bool {
+        self.is(|open| open.is_let_go)
+    }
+
+    /// The end of the app does not wait for it any more.
+    pub fn let_go(&self) {
+        let mut list = self.stores.0.list.lock();
+        if let Some(at) = list.position(self.id) {
+            list.open[at].is_let_go = true;
+        }
     }
 }
 

@@ -1,6 +1,8 @@
 use gpui::{FocusHandle, KeyDownEvent};
 use ryn_api::{Accessibility, LargerText, PageTheme, ReaderSettings};
 use ryn_text::text;
+use ryn_view::open_stores::OpenStore;
+use ryn_view::store_order::StoreTurn;
 
 use super::*;
 
@@ -242,21 +244,27 @@ pub(crate) fn toggle(id: &str, cx: &mut App, reader: ReaderSettings) -> Option<R
 }
 
 impl SettingsWindow {
-    pub(crate) fn choice_sent(&mut self, cx: &mut Context<Self>) {
-        self.state.message = None;
-        cx.notify();
-    }
-
-    pub(crate) fn choice_stored(
+    pub(crate) fn store_choice(
         &mut self,
-        tried: &OpenTry,
-        stored: ApiResult<()>,
+        tried: OpenTry,
+        turn: StoreTurn,
+        store: OpenStore<ApiResult<()>>,
         cx: &mut Context<Self>,
     ) {
-        if self.take_result(tried, already_said, stored).is_some() {
-            self.note_applied();
-        }
-        cx.notify();
+        let (closed, last) = (tried.clone(), turn.clone());
+        self.store_before_quit(
+            cx,
+            store,
+            move |view, stored, _| {
+                if turn.is_newest() && view.take_result(&tried, already_said, stored).is_some() {
+                    view.note_applied();
+                }
+            },
+            move |stored| {
+                let shows = last.is_newest();
+                shows.then(|| after_close(&closed, already_said, stored, |()| None))?
+            },
+        );
     }
 
     pub(super) fn render_accessibility(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {

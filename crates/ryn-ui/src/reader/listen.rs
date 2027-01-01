@@ -2,7 +2,7 @@ use ryn_api::{ListenControl, ListenState, ListenStatus, ListenTurn, VoiceQuality
 use ryn_text::text;
 
 use ryn_view::download_line::DownloadLine;
-use ryn_view::listen::actions as listen;
+use ryn_view::listen::actions::{self as listen, ListenAfter};
 use ryn_view::listen::model::{self, SPEEDS};
 use ryn_view::listen::picker::PickerBook;
 use ryn_view::listen::reader::{self as reader_listen, ListenOffer};
@@ -676,25 +676,41 @@ impl ReaderView {
             .then(|| self.model.listen.begin_call());
         let then = turn.map(|turn| (turn, then));
         let store = library.map(|of| listen::begin_voice_of_book(&stores, of, book, voice));
-        let sets_book = store.is_some();
-        if sets_book {
-            self.model.listen.begin_store();
-        }
-        background::run_past_close(
-            &self.backend,
+        let Some(store) = store else {
+            self.call_result(
+                cx,
+                move |backend| listen::listen_after(backend, None, then),
+                move |view, after, cx| {
+                    view.voice_choice_ended(turn, after.reply, cx);
+                    true
+                },
+            );
+            return;
+        };
+        self.model.listen.begin_store();
+        let store = ViewStore::with_work(&store.clone(), ListenAfter::refused, move |backend| {
+            listen::listen_after(backend, Some(store), then)
+        });
+        self.store_past_close(
             cx,
-            move |backend| Some(listen::listen_after(backend, store, then)),
-            |view| !view.model.pages.closed,
+            store,
             move |view, after, cx| {
-                if sets_book {
-                    view.model.listen.end_store();
-                }
-                view.apply_voice_choice(turn, after.reply, cx);
-                view.refresh_book_voices(cx);
+                view.model.listen.end_store();
+                view.voice_choice_ended(turn, after.reply, cx);
                 cx.notify();
             },
             |after| Some(Change::SettingNotStored(after.stored.err()?.message)),
         );
+    }
+
+    fn voice_choice_ended(
+        &mut self,
+        turn: Option<ListenTurn>,
+        reply: ApiResult<Option<ListenState>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.apply_voice_choice(turn, reply, cx);
+        self.refresh_book_voices(cx);
     }
 
     /// `turn`: `None` if no voice needed the choice yet.

@@ -849,3 +849,13 @@ fn a_store_of_the_details_of_a_book_is_a_write_of_them_from_its_click_until_its_
         }
     }
 }
+
+#[test]
+fn the_end_of_the_app_does_not_wait_for_a_store_that_the_quit_let_go() {
+    let stores = OpenStores::default();
+    let store = stores.begin_change_without_limit(Touched::default(), |_| ());
+    store.without_reply().let_go();
+    stores.begin_end();
+    // Without the let-go, this waits without end: nothing runs the store.
+    assert!(!stores.wait_until_each_ended());
+}

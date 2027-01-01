@@ -61,7 +61,7 @@ pub use ryn_view::reader::model::{HighlightPopover, SpreadRef};
 
 use ryn_text::text;
 use ryn_view::failure::{already_said, not_done};
-use ryn_view::open_stores::{OpenStore, Touched};
+use ryn_view::open_stores::Touched;
 use ryn_view::reader::geometry::{HEAD_HEIGHT, NUMBER_HEIGHT};
 use ryn_view::reader::model::{LayoutKey, ReaderModel, ShownNumbers, Turn};
 use ryn_view::reader::{curl, layout, selection, turn};
@@ -73,6 +73,7 @@ use crate::input::{InputEvent, TextInput};
 use crate::shared::{Change, open_stores};
 use crate::theme::{self, Theme};
 use crate::ui::{self, Kind, Size, TextStyled};
+use crate::window::view_stores::{ShowsFailures, ViewStore, store_before_quit};
 use canvas::{GpuiMeasure, PageCanvas, PageColors};
 use curl::CurlStyle;
 use desk::{OwnCard, ReaderPaint, ReaderTasks, ReaderToast};
@@ -364,6 +365,12 @@ impl Focusable for ReaderView {
 
 fn color(value: theme::Rgba) -> Hsla {
     theme::color(value)
+}
+
+impl ShowsFailures for ReaderView {
+    fn failures_given(&self) -> u64 {
+        self.model.doc.failures_given()
+    }
 }
 
 impl ReaderView {
@@ -662,14 +669,14 @@ impl ReaderView {
     fn store_past_close<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
-        store: OpenStore<T>,
+        store: impl Into<ViewStore<T>>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         closed: impl FnOnce(T) -> Option<Change> + 'static,
     ) {
-        background::run_past_close(
+        store_before_quit(
             &self.backend,
             cx,
-            move |backend| store.run(backend),
+            store,
             |view| !view.model.pages.closed,
             done,
             closed,

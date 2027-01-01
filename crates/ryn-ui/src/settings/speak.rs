@@ -4,6 +4,7 @@ use ryn_view::listen::model::{self, RowAction, credit_line, speak_rows};
 use ryn_view::listen::sample::Sample;
 
 use crate::listen::sample_button;
+use crate::window::view_stores::ViewStore;
 
 use super::*;
 
@@ -233,12 +234,13 @@ impl SettingsWindow {
         let tried = self.begin_try(Setting::SpeakLanguage(&language));
         let closed = tried.clone();
         let store = listen::begin_add_language(&shared::open_stores(cx), language);
-        self.run_past_close(
+        let store = ViewStore::with_work(&store.clone(), Err, move |backend| {
+            let stored = store.store(backend);
+            stored.map(|()| listen::load_speak(backend, None))
+        });
+        self.store_before_quit(
             cx,
-            move |backend| {
-                let stored = store.store(backend);
-                Some(stored.map(|()| listen::load_speak(backend, None)))
-            },
+            store,
             move |view, reply, _| {
                 if let Some(speak) = view.take_result(&tried, voices_not_loaded, reply.flatten()) {
                     view.state.apply_speak(speak);

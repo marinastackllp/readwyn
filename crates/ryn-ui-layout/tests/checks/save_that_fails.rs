@@ -378,10 +378,14 @@ fn the_end_of_the_first_run_and_larger_text_of_the_menu_say_that_they_are_not_sa
 fn a_choice_that_settings_made_shows_its_error_only_there() {
     let mut cx = TestAppContext::single();
     let settings_cx = cx.clone();
-    let (library, library_cx, _) = full_disk(&mut cx, Fake::new(numbered_books(4)));
+    let (library, library_cx, saves_fail) = full_disk(&mut cx, Fake::new(numbered_books(4)));
+    let same_disk = Fake {
+        saves_fail,
+        ..middlemarch()
+    };
     let settings_cx = Box::leak(Box::new(settings_cx));
     let tab = ryn_view::settings::state::Tab::Accessibility;
-    let (_view, vcx) = open_settings(settings_cx, middlemarch(), tab);
+    let (_view, vcx) = open_settings(settings_cx, same_disk, tab);
     vcx.update(|window, _| window.activate_window());
     press(vcx, "tab");
     press(vcx, "right");

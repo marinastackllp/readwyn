@@ -75,6 +75,30 @@ fn two_parts() -> Fake {
 }
 
 #[test]
+fn a_quit_stops_with_the_message_of_the_voice_of_an_audiobook_that_the_library_refuses() {
+    a_quit_stops_with_the_message_of_each(&[(
+        || {
+            let fake = two_books();
+            fake.details.lock().unwrap()[1].narrated = true;
+            fake
+        },
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+            let heart = natural_voice("natural-heart", "Heart", "American");
+            let none = AudiobookState::None {
+                voice: Some(heart.clone()),
+                voices: vec![heart],
+                automatic: true,
+                kept: Some(12),
+            };
+            apply_audiobook(view, vcx, none);
+        },
+        |_, vcx| click(vcx, Role::Button, "Continue"),
+        "The setting was not saved. The disk is full.",
+    )]);
+}
+
+#[test]
 fn a_quit_stops_with_the_message_of_a_split_or_a_removed_audiobook_that_the_library_refuses() {
     a_quit_stops_with_the_message_of_each(&[
         (

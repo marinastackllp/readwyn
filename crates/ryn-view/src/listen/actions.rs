@@ -224,6 +224,17 @@ pub struct ListenAfter {
     pub reply: ApiResult<Option<ListenState>>,
 }
 
+impl ListenAfter {
+    /// The voice of the book was not stored.
+    pub fn refused(error: ApiError) -> Self {
+        let error = setting_not_saved(error);
+        ListenAfter {
+            stored: Err(error.clone()),
+            reply: Err(error),
+        }
+    }
+}
+
 pub fn listen_after(
     backend: &dyn Backend,
     voice_of_book: Option<OpenStore<ApiResult<()>>>,

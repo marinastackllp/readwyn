@@ -99,6 +99,16 @@ fn font_not_removed(error: ApiError) -> ApiError {
 }
 
 impl ReaderDoc {
+    /// Another number means that the reader shows a new failure.
+    pub fn failures_given(&self) -> u64 {
+        self.notices.failures_given() + self.font_errors_given
+    }
+
+    pub fn show_font_error(&mut self, message: String) {
+        self.font_error = Some(message);
+        self.font_errors_given += 1;
+    }
+
     pub fn clear_font_error(&mut self) {
         self.font_error = None;
     }
@@ -140,12 +150,12 @@ impl ReaderDoc {
                             if !new_files.is_empty() {
                                 applied.forget.push((id, new_files));
                             }
-                            self.font_error = Some(font_failed(&file, &reason));
+                            self.show_font_error(font_failed(&file, &reason));
                         }
                     }
                 }
                 Err(error) => {
-                    self.font_error = Some(font_failed(&file, &error.message));
+                    self.show_font_error(font_failed(&file, &error.message));
                 }
             }
         }

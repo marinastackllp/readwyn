@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use gpui::Context;
+use gpui::{AnyWindowHandle, App, Context};
 use ryn_api::{ApiResult, Backend};
 use ryn_view::failure::{Try, already_said, not_done};
 use ryn_view::open_stores::{OpenStore, Touched};
@@ -8,14 +8,25 @@ use ryn_view::reader::place::setting_not_saved;
 use ryn_view::settings::notices::OpenTry;
 use ryn_view::store_order::{StoreOrder, StoreTurn};
 
-use super::SettingsWindow;
+use super::{SettingsWindow, window};
 use crate::background;
 use crate::shared::{Change, READ_AGAIN_AFTER, StoreOrders, open_stores, store_orders};
+use crate::window::view_stores::{ShowsFailures, ViewStore, store_before_quit};
 
 pub(super) type Load = (
     &'static str,
     fn(&mut SettingsWindow, &mut Context<SettingsWindow>),
 );
+
+impl ShowsFailures for SettingsWindow {
+    fn failures_given(&self) -> u64 {
+        self.state.notices.given() + self.state.service_key.refusals_shown()
+    }
+
+    fn own_window(&self, cx: &App) -> Option<AnyWindowHandle> {
+        window(cx).map(AnyWindowHandle::from)
+    }
+}
 
 impl SettingsWindow {
     pub(super) fn load<T: Send + 'static>(
@@ -130,6 +141,28 @@ impl SettingsWindow {
         self.state.notices.begin(tried)
     }
 
+    pub(crate) fn store_before_quit<T: Send + 'static, I: IntoIterator<Item = Change>>(
+        &mut self,
+        cx: &mut Context<Self>,
+        store: impl Into<ViewStore<T>>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        closed: impl FnOnce(T) -> I + 'static,
+    ) {
+        self.state.message = None;
+        cx.notify();
+        store_before_quit(
+            &self.backend,
+            cx,
+            store,
+            |_| true,
+            |view, reply, cx| {
+                done(view, reply, cx);
+                cx.notify();
+            },
+            closed,
+        );
+    }
+
     pub(super) fn run_past_close<T: Send + 'static, I: IntoIterator<Item = Change>>(
         &mut self,
         cx: &mut Context<Self>,
@@ -175,7 +208,7 @@ impl SettingsWindow {
         closed: impl FnOnce(T) -> I + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
-        self.run_past_close(cx, move |backend| store.run(backend), done, closed);
+        self.store_before_quit(cx, store, done, closed);
     }
 
     /// The `store` puts the sentence of what was not done on its error.
@@ -195,7 +228,7 @@ impl SettingsWindow {
             }
         };
         let closed = move |reply| after_close(&of_closed, already_said, reply, told);
-        self.run_past_close(cx, move |backend| store.run(backend), done, closed);
+        self.store_before_quit(cx, store, done, closed);
     }
 
     /// A newer store holds this choice too, so only the newest one shows how it ended.

@@ -231,15 +231,22 @@ pub struct Notices {
     /// Without those of an Undo: each one waits with its button.
     failures: Failures,
     waiting: Vec<Notice>,
+    failures_given: u64,
 }
 
 impl Notices {
+    /// Another number means that a failure came, also with the same words.
+    pub fn failures_given(&self) -> u64 {
+        self.failures_given
+    }
+
     pub fn shown(&self) -> Option<&Notice> {
         self.shown.as_ref()
     }
 
     pub fn show(&mut self, mut notice: Notice) {
         let by_error = notice.error;
+        self.failures_given += u64::from(by_error);
         if notice.is_plain_failure() {
             self.failures.add(std::mem::take(&mut notice.text));
             notice.text = self.failures.text().unwrap_or_default();

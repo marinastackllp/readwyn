@@ -1,7 +1,6 @@
 use ryn_view::settings::devices as actions;
 
 use super::*;
-use crate::background;
 
 impl SettingsWindow {
     fn switch(
@@ -11,8 +10,6 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<Connection> + Send + 'static,
         done: impl FnOnce(&mut Self, Option<Connection>, &mut Context<Self>) + 'static,
     ) {
-        self.state.message = None;
-        cx.notify();
         let work = |backend: &dyn Backend| {
             work(backend).map_err(not_done(|reason| {
                 ryn_text::text!("server-connection-not-changed", reason = reason)
@@ -21,16 +18,13 @@ impl SettingsWindow {
         let store = shared::open_stores(cx).begin_switch(work);
         let tried = self.begin_try(tried);
         let closed = tried.clone();
-        background::run_past_close(
-            &self.backend,
+        self.store_before_quit(
             cx,
-            move |backend| store.run(backend),
-            |_| true,
+            store,
             move |view, switched, cx| {
                 switched.show(|connection| {
                     let connection = view.take_result(&tried, already_said, connection);
                     done(view, connection, cx);
-                    cx.notify();
                 });
             },
             move |switched| {

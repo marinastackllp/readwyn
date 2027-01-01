@@ -147,7 +147,7 @@ impl ReaderView {
                 view.add_font_files(files, cx)
             }
             Err(message) => {
-                view.model.doc.font_error = Some(message.to_owned());
+                view.model.doc.show_font_error(message.to_owned());
                 view.model.say(message);
                 cx.notify();
             }
@@ -170,6 +170,11 @@ impl ReaderView {
                     .apply_add_font_files(added, families, |font| {
                         crate::fonts::load_added(vec![font], cx)
                     });
+                if view.panels.text_row != Some(TextRow::Font)
+                    && let Some(why) = view.model.doc.font_error.take()
+                {
+                    view.model.doc.notices.show(source::Notice::failure(why));
+                }
                 for (id, new_files) in applied.forget {
                     view.forget_font(id, new_files, cx);
                 }

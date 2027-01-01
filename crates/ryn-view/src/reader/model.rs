@@ -59,6 +59,7 @@ pub struct ReaderDoc {
     pub retry: crate::settings::retry::Retry,
     pub chapter_numbers: HashMap<String, u32>,
     pub font_error: Option<String>,
+    pub(super) font_errors_given: u64,
 }
 
 pub struct ReaderPages {
@@ -237,6 +238,7 @@ impl ReaderModel {
                 retry: Default::default(),
                 chapter_numbers,
                 font_error: None,
+                font_errors_given: 0,
             },
             pages: ReaderPages {
                 chapters: HashMap::new(),

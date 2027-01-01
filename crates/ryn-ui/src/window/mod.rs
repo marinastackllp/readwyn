@@ -42,6 +42,7 @@ pub(crate) mod toast;
 pub(crate) use toast::Measured;
 mod toast_stack;
 pub(crate) use toast_stack::HeldBeforeCall;
+pub(crate) mod view_stores;
 
 actions!(readwyn_dialog, [CloseDialog, ReadPrivately]);
 
@@ -188,7 +189,8 @@ impl LibraryWindow {
                     ) {
                         window.activate_window();
                     }
-                    this.on_shared_change(change, cx)
+                    this.on_shared_change(change, cx);
+                    this.change_came(change);
                 },
             ),
             Self::watch_the_keys(window, cx),

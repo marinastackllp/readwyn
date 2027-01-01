@@ -23,9 +23,8 @@ use ryn_view::settings::actions as settings_actions;
 use ryn_view::settings::devices::{MacKind, mac_kind};
 use ryn_view::settings::notices::{OpenTry, Setting};
 use ryn_view::settings::state::{
-    self, Confirm, ConfirmCall, ConfirmRun, Confirmed, Editing, NameSave, NameSaved, Reload,
-    SettingsEscape, SettingsList, SettingsState, SharedChange, Tab, TabLoad, TickLoad,
-    confirm_text,
+    self, Confirm, ConfirmCall, ConfirmRun, Confirmed, Editing, NameSave, Reload, SettingsEscape,
+    SettingsList, SettingsState, SharedChange, Tab, TabLoad, TickLoad, confirm_text,
 };
 use ryn_view::store_order::StoreOrder;
 
@@ -1006,10 +1005,10 @@ impl SettingsWindow {
         });
         let closed = tried.clone();
         let store = settings_actions::begin_save_name(&shared::open_stores(cx), request);
-        self.run_past_close(
+        self.store_before_quit(
             cx,
-            move |backend| store.run(backend).map(Result::flatten),
-            move |view, saved: ApiResult<NameSaved>, cx| match saved {
+            store,
+            move |view, saved, cx| match saved.flatten() {
                 Ok(saved) => {
                     tried.saved();
                     view.run_reload(saved.reload(), cx)
@@ -1026,7 +1025,7 @@ impl SettingsWindow {
                 }
             },
             move |reply| {
-                after_close(&closed, already_said, reply, |saved| {
+                after_close(&closed, already_said, reply.flatten(), |saved| {
                     saved.reload().publish.map(shared_change)
                 })
             },
@@ -1890,6 +1889,10 @@ mod quit_stores_a_choice_tests;
 #[cfg(test)]
 #[path = "not_stored_after_close_tests.rs"]
 mod not_stored_after_close_tests;
+
+#[cfg(test)]
+#[path = "quit_with_a_refused_choice_tests.rs"]
+mod quit_with_a_refused_choice_tests;
 
 #[cfg(test)]
 #[path = "switch_keeps_the_server_of_a_change_tests.rs"]
