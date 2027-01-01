@@ -25,6 +25,18 @@ pub enum QueueRequest {
     Control(BookQueueControl),
 }
 
+impl QueueRequest {
+    pub fn starts_downloads(&self) -> bool {
+        use BookQueueControl::{Continue, TryAgain, TryAgainAll};
+        match self {
+            QueueRequest::Start { .. } => true,
+            QueueRequest::Control(control) => {
+                matches!(control, Continue | TryAgain(_) | TryAgainAll)
+            }
+        }
+    }
+}
+
 pub fn load_sources(backend: &dyn Backend) -> ApiResult<Vec<BookSource>> {
     backend.book_sources()
 }
@@ -58,6 +70,11 @@ pub fn load_queue(backend: &dyn Backend) -> ApiResult<BookQueue> {
 
 /// The queue after the request: the window shows the change without a wait for the next look.
 pub fn send_queue(backend: &dyn Backend, request: &QueueRequest) -> ApiResult<BookQueue> {
+    change_queue(backend, request)?;
+    queue_after(backend)
+}
+
+pub fn change_queue(backend: &dyn Backend, request: &QueueRequest) -> ApiResult<()> {
     match request {
         QueueRequest::Start {
             source,
@@ -68,7 +85,10 @@ pub fn send_queue(backend: &dyn Backend, request: &QueueRequest) -> ApiResult<Bo
     }
     .map_err(not_done(|reason| {
         text!("book-sources-queue-not-changed", reason = reason)
-    }))?;
+    }))
+}
+
+pub fn queue_after(backend: &dyn Backend) -> ApiResult<BookQueue> {
     backend.book_queue().map_err(not_done(|reason| {
         text!("book-sources-queue-not-loaded", reason = reason)
     }))

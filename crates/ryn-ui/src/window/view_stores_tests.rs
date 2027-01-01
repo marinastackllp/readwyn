@@ -30,7 +30,11 @@ const OF_THE_WINDOW: Await = |view, store| {
 };
 
 const OF_A_JOB: Await = |view, store| {
-    OF_THE_WINDOW(view, store);
+    view.quit_waits_for(store, None, |view, reply, cx| {
+        if reply.is_err() {
+            view.change_refused(false, cx);
+        }
+    });
     view.limit_last_awaited();
 };
 
@@ -38,31 +42,46 @@ fn of_the_voice() -> Touched {
     Touched::voice(&LibraryId("home".into()), BookId(1))
 }
 
-/// Two quits while the first of `count` stores hangs: how often the app ends, and how many of the
-/// other stores ran.
-fn quits_while_it_hangs(begin: Begin, awaits: Await, count: usize) -> (usize, usize) {
-    let mut cx = gpui::TestAppContext::single();
+fn opened(limit: Duration, cx: &mut gpui::TestAppContext) -> gpui::WindowHandle<LibraryWindow> {
     let backend: Arc<dyn Backend> = Arc::new(Nothing);
     cx.update(|cx| {
         crate::install(cx);
         crate::theme::apply(Appearance::default(), cx);
         crate::shared::set_backend(backend.clone(), cx);
-        crate::shared::set_open_stores(OpenStores::with_limit(LIMIT), cx);
+        crate::shared::set_open_stores(OpenStores::with_limit(limit), cx);
     });
     let library = cx.add_window(|window, cx| LibraryWindow::new(backend, window, cx));
     cx.run_until_parked();
+    cx.executor().set_block_on_ticks(0..=0);
+    library
+}
+
+fn offline() -> ApiResult<()> {
+    Err(ApiError::other("The other computer is offline."))
+}
+
+/// The other tasks run while it takes its time.
+fn takes(time: Duration, reply: ApiResult<()>, cx: &gpui::TestAppContext) -> Hangs {
     let executor = cx.executor();
+    Box::new(move |_| {
+        for _ in 0..20 {
+            executor.advance_clock(time / 20);
+            executor.run_until_parked();
+        }
+        reply
+    })
+}
+
+/// Two quits while the first of `count` stores hangs: how often the app ends, and how many of the
+/// other stores ran.
+fn quits_while_it_hangs(begin: Begin, awaits: Await, count: usize) -> (usize, usize) {
+    let mut cx = gpui::TestAppContext::single();
+    let library = opened(LIMIT, &mut cx);
+    let hangs = takes(10 * LIMIT, offline(), &cx);
     let stored = Arc::new(AtomicUsize::new(0));
     let begin_all = |view: &mut LibraryWindow, _: &mut Window, cx: &mut Context<LibraryWindow>| {
         let stores = crate::shared::open_stores(cx);
-        let hangs = move |_: &dyn Backend| {
-            for _ in 0..10 {
-                executor.advance_clock(LIMIT);
-                executor.run_until_parked();
-            }
-            Err(ApiError::other("The other computer is offline."))
-        };
-        awaits(view, begin(&stores, Box::new(hangs)));
+        awaits(view, begin(&stores, hangs));
         for _ in 1..count {
             let stored = stored.clone();
             let ends = move |_: &dyn Backend| {
@@ -73,7 +92,6 @@ fn quits_while_it_hangs(begin: Begin, awaits: Await, count: usize) -> (usize, us
         }
     };
     library.update(&mut cx, begin_all).unwrap();
-    cx.executor().set_block_on_ticks(0..=0);
     for _ in 0..2 {
         cx.update(|cx| cx.dispatch_action(&crate::Quit));
     }
@@ -108,5 +126,107 @@ fn a_quit_ends_with_a_change_that_hangs_if_the_end_of_the_app_does() {
         ("the start of a job", limited, OF_A_JOB, 1, (1, 0)),
     ] {
         assert_eq!(quits_while_it_hangs(begin, awaits, count), ended, "{what}");
+    }
+}
+
+/// The real time of the test is nothing beside it.
+const LONG: Duration = Duration::from_secs(1_000);
+
+/// A change hangs, then the user makes another one and quits. Gives the number of the half of a
+/// limit in which the app ends. Another quit comes at the start of the half `again`.
+fn end_of_a_quit(
+    (begin, limits, reply): (Begin, u32, ApiResult<()>),
+    again: Option<u32>,
+) -> Option<u32> {
+    let mut cx = gpui::TestAppContext::single();
+    let library = opened(LONG, &mut cx);
+    let (hangs, other) = (
+        takes(10 * LONG, offline(), &cx),
+        takes(limits * LONG, reply, &cx),
+    );
+    let store = library.update(&mut cx, |view, _, cx| {
+        let store = LIMITED(&crate::shared::open_stores(cx), hangs);
+        OF_A_VIEW(view, store.clone());
+        store.without_reply()
+    });
+    let (ended, test) = (Rc::new(Cell::new(None)), cx.clone());
+    let seen = ended.clone();
+    let user = cx.spawn(|cx| async move {
+        let other = |view: &mut LibraryWindow, _: &mut Window, cx: &mut Context<LibraryWindow>| {
+            OF_A_VIEW(view, begin(&crate::shared::open_stores(cx), other));
+        };
+        let _ = cx.update(|cx| library.update(cx, other));
+        for half in 0..16 {
+            if half == 0 || again == Some(half) {
+                let _ = cx.update(|cx| cx.dispatch_action(&crate::Quit));
+            }
+            cx.background_executor().timer(LONG / 2).await;
+            if test.quits() > 0 && seen.get().is_none() {
+                seen.set(Some(half));
+            }
+        }
+    });
+    store.unwrap().run(&Nothing);
+    user.detach();
+    ended.get()
+}
+
+const LIMITED: Begin = |stores, work| stores.begin_change(Touched::default(), work);
+const UNLIMITED: Begin = |stores, work| stores.begin_change_without_limit(of_the_voice(), work);
+
+#[test]
+fn a_quit_goes_on_without_a_change_that_hangs_after_a_later_one_ended() {
+    assert!(end_of_a_quit((UNLIMITED, 3, Ok(())), None).is_some());
+}
+
+#[test]
+fn a_quit_after_a_refusal_gives_a_change_that_hangs_its_time_again() {
+    assert_eq!(end_of_a_quit((LIMITED, 0, offline()), Some(5)), Some(6));
+}
+
+struct Player {
+    failures: u64,
+}
+
+impl ShowsFailures for Player {
+    fn failures_given(&self) -> u64 {
+        self.failures
+    }
+}
+
+#[test]
+fn only_a_refused_store_stops_a_quit_not_the_work_after_it() {
+    for (stored, quits) in [(Ok(()), 1), (offline(), 0)] {
+        let mut cx = gpui::TestAppContext::single();
+        let library = opened(LIMIT, &mut cx);
+        let other = takes(2 * LIMIT, Ok(()), &cx);
+        let player = cx.new(|_| Player { failures: 0 });
+        cx.update(|cx| {
+            let stores = crate::shared::open_stores(cx);
+            let other = LIMITED(&stores, other);
+            let store = LIMITED(&stores, Box::new(move |_| stored));
+            let _ = library.update(cx, |view, _, _| OF_A_VIEW(view, other));
+            let work = ViewStore::with_work(&store.clone(), Err, move |backend| {
+                store.store(backend)?;
+                offline()
+            });
+            player.update(cx, |_, cx| {
+                let failed = |player: &mut Player, reply: ApiResult<()>, _: &mut Context<_>| {
+                    player.failures += u64::from(reply.is_err());
+                };
+                store_before_quit(
+                    &(Arc::new(Nothing) as _),
+                    cx,
+                    work,
+                    |_| true,
+                    failed,
+                    |_| None,
+                );
+            });
+        });
+        cx.update(|cx| cx.dispatch_action(&crate::Quit));
+        cx.run_until_parked();
+        let failures = player.read_with(&cx, |player, _| player.failures);
+        assert_eq!((cx.quits(), failures), (quits, 1));
     }
 }

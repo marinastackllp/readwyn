@@ -1,9 +1,8 @@
-use std::pin::pin;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
-use futures::future::{Either, pending, select};
+use futures::future::{Either, select};
 use ryn_api::{ApiResult, WaitingNote};
 use ryn_text::text;
 use ryn_view::book::FieldChangeRequest;
@@ -41,40 +40,40 @@ struct AwaitedStore {
     take_reply: TakeReply,
 }
 
-/// `None`: the quit goes on without a store that did not end.
-async fn end_or_pass<T>(
+/// Until each store ended or had its time.
+async fn end_or_pass(
     backend: Arc<dyn Backend>,
     stores: OpenStores,
     awaited: Vec<Awaited>,
-    mut ends: UnboundedReceiver<()>,
+    mut changes: UnboundedReceiver<()>,
     executor: gpui::BackgroundExecutor,
-    check: impl Future<Output = T>,
-) -> Option<T> {
-    let mut check = pin!(check);
+) {
     let mut now = Instant::now();
+    let mut timer: Option<(Instant, Task<()>)> = None;
     loop {
         now = now.max(Instant::now());
         let look = stores.quit_looks(&awaited, now);
         if look.goes_on {
-            return None;
+            return;
         }
         for store in look.begin {
-            let backend = backend.clone();
-            let run = async move { store.run_with_older(backend.as_ref()) };
-            executor.spawn(run).detach();
+            let (store, backend) = (stores.at_end(store), backend.clone());
+            let run = move || store.run(backend.as_ref());
+            executor.run_on_own_thread(Duration::ZERO, run).detach();
         }
-        let timer = look.again.map(|again| executor.timer(again - now));
-        let wakes = async {
-            match timer {
-                Some(timer) => timer.await,
-                None => pending().await,
-            }
+        if let Some(again) = look.again
+            && timer.as_ref().is_none_or(|(at, _)| again < *at)
+        {
+            timer = Some((again, executor.run_on_own_thread(again - now, || ())));
+        }
+        let Some((at, wakes)) = &mut timer else {
+            changes.next().await;
+            continue;
         };
-        match select(check.as_mut(), select(pin!(wakes), ends.next())).await {
-            Either::Left((ended, _)) => return Some(ended),
+        if let Either::Left(_) = select(wakes, changes.next()).await {
             // The clock of a timer can be before the one of the system.
-            Either::Right((Either::Left(_), _)) => now = look.again.unwrap_or(now),
-            Either::Right((Either::Right(_), _)) => {}
+            now = *at;
+            timer = None;
         }
     }
 }
@@ -320,26 +319,34 @@ impl LibraryWindow {
         }
         self.quit_check.is_wanted = true;
         let stores = crate::shared::open_stores(cx);
-        let (ended, ends) = unbounded();
+        let (changed, changes) = unbounded();
         stores.begin_quit(move || {
-            let _ = ended.unbounded_send(());
+            let _ = changed.unbounded_send(());
         });
-        let asked = awaited.clone();
-        let check =
-            background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
-                for one in &asked {
-                    one.store.run_with_older(backend);
-                }
+        let executor = cx.background_executor().clone();
+        let backend = self.backend.clone();
+        let of_stores = end_or_pass(
+            backend.clone(),
+            stores.clone(),
+            awaited.clone(),
+            changes,
+            executor.clone(),
+        );
+        let of_library = executor.clone();
+        let check = async move {
+            of_stores.await;
+            let send = move || {
                 (
-                    asked,
-                    send_field_changes(backend, fields),
-                    send_selection_changes(backend, of_many),
+                    send_field_changes(backend.as_ref(), fields),
+                    send_selection_changes(backend.as_ref(), of_many),
                 )
-            });
-        match check {
+            };
+            of_library.run_on_own_thread(Duration::ZERO, send).await
+        };
+        match executor.block_with_timeout(quit::TEXTS_WAIT, check) {
             Ok(ended) => {
                 stores.end_quit();
-                self.changes_ended(ended, cx);
+                self.changes_ended(awaited, ended, cx);
                 let goes_on = std::mem::take(&mut self.quit_check.is_wanted);
                 // A choice that waited for an older one begins when the older one ends.
                 let has_next = !self.awaited_stores().is_empty();
@@ -347,23 +354,12 @@ impl LibraryWindow {
             }
             Err(late) => {
                 self.write_before_question(cx);
-                let executor = cx.background_executor().clone();
-                let check = end_or_pass(
-                    self.backend.clone(),
-                    stores.clone(),
-                    awaited,
-                    ends,
-                    executor,
-                    late,
-                );
                 self.quit_check.late_changes = Some(cx.spawn_in(window, async move |this, cx| {
-                    let ended = check.await;
+                    let ended = late.await;
                     let _ = this.update_in(cx, |view, window, cx| {
                         view.quit_check.late_changes = None;
                         stores.end_quit();
-                        if let Some(ended) = ended {
-                            view.changes_ended(ended, cx);
-                        }
+                        view.changes_ended(awaited, ended, cx);
                         if view.quit_check.is_wanted {
                             view.quit_after_late_check(None, window, cx);
                         } else if view.quit_check.is_refused_here && view.shows_refusal_of_quit() {
@@ -385,14 +381,11 @@ impl LibraryWindow {
 
     fn changes_ended(
         &mut self,
-        (awaited, fields, of_many): (
-            Vec<Awaited>,
-            Ended<FieldChangeRequest>,
-            Ended<SelectionChange>,
-        ),
+        awaited: Vec<Awaited>,
+        (fields, of_many): (Ended<FieldChangeRequest>, Ended<SelectionChange>),
         cx: &mut Context<Self>,
     ) {
-        for one in &awaited {
+        for one in awaited.iter().filter(|one| !one.store.is_open()) {
             self.awaited_store_ended(&one.store, cx);
         }
         for (asked, result) in fields {
@@ -436,7 +429,7 @@ impl LibraryWindow {
     }
 
     /// For the start of a job: a computer that does not answer must not keep the app open.
-    pub(super) fn limit_last_awaited(&mut self) {
+    pub(crate) fn limit_last_awaited(&mut self) {
         if let Some(last) = self.quit_check.awaited.last_mut() {
             last.of.has_limit = true;
         }
@@ -808,3 +801,7 @@ impl LibraryWindow {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "quit_with_a_busy_pool_tests.rs"]
+mod busy_pool_tests;

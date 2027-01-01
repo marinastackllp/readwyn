@@ -774,3 +774,9 @@ The changed file: `src/window.rs`.
 `VisualTestContext::painted_quads` gives a test the bounds, the corner radii, and the borders that the last frame painted. `VisualTestContext::simulate_scale_factor` changes the display scale, which GPUI 0.2.2 fixes at 2 in a test: a fault of the rounding shows only at a scale such as 1.25. The test is `crates/ryn-ui-layout/tests/checks/cover_rings.rs`.
 
 The changed files: `src/window.rs`, `src/app/test_context.rs`, and `src/platform/test/window.rs`.
+
+## The change: work on a thread of its own
+
+The pool of GPUI can have no free thread, for example while each thread waits for another computer. `BackgroundExecutor::run_on_own_thread` starts a thread for one piece of work, after a delay if the caller gives one. A quit of Readwyn stores each change with it and measures its limits with it (`crates/ryn-ui/src/window/quit.rs`), as the end of the app does. In a test, the work is a task of the pool, so the order and the clock of the test stay under its control. `BackgroundExecutor::with_a_busy_pool` gives a test an executor whose pool runs nothing. To run the unit test: `cargo nextest run -p gpui --lib own_thread`.
+
+The changed file: `src/executor.rs`.

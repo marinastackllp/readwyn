@@ -1200,6 +1200,7 @@ impl ryn_api::PartialBackend for Fake {
         books: &[BookEntry],
         library: &LibraryId,
     ) -> ApiResult<()> {
+        self.saves()?;
         self.source.start(source, books, library);
         Ok(())
     }
@@ -1207,6 +1208,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.source.change(|a| a.queue.clone()))
     }
     fn control_book_queue(&self, control: &BookQueueControl) -> ApiResult<()> {
+        self.saves()?;
         self.source.control(control);
         Ok(())
     }
@@ -1665,7 +1667,10 @@ impl ryn_api::PartialBackend for Fake {
         Ok(next.unwrap_or_else(|| self.dictionaries.clone()))
     }
     fn download_dictionary(&self, _: &str) -> ApiResult<()> {
-        Ok(())
+        self.saves()
+    }
+    fn download_script_font(&self, _: Script) -> ApiResult<()> {
+        self.saves()
     }
     fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
         Ok(self.script_fonts.lock().unwrap().clone())

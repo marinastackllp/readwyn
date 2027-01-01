@@ -1,6 +1,7 @@
 use crate::bookmark_and_word_not_stored::look_up_word;
 use crate::common;
 use crate::common::comic::{comic, comic_detail};
+use crate::common::languages::script_fonts;
 use crate::common::quit_while_a_change_of_the_library_is_open::click;
 use crate::common::quit_while_a_store_is_open::*;
 use crate::common::voice_picker_closed::{CHOICE, open_book};
@@ -13,6 +14,7 @@ use gpui::accesskit::Role;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::listen::reader::ListenOffer;
+use ryn_view::reader::lookup::Offer;
 
 use crate::book_quick_changes::{message, quit_with_check_in};
 
@@ -259,11 +261,41 @@ fn offers_voices(cx: &mut TestAppContext) -> Opened<'_> {
     (view, vcx, fails)
 }
 
+fn offers_a_font(cx: &mut TestAppContext) -> Opened<'_> {
+    let chapter = chapter("吾輩は猫である。", 4, vec![]);
+    let mut book = reader_book("吾輩は猫である", &chapter, 0);
+    book.language = Some("ja".into());
+    let fake = middlemarch();
+    *fake.script_fonts.lock().unwrap() = script_fonts(false);
+    let fails = fake.saves_fail.clone();
+    let (view, vcx) = open_reader_a11y(cx, fake, book, chapter, 1280., 800.);
+    (view, vcx, fails)
+}
+
+const DOWNLOAD: Act = |_, vcx| click(vcx, Role::Button, "Download");
+const DOWNLOAD_A_DICTIONARY: Act = |view, vcx| {
+    let word_net = "Open English WordNet".to_owned();
+    in_reader(view, vcx, |r, cx| {
+        r.act_on_offer(Offer::Download, word_net, cx)
+    });
+};
+
 #[test]
-fn a_quit_stops_with_the_message_of_voices_that_do_not_download() {
-    let download: Act = |_, vcx| click(vcx, Role::Button, "Download");
+fn a_quit_stops_with_the_message_of_a_download_that_does_not_start() {
     let words = "The download did not start. The disk is full.";
-    a_quit_stops_with_the_message_in_the_book(&[(offers_voices as _, download, words); 2]);
+    for (opened, download) in [
+        (
+            offers_voices as fn(&mut TestAppContext) -> Opened<'_>,
+            DOWNLOAD,
+        ),
+        (offers_a_font, DOWNLOAD),
+        (
+            |cx| without_highlights(cx, |fake| &fake.saves_fail),
+            DOWNLOAD_A_DICTIONARY,
+        ),
+    ] {
+        a_quit_stops_with_the_message_in_the_book(&[(opened, download, words); 2]);
+    }
 }
 
 #[test]

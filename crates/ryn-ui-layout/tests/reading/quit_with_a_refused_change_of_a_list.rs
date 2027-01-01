@@ -13,7 +13,9 @@ use common::*;
 use gpui::accesskit::Role;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::health::{Check, FixChange, FixField, FixPreview, FixRequest};
-use ryn_api::{AudiobookState, BookId, HighlightColor, SplitEntry, SplitOutline};
+use ryn_api::{
+    AudiobookState, BookId, BookQueueState, BookQueueStop, HighlightColor, SplitEntry, SplitOutline,
+};
 use ryn_ui::LibraryWindow;
 use ryn_view::health::HealthSheet;
 use ryn_view::smart::SmartForm;
@@ -117,6 +119,40 @@ fn a_quit_stops_with_the_message_of_an_audiobook_that_does_not_start() {
             "The audiobook was not made. The disk is full.",
         ); 2],
     );
+}
+
+const OPEN_THE_CLASSICS: Act = |view, vcx| {
+    update(view, vcx, |v, _, cx| v.open_book_source(cx));
+    settle(vcx);
+    look_at_queue(vcx);
+};
+
+#[test]
+fn a_quit_stops_with_the_message_of_classics_that_do_not_download() {
+    let words = "The downloads were not changed. The disk is full.";
+    a_quit_stops_with_the_message_of_each(&[
+        (
+            || with_source(two_books(), source_entries()),
+            |view, vcx| {
+                OPEN_THE_CLASSICS(view, vcx);
+                update(view, vcx, |v, w, cx| v.ask_download_shown(w, cx));
+                settle(vcx);
+            },
+            |_, vcx| click(vcx, Role::Button, "Download 11 books"),
+            words,
+        ),
+        (
+            || {
+                let fake = with_source(two_books(), source_entries());
+                let stopped = BookQueueState::Stopped(BookQueueStop::User);
+                fake.source.set_queue(book_queue(stopped));
+                fake
+            },
+            OPEN_THE_CLASSICS,
+            |_, vcx| click(vcx, Role::Button, "Continue"),
+            words,
+        ),
+    ]);
 }
 
 #[test]
