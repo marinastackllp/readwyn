@@ -1,4 +1,5 @@
 use super::*;
+use crate::reader::layout::PlacedImage;
 use crate::reader::layout::tests::{FakeMeasure, chapter, paragraph};
 use crate::reader::layout::{ChapterLayout, LayoutConfig, Page, paginate};
 use crate::reader::model::{SpreadRef, Turn};
@@ -170,7 +171,7 @@ fn a_picture_that_the_screen_reader_goes_to_is_the_reading_position() {
     model.keep_reading_position();
     assert_eq!(place(&model), Some(0));
     model.go_to(1, 0);
-    model.show_picture(1, PicturePlace { page: 0, number: 0 });
+    model.show_node(1, CursorAt::Picture(PicturePlace { page: 0, number: 0 }));
     assert_eq!(place(&model), Some(200));
 }
 
@@ -344,7 +345,7 @@ fn only_a_reading_on_keeps_the_end_of_a_finished_book() {
     });
     let mut model = model(1);
     let is_kept = |model: &ReaderModel, chapter, offset| {
-        let kept = model.end_ahead_of(chapter, offset);
+        let kept = model.end_ahead_of(chapter, CursorAt::Line(offset));
         assert!(kept.is_none() || kept == end);
         kept.is_some()
     };
@@ -369,6 +370,13 @@ fn only_a_reading_on_keeps_the_end_of_a_finished_book() {
     assert!(!is_kept(&model, 0, 61), "the caret did not show");
 }
 
+fn placed_picture() -> PlacedImage {
+    let model = near_the_end_of_the_book(Some(20));
+    let mut pages = model.pages.layouts[&1].pages.iter();
+    let image = pages.find_map(|page| page.images.first().cloned());
+    image.expect("a picture")
+}
+
 #[test]
 fn a_reading_on_to_a_picture_goes_by_the_pages() {
     let mut model = model(1);
@@ -380,10 +388,13 @@ fn a_reading_on_to_a_picture_goes_by_the_pages() {
     for page in &mut layout.pages[..6] {
         Arc::make_mut(page).start = 50;
     }
+    for page in &mut layout.pages {
+        Arc::make_mut(page).images = vec![placed_picture()];
+    }
     model.pages.layouts.insert(0, Arc::new(layout));
     let is_kept = |model: &ReaderModel, page| {
         let picture = PicturePlace { page, number: 0 };
-        model.end_ahead_of_picture(0, picture).is_some()
+        model.end_ahead_of(0, CursorAt::Picture(picture)).is_some()
     };
     assert!(is_kept(&model, 5) && !is_kept(&model, 0));
     model.place.held.wait_for(Some(70));
@@ -397,11 +408,7 @@ fn a_reading_on_goes_from_picture_to_picture_after_a_new_layout() {
         at: (1, 100).into(),
         end: true,
     });
-    let image = near_the_end_of_the_book(Some(20)).pages.layouts[&1]
-        .pages
-        .iter()
-        .find_map(|page| page.images.first().cloned())
-        .expect("a picture");
+    let image = placed_picture();
     let mut model = model(1);
     let mut layout = ChapterLayout::clone(&model.pages.layouts[&0]);
     Arc::make_mut(&mut layout.pages[8]).images = vec![image.clone(); 3];
@@ -410,8 +417,13 @@ fn a_reading_on_goes_from_picture_to_picture_after_a_new_layout() {
     model.place.spread.page = 9;
     model.keep_end(end);
     let picture = |page, number| PicturePlace { page, number };
-    let at = |model: &ReaderModel, picture| model.picture_point(0, picture).expect("a point");
-    let is_kept = |model: &ReaderModel, picture| model.end_ahead_of_picture(0, picture).is_some();
+    let at = |model: &ReaderModel, picture| {
+        model
+            .point_of(0, CursorAt::Picture(picture))
+            .expect("a point")
+    };
+    let is_kept =
+        |model: &ReaderModel, picture| model.end_ahead_of(0, CursorAt::Picture(picture)).is_some();
     assert!(!is_kept(&model, picture(8, 2)), "nothing was read");
 
     let second = at(&model, picture(8, 1));
@@ -454,8 +466,11 @@ fn a_reading_on_keeps_the_end_of_a_finished_book_that_opens_again() {
         at: (1, 100).into(),
         end: true,
     });
-    assert_eq!(at_place(2, 100, (1, 100)).end_ahead_of(1, 100), end);
-    let of_pictures = at_place(1, 1, (0, 1)).end_ahead_of(0, 1);
+    assert_eq!(
+        at_place(2, 100, (1, 100)).end_ahead_of(1, CursorAt::Line(100)),
+        end
+    );
+    let of_pictures = at_place(1, 1, (0, 1)).end_ahead_of(0, CursorAt::Line(1));
     assert!(
         of_pictures.is_some_and(|read| read.end),
         "of one chapter of pictures"
@@ -466,7 +481,11 @@ fn a_reading_on_keeps_the_end_of_a_finished_book_that_opens_again() {
         ("the start of one chapter of pictures", 1, 1, (0, 0)),
     ] {
         let model = at_place(chapters, length, place);
-        assert_eq!(model.end_ahead_of(place.0, place.1), None, "{what}");
+        assert_eq!(
+            model.end_ahead_of(place.0, CursorAt::Line(place.1)),
+            None,
+            "{what}"
+        );
     }
 }
 
@@ -489,6 +508,6 @@ fn a_reading_on_before_a_new_layout_goes_from_the_start_of_the_old_page() {
         Some(100),
         "a layout must show the end"
     );
-    let is_kept = |offset| model.end_ahead_of(1, offset).is_some();
+    let is_kept = |offset| model.end_ahead_of(1, CursorAt::Line(offset)).is_some();
     assert!(is_kept(90) && !is_kept(89));
 }

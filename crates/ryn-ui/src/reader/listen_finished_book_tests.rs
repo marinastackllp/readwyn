@@ -3,7 +3,7 @@ use super::page_follows_tests::{
 };
 use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of, speak};
 use super::*;
-use ryn_view::reader::continuous::PicturePlace;
+use ryn_view::reader::continuous::{CursorAt, PicturePlace};
 use ryn_view::reader::keyselect::{CaretMove, KeyStep};
 
 pub(super) fn use_lower_window(listening: &mut Listening<'_>) {
@@ -861,14 +861,14 @@ fn a_screen_reader_that_goes_on_to_a_picture_keeps_a_finished_book(
             })
         };
         let (page, count) = pages(listening);
-        let picture = PicturePlace {
+        let picture = CursorAt::Picture(PicturePlace {
             page: count - 1,
             number: 0,
-        };
+        });
         listening.act(|reader, cx| {
-            let reach = reader.model.reach_picture(LAST_CHAPTER, picture);
+            let reach = reader.model.reach_at(LAST_CHAPTER, picture, &[]);
             assert_eq!(reach, Reach::Go, "{view:?}: the picture is far");
-            reader.reach_picture(LAST_CHAPTER, picture, cx);
+            reader.reach_at(LAST_CHAPTER, picture, false, cx);
         });
         assert!(pages(listening).0 > page, "{view:?}: the picture shows");
         assert_read(listening, end, &format!("{view:?}"));

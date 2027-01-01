@@ -223,7 +223,7 @@ fn goes_to(model: &ReaderModel) -> Option<(u32, CursorAt)> {
 fn line_of(to: Option<(u32, CursorAt)>) -> Caret {
     to.and_then(|(chapter, at)| match at {
         CursorAt::Line(offset) => Some((chapter, offset)),
-        CursorAt::Picture(_) => None,
+        CursorAt::Blank(_) | CursorAt::Picture(_) => None,
     })
 }
 

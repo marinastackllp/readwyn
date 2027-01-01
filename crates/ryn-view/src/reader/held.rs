@@ -24,25 +24,34 @@ pub struct ReadPlace {
     pub end: bool,
 }
 
-/// In the order of the book: at one offset, the pictures come before the text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointKind {
+    Text,
+    /// `BlankLine::number`.
+    Blank(usize),
+    /// The number of all pictures of the chapter.
+    Picture(usize),
+}
+
+/// A node of a screen reader. A new layout keeps the point, and only the layout gives the order of
+/// two points (`spoken::node_place`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadPoint {
     chapter: u32,
     offset: u32,
-    picture: usize,
+    kind: PointKind,
 }
 
 impl ReadPoint {
     pub fn text(chapter: u32, offset: u32) -> ReadPoint {
-        ReadPoint::picture(chapter, offset, usize::MAX)
+        ReadPoint::new(chapter, offset, PointKind::Text)
     }
 
-    /// `number`: of all pictures of the chapter. A new layout keeps it.
-    pub fn picture(chapter: u32, offset: u32, number: usize) -> ReadPoint {
+    pub fn new(chapter: u32, offset: u32, kind: PointKind) -> ReadPoint {
         ReadPoint {
             chapter,
             offset,
-            picture: number,
+            kind,
         }
     }
 
@@ -54,8 +63,12 @@ impl ReadPoint {
         self.offset
     }
 
+    pub fn kind(&self) -> PointKind {
+        self.kind
+    }
+
     pub fn is_picture(&self) -> bool {
-        self.picture != usize::MAX
+        matches!(self.kind, PointKind::Picture(_))
     }
 }
 
@@ -63,9 +76,22 @@ impl ReadPoint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadLines {
     pub from: ReadPoint,
+    /// A caret goes over pictures: only from here, each picture was read too.
+    pub pictures_from: ReadPoint,
     pub to: ReadPoint,
     /// Before `to` after a reading back.
     pub last: ReadPoint,
+}
+
+impl ReadLines {
+    pub fn begin(at: ReadPoint) -> ReadLines {
+        ReadLines {
+            from: at,
+            pictures_from: at,
+            to: at,
+            last: at,
+        }
+    }
 }
 
 /// What a new layout does with the caret of the screen reader.

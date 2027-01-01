@@ -34,6 +34,8 @@ pub(super) struct Reads {
     pub(super) short: Option<(u32, u32)>,
     /// A number of pictures of a full page, before this paragraph of the chapter.
     pub(super) pictures: Option<(u32, u32, usize)>,
+    /// The number of empty lines, and of pictures after them, that end the last chapter.
+    pub(super) ending: Option<(usize, u32)>,
     /// The last paragraph of this chapter is on no page.
     pub(super) hides_last: Option<u32>,
     /// English words that a line can break.
@@ -53,6 +55,10 @@ impl Reads {
         short.map_or(PARAGRAPHS, |(_, paragraphs)| paragraphs)
     }
 
+    fn ending_of(&self, chapter: u32) -> Option<(usize, u32)> {
+        self.ending.filter(|_| chapter == CHAPTERS - 1)
+    }
+
     /// As `ryn_reader` gives them: each picture after the last text has an offset of its own.
     fn first_picture_after_text(&self, chapter: u32) -> u32 {
         match self.paragraphs(chapter) {
@@ -64,11 +70,12 @@ impl Reads {
     pub(super) fn end(&self, chapter: u32) -> u32 {
         let paragraphs = self.paragraphs(chapter);
         let pictures = match self.pictures {
+            _ if self.ending_of(chapter).is_some() => self.ending_of(chapter).map_or(0, |e| e.1),
             Some((of, before, count)) if (of, before) == (chapter, paragraphs) => count as u32,
             _ => u32::from(paragraphs == 0),
         };
         match pictures {
-            0 => paragraphs * PARAGRAPH,
+            0 => (paragraphs * PARAGRAPH).max(1),
             pictures => self.first_picture_after_text(chapter) + pictures,
         }
     }
@@ -112,7 +119,21 @@ impl ryn_api::PartialBackend for Reads {
         };
         let paragraphs = self.paragraphs(index);
         let mut blocks: Vec<_> = (0..paragraphs).map(paragraph).collect();
-        if paragraphs == 0 {
+        if let Some((lines, pictures)) = self.ending_of(index) {
+            let empty = Inline::Text(StyledRun {
+                text: "\u{a0}".into(),
+                start: paragraphs * PARAGRAPH,
+                ..Default::default()
+            });
+            let empty = RenderBlock::Text(ryn_api::TextBlock {
+                scale: 1.0,
+                inlines: vec![empty],
+                ..Default::default()
+            });
+            blocks.extend(vec![empty; lines]);
+            let first = self.first_picture_after_text(index);
+            blocks.extend((first..first + pictures).map(picture));
+        } else if paragraphs == 0 {
             blocks.push(picture(0));
         }
         if self.hides_last == Some(index) {

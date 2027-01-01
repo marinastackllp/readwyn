@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::*;
-use crate::reader::layout::{Fragment, FragmentFont, Line, Page};
+use crate::reader::layout::{Fragment, FragmentFont, Line, Page, PlacedImage, Rect};
 
 fn page(start: u32, lines: u32) -> Arc<Page> {
     let line = |n: u32| Line {
@@ -197,6 +197,57 @@ fn a_move_of_a_drag_stays_in_its_chapter() {
     assert_eq!(within(place(2, 0, 10.0), 1, 50.0), 0.0);
     assert_eq!(within(place(2, 0, 10.0), 1, -50.0), -50.0);
     assert_eq!(within(place(2, 1, 100.0), 2, 50.0), 50.0);
+}
+
+#[test]
+fn a_node_that_is_taller_than_the_view_shows() {
+    let picture = PlacedImage {
+        path: "map.png".into(),
+        rect: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 300.0,
+        },
+        offset: 0,
+        alt: None,
+        link: None,
+        in_line: false,
+        natural: None,
+    };
+    let page = |images| {
+        Arc::new(Page {
+            images,
+            height: 300.0,
+            ..Page::default()
+        })
+    };
+    let pages = ChapterLayout {
+        pages: vec![
+            page(vec![picture.clone()]),
+            page(vec![picture]),
+            page(vec![]),
+        ],
+        complete: true,
+    };
+    let layouts = book(&[(1, Arc::new(pages))]);
+    let column = Column {
+        layouts: &layouts,
+        heads: &HEADS,
+    };
+    let shows = |y, page, node| column.shows_node(place(1, 0, y), 200.0, (1, page), node);
+    let picture = PageNode::Picture(0);
+    assert!(shows(0.0, 0, picture), "under the head of its chapter");
+    assert!(shows(40.0, 0, picture) && !shows(50.0, 0, picture));
+    assert!(!shows(200.0, 1, picture), "only its top is in the view");
+    assert!(shows(0.0, 0, PageNode::Blank) && shows(300.0, 0, PageNode::Blank));
+    assert!(shows(200.0, 1, PageNode::Blank) && !shows(100.0, 1, PageNode::Blank));
+    let shows_empty = |y| shows(y, 2, PageNode::Blank);
+    assert!(
+        shows_empty(600.0) && shows_empty(900.0),
+        "the view is in it"
+    );
+    assert!(!shows_empty(500.0), "only its top is in the view");
 }
 
 #[test]

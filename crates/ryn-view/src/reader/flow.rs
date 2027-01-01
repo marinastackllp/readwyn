@@ -2,16 +2,16 @@
 //! place, and a chapter that is laid out later moves nothing that shows.
 
 use std::collections::HashMap;
-use std::ops::{Range, RangeInclusive};
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::blocks::{Spot, block_at, block_below};
-use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::held::{CaretKeep, PlacedCaret};
 use super::layout::{ChapterLayout, Line, Measure, Need, Page, PlacedImage};
 use super::model::{ReaderModel, SpreadRef};
+use super::spoken::PageNode;
 
 /// A page of the view Scroll is a measure of the text, not a sheet: it gives the page numbers, so
 /// they do not change with the height of the window.
@@ -289,17 +289,30 @@ impl Column<'_> {
     }
 
     pub fn text_offset(&self, place: Place) -> Option<u32> {
-        self.first_from(place, first_text_at)
-            .or_else(|| self.end_from(place))
+        self.text_place(place).map(|(_, offset)| offset)
+    }
+
+    pub fn text_place(&self, place: Place) -> Option<(usize, u32)> {
+        self.first_on_page_from(place, first_text_at)
+            .or_else(|| Some((place.page, self.end_from(place)?)))
     }
 
     fn first_from<T>(&self, place: Place, first: impl Fn(&Page, f32) -> Option<T>) -> Option<T> {
+        self.first_on_page_from(place, first)
+            .map(|(_, found)| found)
+    }
+
+    fn first_on_page_from<T>(
+        &self,
+        place: Place,
+        first: impl Fn(&Page, f32) -> Option<T>,
+    ) -> Option<(usize, T)> {
         let layout = self.layouts.get(&place.chapter)?;
         let mut y = place.y;
         for (index, page) in layout.pages.iter().enumerate().skip(place.page) {
             let head = self.head(place.chapter, index);
             if let Some(found) = first(page, y - head) {
-                return Some(found);
+                return Some((index, found));
             }
             y -= head + page.height;
         }
@@ -456,42 +469,18 @@ impl Column<'_> {
             .filter(|top| -margin <= *top && *top < height + margin)
     }
 
-    pub fn is_last_line(
-        &self,
-        chapter: u32,
-        offset: u32,
-        skips: impl Fn(&PlacedImage) -> bool,
-    ) -> bool {
-        self.nothing_read(chapter, skips, |_, start, _| start > offset)
-    }
-
-    pub fn is_last_picture(&self, chapter: u32, picture: PicturePlace) -> bool {
-        let layout = self.layouts.get(&chapter);
-        let page = layout.and_then(|layout| layout.pages.get(picture.page));
-        let image = page.and_then(|page| page.images.get(picture.number));
-        image.is_some_and(|image| {
-            self.nothing_read(chapter, PlacedImage::is_decoration, |page, _, top| {
-                page > picture.page || (page == picture.page && top > image.rect.y)
-            })
-        })
-    }
-
-    fn nothing_read(
-        &self,
-        chapter: u32,
-        skips: impl Fn(&PlacedImage) -> bool,
-        after: impl Fn(usize, u32, f32) -> bool,
-    ) -> bool {
-        let layout = self.layouts.get(&chapter).filter(|l| l.complete);
-        let reads = |(index, page): (usize, &Arc<Page>)| {
-            let starts = |line: &Line| line.fragments.first().map(|f| f.start);
-            let mut lines = page.lines.iter().filter(|line| line.has_text());
-            let mut images = page.images.iter().filter(|image| !skips(image));
-            lines.any(|l| starts(l).is_some_and(|start| after(index, start, l.top)))
-                || images.any(|image| after(index, image.offset, image.rect.y))
+    pub fn is_last_line(&self, chapter: u32, offset: u32) -> bool {
+        let is_after = |line: &Line| {
+            let first = line.fragments.first();
+            line.has_text() && first.is_some_and(|first| first.start > offset)
         };
+        let layout = self.layouts.get(&chapter).filter(|l| l.complete);
+        let mut pages = layout
+            .into_iter()
+            .flat_map(|layout| layout.pages.iter().rev());
         chapter == self.last_chapter()
-            && layout.is_some_and(|layout| !layout.pages.iter().enumerate().rev().any(reads))
+            && layout.is_some()
+            && !pages.any(|page| page.lines.iter().any(is_after))
     }
 
     pub fn place_of_spot(&self, at: Spot) -> Option<Place> {
@@ -520,32 +509,50 @@ impl Column<'_> {
         Some(self.place_at(chapter, index, top_of(page, offset)))
     }
 
-    pub fn place_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<Place> {
-        let page = self.layouts.get(&chapter)?.pages.get(picture.page)?;
-        let image = page.images.get(picture.number)?;
-        Some(self.place_at(chapter, picture.page, image.rect.y))
+    pub fn place_of_node(&self, chapter: u32, page: usize, node: PageNode) -> Option<Place> {
+        let of = self.layouts.get(&chapter)?.pages.get(page)?;
+        let top = match node {
+            PageNode::Blank => 0.0,
+            PageNode::Line(line) => of.lines.get(line)?.top,
+            PageNode::Picture(picture) => of.images.get(picture)?.rect.y,
+        };
+        Some(self.place_at(chapter, page, top))
     }
 
-    /// A picture that is taller than the view shows from its top.
-    pub fn shows_picture(
+    pub fn shows_node(
         &self,
         place: Place,
         height: f32,
-        chapter: u32,
-        picture: PicturePlace,
+        (chapter, page): (u32, usize),
+        node: PageNode,
     ) -> bool {
-        let rect = self
-            .layouts
-            .get(&chapter)
-            .and_then(|layout| layout.pages.get(picture.page)?.images.get(picture.number))
-            .map(|image| image.rect);
         let strips = self.shown(place, height, 0.0);
         let strip = strips
             .iter()
-            .find(|strip| (strip.chapter, strip.page) == (chapter, picture.page));
-        rect.zip(strip).is_some_and(|(rect, strip)| {
-            let top = strip.text_top() + rect.y;
-            top >= -0.5 && (top <= 0.5 || top + rect.height <= height + 0.5)
+            .find(|strip| (strip.chapter, strip.page) == (chapter, page));
+        let layout = self.layouts.get(&chapter);
+        let of = layout.and_then(|layout| layout.pages.get(page));
+        strip.zip(of).is_some_and(|(strip, of)| {
+            let in_view = |middle: f32| (0.0..height).contains(&(strip.text_top() + middle));
+            match node {
+                PageNode::Blank => {
+                    let top = strip.text_top();
+                    // Only a picture after this line moves the view on.
+                    let has_picture = of.images.iter().any(|image| !image.is_decoration());
+                    let least = if has_picture { 0.5 } else { of.height / 2.0 };
+                    top + least < height && top + of.height > 0.5
+                }
+                PageNode::Line(line) => {
+                    let line = &of.lines[line];
+                    in_view(line.top + line.height / 2.0)
+                }
+                // A picture that is taller than the view shows from its top.
+                PageNode::Picture(picture) => {
+                    let rect = of.images[picture].rect;
+                    let top = strip.text_top() + rect.y;
+                    top >= -0.5 && (top <= strip.head + 0.5 || top + rect.height <= height + 0.5)
+                }
+            }
         })
     }
 
@@ -575,26 +582,6 @@ pub fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
                 && page.start < other.end.max(other.start + 1)
                 && has_text(other)
         })
-}
-
-/// Of the pages that have an offset of `offsets`.
-pub(super) fn spoken_lines(
-    pages: &[Arc<Page>],
-    offsets: RangeInclusive<u32>,
-) -> impl DoubleEndedIterator<Item = Range<u32>> + '_ {
-    let pages_there = pages
-        .iter()
-        .enumerate()
-        .filter(move |(_, page)| page.start <= *offsets.end() && page.end >= *offsets.start());
-    pages_there.flat_map(|(index, page)| {
-        let blank = is_blank(pages, index).then_some(page.start..page.start);
-        let texts = page.lines.iter().filter(|line| line.has_text());
-        let texts = texts.filter_map(|line| {
-            let (first, last) = (line.fragments.first()?, line.fragments.last()?);
-            Some(first.start..last.end())
-        });
-        blank.into_iter().chain(texts)
-    })
 }
 
 fn line_starts(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {

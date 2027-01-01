@@ -25,6 +25,7 @@ pub mod picture;
 pub mod place;
 pub mod selection;
 pub mod source;
+pub mod spoken;
 pub mod structure;
 pub mod text;
 pub mod turn;
