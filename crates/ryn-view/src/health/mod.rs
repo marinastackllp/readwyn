@@ -55,6 +55,7 @@ pub struct MergeSheet {
     pub keep: BookId,
     pub plan: Option<MergePlan>,
     pub files: Vec<(Format, BookId)>,
+    pub progress: Option<BookId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -243,6 +244,15 @@ impl HealthState {
             sheet.keep = book;
             sheet.plan = None;
             sheet.files.clear();
+            sheet.progress = None;
+            return true;
+        }
+        false
+    }
+
+    pub fn choose_merge_progress(&mut self, book: BookId) -> bool {
+        if let Some(HealthSheet::Merge(sheet)) = &mut self.sheet {
+            sheet.progress = Some(book);
             return true;
         }
         false
@@ -898,6 +908,7 @@ impl MergeSheet {
             keep,
             plan: None,
             files: Vec::new(),
+            progress: None,
         }
     }
 
@@ -927,11 +938,18 @@ impl MergeSheet {
         self.files.push((format, book));
     }
 
+    /// None if the sheet has no choice of the progress.
+    pub fn chosen_progress(&self) -> Option<BookId> {
+        let choice = self.plan.as_ref()?.progress.as_ref()?;
+        Some(self.progress.unwrap_or(choice.likely))
+    }
+
     pub fn merge(&self) -> BookMerge {
         BookMerge {
             keep: self.keep,
             others: self.others(),
             files: self.files.clone(),
+            progress: self.chosen_progress(),
         }
     }
 
@@ -964,7 +982,7 @@ pub fn keep_facts(book: &DuplicateBook) -> Vec<(&'static str, String)> {
         .collect()
 }
 
-pub fn plan_rows(plan: &MergePlan) -> Vec<(&'static str, String)> {
+pub fn plan_rows(plan: &MergePlan, progress: Option<BookId>) -> Vec<(&'static str, String)> {
     let mut rows = Vec::new();
     if !plan.shelves.is_empty() {
         rows.push((
@@ -995,14 +1013,35 @@ pub fn plan_rows(plan: &MergePlan) -> Vec<(&'static str, String)> {
             ryn_text::join_list(&names),
         ));
     }
-    if !plan.reading.is_empty() {
-        let kinds = plan.reading.iter().copied().map(reading_data_label);
+    let own_progress_stays = progress == Some(plan.keep);
+    let gets = |kind: &ReadingData| !(own_progress_stays && *kind == ReadingData::Progress);
+    let mut kinds = plan.reading.iter().copied().filter(gets).peekable();
+    if kinds.peek().is_some() {
+        let kinds = kinds.map(reading_data_label);
         rows.push((
             ryn_text::text!("health-rules-reading-data"),
             ryn_text::join_list(kinds),
         ));
     }
     rows
+}
+
+pub fn stay_line(plan: &MergePlan, progress: Option<BookId>) -> &'static str {
+    if progress.is_some_and(|book| book != plan.keep) {
+        ryn_text::text!("health-rules-status-rating-review-kept")
+    } else {
+        ryn_text::text!("health-screen-status-progress-rating-review-kept")
+    }
+}
+
+pub fn progress_name(percent: f32) -> String {
+    let percent = crate::format::whole_percent(Some(percent));
+    ryn_text::text!("health-rules-progress-of-a-book", percent = percent)
+}
+
+pub fn progress_line(own: f32) -> String {
+    let percent = crate::format::whole_percent(Some(own));
+    ryn_text::text!("health-rules-choose-progress", percent = percent)
 }
 
 fn reading_data_label(kind: ReadingData) -> &'static str {

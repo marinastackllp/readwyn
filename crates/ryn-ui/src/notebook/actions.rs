@@ -179,21 +179,17 @@ impl LibraryWindow {
             return;
         };
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
-        self.store_in(
-            None,
-            already_said,
-            window,
-            cx,
-            store,
-            move |view, (), window, cx| {
-                view.words_removed(&request, cx);
-                if refocus {
+        let window = window.window_handle();
+        self.store_before_quit(None, already_said, cx, store, move |view, (), cx| {
+            view.words_removed(&request, cx);
+            if refocus {
+                Self::after_update_in(window, cx, move |view, window, cx| {
                     view.load_words_then_focus(request.index, window, cx);
-                } else {
-                    view.load_words(cx);
-                }
-            },
-        );
+                });
+            } else {
+                view.load_words(cx);
+            }
+        });
     }
 
     fn begin_remove_words(

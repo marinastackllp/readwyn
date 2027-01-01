@@ -175,7 +175,7 @@ impl LibraryWindow {
         };
         let library = target.library.clone();
         let store = listen::begin_remove_audiobook(&open_stores(cx), library, target.book);
-        self.store(None, already_said, cx, store, move |view, state, cx| {
+        self.store_before_quit(None, already_said, cx, store, move |view, state, cx| {
             view.audiobook_applied(target, state, cx)
         });
     }

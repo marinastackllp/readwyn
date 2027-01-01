@@ -16,6 +16,8 @@ Clean up lists the books that have no description, no ISBN, or no other detail t
 5. Untick each value that you do not want. Each value names its source, for example "Open Library".
 6. Click "Save 5 details" (the button counts the ticked details). "Cancel" saves nothing.
 
+If Readwyn cannot save the details, a message says why: "The details were not saved." with the reason. If you quit Readwyn before the details are saved, Readwyn waits for them. If it cannot save them, Readwyn stays open with the message: save the details again, or quit again without them.
+
 {{<plate screen="health-missing-review" alt="The sheet Review the missing details: books with their found description, ISBN, or cover, each with a checkbox and its source, one of them unticked, and the list Left as they are." caption="Untick what you do not want, then save." system="help" w={1280} h={800} />}}
 
 ## Only the books that you select

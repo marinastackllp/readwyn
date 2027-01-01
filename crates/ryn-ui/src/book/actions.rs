@@ -482,16 +482,18 @@ impl LibraryWindow {
         };
         let step = delete_step(&shown);
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
-        self.store_in(
+        let window = window.window_handle();
+        self.store_before_quit(
             Some(step),
             already_said,
-            window,
             cx,
             store,
-            move |view, undo, window, cx| {
+            move |view, undo, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 if refocus {
-                    view.reload_annotations_then_focus(next, window, cx);
+                    Self::after_update_in(window, cx, |view, window, cx| {
+                        view.reload_annotations_then_focus(next, window, cx);
+                    });
                 } else {
                     view.reload_annotations(cx);
                 }
@@ -806,7 +808,7 @@ impl LibraryWindow {
         let refused = self.state.refused_field_changes();
         let applied = self.state.apply_field_change(&asked, result);
         if self.state.refused_field_changes() != refused {
-            self.field_change_refused(shows_refusal, cx);
+            self.change_refused(shows_refusal, cx);
         }
         match applied {
             FieldChangeApplied::Confirmed => {

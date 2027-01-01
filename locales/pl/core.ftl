@@ -214,6 +214,7 @@ core-health-same-volume = Ta sama seria, ten sam numer i tom
 core-health-same-work = Dzieło { $id } w Open Library
 core-health-same-title = Ten sam tytuł i autor
 core-health-same-file = Ten sam plik
+core-health-merge-progress-changed = Postęp w jednej z kopii zmienił się od czasu podglądu. Otwórz „Scal kopie…” ponownie.
 core-health-merge-comic-and-text = Komiksu i książki z tekstem nie można scalić: każde z nich pozostaje osobną książką. Scalaj tylko komiksy albo tylko książki z tekstem.
 core-health-series-book = { $series }, tom { $number }
 core-health-changed-since-preview = Książka „{ $title }” zmieniła się od czasu podglądu. Otwórz sprawdzenie ponownie.

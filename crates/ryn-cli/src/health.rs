@@ -263,12 +263,31 @@ fn merge(ctx: &Ctx<'_>, keep: BookId, others: Vec<BookId>) -> CliResult<Output> 
             )));
         }
     }
+    let progress = ctx.book_option("--progress")?;
+    let offered = plan.progress.iter().flat_map(|choice| &choice.books);
+    let offered: Vec<BookId> = offered.map(|of| of.book).collect();
+    if let Some(book) = progress
+        && !offered.contains(&book)
+    {
+        return Err(CliError::usage(format!(
+            "--progress {}: the merge has no choice of the progress of this book",
+            book.0
+        )));
+    }
     let apply = ctx.flag("--apply");
+    if apply && progress.is_none() && !offered.is_empty() {
+        let ids: Vec<String> = offered.iter().map(|book| book.0.to_string()).collect();
+        return Err(CliError::usage(format!(
+            "the kept book is at 0 %, and another book is further. Name the book whose progress stays with --progress: {}",
+            ids.join(" or ")
+        )));
+    }
     if apply {
         let merge = BookMerge {
             keep,
             others: others.clone(),
             files,
+            progress,
         };
         api.merge_duplicates(&library.id, &merge)?;
     }

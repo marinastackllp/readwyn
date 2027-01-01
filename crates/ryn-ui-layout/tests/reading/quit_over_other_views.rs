@@ -222,6 +222,15 @@ fn the_keyboard_dismisses_a_shelf_of_many_books_refused_at_a_quit_over_a_book() 
 }
 
 #[test]
+fn the_keyboard_dismisses_a_removal_refused_at_a_quit_over_a_book() {
+    let mut cx = TestAppContext::single();
+    let remove: Change = |v, cx| v.hold_book_removal(BookId(2), cx);
+    let words = "The book was not removed. The disk is full.";
+    let (view, vcx) = quit_with_a_refused(&mut cx, shelf_with_a_book_to_read(), remove, words);
+    the_keyboard_dismisses_the_message(&view, vcx);
+}
+
+#[test]
 fn a_change_refused_at_a_quit_leaves_the_keys_to_the_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = quit_with_a_refused_rating(&mut cx, shelf_with_a_book_to_read());

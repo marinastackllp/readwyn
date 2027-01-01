@@ -171,6 +171,11 @@ impl Notices {
         }
     }
 
+    /// The next failure is of this step, until [`Self::uncover`].
+    pub fn reply_of(&mut self, step: Option<Step>) {
+        self.ended_step = step;
+    }
+
     /// The same value means that the failures never all ended between the two calls.
     pub fn failures_shown_since(&self) -> Option<u64> {
         (self.is_error && self.message.is_some()).then_some(self.failures_since)

@@ -45,6 +45,7 @@ fn merge_sheet(books: u64) -> MergeSheet {
         keep: BookId(1),
         plan: None,
         files: Vec::new(),
+        progress: None,
     }
 }
 
@@ -219,15 +220,15 @@ fn a_spelling_counts_its_books() {
 #[test]
 fn a_file_of_a_merge_names_the_book_that_it_comes_from() {
     let two = merge_sheet(2);
-    assert_eq!(two.file_source(BookId(1)), "From the kept book");
-    assert_eq!(two.file_source(BookId(2)), "From the other book");
+    assert_eq!(two.book_source(BookId(1)), "From the kept book");
+    assert_eq!(two.book_source(BookId(2)), "From the other book");
     assert_eq!(two.single_file_note(BookId(1)), "· the kept book has it");
     assert_eq!(
         two.single_file_note(BookId(2)),
         "· comes from the other book"
     );
     let three = merge_sheet(3);
-    assert_eq!(three.file_source(BookId(3)), "From “Book 3”");
+    assert_eq!(three.book_source(BookId(3)), "From “Book 3”");
     assert_eq!(
         three.single_file_note(BookId(3)),
         "· comes from another book"

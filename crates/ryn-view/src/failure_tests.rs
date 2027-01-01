@@ -334,6 +334,7 @@ fn a_refused_change_of_details_or_covers_says_what_was_not_done() {
             keep: BOOK,
             others: vec![BookId(2)],
             files: Vec::new(),
+            progress: None,
         };
         let title = "Middlemarch".into();
         health::begin_merge(

@@ -212,6 +212,50 @@ fn the_merge_sheet_ticks_the_first_file_of_each_format_until_the_user_chooses() 
 }
 
 #[test]
+fn the_list_and_the_line_of_the_merge_sheet_follow_the_choice_of_the_progress() {
+    let (kept, other) = (BookId(1), BookId(2));
+    let of = |book, percent| ryn_api::health::BookProgress { book, percent };
+    let mut sheet = merge_of(2);
+    assert_eq!(sheet.chosen_progress(), None, "before the plan loads");
+    sheet.plan = Some(MergePlan {
+        reading: vec![ReadingData::Progress, ReadingData::TimeRead],
+        ..plan()
+    });
+    sheet.progress = Some(other);
+    assert_eq!(sheet.merge().progress, None, "a plan without the choice");
+
+    sheet.progress = None;
+    let plan = sheet.plan.as_mut().unwrap();
+    plan.progress = Some(ryn_api::health::ProgressChoice {
+        books: vec![of(kept, 0.4), of(other, 59.9)],
+        likely: other,
+    });
+    let plan = plan.clone();
+    let shown = |sheet: &MergeSheet| {
+        let chosen = sheet.chosen_progress();
+        assert_eq!(sheet.merge().progress, chosen);
+        let rows = plan_rows(&plan, chosen);
+        (chosen, rows[0].1.clone(), stay_line(&plan, chosen))
+    };
+    let other_line = "The status, the rating, and the review of the kept book stay.";
+    let of_other = (Some(other), "Progress, Time read".to_owned(), other_line);
+    assert_eq!(shown(&sheet), of_other, "the likely one is selected first");
+    sheet.progress = Some(kept);
+    let own_line = "The status, the progress, the rating, and the review of the kept book stay.";
+    let own = (Some(kept), "Time read".to_owned(), own_line);
+    assert_eq!(shown(&sheet), own);
+    sheet.progress = Some(other);
+    assert_eq!(shown(&sheet), of_other);
+
+    assert_eq!(progress_name(0.4), "Progress: 0%");
+    assert_eq!(progress_name(59.9), "Progress: 59%");
+    assert_eq!(
+        progress_line(0.4),
+        "The kept book is at 0%, and another book is further. Choose the progress to keep."
+    );
+}
+
+#[test]
 fn a_file_of_the_merge_sheet_shows_its_size_and_its_day() {
     let added = Timestamp::parse_rfc3339("2026-10-03T10:00:00Z").unwrap();
     assert_eq!(
@@ -472,12 +516,13 @@ fn plan() -> MergePlan {
         highlights: 0,
         identifiers: Vec::new(),
         reading: Vec::new(),
+        progress: None,
     }
 }
 
 #[test]
 fn the_merge_sheet_names_only_what_the_kept_book_gets() {
-    assert_eq!(plan_rows(&plan()), []);
+    assert_eq!(plan_rows(&plan(), None), []);
     let everything = MergePlan {
         shelves: vec!["Victorian".into(), "Favourites".into()],
         reads: 1,
@@ -499,7 +544,7 @@ fn the_merge_sheet_names_only_what_the_kept_book_gets() {
         rows.iter().map(|(l, v)| (*l, (*v).to_owned())).collect()
     };
     assert_eq!(
-        plan_rows(&everything),
+        plan_rows(&everything, None),
         rows(&[
             ("Shelves", "Victorian, Favourites"),
             ("Reads", "1 read"),

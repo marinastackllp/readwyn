@@ -23,6 +23,7 @@ fn a_note_made_offline_reaches_the_kept_book_of_a_merge() {
         keep: kept,
         others: vec![merged],
         files: Vec::new(),
+        progress: None,
     };
     core.merge_duplicates(library, &merge).unwrap();
     offline.flush(&**core).unwrap();

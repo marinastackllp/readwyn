@@ -267,7 +267,7 @@ impl LibraryWindow {
                 let store = open_stores(cx).begin_change(touched, move |backend| {
                     ryn_view::sync::actions::finish_connect(backend, &service)
                 });
-                self.store_result(
+                self.store_result_before_quit(
                     Some(Step::of(
                         ryn_text::text!("sync-ui-actions-connecting"),
                         &asked,

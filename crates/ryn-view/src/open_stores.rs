@@ -861,7 +861,19 @@ impl Drop for Ends<'_> {
 impl<T: Send + 'static> OpenStore<T> {
     pub fn run(&self, backend: &dyn Backend) -> Option<T> {
         self.stores.run(self.id, RunBy::Call, backend);
+        self.take_reply()
+    }
+
+    /// For a store that more than one thread runs: only the first call gets the reply.
+    pub fn take_reply(&self) -> Option<T> {
         self.reply.lock().take()
+    }
+
+    pub fn without_reply(&self) -> StoreAtEnd {
+        StoreAtEnd {
+            id: self.id,
+            stores: self.stores.clone(),
+        }
     }
 
     pub fn drop_if_not_begun(&self) {
@@ -899,6 +911,28 @@ impl<T> fmt::Debug for OpenStore<T> {
     }
 }
 
+pub trait StoreReply {
+    fn is_refused(&self) -> bool;
+}
+
+impl<T> StoreReply for ApiResult<T> {
+    fn is_refused(&self) -> bool {
+        self.is_err()
+    }
+}
+
+impl<T: StoreReply> StoreReply for Switched<T> {
+    fn is_refused(&self) -> bool {
+        self.reply.is_refused()
+    }
+}
+
+impl<T: StoreReply> OpenStore<T> {
+    pub fn is_refused(&self) -> bool {
+        self.reply.lock().as_ref().is_some_and(T::is_refused)
+    }
+}
+
 impl OpenStore<ApiResult<()>> {
     pub fn store(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.stores.run(self.id, RunBy::Call, backend);
@@ -911,6 +945,12 @@ impl OpenStore<ApiResult<()>> {
 pub struct StoreAtEnd {
     id: u64,
     stores: OpenStores,
+}
+
+impl PartialEq for StoreAtEnd {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && Arc::ptr_eq(&self.stores.0, &other.stores.0)
+    }
 }
 
 impl StoreAtEnd {

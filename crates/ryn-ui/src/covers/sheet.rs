@@ -161,7 +161,7 @@ impl LibraryWindow {
         window.focus(&self.focus.main);
         let stores = open_stores(cx);
         let store = ryn_view::covers::actions::begin_replace_covers(&stores, &library, request);
-        self.store_result(
+        self.store_result_before_quit(
             Some(Step::of(
                 ryn_text::text!("covers-replacing"),
                 (&library, job),
