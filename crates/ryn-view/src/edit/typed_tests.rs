@@ -89,6 +89,66 @@ fn a_save_keeps_what_another_computer_stored_meanwhile() {
 }
 
 #[test]
+fn a_field_that_a_save_replaces_shows_what_another_computer_stored_meanwhile() {
+    let changed = |title: &str, language: &str, section: ryn_api::Genre| {
+        let mut values = form().stored;
+        values.title = title.into();
+        values.publisher = title.into();
+        values.published = title.into();
+        values.pages = title.into();
+        values.description = title.into();
+        values.voice = Some(title.into());
+        values.language = Some(language.into());
+        values.section = Some(section);
+        values.identifiers = vec![("isbn".into(), title.into())];
+        values
+    };
+    let mut typed = form();
+    typed.values = changed("Typed", "de", ryn_api::Genre::Poetry);
+    let mut fresh = form();
+    fresh.stored = changed("Elsewhere", "fr", ryn_api::Genre::Fantasy);
+    fresh.values = fresh.stored.clone();
+    let shown = shown_over(fresh.clone(), &typed);
+    assert_eq!(shown.values, typed.values);
+    assert_eq!(shown.stored, fresh.stored);
+    assert_eq!(shown.was(&Field::Title).unwrap(), "Elsewhere");
+}
+
+#[test]
+fn the_typed_series_shows_what_another_computer_stored_meanwhile() {
+    let series = |mut form: EditForm, (name, number): (&str, &str)| {
+        form.values.series = name.into();
+        form.values.number = number.into();
+        form
+    };
+    let stored = |at| {
+        let mut form = series(form(), at);
+        form.stored = form.values.clone();
+        form
+    };
+    for (typed, elsewhere, shown) in [
+        (("Typed", "1"), ("Folio", "2"), ("Typed", "2")),
+        (("Typed", "1"), ("Other", "2"), ("Typed", "1")),
+        (("Folio", "3"), ("Other", "1"), ("Other", "3")),
+        (("Folio", "3"), ("Folio", "2"), ("Folio", "3")),
+        (("Folio", "3"), ("", ""), ("Folio", "3")),
+        (("", ""), ("Other", "2"), ("", "")),
+        (("", "1"), ("Other", "2"), ("", "2")),
+        (("Folio", "1"), ("Other", "2"), ("Other", "2")),
+    ] {
+        let case = (typed, elsewhere);
+        let mut typed = series(stored(("Folio", "1")), typed);
+        typed.values.title = "Typed".into();
+        let fresh = stored(elsewhere);
+        let over = shown_over(fresh.clone(), &typed);
+        let values = (over.values.series.as_str(), over.values.number.as_str());
+        assert_eq!(values, shown, "{case:?}");
+        assert_eq!(over.stored.series, fresh.stored.series, "{case:?}");
+        assert_eq!(over.stored.number, fresh.stored.number, "{case:?}");
+    }
+}
+
+#[test]
 fn the_typed_fields_of_many_books_come_back() {
     let form = crate::many::tests::form;
     let mut typed = form();
@@ -138,11 +198,16 @@ fn an_open_sheet_takes_nothing_of_another_sheet_off_the_disk() {
     disk.kept.lock().extend([away.clone(), other]);
     let mut kept = KeptDetails::default();
     kept.came(disk.kept.lock().clone());
-    assert_eq!(kept.next().unwrap().sheet.books, [BookId(2)], "the newest");
-    kept.set_tried(&kept.next().unwrap().sheet.clone(), true);
-    assert_eq!(kept.next(), Some(&away));
-    kept.set_tried(&away.sheet, true);
-    assert_eq!(kept.next(), None);
+    let (here, elsewhere) = (away.sheet.library.clone(), LibraryId("other".into()));
+    let newest = kept.next(&here, |_| true).unwrap().sheet.clone();
+    assert_eq!(newest.books, [BookId(2)]);
+    kept.set_opens(&newest, Opens::OnlyByHand);
+    assert_eq!(kept.next(&elsewhere, |_| true), Some(&away));
+    kept.set_opens(&away.sheet, Opens::InItsLibrary);
+    assert_eq!(kept.next(&elsewhere, |_| true), None);
+    assert_eq!(kept.next(&here, |_| true), Some(&away));
+    kept.set_opens(&away.sheet, Opens::OnlyByHand);
+    assert_eq!(kept.next(&here, |_| true), None);
 
     let mut by_hand = form();
     by_hand.book = BookId(2);
@@ -161,7 +226,7 @@ fn a_sheet_whose_library_goes_away_comes_back() {
     kept.keep(form.typed());
     kept.sheet_went();
     assert!(!kept.follows());
-    assert_eq!(kept.next(), form.typed().as_ref());
+    assert_eq!(kept.next(&form.library, |_| true), form.typed().as_ref());
 }
 
 #[test]
@@ -173,4 +238,19 @@ fn the_same_books_in_another_order_are_the_same_sheet() {
     assert!(sheet("home", &[1, 2]).has_same_books(&sheet("home", &[2, 1])));
     assert!(!sheet("home", &[1, 2]).has_same_books(&sheet("work", &[1, 2])));
     assert!(!sheet("home", &[1, 2]).has_same_books(&sheet("home", &[1])));
+}
+
+#[test]
+fn a_library_that_is_not_in_the_list_does_not_hide_the_changes_of_another_one() {
+    let typed_in = |library: &str| {
+        let mut form = form();
+        form.library = LibraryId(library.into());
+        form.values.title = "Typed".into();
+        form.typed().unwrap()
+    };
+    let mut kept = KeptDetails::default();
+    kept.came(vec![typed_in("home"), typed_in("removed")]);
+    let home = LibraryId("home".into());
+    let next = kept.next(&home, |library| *library == home);
+    assert_eq!(next, Some(&typed_in("home")));
 }

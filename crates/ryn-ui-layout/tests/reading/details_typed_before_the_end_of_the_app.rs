@@ -2,6 +2,8 @@
 
 use crate::common;
 
+use std::sync::{Arc, Mutex};
+
 use common::*;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
@@ -18,6 +20,8 @@ struct Computer {
     edits: common::Shared<(BookId, BookEdit)>,
     edits_of_many: common::Shared<(Vec<BookId>, BooksEdit)>,
     libraries: Vec<LibraryInfo>,
+    is_full: Arc<Mutex<bool>>,
+    unreadable_library: Option<LibraryId>,
 }
 
 impl Computer {
@@ -26,6 +30,8 @@ impl Computer {
         fake.typed_details = self.typed.clone();
         fake.edits = self.edits.clone();
         fake.book_edits = self.edits_of_many.clone();
+        fake.typed_details_fail = self.is_full.clone();
+        fake.unreadable_library = self.unreadable_library.clone();
         if !self.libraries.is_empty() {
             fake.libraries = self.libraries.clone();
         }
@@ -174,8 +180,12 @@ fn the_next_start_shows_the_typed_details_of_many_books_again() {
     assert_eq!(computer.kept(), 0);
 }
 
-#[test]
-fn the_next_start_goes_to_the_library_of_the_typed_details() {
+fn library_shown(view: &View, vcx: &mut VisualTestContext) -> LibraryId {
+    view.read_with(vcx, |v, _| v.state.library.current.clone().unwrap())
+}
+
+/// The app ended with changes of a book of the library "work". A start shows the library "home".
+fn typed_in_the_second_library() -> Computer {
     let library = |id: &str| LibraryInfo {
         id: LibraryId(id.into()),
         name: id.to_owned(),
@@ -185,22 +195,77 @@ fn the_next_start_goes_to_the_library_of_the_typed_details() {
         libraries: vec![library("home"), library("work")],
         ..Computer::default()
     };
-    let work = LibraryId("work".into());
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
-    update(&view, vcx, |v, _, cx| v.select_library(work.clone(), cx));
+    update(&view, vcx, |v, _, cx| {
+        v.select_library(LibraryId("work".into()), cx)
+    });
     open_book(&view, vcx, 1);
     type_description(&view, vcx);
     sign_out(view, vcx);
+    computer
+}
 
+#[test]
+fn the_next_start_goes_to_the_library_of_the_typed_details() {
+    let computer = typed_in_the_second_library();
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
     settle(vcx);
+    assert_eq!(library_shown(&view, vcx).0, "work");
     view.read_with(vcx, |v, _| {
-        assert_eq!(v.state.library.current, Some(work));
         let form = v.edit_form().expect("the sheet opens at the start");
         assert_eq!(form.values.description, TYPED);
     });
+}
+
+#[test]
+fn a_library_that_does_not_read_leaves_the_user_in_the_other_one() {
+    let mut computer = typed_in_the_second_library();
+    computer.unreadable_library = Some(LibraryId("work".into()));
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    settle(vcx);
+    assert_eq!(library_shown(&view, vcx).0, "home");
+    for id in ["work", "home"] {
+        update(&view, vcx, |v, _, cx| {
+            v.select_library(LibraryId(id.into()), cx)
+        });
+        settle(vcx);
+        assert_eq!(library_shown(&view, vcx).0, id, "the choice of the user");
+    }
+    assert_eq!(computer.kept(), 1);
+}
+
+#[test]
+fn a_start_does_not_switch_the_library_for_a_book_that_is_gone() {
+    let computer = typed_in_the_second_library();
+    computer.typed.lock().unwrap()[0].sheet.books = vec![BookId(99)];
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    settle(vcx);
+    assert_eq!(library_shown(&view, vcx).0, "home");
+    assert!(!view.read_with(vcx, |v, _| v.edit_open()));
+    assert_eq!(computer.kept(), 1, "the library can get the book back");
+}
+
+#[test]
+fn a_second_question_writes_what_a_full_disk_refused() {
+    let computer = Computer::default();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    open_book(&view, vcx, 1);
+    type_description(&view, vcx);
+    *computer.is_full.lock().unwrap() = true;
+    assert!(!vcx.simulate_system_quit());
+    settle(vcx);
+    press(vcx, "escape");
+    assert_eq!(computer.kept(), 0, "the disk is full");
+
+    *computer.is_full.lock().unwrap() = false;
+    assert!(!vcx.simulate_system_quit());
+    settle(vcx);
+    assert_eq!(computer.kept(), 1, "the system can end the app now");
 }
 
 #[test]

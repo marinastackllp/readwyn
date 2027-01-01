@@ -122,7 +122,6 @@ pub struct Client {
     copy_name_limit: std::sync::atomic::AtomicUsize,
     host_finder: Mutex<Option<HostFinder>>,
     pub(crate) waiting_notes: WaitingNotes,
-    /// The changes of the open sheets "Edit details" at the end of the app.
     typed_details: ListFile,
 }
 

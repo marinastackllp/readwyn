@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    Backend, NamesChange, SheetOf, TypedChanges, TypedDetails, TypedOfMany, TypedOfOne, TypedSpine,
+    Backend, LibraryId, NamesChange, SheetOf, TypedChanges, TypedDetails, TypedOfMany, TypedOfOne,
+    TypedSpine,
 };
 
-use super::{EditForm, Field, NewSpine, Values, fields_of};
+use super::{EditForm, Field, NewSpine, fields_of};
 use crate::many::{ManyField, ManyForm, ManyText, Mode, Names};
 
 type Write = (SheetOf, Option<TypedDetails>);
@@ -43,10 +44,18 @@ impl TypedWrites {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Opens {
+    FromAnyLibrary,
+    InItsLibrary,
+    /// The user can still open the sheet, and it then gets the changes.
+    OnlyByHand,
+}
+
 #[derive(Debug, Clone)]
 struct Waiting {
     typed: TypedDetails,
-    is_tried: bool,
+    opens: Opens,
 }
 
 #[derive(Debug, Default)]
@@ -63,7 +72,7 @@ impl KeptDetails {
     pub fn came(&mut self, of_last_run: Vec<TypedDetails>) {
         let of_last_run = of_last_run.into_iter().map(|typed| Waiting {
             typed,
-            is_tried: false,
+            opens: Opens::FromAnyLibrary,
         });
         self.waiting.extend(of_last_run);
     }
@@ -96,30 +105,42 @@ impl KeptDetails {
     }
 
     /// Also the writes that failed or still run.
-    pub fn open_writes(&self) -> Option<TypedWrites> {
+    pub fn open_writes(&mut self) -> Option<TypedWrites> {
+        self.has_new_writes = false;
         let has_writes = !self.writes.open.lock().is_empty();
         has_writes.then(|| self.writes.clone())
     }
 
     /// The sheet closes without an act of the user, for example because its library is away.
     pub fn sheet_went(&mut self) {
-        let is_tried = false;
+        let opens = Opens::FromAnyLibrary;
         let typed = self.kept.take();
         self.waiting
-            .extend(typed.map(|typed| Waiting { typed, is_tried }));
+            .extend(typed.map(|typed| Waiting { typed, opens }));
     }
 
-    /// The newest changes that wait for their sheet.
-    pub fn next(&self) -> Option<&TypedDetails> {
-        let mut waiting = self.waiting.iter().rev();
-        waiting.find(|one| !one.is_tried).map(|one| &one.typed)
+    /// The newest changes whose sheet can open while the library `current` shows.
+    pub fn next(
+        &self,
+        current: &LibraryId,
+        is_listed: impl Fn(&LibraryId) -> bool,
+    ) -> Option<&TypedDetails> {
+        let can_open = |one: &&Waiting| match one.opens {
+            Opens::FromAnyLibrary => is_listed(&one.typed.sheet.library),
+            Opens::InItsLibrary => one.typed.sheet.library == *current,
+            Opens::OnlyByHand => false,
+        };
+        self.waiting
+            .iter()
+            .rev()
+            .find(can_open)
+            .map(|one| &one.typed)
     }
 
-    /// The changes stay on the disk, and the sheet still gets them if the user opens it.
-    pub fn set_tried(&mut self, sheet: &SheetOf, is_tried: bool) {
+    pub fn set_opens(&mut self, sheet: &SheetOf, opens: Opens) {
         let of_sheet = |one: &&mut Waiting| one.typed.sheet.has_same_books(sheet);
         for one in self.waiting.iter_mut().filter(of_sheet) {
-            one.is_tried = is_tried;
+            one.opens = opens;
         }
     }
 
@@ -174,25 +195,27 @@ impl EditForm {
         })
     }
 
-    /// The form is then as if the sheet stayed open since the changes: a save keeps what another
-    /// computer stored meanwhile. A field whose change the library has by now is no change.
+    /// Another computer can have stored new values since `typed.stored`. A save merges the names
+    /// with them, and it replaces each other changed field: there, "Was" must show the new value.
     fn show_typed(&mut self, typed: TypedOfOne) {
+        let is_typed = |field: &Field| typed.values.differs(&typed.stored, field);
         for field in fields_of(&typed.stored, &typed.values) {
-            // A save writes a series and its number as one value.
-            let pair = match field {
-                Field::Series => [Field::Series, Field::Number],
-                Field::Number => continue,
-                other => [other.clone(), other],
+            let takes = match field {
+                Field::Series | Field::Number => false,
+                Field::Authors | Field::Genres | Field::Tags => {
+                    let takes = is_typed(&field) && typed.values.differs(&self.stored, &field);
+                    if takes {
+                        self.stored.take_field(&typed.stored, &field);
+                    }
+                    takes
+                }
+                _ => is_typed(&field),
             };
-            let is_changed = |from: &Values| pair.iter().any(|f| typed.values.differs(from, f));
-            if !is_changed(&typed.stored) || !is_changed(&self.stored) {
-                continue;
-            }
-            for field in &pair {
-                self.stored.take_field(&typed.stored, field);
-                self.values.take_field(&typed.values, field);
+            if takes {
+                self.values.take_field(&typed.values, &field);
             }
         }
+        self.show_typed_series(&typed);
         if let Some(cover) = typed.cover {
             self.set_cover(cover, typed.cover_from);
         }
@@ -200,6 +223,24 @@ impl EditForm {
             self.set_spine(
                 spine.map(|TypedSpine { source, preview }| NewSpine { source, preview }),
             );
+        }
+    }
+
+    /// A number belongs to the name of its series: a typed name of a series never gets the number
+    /// that another computer stored for a different series.
+    fn show_typed_series(&mut self, typed: &TypedOfOne) {
+        let (old, new) = (&typed.stored, &typed.values);
+        let has_name = new.differs(old, &Field::Series);
+        let has_number = new.differs(old, &Field::Number);
+        if !has_name && !has_number {
+            return;
+        }
+        let is_same_series = self.stored.series == old.series || new.series.trim().is_empty();
+        if has_number || !is_same_series {
+            self.values.take_field(new, &Field::Number);
+        }
+        if has_name || self.stored.series.is_empty() {
+            self.values.take_field(new, &Field::Series);
         }
     }
 }

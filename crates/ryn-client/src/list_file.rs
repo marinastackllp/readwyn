@@ -1,5 +1,3 @@
-//! A list in a JSON file of the app folder.
-
 use std::path::PathBuf;
 
 use ryn_api::fault::io_error;
