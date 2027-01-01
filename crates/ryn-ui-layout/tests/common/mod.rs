@@ -772,6 +772,7 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("no audiobook {}", book.0))
     }
     fn download_library_3d_materials(&self, tier: &str) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("materials {tier}"))
     }
     fn preview_smart_shelf(&self, _: &LibraryId, rules: &SmartRules) -> ApiResult<SmartPreview> {
@@ -1055,6 +1056,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.settings_3d.lock().unwrap().clone())
     }
     fn set_library_3d_settings(&self, settings: &Library3dSettings) -> ApiResult<()> {
+        self.saves()?;
         *self.settings_3d.lock().unwrap() = settings.clone();
         Ok(())
     }

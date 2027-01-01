@@ -1,3 +1,5 @@
+use ryn_view::reader::place::setting_not_saved;
+
 use super::*;
 
 impl Library3dView {
@@ -433,11 +435,17 @@ impl Library3dView {
     }
 
     pub fn close_card(&mut self, cx: &mut Context<Self>) {
+        let of_controls = self.card() == Some(&Card::Controls);
         let Some(closed) = self.screen.close_card() else {
             return;
         };
         self.say_card_closed();
-        if closed.save_settings {
+        // The view keeps a refused choice, so the same choice stores it again.
+        let again = of_controls
+            && crate::shared::store_orders(cx)
+                .library3d
+                .last_store_failed();
+        if closed.save_settings || again {
             self.save_settings(cx);
         }
         cx.notify();
@@ -455,13 +463,24 @@ impl Library3dView {
     }
 
     fn save_settings(&mut self, cx: &mut Context<Self>) {
-        let settings = self.screen.settings.clone();
+        let Some(settings) = self.screen.settings_to_share() else {
+            return;
+        };
         let turn = crate::shared::store_orders(cx).library3d.next();
+        let order = turn.clone();
         let store =
             crate::shared::open_stores(cx).begin_change(Touched::default(), move |backend| {
-                turn.store(|| ryn_view::library3d::actions::save_settings(backend, &settings))
+                order
+                    .store(|| ryn_view::library3d::actions::save_settings(backend, &settings))
+                    .map_err(setting_not_saved)
             });
-        background::send(&self.backend, cx, move |backend| store.run(backend));
+        match crate::library_window(cx) {
+            // The choice comes from an update of this window.
+            Some(window) => cx.defer(move |cx| {
+                let _ = window.update(cx, |view, _, cx| view.store_setting(turn, cx, store));
+            }),
+            None => background::send(&self.backend, cx, move |backend| store.run(backend)),
+        }
         self.share_settings(cx);
     }
 

@@ -4,7 +4,13 @@ use ryn_view::library3d::materials::{self as m, MaterialsStep, MaterialsView};
 const POLL: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl Library3dView {
-    pub(super) fn materials_step(&mut self, step: MaterialsStep, cx: &mut Context<Self>) {
+    /// `chosen`: the user asked for the download in this step.
+    pub(super) fn materials_step(
+        &mut self,
+        step: MaterialsStep,
+        chosen: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(tier) = self.screen.tier else {
             return;
         };
@@ -12,27 +18,53 @@ impl Library3dView {
             self.use_materials(cx);
         }
         if step.download {
-            let work = move |backend: &dyn Backend| {
-                ryn_view::library3d::actions::download_materials(backend, tier)
-            };
-            let store = crate::shared::open_stores(cx).begin_change(Touched::materials(), work);
-            background::run(
-                &self.backend,
-                cx,
-                move |backend| store.store(backend),
-                move |view, started, cx| match started {
-                    Ok(()) => view.poll_materials(tier, cx),
-                    Err(e) => {
-                        view.screen.materials_not_started(e.message);
-                        cx.notify();
-                    }
-                },
-            )
-            .detach();
+            self.download_materials(tier, chosen, cx);
         } else if step.poll {
             self.poll_materials(tier, cx);
         }
         cx.notify();
+    }
+
+    fn download_materials(&mut self, tier: Tier, chosen: bool, cx: &mut Context<Self>) {
+        let store = crate::shared::open_stores(cx)
+            .begin_change(Touched::materials(), move |backend| {
+                ryn_view::library3d::actions::download_materials(backend, tier)
+            });
+        if let Some(window) = crate::library_window(cx).filter(|_| chosen) {
+            let asked_by = cx.entity().downgrade();
+            // The choice comes from an update of this window.
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |view, _, cx| {
+                    view.store_materials_choice(asked_by, tier, store, cx)
+                });
+            });
+            return;
+        }
+        background::run(
+            &self.backend,
+            cx,
+            move |backend| store.store(backend),
+            move |view, started, cx| {
+                view.download_answered(tier, started, cx);
+            },
+        )
+        .detach();
+    }
+
+    /// True if the view now has the reason why the download did not start.
+    pub(super) fn download_answered(
+        &mut self,
+        tier: Tier,
+        started: ryn_api::ApiResult<()>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Err(error) = started else {
+            self.poll_materials(tier, cx);
+            return false;
+        };
+        self.screen.materials_not_started(error.message);
+        cx.notify();
+        matches!(self.screen.materials, MaterialsView::Failed { .. })
     }
 
     fn poll_materials(&mut self, tier: Tier, cx: &mut Context<Self>) {
@@ -56,7 +88,7 @@ impl Library3dView {
                         m::scene_folder(&read).map(std::path::PathBuf::from),
                     );
                 }
-                view.materials_step(step, cx);
+                view.materials_step(step, false, cx);
                 cx.notify();
             });
         });
@@ -75,7 +107,7 @@ impl Library3dView {
             self.say_waiting_card();
         }
         self.share_settings(cx);
-        self.materials_step(step, cx);
+        self.materials_step(step, true, cx);
     }
 
     pub(super) fn decline_materials(&mut self, cx: &mut Context<Self>) {
