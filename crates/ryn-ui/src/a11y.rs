@@ -153,7 +153,7 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
         let settings = cx
             .active_window()
             .and_then(|window| window.downcast::<SettingsWindow>());
-        let tried = crate::shared::settings_notices(cx).begin(appearance_try(&before, &appearance));
+        let tried = appearance_try(&before, &appearance);
         // The choice can come from an update of the same window.
         if let Some(settings) = settings {
             cx.defer(move |cx| {
@@ -164,20 +164,21 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
         }
         if let Some(library) = crate::library_window(cx) {
             cx.defer(move |cx| {
-                let _ = library.update(cx, |view, _, cx| view.store_setting(turn, cx, store));
+                let _ =
+                    library.update(cx, |view, _, cx| view.store_setting(tried, turn, cx, store));
             });
             return;
         }
+        let tried = crate::shared::settings_notices(cx).begin(tried);
         crate::background::run_app(
             &backend,
             cx,
             move |backend| store.run(backend),
             move |stored, cx| {
-                if let Some(stored) = stored
-                    && turn.is_newest()
-                {
-                    show_stored(&tried, stored, cx);
-                }
+                let Some(stored) = stored.filter(|_| turn.is_newest()) else {
+                    return tried.replaced();
+                };
+                show_stored(&tried, stored, cx);
             },
         );
     }
@@ -187,6 +188,7 @@ fn show_stored(tried: &OpenTry, stored: ApiResult<()>, cx: &mut App) {
     match stored {
         Ok(()) => tried.saved(),
         Err(error) => {
+            tried.replaced();
             if let Some(library) = crate::library_window(cx) {
                 let _ = library.update(cx, |view, _, cx| view.error(error.message, cx));
             }

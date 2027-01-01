@@ -1,12 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ryn_api::{
     ApiResult, Backend, BookEntry, BookId, BookList, BookQueue, BookQueueControl, BookSource,
-    BookSourceCover, FileHash, LibraryId, SourceFile,
+    BookSourceCover, Connection, FileHash, LibraryId, SourceFile,
 };
 use ryn_text::text;
 
-use crate::failure::not_done;
+use crate::failure::{Place, Step, not_done};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilesRequest {
@@ -26,14 +26,26 @@ pub enum QueueRequest {
 }
 
 impl QueueRequest {
-    pub fn starts_downloads(&self) -> bool {
+    /// `None`: the request starts no download.
+    pub fn start_step(&self, connection: &Connection) -> Option<Step> {
         use BookQueueControl::{Continue, TryAgain, TryAgainAll};
-        match self {
-            QueueRequest::Start { .. } => true,
-            QueueRequest::Control(control) => {
-                matches!(control, Continue | TryAgain(_) | TryAgainAll)
+        Some(match self {
+            QueueRequest::Start {
+                source,
+                books,
+                library,
+            } => {
+                let books: BTreeSet<&str> = books.iter().map(|book| book.id.as_str()).collect();
+                let place = Place::library(connection, library);
+                Step::quiet("books-download", place, (source, books))
             }
-        }
+            QueueRequest::Control(Continue) => Step::only("queue-continue", Place::App),
+            QueueRequest::Control(TryAgain(book)) => {
+                Step::quiet("queue-try-again", Place::App, book)
+            }
+            QueueRequest::Control(TryAgainAll) => Step::only("queue-try-again-all", Place::App),
+            QueueRequest::Control(_) => return None,
+        })
     }
 }
 

@@ -221,6 +221,24 @@ fn a_cancelled_quit_leaves_undo_to_a_removed_book() {
     assert_eq!(listed(&view, vcx), [1, 2]);
 }
 
+#[test]
+fn a_merge_refused_at_a_quit_ends_its_failure_if_the_second_try_works() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(2));
+    let saves_fail = fake.saves_fail.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    *saves_fail.lock().unwrap() = true;
+    merge(&view, vcx);
+    quit_with_check_in(1000, vcx);
+    let refused = "The books were not merged. The disk is full.";
+    assert_eq!(message(&view, vcx).as_deref(), Some(refused));
+    *saves_fail.lock().unwrap() = false;
+    merge(&view, vcx);
+    vcx.executor().advance_clock(Duration::from_secs(20));
+    settle(vcx);
+    assert_eq!(message(&view, vcx), None);
+}
+
 fn hold(v: &mut LibraryWindow, result: ApiResult<()>, cx: &mut Context<LibraryWindow>) {
     v.hold_change("Held".into(), |_| result, |_, _, _| {}, |_, _| {}, cx);
 }

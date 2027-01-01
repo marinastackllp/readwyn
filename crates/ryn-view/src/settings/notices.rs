@@ -2,11 +2,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{JobId, LibraryId, Script};
+use ryn_api::{Connection, JobId, LibraryId, Script};
 
 use super::state::{ConfirmCall, Editing};
-use crate::failure::{Step, Try};
+use crate::failure::{Place, Step, Try};
 use crate::state::Notices;
+use crate::sync::DeviceIdentity;
 
 /// What a step of Settings changes. A new try ends only the failure of the same one.
 #[derive(Debug)]
@@ -40,7 +41,7 @@ pub enum Setting<'a> {
     DictionaryDownload(&'a str),
     DictionaryStop(&'a str),
     BackupsFolder,
-    Restore(&'a str),
+    Restore(&'a str, DeviceIdentity),
     Server,
     ServerAddress,
     ServerPort,
@@ -51,6 +52,7 @@ pub enum Setting<'a> {
     AccessRequest(&'a str),
     PairingCode,
     Connection,
+    ConnectionCheck,
     Pairing,
     LevelAsked,
     ServerForgotten(&'a str),
@@ -62,9 +64,94 @@ pub enum Setting<'a> {
     ServiceKey(&'a str),
 }
 
-impl From<Setting<'_>> for Try {
-    fn from(setting: Setting) -> Self {
-        Step::of("settings", setting).into()
+impl Setting<'_> {
+    /// For a caller that has no connection.
+    pub fn of_this_computer(self) -> Try {
+        debug_assert_eq!(self.place(&Connection::default()), Place::App);
+        Step::of("settings", Place::App, self).into()
+    }
+
+    fn place(&self, connection: &Connection) -> Place {
+        match self {
+            Setting::LibraryOrder
+            | Setting::NewLibrary(_)
+            | Setting::Name(_)
+            | Setting::Compact(_)
+            | Setting::StopJob(_)
+            | Setting::BeginConnect(_)
+            | Setting::FinishConnect(_)
+            | Setting::LevelAsked
+            | Setting::ServiceKey(_) => Place::computer(connection),
+            Setting::Confirmed(call) => match call {
+                ConfirmCall::ForgetEreader(_)
+                | ConfirmCall::DisconnectService(_)
+                | ConfirmCall::RemoveOffline
+                | ConfirmCall::DeleteLibrary(_) => Place::computer(connection),
+                ConfirmCall::RemoveDevice(_)
+                | ConfirmCall::RemoveReaderApp(_)
+                | ConfirmCall::RemoveDictionary(_)
+                | ConfirmCall::RemoveVoicePack(_)
+                | ConfirmCall::RemoveMaterials
+                | ConfirmCall::RemoveScriptFont(_)
+                | ConfirmCall::ResetDamagedFile(_) => Place::App,
+            },
+            Setting::OnDeviceConnect
+            | Setting::DictionaryOrder
+            | Setting::Language
+            | Setting::FontUse(_)
+            | Setting::FontDownload(_)
+            | Setting::FontStop(_)
+            | Setting::FolderChooser
+            | Setting::FolderAllowed(_)
+            | Setting::FolderRemoved(_)
+            | Setting::CommandLine
+            | Setting::MaterialsStop
+            | Setting::SpeakLanguage(_)
+            | Setting::Voice(_)
+            | Setting::PlaySample(_)
+            | Setting::StopSample
+            | Setting::VoicesDownload(_)
+            | Setting::VoicesStop(_)
+            | Setting::DictionaryDownload(_)
+            | Setting::DictionaryStop(_)
+            | Setting::BackupsFolder
+            | Setting::Restore(..)
+            | Setting::Server
+            | Setting::ServerAddress
+            | Setting::ServerPort
+            | Setting::TrayIcon
+            | Setting::GuestSees(_)
+            | Setting::DeviceLevel(_)
+            | Setting::PairRequest(_)
+            | Setting::AccessRequest(_)
+            | Setting::PairingCode
+            | Setting::Connection
+            | Setting::ConnectionCheck
+            | Setting::Pairing
+            | Setting::ServerForgotten(_)
+            | Setting::ReaderApps
+            | Setting::ReaderAppPort
+            | Setting::ReaderAppNames
+            | Setting::ReaderAppReading(_)
+            | Setting::NewReaderApp(_) => Place::App,
+        }
+    }
+}
+
+/// What a caller tries, before it has its place.
+pub trait Tried {
+    fn at(self, connection: &Connection) -> Try;
+}
+
+impl Tried for Setting<'_> {
+    fn at(self, connection: &Connection) -> Try {
+        Step::of("settings", self.place(connection), self).into()
+    }
+}
+
+impl Tried for Try {
+    fn at(self, _: &Connection) -> Try {
+        self
     }
 }
 
@@ -88,12 +175,17 @@ impl OpenTry {
     pub fn refused(&self, error: &str) {
         self.notices.0.lock().refused(&self.tried, error);
     }
+
+    /// A newer try holds the choice of this one, or another window shows its refusal.
+    pub fn replaced(&self) {
+        self.notices.0.lock().replaced(&self.tried);
+    }
 }
 
 impl SettingsNotices {
-    pub fn begin(&self, tried: impl Into<Try>) -> OpenTry {
+    pub fn begin(&self, tried: Try) -> OpenTry {
         OpenTry {
-            tried: tried.into(),
+            tried: self.0.lock().begin_try(tried),
             notices: self.clone(),
         }
     }
@@ -108,7 +200,7 @@ impl SettingsNotices {
         self.0.lock().message.clone()
     }
 
-    /// Another number means that the message came again, also with the same words.
+    /// A new number means a new message, also if its words are those of the last one.
     pub fn given(&self) -> u64 {
         self.0.lock().given
     }

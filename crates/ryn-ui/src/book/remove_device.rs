@@ -99,7 +99,14 @@ impl LibraryWindow {
             text!("book-removing-from-device")
         };
         self.call(
-            Some(Step::of(busy, ("remove", &request.copy.target))),
+            Some(
+                Step::quiet(
+                    "remove-from-device",
+                    self.state.place_of(&request.copy.target.library),
+                    (request.copy.target.book, request.copy.identity()),
+                )
+                .with_line(busy),
+            ),
             |reason| ryn_text::text!("book-not-removed-from-device", reason = reason),
             cx,
             move |backend| ryn_view::book::sync_first::remove_copy(backend, &request),

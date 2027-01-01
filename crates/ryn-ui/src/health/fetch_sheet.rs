@@ -110,7 +110,11 @@ impl LibraryWindow {
 
     fn run_bulk(&mut self, start: BulkStart, cx: &mut Context<Self>) {
         self.call(
-            Some(Step::of(start.busy(), &start)),
+            Some(Step::of(
+                start.busy(),
+                self.state.place_of(start.library()),
+                start.target(),
+            )),
             |reason| ryn_text::text!("health-search-not-started", reason = reason),
             cx,
             move |backend| ryn_view::health::actions::start_bulk(backend, &start),
@@ -226,10 +230,11 @@ impl LibraryWindow {
         let stores = open_stores(cx);
         let store = ryn_view::health::actions::begin_save_details(&stores, &library, request);
         self.store_result_before_quit(
-            Some(Step::of(
+            Step::of(
                 ryn_text::text!("health-fetch-saving-the-details"),
-                (&library, job),
-            )),
+                self.state.place_of(&library),
+                job,
+            ),
             cx,
             store,
             move |view, reply, cx| match view

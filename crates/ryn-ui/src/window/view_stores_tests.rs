@@ -1,7 +1,7 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use ryn_api::{Appearance, BookId, LibraryId, PartialBackend};
+use ryn_api::{Appearance, BookId, LibraryId, PartialBackend, Script};
 use ryn_view::open_stores::{OpenStores, Touched};
 
 use super::*;
@@ -9,6 +9,20 @@ use super::*;
 struct Nothing;
 
 impl PartialBackend for Nothing {}
+
+#[derive(Default)]
+struct FullDisk {
+    has_space: AtomicBool,
+}
+
+impl PartialBackend for FullDisk {
+    fn download_script_font(&self, _: Script) -> ApiResult<()> {
+        match self.has_space.load(Ordering::Relaxed) {
+            true => Ok(()),
+            false => Err(ApiError::other("The disk is full.")),
+        }
+    }
+}
 
 const LIMIT: Duration = Duration::from_millis(20);
 
@@ -43,7 +57,14 @@ fn of_the_voice() -> Touched {
 }
 
 fn opened(limit: Duration, cx: &mut gpui::TestAppContext) -> gpui::WindowHandle<LibraryWindow> {
-    let backend: Arc<dyn Backend> = Arc::new(Nothing);
+    opened_on(Arc::new(Nothing), limit, cx)
+}
+
+fn opened_on(
+    backend: Arc<dyn Backend>,
+    limit: Duration,
+    cx: &mut gpui::TestAppContext,
+) -> gpui::WindowHandle<LibraryWindow> {
     cx.update(|cx| {
         crate::install(cx);
         crate::theme::apply(Appearance::default(), cx);
@@ -228,5 +249,28 @@ fn only_a_refused_store_stops_a_quit_not_the_work_after_it() {
         cx.run_until_parked();
         let failures = player.read_with(&cx, |player, _| player.failures);
         assert_eq!((cx.quits(), failures), (quits, 1));
+    }
+}
+
+#[test]
+fn only_a_second_try_of_a_download_of_a_font_ends_its_failure() {
+    let mut cx = gpui::TestAppContext::single();
+    let backend = Arc::new(FullDisk::default());
+    let library = opened_on(backend.clone(), LONG, &mut cx);
+    for (script, has_failure) in [
+        (Script::Japanese, true),
+        (Script::Korean, true),
+        (Script::Japanese, false),
+    ] {
+        let download = |view: &mut LibraryWindow, _: &mut Window, cx: &mut Context<_>| {
+            view.download_script_font(script, cx);
+        };
+        library.update(&mut cx, download).unwrap();
+        cx.run_until_parked();
+        let said = library.read_with(&cx, |view, _| view.state.notices.message.clone());
+        let said = said.unwrap().unwrap_or_default();
+        let shows = said.contains("The download did not start.");
+        assert_eq!(shows, has_failure, "{script:?}: {said}");
+        backend.has_space.store(true, Ordering::Relaxed);
     }
 }

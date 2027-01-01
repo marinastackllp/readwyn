@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
 use ryn_api::AddReport;
 use ryn_view::import::AddThen;
 
 use crate::window::prelude::*;
 
-fn add_step(files: &[PathBuf]) -> Step {
-    Step::of(ryn_text::text!("import-adding-books"), files)
+fn add_step(place: Place, files: &[PathBuf]) -> Step {
+    let files: BTreeSet<_> = files.iter().collect();
+    Step::of(ryn_text::text!("import-adding-books"), place, files)
 }
 
 impl LibraryWindow {
@@ -37,15 +40,10 @@ impl LibraryWindow {
     }
 
     pub fn add_files(&mut self, library: LibraryId, files: Vec<PathBuf>, cx: &mut Context<Self>) {
-        self.add_with(
-            library,
-            add_step(&files),
-            false,
-            cx,
-            move |backend, library| {
-                ryn_view::import::actions::add_chosen_files(backend, library, &files)
-            },
-        );
+        let step = add_step(self.state.place_of(&library), &files);
+        self.add_with(library, step, false, cx, move |backend, library| {
+            ryn_view::import::actions::add_chosen_files(backend, library, &files)
+        });
     }
 
     pub(crate) fn add_dropped_files(
@@ -55,16 +53,11 @@ impl LibraryWindow {
         skipped: usize,
         cx: &mut Context<Self>,
     ) {
-        self.add_with(
-            library,
-            add_step(&files),
-            true,
-            cx,
-            move |backend, library| {
-                let report = ryn_view::import::actions::add_files_then(backend, library, &files)?;
-                Ok((report, skipped))
-            },
-        );
+        let step = add_step(self.state.place_of(&library), &files);
+        self.add_with(library, step, true, cx, move |backend, library| {
+            let report = ryn_view::import::actions::add_files_then(backend, library, &files)?;
+            Ok((report, skipped))
+        });
     }
 
     fn add_with(

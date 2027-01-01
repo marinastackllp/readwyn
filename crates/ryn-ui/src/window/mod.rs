@@ -12,7 +12,8 @@ pub(crate) use ryn_api::{
     Annotation, ApiResult, Appearance, Backend, BookDetail, BookId, LibraryId, ReadingStatus,
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
-pub(crate) use ryn_view::failure::Step;
+use ryn_view::failure::Try;
+pub(crate) use ryn_view::failure::{Place, Step};
 pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::setting_not_saved;
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
@@ -26,6 +27,7 @@ pub(crate) use crate::comic::{ComicEvent, ComicView};
 pub(crate) use crate::input::{InputEvent, TextInput};
 pub(crate) use crate::job_notice;
 pub(crate) use crate::reader::{ReaderEvent, ReaderView};
+use crate::settings::appearance_try;
 pub(crate) use crate::shared::open_stores;
 pub(crate) use crate::sheet;
 pub(crate) use crate::theme::{self, Theme};
@@ -262,6 +264,12 @@ impl LibraryWindow {
         }));
         subscriptions
             .push(cx.observe_window_appearance(window, |_, _, cx| theme::follow_system(cx)));
+        // Whoever ends an error, what waits under it shows.
+        subscriptions.push(cx.observe_self(|this, cx| {
+            if !this.under_reader() && this.state.notices.take_ended_error() {
+                this.show_what_waits(cx);
+            }
+        }));
         let mut state = ViewState {
             appearance: theme::appearance(cx),
             ..ViewState::default()
@@ -468,6 +476,7 @@ impl LibraryWindow {
 
     pub(crate) fn store_change<T: Send + 'static>(
         &mut self,
+        step: Step,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         touched: Touched,
@@ -475,21 +484,24 @@ impl LibraryWindow {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
-        self.store_before_quit(None, failed, cx, store, done);
+        self.store_before_quit(step, failed, cx, store, done);
     }
 
     /// A newer choice holds the older one too, and its store shows how it ended.
     pub(crate) fn store_setting(
         &mut self,
+        tried: Try,
         turn: StoreTurn,
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<()>>,
     ) {
-        self.store_result_before_quit(None, cx, store, move |view, stored, _| {
-            if let Err(error) = stored
-                && turn.is_newest()
-            {
-                view.state.notices.error(error.message);
+        let tried = self.state.notices.begin_try(tried);
+        self.store_try_before_quit(cx, store, move |view, stored, _| {
+            let notices = &mut view.state.notices;
+            match stored {
+                _ if !turn.is_newest() => notices.replaced(&tried),
+                Ok(()) => notices.saved(&tried),
+                Err(error) => notices.refused(&tried, &error.message),
             }
         });
     }
@@ -517,31 +529,55 @@ impl LibraryWindow {
     /// only an open app can tell the user.
     pub(crate) fn store_result_before_quit<T: Send + 'static>(
         &mut self,
-        busy: Option<Step>,
+        step: Step,
         cx: &mut Context<Self>,
         store: OpenStore<T>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let store = self.quit_waits_for(store, busy.clone(), done);
+        self.await_store(Some(step), cx, store, done);
+    }
+
+    /// For a store of several fields: `done` gives the end of its `Try` to the notices.
+    pub(crate) fn store_try_before_quit<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.await_store(None, cx, store, done);
+    }
+
+    fn await_store<T: Send + 'static>(
+        &mut self,
+        step: Option<Step>,
+        cx: &mut Context<Self>,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let store = self.quit_waits_for(store, step.clone(), done);
         let run = store.clone();
-        self.call_result(
-            busy,
-            cx,
-            move |backend| run.run_with_older(backend),
-            move |view, (), cx| view.awaited_store_ended(&store, cx),
-        );
+        self.state.begin_call(step.clone());
+        cx.notify();
+        let work = move |backend: &dyn Backend| run.run_with_older(backend);
+        background::run(&self.backend, cx, work, move |view, (), cx| {
+            view.take_reply(cx, |view, cx| {
+                view.state.end_awaited_call(step.as_ref());
+                view.awaited_store_ended(&store, cx);
+            })
+        })
+        .detach();
     }
 
     /// As [`Self::call`], and a quit waits for the reply.
     pub(crate) fn store_before_quit<T: Send + 'static>(
         &mut self,
-        busy: Option<Step>,
+        step: Step,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<T>>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        self.store_result_before_quit(busy, cx, store, move |view, reply, cx| match reply {
+        self.store_result_before_quit(step, cx, store, move |view, reply, cx| match reply {
             Ok(value) => done(view, value, cx),
             Err(error) => view.state.notices.failure(error, failed),
         });
@@ -550,13 +586,14 @@ impl LibraryWindow {
     /// As [`Self::call`] for the start of a job, and a quit waits for its answer.
     pub(crate) fn start_job<T: Send + 'static>(
         &mut self,
+        step: Step,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         start: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let store = open_stores(cx).begin_change(Touched::default(), start);
-        self.store_before_quit(None, failed, cx, store, done);
+        self.store_before_quit(step, failed, cx, store, done);
         self.limit_last_awaited();
     }
 
@@ -711,6 +748,7 @@ impl LibraryWindow {
     }
 
     pub fn set_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
+        let tried = appearance_try(&theme::appearance(cx), &appearance);
         let accent_changed = self.state.apply_appearance(appearance);
         theme::apply(appearance, cx);
         if accent_changed {
@@ -725,7 +763,7 @@ impl LibraryWindow {
                 .store(|| appearances.set(backend, appearance))
                 .map_err(setting_not_saved)
         });
-        self.store_setting(turn, cx, store);
+        self.store_setting(tried, turn, cx, store);
     }
 }
 

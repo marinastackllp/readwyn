@@ -2,9 +2,10 @@ use ryn_api::health::{BookMerge, FieldPick, FixChange};
 use ryn_api::*;
 
 use crate::book::state::{BookTarget, UndoDelete};
-use crate::failure::{Failures, Step};
+use crate::failure::{Failures, Place, Step, Try};
 use crate::many::SelectionTarget;
 use crate::open_stores::{OpenStore, OpenStores};
+use crate::settings::notices::SettingsNotices;
 
 struct Refuses(ApiError);
 
@@ -312,7 +313,13 @@ fn a_refused_change_of_details_or_covers_says_what_was_not_done() {
     assert_says(&many.unwrap_err().message, "The details were not saved.");
     let fixed = said(full(), |s, library| {
         let changes = Vec::new();
-        health::begin_fix(s, crate::health::ApplyFixRequest { library, changes })
+        let target = ryn_api::health::FixRequest::Case { book: None };
+        let request = crate::health::ApplyFixRequest {
+            library,
+            target,
+            changes,
+        };
+        health::begin_fix(s, request)
     });
     assert_says(&fixed, "The details were not saved.");
     let job = JobId(1);
@@ -599,7 +606,10 @@ fn each_failure_shows_one_time_and_many_show_as_a_number() {
 
 #[test]
 fn two_steps_that_fail_with_equal_words_show_one_time_and_end_one_by_one() {
-    let (first, second) = (Step::of("Copying", 1), Step::of("Copying", 2));
+    let (first, second) = (
+        Step::of("Copying", Place::App, 1),
+        Step::of("Copying", Place::App, 2),
+    );
     let full = "The book was not copied. The device is full.";
     let mut failures = Failures::default();
     for step in [&first, &second] {
@@ -618,4 +628,84 @@ fn two_steps_that_fail_with_equal_words_show_one_time_and_end_one_by_one() {
     }
     failures.dismiss_shown();
     assert!(failures.is_empty());
+}
+
+#[test]
+fn the_failure_with_an_undo_is_among_the_named_ones() {
+    for (before, shown, after) in [
+        (vec![], "Undo.", None),
+        (vec!["A.", "B."], "A. B. Undo.", None),
+        (
+            vec!["A.", "B.", "C."],
+            "A. B. Undo. And 1 more problem.",
+            Some("C."),
+        ),
+        (
+            vec!["A.", "B.", "C.", "D."],
+            "A. B. Undo. And 2 more problems.",
+            Some("C. D."),
+        ),
+    ] {
+        let mut failures = failures(&before);
+        failures.add_with_undo("Undo.".to_owned(), None);
+        assert_eq!(failures.text().as_deref(), Some(shown));
+        failures.dismiss_shown();
+        assert_eq!(failures.text().as_deref(), after, "{before:?}");
+    }
+}
+
+#[test]
+fn steps_with_one_target_are_equal_with_different_busy_lines() {
+    let copy = |line: &str, book: u32| Step::quiet("copy", Place::App, book).with_line(line);
+    assert_eq!(copy("Copying…", 1), copy("Syncing…", 1));
+    assert_ne!(copy("Copying…", 1), copy("Copying…", 2));
+    assert_ne!(
+        Step::only("copy", Place::App),
+        Step::only("switch", Place::App)
+    );
+}
+
+fn another_computer(address: &str) -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: address.into(),
+        },
+        state: LinkState::Connected,
+        ..Connection::this_mac("Study")
+    }
+}
+
+#[test]
+fn an_equal_change_at_another_place_is_another_change() {
+    let here = Connection::this_mac("Study");
+    let (study, office) = (
+        another_computer("study:7313"),
+        another_computer("office:7313"),
+    );
+    let (home, work) = (LibraryId("home".into()), LibraryId("work".into()));
+    let places = [
+        Place::App,
+        Place::computer(&here),
+        Place::computer(&study),
+        Place::computer(&office),
+        Place::library(&here, &home),
+        Place::library(&here, &work),
+        Place::library(&study, &home),
+        Place::library(&office, &home),
+    ];
+    let size = |place: &Place, size: &str| {
+        let fields = |size: &str| [(".size".to_owned(), size.to_owned())].into();
+        Try::of_fields("look", place.clone(), &fields("1"), fields(size))
+    };
+    for (at, place) in places.iter().enumerate() {
+        for (other, second) in places.iter().enumerate() {
+            let step = |place: &Place| Step::quiet("rating", place.clone(), 1);
+            assert_eq!(step(place) == step(second), at == other);
+            let notices = SettingsNotices::default();
+            notices.begin(size(place, "2")).refused("Not saved.");
+            notices.begin(size(second, "3")).saved();
+            let message = notices.message();
+            assert_eq!(message.is_none(), at == other, "{place:?} {second:?}");
+        }
+    }
 }

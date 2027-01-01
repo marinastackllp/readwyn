@@ -469,17 +469,19 @@ fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
     let full = || Err::<(), _>(ApiError::other("The device is full."));
     update(&view, vcx, |v, _, _| {
         v.state
-            .begin_call(Some(ryn_text::text!("import-adding-books")));
+            .begin_call(Some(app_step(ryn_text::text!("import-adding-books"))));
         v.state.begin_add(&LibraryId("home".into()));
     });
     redraw(vcx);
     for another_send in [false, true] {
         update(&view, vcx, |v, _, _| {
             if another_send {
-                v.state.begin_call(copying);
+                v.state.begin_call(copying.map(app_step));
             }
-            v.state.begin_call(copying);
-            let _ = v.state.finish_call(copying, already_said, full());
+            v.state.begin_call(copying.map(app_step));
+            let _ = v
+                .state
+                .finish_call(copying.map(app_step), already_said, full());
         });
         redraw(vcx);
         assert_eq!(shown(&view, vcx), "The device is full.");
@@ -492,7 +494,9 @@ fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
         assert_ne!(shown(&view, vcx), "The device is full.", "{another_send}");
         update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
     }
-    update(&view, vcx, |v, _, _| v.state.end_call(copying));
+    update(&view, vcx, |v, _, _| {
+        v.state.end_call(copying.map(app_step))
+    });
     redraw(vcx);
     assert_eq!(shown(&view, vcx), "Adding books…");
 }
@@ -506,7 +510,7 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     let adding = Some(ryn_text::text!("import-adding-books"));
     update(&view, vcx, |v, _, _| {
-        v.state.begin_call(adding);
+        v.state.begin_call(adding.map(app_step));
         v.state.begin_add(&LibraryId("home".into()));
     });
     redraw(vcx);
@@ -526,7 +530,7 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
     assert_eq!(shown(&view, vcx), "Adding books…");
     update(&view, vcx, |v, _, cx| {
         v.state.end_add();
-        v.state.end_call(adding);
+        v.state.end_call(adding.map(app_step));
         v.refresh(cx);
     });
     assert_eq!(shown(&view, vcx), "");
@@ -535,13 +539,13 @@ fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
 fn a_slow_call(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, seconds: u64) {
     let line = Some(ryn_text::text!("book-counting-words"));
     update(view, vcx, |v, _, cx| {
-        v.state.begin_call(line);
+        v.state.begin_call(line.map(app_step));
         cx.notify();
     });
     assert_eq!(shown(view, vcx), "Counting words…");
     wait(vcx, seconds);
     update(view, vcx, |v, _, cx| {
-        v.state.end_call(line);
+        v.state.end_call(line.map(app_step));
         v.refresh(cx);
     });
 }
@@ -669,7 +673,7 @@ fn a_busy_line_over_a_toast_hides_its_undo_from_the_pointer_the_keys_and_the_scr
 pub fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.state
-            .begin_call(Some(ryn_text::text!("book-counting-words")));
+            .begin_call(Some(app_step(ryn_text::text!("book-counting-words"))));
         cx.notify();
     });
     settle(vcx);
@@ -678,7 +682,7 @@ pub fn count_words_starts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestCont
 pub fn count_words_ends(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.state
-            .end_call(Some(ryn_text::text!("book-counting-words")));
+            .end_call(Some(app_step(ryn_text::text!("book-counting-words"))));
         v.refresh(cx);
     });
     settle(vcx);

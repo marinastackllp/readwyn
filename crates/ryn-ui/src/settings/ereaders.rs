@@ -1,6 +1,8 @@
 use crate::sheet::SyncFirstAnswer;
 use ryn_api::devices::KnownDevice;
+use ryn_view::failure::Place;
 use ryn_view::settings::backups::{self, BackupRow};
+use ryn_view::sync::DeviceIdentity;
 
 use super::*;
 
@@ -13,6 +15,19 @@ fn connected_mark(t: &Theme) -> Div {
     // name instead.
     mark.style().align_self = Some(gpui::AlignItems::Center);
     mark
+}
+
+/// Without a key, the options are the defaults.
+pub(crate) fn device_options_try(
+    key: Option<&str>,
+    before: &DeviceOptions,
+    now: &DeviceOptions,
+) -> Try {
+    let of = match key {
+        Some(key) => format!("device-options-of-{key:?}"),
+        None => "device-options".to_owned(),
+    };
+    Try::of_fields(&of, Place::App, &stored_fields(before), stored_fields(now))
 }
 
 impl SettingsWindow {
@@ -335,11 +350,7 @@ impl SettingsWindow {
         shared::publish(Change::DefaultOptions(options), cx);
         let turn = shared::store_orders(cx).device_options.defaults.next();
         self.save(
-            Try::of_fields(
-                "device-options",
-                &stored_fields(&before),
-                stored_fields(&options),
-            ),
+            device_options_try(None, &before, &options),
             Touched::device_options(None),
             turn,
             Some(Change::EreaderOptions),
@@ -569,7 +580,9 @@ impl SettingsWindow {
         };
         window.focus(&self.focus);
         let asked = request.clone();
-        let tried = self.begin_try(Setting::Restore(&request.backup));
+        let target = &request.target;
+        let device = DeviceIdentity::of(target.key.as_deref(), &target.mount);
+        let tried = self.begin_try(Setting::Restore(&request.backup, device));
         let closed = tried.clone();
         self.run_past_close(
             cx,

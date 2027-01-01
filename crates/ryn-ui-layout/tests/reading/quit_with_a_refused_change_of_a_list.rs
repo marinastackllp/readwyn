@@ -121,7 +121,7 @@ fn a_quit_stops_with_the_message_of_an_audiobook_that_does_not_start() {
     );
 }
 
-const OPEN_THE_CLASSICS: Act = |view, vcx| {
+pub(crate) const OPEN_THE_CLASSICS: Act = |view, vcx| {
     update(view, vcx, |v, _, cx| v.open_book_source(cx));
     settle(vcx);
     look_at_queue(vcx);

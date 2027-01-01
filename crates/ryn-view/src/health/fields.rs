@@ -2,6 +2,7 @@ use ryn_api::health::DetailField;
 use ryn_api::{ApiResult, Connection};
 
 use super::toggle_field;
+use crate::failure::{Place, Try, not_done};
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::reader::place::setting_not_saved;
 use crate::state::ViewState;
@@ -9,6 +10,8 @@ use crate::state::ViewState;
 #[derive(Debug, Clone, PartialEq)]
 pub struct SaveFieldsRequest {
     pub fields: Vec<DetailField>,
+    /// What the store holds if the library refuses this request.
+    before: Vec<DetailField>,
     server: Connection,
     pub store: OpenStore<ApiResult<()>>,
 }
@@ -33,9 +36,9 @@ impl ViewState {
         field: DetailField,
     ) -> Option<SaveFieldsRequest> {
         let health = self.health.health.as_mut()?;
-        health.fields = toggle_field(&health.fields, field);
-        let fields = health.fields.clone();
-        let request = self.save_fields_request(stores, fields);
+        let fields = toggle_field(&health.fields, field);
+        let before = std::mem::replace(&mut health.fields, fields.clone());
+        let request = self.save_fields_request(stores, before, fields);
         if self.saves_health_fields()
             && let Some(save) = &mut self.health.fields_save
         {
@@ -55,15 +58,25 @@ impl ViewState {
         let of_asked = |save: &mut FieldsSave| !save.server.is_other_server_than(&asked.server);
         let ended = self.health.fields_save.take_if(of_asked);
         let shows_server = !self.server.connection.is_other_server_than(&asked.server);
-        if let Some(next) = ended.and_then(|save| save.next) {
+        let tried = asked.tried();
+        if reply.is_ok() {
+            self.notices.saved(&tried);
+        }
+        if let Some(mut next) = ended.and_then(|save| save.next) {
             if shows_server {
+                let held = if reply.is_ok() {
+                    &asked.fields
+                } else {
+                    &asked.before
+                };
+                next.before = held.clone();
                 return FieldsSaved::Save(self.begin_save_fields(next));
             }
             next.store.drop_if_not_begun();
         }
         if let Err(error) = reply {
-            self.notices
-                .failure(error, crate::reader::place::setting_not_saved_text);
+            let error = not_done(crate::reader::place::setting_not_saved_text)(error);
+            self.notices.refused(&tried, &error.message);
         }
         if shows_server {
             FieldsSaved::LoadHealth
@@ -90,6 +103,7 @@ impl ViewState {
     fn save_fields_request(
         &self,
         stores: &OpenStores,
+        before: Vec<DetailField>,
         fields: Vec<DetailField>,
     ) -> SaveFieldsRequest {
         let server = self.server.connection.clone();
@@ -105,9 +119,22 @@ impl ViewState {
         });
         SaveFieldsRequest {
             fields,
+            before,
             server,
             store,
         }
+    }
+}
+
+impl SaveFieldsRequest {
+    fn tried(&self) -> Try {
+        let values = |fields: &[DetailField]| {
+            let value = |field| (format!(".{field:?}"), fields.contains(&field).to_string());
+            DetailField::ALL.into_iter().map(value).collect()
+        };
+        let place = Place::computer(&self.server);
+        let (before, now) = (values(&self.before), values(&self.fields));
+        Try::of_fields("health-fields", place, &before, now)
     }
 }
 

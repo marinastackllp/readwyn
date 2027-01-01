@@ -1,4 +1,4 @@
-use ryn_api::{BookQueue, LibraryId};
+use ryn_api::{BookQueue, Connection, LibraryId};
 
 use super::super::fixtures::*;
 use super::*;
@@ -223,4 +223,36 @@ fn a_book_of_the_queue_asks_with_its_key_and_another_one_starts() {
         Some(QueueRequest::Control(BookQueueControl::Dismiss(_)))
     ));
     assert_eq!(state.entry_request(RIVERS, EntryAction::Skip), None);
+}
+
+#[test]
+fn a_second_try_of_a_start_has_the_step_of_the_first_one_and_another_start_does_not() {
+    let here = Connection::this_mac("Study");
+    let start = |ids: &[usize], library: LibraryId| QueueRequest::Start {
+        source: "classics".into(),
+        books: ids.iter().map(|at| entries()[*at].clone()).collect(),
+        library,
+    };
+    let again = |id: &str| {
+        let book = queued(id, id, QueuedBookState::Waiting);
+        QueueRequest::Control(BookQueueControl::TryAgain(book.key()))
+    };
+    let starts = [
+        start(&[0, 1], home()),
+        start(&[0], home()),
+        start(&[0, 1], work()),
+        again("emma"),
+        again("middlemarch"),
+        QueueRequest::Control(BookQueueControl::TryAgainAll),
+        QueueRequest::Control(BookQueueControl::Continue),
+    ];
+    let steps = starts.each_ref().map(|start| start.start_step(&here));
+    for (at, step) in steps.iter().enumerate() {
+        assert!(step.is_some());
+        let equal = steps.iter().filter(|other| *other == step).count();
+        assert_eq!(equal, 1, "{at}");
+    }
+    assert_eq!(start(&[1, 0], home()).start_step(&here), steps[0]);
+    let stop = QueueRequest::Control(BookQueueControl::Stop);
+    assert_eq!(stop.start_step(&here), None);
 }

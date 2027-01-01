@@ -50,7 +50,11 @@ impl LibraryWindow {
         let seq = self.state.book.opens.ask_file(&request.path);
         let read = crate::shared::store_orders(cx).reader.begin_read();
         self.call_result(
-            Some(Step::of(ryn_text::text!("opened-opening"), &request.path)),
+            Some(Step::of(
+                ryn_text::text!("opened-opening"),
+                Place::App,
+                &request.path,
+            )),
             cx,
             move |backend| ryn_view::opened::actions::open_book_files(backend, &request),
             move |view, answer, cx| {
@@ -117,7 +121,8 @@ impl LibraryWindow {
         self.call_result(
             Some(Step::of(
                 ryn_text::text!("opened-opening"),
-                (&library, book),
+                self.state.place_of(&library),
+                book,
             )),
             cx,
             move |backend| ryn_view::opened::actions::check_link_library(backend, &asked),
@@ -428,7 +433,6 @@ impl LibraryWindow {
                     self.show_reader(reader, cx);
                 }
                 Attached::Comic(found) => {
-                    self.comic = None;
                     let reader =
                         cx.new(|cx| ComicView::new_as(backend, keep, found, settings, private, cx));
                     self.show_comic(reader, cx);

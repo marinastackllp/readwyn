@@ -416,7 +416,9 @@ impl LibraryWindow {
                     return;
                 };
                 let shows_refusal = view.shows_refusal_of_quit();
-                view.state.notices.reply_of(step);
+                if let Some(step) = step {
+                    view.state.notices.reply_of(step);
+                }
                 let given = view.state.notices.given;
                 done(view, reply, cx);
                 let notices = &view.state.notices;
@@ -504,6 +506,10 @@ impl LibraryWindow {
         self.quit_check.beside_refusal = self.open_changes();
     }
 
+    pub(crate) fn quits(&self) -> bool {
+        self.state.quit_alert().is_some() || self.state.quit.stopping || self.quit_check.is_wanted
+    }
+
     /// A refusal ends the quit in each of its steps, also while the imports stop.
     pub(crate) fn change_refused(&mut self, shows_refusal: bool, cx: &mut Context<Self>) {
         let stops_quit = self.stop_quit(cx);
@@ -516,7 +522,7 @@ impl LibraryWindow {
     /// True: a quit ran.
     pub(super) fn stop_quit(&mut self, cx: &mut Context<Self>) -> bool {
         let asks = self.state.quit_alert().is_some();
-        let quits = asks || self.state.quit.stopping || self.quit_check.is_wanted;
+        let quits = self.quits();
         if quits {
             self.quit_check.is_refused_here = false;
             self.focus.focus_window |= asks;
@@ -752,7 +758,7 @@ impl LibraryWindow {
         window.focus(&self.focus.main);
         let busy = text!("window-quit-stopping-import");
         self.call_result(
-            Some(busy.into()),
+            Some(Step::only(busy, Place::App).with_line(busy)),
             cx,
             move |backend| quit::stop_imports_for_quit(backend, &std::thread::sleep),
             // Not in this update: `may_go_on` updates the window.

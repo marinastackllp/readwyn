@@ -304,7 +304,8 @@ impl LibraryWindow {
         };
         let asked = request.clone();
         let store = ryn_view::sync::actions::begin_rename_device(&open_stores(cx), request);
-        self.store_result_before_quit(None, cx, store, move |view, result, cx| match result {
+        let step = Step::quiet("device-name", self.state.place_of_computer(), &asked.key);
+        self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
             Ok(()) => crate::shared::publish(crate::shared::Change::Ereaders, cx),
             Err(error) => view.state.apply_rename_failed(&asked, error),
         });
@@ -1305,7 +1306,8 @@ impl LibraryWindow {
         self.call_in(
             Some(Step::of(
                 ryn_text::text!("sync-screen-ejecting-the-device"),
-                &mount,
+                Place::App,
+                self.state.sync.identity_at(&mount),
             )),
             |reason| ryn_text::text!("sync-not-ejected", reason = reason),
             window,
@@ -1366,6 +1368,11 @@ impl LibraryWindow {
 
     fn disconnect_service(&mut self, service: String, cx: &mut Context<Self>) {
         self.store_change(
+            Step::quiet(
+                "service-disconnect",
+                self.state.place_of_computer(),
+                &service,
+            ),
             |reason| ryn_text::text!("sync-services-not-loaded", reason = reason),
             cx,
             Touched::service(&service),
@@ -1405,6 +1412,11 @@ impl LibraryWindow {
         self.when_chosen(paths, cx, move |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
             view.store_change(
+                Step::quiet(
+                    "device-folder",
+                    Place::App,
+                    view.state.sync.identity_at(&mount),
+                ),
                 |reason| ryn_text::text!("sync-folder-access-not-saved", reason = reason),
                 cx,
                 Touched::folder_access(),

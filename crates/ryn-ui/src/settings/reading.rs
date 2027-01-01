@@ -1,4 +1,5 @@
 use ryn_api::{PageTheme, PageTurn};
+use ryn_view::failure::Place;
 
 use ryn_view::reader::text::{size_number, stepped_size};
 use ryn_view::reader::turn::less_motion_fades;
@@ -30,6 +31,15 @@ impl Render for DictionaryGhost {
             .text_size(px(13.5))
             .child(self.0.clone())
     }
+}
+
+pub(crate) fn reader_try(before: &ReaderSettings, now: &ReaderSettings) -> Try {
+    Try::of_fields(
+        "reader",
+        Place::App,
+        &stored_fields(before),
+        stored_fields(now),
+    )
 }
 
 impl SettingsWindow {
@@ -656,7 +666,7 @@ impl SettingsWindow {
         shared::publish(Change::Reader(settings), cx);
         let turn = shared::store_orders(cx).reader.next();
         self.save(
-            Try::of_fields("reader", &stored_fields(&before), stored_fields(&settings)),
+            reader_try(&before, &settings),
             Touched::default(),
             turn,
             None,

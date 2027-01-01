@@ -1,14 +1,18 @@
-use ryn_api::{ApiResult, Backend, ReadingStatus};
+use std::collections::BTreeSet;
+
+use ryn_api::{ApiResult, Backend, BookId, ReadingStatus};
 
 use super::SelectionTarget;
 use super::actions::{begin_selection_shelf, begin_selection_status};
 use crate::book::BookField;
+use crate::failure::{Place, Step};
 use crate::open_stores::{OpenStore, OpenStores, StoreAtEnd};
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectionChange {
     target: SelectionTarget,
+    place: Place,
     field: BookField,
     store: OpenStore<ApiResult<()>>,
 }
@@ -26,8 +30,13 @@ impl SelectionChange {
         self.store.store(backend)
     }
 
+    /// The order of the books follows the list: the user can sort it between two tries.
+    fn changes(&self) -> (&BookField, &Place, BTreeSet<BookId>) {
+        (&self.field, &self.place, self.target.sorted_books())
+    }
+
     fn replaces(&self, older: &SelectionChange) -> bool {
-        self.field == older.field && self.target == older.target
+        self.changes() == older.changes()
     }
 }
 
@@ -72,6 +81,7 @@ impl ViewState {
         store: OpenStore<ApiResult<()>>,
     ) -> SelectionChange {
         let change = SelectionChange {
+            place: self.place_of(&target.library),
             target,
             field,
             store,
@@ -101,11 +111,14 @@ impl ViewState {
         open.retain(|older| !ended.replaces(older));
         let is_replaced = newer.iter().any(|newer| newer.replaces(ended));
         open.extend(newer);
+        let (field, place, books) = ended.changes();
+        let tried = Step::quiet("books-field", place.clone(), (field, books)).into();
         let Err(error) = result else {
+            self.notices.saved(&tried);
             return false;
         };
         if !is_replaced {
-            self.notices.error(error.message.as_str());
+            self.notices.refused(&tried, &error.message);
         }
         !is_replaced
     }

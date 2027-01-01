@@ -5,7 +5,7 @@ use ryn_api::{
     LibraryInfo, SortKey,
 };
 
-use crate::failure::{Step, Try};
+use crate::failure::{Place, Step, Try};
 pub use crate::format::*;
 pub use crate::import::add_message;
 pub use crate::library::card::*;
@@ -120,7 +120,9 @@ pub struct Notices {
     /// An information covers them only for its time.
     failures: crate::failure::Failures,
     failures_since: u64,
+    has_ended_error: bool,
     ended_step: Option<Step>,
+    open_tries: Vec<Try>,
     pub pending: usize,
     pub given: u64,
     pub held: crate::toasts::HeldToasts,
@@ -129,7 +131,6 @@ pub struct Notices {
 impl Notices {
     pub fn info(&mut self, message: impl Into<String>) {
         self.end_dismissed();
-        self.failures.next_comes();
         self.give(message.into(), false);
     }
 
@@ -144,16 +145,31 @@ impl Notices {
         false
     }
 
-    /// The failures that the user did not dismiss stay, with this one after them.
+    /// The failures that did not end come before this one.
     pub fn error(&mut self, message: impl Into<String>) {
+        let step = self.ended_step.clone();
+        self.begin_failure();
+        self.failures.add_of(message.into(), step);
+        self.show_failures();
+    }
+
+    fn begin_failure(&mut self) {
         self.end_dismissed();
         self.failures.next_comes();
         if self.failures.is_empty() {
             self.failures_since = self.given + 1;
         }
-        self.failures
-            .add_of(message.into(), self.ended_step.clone());
-        self.show_failures();
+    }
+
+    /// For those of a book that closed. They show at once only in an error that shows already:
+    /// [`Self::show_covered`] shows them after the other messages of the close.
+    pub fn keep_failures(&mut self, failures: crate::failure::Failures) {
+        self.end_dismissed();
+        if self.failures.is_empty() {
+            self.failures_since = self.given + 1;
+        }
+        self.failures.append(failures);
+        self.show_rest();
     }
 
     /// Over an information. False: there is no failure.
@@ -168,16 +184,23 @@ impl Notices {
 
     fn end_dismissed(&mut self) {
         if self.message.is_none() && std::mem::take(&mut self.is_error) {
+            self.has_ended_error = true;
             self.failures.dismiss_shown();
         }
     }
 
-    /// The next failure is of this step, until [`Self::uncover`].
-    pub fn reply_of(&mut self, step: Option<Step>) {
-        self.ended_step = step;
+    /// A try of this step ended: the next failure is of it, until [`Self::uncover`]. The failures
+    /// of its earlier tries end there at the latest.
+    pub fn reply_of(&mut self, step: Step) {
+        self.failures.try_again(&step);
+        self.ended_step = Some(step);
     }
 
-    /// The same value means that the failures never all ended between the two calls.
+    pub fn has_failures(&self) -> bool {
+        !self.failures.is_empty()
+    }
+
+    /// The same value means that there was a failure all the time between the two calls.
     pub fn failures_shown_since(&self) -> Option<u64> {
         (self.is_error && self.message.is_some()).then_some(self.failures_since)
     }
@@ -186,23 +209,37 @@ impl Notices {
         self.error(crate::failure::not_done(failed)(error).message);
     }
 
-    /// The Undo of the message runs. The failures of other steps show again after it.
+    /// The Undo of the message runs or waits. The failures that stay show again after it.
     pub fn end_for_undo(&mut self) {
         self.failures.next_comes();
         self.message = None;
         self.is_error = false;
+        self.has_ended_error = false;
     }
 
     /// For a failure that waits with its Undo while another message shows.
     pub(crate) fn error_of_undo(&mut self, error: &str) {
-        self.error(error);
-        self.failures.end_with_next(error);
+        let step = self.ended_step.clone();
+        self.begin_failure();
+        self.failures.add_with_undo(error.to_owned(), step);
+        self.show_failures();
     }
 
     pub fn end_error(&mut self, error: &str) {
+        self.end_failures(|failures| failures.end(error));
+    }
+
+    /// The window sees an error that ends here with [`Self::take_ended_error`].
+    fn end_failures(&mut self, end: impl FnOnce(&mut crate::failure::Failures)) {
         self.end_dismissed();
-        self.failures.end(error);
+        end(&mut self.failures);
         self.show_rest();
+    }
+
+    /// True once after an error ended, also if no "Dismiss" ended it: what waits under it can show.
+    pub fn take_ended_error(&mut self) -> bool {
+        self.end_dismissed();
+        std::mem::take(&mut self.has_ended_error)
     }
 
     fn show_rest(&mut self) {
@@ -211,17 +248,27 @@ impl Notices {
         }
     }
 
+    /// Call [`Self::saved`], [`Self::refused`], or [`Self::replaced`] at its end.
+    pub fn begin_try(&mut self, tried: Try) -> Try {
+        let tried = tried.with_those_of(&self.open_tries);
+        self.open_tries.push(tried.clone());
+        tried
+    }
+
+    /// A newer try holds the choice of this one, or another window shows its refusal.
+    pub fn replaced(&mut self, tried: &Try) {
+        let at = self.open_tries.iter().position(|open| open == tried);
+        at.map(|at| self.open_tries.remove(at));
+    }
+
     pub fn saved(&mut self, tried: &Try) {
-        self.end_dismissed();
-        self.failures.end_saved(tried);
-        self.show_rest();
+        self.replaced(tried);
+        self.end_failures(|failures| failures.end_saved(tried));
     }
 
     pub fn refused(&mut self, tried: &Try, error: &str) {
-        self.end_dismissed();
-        if self.failures.is_empty() {
-            self.failures_since = self.given + 1;
-        }
+        self.replaced(tried);
+        self.begin_failure();
         self.failures.add_refused(tried, error);
         self.show_failures();
     }
@@ -234,6 +281,9 @@ impl Notices {
             self.covered.push(message);
             return;
         }
+        if !is_error {
+            self.failures.next_comes();
+        }
         if self.waits == Some(Wait::Kept)
             && let Some(covered) = self.message.take().filter(|covered| *covered != message)
         {
@@ -245,13 +295,16 @@ impl Notices {
         self.waits = waits;
         self.message = Some(message);
         self.is_error = is_error;
+        self.has_ended_error = false;
         self.given += 1;
     }
 
     pub fn begin_busy(&mut self, step: impl Into<Step>) {
         let step = step.into();
         self.failures.try_again(&step);
-        let line = step.line();
+        let Some(line) = step.line() else {
+            return;
+        };
         if !self.runs(line) {
             self.busy_over.push(line.to_owned());
         } else if self.is_error {
@@ -265,7 +318,14 @@ impl Notices {
 
     pub fn end_busy(&mut self, step: impl Into<Step>) {
         let step = step.into();
-        let line = step.line();
+        self.end_line(&step);
+        self.reply_of(step);
+    }
+
+    fn end_line(&mut self, step: &Step) {
+        let Some(line) = step.line() else {
+            return;
+        };
         if self.busy.as_deref() == Some(line) {
             self.busy = self.busy_under.pop();
         } else if let Some(at) = self.busy_under.iter().rposition(|under| under == line) {
@@ -274,7 +334,6 @@ impl Notices {
         if !self.runs(line) {
             self.busy_over.retain(|over| over != line);
         }
-        self.ended_step = Some(step);
     }
 
     pub fn message_over_busy(&self) -> bool {
@@ -305,7 +364,9 @@ impl Notices {
 
     pub fn uncover(&mut self) -> bool {
         self.next_waits = None;
-        self.ended_step = None;
+        if let Some(step) = self.ended_step.take() {
+            self.end_failures(|failures| failures.end_tried_again(&step));
+        }
         if self.busy.is_some() {
             return false;
         }
@@ -367,6 +428,16 @@ impl crate::book::BookState {
 }
 
 impl ViewState {
+    /// Take it when the change begins: the user can change the computer before the reply.
+    pub fn place_of(&self, library: &LibraryId) -> Place {
+        Place::library(&self.server.connection, library)
+    }
+
+    /// For a change of the computer that belongs to no library.
+    pub fn place_of_computer(&self) -> Place {
+        Place::computer(&self.server.connection)
+    }
+
     pub fn apply_fetch_started(&mut self, job: ryn_api::Job) {
         let library = job.library.clone();
         crate::health::fetch::apply_fetch_started(
@@ -404,6 +475,14 @@ impl ViewState {
         self.notices.pending = self.notices.pending.saturating_sub(1);
         if let Some(busy) = busy {
             self.notices.end_busy(busy);
+        }
+    }
+
+    /// The check of a quit can have the reply already: [`Notices::reply_of`] tells how it ended.
+    pub fn end_awaited_call(&mut self, step: Option<&Step>) {
+        self.end_call(None::<Step>);
+        if let Some(step) = step {
+            self.notices.end_line(step);
         }
     }
 

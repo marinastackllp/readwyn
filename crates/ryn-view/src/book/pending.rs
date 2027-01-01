@@ -5,6 +5,7 @@ use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
 use ryn_text::text;
 
 use super::state::BookTarget;
+use crate::failure::{Place, Step};
 use crate::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use crate::state::ViewState;
 
@@ -160,6 +161,7 @@ impl FieldValue {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldChangeRequest {
     pub target: BookTarget,
+    place: Place,
     pub change: BookChange,
     pub reread: Option<String>,
     pub(super) store: OpenStore<ApiResult<()>>,
@@ -263,6 +265,7 @@ impl ViewState {
             super::actions::store_field_change(backend, &book, &value)
         });
         let request = FieldChangeRequest {
+            place: self.place_of(&target.library),
             target,
             change,
             reread,
@@ -319,13 +322,15 @@ impl ViewState {
         }
         let ((library, book, field), unconfirmed) = entry.remove_entry();
         let on_screen = self.library.current.as_ref() == Some(&library);
-        if let Err(error) = &result {
-            self.book.unconfirmed.refused += 1;
-            self.notices.error(
-                request
-                    .change
-                    .refused_words(&unconfirmed.title, &error.message),
-            );
+        let tried = Step::quiet("book-field", request.place.clone(), (book, &field)).into();
+        match &result {
+            Ok(()) => self.notices.saved(&tried),
+            Err(error) => {
+                self.book.unconfirmed.refused += 1;
+                let change = &request.change;
+                let words = change.refused_words(&unconfirmed.title, &error.message);
+                self.notices.refused(&tried, &words);
+            }
         }
         match result {
             _ if !on_screen => FieldChangeApplied::Stale,

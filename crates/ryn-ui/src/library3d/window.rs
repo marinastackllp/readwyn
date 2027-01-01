@@ -1,9 +1,13 @@
+use ryn_view::failure::Place;
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext, Context, Entity, Window};
-use ryn_api::{BookId, LibraryId};
+use gpui::{AppContext, Context, Entity, WeakEntity, Window};
+use ryn_api::{ApiResult, BookId, LibraryId};
+use ryn_library3d::Tier;
 use ryn_view::book::BookTarget;
+use ryn_view::failure::Step;
 use ryn_view::library3d::{PrepareReply, PrepareStart, ReadEnd, actions, state};
+use ryn_view::open_stores::OpenStore;
 use ryn_view::state::Screen;
 
 use crate::background;
@@ -175,6 +179,36 @@ impl LibraryWindow {
                 crate::shared::publish(crate::shared::Change::Library3d(settings.clone()), cx);
             }
         }
+    }
+
+    /// The 3D library shows the reason of a refusal beside "Try again". The window shows it if the
+    /// 3D library does not show, and at a quit, which then stops.
+    pub(super) fn store_materials_choice(
+        &mut self,
+        asked_by: WeakEntity<Library3dView>,
+        tier: Tier,
+        store: OpenStore<ApiResult<()>>,
+        cx: &mut Context<Self>,
+    ) {
+        let step = Step::quiet("materials", Place::App, tier);
+        self.store_result_before_quit(step, cx, store, move |view, started, cx| {
+            let error = started.clone().err();
+            let has_reason = asked_by
+                .update(cx, |l3d, cx| l3d.download_answered(tier, started, cx))
+                .ok();
+            // "Stop" came before the answer.
+            let Some(error) = error.filter(|_| has_reason != Some(false)) else {
+                return;
+            };
+            let shows_reason = has_reason.is_some()
+                && view.state.screen == Screen::Library3d
+                && !view.under_reader();
+            if !shows_reason || view.quits() {
+                view.state.notices.failure(error, |reason| {
+                    ryn_text::text!("shared-download-not-started", reason = reason)
+                });
+            }
+        });
     }
 
     pub(crate) fn back_from_reader_3d(&mut self, cx: &mut Context<Self>) {

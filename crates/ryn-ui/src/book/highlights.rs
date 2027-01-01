@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use ryn_api::{ExportFormat, HighlightColor};
 use ryn_view::book::{BookTarget, deleted_highlight_text};
 use ryn_view::notebook as view;
-use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
+use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 
 use crate::notebook::screen::TEXT_MAX;
 use crate::reader::DRAG_DISTANCE;
@@ -791,8 +791,13 @@ impl LibraryWindow {
         };
         let said = ryn_view::book::highlights::colour_saved(colour);
         let stores = open_stores(cx);
+        let step = Step::quiet(
+            "highlight-colour",
+            self.state.place_of(&target.library),
+            (target.book, &edit.id),
+        );
         let store = ryn_view::book::actions::begin_highlight_edit(&stores, &picked, target, edit);
-        self.store_before_quit(None, already_said, cx, store, move |view, _, cx| {
+        self.store_before_quit(step, already_said, cx, store, move |view, _, cx| {
             view.say_in_highlights(said, cx);
             view.reload_annotations(cx)
         });
@@ -908,10 +913,11 @@ impl LibraryWindow {
         self.drop_message_for_undo(cx);
         let store = ryn_view::book::actions::begin_undo_delete(&open_stores(cx), undo.clone());
         self.store_result_before_quit(
-            Some(Step::of(
+            Step::of(
                 ryn_text::text!("book-restoring-highlight"),
-                (&undo.target, &undo.annotation.id),
-            )),
+                self.state.place_of(&undo.target.library),
+                (undo.target.book, &undo.annotation.id),
+            ),
             cx,
             store,
             move |view, result, cx| match result {
@@ -1033,7 +1039,8 @@ impl LibraryWindow {
         };
         if let Some(comic) = &self.comic {
             comic.update(cx, |comic, cx| {
-                comic.show_notice(Notice::failure(error), cx)
+                comic.state.notices.show_failure_of_window(error);
+                cx.notify();
             });
         }
         self.show_undo(undo.delete.into(), Some(error.to_owned()), cx);

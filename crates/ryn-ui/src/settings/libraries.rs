@@ -634,7 +634,7 @@ impl SettingsWindow {
 
     pub(super) fn change_command_line_folders(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         work: impl FnOnce(&dyn Backend) -> ApiResult<Vec<std::path::PathBuf>> + Send + 'static,
         cx: &mut Context<Self>,
     ) {

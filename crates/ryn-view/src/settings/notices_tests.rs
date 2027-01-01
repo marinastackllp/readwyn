@@ -6,8 +6,8 @@ use crate::settings::state::{SettingsState, Tab};
 const DARK: &str = "The theme was not saved.";
 const FONT: &str = "The font was not saved.";
 
-fn voice(id: &str) -> Setting<'_> {
-    Setting::Voice(id)
+fn voice(id: &str) -> Try {
+    Setting::Voice(id).of_this_computer()
 }
 
 /// A store of a theme and a font size that are stored together.
@@ -18,7 +18,7 @@ fn look(before: (&str, &str), now: (&str, &str)) -> Try {
             (".size".to_owned(), size.to_owned()),
         ])
     };
-    Try::of_fields("look", &fields(before), fields(now))
+    Try::of_fields("look", Place::App, &fields(before), fields(now))
 }
 
 #[track_caller]
@@ -33,7 +33,7 @@ fn only_the_saved_setting_ends_its_failure() {
     notices.begin(voice("en")).refused("English.");
     notices.begin(voice("de")).refused("German.");
     shows(&notices, "English. German.");
-    notices.begin(Setting::Language).saved();
+    notices.begin(Setting::Language.of_this_computer()).saved();
     shows(&notices, "English. German.");
     notices.begin(voice("en")).saved();
     shows(&notices, "German.");
@@ -147,4 +147,74 @@ fn the_refused_value_pressed_again_is_a_try_of_it() {
     shows(&notices, DARK);
     notices.begin(again).saved();
     shows(&notices, "");
+}
+
+#[test]
+fn a_refused_value_that_is_refused_again_shows_only_the_new_reason() {
+    let notices = SettingsNotices::default();
+    notices
+        .begin(look(("light", "10"), ("dark", "10")))
+        .refused(DARK);
+    notices
+        .begin(look(("dark", "10"), ("dark", "10")))
+        .refused("The theme was not saved. No access.");
+    shows(&notices, "The theme was not saved. No access.");
+}
+
+#[test]
+fn a_refused_store_keeps_the_failure_of_a_choice_that_it_replaced() {
+    let notices = SettingsNotices::default();
+    let first = notices.begin(look(("light", "10"), ("dark", "10")));
+    let second = notices.begin(look(("dark", "10"), ("dark", "12")));
+    first.replaced();
+    second.refused(DARK);
+    notices
+        .begin(look(("light", "10"), ("light", "12")))
+        .saved();
+    shows(&notices, DARK);
+    notices.begin(look(("light", "12"), ("dark", "12"))).saved();
+    shows(&notices, "");
+}
+
+#[test]
+fn a_choice_after_the_end_of_an_earlier_one_has_only_its_own_fields() {
+    let notices = SettingsNotices::default();
+    notices
+        .begin(look(("light", "12"), ("light", "10")))
+        .saved();
+    notices
+        .begin(look(("light", "10"), ("light", "12")))
+        .refused(FONT);
+    notices.begin(look(("light", "10"), ("dark", "10"))).saved();
+    shows(&notices, FONT);
+}
+
+#[test]
+fn only_a_setting_that_goes_to_the_connected_computer_keeps_its_failure_there() {
+    type Make = fn(&ConfirmCall) -> Setting<'_>;
+    let study = Connection {
+        target: ryn_api::Target::AnotherMac {
+            address: "study:7313".into(),
+        },
+        ..Connection::this_mac("Study")
+    };
+    let goodreads = ConfirmCall::DisconnectService("goodreads".into());
+    let settings: [(Make, bool); 5] = [
+        (|_| Setting::Language, true),
+        (|_| Setting::TrayIcon, true),
+        (|_| Setting::LibraryOrder, false),
+        (|_| Setting::ServiceKey("goodreads"), false),
+        (|call| Setting::Confirmed(call), false),
+    ];
+    for (setting, is_of_the_app) in settings {
+        let notices = SettingsNotices::default();
+        let here = Connection::this_mac("Mac");
+        notices
+            .begin(setting(&goodreads).at(&here))
+            .refused("Not saved.");
+        notices.begin(setting(&goodreads).at(&study)).saved();
+        assert_eq!(notices.message().is_none(), is_of_the_app);
+        notices.begin(setting(&goodreads).at(&here)).saved();
+        assert_eq!(notices.message(), None);
+    }
 }

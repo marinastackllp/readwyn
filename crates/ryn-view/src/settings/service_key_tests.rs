@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use ryn_api::{ApiError, DeveloperKeyState, PartialBackend, ServiceInfo};
 
 use super::*;
-use crate::settings::notices::{Setting, SettingsNotices};
+use crate::settings::notices::{Setting, SettingsNotices, Tried};
 
 fn goodreads(developer_key: DeveloperKeyState, connected: bool) -> ServiceInfo {
     ServiceInfo {
@@ -17,7 +17,7 @@ fn goodreads(developer_key: DeveloperKeyState, connected: bool) -> ServiceInfo {
 }
 
 fn tried() -> OpenTry {
-    SettingsNotices::default().begin(Setting::ServiceKey("goodreads"))
+    SettingsNotices::default().begin(Setting::ServiceKey("goodreads").at(&Connection::default()))
 }
 
 #[derive(Default)]
@@ -161,7 +161,7 @@ fn settings_shows_a_refusal_only_if_its_sheet_closed_and_a_kept_key_ends_it() {
     let backend = Keys::default();
     let service = goodreads(DeveloperKeyState::Missing, false);
     let notices = SettingsNotices::default();
-    let try_again = || notices.begin(Setting::ServiceKey("goodreads"));
+    let try_again = || notices.begin(Setting::ServiceKey("goodreads").at(&Connection::default()));
     let mut state = ServiceKeyState::default();
     state.open(&service);
     let request = state.save_request("wrong", "s").unwrap();

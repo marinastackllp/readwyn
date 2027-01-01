@@ -34,6 +34,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
+            Step::quiet("update-later", Place::App, &notice),
             setting_not_saved_text,
             cx,
             Touched::default(),

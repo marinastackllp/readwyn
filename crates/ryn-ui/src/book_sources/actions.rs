@@ -39,7 +39,7 @@ impl LibraryWindow {
             let sources = &mut self.sources;
             let toasts = [sources.fault_toast.take(), sources.end_toast.take()];
             for toast in toasts.into_iter().flatten() {
-                self.state.notices.end_error(&toast);
+                self.end_error(&toast, cx);
             }
         }
         self.sources.list_key = None;
@@ -248,7 +248,7 @@ impl LibraryWindow {
         if !self.state.queue_has_fault()
             && let Some(fault) = self.sources.fault_toast.take()
         {
-            self.state.notices.end_error(&fault);
+            self.end_error(&fault, cx);
         }
         if let Some(fault) = applied
             .fault
@@ -284,15 +284,15 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.sources.sending += 1;
-        if !request.starts_downloads() {
+        let Some(step) = request.start_step(&self.state.server.connection) else {
             let send = move |backend: &dyn Backend| actions::send_queue(backend, &request);
             return self.take_queue(send, then, cx);
-        }
+        };
         // An answer that was asked before the start has the queue without it.
         self.state.book_sources.ask_queue();
         let start = move |backend: &dyn Backend| actions::change_queue(backend, &request);
         let store = open_stores(cx).begin_change(Touched::default(), start);
-        self.store_result_before_quit(None, cx, store, |view, started, cx| match started {
+        self.store_result_before_quit(step, cx, store, |view, started, cx| match started {
             Ok(()) => view.take_queue(actions::queue_after, then, cx),
             Err(error) => {
                 view.sources.sending -= 1;

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use ryn_view::failure::already_said;
 use ryn_view::notebook::actions;
 use ryn_view::notebook::state::{
@@ -167,9 +169,14 @@ impl LibraryWindow {
         let Some(request) = self.begin_remove_words(index, cx) else {
             return;
         };
+        let step = Step::quiet(
+            "words-removal",
+            self.state.place_of_computer(),
+            request.terms.iter().collect::<BTreeSet<_>>(),
+        );
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
         let window = window.window_handle();
-        self.store_before_quit(None, already_said, cx, store, move |view, (), cx| {
+        self.store_before_quit(step, already_said, cx, store, move |view, (), cx| {
             view.words_removed(&request, cx);
             if refocus {
                 Self::after_update_in(window, cx, move |view, window, cx| {

@@ -21,7 +21,7 @@ use ryn_view::open_stores::Touched;
 use ryn_view::reader::place::{setting_not_saved, setting_not_saved_text};
 use ryn_view::settings::actions as settings_actions;
 use ryn_view::settings::devices::{MacKind, mac_kind};
-use ryn_view::settings::notices::{OpenTry, Setting};
+use ryn_view::settings::notices::{OpenTry, Setting, Tried};
 use ryn_view::settings::state::{
     self, Confirm, ConfirmCall, ConfirmRun, Confirmed, Editing, NameSave, Reload, SettingsEscape,
     SettingsList, SettingsState, SharedChange, Tab, TabLoad, TickLoad, confirm_text,
@@ -61,7 +61,10 @@ use stored_fields::stored_fields;
 use window_size::{max_height, resize_keep_top};
 
 pub(crate) use appearance::appearance_try;
+pub(crate) use ereaders::device_options_try;
+pub(crate) use library3d::library3d_try;
 pub use reader_apps::ReaderAppsView;
+pub(crate) use reading::reader_try;
 pub use service_key::ServiceKeyFields;
 
 actions!(readwyn_settings, [CloseSettings, Dismiss]);
@@ -1050,7 +1053,7 @@ impl SettingsWindow {
     }
 
     fn run_confirmed(&mut self, call: ConfirmCall, cx: &mut Context<Self>) {
-        let tried = Try::from(Setting::Confirmed(&call));
+        let tried = Setting::Confirmed(&call).at(&self.state.connection);
         let store = settings_actions::begin_confirmed(&shared::open_stores(cx), call);
         self.run_store(
             tried,

@@ -26,7 +26,9 @@ fn a_request_has_the_level_of_its_menu_or_of_a_request() {
 fn a_refused_answer_shows_its_message() {
     let mut state = SettingsState::default();
     state.answer_asked(Answered::pairing(&air_request(), true, Level::Reading));
-    let answer = state.notices.begin(Setting::PairRequest("a"));
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
     state.apply_answer(&answer, Err(ApiError::invalid("Another request came.")));
     assert_eq!(
         state.notices.message().as_deref(),
@@ -35,7 +37,9 @@ fn a_refused_answer_shows_its_message() {
     assert_eq!(state.answer_spoken(), None);
 
     let mut state = SettingsState::default();
-    let answer = state.notices.begin(Setting::PairRequest("a"));
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
     state.apply_answer(&answer, Ok(()));
     assert_eq!(state.notices.message(), None);
 }
@@ -513,7 +517,9 @@ fn an_answered_request_gives_the_focus_to_its_device_once_its_row_goes() {
     state.note_answered_rows();
     assert_eq!(state.answer_focus(), None, "the row shows");
     assert_eq!(state.answer_spoken(), None, "no answer came back yet");
-    let answer = state.notices.begin(Setting::PairRequest("a"));
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
     state.apply_answer(&answer, Ok(()));
     assert_eq!(
         state.answer_spoken().as_deref(),
@@ -540,7 +546,9 @@ fn a_denied_request_gives_the_focus_to_pair_a_device() {
     let mut state = SettingsState::default();
     let request = air_request();
     state.answer_asked(Answered::pairing(&request, false, Level::Reading));
-    let answer = state.notices.begin(Setting::PairRequest("a"));
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
     state.apply_answer(&answer, Ok(()));
     state.note_answered_rows();
     assert_eq!(state.answer_focus(), Some(AnswerFocus::PairButton));
@@ -584,7 +592,7 @@ fn the_switch_moves_at_once_and_says_that_the_server_starts() {
     state.begin_server_switch(true);
     assert!(state.server_switch_on());
     assert_eq!(state.server_switch_line(), Some("Starting…"));
-    let switch = state.notices.begin(Setting::Server);
+    let switch = state.notices.begin(Setting::Server.of_this_computer());
     state.apply_server_switch(&switch, Ok(()));
     state.end_server_switch();
     assert_eq!(state.server_switch_line(), Some("Starting…"));
@@ -607,7 +615,7 @@ fn a_failed_switch_shows_the_setting_and_the_message() {
         ..SettingsState::default()
     };
     state.begin_server_switch(true);
-    let switch = state.notices.begin(Setting::Server);
+    let switch = state.notices.begin(Setting::Server.of_this_computer());
     state.apply_server_switch(&switch, Err(ApiError::invalid("The server cannot start.")));
     assert!(!state.server_switch_on());
     assert_eq!(state.server_switch_line(), None);

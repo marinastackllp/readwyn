@@ -1,3 +1,4 @@
+use ryn_view::sync::DeviceIdentity;
 use ryn_view::sync::{ServiceRequest, SyncPreviewRequest};
 
 use crate::window::prelude::*;
@@ -155,7 +156,11 @@ impl LibraryWindow {
         self.call_result(
             Some(Step::of(
                 ryn_text::text!("sync-ui-actions-reading-the-device"),
-                (&request.library, &request.device, request.direction),
+                self.state.place_of(&request.library),
+                (
+                    DeviceIdentity::of(request.key.as_deref(), &request.device),
+                    request.direction,
+                ),
             )),
             cx,
             move |backend| ryn_view::sync::actions::preview_sync_with(backend, &request),
@@ -190,10 +195,13 @@ impl LibraryWindow {
         self.focus_applied_card(direction, window);
         cx.notify();
         let library = request.library.clone();
+        let device = summary.device.as_deref();
+        let device = device.map(|mount| self.state.sync.identity_at(mount));
         self.call_in(
             Some(Step::of(
                 ryn_text::text!("sync-ui-actions-syncing"),
-                (&library, direction, &summary.name),
+                self.state.place_of(&library),
+                (direction, device),
             )),
             |reason| ryn_text::text!("sync-not-complete", reason = reason),
             window,
@@ -268,10 +276,11 @@ impl LibraryWindow {
                     ryn_view::sync::actions::finish_connect(backend, &service)
                 });
                 self.store_result_before_quit(
-                    Some(Step::of(
+                    Step::of(
                         ryn_text::text!("sync-ui-actions-connecting"),
+                        self.state.place_of_computer(),
                         &asked,
-                    )),
+                    ),
                     cx,
                     store,
                     move |view, result: ApiResult<()>, cx| {

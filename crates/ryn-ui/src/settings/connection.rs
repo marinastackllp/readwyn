@@ -5,7 +5,7 @@ use super::*;
 impl SettingsWindow {
     fn switch(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<Connection> + Send + 'static,
         done: impl FnOnce(&mut Self, Option<Connection>, &mut Context<Self>) + 'static,
@@ -44,6 +44,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn connection_changed(&mut self, connection: Connection, cx: &mut Context<Self>) {
+        self.begin_try(Setting::ConnectionCheck).saved();
         self.set_connection(connection.clone(), cx);
         shared::publish(Change::Connection(connection), cx);
         self.load_devices(cx);

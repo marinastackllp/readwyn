@@ -1074,7 +1074,7 @@ pub struct SettingsState {
     pub newly_paired: Option<String>,
     pub request_levels: Vec<(String, Level)>,
     pub answered: Option<super::devices::Answered>,
-    /// The line under the form: for a typed value or a hint. A failure goes to `notices`.
+    /// The line under the form: for a typed value or a hint. A refused change goes to `notices`.
     pub message: Option<String>,
     pub notices: super::notices::SettingsNotices,
     pub(super) load_errors: BTreeMap<&'static str, String>,

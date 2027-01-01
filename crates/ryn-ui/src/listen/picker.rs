@@ -8,14 +8,14 @@ use gpui::{
 };
 use ryn_api::{ApiResult, Backend, SpeakSettings};
 use ryn_view::download_line::DownloadLine;
-use ryn_view::failure::{Try, not_done};
+use ryn_view::failure::{Place, Step, Try, not_done};
 use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{PickerGroup, PickerRow, RowAction};
 use ryn_view::listen::picker::{PickerBook, VoicePicker};
 use ryn_view::listen::sample::Sample;
 use ryn_view::open_stores::OpenStore;
 use ryn_view::reader::source::Notice;
-use ryn_view::settings::notices::Setting;
+use ryn_view::settings::notices::{OpenTry, Setting, SettingsNotices};
 use ryn_view::settings::state::ConfirmCall;
 
 use crate::assets::{Icon, icon};
@@ -52,8 +52,7 @@ pub struct VoicePickerSheet {
     focus: gpui::FocusHandle,
     focused: bool,
     top: f32,
-    failure: Option<Notice>,
-    failures_given: u64,
+    notices: SettingsNotices,
     closed: bool,
     in_reader: bool,
 }
@@ -62,7 +61,7 @@ impl EventEmitter<PickerEvent> for VoicePickerSheet {}
 
 impl ShowsFailures for VoicePickerSheet {
     fn failures_given(&self) -> u64 {
-        self.failures_given
+        self.notices.given()
     }
 
     fn own_window(&self, cx: &App) -> Option<AnyWindowHandle> {
@@ -86,12 +85,12 @@ impl VoicePickerSheet {
             focus: cx.focus_handle().tab_stop(true),
             focused: false,
             top: TOP,
-            failure: None,
-            failures_given: 0,
+            notices: SettingsNotices::default(),
             closed: false,
             in_reader: false,
         };
-        sheet.speak_call(cx, |backend, shown| {
+        let load = Step::only("voices", Place::App).into();
+        sheet.speak_call(load, cx, |backend, shown| {
             listen::load_speak(backend, Some(shown))
         });
         sheet
@@ -149,31 +148,35 @@ impl VoicePickerSheet {
 
     fn speak_call(
         &mut self,
+        tried: Try,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend, &str) -> ApiResult<SpeakSettings> + Send + 'static,
     ) {
-        self.failure = None;
+        let tried = self.notices.begin(tried);
         let language = self.picker.language.clone();
         let work = move |backend: &dyn Backend| work(backend, &language);
         background::run(&self.backend, cx, work, move |sheet, result, cx| {
-            sheet.apply_reply(result, cx);
+            sheet.apply_reply(&tried, result, cx);
         })
         .detach();
     }
 
-    fn fail(&mut self, why: String) {
-        self.failure = Some(Notice::failure(why));
-        self.failures_given += 1;
-    }
-
-    fn apply_reply(&mut self, reply: ApiResult<SpeakSettings>, cx: &mut Context<Self>) {
+    fn apply_reply(
+        &mut self,
+        tried: &OpenTry,
+        reply: ApiResult<SpeakSettings>,
+        cx: &mut Context<Self>,
+    ) {
         match reply {
-            Ok(speak) => self.apply_speak(speak, cx),
+            Ok(speak) => {
+                tried.saved();
+                self.apply_speak(speak, cx)
+            }
             Err(error) => {
                 let error = not_done(|reason| {
                     ryn_text::text!("listen-voices-not-loaded", reason = reason)
                 })(error);
-                self.fail(error.message);
+                tried.refused(&error.message);
             }
         }
         cx.notify();
@@ -183,21 +186,15 @@ impl VoicePickerSheet {
         if let Some(pack) = self.picker.confirm_removal() {
             let call = ConfirmCall::RemoveVoicePack(pack.clone());
             let store = listen::begin_remove_pack(&open_stores(cx), pack);
-            self.speak_store(Setting::Confirmed(&call), store, cx);
+            self.speak_store(Setting::Confirmed(&call).of_this_computer(), store, cx);
         }
         cx.notify();
     }
 
-    fn speak_store(
-        &mut self,
-        tried: impl Into<Try>,
-        store: OpenStore<ApiResult<()>>,
-        cx: &mut Context<Self>,
-    ) {
-        let tried = tried.into();
+    fn speak_store(&mut self, tried: Try, store: OpenStore<ApiResult<()>>, cx: &mut Context<Self>) {
         let of_settings = settings_notices(cx).begin(tried.clone());
         let closed = of_settings.clone();
-        self.failure = None;
+        let of_sheet = self.notices.begin(tried.clone());
         let language = self.picker.language.clone();
         let in_reader = self.in_reader;
         let store = ViewStore::with_work(&store.clone(), Err, move |backend| {
@@ -212,7 +209,7 @@ impl VoicePickerSheet {
                 if reply.is_ok() {
                     of_settings.saved();
                 }
-                sheet.apply_reply(reply.and_then(|speak| speak), cx);
+                sheet.apply_reply(&of_sheet, reply.and_then(|speak| speak), cx);
                 cx.emit(PickerEvent::Changed);
             },
             move |reply| match reply {
@@ -268,25 +265,28 @@ impl VoicePickerSheet {
     }
 
     fn sample(&mut self, voice: String, cx: &mut Context<Self>) {
-        self.failure = None;
         match self.picker.sample.toggle(&voice) {
             Sample::Stop => self.stop_sample(cx),
-            Sample::Play(run) => background::run(
-                &self.backend,
-                cx,
-                move |backend| listen::play_sample(backend, &voice),
-                move |sheet, result, cx| {
-                    sheet.picker.sample.ended(run);
-                    if let Err(error) = result {
-                        let error = not_done(|reason| {
+            Sample::Play(run) => {
+                let tried = Setting::PlaySample(&voice).of_this_computer();
+                let tried = self.notices.begin(tried);
+                background::run(
+                    &self.backend,
+                    cx,
+                    move |backend| listen::play_sample(backend, &voice),
+                    move |sheet, result, cx| {
+                        sheet.picker.sample.ended(run);
+                        match result.map_err(not_done(|reason| {
                             ryn_text::text!("listen-sample-not-played", reason = reason)
-                        })(error);
-                        sheet.fail(error.message);
-                    }
-                    cx.notify();
-                },
-            )
-            .detach(),
+                        })) {
+                            Ok(()) => tried.saved(),
+                            Err(error) => tried.refused(&error.message),
+                        }
+                        cx.notify();
+                    },
+                )
+                .detach()
+            }
         }
         cx.notify();
     }
@@ -335,7 +335,8 @@ impl VoicePickerSheet {
                             cx.stop_propagation();
                             let pack = pack.clone();
                             let store = listen::begin_download_pack(&open_stores(cx), pack.clone());
-                            sheet.speak_store(Setting::VoicesDownload(&pack), store, cx);
+                            let tried = Setting::VoicesDownload(&pack).of_this_computer();
+                            sheet.speak_store(tried, store, cx);
                         })),
                 )
             }
@@ -349,7 +350,8 @@ impl VoicePickerSheet {
                         .on_click(cx.listener(move |sheet, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             let pack = pack.clone();
-                            sheet.speak_call(cx, move |backend, shown| {
+                            let tried = Setting::VoicesStop(&pack).of_this_computer();
+                            sheet.speak_call(tried, cx, move |backend, shown| {
                                 listen::stop_pack(backend, &pack, Some(shown))
                             });
                         })),
@@ -500,7 +502,7 @@ impl VoicePickerSheet {
     pub(crate) fn choose(&mut self, voice: String, cx: &mut Context<Self>) {
         self.picker.point_at(&voice);
         let language = self.picker.language.clone();
-        let tried = Try::from(Setting::Voice(&language));
+        let tried = Setting::Voice(&language).of_this_computer();
         let store = listen::begin_choose_voice(&open_stores(cx), language, voice);
         self.speak_store(tried, store, cx);
         cx.notify();
@@ -753,9 +755,9 @@ impl Render for VoicePickerSheet {
             .pb(px(BOTTOM))
             .on_click(cx.listener(|sheet, _: &ClickEvent, _, cx| sheet.close(cx)))
             .child(panel)
-            .children(self.failure.as_ref().map(|failure| {
+            .children(self.notices.message().map(|failures| {
                 let dismiss = cx.listener(|sheet, _: &(), window: &mut Window, cx| {
-                    sheet.failure = None;
+                    sheet.notices.dismiss();
                     window.focus(&sheet.focus);
                     cx.notify();
                 });
@@ -767,9 +769,12 @@ impl Render for VoicePickerSheet {
                     .px(px(TOAST_MARGIN))
                     .flex()
                     .justify_center()
-                    .child(toast_box(t, failure, None, move |window, cx| {
-                        dismiss(&(), window, cx)
-                    }))
+                    .child(toast_box(
+                        t,
+                        &Notice::failure(failures),
+                        None,
+                        move |window, cx| dismiss(&(), window, cx),
+                    ))
             }))
     }
 }

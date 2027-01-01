@@ -694,7 +694,8 @@ pub(crate) async fn open_settings(
                     view.open_service_key(&service, window, cx);
                 }
                 for failure in shown_failures(screen) {
-                    let tried = view.state.notices.begin(Setting::Voice(&failure));
+                    let voice = Setting::Voice(&failure).of_this_computer();
+                    let tried = view.state.notices.begin(voice);
                     tried.refused(&failure);
                 }
                 cx.notify();

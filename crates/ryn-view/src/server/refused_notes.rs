@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use ryn_api::{RefusedNote, refused_notes_copy_text};
 
 /// Apart from `Notices`, whose "Dismiss" ends each failure that shows: a note is the only copy of its
-/// text, and only its own buttons end it.
+/// text, and that "Dismiss" must not end it.
 #[derive(Debug, Clone, Default)]
 pub struct RefusedNotes {
     notes: Vec<RefusedNote>,

@@ -139,19 +139,26 @@ impl LibraryWindow {
         voice: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        let step = Step::quiet(
+            "audiobook",
+            self.state.place_of(&target.library),
+            target.book,
+        );
         let Some(voice) = voice else {
-            return self.make_audiobook(target, cx);
+            return self.make_audiobook(step, target, cx);
         };
         let library = target.library.clone();
         let store = listen::begin_voice_of_audiobook(&open_stores(cx), library, target.book, voice);
-        self.store_before_quit(None, already_said, cx, store, move |view, (), cx| {
-            view.make_audiobook(target, cx)
+        let made = step.clone();
+        self.store_before_quit(step, already_said, cx, store, move |view, (), cx| {
+            view.make_audiobook(made, target, cx)
         });
     }
 
-    fn make_audiobook(&mut self, target: BookTarget, cx: &mut Context<Self>) {
+    fn make_audiobook(&mut self, step: Step, target: BookTarget, cx: &mut Context<Self>) {
         let asked = target.clone();
         self.start_job(
+            step,
             |reason| ryn_text::text!("listen-audiobook-not-made", reason = reason),
             cx,
             move |backend| listen::create_audiobook_in(backend, &target.library, target.book, None),
@@ -178,8 +185,13 @@ impl LibraryWindow {
             return;
         };
         let library = target.library.clone();
+        let step = Step::quiet(
+            "audiobook-removal",
+            self.state.place_of(&target.library),
+            target.book,
+        );
         let store = listen::begin_remove_audiobook(&open_stores(cx), library, target.book);
-        self.store_before_quit(None, already_said, cx, store, move |view, state, cx| {
+        self.store_before_quit(step, already_said, cx, store, move |view, state, cx| {
             view.audiobook_applied(target, state, cx)
         });
     }

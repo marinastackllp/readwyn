@@ -133,7 +133,7 @@ fn a_quit_stops_with_the_message_of_a_closed_card_that_this_computer_refuses() {
     ]);
 }
 
-fn with_goodreads() -> Fake {
+pub(crate) fn with_goodreads() -> Fake {
     let mut fake = one_library();
     fake.services = vec![ServiceInfo {
         id: "goodreads".into(),

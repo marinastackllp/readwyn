@@ -120,7 +120,12 @@ impl Setup {
 
     fn fixes(&self, stores: &OpenStores, changes: Vec<FixChange>) -> Run {
         let library = self.library.clone();
-        run(begin_fix(stores, ApplyFixRequest { library, changes }))
+        let request = ApplyFixRequest {
+            library,
+            target: FixRequest::Case { book: None },
+            changes,
+        };
+        run(begin_fix(stores, request))
     }
 
     fn covers(&self, stores: &OpenStores, books: &[BookId]) -> Run {
