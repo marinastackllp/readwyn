@@ -61,7 +61,7 @@ After “Combine”, the kept book has:
 - **Shelves and reads:** both sets together. A read with the same start, finish and outcome in both books counts once.
 - **Highlights, notes and bookmarks:** all of them. A highlight that can't be placed in the kept copy's text shows under “Not found in this copy” instead of being lost.
 - **Time read:** every reading session that Readwyn recorded for the other books. The time that each Kobo reported comes across too, and the time of the same Kobo counts once.
-- **Status, progress, rating and review:** the kept book's. A missing value is taken from the first other book that has it.
+- **Status, progress, rating and review:** the kept book's. A missing value is taken from the first other book that has it. A progress of 0 % counts as missing, unless you started the kept book again.
 - **Identifiers:** its own, plus any scheme it didn't have.
 
 The other books are then removed. The files that didn't come across stay on disk until you click “Compact” in Settings › Libraries. If the removed book was on your Kobo, its place on the device moves to the kept book, unless the kept book is on that device too. In that case the removed book's copy stays on the device as a file that belongs to no book of the library.

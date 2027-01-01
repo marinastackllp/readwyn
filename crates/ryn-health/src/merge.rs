@@ -387,6 +387,25 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
+/// A book gives way to a copy of a higher rank. A book at 0 % gives way too, but not if the user
+/// read it before: then the 0 % is the start of a new read.
+fn progress_rank(p: &Part) -> u8 {
+    let read_before = p.state.reads.iter().any(|read| !in_progress(read));
+    match p.state.percent_read {
+        None => 0,
+        Some(percent) if percent < 1.0 && !read_before => 1,
+        Some(_) => 2,
+    }
+}
+
+fn first_further<'a>(kept: &Part, others: &'a [Part]) -> Option<&'a Part> {
+    let highest = others.iter().map(progress_rank).max()?;
+    if highest <= progress_rank(kept) {
+        return None;
+    }
+    others.iter().find(|p| progress_rank(p) == highest)
+}
+
 /// A merge never lowers the time read of the kept book. Without this rule, a short time of an
 /// e-reader would replace a longer time that calibre kept.
 fn new_device_times(kept: &Part, others: &[Part]) -> Vec<DeviceTime> {
@@ -418,7 +437,7 @@ fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<Rea
     let gets = |has: fn(&ReadingState) -> bool| first_with(kept, others, has).is_some();
     let kinds = [
         (ReadingData::Status, gets(|s| s.status.is_some())),
-        (ReadingData::Progress, gets(|s| s.percent_read.is_some())),
+        (ReadingData::Progress, first_further(kept, others).is_some()),
         (ReadingData::Rating, gets(|s| s.rating.is_some())),
         (ReadingData::Review, gets(|s| s.review.is_some())),
         (
@@ -703,8 +722,8 @@ pub(crate) fn events(
             status: p.state.status,
         });
     }
-    // A place without progress gives way to a place with progress: the user only looked at the
-    // start of that book, or the book has no text.
+    // A place without progress, or at 0 %, gives way to a place with progress: the user only looked
+    // at the start of that book, or the book has no text.
     // A place belongs to the reading file of its book, so it comes only with the original of that
     // file (`reads`).
     // If its own reading file goes, the kept book takes a place only at its own progress in whole
@@ -718,12 +737,13 @@ pub(crate) fn events(
         .map(|(_, at)| at);
     let mut after = after_the_merge(&kept, &others, &moved);
     let own_file_goes = reading_hash(&after) != reading_hash(&kept.detail);
+    let further = first_further(&kept, &others);
     let replaced = kept
         .state
         .percent_read
-        .filter(|_| own_place.is_some() && own_file_goes);
+        .filter(|_| own_place.is_some() && own_file_goes && further.is_none());
     let mut taken = None;
-    if own_place.is_none() || kept.state.percent_read.is_none() || replaced.is_some() {
+    if own_place.is_none() || further.is_some() || replaced.is_some() {
         let epub_from = merge
             .files
             .iter()
@@ -731,11 +751,11 @@ pub(crate) fn events(
             .map(|(_, book)| *book);
         let mut from: Vec<&Part> = others.iter().collect();
         from.sort_by_key(|p| {
-            let has_progress = p.state.percent_read.is_some();
-            (!has_progress, Some(p.detail.row.id) != epub_from)
+            let rank = std::cmp::Reverse(progress_rank(p));
+            (rank, Some(p.detail.row.id) != epub_from)
         });
         for p in from {
-            if own_place.is_some() && p.state.percent_read.is_none() {
+            if further.is_some_and(|further| progress_rank(p) < progress_rank(further)) {
                 break;
             }
             if replaced.is_some_and(|own| p.state.percent_read.map(f32::floor) != Some(own.floor()))
@@ -779,7 +799,7 @@ pub(crate) fn events(
     }
     // The reader opens at the later of the place and the progress, so a progress without its place
     // comes after the place of the kept book.
-    if let Some(p) = first_with(&kept, &others, |s| s.percent_read.is_some()) {
+    if let Some(p) = further {
         let at = p.state.progress_at.unwrap_or(now);
         events.push(Event::ProgressRecorded {
             book: keep,
@@ -788,7 +808,7 @@ pub(crate) fn events(
                 .filter(|_| taken.is_none())
                 .map_or(at, |place| at.max(just_after(place))),
             source: p.state.progress_source.clone(),
-            undated: p.state.last_read.is_none(),
+            undated: p.state.last_read <= kept.state.last_read,
         });
     }
     if let Some(percent) = replaced

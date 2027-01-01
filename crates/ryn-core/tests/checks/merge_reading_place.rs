@@ -1,8 +1,9 @@
 use crate::support::Env;
 use crate::support::copies::paragraphs;
 use ryn_api::calls::*;
+use ryn_api::health::{BookMerge, ReadingData};
 use ryn_api::reading_place::share_at;
-use ryn_api::{BookId, Format, LibraryId, ReadingPosition};
+use ryn_api::{BookId, Format, LibraryId, ReadingPosition, ReadingStatus};
 
 fn opened(env: &Env, lib: &LibraryId, book: BookId) -> (Option<ReadingPosition>, f32) {
     let reader = env.core.open_reader(lib, book).unwrap();
@@ -94,6 +95,94 @@ fn a_look_at_the_first_page_does_not_hide_the_progress_of_the_other_copy() {
         (percent - shown).abs() <= 1.0,
         "the book shows {shown} % and opens at {percent} %"
     );
+}
+
+#[test]
+fn a_kept_book_at_0_percent_goes_on_where_the_other_copy_is() {
+    for file_of_the_other in [false, true] {
+        let env = Env::new();
+        let (lib, kept, other) = two_books(&env);
+        let row = |book| env.core.book(&lib, book).unwrap().row;
+        let place = env.read_to(&lib, other, 2, 100);
+        env.read_to(&lib, kept, 0, 5);
+        assert_eq!(row(kept).percent_read, Some(0.0), "setup");
+        let percent = row(other).percent_read.unwrap();
+        assert!(percent >= 50.0, "setup: the other copy is at {percent} %");
+        let last_read = row(kept).last_read;
+        let plan = env.core.merge_plan(&lib, kept, &[other]).unwrap();
+        assert!(plan.reading.contains(&ReadingData::Progress), "{plan:?}");
+
+        let file = if file_of_the_other { other } else { kept };
+        env.merge(&lib, kept, other, Some((Format::Epub, file)));
+
+        assert_eq!(row(kept).percent_read, Some(percent));
+        assert!(row(kept).last_read >= last_read, "the later day stays");
+        let (position, at) = opened(&env, &lib, kept);
+        if file_of_the_other {
+            assert_eq!(position, Some(place));
+        } else {
+            assert!(
+                (at - percent).abs() <= 1.0,
+                "the book shows {percent} % and opens at {at} %"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_kept_book_at_0_percent_gets_the_progress_of_a_finished_copy() {
+    let env = Env::new();
+    let (lib, kept, other) = two_books(&env);
+    let core = &env.core;
+    core.set_status(&lib, other, Some(ReadingStatus::Read))
+        .unwrap();
+    core.record_progress(&lib, kept, 0.0).unwrap();
+
+    env.merge(&lib, kept, other, None);
+
+    let row = core.book(&lib, kept).unwrap().row;
+    assert_eq!(row.percent_read, Some(100.0));
+}
+
+#[test]
+fn a_copy_at_0_percent_does_not_hide_a_copy_that_was_read_further() {
+    let env = Env::new();
+    let (lib, kept, other) = two_books(&env);
+    let started = env.added_text(&lib, "Emma", &paragraphs("harbour wall", 12), 3);
+    env.read_to(&lib, other, 2, 100);
+    env.read_to(&lib, started, 0, 5);
+    let percent = env.core.book(&lib, other).unwrap().row.percent_read;
+
+    let merge = BookMerge {
+        keep: kept,
+        others: vec![started, other],
+        files: vec![(Format::Epub, started)],
+    };
+    env.core.merge_duplicates(&lib, &merge).unwrap();
+
+    let row = env.core.book(&lib, kept).unwrap().row;
+    assert_eq!(row.percent_read, percent);
+    let (_, at) = opened(&env, &lib, kept);
+    let shown = percent.unwrap();
+    assert!(
+        (at - shown).abs() <= 1.0,
+        "the book shows {shown} % and opens at {at} %"
+    );
+}
+
+#[test]
+fn a_kept_book_that_the_user_started_again_stays_at_0_percent() {
+    let env = Env::new();
+    let (lib, kept, other) = two_books(&env);
+    env.read_to(&lib, other, 2, 100);
+    for status in [ReadingStatus::Read, ReadingStatus::CurrentlyReading] {
+        env.core.set_status(&lib, kept, Some(status)).unwrap();
+    }
+
+    env.merge(&lib, kept, other, None);
+
+    let row = env.core.book(&lib, kept).unwrap().row;
+    assert_eq!(row.percent_read, Some(0.0));
 }
 
 #[test]
