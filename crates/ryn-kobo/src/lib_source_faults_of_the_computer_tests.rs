@@ -1,5 +1,6 @@
 use super::*;
 use ryn_api::fault::Fault;
+#[cfg(unix)]
 use ryn_fixtures::kobo::{KoboBook, write_device};
 
 #[test]
