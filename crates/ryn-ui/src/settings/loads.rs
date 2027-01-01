@@ -199,6 +199,7 @@ impl SettingsWindow {
     }
 
     /// A newer store holds this choice too, so only the newest one shows how it ended.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn store(
         &mut self,
         tried: impl Into<Try>,
@@ -235,6 +236,7 @@ impl SettingsWindow {
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn save(
         &mut self,
         tried: impl Into<Try>,

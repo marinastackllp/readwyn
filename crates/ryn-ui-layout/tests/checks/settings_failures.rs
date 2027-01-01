@@ -77,7 +77,11 @@ fn a_failure_stays_at_another_setting_and_another_tab_until_the_same_setting_is_
 
     *fails.lock().unwrap() = false;
     choose_larger_covers(&view, vcx);
-    assert_eq!(stored.lock().unwrap().len(), 1, "the other setting is saved");
+    assert_eq!(
+        stored.lock().unwrap().len(),
+        1,
+        "the other setting is saved"
+    );
     assert_eq!(words(vcx), [NOT_SAVED], "another setting");
     view.update_in(vcx, |v, window, cx| v.show_tab(Tab::Language, window, cx));
     settle(vcx);
