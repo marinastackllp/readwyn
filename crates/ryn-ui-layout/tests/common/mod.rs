@@ -291,6 +291,7 @@ pub struct Fake {
     pub add_answer: Arc<Mutex<Option<ApiResult<AddReport>>>>,
     pub added: Arc<Mutex<Vec<Added>>>,
     pub files_closed: Arc<Mutex<Vec<FileId>>>,
+    pub refused_notes: Arc<Mutex<Vec<RefusedNote>>>,
     pub connection: Connection,
     pub next_connection: Arc<Mutex<Option<Connection>>>,
     pub books_3d: Vec<Library3dBook>,
@@ -642,6 +643,7 @@ impl Fake {
             add_answer: Arc::default(),
             added: Arc::default(),
             files_closed: Arc::default(),
+            refused_notes: Arc::default(),
         }
     }
 
@@ -739,6 +741,15 @@ impl ryn_api::PartialBackend for Fake {
             .lock()
             .unwrap()
             .push((book, device.to_path_buf()));
+        Ok(())
+    }
+    fn refused_notes(&self) -> ApiResult<Vec<RefusedNote>> {
+        Ok(self.refused_notes.lock().unwrap().clone())
+    }
+    fn end_refused_notes(&self, ids: &[String]) -> ApiResult<()> {
+        self.saves()?;
+        let mut notes = self.refused_notes.lock().unwrap();
+        notes.retain(|note| !ids.contains(&note.id));
         Ok(())
     }
     fn set_available_offline(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {

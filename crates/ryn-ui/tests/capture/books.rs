@@ -249,7 +249,8 @@ fn strip_sample(
         | "toast-stack"
         | "library-remove-undo"
         | "library-add-progress"
-        | "library-offline-refused" => "library",
+        | "library-offline-refused"
+        | "library-offline-note-refused" => "library",
         other => other,
     };
     match (screen, title) {

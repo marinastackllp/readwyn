@@ -14,12 +14,15 @@ use crate::two_computers::{Computer, is_connected, small_book};
 
 const READ: Option<ReadingStatus> = Some(ReadingStatus::Read);
 
-fn books_of(changes: &[Queued]) -> Vec<BookId> {
-    let book = |change: &Queued| match change {
+fn book_of(change: &Queued) -> BookId {
+    match change {
         Queued::Status { book, .. } => *book,
         other => panic!("{other:?}"),
-    };
-    changes.iter().map(book).collect()
+    }
+}
+
+fn books_of(changes: &[Queued]) -> Vec<BookId> {
+    changes.iter().map(book_of).collect()
 }
 
 #[test]
@@ -40,7 +43,9 @@ fn a_change_that_the_server_refused_comes_once_also_after_a_flush_that_stopped()
     assert!(offline.queued().is_empty());
     let detail = other.core.book(&other.library, kept).unwrap();
     assert_eq!(detail.row.status, READ, "the change after the refused one");
-    assert_eq!(books_of(&offline.take_refused().unwrap()), [gone]);
+    let refused = offline.take_refused().unwrap();
+    let books: Vec<_> = refused.iter().map(|r| book_of(&r.change)).collect();
+    assert_eq!(books, [gone]);
     offline.flush(&Calls::to(&other.core)).unwrap();
     assert_eq!(offline.take_refused().unwrap(), [], "a second time");
 }
@@ -175,6 +180,7 @@ fn refused(library: &LibraryId, book: BookId, title: &str) -> RefusedBook {
         library: library.clone(),
         book,
         title: Some(title.into()),
+        only_notes: false,
     }
 }
 

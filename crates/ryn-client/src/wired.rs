@@ -1505,6 +1505,14 @@ impl ServerCalls for Wired {
     fn take_refused_books(&self) -> ApiResult<Vec<ryn_api::RefusedBook>> {
         Ok(Vec::new())
     }
+
+    fn refused_notes(&self) -> ApiResult<Vec<ryn_api::RefusedNote>> {
+        Ok(Vec::new())
+    }
+
+    fn end_refused_notes(&self, _ids: &[String]) -> ApiResult<()> {
+        not_here()
+    }
 }
 
 impl OfflineCalls for Wired {

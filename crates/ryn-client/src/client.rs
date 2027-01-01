@@ -24,6 +24,7 @@ use crate::conn::{
 use crate::device::{BookFiles, DeviceCopy};
 use crate::list_file::ListFile;
 use crate::offline::{Offline, OpenReading, Queued, highlight_change, row_reading_changed};
+use crate::refused_notes::RefusedNotes;
 use crate::saved_fields::{self, SavedField};
 use crate::waiting_notes::WaitingNotes;
 use crate::wired::Wired;
@@ -123,6 +124,7 @@ pub struct Client {
     host_finder: Mutex<Option<HostFinder>>,
     pub(crate) waiting_notes: WaitingNotes,
     typed_details: ListFile,
+    pub(crate) refused_notes: RefusedNotes,
 }
 
 pub type HostFinder = Box<dyn Fn() -> ApiResult<Arc<Wired>> + Send + Sync>;
@@ -347,6 +349,7 @@ impl Client {
         offline.sweep_all();
         let waiting_notes = WaitingNotes::new(&local.paths().app_support);
         let typed_details = ListFile(local.paths().app_support.join("typed-details.json"));
+        let refused_notes = RefusedNotes::new(&local.paths().app_support);
         // Not UI text: the name of a folder.
         crate::files::sweep_caches(&local.paths().cache_root.join("Remote"));
         let client = Client {
@@ -372,6 +375,7 @@ impl Client {
             host_finder: Mutex::new(None),
             waiting_notes,
             typed_details,
+            refused_notes,
         };
         if let Err(error) = client.restore() {
             *client.unread.write() = Some(Arc::new(Unread {
@@ -654,7 +658,7 @@ impl Client {
         shown && self.state.lock().state == LinkState::Connected
     }
 
-    fn place(&self) -> Place {
+    pub(crate) fn place(&self) -> Place {
         chosen_server::kept().unwrap_or_else(|| self.place_now())
     }
 
@@ -807,7 +811,7 @@ impl Client {
 
     /// Holds the lock of `remote` until the state changed, so that the user cannot choose another
     /// server in between.
-    fn change_state_of<T>(
+    pub(crate) fn change_state_of<T>(
         &self,
         wired: &Arc<Wired>,
         change: impl FnOnce(&mut Connection) -> T,
@@ -970,6 +974,7 @@ impl Client {
         drop(chosen);
         self.refresh_standing();
         let _ = self.flush_offline();
+        self.try_refused_notes();
         Ok(self.connection().unwrap_or(connection))
     }
 
@@ -1128,17 +1133,27 @@ impl Client {
             return Ok(());
         };
         let result = chosen_server::with_place(place, || {
-            if self.change_state_of(&wired, |_| ()).is_some() {
+            let sent = if self.change_state_of(&wired, |_| ()).is_some() {
                 self.offline.flush(wired.as_ref())
             } else {
                 self.offline.send_queue(wired.as_ref())
+            };
+            if let Err(error) = self.keep_refused_notes(&wired) {
+                log::warn!("the refused notes wait: {}", error.message);
             }
+            sent
         });
         self.note(&wired, &result);
         self.change_state_of(&wired, |state| {
             state.message = flush_message(state.message.take(), &result);
         });
         result
+    }
+
+    fn try_refused_notes(&self) {
+        if let Err(error) = self.send_refused_notes() {
+            log::warn!("the refused notes do not go again: {}", error.message);
+        }
     }
 
     pub(crate) fn queue_sent(&self) -> ApiResult<()> {
@@ -2768,10 +2783,16 @@ impl NotebookCalls for Client {
             id: id.to_owned(),
             change: change.clone(),
         };
-        self.change(
+        let note = self.change(
             |b| self.offline.send_update(b, &mark, &update),
             || self.offline.queue_lost(&update, &mark, queue),
-        )
+        )?;
+        if let Some(wired) = self.remote_wired()
+            && let Err(error) = self.end_replaced_notes(&wired)
+        {
+            log::warn!("a replaced note stays: {}", error.message);
+        }
+        Ok(note)
     }
 
     fn highlight_to_delete(
@@ -3487,6 +3508,7 @@ impl ServerCalls for Client {
             _ => {
                 if self.refresh_standing() {
                     let _ = self.flush_offline();
+                    self.try_refused_notes();
                     self.settle_copies();
                 }
                 Ok(self.state.lock().clone())
@@ -3533,28 +3555,46 @@ impl ServerCalls for Client {
         self.offline.read_pending()
     }
 
-    fn take_refused_books(&self) -> ApiResult<Vec<ryn_api::RefusedBook>> {
+    fn take_refused_books(&self) -> ApiResult<Vec<RefusedBook>> {
+        let place = self.place();
+        let Some(wired) = place.wired.clone() else {
+            return Ok(Vec::new());
+        };
+        let refused = chosen_server::with_place(place, || {
+            // The take empties the file: the notes must be in their own file first.
+            if self.keep_refused_notes(&wired)? {
+                self.offline.take_refused()
+            } else {
+                Ok(Vec::new())
+            }
+        })?;
         let mut books: Vec<RefusedBook> = Vec::new();
-        for change in self.offline.take_refused()? {
-            let (library, book) = change.book();
-            if books
-                .iter()
-                .any(|known| known.library == *library && known.book == book)
+        for refused in refused {
+            let (library, book) = refused.change.book();
+            let in_note = refused.in_note == Some(true);
+            if let Some(known) = books
+                .iter_mut()
+                .find(|known| known.library == *library && known.book == book)
             {
+                known.only_notes &= in_note;
                 continue;
             }
-            let title = self
-                .offline
-                .detail(library, book)
-                .or_else(|| self.offline.copy_detail(library, book))
-                .map(|detail| detail.row.title);
             books.push(RefusedBook {
                 library: library.clone(),
                 book,
-                title,
+                title: self.copy_of(library, book).map(|copy| copy.row.title),
+                only_notes: in_note,
             });
         }
         Ok(books)
+    }
+
+    fn refused_notes(&self) -> ApiResult<Vec<RefusedNote>> {
+        self.refused_notes.read()
+    }
+
+    fn end_refused_notes(&self, ids: &[String]) -> ApiResult<()> {
+        self.refused_notes.end(ids)
     }
 }
 

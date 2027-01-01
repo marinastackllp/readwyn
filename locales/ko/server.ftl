@@ -94,6 +94,11 @@ server-offline-refused = { $more ->
 server-offline-refused-untitled = { $count ->
    *[other] { $name }이(가) 책 { $count }권에 대한 오프라인 변경 사항을 받아들이지 않았습니다. 해당 책에는 { $name }에 있는 내용이 표시됩니다.
 }
+server-note-refused = { $name }이(가) { $title }에 오프라인으로 작성한 메모를 받아들이지 않았습니다. 메모는 복사하거나 닫을 때까지 여기에 남아 있습니다.
+server-notes-refused = { $count ->
+   *[other] { $name }이(가) 오프라인으로 작성한 메모 { $count }개를 받아들이지 않았습니다. 메모는 복사하거나 닫을 때까지 여기에 남아 있습니다.
+}
+server-note-refused-copy = 복사하기
 
 server-this-mac = { $system ->
     [mac] 이 Mac

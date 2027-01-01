@@ -10,6 +10,7 @@ pub mod device;
 pub mod files;
 mod list_file;
 pub mod offline;
+mod refused_notes;
 mod saved_fields;
 mod sent_notes;
 pub mod start;

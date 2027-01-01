@@ -139,6 +139,14 @@ server-offline-refused-untitled = { $count ->
     [many] Urządzenie { $name } nie przyjęło Twoich zmian offline w { $count } książkach. Książki pokazują to, co ma urządzenie { $name }.
    *[other] Urządzenie { $name } nie przyjęło Twoich zmian offline w { $count } książkach. Książki pokazują to, co ma urządzenie { $name }.
 }
+server-note-refused = Urządzenie { $name } nie przyjęło notatki napisanej offline w książce „{ $title }”. Notatka pozostanie tutaj, dopóki jej nie skopiujesz lub nie zamkniesz.
+server-notes-refused = { $count ->
+    [one] Urządzenie { $name } nie przyjęło 1 notatki napisanej offline. Notatka pozostanie tutaj, dopóki jej nie skopiujesz lub nie zamkniesz.
+    [few] Urządzenie { $name } nie przyjęło { $count } notatek napisanych offline. Notatki pozostaną tutaj, dopóki ich nie skopiujesz lub nie zamkniesz.
+    [many] Urządzenie { $name } nie przyjęło { $count } notatek napisanych offline. Notatki pozostaną tutaj, dopóki ich nie skopiujesz lub nie zamkniesz.
+   *[other] Urządzenie { $name } nie przyjęło { $count } notatki napisanej offline. Notatki pozostaną tutaj, dopóki ich nie skopiujesz lub nie zamkniesz.
+}
+server-note-refused-copy = Kopiuj
 
 server-this-mac = { $system ->
     [mac] Ten Mac

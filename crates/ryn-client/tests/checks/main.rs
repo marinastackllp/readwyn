@@ -35,6 +35,7 @@ mod offline_queue_after_a_merge;
 mod offline_queue_stays_from_an_impostor;
 mod offline_read_beside_the_reader;
 mod offline_refused;
+mod offline_refused_notes;
 mod offline_time;
 mod offline_word_keeps_the_date_of_its_save;
 mod offline_word_of_a_removed_book;

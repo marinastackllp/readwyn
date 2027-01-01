@@ -94,6 +94,11 @@ server-offline-refused = { $more ->
 server-offline-refused-untitled = { $count ->
    *[other] { $name }は、{ $count }冊の本へのオフライン中の変更を受け付けませんでした。これらの本には{ $name }にある内容が表示されます。
 }
+server-note-refused = { $name }は、「{ $title }」にオフライン中に書いたメモを受け付けませんでした。メモは、コピーするか閉じるまでここに残ります。
+server-notes-refused = { $count ->
+   *[other] { $name }は、オフライン中に書いた{ $count }件のメモを受け付けませんでした。メモは、コピーするか閉じるまでここに残ります。
+}
+server-note-refused-copy = コピー
 
 server-this-mac = { $system ->
     [mac] このMac

@@ -2371,6 +2371,16 @@
    "is_interactive": true,
    "page": "library"
   },
+  "LibraryOfflineNoteRefused.dc.html": {
+   "x": 6800,
+   "y": 14260,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · a note typed offline that the other device did not take",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
   "LibraryConnectionUnread.dc.html": {
    "x": 1360,
    "y": 14260,
@@ -5350,6 +5360,7 @@
   "ImportGoodreadsDone.dc.html",
   "LibraryRemoteNoSpace.dc.html",
   "LibraryOfflineRefused.dc.html",
+  "LibraryOfflineNoteRefused.dc.html",
   "LibraryConnectionUnread.dc.html",
   "StartFailed.dc.html",
   "Book.dc.html",

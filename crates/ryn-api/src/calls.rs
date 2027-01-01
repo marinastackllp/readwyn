@@ -838,6 +838,10 @@ ServerCalls {
         ) -> ApiResult<()>;
         fn pending_changes(&self) -> ApiResult<PendingChanges> = Ok(PendingChanges::default());
         fn take_refused_books(&self) -> ApiResult<Vec<RefusedBook>> = Ok(Vec::new());
+        /// The typed notes that the library of another computer refused. They stay after the call.
+        fn refused_notes(&self) -> ApiResult<Vec<RefusedNote>> = Ok(Vec::new());
+        /// The user copied or closed the notes with these IDs: they go from the disk.
+        fn end_refused_notes(&self, ids: &[String]) -> ApiResult<()> = Ok(());
     }
 }
 

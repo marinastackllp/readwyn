@@ -22,6 +22,8 @@ type Of = (LibraryId, BookId, String);
 pub(crate) struct SentNotes {
     sent: Mutex<HashMap<Of, SentNote>>,
     refused: Mutex<HashMap<Of, HighlightChange>>,
+    /// For `settle_taken`.
+    taken: Mutex<Vec<Queued>>,
 }
 
 impl SentNotes {
@@ -29,6 +31,7 @@ impl SentNotes {
         Self {
             sent: Mutex::new(self.sent.lock().clone()),
             refused: Mutex::new(self.refused.lock().clone()),
+            taken: Mutex::default(),
         }
     }
 
@@ -43,7 +46,12 @@ impl SentNotes {
         self.follow(&mut change);
         let made = make(&change);
         match (&made, change) {
-            (Ok((_, note)), change) => self.keep(&change, note),
+            (Ok((_, note)), change) => {
+                self.keep(&change, note);
+                if matches!(&change, Queued::Update { change, .. } if change.note.is_some()) {
+                    self.taken.lock().push(change);
+                }
+            }
             (
                 Err(error),
                 Queued::Update {
@@ -58,6 +66,19 @@ impl SentNotes {
             _ => {}
         }
         made
+    }
+
+    /// Gives `settle` each note that the library took, until `settle` gives `Ok`.
+    pub(crate) fn settle_taken(
+        &self,
+        settle: impl FnOnce(&[Queued]) -> ApiResult<()>,
+    ) -> ApiResult<()> {
+        let mut taken = self.taken.lock();
+        if !taken.is_empty() {
+            settle(&taken)?;
+            taken.clear();
+        }
+        Ok(())
     }
 
     /// The later text takes the place of the sent one, and does not go below it.
