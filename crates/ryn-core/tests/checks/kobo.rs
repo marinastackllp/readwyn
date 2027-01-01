@@ -2037,7 +2037,6 @@ fn a_kobo_book_without_a_last_read_date_does_not_move_the_last_read_date_of_the_
     }
 }
 
-/// A book with a place in the library and on a Kobo.
 struct PlacedBook {
     env: Env,
     lib: ryn_api::LibraryId,
