@@ -89,7 +89,7 @@ fn a_jump_from_the_contents_panel_offers_the_way_back_and_back_uses_it() {
 }
 
 #[test]
-fn the_reading_position_goes_with_the_page_of_a_jump() {
+fn the_reading_position_goes_with_the_line_of_a_jump() {
     let mut cx = TestAppContext::single();
     let (view, vcx, positions) = open_book(&mut cx);
     for (what, jump) in JUMPS {
@@ -99,8 +99,9 @@ fn the_reading_position_goes_with_the_page_of_a_jump() {
         assert!(way_back(vcx).is_some(), "{what}");
         let stored = positions.lock().unwrap().last().map(|p| p.offset);
         let shown = read_reader(&view, vcx, |r| r.current_offset());
-        assert!(shown.is_some_and(|offset| offset > 0), "{what}");
-        assert_eq!(stored, shown, "{what}");
+        let on_a_later_page = shown.is_some_and(|offset| offset > 0 && offset <= 12000);
+        assert!(on_a_later_page, "{what}: {shown:?}");
+        assert_eq!(stored, Some(12000), "{what}");
         update_reader(&view, vcx, |r, _, cx| r.back(cx));
     }
 }

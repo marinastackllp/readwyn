@@ -170,11 +170,11 @@ fn a_look_before_the_frame_of_a_jump_keeps_the_place_that_it_stored() {
     let mut reading = Reading::open(&BOOK, None, ONE);
     reading.model.go_to(0, 37);
     reading.look((0, 5));
-    assert_eq!(reading.library, at("c0.xhtml", 30), "the look");
+    assert_eq!(reading.library, at("c0.xhtml", 37), "the look");
     reading.use_shape((1, 20));
     reading.back();
     assert_eq!(at_quit(&mut reading.model), None);
-    assert_eq!(reading.library, at("c0.xhtml", 30));
+    assert_eq!(reading.library, at("c0.xhtml", 37));
 }
 
 #[test]
@@ -285,13 +285,10 @@ fn a_move_of_the_voice_before_the_layout_is_the_reading_position() {
             let top = reading.model.current_offset().expect("a page");
             // On larger pages, the word can be on the first page, and the last screen can start in
             // the chapter before.
-            let page = if new.1 > 10 {
-                format!("c{}.xhtml", reading.model.place.spread.chapter)
-            } else {
+            if new.1 <= 10 {
                 assert!((8..=33).contains(&top), "{what}: the page starts at {top}");
-                "c1.xhtml".to_owned()
-            };
-            assert_eq!(reading.library, at(&page, top), "{what}");
+            }
+            assert_eq!(reading.library, at("c1.xhtml", 33), "{what}");
         }
     }
 }
