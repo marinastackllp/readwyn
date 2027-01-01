@@ -610,8 +610,26 @@ impl ReaderModel {
         self.place.held.read().or_else(|| {
             let shows = self.place.target().is_none();
             let at = self.spot_of_move().filter(|_| shows)?;
+            let at = self.before_end_of_book(at);
             Some(ReadPlace { at, end: false })
         })
+    }
+
+    /// A rule or an empty line after the last text has the offset of the end, which is 100 %. Only
+    /// the last spread reads the book, and not each move to such a block.
+    fn before_end_of_book(&self, at: Spot) -> Spot {
+        if self.percent_at(at.chapter, at.offset) < 100 {
+            return at;
+        }
+        let last = self.doc.chapter_length(at.chapter).saturating_sub(1);
+        let before = Spot { offset: last, ..at };
+        let layout = self.pages.layouts.get(&at.chapter);
+        let has_block = layout.is_some_and(|layout| layout.block_place(before).is_some());
+        if has_block {
+            before
+        } else {
+            Spot::text(at.chapter, last)
+        }
     }
 
     /// The line of a jump, which can be far below the start of the view that shows it.
@@ -623,7 +641,6 @@ impl ReaderModel {
         let Some(to) = jump.filter(|to| !is_shown(to)) else {
             return Some(shown);
         };
-        // The end of the last chapter is 100 %, and a jump does not read the book.
         let last = self.doc.chapter_length(to.chapter).saturating_sub(1);
         let offset = if to.block == 0 {
             to.offset.min(last)
@@ -1267,6 +1284,10 @@ mod note_wash_tests;
 #[cfg(test)]
 #[path = "place_jump_to_the_end_tests.rs"]
 mod jump_to_the_end_tests;
+
+#[cfg(test)]
+#[path = "place_last_page_without_text_tests.rs"]
+mod last_page_without_text_tests;
 
 #[cfg(test)]
 #[path = "place_jump_line_tests.rs"]

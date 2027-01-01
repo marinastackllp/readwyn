@@ -317,7 +317,7 @@ impl HeldPlace {
             at: line,
             end: false,
         });
-        self.anchor = Some(line);
+        self.anchor = None;
     }
 
     pub fn await_highlight(&mut self, chapter: u32, id: String) {
