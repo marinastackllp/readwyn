@@ -72,12 +72,11 @@ impl ReadPoint {
     }
 }
 
-/// Each line from `from` to `to` was read, and no other move came between them.
+/// A reading went from `from` to `to`, and no other move came between them. It can go on before the
+/// end of a paragraph, and pass pictures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadLines {
     pub from: ReadPoint,
-    /// A caret goes over pictures: only from here, each picture was read too.
-    pub pictures_from: ReadPoint,
     pub to: ReadPoint,
     /// Before `to` after a reading back.
     pub last: ReadPoint,
@@ -87,7 +86,6 @@ impl ReadLines {
     pub fn begin(at: ReadPoint) -> ReadLines {
         ReadLines {
             from: at,
-            pictures_from: at,
             to: at,
             last: at,
         }
@@ -142,6 +140,8 @@ pub struct HeldPlace {
     /// Where a screen reader read last or a key put the caret, if no other move came after it. A new
     /// layout can show a page after it, and leave no caret there.
     read_lines: Option<ReadLines>,
+    /// The end of the last `read_lines`. A turn or a scroll keeps it, a jump does not.
+    read_to: Option<ReadPoint>,
     /// The end that the turn of a reading on keeps, also a turn back.
     end_after_turn: Option<ReadPlace>,
     /// `read` at `ReaderPlace::back_to`.
@@ -165,6 +165,7 @@ impl HeldPlace {
             caret: CaretKeep::CanBeOld,
             placed_caret: None,
             read_lines: None,
+            read_to: None,
             end_after_turn: None,
             kept: None,
         }
@@ -245,6 +246,7 @@ impl HeldPlace {
     pub fn jump(&mut self, to: Spot, read: Option<ReadPlace>) {
         self.move_on(None, read);
         self.wait_again(to);
+        self.read_to = None;
         self.arrival = Arrival::Shown;
     }
 
@@ -266,12 +268,17 @@ impl HeldPlace {
         self.read_lines
     }
 
+    pub fn read_to(&self) -> Option<ReadPoint> {
+        self.read_to
+    }
+
     pub fn last_read(&self) -> Option<ReadPoint> {
         self.read_lines.map(|lines| lines.last)
     }
 
     pub fn keep_read_lines(&mut self, lines: ReadLines) {
         self.read_lines = Some(lines);
+        self.read_to = Some(lines.to);
     }
 
     pub fn end_after_turn(&self) -> Option<ReadPlace> {

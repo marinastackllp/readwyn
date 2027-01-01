@@ -269,8 +269,7 @@ impl ReaderView {
             Reach::Go => {
                 self.model.read_over_kept_place(chapter, offset);
                 if let CursorAt::Line(_) = at {
-                    let to = self.model.offset_in_line(chapter, offset);
-                    self.go_to(chapter, to, cx);
+                    self.go_to_spot(self.model.spot_of_line(chapter, offset), cx);
                 } else {
                     self.go_to(chapter, offset, cx);
                     self.model.show_node(chapter, at);

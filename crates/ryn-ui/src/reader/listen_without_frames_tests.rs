@@ -36,6 +36,8 @@ pub(super) struct Reads {
     pub(super) pictures: Option<(u32, u32, usize)>,
     /// The number of empty lines, and of pictures after them, that end the last chapter.
     pub(super) ending: Option<(usize, u32)>,
+    /// A short line after them.
+    pub(super) ends_with_line: bool,
     /// The last paragraph of this chapter is on no page.
     pub(super) hides_last: Option<u32>,
     /// English words that a line can break.
@@ -68,6 +70,11 @@ impl Reads {
     }
 
     pub(super) fn end(&self, chapter: u32) -> u32 {
+        let has_line = self.ends_with_line && self.ending_of(chapter).is_some();
+        self.start_of_line(chapter) + if has_line { LINE.len() as u32 } else { 0 }
+    }
+
+    pub(super) fn start_of_line(&self, chapter: u32) -> u32 {
         let paragraphs = self.paragraphs(chapter);
         let pictures = match self.pictures {
             _ if self.ending_of(chapter).is_some() => self.ending_of(chapter).map_or(0, |e| e.1),
@@ -75,11 +82,14 @@ impl Reads {
             _ => u32::from(paragraphs == 0),
         };
         match pictures {
+            0 if self.ends_with_line => paragraphs * PARAGRAPH,
             0 => (paragraphs * PARAGRAPH).max(1),
             pictures => self.first_picture_after_text(chapter) + pictures,
         }
     }
 }
+
+const LINE: &str = "He waits. ";
 
 fn picture(offset: u32) -> RenderBlock {
     RenderBlock::Image(ryn_api::ImageBlock {
@@ -133,6 +143,18 @@ impl ryn_api::PartialBackend for Reads {
             blocks.extend(vec![empty; lines]);
             let first = self.first_picture_after_text(index);
             blocks.extend((first..first + pictures).map(picture));
+            if self.ends_with_line {
+                let run = StyledRun {
+                    text: LINE.into(),
+                    start: self.start_of_line(index),
+                    ..Default::default()
+                };
+                blocks.push(RenderBlock::Text(ryn_api::TextBlock {
+                    scale: 1.0,
+                    inlines: vec![Inline::Text(run)],
+                    ..Default::default()
+                }));
+            }
         } else if paragraphs == 0 {
             blocks.push(picture(0));
         }

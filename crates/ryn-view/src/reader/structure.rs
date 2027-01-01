@@ -339,6 +339,18 @@ fn find_block(chapter: &RenderChapter, from: usize, offset: u32) -> Option<Found
     None
 }
 
+/// Only white space of the block is before `offset`.
+pub fn starts_block(chapter: &RenderChapter, offset: u32) -> bool {
+    let inlines = find_block(chapter, 0, offset).map(|(_, _, block)| &block.inlines);
+    !inlines.into_iter().flatten().any(|inline| {
+        let Inline::Text(run) = inline else {
+            return false;
+        };
+        let before = offset.saturating_sub(run.start) as usize;
+        run.text.chars().take(before).any(|c| !c.is_whitespace())
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellPlace {
     pub table: usize,

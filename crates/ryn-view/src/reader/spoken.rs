@@ -35,6 +35,13 @@ pub struct NodePlace {
     pub index: usize,
 }
 
+impl NodePlace {
+    pub fn after(self) -> NodePlace {
+        let index = self.index + 1;
+        NodePlace { index, ..self }
+    }
+}
+
 pub fn page_order(page: &Page, is_spoken: &dyn Fn(usize) -> bool) -> Vec<PageNode> {
     let images = page.images.iter().enumerate();
     let mut images = images.filter(|(_, i)| !i.is_decoration()).peekable();
