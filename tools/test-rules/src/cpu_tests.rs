@@ -206,30 +206,24 @@ fn a_work_over_its_budget_fails_before_it_ends() {
     );
 }
 
-fn pairs(numbers: &[u64], all: bool) -> u64 {
-    let second = if all { numbers } else { &numbers[..1] };
-    let one = |a: &u64| {
-        second
-            .iter()
-            .map(|b| std::hint::black_box(a ^ b))
-            .sum::<u64>()
-    };
-    numbers.iter().map(one).sum()
+fn assert_linear_in_steps(what: &str, steps: fn(u64) -> u64) {
+    let now = std::cell::Cell::new(Duration::ZERO);
+    assert_linear_on(
+        || now.get(),
+        what,
+        1_000,
+        |size| size as u64,
+        |size| now.set(now.get() + Duration::from_nanos(steps(size))),
+    );
 }
 
 #[test]
 fn a_work_that_grows_with_its_input_is_linear() {
-    let numbers = |size: usize| vec![1u64; size];
-    assert_linear("one pair of each number", 2_000, numbers, |n| {
-        pairs(&n, false)
-    });
+    assert_linear_in_steps("one step of each number", |size| size);
 }
 
 #[test]
 #[should_panic(expected = "each pair of the numbers grows with the square of its input")]
 fn a_work_that_grows_with_the_square_of_its_input_is_not_linear() {
-    let numbers = |size: usize| vec![1u64; size];
-    assert_linear("each pair of the numbers", 200, numbers, |n| {
-        pairs(&n, true)
-    });
+    assert_linear_in_steps("each pair of the numbers", |size| size * size);
 }
