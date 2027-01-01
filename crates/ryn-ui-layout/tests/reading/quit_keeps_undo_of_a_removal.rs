@@ -14,14 +14,13 @@ type View = Entity<LibraryWindow>;
 
 const FULL: &str = "The disk is full.";
 
-/// A removal of the library window is such a held change.
 #[derive(Default)]
-struct Held {
+struct HeldChange {
     refuses: Arc<Mutex<bool>>,
     runs: Arc<Mutex<usize>>,
 }
 
-impl Held {
+impl HeldChange {
     fn hold(&self, view: &View, vcx: &mut VisualTestContext) {
         let (refuses, runs) = (self.refuses.clone(), self.runs.clone());
         let run = move |_: &dyn ryn_api::Backend| {
@@ -75,7 +74,7 @@ fn type_a_note_without_a_place(cx: &mut TestAppContext) -> (View, &mut VisualTes
 fn cancel_of_the_question_about_a_lost_note_leaves_undo_to_a_removal() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = type_a_note_without_a_place(&mut cx);
-    let held = Held::default();
+    let held = HeldChange::default();
     held.hold(&view, vcx);
     quit_with_check_in(1000, vcx);
     assert!(asks_about_the_note(&view, vcx));
@@ -113,7 +112,7 @@ fn a_refused_rating_that_stops_the_quit_leaves_undo_to_a_removal() {
 fn assert_quit_anyway_waits_for_a_removal(ticks: usize) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = type_a_note_without_a_place(&mut cx);
-    let held = Held::default();
+    let held = HeldChange::default();
     held.refuse(true);
     held.hold(&view, vcx);
     quit_with_check_in(1000, vcx);
@@ -152,7 +151,7 @@ fn a_refused_removal_that_stops_the_quit_leaves_undo_to_the_next_one() {
     for ticks in [1000, 0] {
         let mut cx = TestAppContext::single();
         let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(2)));
-        let (refused, next) = (Held::default(), Held::default());
+        let (refused, next) = (HeldChange::default(), HeldChange::default());
         refused.refuse(true);
         refused.hold(&view, vcx);
         next.hold(&view, vcx);
@@ -170,7 +169,7 @@ fn a_removal_whose_time_ends_under_the_question_about_a_lost_note_is_stored_one_
     for refuses in [false, true] {
         let mut cx = TestAppContext::single();
         let (view, vcx) = type_a_note_without_a_place(&mut cx);
-        let held = Held::default();
+        let held = HeldChange::default();
         held.refuse(refuses);
         held.hold(&view, vcx);
         quit_with_check_in(1000, vcx);
