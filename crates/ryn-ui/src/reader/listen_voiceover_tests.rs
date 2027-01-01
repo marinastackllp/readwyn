@@ -666,6 +666,28 @@ fn a_reading_in_scroll_by_paragraph_finishes_the_book(cx: &mut gpui::TestAppCont
 }
 
 #[gpui::test]
+fn a_caret_that_goes_by_word_ends_into_a_short_last_line_finishes_the_book(
+    cx: &mut gpui::TestAppContext,
+) {
+    for view in [ReadingView::Scroll, ReadingView::Pages] {
+        for ends in [&[2, 9][..], &[9]] {
+            let book = ends_with_line(4, 40, 0);
+            let line = book.start_of_line(LAST_CHAPTER);
+            voiceover_at(cx, book, view, (LAST_CHAPTER, line - 100), |vo| {
+                vo.cx.simulate_resize(gpui::size(px(700.), px(700.)));
+                vo.rest();
+                vo.act(|reader, cx| reader.reach(LAST_CHAPTER, line - 1, true, cx));
+                assert!(vo.percent() < 100, "{view:?}");
+                for end in ends {
+                    vo.act(|reader, cx| reader.reach(LAST_CHAPTER, line + end, true, cx));
+                }
+                assert_eq!(vo.percent(), 100, "{view:?}, {ends:?}");
+            });
+        }
+    }
+}
+
+#[gpui::test]
 fn a_first_jump_in_scroll_to_the_last_picture_does_not_finish_the_book(
     cx: &mut gpui::TestAppContext,
 ) {

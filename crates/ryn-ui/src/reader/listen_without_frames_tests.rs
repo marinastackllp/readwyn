@@ -89,7 +89,7 @@ impl Reads {
     }
 }
 
-const LINE: &str = "He waits. ";
+const LINE: &str = "He waits.";
 
 fn picture(offset: u32) -> RenderBlock {
     RenderBlock::Image(ryn_api::ImageBlock {

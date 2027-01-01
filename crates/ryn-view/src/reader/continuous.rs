@@ -361,7 +361,8 @@ impl ReaderModel {
 
     /// If not, the step is a jump, and a jump never finishes the book. A reading can go on before the
     /// end of a paragraph. It skips no start of a paragraph, and no picture that it could stop on: a
-    /// caret stops on none, so only a step to a picture counts them.
+    /// caret stops on none, so only a step to a picture counts them. A place in the first line of a
+    /// paragraph does not skip its start.
     fn reads_on_to(&self, at: ReadPoint) -> bool {
         let Some(here) = self.node_of(at) else {
             return false;
@@ -383,10 +384,16 @@ impl ReaderModel {
                 index: 0,
             }),
         };
+        let at_end =
+            at.kind() == PointKind::Text && self.chapter_end(here.chapter) == Some(at.offset());
+        // The end of the chapter is a place in its last line.
+        let holds_at = |line: NodePlace| {
+            at_end && !self.has_node(line.after()..here, |_, node| node != PageNode::Blank)
+        };
         let skips = |page: NodePlace, node| match node {
             PageNode::Blank => false,
             PageNode::Picture(_) => at.is_picture(),
-            PageNode::Line(line) => self.starts_paragraph(page, line),
+            PageNode::Line(line) => self.starts_paragraph(page, line) && !holds_at(page),
         };
         from.is_some_and(|from| !self.has_node(from..here, skips))
     }
