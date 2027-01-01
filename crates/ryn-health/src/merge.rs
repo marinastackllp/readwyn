@@ -387,23 +387,16 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
-/// A book gives way to a copy of a higher rank. A book at 0 % gives way too, but not if the user
-/// read it before: then the 0 % is the start of a new read.
-fn progress_rank(p: &Part) -> u8 {
-    let read_before = p.state.reads.iter().any(|read| !in_progress(read));
-    match p.state.percent_read {
-        None => 0,
-        Some(percent) if percent < 1.0 && !read_before => 1,
-        Some(_) => 2,
-    }
-}
-
+/// A look into the first 1 % of a book stores 0 %, so a book at 0 % gives way.
+/// If the user read the kept book before, its 0 % is the start of a new read.
 fn first_further<'a>(kept: &Part, others: &'a [Part]) -> Option<&'a Part> {
-    let highest = others.iter().map(progress_rank).max()?;
-    if highest <= progress_rank(kept) {
+    let percent = kept.state.percent_read;
+    let read_before = kept.state.reads.iter().any(|read| !in_progress(read));
+    if percent.is_some_and(|own| own >= 1.0 || read_before) {
         return None;
     }
-    others.iter().find(|p| progress_rank(p) == highest)
+    let further = others.iter().find(|p| p.state.percent_read >= Some(1.0));
+    further.or_else(|| first_with(kept, others, |s| s.percent_read.is_some()))
 }
 
 /// A merge never lowers the time read of the kept book. Without this rule, a short time of an
@@ -722,13 +715,10 @@ pub(crate) fn events(
             status: p.state.status,
         });
     }
-    // A place without progress, or at 0 %, gives way to a place with progress: the user only looked
-    // at the start of that book, or the book has no text.
     // A place belongs to the reading file of its book, so it comes only with the original of that
-    // file (`reads`).
-    // If its own reading file goes, the kept book takes a place only at its own progress in whole
-    // percent. Its progress comes after the place: the reader opens at the progress if the place is
-    // not there.
+    // file (`reads`), and only at the progress of the kept book in whole percent.
+    // The reader opens at the later of the place and the progress, so the progress comes after a
+    // place that it was not stored with.
     let mut reads = None;
     let own_place = store
         .cache()
@@ -738,28 +728,19 @@ pub(crate) fn events(
     let mut after = after_the_merge(&kept, &others, &moved);
     let own_file_goes = reading_hash(&after) != reading_hash(&kept.detail);
     let further = first_further(&kept, &others);
-    let replaced = kept
-        .state
-        .percent_read
-        .filter(|_| own_place.is_some() && own_file_goes && further.is_none());
+    let source = further.unwrap_or(&kept);
+    let percent = source.state.percent_read;
     let mut taken = None;
-    if own_place.is_none() || further.is_some() || replaced.is_some() {
+    if own_place.is_none() || further.is_some() || (own_file_goes && percent.is_some()) {
         let epub_from = merge
             .files
             .iter()
             .find(|(format, _)| *format == Format::Epub)
             .map(|(_, book)| *book);
         let mut from: Vec<&Part> = others.iter().collect();
-        from.sort_by_key(|p| {
-            let rank = std::cmp::Reverse(progress_rank(p));
-            (rank, Some(p.detail.row.id) != epub_from)
-        });
+        from.sort_by_key(|p| Some(p.detail.row.id) != epub_from);
         for p in from {
-            if further.is_some_and(|further| progress_rank(p) < progress_rank(further)) {
-                break;
-            }
-            if replaced.is_some_and(|own| p.state.percent_read.map(f32::floor) != Some(own.floor()))
-            {
+            if p.state.percent_read.map(f32::floor) != percent.map(f32::floor) {
                 continue;
             }
             // The place of a comic names a page, and the reader finds the page in each archive of
@@ -796,32 +777,24 @@ pub(crate) fn events(
                 break;
             }
         }
-    }
-    // The reader opens at the later of the place and the progress, so a progress without its place
-    // comes after the place of the kept book.
-    if let Some(p) = further {
-        let at = p.state.progress_at.unwrap_or(now);
-        events.push(Event::ProgressRecorded {
-            book: keep,
-            percent: p.state.percent_read.unwrap_or_default(),
-            at: own_place
-                .filter(|_| taken.is_none())
-                .map_or(at, |place| at.max(just_after(place))),
-            source: p.state.progress_source.clone(),
-            undated: p.state.last_read <= kept.state.last_read,
-        });
-    }
-    if let Some(percent) = replaced
-        && let Some(place) = taken.or(own_place)
-        && kept.state.progress_at <= Some(place)
-    {
-        events.push(Event::ProgressRecorded {
-            book: keep,
-            percent,
-            at: just_after(place),
-            source: kept.state.progress_source.clone(),
-            undated: kept.state.last_read.is_none(),
-        });
+        if let Some(percent) = percent {
+            let recorded = source.state.progress_at;
+            let mut at = recorded.unwrap_or(now);
+            if let Some(place) = taken.or(own_place)
+                && (place > at || (place == at && taken.is_none()))
+            {
+                at = just_after(place);
+            }
+            if further.is_some() || Some(at) != recorded {
+                events.push(Event::ProgressRecorded {
+                    book: keep,
+                    percent,
+                    at,
+                    source: source.state.progress_source.clone(),
+                    undated: source.state.last_read.is_none() || Some(at) <= kept.state.last_read,
+                });
+            }
+        }
     }
     if let Some(p) = first_with(&kept, &others, |s| s.rating.is_some()) {
         events.push(Event::RatingSet {
