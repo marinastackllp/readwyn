@@ -140,6 +140,7 @@ impl SettingsWindow {
                         move |this, _: &ClickEvent, _, cx| {
                             let sid = sid.clone();
                             this.call(
+                                Setting::BeginConnect(&sid.clone()),
                                 |reason| {
                                     ryn_text::text!("sync-service-not-connected", reason = reason)
                                 },
@@ -171,6 +172,8 @@ impl SettingsWindow {
 
     pub(super) fn finish_connect(&mut self, service: String, cx: &mut Context<Self>) {
         let asked = service.clone();
+        let tried = self.begin_try(Setting::FinishConnect(&service));
+        let closed = tried.clone();
         self.change_with_reply(
             Touched::service(&service),
             cx,
@@ -181,14 +184,16 @@ impl SettingsWindow {
             },
             move |view, finished: ApiResult<()>, cx| {
                 if let Err(error) = finished {
-                    view.state.apply_finish_connect_failed(&asked, error);
+                    view.state
+                        .apply_finish_connect_failed(&tried, &asked, error);
                     return;
                 }
+                tried.saved();
                 view.state.apply_finish_connect();
                 view.load_services(cx);
                 shared::publish(Change::Services, cx);
             },
-            |reply| after_close(already_said, reply, |()| Some(Change::Services)),
+            move |reply| after_close(&closed, already_said, reply, |()| Some(Change::Services)),
         );
     }
 }

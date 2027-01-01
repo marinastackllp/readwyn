@@ -221,6 +221,24 @@ fn a_cancelled_quit_leaves_undo_to_a_removed_book() {
     assert_eq!(listed(&view, vcx), [1, 2]);
 }
 
+#[test]
+fn a_merge_refused_at_a_quit_ends_its_failure_if_the_second_try_works() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(2));
+    let saves_fail = fake.saves_fail.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    *saves_fail.lock().unwrap() = true;
+    merge(&view, vcx);
+    quit_with_check_in(1000, vcx);
+    let refused = "The books were not merged. The disk is full.";
+    assert_eq!(message(&view, vcx).as_deref(), Some(refused));
+    *saves_fail.lock().unwrap() = false;
+    merge(&view, vcx);
+    vcx.executor().advance_clock(Duration::from_secs(20));
+    settle(vcx);
+    assert_eq!(message(&view, vcx), None);
+}
+
 fn hold(v: &mut LibraryWindow, result: ApiResult<()>, cx: &mut Context<LibraryWindow>) {
     v.hold_change("Held".into(), |_| result, |_, _, _| {}, |_, _| {}, cx);
 }
@@ -242,6 +260,27 @@ fn a_stored_change_does_not_hide_the_change_that_the_library_refuses_at_the_same
     // No `settle` before the quit: it lets the calls run.
     view.update_in(vcx, |v, window, cx| v.request_quit(window, cx));
     assert_eq!(message(&view, vcx).as_deref(), Some("The disk is full."));
+    assert_eq!(vcx.cx.quits(), 0);
+}
+
+#[test]
+fn two_refused_changes_show_one_time_each_beside_a_stored_change_at_the_same_quit() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(2)));
+    open_merge(&view, vcx);
+    view.update(vcx, |v, cx| {
+        hold(v, Err(ApiError::other("The disk is full.")), cx);
+        hold(v, Err(ApiError::other("The file is locked.")), cx);
+        // The last two send the first two before the merge.
+        for _ in 0..3 {
+            hold(v, Ok(()), cx);
+        }
+        v.merge_now(cx);
+    });
+    vcx.executor().set_block_on_ticks(1000..=1000);
+    view.update_in(vcx, |v, window, cx| v.request_quit(window, cx));
+    let both = "The disk is full. The file is locked.";
+    assert_eq!(message(&view, vcx).as_deref(), Some(both));
     assert_eq!(vcx.cx.quits(), 0);
 }
 

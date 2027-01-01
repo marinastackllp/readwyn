@@ -135,6 +135,12 @@ impl ViewState {
             .map(|last| &last.undo)
     }
 
+    /// The failure of the Undo in the toast.
+    pub fn undo_error(&self, message: u64) -> Option<&str> {
+        self.offered_undo(message)?;
+        self.undos.0.last()?.error.as_deref()
+    }
+
     pub fn undo_offered(&self, message: u64) -> bool {
         self.offered_undo(message).is_some()
     }
@@ -150,7 +156,7 @@ impl ViewState {
 
     pub fn say_undo(&mut self, undo: &Undo, error: Option<&str>) {
         match error {
-            Some(error) => self.notices.error(error),
+            Some(error) => self.notices.error_of_undo(error),
             None => self.notices.info(undo.text()),
         }
     }

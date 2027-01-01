@@ -1318,7 +1318,7 @@ impl LibraryWindow {
             return;
         };
         self.call(
-            Some(text!("book-copying-to-device")),
+            Some(self.copy_step_here(&target)),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::send_to_device(backend, &target),

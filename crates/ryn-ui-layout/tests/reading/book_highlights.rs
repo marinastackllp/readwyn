@@ -623,7 +623,7 @@ fn the_undo_of_a_delete_shows_while_add_books_runs() {
     let home = LibraryId("home".into());
     let adding = Some(ryn_text::text!("import-adding-books"));
     update(&view, vcx, |v, _, _| {
-        v.state.begin_call(adding);
+        v.state.begin_call(adding.map(app_step));
         v.state.begin_add(&home);
     });
     redraw(vcx);
@@ -640,7 +640,7 @@ fn the_undo_of_a_delete_shows_while_add_books_runs() {
 
     update(&view, vcx, |v, _, cx| {
         v.state.end_add();
-        v.state.end_call(adding);
+        v.state.end_call(adding.map(app_step));
         v.refresh(cx);
     });
     assert!(toast(vcx).starts_with("No books added."), "{}", toast(vcx));

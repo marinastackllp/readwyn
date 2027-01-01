@@ -1,8 +1,11 @@
+use std::collections::BTreeSet;
+
 use ryn_view::book::dialog::moved_index;
 use ryn_view::book::{
     BookChange, BookTarget, DetailLoaded, FieldChangeApplied, FieldChangeRequest, UndoDelete,
 };
 use ryn_view::failure::already_said;
+use ryn_view::sync::DeviceIdentity;
 
 use crate::window::prelude::*;
 
@@ -64,6 +67,24 @@ pub(crate) struct AnnotationsDialog {
     /// The turn makes each text a new node, so a screen reader says each one.
     pub(crate) said: Option<(u64, String)>,
     pub(crate) said_turn: u64,
+}
+
+/// The same copy can need a sync first at its second try.
+pub(crate) fn copy_step(
+    line: &str,
+    place: Place,
+    book: BookId,
+    device: Option<DeviceIdentity>,
+) -> Step {
+    Step::quiet("copy-to-device", place, (book, device)).with_line(line)
+}
+
+fn delete_step(place: Place, shown: &UndoDelete) -> Step {
+    Step::of(
+        ryn_text::text!("book-deleting-highlight"),
+        place,
+        (shown.target.book, &shown.annotation.id),
+    )
 }
 
 impl LibraryWindow {
@@ -405,12 +426,17 @@ impl LibraryWindow {
         };
         let shown = self.state.book.dialog_annotation(index);
         let shown = shown.and_then(|annotation| annotation.note.clone());
+        let step = Step::of(
+            ryn_text::text!("book-saving-note"),
+            self.state.place_of(&target.library),
+            (target.book, &id),
+        );
         let store = crate::shared::unsaved_notes(cx)
             .book_page_note(target, edit, opened)
             .over_page(shown)
             .begin(&open_stores(cx));
         self.store_in(
-            Some(ryn_text::text!("book-saving-note")),
+            Some(step),
             already_said,
             window,
             cx,
@@ -454,24 +480,19 @@ impl LibraryWindow {
         let Some(shown) = self.shown_highlight(index) else {
             return;
         };
+        let step = delete_step(self.state.place_of(&shown.target.library), &shown);
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
         let window = window.window_handle();
-        self.store_before_quit(
-            Some(ryn_text::text!("book-deleting-highlight")),
-            already_said,
-            cx,
-            store,
-            move |view, undo, cx| {
-                view.annotation_deleted(undo.target, undo.annotation, cx);
-                if refocus {
-                    Self::after_update_in(window, cx, |view, window, cx| {
-                        view.reload_annotations_then_focus(next, window, cx);
-                    });
-                } else {
-                    view.reload_annotations(cx);
-                }
-            },
-        );
+        self.store_before_quit(step, already_said, cx, store, move |view, undo, cx| {
+            view.annotation_deleted(undo.target, undo.annotation, cx);
+            if refocus {
+                Self::after_update_in(window, cx, |view, window, cx| {
+                    view.reload_annotations_then_focus(next, window, cx);
+                });
+            } else {
+                view.reload_annotations(cx);
+            }
+        });
     }
 
     fn shown_highlight(&self, index: usize) -> Option<UndoDelete> {
@@ -708,7 +729,7 @@ impl LibraryWindow {
 
     fn change_book(
         &mut self,
-        busy: Option<&str>,
+        busy: &str,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend, &BookTarget) -> ApiResult<String> + Send + 'static,
@@ -717,7 +738,11 @@ impl LibraryWindow {
             return;
         };
         self.call(
-            busy,
+            Some(Step::of(
+                busy,
+                self.state.place_of(&target.library),
+                target.book,
+            )),
             failed,
             cx,
             move |backend| work(backend, &target),
@@ -894,7 +919,7 @@ impl LibraryWindow {
 
     pub fn fetch_metadata(&mut self, cx: &mut Context<Self>) {
         self.change_book(
-            Some(ryn_text::text!("book-fetching-metadata")),
+            ryn_text::text!("book-fetching-metadata"),
             |reason| ryn_text::text!("book-metadata-not-fetched", reason = reason),
             cx,
             ryn_view::book::actions::fetch_metadata,
@@ -903,7 +928,7 @@ impl LibraryWindow {
 
     pub fn count_words(&mut self, cx: &mut Context<Self>) {
         self.change_book(
-            Some(ryn_text::text!("book-counting-words")),
+            ryn_text::text!("book-counting-words"),
             |reason| ryn_text::text!("book-words-not-counted", reason = reason),
             cx,
             ryn_view::book::actions::count_words,
@@ -916,7 +941,11 @@ impl LibraryWindow {
         };
         cx.notify();
         self.call(
-            Some(ryn_text::text!("book-sending-progress")),
+            Some(Step::of(
+                ryn_text::text!("book-sending-progress"),
+                self.state.place_of(&request.target.library),
+                (request.target.book, &request.service),
+            )),
             |reason| ryn_text::text!("book-progress-not-sent", reason = reason),
             cx,
             {
@@ -927,12 +956,22 @@ impl LibraryWindow {
         );
     }
 
+    pub(crate) fn copy_step_here(&self, target: &BookTarget) -> Step {
+        let device = self.state.sync.device();
+        copy_step(
+            ryn_text::text!("book-copying-to-device"),
+            self.state.place_of(&target.library),
+            target.book,
+            device.map(|device| DeviceIdentity::of(device.key.as_deref(), &device.mount_point)),
+        )
+    }
+
     pub fn send_to_device(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.state.book_target() else {
             return;
         };
         self.call(
-            Some(ryn_text::text!("book-copying-to-device")),
+            Some(self.copy_step_here(&target)),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::send_to_device(backend, &target),
@@ -990,6 +1029,8 @@ impl LibraryWindow {
             cx,
         );
         if let Some(entry) = self.desk.held.iter_mut().find(|entry| entry.id == id) {
+            let target: BTreeSet<_> = books.iter().copied().collect();
+            entry.step = Step::quiet("removal", self.state.place_of(&library), target);
             entry.touched = Touched::whole_books(&library, books);
             entry.removes_from = Some(library);
         }
@@ -1000,6 +1041,11 @@ impl LibraryWindow {
             return;
         };
         let asked = target.clone();
+        let step = Step::of(
+            ryn_text::text!("book-keeping-offline"),
+            self.state.place_of(&target.library),
+            target.book,
+        );
         let work = move |backend: &dyn Backend| {
             ryn_view::book::actions::set_available_offline(backend, &target, on)
         };
@@ -1013,15 +1059,9 @@ impl LibraryWindow {
         };
         let failed = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
         if on {
-            self.call(
-                Some(ryn_text::text!("book-keeping-offline")),
-                failed,
-                cx,
-                work,
-                done,
-            );
+            self.call(Some(step), failed, cx, work, done);
         } else {
-            self.store_change(failed, cx, Touched::default(), work, done);
+            self.store_change(step, failed, cx, Touched::default(), work, done);
         }
     }
 

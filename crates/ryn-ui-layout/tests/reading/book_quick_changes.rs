@@ -43,6 +43,9 @@ fn middlemarch() -> BookRow {
 }
 
 impl PartialBackend for OtherMac {
+    fn services(&self) -> ryn_api::ApiResult<Vec<ryn_api::ServiceInfo>> {
+        Ok(Vec::new())
+    }
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         Ok(vec![library("home", "Home library")])
     }
@@ -370,6 +373,28 @@ fn a_quit_stops_with_the_message_of_each(cases: &[(&[Change], &str, &str)]) {
             quit_with_check_in(ticks, vcx);
             assert_eq!(vcx.cx.quits(), 1, "the change is stored: {value} {ticks}");
             assert_eq!(mac.last().as_deref(), Some(value));
+        }
+    }
+}
+
+#[test]
+fn a_quit_shows_the_message_of_each_of_two_changes_that_the_library_refuses() {
+    for ticks in [1000, 0] {
+        let mut cx = TestAppContext::single();
+        let mac = OtherMac::default();
+        let (view, vcx) = open_book(&mut cx, &mac);
+        refuse(&mac, true);
+        // Not `update`: it lets the calls run.
+        view.update_in(vcx, |v, _, cx| {
+            v.set_rating(Some(4), cx);
+            v.set_status(Some(ReadingStatus::Read), cx);
+        });
+        quit_with_check_in(ticks, vcx);
+        assert_eq!(vcx.cx.quits(), 0, "{ticks}");
+        let message = message(&view, vcx).expect("the refusals show");
+        for field in ["rating", "status"] {
+            let words = format!("The {field} of Middlemarch was not saved. The disk is full.");
+            assert_eq!(message.matches(&words).count(), 1, "{ticks}: {message}");
         }
     }
 }

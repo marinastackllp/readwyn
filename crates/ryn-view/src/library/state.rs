@@ -963,7 +963,15 @@ impl ViewState {
         let Some(why) = &self.server.connection_unread else {
             return false;
         };
-        self.notices.end_error_with(why);
+        let reason = why.as_str();
+        for failure in [
+            ryn_text::text!("server-not-loaded", reason = reason),
+            ryn_text::text!("server-not-connected", reason = reason),
+            ryn_text::text!("library-libraries-not-loaded", reason = reason),
+            ryn_text::text!("library-list-not-updated", reason = reason),
+        ] {
+            self.notices.end_error(&failure);
+        }
         true
     }
 

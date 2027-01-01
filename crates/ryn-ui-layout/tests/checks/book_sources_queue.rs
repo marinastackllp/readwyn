@@ -231,3 +231,84 @@ fn the_library_loads_again_for_a_group_of_books_that_arrive_quickly() {
     vcx.run_until_parked();
     assert!(source.change(|a| a.files_asked) > before, "the last books");
 }
+
+/// The Undo that a fault covered shows after the fault ends without "Dismiss".
+fn the_undo_under_a_fault_shows_after_it(
+    width: f32,
+    fault: impl FnOnce(&Entity<LibraryWindow>, &mut VisualTestContext, &FakeSource),
+    end: impl FnOnce(&Entity<LibraryWindow>, &mut VisualTestContext, &FakeSource),
+) {
+    let mut cx = TestAppContext::single();
+    let running = book_queue(BookQueueState::Running);
+    let (view, vcx, source) = library_page(&mut cx, running, width);
+    let library = view.read_with(vcx, |v, _| v.state.library.current.clone());
+    let deleted = ryn_view::book::UndoDelete {
+        target: ryn_view::book::BookTarget {
+            library: library.expect("a library"),
+            book: BookId(1),
+        },
+        annotation: anchored("tea", 5, 19, HighlightColor::Pink),
+    };
+    let undo = ryn_view::reader::source::Notice::highlight_deleted(Some(deleted), 0).undo;
+    let refused = ryn_ui::shared::Change::HighlightUndone {
+        undo: undo.expect("the Undo"),
+        error: Some("Not restored.".into()),
+    };
+    vcx.update(|_, cx| ryn_ui::shared::publish(refused, cx));
+    settle(vcx);
+    fault(&view, vcx, &source);
+    settle(vcx);
+    assert!(vcx.debug_bounds("undo-delete").is_none(), "it waits");
+    assert_ne!(shown_error(&view, vcx).as_deref(), Some("Not restored."));
+    end(&view, vcx, &source);
+    settle(vcx);
+    assert_eq!(shown_error(&view, vcx).as_deref(), Some("Not restored."));
+    bounds(vcx, "undo-delete");
+}
+
+#[test]
+fn an_undo_shows_after_a_fault_that_a_poll_of_the_queue_ends() {
+    the_undo_under_a_fault_shows_after_it(
+        640.,
+        |_, vcx, source| {
+            source.set_queue(stopped(BookQueueStop::NoNetwork));
+            look_at_queue(vcx);
+        },
+        |_, vcx, source| {
+            source.set_queue(book_queue(BookQueueState::Running));
+            look_at_queue(vcx);
+        },
+    );
+}
+
+#[test]
+fn an_undo_shows_after_a_fault_that_the_page_of_the_queue_ends() {
+    the_undo_under_a_fault_shows_after_it(
+        1280.,
+        |_, vcx, source| {
+            let mut ended = failed_queue();
+            ended.state = BookQueueState::Ended { shown: false };
+            source.set_queue(ended);
+            look_at_queue(vcx);
+        },
+        |view, vcx, _| update(view, vcx, |v, _, cx| v.open_book_source(cx)),
+    );
+}
+
+#[test]
+fn an_undo_shows_after_a_fault_that_a_poll_of_the_connection_ends() {
+    const AWAY: &str = "The server is away.";
+    the_undo_under_a_fault_shows_after_it(
+        1280.,
+        |view, vcx, _| {
+            update(view, vcx, |v, _, cx| {
+                v.state.server.connection_unread = Some(AWAY.into());
+                let fault = ryn_text::text!("server-not-loaded", reason = AWAY);
+                v.state.notices.error(fault);
+                v.state.undos.toast_replaced(true);
+                cx.notify();
+            })
+        },
+        |_, vcx, _| vcx.executor().advance_clock(Duration::from_secs(10)),
+    );
+}

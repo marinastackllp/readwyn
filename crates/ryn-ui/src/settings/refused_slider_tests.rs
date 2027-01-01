@@ -76,7 +76,7 @@ fn stores_after_a_full_disk(tab: Tab, slider: Slider) -> Arc<ThisMac> {
     let (backend, view, vcx) = opened(&mut cx, tab);
     *backend.is_full.lock().unwrap() = true;
     press_end(slider, &view, vcx);
-    let message = view.read_with(vcx, |v, _| v.state.message.clone());
+    let message = view.read_with(vcx, |v, _| v.state.notices.message());
     assert_eq!(
         message.as_deref(),
         Some("The setting was not saved. The disk is full.")

@@ -838,6 +838,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
+            Step::quiet("review-card", self.state.place_of(&library), year),
             setting_not_saved_text,
             cx,
             Touched::default(),

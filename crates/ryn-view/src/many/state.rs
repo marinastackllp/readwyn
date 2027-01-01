@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -22,6 +22,10 @@ pub struct SelectionTarget {
 impl SelectionTarget {
     pub fn change_of(&self, fields: Vec<BookField>) -> Touched {
         Touched::fields(&self.library, self.books.iter().copied(), fields)
+    }
+
+    pub fn sorted_books(&self) -> BTreeSet<BookId> {
+        self.books.iter().copied().collect()
     }
 }
 

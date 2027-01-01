@@ -98,7 +98,7 @@ fn the_wait_of_stop_and_quit_shows_over_a_book() {
     let (view, vcx) = in_a_book(&mut cx);
     update(&view, vcx, |v, _, cx| {
         v.state.quit.stopping = true;
-        v.state.begin_call(Some("Stopping the import"));
+        v.state.begin_call(Some(app_step("Stopping the import")));
         cx.notify();
     });
     let nodes = tree(vcx);
@@ -151,6 +151,20 @@ fn the_keyboard_dismisses_a_change_refused_at_a_quit_over_a_book_and_a_comic() {
     }
 }
 
+#[test]
+fn a_change_refused_at_a_quit_stays_over_a_book_with_a_later_failure_after_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = quit_with_a_refused_rating(&mut cx, shelf_with_a_book_to_read());
+    let refused = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    update(&view, vcx, |v, _, cx| {
+        v.state.notices.error("The services did not load.");
+        cx.notify();
+    });
+    let both = format!("{} The services did not load.", refused.expect("a refusal"));
+    assert!(find_node(vcx, Role::Alert, &both).is_some(), "{both}");
+    the_keyboard_dismisses_the_message(&view, vcx);
+}
+
 fn the_keyboard_dismisses_the_message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     let is_open = |v: &LibraryWindow| v.reader.is_some() || v.comic.is_some();
     assert!(view.read_with(vcx, |v, _| is_open(v)));
@@ -174,14 +188,14 @@ fn the_keyboard_dismisses_the_message(view: &Entity<LibraryWindow>, vcx: &mut Vi
 }
 
 #[test]
-fn the_book_has_the_keys_after_another_message_replaces_a_change_refused_at_a_quit() {
+fn the_book_has_the_keys_after_an_information_covers_a_change_refused_at_a_quit() {
     for fake in [shelf_with_a_book_to_read(), shelf_with_a_comic()] {
         let mut cx = TestAppContext::single();
         let (view, vcx) = quit_with_a_refused_rating(&mut cx, fake);
         assert!(press_until(vcx, "tab", 40, |_, name| name == "Dismiss"));
         settle(vcx);
         view.update_in(vcx, |v, _, cx| {
-            v.state.notices.error("The services did not load.");
+            v.state.notices.info("Copied.");
             cx.notify();
         });
         // Not `settle`: a second frame can hide the fault.

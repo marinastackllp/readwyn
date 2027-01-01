@@ -16,11 +16,12 @@ use ryn_api::{
     ApiResult, Appearance, Backend, Connection, DeviceOptions, KindleContentType, Level, LibraryId,
     ReaderSettings, ServerStatus,
 };
-use ryn_view::failure::{already_said, not_done};
+use ryn_view::failure::{Try, already_said, not_done};
 use ryn_view::open_stores::Touched;
 use ryn_view::reader::place::{setting_not_saved, setting_not_saved_text};
 use ryn_view::settings::actions as settings_actions;
 use ryn_view::settings::devices::{MacKind, mac_kind};
+use ryn_view::settings::notices::{OpenTry, Setting, Tried};
 use ryn_view::settings::state::{
     self, Confirm, ConfirmCall, ConfirmRun, Confirmed, Editing, NameSave, NameSaved, Reload,
     SettingsEscape, SettingsList, SettingsState, SharedChange, Tab, TabLoad, TickLoad,
@@ -39,24 +40,32 @@ use crate::ui::{self, Kind, Size, TextStyled, c};
 
 pub(crate) mod accessibility;
 mod appearance;
+mod connection;
 mod devices;
 mod ereaders;
 mod language;
 mod libraries;
 mod library3d;
 mod loads;
+mod notices;
 mod reader_apps;
 mod reading;
 mod reading_services;
 mod reveal;
 mod service_key;
 mod speak;
+mod stored_fields;
 mod window_size;
 
 use loads::{after_close, after_close_always};
+use stored_fields::stored_fields;
 use window_size::{max_height, resize_keep_top};
 
+pub(crate) use appearance::appearance_try;
+pub(crate) use ereaders::device_options_try;
+pub(crate) use library3d::library3d_try;
 pub use reader_apps::ReaderAppsView;
+pub(crate) use reading::reader_try;
 pub use service_key::ServiceKeyFields;
 
 actions!(readwyn_settings, [CloseSettings, Dismiss]);
@@ -294,6 +303,7 @@ pub struct SettingsWindow {
     measured: Rc<Cell<(f32, f32)>>,
     asked_height: Option<f32>,
     scroll_to_end: bool,
+    toast: notices::ToastFocus,
     speak_picker: Option<(Entity<VoicePickerSheet>, gpui::Subscription)>,
     polling: bool,
     _subscriptions: Vec<gpui::Subscription>,
@@ -447,11 +457,13 @@ impl SettingsWindow {
             measured: Rc::default(),
             asked_height: None,
             scroll_to_end: false,
+            toast: notices::ToastFocus::new(cx),
             speak_picker: None,
             polling: false,
             _subscriptions: subscriptions,
             _poll: Task::ready(()),
         };
+        view.state.notices = shared::settings_notices(cx);
         view._poll = view.poll(cx);
         view.reload(cx);
         view
@@ -731,8 +743,9 @@ impl SettingsWindow {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
             }
-            Change::VoiceOfSettingsNotStored(why) => {
-                self.state.message = Some(why.clone());
+            Change::VoiceOfSettingsNotStored(tried, why) => {
+                let tried = self.begin_try(tried.clone());
+                self.refused(&tried, why);
                 cx.notify();
             }
             Change::HighlightDeleted(_)
@@ -990,14 +1003,22 @@ impl SettingsWindow {
             Editing::Ereader(_) => SettingsList::Ereaders,
             Editing::Library(_) | Editing::NewLibrary => SettingsList::Libraries,
         };
+        let tried = self.begin_try(match &request.editing {
+            Editing::NewLibrary => Setting::NewLibrary(&request.name),
+            editing => Setting::Name(editing),
+        });
+        let closed = tried.clone();
         let store = settings_actions::begin_save_name(&shared::open_stores(cx), request);
         self.run_past_close(
             cx,
             move |backend| store.run(backend).map(Result::flatten),
             move |view, saved: ApiResult<NameSaved>, cx| match saved {
-                Ok(saved) => view.run_reload(saved.reload(), cx),
+                Ok(saved) => {
+                    tried.saved();
+                    view.run_reload(saved.reload(), cx)
+                }
                 Err(error) => {
-                    view.state.message = Some(error.message);
+                    view.refused(&tried, &error.message);
                     view.run_reload(
                         Reload {
                             list,
@@ -1007,8 +1028,8 @@ impl SettingsWindow {
                     );
                 }
             },
-            |reply| {
-                after_close(already_said, reply, |saved| {
+            move |reply| {
+                after_close(&closed, already_said, reply, |saved| {
                     saved.reload().publish.map(shared_change)
                 })
             },
@@ -1033,8 +1054,10 @@ impl SettingsWindow {
     }
 
     fn run_confirmed(&mut self, call: ConfirmCall, cx: &mut Context<Self>) {
+        let tried = Setting::Confirmed(&call).at(&self.state.connection);
         let store = settings_actions::begin_confirmed(&shared::open_stores(cx), call);
         self.run_store(
+            tried,
             store,
             cx,
             |view, done: Confirmed, cx| view.run_reload(done.reload(), cx),
@@ -1333,6 +1356,7 @@ impl Render for SettingsWindow {
         let base = size(px(WIDTH), window.viewport_size().height);
         crate::a11y::apply_zoom_to(window, cx, Some(base), size(px(WIDTH), px(400.)));
         let t = theme::active(cx);
+        self.follow_toast(window, cx);
         let tabs = state::tabs(&self.state.connection);
         self.tab = self.state.shown_tab(self.tab);
         if !self.radio_focus[0].is_focused(window) {
@@ -1354,6 +1378,13 @@ impl Render for SettingsWindow {
             sheet.update(cx, |sheet, _| sheet.theme = t);
             sheet.clone()
         });
+        let over_sheet = confirm.is_some()
+            || restore.is_some()
+            || pairing.is_some()
+            || reader_app_sheet.is_some()
+            || service_key_sheet.is_some()
+            || speak_picker.is_some();
+        let toast = self.render_toast(t, over_sheet, window, cx);
         // The hold of the end would undo this scroll in each frame, and the control that Tab or a
         // screen reader reached would stay out of sight.
         if window.revealing() {
@@ -1437,6 +1468,7 @@ impl Render for SettingsWindow {
             .children(speak_picker)
             .children(confirm)
             .children(restore)
+            .children(toast)
             .children(edges)
     }
 }

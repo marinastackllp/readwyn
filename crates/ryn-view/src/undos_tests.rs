@@ -112,6 +112,27 @@ fn an_undo_under_an_error_waits_and_shows_with_its_own_message() {
 }
 
 #[test]
+fn an_undo_leaves_the_failure_of_another_step() {
+    let (mut state, undo) = undo_of_a_note();
+    state.notices.error("The rating was not saved.");
+    state.say_undo(&undo.clone().into(), Some("Offline."));
+    let both = Some("The rating was not saved. Offline.");
+    assert_eq!(state.notices.message.as_deref(), both);
+    state.notices.end_for_undo();
+    assert!(state.notices.show_covered());
+    let rating = Some("The rating was not saved.");
+    assert_eq!(state.notices.message.as_deref(), rating);
+
+    state.say_undo(&undo.into(), Some("Offline."));
+    state.notices.error("The shelf was not saved.");
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("The rating was not saved. The shelf was not saved."),
+        "the failed Undo waits with its button"
+    );
+}
+
+#[test]
 fn an_undo_of_a_closed_reader_waits_under_the_toast_that_shows() {
     let (mut state, shown) = undo_of_a_note();
     let kept = UndoDelete {

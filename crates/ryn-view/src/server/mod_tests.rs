@@ -473,6 +473,25 @@ fn a_connection_that_reads_again_loads_the_libraries() {
 }
 
 #[test]
+fn a_connection_that_reads_again_leaves_a_refused_change_with_the_same_reason() {
+    let why = "The disk is full.";
+    let mut state = ViewState::default();
+    state.apply_connection_unread(why.into());
+    for of_the_connection in [
+        ryn_text::text!("server-not-loaded", reason = why),
+        ryn_text::text!("server-not-connected", reason = why),
+        ryn_text::text!("library-libraries-not-loaded", reason = why),
+        ryn_text::text!("library-list-not-updated", reason = why),
+    ] {
+        state.notices.error(of_the_connection);
+    }
+    let refused = "The setting was not saved. The disk is full.";
+    state.notices.error(refused);
+    assert!(state.connection_reads_again());
+    assert_eq!(state.notices.message.as_deref(), Some(refused));
+}
+
+#[test]
 fn a_connection_that_reads_again_ends_the_error_of_the_failed_tries() {
     let why = "The store is locked.";
     let mut state = ViewState::default();
@@ -481,7 +500,7 @@ fn a_connection_that_reads_again_ends_the_error_of_the_failed_tries() {
 
     let of_the_list = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
     let refused = Err(ryn_api::ApiError::other(why));
-    state.finish_call::<()>(None, of_the_list, refused);
+    state.finish_call::<()>(None::<&str>, of_the_list, refused);
     let shown = state.notices.message.as_deref();
     assert_eq!(shown, Some(of_the_list(why).as_str()));
     assert!(state.connection_reads_again());

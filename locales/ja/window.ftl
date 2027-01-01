@@ -104,6 +104,9 @@ window-toast-error = エラー
 window-toast-dismiss = 閉じる
 window-toast-undo = 元に戻す
 window-toast-held-spoken = { $text } 通知に「元に戻す」があります。
+window-toast-more-failures = { $more ->
+   *[other] { $shown }ほかに{ $more }件の問題があります。
+}
 window-chooser-opens = ファイル選択ダイアログを開いています…
 window-chooser-failed = { $system ->
     [mac] ファイル選択ダイアログを開けませんでした。{ -brand-name }を再起動してから、もう一度お試しください。

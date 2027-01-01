@@ -51,6 +51,7 @@ impl LibraryWindow {
         let (id, out) = self.state.notices.held.hold(text);
         self.desk.held.push(HeldEntry {
             id,
+            step: Step::quiet("held", Place::App, id),
             removes_from: None,
             touched: Touched::default(),
             run: Box::new(run),
@@ -126,7 +127,7 @@ impl LibraryWindow {
         };
         let store = open_stores(cx).begin_change_without_limit(entry.touched, entry.run);
         let done = entry.done;
-        self.store_result_before_quit(None, cx, store, move |view, result, cx| {
+        self.store_result_before_quit(entry.step, cx, store, move |view, result, cx| {
             view.held_ended(done, result, cx);
             view.refresh(cx);
         });
@@ -173,15 +174,21 @@ impl LibraryWindow {
         let mut runs = Vec::new();
         for id in ids {
             let Some(HeldEntry {
-                touched, run, done, ..
+                step,
+                touched,
+                run,
+                done,
+                ..
             }) = self.take_held(id)
             else {
                 continue;
             };
             let store = stores.begin_change_without_limit(touched, run);
-            runs.push(self.quit_waits_for(store, move |view, result, cx| {
-                view.held_ended(done, result, cx)
-            }));
+            runs.push(
+                self.quit_waits_for(store, Some(step), move |view, result, cx| {
+                    view.held_ended(done, result, cx)
+                }),
+            );
         }
         let (ended, same_server) = oneshot::channel();
         let stored = runs.clone();

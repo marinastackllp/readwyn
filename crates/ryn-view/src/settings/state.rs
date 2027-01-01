@@ -14,6 +14,7 @@ use ryn_api::{
 use ryn_library3d::Tier;
 
 use super::actions::{DevicesReply, EreaderOptionsReply, EreadersReply, LibrariesReply};
+use super::notices::OpenTry;
 use super::reader_apps::ReaderAppsState;
 use crate::asks::Asks;
 use crate::download_line::DownloadLine;
@@ -1073,7 +1074,9 @@ pub struct SettingsState {
     pub newly_paired: Option<String>,
     pub request_levels: Vec<(String, Level)>,
     pub answered: Option<super::devices::Answered>,
+    /// The line under the form: for a typed value or a hint. A refused change goes to `notices`.
     pub message: Option<String>,
+    pub notices: super::notices::SettingsNotices,
     pub(super) load_errors: BTreeMap<&'static str, String>,
     pub choosing_another: bool,
     pub running_connects: u32,
@@ -1130,6 +1133,7 @@ impl Default for SettingsState {
             request_levels: Vec::new(),
             answered: None,
             message: None,
+            notices: Default::default(),
             load_errors: BTreeMap::new(),
             choosing_another: false,
             running_connects: 0,
@@ -1510,9 +1514,14 @@ impl SettingsState {
         self.connecting = None;
     }
 
-    pub fn apply_finish_connect_failed(&mut self, service: &str, error: ryn_api::ApiError) {
+    pub fn apply_finish_connect_failed(
+        &mut self,
+        tried: &OpenTry,
+        service: &str,
+        error: ryn_api::ApiError,
+    ) {
         crate::sync::state::end_refused_start(&mut self.connecting, service, &error);
-        self.message = Some(error.message);
+        tried.refused(&error.message);
     }
 
     pub fn look_speed_settings(&self, speed: f64, again: bool) -> Option<Library3dSettings> {

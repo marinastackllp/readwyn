@@ -41,8 +41,8 @@ pub(crate) struct QuitCheck {
     /// The same for the changes that the library can refuse.
     late_changes: Option<Task<()>>,
     awaited: Vec<AwaitedStore>,
-    /// The message of a change that the library refused at a quit: a book shows it too.
-    refusal: Option<String>,
+    /// The failures with a change that the library refused at a quit: a book shows them too.
+    refusal: Option<u64>,
     /// The changes that were open at the refusal: their messages must not hide it.
     beside_refusal: Vec<StoreAtEnd>,
     /// The user still wants the quit that waits for a late check.
@@ -325,6 +325,7 @@ impl LibraryWindow {
     pub(crate) fn quit_waits_for<T: Send + 'static>(
         &mut self,
         store: OpenStore<T>,
+        step: Option<Step>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) -> StoreAtEnd {
         let awaited = store.without_reply();
@@ -335,6 +336,9 @@ impl LibraryWindow {
                     return;
                 };
                 let shows_refusal = view.shows_refusal_of_quit();
+                if let Some(step) = step {
+                    view.state.notices.reply_of(step);
+                }
                 let given = view.state.notices.given;
                 done(view, reply, cx);
                 let notices = &view.state.notices;
@@ -365,15 +369,11 @@ impl LibraryWindow {
         let beside = &mut self.quit_check.beside_refusal;
         let at = beside.iter().position(|one| one == store);
         let is_beside = at.map(|at| beside.remove(at)).is_some();
-        let refusal = self.quit_check.refusal.clone();
-        let refusal = refusal.filter(|_| is_beside && self.shows_refusal_of_quit());
+        let keeps_refusal = is_beside && self.shows_refusal_of_quit();
         self.take_reply(cx, |view, cx| {
             end(view, cx);
-            if let Some(words) = &refusal
-                && view.quit_check.refusal == refusal
-                && !view.shows_refusal_of_quit()
+            if keeps_refusal && !view.shows_refusal_of_quit() && view.state.notices.show_failures()
             {
-                view.state.notices.error(words);
                 view.message_shown(cx);
             }
         });
@@ -399,9 +399,7 @@ impl LibraryWindow {
         let asks = self.state.quit_alert().is_some();
         let quits = self.quits();
         if quits || shows_refusal {
-            self.quit_check
-                .refusal
-                .clone_from(&self.state.notices.message);
+            self.quit_check.refusal = self.state.notices.failures_shown_since();
             self.quit_check.beside_refusal = self.open_changes();
         }
         if quits {
@@ -413,8 +411,8 @@ impl LibraryWindow {
     }
 
     pub(crate) fn shows_refusal_of_quit(&self) -> bool {
-        let refusal = &self.quit_check.refusal;
-        refusal.is_some() && *refusal == self.state.notices.message
+        let refusal = self.quit_check.refusal;
+        refusal.is_some() && refusal == self.state.notices.failures_shown_since()
     }
 
     fn late_check_ended(&mut self, checked: Checked, window: &mut Window, cx: &mut Context<Self>) {
@@ -637,7 +635,7 @@ impl LibraryWindow {
         window.focus(&self.focus.main);
         let busy = text!("window-quit-stopping-import");
         self.call_result(
-            Some(busy),
+            Some(Step::only(busy, Place::App).with_line(busy)),
             cx,
             move |backend| quit::stop_imports_for_quit(backend, &std::thread::sleep),
             // Not in this update: `may_go_on` updates the window.

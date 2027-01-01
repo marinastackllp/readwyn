@@ -5,8 +5,9 @@ use ryn_api::{
 };
 use ryn_view::open_stores::Touched;
 use ryn_view::reader::place::setting_not_saved;
+use ryn_view::settings::notices::OpenTry;
 
-use crate::settings::SettingsWindow;
+use crate::settings::{SettingsWindow, appearance_try};
 
 pub fn choices(cx: &App) -> Accessibility {
     crate::theme::appearance(cx).accessibility
@@ -135,6 +136,7 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
     if appearance.accessibility == choices && !not_stored {
         return;
     }
+    let before = appearance;
     appearance.accessibility = choices;
     crate::theme::apply(appearance, cx);
     crate::shared::publish(crate::shared::Change::Appearance(appearance), cx);
@@ -156,24 +158,26 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
                 let _ = settings.update(cx, |view, _, cx| view.choice_sent(cx));
             });
         }
+        let tried = appearance_try(&before, &appearance);
         let library = crate::library_window(cx).filter(|_| settings.is_none());
         if let Some(library) = library {
             // The choice can come from an update of this window.
             cx.defer(move |cx| {
-                let _ = library.update(cx, |view, _, cx| view.store_setting(turn, cx, store));
+                let _ =
+                    library.update(cx, |view, _, cx| view.store_setting(tried, turn, cx, store));
             });
             return;
         }
+        let tried = crate::shared::settings_notices(cx).begin(tried);
         crate::background::run_app(
             &backend,
             cx,
             move |backend| store.run(backend),
             move |stored, cx| {
-                if let Some(stored) = stored
-                    && turn.is_newest()
-                {
-                    show_stored(settings, stored, cx);
-                }
+                let Some(stored) = stored.filter(|_| turn.is_newest()) else {
+                    return tried.replaced();
+                };
+                show_stored(settings, &tried, stored, cx);
             },
         );
     }
@@ -181,20 +185,25 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
 
 fn show_stored(
     settings: Option<WindowHandle<SettingsWindow>>,
+    tried: &OpenTry,
     stored: ApiResult<()>,
     cx: &mut App,
 ) {
     if let Some(settings) = settings {
         let stored = stored.clone();
-        let shown = settings.update(cx, |view, _, cx| view.choice_stored(stored, cx));
+        let shown = settings.update(cx, |view, _, cx| view.choice_stored(tried, stored, cx));
         if shown.is_ok() {
             return;
         }
     }
-    if let Err(error) = stored
-        && let Some(library) = crate::library_window(cx)
-    {
-        let _ = library.update(cx, |view, _, cx| view.error(error.message, cx));
+    match stored {
+        Ok(()) => tried.saved(),
+        Err(error) => {
+            tried.replaced();
+            if let Some(library) = crate::library_window(cx) {
+                let _ = library.update(cx, |view, _, cx| view.error(error.message, cx));
+            }
+        }
     }
 }
 

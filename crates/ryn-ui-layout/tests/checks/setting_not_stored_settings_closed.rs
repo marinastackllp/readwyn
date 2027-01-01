@@ -59,7 +59,7 @@ fn one_window_says_it(
         settle(vcx);
     }
     let in_settings = settings
-        .read_with(vcx, |v, _| v.state.message.clone())
+        .read_with(vcx, |v, _| v.state.notices.message())
         .unwrap();
     if closes_after.is_some() {
         settings

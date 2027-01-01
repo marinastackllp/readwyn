@@ -42,6 +42,7 @@ impl LibraryWindow {
         self.state.languages.close_offer(&language);
         cx.notify();
         self.store_change(
+            Step::quiet("language-offer", Place::App, &language),
             setting_not_saved_text,
             cx,
             Touched::default(),

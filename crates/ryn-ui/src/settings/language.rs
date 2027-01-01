@@ -6,7 +6,8 @@ use ryn_api::{Backend, Script, ScriptFontUse};
 use ryn_view::failure::{already_said, not_done};
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
 use ryn_view::open_stores::Touched;
-use ryn_view::settings::state::Confirm;
+use ryn_view::settings::notices::Setting;
+use ryn_view::settings::state::{Confirm, ConfirmCall};
 
 use super::loads::after_close;
 use super::{Rows, SettingsWindow, list, list_row, row_text, small_button};
@@ -190,6 +191,7 @@ impl SettingsWindow {
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.call(
+                        Setting::FontStop(script),
                         |reason| ryn_text::text!("shared-download-not-stopped", reason = reason),
                         cx,
                         move |backend| actions::stop(backend, script),
@@ -328,31 +330,39 @@ impl SettingsWindow {
             .languages
             .choose(language, &ryn_text::languages());
         cx.notify();
+        let chosen = self.begin_try(Setting::Language);
+        let font = request
+            .download
+            .map(|script| self.begin_try(Setting::FontDownload(script)));
+        let closed = (chosen.clone(), font.clone());
         self.change_with_reply(
             Touched::language(),
             cx,
             move |backend| actions::choose(backend, &request),
-            |view, stored, cx| {
-                if let Some(font) = view.take_result(already_said, stored) {
+            move |view, stored, cx| {
+                if let Some(downloads) = view.take_result(&chosen, already_said, stored) {
                     publish(Change::Languages, cx);
-                    view.take_result(already_said, font);
+                    if let Some(font) = font {
+                        view.take_result(&font, already_said, downloads);
+                    }
                 }
             },
-            |stored| {
-                let told = match stored {
-                    Ok(font) => [
-                        Some(Change::Languages),
-                        after_close(already_said, font, |()| None),
-                    ],
-                    Err(error) => [Some(Change::SettingNotStored(error.message)), None],
-                };
-                told.into_iter().flatten()
+            move |stored| {
+                let (chosen, font) = closed;
+                let mut font_told = None;
+                let told = after_close(&chosen, already_said, stored, |downloads| {
+                    font_told = font
+                        .and_then(|f| after_close(&f, already_said, downloads.clone(), |()| None));
+                    Some(Change::Languages)
+                });
+                [told, font_told].into_iter().flatten()
             },
         );
     }
 
     fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
         self.call_and_tell(
+            Setting::FontDownload(script),
             |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,
             move |backend| actions::download(backend, script),
@@ -368,6 +378,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         self.change(
+            Setting::FontUse(script),
             Touched::script_font(script),
             None,
             cx,
@@ -402,7 +413,13 @@ impl SettingsWindow {
                     }))
                 };
                 let store = open_stores(cx).begin_change(Touched::script_font(script), remove);
-                self.run_store(store, cx, |view, (), cx| view.load_languages(cx), |()| None);
+                self.run_store(
+                    Setting::Confirmed(&ConfirmCall::RemoveScriptFont(script)),
+                    store,
+                    cx,
+                    |view, (), cx| view.load_languages(cx),
+                    |()| None,
+                );
             }
         }
     }

@@ -214,7 +214,8 @@ impl ComicView {
             match result {
                 Ok(value) => done(view, value, cx),
                 Err(error) => {
-                    view.state.notice = Some(Notice::failure(not_done(failed)(error).message));
+                    let failure = Notice::failure(not_done(failed)(error).message);
+                    view.state.notices.show(failure);
                 }
             }
             cx.notify();
@@ -1046,7 +1047,7 @@ impl ComicView {
     }
 
     pub fn show_notice(&mut self, notice: Notice, cx: &mut Context<Self>) {
-        self.state.notice = Some(notice);
+        self.state.notices.show(notice);
         cx.notify();
     }
 
@@ -1116,10 +1117,10 @@ impl ComicView {
 
     fn render_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let weak = cx.entity().downgrade();
-        self.state.notice.as_ref().map(|notice| {
+        self.state.notices.shown().map(|notice| {
             source::toast(source::toast_box(self.theme, notice, None, move |_, cx| {
                 let _ = weak.update(cx, |view, cx| {
-                    view.state.notice = None;
+                    view.state.notices.end();
                     cx.notify();
                 });
             }))

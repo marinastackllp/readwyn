@@ -5,12 +5,15 @@ use super::toast::{TOAST_WIDTH, not_live, toast_button};
 use crate::window::prelude::*;
 
 const TEXT_LINES: usize = 3;
+/// A lower window comes from Larger text. There, the note and the longest failure have no more room.
+const LINES_BESIDE_A_FAILURE: usize = 1;
 
 impl LibraryWindow {
     /// Escape or a click beside its buttons must not end it: the text would be lost.
     pub(crate) fn render_refused_notes(
         &self,
         t: &Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let RefusedNotesShown {
@@ -23,7 +26,13 @@ impl LibraryWindow {
         let words = ryn_text::join_sentences(
             std::iter::once(message.as_str()).chain(texts.iter().map(String::as_str)),
         );
-        let lines_of_each = if texts.len() == 1 { TEXT_LINES } else { 1 };
+        let is_low = window.viewport_size().height < crate::LEAST_WINDOW.height;
+        let lines = if is_low && self.state.toast().is_some_and(|toast| toast.error) {
+            LINES_BESIDE_A_FAILURE
+        } else {
+            TEXT_LINES
+        };
+        let lines_of_each = if texts.len() == 1 { lines } else { 1 };
         let spoken = gpui::A11y::new(gpui::Role::Alert)
             .label(if marked {
                 format!("{} {words}", ryn_text::text!("window-toast-error"))
@@ -101,7 +110,7 @@ impl LibraryWindow {
                                 .children(
                                     texts
                                         .into_iter()
-                                        .take(TEXT_LINES)
+                                        .take(lines)
                                         .map(|text| crate::fit::fit_text(text, lines_of_each)),
                                 ),
                         ),

@@ -50,7 +50,11 @@ impl LibraryWindow {
         let seq = self.state.book.opens.ask(target.clone());
         let read = crate::shared::store_orders(cx).reader.begin_read();
         self.call(
-            Some(text!("reader-opening")),
+            Some(Step::of(
+                text!("reader-opening"),
+                self.state.place_of(&target.library),
+                target.book,
+            )),
             |reason| text!("book-not-opened", reason = reason),
             cx,
             move |backend| ryn_view::reader::open::open_reader_with(backend, &target, private),
@@ -168,6 +172,7 @@ impl LibraryWindow {
             .take_if(|reader| shows(&reader.read(cx).model.doc.source));
         if let Some(reader) = &reader {
             self.watches._reader_subscription = None;
+            self.take_reader_failures(reader, cx);
             reader.update(cx, |reader, cx| reader.close_without_library(cx));
         }
         let comic = self
@@ -175,26 +180,40 @@ impl LibraryWindow {
             .take_if(|comic| shows(&comic.read(cx).state.source));
         if let Some(comic) = &comic {
             self.watches._comic_subscription = None;
+            self.take_comic_failures(comic, cx);
             comic.update(cx, |comic, cx| comic.close_without_library(cx));
         }
         if reader.is_some() || comic.is_some() {
             self.focus.focus_window = true;
-            self.show_waiting_undo(cx);
+            self.show_what_waits(cx);
         }
+    }
+
+    fn take_reader_failures(&mut self, reader: &Entity<ReaderView>, cx: &mut Context<Self>) {
+        let failures = reader.update(cx, |reader, _| reader.model.doc.notices.take_failures());
+        self.state.notices.keep_failures(failures);
+    }
+
+    fn take_comic_failures(&mut self, comic: &Entity<ComicView>, cx: &mut Context<Self>) {
+        let failures = comic.update(cx, |comic, _| comic.state.notices.take_failures());
+        self.state.notices.keep_failures(failures);
     }
 
     pub(crate) fn show_comic(&mut self, comic: Entity<ComicView>, cx: &mut Context<Self>) {
         self.watches._comic_subscription =
-            Some(cx.subscribe(&comic, |view, _, event, cx| match event {
+            Some(cx.subscribe(&comic, |view, comic, event, cx| match event {
                 ComicEvent::AddFile(library) => view.add_reader_file(library.clone(), cx),
                 ComicEvent::Closed(close) => {
                     view.comic = None;
                     view.watches._comic_subscription = None;
                     view.reader_closed(close, cx);
-                    view.show_waiting_undo(cx);
+                    view.take_comic_failures(&comic, cx);
+                    view.show_what_waits(cx);
                 }
             }));
-        self.comic = Some(comic);
+        if let Some(replaced) = self.comic.replace(comic) {
+            self.take_comic_failures(&replaced, cx);
+        }
         self.end_story();
         self.hold_undo_under_reader(cx);
         self.focus.focus_reader = true;
@@ -214,8 +233,9 @@ impl LibraryWindow {
                     view.reader = None;
                     view.watches._reader_subscription = None;
                     view.reader_closed(close, cx);
+                    view.take_reader_failures(&reader, cx);
                     view.take_reader_undos(&reader, cx);
-                    view.show_waiting_undo(cx);
+                    view.show_what_waits(cx);
                     // A comic from the desktop shows before this event of the book comes.
                     view.hold_undo_under_reader(cx);
                 }
@@ -223,6 +243,7 @@ impl LibraryWindow {
         ));
         // No `Closed` comes from the replaced reader: its subscription is gone.
         if let Some(replaced) = self.reader.replace(reader) {
+            self.take_reader_failures(&replaced, cx);
             self.take_reader_undos(&replaced, cx);
         }
         self.end_story();

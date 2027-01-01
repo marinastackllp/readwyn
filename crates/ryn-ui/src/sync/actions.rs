@@ -1,3 +1,4 @@
+use ryn_view::sync::DeviceIdentity;
 use ryn_view::sync::{ServiceRequest, SyncPreviewRequest};
 
 use crate::window::prelude::*;
@@ -153,7 +154,14 @@ impl LibraryWindow {
         let asked = request.clone();
         self.desk.menu = None;
         self.call_result(
-            Some(ryn_text::text!("sync-ui-actions-reading-the-device")),
+            Some(Step::of(
+                ryn_text::text!("sync-ui-actions-reading-the-device"),
+                self.state.place_of(&request.library),
+                (
+                    DeviceIdentity::of(request.key.as_deref(), &request.device),
+                    request.direction,
+                ),
+            )),
             cx,
             move |backend| ryn_view::sync::actions::preview_sync_with(backend, &request),
             move |view, reply, _| view.state.apply_sync_preview_reply(&asked, reply),
@@ -187,8 +195,14 @@ impl LibraryWindow {
         self.focus_applied_card(direction, window);
         cx.notify();
         let library = request.library.clone();
+        let device = summary.device.as_deref();
+        let device = device.map(|mount| self.state.sync.identity_at(mount));
         self.call_in(
-            Some(ryn_text::text!("sync-ui-actions-syncing")),
+            Some(Step::of(
+                ryn_text::text!("sync-ui-actions-syncing"),
+                self.state.place_of(&library),
+                (direction, device),
+            )),
             |reason| ryn_text::text!("sync-not-complete", reason = reason),
             window,
             cx,
@@ -262,7 +276,11 @@ impl LibraryWindow {
                     ryn_view::sync::actions::finish_connect(backend, &service)
                 });
                 self.store_result_before_quit(
-                    Some(ryn_text::text!("sync-ui-actions-connecting")),
+                    Step::of(
+                        ryn_text::text!("sync-ui-actions-connecting"),
+                        self.state.place_of_computer(),
+                        &asked,
+                    ),
                     cx,
                     store,
                     move |view, result: ApiResult<()>, cx| {

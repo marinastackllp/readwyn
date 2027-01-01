@@ -87,8 +87,8 @@ fn in_settings(view: &SettingsWindow) -> Vec<String> {
     let sheet = view.state.service_key.sheet.as_ref();
     let of_a_key = sheet.and_then(|sheet| sheet.error.clone());
     view.state
-        .message
-        .clone()
+        .notices
+        .message()
         .into_iter()
         .chain(of_a_key)
         .collect()
@@ -101,7 +101,11 @@ fn settings_shows_each_failure(choices: &[(Choice, &str)]) {
     for (choice, what) in choices {
         settings.update(&mut cx, choice).unwrap();
         cx.run_until_parked();
-        let said = settings.update(&mut cx, |view, _, _| in_settings(view));
+        let said = settings.update(&mut cx, |view, _, _| {
+            let said = in_settings(view);
+            view.state.notices.dismiss();
+            said
+        });
         assert_eq!(said.unwrap(), [not_done(what)], "{what}");
     }
     assert_eq!(in_library.take(), [""; 0]);
@@ -175,6 +179,35 @@ fn restore_a_backup(
     view.restore(false, window, cx);
 }
 
+#[test]
+fn a_key_that_is_refused_after_its_sheet_closed_says_so_in_settings_until_the_key_is_stored() {
+    for what in ["key of goodreads: typed", "no key of goodreads"] {
+        for closes in [false, true] {
+            let choice = SERVICES.iter().find(|(_, stored)| *stored == what);
+            let choice = choice.expect(what).0;
+            let mut cx = gpui::TestAppContext::single();
+            let (backend, settings, in_library) = opened_with(&mut cx, ApiError::other(FULL));
+            let cancelled = settings.update(&mut cx, |view, window, cx| {
+                choice(view, window, cx);
+                view.close_service_key(cx);
+            });
+            cancelled.unwrap();
+            cx.run_until_parked();
+            let notices = cx.update(shared::settings_notices);
+            assert_eq!(notices.message(), Some(not_done(what)));
+            assert_eq!(in_library.take(), [""; 0]);
+
+            *backend.refusal.lock().unwrap() = None;
+            settings.update(&mut cx, choice).unwrap();
+            if closes {
+                close(&settings, &mut cx);
+            }
+            cx.run_until_parked();
+            assert_eq!(notices.message(), None, "{what}, closes: {closes}");
+        }
+    }
+}
+
 /// The end of the app does not wait for these.
 const STEPS: &[(Choice, &str)] = &[
     (restore_a_backup, "backup"),
@@ -240,7 +273,7 @@ fn told_of(
     }
     told.take();
     cx.run_until_parked();
-    let message = settings.read_with(&cx, |view, _| view.state.message.clone());
+    let message = settings.read_with(&cx, |view, _| view.state.notices.message());
     let mut told = told.take();
     // The library window sends it as it loads the libraries again.
     told.retain(|change| !matches!(change, Change::CurrentLibrary(_)));

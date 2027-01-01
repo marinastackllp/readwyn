@@ -1,5 +1,6 @@
 use ryn_api::{ApiResult, Backend, Connection, DeveloperKeyState, ServiceInfo, ServiceKey};
 
+use super::notices::OpenTry;
 use crate::failure::not_done;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,19 +167,24 @@ impl ServiceKeyState {
         })
     }
 
-    pub fn apply_key_saved(&mut self, reply: KeyReply) -> bool {
+    /// The sheet shows its own refusal. Without that sheet, the message of Settings shows it.
+    pub fn apply_key_saved(&mut self, reply: KeyReply, tried: &OpenTry) -> bool {
         let sheet = self.sheet.as_mut().filter(|s| s.number == reply.sheet);
         match reply.saved {
             KeySaved::Kept => {
                 if sheet.is_some() {
                     self.sheet = None;
                 }
+                tried.saved();
                 true
             }
             KeySaved::Refused(message) => {
-                if let Some(sheet) = sheet {
-                    sheet.busy = false;
-                    sheet.error = Some(message);
+                match sheet {
+                    Some(sheet) => {
+                        sheet.busy = false;
+                        sheet.error = Some(message);
+                    }
+                    None => tried.refused(&message),
                 }
                 false
             }

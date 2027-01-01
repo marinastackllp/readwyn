@@ -5,6 +5,7 @@ use ryn_api::{ApiResult, Backend};
 use ryn_view::failure::{already_said, not_done};
 use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::reader::place::setting_not_saved;
+use ryn_view::settings::notices::{OpenTry, Tried};
 use ryn_view::store_order::{StoreOrder, StoreTurn};
 
 use super::SettingsWindow;
@@ -92,33 +93,42 @@ impl SettingsWindow {
     /// [`Self::change`].
     pub(super) fn call<T: Send + 'static>(
         &mut self,
+        tried: impl Tried,
         failed: impl FnOnce(&str) -> String + Send + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        self.call_and_tell(failed, cx, work, done, |_| None);
+        self.call_and_tell(tried, failed, cx, work, done, |_| None);
     }
 
     /// If Settings closes before the end, the windows get the change of `told`, or the failure.
     pub(super) fn call_and_tell<T: Send + 'static>(
         &mut self,
+        tried: impl Tried,
         failed: impl FnOnce(&str) -> String + Send + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         told: impl FnOnce(&T) -> Option<Change> + 'static,
     ) {
+        let tried = self.begin_try(tried);
+        let closed = tried.clone();
         self.run_past_close(
             cx,
             move |backend| Some(work(backend).map_err(not_done(failed))),
-            |view, reply, cx| {
-                if let Some(value) = view.take_result(already_said, reply) {
+            move |view, reply, cx| {
+                if let Some(value) = view.take_result(&tried, already_said, reply) {
                     done(view, value, cx);
                 }
             },
-            |reply| after_close(already_said, reply, told),
+            move |reply| after_close(&closed, already_said, reply, told),
         );
+    }
+
+    pub(super) fn begin_try(&self, tried: impl Tried) -> OpenTry {
+        let tried = tried.at(&self.state.connection);
+        self.state.notices.begin(tried)
     }
 
     pub(super) fn run_past_close<T: Send + 'static, I: IntoIterator<Item = Change>>(
@@ -145,6 +155,7 @@ impl SettingsWindow {
 
     pub(super) fn change<T: Send + 'static>(
         &mut self,
+        tried: impl Tried,
         touched: Touched,
         told: Option<Change>,
         cx: &mut Context<Self>,
@@ -152,14 +163,8 @@ impl SettingsWindow {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let work = |backend: &dyn Backend| work(backend).map_err(setting_not_saved);
-        let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
-            if let Some(value) = view.take_result(already_said, reply) {
-                done(view, value, cx);
-            }
-        };
-        self.change_with_reply(touched, cx, work, done, |reply| {
-            after_close(already_said, reply, |_| told)
-        });
+        let store = open_stores(cx).begin_change(touched, work);
+        self.run_store(tried, store, cx, done, |_| told);
     }
 
     pub(super) fn change_with_reply<T: Send + 'static, I: IntoIterator<Item = Change>>(
@@ -177,23 +182,28 @@ impl SettingsWindow {
     /// The `store` puts the sentence of what was not done on its error.
     pub(super) fn run_store<T: Send + 'static>(
         &mut self,
+        tried: impl Tried,
         store: OpenStore<ApiResult<T>>,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         told: impl FnOnce(&T) -> Option<Change> + 'static,
     ) {
-        let done = |view: &mut Self, reply, cx: &mut Context<Self>| {
-            if let Some(value) = view.take_result(already_said, reply) {
+        let tried = self.begin_try(tried);
+        let of_closed = tried.clone();
+        let done = move |view: &mut Self, reply, cx: &mut Context<Self>| {
+            if let Some(value) = view.take_result(&tried, already_said, reply) {
                 done(view, value, cx);
             }
         };
-        let closed = |reply| after_close(already_said, reply, told);
+        let closed = move |reply| after_close(&of_closed, already_said, reply, told);
         self.run_past_close(cx, move |backend| store.run(backend), done, closed);
     }
 
-    /// A newer store holds this choice too, so only the newest one shows its error.
+    /// A newer store holds this choice too, so only the newest one shows how it ended.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn store(
         &mut self,
+        tried: impl Tried,
         touched: Touched,
         turn: StoreTurn,
         told: Option<Change>,
@@ -202,29 +212,37 @@ impl SettingsWindow {
         done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         let (order, last) = (turn.clone(), turn.clone());
+        let tried = self.begin_try(tried);
+        let closed = tried.clone();
         self.change_with_reply(
             touched,
             cx,
             move |backend| order.store(|| store(backend)).map_err(setting_not_saved),
             move |view, stored, cx| {
-                if stored.is_err() && !turn.is_newest() {
-                    return;
-                }
-                if view.take_result(already_said, stored).is_some() {
+                if !turn.is_newest() {
+                    tried.replaced();
+                    if stored.is_ok() {
+                        done(view, cx);
+                    }
+                } else if view.take_result(&tried, already_said, stored).is_some() {
                     done(view, cx);
                 }
             },
             move |stored| {
-                if stored.is_err() && !last.is_newest() {
-                    return None;
+                if last.is_newest() {
+                    after_close(&closed, already_said, stored, |()| told)
+                } else {
+                    closed.replaced();
+                    told.filter(|_| stored.is_ok())
                 }
-                after_close(already_said, stored, |()| told)
             },
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn save(
         &mut self,
+        tried: impl Tried,
         touched: Touched,
         turn: StoreTurn,
         told: Option<Change>,
@@ -233,7 +251,7 @@ impl SettingsWindow {
         done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         let saved = turn.clone();
-        self.store(touched, turn, told, cx, store, move |view, cx| {
+        self.store(tried, touched, turn, told, cx, store, move |view, cx| {
             if saved.is_newest() {
                 view.note_applied();
             }
@@ -243,38 +261,56 @@ impl SettingsWindow {
 
     pub(super) fn take_result<T>(
         &mut self,
+        tried: &OpenTry,
         failed: impl FnOnce(&str) -> String,
         result: ApiResult<T>,
     ) -> Option<T> {
         match result.map_err(not_done(failed)) {
-            Ok(value) => Some(value),
+            Ok(value) => {
+                tried.saved();
+                Some(value)
+            }
             Err(error) => {
-                self.state.message = Some(error.message);
+                self.refused(tried, &error.message);
                 None
             }
         }
     }
+
+    pub(super) fn refused(&mut self, tried: &OpenTry, error: &str) {
+        tried.refused(error);
+        self.applied_wait = None;
+    }
 }
 
 pub(super) fn after_close<T>(
+    tried: &OpenTry,
     failed: impl FnOnce(&str) -> String,
     reply: ApiResult<T>,
     told: impl FnOnce(&T) -> Option<Change>,
 ) -> Option<Change> {
     match reply.map_err(not_done(failed)) {
-        Ok(value) => told(&value),
-        Err(error) => Some(Change::SettingNotStored(error.message)),
+        Ok(value) => {
+            tried.saved();
+            told(&value)
+        }
+        Err(error) => {
+            tried.replaced();
+            Some(Change::SettingNotStored(error.message))
+        }
     }
 }
 
 /// For a step after which the library window loads again also if the step failed, as with Settings
 /// open.
 pub(super) fn after_close_always<T>(
+    tried: &OpenTry,
     failed: impl FnOnce(&str) -> String,
     reply: ApiResult<T>,
     change: Change,
-) -> impl Iterator<Item = Change> {
-    [Some(change), after_close(failed, reply, |_| None)]
+) -> Vec<Change> {
+    [Some(change), after_close(tried, failed, reply, |_| None)]
         .into_iter()
         .flatten()
+        .collect()
 }

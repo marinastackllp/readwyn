@@ -147,6 +147,23 @@ pub enum ServiceRequest {
     AddKey,
 }
 
+/// A device keeps its key at another path, and another device can come to its path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeviceIdentity {
+    Key(String),
+    /// A device has no key before its first copy or sync.
+    Mount(PathBuf),
+}
+
+impl DeviceIdentity {
+    pub fn of(key: Option<&str>, mount: &Path) -> Self {
+        match key {
+            Some(key) => Self::Key(key.to_owned()),
+            None => Self::Mount(mount.to_owned()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EjectRequest {
     pub mount: PathBuf,
@@ -1006,6 +1023,11 @@ impl SyncState {
             self.eject_alert = true;
         }
         writing
+    }
+
+    pub fn identity_at(&self, mount: &Path) -> DeviceIdentity {
+        let device = self.devices.iter().find(|d| d.mount_point == mount);
+        DeviceIdentity::of(device.and_then(|d| d.key.as_deref()), mount)
     }
 
     pub fn eject_request(&self) -> Option<EjectRequest> {

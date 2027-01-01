@@ -3,6 +3,7 @@ pub mod backups;
 pub mod command_line;
 pub mod devices;
 pub mod fonts;
+pub mod notices;
 pub mod reader_apps;
 pub mod reading;
 pub mod retry;

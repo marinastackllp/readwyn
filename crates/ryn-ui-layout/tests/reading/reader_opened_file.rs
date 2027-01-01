@@ -1028,7 +1028,10 @@ fn a_book_that_is_added_but_does_not_open_says_that_it_is_in_the_library() {
     let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic stays"));
     let (notice, adding) = comic.read_with(vcx, |c, _| {
         let file = c.state.file.as_ref().expect("the file");
-        (c.state.notice.clone().expect("a message"), file.adding)
+        (
+            c.state.notices.shown().cloned().expect("a message"),
+            file.adding,
+        )
     });
     assert!(notice.error);
     assert!(!adding);

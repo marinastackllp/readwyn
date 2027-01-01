@@ -115,6 +115,10 @@ window-toast-error = Fout
 window-toast-dismiss = Sluit
 window-toast-undo = Herstel
 window-toast-held-spoken = { $text } ‘Herstel’ staat in de melding.
+window-toast-more-failures = { $more ->
+    [one] { $shown } En nog 1 probleem.
+   *[other] { $shown } En nog { $more } problemen.
+}
 window-chooser-opens = Het venster om bestanden te kiezen wordt geopend…
 window-chooser-failed = { $system ->
     [mac] Het venster om bestanden te kiezen is niet geopend. Start { -brand-name } opnieuw en probeer het nog eens.

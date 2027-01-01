@@ -14,6 +14,7 @@ use gpui::{
 use ryn_api::health::DetailField;
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_view::failure::{Place, Step};
 
 mod a11y;
 mod book_sources;
@@ -56,6 +57,10 @@ pub type DuringCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub type OnCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub type OnHighlightEdit = Arc<Mutex<Option<Arc<dyn Fn(&str) + Send + Sync>>>>;
 pub type OnHealthFields = Arc<Mutex<Option<Arc<dyn Fn(&[DetailField]) + Send + Sync>>>>;
+
+pub fn app_step(line: &str) -> Step {
+    Step::only(line, Place::App).with_line(line)
+}
 
 fn wait_for_others(call: &SlowCall) {
     let executor = call.lock().unwrap().take();
@@ -223,6 +228,7 @@ pub struct Fake {
     pub sync: Option<SyncPreview>,
     pub syncs_read: Shared<PathBuf>,
     pub sync_report: Option<SyncReport>,
+    pub known_devices: Vec<KnownDevice>,
     pub synced_rows: Option<Vec<BookRow>>,
     pub syncs_applied: Shared<(u64, SyncChoices)>,
     pub shelved: Shared<(BookId, String, bool)>,
@@ -338,6 +344,7 @@ pub struct Fake {
     /// A new highlight, and a new colour or note of a highlight.
     pub slow_highlight: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
+    pub saves_asked: Arc<AtomicUsize>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub typed_details_fail: Arc<Mutex<bool>>,
     pub unreadable_library: Option<LibraryId>,
@@ -455,6 +462,7 @@ impl Fake {
             sync: None,
             syncs_read: Arc::default(),
             sync_report: None,
+            known_devices: Vec::new(),
             synced_rows: None,
             syncs_applied: Arc::default(),
             shelved: Arc::default(),
@@ -562,6 +570,7 @@ impl Fake {
             slow_restore: Arc::default(),
             slow_highlight: Arc::default(),
             saves_fail: Arc::default(),
+            saves_asked: Arc::default(),
             lists_fail: Arc::default(),
             typed_details_fail: Arc::default(),
             unreadable_library: None,
@@ -652,6 +661,7 @@ impl Fake {
         Ok(())
     }
     fn saves(&self) -> ApiResult<()> {
+        self.saves_asked.fetch_add(1, Ordering::Relaxed);
         if *self.saves_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
         }
@@ -737,6 +747,7 @@ impl ryn_api::PartialBackend for Fake {
         book: BookId,
         device: &std::path::Path,
     ) -> ApiResult<()> {
+        self.saves()?;
         self.removed_from_device
             .lock()
             .unwrap()
@@ -1262,6 +1273,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(hits.filter(|h| !h.annotations.is_empty()).collect())
     }
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
+        self.saves()?;
         call_back(&self.on_add_books);
         self.call_order.lock().unwrap().push("add_books");
         self.added
@@ -1414,6 +1426,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(None)
     }
     fn send_to_device(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
+        self.saves()?;
         self.sent.lock().unwrap().extend_from_slice(books);
         Ok(SendReport {
             copied: books.to_vec(),
@@ -1432,6 +1445,7 @@ impl ryn_api::PartialBackend for Fake {
         PartialBackend::send_to_device(self, library, books)
     }
     fn eject_device(&self, device: &std::path::Path) -> ApiResult<()> {
+        self.saves()?;
         self.ejected.lock().unwrap().push(device.to_path_buf());
         Ok(())
     }
@@ -1468,6 +1482,7 @@ impl ryn_api::PartialBackend for Fake {
         device: &std::path::Path,
         _: SyncDirection,
     ) -> ApiResult<SyncPreview> {
+        self.saves()?;
         self.syncs_read.lock().unwrap().push(device.to_owned());
         self.sync.clone().ok_or_else(|| ApiError::other("no sync"))
     }
@@ -1477,6 +1492,7 @@ impl ryn_api::PartialBackend for Fake {
         preview: u64,
         choices: &SyncChoices,
     ) -> ApiResult<SyncReport> {
+        self.saves()?;
         self.call_order.lock().unwrap().push("apply_device_sync");
         self.syncs_applied
             .lock()
@@ -1521,6 +1537,16 @@ impl ryn_api::PartialBackend for Fake {
             "keep finished: {}",
             options.skip_finished_when_reopened
         ))
+    }
+    fn known_devices(&self) -> ApiResult<Vec<KnownDevice>> {
+        Ok(self.known_devices.clone())
+    }
+    fn rename_device(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        self.saves()
+    }
+    fn ask_for_level(&self, _: Level) -> ApiResult<Connection> {
+        self.saves()?;
+        self.connection()
     }
     fn disconnect_service(&self, service: &str) -> ApiResult<()> {
         self.saves()?;
@@ -2164,6 +2190,7 @@ impl ryn_api::PartialBackend for Fake {
             .ok_or_else(|| ApiError::not_found("no such job"))
     }
     fn start_fetch_details(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
+        self.saves()?;
         self.selection_fetches.lock().unwrap().push(books.to_vec());
         Ok(Job {
             id: JobId(8),
@@ -2180,6 +2207,13 @@ impl ryn_api::PartialBackend for Fake {
             warnings: Vec::new(),
             problem_books: 0,
             device: None,
+        })
+    }
+    fn start_find_covers(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
+        let job = self.start_fetch_details(library, books)?;
+        Ok(Job {
+            kind: JobKind::FindCovers,
+            ..job
         })
     }
     fn health_findings(

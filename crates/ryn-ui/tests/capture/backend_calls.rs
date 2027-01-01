@@ -39,7 +39,9 @@ impl ryn_api::PartialBackend for DesignBackend {
             "status-stack" => self.remote(LinkState::Connected, Some(Level::Admin)),
             "health-checks-not-read" => self.remote(LinkState::Connected, Some(Level::Reading)),
             "remote-no-space" => self.remote(LinkState::Connected, Some(Level::Admin)),
-            "library-offline-refused" | "library-offline-note-refused" => {
+            "library-offline-refused"
+            | "library-offline-note-refused"
+            | "library-offline-note-and-failures" => {
                 self.remote(LinkState::Connected, Some(Level::Admin))
             }
             "settings-remote-read" => self.remote(LinkState::Connected, Some(Level::Reading)),
@@ -430,7 +432,10 @@ impl ryn_api::PartialBackend for DesignBackend {
         }])
     }
     fn refused_notes(&self) -> ApiResult<Vec<RefusedNote>> {
-        if self.screen != "library-offline-note-refused" {
+        if !matches!(
+            self.screen.as_str(),
+            "library-offline-note-refused" | "library-offline-note-and-failures"
+        ) {
             return Ok(Vec::new());
         }
         Ok(vec![RefusedNote {

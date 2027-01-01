@@ -2,8 +2,10 @@ use ryn_api::health::{BookMerge, FieldPick, FixChange};
 use ryn_api::*;
 
 use crate::book::state::{BookTarget, UndoDelete};
+use crate::failure::{Failures, Place, Step, Try};
 use crate::many::SelectionTarget;
 use crate::open_stores::{OpenStore, OpenStores};
+use crate::settings::notices::SettingsNotices;
 
 struct Refuses(ApiError);
 
@@ -311,7 +313,13 @@ fn a_refused_change_of_details_or_covers_says_what_was_not_done() {
     assert_says(&many.unwrap_err().message, "The details were not saved.");
     let fixed = said(full(), |s, library| {
         let changes = Vec::new();
-        health::begin_fix(s, crate::health::ApplyFixRequest { library, changes })
+        let target = ryn_api::health::FixRequest::Case { book: None };
+        let request = crate::health::ApplyFixRequest {
+            library,
+            target,
+            changes,
+        };
+        health::begin_fix(s, request)
     });
     assert_says(&fixed, "The details were not saved.");
     let job = JobId(1);
@@ -426,7 +434,7 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
         assert_says(&error.message, not_done);
         let mut state = crate::state::ViewState::default();
         state.finish_call::<()>(
-            None,
+            None::<&str>,
             |why| format!("The list did not load. {why}"),
             Err(error),
         );
@@ -438,12 +446,12 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
 fn a_call_that_fails_shows_the_sentence_of_its_caller_before_the_reason() {
     let mut state = crate::state::ViewState::default();
     let not_merged = |why: &str| ryn_text::text!("omnibus-not-merged", reason = why);
-    state.finish_call::<()>(None, not_merged, Err(ApiError::other(FULL)));
+    state.finish_call::<()>(None::<&str>, not_merged, Err(ApiError::other(FULL)));
     let shown = state.notices.message.take().unwrap_or_default();
     assert_says(&shown, "The books were not merged.");
 
     let complete = ApiError::other(COMPLETE).marked(ErrorMark::SaysWhatFailed);
-    state.finish_call::<()>(None, not_merged, Err(complete));
+    state.finish_call::<()>(None::<&str>, not_merged, Err(complete));
     assert_eq!(state.notices.message.as_deref(), Some(COMPLETE));
 }
 
@@ -499,7 +507,7 @@ impl PartialBackend for FailsAt {
 fn shown<T>(result: ApiResult<T>) -> String {
     let mut state = crate::state::ViewState::default();
     let of_the_caller = |why: &str| format!("The step was not done. {why}");
-    state.finish_call(None, of_the_caller, result);
+    state.finish_call(None::<&str>, of_the_caller, result);
     state.notices.message.expect("the step fails")
 }
 
@@ -559,4 +567,146 @@ fn a_stored_access_or_a_changed_download_does_not_say_that_it_was_not_done() {
     };
     assert_says(&queue("read"), "Readwyn could not check the downloads.");
     assert_says(&queue("queue"), "The downloads were not changed.");
+}
+
+fn failures(texts: &[&str]) -> Failures {
+    let mut failures = Failures::default();
+    for text in texts {
+        failures.add((*text).to_owned());
+    }
+    failures
+}
+
+#[test]
+fn each_failure_shows_one_time_and_many_show_as_a_number() {
+    let cases: [(&[&str], Option<&str>); 7] = [
+        (&[], None),
+        (&["A.", "B."], Some("A. B.")),
+        (&["A.", "B.", "A."], Some("A. B.")),
+        (
+            &["Children of Dune failed.", "Dune failed."],
+            Some("Children of Dune failed. Dune failed."),
+        ),
+        (
+            &["Dune failed.", "Children of Dune failed."],
+            Some("Dune failed. Children of Dune failed."),
+        ),
+        (
+            &["A.", "B.", "C.", "D."],
+            Some("A. B. C. And 1 more problem."),
+        ),
+        (
+            &["A.", "B.", "C.", "D.", "E.", "D."],
+            Some("A. B. C. And 2 more problems."),
+        ),
+    ];
+    for (texts, shown) in cases {
+        assert_eq!(failures(texts).text().as_deref(), shown, "{texts:?}");
+    }
+}
+
+#[test]
+fn two_steps_that_fail_with_equal_words_show_one_time_and_end_one_by_one() {
+    let (first, second) = (
+        Step::of("Copying", Place::App, 1),
+        Step::of("Copying", Place::App, 2),
+    );
+    let full = "The book was not copied. The device is full.";
+    let mut failures = Failures::default();
+    for step in [&first, &second] {
+        failures.add_of(full.to_owned(), Some(step.clone()));
+    }
+    assert_eq!(failures.text().as_deref(), Some(full));
+    failures.try_again(&first);
+    failures.next_comes();
+    assert_eq!(failures.text().as_deref(), Some(full));
+    failures.try_again(&second);
+    failures.next_comes();
+    assert_eq!(failures.text(), None);
+
+    for step in [first, second] {
+        failures.add_of(full.to_owned(), Some(step));
+    }
+    failures.dismiss_shown();
+    assert!(failures.is_empty());
+}
+
+#[test]
+fn the_failure_with_an_undo_is_among_the_named_ones() {
+    for (before, shown, after) in [
+        (vec![], "Undo.", None),
+        (vec!["A.", "B."], "A. B. Undo.", None),
+        (
+            vec!["A.", "B.", "C."],
+            "A. B. Undo. And 1 more problem.",
+            Some("C."),
+        ),
+        (
+            vec!["A.", "B.", "C.", "D."],
+            "A. B. Undo. And 2 more problems.",
+            Some("C. D."),
+        ),
+    ] {
+        let mut failures = failures(&before);
+        failures.add_with_undo("Undo.".to_owned(), None);
+        assert_eq!(failures.text().as_deref(), Some(shown));
+        failures.dismiss_shown();
+        assert_eq!(failures.text().as_deref(), after, "{before:?}");
+    }
+}
+
+#[test]
+fn steps_with_one_target_are_equal_with_different_busy_lines() {
+    let copy = |line: &str, book: u32| Step::quiet("copy", Place::App, book).with_line(line);
+    assert_eq!(copy("Copying…", 1), copy("Syncing…", 1));
+    assert_ne!(copy("Copying…", 1), copy("Copying…", 2));
+    assert_ne!(
+        Step::only("copy", Place::App),
+        Step::only("switch", Place::App)
+    );
+}
+
+fn another_computer(address: &str) -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: address.into(),
+        },
+        state: LinkState::Connected,
+        ..Connection::this_mac("Study")
+    }
+}
+
+#[test]
+fn an_equal_change_at_another_place_is_another_change() {
+    let here = Connection::this_mac("Study");
+    let (study, office) = (
+        another_computer("study:7313"),
+        another_computer("office:7313"),
+    );
+    let (home, work) = (LibraryId("home".into()), LibraryId("work".into()));
+    let places = [
+        Place::App,
+        Place::computer(&here),
+        Place::computer(&study),
+        Place::computer(&office),
+        Place::library(&here, &home),
+        Place::library(&here, &work),
+        Place::library(&study, &home),
+        Place::library(&office, &home),
+    ];
+    let size = |place: &Place, size: &str| {
+        let fields = |size: &str| [(".size".to_owned(), size.to_owned())].into();
+        Try::of_fields("look", place.clone(), &fields("1"), fields(size))
+    };
+    for (at, place) in places.iter().enumerate() {
+        for (other, second) in places.iter().enumerate() {
+            let step = |place: &Place| Step::quiet("rating", place.clone(), 1);
+            assert_eq!(step(place) == step(second), at == other);
+            let notices = SettingsNotices::default();
+            notices.begin(size(place, "2")).refused("Not saved.");
+            notices.begin(size(second, "3")).saved();
+            let message = notices.message();
+            assert_eq!(message.is_none(), at == other, "{place:?} {second:?}");
+        }
+    }
 }

@@ -1,6 +1,7 @@
 use ryn_view::reader::place::setting_not_saved;
 
 use super::*;
+use crate::settings::library3d_try;
 
 impl Library3dView {
     pub fn refresh_reading(&mut self, cx: &mut Context<Self>) {
@@ -435,6 +436,7 @@ impl Library3dView {
     }
 
     pub fn close_card(&mut self, cx: &mut Context<Self>) {
+        let before = self.screen.settings_to_share();
         let of_controls = self.card() == Some(&Card::Controls);
         let Some(closed) = self.screen.close_card() else {
             return;
@@ -446,7 +448,7 @@ impl Library3dView {
                 .library3d
                 .last_store_failed();
         if closed.save_settings || again {
-            self.save_settings(cx);
+            self.save_settings(before, cx);
         }
         cx.notify();
     }
@@ -462,10 +464,11 @@ impl Library3dView {
         cx.notify();
     }
 
-    fn save_settings(&mut self, cx: &mut Context<Self>) {
-        let Some(settings) = self.screen.settings_to_share() else {
+    fn save_settings(&mut self, before: Option<Library3dSettings>, cx: &mut Context<Self>) {
+        let (Some(before), Some(settings)) = (before, self.screen.settings_to_share()) else {
             return;
         };
+        let tried = library3d_try(&before, &settings);
         let turn = crate::shared::store_orders(cx).library3d.next();
         let order = turn.clone();
         let store =
@@ -477,7 +480,7 @@ impl Library3dView {
         match crate::library_window(cx) {
             // The choice comes from an update of this window.
             Some(window) => cx.defer(move |cx| {
-                let _ = window.update(cx, |view, _, cx| view.store_setting(turn, cx, store));
+                let _ = window.update(cx, |view, _, cx| view.store_setting(tried, turn, cx, store));
             }),
             None => background::send(&self.backend, cx, move |backend| store.run(backend)),
         }

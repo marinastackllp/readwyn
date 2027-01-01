@@ -12,6 +12,7 @@ use ryn_view::intro::{Intro, IntroStep, SLIDES, actions};
 use ryn_view::open_stores::Touched;
 use ryn_view::reader::place::setting_not_saved;
 
+use crate::settings::reader_try;
 use crate::shared::open_stores;
 use crate::sheet;
 use crate::theme::Theme;
@@ -189,7 +190,8 @@ impl LibraryWindow {
         let next = crate::settings::accessibility::toggle(id, cx, read.unwrap_or_default());
         if next.is_some() && read.is_none() {
             self.load_intro_reader(cx);
-        } else if let Some(next) = next {
+        } else if let (Some(before), Some(next)) = (read, next) {
+            let tried = reader_try(&before, &next);
             if let Some(sheet) = &mut self.intro {
                 sheet.reader = Some(next);
             }
@@ -201,7 +203,7 @@ impl LibraryWindow {
                     .store(|| actions::set_reader(backend, next))
                     .map_err(setting_not_saved)
             });
-            self.store_setting(turn, cx, store);
+            self.store_setting(tried, turn, cx, store);
         }
         cx.notify();
     }

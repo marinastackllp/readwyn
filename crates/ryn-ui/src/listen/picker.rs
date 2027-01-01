@@ -8,19 +8,21 @@ use gpui::{
 };
 use ryn_api::{ApiResult, Backend, SpeakSettings};
 use ryn_view::download_line::DownloadLine;
-use ryn_view::failure::not_done;
+use ryn_view::failure::{Try, not_done};
 use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{PickerGroup, PickerRow, RowAction};
 use ryn_view::listen::picker::{PickerBook, VoicePicker};
 use ryn_view::listen::sample::Sample;
 use ryn_view::open_stores::OpenStore;
 use ryn_view::reader::source::Notice;
+use ryn_view::settings::notices::Setting;
+use ryn_view::settings::state::ConfirmCall;
 
 use crate::assets::{Icon, icon};
 use crate::background;
 use crate::job_notice;
 use crate::reader::source::toast_box;
-use crate::shared::{Change, open_stores};
+use crate::shared::{Change, open_stores, settings_notices};
 use crate::sheet;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, Size, TextStyled, c, list, list_row, row_text};
@@ -51,7 +53,7 @@ pub struct VoicePickerSheet {
     top: f32,
     failure: Option<Notice>,
     closed: bool,
-    not_stored: fn(String) -> Change,
+    not_stored: fn(Try, String) -> Change,
 }
 
 impl EventEmitter<PickerEvent> for VoicePickerSheet {}
@@ -83,7 +85,7 @@ impl VoicePickerSheet {
 
     pub fn over_reader(mut self, book: PickerBook) -> Self {
         self.top = READER_TOP;
-        self.not_stored = Change::SettingNotStored;
+        self.not_stored = |_, why| Change::SettingNotStored(why);
         self.set_book(book);
         self
     }
@@ -160,13 +162,16 @@ impl VoicePickerSheet {
 
     pub(crate) fn remove_asked_pack(&mut self, cx: &mut Context<Self>) {
         if let Some(pack) = self.picker.confirm_removal() {
+            let call = ConfirmCall::RemoveVoicePack(pack.clone());
             let store = listen::begin_remove_pack(&open_stores(cx), pack);
-            self.speak_store(store, cx);
+            self.speak_store(Setting::Confirmed(&call).of_this_computer(), store, cx);
         }
         cx.notify();
     }
 
-    fn speak_store(&mut self, store: OpenStore<ApiResult<()>>, cx: &mut Context<Self>) {
+    fn speak_store(&mut self, tried: Try, store: OpenStore<ApiResult<()>>, cx: &mut Context<Self>) {
+        let of_settings = settings_notices(cx).begin(tried.clone());
+        let closed = of_settings.clone();
         self.failure = None;
         let language = self.picker.language.clone();
         let not_stored = self.not_stored;
@@ -175,11 +180,20 @@ impl VoicePickerSheet {
             cx,
             move |backend| Some(listen::speak_after_store(backend, &store, Some(&language))),
             |sheet| !sheet.closed,
-            |sheet, reply, cx| {
+            move |sheet, reply, cx| {
+                if reply.is_ok() {
+                    of_settings.saved();
+                }
                 sheet.apply_reply(reply.and_then(|speak| speak), cx);
                 cx.emit(PickerEvent::Changed);
             },
-            move |reply| Some(not_stored(reply.err()?.message)),
+            move |reply| match reply {
+                Ok(_) => {
+                    closed.saved();
+                    None
+                }
+                Err(error) => Some(not_stored(tried, error.message)),
+            },
         );
     }
 
@@ -458,8 +472,9 @@ impl VoicePickerSheet {
     pub(crate) fn choose(&mut self, voice: String, cx: &mut Context<Self>) {
         self.picker.point_at(&voice);
         let language = self.picker.language.clone();
+        let tried = Setting::Voice(&language).of_this_computer();
         let store = listen::begin_choose_voice(&open_stores(cx), language, voice);
-        self.speak_store(store, cx);
+        self.speak_store(tried, store, cx);
         cx.notify();
     }
 

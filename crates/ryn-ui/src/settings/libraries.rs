@@ -393,6 +393,7 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let job = job.id;
                     this.call(
+                        Setting::StopJob(job),
                         |reason| {
                             ryn_text::text!("settings-libraries-work-not-stopped", reason = reason)
                         },
@@ -568,6 +569,7 @@ impl SettingsWindow {
                     }
                     let folder = folder.clone();
                     this.change_command_line_folders(
+                        Setting::FolderRemoved(&folder.clone()),
                         move |backend| command_line::remove_folder(backend, &folder),
                         cx,
                     );
@@ -595,6 +597,7 @@ impl SettingsWindow {
 
     fn add_command_line_folder(&mut self, cx: &mut Context<Self>) {
         self.state.message = None;
+        self.begin_try(Setting::FolderChooser).saved();
         cx.notify();
         let chooser = crate::start_folder::Chooser::Books;
         crate::start_folder::in_start_folder(chooser, None, cx, |_, folder, cx| {
@@ -614,13 +617,15 @@ impl SettingsWindow {
             let folder = match folders {
                 Ok(mut folders) => folders.pop(),
                 Err(message) => {
-                    view.state.message = Some(message.to_owned());
+                    let chooser = view.begin_try(Setting::FolderChooser);
+                    view.refused(&chooser, message);
                     cx.notify();
                     return;
                 }
             };
             let Some(folder) = folder else { return };
             view.change_command_line_folders(
+                Setting::FolderAllowed(&folder.clone()),
                 move |backend| ryn_view::settings::command_line::allow_folder(backend, &folder),
                 cx,
             );
@@ -629,20 +634,26 @@ impl SettingsWindow {
 
     pub(super) fn change_command_line_folders(
         &mut self,
+        tried: impl Tried,
         work: impl FnOnce(&dyn Backend) -> ApiResult<Vec<std::path::PathBuf>> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
+        let tried = self.begin_try(tried);
+        let closed = tried.clone();
         self.change_with_reply(
             Touched::folder_access(),
             cx,
             work,
-            |view, reply, cx| {
+            move |view, reply, cx| {
+                if reply.is_ok() {
+                    tried.saved();
+                }
                 if let Some(message) = view.state.command_line.apply_folders_reply(reply) {
-                    view.state.message = Some(message);
+                    view.refused(&tried, &message);
                 }
                 cx.notify();
             },
-            |reply| after_close(setting_not_saved_text, reply, |_| None),
+            move |reply| after_close(&closed, setting_not_saved_text, reply, |_| None),
         );
     }
 
@@ -694,16 +705,17 @@ impl SettingsWindow {
                         cx.notify();
                         // The reply carries its error, so the group leaves "Installing…" also when
                         // the install fails.
+                        let tried = this.begin_try(Setting::CommandLine);
+                        let closed = tried.clone();
                         this.run_past_close(
                             cx,
                             |backend| Some(command_line::install(backend)),
-                            |view, reply, _| {
-                                if let Some(message) = view.state.command_line.apply_install(reply)
-                                {
-                                    view.state.message = Some(message);
-                                }
+                            move |view, reply, _| match view.state.command_line.apply_install(reply)
+                            {
+                                Some(message) => view.refused(&tried, &message),
+                                None => tried.saved(),
                             },
-                            |reply| after_close(already_said, reply, |_| None),
+                            move |reply| after_close(&closed, already_said, reply, |_| None),
                         );
                     }))
                 })
@@ -742,6 +754,7 @@ impl SettingsWindow {
 
     pub(super) fn compact(&mut self, library: LibraryId, cx: &mut Context<Self>) {
         self.call(
+            Setting::Compact(&library.clone()),
             |reason| ryn_text::text!("settings-libraries-space-not-freed", reason = reason),
             cx,
             move |backend| settings_actions::compact(backend, &library),
@@ -825,6 +838,7 @@ impl SettingsWindow {
         };
         let turn = shared::store_orders(cx).libraries.next();
         self.store(
+            Setting::LibraryOrder,
             Touched::default(),
             turn,
             Some(Change::Libraries),

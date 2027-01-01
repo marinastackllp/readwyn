@@ -9,6 +9,7 @@ use ryn_text::text;
 
 use super::model::{ReaderDoc, ReaderModel};
 use crate::book::{BookTarget, UndoDelete, deleted_highlight_text};
+use crate::failure::Failures;
 use crate::opened::RunningAdd;
 use crate::opened::place::{PlaceOfAdd, book_takes_place_of};
 
@@ -218,11 +219,17 @@ impl Notice {
             after_error: false,
         }
     }
+
+    fn is_plain_failure(&self) -> bool {
+        self.error && self.undo.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Notices {
     shown: Option<Notice>,
+    /// Without those whose Undo is in this book: each one waits with its button.
+    failures: Failures,
     waiting: Vec<Notice>,
 }
 
@@ -231,7 +238,21 @@ impl Notices {
         self.shown.as_ref()
     }
 
-    pub fn show(&mut self, notice: Notice) {
+    pub fn show(&mut self, mut notice: Notice) {
+        if notice.is_plain_failure() {
+            self.failures.add(std::mem::take(&mut notice.text));
+            notice.text = self.failures.text().unwrap_or_default();
+        }
+        self.cover(notice);
+    }
+
+    /// The library window has this failure with its Undo, and shows them after the book closes.
+    pub fn show_failure_of_window(&mut self, error: &str) {
+        self.failures.add_with_undo(error.to_owned(), None);
+        self.cover(Notice::failure(self.failures.text().unwrap_or_default()));
+    }
+
+    fn cover(&mut self, notice: Notice) {
         let by_error = notice.error;
         if let Some(mut covered) = self.shown.replace(notice)
             && covered.undo.is_some()
@@ -243,7 +264,10 @@ impl Notices {
     }
 
     pub fn end(&mut self) {
-        self.shown = None;
+        let ended = self.shown.take();
+        if ended.is_some_and(|notice| notice.is_plain_failure()) {
+            self.failures.dismiss_shown();
+        }
         self.show_waiting();
     }
 
@@ -251,7 +275,8 @@ impl Notices {
         if self.shown.is_some() {
             return false;
         }
-        self.shown = self.waiting.pop();
+        let failures = self.failures.text().map(Notice::failure);
+        self.shown = failures.or_else(|| self.waiting.pop());
         self.shown.is_some()
     }
 
@@ -259,6 +284,23 @@ impl Notices {
     /// does not take its Undo.
     pub fn take_undo(&mut self) -> Option<Box<UndoHighlight>> {
         self.shown.take_if(|notice| notice.undo.is_some())?.undo
+    }
+
+    /// Without those of an Undo ([`Self::take_undos`]), also of one that the window has.
+    pub fn take_failures(&mut self) -> Failures {
+        self.shown.take_if(|notice| notice.is_plain_failure());
+        let mut failures = std::mem::take(&mut self.failures);
+        failures.end_those_with_undo();
+        failures
+    }
+
+    /// The Undo of [`Self::show_failure_of_window`] ended in the window.
+    pub fn end_of_window(&mut self, error: &str) {
+        self.failures.end_with_undo(error);
+        if self.shown.as_ref().is_some_and(Notice::is_plain_failure) {
+            self.shown = self.failures.text().map(Notice::failure);
+            self.show_waiting();
+        }
     }
 
     pub fn take_undos(&mut self) -> Vec<Notice> {
@@ -271,10 +313,11 @@ impl Notices {
 
 impl From<Option<Notice>> for Notices {
     fn from(shown: Option<Notice>) -> Self {
-        Notices {
-            shown,
-            waiting: Vec::new(),
+        let mut notices = Notices::default();
+        if let Some(notice) = shown {
+            notices.show(notice);
         }
+        notices
     }
 }
 

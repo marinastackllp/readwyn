@@ -52,6 +52,14 @@ impl StoreOrder {
         }
     }
 
+    /// The turn of the last store that began.
+    pub fn last(&self) -> StoreTurn {
+        StoreTurn {
+            order: self.clone(),
+            number: self.0.newest.load(Ordering::SeqCst),
+        }
+    }
+
     pub fn is_storing(&self) -> bool {
         !self.begin_read().has_last_choice()
     }
