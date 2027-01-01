@@ -495,7 +495,7 @@ for_each_ending!(
     |tail: Tail| {
         let is_long = matches!(
             tail,
-            Tail::EmptyLines(5) | Tail::Pictures(4) | Tail::PictureInEmptyLines(_)
+            Tail::Text | Tail::EmptyLines(_) | Tail::Pictures(4) | Tail::PictureInEmptyLines(_)
         );
         let of_own_test = if is_long { 4 } else { 0 };
         jump_over_a_line(books(tail).skip(of_own_test), PAGES[1]);
@@ -504,6 +504,16 @@ for_each_ending!(
 
 mod a_jump_of_a_screen_reader_over_a_line_of_two_pages_does_not_finish_a_book_of_few_paragraphs {
     use super::*;
+
+    #[test]
+    fn text() {
+        jump_over_a_line(books(Tail::Text).take(4), PAGES[1]);
+    }
+
+    #[test]
+    fn an_empty_line() {
+        jump_over_a_line(books(Tail::EmptyLines(1)).take(4), PAGES[1]);
+    }
 
     #[test]
     fn five_empty_lines() {
@@ -972,20 +982,20 @@ fn only_the_last_empty_page_of_the_column_finishes_the_book() {
 
 /// The node that was read before the step to the last node.
 #[derive(Debug, Clone, Copy)]
-enum Before {
+enum ReadFirst {
     Nothing,
     TheParagraphBefore,
     TheLastParagraph,
 }
 
 /// A paragraph of the last chapter has five lines.
-fn step_to_the_last_node(book: Book, view: View, before: Before) -> bool {
+fn step_to_the_last_node(book: Book, view: View, before: ReadFirst) -> bool {
     let opened = book.open(view);
     let mut reading = opened.open_again(view, None);
     let paragraph = match before {
-        Before::Nothing => None,
-        Before::TheParagraphBefore => Some(book.paragraphs - 2),
-        Before::TheLastParagraph => Some(book.paragraphs - 1),
+        ReadFirst::Nothing => None,
+        ReadFirst::TheParagraphBefore => Some(book.paragraphs - 2),
+        ReadFirst::TheLastParagraph => Some(book.paragraphs - 1),
     };
     if let Some(paragraph) = paragraph {
         reading.reach(paragraph * TEXT_LENGTH);
@@ -1000,7 +1010,7 @@ fn step_to_the_last_node(book: Book, view: View, before: Before) -> bool {
 
 #[test]
 fn a_step_finishes_the_book_if_it_skips_no_paragraph_and_no_picture_that_it_can_stop_on() {
-    use Before::{Nothing, TheLastParagraph, TheParagraphBefore};
+    use ReadFirst::{Nothing, TheLastParagraph, TheParagraphBefore};
     use Tail::{EmptyLines, EmptyLinesBeforeLine, Pictures, PicturesBeforeLine};
     let cases = [
         (Nothing, 0, PicturesBeforeLine(2), true),
