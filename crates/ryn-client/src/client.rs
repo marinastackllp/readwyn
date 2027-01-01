@@ -22,6 +22,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
+use crate::list_file::ListFile;
 use crate::offline::{Offline, OpenReading, Queued, highlight_change, row_reading_changed};
 use crate::saved_fields::{self, SavedField};
 use crate::waiting_notes::WaitingNotes;
@@ -121,6 +122,8 @@ pub struct Client {
     copy_name_limit: std::sync::atomic::AtomicUsize,
     host_finder: Mutex<Option<HostFinder>>,
     pub(crate) waiting_notes: WaitingNotes,
+    /// The changes of the open sheets "Edit details" at the end of the app.
+    typed_details: ListFile,
 }
 
 pub type HostFinder = Box<dyn Fn() -> ApiResult<Arc<Wired>> + Send + Sync>;
@@ -344,6 +347,7 @@ impl Client {
         let offline = Arc::new(Offline::new(local.paths().app_support.join("Offline")));
         offline.sweep_all();
         let waiting_notes = WaitingNotes::new(&local.paths().app_support);
+        let typed_details = ListFile(local.paths().app_support.join("typed-details.json"));
         // Not UI text: the name of a folder.
         crate::files::sweep_caches(&local.paths().cache_root.join("Remote"));
         let client = Client {
@@ -368,6 +372,7 @@ impl Client {
             copy_name_limit: std::sync::atomic::AtomicUsize::new(ryn_device::files::MAX_NAME_BYTES),
             host_finder: Mutex::new(None),
             waiting_notes,
+            typed_details,
         };
         if let Err(error) = client.restore() {
             *client.unread.write() = Some(Arc::new(Unread {
@@ -1991,6 +1996,22 @@ impl DetailCalls for Client {
 
     fn found_covers(&self, job: ryn_api::JobId) -> ApiResult<ryn_api::FoundCovers> {
         self.lib(|b| b.found_covers(job))
+    }
+
+    fn keep_typed_details(
+        &self,
+        sheet: &ryn_api::SheetOf,
+        typed: Option<&ryn_api::TypedDetails>,
+    ) -> ApiResult<()> {
+        self.typed_details
+            .update(|list: &mut Vec<ryn_api::TypedDetails>| {
+                list.retain(|older| !older.sheet.has_same_books(sheet));
+                list.extend(typed.cloned());
+            })
+    }
+
+    fn typed_details(&self) -> ApiResult<Vec<ryn_api::TypedDetails>> {
+        self.typed_details.read()
     }
 }
 

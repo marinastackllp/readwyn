@@ -23,6 +23,8 @@ The fields do not move while you type: the line "Was" shows at the right of the 
 
 Click "Cancel" or press Esc. If you changed fields, Readwyn asks "Discard 2 changes?" and names the fields. "Keep editing" (also Esc) takes you back to the sheet. "Discard changes" closes it, and the book keeps its details.
 
+If you sign out or shut down the computer and Readwyn ends before you answer, "Edit details" opens again with your changes at the next start. The book keeps its details until you save.
+
 ## What some fields do
 
 - "Authors", "Genres", and "Tags" hold names. Click × to remove a name. Type in "Add author", "Add genre", or "Add tag" to add one. While you type an author, the list shows the matching authors of your library with their book counts: ↑, ↓, and Return choose one.

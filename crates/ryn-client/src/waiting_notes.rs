@@ -3,20 +3,19 @@
 
 use std::borrow::Borrow;
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 use ryn_api::calls::*;
-use ryn_api::fault::io_error;
 use ryn_api::{
     ApiError, ApiResult, BookId, ErrorKind, LibraryId, NoteEnd, ReviewAnswer, ReviewStep,
-    Timestamp, WaitingNote, review_text,
+    WaitingNote, review_text,
 };
-use ryn_core::config::{set_aside, write_if_changed};
 use serde::{Deserialize, Serialize};
 
 use crate::client::{Client, can_have_run};
+use crate::list_file::ListFile;
 use crate::offline::Offline;
 
 enum Took {
@@ -32,7 +31,7 @@ pub(crate) struct StoredNotes {
 }
 
 pub(crate) struct WaitingNotes {
-    file: PathBuf,
+    file: ListFile,
     /// The libraries of which the UI has a page. Held while notes go to a library.
     pub(crate) shown: Mutex<HashSet<LibraryId>>,
     pub(crate) come_first: AtomicBool,
@@ -83,27 +82,15 @@ fn waits(end: NoteEnd) -> bool {
     matches!(end, NoteEnd::Left | NoteEnd::NoReply)
 }
 
-fn parse(bytes: &[u8]) -> serde_json::Result<Vec<Entry>> {
-    serde_json::from_slice(bytes)
-}
-
 impl WaitingNotes {
     pub(crate) fn new(app_support: &Path) -> Self {
         Self {
-            file: app_support.join("waiting-notes.json"),
+            file: ListFile(app_support.join("waiting-notes.json")),
             shown: Mutex::default(),
             come_first: AtomicBool::new(false),
             typed_now: Mutex::default(),
             ended: Mutex::default(),
             reviews_without_reply: Mutex::default(),
-        }
-    }
-
-    fn bytes(&self) -> ApiResult<Option<Vec<u8>>> {
-        match std::fs::read(&self.file) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(io_error(&self.file, &error)),
         }
     }
 
@@ -115,42 +102,14 @@ impl WaitingNotes {
     }
 
     fn entries(&self) -> Vec<Entry> {
-        let notes = self.bytes().and_then(|bytes| {
-            let notes = bytes.map_or(Ok(Vec::new()), |bytes| parse(&bytes));
-            notes.map_err(|error| ApiError::other(error.to_string()))
-        });
-        notes.unwrap_or_else(|error| {
+        self.file.read().unwrap_or_else(|error| {
             log::warn!("the notes that wait do not read: {}", error.message);
             Vec::new()
         })
     }
 
     fn update(&self, change: impl FnOnce(&mut Vec<Entry>)) -> ApiResult<()> {
-        // Another copy of the app can write the file too.
-        let _lock = ryn_api::fs_temp::hold_lock(&self.file.with_extension("lock"));
-        let mut notes = match self.bytes()? {
-            None => Vec::new(),
-            Some(bytes) => match parse(&bytes) {
-                Ok(notes) => notes,
-                Err(_) => {
-                    set_aside(&self.file, &bytes, "damaged", Timestamp::now())?;
-                    Vec::new()
-                }
-            },
-        };
-        let had_notes = !notes.is_empty();
-        change(&mut notes);
-        if notes.is_empty() {
-            if !had_notes {
-                return Ok(());
-            }
-            // Not an empty list: a full disk refuses a new file, but it can remove this one.
-            return ryn_api::fs_retry::remove_file(&self.file)
-                .map_err(|error| io_error(&self.file, &error));
-        }
-        let json =
-            serde_json::to_vec(&notes).map_err(|error| ApiError::other(error.to_string()))?;
-        write_if_changed(&self.file, &json).map(|_| ())
+        self.file.update(change)
     }
 
     pub(crate) fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {

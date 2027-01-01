@@ -346,6 +346,8 @@ pub struct Fake {
     pub refused_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
+    /// What the disk of this computer has of the sheets "Edit details".
+    pub typed_details: Shared<TypedDetails>,
     pub waiting_notes_take: Arc<Mutex<Duration>>,
     /// The note that another computer writes after the library took the texts of a quit.
     pub other_note: Arc<Mutex<Option<String>>>,
@@ -564,6 +566,7 @@ impl Fake {
             refused_note: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
+            typed_details: Shared::default(),
             waiting_notes_take: Arc::default(),
             other_note: Arc::default(),
             waiting_notes_come_first: Arc::default(),
@@ -1853,6 +1856,15 @@ impl ryn_api::PartialBackend for Fake {
         }
         *waiting = now;
         Ok(())
+    }
+    fn keep_typed_details(&self, sheet: &SheetOf, typed: Option<&TypedDetails>) -> ApiResult<()> {
+        let mut kept = self.typed_details.lock().unwrap();
+        kept.retain(|older| !older.sheet.has_same_books(sheet));
+        kept.extend(typed.cloned());
+        Ok(())
+    }
+    fn typed_details(&self) -> ApiResult<Vec<TypedDetails>> {
+        Ok(self.typed_details.lock().unwrap().clone())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let ends = PartialBackend::store_notes_in_libraries(self, notes);

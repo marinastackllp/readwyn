@@ -1,0 +1,181 @@
+use ryn_api::TypedDetails;
+use ryn_view::edit::actions::TypedSheet;
+use ryn_view::open_stores::OpenStores;
+
+use super::*;
+
+impl EditSheet {
+    fn typed(&self, cx: &App) -> Option<TypedDetails> {
+        let mut form = self.form.clone();
+        for (kind, input) in self.names.iter().filter(|_| !self.saving) {
+            let name = input.read(cx).text();
+            if !name.trim().is_empty() {
+                form.add_name(&kind.field(), &name);
+            }
+        }
+        form.typed()
+    }
+}
+
+impl LibraryWindow {
+    /// The changes of the open sheet, with the names in the fields that no list has yet.
+    fn typed_details(&self, cx: &App) -> Option<TypedDetails> {
+        match &self.edit {
+            Some(edit) => edit.typed(cx),
+            None => self.many.sheet.as_ref()?.typed(cx),
+        }
+    }
+
+    /// The system can end the app while "Discard changes?" shows.
+    pub(crate) fn write_typed_details(&mut self, cx: &mut Context<Self>) {
+        self.quit_check.details.keep(self.typed_details(cx));
+        self.run_typed_writes(cx);
+    }
+
+    fn run_typed_writes(&mut self, cx: &mut Context<Self>) {
+        if let Some(writes) = self.quit_check.details.take_new_writes() {
+            background::send(&self.backend, cx, move |backend| writes.store(backend));
+        }
+    }
+
+    pub(crate) fn store_typed_details_at_end(&mut self, stores: &OpenStores, cx: &App) {
+        self.quit_check.details.keep(self.typed_details(cx));
+        if let Some(writes) = self.quit_check.details.open_writes() {
+            stores.begin_change(Touched::default(), move |backend| writes.store(backend));
+        }
+    }
+
+    /// The library of the sheet is away. The sheet comes back with the library.
+    pub(crate) fn typed_sheet_went(&mut self, cx: &App) {
+        let typed = self.typed_details(cx);
+        if self.quit_check.details.follows() && typed.is_some() {
+            self.quit_check.details.keep(typed);
+            self.quit_check.details.sheet_went();
+        }
+    }
+
+    pub(crate) fn load_typed_details(&mut self, cx: &mut Context<Self>) {
+        background::run(
+            &self.backend,
+            cx,
+            |backend| backend.typed_details(),
+            |view, typed, cx| match typed {
+                Ok(typed) => {
+                    view.quit_check.details.came(typed);
+                    cx.notify();
+                }
+                Err(error) => log::warn!("the typed details do not read: {}", error.message),
+            },
+        )
+        .detach();
+    }
+
+    /// Each frame calls it, because any change of a field draws one.
+    pub(crate) fn follow_typed_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.quit_check.details.follows() {
+            self.quit_check.details.keep(self.typed_details(cx));
+        }
+        self.run_typed_writes(cx);
+        if self.next_typed_sheet().is_some() {
+            cx.defer_in(window, |this, window, cx| this.open_typed_sheet(window, cx));
+        }
+    }
+
+    /// The sheet must not open over another act of the user.
+    fn next_typed_sheet(&self) -> Option<&TypedDetails> {
+        let typed = self.quit_check.details.next()?;
+        let library = &typed.sheet.library;
+        let current = self.state.library.current.as_ref()?;
+        let is_free = self.state.screen == Screen::Library
+            && self.state.library.loaded
+            && self.state.is_admin()
+            && self.desk.menu.is_none()
+            && self.desk.mouse_down.is_empty()
+            && !self.desk.sidebar_open
+            && self.has_room_for_sheet(current);
+        let mut libraries = self.state.library.libraries.iter();
+        (is_free && libraries.any(|one| one.id == *library)).then_some(typed)
+    }
+
+    fn open_typed_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(typed) = self.next_typed_sheet().cloned() else {
+            return;
+        };
+        let library = typed.sheet.library.clone();
+        if self.library().as_ref() != Some(&library) {
+            self.select_library(library, cx);
+            return;
+        }
+        self.quit_check.details.set_tried(&typed.sheet, true);
+        let books = typed.sheet.books.clone();
+        self.after_the_writes(books, window, cx, move |view, window, cx| {
+            let began = view.state.book.detail_writes.now();
+            let to_load = typed.clone();
+            view.call_in(
+                None,
+                |reason| text!("book-details-not-loaded", reason = reason),
+                window,
+                cx,
+                move |backend| actions::load_typed_sheet(backend, &to_load),
+                move |view, loaded, window, cx| {
+                    let Some(loaded) = loaded else {
+                        return log::warn!("the books of the typed details are gone");
+                    };
+                    let writes = &view.state.book.detail_writes;
+                    let mut books = typed.sheet.books.iter();
+                    let is_old = books.any(|book| writes.is_old(*book, began, began));
+                    view.quit_check.details.set_tried(&typed.sheet, false);
+                    let is_next = view.next_typed_sheet() == Some(&typed)
+                        && view.library().as_ref() == Some(&typed.sheet.library);
+                    // Else a later frame loads them again.
+                    if is_next && !is_old {
+                        view.open_loaded_typed_sheet(&typed, loaded, window, cx);
+                    }
+                },
+            );
+        });
+    }
+
+    fn open_loaded_typed_sheet(
+        &mut self,
+        typed: &TypedDetails,
+        loaded: TypedSheet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let has_changes = match loaded {
+            TypedSheet::One(detail) => {
+                let Some(mut form) = self.state.edit_form(&detail) else {
+                    return;
+                };
+                self.quit_check.details.show_in(&mut form);
+                let has_changes = form.changes() > 0;
+                if has_changes {
+                    self.open_edit_form(form, window, cx);
+                }
+                has_changes
+            }
+            TypedSheet::Many(rows, shared) => {
+                let ryn_api::TypedChanges::Many(of_many) = &typed.changes else {
+                    return;
+                };
+                let (library, rows) =
+                    (typed.sheet.library.clone(), rows.iter().collect::<Vec<_>>());
+                let draft = self.state.many_draft(library, &rows, of_many.order.clone());
+                let mut form = draft.apply_open_edit_many(*shared);
+                self.quit_check
+                    .details
+                    .show_in_many(&typed.sheet, &mut form);
+                let has_changes = form.changes() > 0;
+                if has_changes {
+                    self.open_many_with(form, cx);
+                }
+                has_changes
+            }
+        };
+        if !has_changes {
+            // The save ended before the app did.
+            self.write_typed_details(cx);
+        }
+    }
+}

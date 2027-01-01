@@ -377,6 +377,7 @@ impl LibraryWindow {
         view.load_book_sources(cx);
         view.load_crash_report(cx);
         view.load_languages(cx);
+        view.load_typed_details(cx);
         view.reload_libraries(cx);
         view.store_at_end(cx);
         // Not in the background: the start can open a book at once.
@@ -670,6 +671,7 @@ impl LibraryWindow {
 impl Render for LibraryWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.keep_disk_as_typed(cx);
+        self.follow_typed_details(window, cx);
         let drawn = self.book.said_drawn.take();
         let frame = self.render_frame(window, cx);
         // A frame without the page (a comic, the reader) ends the request: later, the focus would

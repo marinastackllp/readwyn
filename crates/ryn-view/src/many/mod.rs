@@ -825,26 +825,27 @@ impl ManyForm {
         format!("{first}{}", chars.as_str())
     }
 
+    pub(crate) fn names_change(&self, field: ManyField) -> Option<NamesChange> {
+        if !self.changed(field) {
+            return None;
+        }
+        let names = self.names(field).names.clone();
+        Some(match self.names(field).mode {
+            Mode::Replace => NamesChange::Replace(names),
+            Mode::Add => NamesChange::Add(names),
+            Mode::Remove => NamesChange::Remove(names),
+        })
+    }
+
     pub fn edit(&self) -> Result<BooksEdit, String> {
         let text = |value: &str| {
             let value = value.trim();
             (!value.is_empty()).then(|| value.to_owned())
         };
-        let names = |field: ManyField| -> Option<NamesChange> {
-            if !self.changed(field) {
-                return None;
-            }
-            let names = self.names(field).names.clone();
-            Some(match self.names(field).mode {
-                Mode::Replace => NamesChange::Replace(names),
-                Mode::Add => NamesChange::Add(names),
-                Mode::Remove => NamesChange::Remove(names),
-            })
-        };
         let mut edit = BooksEdit {
-            authors: names(ManyField::Authors),
-            genres: names(ManyField::Genres),
-            tags: names(ManyField::Tags),
+            authors: self.names_change(ManyField::Authors),
+            genres: self.names_change(ManyField::Genres),
+            tags: self.names_change(ManyField::Tags),
             ..BooksEdit::default()
         };
         if self.changed(ManyField::Series) {
@@ -915,4 +916,4 @@ impl AuthorField for ManyForm {
 
 #[cfg(test)]
 #[path = "mod_tests.rs"]
-mod tests;
+pub(crate) mod tests;

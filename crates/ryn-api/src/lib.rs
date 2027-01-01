@@ -68,6 +68,7 @@ pub mod test_book_rows;
 pub mod text_units;
 mod time_fmt;
 pub mod toc;
+mod typed_details;
 pub mod update;
 pub mod voice;
 pub mod volume;
@@ -219,6 +220,7 @@ pub use stats::{
 pub use sync_notice::SyncNotice;
 pub use time_fmt::{Timestamp, local_offset};
 pub use toc::TocEntry;
+pub use typed_details::{SheetOf, TypedChanges, TypedDetails, TypedOfMany, TypedOfOne, TypedSpine};
 pub use update::{UpdateKind, UpdateNotice};
 pub use voice::{BookVoice, VoiceSource};
 pub use words::{MyWords, SavedWord, WordBook, WordBookInfo, WordGroup, word_key};

@@ -1,5 +1,6 @@
 use ryn_api::WaitingNote;
 use ryn_text::text;
+use ryn_view::edit::typed::KeptDetails;
 use ryn_view::import::{QuitStep, quit};
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::place::LastPlace;
@@ -34,6 +35,7 @@ pub(crate) struct QuitCheck {
     /// meanwhile.
     writes: usize,
     clears_disk: bool,
+    pub(crate) details: KeptDetails,
 }
 
 impl LibraryWindow {
@@ -65,6 +67,7 @@ impl LibraryWindow {
         if let Some(place) = self.place_at_end(cx) {
             place.begin(&stores);
         }
+        self.store_typed_details_at_end(&stores, cx);
         self.begin_held_at_end(&stores);
         background::end_stores(&stores, &self.backend);
     }
@@ -234,6 +237,7 @@ impl LibraryWindow {
     fn write_before_question(&mut self, cx: &mut Context<Self>) {
         self.quit_check.tried = None;
         self.write_typed_texts(cx);
+        self.write_typed_details(cx);
     }
 
     /// The app can go on after a write, and the user can type while the imports stop. Each frame calls
@@ -289,6 +293,7 @@ impl LibraryWindow {
         if self.unsaved_details(cx) {
             // The user can go on, and a later quit must not wait for a stop that has ended.
             self.state.quit.stopping = false;
+            self.write_typed_details(cx);
             self.ask_discard(window, cx);
             return false;
         }
