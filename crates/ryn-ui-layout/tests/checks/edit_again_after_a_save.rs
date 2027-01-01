@@ -42,6 +42,7 @@ pub struct TheLibrary {
     pub lookups: Mutex<u32>,
     pub book_loads: Mutex<u32>,
     pub many_loads: Mutex<u32>,
+    pub lists_without_a_book: Mutex<u32>,
     /// The next load read the book already when it runs this.
     pub during_load: DuringCall,
     /// The next save stores its values when all other work is done.
@@ -95,7 +96,11 @@ impl PartialBackend for TheLibrary {
         let books = self.books.lock().unwrap();
         let text = query.filter.text.as_deref().unwrap_or_default();
         let found = books.iter().filter(|book| book.row.title.contains(text));
-        Ok(found.map(|book| book.row.clone()).collect())
+        let rows: Vec<BookRow> = found.map(|book| book.row.clone()).collect();
+        if rows.is_empty() {
+            *self.lists_without_a_book.lock().unwrap() += 1;
+        }
+        Ok(rows)
     }
     fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
         Ok(Facets::default())
