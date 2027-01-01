@@ -594,12 +594,22 @@ mod a_screen_reader_that_reads_each_line_of_the_column_finishes_the_book {
 
     #[test]
     fn with_one_block_after_four_paragraphs() {
-        read_each_line_of_the_column(&long_endings(1), 4);
+        read_each_line_of_the_column(&long_endings(1)[..2], 4);
+    }
+
+    #[test]
+    fn with_one_block_and_a_picture_after_four_paragraphs() {
+        read_each_line_of_the_column(&long_endings(1)[2..], 4);
     }
 
     #[test]
     fn with_five_blocks_after_four_paragraphs() {
-        read_each_line_of_the_column(&long_endings(5), 4);
+        read_each_line_of_the_column(&long_endings(5)[..2], 4);
+    }
+
+    #[test]
+    fn with_five_blocks_and_a_picture_after_four_paragraphs() {
+        read_each_line_of_the_column(&long_endings(5)[2..], 4);
     }
 
     #[test]
@@ -629,7 +639,12 @@ mod a_screen_reader_that_reads_each_line_of_the_column_finishes_the_book {
 
     #[test]
     fn with_eighty_blocks_and_a_picture_after_four_paragraphs() {
-        read_each_line_of_the_column(&long_endings(80)[2..], 4);
+        read_each_line_of_the_column(&long_endings(80)[3..], 4);
+    }
+
+    #[test]
+    fn with_pictures_and_text_after_four_paragraphs() {
+        read_each_line_of_the_column(&long_endings(80)[2..3], 4);
     }
 }
 
@@ -690,44 +705,49 @@ fn the_book_opens_again_at_the_empty_page_of_a_jump() {
     assert_eq!(again.model.place.spread, reading.model.place.spread);
 }
 
-fn ends_with_empty_pages() -> impl Iterator<Item = (Book, View)> {
-    let books = [5, 15, 40].into_iter().flat_map(|count| {
+fn ends_with_empty_pages(check: impl Fn(&Reading, View, &str)) {
+    for (count, paragraphs) in [(5, 1), (5, 3), (15, 1), (15, 3), (40, 1), (40, 3)] {
         let tail = Tail::EmptyLines(count);
-        [1, 3].map(|paragraphs| Book { paragraphs, tail })
-    });
-    books.flat_map(|book| PAGES.map(|view| (book, view)))
+        let book = Book { paragraphs, tail };
+        let opened = book.open(PAGES[0]);
+        for view in PAGES {
+            check(&opened, view, &format!("{book:?}, {view:?}"));
+        }
+    }
 }
 
 #[test]
 fn a_screen_reader_that_reads_each_line_turns_to_the_last_of_the_empty_pages() {
-    for (book, view) in ends_with_empty_pages() {
-        let what = format!("{book:?}, {view:?}");
-        let mut reading = book.open(view);
+    ends_with_empty_pages(|opened, view, what| {
+        let mut reading = opened.open_again(view, None);
         reading.turn_to_last_chapter();
         for line in reading.lines() {
             reading.reach(line);
         }
         assert!(reading.model.at_last_spread(), "{what}");
         assert_eq!(reading.model.percent(), 100, "{what}");
-        reading.assert_stores_the_end(&what);
-    }
+        reading.assert_stores_the_end(what);
+    });
 }
 
 #[test]
 fn a_jump_of_a_screen_reader_over_a_line_to_the_empty_pages_does_not_finish_the_book() {
-    for (book, view) in ends_with_empty_pages() {
+    ends_with_empty_pages(|opened, view, what| {
         for reads_first_line in [true, false] {
-            let what = format!("{book:?}, {view:?}, reads the first line: {reads_first_line}");
-            let mut reading = book.open(view);
+            let mut reading = opened.open_again(view, None);
             reading.turn_to_last_chapter();
             if reads_first_line {
                 reading.reach(0);
             }
             let end = reading.model.chapter_end(1).expect("a whole chapter");
             reading.reach(end);
-            assert!(reading.model.percent() < 100, "{what}");
+            let percent = reading.model.percent();
+            assert!(
+                percent < 100,
+                "{what}, reads the first line: {reads_first_line}"
+            );
         }
-    }
+    });
 }
 
 #[test]
@@ -1153,7 +1173,7 @@ fn reads_from(opened: &Reading, view: View, start: Start) -> u64 {
     reading.model.percent()
 }
 
-fn table_of(paragraphs: u32, tail: Tail) {
+fn table_of(paragraphs: u32, tail: Tail, views: [View; 2]) {
     let finishes = [
         (Start::Open, true),
         (Start::Contents, true),
@@ -1161,11 +1181,10 @@ fn table_of(paragraphs: u32, tail: Tail) {
         (Start::EndThenBack, false),
     ];
     let book = Book { paragraphs, tail };
-    let (pages, column) = (book.open(PAGES[0]), book.open(SCROLL[0]));
-    for view in [PAGES[0], PAGES[1], SCROLL[0], SCROLL[1]] {
-        let opened = if view.0 > 0 { &pages } else { &column };
+    let opened = book.open(views[0]);
+    for view in views {
         for (start, finishes) in finishes {
-            let percent = reads_from(opened, view, start);
+            let percent = reads_from(&opened, view, start);
             let what = format!("{book:?}, {view:?}, {start:?}: {percent} %");
             assert_eq!(percent == 100, finishes, "{what}");
         }
@@ -1174,9 +1193,18 @@ fn table_of(paragraphs: u32, tail: Tail) {
 
 macro_rules! for_each_last_chapter {
     ($($name:ident: $paragraphs:expr, $tail:expr;)*) => {
-        $(#[test]
-        fn $name() {
-            table_of($paragraphs, $tail);
+        $(mod $name {
+            use super::*;
+
+            #[test]
+            fn in_pages() {
+                table_of($paragraphs, $tail, PAGES);
+            }
+
+            #[test]
+            fn in_scroll() {
+                table_of($paragraphs, $tail, [SCROLL[0], SCROLL[1]]);
+            }
         })*
     };
 }

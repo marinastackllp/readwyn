@@ -582,10 +582,12 @@ fn read_to_an_end_without_text(
     cx: &mut gpui::TestAppContext,
     (paragraphs, lines, pictures): (u32, usize, u32),
     start: Start,
+    view: ReadingView,
 ) {
-    let (one, two) = ((700., 700.), (1300., 900.));
-    let (pages, scroll) = (ReadingView::Pages, ReadingView::Scroll);
-    for (view, (width, height)) in [(pages, one), (pages, two), (scroll, one)] {
+    let pages = ReadingView::Pages;
+    let sizes = [(700., 700.), (1300., 900.)];
+    let count = if view == pages { 2 } else { 1 };
+    for (width, height) in sizes.into_iter().take(count) {
         let book = Reads {
             short: Some((LAST_CHAPTER, paragraphs)),
             ending: Some((lines, pictures)),
@@ -636,37 +638,53 @@ fn read_to_an_end_without_text(
 }
 
 macro_rules! for_each_end_without_text {
-    ($($name:ident: $shape:expr,)*) => {
+    ($view:expr; $($name:ident: $shape:expr,)*) => {
         $(mod $name {
             use super::*;
 
             #[gpui::test]
             fn from_the_open(cx: &mut gpui::TestAppContext) {
-                read_to_an_end_without_text(cx, $shape, Start::Open);
+                read_to_an_end_without_text(cx, $shape, Start::Open, $view);
             }
 
             #[gpui::test]
             fn from_a_contents_jump(cx: &mut gpui::TestAppContext) {
-                read_to_an_end_without_text(cx, $shape, Start::Contents);
+                read_to_an_end_without_text(cx, $shape, Start::Contents, $view);
             }
 
             #[gpui::test]
             fn from_the_page_before_the_last(cx: &mut gpui::TestAppContext) {
-                read_to_an_end_without_text(cx, $shape, Start::PageBeforeTheLast);
+                read_to_an_end_without_text(cx, $shape, Start::PageBeforeTheLast, $view);
             }
 
             #[gpui::test]
             fn not_with_a_step_back_from_the_end(cx: &mut gpui::TestAppContext) {
-                read_to_an_end_without_text(cx, $shape, Start::EndThenBack);
+                read_to_an_end_without_text(cx, $shape, Start::EndThenBack, $view);
             }
         })*
+    };
+}
+
+macro_rules! for_each_view_and_end_without_text {
+    ($($ends:tt)*) => {
+        mod in_pages {
+            use super::*;
+
+            for_each_end_without_text! { ReadingView::Pages; $($ends)* }
+        }
+
+        mod in_scroll {
+            use super::*;
+
+            for_each_end_without_text! { ReadingView::Scroll; $($ends)* }
+        }
     };
 }
 
 mod voiceover_finishes_a_book_that_ends_with {
     use super::*;
 
-    for_each_end_without_text! {
+    for_each_view_and_end_without_text! {
         a_picture: (0, 0, 1),
         two_pictures: (0, 0, 2),
         three_empty_lines_and_a_picture: (0, 3, 1),
