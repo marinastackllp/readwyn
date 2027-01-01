@@ -331,6 +331,7 @@ fn the_words_of_a_merged_book_go_to_the_device_with_the_kept_book() {
                 keep: DUNE,
                 others: vec![CHILDREN],
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();

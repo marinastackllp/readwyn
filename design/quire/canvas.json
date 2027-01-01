@@ -2237,6 +2237,14 @@
    "title": "Clean up · combine copies · many copies",
    "page": "librarytools"
   },
+  "HealthMergeProgress.dc.html": {
+   "x": 17680,
+   "y": 0,
+   "w": 1280,
+   "h": 1020,
+   "title": "Clean up · combine copies · choose the progress",
+   "page": "librarytools"
+  },
   "HealthEditDetails.dc.html": {
    "x": 0,
    "y": 6140,
@@ -2367,6 +2375,16 @@
    "w": 1280,
    "h": 800,
    "title": "Library · offline changes that the other device did not take",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryOfflineNoteRefused.dc.html": {
+   "x": 6800,
+   "y": 14260,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · a note typed offline that the other device did not take",
    "expand": "fill",
    "is_interactive": true,
    "page": "library"
@@ -5350,6 +5368,7 @@
   "ImportGoodreadsDone.dc.html",
   "LibraryRemoteNoSpace.dc.html",
   "LibraryOfflineRefused.dc.html",
+  "LibraryOfflineNoteRefused.dc.html",
   "LibraryConnectionUnread.dc.html",
   "StartFailed.dc.html",
   "Book.dc.html",
@@ -5618,6 +5637,7 @@
   "HealthNotDuplicatesUndo.dc.html",
   "HealthDuplicatesMany.dc.html",
   "HealthMergeMany.dc.html",
+  "HealthMergeProgress.dc.html",
   "HealthEditDetails.dc.html",
   "HealthMissingFetch.dc.html",
   "HealthMissingRunning.dc.html",

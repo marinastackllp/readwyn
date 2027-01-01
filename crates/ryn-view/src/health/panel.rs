@@ -115,7 +115,7 @@ pub fn spelling_count(books: u32) -> String {
 }
 
 impl MergeSheet {
-    pub fn file_source(&self, book: BookId) -> String {
+    pub fn book_source(&self, book: BookId) -> String {
         if book == self.keep {
             ryn_text::text!("health-panel-from-the-kept-book").to_owned()
         } else if self.group.books.len() > 2 {

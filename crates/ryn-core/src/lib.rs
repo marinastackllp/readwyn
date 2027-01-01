@@ -135,7 +135,7 @@ pub mod updates {
     pub use ryn_platform::updates::{LATEST_URL, ServerVersion, VERSION, build};
 }
 
-use config::{Paths, Registry, folder_name};
+use config::{Paths, Registry};
 pub(crate) use ryn_host::store::{LibrarySlot, StoreLock, lock_store, open_error, store_error};
 pub use ryn_host::store::{call_not_run, libraries_closed};
 pub use ryn_reading::open_file::MAX_OPENED_FILE;
@@ -586,7 +586,7 @@ impl Core {
         let mut registry = self.registry.lock();
         let name = name_of(&registry)?;
         let name = name.as_str();
-        let base = folder_name(name);
+        let base = ryn_host::library_file::folder_name(name);
         let mut data_folder = self.paths.libraries_root.join(&base);
         let mut n = 2;
         while data_folder.exists()

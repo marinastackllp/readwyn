@@ -189,6 +189,7 @@ fn a_merge_of_a_comic_and_a_text_is_refused_and_changes_nothing() {
             keep,
             others: vec![other],
             files: Vec::new(),
+            progress: None,
         };
         let merged = env.core.merge_duplicates(&library, &merge);
         for refused in [plan.map(|_| ()), merged] {

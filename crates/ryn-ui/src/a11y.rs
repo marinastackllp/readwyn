@@ -156,6 +156,14 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
                 let _ = settings.update(cx, |view, _, cx| view.choice_sent(cx));
             });
         }
+        let library = crate::library_window(cx).filter(|_| settings.is_none());
+        if let Some(library) = library {
+            // The choice can come from an update of this window.
+            cx.defer(move |cx| {
+                let _ = library.update(cx, |view, _, cx| view.store_setting(turn, cx, store));
+            });
+            return;
+        }
         crate::background::run_app(
             &backend,
             cx,

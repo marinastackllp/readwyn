@@ -3,7 +3,7 @@ use ryn_api::{ApiResult, Backend, ReadingStatus};
 use super::SelectionTarget;
 use super::actions::{begin_selection_shelf, begin_selection_status};
 use crate::book::BookField;
-use crate::open_stores::{OpenStore, OpenStores};
+use crate::open_stores::{OpenStore, OpenStores, StoreAtEnd};
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -14,6 +14,10 @@ pub struct SelectionChange {
 }
 
 impl SelectionChange {
+    pub fn store_at_end(&self) -> StoreAtEnd {
+        self.store.without_reply()
+    }
+
     pub fn count(&self) -> usize {
         self.target.books.len()
     }

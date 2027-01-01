@@ -68,7 +68,8 @@ const NO_DETAILS: &str = "
     set_reader_app_currently_reading remove_reader_app connection server_status
     set_server_enabled reset_damaged_file connected_macs answer_request reader_apps connect_to
     pair_with_code ask_to_pair use_this_mac forget_server check_connection chosen_server
-    ask_for_level answer_access_request pending_changes take_refused_books set_available_offline
+    ask_for_level answer_access_request pending_changes take_refused_books refused_notes
+    end_refused_notes set_available_offline
     offline_books offline_storage remove_offline_books send_queued reading_stats year_review
     year_review_card close_year_review_card library_3d_settings set_library_3d_settings
     books_with_files book_sources kept_book_list book_list book_source_cover start_book_downloads book_queue
@@ -137,6 +138,7 @@ const OF_ONE_BOOK: [(&str, Call); 8] = [
             keep: BOOK,
             others: vec![OTHER],
             files: Vec::new(),
+            progress: None,
         };
         let _ = b.merge_duplicates(library, &merge);
     }),

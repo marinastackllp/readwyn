@@ -1,7 +1,7 @@
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 
-use crate::other_computer::{OtherComputer, highlight_with};
+use crate::other_computer::{OtherComputer, highlight_with, take_refused};
 use crate::two_computers::small_book;
 
 #[test]
@@ -23,12 +23,13 @@ fn a_note_made_offline_reaches_the_kept_book_of_a_merge() {
         keep: kept,
         others: vec![merged],
         files: Vec::new(),
+        progress: None,
     };
     core.merge_duplicates(library, &merge).unwrap();
     offline.flush(&**core).unwrap();
 
     assert!(offline.queued().is_empty());
-    assert_eq!(offline.take_refused().unwrap(), []);
+    assert_eq!(take_refused(&offline), []);
     let notes = core.book(library, kept).unwrap().annotations;
     let notes: Vec<_> = notes.iter().map(|a| a.note.as_deref()).collect();
     assert_eq!(notes, [Some(NOTE)]);

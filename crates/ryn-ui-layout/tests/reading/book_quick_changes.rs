@@ -272,13 +272,13 @@ fn read_selected(v: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
 }
 
 /// A check in no tick is late: the quit goes on or stops after it.
-fn quit_with_check_in(ticks: usize, vcx: &mut VisualTestContext) {
+pub fn quit_with_check_in(ticks: usize, vcx: &mut VisualTestContext) {
     vcx.executor().set_block_on_ticks(ticks..=ticks);
     vcx.dispatch_action(ryn_ui::Quit);
     settle(vcx);
 }
 
-fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+pub fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
     view.read_with(vcx, |v, _| v.state.notices.message.clone())
 }
 

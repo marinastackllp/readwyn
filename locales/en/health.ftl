@@ -213,6 +213,15 @@ health-screen-the-kept-book-gets = The kept book gets
 # only their files.
 health-screen-no-reading-data-other-books = No reading data of the other books: only their files.
 health-screen-status-progress-rating-review-kept = The status, the progress, the rating, and the review of the kept book stay.
+# In place of the line above, if the kept book gets the progress of another book.
+health-rules-status-rating-review-kept = The status, the rating, and the review of the kept book stay.
+# The heading above the choice of the progress in the sheet that merges duplicates.
+health-screen-progress = Progress
+# Under that heading. $percent is the progress of the kept book with its sign: "0%".
+health-rules-choose-progress = The kept book is at { $percent }, and another book is further. Choose the progress to keep.
+# One progress of that choice. $percent has its sign: "59%". The line under it names the book:
+# health-panel-from-the-kept-book, health-panel-from-the-other-book, or health-panel-from-book.
+health-rules-progress-of-a-book = Progress: { $percent }
 health-screen-compaction-frees-files-removed-book = The files of the removed book leave the disk when you click Free space in Settings › Libraries.
 health-screen-cancel = Cancel
 health-screen-merge = Combine
@@ -424,7 +433,8 @@ health-panel-books = { $count ->
     [one] 1 book
    *[other] { $count } books
 }
-# The source of a file in the sheet that merges duplicates, in a group of three or more.
+# The source of a file or of a progress in the sheet that merges duplicates, in a group of three
+# or more.
 health-panel-from-book = From “{ $title }”
 # The error of the sheet that combines duplicates. core-health-merge-comic-and-text shows alone.
 # `$reason` is one or more whole sentences: the list at reader-highlight-colour-not-saved.

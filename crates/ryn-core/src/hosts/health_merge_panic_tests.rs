@@ -46,6 +46,7 @@ fn a_merge_into_a_book_whose_read_has_the_largest_number_is_refused() {
         keep: BookId(1),
         others: vec![BookId(2)],
         files: Vec::new(),
+        progress: None,
     };
     let error = core
         .as_health()

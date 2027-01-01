@@ -273,6 +273,7 @@ fn a_merge_gives_the_kept_book_the_shelves_the_reads_and_the_highlights_of_both(
                 keep: kept,
                 others: vec![other],
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();
@@ -347,6 +348,7 @@ fn the_plan_of_a_merge_names_the_reading_data_that_the_kept_book_gets() {
                 keep: kept,
                 others: vec![other],
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();
@@ -382,6 +384,7 @@ fn a_merge_of_two_files_of_one_format_keeps_the_chosen_file() {
                 keep: kept,
                 others: vec![other],
                 files: vec![(Format::Epub, other)],
+                progress: None,
             },
         )
         .unwrap();
@@ -410,6 +413,7 @@ fn a_merge_that_takes_a_file_from_a_kept_book_without_it_is_refused() {
             keep: kept,
             others: vec![other],
             files: vec![(format, book)],
+            progress: None,
         };
         let result = env.core.merge_duplicates(&lib, &merge);
         assert_eq!(count(&env, &lib), 2, "{merge:?} removed a book");

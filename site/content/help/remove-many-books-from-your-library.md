@@ -21,6 +21,7 @@ Remove books that you no longer want in your library. The books go with their fi
 
 - The books go from the library, with their files, their highlights, and your reviews.
 - The message with "Undo" stays for 5 seconds, and longer while the pointer or the keyboard focus is on it. "Undo" brings all the books back, and nothing changes in your library. When the message goes, or when you click "Dismiss", press Esc in it, add books to the same library, switch to the libraries of another computer, close the window, or quit Readwyn, the removal is final: you can't bring the books back.
+- If your library cannot remove the books, the books are there again, and a message says why: "The books were not removed." with the reason. If that happens when you quit Readwyn, Readwyn stays open with the message: remove the books again, or quit again and keep them.
 - The data of the removed books still takes space on your computer until you free the space of the library in Settings › Libraries: see [Free the space of removed books](@/help/compact-a-library-to-free-space.md).
 - The copies on your Kobo or Kindle stay on the e-reader.
 - Your own files stay where they were. Readwyn removes only its own copies.

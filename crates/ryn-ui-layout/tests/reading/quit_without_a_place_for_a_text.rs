@@ -255,6 +255,8 @@ fn assert_the_restart_asks(button: &'static str, starts: usize) {
     click_on(vcx, button);
     assert_eq!(restarts.lock().unwrap().len(), starts);
     assert_eq!(vcx.cx.quits(), 0);
+    quit(vcx);
+    asks_about_the_note(&view, vcx, "a quit after the restart did not come");
 }
 
 #[test]

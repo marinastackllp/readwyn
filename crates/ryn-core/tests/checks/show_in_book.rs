@@ -92,6 +92,7 @@ fn show_in_book_opens_the_reader_at_a_highlight_that_a_merge_moved() {
                 keep: kept,
                 others: vec![other],
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();

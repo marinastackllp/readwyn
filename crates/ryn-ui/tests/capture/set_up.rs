@@ -414,7 +414,7 @@ pub(crate) fn set_up_screen(
             cx.notify();
         }
         "status-stack" => view.state.library.extras.pending_peak = 5,
-        "library-offline-refused" => {}
+        "library-offline-refused" | "library-offline-note-refused" => {}
         "book-guest" | "book-guest-reading" | "book-menu-reading" | "reader-private" => {
             view.select_book(BookId(1), cx)
         }
@@ -466,7 +466,9 @@ pub(crate) fn set_up_screen(
             view.state.show_added(vec![ADDED_COMIC], message);
             view.refresh(cx);
         }
-        "health-duplicates" | "health-merge" => view.go(Screen::Health, cx),
+        "health-duplicates" | "health-merge" | "health-merge-progress" => {
+            view.go(Screen::Health, cx)
+        }
         "health-checks"
         | "health-checks-ignored"
         | "health-checks-not-read"

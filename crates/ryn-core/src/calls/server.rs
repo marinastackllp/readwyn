@@ -155,4 +155,13 @@ impl ServerCalls for Core {
     fn take_refused_books(&self) -> ApiResult<Vec<ryn_api::RefusedBook>> {
         Ok(Vec::new())
     }
+
+    fn refused_notes(&self) -> ApiResult<Vec<ryn_api::RefusedNote>> {
+        Ok(Vec::new())
+    }
+
+    fn end_refused_notes(&self, _ids: &[String]) -> ApiResult<()> {
+        // Not UI text: an error for developers: the app does not make this call on the core.
+        Err(ApiError::other("refused notes are not supported"))
+    }
 }

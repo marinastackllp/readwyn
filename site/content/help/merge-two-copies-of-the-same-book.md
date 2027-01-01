@@ -12,8 +12,8 @@ If your library holds one book twice, for example an EPUB that you bought and a 
 1. In the sidebar, click "Clean up", then click "Duplicates".
 2. Find the group of the book. Its label says how sure the match is, for example "Same edition", and what matches, for example "ISBN 9780141439549".
 3. Compare the books side by side: the formats, the size, the date added, the status, the highlights, and the shelves. If they are not the same book, click "Not duplicates" and stop here.
-4. Click "Combine copies…".
-5. Click "Keep this book" on the copy to keep. The other copy is removed when you combine them.
+4. Click "Combine copies…", then click "Keep this book" on the copy to keep. The other copy is removed when you combine them.
+5. If the kept book is at 0% and the other copy is further, choose the progress to keep under "Progress", for example "Progress: 59%". The place in the book comes with it.
 6. Under "Files", if both books have a file of one format, choose the file to keep: "From the kept book" or "From the other book".
 7. Read "The kept book gets", then click "Combine".
 
@@ -27,8 +27,8 @@ If your library holds one book twice, for example an EPUB that you bought and a 
 - Every shelf of both books.
 - The reads, the time read, the highlights and notes, and the bookmarks of the other book. A highlight that Readwyn cannot place in the text of the kept copy shows under "Not found in this copy". A bookmark goes to its text in the kept copy. If its text is not there, or there more than once, the bookmark stays in the list without a page. A bookmark with no text after it, for example in a chapter of pictures, goes to the same chapter if the chapters of the two copies are the same. If you are reading both copies, the kept book gets one read in progress, with the earlier start date. If the status of the kept book is "Read" or "Did not finish", it gets no read in progress.
 - The tags, genres, description, series, and identifiers of the other book that it does not have.
-- Its own status, progress, rating, review, and cover. Where the kept book has none, it gets the value of the other book.
-- Its own place in the book. If you did not read the kept book yet, or only looked at its first page, it takes your place in the other copy when it gets the file of that copy. With its own file, it opens at the same percentage. If you read the kept book and choose the file of the other copy, the kept book opens at its own percentage in that file. A comic that you did not read yet takes your page in the other copy with either file.
+- Its own status, progress, rating, review, and cover. Where the kept book has none, it gets the value of the other book. If the kept book is at 0% and the other copy is further, it gets the progress that you chose.
+- Its own place in the book. If you did not read the kept book yet, or you chose the progress of the other copy, it takes your place in the other copy when it gets the file of that copy. With its own file, it opens at the same percentage. If you read the kept book and choose the file of the other copy, the kept book opens at its own percentage in that file. A comic that you did not read yet takes your page in the other copy with either file.
 
 The change shows on every computer that shows this library. The removed copy still takes space until you click "Free space" in Settings › Libraries, as the sheet says: see [Free the space of removed books](@/help/compact-a-library-to-free-space.md).
 

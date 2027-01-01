@@ -5818,6 +5818,7 @@ fn take_epub_of_another_book(mac: &Mac, library: &LibraryId, book: BookId) {
         keep: book,
         others: vec![other],
         files: files.iter().map(|file| (file.format, other)).collect(),
+        progress: None,
     };
     mac.client.merge_duplicates(library, &merge).unwrap();
 }

@@ -370,7 +370,9 @@ fn return_on_undo_leaves_the_keys_of_the_window_working() {
     let noted = anchored("tea", 5, 19, HighlightColor::Pink);
     let (view, vcx) = open_with(&mut cx, annotated_middlemarch(vec![noted]));
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
     assert!(tab_to_named(vcx, "Undo", 150), "{:?}", focused(vcx));
     press(vcx, "enter");
     assert_eq!(message(&view, vcx), None);
@@ -544,14 +546,14 @@ fn a_slow_call(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, second
 fn shows_its_full_time_after_a_busy_line(
     fake: fn() -> Fake,
     screen: Screen,
-    act: fn(&mut LibraryWindow, &mut gpui::Context<LibraryWindow>),
+    act: fn(&mut LibraryWindow, &mut gpui::Window, &mut gpui::Context<LibraryWindow>),
     (words, undo): (&str, &'static str),
 ) {
     for slow in [4, 12] {
         let mut cx = TestAppContext::single();
         let (view, vcx) = open_with(&mut cx, fake());
         update(&view, vcx, |v, _, cx| v.go(screen, cx));
-        update(&view, vcx, |v, _, cx| act(v, cx));
+        update(&view, vcx, act);
         assert_eq!(shown(&view, vcx), words);
         a_slow_call(&view, vcx, slow);
         wait(vcx, 4);
@@ -567,7 +569,7 @@ fn the_toast_of_a_delete_shows_for_its_full_time_after_a_busy_line_hid_it() {
     shows_its_full_time_after_a_busy_line(
         || annotated_middlemarch(vec![anchored("tea", 5, 19, HighlightColor::Pink)]),
         Screen::Notebook,
-        |v, cx| v.delete_annotation(0, cx),
+        |v, window, cx| v.delete_annotation_in(0, window, cx),
         ("Highlight deleted.", "undo-delete"),
     );
 }
@@ -577,7 +579,7 @@ fn the_toast_of_not_duplicates_shows_for_its_full_time_after_a_busy_line_hid_it(
     shows_its_full_time_after_a_busy_line(
         crate::common::health::panel,
         Screen::Health,
-        |v, cx| v.mark_not_duplicates(0, cx),
+        |v, _, cx| v.mark_not_duplicates(0, cx),
         ("Marked as not duplicates.", "undo-not-duplicates"),
     );
 }

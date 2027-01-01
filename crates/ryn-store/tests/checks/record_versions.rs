@@ -98,6 +98,7 @@ fn expected() -> Vec<Event> {
         Event::StatusSet {
             book,
             status: Some(ReadingStatus::DidNotFinish),
+            at: None,
         },
         Event::ShelfAdded {
             book,

@@ -450,15 +450,15 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
         })
         .unwrap();
     match screen.as_str() {
-        "health-merge" | "health-fix-case" | "health-one-name" => {
+        "health-merge" | "health-merge-progress" | "health-fix-case" | "health-one-name" => {
             wait_for(cx, window, "the panel", |v, _| {
                 v.state.health.health.is_some()
-                    && (screen == "health-merge" || v.state.health.findings.is_some())
+                    && (screen.starts_with("health-merge") || v.state.health.findings.is_some())
             })
             .await;
             window
                 .update(cx, |view, _, cx| match screen.as_str() {
-                    "health-merge" => view.open_duplicate_merge(0, cx),
+                    "health-merge" | "health-merge-progress" => view.open_duplicate_merge(0, cx),
                     "health-fix-case" => view.open_fix(health::FixRequest::Case { book: None }, cx),
                     _ => view.open_fix(
                         health::FixRequest::OneName {
@@ -994,7 +994,9 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             })
             .await;
             window
-                .update(cx, |view, _, cx| view.delete_annotation(5, cx))
+                .update(cx, |view, window, cx| {
+                    view.delete_annotation_in(5, window, cx)
+                })
                 .unwrap();
             wait_for(cx, window, "the delete", |v, _| {
                 v.state

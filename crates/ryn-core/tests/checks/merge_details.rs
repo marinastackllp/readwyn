@@ -19,6 +19,7 @@ fn merged(env: &Env, lib: &LibraryId, keep: BookId, others: &[BookId]) -> BookDe
                 keep,
                 others: others.to_vec(),
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();
