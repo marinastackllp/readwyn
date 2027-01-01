@@ -30,7 +30,7 @@ pub(crate) struct QuitCheck {
     /// The same for the changes of the fields of a book.
     late_fields: Option<Task<()>>,
     /// The message of a change that the library refused at a quit: a book shows it too.
-    refusal: Option<u64>,
+    refusal: Option<String>,
     /// The user still wants the quit that waits for a late check.
     is_wanted: bool,
     answer: Option<Checked>,
@@ -217,23 +217,26 @@ impl LibraryWindow {
         if open.is_empty() {
             return true;
         }
-        let refused = self.state.refused_field_changes();
+        self.quit_check.is_wanted = true;
         let check =
             background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
                 send_field_changes(backend, open)
             });
         match check {
-            Ok(ended) => self.fields_ended(ended, refused, cx),
+            Ok(ended) => {
+                self.fields_ended(ended, cx);
+                std::mem::take(&mut self.quit_check.is_wanted)
+            }
             Err(late) => {
                 self.write_before_question(cx);
-                self.quit_check.is_wanted = true;
                 self.quit_check.late_fields = Some(cx.spawn_in(window, async move |this, cx| {
                     let ended = late.await;
                     let _ = this.update_in(cx, |view, window, cx| {
                         view.quit_check.late_fields = None;
-                        if view.fields_ended(ended, refused, cx) {
+                        view.fields_ended(ended, cx);
+                        if view.quit_check.is_wanted {
                             view.quit_after_late_check(None, window, cx);
-                        } else {
+                        } else if view.shows_refusal_of_quit() {
                             window.activate_window();
                             cx.activate(true);
                         }
@@ -244,29 +247,38 @@ impl LibraryWindow {
         }
     }
 
-    /// False: the library refused a change, and the app stays open with the message.
     fn fields_ended(
         &mut self,
         ended: Vec<(FieldChangeRequest, ApiResult<()>)>,
-        refused: usize,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         self.take_reply(cx, |view, cx| {
             for (asked, result) in ended {
                 view.field_change_ended(asked, result, cx);
             }
         });
-        if self.state.refused_field_changes() == refused {
-            return true;
-        }
-        self.quit_check.refusal = Some(self.desk.message_seq);
-        self.state.quit.stopping = false;
-        self.leave_quit();
-        false
     }
 
-    pub(super) fn shows_refusal_of_quit(&self) -> bool {
-        self.quit_check.refusal == Some(self.desk.message_seq)
+    /// A refusal ends the quit in each of its steps, also while the imports stop.
+    pub(crate) fn field_change_refused(&mut self, shows_refusal: bool, cx: &mut Context<Self>) {
+        let asks = self.state.quit_alert().is_some();
+        let quits = asks || self.state.quit.stopping || self.quit_check.is_wanted;
+        if quits || shows_refusal {
+            self.quit_check
+                .refusal
+                .clone_from(&self.state.notices.message);
+        }
+        if quits {
+            self.focus.focus_window |= asks;
+            self.state.quit.stopping = false;
+            self.leave_quit();
+            self.write_before_question(cx);
+        }
+    }
+
+    pub(crate) fn shows_refusal_of_quit(&self) -> bool {
+        let refusal = &self.quit_check.refusal;
+        refusal.is_some() && *refusal == self.state.notices.message
     }
 
     fn late_check_ended(&mut self, checked: Checked, window: &mut Window, cx: &mut Context<Self>) {

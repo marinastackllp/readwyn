@@ -33,6 +33,7 @@ pub struct Computer {
     pub other_note: Arc<Mutex<Option<String>>>,
     pub jobs: Shared<Job>,
     pub version: Arc<Mutex<u64>>,
+    pub saves_fail: Arc<Mutex<bool>>,
 }
 
 pub type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
@@ -55,6 +56,7 @@ impl Computer {
             other_note: Arc::default(),
             jobs: Shared::default(),
             version: Arc::default(),
+            saves_fail: Arc::default(),
         }
     }
 
@@ -81,6 +83,7 @@ impl Computer {
         backend.other_note = self.other_note.clone();
         backend.jobs = self.jobs.clone();
         backend.version = self.version.clone();
+        backend.saves_fail = self.saves_fail.clone();
         open(cx, backend, Appearance::default(), 1280., 800.)
     }
 

@@ -1,4 +1,6 @@
 use crate::common;
+use crate::common::quit_while_importing::importing;
+use crate::quit_while_importing::alert_open;
 use crate::reader_note_end_of_app::end;
 
 use std::sync::{Arc, Mutex};
@@ -14,6 +16,8 @@ struct OtherMac {
     slow: SlowCall,
     stored: Shared<String>,
     refuses: Arc<Mutex<bool>>,
+    jobs: Shared<Job>,
+    slow_stop: SlowCall,
 }
 
 impl OtherMac {
@@ -56,6 +60,17 @@ impl PartialBackend for OtherMac {
     }
     fn device_options(&self) -> ApiResult<DeviceOptions> {
         Ok(DeviceOptions::default())
+    }
+    fn app_jobs(&self) -> ApiResult<Vec<Job>> {
+        Ok(self.jobs.lock().unwrap().clone())
+    }
+    fn stop_job(&self, _: JobId) -> ApiResult<()> {
+        let others = self.slow_stop.lock().unwrap().take();
+        if let Some(others) = others {
+            others.run_until_parked();
+        }
+        self.jobs.lock().unwrap().clear();
+        Ok(())
     }
     fn set_rating(&self, _: &LibraryId, _: BookId, rating: Option<u8>) -> ApiResult<()> {
         self.store(format!("{rating:?}"))
@@ -338,4 +353,64 @@ fn a_second_quit_goes_on_without_the_change_that_the_library_refused() {
     quit_with_check_in(1000, vcx);
     assert_eq!(vcx.cx.quits(), 1);
     assert_eq!(mac.last(), None);
+}
+
+#[test]
+fn stop_and_quit_keeps_the_app_open_if_the_library_refuses_a_change_meanwhile() {
+    let rate: Change = |v, cx| v.set_rating(Some(4), cx);
+    for is_before_the_quit in [true, false] {
+        let mut cx = TestAppContext::single();
+        let mac = OtherMac::default();
+        let (view, vcx) = open_book(&mut cx, &mac);
+        importing(&view, vcx, &mac.jobs);
+        refuse(&mac, true);
+        vcx.executor().set_block_on_ticks(1000..=1000);
+        // No `settle` before the stop: it lets the call run.
+        view.update_in(vcx, |v, window, cx| {
+            if is_before_the_quit {
+                rate(v, cx);
+            }
+            v.request_quit(window, cx);
+        });
+        vcx.update(|window, cx| window.draw(cx).clear());
+        assert!(alert_open(&view, vcx));
+        *mac.slow_stop.lock().unwrap() = Some(vcx.executor());
+        let quit = bounds(vcx, "quit-alert-quit").center();
+        click_before_the_calls(vcx, quit);
+        assert!(view.read_with(vcx, |v, _| v.state.quit.stopping));
+        let before = message(&view, vcx).unwrap_or_default();
+        assert!(!before.contains("rating"), "the refusal comes later");
+        if !is_before_the_quit {
+            view.update_in(vcx, |v, _, cx| rate(v, cx));
+        }
+        settle(vcx);
+        assert_eq!(vcx.cx.quits(), 0, "before the quit: {is_before_the_quit}");
+        assert_eq!(
+            message(&view, vcx).as_deref(),
+            Some("The rating of Middlemarch was not saved. The disk is full.")
+        );
+        quit_with_check_in(1000, vcx);
+        assert_eq!(vcx.cx.quits(), 1, "the next quit goes on");
+    }
+}
+
+/// `simulate_click` lets each open call run.
+fn click_before_the_calls(vcx: &mut VisualTestContext, position: gpui::Point<gpui::Pixels>) {
+    vcx.update(|window, cx| {
+        let down = gpui::MouseDownEvent {
+            position,
+            modifiers: gpui::Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count: 1,
+            first_mouse: false,
+        };
+        window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+        let up = gpui::MouseUpEvent {
+            position,
+            modifiers: gpui::Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count: 1,
+        };
+        window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+    });
 }

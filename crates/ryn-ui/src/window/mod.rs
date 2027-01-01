@@ -700,6 +700,8 @@ impl LibraryWindow {
                 self.focus_book(&comic.focus_handle(cx), window);
             }
             let focus = comic.read(cx).root_focus();
+            let has_focus = self.toast_has_focus(window, cx);
+            comic.update(cx, |comic, _| comic.toast_has_focus = has_focus);
             let root = div().relative().size_full().child(comic);
             return self.over_book(root, &focus, t, window, top, cx);
         }
@@ -708,6 +710,8 @@ impl LibraryWindow {
                 self.focus_book(&reader.focus_handle(cx), window);
             }
             let focus = reader.focus_handle(cx);
+            let has_focus = self.toast_has_focus(window, cx);
+            reader.update(cx, |reader, _| reader.toast_has_focus = has_focus);
             let root = div()
                 .relative()
                 .size_full()

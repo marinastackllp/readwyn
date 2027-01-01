@@ -788,7 +788,13 @@ impl LibraryWindow {
         result: ApiResult<()>,
         cx: &mut Context<Self>,
     ) {
-        match self.state.apply_field_change(&asked, result) {
+        let shows_refusal = self.shows_refusal_of_quit();
+        let refused = self.state.refused_field_changes();
+        let applied = self.state.apply_field_change(&asked, result);
+        if self.state.refused_field_changes() != refused {
+            self.field_change_refused(shows_refusal, cx);
+        }
+        match applied {
             FieldChangeApplied::Confirmed => {
                 self.book_changed(String::new(), asked.change.said(), asked.reread, cx)
             }
