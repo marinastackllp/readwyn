@@ -75,15 +75,170 @@ fn an_error_toast_says_the_message_as_an_error() {
 fn the_error_of_a_load_that_no_person_asked_for_keeps_the_error_that_shows() {
     let mut notices = Notices::default();
     notices.info("Saved.");
-    notices.error_too("The list failed.");
-    assert_eq!(notices.message.as_deref(), Some("The list failed."));
     notices.error("Your place was not saved.");
+    assert_eq!(
+        notices.message.as_deref(),
+        Some("Your place was not saved.")
+    );
     let both = "Your place was not saved. The list failed.";
     for time in ["first", "again"] {
-        notices.error_too("The list failed.");
+        notices.error("The list failed.");
         assert_eq!(notices.message.as_deref(), Some(both), "{time}");
         assert!(notices.is_error, "{time}");
     }
+}
+
+fn shown(notices: &Notices) -> (Option<&str>, bool) {
+    (notices.message.as_deref(), notices.is_error)
+}
+
+const RATING: &str = "The rating was not saved.";
+const SHELF: &str = "The shelf was not saved.";
+
+#[test]
+fn an_information_covers_a_failure_only_for_its_time() {
+    let mut notices = Notices::default();
+    notices.error(RATING);
+    notices.info("Copied.");
+    assert_eq!(shown(&notices), (Some("Copied."), false));
+    notices.message = None;
+    assert!(notices.show_covered());
+    assert_eq!(shown(&notices), (Some(RATING), true));
+
+    notices.info("Copied.");
+    notices.error(SHELF);
+    let both = format!("{RATING} {SHELF}");
+    assert_eq!(shown(&notices), (Some(both.as_str()), true));
+    notices.message = None;
+    assert!(!notices.show_covered(), "the user dismissed both");
+    notices.error(SHELF);
+    assert_eq!(shown(&notices), (Some(SHELF), true));
+}
+
+#[test]
+fn a_new_try_of_a_step_ends_only_the_failure_of_that_step() {
+    for worked in [true, false] {
+        let mut notices = Notices::default();
+        notices.error(RATING);
+        notices.begin_busy("Copying");
+        notices.end_busy("Copying");
+        notices.error("The book was not copied. The device is full.");
+        notices.uncover();
+        notices.begin_busy("Copying");
+        notices.end_busy("Copying");
+        if worked {
+            notices.info("Copied.");
+            notices.uncover();
+            notices.message = None;
+            assert!(notices.show_covered());
+            assert_eq!(shown(&notices), (Some(RATING), true));
+        } else {
+            notices.error("The book was not copied. The device is gone.");
+            let both = format!("{RATING} The book was not copied. The device is gone.");
+            assert_eq!(shown(&notices), (Some(both.as_str()), true));
+        }
+    }
+}
+
+/// `mark` is "not duplicates" that fails. The fix of the names after it has the same busy line.
+fn after_a_mark(fix_works: bool) -> (ViewState, String) {
+    let mut state = ViewState::default();
+    let saving = ryn_text::text!("health-screen-saving");
+    let (mark, fix) = (
+        Step::of(saving, Place::App, "mark"),
+        Step::of(saving, Place::App, "fix"),
+    );
+    let not_marked = |reason: &str| ryn_text::text!("health-mark-not-changed", reason = reason);
+    state.begin_call(Some(mark.clone()));
+    let full = Err(ApiError::other("The disk is full."));
+    state.finish_call::<()>(Some(mark), not_marked, full);
+    state.notices.uncover();
+    let of_mark = not_marked("The disk is full.");
+    assert_eq!(state.notices.message.as_ref(), Some(&of_mark));
+    state.begin_call(Some(fix.clone()));
+    state.end_call(Some(fix));
+    if fix_works {
+        state.notices.info("Fixed 2 books.");
+    } else {
+        state.notices.error("The names were not fixed.");
+    }
+    state.notices.uncover();
+    (state, of_mark)
+}
+
+/// The information of the reply waits behind the error, so it does not end the failure.
+#[test]
+fn a_new_try_that_works_ends_its_failure_without_a_message_or_with_one_that_waits() {
+    for waits in [false, true] {
+        for step in [
+            Step::of("Copying", Place::App, 1),
+            Step::quiet("rating", Place::App, 1),
+        ] {
+            let mut state = ViewState::default();
+            for works in [false, true] {
+                state.notices.begin_busy("Syncing");
+                state.begin_call(Some(step.clone()));
+                state.end_call(Some(step.clone()));
+                if !works {
+                    state.notices.error(RATING);
+                } else if waits {
+                    state.notices.hold(Wait::Kept);
+                    state.notices.info("Copied.");
+                }
+                state.notices.uncover();
+                let shown = state.notices.message.as_deref();
+                assert_eq!(shown == Some(RATING), !works, "{step:?} {waits}");
+                state.notices.end_busy("Syncing");
+                state.notices.uncover();
+            }
+        }
+    }
+}
+
+#[test]
+fn a_step_with_the_same_busy_line_and_another_target_ends_no_failure() {
+    let (state, of_mark) = after_a_mark(false);
+    let both = format!("{of_mark} The names were not fixed.");
+    assert_eq!(state.notices.message, Some(both));
+
+    let (mut state, of_mark) = after_a_mark(true);
+    state.notices.message = None;
+    assert!(state.notices.show_covered());
+    assert_eq!(state.notices.message, Some(of_mark));
+}
+
+#[test]
+fn a_dismiss_ends_the_failures_that_show_and_then_the_others_show() {
+    let mut notices = Notices::default();
+    for failure in ["A.", "B.", "C.", "D.", "E."] {
+        notices.error(failure);
+    }
+    let since = notices.failures_shown_since();
+    assert!(since.is_some());
+    assert_eq!(
+        shown(&notices),
+        (Some("A. B. C. And 2 more problems."), true)
+    );
+    notices.message = None;
+    assert!(notices.show_covered());
+    assert_eq!(shown(&notices), (Some("D. E."), true));
+    assert_eq!(notices.failures_shown_since(), since);
+    notices.message = None;
+    assert!(!notices.show_covered());
+    notices.error("F.");
+    assert_eq!(shown(&notices), (Some("F."), true));
+    assert_ne!(notices.failures_shown_since(), since);
+}
+
+#[test]
+fn a_failure_that_ends_by_itself_leaves_the_others() {
+    let mut notices = Notices::default();
+    notices.error(RATING);
+    notices.error("The list failed.");
+    notices.end_error("The list failed.");
+    assert_eq!(shown(&notices), (Some(RATING), true));
+    notices.end_error(RATING);
+    assert_eq!(notices.message, None);
 }
 
 #[test]

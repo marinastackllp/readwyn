@@ -1,6 +1,7 @@
 use ryn_api::{ApiError, PairedMac, PairingCode, ServerStatus};
 
 use super::*;
+use crate::settings::notices::Setting;
 use crate::settings::state::Tab;
 
 #[test]
@@ -25,13 +26,22 @@ fn a_request_has_the_level_of_its_menu_or_of_a_request() {
 fn a_refused_answer_shows_its_message() {
     let mut state = SettingsState::default();
     state.answer_asked(Answered::pairing(&air_request(), true, Level::Reading));
-    state.apply_answer(Err(ApiError::invalid("Another request came.")));
-    assert_eq!(state.message.as_deref(), Some("Another request came."));
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
+    state.apply_answer(&answer, Err(ApiError::invalid("Another request came.")));
+    assert_eq!(
+        state.notices.message().as_deref(),
+        Some("Another request came.")
+    );
     assert_eq!(state.answer_spoken(), None);
 
     let mut state = SettingsState::default();
-    state.apply_answer(Ok(()));
-    assert_eq!(state.message, None);
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
+    state.apply_answer(&answer, Ok(()));
+    assert_eq!(state.notices.message(), None);
 }
 
 #[test]
@@ -47,6 +57,7 @@ fn a_port_field_takes_a_port_only() {
             Some("The port is a number from 1 to 65535."),
             "{typed:?}"
         );
+        assert_eq!(state.notices.message(), None, "a typed value is no failure");
     }
 }
 
@@ -506,7 +517,10 @@ fn an_answered_request_gives_the_focus_to_its_device_once_its_row_goes() {
     state.note_answered_rows();
     assert_eq!(state.answer_focus(), None, "the row shows");
     assert_eq!(state.answer_spoken(), None, "no answer came back yet");
-    state.apply_answer(Ok(()));
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
+    state.apply_answer(&answer, Ok(()));
     assert_eq!(
         state.answer_spoken().as_deref(),
         Some("Sid’s MacBook Air is paired, with Read access.")
@@ -532,7 +546,10 @@ fn a_denied_request_gives_the_focus_to_pair_a_device() {
     let mut state = SettingsState::default();
     let request = air_request();
     state.answer_asked(Answered::pairing(&request, false, Level::Reading));
-    state.apply_answer(Ok(()));
+    let answer = state
+        .notices
+        .begin(Setting::PairRequest("a").of_this_computer());
+    state.apply_answer(&answer, Ok(()));
     state.note_answered_rows();
     assert_eq!(state.answer_focus(), Some(AnswerFocus::PairButton));
     assert_eq!(
@@ -575,7 +592,8 @@ fn the_switch_moves_at_once_and_says_that_the_server_starts() {
     state.begin_server_switch(true);
     assert!(state.server_switch_on());
     assert_eq!(state.server_switch_line(), Some("Starting…"));
-    state.apply_server_switch(Ok(()));
+    let switch = state.notices.begin(Setting::Server.of_this_computer());
+    state.apply_server_switch(&switch, Ok(()));
     state.end_server_switch();
     assert_eq!(state.server_switch_line(), Some("Starting…"));
     state.server = Some(ServerStatus {
@@ -597,10 +615,14 @@ fn a_failed_switch_shows_the_setting_and_the_message() {
         ..SettingsState::default()
     };
     state.begin_server_switch(true);
-    state.apply_server_switch(Err(ApiError::invalid("The server cannot start.")));
+    let switch = state.notices.begin(Setting::Server.of_this_computer());
+    state.apply_server_switch(&switch, Err(ApiError::invalid("The server cannot start.")));
     assert!(!state.server_switch_on());
     assert_eq!(state.server_switch_line(), None);
-    assert_eq!(state.message.as_deref(), Some("The server cannot start."));
+    assert_eq!(
+        state.notices.message().as_deref(),
+        Some("The server cannot start.")
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use super::*;
 use ryn_api::test_book_rows::numbered_row as row;
-use ryn_api::{ApiError, BookId, LibraryId};
+use ryn_api::{ApiError, BookId, Connection, LibraryId, Target};
 
 type Change = fn(&mut ViewState) -> SelectionChange;
 
@@ -48,6 +48,7 @@ fn a_refused_change_that_a_newer_one_replaces_is_not_lost() {
         let mut state = library();
         let (older, newer) = (change(&mut state), change(&mut state));
         assert!(!state.end_selection_change(&older, &refusal()));
+        assert_eq!(state.notices.message, None, "the newer one tells its end");
         assert_eq!(state.open_selection_changes(), std::slice::from_ref(&newer));
         assert!(state.end_selection_change(&newer, &refusal()));
 
@@ -60,8 +61,8 @@ fn a_refused_change_that_a_newer_one_replaces_is_not_lost() {
 }
 
 #[test]
-fn a_refused_change_is_lost_if_the_newer_one_is_of_another_field_library_or_set_of_books() {
-    let cases: [(&str, Change); 4] = [
+fn a_refused_change_is_lost_if_the_newer_one_is_of_another_field_place_or_set_of_books() {
+    let cases: [(&str, Change); 5] = [
         ("field", shelf),
         ("shelf", |state| {
             let stores = OpenStores::default();
@@ -70,6 +71,15 @@ fn a_refused_change_is_lost_if_the_newer_one_is_of_another_field_library_or_set_
         }),
         ("library", |state| {
             state.library.current = Some(LibraryId("work".into()));
+            status(state)
+        }),
+        ("computer", |state| {
+            state.server.connection = Connection {
+                target: Target::AnotherMac {
+                    address: "study:7313".into(),
+                },
+                ..Connection::this_mac("Study")
+            };
             status(state)
         }),
         ("books", |state| {
@@ -84,5 +94,25 @@ fn a_refused_change_is_lost_if_the_newer_one_is_of_another_field_library_or_set_
         let newer = other(&mut state);
         assert!(state.end_selection_change(&asked, &refusal()), "{what}");
         assert_eq!(state.open_selection_changes(), [newer], "{what}");
+    }
+}
+
+#[test]
+fn a_second_try_after_the_user_sorts_the_list_is_a_try_of_the_same_change() {
+    for change in [status as Change, shelf] {
+        for waits in [false, true] {
+            let mut state = library();
+            let first = change(&mut state);
+            if !waits {
+                assert!(state.end_selection_change(&first, &refusal()));
+            }
+            state.library.rows.reverse();
+            let second = change(&mut state);
+            if waits {
+                assert!(!state.end_selection_change(&first, &refusal()));
+            }
+            assert!(!state.end_selection_change(&second, &Ok(())));
+            assert!(!state.notices.has_failures());
+        }
     }
 }

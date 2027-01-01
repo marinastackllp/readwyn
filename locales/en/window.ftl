@@ -196,6 +196,12 @@ window-toast-undo = Undo
 # What a screen reader hears of a held toast: its text, and that it can be undone.
 # "Removed “Middlemarch”. Undo is in the toast."
 window-toast-held-spoken = { $text } Undo is in the toast.
+# The end of a toast, or of the line of Settings, with more than three failures.
+# $shown is the messages of the first three, each of one or more whole sentences.
+window-toast-more-failures = { $more ->
+    [one] { $shown } And 1 more problem.
+   *[other] { $shown } And { $more } more problems.
+}
 # What a screen reader hears while the file chooser of the system opens: on Linux it takes
 # seconds to show.
 window-chooser-opens = Opening the file chooser…

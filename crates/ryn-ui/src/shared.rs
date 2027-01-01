@@ -8,10 +8,12 @@ use ryn_api::{
 use ryn_view::book::BookTarget;
 use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::edit::watched::WatchedBackend;
+use ryn_view::failure::Try;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 use ryn_view::settings::actions::AppearanceStore;
+use ryn_view::settings::notices::SettingsNotices;
 use ryn_view::store_order::{StoreOrder, StoreRead};
 use ryn_view::sync::option_orders::DeviceOptionOrders;
 
@@ -47,7 +49,7 @@ pub enum Change {
     BookmarkNotStored(String),
     WordNotStored(String),
     SettingNotStored(String),
-    VoiceOfSettingsNotStored(String),
+    VoiceOfSettingsNotStored(Try, String),
     PlaceNotStored(String),
     Languages,
 }
@@ -161,6 +163,15 @@ pub fn store_orders(cx: &mut App) -> &StoreOrders {
 
 /// The wait before the next read, after a read that missed the last choice of the user.
 pub const READ_AGAIN_AFTER: Duration = Duration::from_millis(500);
+
+#[derive(Default)]
+struct AppSettingsNotices(SettingsNotices);
+
+impl Global for AppSettingsNotices {}
+
+pub fn settings_notices(cx: &mut App) -> SettingsNotices {
+    cx.default_global::<AppSettingsNotices>().0.clone()
+}
 
 #[derive(Default)]
 struct AppAppearance(AppearanceStore);

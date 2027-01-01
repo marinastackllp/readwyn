@@ -1,6 +1,8 @@
 use crate::sheet::SyncFirstAnswer;
 use ryn_api::devices::KnownDevice;
+use ryn_view::failure::Place;
 use ryn_view::settings::backups::{self, BackupRow};
+use ryn_view::sync::DeviceIdentity;
 
 use super::*;
 
@@ -13,6 +15,19 @@ fn connected_mark(t: &Theme) -> Div {
     // name instead.
     mark.style().align_self = Some(gpui::AlignItems::Center);
     mark
+}
+
+/// Without a key, the options are the defaults.
+pub(crate) fn device_options_try(
+    key: Option<&str>,
+    before: &DeviceOptions,
+    now: &DeviceOptions,
+) -> Try {
+    let of = match key {
+        Some(key) => format!("device-options-of-{key:?}"),
+        None => "device-options".to_owned(),
+    };
+    Try::of_fields(&of, Place::App, &stored_fields(before), stored_fields(now))
 }
 
 impl SettingsWindow {
@@ -315,6 +330,7 @@ impl SettingsWindow {
         self.state.on_connect = action;
         let turn = shared::store_orders(cx).on_connect.next();
         self.save(
+            Setting::OnDeviceConnect,
             Touched::default(),
             turn,
             Some(Change::EreaderOptions),
@@ -330,10 +346,11 @@ impl SettingsWindow {
             self.load_ereader_options(cx);
             return;
         }
-        self.state.device_options = options;
+        let before = std::mem::replace(&mut self.state.device_options, options);
         shared::publish(Change::DefaultOptions(options), cx);
         let turn = shared::store_orders(cx).device_options.defaults.next();
         self.save(
+            device_options_try(None, &before, &options),
             Touched::device_options(None),
             turn,
             Some(Change::EreaderOptions),
@@ -434,6 +451,7 @@ impl SettingsWindow {
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.call(
+                        Setting::BackupsFolder,
                         |reason| {
                             ryn_text::text!("settings-ereaders-backups-not-shown", reason = reason)
                         },
@@ -562,21 +580,26 @@ impl SettingsWindow {
         };
         window.focus(&self.focus);
         let asked = request.clone();
+        let target = &request.target;
+        let device = DeviceIdentity::of(target.key.as_deref(), &target.mount);
+        let tried = self.begin_try(Setting::Restore(&request.backup, device));
+        let closed = tried.clone();
         self.run_past_close(
             cx,
             move |backend| Some(backups::restore(backend, &asked)),
             move |view, reply, cx| {
-                if let Some(message) = view.state.backups.apply_restore(
+                match view.state.backups.apply_restore(
                     &request,
                     reply,
                     ryn_api::Timestamp::now(),
                     ryn_api::local_offset,
                 ) {
-                    view.state.message = Some(message);
+                    Some(message) => view.refused(&tried, &message),
+                    None => tried.saved(),
                 }
                 shared::publish(Change::Ereaders, cx);
             },
-            |reply| after_close_always(already_said, reply, Change::Ereaders),
+            move |reply| after_close_always(&closed, already_said, reply, Change::Ereaders),
         );
         cx.notify();
     }

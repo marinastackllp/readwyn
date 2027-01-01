@@ -230,6 +230,8 @@ impl SettingsWindow {
     }
 
     pub(super) fn add_speak_language(&mut self, language: String, cx: &mut Context<Self>) {
+        let tried = self.begin_try(Setting::SpeakLanguage(&language));
+        let closed = tried.clone();
         let store = listen::begin_add_language(&shared::open_stores(cx), language);
         self.run_past_close(
             cx,
@@ -237,37 +239,42 @@ impl SettingsWindow {
                 let stored = store.store(backend);
                 Some(stored.map(|()| listen::load_speak(backend, None)))
             },
-            |view, reply, _| {
-                if let Some(speak) = view.take_result(voices_not_loaded, reply.flatten()) {
+            move |view, reply, _| {
+                if let Some(speak) = view.take_result(&tried, voices_not_loaded, reply.flatten()) {
                     view.state.apply_speak(speak);
                 }
             },
-            |reply| after_close(voices_not_loaded, reply, |_| None),
+            move |reply| after_close(&closed, voices_not_loaded, reply, |_| None),
         );
     }
 
     fn play_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.state.speak_sample.toggle(&voice) {
             Sample::Stop => self.call(
+                Setting::StopSample,
                 |reason| ryn_text::text!("listen-sample-not-stopped", reason = reason),
                 cx,
                 listen::stop_sample,
                 |_, (), _| {},
             ),
-            Sample::Play(run) => self.run_past_close(
-                cx,
-                move |backend| {
-                    let played = listen::play_sample(backend, &voice);
-                    Some(played.map_err(not_done(|reason| {
-                        ryn_text::text!("listen-sample-not-played", reason = reason)
-                    })))
-                },
-                move |view, result, _| {
-                    view.state.speak_sample.ended(run);
-                    view.take_result(already_said, result);
-                },
-                |reply| after_close(already_said, reply, |()| None),
-            ),
+            Sample::Play(run) => {
+                let tried = self.begin_try(Setting::PlaySample(&voice));
+                let closed = tried.clone();
+                self.run_past_close(
+                    cx,
+                    move |backend| {
+                        let played = listen::play_sample(backend, &voice);
+                        Some(played.map_err(not_done(|reason| {
+                            ryn_text::text!("listen-sample-not-played", reason = reason)
+                        })))
+                    },
+                    move |view, result, _| {
+                        view.state.speak_sample.ended(run);
+                        view.take_result(&tried, already_said, result);
+                    },
+                    move |reply| after_close(&closed, already_said, reply, |()| None),
+                )
+            }
         }
         cx.notify();
     }
@@ -286,6 +293,7 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let pack = pack.clone();
                     this.call(
+                        Setting::VoicesDownload(&pack.clone()),
                         voices_not_loaded,
                         cx,
                         move |backend| listen::download_pack(backend, &pack, None),
@@ -299,6 +307,7 @@ impl SettingsWindow {
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let pack = pack.clone();
                         this.call(
+                            Setting::VoicesStop(&pack.clone()),
                             voices_not_loaded,
                             cx,
                             move |backend| listen::stop_pack(backend, &pack, None),

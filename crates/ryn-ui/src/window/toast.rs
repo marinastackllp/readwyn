@@ -13,6 +13,7 @@ const REMOTE_STATUS_KEY: u64 = 0x7265_6d6f_7465_0000;
 const PAIR_STATUS_KEY: u64 = 0x7061_6972_0000_0000;
 const OPENED_STATUS_KEY: u64 = 0x6f70_656e_6564_0000;
 const SOURCE_STATUS_KEY: u64 = 0x736f_7572_6365_0000;
+const TOAST_KEY: u64 = 0x746f_6173_7400_0000;
 
 pub(crate) type Measured = std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>;
 
@@ -382,9 +383,28 @@ impl LibraryWindow {
     }
 
     pub fn dismiss_message(&mut self, cx: &mut Context<Self>) {
+        let seq = self.desk.message_seq;
+        if let Some(comic) = &self.comic
+            && let Some(error) = self.state.undo_error(seq)
+        {
+            comic.update(cx, |comic, cx| {
+                comic.state.notices.end_of_window(error);
+                cx.notify();
+            });
+        }
         self.drop_message(cx);
+        self.show_what_waits(cx);
+    }
+
+    /// After the end of a message, or of the book over the window.
+    pub(crate) fn show_what_waits(&mut self, cx: &mut Context<Self>) {
         self.show_waiting_undo(cx);
         self.show_hidden_message(cx);
+    }
+
+    pub(crate) fn end_error(&mut self, error: &str, cx: &mut Context<Self>) {
+        self.state.notices.end_error(error);
+        cx.notify();
     }
 
     /// Call it after each end of a busy line: the time of a message starts when it shows.
@@ -394,12 +414,17 @@ impl LibraryWindow {
             && self.message_stays_hidden();
         if self.state.notices.uncover() || starts_again {
             self.hide_message_later(self.desk.message_seq, cx);
-        } else if self.state.notices.show_covered() {
+        } else if !self.holds_failures() && self.state.notices.show_covered() {
             self.message_shown(cx);
         }
     }
 
-    pub(crate) fn drop_message(&mut self, cx: &mut Context<Self>) {
+    /// The user sees them only after the book closes, and an Undo that waits shows before them.
+    fn holds_failures(&self) -> bool {
+        self.under_reader() && self.state.notices.has_failures()
+    }
+
+    fn drop_message(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         self.state.notices.message = None;
         self.state.undos.toast_ended();
@@ -407,6 +432,11 @@ impl LibraryWindow {
             self.refresh(cx);
         }
         cx.notify();
+    }
+
+    pub(crate) fn drop_message_for_undo(&mut self, cx: &mut Context<Self>) {
+        self.state.notices.end_for_undo();
+        self.drop_message(cx);
     }
 
     pub(crate) fn show_waiting_undo(&mut self, cx: &mut Context<Self>) {
@@ -424,7 +454,7 @@ impl LibraryWindow {
             && self.state.undo_offered(self.desk.message_seq)
             && self.state.undos.hold()
         {
-            self.drop_message(cx);
+            self.drop_message_for_undo(cx);
         }
     }
 
@@ -800,7 +830,7 @@ impl LibraryWindow {
     ) -> Option<AnyElement> {
         self.follow_hidden_toast(window, cx);
         let held = self.render_held_toasts(t, window, cx);
-        let refused = self.render_refused_notes(t, cx);
+        let refused = self.render_refused_notes(t, window, cx);
         let message = self.render_message_toast(t, window, cx);
         if held.is_empty() && refused.is_none() && message.is_none() {
             return None;
@@ -809,24 +839,12 @@ impl LibraryWindow {
             || (self.state.screen == Screen::BookSources
                 && !self.state.book_sources.selection.is_empty());
         let bar = selecting.then(|| self.many.bar.height());
-        let spot = match toast_spot(over_sheet, bar) {
-            ToastSpot::Top(top) => div().top(px(top)),
-            ToastSpot::Bottom(bottom) => div().bottom(px(bottom)),
-        };
-        let row = |toast: AnyElement| div().flex().justify_center().child(toast);
+        let left = crate::window::sidebar_width(f32::from(window.viewport_size().width));
         Some(
-            spot.absolute()
-                .left(px(crate::window::sidebar_width(f32::from(
-                    window.viewport_size().width,
-                ))))
-                .right_0()
-                .px(px(TOAST_MARGIN))
-                .flex()
-                .flex_col()
-                .gap(px(crate::window::toast_stack::TOAST_GAP))
-                .children(refused.map(row))
-                .children(held.into_iter().map(row))
-                .children(message.map(|toast| row(toast.into_any_element())))
+            toast_place(toast_spot(over_sheet, bar), left)
+                .children(refused.map(toast_row))
+                .children(held.into_iter().map(toast_row))
+                .children(message.map(toast_row))
                 .into_any_element(),
         )
     }
@@ -852,13 +870,6 @@ impl LibraryWindow {
         self.desk
             .toast_focused
             .set(self.focus.toast.contains_focused(window, cx));
-        const PAD_LEFT: f32 = 14.;
-        const PAD: f32 = 8.;
-        const GAP: f32 = 12.;
-        const DISMISS: f32 = 68.;
-        const METER: f32 = crate::import::progress::ADD_METER_WIDTH;
-        let body = &t.text.body;
-        let edge = t.sheet_edge.map_or(0., |e| e.width);
         let undo = (!busy).then(|| self.toast_undo(t, cx)).flatten();
         let reveal = (!busy).then(|| self.toast_reveal(t, cx)).flatten();
         let eject = (!busy && self.state.eject_offered()).then(|| {
@@ -874,7 +885,6 @@ impl LibraryWindow {
                 }))
         });
         let offers = eject.is_some();
-        let marked = error && crate::a11y::shapes(cx);
         // While the tabs of the review wait for the device, the tab has the focus, and Orca would
         // say "Reading the device…" in place of the tab.
         let quiet = busy
@@ -884,123 +894,43 @@ impl LibraryWindow {
                 .dialog
                 .as_ref()
                 .is_some_and(|d| d.turning.is_some());
-        let spoken = if quiet {
-            gpui::A11y::hidden()
-        } else {
-            gpui::A11y::new(if error {
-                gpui::Role::Alert
-            } else {
-                gpui::Role::Status
-            })
-            .label(if marked {
-                format!("{} {text}", ryn_text::text!("window-toast-error"))
-            } else {
-                text.to_string()
-            })
-            .live(if error {
-                gpui::Live::Assertive
-            } else {
-                gpui::Live::Polite
-            })
+        let buttons = [
+            undo.map(|undo| (60., toast_button(&self.focus.toast_undo, undo))),
+            reveal.map(|reveal| (110., toast_button(&self.focus.toast_reveal, reveal))),
+            eject.map(|eject| (120., toast_button(&self.focus.toast_eject, eject))),
+        ];
+        let toast = ToastBox {
+            text: text.into(),
+            error,
+            busy,
+            checked,
+            quiet,
+            given: None,
+            meter,
+            buttons: buttons.into_iter().flatten().collect(),
         };
-        let parts = if busy { 0. } else { GAP + DISMISS }
-            + if checked { 16. + GAP } else { 0. }
-            + if undo.is_some() { 60. + GAP } else { 0. }
-            + if reveal.is_some() { 110. + GAP } else { 0. }
-            + if offers { 120. + GAP } else { 0. }
-            + if marked { 64. + GAP } else { 0. }
-            + if meter.is_some() { METER + GAP } else { 0. };
-        // A longer text gets the full width, so that the toast measures its height at that width.
-        let long = !ui::fits(
-            window,
-            &text,
-            body.family,
-            body.size,
-            body.weight,
-            TOAST_WIDTH - PAD_LEFT - PAD - 2. * edge - parts,
-        );
+        let view = cx.entity().downgrade();
+        let close = move |window: &mut Window, cx: &mut App| {
+            let _ = view.update(cx, |this, cx| this.close_toast(window, cx));
+        };
         Some(
-            ui::menu_list(t, "toast")
-                .debug_selector(|| "toast".into())
-                .track_focus(&self.focus.toast)
-                // The toast goes with the click, and a focus on it would go too.
-                .on_any_mouse_down(|_, window, _| window.prevent_default())
-                .no_tab()
+            toast
+                .render(
+                    t,
+                    window,
+                    cx,
+                    &self.focus.toast,
+                    &self.focus.toast_dismiss,
+                    close,
+                )
                 .on_hover(cx.listener(|this, hovered: &bool, _, _| {
                     this.desk.toast_hovered.set(*hovered);
                 }))
-                .a11y(spoken)
-                .flex_row()
-                .items_center()
-                .gap(px(GAP))
-                .min_w_0()
-                .max_w(px(TOAST_WIDTH))
-                .when(long, |d| d.w(px(TOAST_WIDTH)))
-                .rounded(px(12.))
-                .pl(px(PAD_LEFT))
-                .pr(px(if busy { PAD_LEFT } else { PAD }))
-                .py(px(PAD))
-                .when(busy, |d| d.py(px(12.)))
-                .when(error && !marked, |d| d.text_color(c(t.colors.negative)))
-                .when(marked, |d| {
-                    d.child(
-                        div()
-                            .a11y(not_live())
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(c(t.colors.negative))
-                            .child(icon(Icon::Error, 16., c(t.colors.negative)))
-                            .child(ryn_text::text!("window-toast-error")),
-                    )
-                })
-                .when(checked, |d| {
-                    d.child(
-                        icon(Icon::Check, 16., c(t.colors.positive))
-                            .debug_selector(|| "toast-check".into()),
-                    )
-                })
-                .child(
-                    div()
-                        .a11y(not_live())
-                        .debug_selector(|| "toast-text".into())
-                        .flex_1()
-                        .min_w_0()
-                        .child(text),
-                )
-                .children(meter.map(|m| div().flex_none().a11y(not_live()).child(m)))
-                .children(undo.map(|undo| toast_button(&self.focus.toast_undo, undo)))
-                .children(reveal.map(|reveal| toast_button(&self.focus.toast_reveal, reveal)))
-                .children(eject.map(|eject| toast_button(&self.focus.toast_eject, eject)))
-                .when(!busy, |d| {
-                    d.child(toast_button(
-                        &self.focus.toast_dismiss,
-                        ui::button("toast-dismiss", Kind::Ghost)
-                            .size(Size::Small)
-                            .label(ryn_text::text!("window-toast-dismiss"))
-                            .build(t)
-                            .debug_selector(|| "toast-dismiss".into())
-                            .flex_none()
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                cx.stop_propagation();
-                                this.close_toast(window, cx)
-                            })),
-                    ))
-                })
                 .when(offers, |d| {
                     d.key_context(crate::ui::MENU_CONTEXT)
                         .on_action(cx.listener(|this, _: &crate::ui::CloseMenu, window, cx| {
                             this.close_toast(window, cx)
                         }))
-                })
-                .when(!busy, |d| {
-                    d.on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.close_toast(window, cx)
-                        }),
-                    )
                 }),
         )
     }
@@ -1030,6 +960,174 @@ impl LibraryWindow {
             .flex_col()
             .overflow_hidden()
     }
+}
+
+/// The message of a window, or its busy line.
+#[derive(Default)]
+pub(crate) struct ToastBox {
+    pub text: SharedString,
+    pub error: bool,
+    pub busy: bool,
+    pub checked: bool,
+    pub quiet: bool,
+    /// A new number is a new node: a screen reader says the same message again.
+    pub given: Option<u64>,
+    pub meter: Option<AnyElement>,
+    pub buttons: Vec<(f32, Div)>,
+}
+
+impl ToastBox {
+    pub fn render(
+        self,
+        t: &Theme,
+        window: &Window,
+        cx: &App,
+        focus: &FocusHandle,
+        dismiss_focus: &FocusHandle,
+        on_dismiss: impl Fn(&mut Window, &mut App) + Clone + 'static,
+    ) -> Stateful<Div> {
+        const PAD_LEFT: f32 = 14.;
+        const PAD: f32 = 8.;
+        const GAP: f32 = 12.;
+        const DISMISS: f32 = 68.;
+        const METER: f32 = crate::import::progress::ADD_METER_WIDTH;
+        let ToastBox {
+            text,
+            error,
+            busy,
+            checked,
+            quiet,
+            given,
+            meter,
+            buttons,
+        } = self;
+        let body = &t.text.body;
+        let edge = t.sheet_edge.map_or(0., |e| e.width);
+        let marked = error && crate::a11y::shapes(cx);
+        let spoken = if quiet {
+            gpui::A11y::hidden()
+        } else {
+            let spoken = gpui::A11y::new(if error {
+                gpui::Role::Alert
+            } else {
+                gpui::Role::Status
+            })
+            .label(if marked {
+                format!("{} {text}", ryn_text::text!("window-toast-error"))
+            } else {
+                text.to_string()
+            })
+            .live(if error {
+                gpui::Live::Assertive
+            } else {
+                gpui::Live::Polite
+            });
+            match given {
+                Some(given) => spoken.key(TOAST_KEY | given),
+                None => spoken,
+            }
+        };
+        let parts = if busy { 0. } else { GAP + DISMISS }
+            + if checked { 16. + GAP } else { 0. }
+            + buttons.iter().map(|(width, _)| width + GAP).sum::<f32>()
+            + if marked { 64. + GAP } else { 0. }
+            + if meter.is_some() { METER + GAP } else { 0. };
+        // A longer text gets the full width, so that the toast measures its height at that width.
+        let long = !ui::fits(
+            window,
+            &text,
+            body.family,
+            body.size,
+            body.weight,
+            TOAST_WIDTH - PAD_LEFT - PAD - 2. * edge - parts,
+        );
+        let dismiss = on_dismiss.clone();
+        ui::menu_list(t, "toast")
+            .debug_selector(|| "toast".into())
+            .track_focus(focus)
+            // The toast goes with the click, and a focus on it would go too.
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
+            .no_tab()
+            .a11y(spoken)
+            .flex_row()
+            .items_center()
+            .gap(px(GAP))
+            .min_w_0()
+            .max_w(px(TOAST_WIDTH))
+            .when(long, |d| d.w(px(TOAST_WIDTH)))
+            .rounded(px(12.))
+            .pl(px(PAD_LEFT))
+            .pr(px(if busy { PAD_LEFT } else { PAD }))
+            .py(px(PAD))
+            .when(busy, |d| d.py(px(12.)))
+            .when(error && !marked, |d| d.text_color(c(t.colors.negative)))
+            .when(marked, |d| {
+                d.child(
+                    div()
+                        .a11y(not_live())
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(c(t.colors.negative))
+                        .child(icon(Icon::Error, 16., c(t.colors.negative)))
+                        .child(ryn_text::text!("window-toast-error")),
+                )
+            })
+            .when(checked, |d| {
+                d.child(
+                    icon(Icon::Check, 16., c(t.colors.positive))
+                        .debug_selector(|| "toast-check".into()),
+                )
+            })
+            .child(
+                div()
+                    .a11y(not_live())
+                    .debug_selector(|| "toast-text".into())
+                    .flex_1()
+                    .min_w_0()
+                    .child(text),
+            )
+            .children(meter.map(|m| div().flex_none().a11y(not_live()).child(m)))
+            .children(buttons.into_iter().map(|(_, button)| button))
+            .when(!busy, |d| {
+                d.child(toast_button(
+                    dismiss_focus,
+                    ui::button("toast-dismiss", Kind::Ghost)
+                        .size(Size::Small)
+                        .label(ryn_text::text!("window-toast-dismiss"))
+                        .build(t)
+                        .debug_selector(|| "toast-dismiss".into())
+                        .flex_none()
+                        .on_click(move |_, window, cx| {
+                            cx.stop_propagation();
+                            dismiss(window, cx)
+                        }),
+                ))
+                .on_click(move |_, window, cx| on_dismiss(window, cx))
+            })
+    }
+}
+
+/// The place of the toasts in a window. `left` is the width of the sidebar.
+pub(crate) fn toast_place(spot: ToastSpot, left: f32) -> Div {
+    let place = match spot {
+        ToastSpot::Top(top) => div().top(px(top)),
+        ToastSpot::Bottom(bottom) => div().bottom(px(bottom)),
+    };
+    place
+        .absolute()
+        .left(px(left))
+        .right_0()
+        .px(px(TOAST_MARGIN))
+        .flex()
+        .flex_col()
+        .gap(px(crate::window::toast_stack::TOAST_GAP))
+}
+
+pub(crate) fn toast_row(toast: impl IntoElement) -> Div {
+    div().flex().justify_center().child(toast)
 }
 
 pub(super) fn toast_button(focus: &FocusHandle, button: Stateful<Div>) -> Div {

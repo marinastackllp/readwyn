@@ -12,7 +12,7 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
 use ryn_view::state::Screen;
 
-fn a_kobo_that_holds(books: &[BookId], sync: Option<SyncPreview>) -> Fake {
+pub(crate) fn a_kobo_that_holds(books: &[BookId], sync: Option<SyncPreview>) -> Fake {
     let mut fake = on_the_kobo(middlemarch_on_shelves());
     fake.contents = Some(DeviceContents {
         in_library: books.to_vec(),
@@ -47,7 +47,7 @@ fn ask(
     (view, vcx, sent)
 }
 
-fn choose_send(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub(crate) fn choose_send(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
     click_on(vcx, "send-to-device-item");
 }

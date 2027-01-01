@@ -385,7 +385,11 @@ fn a_choice_that_settings_made_shows_its_error_only_there() {
     vcx.update(|window, _| window.activate_window());
     press(vcx, "tab");
     press(vcx, "right");
-    assert_eq!(times_said(&tree(vcx), "The disk is full."), 1);
+    let in_settings = names_of_role(vcx, gpui::accesskit::Role::Alert);
+    assert_eq!(
+        in_settings,
+        ["The setting was not saved. The disk is full."]
+    );
     let said = library.read_with(library_cx, |v, _| v.state.notices.message.clone());
     assert_eq!(said, None);
 }

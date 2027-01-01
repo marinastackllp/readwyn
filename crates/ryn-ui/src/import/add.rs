@@ -1,7 +1,14 @@
+use std::collections::BTreeSet;
+
 use ryn_api::AddReport;
 use ryn_view::import::AddThen;
 
 use crate::window::prelude::*;
+
+fn add_step(place: Place, files: &[PathBuf]) -> Step {
+    let files: BTreeSet<_> = files.iter().collect();
+    Step::of(ryn_text::text!("import-adding-books"), place, files)
+}
 
 impl LibraryWindow {
     pub fn add_books(&mut self, cx: &mut Context<Self>) {
@@ -33,7 +40,8 @@ impl LibraryWindow {
     }
 
     pub fn add_files(&mut self, library: LibraryId, files: Vec<PathBuf>, cx: &mut Context<Self>) {
-        self.add_with(library, false, cx, move |backend, library| {
+        let step = add_step(self.state.place_of(&library), &files);
+        self.add_with(library, step, false, cx, move |backend, library| {
             ryn_view::import::actions::add_chosen_files(backend, library, &files)
         });
     }
@@ -45,7 +53,8 @@ impl LibraryWindow {
         skipped: usize,
         cx: &mut Context<Self>,
     ) {
-        self.add_with(library, true, cx, move |backend, library| {
+        let step = add_step(self.state.place_of(&library), &files);
+        self.add_with(library, step, true, cx, move |backend, library| {
             let report = ryn_view::import::actions::add_files_then(backend, library, &files)?;
             Ok((report, skipped))
         });
@@ -54,6 +63,7 @@ impl LibraryWindow {
     fn add_with(
         &mut self,
         library: LibraryId,
+        step: Step,
         dropped: bool,
         cx: &mut Context<Self>,
         add: impl FnOnce(&dyn Backend, &LibraryId) -> ApiResult<(AddReport, usize)> + Send + 'static,
@@ -62,7 +72,7 @@ impl LibraryWindow {
         let target = library.clone();
         self.add_call(
             &target,
-            ryn_text::text!("import-adding-books"),
+            step,
             cx,
             move |backend| add(backend, &library),
             move |view, (report, skipped), cx| {
@@ -85,7 +95,7 @@ impl LibraryWindow {
     pub(crate) fn add_call<T: Send + 'static>(
         &mut self,
         library: &LibraryId,
-        busy: &str,
+        step: Step,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -97,7 +107,7 @@ impl LibraryWindow {
         }
         let held = self.held_before_add(library, cx);
         self.call(
-            Some(busy),
+            Some(step),
             |reason| ryn_text::text!("library-books-not-added", reason = reason),
             cx,
             move |backend| Ok(held.run_then(backend, work)),

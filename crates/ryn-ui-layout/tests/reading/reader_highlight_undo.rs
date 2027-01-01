@@ -579,7 +579,7 @@ fn the_undo_of_a_delete_of_a_closed_book_waits_behind_a_comic() {
     vcx.executor().advance_clock(Duration::from_secs(20));
     settle(vcx);
     let deleted = "Highlight and its note deleted.";
-    let said = comic.read_with(vcx, |c, _| c.state.notice.clone());
+    let said = comic.read_with(vcx, |c, _| c.state.notices.shown().cloned());
     assert_eq!(said, Some(Notice::info(deleted)));
     comic.update_in(vcx, |comic, _, cx| comic.close(cx));
     settle(vcx);
@@ -595,7 +595,7 @@ fn a_failed_undo_of_a_closed_book_waits_behind_a_comic() {
     let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic is open"));
 
     undo_ended(&view, vcx, Some(OFFLINE));
-    let said = comic.read_with(vcx, |c, _| c.state.notice.clone());
+    let said = comic.read_with(vcx, |c, _| c.state.notices.shown().cloned());
     assert_eq!(said, Some(Notice::failure(OFFLINE)));
     comic.update_in(vcx, |comic, _, cx| comic.close(cx));
     settle(vcx);

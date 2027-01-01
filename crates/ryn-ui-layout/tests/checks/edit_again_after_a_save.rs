@@ -89,6 +89,12 @@ impl TheLibrary {
 }
 
 impl PartialBackend for TheLibrary {
+    fn services(&self) -> ryn_api::ApiResult<Vec<ryn_api::ServiceInfo>> {
+        Ok(Vec::new())
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions::default())
+    }
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         Ok(vec![library("home", "Home library")])
     }
@@ -494,6 +500,10 @@ fn no_sheet_opens_with_old_values_if_the_load_after_a_save_fails() {
     assert_eq!(tags_of_the_sheet(&view, vcx).as_deref(), Some("sea, tea"));
 }
 
+fn after_the_failed_load() -> String {
+    format!("The details of the book did not load. the load failed {AWAY}")
+}
+
 #[test]
 fn no_sheet_opens_with_the_offline_copy_from_before_a_save() {
     let mut cx = TestAppContext::single();
@@ -503,7 +513,7 @@ fn no_sheet_opens_with_the_offline_copy_from_before_a_save() {
     library.loads(Load::Copy(before));
     open_edit(&view, vcx);
     assert_eq!(tags_of_the_sheet(&view, vcx), None);
-    assert_eq!(said(&view, vcx).as_deref(), Some(AWAY));
+    assert_eq!(said(&view, vcx), Some(after_the_failed_load()));
 
     library.loads(Load::Answers);
     open_edit(&view, vcx);
@@ -527,8 +537,8 @@ fn library_health_opens_no_sheet_with_the_offline_copy_from_before_a_save() {
         let shown = tags_of_the_sheet(&view, vcx);
         let wanted = (!saved).then_some("sea");
         assert_eq!(shown.as_deref(), wanted, "after a save: {saved}");
-        let away = said(&view, vcx).as_deref() == Some(AWAY);
-        assert_eq!(away, saved, "after a save: {saved}");
+        let wanted = saved.then(after_the_failed_load);
+        assert_eq!(said(&view, vcx), wanted, "after a save: {saved}");
     }
 }
 

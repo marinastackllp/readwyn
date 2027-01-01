@@ -12,6 +12,8 @@ pub(crate) use ryn_api::{
     Annotation, ApiResult, Appearance, Backend, BookDetail, BookId, LibraryId, ReadingStatus,
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
+use ryn_view::failure::Try;
+pub(crate) use ryn_view::failure::{Place, Step};
 pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::setting_not_saved;
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
@@ -25,6 +27,7 @@ pub(crate) use crate::comic::{ComicEvent, ComicView};
 pub(crate) use crate::input::{InputEvent, TextInput};
 pub(crate) use crate::job_notice;
 pub(crate) use crate::reader::{ReaderEvent, ReaderView};
+use crate::settings::appearance_try;
 pub(crate) use crate::shared::open_stores;
 pub(crate) use crate::sheet;
 pub(crate) use crate::theme::{self, Theme};
@@ -259,6 +262,12 @@ impl LibraryWindow {
         }));
         subscriptions
             .push(cx.observe_window_appearance(window, |_, _, cx| theme::follow_system(cx)));
+        // Whoever ends an error, what waits under it shows.
+        subscriptions.push(cx.observe_self(|this, cx| {
+            if !this.under_reader() && this.state.notices.take_ended_error() {
+                this.show_what_waits(cx);
+            }
+        }));
         let mut state = ViewState {
             appearance: theme::appearance(cx),
             ..ViewState::default()
@@ -400,18 +409,17 @@ impl LibraryWindow {
 
     pub(crate) fn call<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let shown = busy.map(str::to_owned);
-        self.state.begin_call(busy);
+        self.state.begin_call(busy.clone());
         cx.notify();
         background::run(&self.backend, cx, work, move |view, result, cx| {
             view.take_reply(cx, |view, cx| {
-                if let Some(value) = view.state.finish_call(shown.as_deref(), failed, result) {
+                if let Some(value) = view.state.finish_call(busy, failed, result) {
                     done(view, value, cx);
                 }
             })
@@ -421,17 +429,16 @@ impl LibraryWindow {
 
     pub(crate) fn call_result<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let shown = busy.map(str::to_owned);
-        self.state.begin_call(busy);
+        self.state.begin_call(busy.clone());
         cx.notify();
         background::run(&self.backend, cx, work, move |view, result, cx| {
             view.take_reply(cx, |view, cx| {
-                view.state.end_call(shown.as_deref());
+                view.state.end_call(busy);
                 done(view, result, cx);
             })
         })
@@ -440,15 +447,14 @@ impl LibraryWindow {
 
     pub(crate) fn call_in<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         failed: impl FnOnce(&str) -> String + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let shown = busy.map(str::to_owned);
-        self.state.begin_call(busy);
+        self.state.begin_call(busy.clone());
         cx.notify();
         background::run_in(
             &self.backend,
@@ -457,7 +463,7 @@ impl LibraryWindow {
             work,
             move |view, result, window, cx| {
                 view.take_reply(cx, |view, cx| {
-                    if let Some(value) = view.state.finish_call(shown.as_deref(), failed, result) {
+                    if let Some(value) = view.state.finish_call(busy, failed, result) {
                         done(view, value, window, cx);
                     }
                 })
@@ -468,6 +474,7 @@ impl LibraryWindow {
 
     pub(crate) fn store_change<T: Send + 'static>(
         &mut self,
+        step: Step,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         touched: Touched,
@@ -475,28 +482,31 @@ impl LibraryWindow {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
-        self.store_before_quit(None, failed, cx, store, done);
+        self.store_before_quit(step, failed, cx, store, done);
     }
 
     /// A newer choice holds the older one too, and its store shows how it ended.
     pub(crate) fn store_setting(
         &mut self,
+        tried: Try,
         turn: StoreTurn,
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<()>>,
     ) {
-        self.store_result_before_quit(None, cx, store, move |view, stored, _| {
-            if let Err(error) = stored
-                && turn.is_newest()
-            {
-                view.state.notices.error(error.message);
+        let tried = self.state.notices.begin_try(tried);
+        self.store_try_before_quit(cx, store, move |view, stored, _| {
+            let notices = &mut view.state.notices;
+            match stored {
+                _ if !turn.is_newest() => notices.replaced(&tried),
+                Ok(()) => notices.saved(&tried),
+                Err(error) => notices.refused(&tried, &error.message),
             }
         });
     }
 
     pub(crate) fn store_result<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         cx: &mut Context<Self>,
         store: OpenStore<T>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -517,31 +527,55 @@ impl LibraryWindow {
     /// only an open app can tell the user.
     pub(crate) fn store_result_before_quit<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        step: Step,
         cx: &mut Context<Self>,
         store: OpenStore<T>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let store = self.quit_waits_for(store, done);
+        self.await_store(Some(step), cx, store, done);
+    }
+
+    /// For a store of several fields: `done` gives the end of its `Try` to the notices.
+    pub(crate) fn store_try_before_quit<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.await_store(None, cx, store, done);
+    }
+
+    fn await_store<T: Send + 'static>(
+        &mut self,
+        step: Option<Step>,
+        cx: &mut Context<Self>,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let store = self.quit_waits_for(store, step.clone(), done);
         let run = store.clone();
-        self.call_result(
-            busy,
-            cx,
-            move |backend| run.run_with_older(backend),
-            move |view, (), cx| view.awaited_store_ended(&store, cx),
-        );
+        self.state.begin_call(step.clone());
+        cx.notify();
+        let work = move |backend: &dyn Backend| run.run_with_older(backend);
+        background::run(&self.backend, cx, work, move |view, (), cx| {
+            view.take_reply(cx, |view, cx| {
+                view.state.end_awaited_call(step.as_ref());
+                view.awaited_store_ended(&store, cx);
+            })
+        })
+        .detach();
     }
 
     /// As [`Self::call`], and a quit waits for the reply.
     pub(crate) fn store_before_quit<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        step: Step,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<T>>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        self.store_result_before_quit(busy, cx, store, move |view, reply, cx| match reply {
+        self.store_result_before_quit(step, cx, store, move |view, reply, cx| match reply {
             Ok(value) => done(view, value, cx),
             Err(error) => view.state.notices.failure(error, failed),
         });
@@ -564,7 +598,7 @@ impl LibraryWindow {
 
     pub(crate) fn store_in<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         failed: impl FnOnce(&str) -> String + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -698,6 +732,7 @@ impl LibraryWindow {
     }
 
     pub fn set_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
+        let tried = appearance_try(&theme::appearance(cx), &appearance);
         let accent_changed = self.state.apply_appearance(appearance);
         theme::apply(appearance, cx);
         if accent_changed {
@@ -712,7 +747,7 @@ impl LibraryWindow {
                 .store(|| appearances.set(backend, appearance))
                 .map_err(setting_not_saved)
         });
-        self.store_setting(turn, cx, store);
+        self.store_setting(tried, turn, cx, store);
     }
 }
 
@@ -735,7 +770,7 @@ impl Render for LibraryWindow {
 
 impl LibraryWindow {
     fn render_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        crate::a11y::apply_zoom_to(window, cx, None, gpui::size(px(960.), px(640.)));
+        crate::a11y::apply_zoom_to(window, cx, None, crate::LEAST_WINDOW);
         let t = theme::active(cx);
         self.chrome = crate::chrome::Chrome::of(window, cx);
         self.tick_pulse(window);

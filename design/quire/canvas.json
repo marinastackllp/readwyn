@@ -3499,6 +3499,26 @@
    "is_interactive": true,
    "page": "settings"
   },
+  "SettingsNotSaved.dc.html": {
+   "x": 0,
+   "y": 16978,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · a choice that was not saved",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsNotSavedLarger200.dc.html": {
+   "x": 1360,
+   "y": 16978,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Larger text 200 %, two choices that were not saved",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
   "LibraryListLarger200.dc.html": {
    "x": 5440,
    "y": 10620,

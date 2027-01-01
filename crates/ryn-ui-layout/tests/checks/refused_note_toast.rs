@@ -1,4 +1,5 @@
 use crate::common;
+use crate::toast_many_failures::four_failures;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -251,4 +252,70 @@ fn the_toast_and_its_parts_are_in_the_window(vcx: &mut VisualTestContext) -> f32
         );
     }
     f(bounds(vcx, "refused-note-text").size.height)
+}
+
+/// The note has its most lines, and the message has three failures and the number of the others.
+fn a_note_and_a_message_fit_a_small_window_together(language: &str) {
+    in_language(language);
+    let long = "A word and averyveryverylongwordwithoutaspace.\n".repeat(60);
+    let mut cx = TestAppContext::single();
+    let (view, vcx, kept) = open_refused(&mut cx, &long, (640., 400.), false);
+    update(&view, vcx, |v, _, cx| {
+        for failure in four_failures() {
+            v.state.notices.error(failure);
+        }
+        cx.notify();
+    });
+    both_rows_are_in_the_window(vcx);
+    let more = (0..9).map(|number| refused(&format!("{number} {long}")));
+    kept.lock().unwrap().extend(more);
+    poll(vcx);
+    both_rows_are_in_the_window(vcx);
+}
+
+fn both_rows_are_in_the_window(vcx: &mut VisualTestContext) {
+    the_toast_and_its_parts_are_in_the_window(vcx);
+    let (note, message) = (bounds(vcx, "refused-note"), bounds(vcx, "toast"));
+    assert!(note.bottom() <= message.top(), "{note:?} over {message:?}");
+    assert!(f(message.bottom()) <= 400., "{message:?}");
+    for part in ["toast-text", "toast-dismiss"] {
+        let part = bounds(vcx, part);
+        assert!(
+            part.is_contained_within(&message),
+            "{part:?} in {message:?}"
+        );
+    }
+}
+
+#[test]
+fn a_note_and_a_message_fit_a_small_window_together_in_english() {
+    ryn_test_rules::own_process!();
+    a_note_and_a_message_fit_a_small_window_together("en");
+}
+
+#[test]
+fn a_note_and_a_message_fit_a_small_window_together_in_german() {
+    ryn_test_rules::own_process!();
+    a_note_and_a_message_fit_a_small_window_together("de");
+}
+
+#[test]
+fn a_note_and_a_message_fit_a_small_window_together_in_tamil() {
+    ryn_test_rules::own_process!();
+    a_note_and_a_message_fit_a_small_window_together("ta");
+}
+
+#[test]
+fn a_message_takes_no_line_from_the_note_in_a_window_of_the_least_size() {
+    let long = "A word and another word.\n".repeat(60);
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_refused(&mut cx, &long, (960., 640.), false);
+    let alone = bounds(vcx, "refused-note-text").size;
+    update(&view, vcx, |v, _, cx| {
+        v.state.notices.error("The disk is full.");
+        cx.notify();
+    });
+    settle(vcx);
+    assert!(vcx.debug_bounds("toast").is_some());
+    assert_eq!(bounds(vcx, "refused-note-text").size, alone);
 }

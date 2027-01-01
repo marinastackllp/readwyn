@@ -137,6 +137,12 @@ window-toast-error = Błąd
 window-toast-dismiss = Zamknij
 window-toast-undo = Cofnij
 window-toast-held-spoken = { $text } Opcja „Cofnij” jest w powiadomieniu.
+window-toast-more-failures = { $more ->
+    [one] { $shown } I jeszcze 1 problem.
+    [few] { $shown } I jeszcze { $more } problemy.
+    [many] { $shown } I jeszcze { $more } problemów.
+   *[other] { $shown } I jeszcze { $more } problemu.
+}
 window-chooser-opens = Otwieranie okna wyboru pliku…
 window-chooser-failed = { $system ->
     [mac] Nie udało się otworzyć okna wyboru pliku. Uruchom ponownie aplikację { -brand-name }, a potem spróbuj ponownie.

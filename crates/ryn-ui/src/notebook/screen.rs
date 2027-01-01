@@ -541,7 +541,11 @@ impl LibraryWindow {
         let read = crate::shared::store_orders(cx).reader.begin_read();
         let asked = at.clone();
         self.call(
-            Some(ryn_text::text!("notebook-opening-book")),
+            Some(Step::of(
+                ryn_text::text!("notebook-opening-book"),
+                self.state.place_of(&target.library),
+                target.book,
+            )),
             |reason| ryn_text::text!("book-not-opened", reason = reason),
             cx,
             move |backend| actions::open_book_at(backend, &library, book, asked.as_ref()),

@@ -414,7 +414,9 @@ pub(crate) fn set_up_screen(
             cx.notify();
         }
         "status-stack" => view.state.library.extras.pending_peak = 5,
-        "library-offline-refused" | "library-offline-note-refused" => {}
+        "library-offline-refused"
+        | "library-offline-note-refused"
+        | "library-offline-note-and-failures" => {}
         "book-guest" | "book-guest-reading" | "book-menu-reading" | "reader-private" => {
             view.select_book(BookId(1), cx)
         }

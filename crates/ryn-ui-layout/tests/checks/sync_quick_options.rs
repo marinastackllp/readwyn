@@ -158,3 +158,42 @@ fn after_a_failed_store_each_window_shows_the_stored_options(cx: &mut TestAppCon
     );
     assert_eq!(shown_in(&view, &settings, vcx), before);
 }
+
+fn message(view: &Entity<LibraryWindow>, vcx: &VisualTestContext) -> Option<String> {
+    view.read_with(vcx, |v, _| v.state.notices.message.clone())
+}
+
+/// The e-reader of the second fake has its own options.
+fn another_option_ends_no_failure(quick: bool) {
+    for fake in [kobo_before_its_first_sync(), kobo_counts_fake()] {
+        let mut cx = TestAppContext::single();
+        let fails = fake.saves_fail.clone();
+        let (view, vcx) = open_sync(&mut cx, fake);
+        let refused = Some("The setting was not saved. The disk is full.");
+        *fails.lock().unwrap() = true;
+        press_on_the_sync_page(vcx, "Merge");
+        if quick {
+            press_on_the_sync_page(vcx, "Keep finished books");
+        }
+        settle(vcx);
+        assert_eq!(message(&view, vcx).as_deref(), refused);
+        *fails.lock().unwrap() = false;
+        press_on_the_sync_page(vcx, "Keep finished books");
+        settle(vcx);
+        assert_eq!(message(&view, vcx).as_deref(), refused);
+        press_on_the_sync_page(vcx, "Merge");
+        settle(vcx);
+        assert_eq!(message(&view, vcx), None);
+    }
+}
+
+#[test]
+fn another_option_of_an_e_reader_ends_no_failure() {
+    another_option_ends_no_failure(false);
+}
+
+/// The library refuses both with one store.
+#[test]
+fn another_option_ends_no_failure_of_an_option_that_was_chosen_with_it() {
+    another_option_ends_no_failure(true);
+}

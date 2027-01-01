@@ -126,6 +126,11 @@ window-toast-error = Erreur
 window-toast-dismiss = Fermer
 window-toast-undo = Annuler
 window-toast-held-spoken = { $text } Annuler se trouve dans la notification.
+window-toast-more-failures = { $more ->
+    [one] { $shown } Et { $more } autre problème.
+    [many] { $shown } Et { $more } autres problèmes.
+   *[other] { $shown } Et { $more } autres problèmes.
+}
 window-chooser-opens = Ouverture du sélecteur de fichiers…
 window-chooser-failed = { $system ->
     [mac] Le sélecteur de fichiers ne s’est pas ouvert. Redémarrez { -brand-name }, puis réessayez.

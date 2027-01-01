@@ -104,6 +104,9 @@ window-toast-error = 错误
 window-toast-dismiss = 关闭
 window-toast-undo = 撤销
 window-toast-held-spoken = { $text }可在提示中撤销。
+window-toast-more-failures = { $more ->
+   *[other] { $shown } 另有 { $more } 个问题。
+}
 window-chooser-opens = 正在打开文件选择器…
 window-chooser-failed = { $system ->
     [mac] 文件选择器未能打开。请重新启动 { -brand-name }，然后重试。

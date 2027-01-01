@@ -118,8 +118,8 @@ fn a_removal_that_stops_part_way_keeps_only_what_the_library_still_has() {
     let left: Vec<&str> = bookmarks.map(|b| b.id.as_str()).collect();
     assert_eq!(left, ["m2", "m4"]);
     assert_eq!(
-        state.notice,
-        Some(crate::reader::source::Notice::failure(
+        state.notices.shown(),
+        Some(&crate::reader::source::Notice::failure(
             "The Mac of the library is away."
         ))
     );
@@ -137,8 +137,8 @@ fn a_failed_change_keeps_the_bookmarks_and_shows_the_error() {
     assert!(!state.marks.busy);
     assert_eq!(state.comic.bookmarks.len(), 1);
     assert_eq!(
-        state.notice,
-        Some(crate::reader::source::Notice::failure(
+        state.notices.shown(),
+        Some(&crate::reader::source::Notice::failure(
             "The Mac of the library is away."
         ))
     );
@@ -147,8 +147,10 @@ fn a_failed_change_keeps_the_bookmarks_and_shows_the_error() {
     assert!(!state.marks.busy);
     assert_eq!(state.comic.bookmarks.len(), 1);
     assert_eq!(
-        state.notice,
-        Some(crate::reader::source::Notice::failure("No room."))
+        state.notices.shown(),
+        Some(&crate::reader::source::Notice::failure(
+            "The Mac of the library is away. No room."
+        ))
     );
 }
 

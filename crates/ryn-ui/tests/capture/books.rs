@@ -250,7 +250,8 @@ fn strip_sample(
         | "library-remove-undo"
         | "library-add-progress"
         | "library-offline-refused"
-        | "library-offline-note-refused" => "library",
+        | "library-offline-note-refused"
+        | "library-offline-note-and-failures" => "library",
         other => other,
     };
     match (screen, title) {

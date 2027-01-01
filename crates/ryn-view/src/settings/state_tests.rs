@@ -4,6 +4,7 @@ use ryn_api::server::Target;
 use ryn_api::{Attribution, LinkState, ListenAddress, Network};
 
 use super::*;
+use crate::settings::notices::{Setting, Tried};
 
 const DAY: i64 = 86_400_000;
 
@@ -809,8 +810,12 @@ fn a_reading_service_that_refused_the_access_offers_connect_again() {
     let after = |service: &str, kind: ryn_api::ErrorKind| {
         let mut state = SettingsState::default();
         state.apply_begin_connect("goodreads".into());
-        state.apply_finish_connect_failed(service, ryn_api::ApiError::new(kind, "It failed."));
-        assert_eq!(state.message.as_deref(), Some("It failed."));
+        let connect = state
+            .notices
+            .begin(Setting::FinishConnect(service).at(&Connection::default()));
+        let refused = ryn_api::ApiError::new(kind, "It failed.");
+        state.apply_finish_connect_failed(&connect, service, refused);
+        assert_eq!(state.notices.message().as_deref(), Some("It failed."));
         state.connecting
     };
     assert_eq!(after("goodreads", ryn_api::ErrorKind::NotConnected), None);

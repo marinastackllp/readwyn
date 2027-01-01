@@ -3,14 +3,18 @@ use gpui::{
 };
 use ryn_api::{Library3dSettings, LibraryId};
 use ryn_library3d::Tier;
+use ryn_view::failure::Place;
+use ryn_view::failure::Try;
 use ryn_view::library3d::state;
 use ryn_view::open_stores::Touched;
 use ryn_view::settings::actions as settings_actions;
+use ryn_view::settings::notices::Setting;
 use ryn_view::settings::state::{
     Confirm, ConfirmCall, MaterialsLine, look_speed_note, materials_line, materials_note,
     moving_note, tier_items,
 };
 
+use super::stored_fields::stored_fields;
 use super::{
     Rows, SettingsMenu, SettingsWindow, SlidBy, Slider, anchor, chosen_item, list, list_row,
     menu_button, row_text, small_button, tile,
@@ -19,6 +23,15 @@ use crate::assets::{Icon, icon};
 use crate::shared::{self, Change};
 use crate::theme::Theme;
 use crate::ui::{self, Kind, TextStyled, c};
+
+pub(crate) fn library3d_try(before: &Library3dSettings, now: &Library3dSettings) -> Try {
+    Try::of_fields(
+        "library-3d",
+        Place::App,
+        &stored_fields(before),
+        stored_fields(now),
+    )
+}
 
 impl SettingsWindow {
     pub(super) fn render_library3d(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {
@@ -139,6 +152,7 @@ impl SettingsWindow {
                     .min_w(px(84.))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.call(
+                            Setting::MaterialsStop,
                             |reason| {
                                 ryn_text::text!("shared-download-not-stopped", reason = reason)
                             },
@@ -196,10 +210,12 @@ impl SettingsWindow {
             self.load_library3d(cx);
             return;
         }
+        let tried = library3d_try(&self.state.library3d, &settings);
         self.state.apply_library3d(settings.clone());
         shared::publish(Change::Library3d(settings.clone()), cx);
         let turn = shared::store_orders(cx).library3d.next();
         self.save(
+            tried,
             Touched::default(),
             turn,
             None,

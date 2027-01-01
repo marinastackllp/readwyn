@@ -1,4 +1,5 @@
 use ryn_api::{PageTheme, PageTurn};
+use ryn_view::failure::Place;
 
 use ryn_view::reader::text::{size_number, stepped_size};
 use ryn_view::reader::turn::less_motion_fades;
@@ -30,6 +31,15 @@ impl Render for DictionaryGhost {
             .text_size(px(13.5))
             .child(self.0.clone())
     }
+}
+
+pub(crate) fn reader_try(before: &ReaderSettings, now: &ReaderSettings) -> Try {
+    Try::of_fields(
+        "reader",
+        Place::App,
+        &stored_fields(before),
+        stored_fields(now),
+    )
 }
 
 impl SettingsWindow {
@@ -652,10 +662,11 @@ impl SettingsWindow {
             self.load_reading(cx);
             return;
         }
-        self.state.reader = settings;
+        let before = std::mem::replace(&mut self.state.reader, settings);
         shared::publish(Change::Reader(settings), cx);
         let turn = shared::store_orders(cx).reader.next();
         self.save(
+            reader_try(&before, &settings),
             Touched::default(),
             turn,
             None,
@@ -817,6 +828,7 @@ impl SettingsWindow {
                             move |this, _: &ClickEvent, _, cx| {
                                 let name = name.clone();
                                 this.call(
+                                    Setting::DictionaryStop(&name.clone()),
                                     |reason| {
                                         ryn_text::text!(
                                             "shared-download-not-stopped",
@@ -877,6 +889,7 @@ impl SettingsWindow {
     ) {
         let tried = name.clone();
         self.call(
+            Setting::DictionaryDownload(&name.clone()),
             |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,
             move |backend| actions::download_dictionary(backend, &name),
@@ -898,6 +911,7 @@ impl SettingsWindow {
         };
         let turn = shared::store_orders(cx).dictionaries.next();
         self.store(
+            Setting::DictionaryOrder,
             Touched::default(),
             turn,
             None,

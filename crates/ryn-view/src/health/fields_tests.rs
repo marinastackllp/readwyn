@@ -122,3 +122,32 @@ fn a_click_survives_a_switch_of_the_library_but_goes_to_no_other_server() {
         "only the first store is open: the second click writes nothing on the other server"
     );
 }
+
+/// The library refuses the second click, and in the first run also the first one. Then the load
+/// shows the stored fields.
+#[test]
+fn a_click_during_a_refused_save_keeps_the_failure_of_the_earlier_click() {
+    let refused = || Err(ApiError::other("The disk is full."));
+    let message = "The setting was not saved. The disk is full.";
+    for first_reply in [refused(), Ok(())] {
+        let is_lost = first_reply.is_err();
+        let mut state = shows(&[COVER]);
+        let stores = OpenStores::default();
+        let first = state.toggle_health_field(&stores, PUBLISHER).unwrap();
+        state.toggle_health_field(&stores, PUBLISHED);
+        let FieldsSaved::Save(second) = state.apply_health_fields_saved(&first, first_reply) else {
+            panic!("the second click is stored");
+        };
+        state.apply_health_fields_saved(&second, refused());
+        assert_eq!(state.notices.message.as_deref(), Some(message));
+        let stored: &[DetailField] = if is_lost {
+            &[COVER]
+        } else {
+            &[COVER, PUBLISHER]
+        };
+        state.health.health = Some(counts(stored));
+        let again = state.toggle_health_field(&stores, PUBLISHED).unwrap();
+        state.apply_health_fields_saved(&again, Ok(()));
+        assert_eq!(state.notices.message.is_some(), is_lost);
+    }
+}
