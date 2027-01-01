@@ -24,6 +24,7 @@ struct Part {
     state: ReadingState,
     formats: Vec<StoredFormat>,
     place_at: Option<Timestamp>,
+    opened: Option<Timestamp>,
 }
 
 fn part(host: &dyn Host, store: &Store, book: BookId) -> ApiResult<Part> {
@@ -32,11 +33,15 @@ fn part(host: &dyn Host, store: &Store, book: BookId) -> ApiResult<Part> {
     let formats = store.cache().formats_of(book).map_err(store_error)?;
     let place = store.cache().reading_position_at(book);
     let place_at = place.map_err(store_error)?.map(|(_, at)| at);
+    let sessions = store.cache().reading_time_of(book).map_err(store_error)?;
+    // The time of a session is stored only when the book closes.
+    let opened = sessions.iter().map(|s| s.started).max().max(place_at);
     Ok(Part {
         detail,
         state,
         formats,
         place_at,
+        opened,
     })
 }
 
@@ -391,24 +396,25 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
-/// If the user opens a closed book, only the time of its progress changes, not its status.
+/// To open a closed book in the reader changes no status and starts no read.
 fn started_again(p: &Part) -> bool {
-    let state = &p.state;
-    let in_reader = p.place_at.is_some_and(|at| state.progress_at >= Some(at));
-    let after = |end| {
-        let mut starts = state.reads.iter().map(|read| read.started);
-        state.progress_at > end || starts.any(|start| start > end)
-    };
-    let started_later = |closed: &ReadRecord| {
-        let mut later = state.reads.iter().filter(|r| r.number > closed.number);
-        later.any(|read| read.started.is_some())
-    };
-    let open = state.reads.iter().any(in_progress);
-    let mut closed = state.reads.iter().filter(|read| !in_progress(read));
-    closed.any(|read| match read.finished {
-        Some(_) => open || after(read.finished),
-        // An import can give no end, and it gives no start and no place.
-        None => open || started_later(read) || (in_reader && read.started.is_none()),
+    let progress_at = p.state.progress_at;
+    let reads = &p.state.reads;
+    let last_end = reads.iter().filter_map(|read| read.finished).max();
+    let mut closed = reads.iter().filter(|read| !in_progress(read));
+    closed.any(|read| {
+        let end = read.finished;
+        let after_it = match (read.outcome, end, read.started) {
+            // A finish stores 100 %. Only an import has a finished read at 0 %.
+            (ReadOutcome::Finished, ..) => {
+                p.opened.is_some() || (end.is_some() && progress_at != end)
+            }
+            (_, Some(_), _) => p.opened.max(progress_at) > end,
+            (_, None, Some(_)) => false,
+            (_, None, None) => p.opened > last_end,
+        };
+        let mut later = reads.iter().filter(|r| r.number > read.number);
+        after_it || later.any(|r| in_progress(r) || r.started.is_some())
     })
 }
 
