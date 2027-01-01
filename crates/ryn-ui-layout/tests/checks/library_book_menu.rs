@@ -865,7 +865,8 @@ fn october_with(finished: Vec<FinishedBook>) -> ReadingStats {
         elapsed_days: 31,
         seconds: 21 * 3600,
         undated_seconds: 0,
-        bars: (0..31)
+        // A bar for each day of the month makes each frame slower.
+        bars: (0..7)
             .map(|i| StatsBar {
                 first: first.plus(i),
                 seconds: (i as u64 % 5) * 900,
@@ -987,7 +988,10 @@ fn stats_after_the_removal_of_middlemarch(cx: &mut TestAppContext) -> Finished<'
     assert_eq!(finished_books(&view, vcx), ALL_FINISHED);
     assert_eq!(figures(&view, vcx), ["3", "880"]);
     open_menu_of(&view, vcx, "Middlemarch, finished");
-    choose(vcx, "Remove from library");
+    // Fewer frames than `choose`, which the test of the only finished book has.
+    let nodes = tree(vcx);
+    let (item, _) = find_with_id(&nodes, Role::MenuItem, "Remove from library").expect("the item");
+    a11y_press(vcx, item);
     assert!(press_to(vcx, "tab", 6, Role::Button, "Remove book"));
     press(vcx, "enter");
     assert_eq!(finished_books(&view, vcx), ["Heidi", "Persuasion"]);
