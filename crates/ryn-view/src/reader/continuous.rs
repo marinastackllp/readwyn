@@ -108,7 +108,14 @@ impl ReaderModel {
 
     /// The end of the chapter and past it is on its last page: Say All of Orca puts its caret there
     /// when it ends, and the reader must not jump to the start of the spread.
-    pub fn reach(&self, chapter: u32, offset: u32, shown: &[(u32, Range<u32>)]) -> Reach {
+    pub fn reach(
+        &self,
+        chapter: u32,
+        offset: u32,
+        shown: &[(u32, Range<u32>)],
+        by: ReadBy,
+    ) -> Reach {
+        let at = ReadPoint::text(chapter, offset);
         let end = self.chapter_end(chapter).filter(|end| offset >= *end);
         let shows = |shown: &[(u32, Range<u32>)]| {
             shown.iter().any(|(c, range)| {
@@ -120,7 +127,8 @@ impl ReaderModel {
             if self.place.target().is_some() {
                 return Reach::Go;
             }
-            let scroll = |dy| self.scroll_or_jump(ReadPoint::text(chapter, offset), dy);
+            let scroll = |dy| self.scroll_or_jump(at, dy, by);
+            // A picture after the line stops a voice too, until it read the line: see `follow_voice`.
             if let Some(dy) = self.scroll_to_end(chapter, offset, ReadBy::ScreenReader) {
                 return scroll(dy);
             }
@@ -135,7 +143,7 @@ impl ReaderModel {
             return Reach::Go;
         };
         let page = self.page_of_reach(layout, chapter, offset);
-        self.reach_page(ReadPoint::text(chapter, offset), page)
+        self.reach_page(at, page, by)
     }
 
     fn page_of_reach(&self, layout: &ChapterLayout, chapter: u32, offset: u32) -> usize {
@@ -165,7 +173,7 @@ impl ReaderModel {
 
     pub fn reach_at(&self, chapter: u32, at: CursorAt, shown: &[(u32, Range<u32>)]) -> Reach {
         if let CursorAt::Line(offset) = at {
-            return self.reach(chapter, offset, shown);
+            return self.reach(chapter, offset, shown, ReadBy::ScreenReader);
         }
         let point = self.point_of(chapter, at);
         let Some((point, node)) = point.and_then(|point| Some((point, self.node_of(point)?)))
@@ -175,10 +183,10 @@ impl ReaderModel {
         if self.scrolls() {
             return self.reach_node_in_column(point, node);
         }
-        self.reach_page(point, node.page)
+        self.reach_page(point, node.page, ReadBy::ScreenReader)
     }
 
-    fn reach_page(&self, at: ReadPoint, page: usize) -> Reach {
+    fn reach_page(&self, at: ReadPoint, page: usize, by: ReadBy) -> Reach {
         let chapter = at.chapter();
         let per = self.pages.pages_per_spread().max(1);
         let start = page - page % per;
@@ -197,7 +205,7 @@ impl ReaderModel {
         }
         if start == spread.page.saturating_add(per) {
             let is_last = self.column().is_last(chapter, start + per - 1);
-            if is_last && !self.reads_on_to(at) {
+            if is_last && self.jumps_to(at, by) {
                 return Reach::Go;
             }
             Reach::Next
@@ -359,10 +367,13 @@ impl ReaderModel {
         }
     }
 
-    /// If not, the step is a jump, and a jump never finishes the book. A reading can go on before the
-    /// end of a paragraph. It skips no start of a paragraph, and no picture that it could stop on: a
-    /// caret stops on none, so only a step to a picture counts them. A place in the first line of a
-    /// paragraph does not skip its start.
+    /// Only a screen reader jumps: each step of a voice is a reading, also a skip.
+    fn jumps_to(&self, at: ReadPoint, by: ReadBy) -> bool {
+        by == ReadBy::ScreenReader && !self.reads_on_to(at)
+    }
+
+    /// If not, the step to `at` is a jump, and a jump never finishes the book. A caret stops on no
+    /// picture, so only a step to a picture counts the pictures that it skips.
     fn reads_on_to(&self, at: ReadPoint) -> bool {
         let Some(here) = self.node_of(at) else {
             return false;
@@ -374,10 +385,14 @@ impl ReaderModel {
         {
             return false;
         }
-        let is_ahead =
-            |to: &ReadPoint| held.last_read().is_some() || self.node_of(*to) < Some(here);
+        // A voice stops in a line, and a screen reader goes on with this line.
+        let is_ahead = |(to, by): &(ReadPoint, ReadBy)| {
+            let to = self.node_of(*to);
+            let goes_on = *by == ReadBy::Voice && to == Some(here);
+            held.last_read().is_some() || goes_on || to < Some(here)
+        };
         let from = match held.read_to().filter(is_ahead) {
-            Some(to) => self.node_of(to).map(NodePlace::after),
+            Some((to, _)) => self.node_of(to).map(NodePlace::after),
             None => Some(NodePlace {
                 chapter: self.column().last_chapter(),
                 page: 0,
@@ -640,15 +655,15 @@ impl ReaderModel {
         let Some(dy) = to_end.or(near.map(|(top, _)| top)) else {
             return Reach::Go;
         };
-        self.scroll_or_jump(at, dy)
+        self.scroll_or_jump(at, dy, ReadBy::ScreenReader)
     }
 
-    /// A scroll to the end finishes the book, a jump over unread nodes does not.
-    fn scroll_or_jump(&self, at: ReadPoint, dy: f32) -> Reach {
+    /// A scroll to the end finishes the book, a jump does not.
+    fn scroll_or_jump(&self, at: ReadPoint, dy: f32, by: ReadBy) -> Reach {
         let column = self.column();
         let height = self.pages.geometry.map_or(0.0, |g| g.view_height);
         let to_end = column.at_end(column.moved(self.column_place(), dy, height), height);
-        if to_end && !self.reads_on_to(at) {
+        if to_end && self.jumps_to(at, by) {
             return Reach::Go;
         }
         Reach::Scroll(dy)

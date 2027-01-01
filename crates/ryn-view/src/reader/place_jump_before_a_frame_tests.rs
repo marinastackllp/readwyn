@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::jump_to_the_end_tests::{NoMeasure, frame, layout, model, scroll_geometry, turn};
 use super::*;
 use crate::reader::bookmarks::BookmarkToggle;
-use crate::reader::continuous::Reach;
+use crate::reader::continuous::{Reach, ReadBy};
 use crate::reader::geometry;
 use crate::reader::geometry::Geometry;
 use crate::reader::layout::ChapterLayout;
@@ -241,6 +241,6 @@ fn a_bookmark_of_the_first_page_stays_while_a_jump_waits_for_its_frame() {
 fn a_reader_aloud_before_the_frame_of_a_jump_does_not_turn_from_the_first_page() {
     let mut model = reading(ReadingView::Pages);
     model.go_to(0, 65);
-    assert_eq!(model.reach(0, 25, &[]), Reach::Go);
+    assert_eq!(model.reach(0, 25, &[], ReadBy::Voice), Reach::Go);
     assert!(!model.next_spread_holds(0, 25, &NoMeasure));
 }

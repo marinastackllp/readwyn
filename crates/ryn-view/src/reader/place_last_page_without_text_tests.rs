@@ -891,6 +891,84 @@ fn a_reading_of_each_line_of_the_last_page_after_a_jump_finishes_the_book() {
     });
 }
 
+#[test]
+fn a_reading_goes_on_from_the_last_line_of_a_voice_or_a_screen_reader_but_not_after_a_jump() {
+    type Read = fn(&mut Reading, u32, u32);
+    let readings: [(&str, Read); 3] = [
+        ("a voice", |reading, _, last| {
+            reading.model.hear(1, last, Some(last + 1))
+        }),
+        ("a screen reader", |reading, _, last| {
+            _ = reading.reach(last)
+        }),
+        (
+            "a screen reader before the voice",
+            |reading, first, last| {
+                reading.reach(last);
+                reading.model.hear(1, first, Some(first + 1));
+            },
+        ),
+    ];
+    with_a_full_last_page(|opened, view, shown| {
+        let lines = opened.text_lines();
+        let before = lines[lines.len().saturating_sub(2 * shown.len())];
+        for (by, read) in readings {
+            for jumps in [false, true] {
+                let what = format!("{view:?}, {by}, jumps: {jumps}");
+                let mut reading = opened.jump_to(view, before);
+                let shown = lines.iter().filter(|line| reading.shows_text_from(**line));
+                let last = *shown.max().expect("a line");
+                read(&mut reading, before, last);
+                if jumps {
+                    reading.model.go_to_spot(Spot::text(1, before));
+                    reading.frame();
+                }
+                let next = lines.iter().find(|line| **line > last);
+                reading.reach(*next.expect("a line after it"));
+                assert!(reading.model.at_last_spread(), "{what}");
+                assert_eq!(reading.model.percent() == 100, !jumps, "{what}");
+            }
+        }
+    });
+}
+
+impl Reading {
+    fn go_back(&mut self) {
+        if self.geometry.scroll {
+            self.model.scroll_by(-self.geometry.view_height);
+        } else {
+            turn(&mut self.model, Direction::Backward);
+        }
+        self.frame();
+    }
+}
+
+#[test]
+fn a_line_that_a_screen_reader_read_after_a_jump_and_reads_again_does_not_finish_the_book() {
+    with_a_full_last_page(|opened, view, shown| {
+        for line in [shown[0], shown[shown.len() - 1]] {
+            let mut reading = opened.jump_to(view, 3 * TEXT_LENGTH);
+            reading.reach(line);
+            reading.go_back();
+            reading.reach(line);
+            assert!(reading.model.at_last_spread(), "{view:?}, {line}");
+            assert!(reading.model.percent() < 100, "{view:?}, {line}");
+        }
+    });
+}
+
+#[test]
+fn a_step_back_to_the_line_where_a_voice_stopped_finishes_the_book() {
+    with_a_full_last_page(|opened, view, shown| {
+        let mut reading = opened.jump_to(view, 3 * TEXT_LENGTH);
+        reading.model.hear(1, shown[0], Some(shown[0] + 1));
+        reading.go_back();
+        assert!(reading.model.percent() < 100, "{view:?}");
+        let reach = reading.reach(shown[0]);
+        assert_eq!(reading.model.percent(), 100, "{view:?}, {reach:?}");
+    });
+}
+
 /// `Line` and `Picture` count from the last one.
 #[derive(Debug, Clone, Copy)]
 enum Touch {

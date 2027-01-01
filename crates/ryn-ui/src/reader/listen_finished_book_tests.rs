@@ -370,7 +370,8 @@ fn a_screen_reader_that_reads_on_after_a_new_layout_keeps_a_finished_book(
         let ahead = LAST - 40;
         let reach = listening.reader.read_with(listening.cx, |reader, _| {
             let shown = reader.shown_ranges();
-            reader.model.reach(LAST_CHAPTER, ahead * 5, &shown)
+            let by = ReadBy::ScreenReader;
+            reader.model.reach(LAST_CHAPTER, ahead * 5, &shown, by)
         });
         let what = format!("{view:?}, puts the caret: {puts_caret}");
         assert_eq!(reach, Reach::Go, "{what}: the line is far");

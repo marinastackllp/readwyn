@@ -1,4 +1,5 @@
 use super::blocks::Spot;
+use super::continuous::ReadBy;
 
 /// The way to the place that shows. Until a layout knows if this is the last spread, a turn, a
 /// scroll, or the open can still read the book to its end.
@@ -33,8 +34,8 @@ pub enum PointKind {
     Picture(usize),
 }
 
-/// A node of a screen reader. A new layout keeps the point, and only the layout gives the order of
-/// two points (`spoken::node_place`).
+/// A node of a screen reader, or a place of a voice. A new layout keeps the point, and only the layout
+/// gives the order of two points (`spoken::node_place`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadPoint {
     chapter: u32,
@@ -140,8 +141,9 @@ pub struct HeldPlace {
     /// Where a screen reader read last or a key put the caret, if no other move came after it. A new
     /// layout can show a page after it, and leave no caret there.
     read_lines: Option<ReadLines>,
-    /// The end of the last `read_lines`. A turn or a scroll keeps it, a jump does not.
-    read_to: Option<ReadPoint>,
+    /// The end of the last `read_lines` or of what a voice read. A turn or a scroll keeps it, a jump
+    /// does not.
+    read_to: Option<(ReadPoint, ReadBy)>,
     /// The end that the turn of a reading on keeps, also a turn back.
     end_after_turn: Option<ReadPlace>,
     /// `read` at `ReaderPlace::back_to`.
@@ -268,7 +270,7 @@ impl HeldPlace {
         self.read_lines
     }
 
-    pub fn read_to(&self) -> Option<ReadPoint> {
+    pub fn read_to(&self) -> Option<(ReadPoint, ReadBy)> {
         self.read_to
     }
 
@@ -278,7 +280,7 @@ impl HeldPlace {
 
     pub fn keep_read_lines(&mut self, lines: ReadLines) {
         self.read_lines = Some(lines);
-        self.read_to = Some(lines.to);
+        self.read_to = Some((lines.to, ReadBy::ScreenReader));
     }
 
     pub fn end_after_turn(&self) -> Option<ReadPlace> {
@@ -362,7 +364,12 @@ impl HeldPlace {
     }
 
     /// No move: the voice read to a place that the page shows or goes to.
-    pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
+    pub fn hear(&mut self, chapter: u32, start: u32, read_to: Option<u32>) {
+        let to = ReadPoint::text(chapter, read_to.unwrap_or(start));
+        let is_behind = |last: ReadPoint| (last.chapter, last.offset) < (chapter, to.offset);
+        if self.last_read().is_none_or(is_behind) {
+            self.read_to = Some((to, ReadBy::Voice));
+        }
         if matches!(self.arrival, Arrival::Shown | Arrival::Heard { .. }) {
             self.arrival =
                 read_to.map_or(Arrival::Shown, |offset| Arrival::Heard { chapter, offset });

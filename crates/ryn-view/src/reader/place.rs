@@ -569,7 +569,7 @@ impl ReaderModel {
     }
 
     pub fn hear(&mut self, chapter: u32, start: u32, read_to: Option<u32>) {
-        self.place.held.hear(chapter, read_to);
+        self.place.held.hear(chapter, start, read_to);
         self.keep_line_of_reading(Spot::text(chapter, start));
     }
 

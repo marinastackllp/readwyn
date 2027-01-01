@@ -106,8 +106,14 @@ fn each_chapter_has_a_document_key_of_its_own() {
 #[test]
 fn a_line_of_the_spread_needs_no_turn() {
     let model = model(2);
-    assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Shown);
-    assert_eq!(model.reach(0, 39, &shown(&model)), Reach::Shown);
+    assert_eq!(
+        model.reach(0, 25, &shown(&model), ReadBy::ScreenReader),
+        Reach::Shown
+    );
+    assert_eq!(
+        model.reach(0, 39, &shown(&model), ReadBy::ScreenReader),
+        Reach::Shown
+    );
 }
 
 fn near_the_end_of_the_book(picture_after_the_text: Option<u32>) -> ReaderModel {
@@ -212,24 +218,48 @@ fn the_view_scroll_hides_the_last_line_for_a_tall_picture_only_after_the_last_wo
 #[test]
 fn a_line_of_the_next_spread_turns_forward_and_of_the_spread_before_back() {
     let model = model(2);
-    assert_eq!(model.reach(0, 40, &shown(&model)), Reach::Next);
-    assert_eq!(model.reach(0, 59, &shown(&model)), Reach::Next);
-    assert_eq!(model.reach(0, 19, &shown(&model)), Reach::Previous);
-    assert_eq!(model.reach(0, 0, &shown(&model)), Reach::Previous);
+    assert_eq!(
+        model.reach(0, 40, &shown(&model), ReadBy::ScreenReader),
+        Reach::Next
+    );
+    assert_eq!(
+        model.reach(0, 59, &shown(&model), ReadBy::ScreenReader),
+        Reach::Next
+    );
+    assert_eq!(
+        model.reach(0, 19, &shown(&model), ReadBy::ScreenReader),
+        Reach::Previous
+    );
+    assert_eq!(
+        model.reach(0, 0, &shown(&model), ReadBy::ScreenReader),
+        Reach::Previous
+    );
     let single = self::model(1);
-    assert_eq!(single.reach(0, 30, &shown(&single)), Reach::Next);
-    assert_eq!(single.reach(0, 40, &shown(&single)), Reach::Go);
+    assert_eq!(
+        single.reach(0, 30, &shown(&single), ReadBy::ScreenReader),
+        Reach::Next
+    );
+    assert_eq!(
+        single.reach(0, 40, &shown(&single), ReadBy::ScreenReader),
+        Reach::Go
+    );
 }
 
 #[test]
 fn a_far_line_and_another_chapter_go_to_their_place() {
     let mut model = model(2);
-    assert_eq!(model.reach(0, 75, &shown(&model)), Reach::Go);
-    assert_eq!(model.reach(1, 5, &shown(&model)), Reach::Go);
+    assert_eq!(
+        model.reach(0, 75, &shown(&model), ReadBy::ScreenReader),
+        Reach::Go
+    );
+    assert_eq!(
+        model.reach(1, 5, &shown(&model), ReadBy::ScreenReader),
+        Reach::Go
+    );
     let layout = model.pages.layouts[&0].clone();
     model.pages.layouts.insert(1, layout);
     assert_eq!(
-        model.reach(1, 45, &shown(&model)),
+        model.reach(1, 45, &shown(&model), ReadBy::ScreenReader),
         Reach::Go,
         "the page of the next spread, but in another chapter"
     );
@@ -249,7 +279,10 @@ fn a_line_of_the_spread_that_a_turn_goes_to_needs_no_other_turn() {
         started: Instant::now(),
         duration: Duration::from_millis(300),
     });
-    assert_eq!(model.reach(0, 45, &shown(&model)), Reach::Shown);
+    assert_eq!(
+        model.reach(0, 45, &shown(&model), ReadBy::ScreenReader),
+        Reach::Shown
+    );
 }
 
 #[test]
@@ -258,12 +291,27 @@ fn the_view_scroll_moves_to_a_near_line_that_does_not_show_and_jumps_to_a_far_on
     model.doc.settings.view = ryn_api::ReadingView::Scroll;
     model.pages.geometry.as_mut().unwrap().scroll = true;
     model.pages.chapter_heads = vec![0.0, 0.0];
-    assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Shown);
-    assert_eq!(model.reach(0, 85, &shown(&model)), Reach::Scroll(600.0));
-    assert_eq!(model.reach(0, 5, &shown(&model)), Reach::Scroll(-200.0));
-    assert_eq!(model.reach(1, 5, &shown(&model)), Reach::Go);
+    assert_eq!(
+        model.reach(0, 25, &shown(&model), ReadBy::ScreenReader),
+        Reach::Shown
+    );
+    assert_eq!(
+        model.reach(0, 85, &shown(&model), ReadBy::ScreenReader),
+        Reach::Scroll(600.0)
+    );
+    assert_eq!(
+        model.reach(0, 5, &shown(&model), ReadBy::ScreenReader),
+        Reach::Scroll(-200.0)
+    );
+    assert_eq!(
+        model.reach(1, 5, &shown(&model), ReadBy::ScreenReader),
+        Reach::Go
+    );
     model.place.held.wait_for(Some(25));
-    assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Go);
+    assert_eq!(
+        model.reach(0, 25, &shown(&model), ReadBy::ScreenReader),
+        Reach::Go
+    );
 }
 
 #[test]
@@ -328,13 +376,22 @@ fn the_end_of_the_chapter_shows_on_its_last_page() {
         chapter: 0,
         page: 8,
     };
-    assert_eq!(model.reach(0, 100, &shown(&model)), Reach::Shown);
-    assert_eq!(model.reach(0, 103, &shown(&model)), Reach::Shown);
+    assert_eq!(
+        model.reach(0, 100, &shown(&model), ReadBy::ScreenReader),
+        Reach::Shown
+    );
+    assert_eq!(
+        model.reach(0, 103, &shown(&model), ReadBy::ScreenReader),
+        Reach::Shown
+    );
     model.place.spread = SpreadRef {
         chapter: 0,
         page: 6,
     };
-    assert_eq!(model.reach(0, 100, &shown(&model)), Reach::Next);
+    assert_eq!(
+        model.reach(0, 100, &shown(&model), ReadBy::ScreenReader),
+        Reach::Next
+    );
 }
 
 #[test]
