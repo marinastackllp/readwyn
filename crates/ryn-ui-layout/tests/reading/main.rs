@@ -82,6 +82,7 @@ mod reader_stored_place;
 mod reader_text_panel;
 mod reader_toast;
 mod restart_while_importing;
+mod second_tries;
 mod speech_of_a_word;
 mod stats;
 mod switch_with_unsaved_details;

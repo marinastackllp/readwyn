@@ -174,11 +174,10 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
             cx,
             move |backend| store.run(backend),
             move |stored, cx| {
-                if let Some(stored) = stored
-                    && turn.is_newest()
-                {
-                    show_stored(settings, &tried, stored, cx);
-                }
+                let Some(stored) = stored.filter(|_| turn.is_newest()) else {
+                    return tried.replaced();
+                };
+                show_stored(settings, &tried, stored, cx);
             },
         );
     }
@@ -200,6 +199,7 @@ fn show_stored(
     match stored {
         Ok(()) => tried.saved(),
         Err(error) => {
+            tried.replaced();
             if let Some(library) = crate::library_window(cx) {
                 let _ = library.update(cx, |view, _, cx| view.error(error.message, cx));
             }

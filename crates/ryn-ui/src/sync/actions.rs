@@ -193,7 +193,7 @@ impl LibraryWindow {
         self.call_in(
             Some(Step::of(
                 ryn_text::text!("sync-ui-actions-syncing"),
-                (&library, direction, &summary.name),
+                (&library, direction, &summary.device),
             )),
             |reason| ryn_text::text!("sync-not-complete", reason = reason),
             window,

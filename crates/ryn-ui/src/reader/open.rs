@@ -181,13 +181,8 @@ impl LibraryWindow {
         }
         if reader.is_some() || comic.is_some() {
             self.focus.focus_window = true;
-            self.show_messages_after_book(cx);
+            self.show_what_waits(cx);
         }
-    }
-
-    fn show_messages_after_book(&mut self, cx: &mut Context<Self>) {
-        self.show_waiting_undo(cx);
-        self.show_hidden_message(cx);
     }
 
     fn take_reader_failures(&mut self, reader: &Entity<ReaderView>, cx: &mut Context<Self>) {
@@ -209,7 +204,7 @@ impl LibraryWindow {
                     view.watches._comic_subscription = None;
                     view.reader_closed(close, cx);
                     view.take_comic_failures(&comic, cx);
-                    view.show_messages_after_book(cx);
+                    view.show_what_waits(cx);
                 }
             }));
         if let Some(replaced) = self.comic.replace(comic) {
@@ -236,7 +231,7 @@ impl LibraryWindow {
                     view.reader_closed(close, cx);
                     view.take_reader_failures(&reader, cx);
                     view.take_reader_undos(&reader, cx);
-                    view.show_messages_after_book(cx);
+                    view.show_what_waits(cx);
                     // A comic from the desktop shows before this event of the book comes.
                     view.hold_undo_under_reader(cx);
                 }

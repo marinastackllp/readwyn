@@ -262,6 +262,12 @@ impl LibraryWindow {
         }));
         subscriptions
             .push(cx.observe_window_appearance(window, |_, _, cx| theme::follow_system(cx)));
+        // Whoever ends an error, what waits under it shows.
+        subscriptions.push(cx.observe_self(|this, cx| {
+            if !this.under_reader() && this.state.notices.take_ended_error() {
+                this.show_what_waits(cx);
+            }
+        }));
         let mut state = ViewState {
             appearance: theme::appearance(cx),
             ..ViewState::default()
@@ -487,10 +493,14 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<()>>,
     ) {
-        self.await_store(None, cx, store, move |view, stored, _| match stored {
-            Ok(()) => view.state.notices.saved(&tried),
-            Err(error) if turn.is_newest() => view.state.notices.refused(&tried, &error.message),
-            Err(_) => {}
+        let tried = self.state.notices.begin_try(tried);
+        self.store_try_before_quit(cx, store, move |view, stored, _| {
+            let notices = &mut view.state.notices;
+            match stored {
+                _ if !turn.is_newest() => notices.replaced(&tried),
+                Ok(()) => notices.saved(&tried),
+                Err(error) => notices.refused(&tried, &error.message),
+            }
         });
     }
 
@@ -525,7 +535,16 @@ impl LibraryWindow {
         self.await_store(Some(step), cx, store, done);
     }
 
-    /// Without a step, `done` ends the failure of the earlier try.
+    /// For a store of several fields: `done` gives the end of its `Try` to the notices.
+    pub(crate) fn store_try_before_quit<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.await_store(None, cx, store, done);
+    }
+
     fn await_store<T: Send + 'static>(
         &mut self,
         step: Option<Step>,
@@ -607,7 +626,6 @@ impl LibraryWindow {
     ) {
         let seq = self.desk.message_seq;
         let given = self.state.notices.given;
-        let has_shown = self.state.notices.message.is_some();
         take(self, cx);
         if self.state.notices.message.is_some()
             && self.state.notices.given != given
@@ -616,10 +634,6 @@ impl LibraryWindow {
             self.message_shown(cx);
         }
         self.show_hidden_message(cx);
-        // The failure of an earlier try ended, and no "Dismiss" shows the Undo that waits under it.
-        if has_shown {
-            self.show_waiting_undo(cx);
-        }
         cx.notify();
     }
 

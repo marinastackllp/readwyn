@@ -216,7 +216,9 @@ impl LibraryWindow {
         let title = request.title.clone();
         let asked = library.clone();
         let stores = open_stores(cx);
-        let step = Step::of(text!("omnibus-merging"), (&library, &request.books));
+        let mut books = request.books.clone();
+        books.sort();
+        let step = Step::of(text!("omnibus-merging"), (&library, books));
         let store = ryn_view::omnibus::actions::begin_merge(&stores, library, request);
         self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
             Ok(_) => {

@@ -66,6 +66,11 @@ pub(crate) struct AnnotationsDialog {
     pub(crate) said_turn: u64,
 }
 
+/// The same copy can need a sync first at its second try.
+pub(crate) fn copy_step(line: &str, target: &BookTarget, device: Option<&PathBuf>) -> Step {
+    Step::quiet("copy-to-device", (target, device)).with_line(line)
+}
+
 fn delete_step(shown: &UndoDelete) -> Step {
     Step::of(
         ryn_text::text!("book-deleting-highlight"),
@@ -930,12 +935,21 @@ impl LibraryWindow {
         );
     }
 
+    pub(crate) fn copy_step_here(&self, target: &BookTarget) -> Step {
+        let device = self.state.sync.device();
+        copy_step(
+            ryn_text::text!("book-copying-to-device"),
+            target,
+            device.map(|device| &device.mount_point),
+        )
+    }
+
     pub fn send_to_device(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.state.book_target() else {
             return;
         };
         self.call(
-            Some(Step::of(ryn_text::text!("book-copying-to-device"), &target)),
+            Some(self.copy_step_here(&target)),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::send_to_device(backend, &target),

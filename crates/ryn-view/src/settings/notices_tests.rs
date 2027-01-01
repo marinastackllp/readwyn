@@ -160,3 +160,31 @@ fn a_refused_value_that_is_refused_again_shows_only_the_new_reason() {
         .refused("The theme was not saved. No access.");
     shows(&notices, "The theme was not saved. No access.");
 }
+
+#[test]
+fn a_refused_store_keeps_the_failure_of_a_choice_that_it_replaced() {
+    let notices = SettingsNotices::default();
+    let first = notices.begin(look(("light", "10"), ("dark", "10")));
+    let second = notices.begin(look(("dark", "10"), ("dark", "12")));
+    first.replaced();
+    second.refused(DARK);
+    notices
+        .begin(look(("light", "10"), ("light", "12")))
+        .saved();
+    shows(&notices, DARK);
+    notices.begin(look(("light", "12"), ("dark", "12"))).saved();
+    shows(&notices, "");
+}
+
+#[test]
+fn a_choice_after_the_end_of_an_earlier_one_has_only_its_own_fields() {
+    let notices = SettingsNotices::default();
+    notices
+        .begin(look(("light", "12"), ("light", "10")))
+        .saved();
+    notices
+        .begin(look(("light", "10"), ("light", "12")))
+        .refused(FONT);
+    notices.begin(look(("light", "10"), ("dark", "10"))).saved();
+    shows(&notices, FONT);
+}

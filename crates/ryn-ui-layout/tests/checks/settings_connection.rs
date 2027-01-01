@@ -1,5 +1,6 @@
 use crate::common;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use common::*;
@@ -82,4 +83,51 @@ fn a_guest_without_kept_books_has_no_offline_books() {
     let mut cx = TestAppContext::single();
     let vcx = settings(&mut cx, guest_with(0));
     assert_eq!(times_said(&tree(vcx), "Offline books"), 0);
+}
+
+/// The other computer answers again, and the first change to this computer is refused.
+#[derive(Default)]
+struct AwayOnce {
+    is_checked: AtomicBool,
+    this_mac_works: AtomicBool,
+}
+
+impl PartialBackend for AwayOnce {
+    fn connection(&self) -> ApiResult<Connection> {
+        Ok(Connection {
+            state: match self.is_checked.load(Ordering::SeqCst) {
+                true => LinkState::Connected,
+                false => LinkState::Unreachable,
+            },
+            ..guest_with(0).connection.clone()
+        })
+    }
+    fn check_connection(&self) -> ApiResult<Connection> {
+        self.is_checked.store(true, Ordering::SeqCst);
+        self.connection()
+    }
+    fn use_this_mac(&self) -> ApiResult<Connection> {
+        match self.this_mac_works.load(Ordering::SeqCst) {
+            true => Ok(Connection::this_mac("Sid’s iMac")),
+            false => Err(ApiError::other("The disk is full.")),
+        }
+    }
+}
+
+#[test]
+fn a_check_of_the_connection_ends_no_failure_of_a_change_to_this_computer() {
+    let mut cx = TestAppContext::single();
+    let backend = Arc::new(AwayOnce::default());
+    let vcx = settings(&mut cx, backend.clone());
+    click_on(vcx, "from-this-mac");
+    click_on(vcx, "confirm-go");
+    assert_ne!(times_said(&tree(vcx), "The disk is full."), 0);
+    press_button(vcx, "Try again");
+    settle(vcx);
+    assert!(backend.is_checked.load(Ordering::SeqCst));
+    assert_ne!(times_said(&tree(vcx), "The disk is full."), 0);
+    backend.this_mac_works.store(true, Ordering::SeqCst);
+    click_on(vcx, "from-this-mac");
+    click_on(vcx, "confirm-go");
+    assert_eq!(times_said(&tree(vcx), "The disk is full."), 0);
 }

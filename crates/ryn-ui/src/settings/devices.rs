@@ -744,7 +744,7 @@ impl SettingsWindow {
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.call(
-                        Setting::Connection,
+                        Setting::ConnectionCheck,
                         |reason| ryn_text::text!("server-not-connected", reason = reason),
                         cx,
                         actions::check_connection,

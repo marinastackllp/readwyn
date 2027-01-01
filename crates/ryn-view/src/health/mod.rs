@@ -65,6 +65,16 @@ pub struct FixSheet {
     pub unticked: BTreeSet<usize>,
 }
 
+impl FixSheet {
+    /// Without the choices of the user in the sheet.
+    fn target(&self) -> FixRequest {
+        match self.request {
+            FixRequest::OneName { book, .. } => FixRequest::OneName { book, keep: None },
+            ref request => request.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AddReview {
     pub matches: Vec<AddMatch>,
@@ -111,6 +121,14 @@ pub struct DuplicateMergeRequest {
     pub title: String,
 }
 
+impl DuplicateMergeRequest {
+    /// Also if the user chose another one to keep.
+    pub fn books(&self) -> BTreeSet<BookId> {
+        let others = self.merge.others.iter().copied();
+        others.chain([self.merge.keep]).collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FixPreviewRequest {
     pub library: LibraryId,
@@ -120,6 +138,7 @@ pub struct FixPreviewRequest {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApplyFixRequest {
     pub library: LibraryId,
+    pub target: FixRequest,
     pub changes: Vec<FixChange>,
 }
 
@@ -553,6 +572,7 @@ impl ViewState {
         self.health.sending = true;
         Some(ApplyFixRequest {
             library,
+            target: sheet.target(),
             changes: sheet.ticked(),
         })
     }

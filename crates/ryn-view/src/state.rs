@@ -120,7 +120,9 @@ pub struct Notices {
     /// An information covers them only for its time.
     failures: crate::failure::Failures,
     failures_since: u64,
+    has_ended_error: bool,
     ended_step: Option<Step>,
+    open_tries: Vec<Try>,
     pub pending: usize,
     pub given: u64,
     pub held: crate::toasts::HeldToasts,
@@ -170,10 +172,6 @@ impl Notices {
         self.show_rest();
     }
 
-    pub fn has_failures(&self) -> bool {
-        !self.failures.is_empty()
-    }
-
     /// Over an information. False: there is no failure.
     pub fn show_failures(&mut self) -> bool {
         let text = self.failures.text();
@@ -186,6 +184,7 @@ impl Notices {
 
     fn end_dismissed(&mut self) {
         if self.message.is_none() && std::mem::take(&mut self.is_error) {
+            self.has_ended_error = true;
             self.failures.dismiss_shown();
         }
     }
@@ -195,6 +194,10 @@ impl Notices {
     pub fn reply_of(&mut self, step: Step) {
         self.failures.try_again(&step);
         self.ended_step = Some(step);
+    }
+
+    pub fn has_failures(&self) -> bool {
+        !self.failures.is_empty()
     }
 
     /// The same value means that the failures never all ended between the two calls.
@@ -211,6 +214,7 @@ impl Notices {
         self.failures.next_comes();
         self.message = None;
         self.is_error = false;
+        self.has_ended_error = false;
     }
 
     /// For a failure that waits with its Undo while another message shows.
@@ -222,9 +226,20 @@ impl Notices {
     }
 
     pub fn end_error(&mut self, error: &str) {
+        self.end_failures(|failures| failures.end(error));
+    }
+
+    /// The window sees an error that ends here with [`Self::take_ended_error`].
+    fn end_failures(&mut self, end: impl FnOnce(&mut crate::failure::Failures)) {
         self.end_dismissed();
-        self.failures.end(error);
+        end(&mut self.failures);
         self.show_rest();
+    }
+
+    /// True once after an error ended, also if no "Dismiss" ended it: what waits under it can show.
+    pub fn take_ended_error(&mut self) -> bool {
+        self.end_dismissed();
+        std::mem::take(&mut self.has_ended_error)
     }
 
     fn show_rest(&mut self) {
@@ -233,13 +248,26 @@ impl Notices {
         }
     }
 
+    /// Call [`Self::saved`], [`Self::refused`], or [`Self::replaced`] at its end.
+    pub fn begin_try(&mut self, tried: Try) -> Try {
+        let tried = tried.with_those_of(&self.open_tries);
+        self.open_tries.push(tried.clone());
+        tried
+    }
+
+    /// A newer try holds the choice of this one, and its end shows how both ended.
+    pub fn replaced(&mut self, tried: &Try) {
+        let at = self.open_tries.iter().position(|open| open == tried);
+        at.map(|at| self.open_tries.remove(at));
+    }
+
     pub fn saved(&mut self, tried: &Try) {
-        self.end_dismissed();
-        self.failures.end_saved(tried);
-        self.show_rest();
+        self.replaced(tried);
+        self.end_failures(|failures| failures.end_saved(tried));
     }
 
     pub fn refused(&mut self, tried: &Try, error: &str) {
+        self.replaced(tried);
         self.begin_failure();
         self.failures.add_refused(tried, error);
         self.show_failures();
@@ -267,16 +295,16 @@ impl Notices {
         self.waits = waits;
         self.message = Some(message);
         self.is_error = is_error;
+        self.has_ended_error = false;
         self.given += 1;
     }
 
     pub fn begin_busy(&mut self, step: impl Into<Step>) {
         let step = step.into();
         self.failures.try_again(&step);
-        if step.is_quiet() {
+        let Some(line) = step.line() else {
             return;
-        }
-        let line = step.line();
+        };
         if !self.runs(line) {
             self.busy_over.push(line.to_owned());
         } else if self.is_error {
@@ -295,10 +323,9 @@ impl Notices {
     }
 
     fn end_line(&mut self, step: &Step) {
-        if step.is_quiet() {
+        let Some(line) = step.line() else {
             return;
-        }
-        let line = step.line();
+        };
         if self.busy.as_deref() == Some(line) {
             self.busy = self.busy_under.pop();
         } else if let Some(at) = self.busy_under.iter().rposition(|under| under == line) {
@@ -338,9 +365,7 @@ impl Notices {
     pub fn uncover(&mut self) -> bool {
         self.next_waits = None;
         if let Some(step) = self.ended_step.take() {
-            self.end_dismissed();
-            self.failures.end_tried_again(&step);
-            self.show_rest();
+            self.end_failures(|failures| failures.end_tried_again(&step));
         }
         if self.busy.is_some() {
             return false;

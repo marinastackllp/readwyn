@@ -1414,6 +1414,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(None)
     }
     fn send_to_device(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
+        self.saves()?;
         self.sent.lock().unwrap().extend_from_slice(books);
         Ok(SendReport {
             copied: books.to_vec(),

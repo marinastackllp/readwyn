@@ -37,7 +37,7 @@ impl LibraryWindow {
             let sources = &mut self.sources;
             let toasts = [sources.fault_toast.take(), sources.end_toast.take()];
             for toast in toasts.into_iter().flatten() {
-                self.state.notices.end_error(&toast);
+                self.end_error(&toast, cx);
             }
         }
         self.sources.list_key = None;
@@ -246,7 +246,7 @@ impl LibraryWindow {
         if !self.state.queue_has_fault()
             && let Some(fault) = self.sources.fault_toast.take()
         {
-            self.state.notices.end_error(&fault);
+            self.end_error(&fault, cx);
         }
         if let Some(fault) = applied
             .fault

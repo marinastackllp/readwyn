@@ -312,7 +312,13 @@ fn a_refused_change_of_details_or_covers_says_what_was_not_done() {
     assert_says(&many.unwrap_err().message, "The details were not saved.");
     let fixed = said(full(), |s, library| {
         let changes = Vec::new();
-        health::begin_fix(s, crate::health::ApplyFixRequest { library, changes })
+        let target = ryn_api::health::FixRequest::Case { book: None };
+        let request = crate::health::ApplyFixRequest {
+            library,
+            target,
+            changes,
+        };
+        health::begin_fix(s, request)
     });
     assert_says(&fixed, "The details were not saved.");
     let job = JobId(1);
@@ -643,4 +649,12 @@ fn the_failure_with_an_undo_is_among_the_named_ones() {
         failures.dismiss_shown();
         assert_eq!(failures.text().as_deref(), after, "{before:?}");
     }
+}
+
+#[test]
+fn steps_with_one_target_are_equal_with_different_busy_lines() {
+    let copy = |line: &str, book: u32| Step::quiet("copy", book).with_line(line);
+    assert_eq!(copy("Copying…", 1), copy("Syncing…", 1));
+    assert_ne!(copy("Copying…", 1), copy("Copying…", 2));
+    assert_ne!(Step::only("copy"), Step::only("switch"));
 }

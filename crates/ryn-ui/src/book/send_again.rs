@@ -1,6 +1,7 @@
 use ryn_text::text;
 use ryn_view::book::sync_first::DeviceCopyRequest;
 
+use crate::book::actions::copy_step;
 use crate::sheet::SyncFirstAnswer;
 use crate::window::prelude::*;
 
@@ -85,7 +86,11 @@ impl LibraryWindow {
             text!("book-copying-to-device")
         };
         self.call(
-            Some(Step::of(busy, &request.copy.target)),
+            Some(copy_step(
+                busy,
+                &request.copy.target,
+                Some(&request.copy.mount),
+            )),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::sync_first::send_again(backend, &request),

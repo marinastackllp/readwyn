@@ -283,6 +283,18 @@ fn a_dismissed_failure_of_a_book_does_not_come_back_in_the_window() {
     assert_eq!(message_after_a_while(&view, vcx), None);
 }
 
+fn undo_of_a_deleted_highlight() -> Box<ryn_view::reader::source::UndoHighlight> {
+    let deleted = ryn_view::book::UndoDelete {
+        target: ryn_view::book::BookTarget {
+            library: LibraryId("home".into()),
+            book: BookId(1),
+        },
+        annotation: anchored("tea", 5, 19, HighlightColor::Pink),
+    };
+    let undo = Notice::highlight_deleted(Some(deleted), 0).undo;
+    undo.expect("the Undo")
+}
+
 /// Each failure of the book and its refused Undo show together, after the failure of the window.
 #[test]
 fn a_book_gives_its_failures_and_its_refused_undo_to_a_window_that_shows_a_failure() {
@@ -292,18 +304,10 @@ fn a_book_gives_its_failures_and_its_refused_undo_to_a_window_that_shows_a_failu
         v.state.notices.error("In the window.");
         cx.notify();
     });
-    let deleted = ryn_view::book::UndoDelete {
-        target: ryn_view::book::BookTarget {
-            library: LibraryId("home".into()),
-            book: BookId(1),
-        },
-        annotation: anchored("tea", 5, 19, HighlightColor::Pink),
-    };
-    let undo = Notice::highlight_deleted(Some(deleted), 0).undo;
     let mut all = notices(4);
     all.push(Notice::undo_failed(
         "Not restored.",
-        undo.expect("the Undo"),
+        undo_of_a_deleted_highlight(),
     ));
     show_in_book(&view, vcx, all);
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
@@ -321,4 +325,93 @@ fn a_book_gives_its_failures_and_its_refused_undo_to_a_window_that_shows_a_failu
     for words in ["Two.", "Three.", "Four."] {
         assert!(others.contains(words), "{words} in {others}");
     }
+}
+
+/// The library window has the refused Undo, and the comic only says it.
+fn open_comic_that_says_a_refused_undo(
+    cx: &mut TestAppContext,
+) -> (
+    View,
+    &mut VisualTestContext,
+    Entity<ryn_ui::comic::ComicView>,
+) {
+    let mut fake = annotated_middlemarch(vec![]);
+    fake.details.lock().unwrap()[0].row.formats = vec![ryn_api::Format::Cbz];
+    fake.comic = Some(one_page_comic());
+    let (view, vcx) = open_with(cx, fake);
+    update(&view, vcx, |v, window, cx| {
+        v.select_book(BookId(1), cx);
+        v.open_reader(window, cx);
+    });
+    let comic = view.read_with(vcx, |v, _| v.comic.clone());
+    comic
+        .as_ref()
+        .expect("the comic is open")
+        .update(vcx, |c, cx| {
+            c.show_notice(Notice::failure("In the comic."), cx);
+        });
+    let refused = ryn_ui::shared::Change::HighlightUndone {
+        undo: undo_of_a_deleted_highlight(),
+        error: Some("Not restored.".into()),
+    };
+    vcx.update(|_, cx| ryn_ui::shared::publish(refused, cx));
+    settle(vcx);
+    let comic = comic.expect("the comic is open");
+    assert_eq!(
+        said_by(&comic, vcx).as_deref(),
+        Some("In the comic. Not restored.")
+    );
+    (view, vcx, comic)
+}
+
+fn said_by(
+    comic: &Entity<ryn_ui::comic::ComicView>,
+    vcx: &mut VisualTestContext,
+) -> Option<String> {
+    settle(vcx);
+    comic.read_with(vcx, |c, _| {
+        c.state.notices.shown().map(|notice| notice.text.clone())
+    })
+}
+
+#[test]
+fn an_undo_that_works_after_a_comic_closed_ends_its_failure() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, comic) = open_comic_that_says_a_refused_undo(&mut cx);
+    comic.update(vcx, |c, cx| c.close(cx));
+    assert!(offers_undo(vcx));
+    let both = "Not restored. In the comic.";
+    assert_eq!(message(&view, vcx).as_deref(), Some(both));
+    click_on(vcx, "undo-delete");
+    assert_eq!(message(&view, vcx).as_deref(), Some("In the comic."));
+}
+
+#[test]
+fn a_refused_undo_that_the_user_dismissed_in_the_window_goes_from_the_comic() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, comic) = open_comic_that_says_a_refused_undo(&mut cx);
+    update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
+    assert_eq!(said_by(&comic, vcx).as_deref(), Some("In the comic."));
+    comic.update(vcx, |c, cx| c.close(cx));
+    assert!(!offers_undo(vcx));
+    assert_eq!(message(&view, vcx).as_deref(), Some("In the comic."));
+}
+
+/// The library can be on another computer that does not answer.
+#[test]
+fn a_book_that_closes_gives_its_failures_before_the_library_answers() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_book(&mut cx);
+    show_in_book(&view, vcx, notices(1));
+    let reader = view.read_with(vcx, |v, _| v.reader.clone());
+    vcx.update(|_, cx| {
+        reader
+            .expect("the reader")
+            .update(cx, |r, cx| r.close_book(cx));
+    });
+    let (is_closed, message) = view.read_with(vcx, |v, _| {
+        (v.reader.is_none(), v.state.notices.message.clone())
+    });
+    assert!(is_closed);
+    assert_eq!(message.as_deref(), Some("One."));
 }

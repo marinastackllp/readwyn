@@ -206,6 +206,7 @@ impl LibraryWindow {
                     let open = view.reader.is_some() || view.comic.is_some() || view.edit.is_some();
                     let started = view.session.started;
                     let given = view.state.notices.given;
+                    let shown = view.state.notices.message.clone();
                     if let Some(version) = &found.version {
                         if let Some(reader) = &view.reader {
                             reader.update(cx, |reader, cx| reader.follow(version, cx));
@@ -217,6 +218,8 @@ impl LibraryWindow {
                     let follow_up = view.state.apply_poll(found, open, started);
                     if view.state.notices.given != given {
                         view.message_shown(cx);
+                    }
+                    if view.state.notices.message != shown {
                         cx.notify();
                     }
                     if let VersionStep::Reload { load_detail } = follow_up.version {
@@ -344,7 +347,7 @@ impl LibraryWindow {
             held.run_then(backend, ryn_view::server::actions::use_this_mac)
         });
         self.store_result_before_quit(
-            Step::quiet("server-switch", ()),
+            Step::only("server-switch"),
             cx,
             store,
             |view, switched, cx| {

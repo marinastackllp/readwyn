@@ -239,11 +239,21 @@ impl Notices {
     }
 
     pub fn show(&mut self, mut notice: Notice) {
-        let by_error = notice.error;
         if notice.is_plain_failure() {
             self.failures.add(std::mem::take(&mut notice.text));
             notice.text = self.failures.text().unwrap_or_default();
         }
+        self.cover(notice);
+    }
+
+    /// The library window has this failure with its Undo, and shows them after the book closes.
+    pub fn show_failure_of_window(&mut self, error: &str) {
+        self.failures.add_with_undo(error.to_owned(), None);
+        self.cover(Notice::failure(self.failures.text().unwrap_or_default()));
+    }
+
+    fn cover(&mut self, notice: Notice) {
+        let by_error = notice.error;
         if let Some(mut covered) = self.shown.replace(notice)
             && covered.undo.is_some()
             && (by_error || covered.error)
@@ -276,10 +286,21 @@ impl Notices {
         self.shown.take_if(|notice| notice.undo.is_some())?.undo
     }
 
-    /// Without those of an Undo ([`Self::take_undos`]).
+    /// Without those of an Undo ([`Self::take_undos`]), also of one that the window has.
     pub fn take_failures(&mut self) -> Failures {
         self.shown.take_if(|notice| notice.is_plain_failure());
-        std::mem::take(&mut self.failures)
+        let mut failures = std::mem::take(&mut self.failures);
+        failures.end_those_with_undo();
+        failures
+    }
+
+    /// The Undo of [`Self::show_failure_of_window`] ended in the window.
+    pub fn end_of_window(&mut self, error: &str) {
+        self.failures.end_with_undo(error);
+        if self.shown.as_ref().is_some_and(Notice::is_plain_failure) {
+            self.shown = self.failures.text().map(Notice::failure);
+            self.show_waiting();
+        }
     }
 
     pub fn take_undos(&mut self) -> Vec<Notice> {

@@ -15,6 +15,19 @@ fn connected_mark(t: &Theme) -> Div {
     mark
 }
 
+/// Without a key, the options are the defaults.
+pub(crate) fn device_options_try(
+    key: Option<&str>,
+    before: &DeviceOptions,
+    now: &DeviceOptions,
+) -> Try {
+    let of = match key {
+        Some(key) => format!("device-options-of-{key:?}"),
+        None => "device-options".to_owned(),
+    };
+    Try::of_fields(&of, &stored_fields(before), stored_fields(now))
+}
+
 impl SettingsWindow {
     pub(super) fn render_ereaders(
         &mut self,
@@ -335,11 +348,7 @@ impl SettingsWindow {
         shared::publish(Change::DefaultOptions(options), cx);
         let turn = shared::store_orders(cx).device_options.defaults.next();
         self.save(
-            Try::of_fields(
-                "device-options",
-                &stored_fields(&before),
-                stored_fields(&options),
-            ),
+            device_options_try(None, &before, &options),
             Touched::device_options(None),
             turn,
             Some(Change::EreaderOptions),

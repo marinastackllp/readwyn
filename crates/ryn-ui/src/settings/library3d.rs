@@ -23,6 +23,10 @@ use crate::shared::{self, Change};
 use crate::theme::Theme;
 use crate::ui::{self, Kind, TextStyled, c};
 
+pub(crate) fn library3d_try(before: &Library3dSettings, now: &Library3dSettings) -> Try {
+    Try::of_fields("library-3d", &stored_fields(before), stored_fields(now))
+}
+
 impl SettingsWindow {
     pub(super) fn render_library3d(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {
         let mut rows = Rows::new(self.one_column);
@@ -200,11 +204,7 @@ impl SettingsWindow {
             self.load_library3d(cx);
             return;
         }
-        let tried = Try::of_fields(
-            "library-3d",
-            &stored_fields(&self.state.library3d),
-            stored_fields(&settings),
-        );
+        let tried = library3d_try(&self.state.library3d, &settings);
         self.state.apply_library3d(settings.clone());
         shared::publish(Change::Library3d(settings.clone()), cx);
         let turn = shared::store_orders(cx).library3d.next();

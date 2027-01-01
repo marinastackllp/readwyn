@@ -25,48 +25,63 @@ pub fn already_said(message: &str) -> String {
 /// Three long failures already fill more than half of a window that is 400 px high.
 const MAX_SHOWN: usize = 3;
 
-/// Two changes can have equal busy lines: the target tells them apart.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Two steps are equal if they change the same thing. The target is that thing, without the value
+/// that the user gives it: a second try can have another value.
+#[derive(Debug, Clone)]
 pub struct Step {
-    line: String,
+    name: String,
     target: String,
-    is_quiet: bool,
+    line: Option<String>,
 }
+
+impl PartialEq for Step {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.name, &self.target) == (&other.name, &other.target)
+    }
+}
+
+impl Eq for Step {}
 
 impl Step {
     pub fn of(line: &str, target: impl std::fmt::Debug) -> Self {
-        Self {
-            line: line.to_owned(),
-            target: format!("{target:?}"),
-            is_quiet: false,
-        }
+        Self::quiet(line, target).with_line(line)
     }
 
     /// For a step that shows no busy line.
-    pub fn quiet(name: &str, target: impl std::fmt::Debug) -> Self {
+    pub fn quiet<T: std::fmt::Debug>(name: &str, target: T) -> Self {
+        const { assert!(size_of::<T>() > 0, "use `Step::only`") };
         Self {
-            is_quiet: true,
-            ..Self::of(name, target)
+            target: format!("{target:?}"),
+            ..Self::only(name)
         }
     }
 
-    pub(crate) fn is_quiet(&self) -> bool {
-        self.is_quiet
+    /// For a change of which the app has only one.
+    pub fn only(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            target: String::new(),
+            line: None,
+        }
     }
 
-    pub fn line(&self) -> &str {
-        &self.line
+    /// For a step whose tries can have different busy lines.
+    pub fn with_line(self, line: &str) -> Self {
+        Self {
+            line: Some(line.to_owned()),
+            ..self
+        }
+    }
+
+    pub(crate) fn line(&self) -> Option<&str> {
+        self.line.as_deref()
     }
 }
 
 /// For a step that has only one target.
 impl From<&str> for Step {
     fn from(line: &str) -> Self {
-        Self {
-            line: line.to_owned(),
-            target: String::new(),
-            is_quiet: false,
-        }
+        Self::only(line).with_line(line)
     }
 }
 
@@ -87,7 +102,8 @@ impl From<Step> for Try {
 /// field is a setting of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldsTry {
-    of: &'static str,
+    of: String,
+    before: BTreeMap<String, String>,
     changed: Vec<String>,
     now: BTreeMap<String, String>,
 }
@@ -95,7 +111,7 @@ pub struct FieldsTry {
 impl Try {
     /// `before` and `now` give the value of each field by its path.
     pub fn of_fields(
-        of: &'static str,
+        of: &str,
         before: &BTreeMap<String, String>,
         now: BTreeMap<String, String>,
     ) -> Self {
@@ -104,10 +120,27 @@ impl Try {
             .chain(now.keys().filter(|p| !before.contains_key(*p)));
         let changed = paths.filter(|path| before.get(*path) != now.get(*path));
         Try::Fields(FieldsTry {
-            of,
+            of: of.to_owned(),
             changed: changed.cloned().collect(),
+            before: before.clone(),
             now,
         })
+    }
+
+    /// The store of this try holds the choices of the `open` ones too. If the library refuses it,
+    /// those are lost with it.
+    pub(crate) fn with_those_of(self, open: &[Try]) -> Self {
+        let Try::Fields(now) = &self else {
+            return self;
+        };
+        let first = open.iter().find_map(|open| match open {
+            Try::Fields(open) if open.of == now.of => Some(&open.before),
+            _ => None,
+        });
+        match first {
+            Some(before) => Self::of_fields(&now.of, before, now.now.clone()),
+            None => self,
+        }
     }
 
     fn steps(&self) -> Vec<Step> {
@@ -129,7 +162,7 @@ impl Try {
         match self {
             Try::One(one) => one == step,
             Try::Fields(fields) => {
-                let path = step.line.strip_prefix(fields.of);
+                let path = step.name.strip_prefix(&fields.of);
                 path.is_some_and(|path| fields.changed.iter().any(|changed| changed == path))
             }
         }
@@ -141,7 +174,7 @@ impl Try {
             || match self {
                 Try::One(_) => false,
                 Try::Fields(fields) => {
-                    let path = step.line.strip_prefix(fields.of);
+                    let path = step.name.strip_prefix(&fields.of);
                     path.is_some_and(|path| fields.step(path) == *step)
                 }
             }
@@ -150,7 +183,7 @@ impl Try {
 
 impl FieldsTry {
     fn step(&self, path: &str) -> Step {
-        Step::of(&format!("{}{path}", self.of), self.now.get(path))
+        Step::quiet(&format!("{}{path}", self.of), self.now.get(path))
     }
 }
 
@@ -181,14 +214,14 @@ impl Failures {
         });
     }
 
-    pub fn add_with_undo(&mut self, text: String, step: Option<Step>) {
+    pub(crate) fn add_with_undo(&mut self, text: String, step: Option<Step>) {
         self.add_of(text, step);
         if let Some(added) = self.0.last_mut() {
             added.has_undo = true;
         }
     }
 
-    pub fn append(&mut self, mut later: Failures) {
+    pub(crate) fn append(&mut self, mut later: Failures) {
         self.0.append(&mut later.0);
     }
 
@@ -234,25 +267,21 @@ impl Failures {
         self.0.is_empty()
     }
 
-    pub fn clear(&mut self) {
-        self.0.clear();
-    }
-
     /// The failures that [`Self::text`] gave only as a number stay.
     pub fn dismiss_shown(&mut self) {
         let shown: Vec<String> = self.named().0.into_iter().map(str::to_owned).collect();
         self.0.retain(|failure| !shown.contains(&failure.text));
     }
 
-    pub fn end(&mut self, text: &str) {
+    pub(crate) fn end(&mut self, text: &str) {
         self.0.retain(|failure| failure.text != text);
     }
 
-    pub fn end_saved(&mut self, tried: &Try) {
+    pub(crate) fn end_saved(&mut self, tried: &Try) {
         self.end_steps(|step| tried.saves(step));
     }
 
-    pub fn add_refused(&mut self, tried: &Try, text: &str) {
+    pub(crate) fn add_refused(&mut self, tried: &Try, text: &str) {
         let steps = tried.steps();
         self.end_steps(|step| tried.replaces(step) || steps.contains(step));
         for step in steps {
@@ -266,20 +295,29 @@ impl Failures {
     }
 
     /// The next message tells how the new try of `step` ended.
-    pub fn try_again(&mut self, step: &Step) {
+    pub(crate) fn try_again(&mut self, step: &Step) {
         for failure in &mut self.0 {
             failure.is_tried_again |= failure.step.as_ref() == Some(step);
         }
     }
 
+    pub(crate) fn end_with_undo(&mut self, text: &str) {
+        self.0
+            .retain(|failure| !(failure.has_undo && failure.text == text));
+    }
+
+    pub(crate) fn end_those_with_undo(&mut self) {
+        self.0.retain(|failure| !failure.has_undo);
+    }
+
     /// The new try of `step` ended, and each failure of it that came since then stays.
-    pub fn end_tried_again(&mut self, step: &Step) {
+    pub(crate) fn end_tried_again(&mut self, step: &Step) {
         self.0
             .retain(|failure| !(failure.is_tried_again && failure.step.as_ref() == Some(step)));
     }
 
     /// The Undo of a failure shows it again.
-    pub fn next_comes(&mut self) {
+    pub(crate) fn next_comes(&mut self) {
         self.0
             .retain(|failure| !failure.is_tried_again && !failure.has_undo);
     }

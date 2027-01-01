@@ -383,9 +383,28 @@ impl LibraryWindow {
     }
 
     pub fn dismiss_message(&mut self, cx: &mut Context<Self>) {
+        let seq = self.desk.message_seq;
+        if let Some(comic) = &self.comic
+            && let Some(error) = self.state.undo_error(seq)
+        {
+            comic.update(cx, |comic, cx| {
+                comic.state.notices.end_of_window(error);
+                cx.notify();
+            });
+        }
         self.drop_message(cx);
+        self.show_what_waits(cx);
+    }
+
+    /// After the end of a message, or of the book over the window.
+    pub(crate) fn show_what_waits(&mut self, cx: &mut Context<Self>) {
         self.show_waiting_undo(cx);
         self.show_hidden_message(cx);
+    }
+
+    pub(crate) fn end_error(&mut self, error: &str, cx: &mut Context<Self>) {
+        self.state.notices.end_error(error);
+        cx.notify();
     }
 
     /// Call it after each end of a busy line: the time of a message starts when it shows.

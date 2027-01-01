@@ -2,6 +2,7 @@ use ryn_view::sync::actions::begin_device_option;
 use ryn_view::sync::option_orders::DeviceOptionRead;
 use ryn_view::sync::{DeviceOption, SyncLoadRequest};
 
+use crate::settings::device_options_try;
 use crate::shared::{Change, READ_AGAIN_AFTER, publish, store_orders};
 use crate::window::prelude::*;
 
@@ -10,6 +11,10 @@ impl LibraryWindow {
         let Some(chosen) = self.state.sync.device_options_request(option) else {
             return;
         };
+        let key = chosen.key.as_deref();
+        let before = self.state.sync.shown_options().unwrap_or(chosen.options);
+        let tried = device_options_try(key, &before, &chosen.options);
+        let tried = self.state.notices.begin_try(tried);
         self.state.sync.show_choice(&chosen);
         let is_default = chosen.key.is_none();
         if is_default {
@@ -18,20 +23,21 @@ impl LibraryWindow {
         cx.notify();
         let orders = store_orders(cx).device_options.clone();
         let store = begin_device_option(&open_stores(cx), &orders, chosen.clone());
-        let order = orders.of(chosen.key.as_deref());
-        let step = Step::quiet("device-options", &chosen.key);
-        self.store_result_before_quit(step, cx, store, move |view, stored, cx| {
+        let turn = orders.of(chosen.key.as_deref()).last();
+        self.store_try_before_quit(cx, store, move |view, stored, cx| {
             // A newer choice holds this one too, and its store shows how it ended.
-            if order.is_storing() {
+            if !turn.is_newest() {
+                view.state.notices.replaced(&tried);
                 return;
             }
             match stored {
-                Ok(options) if view.state.sync.shown_options() == Some(options) => {
-                    view.state.sync.apply_device_options(&chosen, options);
+                Ok(options) => {
+                    view.state.notices.saved(&tried);
+                    if view.state.sync.shown_options() == Some(options) {
+                        view.state.sync.apply_device_options(&chosen, options);
+                    }
                 }
-                Ok(_) => {}
-                Err(error) if order.last_store_failed() => view.state.notices.error(error.message),
-                Err(_) => {}
+                Err(error) => view.state.notices.refused(&tried, &error.message),
             }
             if is_default {
                 publish(Change::EreaderOptions, cx);

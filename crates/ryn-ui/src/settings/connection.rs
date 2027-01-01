@@ -50,6 +50,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn connection_changed(&mut self, connection: Connection, cx: &mut Context<Self>) {
+        self.begin_try(Setting::ConnectionCheck).saved();
         self.set_connection(connection.clone(), cx);
         shared::publish(Change::Connection(connection), cx);
         self.load_devices(cx);

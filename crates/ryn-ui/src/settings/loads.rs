@@ -219,6 +219,7 @@ impl SettingsWindow {
             move |backend| order.store(|| store(backend)).map_err(setting_not_saved),
             move |view, stored, cx| {
                 if !turn.is_newest() {
+                    tried.replaced();
                     if stored.is_ok() {
                         done(view, cx);
                     }
@@ -230,6 +231,7 @@ impl SettingsWindow {
                 if last.is_newest() {
                     after_close(&closed, already_said, stored, |()| told)
                 } else {
+                    closed.replaced();
                     told.filter(|_| stored.is_ok())
                 }
             },
@@ -291,7 +293,10 @@ pub(super) fn after_close<T>(
             tried.saved();
             told(&value)
         }
-        Err(error) => Some(Change::SettingNotStored(error.message)),
+        Err(error) => {
+            tried.replaced();
+            Some(Change::SettingNotStored(error.message))
+        }
     }
 }
 

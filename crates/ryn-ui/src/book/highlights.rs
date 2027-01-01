@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use ryn_api::{ExportFormat, HighlightColor};
 use ryn_view::book::{BookTarget, deleted_highlight_text};
 use ryn_view::notebook as view;
-use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
+use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 
 use crate::notebook::screen::TEXT_MAX;
 use crate::reader::DRAG_DISTANCE;
@@ -791,7 +791,7 @@ impl LibraryWindow {
         };
         let said = ryn_view::book::highlights::colour_saved(colour);
         let stores = open_stores(cx);
-        let step = Step::quiet("highlight", (&target, &edit.id));
+        let step = Step::quiet("highlight-colour", (&target, &edit.id));
         let store = ryn_view::book::actions::begin_highlight_edit(&stores, &picked, target, edit);
         self.store_before_quit(step, already_said, cx, store, move |view, _, cx| {
             view.say_in_highlights(said, cx);
@@ -1034,7 +1034,8 @@ impl LibraryWindow {
         };
         if let Some(comic) = &self.comic {
             comic.update(cx, |comic, cx| {
-                comic.show_notice(Notice::failure(error), cx)
+                comic.state.notices.show_failure_of_window(error);
+                cx.notify();
             });
         }
         self.show_undo(undo.delete.into(), Some(error.to_owned()), cx);

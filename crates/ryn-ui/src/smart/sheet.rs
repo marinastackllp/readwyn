@@ -332,10 +332,10 @@ impl LibraryWindow {
         };
         let made = request.makes_shelf();
         let asked = request.sheet;
-        let step = Step::quiet(
-            "smart-shelf",
-            (&request.library, &request.id, &request.name),
-        );
+        let step = match &request.id {
+            Some(id) => Step::quiet("smart-shelf", (&request.library, id)),
+            None => Step::quiet("new-smart-shelf", (&request.library, asked)),
+        };
         let store = actions::begin_save_smart_shelf(&open_stores(cx), request);
         self.store_result_before_quit(step, cx, store, move |view, saved, cx| {
             if let Some(saved) = view.end_smart_save(asked, saved) {

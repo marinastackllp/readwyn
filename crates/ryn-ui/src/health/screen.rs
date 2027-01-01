@@ -269,7 +269,10 @@ impl LibraryWindow {
             return;
         };
         let (library, title) = (request.library.clone(), request.title.clone());
-        let step = Step::of(ryn_text::text!("health-screen-merging"), &request);
+        let step = Step::of(
+            ryn_text::text!("health-screen-merging"),
+            (&library, request.books()),
+        );
         let store = actions::begin_merge(&open_stores(cx), request);
         self.store_result_before_quit(step, cx, store, move |view, merged, cx| match merged {
             Ok(()) => {
@@ -319,16 +322,13 @@ impl LibraryWindow {
 
     fn save_health_fields(&mut self, request: SaveFieldsRequest, cx: &mut Context<Self>) {
         let store = request.store.clone();
-        self.store_result_before_quit(
-            Step::quiet("health-fields", ()),
-            cx,
-            store,
-            move |view, reply, cx| match view.state.apply_health_fields_saved(&request, reply) {
+        self.store_try_before_quit(cx, store, move |view, reply, cx| {
+            match view.state.apply_health_fields_saved(&request, reply) {
                 FieldsSaved::Save(next) => view.save_health_fields(next, cx),
                 FieldsSaved::LoadHealth => view.load_health(cx),
                 FieldsSaved::Stale => {}
-            },
-        );
+            }
+        });
     }
 
     pub fn open_fix(&mut self, request: FixRequest, cx: &mut Context<Self>) {
@@ -372,7 +372,10 @@ impl LibraryWindow {
             return;
         };
         let (library, count) = (request.library.clone(), request.changes.len());
-        let step = Step::of(ryn_text::text!("health-screen-saving"), &request);
+        let step = Step::of(
+            ryn_text::text!("health-screen-saving"),
+            (&library, &request.target),
+        );
         let store = actions::begin_fix(&open_stores(cx), request);
         self.store_result_before_quit(step, cx, store, move |view, fixed, cx| match fixed {
             Ok(()) => {
@@ -585,9 +588,10 @@ impl LibraryWindow {
         };
         let target = library.clone();
         let asked = library.clone();
+        let files: Vec<_> = choices.iter().map(|choice| &choice.path).collect();
         let step = Step::of(
             ryn_text::text!("health-screen-adding-books"),
-            (&library, &choices),
+            (&library, files),
         );
         self.add_call(
             &target,

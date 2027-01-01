@@ -62,6 +62,8 @@ use stored_fields::stored_fields;
 use window_size::{max_height, resize_keep_top};
 
 pub(crate) use appearance::appearance_try;
+pub(crate) use ereaders::device_options_try;
+pub(crate) use library3d::library3d_try;
 pub use reader_apps::ReaderAppsView;
 pub(crate) use reading::reader_try;
 pub use service_key::ServiceKeyFields;

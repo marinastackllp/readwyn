@@ -51,6 +51,7 @@ pub enum Setting<'a> {
     AccessRequest(&'a str),
     PairingCode,
     Connection,
+    ConnectionCheck,
     Pairing,
     LevelAsked,
     ServerForgotten(&'a str),
@@ -88,12 +89,17 @@ impl OpenTry {
     pub fn refused(&self, error: &str) {
         self.notices.0.lock().refused(&self.tried, error);
     }
+
+    /// A newer try holds the choice of this one, or another window shows its refusal.
+    pub fn replaced(&self) {
+        self.notices.0.lock().replaced(&self.tried);
+    }
 }
 
 impl SettingsNotices {
     pub fn begin(&self, tried: impl Into<Try>) -> OpenTry {
         OpenTry {
-            tried: tried.into(),
+            tried: self.0.lock().begin_try(tried.into()),
             notices: self.clone(),
         }
     }
