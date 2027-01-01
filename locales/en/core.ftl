@@ -266,8 +266,7 @@ core-health-author-case = { $case ->
     [upper] Author in capitals: { $author }
    *[lower] Author in lower case: { $author }
 }
-# The first problem of a broken EPUB and the count of the others. An error toast also shows it:
-# $first is then the messages of the first three failures.
+# The first problem of a broken EPUB and the count of the others.
 core-health-more-problems = { $more ->
     [one] { $first } And 1 more problem.
    *[other] { $first } And { $more } more problems.

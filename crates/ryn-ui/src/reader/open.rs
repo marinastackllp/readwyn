@@ -50,7 +50,7 @@ impl LibraryWindow {
         let seq = self.state.book.opens.ask(target.clone());
         let read = crate::shared::store_orders(cx).reader.begin_read();
         self.call(
-            Some(text!("reader-opening")),
+            Some(Step::of(text!("reader-opening"), &target)),
             |reason| text!("book-not-opened", reason = reason),
             cx,
             move |backend| ryn_view::reader::open::open_reader_with(backend, &target, private),

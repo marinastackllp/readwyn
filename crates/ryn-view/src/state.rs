@@ -5,6 +5,7 @@ use ryn_api::{
     LibraryInfo, SortKey,
 };
 
+use crate::failure::Step;
 pub use crate::format::*;
 pub use crate::import::add_message;
 pub use crate::library::card::*;
@@ -119,7 +120,7 @@ pub struct Notices {
     /// An information covers them only for its time.
     failures: crate::failure::Failures,
     failures_since: u64,
-    ended_step: Option<String>,
+    ended_step: Option<Step>,
     pub pending: usize,
     pub given: u64,
     pub held: crate::toasts::HeldToasts,
@@ -165,12 +166,12 @@ impl Notices {
     }
 
     fn end_dismissed(&mut self) {
-        if self.is_error && self.message.is_none() {
-            self.failures.clear();
+        if self.message.is_none() && std::mem::take(&mut self.is_error) {
+            self.failures.dismiss_shown();
         }
     }
 
-    /// The same value means that the user dismissed nothing between the two calls.
+    /// The same value means that the failures never all ended between the two calls.
     pub fn failures_shown_since(&self) -> Option<u64> {
         (self.is_error && self.message.is_some()).then_some(self.failures_since)
     }
@@ -193,20 +194,11 @@ impl Notices {
     }
 
     pub fn end_error(&mut self, error: &str) {
-        self.end_failures(|failure| failure == error);
-    }
-
-    fn end_failures(&mut self, ends: impl Fn(&str) -> bool) {
         self.end_dismissed();
-        self.failures.end(ends);
+        self.failures.end(error);
         if self.is_error {
             self.message = self.failures.text();
         }
-    }
-
-    /// For the end of the `reason`: more than one step can have failed for it.
-    pub fn end_error_with(&mut self, reason: &str) {
-        self.end_failures(|failure| failure.contains(reason));
     }
 
     fn give(&mut self, message: String, is_error: bool) {
@@ -231,8 +223,10 @@ impl Notices {
         self.given += 1;
     }
 
-    pub fn begin_busy(&mut self, line: &str) {
-        self.failures.try_again(line);
+    pub fn begin_busy(&mut self, step: impl Into<Step>) {
+        let step = step.into();
+        self.failures.try_again(&step);
+        let line = step.line();
         if !self.runs(line) {
             self.busy_over.push(line.to_owned());
         } else if self.is_error {
@@ -244,8 +238,9 @@ impl Notices {
         self.was_hidden |= self.hidden_by_busy();
     }
 
-    pub fn end_busy(&mut self, line: &str) {
-        self.ended_step = Some(line.to_owned());
+    pub fn end_busy(&mut self, step: impl Into<Step>) {
+        let step = step.into();
+        let line = step.line();
         if self.busy.as_deref() == Some(line) {
             self.busy = self.busy_under.pop();
         } else if let Some(at) = self.busy_under.iter().rposition(|under| under == line) {
@@ -254,6 +249,7 @@ impl Notices {
         if !self.runs(line) {
             self.busy_over.retain(|over| over != line);
         }
+        self.ended_step = Some(step);
     }
 
     pub fn message_over_busy(&self) -> bool {
@@ -356,7 +352,7 @@ impl ViewState {
         );
     }
 
-    pub fn begin_call(&mut self, busy: Option<&str>) {
+    pub fn begin_call(&mut self, busy: Option<impl Into<Step>>) {
         if let Some(busy) = busy {
             self.notices.begin_busy(busy);
         }
@@ -365,7 +361,7 @@ impl ViewState {
 
     pub fn finish_call<T>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<impl Into<Step>>,
         failed: impl FnOnce(&str) -> String,
         result: ApiResult<T>,
     ) -> Option<T> {
@@ -379,7 +375,7 @@ impl ViewState {
         }
     }
 
-    pub fn end_call(&mut self, busy: Option<&str>) {
+    pub fn end_call(&mut self, busy: Option<impl Into<Step>>) {
         self.notices.pending = self.notices.pending.saturating_sub(1);
         if let Some(busy) = busy {
             self.notices.end_busy(busy);

@@ -126,6 +126,11 @@ window-toast-error = Error
 window-toast-dismiss = Cerrar
 window-toast-undo = Deshacer
 window-toast-held-spoken = { $text } Deshacer está en el aviso.
+window-toast-more-failures = { $more ->
+    [one] { $shown } Y 1 problema más.
+    [many] { $shown } Y { $more } de problemas más.
+   *[other] { $shown } Y { $more } problemas más.
+}
 window-chooser-opens = Abriendo el selector de archivos…
 window-chooser-failed = { $system ->
     [mac] No se abrió el selector de archivos. Reinicia { -brand-name } y vuelve a intentarlo.

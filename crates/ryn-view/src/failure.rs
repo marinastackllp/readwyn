@@ -23,10 +23,40 @@ pub fn already_said(message: &str) -> String {
 /// Three long failures already fill more than half of a window that is 400 px high.
 const MAX_SHOWN: usize = 3;
 
+/// Two changes can have equal busy lines: the target tells them apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    line: String,
+    target: String,
+}
+
+impl Step {
+    pub fn of(line: &str, target: impl std::fmt::Debug) -> Self {
+        Self {
+            line: line.to_owned(),
+            target: format!("{target:?}"),
+        }
+    }
+
+    pub fn line(&self) -> &str {
+        &self.line
+    }
+}
+
+/// For a step that has only one target.
+impl From<&str> for Step {
+    fn from(line: &str) -> Self {
+        Self {
+            line: line.to_owned(),
+            target: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Failure {
     text: String,
-    step: Option<String>,
+    step: Option<Step>,
     ends_with_next: bool,
 }
 
@@ -39,29 +69,38 @@ impl Failures {
         self.add_of(text, None);
     }
 
-    /// `step` is the busy line of the step that failed.
-    pub fn add_of(&mut self, text: String, step: Option<String>) {
-        if self.0.iter().any(|failure| failure.text.contains(&text)) {
-            return;
+    pub fn add_of(&mut self, text: String, step: Option<Step>) {
+        let is_same = |failure: &Failure| failure.text == text && failure.step == step;
+        if !self.0.iter().any(is_same) {
+            self.0.push(Failure {
+                text,
+                step,
+                ends_with_next: false,
+            });
         }
-        self.end(|older| text.contains(older));
-        self.0.push(Failure {
-            text,
-            step,
-            ends_with_next: false,
-        });
+    }
+
+    /// The failures of two steps can have equal words.
+    fn texts(&self) -> Vec<&str> {
+        let mut texts = Vec::new();
+        for failure in &self.0 {
+            if !texts.contains(&failure.text.as_str()) {
+                texts.push(&failure.text);
+            }
+        }
+        texts
     }
 
     pub fn text(&self) -> Option<String> {
-        let texts = self.0.iter().map(|failure| failure.text.as_str());
-        let first = ryn_text::join_sentences(texts.take(MAX_SHOWN));
-        match self.0.len() {
-            0 => None,
-            n if n <= MAX_SHOWN => Some(first),
-            n => Some(ryn_text::text!(
-                "core-health-more-problems",
-                first = first,
-                more = n - MAX_SHOWN
+        let texts = self.texts();
+        let (first, more) = texts.split_at(texts.len().min(MAX_SHOWN));
+        let shown = ryn_text::join_sentences(first.iter().copied());
+        match more.len() {
+            0 => (!first.is_empty()).then_some(shown),
+            more => Some(ryn_text::text!(
+                "window-toast-more-failures",
+                shown = shown,
+                more = more
             )),
         }
     }
@@ -74,14 +113,21 @@ impl Failures {
         self.0.clear();
     }
 
-    pub fn end(&mut self, ends: impl Fn(&str) -> bool) {
-        self.0.retain(|failure| !ends(&failure.text));
+    /// The failures that [`Self::text`] gave only as a number stay.
+    pub fn dismiss_shown(&mut self) {
+        let shown = self.texts().into_iter().take(MAX_SHOWN);
+        let shown: Vec<String> = shown.map(str::to_owned).collect();
+        self.0.retain(|failure| !shown.contains(&failure.text));
+    }
+
+    pub fn end(&mut self, text: &str) {
+        self.0.retain(|failure| failure.text != text);
     }
 
     /// The next message tells how the new try of `step` ended.
-    pub fn try_again(&mut self, step: &str) {
+    pub fn try_again(&mut self, step: &Step) {
         for failure in &mut self.0 {
-            failure.ends_with_next |= failure.step.as_deref() == Some(step);
+            failure.ends_with_next |= failure.step.as_ref() == Some(step);
         }
     }
 

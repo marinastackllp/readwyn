@@ -115,6 +115,10 @@ window-toast-error = பிழை
 window-toast-dismiss = நிராகரி
 window-toast-undo = செயல்தவிர்
 window-toast-held-spoken = { $text } செயல்தவிர் பொத்தான் அறிவிப்பில் உள்ளது.
+window-toast-more-failures = { $more ->
+    [one] { $shown } மேலும் 1 சிக்கல் உள்ளது.
+   *[other] { $shown } மேலும் { $more } சிக்கல்கள் உள்ளன.
+}
 window-chooser-opens = கோப்புத் தேர்வியைத் திறக்கிறது…
 window-chooser-failed = { $system ->
     [mac] கோப்புத் தேர்வி திறக்கவில்லை. { -brand-name }-ஐ மறுதொடக்கம் செய்துவிட்டு, மீண்டும் முயலவும்.

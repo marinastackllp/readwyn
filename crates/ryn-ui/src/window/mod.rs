@@ -12,6 +12,7 @@ pub(crate) use ryn_api::{
     Annotation, ApiResult, Appearance, Backend, BookDetail, BookId, LibraryId, ReadingStatus,
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
+pub(crate) use ryn_view::failure::Step;
 pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, Touched};
 use ryn_view::reader::place::setting_not_saved_text;
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
@@ -395,18 +396,17 @@ impl LibraryWindow {
 
     pub(crate) fn call<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let shown = busy.map(str::to_owned);
-        self.state.begin_call(busy);
+        self.state.begin_call(busy.clone());
         cx.notify();
         background::run(&self.backend, cx, work, move |view, result, cx| {
             view.take_reply(cx, |view, cx| {
-                if let Some(value) = view.state.finish_call(shown.as_deref(), failed, result) {
+                if let Some(value) = view.state.finish_call(busy, failed, result) {
                     done(view, value, cx);
                 }
             })
@@ -416,17 +416,16 @@ impl LibraryWindow {
 
     pub(crate) fn call_result<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let shown = busy.map(str::to_owned);
-        self.state.begin_call(busy);
+        self.state.begin_call(busy.clone());
         cx.notify();
         background::run(&self.backend, cx, work, move |view, result, cx| {
             view.take_reply(cx, |view, cx| {
-                view.state.end_call(shown.as_deref());
+                view.state.end_call(busy);
                 done(view, result, cx);
             })
         })
@@ -435,15 +434,14 @@ impl LibraryWindow {
 
     pub(crate) fn call_in<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         failed: impl FnOnce(&str) -> String + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let shown = busy.map(str::to_owned);
-        self.state.begin_call(busy);
+        self.state.begin_call(busy.clone());
         cx.notify();
         background::run_in(
             &self.backend,
@@ -452,7 +450,7 @@ impl LibraryWindow {
             work,
             move |view, result, window, cx| {
                 view.take_reply(cx, |view, cx| {
-                    if let Some(value) = view.state.finish_call(shown.as_deref(), failed, result) {
+                    if let Some(value) = view.state.finish_call(busy, failed, result) {
                         done(view, value, window, cx);
                     }
                 })
@@ -464,7 +462,7 @@ impl LibraryWindow {
     /// As [`Self::call`], and the end of the app waits for the store.
     pub(crate) fn store<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         store: OpenStore<ApiResult<T>>,
@@ -497,7 +495,7 @@ impl LibraryWindow {
 
     pub(crate) fn store_result<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         cx: &mut Context<Self>,
         store: OpenStore<T>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -516,7 +514,7 @@ impl LibraryWindow {
 
     pub(crate) fn store_in<T: Send + 'static>(
         &mut self,
-        busy: Option<&str>,
+        busy: Option<Step>,
         failed: impl FnOnce(&str) -> String + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,

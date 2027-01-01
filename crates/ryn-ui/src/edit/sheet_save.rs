@@ -61,7 +61,10 @@ impl LibraryWindow {
         let fields = request.fields.clone();
         let default_number = request.default_number.clone();
         self.call_result(
-            Some(text!("edit-saving")),
+            Some(Step::of(
+                text!("edit-saving"),
+                (&request.library, request.book),
+            )),
             cx,
             move |backend| {
                 let _writing = writing;

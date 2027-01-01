@@ -2,7 +2,7 @@ use ryn_api::health::{BookMerge, FieldPick, FixChange};
 use ryn_api::*;
 
 use crate::book::state::{BookTarget, UndoDelete};
-use crate::failure::Failures;
+use crate::failure::{Failures, Step};
 use crate::many::SelectionTarget;
 use crate::open_stores::{OpenStore, OpenStores};
 
@@ -426,7 +426,7 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
         assert_says(&error.message, not_done);
         let mut state = crate::state::ViewState::default();
         state.finish_call::<()>(
-            None,
+            None::<&str>,
             |why| format!("The list did not load. {why}"),
             Err(error),
         );
@@ -438,12 +438,12 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
 fn a_call_that_fails_shows_the_sentence_of_its_caller_before_the_reason() {
     let mut state = crate::state::ViewState::default();
     let not_merged = |why: &str| ryn_text::text!("omnibus-not-merged", reason = why);
-    state.finish_call::<()>(None, not_merged, Err(ApiError::other(FULL)));
+    state.finish_call::<()>(None::<&str>, not_merged, Err(ApiError::other(FULL)));
     let shown = state.notices.message.take().unwrap_or_default();
     assert_says(&shown, "The books were not merged.");
 
     let complete = ApiError::other(COMPLETE).marked(ErrorMark::SaysWhatFailed);
-    state.finish_call::<()>(None, not_merged, Err(complete));
+    state.finish_call::<()>(None::<&str>, not_merged, Err(complete));
     assert_eq!(state.notices.message.as_deref(), Some(COMPLETE));
 }
 
@@ -499,7 +499,7 @@ impl PartialBackend for FailsAt {
 fn shown<T>(result: ApiResult<T>) -> String {
     let mut state = crate::state::ViewState::default();
     let of_the_caller = |why: &str| format!("The step was not done. {why}");
-    state.finish_call(None, of_the_caller, result);
+    state.finish_call(None::<&str>, of_the_caller, result);
     state.notices.message.expect("the step fails")
 }
 
@@ -561,21 +561,28 @@ fn a_stored_access_or_a_changed_download_does_not_say_that_it_was_not_done() {
     assert_says(&queue("queue"), "The downloads were not changed.");
 }
 
-fn failures(texts: &[&str]) -> Option<String> {
+fn failures(texts: &[&str]) -> Failures {
     let mut failures = Failures::default();
     for text in texts {
         failures.add((*text).to_owned());
     }
-    failures.text()
+    failures
 }
 
 #[test]
 fn each_failure_shows_one_time_and_many_show_as_a_number() {
-    let cases: [(&[&str], Option<&str>); 6] = [
+    let cases: [(&[&str], Option<&str>); 7] = [
         (&[], None),
         (&["A.", "B."], Some("A. B.")),
         (&["A.", "B.", "A."], Some("A. B.")),
-        (&["Full.", "Not saved. Full."], Some("Not saved. Full.")),
+        (
+            &["Children of Dune failed.", "Dune failed."],
+            Some("Children of Dune failed. Dune failed."),
+        ),
+        (
+            &["Dune failed.", "Children of Dune failed."],
+            Some("Dune failed. Children of Dune failed."),
+        ),
         (
             &["A.", "B.", "C.", "D."],
             Some("A. B. C. And 1 more problem."),
@@ -586,6 +593,29 @@ fn each_failure_shows_one_time_and_many_show_as_a_number() {
         ),
     ];
     for (texts, shown) in cases {
-        assert_eq!(failures(texts).as_deref(), shown, "{texts:?}");
+        assert_eq!(failures(texts).text().as_deref(), shown, "{texts:?}");
     }
+}
+
+#[test]
+fn two_steps_that_fail_with_equal_words_show_one_time_and_end_one_by_one() {
+    let (first, second) = (Step::of("Copying", 1), Step::of("Copying", 2));
+    let full = "The book was not copied. The device is full.";
+    let mut failures = Failures::default();
+    for step in [&first, &second] {
+        failures.add_of(full.to_owned(), Some(step.clone()));
+    }
+    assert_eq!(failures.text().as_deref(), Some(full));
+    failures.try_again(&first);
+    failures.next_comes();
+    assert_eq!(failures.text().as_deref(), Some(full));
+    failures.try_again(&second);
+    failures.next_comes();
+    assert_eq!(failures.text(), None);
+
+    for step in [first, second] {
+        failures.add_of(full.to_owned(), Some(step));
+    }
+    failures.dismiss_shown();
+    assert!(failures.is_empty());
 }

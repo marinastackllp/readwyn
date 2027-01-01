@@ -908,7 +908,10 @@ impl LibraryWindow {
         self.drop_message_for_undo(cx);
         let store = ryn_view::book::actions::begin_undo_delete(&open_stores(cx), undo.clone());
         self.store_result(
-            Some(ryn_text::text!("book-restoring-highlight")),
+            Some(Step::of(
+                ryn_text::text!("book-restoring-highlight"),
+                (&undo.target, &undo.annotation.id),
+            )),
             cx,
             store,
             move |view, result, cx| match result {

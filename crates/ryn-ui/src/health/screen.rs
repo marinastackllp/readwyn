@@ -159,7 +159,7 @@ impl LibraryWindow {
         let undo = request.clone();
         let store = actions::begin_not_duplicates(&open_stores(cx), request);
         self.store(
-            Some(ryn_text::text!("health-screen-saving")),
+            Some(Step::of(ryn_text::text!("health-screen-saving"), &undo)),
             |reason| ryn_text::text!("health-mark-not-changed", reason = reason),
             cx,
             store,
@@ -179,7 +179,10 @@ impl LibraryWindow {
         self.drop_message_for_undo(cx);
         let store = actions::begin_undo_not_duplicates(&open_stores(cx), request.clone());
         self.store_result(
-            Some(ryn_text::text!("health-screen-saving")),
+            Some(Step::of(
+                ryn_text::text!("health-screen-saving"),
+                ("undo", &request),
+            )),
             cx,
             store,
             move |view, result, cx| match result {
@@ -262,9 +265,10 @@ impl LibraryWindow {
             return;
         };
         let (library, title) = (request.library.clone(), request.title.clone());
+        let step = Step::of(ryn_text::text!("health-screen-merging"), &request);
         let store = actions::begin_merge(&open_stores(cx), request);
         self.store_result(
-            Some(ryn_text::text!("health-screen-merging")),
+            Some(step),
             cx,
             store,
             move |view, merged, cx| match merged {
@@ -368,19 +372,15 @@ impl LibraryWindow {
             return;
         };
         let (library, count) = (request.library.clone(), request.changes.len());
+        let step = Step::of(ryn_text::text!("health-screen-saving"), &request);
         let store = actions::begin_fix(&open_stores(cx), request);
-        self.store_result(
-            Some(ryn_text::text!("health-screen-saving")),
-            cx,
-            store,
-            move |view, fixed, cx| match fixed {
-                Ok(()) => {
-                    let then = view.state.apply_fixed(&library, count);
-                    view.health_changed(then, cx);
-                }
-                Err(error) => view.state.apply_change_failed(&library, error),
-            },
-        );
+        self.store_result(Some(step), cx, store, move |view, fixed, cx| match fixed {
+            Ok(()) => {
+                let then = view.state.apply_fixed(&library, count);
+                view.health_changed(then, cx);
+            }
+            Err(error) => view.state.apply_change_failed(&library, error),
+        });
     }
 
     fn health_changed(&mut self, then: HealthChanged, cx: &mut Context<Self>) {
@@ -422,7 +422,10 @@ impl LibraryWindow {
             return;
         };
         self.call_in(
-            Some(ryn_text::text!("health-screen-fetching-a-cover")),
+            Some(Step::of(
+                ryn_text::text!("health-screen-fetching-a-cover"),
+                (&library, book),
+            )),
             |reason| ryn_text::text!("health-cover-not-fetched", reason = reason),
             window,
             cx,
@@ -582,9 +585,13 @@ impl LibraryWindow {
         };
         let target = library.clone();
         let asked = library.clone();
+        let step = Step::of(
+            ryn_text::text!("health-screen-adding-books"),
+            (&library, &choices),
+        );
         self.add_call(
             &target,
-            ryn_text::text!("health-screen-adding-books"),
+            step,
             cx,
             move |backend| ryn_view::health::actions::apply_add_review(backend, &library, &choices),
             move |view, report, cx| {

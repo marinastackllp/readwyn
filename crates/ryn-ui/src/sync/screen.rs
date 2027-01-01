@@ -1303,7 +1303,10 @@ impl LibraryWindow {
             return;
         };
         self.call_in(
-            Some(ryn_text::text!("sync-screen-ejecting-the-device")),
+            Some(Step::of(
+                ryn_text::text!("sync-screen-ejecting-the-device"),
+                &mount,
+            )),
             |reason| ryn_text::text!("sync-not-ejected", reason = reason),
             window,
             cx,

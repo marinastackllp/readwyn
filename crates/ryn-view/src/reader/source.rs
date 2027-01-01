@@ -256,7 +256,7 @@ impl Notices {
     pub fn end(&mut self) {
         let ended = self.shown.take();
         if ended.is_some_and(|notice| notice.is_plain_failure()) {
-            self.failures.clear();
+            self.failures.dismiss_shown();
         }
         self.show_waiting();
     }

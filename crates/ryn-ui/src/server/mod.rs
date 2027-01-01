@@ -319,7 +319,7 @@ impl LibraryWindow {
 
     pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some(ryn_text::text!("server-connecting")),
+            Some(ryn_text::text!("server-connecting").into()),
             |reason| ryn_text::text!("server-not-connected", reason = reason),
             cx,
             ryn_view::server::actions::try_again,

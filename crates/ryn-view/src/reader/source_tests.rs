@@ -259,3 +259,17 @@ fn a_second_failure_of_a_reader_comes_after_the_first_and_an_information_covers_
     notices.end();
     assert_eq!(notices.shown(), Some(&covered(deleted("a"))));
 }
+
+#[test]
+fn a_dismiss_in_a_reader_ends_the_failures_that_show_and_then_the_others_show() {
+    let mut notices = Notices::default();
+    for failure in ["A.", "B.", "C.", "D."] {
+        notices.show(Notice::failure(failure));
+    }
+    let shown = Notice::failure("A. B. C. And 1 more problem.");
+    assert_eq!(notices.shown(), Some(&shown));
+    notices.end();
+    assert_eq!(notices.shown(), Some(&Notice::failure("D.")));
+    notices.end();
+    assert_eq!(notices.shown(), None);
+}

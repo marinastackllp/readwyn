@@ -140,15 +140,70 @@ fn a_new_try_of_a_step_ends_only_the_failure_of_that_step() {
     }
 }
 
+/// `mark` is "not duplicates" that fails. The fix of the names after it has the same busy line.
+fn after_a_mark(fix_works: bool) -> (ViewState, String) {
+    let mut state = ViewState::default();
+    let saving = ryn_text::text!("health-screen-saving");
+    let (mark, fix) = (Step::of(saving, "mark"), Step::of(saving, "fix"));
+    let not_marked = |reason: &str| ryn_text::text!("health-mark-not-changed", reason = reason);
+    state.begin_call(Some(mark.clone()));
+    let full = Err(ApiError::other("The disk is full."));
+    state.finish_call::<()>(Some(mark), not_marked, full);
+    state.notices.uncover();
+    let of_mark = not_marked("The disk is full.");
+    assert_eq!(state.notices.message.as_ref(), Some(&of_mark));
+    state.begin_call(Some(fix.clone()));
+    state.end_call(Some(fix));
+    if fix_works {
+        state.notices.info("Fixed 2 books.");
+    } else {
+        state.notices.error("The names were not fixed.");
+    }
+    state.notices.uncover();
+    (state, of_mark)
+}
+
+#[test]
+fn a_step_with_the_same_busy_line_and_another_target_ends_no_failure() {
+    let (state, of_mark) = after_a_mark(false);
+    let both = format!("{of_mark} The names were not fixed.");
+    assert_eq!(state.notices.message, Some(both));
+
+    let (mut state, of_mark) = after_a_mark(true);
+    state.notices.message = None;
+    assert!(state.notices.show_covered());
+    assert_eq!(state.notices.message, Some(of_mark));
+}
+
+#[test]
+fn a_dismiss_ends_the_failures_that_show_and_then_the_others_show() {
+    let mut notices = Notices::default();
+    for failure in ["A.", "B.", "C.", "D.", "E."] {
+        notices.error(failure);
+    }
+    let since = notices.failures_shown_since();
+    assert!(since.is_some());
+    assert_eq!(
+        shown(&notices),
+        (Some("A. B. C. And 2 more problems."), true)
+    );
+    notices.message = None;
+    assert!(notices.show_covered());
+    assert_eq!(shown(&notices), (Some("D. E."), true));
+    assert_eq!(notices.failures_shown_since(), since);
+    notices.message = None;
+    assert!(!notices.show_covered());
+    notices.error("F.");
+    assert_eq!(shown(&notices), (Some("F."), true));
+    assert_ne!(notices.failures_shown_since(), since);
+}
+
 #[test]
 fn a_failure_that_ends_by_itself_leaves_the_others() {
     let mut notices = Notices::default();
     notices.error(RATING);
     notices.error("The list failed.");
     notices.end_error("The list failed.");
-    assert_eq!(shown(&notices), (Some(RATING), true));
-    notices.error("The services did not load. No network.");
-    notices.end_error_with("No network.");
     assert_eq!(shown(&notices), (Some(RATING), true));
     notices.end_error(RATING);
     assert_eq!(notices.message, None);

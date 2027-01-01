@@ -162,7 +162,10 @@ impl LibraryWindow {
         let stores = open_stores(cx);
         let store = ryn_view::covers::actions::begin_replace_covers(&stores, &library, request);
         self.store_result(
-            Some(ryn_text::text!("covers-replacing")),
+            Some(Step::of(
+                ryn_text::text!("covers-replacing"),
+                (&library, job),
+            )),
             cx,
             store,
             move |view, reply, cx| match view.state.covers_of(&library).apply_replaced(job, reply) {

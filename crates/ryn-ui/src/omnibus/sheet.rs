@@ -98,7 +98,7 @@ impl LibraryWindow {
         };
         let asked = target.clone();
         self.call(
-            Some(text!("omnibus-reading-books")),
+            Some(Step::of(text!("omnibus-reading-books"), &target)),
             |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_merge(backend, &target),
@@ -216,7 +216,10 @@ impl LibraryWindow {
         let title = request.title.clone();
         let asked = library.clone();
         self.call_result(
-            Some(text!("omnibus-merging")),
+            Some(Step::of(
+                text!("omnibus-merging"),
+                (&library, &request.books),
+            )),
             cx,
             move |backend| ryn_view::omnibus::actions::merge_now(backend, &library, &request),
             move |view, result, cx| match result {
@@ -254,7 +257,7 @@ impl LibraryWindow {
         };
         let asked = request.clone();
         self.call(
-            Some(text!("omnibus-reading-contents")),
+            Some(Step::of(text!("omnibus-reading-contents"), &request)),
             |reason| ryn_text::text!("omnibus-contents-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_split(backend, &request),
@@ -371,7 +374,10 @@ impl LibraryWindow {
         }
         let asked = library.clone();
         self.call_result(
-            Some(text!("omnibus-splitting")),
+            Some(Step::of(
+                text!("omnibus-splitting"),
+                (&library, request.book),
+            )),
             cx,
             move |backend| ryn_view::omnibus::actions::split_now(backend, &library, &request),
             move |view, result, cx| match result {

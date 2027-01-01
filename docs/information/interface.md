@@ -50,7 +50,11 @@ Each new control or action also needs `docs/information/accessibility.md`. A new
   - A long background step: its row or panel, with the reason, what the app kept, and "Try again" or "Continue".
   - A screen or page that cannot draw: a failed state there. The rest stays usable.
 - Show each failure to the user as visible words. A line in the log, a sound, or a colour is not enough alone. For a toast, use the shared error toast (`LibraryWindow::error`, or `Notice::failure` in the reader): a screen reader speaks it immediately. If the toast shows an `ApiError`, use `LibraryWindow::failure`: it puts the sentence of what was not done before the reason.
-- A new failure does not take away an error toast: its message comes after the first one, and "Dismiss" ends both. `Failures` (`crates/ryn-view/src/failure.rs`) joins them for the window, a book, a comic, and the line of Settings, and shows more than three as a number. An information covers the error toast only for its time.
+- A new failure does not take away an error toast: its message comes after the earlier ones. `Failures` (`crates/ryn-view/src/failure.rs`) joins the messages for the window, a book, and a comic.
+  - The toast shows the first three failures and the number of the others. "Dismiss" ends the failures that the toast shows, and then the others show.
+  - An information covers the error toast only for its time.
+  - A new try of a change ends the failure of its earlier try, and no other failure. If you give `LibraryWindow::call` a busy line, give its `Step` the target of the change: two changes can have the same busy line.
+  - The line of Settings also uses `Failures`, but a new change in Settings clears the line first.
 - If a step that the user started in a sheet fails, keep the sheet open with everything that the user entered, and show the error toast over it. The user can then correct the input or try again. `toast_spot` in `crates/ryn-ui/src/window/toast.rs` gives the position of the toast.
 - If a step on many items (an import, "Add books", a sync, a send) finishes but some items fail, its final toast or summary gives the number of failed items and the reason of the first one. If the UI lists the items, each failed item shows its own reason in its row.
 - If the app started a step by itself (an update check, a sync that runs again) and the step fails, show no message while the app still tries again. If the step cannot go on, show a notice of a condition that persists, not a toast.

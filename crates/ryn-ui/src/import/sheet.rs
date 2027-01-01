@@ -291,7 +291,10 @@ impl LibraryWindow {
             _ => Default::default(),
         };
         self.call_result(
-            Some(ryn_text::text!("import-starting")),
+            Some(Step::of(
+                ryn_text::text!("import-starting"),
+                (&request.source, &request.into),
+            )),
             cx,
             move |backend| {
                 held.run_then(backend, |backend| {

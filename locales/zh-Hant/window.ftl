@@ -104,6 +104,9 @@ window-toast-error = 錯誤
 window-toast-dismiss = 關閉
 window-toast-undo = 還原
 window-toast-held-spoken = { $text }可在提示訊息中還原。
+window-toast-more-failures = { $more ->
+   *[other] { $shown } 另外還有 { $more } 個問題。
+}
 window-chooser-opens = 正在打開檔案選擇器⋯
 window-chooser-failed = { $system ->
     [mac] 檔案選擇器無法打開。請重新啟動 { -brand-name }，然後再試一次。

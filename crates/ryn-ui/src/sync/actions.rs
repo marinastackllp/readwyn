@@ -153,7 +153,10 @@ impl LibraryWindow {
         let asked = request.clone();
         self.desk.menu = None;
         self.call_result(
-            Some(ryn_text::text!("sync-ui-actions-reading-the-device")),
+            Some(Step::of(
+                ryn_text::text!("sync-ui-actions-reading-the-device"),
+                (&request.library, &request.device, request.direction),
+            )),
             cx,
             move |backend| ryn_view::sync::actions::preview_sync_with(backend, &request),
             move |view, reply, _| view.state.apply_sync_preview_reply(&asked, reply),
@@ -188,7 +191,10 @@ impl LibraryWindow {
         cx.notify();
         let library = request.library.clone();
         self.call_in(
-            Some(ryn_text::text!("sync-ui-actions-syncing")),
+            Some(Step::of(
+                ryn_text::text!("sync-ui-actions-syncing"),
+                (&library, direction, &summary.name),
+            )),
             |reason| ryn_text::text!("sync-not-complete", reason = reason),
             window,
             cx,
@@ -262,7 +268,10 @@ impl LibraryWindow {
                     ryn_view::sync::actions::finish_connect(backend, &service)
                 });
                 self.store_result(
-                    Some(ryn_text::text!("sync-ui-actions-connecting")),
+                    Some(Step::of(
+                        ryn_text::text!("sync-ui-actions-connecting"),
+                        &asked,
+                    )),
                     cx,
                     store,
                     move |view, result: ApiResult<()>, cx| {

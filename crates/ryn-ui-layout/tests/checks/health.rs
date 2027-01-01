@@ -959,12 +959,7 @@ fn a_double_click_on_combine_merges_once() {
     });
 }
 
-#[test]
-fn a_double_click_on_save_of_a_fix_saves_once() {
-    let mut cx = TestAppContext::single();
-    let fake = panel();
-    let (fixes, fails) = (fake.health_fixes.clone(), fake.saves_fail.clone());
-    let (view, vcx) = open_health(&mut cx, fake);
+fn show_fix_of_case(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     let preview = FixPreview {
         changes: vec![FixChange {
             book: BookId(3),
@@ -977,7 +972,16 @@ fn a_double_click_on_save_of_a_fix_saves_once() {
         }],
         ..FixPreview::default()
     };
-    show_fix(&view, vcx, FixRequest::Case { book: None }, preview);
+    show_fix(view, vcx, FixRequest::Case { book: None }, preview);
+}
+
+#[test]
+fn a_double_click_on_save_of_a_fix_saves_once() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let (fixes, fails) = (fake.health_fixes.clone(), fake.saves_fail.clone());
+    let (view, vcx) = open_health(&mut cx, fake);
+    show_fix_of_case(&view, vcx);
     *fails.lock().unwrap() = true;
     let double_click = |vcx: &mut VisualTestContext| {
         update(&view, vcx, |v, _, cx| {
@@ -994,6 +998,27 @@ fn a_double_click_on_save_of_a_fix_saves_once() {
         assert!(!v.state.notices.is_error);
         assert!(v.state.health.sheet.is_none());
     });
+}
+
+#[test]
+fn a_fix_of_names_does_not_hide_the_failure_of_not_duplicates() {
+    let mut cx = TestAppContext::single();
+    let fake = two_groups();
+    let fails = fake.saves_fail.clone();
+    let (view, vcx) = open_health(&mut cx, fake);
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
+    let of_mark =
+        "Readwyn could not save whether these books are duplicates. The disk is full.".to_owned();
+    assert_eq!(toast(&view, vcx), (Some(of_mark.clone()), false));
+    show_fix_of_case(&view, vcx);
+    update(&view, vcx, |v, _, cx| v.apply_fix(cx));
+    let both = format!("{of_mark} The details were not saved. The disk is full.");
+    assert_eq!(toast(&view, vcx), (Some(both), false));
+    *fails.lock().unwrap() = false;
+    update(&view, vcx, |v, _, cx| v.apply_fix(cx));
+    update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
+    assert_eq!(toast(&view, vcx), (Some(of_mark), false));
 }
 
 fn assert_under(vcx: &mut VisualTestContext, above: &'static str, under: &'static str) {

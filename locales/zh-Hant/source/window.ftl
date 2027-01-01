@@ -115,6 +115,10 @@ window-toast-error = Error
 window-toast-dismiss = Dismiss
 window-toast-undo = Undo
 window-toast-held-spoken = { $text } Undo is in the toast.
+window-toast-more-failures = { $more ->
+    [one] { $shown } And 1 more problem.
+   *[other] { $shown } And { $more } more problems.
+}
 window-chooser-opens = Opening the file chooser…
 window-chooser-failed = { $system ->
     [mac] The file chooser did not open. Restart { -brand-name }, then try again.

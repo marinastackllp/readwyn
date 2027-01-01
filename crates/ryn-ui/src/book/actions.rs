@@ -66,6 +66,13 @@ pub(crate) struct AnnotationsDialog {
     pub(crate) said_turn: u64,
 }
 
+fn delete_step(shown: &UndoDelete) -> Step {
+    Step::of(
+        ryn_text::text!("book-deleting-highlight"),
+        (&shown.target, &shown.annotation.id),
+    )
+}
+
 impl LibraryWindow {
     fn dialog_items(annotations: &[Annotation], cx: &mut Context<Self>) -> Vec<DialogItem> {
         annotations
@@ -405,12 +412,13 @@ impl LibraryWindow {
         };
         let shown = self.state.book.dialog_annotation(index);
         let shown = shown.and_then(|annotation| annotation.note.clone());
+        let step = Step::of(ryn_text::text!("book-saving-note"), (&target, &id));
         let store = crate::shared::unsaved_notes(cx)
             .book_page_note(target, edit, opened)
             .over_page(shown)
             .begin(&open_stores(cx));
         self.store_in(
-            Some(ryn_text::text!("book-saving-note")),
+            Some(step),
             already_said,
             window,
             cx,
@@ -447,9 +455,10 @@ impl LibraryWindow {
         let Some(shown) = self.shown_highlight(index) else {
             return;
         };
+        let step = delete_step(&shown);
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
         self.store(
-            Some(ryn_text::text!("book-deleting-highlight")),
+            Some(step),
             already_said,
             cx,
             store,
@@ -471,9 +480,10 @@ impl LibraryWindow {
         let Some(shown) = self.shown_highlight(index) else {
             return;
         };
+        let step = delete_step(&shown);
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
         self.store_in(
-            Some(ryn_text::text!("book-deleting-highlight")),
+            Some(step),
             already_said,
             window,
             cx,
@@ -723,7 +733,7 @@ impl LibraryWindow {
 
     fn change_book(
         &mut self,
-        busy: Option<&str>,
+        busy: &str,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend, &BookTarget) -> ApiResult<String> + Send + 'static,
@@ -732,7 +742,7 @@ impl LibraryWindow {
             return;
         };
         self.call(
-            busy,
+            Some(Step::of(busy, &target)),
             failed,
             cx,
             move |backend| work(backend, &target),
@@ -897,7 +907,7 @@ impl LibraryWindow {
 
     pub fn fetch_metadata(&mut self, cx: &mut Context<Self>) {
         self.change_book(
-            Some(ryn_text::text!("book-fetching-metadata")),
+            ryn_text::text!("book-fetching-metadata"),
             |reason| ryn_text::text!("book-metadata-not-fetched", reason = reason),
             cx,
             ryn_view::book::actions::fetch_metadata,
@@ -906,7 +916,7 @@ impl LibraryWindow {
 
     pub fn count_words(&mut self, cx: &mut Context<Self>) {
         self.change_book(
-            Some(ryn_text::text!("book-counting-words")),
+            ryn_text::text!("book-counting-words"),
             |reason| ryn_text::text!("book-words-not-counted", reason = reason),
             cx,
             ryn_view::book::actions::count_words,
@@ -919,7 +929,7 @@ impl LibraryWindow {
         };
         cx.notify();
         self.call(
-            Some(ryn_text::text!("book-sending-progress")),
+            Some(Step::of(ryn_text::text!("book-sending-progress"), &request)),
             |reason| ryn_text::text!("book-progress-not-sent", reason = reason),
             cx,
             {
@@ -935,7 +945,7 @@ impl LibraryWindow {
             return;
         };
         self.call(
-            Some(ryn_text::text!("book-copying-to-device")),
+            Some(Step::of(ryn_text::text!("book-copying-to-device"), &target)),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
             move |backend| ryn_view::book::actions::send_to_device(backend, &target),
@@ -1003,6 +1013,7 @@ impl LibraryWindow {
             return;
         };
         let asked = target.clone();
+        let step = Step::of(ryn_text::text!("book-keeping-offline"), &target);
         let work = move |backend: &dyn Backend| {
             ryn_view::book::actions::set_available_offline(backend, &target, on)
         };
@@ -1016,13 +1027,7 @@ impl LibraryWindow {
         };
         let failed = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
         if on {
-            self.call(
-                Some(ryn_text::text!("book-keeping-offline")),
-                failed,
-                cx,
-                work,
-                done,
-            );
+            self.call(Some(step), failed, cx, work, done);
         } else {
             self.store_change(failed, cx, Touched::default(), work, done);
         }

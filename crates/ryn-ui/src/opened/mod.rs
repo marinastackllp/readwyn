@@ -50,7 +50,7 @@ impl LibraryWindow {
         let seq = self.state.book.opens.ask_file(&request.path);
         let read = crate::shared::store_orders(cx).reader.begin_read();
         self.call_result(
-            Some(ryn_text::text!("opened-opening")),
+            Some(Step::of(ryn_text::text!("opened-opening"), &request.path)),
             cx,
             move |backend| ryn_view::opened::actions::open_book_files(backend, &request),
             move |view, answer, cx| {
@@ -115,7 +115,10 @@ impl LibraryWindow {
             book,
         });
         self.call_result(
-            Some(ryn_text::text!("opened-opening")),
+            Some(Step::of(
+                ryn_text::text!("opened-opening"),
+                (&library, book),
+            )),
             cx,
             move |backend| ryn_view::opened::actions::check_link_library(backend, &asked),
             move |view, checked, cx| {

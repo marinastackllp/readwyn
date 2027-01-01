@@ -115,6 +115,10 @@ window-toast-error = Fehler
 window-toast-dismiss = Schließen
 window-toast-undo = Widerrufen
 window-toast-held-spoken = { $text } „Widerrufen“ ist in der Meldung.
+window-toast-more-failures = { $more ->
+    [one] { $shown } Und 1 weiteres Problem.
+   *[other] { $shown } Und { $more } weitere Probleme.
+}
 window-chooser-opens = Dateiauswahl wird geöffnet …
 window-chooser-failed = { $system ->
     [mac] Die Dateiauswahl wurde nicht geöffnet. Starte { -brand-name } neu und versuche es dann erneut.

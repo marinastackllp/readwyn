@@ -2196,6 +2196,7 @@ impl ryn_api::PartialBackend for Fake {
         self.saves()
     }
     fn set_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("not duplicates: {}", books.len()))
     }
     fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {

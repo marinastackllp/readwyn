@@ -328,7 +328,7 @@ impl LibraryWindow {
             let began = writes.now();
             let to_load = (target.clone(), draft.clone());
             view.call_in(
-                Some(text!("many-reading")),
+                Some(Step::of(text!("many-reading"), &target)),
                 |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
                 window,
                 cx,
@@ -606,7 +606,10 @@ impl LibraryWindow {
         let writing = Written::Books(request.books.clone());
         let writing = self.state.book.detail_writes.begin(writing);
         self.call_result(
-            Some(text!("many-saving")),
+            Some(Step::of(
+                text!("many-saving"),
+                (&request.library, &request.books),
+            )),
             cx,
             move |backend| {
                 let _writing = writing;
