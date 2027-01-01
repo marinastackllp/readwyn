@@ -4,6 +4,10 @@ A personal ebook management suite in Rust.
 
 `docs/map.md` names the job of each crate and the places of each feature in the code. `docs/README.md` is the index of the other documents. They hold what the code does not give: decisions, rules, reasons, and facts about other systems. For example, `docs/information/architecture.md` gives the rules of the crates, `docs/information/storage.md` the rules for the data of a user, and `docs/information/process.md` the development process.
 
+## Who is "the owner"?
+
+The documents, the commits, and the issues keep talking about "the owner". That is just the person who runs this project. One of the AI agents that scaffolded Readwyn decided to use the word, every agent after it copied it, and it stuck. Nobody here asked to be called that, so please don't cringe. :)
+
 ## Licence
 
 Copyright (C) 2026 Marina Stack LLP
