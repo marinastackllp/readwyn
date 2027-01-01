@@ -526,6 +526,50 @@ fn the_caret_stays_on_the_blank_page_where_a_screen_reader_put_it(cx: &mut gpui:
     });
 }
 
+fn jump_over_unread_nodes_in_scroll(
+    cx: &mut gpui::TestAppContext,
+    paragraphs: u32,
+    ending: Option<(usize, u32)>,
+) {
+    for from in [LAST_CHAPTER - 1, LAST_CHAPTER] {
+        let book = Reads {
+            short: Some((LAST_CHAPTER, paragraphs)),
+            ending,
+            ..Reads::default()
+        };
+        let start = match from {
+            LAST_CHAPTER => 0,
+            _ => book.end(from) - 300,
+        };
+        voiceover_at(cx, book, ReadingView::Scroll, (from, start), |vo| {
+            vo.cx.simulate_resize(gpui::size(px(700.), px(700.)));
+            vo.rest();
+            let first = vo.start();
+            vo.read(first);
+            let nodes = vo.nodes(&[Role::TextRun, Role::Image]);
+            let read = nodes.iter().position(|node| *node == first);
+            assert!(read.expect("the node") + 2 < nodes.len(), "from {from}");
+            vo.read(nodes[nodes.len() - 1]);
+            assert!(vo.percent() < 100, "from {from}");
+        });
+    }
+}
+
+#[gpui::test]
+fn a_jump_to_the_last_line_in_scroll_does_not_finish_the_book(cx: &mut gpui::TestAppContext) {
+    jump_over_unread_nodes_in_scroll(cx, 4, None);
+}
+
+#[gpui::test]
+fn a_jump_to_the_last_blank_page_in_scroll_does_not_finish_the_book(cx: &mut gpui::TestAppContext) {
+    jump_over_unread_nodes_in_scroll(cx, 1, Some((25, 0)));
+}
+
+#[gpui::test]
+fn a_jump_to_the_last_picture_in_scroll_does_not_finish_the_book(cx: &mut gpui::TestAppContext) {
+    jump_over_unread_nodes_in_scroll(cx, 2, Some((0, 1)));
+}
+
 #[derive(Debug, Clone, Copy)]
 enum Start {
     Open,

@@ -924,6 +924,74 @@ fn only_the_last_empty_page_of_the_column_finishes_the_book() {
     }
 }
 
+fn jump_to_the_last_node_of_the_column(paragraphs: u32, tail: Tail) {
+    let view = SCROLL[1];
+    let book = Book { paragraphs, tail };
+    let opened = book.open(view);
+    let last = *opened.nodes().last().expect("a node");
+    for from in [0, 1] {
+        let start = opened.model.position_of(Spot::text(from, 0));
+        let mut reading = opened.open_again(view, start);
+        reading.reach_in(from, CursorAt::Line(0));
+        assert!(!reading.model.at_last_spread(), "from chapter {from}");
+        reading.reach(last);
+        assert!(reading.model.percent() < 100, "from chapter {from}");
+    }
+}
+
+mod a_jump_of_a_screen_reader_over_unread_nodes_of_the_column_does_not_finish_the_book {
+    use super::*;
+
+    #[test]
+    fn to_the_last_line() {
+        jump_to_the_last_node_of_the_column(2, Tail::Text);
+    }
+
+    #[test]
+    fn to_the_last_blank_page() {
+        jump_to_the_last_node_of_the_column(1, Tail::EmptyLines(40));
+    }
+
+    #[test]
+    fn to_the_last_picture() {
+        jump_to_the_last_node_of_the_column(2, Tail::Pictures(1));
+    }
+
+    #[test]
+    fn to_the_last_picture_from_the_last_line() {
+        let book = Book {
+            paragraphs: 1,
+            tail: Tail::Pictures(4),
+        };
+        let mut reading = book.open(SCROLL[1]);
+        for line in reading.text_lines() {
+            reading.reach(line);
+        }
+        assert!(!reading.model.at_last_spread());
+        reading.reach(*reading.pictures().last().expect("a picture"));
+        assert!(reading.model.percent() < 100);
+    }
+}
+
+#[test]
+fn the_last_text_of_the_column_finishes_the_book_before_a_blank_page() {
+    let book = Book {
+        paragraphs: 7,
+        tail: Tail::EmptyLines(4),
+    };
+    let mut reading = book.open(SCROLL[1]);
+    let nodes = reading.nodes();
+    assert!(
+        matches!(nodes.last(), Some(CursorAt::Blank(_))),
+        "{nodes:?}"
+    );
+    for line in reading.text_lines() {
+        assert!(reading.model.percent() < 100);
+        reading.reach(line);
+    }
+    assert_eq!(reading.model.percent(), 100);
+}
+
 /// The view shows all of the book, and the book opened at the start of its first chapter.
 fn before_a_short_last_chapter() -> Reading {
     let view = (0, 600.0);

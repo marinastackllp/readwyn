@@ -117,15 +117,16 @@ impl ReaderModel {
             if self.place.target().is_some() {
                 return Reach::Go;
             }
+            let scroll = |dy| self.scroll_or_jump(ReadPoint::text(chapter, offset), dy);
             if let Some(dy) = self.scroll_to_end(chapter, offset, ReadBy::ScreenReader) {
-                return Reach::Scroll(dy);
+                return scroll(dy);
             }
             let at_end = end.is_some() && chapter == self.column().last_chapter();
             if shows(shown) || (at_end && self.at_last_spread()) {
                 return Reach::Shown;
             }
             let top = self.near_top(self.column().line_at(chapter, offset));
-            return top.map_or(Reach::Go, |(top, _)| Reach::Scroll(top));
+            return top.map_or(Reach::Go, |(top, _)| scroll(top));
         }
         let Some(layout) = self.pages.layouts.get(&chapter) else {
             return Reach::Go;
@@ -249,7 +250,9 @@ impl ReaderModel {
         let reads_lines = begins_before(self.first_of_last_page(chapter, false), from);
         let reads_pictures = || {
             let from = self.node_of(lines.pictures_from);
-            from.is_some_and(|from| begins_before(self.first_of_last_page(chapter, true), from))
+            from.is_some_and(|from| {
+                from < here && begins_before(self.first_of_last_page(chapter, true), from)
+            })
         };
         let reads_page = reads_lines && (!at.is_picture() || reads_pictures());
         reads_page.then_some(end)
@@ -367,7 +370,7 @@ impl ReaderModel {
             .unwrap_or(ReadLines::begin(at))
     }
 
-    /// `None`: the reading goes back to before its start, or it skips a node.
+    /// `None`: the reading goes back to before its start, or it skips a node that is no picture.
     fn reads_on(&self, read: ReadLines, at: ReadPoint) -> Option<ReadLines> {
         let (to, here) = (self.node_of(read.to)?, self.node_of(at)?);
         let skips = self.has_between(to, here, |_| true);
@@ -442,7 +445,9 @@ impl ReaderModel {
     }
 
     fn reads_on_to(&self, at: ReadPoint) -> bool {
-        self.place.held.read_lines().is_some() && self.lines_to(at).from != at
+        let read = self.lines_to(at);
+        let skips_picture = at.is_picture() && read.pictures_from == at;
+        self.place.held.read_lines().is_some() && read.from != at && !skips_picture
     }
 
     pub fn point_of(&self, chapter: u32, at: CursorAt) -> Option<ReadPoint> {
@@ -655,11 +660,20 @@ impl ReaderModel {
         let Some(dy) = to_end.or(near.map(|(top, _)| top)) else {
             return Reach::Go;
         };
-        // A scroll to the end finishes the book, a jump does not.
-        let begins = at.is_picture() || (node.page, node.index) == (0, 0);
-        let begins = begins && self.place.held.last_read().is_none();
-        let skips = !begins && !self.reads_on_to(at);
-        if skips && column.at_end(column.moved(place, dy, height), height) {
+        self.scroll_or_jump(at, dy)
+    }
+
+    /// A scroll to the end finishes the book, a jump over unread nodes does not.
+    fn scroll_or_jump(&self, at: ReadPoint, dy: f32) -> Reach {
+        let column = self.column();
+        let height = self.pages.geometry.map_or(0.0, |g| g.view_height);
+        let to_end = column.at_end(column.moved(self.column_place(), dy, height), height);
+        let is_first = || {
+            let node = self.node_of(at);
+            node.is_some_and(|node| (node.page, node.index) == (0, 0))
+        };
+        let begins = || self.place.held.last_read().is_none() && (at.is_picture() || is_first());
+        if to_end && !begins() && !self.reads_on_to(at) {
             return Reach::Go;
         }
         Reach::Scroll(dy)

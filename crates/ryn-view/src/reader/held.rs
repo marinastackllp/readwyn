@@ -29,7 +29,7 @@ pub enum PointKind {
     Text,
     /// `BlankLine::number`.
     Blank(usize),
-    /// The number of all pictures of the chapter.
+    /// Its number among all pictures of the chapter.
     Picture(usize),
 }
 
