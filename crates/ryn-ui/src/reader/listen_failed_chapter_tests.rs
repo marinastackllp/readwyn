@@ -109,7 +109,7 @@ fn a_quit_stores_the_last_word_of_the_book_in_a_chapter_that_does_not_load(
     a_quit_stores_the_word(cx, TO_THE_LAST_WORD);
 }
 
-fn the_load_stores_the_page_of_the_voice(
+fn the_load_stores_the_place_of_the_voice(
     cx: &mut gpui::TestAppContext,
     view: ReadingView,
     heard: (u32, u32, u32),
@@ -128,33 +128,35 @@ fn the_load_stores_the_page_of_the_voice(
         let (place, share) = if heard == TO_THE_LAST_WORD {
             ((LAST_WORD + 1) * 5, 100)
         } else {
-            let share = |reader: &ReaderView, _: &gpui::App| reader.model.percent_at(chapter, top);
-            (top, listening.reader.read_with(listening.cx, share))
+            let place = word * 5;
+            let share =
+                |reader: &ReaderView, _: &gpui::App| reader.model.percent_at(chapter, place);
+            (place, listening.reader.read_with(listening.cx, share))
         };
-        let page = Some((path_of(chapter), place));
-        assert_eq!(listening.stored(), page, "{view:?}: after the load");
+        let line = Some((path_of(chapter), place));
+        assert_eq!(listening.stored(), line, "{view:?}: after the load");
         assert_eq!(percent, share, "{view:?}: the percent");
         listening.quit();
-        assert_eq!(listening.stored(), page, "{view:?}: after the quit");
+        assert_eq!(listening.stored(), line, "{view:?}: after the quit");
     });
 }
 
 #[gpui::test]
-fn the_load_stores_the_page_of_the_voice_in_the_view_pages(cx: &mut gpui::TestAppContext) {
-    the_load_stores_the_page_of_the_voice(cx, ReadingView::Pages, IN_THE_MIDDLE);
+fn the_load_stores_the_line_of_the_voice_in_the_view_pages(cx: &mut gpui::TestAppContext) {
+    the_load_stores_the_place_of_the_voice(cx, ReadingView::Pages, IN_THE_MIDDLE);
 }
 
 #[gpui::test]
 fn the_load_stores_the_line_of_the_voice_in_the_view_scroll(cx: &mut gpui::TestAppContext) {
-    the_load_stores_the_page_of_the_voice(cx, ReadingView::Scroll, IN_THE_MIDDLE);
+    the_load_stores_the_place_of_the_voice(cx, ReadingView::Scroll, IN_THE_MIDDLE);
 }
 
 #[gpui::test]
 fn the_load_stores_the_last_page_of_the_voice_in_the_view_pages(cx: &mut gpui::TestAppContext) {
-    the_load_stores_the_page_of_the_voice(cx, ReadingView::Pages, TO_THE_LAST_WORD);
+    the_load_stores_the_place_of_the_voice(cx, ReadingView::Pages, TO_THE_LAST_WORD);
 }
 
 #[gpui::test]
 fn the_load_stores_the_last_screen_of_the_voice_in_the_view_scroll(cx: &mut gpui::TestAppContext) {
-    the_load_stores_the_page_of_the_voice(cx, ReadingView::Scroll, TO_THE_LAST_WORD);
+    the_load_stores_the_place_of_the_voice(cx, ReadingView::Scroll, TO_THE_LAST_WORD);
 }

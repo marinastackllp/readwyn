@@ -311,6 +311,15 @@ impl HeldPlace {
         }
     }
 
+    /// No move of the view: the voice read on to `line` in it.
+    pub fn read_line(&mut self, line: Spot) {
+        self.read = Some(ReadPlace {
+            at: line,
+            end: false,
+        });
+        self.anchor = Some(line);
+    }
+
     pub fn await_highlight(&mut self, chapter: u32, id: String) {
         self.awaited_highlight = Some((chapter, id));
     }

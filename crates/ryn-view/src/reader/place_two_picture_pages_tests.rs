@@ -207,6 +207,38 @@ fn each_picture_and_the_text_after_them_opens_at_its_own_page() {
 }
 
 #[test]
+fn a_jump_to_a_picture_inside_a_spread_stores_that_picture() {
+    let two = Geometry {
+        pages: 2,
+        ..geometry()
+    };
+    // Without the first text, the two pictures are one spread.
+    for blocks_before in [0, 1] {
+        for block in [1, 2] {
+            let mut model = opened(None);
+            let mut chapter = chapter();
+            chapter.blocks.drain(..1 - blocks_before);
+            model.pages.layouts.clear();
+            model.pages.paginators.clear();
+            model.pages.chapters.insert(0, Arc::new(chapter));
+            model.lay_out(0, Need::All, None, &FakeMeasure);
+            model.update_spread_layouts(two, &FakeMeasure);
+            model.go_to(0, 60);
+            model.update_spread_layouts(two, &FakeMeasure);
+            let to = Spot {
+                block,
+                ..Spot::text(0, 20)
+            };
+            model.go_to_spot(to);
+            model.update_spread_layouts(two, &FakeMeasure);
+            let request = model.save_position_request().expect("a new place");
+            let stored = (request.position.offset, request.position.block);
+            assert_eq!(stored, (20, block), "{blocks_before} blocks before");
+        }
+    }
+}
+
+#[test]
 fn the_counted_pages_have_the_places_of_the_layout() {
     let model = opened(None);
     let layout = model.pages.layout(0).expect("the chapter is laid out");

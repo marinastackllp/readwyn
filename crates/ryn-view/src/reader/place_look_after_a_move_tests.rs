@@ -310,7 +310,7 @@ fn the_way_back_to_a_turn_before_the_layout_shows_the_last_page_of_the_chapter()
         ..Page::default()
     };
     for (part, has_ended) in TURNS_BACK {
-        for (last_page, start) in [(None, 80), (Some(picture.clone()), 100)] {
+        for (last_page, new_place) in [(None, None), (Some(picture.clone()), at("c0.xhtml", 100))] {
             for end in ENDS {
                 let mut model = turned_back(part, has_ended);
                 look(&mut model, 1, 25);
@@ -326,7 +326,9 @@ fn the_way_back_to_a_turn_before_the_layout_shows_the_last_page_of_the_chapter()
                 whole.pages.extend(last_page.clone().map(Arc::new));
                 model.pages.layouts.insert(0, Arc::new(whole));
                 let stored = frame(&mut model, geometry_of(ReadingView::Pages));
-                assert_eq!(place(stored), at("c0.xhtml", start));
+                assert_eq!(place(stored), new_place);
+                let shown = new_place.clone().or(at("c0.xhtml", 99));
+                assert_eq!(place(model.spread_position()), shown);
                 assert!(model.next_spread().is_some_and(|next| next.chapter == 1));
             }
         }
@@ -428,7 +430,7 @@ fn a_jump_after_a_turn_back_before_the_layout_offers_the_way_back() {
     assert!(kept.back.is_some() && kept.save.is_none());
     model.go_to(1, 25);
     let stored = frame(&mut model, geometry_of(ReadingView::Pages));
-    assert_eq!(place(stored), at("c1.xhtml", 20));
+    assert_eq!(place(stored), at("c1.xhtml", 25));
     assert_eq!(model.place.back_to, Some((0, 100).into()));
 }
 
