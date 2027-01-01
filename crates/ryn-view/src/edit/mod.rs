@@ -1,6 +1,7 @@
 pub mod actions;
 mod authors;
 mod fields;
+pub mod typed;
 pub mod watched;
 pub mod writes;
 
@@ -306,6 +307,33 @@ pub enum SectionItem {
     Genre { genre: Genre, chosen: bool },
 }
 
+fn fields_of(stored: &Values, values: &Values) -> Vec<Field> {
+    let mut fields = vec![
+        Field::Title,
+        Field::Authors,
+        Field::Series,
+        Field::Number,
+        Field::Publisher,
+        Field::Published,
+        Field::Language,
+        Field::Pages,
+        Field::Voice,
+        Field::Genres,
+        Field::Tags,
+        Field::Section,
+        Field::Description,
+        Field::Cover,
+        Field::Spine,
+    ];
+    for (scheme, _) in stored.identifiers.iter().chain(&values.identifiers) {
+        let field = Field::Identifier(scheme.clone());
+        if !fields.contains(&field) {
+            fields.push(field);
+        }
+    }
+    fields
+}
+
 impl EditForm {
     pub fn new(
         library: LibraryId,
@@ -607,35 +635,7 @@ impl EditForm {
     }
 
     pub fn fields(&self) -> Vec<Field> {
-        let mut fields = vec![
-            Field::Title,
-            Field::Authors,
-            Field::Series,
-            Field::Number,
-            Field::Publisher,
-            Field::Published,
-            Field::Language,
-            Field::Pages,
-            Field::Voice,
-            Field::Genres,
-            Field::Tags,
-            Field::Section,
-            Field::Description,
-            Field::Cover,
-            Field::Spine,
-        ];
-        for (scheme, _) in self
-            .stored
-            .identifiers
-            .iter()
-            .chain(&self.values.identifiers)
-        {
-            let field = Field::Identifier(scheme.clone());
-            if !fields.contains(&field) {
-                fields.push(field);
-            }
-        }
-        fields
+        fields_of(&self.stored, &self.values)
     }
 
     pub fn changed(&self, field: &Field) -> bool {

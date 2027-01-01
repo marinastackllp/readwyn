@@ -745,7 +745,7 @@ The changed files: `src/platform/app_menu.rs` and `src/platform/mac/platform.rs`
 
 ## The change: a window knows whether the user or the app moved the focus
 
-GPUI 0.2.2 gives the focus of a window, but not who moved it. `Window::focus_by_user` gives a number for the act of the user that gave the focused element its focus: a click, a key, an action, or an act of a screen reader. If the app moved the focus itself, for example in a frame or after a timer, it gives `None`. A sheet of Readwyn that waits for its data opens after a move of the focus by the app, but not after the user went to a text field (`crates/ryn-ui/src/window/late.rs`). The tests are in `crates/ryn-ui-layout/tests/checks/edit_late_who_acts.rs`.
+GPUI 0.2.2 gives the focus of a window, but not who moved it. `Window::focus_by_user` gives a number for the act of the user that gave the focused element its focus: a click, a key, an action, or an act of a screen reader. If the app moved the focus itself, for example in a frame or after a timer, it gives `None`. `Window::focus_for_user` gives the focus for an act of the user that is no event of GPUI, for example the text of an input method. A sheet of Readwyn that waits for its data opens after a move of the focus by the app, but not after the user went to a text field (`crates/ryn-ui/src/window/late.rs`). The tests are in `crates/ryn-ui-layout/tests/checks/edit_late_who_acts.rs`.
 
 The changed files: `src/window.rs` and `src/window/a11y_window.rs`.
 

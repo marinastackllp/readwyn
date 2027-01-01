@@ -1,5 +1,6 @@
 use ryn_api::{
-    ApiResult, Backend, CoverImage, EditReport, MetadataLookup, SpeakLanguage, SpinePreview,
+    ApiResult, Backend, BookDetail, BookQuery, BookRow, BooksDetails, CoverImage, EditReport,
+    ErrorKind, MetadataLookup, SheetOf, SpeakLanguage, SpinePreview, TypedChanges, TypedDetails,
 };
 
 use ryn_text::text;
@@ -64,4 +65,36 @@ pub fn save_edit_now(backend: &dyn Backend, request: &SaveRequest) -> ApiResult<
         .map_err(crate::failure::not_done(|reason| {
             text!("edit-not-saved", reason = reason)
         }))
+}
+
+#[derive(Debug, Clone)]
+pub enum TypedSheet {
+    One(Box<BookDetail>),
+    /// The rows in the order of the sheet.
+    Many(Vec<BookRow>, Box<BooksDetails>),
+}
+
+/// `None`: the library does not have the books any more.
+pub fn load_typed_sheet(
+    backend: &dyn Backend,
+    typed: &TypedDetails,
+) -> ApiResult<Option<TypedSheet>> {
+    let SheetOf { library, books } = &typed.sheet;
+    if let (TypedChanges::One(_), [book]) = (&typed.changes, books.as_slice()) {
+        return match backend.book(library, *book) {
+            Ok(detail) => Ok(Some(TypedSheet::One(Box::new(detail)))),
+            Err(error) if error.kind == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        };
+    }
+    let mut rows = backend.list_books(library, &BookQuery::default())?;
+    let place = |row: &BookRow| books.iter().position(|book| *book == row.id);
+    rows.retain(|row| place(row).is_some());
+    rows.sort_by_key(place);
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let books: Vec<_> = rows.iter().map(|row| row.id).collect();
+    let shared = backend.books_details(library, &books)?;
+    Ok(Some(TypedSheet::Many(rows, Box::new(shared))))
 }

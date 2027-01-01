@@ -117,7 +117,7 @@ impl TextInput {
         }
     }
 
-    fn restore(&mut self, step: Snapshot, window: &Window, cx: &mut Context<Self>) {
+    fn restore(&mut self, step: Snapshot, window: &mut Window, cx: &mut Context<Self>) {
         self.selected_range = kept_range(&step.text, step.selection);
         self.content = step.text.into();
         self.selection_reversed = false;

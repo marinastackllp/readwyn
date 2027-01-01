@@ -216,6 +216,23 @@ impl ViewState {
             return None;
         }
         let library = self.library.current.clone()?;
+        let order = order_words(&self.list_query());
+        let mut draft = self.many_draft(library.clone(), &rows, order);
+        if self.library.rows.iter().any(|r| r.series_group.is_some()) {
+            draft.ungrouped = Some(BookQuery {
+                group_series: false,
+                ..self.list_query()
+            });
+        }
+        let target = SelectionTarget {
+            library,
+            books: draft.books.clone(),
+        };
+        Some((target, draft))
+    }
+
+    /// `rows` in the order of the sheet, and `order` has the words for it.
+    pub fn many_draft(&self, library: LibraryId, rows: &[&BookRow], order: String) -> ManyDraft {
         let books: Vec<BookId> = rows.iter().map(|r| r.id).collect();
         let titles: Vec<String> = rows.iter().map(|r| r.title.clone()).collect();
         let covers: Vec<Option<PathBuf>> = rows
@@ -223,7 +240,7 @@ impl ViewState {
             .map(|r| crate::covers::picture(r).cloned())
             .collect();
         let mut authors: Vec<String> = Vec::new();
-        for row in &rows {
+        for row in rows {
             for author in ryn_api::details::named_authors(&row.authors) {
                 if !authors.contains(author) {
                     authors.push(author.clone());
@@ -235,31 +252,18 @@ impl ViewState {
             .filter(|r| self.sync.on_device(r.id) && !r.formats.iter().any(|f| f.is_comic()))
             .count();
         let device = (on_device > 0).then(|| device_label(self.sync.device()));
-        let order = order_words(&self.list_query());
-        let grouped = self.library.rows.iter().any(|r| r.series_group.is_some());
-        let ungrouped = grouped.then(|| BookQuery {
-            group_series: false,
-            ..self.list_query()
-        });
-        let target = SelectionTarget {
-            library: library.clone(),
-            books: books.clone(),
-        };
-        Some((
-            target,
-            ManyDraft {
-                library,
-                books,
-                titles,
-                covers,
-                authors,
-                on_device,
-                device,
-                device_kind: self.sync.device().map(|d| d.kind).unwrap_or_default(),
-                order,
-                ungrouped,
-            },
-        ))
+        ManyDraft {
+            library,
+            books,
+            titles,
+            covers,
+            authors,
+            on_device,
+            device,
+            device_kind: self.sync.device().map(|d| d.kind).unwrap_or_default(),
+            order,
+            ungrouped: None,
+        }
     }
 
     /// `None` if the user went on to another library or to other books.

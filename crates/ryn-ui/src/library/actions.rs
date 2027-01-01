@@ -248,6 +248,7 @@ impl LibraryWindow {
         let open = self.state.shows_library_sheet()
             || self.annotations.is_some()
             || self.shows_window_sheet();
+        self.typed_sheet_went(cx);
         self.clear_many_books();
         self.edit = None;
         self.smart = None;
