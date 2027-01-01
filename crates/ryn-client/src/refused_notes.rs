@@ -1,7 +1,7 @@
 //! The typed notes that the library of another computer refused, for example because the book is gone
 //! there. They wait in a file of this computer, and go to the library again when it can take them.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -9,15 +9,15 @@ use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::notebook::clean_note;
 use ryn_api::{
-    Annotation, ApiResult, BookDetail, BookId, BookQuery, Filter, HighlightChange, Level,
-    LibraryId, LinkState, NewHighlight, Queued, RefusedNote, book_rows,
+    Annotation, ApiResult, BookDetail, BookId, HighlightChange, Level, LibraryId, LinkState,
+    NewHighlight, Queued, RefusedNote,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::chosen_server;
 use crate::client::Client;
 use crate::list_file::ListFile;
-use crate::offline::{Offline, epub_hashes, refuses};
+use crate::offline::{Marked, Offline, epub_hashes, highlight_of, refuses};
 use crate::wired::Wired;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -29,13 +29,6 @@ struct Entry {
     changes: Vec<Marked>,
 }
 
-/// The mark is the one of the queue, so a library that has the change does not apply it again.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Marked {
-    pub(crate) mark: String,
-    pub(crate) change: Queued,
-}
-
 impl Entry {
     fn is_of(&self, of: &Entry) -> bool {
         (&self.note.server_id, &self.note.library, self.note.book)
@@ -44,12 +37,9 @@ impl Entry {
     }
 
     fn highlight_id(&self) -> Option<&str> {
-        self.changes.first().and_then(|first| match &first.change {
-            Queued::Highlight { local_id: id, .. }
-            | Queued::Update { id, .. }
-            | Queued::Delete { id, .. } => Some(id.as_str()),
-            _ => None,
-        })
+        self.changes
+            .first()
+            .and_then(|first| highlight_of(&first.change))
     }
 
     fn has(&self, mark: &str) -> bool {
@@ -260,9 +250,12 @@ impl Client {
             *self.refused_notes.tried.lock() = None;
             return Ok(());
         }
+        let libraries: BTreeSet<&LibraryId> =
+            entries.iter().map(|entry| &entry.note.library).collect();
         let now = Tried {
             ids: entries.iter().map(|entry| entry.note.id.clone()).collect(),
-            versions: (entries.iter().map(|entry| &entry.note.library))
+            versions: libraries
+                .into_iter()
                 .map(|library| (library.clone(), wired.version(Some(library)).ok()))
                 .collect(),
         };
@@ -352,31 +345,14 @@ impl Client {
     }
 
     /// The book of the note, then each book with the same EPUB: somebody can have added the file
-    /// again.
+    /// again. The library has an index of the hashes, so its size does not matter.
     fn same_books(&self, wired: &Arc<Wired>, entry: &Entry) -> ApiResult<Vec<BookId>> {
         let RefusedNote { library, book, .. } = &entry.note;
         let mut books = vec![*book];
-        let Some(title) = &entry.note.title else {
-            return Ok(books);
-        };
-        let query = BookQuery {
-            filter: Filter {
-                text: Some(title.clone()),
-                ..Filter::default()
-            },
-            ..BookQuery::default()
-        };
-        let rows = match wired.list_books(library, &query) {
-            Err(error) if refuses(&error) => return Ok(books),
-            rows => rows?,
-        };
-        for row in book_rows(&rows).filter(|row| row.title == *title && row.id != *book) {
-            let epubs = match wired.book(library, row.id) {
-                Err(error) if refuses(&error) => continue,
-                detail => epubs_of(&detail?),
-            };
-            if epubs.iter().any(|epub| entry.epubs.contains(epub)) {
-                books.push(row.id);
+        for hash in &entry.epubs {
+            match wired.book_with_file(library, &format!("{hash}.epub")) {
+                Err(error) if refuses(&error) => {}
+                found => books.extend(found?.filter(|found| !books.contains(found))),
             }
         }
         Ok(books)

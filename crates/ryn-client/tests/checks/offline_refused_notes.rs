@@ -1,12 +1,14 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, BookId, ErrorKind, HighlightChange, HighlightColor, Level, LibraryId,
-    ReadingStatus, RefusedNote,
+    Annotation, ApiError, BookEdit, BookId, ErrorKind, HighlightChange, HighlightColor, Level,
+    LibraryId, ReadingStatus, RefusedNote,
 };
-use ryn_client::offline::Queued;
+use ryn_client::offline::{Marked, Offline, Queued};
 use ryn_fixtures::BookSpec;
+use ryn_protocol::wire::Call;
 use ryn_server::Server;
 
 use crate::other_computer::{Calls, Fault, OtherComputer, highlight_with};
@@ -225,6 +227,58 @@ fn a_refused_note_goes_to_the_book_that_somebody_adds_again() {
 }
 
 #[test]
+fn a_refused_note_finds_the_same_file_after_an_edit_of_the_title() {
+    let pair = Pair::new();
+    let edit = BookEdit {
+        title: Some("The Long Road (my copy)".into()),
+        ..BookEdit::default()
+    };
+    let core = pair.a.server.core();
+    core.edit_details(&pair.library, pair.book, &edit).unwrap();
+    pair.b.client.book(&pair.library, pair.book).unwrap();
+    let again = pair.type_offline(
+        || pair.update(&typed(TYPED, Some(SEEN))),
+        |again| pair.remove_the_book(again),
+    );
+    let title = pair.refused()[0].title.clone();
+    assert_eq!(title.as_deref(), Some("The Long Road (my copy)"));
+    let book = add_to_a(&pair, &again, &small_book("The Long Road"));
+    assert!(is_connected(&pair.b.client));
+    assert_eq!(pair.refused(), []);
+    assert_eq!(pair.notes(&again, book), [Some(TYPED.to_owned())]);
+}
+
+#[test]
+fn a_library_that_did_not_change_gets_the_refused_notes_one_time() {
+    let pair = Pair::new();
+    let again = pair.type_offline(
+        || {
+            pair.update(&typed(TYPED, Some(SEEN)));
+            pair.update(&typed(LONGER, Some("Read on another page.")));
+        },
+        |again| pair.remove_the_book(again),
+    );
+    assert_eq!(pair.texts(), [TYPED, LONGER]);
+    let (called, calls) = std::sync::mpsc::channel();
+    again.watch_calls(move |call| {
+        let _ = called.send(match call {
+            Call::SendQueued { .. } => "send",
+            Call::BookWithFile { .. } => "file",
+            Call::Version { library: Some(_) } => "version",
+            _ => return,
+        });
+    });
+    let of_a_check = || {
+        assert!(is_connected(&pair.b.client));
+        calls.try_iter().collect::<Vec<_>>()
+    };
+    of_a_check();
+    assert_eq!(of_a_check(), ["version"], "one for the two notes");
+    add_to_a(&pair, &again, &small_book("Another Road"));
+    assert!(of_a_check().contains(&"send"), "after a change");
+}
+
+#[test]
 fn a_refused_note_does_not_go_to_another_edition_with_the_same_title() {
     let pair = Pair::new();
     let again = pair.type_offline(
@@ -348,10 +402,59 @@ fn a_flush_that_stops_between_two_changes_of_a_highlight_holds_the_first_one_bac
         offline.queued().as_slice(),
         [Queued::Update { .. }]
     ));
-    assert_eq!(offline.take_refused().unwrap(), []);
+    let of_highlights = |offline: &Offline| {
+        let mut given = Vec::new();
+        offline
+            .settle_refused(|changes| {
+                given = changes;
+                Ok(HashSet::new())
+            })
+            .unwrap();
+        given.retain(|new| new.change.changes_highlights_or_bookmarks());
+        given.len()
+    };
+    assert_eq!(of_highlights(&offline), 0);
     offline.flush(&Calls::to(core)).unwrap();
-    let refused = offline.take_refused().unwrap();
-    let of_highlights = |change: &Queued| change.changes_highlights_or_bookmarks();
-    let count = refused.iter().filter(|r| of_highlights(&r.change)).count();
-    assert_eq!(count, 2);
+    assert_eq!(of_highlights(&offline), 2);
+}
+
+#[test]
+fn a_take_leaves_a_refused_text_that_is_in_no_note_yet() {
+    let (other, book) = OtherComputer::with_a_book();
+    let (library, core) = (&other.library, &other.core);
+    let new = highlight_with(Some(SEEN));
+    let id = core.create_highlight(library, book, &new).unwrap().id;
+    let offline = other.offline();
+    other.keep(&offline, book);
+    let change = typed(TYPED, Some(SEEN));
+    offline.queue_update(library, book, &id, &change).unwrap();
+    core.remove_book(library, book).unwrap();
+
+    // A poll looks for new refused changes, then the flush refuses this one and empties the queue,
+    // then the poll takes.
+    let none = |new: Vec<Marked>| panic!("nothing is refused yet: {new:?}");
+    offline.settle_refused(none).unwrap();
+    offline.flush(&Calls::to(core)).unwrap();
+    assert!(offline.queued().is_empty());
+    assert_eq!(offline.take_refused().unwrap(), []);
+
+    let full = offline.settle_refused(|_| Err(ApiError::other("the disk is full")));
+    assert!(full.is_err());
+    assert_eq!(offline.take_refused().unwrap(), []);
+
+    let mut texts = Vec::new();
+    offline
+        .settle_refused(|new| {
+            for Marked { change, .. } in &new {
+                if let Queued::Update { change, .. } = change {
+                    texts.push(change.note.clone().flatten());
+                }
+            }
+            Ok(new.into_iter().map(|new| new.mark).collect())
+        })
+        .unwrap();
+    assert_eq!(texts, [Some(TYPED.to_owned())]);
+    let taken = offline.take_refused().unwrap();
+    assert!(taken.iter().all(|taken| taken.in_note == Some(true)));
+    assert_eq!(taken.len(), 1);
 }

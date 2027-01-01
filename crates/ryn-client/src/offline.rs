@@ -24,7 +24,6 @@ use ryn_reading::search::{contexts_in_doc, search_doc};
 use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
-use crate::refused_notes::Marked;
 use crate::saved_fields::SavedField;
 use crate::sent_notes::SentNotes;
 
@@ -1959,17 +1958,19 @@ impl Offline {
         Some(self.dir()?.join("refused.jsonl"))
     }
 
-    /// Without the changes of a highlight that has more changes in the queue: the later ones can
-    /// belong to the same note.
+    /// Only the changes that `settle_refused` gave to its `keep`: a flush can add others at any
+    /// time, and their texts are in no other file yet.
     pub fn take_refused(&self) -> ApiResult<Vec<Refused>> {
         let Some(file) = self.refused_file().filter(|file| file.exists()) else {
             return Ok(Vec::new());
         };
-        let waiting = self.waiting_highlights()?;
         let _guard = self.hold_queue(&file);
-        let (left, taken): (Vec<String>, Vec<String>) = Self::lines(&file, true)?
+        let (taken, left): (Vec<String>, Vec<String>) = Self::lines(&file, true)?
             .into_iter()
-            .partition(|line| waits_for_more(line, &waiting));
+            .partition(|line| is_settled(line));
+        if taken.is_empty() {
+            return Ok(Vec::new());
+        }
         self.write_lines(&file, &left)?;
         let taken = taken.iter();
         Ok(taken
@@ -1978,16 +1979,25 @@ impl Offline {
     }
 
     /// Gives `keep` each refused change one time. `keep` gives the marks of the changes that are in
-    /// a note that this computer keeps.
-    pub(crate) fn settle_refused(
+    /// a note that this computer keeps. A change waits while its highlight has more changes in the
+    /// queue: the later ones can belong to the same note.
+    pub fn settle_refused(
         &self,
         keep: impl FnOnce(Vec<Marked>) -> ApiResult<HashSet<String>>,
     ) -> ApiResult<()> {
-        let Some(file) = self.refused_file().filter(|file| file.exists()) else {
+        let (Some(file), Some(queue_file), Some(sent_file)) =
+            (self.refused_file(), self.queue_file(), self.sent_file())
+        else {
             return Ok(());
         };
-        let waiting = self.waiting_highlights()?;
+        if !file.exists() {
+            return Ok(());
+        }
+        // One lock for the two files: no flush can move a change between the two reads.
         let _guard = self.hold_queue(&file);
+        let queue = Self::lines(&queue_file, !self.app_folder_gone())?;
+        let queue = changes_of(&queue[first_unsent(&queue, &sent_file)..]);
+        let waiting: HashSet<&str> = queue.iter().filter_map(highlight_of).collect();
         let mut lines = Self::lines(&file, true)?;
         let mut new = Vec::new();
         for line in &mut lines {
@@ -1998,7 +2008,7 @@ impl Offline {
             else {
                 continue;
             };
-            if !waits_for_more(line, &waiting) {
+            if highlight_of(&change).is_none_or(|highlight| !waiting.contains(highlight)) {
                 let mark = mark_of(line).unwrap_or_else(Offline::new_mark);
                 new.push((line, Marked { mark, change }));
             }
@@ -2017,11 +2027,6 @@ impl Offline {
             *line = value.to_string();
         }
         self.write_lines(&file, &lines)
-    }
-
-    fn waiting_highlights(&self) -> ApiResult<HashSet<String>> {
-        let waiting = self.read_waiting()?;
-        Ok(waiting.iter().filter_map(highlight_of).collect())
     }
 
     /// As the flush sends it.
@@ -2211,19 +2216,27 @@ pub struct Refused {
     pub in_note: Option<bool>,
 }
 
-fn highlight_of(change: &Queued) -> Option<String> {
+/// The mark is the one of the queue, so a library that has the change does not apply it again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Marked {
+    pub mark: String,
+    pub change: Queued,
+}
+
+pub(crate) fn highlight_of(change: &Queued) -> Option<&str> {
     match change {
         Queued::Highlight { local_id: id, .. }
         | Queued::Update { id, .. }
-        | Queued::Delete { id, .. } => Some(id.clone()),
+        | Queued::Delete { id, .. } => Some(id),
         _ => None,
     }
 }
 
-fn waits_for_more(line: &str, waiting: &HashSet<String>) -> bool {
-    let change = serde_json::from_str(line).ok();
-    let highlight = change.as_ref().and_then(highlight_of);
-    highlight.is_some_and(|highlight| waiting.contains(&highlight))
+/// Also a line that is no JSON: a stop left a part of it. An object that does not read is a change
+/// of a newer version of the app, and it stays.
+fn is_settled(line: &str) -> bool {
+    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(line)
+        .map_or(true, |line| line.contains_key("in_note"))
 }
 
 fn changes_of(lines: &[String]) -> Vec<Queued> {

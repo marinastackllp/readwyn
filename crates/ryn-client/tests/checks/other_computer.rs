@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7,7 +8,7 @@ use ryn_api::{
     ApiError, ApiResult, BookId, ChangedNote, ErrorKind, HighlightColor, LibraryId, NewHighlight,
     PartialBackend, ReaderBook,
 };
-use ryn_client::offline::{Offline, Queued};
+use ryn_client::offline::{Offline, Queued, Refused};
 use ryn_core::Core;
 use ryn_core::config::Paths;
 use ryn_fixtures::BookSpec;
@@ -97,6 +98,12 @@ pub fn highlight_with(note: Option<&str>) -> NewHighlight {
 pub enum Fault {
     AnswerLost,
     AppStops,
+}
+
+/// As the client does it, for a computer that keeps no note.
+pub fn take_refused(offline: &Offline) -> Vec<Refused> {
+    offline.settle_refused(|_| Ok(HashSet::new())).unwrap();
+    offline.take_refused().unwrap()
 }
 
 pub struct Calls {

@@ -9,7 +9,7 @@ use ryn_api::{
 use ryn_client::offline::{Offline, Queued};
 use ryn_core::Core;
 
-use crate::other_computer::{Calls, Fault, OtherComputer, highlight_with};
+use crate::other_computer::{Calls, Fault, OtherComputer, highlight_with, take_refused};
 use crate::two_computers::{Computer, is_connected, small_book};
 
 const READ: Option<ReadingStatus> = Some(ReadingStatus::Read);
@@ -43,11 +43,11 @@ fn a_change_that_the_server_refused_comes_once_also_after_a_flush_that_stopped()
     assert!(offline.queued().is_empty());
     let detail = other.core.book(&other.library, kept).unwrap();
     assert_eq!(detail.row.status, READ, "the change after the refused one");
-    let refused = offline.take_refused().unwrap();
+    let refused = take_refused(&offline);
     let books: Vec<_> = refused.iter().map(|r| book_of(&r.change)).collect();
     assert_eq!(books, [gone]);
     offline.flush(&Calls::to(&other.core)).unwrap();
-    assert_eq!(offline.take_refused().unwrap(), [], "a second time");
+    assert_eq!(take_refused(&offline), [], "a second time");
 }
 
 fn flush_around_a_damaged_file(
@@ -76,7 +76,7 @@ fn flush_around_a_damaged_file(
     let server = other.started_again();
     offline.flush(&*server).unwrap();
     assert!(offline.queued().is_empty());
-    assert_eq!(offline.take_refused().unwrap(), []);
+    assert_eq!(take_refused(&offline), []);
     server
 }
 
@@ -167,7 +167,7 @@ fn a_page_turn_of_a_book_whose_file_does_not_open_holds_back_no_other_change() {
         offline.flush(&*server).unwrap();
         let status = server.book(library, finished).unwrap().row.status;
         assert_eq!(status, READ, "{name}");
-        assert_eq!(offline.take_refused().unwrap(), [], "{name}");
+        assert_eq!(take_refused(&offline), [], "{name}");
         assert!(offline.queued().is_empty(), "{name}: a change waits");
         std::fs::write(file, whole).unwrap();
         let reader = server.reader_book(library, read).unwrap();
@@ -293,7 +293,7 @@ fn after_a_delete(last: &str, changes: &[HighlightChange]) -> (Option<Annotation
     offline.flush(&Calls::to(core)).unwrap();
     assert!(offline.queued().is_empty());
     let stored = core.book(library, book).unwrap().into_highlight(&id);
-    (stored, offline.take_refused().unwrap().len())
+    (stored, take_refused(&offline).len())
 }
 
 #[test]

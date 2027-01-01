@@ -114,7 +114,7 @@ server-notes-refused = { $count ->
     [one] { $name } heeft 1 notitie die je offline hebt geschreven niet overgenomen. De notitie blijft hier tot je deze kopieert of sluit.
    *[other] { $name } heeft { $count } notities die je offline hebt geschreven niet overgenomen. De notities blijven hier tot je ze kopieert of sluit.
 }
-server-note-refused-copy = Kopiëren
+server-note-refused-copy = Kopieer
 
 server-this-mac = { $system ->
     [mac] Deze Mac
