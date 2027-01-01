@@ -3,14 +3,17 @@ use gpui::{
 };
 use ryn_api::{Library3dSettings, LibraryId};
 use ryn_library3d::Tier;
+use ryn_view::failure::Try;
 use ryn_view::library3d::state;
 use ryn_view::open_stores::Touched;
 use ryn_view::settings::actions as settings_actions;
+use ryn_view::settings::notices::Setting;
 use ryn_view::settings::state::{
     Confirm, ConfirmCall, MaterialsLine, look_speed_note, materials_line, materials_note,
     moving_note, tier_items,
 };
 
+use super::stored_fields::stored_fields;
 use super::{
     Rows, SettingsMenu, SettingsWindow, SlidBy, Slider, anchor, chosen_item, list, list_row,
     menu_button, row_text, small_button, tile,
@@ -139,6 +142,7 @@ impl SettingsWindow {
                     .min_w(px(84.))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.call(
+                            Setting::MaterialsStop,
                             |reason| {
                                 ryn_text::text!("shared-download-not-stopped", reason = reason)
                             },
@@ -196,10 +200,16 @@ impl SettingsWindow {
             self.load_library3d(cx);
             return;
         }
+        let tried = Try::of_fields(
+            "3D library",
+            &stored_fields(&self.state.library3d),
+            stored_fields(&settings),
+        );
         self.state.apply_library3d(settings.clone());
         shared::publish(Change::Library3d(settings.clone()), cx);
         let turn = shared::store_orders(cx).library3d.next();
         self.save(
+            tried,
             Touched::default(),
             turn,
             None,

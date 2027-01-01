@@ -188,6 +188,7 @@ impl SettingsWindow {
         let turn = shared::store_orders(cx).appearance.next();
         let store = shared::appearance_store(cx);
         self.save(
+            appearance_try(&before, &appearance),
             Touched::default(),
             turn,
             None,
@@ -196,6 +197,10 @@ impl SettingsWindow {
             |_, _| {},
         );
     }
+}
+
+pub(crate) fn appearance_try(before: &Appearance, now: &Appearance) -> Try {
+    Try::of_fields("appearance", &stored_fields(before), stored_fields(now))
 }
 
 fn theme_picture(t: &Theme, scheme: Scheme, accent: Accent, on: bool) -> Div {

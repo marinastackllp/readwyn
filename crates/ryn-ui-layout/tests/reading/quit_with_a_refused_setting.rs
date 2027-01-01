@@ -80,6 +80,21 @@ fn a_quit_stops_with_the_message_of_a_setting_that_this_computer_refuses() {
     ]);
 }
 
+/// The message is in the library window, which the quit brings to the front, also over Settings.
+#[test]
+fn a_quit_stops_with_the_message_of_a_refused_setting_with_settings_open() {
+    a_quit_stops_with_the_message_of_each(&[(
+        one_library,
+        |_, vcx| {
+            let settings = vcx.update(|_, cx| ryn_ui::settings::open(None, cx));
+            assert!(settings.is_some(), "the Settings window opens");
+            settle(vcx);
+        },
+        DARK,
+        NOT_SAVED,
+    )]);
+}
+
 #[test]
 fn a_quit_stops_with_the_message_of_a_closed_card_that_this_computer_refuses() {
     a_quit_stops_with_the_message_of_each(&[

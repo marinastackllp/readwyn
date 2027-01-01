@@ -547,7 +547,12 @@ pub(crate) fn settings_macs(screen: &str) -> Option<ConnectedMacs> {
 pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Tab> {
     use ryn_view::settings::state::Tab;
     Some(match screen {
-        "settings" => Tab::Appearance,
+        "settings"
+        | "settings-not-saved"
+        | "settings-not-saved-two"
+        | "settings-not-saved-four"
+        | "settings-not-saved-long" => Tab::Appearance,
+        "settings-not-saved-sheet" => Tab::Services,
         "settings-speak"
         | "settings-speak-picker"
         | "settings-speak-picker-downloading"
@@ -603,11 +608,30 @@ pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Ta
     })
 }
 
+fn settings_failures(screen: &str) -> Vec<String> {
+    let reason = ryn_text::text!("fault-disk-full");
+    let setting = ryn_view::reader::place::setting_not_saved_text(reason);
+    let name = ryn_text::text!("settings-library-name-not-saved", reason = reason);
+    let title = "Middlemarch: A Study of Provincial Life";
+    let long = [
+        ryn_text::text!("book-rating-not-saved", title = title, reason = reason),
+        ryn_text::text!("book-status-not-saved", title = title, reason = reason),
+        ryn_text::text!("book-progress-not-saved", title = title, reason = reason),
+    ];
+    match screen {
+        "settings-not-saved-two" => vec![setting, name],
+        "settings-not-saved-four" => [setting].into_iter().chain(long).collect(),
+        "settings-not-saved-long" => vec![ryn_text::join_sentences(long)],
+        _ => vec![setting],
+    }
+}
+
 pub(crate) async fn open_settings(
     cx: &mut AsyncApp,
     screen: &str,
 ) -> WindowHandle<ryn_ui::settings::SettingsWindow> {
     use ryn_ui::settings::SettingsMenu;
+    use ryn_view::settings::notices::Setting;
     use ryn_view::settings::state::{Confirm, Tab};
     let tab = settings_tab(screen).expect("a Settings screen");
     let settings = cx
@@ -650,6 +674,21 @@ pub(crate) async fn open_settings(
     }
     settings
         .update(cx, |view, window, cx| match screen {
+            "settings-not-saved"
+            | "settings-not-saved-two"
+            | "settings-not-saved-four"
+            | "settings-not-saved-long"
+            | "settings-not-saved-sheet" => {
+                if screen == "settings-not-saved-sheet" {
+                    let service = view.state.services[0].clone();
+                    view.open_service_key(&service, window, cx);
+                }
+                for failure in settings_failures(screen) {
+                    let tried = view.state.notices.begin(Setting::Voice(&failure));
+                    tried.refused(&failure);
+                }
+                cx.notify();
+            }
             "settings-speak-picker-downloading" => {
                 view.open_speak_picker("en".into(), cx);
             }

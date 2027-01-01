@@ -3,7 +3,6 @@ use ryn_view::settings::devices as actions;
 use ryn_view::settings::devices::{AnswerFocus, Answered};
 
 use super::*;
-use crate::background;
 
 const PAIR_SHEET: f32 = 520.0;
 
@@ -163,6 +162,7 @@ impl SettingsWindow {
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 if let Some(request) = this.state.share_here_request() {
                                     this.server_call(
+                                        Setting::ServerAddress,
                                         move |backend| actions::set_listen(backend, request),
                                         cx,
                                     );
@@ -185,7 +185,11 @@ impl SettingsWindow {
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let on = !shown;
-                    this.server_call(move |backend| actions::set_menu_bar_icon(backend, on), cx)
+                    this.server_call(
+                        Setting::TrayIcon,
+                        move |backend| actions::set_menu_bar_icon(backend, on),
+                        cx,
+                    )
                 })),
             );
         }
@@ -740,6 +744,7 @@ impl SettingsWindow {
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.call(
+                        Setting::Connection,
                         |reason| ryn_text::text!("server-not-connected", reason = reason),
                         cx,
                         actions::check_connection,
@@ -898,6 +903,7 @@ impl SettingsWindow {
                             this.menu = None;
                             let request = request.clone();
                             this.server_call(
+                                Setting::ServerAddress,
                                 move |backend| actions::set_listen(backend, request),
                                 cx,
                             )
@@ -1078,6 +1084,7 @@ impl SettingsWindow {
                             .debug_selector(move || id.into())
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.server_call(
+                                    Setting::GuestSees(id),
                                     move |backend| {
                                         actions::set_guest_sees(backend, |sees| change(sees, !on))
                                     },
@@ -1189,7 +1196,11 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let answer = this.state.request_answer(deny.id.clone(), at, false);
                     this.note_answer(Answered::pairing(&deny, false, answer.level));
-                    this.answer_call(move |backend| actions::answer_request(backend, &answer), cx)
+                    this.answer_call(
+                        Setting::PairRequest(&answer.id.clone()),
+                        move |backend| actions::answer_request(backend, &answer),
+                        cx,
+                    )
                 })),
             )
             .child(
@@ -1211,7 +1222,11 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let answer = this.state.request_answer(allow.id.clone(), at, true);
                     this.note_answer(Answered::pairing(&allow, true, answer.level));
-                    this.answer_call(move |backend| actions::answer_request(backend, &answer), cx)
+                    this.answer_call(
+                        Setting::PairRequest(&answer.id.clone()),
+                        move |backend| actions::answer_request(backend, &answer),
+                        cx,
+                    )
                 })),
             )
     }
@@ -1278,6 +1293,7 @@ impl SettingsWindow {
                     let answer = deny.clone();
                     this.note_answer(denied.clone());
                     this.answer_call(
+                        Setting::AccessRequest(&answer.id.clone()),
                         move |backend| actions::answer_access_request(backend, &answer),
                         cx,
                     )
@@ -1301,6 +1317,7 @@ impl SettingsWindow {
                     let answer = allow.clone();
                     this.note_answer(allowed.clone());
                     this.answer_call(
+                        Setting::AccessRequest(&answer.id.clone()),
                         move |backend| actions::answer_access_request(backend, &answer),
                         cx,
                     )
@@ -1328,6 +1345,7 @@ impl SettingsWindow {
                 move |this, level, cx| {
                     let id = id.clone();
                     this.server_call(
+                        Setting::DeviceLevel(&id.clone()),
                         move |backend| actions::set_mac_level(backend, &id, level),
                         cx,
                     )
@@ -1501,10 +1519,12 @@ impl SettingsWindow {
 
     pub(super) fn server_call(
         &mut self,
+        tried: impl Into<Try>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
         self.change(
+            tried,
             Touched::server(),
             Some(Change::Server),
             cx,
@@ -1524,19 +1544,21 @@ impl SettingsWindow {
 
     pub(super) fn switch_server(&mut self, on: bool, cx: &mut Context<Self>) {
         self.state.begin_server_switch(on);
+        let tried = self.begin_try(Setting::Server);
+        let closed = tried.clone();
         self.change_with_reply(
             Touched::server(),
             cx,
             move |backend| actions::set_server_enabled(backend, on).map_err(setting_not_saved),
-            |view, result, cx| {
+            move |view, result, cx| {
                 if result.is_ok() {
                     view.note_applied();
                 }
-                view.state.apply_server_switch(result);
+                view.state.apply_server_switch(&tried, result);
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
-            |reply| after_close_always(already_said, reply, Change::Server),
+            move |reply| after_close_always(&closed, already_said, reply, Change::Server),
         );
         cx.notify();
     }
@@ -1545,9 +1567,12 @@ impl SettingsWindow {
     /// shown one.
     pub(super) fn answer_call(
         &mut self,
+        tried: impl Into<Try>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
+        let tried = self.begin_try(tried);
+        let closed = tried.clone();
         self.change_with_reply(
             Touched::server(),
             cx,
@@ -1556,153 +1581,12 @@ impl SettingsWindow {
                     ryn_text::text!("server-request-not-answered", reason = reason)
                 }))
             },
-            |view, answer, cx| {
-                view.state.apply_answer(answer);
+            move |view, answer, cx| {
+                view.state.apply_answer(&tried, answer);
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);
             },
-            |reply| after_close_always(already_said, reply, Change::Server),
-        );
-    }
-
-    fn switch(
-        &mut self,
-        cx: &mut Context<Self>,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<Connection> + Send + 'static,
-        done: impl FnOnce(&mut Self, Option<Connection>, &mut Context<Self>) + 'static,
-    ) {
-        self.state.message = None;
-        cx.notify();
-        let work = |backend: &dyn Backend| {
-            work(backend).map_err(not_done(|reason| {
-                ryn_text::text!("server-connection-not-changed", reason = reason)
-            }))
-        };
-        let store = shared::open_stores(cx).begin_switch(work);
-        background::run_past_close(
-            &self.backend,
-            cx,
-            move |backend| store.run(backend),
-            |_| true,
-            move |view, switched, cx| {
-                switched.show(|connection| {
-                    let connection = view.take_result(already_said, connection);
-                    done(view, connection, cx);
-                    cx.notify();
-                });
-            },
-            |switched| {
-                switched.show(|connection| {
-                    Some(match connection {
-                        Ok(connection) => Change::Connection(connection),
-                        Err(error) => Change::SettingNotStored(error.message),
-                    })
-                })
-            },
-        );
-    }
-
-    fn switched(&mut self, connection: Option<Connection>, cx: &mut Context<Self>) {
-        if let Some(connection) = connection {
-            self.connection_changed(connection, cx);
-        }
-    }
-
-    fn connection_changed(&mut self, connection: Connection, cx: &mut Context<Self>) {
-        self.set_connection(connection.clone(), cx);
-        shared::publish(Change::Connection(connection), cx);
-        self.load_devices(cx);
-    }
-
-    pub(super) fn connect_to_address(&mut self, cx: &mut Context<Self>) {
-        let Some(address) = actions::typed_address(&self.address_input.read(cx).text()) else {
-            return;
-        };
-        if !crate::switch_may_go_on(cx) {
-            return;
-        }
-        self.state.running_connects += 1;
-        let held = crate::held_before_switch(cx);
-        self.switch(
-            cx,
-            move |backend| held.run_then(backend, |b| actions::connect_to(b, &address)),
-            |view, connection, cx| {
-                view.state.running_connects -= 1;
-                view.switched(connection, cx);
-            },
-        );
-    }
-
-    pub(super) fn pair_with_code(&mut self, cx: &mut Context<Self>) {
-        let typed = self.code_input.read(cx).text();
-        if !self.state.can_pair(&typed) || !crate::switch_may_go_on(cx) {
-            return;
-        }
-        let Some(code) = self.state.begin_pair_with_code(&typed) else {
-            return;
-        };
-        self.code_input
-            .update(cx, |input, cx| input.set_text("", cx));
-        let held = crate::held_before_switch(cx);
-        self.switch(
-            cx,
-            move |backend| held.run_then(backend, |b| actions::pair_with_code(b, &code)),
-            |view, connection, cx| {
-                view.state.pairing_runs = false;
-                view.switched(connection, cx);
-            },
-        );
-    }
-
-    pub(super) fn ask_to_pair(&mut self, cx: &mut Context<Self>) {
-        self.switch(cx, actions::ask_to_pair, Self::switched);
-    }
-
-    pub(super) fn ask_for_level(&mut self, level: Level, cx: &mut Context<Self>) {
-        let ask = move |backend: &dyn Backend| {
-            actions::ask_for_level(backend, level).map_err(not_done(|reason| {
-                ryn_text::text!("server-request-not-sent", reason = reason)
-            }))
-        };
-        let store = shared::open_stores(cx).begin_change(Touched::default(), ask);
-        self.run_store(store, cx, Self::connection_changed, |connection| {
-            Some(Change::Connection(connection.clone()))
-        });
-    }
-
-    pub(super) fn forget_server(&mut self, id: String, cx: &mut Context<Self>) {
-        self.switch(
-            cx,
-            move |backend| actions::forget_server(backend, &id),
-            Self::switched,
-        );
-    }
-
-    fn choose_this_mac(&mut self, cx: &mut Context<Self>) {
-        match self.state.choose_this_mac() {
-            actions::ThisMacChoice::Confirm(confirm) => self.ask(confirm, cx),
-            actions::ThisMacChoice::UseThisMac => self.use_this_mac(cx),
-            actions::ThisMacChoice::Chosen => cx.notify(),
-        }
-    }
-
-    pub(super) fn use_this_mac(&mut self, cx: &mut Context<Self>) {
-        if !crate::switch_may_go_on(cx) {
-            return;
-        }
-        self.state.choosing_another = false;
-        let unread = self.state.connection_unread();
-        let held = crate::held_before_switch(cx);
-        self.switch(
-            cx,
-            move |backend| held.run_then(backend, actions::use_this_mac),
-            move |view, connection, cx| {
-                let is_done = connection.is_some();
-                view.switched(connection, cx);
-                if unread && is_done {
-                    shared::publish(Change::Libraries, cx);
-                }
-            },
+            move |reply| after_close_always(&closed, already_said, reply, Change::Server),
         );
     }
 
@@ -1712,13 +1596,18 @@ impl SettingsWindow {
             cx.notify();
             return;
         };
-        self.server_call(move |backend| actions::set_listen(backend, request), cx);
+        self.server_call(
+            Setting::ServerPort,
+            move |backend| actions::set_listen(backend, request),
+            cx,
+        );
     }
 
     pub fn open_pairing(&mut self, level: Level, cx: &mut Context<Self>) {
         self.menu = None;
         self.state.begin_pairing(level);
         self.call(
+            Setting::PairingCode,
             |reason| ryn_text::text!("server-code-not-made", reason = reason),
             cx,
             move |backend| actions::new_pairing_code(backend, level),

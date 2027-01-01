@@ -99,6 +99,7 @@ mod settings_appearance;
 mod settings_connection;
 mod settings_ereaders;
 mod settings_errors;
+mod settings_failures;
 mod settings_height;
 mod settings_libraries;
 mod settings_other_devices;

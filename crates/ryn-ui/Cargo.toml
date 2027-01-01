@@ -23,6 +23,8 @@ smallvec = "1"
 futures.workspace = true
 unicode-segmentation.workspace = true
 parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 cpal.workspace = true
 symphonia.workspace = true
 
@@ -58,7 +60,6 @@ ryn-test-rules.workspace = true
 ryn-api = { workspace = true, features = ["test-support"] }
 skrifa.workspace = true
 ryn-parse.workspace = true
-serde_json.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
 libc.workspace = true

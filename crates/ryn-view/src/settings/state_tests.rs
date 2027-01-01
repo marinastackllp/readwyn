@@ -4,6 +4,7 @@ use ryn_api::server::Target;
 use ryn_api::{Attribution, LinkState, ListenAddress, Network};
 
 use super::*;
+use crate::settings::notices::Setting;
 
 const DAY: i64 = 86_400_000;
 
@@ -809,8 +810,10 @@ fn a_reading_service_that_refused_the_access_offers_connect_again() {
     let after = |service: &str, kind: ryn_api::ErrorKind| {
         let mut state = SettingsState::default();
         state.apply_begin_connect("goodreads".into());
-        state.apply_finish_connect_failed(service, ryn_api::ApiError::new(kind, "It failed."));
-        assert_eq!(state.message.as_deref(), Some("It failed."));
+        let connect = state.notices.begin(Setting::FinishConnect(service));
+        let refused = ryn_api::ApiError::new(kind, "It failed.");
+        state.apply_finish_connect_failed(&connect, service, refused);
+        assert_eq!(state.notices.message().as_deref(), Some("It failed."));
         state.connecting
     };
     assert_eq!(after("goodreads", ryn_api::ErrorKind::NotConnected), None);
@@ -843,16 +846,4 @@ fn a_connection_that_another_window_finished_does_not_come_back_after_a_disconne
     state.apply_services(vec![service(false)]);
     let step = service_step(&state.services[0], state.connecting.as_deref());
     assert_eq!(step, ServiceStep::NotConnected);
-}
-
-#[test]
-fn a_second_failure_in_settings_comes_after_the_first() {
-    let mut state = SettingsState::default();
-    state.say("The theme was not saved.");
-    state.say("The voice was not saved.");
-    let both = "The theme was not saved. The voice was not saved.";
-    assert_eq!(state.error(), Some(both));
-    state.message = None;
-    state.say("The voice was not saved.");
-    assert_eq!(state.error(), Some("The voice was not saved."));
 }

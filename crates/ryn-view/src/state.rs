@@ -5,7 +5,7 @@ use ryn_api::{
     LibraryInfo, SortKey,
 };
 
-use crate::failure::Step;
+use crate::failure::{Step, Try};
 pub use crate::format::*;
 pub use crate::import::add_message;
 pub use crate::library::card::*;
@@ -201,9 +201,28 @@ impl Notices {
     pub fn end_error(&mut self, error: &str) {
         self.end_dismissed();
         self.failures.end(error);
+        self.show_rest();
+    }
+
+    fn show_rest(&mut self) {
         if self.is_error {
             self.message = self.failures.text();
         }
+    }
+
+    pub fn saved(&mut self, tried: &Try) {
+        self.end_dismissed();
+        self.failures.end_saved(tried);
+        self.show_rest();
+    }
+
+    pub fn refused(&mut self, tried: &Try, error: &str) {
+        self.end_dismissed();
+        if self.failures.is_empty() {
+            self.failures_since = self.given + 1;
+        }
+        self.failures.add_refused(tried, error);
+        self.show_failures();
     }
 
     fn give(&mut self, message: String, is_error: bool) {

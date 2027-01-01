@@ -3,6 +3,7 @@ use ryn_api::{
     ListenAddress, PairRequest, PairingCode, ServerStatus, Target, Timestamp,
 };
 
+use super::notices::OpenTry;
 use super::state::{CONNECTION_LOAD, Confirm, SettingsState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -479,14 +480,15 @@ impl SettingsState {
         }
     }
 
-    pub fn apply_answer(&mut self, answer: ApiResult<()>) {
+    pub fn apply_answer(&mut self, tried: &OpenTry, answer: ApiResult<()>) {
         match answer {
             Ok(()) => {
+                tried.saved();
                 if let Some(answered) = &mut self.answered {
                     answered.done = true;
                 }
             }
-            Err(error) => self.say(error.message),
+            Err(error) => tried.refused(&error.message),
         }
     }
 
@@ -523,7 +525,8 @@ impl SettingsState {
         match text.trim().parse::<u16>() {
             Ok(port) => Some(port),
             Err(_) => {
-                self.say(ryn_text::text!("settings-devices-port-number-from-1-65535"));
+                let wrong = ryn_text::text!("settings-devices-port-number-from-1-65535");
+                self.message = Some(wrong.to_owned());
                 None
             }
         }
@@ -582,10 +585,13 @@ impl SettingsState {
         self.server_switch = Some(ServerSwitch { on });
     }
 
-    pub fn apply_server_switch(&mut self, result: ApiResult<()>) {
-        if let Err(error) = result {
-            self.server_switch = None;
-            self.say(error.message);
+    pub fn apply_server_switch(&mut self, tried: &OpenTry, result: ApiResult<()>) {
+        match result {
+            Ok(()) => tried.saved(),
+            Err(error) => {
+                self.server_switch = None;
+                tried.refused(&error.message);
+            }
         }
     }
 

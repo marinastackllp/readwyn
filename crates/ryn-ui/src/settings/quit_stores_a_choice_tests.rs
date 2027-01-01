@@ -397,6 +397,7 @@ pub(super) const SETTINGS: &[(Choice, &str)] = &[
     (
         |v, _, cx| {
             v.change_command_line_folders(
+                Setting::FolderAllowed(Path::new("books")),
                 |backend| backend.allow_command_line_folder(Path::new("books")),
                 cx,
             )
@@ -536,17 +537,30 @@ fn the_end_of_the_app_stores_a_change_of_a_service_that_did_not_run() {
 
 pub(super) const SERVER: &[(Choice, &str)] = &[
     (
-        |v, _, cx| v.server_call(|backend| backend.set_menu_bar_icon(true), cx),
+        |v, _, cx| {
+            v.server_call(
+                Setting::TrayIcon,
+                |backend| backend.set_menu_bar_icon(true),
+                cx,
+            )
+        },
         "menu bar icon true",
     ),
     (|v, _, cx| v.switch_server(true, cx), "server true"),
     (
-        |v, _, cx| v.answer_call(|backend| backend.set_mac_level("mac", Level::Reading), cx),
+        |v, _, cx| {
+            v.answer_call(
+                Setting::DeviceLevel("mac"),
+                |backend| backend.set_mac_level("mac", Level::Reading),
+                cx,
+            )
+        },
         "level of mac: Reading",
     ),
     (
         |v, _, cx| {
             v.reader_app_call(
+                Setting::ReaderAppNames,
                 |backend| backend.set_reader_app_names(&["reader.example".into()]),
                 cx,
             )

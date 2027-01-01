@@ -87,10 +87,11 @@ impl SettingsWindow {
 
     pub(super) fn reader_app_call(
         &mut self,
+        tried: impl Into<Try>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(Touched::server(), None, cx, work, |view, (), cx| {
+        self.change(tried, Touched::server(), None, cx, work, |view, (), cx| {
             view.load_reader_apps(cx)
         });
     }
@@ -102,6 +103,7 @@ impl SettingsWindow {
             return;
         };
         self.reader_app_call(
+            Setting::ReaderAppPort,
             move |backend| actions::set_reader_app_port(backend, port),
             cx,
         );
@@ -110,6 +112,7 @@ impl SettingsWindow {
     fn save_reader_app_names(&mut self, cx: &mut Context<Self>) {
         let names = actions::typed_names(&self.opds.names_input.read(cx).text());
         self.reader_app_call(
+            Setting::ReaderAppNames,
             move |backend| actions::set_reader_app_names(backend, &names),
             cx,
         );
@@ -138,6 +141,8 @@ impl SettingsWindow {
             return;
         };
         self.opds.state.add_error = None;
+        let tried = self.begin_try(Setting::NewReaderApp(&request.name));
+        let closed = tried.clone();
         // The end of the app does not wait for it: nobody would see the password of the reader app.
         self.run_past_close(
             cx,
@@ -148,18 +153,19 @@ impl SettingsWindow {
                     })),
                 )
             },
-            |view, added, cx| match added {
+            move |view, added, cx| match added {
                 Ok(added) => {
+                    tried.saved();
                     view.opds.state.apply_added(added);
                     view.load_reader_apps(cx);
                 }
                 Err(error) => {
                     if let Some(message) = view.opds.state.apply_add_error(error.message) {
-                        view.state.say(message);
+                        view.refused(&tried, &message);
                     }
                 }
             },
-            |added| after_close(already_said, added, |_| None),
+            move |added| after_close(&closed, already_said, added, |_| None),
         );
     }
 
@@ -191,6 +197,7 @@ impl SettingsWindow {
             ui::switch(t, "reader-apps-switch", shown.on).on_click(cx.listener(
                 move |this, _: &ClickEvent, _, cx| {
                     this.reader_app_call(
+                        Setting::ReaderApps,
                         move |backend| actions::set_reader_app_sharing(backend, !sharing),
                         cx,
                     )
@@ -404,6 +411,7 @@ impl SettingsWindow {
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let id = id.clone();
                         this.reader_app_call(
+                            Setting::ReaderAppReading(&id.clone()),
                             move |backend| {
                                 actions::set_reader_app_currently_reading(backend, &id, !reading)
                             },

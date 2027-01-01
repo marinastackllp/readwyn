@@ -143,7 +143,7 @@ impl LibraryWindow {
             | Change::WordNotStored(why)
             | Change::SettingNotStored(why)
             | Change::PlaceNotStored(why) => self.say(why.clone(), true, cx),
-            Change::VoiceOfSettingsNotStored(why) => {
+            Change::VoiceOfSettingsNotStored(_, why) => {
                 if crate::settings::window(cx).is_none() {
                     self.say(why.clone(), true, cx);
                 }
@@ -294,7 +294,7 @@ impl LibraryWindow {
             let _ = handle.update(cx, |view, _, cx| match link {
                 ryn_api::server::ServerLink::Pair => view.open_pairing(ryn_api::Level::Reading, cx),
                 ryn_api::server::ServerLink::MenuBar => {
-                    view.state.say(tray_hidden(ryn_api::system::NAME));
+                    view.state.message = Some(tray_hidden(ryn_api::system::NAME).into());
                     cx.notify();
                 }
                 ryn_api::server::ServerLink::Server => {}

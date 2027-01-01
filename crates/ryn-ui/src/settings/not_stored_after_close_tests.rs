@@ -87,8 +87,8 @@ fn in_settings(view: &SettingsWindow) -> Vec<String> {
     let sheet = view.state.service_key.sheet.as_ref();
     let of_a_key = sheet.and_then(|sheet| sheet.error.clone());
     view.state
-        .message
-        .clone()
+        .notices
+        .message()
         .into_iter()
         .chain(of_a_key)
         .collect()
@@ -101,7 +101,11 @@ fn settings_shows_each_failure(choices: &[(Choice, &str)]) {
     for (choice, what) in choices {
         settings.update(&mut cx, choice).unwrap();
         cx.run_until_parked();
-        let said = settings.update(&mut cx, |view, _, _| in_settings(view));
+        let said = settings.update(&mut cx, |view, _, _| {
+            let said = in_settings(view);
+            view.state.notices.dismiss();
+            said
+        });
         assert_eq!(said.unwrap(), [not_done(what)], "{what}");
     }
     assert_eq!(in_library.take(), [""; 0]);
@@ -240,7 +244,7 @@ fn told_of(
     }
     told.take();
     cx.run_until_parked();
-    let message = settings.read_with(&cx, |view, _| view.state.message.clone());
+    let message = settings.read_with(&cx, |view, _| view.state.notices.message());
     let mut told = told.take();
     // The library window sends it as it loads the libraries again.
     told.retain(|change| !matches!(change, Change::CurrentLibrary(_)));
