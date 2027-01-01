@@ -181,7 +181,7 @@ pub enum Event {
         /// other progress.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
-        /// The e-reader gave no last-read date: `at` orders the progress and is no last-read date.
+        /// `at` orders the progress and is no last-read date.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         undated: bool,
     },

@@ -267,6 +267,10 @@ fn refuse(mac: &OtherMac, refuses: bool) {
     *mac.refuses.lock().unwrap() = refuses;
 }
 
+fn read_selected(v: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
+    v.set_selection_status(Some(ReadingStatus::Read), cx);
+}
+
 /// A check in no tick is late: the quit goes on or stops after it.
 fn quit_with_check_in(ticks: usize, vcx: &mut VisualTestContext) {
     vcx.executor().set_block_on_ticks(ticks..=ticks);
@@ -280,7 +284,7 @@ fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<
 
 #[test]
 fn a_quit_stops_with_the_message_of_a_change_that_the_library_refuses() {
-    let cases: [(&[Change], &str, &str); 4] = [
+    a_quit_stops_with_the_message_of_each(&[
         (
             &[|v, cx| v.set_rating(Some(4), cx)],
             "The rating of Middlemarch was not saved. The disk is full.",
@@ -304,12 +308,41 @@ fn a_quit_stops_with_the_message_of_a_change_that_the_library_refuses() {
             "Middlemarch was not added to Victorian. The disk is full.",
             "Victorian true",
         ),
-    ];
-    for (changes, words, value) in cases {
+    ]);
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_a_change_of_many_books_that_the_library_refuses() {
+    a_quit_stops_with_the_message_of_each(&[
+        (
+            &[read_selected],
+            "The status of the books was not saved. The disk is full.",
+            "many Some(Read)",
+        ),
+        (
+            &[
+                |v, cx| v.set_selection_shelf("Victorian".into(), false, None, cx),
+                |v, cx| v.set_selection_shelf("Victorian".into(), true, None, cx),
+            ],
+            "The books were not added to Victorian. The disk is full.",
+            "many Victorian true",
+        ),
+        (
+            &[|v, cx| v.set_selection_shelf("Victorian".into(), false, None, cx)],
+            "The books were not removed from Victorian. The disk is full.",
+            "many Victorian false",
+        ),
+    ]);
+}
+
+/// The changes, the words of the refusal, and the value that the library stores after it.
+fn a_quit_stops_with_the_message_of_each(cases: &[(&[Change], &str, &str)]) {
+    for &(changes, words, value) in cases {
         for ticks in [1000, 0] {
             let mut cx = TestAppContext::single();
             let mac = OtherMac::default();
             let (view, vcx) = open_book(&mut cx, &mac);
+            view.update(vcx, |v, _| v.state.selection.toggle(BookId(1)));
             let shown = |vcx: &mut VisualTestContext| {
                 view.read_with(vcx, |v, _| {
                     v.state.book.detail.as_ref().unwrap().row.clone()
@@ -343,32 +376,51 @@ fn a_quit_stops_with_the_message_of_a_change_that_the_library_refuses() {
 
 #[test]
 fn a_second_quit_goes_on_without_the_change_that_the_library_refused() {
-    let mut cx = TestAppContext::single();
-    let mac = OtherMac::default();
-    let (view, vcx) = open_book(&mut cx, &mac);
-    refuse(&mac, true);
-    view.update_in(vcx, |v, _, cx| v.set_rating(Some(4), cx));
-    quit_with_check_in(1000, vcx);
-    assert_eq!(vcx.cx.quits(), 0);
-    quit_with_check_in(1000, vcx);
-    assert_eq!(vcx.cx.quits(), 1);
-    assert_eq!(mac.last(), None);
+    let changes: [Change; 2] = [|v, cx| v.set_rating(Some(4), cx), read_selected];
+    for change in changes {
+        let mut cx = TestAppContext::single();
+        let mac = OtherMac::default();
+        let (view, vcx) = open_book(&mut cx, &mac);
+        refuse(&mac, true);
+        view.update_in(vcx, |v, _, cx| {
+            v.state.selection.toggle(BookId(1));
+            change(v, cx);
+        });
+        quit_with_check_in(1000, vcx);
+        assert_eq!(vcx.cx.quits(), 0);
+        quit_with_check_in(1000, vcx);
+        assert_eq!(vcx.cx.quits(), 1);
+        assert_eq!(mac.last(), None);
+    }
 }
 
 #[test]
 fn stop_and_quit_keeps_the_app_open_if_the_library_refuses_a_change_meanwhile() {
-    let rate: Change = |v, cx| v.set_rating(Some(4), cx);
-    for is_before_the_quit in [true, false] {
+    let cases: [(Change, &str); 2] = [
+        (
+            |v, cx| v.set_rating(Some(4), cx),
+            "The rating of Middlemarch was not saved. The disk is full.",
+        ),
+        (
+            read_selected,
+            "The status of the books was not saved. The disk is full.",
+        ),
+    ];
+    for ((change, words), is_before_the_quit) in cases
+        .into_iter()
+        .flat_map(|case| [(case, true), (case, false)])
+    {
         let mut cx = TestAppContext::single();
         let mac = OtherMac::default();
         let (view, vcx) = open_book(&mut cx, &mac);
         importing(&view, vcx, &mac.jobs);
+        view.update(vcx, |v, _| v.state.selection.toggle(BookId(1)));
         refuse(&mac, true);
         vcx.executor().set_block_on_ticks(1000..=1000);
         // No `settle` before the stop: it lets the call run.
         view.update_in(vcx, |v, window, cx| {
             if is_before_the_quit {
-                rate(v, cx);
+                change(v, cx);
             }
             v.request_quit(window, cx);
         });
@@ -379,19 +431,43 @@ fn stop_and_quit_keeps_the_app_open_if_the_library_refuses_a_change_meanwhile() 
         click_before_the_calls(vcx, quit);
         assert!(view.read_with(vcx, |v, _| v.state.quit.stopping));
         let before = message(&view, vcx).unwrap_or_default();
-        assert!(!before.contains("rating"), "the refusal comes later");
+        assert!(before != words, "the refusal comes later");
         if !is_before_the_quit {
-            view.update_in(vcx, |v, _, cx| rate(v, cx));
+            view.update_in(vcx, |v, _, cx| change(v, cx));
         }
         settle(vcx);
-        assert_eq!(vcx.cx.quits(), 0, "before the quit: {is_before_the_quit}");
-        assert_eq!(
-            message(&view, vcx).as_deref(),
-            Some("The rating of Middlemarch was not saved. The disk is full.")
-        );
+        assert_eq!(vcx.cx.quits(), 0, "{words} {is_before_the_quit}");
+        assert_eq!(message(&view, vcx).as_deref(), Some(words));
         quit_with_check_in(1000, vcx);
         assert_eq!(vcx.cx.quits(), 1, "the next quit goes on");
     }
+}
+
+#[test]
+fn a_change_of_many_books_refused_after_a_cancelled_quit_shows_and_the_next_quit_goes_on() {
+    let mut cx = TestAppContext::single();
+    let mac = OtherMac::default();
+    let (view, vcx) = open_book(&mut cx, &mac);
+    importing(&view, vcx, &mac.jobs);
+    refuse(&mac, true);
+    view.update_in(vcx, |v, window, cx| {
+        v.state.selection.toggle(BookId(1));
+        read_selected(v, cx);
+        v.request_quit(window, cx);
+    });
+    vcx.update(|window, cx| window.draw(cx).clear());
+    assert!(alert_open(&view, vcx));
+    let keep = bounds(vcx, "quit-alert-keep").center();
+    click_before_the_calls(vcx, keep);
+    let words = "The status of the books was not saved. The disk is full.";
+    assert_ne!(message(&view, vcx).as_deref(), Some(words));
+    settle(vcx);
+    assert_eq!(message(&view, vcx).as_deref(), Some(words));
+    assert!(!alert_open(&view, vcx));
+    assert_eq!(vcx.cx.quits(), 0);
+    mac.jobs.lock().unwrap().clear();
+    quit_with_check_in(1000, vcx);
+    assert_eq!(vcx.cx.quits(), 1);
 }
 
 /// `simulate_click` lets each open call run.

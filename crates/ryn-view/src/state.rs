@@ -82,6 +82,7 @@ pub struct ViewState {
     pub health: crate::health::HealthState,
     pub undos: crate::undos::Undos,
     pub selection: crate::many::Selection,
+    pub selection_changes: Vec<crate::many::open_changes::SelectionChange>,
     pub screen: Screen,
     pub from_3d: bool,
     pub from_stats: bool,
