@@ -168,9 +168,13 @@ fn close_the_sheet(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 }
 
 fn opens_after_each_harmless_step(way: &Way) {
+    opens_after(way, &HARMLESS_STEPS);
+}
+
+fn opens_after(way: &Way, steps: &[(&str, Step)]) {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = open_page_of(&mut cx);
-    for (what, step) in HARMLESS_STEPS {
+    for (what, step) in steps {
         close_the_sheet(&view, vcx);
         (way.to_the_control)(&view, vcx);
         let writing = begin_write(&view, vcx, 1);
@@ -192,16 +196,23 @@ fn a_late_sheet_of_the_edit_key_of_the_page_opens_after_each_harmless_step() {
     });
 }
 
+const MORE_OF_THE_PAGE: Way = Way {
+    to_the_control: |_, vcx| {
+        press_button(vcx, "More");
+        a11y_focus_on_role(vcx, Role::MenuItem, ITEMS[0]);
+    },
+    key: "enter",
+    in_a_menu: true,
+};
+
 #[test]
-fn a_late_sheet_of_more_of_the_page_opens_after_each_harmless_step() {
-    opens_after_each_harmless_step(&Way {
-        to_the_control: |_, vcx| {
-            press_button(vcx, "More");
-            a11y_focus_on_role(vcx, Role::MenuItem, ITEMS[0]);
-        },
-        key: "enter",
-        in_a_menu: true,
-    });
+fn a_late_sheet_of_more_of_the_page_opens_after_the_held_key_and_the_key_down() {
+    opens_after(&MORE_OF_THE_PAGE, &HARMLESS_STEPS[..1]);
+}
+
+#[test]
+fn a_late_sheet_of_more_of_the_page_opens_after_the_held_key_of_x11() {
+    opens_after(&MORE_OF_THE_PAGE, &HARMLESS_STEPS[1..]);
 }
 
 #[test]
@@ -213,17 +224,23 @@ fn a_late_sheet_of_the_edit_key_of_the_library_opens_after_each_harmless_step() 
     });
 }
 
+const MENU_OF_A_BOOK_OF_THE_LIBRARY: Way = Way {
+    to_the_control: |view, vcx| {
+        open_menu_over_the_library(view, vcx);
+        a11y_focus_on(vcx, ITEMS[0]);
+    },
+    key: "enter",
+    in_a_menu: true,
+};
+
 #[test]
-fn a_late_sheet_of_the_menu_of_a_book_of_the_library_opens_after_each_harmless_step() {
-    opens_after_each_harmless_step(&Way {
-        to_the_control: |view, vcx| {
-            over_the_library(view, vcx);
-            press(vcx, "shift-f10");
-            a11y_focus_on(vcx, ITEMS[0]);
-        },
-        key: "enter",
-        in_a_menu: true,
-    });
+fn a_late_sheet_of_the_menu_of_a_book_of_the_library_opens_after_the_held_key_and_the_key_down() {
+    opens_after(&MENU_OF_A_BOOK_OF_THE_LIBRARY, &HARMLESS_STEPS[..1]);
+}
+
+#[test]
+fn a_late_sheet_of_the_menu_of_a_book_of_the_library_opens_after_the_held_key_of_x11() {
+    opens_after(&MENU_OF_A_BOOK_OF_THE_LIBRARY, &HARMLESS_STEPS[1..]);
 }
 
 #[test]
