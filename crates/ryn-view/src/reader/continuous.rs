@@ -157,6 +157,23 @@ impl ReaderModel {
     pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
         let from_page = self.reads_on_from_page(chapter, offset);
         self.end_ahead_if(from_page || self.is_from_last_read(ReadPoint::text(chapter, offset)))
+            .or_else(|| self.end_over_pages_without_text(chapter, offset))
+    }
+
+    /// The end of the book, if `offset` is on the last spread and only pages without text are before
+    /// it. Orca does not stop at a picture, so this step reads on, as a turn does.
+    fn end_over_pages_without_text(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        let spread = self.place.spread;
+        if self.scrolls() || self.place.target().is_some() || spread.chapter != chapter {
+            return None;
+        }
+        let end = self.end_place().filter(|end| end.at.chapter == chapter)?;
+        let layout = self.pages.layouts.get(&chapter).filter(|l| l.complete)?;
+        let per = self.pages.pages_per_spread().max(1);
+        let start = self.pages.spread_start(layout.page_for_offset(offset));
+        let skipped = layout.pages.get(spread.page.saturating_add(per)..start)?;
+        let at_last_spread = start + per >= layout.pages.len();
+        (at_last_spread && !skipped.iter().any(|page| has_text(page))).then_some(end)
     }
 
     fn reads_on_from_page(&self, chapter: u32, offset: u32) -> bool {

@@ -600,12 +600,9 @@ impl ReaderModel {
     /// `None`: no layout shows the place of the last move yet.
     pub(super) fn reading_position(&self) -> Option<ReadPlace> {
         if self.arrives_at_end()
-            && let Some((chapter, _, offset)) = self.book_end()
+            && let Some(end) = self.end_place()
         {
-            return Some(ReadPlace {
-                at: Spot::text(chapter, offset),
-                end: true,
-            });
+            return Some(end);
         }
         self.place.held.read().or_else(|| {
             let shows = self.place.target().is_none();
@@ -615,8 +612,8 @@ impl ReaderModel {
         })
     }
 
-    /// A rule or an empty line after the last text has the offset of the end, which is 100 %. Only
-    /// the last spread reads the book, and not each move to such a block.
+    /// A rule or an empty line after the last text is at the end or after it, which is 100 %. Only the
+    /// last spread reads the book, and not each move to such a block.
     fn before_end_of_book(&self, at: Spot) -> Spot {
         if self.percent_at(at.chapter, at.offset) < 100 {
             return at;
@@ -984,6 +981,14 @@ impl ReaderModel {
         let last = layout.pages.last()?;
         let end = last.end.max(self.doc.chapter_length(chapter));
         Some((chapter, layout.pages.len() - 1, end))
+    }
+
+    pub(super) fn end_place(&self) -> Option<ReadPlace> {
+        let (chapter, _, offset) = self.book_end()?;
+        Some(ReadPlace {
+            at: Spot::text(chapter, offset),
+            end: true,
+        })
     }
 
     fn place_to_store(&mut self) -> Option<ReadingPosition> {
