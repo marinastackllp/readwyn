@@ -16,17 +16,21 @@ pub fn open_first_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext
     update(view, vcx, |v, window, cx| v.open_reader(window, cx));
 }
 
-pub fn in_a_book(cx: &mut TestAppContext) -> Opened<'_> {
+pub fn shelf_with_a_book_to_read() -> Fake {
     let chapter = chapter(PROSE, 4, vec![]);
     let mut fake = victorian_shelf();
     fake.reader = Some((reader_book("Middlemarch", &chapter, 3), chapter));
-    let (view, vcx) = open_importing(cx, fake);
+    fake
+}
+
+pub fn in_a_book(cx: &mut TestAppContext) -> Opened<'_> {
+    let (view, vcx) = open_importing(cx, shelf_with_a_book_to_read());
     open_first_book(&view, vcx);
     assert!(view.read_with(vcx, |v, _| v.reader.is_some()), "the book");
     (view, vcx)
 }
 
-pub fn in_a_comic(cx: &mut TestAppContext) -> Opened<'_> {
+pub fn shelf_with_a_comic() -> Fake {
     let mut book = row(1, "The Lantern Keeper", &["Mira Okafor"]);
     book.formats = vec![Format::Cbz];
     let mut fake = Fake::new(vec![detail(book)]);
@@ -46,7 +50,11 @@ pub fn in_a_comic(cx: &mut TestAppContext) -> Opened<'_> {
         series: None,
         bookmarks: Vec::new(),
     });
-    let (view, vcx) = open_importing(cx, fake);
+    fake
+}
+
+pub fn in_a_comic(cx: &mut TestAppContext) -> Opened<'_> {
+    let (view, vcx) = open_importing(cx, shelf_with_a_comic());
     open_first_book(&view, vcx);
     assert!(view.read_with(vcx, |v, _| v.comic.is_some()), "the comic");
     (view, vcx)

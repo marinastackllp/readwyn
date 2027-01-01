@@ -176,6 +176,7 @@ pub enum FieldChangeApplied {
 
 #[derive(Debug, Clone)]
 struct Unconfirmed {
+    sent: FieldChangeRequest,
     waiting: Option<FieldChangeRequest>,
     shown: FieldValue,
     confirmed: Option<FieldValue>,
@@ -187,6 +188,7 @@ struct Unconfirmed {
 #[derive(Debug, Clone, Default)]
 pub struct UnconfirmedFields {
     fields: HashMap<(LibraryId, BookId, BookField), Unconfirmed>,
+    refused: usize,
 }
 
 impl UnconfirmedFields {
@@ -272,6 +274,7 @@ impl ViewState {
             Entry::Vacant(entry) => {
                 let (confirmed, title) = before.unzip();
                 entry.insert(Unconfirmed {
+                    sent: request.clone(),
                     waiting: None,
                     shown,
                     confirmed: confirmed.flatten(),
@@ -298,15 +301,20 @@ impl ViewState {
         let Entry::Occupied(mut entry) = self.book.unconfirmed.fields.entry(key) else {
             return FieldChangeApplied::Stale;
         };
+        if entry.get().sent.store != request.store {
+            return FieldChangeApplied::Stale;
+        }
         if let Some(next) = entry.get_mut().waiting.take() {
             if result.is_ok() {
                 entry.get_mut().confirmed = Some(request.change.value());
             }
+            entry.get_mut().sent = next.clone();
             return FieldChangeApplied::Next(next);
         }
         let ((library, book, field), unconfirmed) = entry.remove_entry();
         let on_screen = self.library.current.as_ref() == Some(&library);
         if let Err(error) = &result {
+            self.book.unconfirmed.refused += 1;
             self.notices.error(
                 request
                     .change
@@ -323,6 +331,20 @@ impl ViewState {
                 FieldChangeApplied::RolledBack
             }
         }
+    }
+
+    /// The changes of one field are in the order of the user.
+    pub fn open_field_changes(&self) -> Vec<FieldChangeRequest> {
+        let open = self.book.unconfirmed.fields.values();
+        open.flat_map(|one| [Some(&one.sent), one.waiting.as_ref()])
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    /// How many changes the library refused since the start of the app.
+    pub fn refused_field_changes(&self) -> usize {
+        self.book.unconfirmed.refused
     }
 
     pub fn is_pending(&self, book: BookId, field: &BookField) -> bool {

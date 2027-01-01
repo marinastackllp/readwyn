@@ -1312,6 +1312,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn set_rating(&self, _: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
         call_back(&self.on_rating);
+        self.saves()?;
         let mut details = self.details.lock().unwrap();
         for detail in details.iter_mut().filter(|d| d.row.id == book) {
             detail.row.rating = rating;
