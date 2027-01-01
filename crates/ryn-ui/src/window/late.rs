@@ -10,7 +10,7 @@ use super::desk::Menu;
 use super::prelude::*;
 use crate::book::submenus::MoreSub;
 use crate::edit::sheet::EditWait;
-use crate::input::{field_acts, is_in_a_field, user_is_in_a_field};
+use crate::input::{field_acts, is_in_a_field};
 
 /// If the sheet opened at the moment when the user leaves a field or closes a layer, it would take
 /// the click or the key of that act. So neither act opens it.
@@ -134,12 +134,14 @@ impl LibraryWindow {
     /// For a sheet that the user did not ask for just now: it would take the next key or click of
     /// an act. If it returns false, a frame comes after the pause.
     pub(crate) fn user_is_quiet(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        if user_is_in_a_field(window, cx) || !self.desk.mouse_down.is_empty() {
+        // The app itself puts the focus into the empty search of the library.
+        let focus = window.focus_by_user();
+        let in_a_field = focus.is_some() && is_in_a_field(window, cx);
+        if in_a_field || !self.desk.mouse_down.is_empty() {
             return false;
         }
         let now = cx.background_executor().now();
         let act = &mut self.desk.last_act;
-        let focus = window.focus_by_user();
         if is_new(&focus, &act.focus_by_user) {
             act.focus_by_user = focus;
             act.at = Some(now);

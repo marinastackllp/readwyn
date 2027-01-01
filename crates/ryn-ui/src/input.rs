@@ -274,20 +274,12 @@ struct DrawnFocus(Option<WeakEntity<TextInput>>);
 
 impl Global for DrawnFocus {}
 
-fn field_in_use<'a>(window: &Window, cx: &'a App) -> Option<&'a TextInput> {
-    let drawn = cx.try_global::<DrawnFocus>().and_then(|d| d.0.as_ref());
-    let input = drawn.and_then(WeakEntity::upgrade)?.read(cx);
-    (input.focus_handle.is_focused(window) && !input.read_only).then_some(input)
-}
-
 pub(crate) fn is_in_a_field(window: &Window, cx: &App) -> bool {
-    field_in_use(window, cx).is_some()
-}
-
-/// The app itself puts the focus into the empty search of the library.
-pub(crate) fn user_is_in_a_field(window: &Window, cx: &App) -> bool {
-    field_in_use(window, cx)
-        .is_some_and(|field| window.focus_by_user().is_some() || !field.content.is_empty())
+    let drawn = cx.try_global::<DrawnFocus>().and_then(|d| d.0.as_ref());
+    drawn.and_then(WeakEntity::upgrade).is_some_and(|input| {
+        let input = input.read(cx);
+        input.focus_handle.is_focused(window) && !input.read_only
+    })
 }
 
 #[derive(Default)]
@@ -525,8 +517,11 @@ impl TextInput {
     }
 
     /// Each change of the text by the user comes here, and no change by the app.
-    fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         count_field_act(window, cx);
+        if self.focus_handle.is_focused(window) {
+            window.focus_for_user(&self.focus_handle);
+        }
         self.caret_ends_row = false;
         cx.emit(InputEvent::Changed(self.content.to_string()));
         cx.notify();

@@ -541,6 +541,10 @@ impl LibraryWindow {
         self.inputs.shelf_name.clone()
     }
 
+    pub fn search_input(&self) -> Entity<TextInput> {
+        self.inputs.search.clone()
+    }
+
     pub fn note_input(&self, index: usize) -> Option<Entity<TextInput>> {
         self.annotations.as_ref()?.items.get(index)?.note.clone()
     }

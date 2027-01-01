@@ -4,15 +4,17 @@ use crate::common;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use common::*;
 use gpui::{
-    AppContext as _, Bounds, Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton,
-    TestAppContext, VisualTestContext, WindowBounds, WindowOptions, point, px, size,
+    AppContext as _, Bounds, Entity, EntityInputHandler, ExternalPaths, FileDropEvent, Modifiers,
+    MouseButton, TestAppContext, VisualTestContext, WindowBounds, WindowOptions, point, px, size,
 };
 use ryn_api::edit_form::EditValues;
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_ui::input;
 use ryn_ui::window::Menu;
 use ryn_view::state::Screen;
 
@@ -20,6 +22,7 @@ use crate::common::import_over_a_sheet::two_libraries;
 use crate::quit_with_unsaved_details::{TYPED, click};
 
 type View = Entity<LibraryWindow>;
+type Edits = common::Shared<(BookId, BookEdit)>;
 type Step = fn(&View, &mut VisualTestContext);
 
 fn typed_in(library: &str) -> TypedDetails {
@@ -41,7 +44,7 @@ fn typed_in(library: &str) -> TypedDetails {
 /// The app runs, and the library "work" with the typed changes is not in the list yet.
 struct AwayLibrary {
     away: common::Shared<LibraryId>,
-    edits: common::Shared<(BookId, BookEdit)>,
+    edits: Edits,
 }
 
 impl AwayLibrary {
@@ -98,9 +101,8 @@ fn shows_the_typed_sheet(view: &View, vcx: &mut VisualTestContext) {
     });
 }
 
-#[test]
-fn a_start_does_not_take_the_text_of_the_search() {
-    let mut cx = TestAppContext::single();
+/// The books show, the focus is in the search, and the typed changes still load.
+fn start(cx: &mut TestAppContext) -> (Edits, View, &mut VisualTestContext) {
     let fake = Fake::new(numbered_books(3));
     fake.typed_details.lock().unwrap().push(typed_in("home"));
     let edits = fake.edits.clone();
@@ -121,14 +123,19 @@ fn a_start_does_not_take_the_text_of_the_search() {
             })
         })
         .unwrap();
-    let view = window.root(&mut cx).unwrap();
-    let vcx = VisualTestContext::from_window(*window, &cx).into_mut();
+    let view = window.root(cx).unwrap();
+    let vcx = VisualTestContext::from_window(*window, cx).into_mut();
     while !view.read_with(vcx, |v, _| v.state.library.loaded) {
         assert!(vcx.executor().tick(), "the books did not come");
     }
     assert!(!sheet_is_open(&view, vcx));
-    // Not `update`, which waits for the details.
-    vcx.update(|window, cx| view.update(cx, |v, cx| v.focus_search(window, cx)));
+    (edits, view, vcx)
+}
+
+#[test]
+fn a_start_does_not_take_the_text_of_the_search() {
+    let mut cx = TestAppContext::single();
+    let (edits, view, vcx) = start(&mut cx);
     type_text(vcx, "mid");
     settle(vcx);
     type_text(vcx, "dle");
@@ -140,6 +147,97 @@ fn a_start_does_not_take_the_text_of_the_search() {
     rest(vcx);
     shows_the_typed_sheet(&view, vcx);
     assert!(edits.lock().unwrap().is_empty());
+}
+
+fn pause(vcx: &mut VisualTestContext, milliseconds: u64) {
+    vcx.executor()
+        .advance_clock(Duration::from_millis(milliseconds));
+    settle(vcx);
+}
+
+const EMPTIES_THE_SEARCH: [(&str, Step); 4] = [
+    ("Backspace", |_, vcx| {
+        type_text(vcx, "mid");
+        for _ in 0..3 {
+            press(vcx, "backspace");
+        }
+    }),
+    ("Select all and Backspace", |_, vcx| {
+        type_text(vcx, "mid");
+        press(vcx, &shortcut("cmd-a"));
+        press(vcx, "backspace");
+    }),
+    ("Undo of a menu", |_, vcx| {
+        type_text(vcx, "mid");
+        vcx.dispatch_action(input::Undo);
+    }),
+    ("an input method", |view, vcx| {
+        let field = view.read_with(vcx, |v, _| v.search_input());
+        for text in ["か", ""] {
+            field.update_in(vcx, |field, window, cx| {
+                field.replace_and_mark_text_in_range(None, text, None, window, cx)
+            });
+        }
+    }),
+];
+
+/// The app itself gave the focus to the search.
+#[test]
+fn the_sheet_does_not_take_the_text_after_the_user_emptied_the_search() {
+    for (way, empty) in EMPTIES_THE_SEARCH {
+        for milliseconds in [1300, 500] {
+            let mut cx = TestAppContext::single();
+            let (edits, view, vcx) = start(&mut cx);
+            empty(&view, vcx);
+            settle(vcx);
+            assert_eq!(searched(&view, vcx), "", "{way}");
+            pause(vcx, milliseconds);
+            type_text(vcx, "Emma");
+            press(vcx, "enter");
+            let case = format!("{way}, {milliseconds} ms");
+            assert!(edits.lock().unwrap().is_empty(), "{case}");
+            assert!(!sheet_is_open(&view, vcx), "{case}");
+            assert_eq!(searched(&view, vcx), "Emma", "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_library_that_comes_back_does_not_take_the_text_after_the_user_emptied_the_search() {
+    for (way, empty) in EMPTIES_THE_SEARCH {
+        for milliseconds in [1300, 500] {
+            let mut cx = TestAppContext::single();
+            let (computer, view, vcx) = AwayLibrary::open(&mut cx);
+            empty(&view, vcx);
+            computer.comes_back(vcx);
+            pause(vcx, milliseconds);
+            let case = format!("{way}, {milliseconds} ms");
+            assert_eq!(library_shown(&view, vcx), "home", "{case}");
+            type_text(vcx, "Emma");
+            press(vcx, "enter");
+            computer.has_no_save();
+            assert_eq!(searched(&view, vcx), "Emma", "{case}");
+
+            // Return opened the book that the search found.
+            update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+            rest(vcx);
+            shows_the_typed_sheet(&view, vcx);
+        }
+    }
+}
+
+#[test]
+fn the_sheet_waits_if_the_arrow_key_stays_in_a_search_without_a_result() {
+    let mut cx = TestAppContext::single();
+    let (computer, view, vcx) = AwayLibrary::open(&mut cx);
+    type_text(vcx, "zzz");
+    rest(vcx);
+    press(vcx, "down");
+    rest(vcx);
+    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    computer.comes_back(vcx);
+    rest(vcx);
+    assert_eq!(library_shown(&view, vcx), "home");
 }
 
 #[test]
@@ -271,7 +369,8 @@ fn the_sheet_waits_for_the_end_of_each_act_of_the_user() {
 
 #[test]
 fn the_sheet_waits_until_the_user_in_the_list_is_quiet() {
-    let steps: [(&str, Step); 2] = [
+    let steps: [(&str, Step); 3] = [
+        ("a key that does nothing", |_, vcx| press(vcx, "enter")),
         ("an arrow key", |_, vcx| {
             a11y_focus_on(vcx, "Book 1");
             rest(vcx);
