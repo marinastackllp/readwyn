@@ -334,9 +334,8 @@ impl VoicePickerSheet {
                         .on_click(cx.listener(move |sheet, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             let pack = pack.clone();
-                            sheet.speak_call(cx, move |backend, shown| {
-                                listen::download_pack(backend, &pack, Some(shown))
-                            });
+                            let store = listen::begin_download_pack(&open_stores(cx), pack.clone());
+                            sheet.speak_store(Setting::VoicesDownload(&pack), store, cx);
                         })),
                 )
             }

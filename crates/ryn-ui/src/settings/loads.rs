@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use gpui::{AnyWindowHandle, App, Context};
 use ryn_api::{ApiResult, Backend};
 use ryn_view::failure::{Try, already_said, not_done};
-use ryn_view::open_stores::{OpenStore, Touched};
+use ryn_view::open_stores::Touched;
 use ryn_view::reader::place::setting_not_saved;
 use ryn_view::settings::notices::OpenTry;
 use ryn_view::store_order::{StoreOrder, StoreTurn};
@@ -137,6 +137,21 @@ impl SettingsWindow {
         );
     }
 
+    /// As [`Self::call_and_tell`] for the start of a job, and a quit waits for its answer.
+    pub(super) fn start_job<T: Send + 'static>(
+        &mut self,
+        tried: impl Into<Try>,
+        failed: impl FnOnce(&str) -> String + Send + 'static,
+        cx: &mut Context<Self>,
+        start: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        told: impl FnOnce(&T) -> Option<Change> + 'static,
+    ) {
+        let start = |backend: &dyn Backend| start(backend).map_err(not_done(failed));
+        let store = open_stores(cx).begin_change(Touched::default(), start);
+        self.run_store(tried, store, cx, done, told);
+    }
+
     pub(super) fn begin_try(&self, tried: impl Into<Try>) -> OpenTry {
         self.state.notices.begin(tried)
     }
@@ -215,7 +230,7 @@ impl SettingsWindow {
     pub(super) fn run_store<T: Send + 'static>(
         &mut self,
         tried: impl Into<Try>,
-        store: OpenStore<ApiResult<T>>,
+        store: impl Into<ViewStore<ApiResult<T>>>,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         told: impl FnOnce(&T) -> Option<Change> + 'static,

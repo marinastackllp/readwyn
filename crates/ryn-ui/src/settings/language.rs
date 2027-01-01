@@ -360,8 +360,8 @@ impl SettingsWindow {
         );
     }
 
-    fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        self.call_and_tell(
+    pub(super) fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
+        self.start_job(
             Setting::FontDownload(script),
             |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,

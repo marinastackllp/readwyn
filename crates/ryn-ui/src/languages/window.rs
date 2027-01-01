@@ -29,8 +29,7 @@ impl LibraryWindow {
     }
 
     pub(crate) fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.start_job(
             |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,
             move |backend| actions::download(backend, script),

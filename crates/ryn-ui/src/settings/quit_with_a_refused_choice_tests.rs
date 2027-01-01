@@ -1,6 +1,6 @@
 use ryn_api::ApiError;
 
-use super::not_stored_after_close_tests::{FULL, close, in_settings, not_done};
+use super::not_stored_after_close_tests::{FULL, STEPS, close, in_settings, not_done};
 use super::quit_stores_a_choice_tests::{
     CONNECTIONS, Choice, NAMES, REMOVALS, SERVER, SERVICES, SETTINGS, ThisMac, opened,
 };
@@ -40,8 +40,6 @@ fn is_in_front(window: gpui::WindowId, cx: &mut gpui::TestAppContext) -> bool {
     front.is_some_and(|front| front.window_id() == window)
 }
 
-/// The choices take turns with a check in time and a late check. The library takes the last one
-/// again.
 #[track_caller]
 fn a_quit_stops_with_the_message_of_each(choices: &[(Choice, &str)]) {
     let mut cx = gpui::TestAppContext::single();
@@ -99,6 +97,57 @@ fn a_quit_stops_with_the_message_of_a_refused_change_of_the_server() {
 #[test]
 fn a_quit_stops_with_the_message_of_a_refused_change_of_the_connection() {
     a_quit_stops_with_the_message_of_each(CONNECTIONS);
+}
+
+/// Each step but the restore of a backup answers at its start. A restore answers at its end (#13).
+#[test]
+fn a_quit_stops_with_the_message_of_a_job_that_does_not_start() {
+    let (restore, starts) = STEPS.split_first().unwrap();
+    assert_eq!(restore.1, "backup");
+    a_quit_stops_with_the_message_of_each(starts);
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_a_font_that_the_library_window_does_not_download() {
+    for ticks in [1000, 0] {
+        let mut cx = gpui::TestAppContext::single();
+        let (_, _, library) = opened_with_a_full_disk(&mut cx);
+        let download = |view: &mut LibraryWindow, _: &mut Window, cx: &mut Context<_>| {
+            view.download_script_font(ryn_api::Script::Tamil, cx);
+        };
+        library.update(&mut cx, download).unwrap();
+        assert_eq!(quit_with_check_in(ticks, &mut cx), 0);
+        assert_eq!(in_library(&library, &cx), Some(not_done("download")));
+        assert_eq!(quit_with_check_in(ticks, &mut cx), 1);
+    }
+}
+
+#[test]
+fn an_older_message_of_the_library_does_not_bring_it_before_the_refusal_in_settings() {
+    for is_refusal in [false, true] {
+        for ticks in [1000, 0] {
+            for order in 0..8 {
+                let mut cx = gpui::TestAppContext::single();
+                // Another order of the tasks each time.
+                for _ in 0..order {
+                    cx.executor().spawn(async {}).detach();
+                    cx.run_until_parked();
+                }
+                let (_, settings, library) = opened_with_a_full_disk(&mut cx);
+                let older = |view: &mut LibraryWindow, _: &mut Window, cx: &mut Context<_>| {
+                    view.error("An older failure.", cx);
+                    view.change_refused(is_refusal, cx);
+                };
+                library.update(&mut cx, older).unwrap();
+                settings.update(&mut cx, SETTINGS[0].0).unwrap();
+                assert_eq!(quit_with_check_in(ticks, &mut cx), 0);
+                assert!(
+                    is_in_front(settings.window_id(), &mut cx),
+                    "a refusal before: {is_refusal}, ticks: {ticks}, order: {order}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

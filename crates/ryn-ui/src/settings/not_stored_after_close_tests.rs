@@ -6,7 +6,7 @@ use super::quit_stores_a_choice_tests::{
     CONNECTIONS, Choice, NAMES, REMOVALS, SERVER, SERVICES, SETTINGS, ThisMac, opened,
 };
 use super::*;
-use ryn_api::{ApiError, DeviceBackup, DeviceInfo, DeviceKind, LanguageSetting};
+use ryn_api::{ApiError, DeviceBackup, DeviceInfo, DeviceKind, LanguageSetting, Script};
 use ryn_text::text;
 
 const NOT_SAVED: &str = "The setting was not saved. The disk is full.";
@@ -208,8 +208,7 @@ fn a_key_that_is_refused_after_its_sheet_closed_says_so_in_settings_until_the_ke
     }
 }
 
-/// The end of the app does not wait for these.
-const STEPS: &[(Choice, &str)] = &[
+pub(super) const STEPS: &[(Choice, &str)] = &[
     (restore_a_backup, "backup"),
     (
         |v, _, cx| v.compact(LibraryId("home".into()), cx),
@@ -217,6 +216,14 @@ const STEPS: &[(Choice, &str)] = &[
     ),
     (
         |v, _, cx| v.download_dictionary("a".into(), false, cx),
+        "download",
+    ),
+    (
+        |v, _, cx| v.download_voices("natural".into(), cx),
+        "download",
+    ),
+    (
+        |v, _, cx| v.download_script_font(Script::Tamil, cx),
         "download",
     ),
 ];

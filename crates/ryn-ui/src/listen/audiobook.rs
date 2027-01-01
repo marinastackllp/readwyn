@@ -151,8 +151,7 @@ impl LibraryWindow {
 
     fn make_audiobook(&mut self, target: BookTarget, cx: &mut Context<Self>) {
         let asked = target.clone();
-        self.call(
-            None,
+        self.start_job(
             |reason| ryn_text::text!("listen-audiobook-not-made", reason = reason),
             cx,
             move |backend| listen::create_audiobook_in(backend, &target.library, target.book, None),

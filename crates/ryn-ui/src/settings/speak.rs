@@ -4,6 +4,7 @@ use ryn_view::listen::model::{self, RowAction, credit_line, speak_rows};
 use ryn_view::listen::sample::Sample;
 
 use crate::listen::sample_button;
+use crate::shared::open_stores;
 use crate::window::view_stores::ViewStore;
 
 use super::*;
@@ -281,6 +282,20 @@ impl SettingsWindow {
         cx.notify();
     }
 
+    pub(super) fn download_voices(&mut self, pack: String, cx: &mut Context<Self>) {
+        let store = listen::begin_download_pack(&open_stores(cx), pack.clone());
+        let store = ViewStore::with_work(&store.clone(), Err, move |backend| {
+            listen::speak_after_store(backend, &store, None)?.map_err(not_done(voices_not_loaded))
+        });
+        self.run_store(
+            Setting::VoicesDownload(&pack),
+            store,
+            cx,
+            |view, speak, _| view.state.apply_speak(speak),
+            |_| None,
+        );
+    }
+
     fn pack_button(
         &self,
         t: &Theme,
@@ -294,13 +309,7 @@ impl SettingsWindow {
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let pack = pack.clone();
-                    this.call(
-                        Setting::VoicesDownload(&pack.clone()),
-                        voices_not_loaded,
-                        cx,
-                        move |backend| listen::download_pack(backend, &pack, None),
-                        |view, speak, _| view.state.apply_speak(speak),
-                    );
+                    this.download_voices(pack.clone(), cx);
                 })),
             RowAction::Stop(pack) => {
                 small_button(id, Kind::Normal, ryn_text::text!("settings-speak-stop"))

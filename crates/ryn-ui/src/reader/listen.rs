@@ -582,16 +582,18 @@ impl ReaderView {
         }
         let turn = self.model.listen.begin_call();
         let failed = control_failed(&control);
-        let is_speed = matches!(control, ListenControl::Speed(_));
-        let work = move |backend: &dyn Backend| listen::control(backend, turn, &control);
-        if !is_speed {
+        if !matches!(control, ListenControl::Speed(_)) {
+            let work = move |backend: &dyn Backend| listen::control(backend, turn, &control);
             self.call_result(cx, work, move |view, reply, cx| {
                 view.end_listen_call(turn, failed, reply, cx);
                 true
             });
             return;
         }
-        let store = open_stores(cx).begin_change(Touched::listen_speed(), work);
+        let store = listen::begin_speed(&open_stores(cx), turn, control);
+        let store = ViewStore::with_work(&store.clone(), Err, move |backend| {
+            listen::listen_after_store(backend, &store)
+        });
         self.store_past_close(
             cx,
             store,
@@ -1078,11 +1080,12 @@ impl ReaderView {
                                 .build(t)
                                 .on_click(cx.listener(move |view, _, _, cx| {
                                     let id = id.clone();
-                                    view.call(
+                                    view.store(
                                         |reason| {
                                             text!("shared-download-not-started", reason = reason)
                                         },
                                         cx,
+                                        Touched::default(),
                                         move |backend| backend.download_voice_pack(&id),
                                         |view, (), cx| {
                                             if let Some(ListenOffer::Download(pack)) =

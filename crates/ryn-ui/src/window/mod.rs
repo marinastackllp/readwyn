@@ -547,6 +547,19 @@ impl LibraryWindow {
         });
     }
 
+    /// As [`Self::call`] for the start of a job, and a quit waits for its answer.
+    pub(crate) fn start_job<T: Send + 'static>(
+        &mut self,
+        failed: impl FnOnce(&str) -> String + 'static,
+        cx: &mut Context<Self>,
+        start: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let store = open_stores(cx).begin_change(Touched::default(), start);
+        self.store_before_quit(None, failed, cx, store, done);
+        self.limit_last_awaited();
+    }
+
     /// For the reply of a store that a quit waits for: the check of the quit already updates the
     /// window.
     pub(crate) fn after_update_in(

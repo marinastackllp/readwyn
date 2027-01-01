@@ -12,6 +12,7 @@ use common::*;
 use gpui::accesskit::Role;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
+use ryn_view::listen::reader::ListenOffer;
 
 use crate::book_quick_changes::{message, quit_with_check_in};
 
@@ -28,7 +29,6 @@ fn in_the_book(view: &View, vcx: &VisualTestContext) -> Option<String> {
     })
 }
 
-/// The cases take turns with a check in time and a late check.
 fn a_quit_stops_with_the_message_in_the_book(cases: &[Case]) {
     let mut wrong = Vec::new();
     for (turn, (open, act, words)) in cases.iter().enumerate() {
@@ -179,13 +179,17 @@ fn a_quit_stops_with_the_message_of_a_bookmark_of_a_comic_that_the_library_refus
 }
 
 fn listens(cx: &mut TestAppContext) -> Opened<'_> {
+    listens_with(cx, |fake| &fake.saves_fail)
+}
+
+fn listens_with(cx: &mut TestAppContext, fails: fn(&Fake) -> &Fails) -> Opened<'_> {
     let fake = middlemarch();
     *fake.listening.lock().unwrap() = Some(ListenState {
         status: ListenStatus::Playing,
         end: 10,
         ..ListenState::default()
     });
-    let fails = fake.saves_fail.clone();
+    let fails = fails(&fake).clone();
     let (view, vcx) = open_short_with_highlights(cx, fake, Vec::new());
     in_reader(&view, vcx, |r, cx| r.toggle_listen(cx));
     settle(vcx);
@@ -231,6 +235,47 @@ fn a_quit_stops_with_the_message_of_a_setting_in_the_book_that_this_computer_ref
             "Could not add “booker.ttf”. The disk is full.",
         ),
     ]);
+}
+
+fn offers_voices(cx: &mut TestAppContext) -> Opened<'_> {
+    let fake = middlemarch();
+    let fails = fake.saves_fail.clone();
+    let (view, vcx) = open_short_with_highlights(cx, fake, Vec::new());
+    in_reader(&view, vcx, |r, cx| {
+        let listen = &mut r.model.listen;
+        listen.open = true;
+        listen.language = "en".into();
+        listen.offer = Some(ListenOffer::Download(VoicePack {
+            id: "natural".into(),
+            quality: VoiceQuality::Natural,
+            languages: vec!["en".into()],
+            size: 100_000_000,
+            state: DictionaryState::NotDownloaded,
+            kept: 0,
+        }));
+        cx.notify();
+    });
+    settle(vcx);
+    (view, vcx, fails)
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_voices_that_do_not_download() {
+    let download: Act = |_, vcx| click(vcx, Role::Button, "Download");
+    let words = "The download did not start. The disk is full.";
+    a_quit_stops_with_the_message_in_the_book(&[(offers_voices as _, download, words); 2]);
+}
+
+#[test]
+fn a_player_that_does_not_answer_after_a_stored_speed_stops_no_quit() {
+    for ticks in [1000, 0] {
+        let mut cx = TestAppContext::single();
+        let (_, vcx, state_fails) = listens_with(&mut cx, |fake| &fake.listen_state_fails);
+        *state_fails.lock().unwrap() = true;
+        click(vcx, Role::MenuItemRadio, "1.5");
+        quit_with_check_in(ticks, vcx);
+        assert_eq!(vcx.cx.quits(), 1, "ticks: {ticks}");
+    }
 }
 
 /// The sheet over the book shows the message until it closes.

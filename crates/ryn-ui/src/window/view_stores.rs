@@ -84,8 +84,7 @@ impl<T> Pending<T> {
     }
 }
 
-/// A quit waits for the store: if the library refuses it, only an open app can tell the user. If the
-/// view is closed or gone when the reply comes, `closed` gives the changes for the windows.
+/// A quit waits for the store. The rest is as in [`background::run_past_close`].
 pub(crate) fn store_before_quit<
     V: ShowsFailures,
     T: Send + 'static,
@@ -174,7 +173,7 @@ impl LibraryWindow {
             return;
         }
         let shows_refusal = self.shows_refusal_of_quit();
-        let stops_quit = self.change_refused(shows_refusal, cx);
+        let stops_quit = self.stop_quit(cx);
         if of_closed && (stops_quit || shows_refusal) {
             self.refusal_comes();
         }

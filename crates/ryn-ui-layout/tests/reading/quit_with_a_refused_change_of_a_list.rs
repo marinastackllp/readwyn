@@ -39,7 +39,6 @@ fn quit_two_times(
     (first, said, vcx.cx.quits())
 }
 
-/// The cases take turns with a check in time and a late check.
 pub(crate) fn a_quit_stops_with_the_message_of_each(cases: &[Case]) {
     let mut wrong = Vec::new();
     for (turn, (fake, before, act, words)) in cases.iter().enumerate() {
@@ -96,6 +95,28 @@ fn a_quit_stops_with_the_message_of_the_voice_of_an_audiobook_that_the_library_r
         |_, vcx| click(vcx, Role::Button, "Continue"),
         "The setting was not saved. The disk is full.",
     )]);
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_an_audiobook_that_does_not_start() {
+    a_quit_stops_with_the_message_of_each(
+        &[(
+            two_books as fn() -> Fake,
+            (|view, vcx| {
+                update(view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+                let heart = natural_voice("natural-heart", "Heart", "American");
+                let none = AudiobookState::None {
+                    voice: Some(heart.clone()),
+                    voices: vec![heart],
+                    automatic: true,
+                    kept: Some(12),
+                };
+                apply_audiobook(view, vcx, none);
+            }) as Act,
+            (|_, vcx| click(vcx, Role::Button, "Continue")) as Act,
+            "The audiobook was not made. The disk is full.",
+        ); 2],
+    );
 }
 
 #[test]
