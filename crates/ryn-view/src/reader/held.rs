@@ -49,6 +49,23 @@ impl ReadPoint {
     pub fn chapter(&self) -> u32 {
         self.chapter
     }
+
+    pub fn offset(&self) -> u32 {
+        self.offset
+    }
+
+    pub fn is_picture(&self) -> bool {
+        self.picture != usize::MAX
+    }
+}
+
+/// Each line from `from` to `to` was read, and no other move came between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadLines {
+    pub from: ReadPoint,
+    pub to: ReadPoint,
+    /// Before `to` after a reading back.
+    pub last: ReadPoint,
 }
 
 /// What a new layout does with the caret of the screen reader.
@@ -98,7 +115,7 @@ pub struct HeldPlace {
     placed_caret: Option<PlacedCaret>,
     /// Where a screen reader read last or a key put the caret, if no other move came after it. A new
     /// layout can show a page after it, and leave no caret there.
-    last_read: Option<ReadPoint>,
+    read_lines: Option<ReadLines>,
     /// The end that the turn of a reading on keeps, also a turn back.
     end_after_turn: Option<ReadPlace>,
     /// `read` at `ReaderPlace::back_to`.
@@ -121,7 +138,7 @@ impl HeldPlace {
             relaid: false,
             caret: CaretKeep::CanBeOld,
             placed_caret: None,
-            last_read: None,
+            read_lines: None,
             end_after_turn: None,
             kept: None,
         }
@@ -211,20 +228,24 @@ impl HeldPlace {
         self.arrival = Arrival::Moved;
     }
 
-    /// `last_read` and `end_after_turn` are of the reading that began the turn, or of one after it.
+    /// `read_lines` and `end_after_turn` are of the reading that began the turn, or of one after it.
     pub fn finish_turn(&mut self, forward: bool) {
-        let (last_read, end) = (self.last_read, self.end_after_turn);
+        let (read_lines, end) = (self.read_lines, self.end_after_turn);
         self.turn(forward);
-        self.last_read = last_read;
+        self.read_lines = read_lines;
         self.keep_end(end);
     }
 
-    pub fn last_read(&self) -> Option<ReadPoint> {
-        self.last_read
+    pub fn read_lines(&self) -> Option<ReadLines> {
+        self.read_lines
     }
 
-    pub fn read_to(&mut self, at: ReadPoint) {
-        self.last_read = Some(at);
+    pub fn last_read(&self) -> Option<ReadPoint> {
+        self.read_lines.map(|lines| lines.last)
+    }
+
+    pub fn keep_read_lines(&mut self, lines: ReadLines) {
+        self.read_lines = Some(lines);
     }
 
     pub fn end_after_turn(&self) -> Option<ReadPlace> {
@@ -255,7 +276,7 @@ impl HeldPlace {
         self.relaid = false;
         self.caret = CaretKeep::CanBeOld;
         self.placed_caret = None;
-        self.last_read = None;
+        self.read_lines = None;
         self.end_after_turn = None;
     }
 
@@ -263,7 +284,7 @@ impl HeldPlace {
     pub fn begin_turn(&mut self) {
         self.relaid = false;
         self.caret = CaretKeep::CanBeOld;
-        self.last_read = None;
+        self.read_lines = None;
         self.end_after_turn = None;
     }
 

@@ -2,7 +2,7 @@
 //! place, and a chapter that is laid out later moves nothing that shows.
 
 use std::collections::HashMap;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -421,20 +421,28 @@ impl Column<'_> {
         if offset >= pages.last()?.end || (0..pages.len()).any(of_blank) {
             return self.page_place(chapter, offset);
         }
-        let lines = pages
-            .iter()
-            .enumerate()
-            .flat_map(|(index, page)| page.lines.iter().map(move |line| (index, line)));
         // An empty line of the next cell can have the start of a line of text.
-        let line = lines
-            .filter_map(|(index, line)| Some((line.fragments.first()?.start, index, line)))
-            .filter(|(start, _, _)| *start <= offset)
-            .max_by(|(start, _, line), (other_start, _, other)| {
-                let has_text = || line.has_text().cmp(&other.has_text());
-                start.cmp(other_start).then_with(has_text)
+        let nearest_on = |page: &Page| {
+            let starts = page.lines.iter().filter_map(|line| {
+                let start = line.fragments.first()?.start;
+                (start <= offset).then(|| ((start, line.has_text()), line.top))
             });
-        match line {
-            Some((_, index, line)) => Some(self.place_at(chapter, index, line.top)),
+            starts.max_by_key(|(start, _)| *start)
+        };
+        let mut nearest: Option<((u32, bool), usize, f32)> = None;
+        for (index, page) in pages.iter().enumerate().rev() {
+            let is_before = nearest.is_some_and(|((start, _), ..)| page.end < start);
+            if page.start > offset || is_before {
+                continue;
+            }
+            if let Some((start, top)) = nearest_on(page)
+                && nearest.is_none_or(|(of, ..)| start > of)
+            {
+                nearest = Some((start, index, top));
+            }
+        }
+        match nearest {
+            Some((_, index, top)) => Some(self.place_at(chapter, index, top)),
             None => self.page_place(chapter, offset),
         }
     }
@@ -483,7 +491,7 @@ impl Column<'_> {
                 || images.any(|image| after(index, image.offset, image.rect.y))
         };
         chapter == self.last_chapter()
-            && layout.is_some_and(|layout| !layout.pages.iter().enumerate().any(reads))
+            && layout.is_some_and(|layout| !layout.pages.iter().enumerate().rev().any(reads))
     }
 
     pub fn place_of_spot(&self, at: Spot) -> Option<Place> {
@@ -569,10 +577,16 @@ pub fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
         })
 }
 
+/// Of the pages that have an offset of `offsets`.
 pub(super) fn spoken_lines(
     pages: &[Arc<Page>],
+    offsets: RangeInclusive<u32>,
 ) -> impl DoubleEndedIterator<Item = Range<u32>> + '_ {
-    pages.iter().enumerate().flat_map(|(index, page)| {
+    let pages_there = pages
+        .iter()
+        .enumerate()
+        .filter(move |(_, page)| page.start <= *offsets.end() && page.end >= *offsets.start());
+    pages_there.flat_map(|(index, page)| {
         let blank = is_blank(pages, index).then_some(page.start..page.start);
         let texts = page.lines.iter().filter(|line| line.has_text());
         let texts = texts.filter_map(|line| {

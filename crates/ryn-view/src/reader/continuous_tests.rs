@@ -415,19 +415,19 @@ fn a_reading_on_goes_from_picture_to_picture_after_a_new_layout() {
     assert!(!is_kept(&model, picture(8, 2)), "nothing was read");
 
     let second = at(&model, picture(8, 1));
-    model.finish_reading(second, None);
+    model.finish_reading(model.lines_to(second), None);
     assert!(is_kept(&model, picture(8, 2)) && !is_kept(&model, picture(8, 0)));
 
     let line_before = ReadPoint::text(0, 85);
-    model.finish_reading(line_before, None);
+    model.finish_reading(model.lines_to(line_before), None);
     assert!(is_kept(&model, picture(8, 0)));
-    model.finish_reading(ReadPoint::text(0, 100), None);
+    model.finish_reading(model.lines_to(ReadPoint::text(0, 100)), None);
     assert!(!is_kept(&model, picture(8, 2)), "the text is after it");
 
     let page = |page| SpreadRef { chapter: 0, page };
     model.place.spread = page(7);
     model.begin_turn(page(8), Direction::Forward, Instant::now());
-    model.finish_reading(second, None);
+    model.finish_reading(model.lines_to(second), None);
     assert!(model.finish_turn());
     model.place.spread = page(9);
     assert!(is_kept(&model, picture(8, 2)) && !is_kept(&model, picture(8, 0)));

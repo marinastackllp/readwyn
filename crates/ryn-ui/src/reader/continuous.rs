@@ -227,6 +227,7 @@ impl ReaderView {
     pub fn reach(&mut self, chapter: u32, offset: u32, caret: bool, cx: &mut Context<Self>) {
         let end = self.model.chapter_end(chapter).filter(|end| offset >= *end);
         let offset = end.unwrap_or(offset);
+        let lines = self.model.lines_to(ReadPoint::text(chapter, offset));
         let mut read_end = self.model.end_ahead_of(chapter, offset);
         if !caret {
             self.model.pin_caret();
@@ -253,8 +254,7 @@ impl ReaderView {
                 self.go_to(chapter, to, cx);
             }
         }
-        let at = ReadPoint::text(chapter, offset);
-        self.model.finish_reading(at, read_end);
+        self.model.finish_reading(lines, read_end);
         if caret {
             self.model.place.a11y_caret = after;
         } else {
@@ -287,6 +287,7 @@ impl ReaderView {
         let after = self.model.caret_after_reach(chapter, start, false);
         let quiet = self.words_of_quiet_place();
         let at = self.model.picture_point(chapter, picture);
+        let lines = at.map(|at| self.model.lines_to(at));
         let reach = self.model.reach_picture(chapter, picture);
         match reach {
             Reach::Shown => read_end = self.model.read_shown_picture(chapter, picture),
@@ -302,8 +303,8 @@ impl ReaderView {
                 self.model.show_picture(chapter, picture);
             }
         }
-        if let Some(at) = at {
-            self.model.finish_reading(at, read_end);
+        if let Some(lines) = lines {
+            self.model.finish_reading(lines, read_end);
         }
         self.model.put_back_caret(after);
         self.model.place.quiet_place = Some(quiet);

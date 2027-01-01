@@ -446,8 +446,8 @@ impl ReaderModel {
         }
         self.place.a11y_caret = Some((chapter, offset));
         self.place.held.take_placed_caret();
-        let at = ReadPoint::text(chapter, offset);
-        self.place.held.read_to(at);
+        let lines = self.lines_to(ReadPoint::text(chapter, offset));
+        self.place.held.keep_read_lines(lines);
         self.place.quiet_place = None;
     }
 

@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::blocks::Spot;
 use super::flow::{Place, SCROLL_PAGE_HEIGHT, has_text, is_blank, spoken_lines};
-pub use super::held::ReadPoint;
 use super::held::{CaretKeep, ReadPlace};
+pub use super::held::{ReadLines, ReadPoint};
 use super::layout::{ChapterLayout, PlacedImage};
 use super::model::{ReaderModel, SpreadRef};
 use super::turn::Direction;
@@ -115,17 +115,24 @@ impl ReaderModel {
         let Some(layout) = self.pages.layouts.get(&chapter) else {
             return Reach::Go;
         };
-        let line = self.column().line_at(chapter, offset);
-        let page = match (end, line) {
-            (None, Some(line)) => line.page,
-            _ => layout.pages.len().saturating_sub(1),
-        };
+        let page = self.page_of_reach(layout, chapter, offset);
         // A page before the line can have its offset too. A turn finishes the book, a jump does not.
         let has_offset = || shows(shown) || layout.page_for_offset(offset) != page;
         match self.reach_page(chapter, page) {
-            Reach::Next if has_offset() && !self.skips_no_line(chapter, offset) => Reach::Go,
+            Reach::Next if has_offset() && !self.reads_on_to(ReadPoint::text(chapter, offset)) => {
+                Reach::Go
+            }
             reach => reach,
         }
+    }
+
+    fn page_of_reach(&self, layout: &ChapterLayout, chapter: u32, offset: u32) -> usize {
+        let last = layout.pages.len().saturating_sub(1);
+        if layout.complete && layout.pages.last().is_some_and(|page| offset >= page.end) {
+            return last;
+        }
+        let line = self.column().line_at(chapter, offset);
+        line.map_or(last, |line| line.page)
     }
 
     /// A picture before the line can have its offset: only the next offset is then in the line.
@@ -141,7 +148,14 @@ impl ReaderModel {
         if self.scrolls() {
             return self.reach_picture_in_column(chapter, picture);
         }
-        self.reach_page(chapter, picture.page)
+        let at = self.picture_point(chapter, picture);
+        let reads_on = || at.is_some_and(|at| self.reads_on_to(at));
+        let end = self.pages.spread_start(picture.page) + self.pages.pages_per_spread().max(1);
+        let is_last = self.column().is_last(chapter, end - 1);
+        match self.reach_page(chapter, picture.page) {
+            Reach::Next if is_last && !reads_on() => Reach::Go,
+            reach => reach,
+        }
     }
 
     fn reach_page(&self, chapter: u32, page: usize) -> Reach {
@@ -177,62 +191,173 @@ impl ReaderModel {
     }
 
     fn end_after_each_line(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        let last_read = self.place.held.last_read()?;
         if self.place.target().is_some() {
             return None;
         }
         let end = self.end_place().filter(|end| end.at.chapter == chapter)?;
         let layout = self.pages.layouts.get(&chapter).filter(|l| l.complete)?;
-        let line = self.column().line_at(chapter, offset)?;
+        let place = self.column().line_at(chapter, offset)?;
         let shows_end = if self.scrolls() {
-            self.column().at_end(line, self.pages.geometry?.view_height)
+            let height = self.pages.geometry?.view_height;
+            self.column().at_end(place, height)
         } else {
-            let start = self.pages.spread_start(line.page);
+            let start = self.pages.spread_start(place.page);
             start + self.pages.pages_per_spread().max(1) >= layout.pages.len()
         };
-        let ends = shows_end || self.is_last_spoken_line(chapter, offset);
-        (ends && self.skips_no_line(chapter, offset)).then_some(end)
+        if !shows_end && !self.is_last_spoken_line(chapter, offset) {
+            return None;
+        }
+        let at = ReadPoint::text(chapter, offset);
+        let from = self.lines_to(at).from;
+        let last_line = spoken_lines(&layout.pages, 0..=u32::MAX).next_back()?;
+        let line = at.min(ReadPoint::text(chapter, last_line.start));
+        let at_end = offset >= layout.pages.last()?.end;
+        let goes_on = last_read < if at_end { at } else { line };
+        let first = self.first_line_of_last_page(chapter);
+        let reads_page = first.is_none_or(|first| from < ReadPoint::text(chapter, first.end));
+        (goes_on && from < line && reads_page).then_some(end)
     }
 
     fn is_last_spoken_line(&self, chapter: u32, offset: u32) -> bool {
         let layout = self.pages.layouts.get(&chapter);
         let goes_on = |layout: &Arc<ChapterLayout>| {
-            let mut from_end = spoken_lines(&layout.pages).rev();
-            from_end.any(|line| line.start > offset)
+            let after = offset.saturating_add(1)..=u32::MAX;
+            spoken_lines(&layout.pages, after).any(|line| line.start > offset)
         };
         !layout.is_none_or(goes_on) && self.on_last_line(chapter, offset, ReadBy::ScreenReader)
     }
 
     fn end_after_each_picture(&self, chapter: u32, picture: PicturePlace) -> Option<ReadPlace> {
-        let last = self.place.held.last_read()?;
+        let at = self.picture_point(chapter, picture)?;
+        let from = self.lines_to(at).from;
+        let is_last = self.column().is_last_picture(chapter, picture);
+        if self.place.target().is_some() || from == at || !is_last {
+            return None;
+        }
+        let line = self.first_line_of_last_page(chapter);
+        let reads_line = line.is_none_or(|line| from < ReadPoint::text(chapter, line.end));
+        let picture = self.first_picture_of_last_page(chapter);
+        let reads_picture = picture.is_none_or(|picture| from <= picture);
+        self.end_place().filter(|_| reads_line && reads_picture)
+    }
+
+    /// Call it before the move of a reading to `at`.
+    pub fn lines_to(&self, at: ReadPoint) -> ReadLines {
+        let read = self.place.held.read_lines();
+        let read = read.or_else(|| self.lines_before_page(at));
+        // A caret that went on over pictures did not read them.
+        let goes_back = |to: ReadPoint| {
+            at.is_picture() && (at.chapter(), at.offset()) < (to.chapter(), to.offset())
+        };
+        let read =
+            read.filter(|read| read.from <= at && !goes_back(read.to) && !self.skips(read.to, at));
+        ReadLines {
+            from: read.map_or(at, |read| read.from),
+            to: read.map_or(at, |read| read.to.max(at)),
+            last: at,
+        }
+    }
+
+    /// A reading can begin after the pictures of the page that shows.
+    fn lines_before_page(&self, at: ReadPoint) -> Option<ReadLines> {
+        let SpreadRef { chapter, page } = self.place.spread;
+        if self.scrolls() || self.place.target().is_some() || chapter != at.chapter() {
+            return None;
+        }
+        let layout = self.pages.layouts.get(&chapter)?;
+        let start = ReadPoint::picture(chapter, layout.pages.get(page)?.start, 0);
+        let to = self.page_of_reach(layout, chapter, at.offset());
+        (self.pages.spread_start(to) > page).then_some(ReadLines {
+            from: start,
+            to: start,
+            last: start,
+        })
+    }
+
+    fn reads_on_to(&self, at: ReadPoint) -> bool {
+        let from = self.lines_to(at).from;
+        let begins = self.place.held.read_lines().is_none();
+        from < at && !(begins && self.pictures(at.chapter(), from..at).next().is_some())
+    }
+
+    /// A caret never goes to a picture, so only a reading of pictures can skip one.
+    fn skips(&self, last: ReadPoint, at: ReadPoint) -> bool {
+        (last.chapter()..=at.chapter()).any(|of| {
+            let layout = self.pages.layouts.get(&of).filter(|l| l.complete);
+            let Some(ChapterLayout { pages, .. }) = layout.map(Arc::as_ref) else {
+                return true;
+            };
+            let (is_first, is_last) = (of == last.chapter(), of == at.chapter());
+            let after = last.offset().saturating_add(u32::from(!last.is_picture()));
+            let start = if is_first { after } else { 0 };
+            let end = if is_last { at.offset() } else { u32::MAX };
+            let skips_line = spoken_lines(pages, start..=end).any(|line| {
+                let is_before = !is_last || (line.start < end && line.end <= end);
+                let point = if line.is_empty() {
+                    ReadPoint::picture(of, line.start, 0)
+                } else {
+                    ReadPoint::text(of, line.start)
+                };
+                is_before && last < point
+            });
+            let mut pictures = self.pictures(of, last..at);
+            skips_line || (at.is_picture() && pictures.any(|picture| picture != last))
+        })
+    }
+
+    fn pictures(
+        &self,
+        chapter: u32,
+        range: Range<ReadPoint>,
+    ) -> impl Iterator<Item = ReadPoint> + '_ {
+        let layout = self.pages.layouts.get(&chapter).into_iter();
+        let images = layout.flat_map(|layout| layout.pages.iter().flat_map(|page| &page.images));
+        let images = images.enumerate();
+        let images = images.filter(|(_, image)| !image.is_decoration());
+        images
+            .map(move |(number, image)| ReadPoint::picture(chapter, image.offset, number))
+            .filter(move |picture| range.contains(picture))
+    }
+
+    /// In the view Scroll, the last page is what the end of the column shows of the last chapter.
+    fn first_line_of_last_page(&self, chapter: u32) -> Option<Range<u32>> {
         let pages = &self.pages.layouts.get(&chapter)?.pages;
-        let places = pages.iter().enumerate().flat_map(|(page, of)| {
+        if !self.scrolls() {
+            let first = self.pages.spread_start(pages.len().checked_sub(1)?);
+            return spoken_lines(&pages[first..], 0..=u32::MAX).next();
+        }
+        let (place, height) = self.end_of_column(chapter)?;
+        let shown = self.column().text_lines_in_view(place, height).into_iter();
+        let shown = shown.filter(|(of, _)| *of == chapter);
+        let first = shown.map(|(_, line)| line.start).min()?;
+        spoken_lines(pages, first..=first).find(|line| line.start == first)
+    }
+
+    fn first_picture_of_last_page(&self, chapter: u32) -> Option<ReadPoint> {
+        let pages = &self.pages.layouts.get(&chapter)?.pages;
+        let first = self.pages.spread_start(pages.len().checked_sub(1)?);
+        let end = self.end_of_column(chapter);
+        let shows = |picture: PicturePlace| match end {
+            Some((place, height)) => self.column().shows_picture(place, height, chapter, picture),
+            None => picture.page >= first,
+        };
+        let mut pictures = pages.iter().enumerate().flat_map(|(page, of)| {
             let images = of.images.iter().enumerate();
             let images = images.filter(|(_, image)| !image.is_decoration());
             images.map(move |(number, _)| PicturePlace { page, number })
         });
-        let before = places.take_while(|place| *place != picture).last();
-        let before = before.and_then(|place| self.picture_point(chapter, place));
-        let offset = pages.get(picture.page)?.images.get(picture.number)?.offset;
-        let ends = self.place.target().is_none()
-            && self.column().is_last_picture(chapter, picture)
-            && before.is_none_or(|before| before <= last)
-            && self.skips_no_line(chapter, offset);
-        self.end_place().filter(|_| ends)
+        let first = pictures.find(|picture| shows(*picture))?;
+        self.picture_point(chapter, first)
     }
 
-    /// True if a screen reader read each line between its last line and `offset`.
-    fn skips_no_line(&self, chapter: u32, offset: u32) -> bool {
-        let Some(last) = self.place.held.last_read() else {
-            return false;
-        };
-        (last.chapter()..=chapter).all(|of| {
-            let layout = self.pages.layouts.get(&of).filter(|l| l.complete);
-            let is_skipped = |line: Range<u32>| {
-                let is_before = of < chapter || (line.start < offset && line.end <= offset);
-                is_before && last < ReadPoint::picture(of, line.start, 0)
-            };
-            layout.is_some_and(|layout| !spoken_lines(&layout.pages).any(is_skipped))
-        })
+    fn end_of_column(&self, chapter: u32) -> Option<(Place, f32)> {
+        let height = self.pages.geometry.filter(|g| g.scroll)?.view_height;
+        let pages = &self.pages.layouts.get(&chapter)?.pages;
+        let page = pages.len().checked_sub(1)?;
+        let y = self.column().extent(chapter, page)?;
+        let place = self.column().filled(Place { chapter, page, y }, height);
+        Some((place, height))
     }
 
     /// Call it if a reading reached a line that showed already. In the view Scroll, a short last
@@ -286,9 +411,9 @@ impl ReaderModel {
         Some(ReadPoint::picture(chapter, offset, number))
     }
 
-    /// Call it after the move of a reading to `at`. `end`: of `end_ahead_of`, if the reading moved.
-    pub fn finish_reading(&mut self, at: ReadPoint, end: Option<ReadPlace>) {
-        self.place.held.read_to(at);
+    /// Call it after the move of a reading. `end`: of `end_ahead_of`, if the reading moved.
+    pub fn finish_reading(&mut self, lines: ReadLines, end: Option<ReadPlace>) {
+        self.place.held.keep_read_lines(lines);
         if self.place.turn.is_some() {
             self.place.held.keep_end_after_turn(end);
         } else {

@@ -1,4 +1,6 @@
-use gpui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
+use gpui::accesskit::{
+    Action, ActionData, ActionRequest, Node, NodeId, Role, TextPosition, TextSelection, TreeId,
+};
 use gpui::{Entity, Focusable, VisualTestContext};
 use ryn_view::reader::continuous::CursorAt;
 use ryn_view::reader::keyselect::KeyStep;
@@ -75,11 +77,28 @@ impl VoiceOver<'_> {
     }
 
     fn read(&mut self, line: NodeId) {
+        self.ask(line, Action::ScrollIntoView, None);
+    }
+
+    fn put_caret(&mut self, line: NodeId, character_index: usize) {
+        let at = TextPosition {
+            node: line,
+            character_index,
+        };
+        let caret = TextSelection {
+            anchor: at,
+            focus: at,
+        };
+        let data = ActionData::SetTextSelection(caret);
+        self.ask(line, Action::SetTextSelection, Some(data));
+    }
+
+    fn ask(&mut self, line: NodeId, action: Action, data: Option<ActionData>) {
         let request = ActionRequest {
-            action: Action::ScrollIntoView,
+            action,
             target_tree: TreeId::ROOT,
             target_node: line,
-            data: None,
+            data,
         };
         self.cx
             .update(|window, cx| window.a11y_perform(request, cx));
@@ -424,4 +443,41 @@ fn the_place_goes_with_voiceover_into_a_short_last_chapter(cx: &mut gpui::TestAp
         assert_eq!(chapter, path_of(LAST_CHAPTER));
         assert!((1..2 * WORDS * 5).contains(&offset), "{offset}");
     });
+}
+
+fn reach_the_last_line_again(cx: &mut gpui::TestAppContext, view: ReadingView) {
+    let book = Reads {
+        short: Some((LAST_CHAPTER, 12)),
+        ..Reads::default()
+    };
+    voiceover_at(cx, book, view, (LAST_CHAPTER, 0), |vo| {
+        let end = vo.backend.end(LAST_CHAPTER);
+        vo.act(|reader, cx| reader.go_to(LAST_CHAPTER, end, cx));
+        for character in [None, Some(0), Some(5)] {
+            let last = *vo.lines().last().expect("a line");
+            match character {
+                Some(character) => vo.put_caret(last, character),
+                None => vo.read(last),
+            }
+            let model = |reader: &ReaderView, _: &gpui::App| {
+                (reader.model.at_last_spread(), reader.model.percent() < 100)
+            };
+            assert_eq!(vo.reader.read_with(vo.cx, model), (true, true));
+            assert!(vo.stored().1 < end);
+        }
+    });
+}
+
+#[gpui::test]
+fn the_last_line_reached_again_after_a_jump_does_not_finish_the_book_in_pages(
+    cx: &mut gpui::TestAppContext,
+) {
+    reach_the_last_line_again(cx, ReadingView::Pages);
+}
+
+#[gpui::test]
+fn the_last_line_reached_again_after_a_jump_does_not_finish_the_book_in_scroll(
+    cx: &mut gpui::TestAppContext,
+) {
+    reach_the_last_line_again(cx, ReadingView::Scroll);
 }
