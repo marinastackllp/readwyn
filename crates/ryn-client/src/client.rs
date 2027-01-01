@@ -3561,7 +3561,7 @@ impl ServerCalls for Client {
             return Ok(Vec::new());
         };
         let refused = chosen_server::with_place(place, || {
-            // The take empties the file: the notes must be in their own file first.
+            // First, because the take gives only settled changes.
             if self.keep_refused_notes(&wired)? {
                 self.offline.take_refused()
             } else {

@@ -1978,9 +1978,8 @@ impl Offline {
             .collect())
     }
 
-    /// Gives `keep` each refused change one time. `keep` gives the marks of the changes that are in
-    /// a note that this computer keeps. A change waits while its highlight has more changes in the
-    /// queue: the later ones can belong to the same note.
+    /// `keep` gives the marks that are in a note. After a stop or an error it gets a change again.
+    /// A change waits while the queue has more of its highlight: they can be of the same note.
     pub fn settle_refused(
         &self,
         keep: impl FnOnce(Vec<Marked>) -> ApiResult<HashSet<String>>,
@@ -2209,7 +2208,7 @@ impl Offline {
 pub struct Refused {
     #[serde(flatten)]
     pub change: Queued,
-    /// `None`: `settle_refused` did not get it yet.
+    /// `None`: `settle_refused` did not settle it yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_note: Option<bool>,
 }

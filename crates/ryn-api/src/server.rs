@@ -724,7 +724,8 @@ pub struct RefusedBook {
     pub book: crate::BookId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Each refused change of the book is in a [`crate::RefusedNote`], whose message names the book.
+    /// Each refused change of the book is in a [`crate::RefusedNote`]: the notes have their own
+    /// message.
     #[serde(default)]
     pub only_notes: bool,
 }

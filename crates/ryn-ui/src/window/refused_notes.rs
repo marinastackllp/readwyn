@@ -7,7 +7,7 @@ use crate::window::prelude::*;
 const TEXT_LINES: usize = 3;
 
 impl LibraryWindow {
-    /// Only its two buttons end it: a click beside them or a key must not lose the text.
+    /// Escape or a click beside its buttons must not end it: the text would be lost.
     pub(crate) fn render_refused_notes(
         &self,
         t: &Theme,

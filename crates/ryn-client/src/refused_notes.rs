@@ -223,8 +223,8 @@ impl Client {
         })
     }
 
-    /// It tries again only after a change of the library or of the level: most refused notes stay
-    /// refused.
+    /// After a full try it waits for a change of the notes, the library, the level, or the
+    /// connection: most notes stay refused.
     pub(crate) fn send_refused_notes(&self) -> ApiResult<()> {
         let place = self.place();
         let Some(wired) = place.wired.clone() else {

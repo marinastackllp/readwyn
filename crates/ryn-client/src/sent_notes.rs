@@ -67,7 +67,7 @@ impl SentNotes {
         made
     }
 
-    /// Gives `settle` each note that the library took, until `settle` gives `Ok`.
+    /// Gives `settle` each changed note that the library took, until `settle` gives `Ok`.
     pub(crate) fn settle_taken(
         &self,
         settle: impl FnOnce(&[Queued]) -> ApiResult<()>,
