@@ -350,6 +350,7 @@ fn mut_only_reading_records_change_the_reading_date() {
         vec![Event::StatusSet {
             book: BookId(1),
             status: Some(ReadingStatus::Read),
+            at: None,
         }],
     );
     assert_eq!(changed(&lib), Some(Timestamp(2_000)));

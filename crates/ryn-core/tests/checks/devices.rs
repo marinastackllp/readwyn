@@ -484,7 +484,8 @@ fn a_read_book_without_progress_that_is_opened_again_on_the_device_stays_finishe
             .rows
             .iter()
             .filter(|r| {
-                r.book == piranesi
+                r.ticked_by_default()
+                    && r.book == piranesi
                     && matches!(
                         r.item,
                         SyncItem::Field {

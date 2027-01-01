@@ -23,6 +23,7 @@ fn status(book: u64) -> Event {
     Event::StatusSet {
         book: BookId(book),
         status: Some(ryn_api::ReadingStatus::Read),
+        at: None,
     }
 }
 

@@ -702,6 +702,7 @@ pub(crate) fn events(
         events.push(Event::StatusSet {
             book: keep,
             status: p.state.status,
+            at: p.state.status_at,
         });
     }
     // A place without progress gives way to a place with progress: the user only looked at the

@@ -21,7 +21,7 @@ fn mut_a_pulled_finish_closes_the_read_with_the_pulled_rating() {
     let events = status_and_rating_events(
         BOOK,
         &state,
-        Some(ReadingStatus::Read),
+        (Some(ReadingStatus::Read), Some(Timestamp(9))),
         Timestamp(9),
         Some(Timestamp(9)),
         Some(8),
@@ -35,6 +35,7 @@ fn mut_a_pulled_finish_closes_the_read_with_the_pulled_rating() {
             Event::StatusSet {
                 book: BOOK,
                 status: Some(ReadingStatus::Read),
+                at: Some(Timestamp(9)),
             },
             Event::ReadSet {
                 book: BOOK,
@@ -74,7 +75,7 @@ fn a_pulled_finish_without_a_day_leaves_the_rating_of_an_earlier_read() {
     let events = status_and_rating_events(
         BOOK,
         &state,
-        Some(ReadingStatus::Read),
+        (Some(ReadingStatus::Read), Some(Timestamp(9))),
         Timestamp(9),
         None,
         Some(8),

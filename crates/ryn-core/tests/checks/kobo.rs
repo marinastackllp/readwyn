@@ -2095,11 +2095,39 @@ impl PlacedBook {
     }
 
     fn progress_rows(&self, preview: &SyncPreview) -> Vec<ryn_api::SyncRow> {
-        let progress = ryn_api::SyncField::Progress;
-        let is_progress =
-            |item: &SyncItem| matches!(item, SyncItem::Field { field, .. } if *field == progress);
-        let rows = preview.rows.iter().filter(|r| is_progress(&r.item));
+        self.rows_of(ryn_api::SyncField::Progress, preview)
+    }
+
+    fn rows_of(&self, wanted: ryn_api::SyncField, preview: &SyncPreview) -> Vec<ryn_api::SyncRow> {
+        let is_wanted =
+            |item: &SyncItem| matches!(item, SyncItem::Field { field, .. } if *field == wanted);
+        let rows = preview.rows.iter().filter(|r| is_wanted(&r.item));
         rows.cloned().collect()
+    }
+
+    fn status_row(&self, direction: SyncDirection) -> ryn_api::SyncRow {
+        let preview = self.env.preview(&self.lib, direction);
+        let rows = self.rows_of(ryn_api::SyncField::Status, &preview);
+        assert_eq!(rows.len(), 1, "{:?}", preview.rows);
+        rows[0].clone()
+    }
+
+    fn set_status(&self, status: ReadingStatus) {
+        let core = &self.env.core;
+        core.set_status(&self.lib, Self::DUNE, Some(status))
+            .unwrap();
+    }
+
+    fn apply_as_it_opens(&self, direction: SyncDirection) {
+        let preview = self.env.preview(&self.lib, direction);
+        let unticked = preview.rows.iter().filter(|r| !r.ticked_by_default());
+        let choices = ryn_api::SyncChoices {
+            merge: true,
+            unchecked: unticked.map(|r| r.id).collect(),
+        };
+        let core = &self.env.core;
+        core.apply_device_sync(&self.lib, preview.id, &choices)
+            .unwrap();
     }
 }
 
@@ -2239,6 +2267,93 @@ fn an_older_progress_of_a_kobo_starts_unticked_and_then_changes_nothing() {
             (before.percent_read, before.last_read)
         );
         assert!((book.opens_at().unwrap() - 50.0).abs() < 1.0);
+    }
+}
+
+#[test]
+fn a_finish_on_the_kobo_before_the_last_reading_starts_unticked() {
+    let [undated, older, newer] = KOBO_DATES;
+    for (read_at, ticked) in [(undated, true), (older, false), (newer, true)] {
+        let book = PlacedBook::at(0.5);
+        book.set_status(ReadingStatus::CurrentlyReading);
+        book.turn_to(0.52);
+        let before = book.row();
+        book.read_on_kobo(100, read_at);
+        let row = book.status_row(SyncDirection::FromDevice);
+        assert_eq!(row.ticked_by_default(), ticked, "{read_at:?}: {row:?}");
+        let shown = before.last_read.filter(|_| !ticked);
+        assert_eq!(row.target_modified, shown, "{read_at:?}");
+
+        book.apply_as_it_opens(SyncDirection::FromDevice);
+        let after = book.row();
+        if ticked {
+            let read = (Some(ReadingStatus::Read), Some(100.0));
+            assert_eq!((after.status, after.percent_read), read, "{read_at:?}");
+        } else {
+            let values = |row: &ryn_api::BookRow| (row.status, row.percent_read, row.last_read);
+            assert_eq!(values(&after), values(&before));
+            assert!((book.opens_at().unwrap() - 52.0).abs() < 1.0);
+        }
+    }
+}
+
+#[test]
+fn a_status_chosen_after_the_last_reading_stays_in_a_sync_from_the_kobo() {
+    for status in [
+        ReadingStatus::ToRead,
+        ReadingStatus::NextUp,
+        ReadingStatus::DidNotFinish,
+        ReadingStatus::CurrentlyReading,
+    ] {
+        let book = PlacedBook::at(0.5);
+        book.read_on_kobo(100, KOBO_DATES[1]);
+        book.env.sync(&book.lib, SyncDirection::FromDevice);
+        book.set_status(status);
+
+        let row = book.status_row(SyncDirection::FromDevice);
+        assert!(row.target_newer, "{status:?}: {row:?}");
+        assert!(row.target_modified > KOBO_DATES[1].map(ts), "{status:?}");
+        book.apply_as_it_opens(SyncDirection::FromDevice);
+        assert_eq!(book.row().status, Some(status));
+        let row = book.status_row(SyncDirection::ToDevice);
+        assert!(row.ticked_by_default(), "{status:?}: {row:?}");
+    }
+}
+
+#[test]
+fn a_merge_keeps_the_date_of_the_status() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PlacedBook::DUNE]);
+    env.core.set_status(&lib, PlacedBook::DUNE, None).unwrap();
+    let text = crate::support::copies::paragraphs("lighthouse", 2);
+    let copy = env.added_text(&lib, "Dune copy", &text, 2);
+    let next_up = Some(ReadingStatus::NextUp);
+    env.core.set_status(&lib, copy, next_up).unwrap();
+    env.merge(&lib, PlacedBook::DUNE, copy, None);
+    let merged = env.core.book(&lib, PlacedBook::DUNE).unwrap().row;
+    assert_eq!(merged.status, next_up);
+
+    let mut dune = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+    dune.read_status = 2;
+    dune.date_last_read = KOBO_DATES[1].map(str::to_owned);
+    write_device(&env.kobo(), &[dune]);
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let is_status = |item: &SyncItem| matches!(item, SyncItem::Field { field, .. } if *field == ryn_api::SyncField::Status);
+    let row = preview.rows.iter().find(|r| is_status(&r.item)).unwrap();
+    assert!(row.target_modified > merged.last_read, "{row:?}");
+}
+
+#[test]
+fn a_finish_on_the_kobo_after_the_last_reading_starts_unticked_in_a_sync_to_it() {
+    let [undated, older, newer] = KOBO_DATES;
+    for (read_at, ticked) in [(undated, true), (older, true), (newer, false)] {
+        let book = PlacedBook::at(0.5);
+        book.set_status(ReadingStatus::CurrentlyReading);
+        book.read_on_kobo(100, read_at);
+        let row = book.status_row(SyncDirection::ToDevice);
+        assert_eq!(row.ticked_by_default(), ticked, "{read_at:?}: {row:?}");
+        let shown = read_at.map(ts).filter(|_| !ticked);
+        assert_eq!(row.target_modified, shown, "{read_at:?}");
     }
 }
 

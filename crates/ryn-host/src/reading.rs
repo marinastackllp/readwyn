@@ -68,7 +68,7 @@ pub fn status_events(
     status: Option<ReadingStatus>,
     at: Timestamp,
 ) -> Vec<Event> {
-    status_events_on(book, state, status, Some(at), Some(at))
+    status_events_on(book, state, (status, Some(at)), Some(at), Some(at))
 }
 
 /// `at` is `None` if the e-reader gave no last-read date: the read then has no day.
@@ -78,20 +78,20 @@ pub fn device_status_events(
     status: ReadingStatus,
     at: Option<Timestamp>,
 ) -> Vec<Event> {
-    status_events_on(book, state, Some(status), at, at)
+    status_events_on(book, state, (Some(status), at), at, at)
 }
 
 fn status_events_on(
     book: BookId,
     state: &ReadingState,
-    status: Option<ReadingStatus>,
+    (status, at): (Option<ReadingStatus>, Option<Timestamp>),
     started: Option<Timestamp>,
     finished: Option<Timestamp>,
 ) -> Vec<Event> {
     if state.status == status {
         return Vec::new();
     }
-    let mut events = vec![Event::StatusSet { book, status }];
+    let mut events = vec![Event::StatusSet { book, status, at }];
     match status {
         Some(ReadingStatus::CurrentlyReading) => {
             if open_read(state).is_none()
@@ -305,18 +305,22 @@ pub fn app_rating_events(
             status,
             ..state.clone()
         };
-        let mut events = vec![Event::StatusSet { book, status }];
+        let mut events = vec![Event::StatusSet {
+            book,
+            status,
+            at: Some(at),
+        }];
         events.extend(rating_events(book, &after, rating, at)?);
         return Ok(events);
     }
-    status_and_rating_events(book, state, status, at, None, rating, at)
+    status_and_rating_events(book, state, (status, Some(at)), at, None, rating, at)
 }
 
 pub fn status_and_rating_events(
     book: BookId,
     state: &ReadingState,
-    status: Option<ReadingStatus>,
-    status_at: Timestamp,
+    (status, status_at): (Option<ReadingStatus>, Option<Timestamp>),
+    started: Timestamp,
     finished: Option<Timestamp>,
     rating: Option<u8>,
     rating_at: Timestamp,
@@ -325,7 +329,7 @@ pub fn status_and_rating_events(
         rating,
         ..state.clone()
     };
-    let mut events = status_events_on(book, &rated, status, Some(status_at), finished);
+    let mut events = status_events_on(book, &rated, (status, status_at), Some(started), finished);
     // Without reads, no other read takes the rating: a closed read without a day is not the last
     // finished read if a merge gave a finished read a higher number.
     let after = ReadingState {

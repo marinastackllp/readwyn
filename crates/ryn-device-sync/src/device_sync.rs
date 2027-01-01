@@ -1438,6 +1438,16 @@ impl BookPlanner<'_> {
                         }),
                     };
                     self.push(book, &title, item, false, action);
+                    // A reading keeps the status that the book has at that time.
+                    let library_at = state.status_at.max(state.last_read);
+                    match direction {
+                        SyncDirection::FromDevice => {
+                            self.mark_newer(library_at, device_book.last_read)
+                        }
+                        SyncDirection::ToDevice => {
+                            self.mark_newer(device_book.last_read, library_at)
+                        }
+                    }
                 }
                 (direction, Change::Progress { from, to }) => {
                     let device_ahead = match direction {
@@ -2472,7 +2482,10 @@ fn changes_reading(event: &Event) -> bool {
 fn fold_reading(state: &mut ryn_store::ReadingState, events: &[Event]) {
     for event in events {
         match event {
-            Event::StatusSet { status, .. } => state.status = *status,
+            Event::StatusSet { status, at, .. } => {
+                state.status = *status;
+                state.status_at = *at;
+            }
             Event::ReadSet {
                 read,
                 started,
