@@ -392,6 +392,8 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
     };
     let not_made = listen::actions::create_audiobook_in(&full(), &library, BOOK, None);
     let not_stopped = listen::actions::stop_audiobook(&full(), &library, BOOK);
+    let pack = listen::actions::begin_download_pack(&OpenStores::default(), "natural".into());
+    let not_downloaded = pack.store(&full());
     for (error, not_done) in [
         (
             book::actions::remove_book(&full(), &of_book).unwrap_err(),
@@ -408,10 +410,7 @@ fn a_step_of_a_book_or_a_device_that_fails_says_what_was_not_done() {
         ),
         (not_made.unwrap_err(), "The audiobook was not made."),
         (not_stopped.unwrap_err(), "The audiobook was not stopped."),
-        (
-            listen::actions::download_pack(&full(), "natural", None).unwrap_err(),
-            "The download did not start.",
-        ),
+        (not_downloaded.unwrap_err(), "The download did not start."),
         (
             listen::actions::stop_pack(&full(), "natural", None).unwrap_err(),
             "The download was not stopped.",

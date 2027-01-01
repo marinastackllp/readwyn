@@ -166,6 +166,12 @@ fn next_time(now: u64, times: impl IntoIterator<Item = Option<u64>>) -> Option<u
 }
 
 fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
+    kept_by(None, stores, quit, ends_first)
+}
+
+/// `waits`: a quit waits for each store before the end of the app, with the limit of a store or
+/// without it.
+fn kept_by(waits: Option<bool>, stores: &[Store], quit: u64, ends_first: bool) -> Kept {
     let origin = Instant::now();
     let at = |time: u64| origin + Duration::from_millis(time);
     let time = |at: Instant| (at - origin).as_nanos().div_ceil(1_000_000) as u64;
@@ -177,6 +183,7 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
         last_id: 0,
         limit: Duration::from_millis(LIMIT),
         last_end: None,
+        on_change: None,
         switches: 0,
         left: None,
         detail_writes: DetailWrites::default(),
@@ -192,6 +199,21 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
     let mut kept = Kept::default();
     let mut busy: Vec<Busy> = Vec::new();
     let mut now = 0;
+    let of = OpenStores::default();
+    let awaited = waits.map_or(Vec::new(), |has_limit| {
+        let store = |id| StoreAtEnd {
+            id,
+            stores: of.clone(),
+        };
+        let ids = 0..count as u64;
+        ids.map(|id| Awaited {
+            store: store(id),
+            has_limit,
+        })
+        .collect()
+    });
+    let mut begun_by_quit = vec![None; count];
+    let mut ends_at = waits.is_none().then_some(quit);
     loop {
         while let Some(one) = busy.iter().position(|busy| busy.until == Some(now)) {
             let ended = busy.remove(one).store;
@@ -202,7 +224,19 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
                 list.show_switch(after(switched));
             }
         }
-        if now == quit {
+        let mut looks_again = None;
+        if now >= quit && ends_at.is_none() {
+            list.last_end = list.last_end.or(Some(at(now)));
+            let look = list.quit_looks(&awaited, at(now));
+            if look.goes_on {
+                ends_at = Some(now);
+            }
+            for store in look.begin {
+                begun_by_quit[store as usize] = Some(now);
+            }
+            looks_again = look.again.map(time);
+        }
+        if ends_at == Some(now) {
             list.last_end = Some(at(now));
             switched_before_quit = switched;
             for store in stores.iter().filter(is_held) {
@@ -211,23 +245,23 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
         }
         let is_over = |list: &List| {
             let ends = list.app_ends_at(at(now));
-            now >= quit && ends.is_some_and(|ends| ends <= at(now))
+            ends_at.is_some_and(|end| now >= end) && ends.is_some_and(|ends| ends <= at(now))
         };
         if is_over(&list) {
             kept.ended = Some(now);
             return kept;
         }
-        let mut wakes = vec![(now < quit).then_some(quit)];
-        let mut actors: Vec<usize> = (0..2 * count).collect();
+        let mut wakes = vec![(now < quit).then_some(quit), looks_again];
+        let mut actors: Vec<usize> = (0..3 * count).collect();
         actors.rotate_left(if ends_first { count } else { 0 });
-        let mut goes_on = true;
+        let (mut goes_on, mut looks_at_change) = (true, false);
         while std::mem::take(&mut goes_on) {
             for &actor in &actors {
                 let store = actor % count;
-                let (by, begins) = if actor < count {
-                    (RunBy::Call, stores[store].call)
-                } else {
-                    (RunBy::End, Some(quit))
+                let (by, begins) = match actor / count {
+                    0 => (RunBy::Call, stores[store].call),
+                    1 => (RunBy::End, ends_at),
+                    _ => (RunBy::End, begun_by_quit[store]),
                 };
                 wakes.push(begins);
                 let is_busy = busy.iter().any(|busy| busy.actor == actor);
@@ -257,16 +291,20 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
                             until,
                         });
                         goes_on = true;
+                        looks_at_change = ends_at.is_none() && now >= quit;
                     }
                 }
             }
+        }
+        if looks_at_change {
+            continue;
         }
         if is_over(&list) {
             kept.ended = Some(now);
             return kept;
         }
         wakes.extend(busy.iter().map(|busy| busy.until));
-        if now >= quit {
+        if ends_at.is_some_and(|end| now >= end) {
             wakes.push(list.app_ends_at(at(now)).map(time));
         }
         match next_time(now, wakes) {
@@ -848,4 +886,104 @@ fn a_store_of_the_details_of_a_book_is_a_write_of_them_from_its_click_until_its_
             assert!(!writes.runs(book), "{what}, dropped: {is_dropped}");
         }
     }
+}
+
+fn check_quit(stores: &[Store], quit: u64) {
+    let end = kept(stores, quit, false);
+    for has_limit in [true, false] {
+        let after = kept_by(Some(has_limit), stores, quit, false);
+        let text = || format!("{stores:?}, quit at {quit}: end {end:?}, {has_limit} {after:?}");
+        let hangs = |store: &Store| store.takes.is_none();
+        // Without a limit, a quit can wait without an end for a store that hangs (#12).
+        if has_limit || !stores.iter().any(hangs) {
+            assert!(after.ended.is_some() || end.ended.is_none(), "{}", text());
+        }
+        if has_limit && let Some(end) = end.ended {
+            assert!(after.ended.is_some_and(|ended| ended <= end), "{}", text());
+        }
+        for lost in end.stored.iter().filter(|at| !after.stored.contains(at)) {
+            let mut newer = after.stored.iter().filter(|newer| *newer > lost);
+            let is_written = newer.any(|one| stores[*one].writes_each_value_of(&stores[*lost]));
+            assert!(
+                after.ended.is_none() || is_written,
+                "lost {lost}: {}",
+                text()
+            );
+        }
+    }
+}
+
+const AWAITED: [Kind; 7] = [
+    Mark,
+    ReaderColour(1),
+    ReaderDelete(1),
+    Colour(1),
+    Voice,
+    Words(&[1, 2]),
+    Words(&[1]),
+];
+
+const CASES: usize = AWAITED.len() * TIMES;
+
+fn check_quit_of<const COUNT: usize>(number: usize, quit: u64) {
+    let stores: [Store; COUNT] = std::array::from_fn(|place| {
+        let number = number / CASES.pow(place as u32);
+        let kind = AWAITED[number % AWAITED.len()];
+        timed(kind, number / AWAITED.len() % TIMES)
+    });
+    check_quit(&case(&stores).unwrap(), quit);
+}
+
+#[test]
+fn a_quit_that_waits_keeps_what_the_end_of_the_app_keeps_and_ends_if_it_ends() {
+    for number in 0..CASES.pow(2) {
+        check_quit_of::<2>(number, 2_000);
+    }
+}
+
+#[test]
+fn a_quit_that_waits_for_three_changes_keeps_what_the_end_of_the_app_keeps() {
+    for number in (0..CASES.pow(3)).step_by(211) {
+        check_quit_of::<3>(number, QUITS[number % QUITS.len()]);
+    }
+}
+
+#[test]
+fn the_end_waits_for_a_store_that_the_quit_passed_only_if_it_begins_after_it() {
+    let of = OpenStores::default();
+    let mut list = of.0.list.lock();
+    let start = Instant::now();
+    let at = |time| start + Duration::from_millis(time);
+    let has_limit = true;
+    let awaited = [Touched::speech(), Touched::fonts()].map(|touched| Awaited {
+        store: StoreAtEnd {
+            id: list.push(touched, AtEnd::Beside { has_limit }, Box::new(|_| {})),
+            stores: of.clone(),
+        },
+        has_limit,
+    });
+    list.begin(0, RunBy::Call, start).unwrap();
+    list.last_end = Some(start);
+    assert!(!list.quit_looks(&awaited, at(LIMIT - 1)).goes_on);
+    assert!(list.quit_looks(&awaited, at(LIMIT)).goes_on);
+
+    list.last_end = Some(at(LIMIT));
+    list.begin(1, RunBy::End, at(LIMIT)).unwrap();
+    assert!(list.app_ends_at(at(LIMIT)) >= Some(at(2 * LIMIT)));
+    list.end(1, at(LIMIT + 100));
+    let now = at(LIMIT + 100);
+    assert_eq!(list.app_ends_at(now), Some(now));
+}
+
+#[test]
+fn a_quit_that_waits_hears_of_each_start_end_and_drop_of_a_store() {
+    let stores = OpenStores::default();
+    let (tell, told) = std::sync::mpsc::channel();
+    let stored = stores.begin(|_| ());
+    let dropped = stores.begin(|_| ());
+    stores.begin_quit(move || tell.send(()).unwrap());
+    stored.run(&Quiet);
+    assert_eq!(told.try_iter().count(), 2);
+    dropped.drop_if_not_begun();
+    assert_eq!(told.try_iter().count(), 1);
 }

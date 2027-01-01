@@ -275,6 +275,7 @@ pub struct Fake {
     pub dictionaries: Vec<DictionaryInfo>,
     pub next_dictionaries: Arc<Mutex<Option<Vec<DictionaryInfo>>>>,
     pub script_fonts: Arc<Mutex<Vec<ScriptFont>>>,
+    pub listen_state_fails: Arc<Mutex<bool>>,
     pub series_page: SeriesPage,
     pub smart_preview: SmartPreview,
     pub smart_asked: Arc<Mutex<Vec<SmartRules>>>,
@@ -506,6 +507,7 @@ impl Fake {
             dictionaries: vec![],
             next_dictionaries: Arc::default(),
             script_fonts: Arc::default(),
+            listen_state_fails: Arc::default(),
             series_page: SeriesPage::default(),
             smart_preview: SmartPreview::default(),
             smart_asked: Arc::default(),
@@ -1061,6 +1063,7 @@ impl ryn_api::PartialBackend for Fake {
         self.saves()
     }
     fn download_voice_pack(&self, id: &str) -> ApiResult<()> {
+        self.saves()?;
         let mut packs = self.voice_packs.lock().unwrap();
         for pack in packs.iter_mut().filter(|pack| pack.id == id) {
             pack.state = DictionaryState::Downloading {
@@ -1210,6 +1213,7 @@ impl ryn_api::PartialBackend for Fake {
         books: &[BookEntry],
         library: &LibraryId,
     ) -> ApiResult<()> {
+        self.saves()?;
         self.source.start(source, books, library);
         Ok(())
     }
@@ -1217,6 +1221,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.source.change(|a| a.queue.clone()))
     }
     fn control_book_queue(&self, control: &BookQueueControl) -> ApiResult<()> {
+        self.saves()?;
         self.source.control(control);
         Ok(())
     }
@@ -1690,7 +1695,10 @@ impl ryn_api::PartialBackend for Fake {
         Ok(next.unwrap_or_else(|| self.dictionaries.clone()))
     }
     fn download_dictionary(&self, _: &str) -> ApiResult<()> {
-        Ok(())
+        self.saves()
+    }
+    fn download_script_font(&self, _: Script) -> ApiResult<()> {
+        self.saves()
     }
     fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
         Ok(self.script_fonts.lock().unwrap().clone())
@@ -1759,12 +1767,16 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn listen_state(&self) -> ApiResult<ListenState> {
+        if *self.listen_state_fails.lock().unwrap() {
+            return Err(ApiError::other("The voice did not answer."));
+        }
         Ok(ListenState {
             listening: *self.newest_listening.lock().unwrap(),
             ..self.listening.lock().unwrap().clone().unwrap_or_default()
         })
     }
     fn create_audiobook(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.saves()?;
         self.audiobooks_created.lock().unwrap().push(book);
         Ok(())
     }

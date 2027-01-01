@@ -753,7 +753,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn compact(&mut self, library: LibraryId, cx: &mut Context<Self>) {
-        self.call(
+        self.start_job(
             Setting::Compact(&library.clone()),
             |reason| ryn_text::text!("settings-libraries-space-not-freed", reason = reason),
             cx,
@@ -762,6 +762,7 @@ impl SettingsWindow {
                 view.state.apply_compact(job);
                 cx.notify();
             },
+            |_| None,
         );
     }
 

@@ -1,5 +1,5 @@
 use futures::StreamExt;
-use gpui::{App, Window, WindowHandle};
+use gpui::{App, Window};
 use ryn_api::{
     Accessibility, ApiResult, LargerText, PageTheme, ReaderSettings, SystemAccessibility,
 };
@@ -153,15 +153,16 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
         let settings = cx
             .active_window()
             .and_then(|window| window.downcast::<SettingsWindow>());
+        let tried = appearance_try(&before, &appearance);
+        // The choice can come from an update of the same window.
         if let Some(settings) = settings {
             cx.defer(move |cx| {
-                let _ = settings.update(cx, |view, _, cx| view.choice_sent(cx));
+                let _ =
+                    settings.update(cx, |view, _, cx| view.store_choice(tried, turn, store, cx));
             });
+            return;
         }
-        let tried = appearance_try(&before, &appearance);
-        let library = crate::library_window(cx).filter(|_| settings.is_none());
-        if let Some(library) = library {
-            // The choice can come from an update of this window.
+        if let Some(library) = crate::library_window(cx) {
             cx.defer(move |cx| {
                 let _ =
                     library.update(cx, |view, _, cx| view.store_setting(tried, turn, cx, store));
@@ -177,25 +178,13 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
                 let Some(stored) = stored.filter(|_| turn.is_newest()) else {
                     return tried.replaced();
                 };
-                show_stored(settings, &tried, stored, cx);
+                show_stored(&tried, stored, cx);
             },
         );
     }
 }
 
-fn show_stored(
-    settings: Option<WindowHandle<SettingsWindow>>,
-    tried: &OpenTry,
-    stored: ApiResult<()>,
-    cx: &mut App,
-) {
-    if let Some(settings) = settings {
-        let stored = stored.clone();
-        let shown = settings.update(cx, |view, _, cx| view.choice_stored(tried, stored, cx));
-        if shown.is_ok() {
-            return;
-        }
-    }
+fn show_stored(tried: &OpenTry, stored: ApiResult<()>, cx: &mut App) {
     match stored {
         Ok(()) => tried.saved(),
         Err(error) => {

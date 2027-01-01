@@ -139,18 +139,29 @@ impl LibraryWindow {
         voice: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let voice = voice.map(|voice| {
-            let library = target.library.clone();
-            listen::begin_voice_of_audiobook(&open_stores(cx), library, target.book, voice)
+        let step = Step::quiet(
+            "audiobook",
+            self.state.place_of(&target.library),
+            target.book,
+        );
+        let Some(voice) = voice else {
+            return self.make_audiobook(step, target, cx);
+        };
+        let library = target.library.clone();
+        let store = listen::begin_voice_of_audiobook(&open_stores(cx), library, target.book, voice);
+        let made = step.clone();
+        self.store_before_quit(step, already_said, cx, store, move |view, (), cx| {
+            view.make_audiobook(made, target, cx)
         });
+    }
+
+    fn make_audiobook(&mut self, step: Step, target: BookTarget, cx: &mut Context<Self>) {
         let asked = target.clone();
-        self.call(
-            None,
+        self.start_job(
+            step,
             |reason| ryn_text::text!("listen-audiobook-not-made", reason = reason),
             cx,
-            move |backend| {
-                listen::create_audiobook_in(backend, &target.library, target.book, voice)
-            },
+            move |backend| listen::create_audiobook_in(backend, &target.library, target.book, None),
             move |view, state, cx| view.audiobook_started(asked, state, cx),
         );
     }

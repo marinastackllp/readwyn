@@ -204,6 +204,10 @@ impl PartialBackend for ThisMac {
         self.keep(format!("no pack {pack}"))
     }
 
+    fn download_voice_pack(&self, _: &str) -> ApiResult<()> {
+        self.keep("download")
+    }
+
     fn set_menu_bar_icon(&self, on: bool) -> ApiResult<()> {
         self.keep(format!("menu bar icon {on}"))
     }

@@ -45,6 +45,7 @@ pub(crate) mod toast;
 pub(crate) use toast::Measured;
 mod toast_stack;
 pub(crate) use toast_stack::HeldBeforeCall;
+pub(crate) mod view_stores;
 
 actions!(readwyn_dialog, [CloseDialog, ReadPrivately]);
 
@@ -191,7 +192,8 @@ impl LibraryWindow {
                     ) {
                         window.activate_window();
                     }
-                    this.on_shared_change(change, cx)
+                    this.on_shared_change(change, cx);
+                    this.change_came(change);
                 },
             ),
             Self::watch_the_keys(window, cx),
@@ -579,6 +581,20 @@ impl LibraryWindow {
             Ok(value) => done(view, value, cx),
             Err(error) => view.state.notices.failure(error, failed),
         });
+    }
+
+    /// As [`Self::call`] for the start of a job, and a quit waits for its answer.
+    pub(crate) fn start_job<T: Send + 'static>(
+        &mut self,
+        step: Step,
+        failed: impl FnOnce(&str) -> String + 'static,
+        cx: &mut Context<Self>,
+        start: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let store = open_stores(cx).begin_change(Touched::default(), start);
+        self.store_before_quit(step, failed, cx, store, done);
+        self.limit_last_awaited();
     }
 
     /// For the reply of a store that a quit waits for: the check of the quit already updates the

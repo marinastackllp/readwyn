@@ -29,17 +29,14 @@ pub fn load_speak(
     backend.speak_settings(&languages)
 }
 
-pub fn download_pack(
-    backend: &dyn Backend,
-    pack: &str,
-    picker_language: Option<&str>,
-) -> ApiResult<SpeakSettings> {
-    backend
-        .download_voice_pack(pack)
-        .map_err(not_done(|reason| {
-            ryn_text::text!("shared-download-not-started", reason = reason)
-        }))?;
-    load_speak(backend, picker_language)
+pub fn begin_download_pack(stores: &OpenStores, pack: String) -> OpenStore<ApiResult<()>> {
+    stores.begin_change(Touched::default(), move |backend| {
+        backend
+            .download_voice_pack(&pack)
+            .map_err(not_done(|reason| {
+                ryn_text::text!("shared-download-not-started", reason = reason)
+            }))
+    })
 }
 
 pub fn stop_pack(
@@ -121,6 +118,24 @@ pub fn stop_sample(backend: &dyn Backend) -> ApiResult<()> {
 
 pub fn listen_state(backend: &dyn Backend) -> ApiResult<ListenState> {
     backend.listen_state()
+}
+
+pub fn begin_speed(
+    stores: &OpenStores,
+    turn: ListenTurn,
+    speed: ListenControl,
+) -> OpenStore<ApiResult<()>> {
+    stores.begin_change(Touched::listen_speed(), move |backend| {
+        backend.listen_control(turn, &speed)
+    })
+}
+
+pub fn listen_after_store(
+    backend: &dyn Backend,
+    store: &OpenStore<ApiResult<()>>,
+) -> ApiResult<ListenState> {
+    store.store(backend)?;
+    state_after(backend)
 }
 
 pub fn control(
@@ -222,6 +237,16 @@ fn store_voice_of_book(
 pub struct ListenAfter {
     pub stored: ApiResult<()>,
     pub reply: ApiResult<Option<ListenState>>,
+}
+
+impl ListenAfter {
+    pub fn refused(error: ApiError) -> Self {
+        let error = setting_not_saved(error);
+        ListenAfter {
+            stored: Err(error.clone()),
+            reply: Err(error),
+        }
+    }
 }
 
 pub fn listen_after(

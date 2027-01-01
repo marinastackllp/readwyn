@@ -366,6 +366,44 @@ impl BackgroundExecutor {
         Task(TaskState::Spawned(task))
     }
 
+    /// Runs `work` on a thread of its own after `delay`, also while each thread of the pool is busy.
+    /// With the test dispatcher, it is a task of the pool.
+    pub fn run_on_own_thread<R: Send + 'static>(
+        &self,
+        delay: Duration,
+        work: impl FnOnce() -> R + Send + 'static,
+    ) -> Task<R> {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.dispatcher.as_test().is_some() {
+            let timer = self.timer(delay);
+            return self.spawn(async move {
+                timer.await;
+                work()
+            });
+        }
+        let dispatcher = self.dispatcher.clone();
+        let (runnable, task) = async_task::spawn(async move { work() }, move |runnable: Runnable| {
+            let runnable = Arc::new(parking_lot::Mutex::new(Some(runnable)));
+            let of_thread = runnable.clone();
+            let started = thread::Builder::new()
+                .name("own-thread".into())
+                .spawn(move || {
+                    thread::sleep(delay);
+                    if let Some(runnable) = of_thread.lock().take() {
+                        runnable.run();
+                    }
+                });
+            if let Err(error) = started
+                && let Some(runnable) = runnable.lock().take()
+            {
+                log::warn!("no thread started, so the pool gets the work: {error}");
+                dispatcher.dispatch_after(delay, runnable);
+            }
+        });
+        runnable.schedule();
+        Task(TaskState::Spawned(task))
+    }
+
     /// in tests, start_waiting lets you indicate which task is waiting (for debugging only)
     #[cfg(any(test, feature = "test-support"))]
     pub fn start_waiting(&self) {
@@ -607,5 +645,50 @@ impl Drop for Scope<'_> {
         // Wait until the channel is closed, which means that all of the spawned
         // futures have resolved.
         self.executor.block(self.rx.next());
+    }
+}
+
+/// Each thread of its pool is busy for ever, and it has no timers.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Default)]
+struct BusyPool(parking_lot::Mutex<Vec<Runnable>>);
+
+#[cfg(any(test, feature = "test-support"))]
+impl PlatformDispatcher for BusyPool {
+    fn is_main_thread(&self) -> bool {
+        false
+    }
+
+    fn dispatch(&self, runnable: Runnable, _: Option<TaskLabel>) {
+        self.0.lock().push(runnable);
+    }
+
+    fn dispatch_on_main_thread(&self, runnable: Runnable) {
+        self.0.lock().push(runnable);
+    }
+
+    fn dispatch_after(&self, _: Duration, runnable: Runnable) {
+        self.0.lock().push(runnable);
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl BackgroundExecutor {
+    /// For a test of work that must not wait for the pool.
+    pub fn with_a_busy_pool() -> Self {
+        Self::new(Arc::new(BusyPool::default()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_on_its_own_thread_ends_while_the_pool_is_busy() {
+        let executor = BackgroundExecutor::with_a_busy_pool();
+        for delay in [Duration::ZERO, Duration::from_millis(1)] {
+            assert_eq!(smol::block_on(executor.run_on_own_thread(delay, || 7)), 7);
+        }
     }
 }

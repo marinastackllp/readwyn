@@ -225,15 +225,29 @@ impl Notice {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct Notices {
     shown: Option<Notice>,
     /// Without those whose Undo is in this book: each one waits with its button.
     failures: Failures,
     waiting: Vec<Notice>,
+    failures_given: u64,
+}
+
+/// Without the count: it tells what came before, not what shows.
+impl PartialEq for Notices {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.shown, &self.failures, &self.waiting)
+            == (&other.shown, &other.failures, &other.waiting)
+    }
 }
 
 impl Notices {
+    /// Another number means that a failure came, also with the same words.
+    pub fn failures_given(&self) -> u64 {
+        self.failures_given
+    }
+
     pub fn shown(&self) -> Option<&Notice> {
         self.shown.as_ref()
     }
@@ -254,6 +268,7 @@ impl Notices {
 
     fn cover(&mut self, notice: Notice) {
         let by_error = notice.error;
+        self.failures_given += u64::from(by_error);
         if let Some(mut covered) = self.shown.replace(notice)
             && covered.undo.is_some()
             && (by_error || covered.error)

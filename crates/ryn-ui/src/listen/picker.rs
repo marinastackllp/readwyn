@@ -2,20 +2,20 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AppContext, ClickEvent, Context, Div, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, Stateful,
+    AnyWindowHandle, App, AppContext, ClickEvent, Context, Div, EventEmitter, FontWeight,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
 };
 use ryn_api::{ApiResult, Backend, SpeakSettings};
 use ryn_view::download_line::DownloadLine;
-use ryn_view::failure::{Try, not_done};
+use ryn_view::failure::{Place, Step, Try, not_done};
 use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{PickerGroup, PickerRow, RowAction};
 use ryn_view::listen::picker::{PickerBook, VoicePicker};
 use ryn_view::listen::sample::Sample;
 use ryn_view::open_stores::OpenStore;
 use ryn_view::reader::source::Notice;
-use ryn_view::settings::notices::Setting;
+use ryn_view::settings::notices::{OpenTry, Setting, SettingsNotices};
 use ryn_view::settings::state::ConfirmCall;
 
 use crate::assets::{Icon, icon};
@@ -27,6 +27,7 @@ use crate::sheet;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, Size, TextStyled, c, list, list_row, row_text};
 use crate::window::toast::{TOAST_MARGIN, TOAST_OVER_SHEET_TOP};
+use crate::window::view_stores::{ShowsFailures, ViewStore, store_before_quit};
 use ryn_text::text;
 use ryn_view::listen::model;
 
@@ -51,12 +52,23 @@ pub struct VoicePickerSheet {
     focus: gpui::FocusHandle,
     focused: bool,
     top: f32,
-    failure: Option<Notice>,
+    notices: SettingsNotices,
     closed: bool,
-    not_stored: fn(Try, String) -> Change,
+    in_reader: bool,
 }
 
 impl EventEmitter<PickerEvent> for VoicePickerSheet {}
+
+impl ShowsFailures for VoicePickerSheet {
+    fn failures_given(&self) -> u64 {
+        self.notices.given()
+    }
+
+    fn own_window(&self, cx: &App) -> Option<AnyWindowHandle> {
+        let settings = crate::settings::window(cx).filter(|_| !self.in_reader);
+        settings.map(AnyWindowHandle::from)
+    }
+}
 
 impl VoicePickerSheet {
     pub fn new(
@@ -73,11 +85,12 @@ impl VoicePickerSheet {
             focus: cx.focus_handle().tab_stop(true),
             focused: false,
             top: TOP,
-            failure: None,
+            notices: SettingsNotices::default(),
             closed: false,
-            not_stored: Change::VoiceOfSettingsNotStored,
+            in_reader: false,
         };
-        sheet.speak_call(cx, |backend, shown| {
+        let load = Step::only("voices", Place::App).into();
+        sheet.speak_call(load, cx, |backend, shown| {
             listen::load_speak(backend, Some(shown))
         });
         sheet
@@ -85,7 +98,7 @@ impl VoicePickerSheet {
 
     pub fn over_reader(mut self, book: PickerBook) -> Self {
         self.top = READER_TOP;
-        self.not_stored = |_, why| Change::SettingNotStored(why);
+        self.in_reader = true;
         self.set_book(book);
         self
     }
@@ -135,26 +148,35 @@ impl VoicePickerSheet {
 
     fn speak_call(
         &mut self,
+        tried: Try,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend, &str) -> ApiResult<SpeakSettings> + Send + 'static,
     ) {
-        self.failure = None;
+        let tried = self.notices.begin(tried);
         let language = self.picker.language.clone();
         let work = move |backend: &dyn Backend| work(backend, &language);
         background::run(&self.backend, cx, work, move |sheet, result, cx| {
-            sheet.apply_reply(result, cx);
+            sheet.apply_reply(&tried, result, cx);
         })
         .detach();
     }
 
-    fn apply_reply(&mut self, reply: ApiResult<SpeakSettings>, cx: &mut Context<Self>) {
+    fn apply_reply(
+        &mut self,
+        tried: &OpenTry,
+        reply: ApiResult<SpeakSettings>,
+        cx: &mut Context<Self>,
+    ) {
         match reply {
-            Ok(speak) => self.apply_speak(speak, cx),
+            Ok(speak) => {
+                tried.saved();
+                self.apply_speak(speak, cx)
+            }
             Err(error) => {
                 let error = not_done(|reason| {
                     ryn_text::text!("listen-voices-not-loaded", reason = reason)
                 })(error);
-                self.failure = Some(Notice::failure(error.message));
+                tried.refused(&error.message);
             }
         }
         cx.notify();
@@ -172,19 +194,22 @@ impl VoicePickerSheet {
     fn speak_store(&mut self, tried: Try, store: OpenStore<ApiResult<()>>, cx: &mut Context<Self>) {
         let of_settings = settings_notices(cx).begin(tried.clone());
         let closed = of_settings.clone();
-        self.failure = None;
+        let of_sheet = self.notices.begin(tried.clone());
         let language = self.picker.language.clone();
-        let not_stored = self.not_stored;
-        background::run_past_close(
+        let in_reader = self.in_reader;
+        let store = ViewStore::with_work(&store.clone(), Err, move |backend| {
+            listen::speak_after_store(backend, &store, Some(&language))
+        });
+        store_before_quit(
             &self.backend,
             cx,
-            move |backend| Some(listen::speak_after_store(backend, &store, Some(&language))),
+            store,
             |sheet| !sheet.closed,
             move |sheet, reply, cx| {
                 if reply.is_ok() {
                     of_settings.saved();
                 }
-                sheet.apply_reply(reply.and_then(|speak| speak), cx);
+                sheet.apply_reply(&of_sheet, reply.and_then(|speak| speak), cx);
                 cx.emit(PickerEvent::Changed);
             },
             move |reply| match reply {
@@ -192,7 +217,8 @@ impl VoicePickerSheet {
                     closed.saved();
                     None
                 }
-                Err(error) => Some(not_stored(tried, error.message)),
+                Err(error) if in_reader => Some(Change::SettingNotStored(error.message)),
+                Err(error) => Some(Change::VoiceOfSettingsNotStored(tried, error.message)),
             },
         );
     }
@@ -239,25 +265,28 @@ impl VoicePickerSheet {
     }
 
     fn sample(&mut self, voice: String, cx: &mut Context<Self>) {
-        self.failure = None;
         match self.picker.sample.toggle(&voice) {
             Sample::Stop => self.stop_sample(cx),
-            Sample::Play(run) => background::run(
-                &self.backend,
-                cx,
-                move |backend| listen::play_sample(backend, &voice),
-                move |sheet, result, cx| {
-                    sheet.picker.sample.ended(run);
-                    if let Err(error) = result {
-                        let error = not_done(|reason| {
+            Sample::Play(run) => {
+                let tried = Setting::PlaySample(&voice).of_this_computer();
+                let tried = self.notices.begin(tried);
+                background::run(
+                    &self.backend,
+                    cx,
+                    move |backend| listen::play_sample(backend, &voice),
+                    move |sheet, result, cx| {
+                        sheet.picker.sample.ended(run);
+                        match result.map_err(not_done(|reason| {
                             ryn_text::text!("listen-sample-not-played", reason = reason)
-                        })(error);
-                        sheet.failure = Some(Notice::failure(error.message));
-                    }
-                    cx.notify();
-                },
-            )
-            .detach(),
+                        })) {
+                            Ok(()) => tried.saved(),
+                            Err(error) => tried.refused(&error.message),
+                        }
+                        cx.notify();
+                    },
+                )
+                .detach()
+            }
         }
         cx.notify();
     }
@@ -305,9 +334,9 @@ impl VoicePickerSheet {
                         .on_click(cx.listener(move |sheet, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             let pack = pack.clone();
-                            sheet.speak_call(cx, move |backend, shown| {
-                                listen::download_pack(backend, &pack, Some(shown))
-                            });
+                            let store = listen::begin_download_pack(&open_stores(cx), pack.clone());
+                            let tried = Setting::VoicesDownload(&pack).of_this_computer();
+                            sheet.speak_store(tried, store, cx);
                         })),
                 )
             }
@@ -321,7 +350,8 @@ impl VoicePickerSheet {
                         .on_click(cx.listener(move |sheet, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             let pack = pack.clone();
-                            sheet.speak_call(cx, move |backend, shown| {
+                            let tried = Setting::VoicesStop(&pack).of_this_computer();
+                            sheet.speak_call(tried, cx, move |backend, shown| {
                                 listen::stop_pack(backend, &pack, Some(shown))
                             });
                         })),
@@ -725,9 +755,9 @@ impl Render for VoicePickerSheet {
             .pb(px(BOTTOM))
             .on_click(cx.listener(|sheet, _: &ClickEvent, _, cx| sheet.close(cx)))
             .child(panel)
-            .children(self.failure.as_ref().map(|failure| {
+            .children(self.notices.message().map(|failures| {
                 let dismiss = cx.listener(|sheet, _: &(), window: &mut Window, cx| {
-                    sheet.failure = None;
+                    sheet.notices.dismiss();
                     window.focus(&sheet.focus);
                     cx.notify();
                 });
@@ -739,9 +769,12 @@ impl Render for VoicePickerSheet {
                     .px(px(TOAST_MARGIN))
                     .flex()
                     .justify_center()
-                    .child(toast_box(t, failure, None, move |window, cx| {
-                        dismiss(&(), window, cx)
-                    }))
+                    .child(toast_box(
+                        t,
+                        &Notice::failure(failures),
+                        None,
+                        move |window, cx| dismiss(&(), window, cx),
+                    ))
             }))
     }
 }

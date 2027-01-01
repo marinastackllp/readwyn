@@ -1,13 +1,15 @@
 use std::time::Instant;
 
 use gpui::Modifiers;
-use ryn_api::{BookEntry, BookQueue, BookQueueControl};
+use ryn_api::{ApiResult, BookEntry, BookQueue, BookQueueControl};
 use ryn_text::text;
 use ryn_view::book_sources::actions::{self, QueueRequest};
 use ryn_view::book_sources::{EntryAction, ListLoad, ListPlace, NoticeAction};
 use ryn_view::failure::already_said;
+use ryn_view::open_stores::Touched;
 
 use super::SourceFocus;
+use crate::shared::open_stores;
 use crate::window::prelude::*;
 
 impl LibraryWindow {
@@ -282,22 +284,41 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.sources.sending += 1;
-        let seq = self.state.book_sources.ask_queue();
-        self.call_result(
-            None,
-            cx,
-            move |backend| actions::send_queue(backend, &request),
-            move |view, queue, cx| {
+        let Some(step) = request.start_step(&self.state.server.connection) else {
+            let send = move |backend: &dyn Backend| actions::send_queue(backend, &request);
+            return self.take_queue(send, then, cx);
+        };
+        // An answer that was asked before the start can have the queue without it.
+        self.state.book_sources.ask_queue();
+        let start = move |backend: &dyn Backend| actions::change_queue(backend, &request);
+        let store = open_stores(cx).begin_change(Touched::default(), start);
+        self.store_result_before_quit(step, cx, store, |view, started, cx| match started {
+            Ok(()) => view.take_queue(actions::queue_after, then, cx),
+            Err(error) => {
                 view.sources.sending -= 1;
-                match queue {
-                    Ok(queue) => {
-                        view.queue_came(seq, queue, cx);
-                        then(view, cx);
-                    }
-                    Err(error) => view.failure(error, already_said, cx),
+                view.failure(error, already_said, cx);
+            }
+        });
+        self.limit_last_awaited();
+    }
+
+    fn take_queue(
+        &mut self,
+        queue: impl FnOnce(&dyn Backend) -> ApiResult<BookQueue> + Send + 'static,
+        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let seq = self.state.book_sources.ask_queue();
+        self.call_result(None, cx, queue, move |view, queue, cx| {
+            view.sources.sending -= 1;
+            match queue {
+                Ok(queue) => {
+                    view.queue_came(seq, queue, cx);
+                    then(view, cx);
                 }
-            },
-        );
+                Err(error) => view.failure(error, already_said, cx),
+            }
+        });
     }
 
     pub(crate) fn notice_action(&mut self, action: NoticeAction, cx: &mut Context<Self>) {

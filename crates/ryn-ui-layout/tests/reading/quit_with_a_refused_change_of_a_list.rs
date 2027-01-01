@@ -13,7 +13,9 @@ use common::*;
 use gpui::accesskit::Role;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::health::{Check, FixChange, FixField, FixPreview, FixRequest};
-use ryn_api::{AudiobookState, BookId, HighlightColor, SplitEntry, SplitOutline};
+use ryn_api::{
+    AudiobookState, BookId, BookQueueState, BookQueueStop, HighlightColor, SplitEntry, SplitOutline,
+};
 use ryn_ui::LibraryWindow;
 use ryn_view::health::HealthSheet;
 use ryn_view::smart::SmartForm;
@@ -39,7 +41,6 @@ fn quit_two_times(
     (first, said, vcx.cx.quits())
 }
 
-/// The cases take turns with a check in time and a late check.
 pub(crate) fn a_quit_stops_with_the_message_of_each(cases: &[Case]) {
     let mut wrong = Vec::new();
     for (turn, (fake, before, act, words)) in cases.iter().enumerate() {
@@ -72,6 +73,86 @@ fn two_parts() -> Fake {
         words_per_page: 250,
     });
     fake
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_the_voice_of_an_audiobook_that_the_library_refuses() {
+    a_quit_stops_with_the_message_of_each(&[(
+        || {
+            let fake = two_books();
+            fake.details.lock().unwrap()[1].narrated = true;
+            fake
+        },
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+            let heart = natural_voice("natural-heart", "Heart", "American");
+            let none = AudiobookState::None {
+                voice: Some(heart.clone()),
+                voices: vec![heart],
+                automatic: true,
+                kept: Some(12),
+            };
+            apply_audiobook(view, vcx, none);
+        },
+        |_, vcx| click(vcx, Role::Button, "Continue"),
+        "The setting was not saved. The disk is full.",
+    )]);
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_an_audiobook_that_does_not_start() {
+    a_quit_stops_with_the_message_of_each(
+        &[(
+            two_books as fn() -> Fake,
+            (|view, vcx| {
+                update(view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+                let heart = natural_voice("natural-heart", "Heart", "American");
+                let none = AudiobookState::None {
+                    voice: Some(heart.clone()),
+                    voices: vec![heart],
+                    automatic: true,
+                    kept: Some(12),
+                };
+                apply_audiobook(view, vcx, none);
+            }) as Act,
+            (|_, vcx| click(vcx, Role::Button, "Continue")) as Act,
+            "The audiobook was not made. The disk is full.",
+        ); 2],
+    );
+}
+
+pub(crate) const OPEN_THE_CLASSICS: Act = |view, vcx| {
+    update(view, vcx, |v, _, cx| v.open_book_source(cx));
+    settle(vcx);
+    look_at_queue(vcx);
+};
+
+#[test]
+fn a_quit_stops_with_the_message_of_classics_that_do_not_download() {
+    let words = "The downloads were not changed. The disk is full.";
+    a_quit_stops_with_the_message_of_each(&[
+        (
+            || with_source(two_books(), source_entries()),
+            |view, vcx| {
+                OPEN_THE_CLASSICS(view, vcx);
+                update(view, vcx, |v, w, cx| v.ask_download_shown(w, cx));
+                settle(vcx);
+            },
+            |_, vcx| click(vcx, Role::Button, "Download 11 books"),
+            words,
+        ),
+        (
+            || {
+                let fake = with_source(two_books(), source_entries());
+                let stopped = BookQueueState::Stopped(BookQueueStop::User);
+                fake.source.set_queue(book_queue(stopped));
+                fake
+            },
+            OPEN_THE_CLASSICS,
+            |_, vcx| click(vcx, Role::Button, "Continue"),
+            words,
+        ),
+    ]);
 }
 
 #[test]
