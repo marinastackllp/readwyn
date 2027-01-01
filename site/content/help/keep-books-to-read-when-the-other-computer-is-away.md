@@ -29,6 +29,7 @@ When you use the libraries of another computer, a book opens from that computer.
 - Your progress, status, highlights, notes, bookmarks, and saved words wait on this computer. The card "Waiting to send" in the sidebar says what waits, for example "Progress in 1 book and 3 highlights go to Sid’s iMac when it is back."
 - When the other computer is back, the card says "Sending to" its name, with the count, for example "2 of 5 changes from offline".
 - The other computer can refuse a change, for example a highlight of a book that someone removed there, or a change that your level no longer allows. Readwyn then shows the book as the other computer has it, and a message names the book, for example "Sid’s iMac did not take your offline changes to Middlemarch and 1 more book. They show what Sid’s iMac has."
+- If you wrote a note offline and someone deleted its highlight on the other computer, the highlight comes back with your note. You can delete it again.
 - A rating, a review, a shelf, and a smart shelf cannot wait: they need the other computer.
 - A sync of a reading service or of an e-reader, "Send to device", and an import also need the other computer.
 
