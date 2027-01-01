@@ -237,6 +237,35 @@ fn a_merge_that_takes_a_file_from_a_book_without_it_is_refused_and_keeps_each_bo
 }
 
 #[test]
+fn a_merge_asks_for_the_progress_if_the_kept_book_is_at_0_percent_and_another_is_further() {
+    for takes_the_other in [false, true] {
+        let home = Home::new();
+        let (first, second) = twice(&home);
+        let (keep, other) = (first.to_string(), second.to_string());
+        home.run(&["book", "progress", &keep, "0"]).json();
+        home.run(&["book", "progress", &other, "59"]).json();
+        let plan = home.run(&["book", "merge", &keep, &other]).json();
+        let choice = &plan["plan"]["progress"];
+        assert_eq!(choice["books"][0]["book"], first, "{plan}");
+        assert_eq!(choice["books"][1]["book"], second, "{plan}");
+
+        for progress in [&[][..], &["--progress", "999"]] {
+            let mut args = vec!["book", "merge", &keep, &other, "--apply"];
+            args.extend(progress);
+            let refused = home.run(&args);
+            assert_eq!(refused.code, 2, "{args:?}: {}", refused.stdout);
+            assert_eq!(home.run(&["books"]).json()["total"], 2, "{args:?}");
+        }
+        let of = if takes_the_other { &other } else { &keep };
+        home.run(&["book", "merge", &keep, &other, "--progress", of, "--apply"])
+            .json();
+        let kept = home.run(&["book", "show", &keep]).json();
+        let wanted = if takes_the_other { 59.0 } else { 0.0 };
+        assert_eq!(kept["progress"].as_f64(), Some(wanted), "{kept}");
+    }
+}
+
+#[test]
 fn books_that_are_no_duplicates_never_match_until_unignored() {
     let home = Home::new();
     let (first, second) = twice(&home);

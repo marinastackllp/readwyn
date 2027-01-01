@@ -31,6 +31,7 @@ fn merge_sheet(keep: u64) -> MergeSheet {
         keep: BookId(keep),
         plan: None,
         files: Vec::new(),
+        progress: None,
     }
 }
 
@@ -43,6 +44,7 @@ fn plan(keep: u64) -> MergePlan {
         highlights: 0,
         identifiers: Vec::new(),
         reading: Vec::new(),
+        progress: None,
     }
 }
 
@@ -204,6 +206,22 @@ fn another_kept_book_forgets_the_files_that_the_user_chose() {
     assert_eq!(files(&health), [(Format::Epub, BookId(1))]);
     assert!(health.choose_keep(BookId(2)));
     assert_eq!(files(&health), []);
+}
+
+#[test]
+fn another_kept_book_forgets_the_progress_that_the_user_chose() {
+    let mut health = HealthState {
+        sheet: Some(HealthSheet::Merge(merge_sheet(1))),
+        ..HealthState::default()
+    };
+    assert!(health.choose_merge_progress(BookId(1)));
+    let chosen = |health: &HealthState| match &health.sheet {
+        Some(HealthSheet::Merge(sheet)) => sheet.progress,
+        _ => panic!("the merge sheet shows"),
+    };
+    assert_eq!(chosen(&health), Some(BookId(1)));
+    assert!(health.choose_keep(BookId(2)));
+    assert_eq!(chosen(&health), None);
 }
 
 #[test]

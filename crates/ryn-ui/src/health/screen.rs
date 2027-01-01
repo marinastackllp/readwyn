@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
+use gpui::ElementId;
 use ryn_api::health::{
     AddAction, AddChoice, Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding,
-    FixRequest, MatchStrength,
+    FixRequest, MatchStrength, ProgressChoice,
 };
 use ryn_view::health::{
     self as view, AddReviewStep, FieldsSaved, FixSheet, HealthChanged, HealthSheet, HealthTab,
@@ -253,6 +254,12 @@ impl LibraryWindow {
 
     pub fn merge_file(&mut self, format: ryn_api::Format, book: BookId, cx: &mut Context<Self>) {
         if self.state.health.choose_merge_file(format, book) {
+            cx.notify();
+        }
+    }
+
+    pub fn merge_progress(&mut self, book: BookId, cx: &mut Context<Self>) {
+        if self.state.health.choose_merge_progress(book) {
             cx.notify();
         }
     }
@@ -1123,15 +1130,11 @@ impl LibraryWindow {
         match &sheet.plan {
             None => body = body.child(ui::sm(t).child(ryn_text::text!("health-screen-loading"))),
             Some(plan) => {
-                let mut pick = div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .border_1()
-                    .border_color(c(t.colors.line))
-                    .rounded(px(10.))
-                    .px(px(14.))
-                    .py(px(4.));
+                let progress = sheet.chosen_progress();
+                if let Some(choice) = &plan.progress {
+                    body = body.child(progress_pick(t, sheet, choice, progress, cx));
+                }
+                let mut pick = pick_box(t);
                 for (n, format) in plan.formats.iter().enumerate() {
                     let choice = format.files.len() > 1;
                     let name = format.format;
@@ -1157,28 +1160,16 @@ impl LibraryWindow {
                         let chosen = sheet.chosen(format.format);
                         for (i, file) in format.files.iter().enumerate() {
                             let (fmt, book) = (format.format, file.book);
-                            pick =
-                                pick.child(
-                                    sheet::option_shell(SharedString::from(format!(
-                                        "merge-file-{n}-{i}"
-                                    )))
+                            let id = SharedString::from(format!("merge-file-{n}-{i}"));
+                            let line = view::file_line(file.size, file.added);
+                            let on = chosen == Some(book);
+                            pick = pick.child(
+                                pick_option(t, id, ui::radio(t, on), sheet.book_source(book), line)
                                     .debug_selector(move || format!("merge-file {fmt} {}", book.0))
-                                    .child(ui::radio(t, chosen == Some(book)))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .child(sheet.file_source(book))
-                                            .child(
-                                                ui::sm(t)
-                                                    .text_color(c(t.colors.ink_2))
-                                                    .child(view::file_line(file.size, file.added)),
-                                            ),
-                                    )
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.merge_file(fmt, book, cx)
                                     })),
-                                );
+                            );
                         }
                     } else if let Some(file) = format.files.first() {
                         let from = sheet.single_file_note(file.book);
@@ -1194,7 +1185,7 @@ impl LibraryWindow {
                         .child(ui::h3(t, ryn_text::text!("health-screen-files")))
                         .child(pick),
                 );
-                let rows = view::plan_rows(plan);
+                let rows = view::plan_rows(plan, progress);
                 let mut gets = div().flex().flex_col().gap(px(6.)).child(ui::h3(
                     t,
                     ryn_text::text!("health-screen-the-kept-book-gets"),
@@ -1232,9 +1223,7 @@ impl LibraryWindow {
                 gets = gets.child(
                     ui::sm(t)
                         .text_color(c(t.colors.ink_2))
-                        .child(ryn_text::text!(
-                            "health-screen-status-progress-rating-review-kept"
-                        )),
+                        .child(view::stay_line(plan, progress)),
                 );
                 body = body.child(gets);
             }
@@ -1296,34 +1285,25 @@ impl LibraryWindow {
                 .debug_selector(|| "fix-body".into())
                 .pt(px(20.))
                 .pb(px(20.));
-            let mut pick = div()
+            let mut pick = pick_box(t)
                 .debug_selector(|| "fix-spellings".into())
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .mb(px(12.))
-                .border_1()
-                .border_color(c(t.colors.line))
-                .rounded(px(10.))
-                .px(px(14.))
-                .py(px(4.));
+                .mb(px(12.));
             for (i, spelling) in preview.spellings.iter().enumerate() {
                 let name = spelling.name.clone();
                 let on = preview.keep.as_deref() == Some(spelling.name.as_str());
+                let books = view::spelling_count(spelling.books);
                 pick = pick.child(
-                    sheet::option_shell(("spelling", i))
-                        .debug_selector(move || format!("spelling {i}"))
-                        .child(ui::radio(t, on))
-                        .child(
-                            div().flex().flex_col().child(spelling.name.clone()).child(
-                                ui::sm(t)
-                                    .text_color(c(t.colors.ink_2))
-                                    .child(view::spelling_count(spelling.books)),
-                            ),
-                        )
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.choose_spelling(name.clone(), cx)
-                        })),
+                    pick_option(
+                        t,
+                        ("spelling", i),
+                        ui::radio(t, on),
+                        spelling.name.clone(),
+                        books,
+                    )
+                    .debug_selector(move || format!("spelling {i}"))
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| this.choose_spelling(name.clone(), cx),
+                    )),
                 );
             }
             body = body.child(pick);
@@ -1592,6 +1572,83 @@ fn finding_text(t: &Theme, finding: &Finding) -> Div {
                         .child(finding.detail.clone()),
                 ),
         )
+}
+
+fn pick_box(t: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .border_1()
+        .border_color(c(t.colors.line))
+        .rounded(px(10.))
+        .px(px(14.))
+        .py(px(4.))
+}
+
+fn pick_option(
+    t: &Theme,
+    id: impl Into<ElementId>,
+    radio: Div,
+    name: String,
+    line: String,
+) -> Stateful<Div> {
+    let line = ui::sm(t).text_color(c(t.colors.ink_2)).child(line);
+    let words = div().flex().flex_col().child(name).child(line);
+    sheet::option_shell(id).child(radio).child(words)
+}
+
+fn progress_pick(
+    t: &Theme,
+    sheet: &MergeSheet,
+    choice: &ProgressChoice,
+    chosen: Option<BookId>,
+    cx: &mut Context<LibraryWindow>,
+) -> Div {
+    let title = ryn_text::text!("health-screen-progress");
+    let own = choice.books.first().map_or(0., |of| of.percent);
+    let reason = view::progress_line(own);
+    let count = choice.books.len();
+    let mut pick = pick_box(t).child(
+        ui::sm(t)
+            .debug_selector(|| "merge-progress-line".into())
+            .a11y_hidden()
+            .pt(px(8.))
+            .pb(px(2.))
+            .text_color(c(t.colors.ink_2))
+            .child(reason.clone()),
+    );
+    for (i, of) in choice.books.iter().enumerate() {
+        let book = of.book;
+        let on = chosen == Some(book);
+        let radio = ui::radio(t, on).a11y_hidden();
+        let name = view::progress_name(of.percent);
+        let spoken = gpui::A11y::new(gpui::Role::RadioButton)
+            .toggled(on)
+            .position(i + 1, count)
+            .description(crate::settings::radio_place(i, count, Some(&reason)));
+        pick = pick.child(
+            pick_option(
+                t,
+                ("merge-progress", i),
+                radio,
+                name,
+                sheet.book_source(book),
+            )
+            .a11y(spoken)
+            .debug_selector(move || format!("merge-progress {}", book.0))
+            .on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.merge_progress(book, cx)),
+            ),
+        );
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .a11y(gpui::A11y::labeled(gpui::Role::Group, title))
+        .child(ui::h3(t, title))
+        .child(pick)
 }
 
 fn finding_actions() -> Div {

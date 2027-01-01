@@ -204,6 +204,7 @@ core-health-same-volume = Gleiche Reihe, Nummer und Band
 core-health-same-work = Werk { $id } bei Open Library
 core-health-same-title = Gleicher Titel und Autor
 core-health-same-file = Gleiche Datei
+core-health-merge-progress-changed = Der Fortschritt einer Kopie hat sich seit der Vorschau geändert. Öffne „Kopien zusammenlegen …“ erneut.
 core-health-merge-comic-and-text = Ein Comic und ein Buch mit Text lassen sich nicht zusammenlegen: Beide bleiben eigene Bücher. Lege nur Comics oder nur Bücher mit Text zusammen.
 core-health-series-book = { $series }, Band { $number }
 core-health-changed-since-preview = „{ $title }“ hat sich seit der Vorschau geändert. Öffne die Prüfung erneut.

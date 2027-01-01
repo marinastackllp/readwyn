@@ -204,6 +204,7 @@ core-health-same-volume = Dezelfde serie, hetzelfde nummer en hetzelfde deel
 core-health-same-work = Werk { $id } op Open Library
 core-health-same-title = Dezelfde titel en auteur
 core-health-same-file = Hetzelfde bestand
+core-health-merge-progress-changed = De voortgang van een kopie is gewijzigd sinds de voorvertoning. Open ‘Voeg kopieën samen…’ opnieuw.
 core-health-merge-comic-and-text = Een strip en een boek met tekst kunnen niet worden samengevoegd: het blijven twee aparte boeken. Voeg alleen strips samen, of alleen boeken met tekst.
 core-health-series-book = { $series }, deel { $number }
 core-health-changed-since-preview = ‘{ $title }’ is gewijzigd sinds de voorvertoning. Open de controle opnieuw.
