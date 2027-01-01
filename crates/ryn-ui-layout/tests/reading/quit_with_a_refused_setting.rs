@@ -3,18 +3,19 @@ use crate::common;
 use crate::common::health::panel;
 use crate::common::pairing::server_with_request;
 use crate::common::quit_while_a_change_of_the_library_is_open::click;
+use crate::common::quit_while_importing::{importing, open_with_jobs};
 use crate::common::updates::notice;
 use crate::quit_with_a_refused_change_of_a_list::{
-    Act, a_quit_stops_with_the_message_of_each, open_health,
+    Act, View, a_quit_stops_with_the_message_of_each, open_health,
 };
 use crate::stats::season_card;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::*;
-use gpui::TestAppContext;
 use gpui::accesskit::Role;
+use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::health::DetailField;
 use ryn_api::*;
 use ryn_ui::shared::{StoreOrders, store_orders};
@@ -179,10 +180,27 @@ fn a_quit_stops_with_the_message_of_a_service_or_a_folder_that_is_refused() {
 }
 
 fn asked_by_a_computer() -> Fake {
-    let mut fake = middlemarch();
+    let mut fake = Fake::new(vec![finished_middlemarch()]);
     server_with_request(&mut fake);
     fake
 }
+
+fn asked_for_access() -> Fake {
+    let fake = asked_by_a_computer();
+    let mut macs = fake.macs.lock().unwrap();
+    macs.requests.clear();
+    macs.access_requests = vec![AccessRequest {
+        id: "macbook-air".into(),
+        name: "MacBook Air".into(),
+        current: Level::Reading,
+        level: Level::Admin,
+        at: Timestamp(0),
+    }];
+    drop(macs);
+    fake
+}
+
+const NOT_ANSWERED: &str = "The request was not answered. The disk is full.";
 
 const WAIT_FOR_THE_CARD: Act = |_, vcx| {
     vcx.executor().advance_clock(Duration::from_secs(3));
@@ -193,28 +211,9 @@ const ALLOW: Act = |_, vcx| click(vcx, Role::Button, "Allow");
 
 #[test]
 fn a_quit_stops_with_the_message_of_a_change_of_a_connection_that_is_refused() {
-    const NOT_ANSWERED: &str = "The request was not answered. The disk is full.";
     a_quit_stops_with_the_message_of_each(&[
         (asked_by_a_computer, WAIT_FOR_THE_CARD, ALLOW, NOT_ANSWERED),
-        (
-            || {
-                let fake = asked_by_a_computer();
-                let mut macs = fake.macs.lock().unwrap();
-                macs.requests.clear();
-                macs.access_requests = vec![AccessRequest {
-                    id: "macbook-air".into(),
-                    name: "MacBook Air".into(),
-                    current: Level::Reading,
-                    level: Level::Admin,
-                    at: Timestamp(0),
-                }];
-                drop(macs);
-                fake
-            },
-            WAIT_FOR_THE_CARD,
-            ALLOW,
-            NOT_ANSWERED,
-        ),
+        (asked_for_access, WAIT_FOR_THE_CARD, ALLOW, NOT_ANSWERED),
         (
             middlemarch,
             |view, vcx| update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx)),
@@ -314,4 +313,50 @@ fn a_quit_stops_only_if_the_last_appearance_is_refused() {
     a_quit_stops_only_if_the_last_choice_is_refused(|second_fails, ticks| {
         two_choices_in_turn(DARK, |all| all.appearance.clone(), second_fails, ticks)
     });
+}
+
+/// The change of the status gives its own message: "Started a new read of Middlemarch."
+fn allow_and_read_again(view: &View, vcx: &mut VisualTestContext, fails: &Mutex<bool>) {
+    update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    WAIT_FOR_THE_CARD(view, vcx);
+    *fails.lock().unwrap() = true;
+    ALLOW(view, vcx);
+    view.update(vcx, |v, cx| {
+        v.set_status(Some(ReadingStatus::CurrentlyReading), cx);
+    });
+}
+
+#[test]
+fn a_stored_change_does_not_hide_an_answer_that_is_refused_at_the_same_quit() {
+    let mut said = Vec::new();
+    for asked in [asked_by_a_computer, asked_for_access] {
+        for ticks in [1000, 0] {
+            let mut cx = TestAppContext::single();
+            let fake = asked();
+            let fails = fake.saves_fail.clone();
+            let (view, vcx) = open_with(&mut cx, fake);
+            allow_and_read_again(&view, vcx, &fails);
+            quit_with_check_in(ticks, vcx);
+            // An error stays until the user closes it.
+            vcx.executor().advance_clock(Duration::from_secs(20));
+            settle(vcx);
+            said.push((vcx.cx.quits(), message(&view, vcx)));
+        }
+    }
+    assert_eq!(said, vec![(0, Some(NOT_ANSWERED.to_owned())); 4]);
+}
+
+#[test]
+fn a_stored_change_does_not_hide_an_answer_that_is_refused_during_the_question_of_an_import() {
+    let mut cx = TestAppContext::single();
+    let fake = asked_by_a_computer();
+    let fails = fake.saves_fail.clone();
+    let (view, vcx, jobs) = open_with_jobs(&mut cx, fake);
+    importing(&view, vcx, &jobs);
+    allow_and_read_again(&view, vcx, &fails);
+    view.update_in(vcx, |v, window, cx| v.request_quit(window, cx));
+    assert!(view.read_with(vcx, |v, _| v.state.quit_alert()).is_some());
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.state.quit_alert()), None);
+    assert_eq!(message(&view, vcx).as_deref(), Some(NOT_ANSWERED));
 }

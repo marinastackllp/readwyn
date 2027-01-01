@@ -259,7 +259,9 @@ fn after_a_delete_the_note_editor_keeps_the_width_of_the_column() {
     }
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    update(&view, vcx, |v, _, cx| v.delete_annotation(2, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(2, window, cx)
+    });
     update(&view, vcx, |v, _, _| {
         assert!(v.state.notices.message.is_some(), "the Undo toast shows");
     });
@@ -300,7 +302,9 @@ fn the_toast_of_a_delete_keeps_its_undo_after_the_reload_and_another_editor() {
         800.,
     );
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    update(&view, vcx, |v, _, cx| v.delete_annotation(1, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(1, window, cx)
+    });
     update(&view, vcx, |v, _, _| {
         assert!(v.state.notices.message.is_some(), "the toast shows");
         assert!(
@@ -611,7 +615,9 @@ fn a_guest_sees_the_words_and_no_remove() {
             .values()
             .filter(|n| n.role() == Role::Button && name(&nodes, n).starts_with("Remove"))
             .count();
-        update(&view, vcx, |v, _, cx| v.remove_word_group(0, cx));
+        update(&view, vcx, |v, window, cx| {
+            v.remove_word_group_in(0, window, cx)
+        });
         let removed = removed.lock().unwrap().len();
         (buttons, said, removed)
     };

@@ -443,23 +443,6 @@ impl LibraryWindow {
         Some((editor, item.row.clone()))
     }
 
-    pub fn delete_annotation(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(shown) = self.shown_highlight(index) else {
-            return;
-        };
-        let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
-        self.store(
-            Some(ryn_text::text!("book-deleting-highlight")),
-            already_said,
-            cx,
-            store,
-            move |view, undo, cx| {
-                view.annotation_deleted(undo.target, undo.annotation, cx);
-                view.reload_annotations(cx)
-            },
-        );
-    }
-
     pub fn delete_annotation_in(
         &mut self,
         index: usize,
@@ -789,6 +772,18 @@ impl LibraryWindow {
     }
 
     pub(crate) fn field_change_ended(
+        &mut self,
+        asked: FieldChangeRequest,
+        result: ApiResult<()>,
+        cx: &mut Context<Self>,
+    ) {
+        let store = asked.store_at_end();
+        self.end_change(&store, cx, |view, cx| {
+            view.take_field_change(asked, result, cx);
+        });
+    }
+
+    fn take_field_change(
         &mut self,
         asked: FieldChangeRequest,
         result: ApiResult<()>,

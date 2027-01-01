@@ -378,6 +378,19 @@ pub fn middlemarch() -> Fake {
     Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))])
 }
 
+pub fn finished_middlemarch() -> BookDetail {
+    let mut read = detail(row(1, "Middlemarch", &["George Eliot"]));
+    read.row.status = Some(ReadingStatus::Read);
+    read.reads = vec![ReadRecord {
+        number: 1,
+        started: None,
+        finished: Timestamp::parse_rfc3339("2026-10-12T12:00:00Z"),
+        outcome: ReadOutcome::Finished,
+        rating: None,
+    }];
+    read
+}
+
 pub fn middlemarch_on_shelves() -> Fake {
     let mut books = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     books.facets.total = 1;

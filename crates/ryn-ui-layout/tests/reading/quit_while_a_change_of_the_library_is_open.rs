@@ -120,7 +120,9 @@ fn the_end_of_the_app_stores_a_change_of_the_words() {
                     v.go(Screen::Notebook, cx);
                     v.set_notebook_view(NotebookView::Words, cx);
                 };
-                opened(cx, fake, stored, words, |v, cx| v.remove_word_group(0, cx))
+                let (view, vcx, stored) = opened(cx, fake, stored, words, |_, _| {});
+                view.update_in(vcx, |v, window, cx| v.remove_word_group_in(0, window, cx));
+                (view, vcx, stored)
             },
             "forlorn",
         ),

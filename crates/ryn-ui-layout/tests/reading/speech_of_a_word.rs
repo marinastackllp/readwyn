@@ -3,7 +3,7 @@ use crate::common::speech_of_a_word::*;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Context, TestAppContext, VisualTestContext};
+use gpui::{Context, TestAppContext, VisualTestContext, Window};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderView;
@@ -51,20 +51,20 @@ fn a_word_of_my_words_speaks_until_its_end_and_its_button_says_stop_meanwhile() 
     assert_eq!(*stops.lock().unwrap(), before, "no speech to stop");
 }
 
-type NotebookStep = fn(&mut LibraryWindow, &mut Context<LibraryWindow>);
+type NotebookStep = fn(&mut LibraryWindow, &mut Window, &mut Context<LibraryWindow>);
 
 #[test]
 fn the_speech_of_my_words_stops_with_its_button_its_group_its_view_and_its_word() {
     let steps: [(&str, NotebookStep); 4] = [
-        ("its button", |v, cx| v.toggle_word_speech(0, cx)),
-        ("the close of its group", |v, cx| {
+        ("its button", |v, _, cx| v.toggle_word_speech(0, cx)),
+        ("the close of its group", |v, _, cx| {
             v.toggle_word_group("forlorn", cx)
         }),
-        ("the other view", |v, cx| {
+        ("the other view", |v, _, cx| {
             v.set_notebook_view(NotebookView::Highlights, cx)
         }),
-        ("the removal of the word", |v, cx| {
-            v.remove_word_group(0, cx)
+        ("the removal of the word", |v, window, cx| {
+            v.remove_word_group_in(0, window, cx)
         }),
     ];
     for (what, step) in steps {
@@ -74,10 +74,10 @@ fn the_speech_of_my_words_stops_with_its_button_its_group_its_view_and_its_word(
         let (view, vcx) = open_words_of(&mut cx, fake);
         update(&view, vcx, |v, _, cx| v.toggle_word_group("forlorn", cx));
         let before = *stops.lock().unwrap();
-        update(&view, vcx, |v, _, cx| {
+        update(&view, vcx, |v, window, cx| {
             v.toggle_word_speech(0, cx);
             assert!(v.word_speaks("forlorn"));
-            step(v, cx);
+            step(v, window, cx);
             assert!(!v.word_speaks("forlorn"), "{what}");
         });
         assert_eq!(*stops.lock().unwrap() - before, 1, "{what}");

@@ -157,17 +157,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub fn remove_word_group(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(request) = self.begin_remove_words(index, cx) else {
-            return;
-        };
-        let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
-        self.store(None, already_said, cx, store, move |view, (), cx| {
-            view.words_removed(&request, cx);
-            view.load_words(cx);
-        });
-    }
-
     pub fn remove_word_group_in(
         &mut self,
         index: usize,

@@ -144,7 +144,9 @@ fn a_repeated_search_that_fails_leaves_the_toast_and_the_hits() {
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
     update(&view, vcx, |v, _, cx| v.set_notebook_query("whale", cx));
     *fails.lock().unwrap() = true;
-    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
     assert_eq!(shown(vcx), ["A white whale"]);
     assert!(!view.read_with(vcx, |v, _| v.state.notices.is_error));
     let buttons = names_of_role(vcx, Role::Button);
