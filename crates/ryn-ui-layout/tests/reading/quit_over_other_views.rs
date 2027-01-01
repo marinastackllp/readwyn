@@ -3,7 +3,8 @@ use crate::common::quit_over_other_views::*;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
+use gpui::{Context, Entity, Focusable, TestAppContext, VisualTestContext};
+use ryn_api::BookId;
 use ryn_ui::LibraryWindow;
 
 use crate::quit_while_importing::alert_open;
@@ -109,13 +110,19 @@ fn the_wait_of_stop_and_quit_shows_over_a_book() {
     );
 }
 
+type Change = fn(&mut LibraryWindow, &mut Context<LibraryWindow>);
+
 fn quit_with_a_refused_rating(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
+    quit_with_a_refused(cx, fake, |v, cx| v.set_rating(Some(4), cx))
+}
+
+fn quit_with_a_refused(cx: &mut TestAppContext, fake: Fake, change: Change) -> Opened<'_> {
     let saves_fail = fake.saves_fail.clone();
     let (view, vcx) = open_with(cx, fake);
     open_first_book(&view, vcx);
     *saves_fail.lock().unwrap() = true;
     // Not `update`: it lets the call run.
-    view.update_in(vcx, |v, _, cx| v.set_rating(Some(4), cx));
+    view.update_in(vcx, |v, _, cx| change(v, cx));
     vcx.executor().set_block_on_ticks(1000..=1000);
     vcx.dispatch_action(ryn_ui::Quit);
     settle(vcx);
@@ -125,7 +132,7 @@ fn quit_with_a_refused_rating(cx: &mut TestAppContext, fake: Fake) -> Opened<'_>
     assert!(
         shown
             .iter()
-            .any(|(_, name)| name.contains("was not saved. The disk is full.")),
+            .any(|(_, name)| name.contains("not") && name.contains("The disk is full.")),
         "{shown:?}"
     );
     (view, vcx)
@@ -178,6 +185,19 @@ fn the_book_has_the_keys_after_another_message_replaces_a_change_refused_at_a_qu
             "Escape closes the book"
         );
     }
+}
+
+#[test]
+fn a_shelf_of_many_books_refused_at_a_quit_shows_over_a_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = quit_with_a_refused(&mut cx, shelf_with_a_book_to_read(), |v, cx| {
+        v.state.selection.select_all(&[BookId(1), BookId(2)]);
+        v.set_selection_shelf("To sort".into(), true, None, cx);
+    });
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.notices.message.clone()),
+        Some("The books were not added to To sort. The disk is full.".to_owned())
+    );
 }
 
 #[test]

@@ -13,6 +13,7 @@ use crate::state::grouped;
 use ryn_text::text;
 
 pub mod actions;
+pub mod open_changes;
 pub mod state;
 
 pub use state::{
