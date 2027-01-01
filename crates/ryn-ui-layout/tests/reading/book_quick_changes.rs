@@ -284,7 +284,7 @@ fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<
 
 #[test]
 fn a_quit_stops_with_the_message_of_a_change_that_the_library_refuses() {
-    let cases: [(&[Change], &str, &str); 7] = [
+    a_quit_stops_with_the_message_of_each(&[
         (
             &[|v, cx| v.set_rating(Some(4), cx)],
             "The rating of Middlemarch was not saved. The disk is full.",
@@ -308,6 +308,12 @@ fn a_quit_stops_with_the_message_of_a_change_that_the_library_refuses() {
             "Middlemarch was not added to Victorian. The disk is full.",
             "Victorian true",
         ),
+    ]);
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_a_change_of_many_books_that_the_library_refuses() {
+    a_quit_stops_with_the_message_of_each(&[
         (
             &[read_selected],
             "The status of the books was not saved. The disk is full.",
@@ -326,8 +332,12 @@ fn a_quit_stops_with_the_message_of_a_change_that_the_library_refuses() {
             "The books were not removed from Victorian. The disk is full.",
             "many Victorian false",
         ),
-    ];
-    for (changes, words, value) in cases {
+    ]);
+}
+
+/// The changes, the words of the refusal, and the value that the library stores after it.
+fn a_quit_stops_with_the_message_of_each(cases: &[(&[Change], &str, &str)]) {
+    for &(changes, words, value) in cases {
         for ticks in [1000, 0] {
             let mut cx = TestAppContext::single();
             let mac = OtherMac::default();
