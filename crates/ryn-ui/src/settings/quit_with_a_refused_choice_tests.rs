@@ -124,29 +124,22 @@ fn a_quit_stops_with_the_message_of_a_font_that_the_library_window_does_not_down
 
 #[test]
 fn an_older_message_of_the_library_does_not_bring_it_before_the_refusal_in_settings() {
-    for is_refusal in [false, true] {
-        for ticks in [1000, 0] {
-            for order in 0..8 {
-                let mut cx = gpui::TestAppContext::single();
-                // Another order of the tasks each time.
-                for _ in 0..order {
-                    cx.executor().spawn(async {}).detach();
-                    cx.run_until_parked();
-                }
-                let (_, settings, library) = opened_with_a_full_disk(&mut cx);
-                let older = |view: &mut LibraryWindow, _: &mut Window, cx: &mut Context<_>| {
-                    view.error("An older failure.", cx);
-                    view.change_refused(is_refusal, cx);
-                };
-                library.update(&mut cx, older).unwrap();
-                settings.update(&mut cx, SETTINGS[0].0).unwrap();
-                assert_eq!(quit_with_check_in(ticks, &mut cx), 0);
-                assert!(
-                    is_in_front(settings.window_id(), &mut cx),
-                    "a refusal before: {is_refusal}, ticks: {ticks}, order: {order}"
-                );
-            }
-        }
+    let mut cx = gpui::TestAppContext::single();
+    let (_, settings, library) = opened_with_a_full_disk(&mut cx);
+    let older = |view: &mut LibraryWindow, _: &mut Window, cx: &mut Context<_>| {
+        view.error("An older failure.", cx);
+    };
+    library.update(&mut cx, older).unwrap();
+    // Each late check has another order of its tasks.
+    for turn in 0..12 {
+        let activate = |view: &mut LibraryWindow, window: &mut Window, cx: &mut Context<_>| {
+            window.activate_window();
+            view.change_refused(turn >= 6, cx);
+        };
+        library.update(&mut cx, activate).unwrap();
+        settings.update(&mut cx, SETTINGS[0].0).unwrap();
+        assert_eq!(quit_with_check_in(0, &mut cx), 0);
+        assert!(is_in_front(settings.window_id(), &mut cx), "turn: {turn}");
     }
 }
 

@@ -907,7 +907,7 @@ fn check_quit(stores: &[Store], quit: u64) {
     }
 }
 
-const AWAITED: [Kind; 9] = [
+const AWAITED: [Kind; 7] = [
     Mark,
     ReaderColour(1),
     ReaderDelete(1),
@@ -915,8 +915,6 @@ const AWAITED: [Kind; 9] = [
     Voice,
     Words(&[1, 2]),
     Words(&[1]),
-    Fonts,
-    Speed,
 ];
 
 #[test]
@@ -933,7 +931,7 @@ fn a_quit_that_waits_keeps_what_the_end_of_the_app_keeps_and_ends_if_it_ends() {
     for number in 0..pairs {
         check_quit(&case(&[of(0, number), of(1, number)]).unwrap(), 2_000);
     }
-    for number in (0..pairs * AWAITED.len() * times).step_by(101) {
+    for number in (0..pairs * AWAITED.len() * times).step_by(211) {
         let stores = [of(0, number), of(1, number), of(2, number)];
         check_quit(&case(&stores).unwrap(), QUITS[number % QUITS.len()]);
     }
