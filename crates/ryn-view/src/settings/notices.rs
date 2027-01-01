@@ -149,7 +149,6 @@ impl Tried for Setting<'_> {
     }
 }
 
-/// It has its place.
 impl Tried for Try {
     fn at(self, _: &Connection) -> Try {
         self

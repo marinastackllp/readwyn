@@ -112,8 +112,8 @@ impl LibraryWindow {
         self.call(
             Some(Step::of(
                 start.busy(),
-                self.state.place_of_computer(),
-                &start,
+                self.state.place_of(start.library()),
+                start.target(),
             )),
             |reason| ryn_text::text!("health-search-not-started", reason = reason),
             cx,

@@ -295,7 +295,7 @@ impl LibraryWindow {
             Some(Step::of(
                 ryn_text::text!("import-starting"),
                 self.state.place_of_computer(),
-                started,
+                started.as_u64(),
             )),
             cx,
             move |backend| {

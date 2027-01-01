@@ -346,23 +346,62 @@ fn a_name_of_another_device_at_the_same_path_ends_no_failure() {
     a_change_of_another_device_ends_no_failure(("a name", OPEN_SYNC, RENAME));
 }
 
-#[test]
-fn a_second_try_with_the_files_in_another_order_ends_the_failure() {
+/// The user sorts the list of books between the two tries.
+fn a_second_try_in_another_order_ends_the_failure(fake: Fake, change: Act) {
     let mut cx = TestAppContext::single();
-    let fake = two_libraries();
-    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport::default()));
     let fails = fake.saves_fail.clone();
     let (view, vcx) = open_with(&mut cx, fake);
-    for (is_refused, files) in [
-        (true, ["/a.epub", "/b.epub"]),
-        (false, ["/b.epub", "/a.epub"]),
-    ] {
+    let mut orders = Vec::new();
+    for is_refused in [true, false] {
         *fails.lock().unwrap() = is_refused;
         update(&view, vcx, |v, _, cx| {
-            v.add_files(LibraryId("home".into()), files.map(Into::into).into(), cx);
+            v.clear_selection(cx);
+            if !is_refused {
+                v.state.library.rows.reverse();
+            }
+            v.select_all_books(cx);
+            orders.push(v.state.selected_books());
         });
+        change(&view, vcx);
         settle(vcx);
         let has_failures = view.read_with(vcx, |v, _| v.state.notices.has_failures());
         assert_eq!(has_failures, is_refused);
     }
+    assert!(orders[0].len() > 1 && orders[0] != orders[1], "{orders:?}");
+}
+
+#[test]
+fn a_second_try_with_the_files_in_another_order_ends_the_failure() {
+    let fake = two_libraries();
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport::default()));
+    a_second_try_in_another_order_ends_the_failure(fake, |view, vcx| {
+        update(view, vcx, |v, _, cx| {
+            let books = v.state.selected_books();
+            let files = books.iter().map(|book| format!("/{}.epub", book.0).into());
+            v.add_files(LibraryId("home".into()), files.collect(), cx);
+        });
+    });
+}
+
+#[test]
+fn a_second_removal_with_the_books_in_another_order_ends_the_failure() {
+    a_second_try_in_another_order_ends_the_failure(two_libraries(), |view, vcx| {
+        update(view, vcx, |v, window, cx| {
+            v.ask_remove_selection(window, cx)
+        });
+        click(vcx, Role::Button, "Remove 3 books");
+        vcx.executor().advance_clock(Duration::from_secs(6));
+    });
+}
+
+#[test]
+fn a_second_search_for_the_books_in_another_order_ends_the_failure() {
+    a_second_try_in_another_order_ends_the_failure(two_libraries(), |view, vcx| {
+        update(view, vcx, |v, window, cx| {
+            v.start_selection_fetch(window, cx)
+        });
+    });
+    a_second_try_in_another_order_ends_the_failure(two_libraries(), |_, vcx| {
+        click(vcx, Role::Button, ryn_view::covers::button());
+    });
 }

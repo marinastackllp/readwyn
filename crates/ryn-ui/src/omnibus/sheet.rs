@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::window::prelude::*;
 
@@ -220,8 +220,7 @@ impl LibraryWindow {
         let title = request.title.clone();
         let asked = library.clone();
         let stores = open_stores(cx);
-        let mut books = request.books.clone();
-        books.sort();
+        let books: BTreeSet<_> = request.books.iter().copied().collect();
         let step = Step::of(
             text!("omnibus-merging"),
             self.state.place_of(&library),
@@ -265,7 +264,7 @@ impl LibraryWindow {
             Some(Step::of(
                 text!("omnibus-reading-contents"),
                 self.state.place_of(&request.library),
-                &request,
+                request.book,
             )),
             |reason| ryn_text::text!("omnibus-contents-not-loaded", reason = reason),
             cx,

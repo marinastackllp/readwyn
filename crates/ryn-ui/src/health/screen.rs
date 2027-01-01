@@ -161,7 +161,7 @@ impl LibraryWindow {
             Step::of(
                 ryn_text::text!("health-screen-saving"),
                 self.state.place_of(&undo.library),
-                &undo,
+                undo.sorted_books(),
             ),
             |reason| ryn_text::text!("health-mark-not-changed", reason = reason),
             cx,
@@ -185,7 +185,7 @@ impl LibraryWindow {
             Step::of(
                 ryn_text::text!("health-screen-saving"),
                 self.state.place_of(&request.library),
-                ("undo", &request),
+                ("undo", request.sorted_books()),
             ),
             cx,
             store,

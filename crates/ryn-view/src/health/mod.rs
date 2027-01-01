@@ -107,6 +107,12 @@ pub struct NotDuplicatesRequest {
     pub books: Vec<BookId>,
 }
 
+impl NotDuplicatesRequest {
+    pub fn sorted_books(&self) -> BTreeSet<BookId> {
+        self.books.iter().copied().collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergePlanRequest {
     pub library: LibraryId,

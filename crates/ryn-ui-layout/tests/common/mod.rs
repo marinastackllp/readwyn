@@ -2190,6 +2190,7 @@ impl ryn_api::PartialBackend for Fake {
             .ok_or_else(|| ApiError::not_found("no such job"))
     }
     fn start_fetch_details(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
+        self.saves()?;
         self.selection_fetches.lock().unwrap().push(books.to_vec());
         Ok(Job {
             id: JobId(8),
@@ -2206,6 +2207,13 @@ impl ryn_api::PartialBackend for Fake {
             warnings: Vec::new(),
             problem_books: 0,
             device: None,
+        })
+    }
+    fn start_find_covers(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
+        let job = self.start_fetch_details(library, books)?;
+        Ok(Job {
+            kind: JobKind::FindCovers,
+            ..job
         })
     }
     fn health_findings(

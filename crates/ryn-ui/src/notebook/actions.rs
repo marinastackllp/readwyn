@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use ryn_view::failure::already_said;
 use ryn_view::notebook::actions;
 use ryn_view::notebook::state::{
@@ -170,7 +172,7 @@ impl LibraryWindow {
         let step = Step::quiet(
             "words-removal",
             self.state.place_of_computer(),
-            &request.terms,
+            request.terms.iter().collect::<BTreeSet<_>>(),
         );
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
         let window = window.window_handle();

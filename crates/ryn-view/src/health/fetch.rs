@@ -1,9 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use ryn_api::health::{
     Check, DetailField, DetailsChange, DetailsKept, FieldPick, FoundDetails, FoundField, FoundValue,
 };
-use ryn_api::{ApiResult, AppliedFound, Job, JobId, JobKind, JobState, LibraryId};
+use ryn_api::{ApiResult, AppliedFound, BookId, Job, JobId, JobKind, JobState, LibraryId};
 
 use crate::covers::FindCovers;
 pub use crate::covers::running_now;
@@ -206,7 +206,17 @@ impl BulkStart {
         }
     }
 
-    fn library(&self) -> &LibraryId {
+    /// The check, or the books that the user selected.
+    pub fn target(&self) -> (Option<Check>, Option<BTreeSet<BookId>>) {
+        match self {
+            BulkStart::Check(_, check) => (Some(*check), None),
+            BulkStart::Details(target) | BulkStart::Covers(target) => {
+                (None, Some(target.sorted_books()))
+            }
+        }
+    }
+
+    pub fn library(&self) -> &LibraryId {
         match self {
             BulkStart::Check(library, _) => library,
             BulkStart::Details(target) | BulkStart::Covers(target) => &target.library,

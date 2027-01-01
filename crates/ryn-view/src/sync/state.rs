@@ -151,7 +151,7 @@ pub enum ServiceRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceIdentity {
     Key(String),
-    /// A device that the app did not sync yet has no key.
+    /// A device has no key before its first copy or sync.
     Mount(PathBuf),
 }
 

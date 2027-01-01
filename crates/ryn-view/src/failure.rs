@@ -1,6 +1,17 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
+use std::path::{Path, PathBuf};
 
-use ryn_api::{ApiError, Connection, ErrorMark, LibraryId, Target};
+use ryn_api::health::{Check, FixRequest};
+use ryn_api::{
+    ApiError, BookId, Connection, CrashReport, ErrorMark, JobId, Level, LibraryId, SyncDirection,
+    UpdateNotice,
+};
+use ryn_library3d::Tier;
+
+use crate::book::BookField;
+use crate::settings::notices::Setting;
+use crate::sync::DeviceIdentity;
 
 /// `text` gives the sentence that says what was not done, and the reason after it. The mark goes on
 /// the error, so an outer sentence for the whole step does not go before this one.
@@ -32,7 +43,7 @@ pub struct Computer(Option<String>);
 impl From<&Connection> for Computer {
     fn from(connection: &Connection) -> Self {
         Self(match &connection.target {
-            Target::AnotherMac { address } if connection.shows_another_mac() => {
+            ryn_api::Target::AnotherMac { address } if connection.shows_another_mac() => {
                 Some(address.clone())
             }
             _ => None,
@@ -60,6 +71,46 @@ impl Place {
     }
 }
 
+/// The thing that the user changes. The order of its parts must not count: the user can sort the
+/// list on the screen between two tries. Thus a `Vec` is no target. Do not add a type that holds
+/// one: give its parts.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is no target of a `Step`",
+    note = "give a list as a `BTreeSet`, and use `Step::only` if there is nothing to name"
+)]
+pub trait Target: Debug {}
+
+impl<T: Target + ?Sized> Target for &T {}
+impl<T: Target> Target for Option<T> {}
+impl<A: Target, B: Target> Target for (A, B) {}
+impl<T: Target> Target for BTreeSet<T> {}
+
+macro_rules! targets {
+    ($($one:ty),+ $(,)?) => { $(impl Target for $one {})+ };
+}
+
+targets![
+    str,
+    String,
+    Path,
+    PathBuf,
+    i32,
+    u32,
+    u64,
+    BookId,
+    JobId,
+    Level,
+    Check,
+    FixRequest,
+    BookField,
+    DeviceIdentity,
+    SyncDirection,
+    Setting<'_>,
+    CrashReport,
+    UpdateNotice,
+    Tier,
+];
+
 /// Two steps are equal if they change the same thing at the same place. The target is that thing,
 /// without the value that the user gives it: a second try can have another value.
 #[derive(Debug, Clone)]
@@ -79,13 +130,12 @@ impl PartialEq for Step {
 impl Eq for Step {}
 
 impl Step {
-    pub fn of(line: &str, place: Place, target: impl std::fmt::Debug) -> Self {
+    pub fn of(line: &str, place: Place, target: impl Target) -> Self {
         Self::quiet(line, place, target).with_line(line)
     }
 
     /// For a step that shows no busy line.
-    pub fn quiet<T: std::fmt::Debug>(name: &str, place: Place, target: T) -> Self {
-        const { assert!(size_of::<T>() > 0, "use `Step::only`") };
+    pub fn quiet(name: &str, place: Place, target: impl Target) -> Self {
         Self {
             target: format!("{target:?}"),
             ..Self::only(name, place)

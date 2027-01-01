@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use ryn_view::book::dialog::moved_index;
 use ryn_view::book::{
     BookChange, BookTarget, DetailLoaded, FieldChangeApplied, FieldChangeRequest, UndoDelete,
@@ -942,7 +944,7 @@ impl LibraryWindow {
             Some(Step::of(
                 ryn_text::text!("book-sending-progress"),
                 self.state.place_of(&request.target.library),
-                &request,
+                (request.target.book, &request.service),
             )),
             |reason| ryn_text::text!("book-progress-not-sent", reason = reason),
             cx,
@@ -1027,7 +1029,8 @@ impl LibraryWindow {
             cx,
         );
         if let Some(entry) = self.desk.held.iter_mut().find(|entry| entry.id == id) {
-            entry.step = Step::quiet("removal", self.state.place_of(&library), &books);
+            let target: BTreeSet<_> = books.iter().copied().collect();
+            entry.step = Step::quiet("removal", self.state.place_of(&library), target);
             entry.touched = Touched::whole_books(&library, books);
             entry.removes_from = Some(library);
         }
