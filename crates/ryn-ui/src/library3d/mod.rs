@@ -406,7 +406,7 @@ impl Library3dView {
         self.share_settings(cx);
         if let Some(m) = &loaded.materials {
             let step = self.screen.apply_materials(m);
-            self.materials_step(step, cx);
+            self.materials_step(step, false, cx);
         }
         cx.notify();
     }
