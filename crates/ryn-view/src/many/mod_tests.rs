@@ -91,7 +91,7 @@ fn shared() -> BooksDetails {
     }
 }
 
-fn form() -> ManyForm {
+pub(crate) fn form() -> ManyForm {
     ManyForm::new(
         ryn_api::LibraryId("home".into()),
         (1..=12).map(BookId).collect(),

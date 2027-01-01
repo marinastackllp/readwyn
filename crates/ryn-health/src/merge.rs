@@ -16,6 +16,7 @@ use ryn_formats::{BookText, FormatError};
 use ryn_store::{DeviceTime, Event, ReadingState, StatsSession, Store, StoredFormat};
 
 use ryn_host::Host;
+use ryn_host::reading::ordered_progress_events;
 use ryn_host::store::reading_state;
 use ryn_text::text;
 
@@ -846,13 +847,12 @@ pub(crate) fn events(
                 at = just_after(place);
             }
             if from_other.is_some() || Some(at) != recorded {
-                events.push(Event::ProgressRecorded {
-                    book: keep,
-                    percent,
+                events.extend(ordered_progress_events(
+                    (keep, percent),
+                    source.state.progress_source.as_deref(),
+                    source.state.last_read.max(kept.state.last_read),
                     at,
-                    source: source.state.progress_source.clone(),
-                    undated: source.state.last_read.is_none() || Some(at) <= kept.state.last_read,
-                });
+                ));
             }
         }
     }

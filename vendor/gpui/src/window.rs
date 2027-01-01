@@ -1693,6 +1693,11 @@ impl Window {
         (handle.is_some() && handle == self.focus).then_some(acts)
     }
 
+    /// Readwyn: as `focus`, and the focus is one of the user (`Window::focus_by_user`).
+    pub fn focus_for_user(&mut self, handle: &FocusHandle) {
+        self.in_user_act(|window| window.focus(handle));
+    }
+
     /// Readwyn: runs `act` as an act of the user, for `Window::focus_by_user`.
     fn in_user_act<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> R {
         let outer = mem::replace(&mut self.user_acts, true);

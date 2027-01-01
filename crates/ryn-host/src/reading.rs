@@ -137,7 +137,7 @@ fn status_events_on(
                     percent: 100.0,
                     at,
                     source: None,
-                    undated: finished.is_none() && state.last_read.is_none(),
+                    undated: finished.is_none(),
                 });
             }
         }
@@ -411,6 +411,42 @@ pub fn progress_events(
         source: None,
         undated: false,
     }])
+}
+
+/// A progress whose order and last-read date differ needs two records: `at` of the last one orders
+/// it against the place.
+pub fn ordered_progress_events(
+    (book, percent): (BookId, f32),
+    source: Option<&str>,
+    read_at: Option<Timestamp>,
+    at: Timestamp,
+) -> Vec<Event> {
+    let record = |at, undated| Event::ProgressRecorded {
+        book,
+        percent,
+        at,
+        source: source.map(str::to_owned),
+        undated,
+    };
+    let order = (read_at != Some(at)).then(|| record(at, true));
+    let dated = read_at.map(|at| record(at, false));
+    dated.into_iter().chain(order).collect()
+}
+
+/// The reader opens at the later of the place and the progress, and the progress of an applied
+/// sync decides.
+pub fn device_progress_events(
+    store: &Store,
+    (book, state): (BookId, &ReadingState),
+    device: &str,
+    percent: f32,
+    read_at: Option<Timestamp>,
+) -> ApiResult<Vec<Event>> {
+    let after_place = place_time(store, book)?.map(|at| Timestamp(at.0.saturating_add(1)));
+    let at = read_at.or(state.last_read).max(after_place);
+    let at = at.unwrap_or_else(|| store.now());
+    let progress = (book, percent);
+    Ok(ordered_progress_events(progress, Some(device), read_at, at))
 }
 
 pub fn set_progress(

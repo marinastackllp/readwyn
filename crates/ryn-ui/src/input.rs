@@ -517,8 +517,11 @@ impl TextInput {
     }
 
     /// Each change of the text by the user comes here, and no change by the app.
-    fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         count_field_act(window, cx);
+        if self.focus_handle.is_focused(window) {
+            window.focus_for_user(&self.focus_handle);
+        }
         self.caret_ends_row = false;
         cx.emit(InputEvent::Changed(self.content.to_string()));
         cx.notify();

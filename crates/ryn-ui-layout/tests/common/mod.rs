@@ -338,6 +338,8 @@ pub struct Fake {
     pub slow_highlight: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
     pub lists_fail: Arc<Mutex<bool>>,
+    pub typed_details_fail: Arc<Mutex<bool>>,
+    pub unreadable_library: Option<LibraryId>,
     pub update_fails: Arc<Mutex<bool>>,
     /// Runs one time in a store of a highlight, after the library took the change.
     pub during_update: DuringCall,
@@ -346,6 +348,8 @@ pub struct Fake {
     pub refused_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
+    /// What the disk of this computer has of the sheets "Edit details".
+    pub typed_details: Shared<TypedDetails>,
     pub waiting_notes_take: Arc<Mutex<Duration>>,
     /// The note that another computer writes after the library took the texts of a quit.
     pub other_note: Arc<Mutex<Option<String>>>,
@@ -558,12 +562,15 @@ impl Fake {
             slow_highlight: Arc::default(),
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
+            typed_details_fail: Arc::default(),
+            unreadable_library: None,
             update_fails: Arc::default(),
             during_update: Arc::default(),
             review_fails: Arc::default(),
             refused_note: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
+            typed_details: Shared::default(),
             waiting_notes_take: Arc::default(),
             other_note: Arc::default(),
             waiting_notes_come_first: Arc::default(),
@@ -692,6 +699,15 @@ impl Fake {
 }
 
 impl Fake {
+    fn can_read(&self, library: &LibraryId) -> ApiResult<()> {
+        match &self.unreadable_library {
+            Some(unreadable) if unreadable == library => {
+                Err(ApiError::other("The disk is not connected."))
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn before_read(&self) {
         let mut other = self.other_place.lock().unwrap();
         *other = match other.take() {
@@ -1109,8 +1125,9 @@ impl ryn_api::PartialBackend for Fake {
     fn compact(&self, _: &LibraryId) -> ApiResult<CompactReport> {
         unsupported()
     }
-    fn list_books(&self, _: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
+    fn list_books(&self, library: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
         self.call_order.lock().unwrap().push("list_books");
+        self.can_read(library)?;
         if *self.lists_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
         }
@@ -1182,8 +1199,9 @@ impl ryn_api::PartialBackend for Fake {
     fn book_accessibility(&self, _: &LibraryId, _: BookId) -> ApiResult<BookAccessibility> {
         Ok(self.accessibility.clone())
     }
-    fn book(&self, _: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+    fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
         self.before_read();
+        self.can_read(library)?;
         if *self.book_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -1854,6 +1872,18 @@ impl ryn_api::PartialBackend for Fake {
         }
         *waiting = now;
         Ok(())
+    }
+    fn keep_typed_details(&self, sheet: &SheetOf, typed: Option<&TypedDetails>) -> ApiResult<()> {
+        if *self.typed_details_fail.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
+        let mut kept = self.typed_details.lock().unwrap();
+        kept.retain(|older| !older.sheet.has_same_books(sheet));
+        kept.extend(typed.cloned());
+        Ok(())
+    }
+    fn typed_details(&self) -> ApiResult<Vec<TypedDetails>> {
+        Ok(self.typed_details.lock().unwrap().clone())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let ends = PartialBackend::store_notes_in_libraries(self, notes);
