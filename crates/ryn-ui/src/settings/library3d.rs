@@ -3,6 +3,7 @@ use gpui::{
 };
 use ryn_api::{Library3dSettings, LibraryId};
 use ryn_library3d::Tier;
+use ryn_view::failure::Place;
 use ryn_view::failure::Try;
 use ryn_view::library3d::state;
 use ryn_view::open_stores::Touched;
@@ -24,7 +25,12 @@ use crate::theme::Theme;
 use crate::ui::{self, Kind, TextStyled, c};
 
 pub(crate) fn library3d_try(before: &Library3dSettings, now: &Library3dSettings) -> Try {
-    Try::of_fields("library-3d", &stored_fields(before), stored_fields(now))
+    Try::of_fields(
+        "library-3d",
+        Place::App,
+        &stored_fields(before),
+        stored_fields(now),
+    )
 }
 
 impl SettingsWindow {

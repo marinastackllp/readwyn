@@ -88,10 +88,8 @@ impl SettingsWindow {
     pub fn show_service_key_refused(&mut self, message: &str, cx: &mut Context<Self>) {
         let keys = &mut self.state.service_key;
         if let Some(sheet) = &keys.sheet {
-            let tried = self
-                .state
-                .notices
-                .begin(Setting::ServiceKey(&sheet.service));
+            let tried = Setting::ServiceKey(&sheet.service).at(&self.state.connection);
+            let tried = self.state.notices.begin(tried);
             let reply = actions::KeyReply {
                 sheet: sheet.number,
                 saved: actions::KeySaved::Refused(message.to_owned()),

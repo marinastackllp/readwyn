@@ -5,7 +5,7 @@ use ryn_api::{
     LibraryInfo, SortKey,
 };
 
-use crate::failure::{Step, Try};
+use crate::failure::{Place, Step, Try};
 pub use crate::format::*;
 pub use crate::import::add_message;
 pub use crate::library::card::*;
@@ -428,6 +428,16 @@ impl crate::book::BookState {
 }
 
 impl ViewState {
+    /// Take it when the change begins: the user can change the computer before the reply.
+    pub fn place_of(&self, library: &LibraryId) -> Place {
+        Place::library(&self.server.connection, library)
+    }
+
+    /// For a change of the computer that belongs to no library.
+    pub fn place_of_computer(&self) -> Place {
+        Place::computer(&self.server.connection)
+    }
+
     pub fn apply_fetch_started(&mut self, job: ryn_api::Job) {
         let library = job.library.clone();
         crate::health::fetch::apply_fetch_started(

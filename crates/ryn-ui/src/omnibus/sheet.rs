@@ -98,7 +98,11 @@ impl LibraryWindow {
         };
         let asked = target.clone();
         self.call(
-            Some(Step::of(text!("omnibus-reading-books"), &target)),
+            Some(Step::of(
+                text!("omnibus-reading-books"),
+                self.state.place_of(&target.library),
+                target.sorted_books(),
+            )),
             |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_merge(backend, &target),
@@ -218,7 +222,11 @@ impl LibraryWindow {
         let stores = open_stores(cx);
         let mut books = request.books.clone();
         books.sort();
-        let step = Step::of(text!("omnibus-merging"), (&library, books));
+        let step = Step::of(
+            text!("omnibus-merging"),
+            self.state.place_of(&library),
+            books,
+        );
         let store = ryn_view::omnibus::actions::begin_merge(&stores, library, request);
         self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
             Ok(_) => {
@@ -254,7 +262,11 @@ impl LibraryWindow {
         };
         let asked = request.clone();
         self.call(
-            Some(Step::of(text!("omnibus-reading-contents"), &request)),
+            Some(Step::of(
+                text!("omnibus-reading-contents"),
+                self.state.place_of(&request.library),
+                &request,
+            )),
             |reason| ryn_text::text!("omnibus-contents-not-loaded", reason = reason),
             cx,
             move |backend| ryn_view::omnibus::actions::open_split(backend, &request),
@@ -370,7 +382,11 @@ impl LibraryWindow {
             self.focus_book_of_menu(!removed, cx);
         }
         let asked = library.clone();
-        let step = Step::of(text!("omnibus-splitting"), (&library, request.book));
+        let step = Step::of(
+            text!("omnibus-splitting"),
+            self.state.place_of(&library),
+            request.book,
+        );
         let store = ryn_view::omnibus::actions::begin_split(&open_stores(cx), library, request);
         self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
             Ok(report) => {

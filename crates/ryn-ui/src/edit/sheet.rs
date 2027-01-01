@@ -676,7 +676,7 @@ impl LibraryWindow {
             ..edit.form.edit_book()
         };
         self.call(
-            busy.map(|line| Step::of(line, (&request.library, request.book))),
+            busy.map(|line| Step::of(line, self.state.place_of(&request.library), request.book)),
             |reason| ryn_text::text!("edit-cover-not-loaded", reason = reason),
             cx,
             move |backend| actions::load_cover(backend, &request),
@@ -720,7 +720,8 @@ impl LibraryWindow {
         self.call_result(
             Some(Step::of(
                 text!("edit-fetching-metadata"),
-                (&asked.library, asked.book),
+                self.state.place_of(&asked.library),
+                asked.book,
             )),
             cx,
             move |backend| actions::lookup_metadata(backend, &request),

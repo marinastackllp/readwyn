@@ -666,7 +666,7 @@ impl LibraryWindow {
             allow,
         };
         self.store_change(
-            Step::quiet("access-answer", &answer.id),
+            Step::quiet("access-answer", ryn_view::failure::Place::App, &answer.id),
             |reason| ryn_text::text!("server-not-loaded", reason = reason),
             cx,
             Touched::server(),

@@ -20,7 +20,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
-            Step::quiet("crash-report-dismissed", &report),
+            Step::quiet("crash-report-dismissed", Place::App, &report),
             setting_not_saved_text,
             cx,
             Touched::default(),

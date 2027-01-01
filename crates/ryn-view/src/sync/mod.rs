@@ -9,10 +9,10 @@ pub use service_review::{
 };
 
 pub use state::{
-    AppliedSummary, ApplySyncRequest, ConnectFinished, DeviceOption, DeviceOptionsApplied,
-    DeviceOptionsRequest, DeviceRename, DevicesApplied, EjectRequest, EreadersChanged,
-    EreadersReloaded, ServiceRequest, ServiceSynced, SyncApplied, SyncLoadRequest, SyncLoaded,
-    SyncPreviewReply, SyncPreviewRequest, SyncState,
+    AppliedSummary, ApplySyncRequest, ConnectFinished, DeviceIdentity, DeviceOption,
+    DeviceOptionsApplied, DeviceOptionsRequest, DeviceRename, DevicesApplied, EjectRequest,
+    EreadersChanged, EreadersReloaded, ServiceRequest, ServiceSynced, SyncApplied, SyncLoadRequest,
+    SyncLoaded, SyncPreviewReply, SyncPreviewRequest, SyncState,
 };
 
 use std::path::PathBuf;

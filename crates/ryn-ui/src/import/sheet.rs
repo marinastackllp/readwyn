@@ -215,7 +215,7 @@ impl LibraryWindow {
             let Some(folder) = folders.pop() else { return };
             let remember = folder.clone();
             view.store_change(
-                Step::quiet("import-folder", &remember),
+                Step::quiet("import-folder", Place::App, &remember),
                 |reason| ryn_text::text!("sync-folder-access-not-saved", reason = reason),
                 cx,
                 Touched::folder_access(),
@@ -292,7 +292,11 @@ impl LibraryWindow {
             _ => Default::default(),
         };
         self.call_result(
-            Some(Step::of(ryn_text::text!("import-starting"), started)),
+            Some(Step::of(
+                ryn_text::text!("import-starting"),
+                self.state.place_of_computer(),
+                started,
+            )),
             cx,
             move |backend| {
                 held.run_then(backend, |backend| {

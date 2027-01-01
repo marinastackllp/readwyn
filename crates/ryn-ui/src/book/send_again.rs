@@ -88,8 +88,9 @@ impl LibraryWindow {
         self.call(
             Some(copy_step(
                 busy,
-                &request.copy.target,
-                Some(&request.copy.mount),
+                self.state.place_of(&request.copy.target.library),
+                request.copy.target.book,
+                Some(request.copy.identity()),
             )),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,

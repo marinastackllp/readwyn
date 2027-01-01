@@ -25,6 +25,7 @@ mod notebook;
 mod notebook_fresh_highlights;
 mod notebook_typed_notes;
 mod place_not_stored;
+mod places_of_failures;
 mod quit_by_the_system;
 mod quit_check_and_each_field;
 mod quit_check_and_then_the_app_goes_on;

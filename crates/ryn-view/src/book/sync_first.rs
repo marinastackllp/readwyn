@@ -6,6 +6,7 @@ use ryn_api::{
 
 use super::state::BookTarget;
 use crate::state::ViewState;
+use crate::sync::DeviceIdentity;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceCopy {
@@ -17,6 +18,12 @@ pub struct DeviceCopy {
     /// its alert named.
     pub other_program: bool,
     pub stays: bool,
+}
+
+impl DeviceCopy {
+    pub fn identity(&self) -> DeviceIdentity {
+        DeviceIdentity::of(self.key.as_deref(), &self.mount)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

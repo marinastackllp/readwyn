@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui::Modifiers;
@@ -328,7 +329,11 @@ impl LibraryWindow {
             let began = writes.now();
             let to_load = (target.clone(), draft.clone());
             view.call_in(
-                Some(Step::of(text!("many-reading"), &target)),
+                Some(Step::of(
+                    text!("many-reading"),
+                    view.state.place_of(&target.library),
+                    target.sorted_books(),
+                )),
                 |reason| ryn_text::text!("many-details-not-loaded", reason = reason),
                 window,
                 cx,
@@ -605,11 +610,13 @@ impl LibraryWindow {
         // The user can open a sheet for these books again before the call begins.
         let writing = Written::Books(request.books.clone());
         let writing = self.state.book.detail_writes.begin(writing);
+        let step = Step::of(
+            text!("many-saving"),
+            self.state.place_of(&request.library),
+            request.books.iter().copied().collect::<BTreeSet<_>>(),
+        );
         self.call_result(
-            Some(Step::of(
-                text!("many-saving"),
-                (&request.library, &request.books),
-            )),
+            Some(step),
             cx,
             move |backend| {
                 let _writing = writing;

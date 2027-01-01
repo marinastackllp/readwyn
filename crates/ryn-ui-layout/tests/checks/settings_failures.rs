@@ -46,7 +46,10 @@ fn choose_wide_margins(view: &Settings, vcx: &mut VisualTestContext) {
 fn refuse(view: &Settings, vcx: &mut VisualTestContext, failures: &[&str]) {
     view.update(vcx, |v, cx| {
         for failure in failures {
-            let tried = v.state.notices.begin(Setting::Voice(failure));
+            let tried = v
+                .state
+                .notices
+                .begin(Setting::Voice(failure).of_this_computer());
             tried.refused(failure);
         }
         cx.notify();

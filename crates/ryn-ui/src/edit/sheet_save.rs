@@ -63,7 +63,8 @@ impl LibraryWindow {
         self.call_result(
             Some(Step::of(
                 text!("edit-saving"),
-                (&request.library, request.book),
+                self.state.place_of(&request.library),
+                request.book,
             )),
             cx,
             move |backend| {

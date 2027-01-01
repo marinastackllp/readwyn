@@ -1,4 +1,5 @@
 use ryn_api::{Accent, Scheme};
+use ryn_view::failure::Place;
 
 use super::*;
 use crate::app_icon;
@@ -200,7 +201,12 @@ impl SettingsWindow {
 }
 
 pub(crate) fn appearance_try(before: &Appearance, now: &Appearance) -> Try {
-    Try::of_fields("appearance", &stored_fields(before), stored_fields(now))
+    Try::of_fields(
+        "appearance",
+        Place::App,
+        &stored_fields(before),
+        stored_fields(now),
+    )
 }
 
 fn theme_picture(t: &Theme, scheme: Scheme, accent: Accent, on: bool) -> Div {

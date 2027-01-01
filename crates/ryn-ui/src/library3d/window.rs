@@ -1,3 +1,4 @@
+use ryn_view::failure::Place;
 use std::time::{Duration, Instant};
 
 use gpui::{AppContext, Context, Entity, WeakEntity, Window};
@@ -189,7 +190,7 @@ impl LibraryWindow {
         store: OpenStore<ApiResult<()>>,
         cx: &mut Context<Self>,
     ) {
-        let step = Step::quiet("materials", tier);
+        let step = Step::quiet("materials", Place::App, tier);
         self.store_result_before_quit(step, cx, store, move |view, started, cx| {
             let error = started.clone().err();
             let has_reason = asked_by

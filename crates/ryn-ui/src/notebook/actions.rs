@@ -167,7 +167,11 @@ impl LibraryWindow {
         let Some(request) = self.begin_remove_words(index, cx) else {
             return;
         };
-        let step = Step::quiet("words-removal", &request.terms);
+        let step = Step::quiet(
+            "words-removal",
+            self.state.place_of_computer(),
+            &request.terms,
+        );
         let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
         let window = window.window_handle();
         self.store_before_quit(step, already_said, cx, store, move |view, (), cx| {

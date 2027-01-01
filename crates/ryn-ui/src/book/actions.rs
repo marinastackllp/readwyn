@@ -3,6 +3,7 @@ use ryn_view::book::{
     BookChange, BookTarget, DetailLoaded, FieldChangeApplied, FieldChangeRequest, UndoDelete,
 };
 use ryn_view::failure::already_said;
+use ryn_view::sync::DeviceIdentity;
 
 use crate::window::prelude::*;
 
@@ -67,14 +68,20 @@ pub(crate) struct AnnotationsDialog {
 }
 
 /// The same copy can need a sync first at its second try.
-pub(crate) fn copy_step(line: &str, target: &BookTarget, device: Option<&PathBuf>) -> Step {
-    Step::quiet("copy-to-device", (target, device)).with_line(line)
+pub(crate) fn copy_step(
+    line: &str,
+    place: Place,
+    book: BookId,
+    device: Option<DeviceIdentity>,
+) -> Step {
+    Step::quiet("copy-to-device", place, (book, device)).with_line(line)
 }
 
-fn delete_step(shown: &UndoDelete) -> Step {
+fn delete_step(place: Place, shown: &UndoDelete) -> Step {
     Step::of(
         ryn_text::text!("book-deleting-highlight"),
-        (&shown.target, &shown.annotation.id),
+        place,
+        (shown.target.book, &shown.annotation.id),
     )
 }
 
@@ -417,7 +424,11 @@ impl LibraryWindow {
         };
         let shown = self.state.book.dialog_annotation(index);
         let shown = shown.and_then(|annotation| annotation.note.clone());
-        let step = Step::of(ryn_text::text!("book-saving-note"), (&target, &id));
+        let step = Step::of(
+            ryn_text::text!("book-saving-note"),
+            self.state.place_of(&target.library),
+            (target.book, &id),
+        );
         let store = crate::shared::unsaved_notes(cx)
             .book_page_note(target, edit, opened)
             .over_page(shown)
@@ -467,7 +478,7 @@ impl LibraryWindow {
         let Some(shown) = self.shown_highlight(index) else {
             return;
         };
-        let step = delete_step(&shown);
+        let step = delete_step(self.state.place_of(&shown.target.library), &shown);
         let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
         let window = window.window_handle();
         self.store_before_quit(step, already_said, cx, store, move |view, undo, cx| {
@@ -725,7 +736,11 @@ impl LibraryWindow {
             return;
         };
         self.call(
-            Some(Step::of(busy, &target)),
+            Some(Step::of(
+                busy,
+                self.state.place_of(&target.library),
+                target.book,
+            )),
             failed,
             cx,
             move |backend| work(backend, &target),
@@ -924,7 +939,11 @@ impl LibraryWindow {
         };
         cx.notify();
         self.call(
-            Some(Step::of(ryn_text::text!("book-sending-progress"), &request)),
+            Some(Step::of(
+                ryn_text::text!("book-sending-progress"),
+                self.state.place_of(&request.target.library),
+                &request,
+            )),
             |reason| ryn_text::text!("book-progress-not-sent", reason = reason),
             cx,
             {
@@ -939,8 +958,9 @@ impl LibraryWindow {
         let device = self.state.sync.device();
         copy_step(
             ryn_text::text!("book-copying-to-device"),
-            target,
-            device.map(|device| &device.mount_point),
+            self.state.place_of(&target.library),
+            target.book,
+            device.map(|device| DeviceIdentity::of(device.key.as_deref(), &device.mount_point)),
         )
     }
 
@@ -1007,7 +1027,7 @@ impl LibraryWindow {
             cx,
         );
         if let Some(entry) = self.desk.held.iter_mut().find(|entry| entry.id == id) {
-            entry.step = Step::quiet("removal", (&library, &books));
+            entry.step = Step::quiet("removal", self.state.place_of(&library), &books);
             entry.touched = Touched::whole_books(&library, books);
             entry.removes_from = Some(library);
         }
@@ -1018,7 +1038,11 @@ impl LibraryWindow {
             return;
         };
         let asked = target.clone();
-        let step = Step::of(ryn_text::text!("book-keeping-offline"), &target);
+        let step = Step::of(
+            ryn_text::text!("book-keeping-offline"),
+            self.state.place_of(&target.library),
+            target.book,
+        );
         let work = move |backend: &dyn Backend| {
             ryn_view::book::actions::set_available_offline(backend, &target, on)
         };

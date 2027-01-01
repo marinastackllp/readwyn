@@ -51,7 +51,7 @@ impl LibraryWindow {
         let (id, out) = self.state.notices.held.hold(text);
         self.desk.held.push(HeldEntry {
             id,
-            step: Step::quiet("held", id),
+            step: Step::quiet("held", Place::App, id),
             removes_from: None,
             touched: Touched::default(),
             run: Box::new(run),

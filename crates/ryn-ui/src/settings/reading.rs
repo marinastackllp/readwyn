@@ -1,4 +1,5 @@
 use ryn_api::{PageTheme, PageTurn};
+use ryn_view::failure::Place;
 
 use ryn_view::reader::text::{size_number, stepped_size};
 use ryn_view::reader::turn::less_motion_fades;
@@ -33,7 +34,12 @@ impl Render for DictionaryGhost {
 }
 
 pub(crate) fn reader_try(before: &ReaderSettings, now: &ReaderSettings) -> Try {
-    Try::of_fields("reader", &stored_fields(before), stored_fields(now))
+    Try::of_fields(
+        "reader",
+        Place::App,
+        &stored_fields(before),
+        stored_fields(now),
+    )
 }
 
 impl SettingsWindow {

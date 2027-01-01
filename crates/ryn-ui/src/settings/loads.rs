@@ -2,10 +2,10 @@ use std::sync::atomic::Ordering;
 
 use gpui::Context;
 use ryn_api::{ApiResult, Backend};
-use ryn_view::failure::{Try, already_said, not_done};
+use ryn_view::failure::{already_said, not_done};
 use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::reader::place::setting_not_saved;
-use ryn_view::settings::notices::OpenTry;
+use ryn_view::settings::notices::{OpenTry, Tried};
 use ryn_view::store_order::{StoreOrder, StoreTurn};
 
 use super::SettingsWindow;
@@ -93,7 +93,7 @@ impl SettingsWindow {
     /// [`Self::change`].
     pub(super) fn call<T: Send + 'static>(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         failed: impl FnOnce(&str) -> String + Send + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
@@ -105,7 +105,7 @@ impl SettingsWindow {
     /// If Settings closes before the end, the windows get the change of `told`, or the failure.
     pub(super) fn call_and_tell<T: Send + 'static>(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         failed: impl FnOnce(&str) -> String + Send + 'static,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
@@ -126,7 +126,8 @@ impl SettingsWindow {
         );
     }
 
-    pub(super) fn begin_try(&self, tried: impl Into<Try>) -> OpenTry {
+    pub(super) fn begin_try(&self, tried: impl Tried) -> OpenTry {
+        let tried = tried.at(&self.state.connection);
         self.state.notices.begin(tried)
     }
 
@@ -154,7 +155,7 @@ impl SettingsWindow {
 
     pub(super) fn change<T: Send + 'static>(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         touched: Touched,
         told: Option<Change>,
         cx: &mut Context<Self>,
@@ -181,7 +182,7 @@ impl SettingsWindow {
     /// The `store` puts the sentence of what was not done on its error.
     pub(super) fn run_store<T: Send + 'static>(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         store: OpenStore<ApiResult<T>>,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -202,7 +203,7 @@ impl SettingsWindow {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn store(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         touched: Touched,
         turn: StoreTurn,
         told: Option<Change>,
@@ -241,7 +242,7 @@ impl SettingsWindow {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn save(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         touched: Touched,
         turn: StoreTurn,
         told: Option<Change>,

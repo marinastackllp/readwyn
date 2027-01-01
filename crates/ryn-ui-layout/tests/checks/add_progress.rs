@@ -128,7 +128,7 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     update(&view, vcx, |v, _, cx| {
         v.add_files(home.clone(), vec![PathBuf::from("/books/walden.epub")], cx);
         v.add_files(home.clone(), vec![PathBuf::from("/books/emma.epub")], cx);
-        v.state.begin_call(adding);
+        v.state.begin_call(adding.map(app_step));
         v.state.begin_add(&home);
     });
     assert_eq!(*adds.lock().unwrap(), 2);
@@ -151,7 +151,7 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
 
     update(&view, vcx, |v, _, cx| {
         v.state.end_add();
-        v.state.end_call(adding);
+        v.state.end_call(adding.map(app_step));
         cx.notify();
     });
     vcx.executor()
@@ -193,7 +193,7 @@ fn the_result_of_a_run_waits_for_a_longer_run_and_an_error_shows_at_once() {
     };
     let adding = Some(ryn_text::text!("import-adding-books"));
     update(&view, vcx, |v, _, _| {
-        v.state.begin_call(adding);
+        v.state.begin_call(adding.map(app_step));
         v.state.begin_add(&LibraryId("home".into()));
     });
     redraw(vcx);
@@ -216,7 +216,7 @@ fn the_result_of_a_run_waits_for_a_longer_run_and_an_error_shows_at_once() {
 
     update(&view, vcx, |v, _, cx| {
         v.state.end_add();
-        v.state.end_call(adding);
+        v.state.end_call(adding.map(app_step));
         v.refresh(cx);
     });
     assert!(toast(vcx).starts_with("No books added."), "{}", toast(vcx));
@@ -234,11 +234,11 @@ fn the_line_of_another_action_shows_in_place_of_the_count() {
     let copying = Some(ryn_text::text!("book-copying-to-device"));
     update(&view, vcx, |v, _, cx| {
         v.state
-            .begin_call(Some(ryn_text::text!("import-adding-books")));
+            .begin_call(Some(app_step(ryn_text::text!("import-adding-books"))));
         v.state.begin_add(&LibraryId("home".into()));
         let poll = v.state.add_poll().expect("a run goes on");
         v.state.apply_add_progress(&poll, Some(two_of_twelve()));
-        v.state.begin_call(copying);
+        v.state.begin_call(copying.map(app_step));
         cx.notify();
     });
     let said = names_of_role(vcx, Role::Status);
@@ -246,7 +246,7 @@ fn the_line_of_another_action_shows_in_place_of_the_count() {
     assert!(vcx.debug_bounds("toast-meter").is_none());
 
     update(&view, vcx, |v, _, cx| {
-        v.state.end_call(copying);
+        v.state.end_call(copying.map(app_step));
         cx.notify();
     });
     let said = names_of_role(vcx, Role::Status);

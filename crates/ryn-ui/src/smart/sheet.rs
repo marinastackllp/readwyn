@@ -332,9 +332,10 @@ impl LibraryWindow {
         };
         let made = request.makes_shelf();
         let asked = request.sheet;
+        let place = self.state.place_of(&request.library);
         let step = match &request.id {
-            Some(id) => Step::quiet("smart-shelf", (&request.library, id)),
-            None => Step::quiet("new-smart-shelf", (&request.library, asked)),
+            Some(id) => Step::quiet("smart-shelf", place, id),
+            None => Step::quiet("new-smart-shelf", place, asked),
         };
         let store = actions::begin_save_smart_shelf(&open_stores(cx), request);
         self.store_result_before_quit(step, cx, store, move |view, saved, cx| {
@@ -379,7 +380,7 @@ impl LibraryWindow {
         };
         let asked = request.sheet;
         let (shelf, name) = (request.shelf.clone(), request.name.clone());
-        let step = Step::quiet("shelf-name", (&request.library, &shelf));
+        let step = Step::quiet("shelf-name", self.state.place_of(&request.library), &shelf);
         let store = actions::begin_rename_shelf(&open_stores(cx), request);
         self.store_result_before_quit(step, cx, store, move |view, renamed, cx| {
             if view.end_smart_save(asked, renamed).is_some() {
@@ -402,7 +403,11 @@ impl LibraryWindow {
         };
         let removed = request.shelf.clone();
         let asked = request.sheet;
-        let step = Step::quiet("shelf-removal", (&request.library, &removed));
+        let step = Step::quiet(
+            "shelf-removal",
+            self.state.place_of(&request.library),
+            &removed,
+        );
         let store = actions::begin_delete_shelf(&open_stores(cx), request);
         self.store_before_quit(step, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
@@ -431,7 +436,11 @@ impl LibraryWindow {
         };
         let removed = request.id.clone();
         let asked = request.sheet;
-        let step = Step::quiet("smart-shelf-removal", (&request.library, &removed));
+        let step = Step::quiet(
+            "smart-shelf-removal",
+            self.state.place_of(&request.library),
+            &removed,
+        );
         let store = actions::begin_delete_smart_shelf(&open_stores(cx), request);
         self.store_before_quit(step, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {

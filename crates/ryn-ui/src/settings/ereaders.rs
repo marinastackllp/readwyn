@@ -1,6 +1,8 @@
 use crate::sheet::SyncFirstAnswer;
 use ryn_api::devices::KnownDevice;
+use ryn_view::failure::Place;
 use ryn_view::settings::backups::{self, BackupRow};
+use ryn_view::sync::DeviceIdentity;
 
 use super::*;
 
@@ -25,7 +27,7 @@ pub(crate) fn device_options_try(
         Some(key) => format!("device-options-of-{key:?}"),
         None => "device-options".to_owned(),
     };
-    Try::of_fields(&of, &stored_fields(before), stored_fields(now))
+    Try::of_fields(&of, Place::App, &stored_fields(before), stored_fields(now))
 }
 
 impl SettingsWindow {
@@ -578,7 +580,9 @@ impl SettingsWindow {
         };
         window.focus(&self.focus);
         let asked = request.clone();
-        let tried = self.begin_try(Setting::Restore(&request.backup));
+        let target = &request.target;
+        let device = DeviceIdentity::of(target.key.as_deref(), &target.mount);
+        let tried = self.begin_try(Setting::Restore(&request.backup, device));
         let closed = tried.clone();
         self.run_past_close(
             cx,

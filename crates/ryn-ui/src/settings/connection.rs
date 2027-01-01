@@ -6,7 +6,7 @@ use crate::background;
 impl SettingsWindow {
     fn switch(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<Connection> + Send + 'static,
         done: impl FnOnce(&mut Self, Option<Connection>, &mut Context<Self>) + 'static,

@@ -29,7 +29,7 @@ impl LibraryWindow {
             return;
         };
         self.store_change(
-            Step::quiet("access-request", level),
+            Step::quiet("access-request", self.state.place_of_computer(), level),
             |reason| ryn_text::text!("server-request-not-sent", reason = reason),
             cx,
             Touched::default(),
@@ -206,7 +206,6 @@ impl LibraryWindow {
                     let open = view.reader.is_some() || view.comic.is_some() || view.edit.is_some();
                     let started = view.session.started;
                     let given = view.state.notices.given;
-                    let shown = view.state.notices.message.clone();
                     if let Some(version) = &found.version {
                         if let Some(reader) = &view.reader {
                             reader.update(cx, |reader, cx| reader.follow(version, cx));
@@ -218,8 +217,6 @@ impl LibraryWindow {
                     let follow_up = view.state.apply_poll(found, open, started);
                     if view.state.notices.given != given {
                         view.message_shown(cx);
-                    }
-                    if view.state.notices.message != shown {
                         cx.notify();
                     }
                     if let VersionStep::Reload { load_detail } = follow_up.version {
@@ -322,8 +319,9 @@ impl LibraryWindow {
     }
 
     pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
+        let line = ryn_text::text!("server-connecting");
         self.call(
-            Some(ryn_text::text!("server-connecting").into()),
+            Some(Step::only(line, Place::App).with_line(line)),
             |reason| ryn_text::text!("server-not-connected", reason = reason),
             cx,
             ryn_view::server::actions::try_again,
@@ -347,7 +345,7 @@ impl LibraryWindow {
             held.run_then(backend, ryn_view::server::actions::use_this_mac)
         });
         self.store_result_before_quit(
-            Step::only("server-switch"),
+            Step::only("server-switch", Place::App),
             cx,
             store,
             |view, switched, cx| {
@@ -380,7 +378,7 @@ impl LibraryWindow {
         allow: bool,
         cx: &mut Context<Self>,
     ) {
-        let step = Step::quiet("pair-answer", &id);
+        let step = Step::quiet("pair-answer", Place::App, &id);
         let answer = self.state.server.pair_answer(id, at, allow);
         self.store_change(
             step,

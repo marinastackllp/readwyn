@@ -1519,7 +1519,7 @@ impl SettingsWindow {
 
     pub(super) fn server_call(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
@@ -1567,7 +1567,7 @@ impl SettingsWindow {
     /// shown one.
     pub(super) fn answer_call(
         &mut self,
-        tried: impl Into<Try>,
+        tried: impl Tried,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {

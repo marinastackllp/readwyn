@@ -2,7 +2,7 @@ use ryn_api::health::DetailField;
 use ryn_api::{ApiResult, Connection};
 
 use super::toggle_field;
-use crate::failure::{Try, not_done};
+use crate::failure::{Place, Try, not_done};
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::reader::place::setting_not_saved;
 use crate::state::ViewState;
@@ -132,7 +132,9 @@ impl SaveFieldsRequest {
             let value = |field| (format!(".{field:?}"), fields.contains(&field).to_string());
             DetailField::ALL.into_iter().map(value).collect()
         };
-        Try::of_fields("health-fields", &values(&self.before), values(&self.fields))
+        let place = Place::computer(&self.server);
+        let (before, now) = (values(&self.before), values(&self.fields));
+        Try::of_fields("health-fields", place, &before, now)
     }
 }
 

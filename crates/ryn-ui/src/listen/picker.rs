@@ -164,18 +164,12 @@ impl VoicePickerSheet {
         if let Some(pack) = self.picker.confirm_removal() {
             let call = ConfirmCall::RemoveVoicePack(pack.clone());
             let store = listen::begin_remove_pack(&open_stores(cx), pack);
-            self.speak_store(Setting::Confirmed(&call), store, cx);
+            self.speak_store(Setting::Confirmed(&call).of_this_computer(), store, cx);
         }
         cx.notify();
     }
 
-    fn speak_store(
-        &mut self,
-        tried: impl Into<Try>,
-        store: OpenStore<ApiResult<()>>,
-        cx: &mut Context<Self>,
-    ) {
-        let tried = tried.into();
+    fn speak_store(&mut self, tried: Try, store: OpenStore<ApiResult<()>>, cx: &mut Context<Self>) {
         let of_settings = settings_notices(cx).begin(tried.clone());
         let closed = of_settings.clone();
         self.failure = None;
@@ -478,7 +472,7 @@ impl VoicePickerSheet {
     pub(crate) fn choose(&mut self, voice: String, cx: &mut Context<Self>) {
         self.picker.point_at(&voice);
         let language = self.picker.language.clone();
-        let tried = Try::from(Setting::Voice(&language));
+        let tried = Setting::Voice(&language).of_this_computer();
         let store = listen::begin_choose_voice(&open_stores(cx), language, voice);
         self.speak_store(tried, store, cx);
         cx.notify();

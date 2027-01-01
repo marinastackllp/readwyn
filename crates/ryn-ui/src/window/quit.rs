@@ -635,7 +635,7 @@ impl LibraryWindow {
         window.focus(&self.focus.main);
         let busy = text!("window-quit-stopping-import");
         self.call_result(
-            Some(busy.into()),
+            Some(Step::only(busy, Place::App).with_line(busy)),
             cx,
             move |backend| quit::stop_imports_for_quit(backend, &std::thread::sleep),
             // Not in this update: `may_go_on` updates the window.

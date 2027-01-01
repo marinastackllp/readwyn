@@ -144,7 +144,10 @@ fn a_new_try_of_a_step_ends_only_the_failure_of_that_step() {
 fn after_a_mark(fix_works: bool) -> (ViewState, String) {
     let mut state = ViewState::default();
     let saving = ryn_text::text!("health-screen-saving");
-    let (mark, fix) = (Step::of(saving, "mark"), Step::of(saving, "fix"));
+    let (mark, fix) = (
+        Step::of(saving, Place::App, "mark"),
+        Step::of(saving, Place::App, "fix"),
+    );
     let not_marked = |reason: &str| ryn_text::text!("health-mark-not-changed", reason = reason);
     state.begin_call(Some(mark.clone()));
     let full = Err(ApiError::other("The disk is full."));
@@ -167,7 +170,10 @@ fn after_a_mark(fix_works: bool) -> (ViewState, String) {
 #[test]
 fn a_new_try_that_works_ends_its_failure_without_a_message_or_with_one_that_waits() {
     for waits in [false, true] {
-        for step in [Step::of("Copying", 1), Step::quiet("rating", 1)] {
+        for step in [
+            Step::of("Copying", Place::App, 1),
+            Step::quiet("rating", Place::App, 1),
+        ] {
             let mut state = ViewState::default();
             for works in [false, true] {
                 state.notices.begin_busy("Syncing");

@@ -98,7 +98,7 @@ fn the_wait_of_stop_and_quit_shows_over_a_book() {
     let (view, vcx) = in_a_book(&mut cx);
     update(&view, vcx, |v, _, cx| {
         v.state.quit.stopping = true;
-        v.state.begin_call(Some("Stopping the import"));
+        v.state.begin_call(Some(app_step("Stopping the import")));
         cx.notify();
     });
     let nodes = tree(vcx);

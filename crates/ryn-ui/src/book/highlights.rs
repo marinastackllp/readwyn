@@ -791,7 +791,11 @@ impl LibraryWindow {
         };
         let said = ryn_view::book::highlights::colour_saved(colour);
         let stores = open_stores(cx);
-        let step = Step::quiet("highlight-colour", (&target, &edit.id));
+        let step = Step::quiet(
+            "highlight-colour",
+            self.state.place_of(&target.library),
+            (target.book, &edit.id),
+        );
         let store = ryn_view::book::actions::begin_highlight_edit(&stores, &picked, target, edit);
         self.store_before_quit(step, already_said, cx, store, move |view, _, cx| {
             view.say_in_highlights(said, cx);
@@ -911,7 +915,8 @@ impl LibraryWindow {
         self.store_result_before_quit(
             Step::of(
                 ryn_text::text!("book-restoring-highlight"),
-                (&undo.target, &undo.annotation.id),
+                self.state.place_of(&undo.target.library),
+                (undo.target.book, &undo.annotation.id),
             ),
             cx,
             store,

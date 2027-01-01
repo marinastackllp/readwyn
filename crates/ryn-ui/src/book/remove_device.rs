@@ -102,7 +102,8 @@ impl LibraryWindow {
             Some(
                 Step::quiet(
                     "remove-from-device",
-                    (&request.copy.target, &request.copy.mount),
+                    self.state.place_of(&request.copy.target.library),
+                    (request.copy.target.book, request.copy.identity()),
                 )
                 .with_line(busy),
             ),

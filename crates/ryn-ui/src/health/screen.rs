@@ -2,19 +2,17 @@ use std::rc::Rc;
 
 use gpui::ElementId;
 use ryn_api::health::{
-    AddAction, AddChoice, Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding,
-    FixRequest, MatchStrength, ProgressChoice,
+    Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding, FixRequest,
+    MatchStrength, ProgressChoice,
 };
 use ryn_view::health::{
-    self as view, AddReviewStep, FieldsSaved, FixSheet, HealthChanged, HealthSheet, HealthTab,
-    MergeSheet, SaveFieldsRequest, TallerCover,
+    self as view, FieldsSaved, FixSheet, HealthChanged, HealthSheet, HealthTab, MergeSheet,
+    SaveFieldsRequest, TallerCover,
 };
 
 use crate::window::late::AskedAt;
 use ryn_view::book::BookTarget;
 use ryn_view::health::actions;
-use ryn_view::opened::RunningAdd;
-use ryn_view::opened::actions::AddedFile;
 
 use crate::window::prelude::*;
 
@@ -160,7 +158,11 @@ impl LibraryWindow {
         let undo = request.clone();
         let store = actions::begin_not_duplicates(&open_stores(cx), request);
         self.store_before_quit(
-            Step::of(ryn_text::text!("health-screen-saving"), &undo),
+            Step::of(
+                ryn_text::text!("health-screen-saving"),
+                self.state.place_of(&undo.library),
+                &undo,
+            ),
             |reason| ryn_text::text!("health-mark-not-changed", reason = reason),
             cx,
             store,
@@ -180,7 +182,11 @@ impl LibraryWindow {
         self.drop_message_for_undo(cx);
         let store = actions::begin_undo_not_duplicates(&open_stores(cx), request.clone());
         self.store_result_before_quit(
-            Step::of(ryn_text::text!("health-screen-saving"), ("undo", &request)),
+            Step::of(
+                ryn_text::text!("health-screen-saving"),
+                self.state.place_of(&request.library),
+                ("undo", &request),
+            ),
             cx,
             store,
             move |view, result, cx| match result {
@@ -271,7 +277,8 @@ impl LibraryWindow {
         let (library, title) = (request.library.clone(), request.title.clone());
         let step = Step::of(
             ryn_text::text!("health-screen-merging"),
-            (&library, request.books()),
+            self.state.place_of(&library),
+            request.books(),
         );
         let store = actions::begin_merge(&open_stores(cx), request);
         self.store_result_before_quit(step, cx, store, move |view, merged, cx| match merged {
@@ -302,7 +309,7 @@ impl LibraryWindow {
         let Some(library) = self.library() else {
             return;
         };
-        let step = Step::quiet("finding", (&library, book, check));
+        let step = Step::quiet("finding", self.state.place_of(&library), (book, check));
         let store = actions::begin_ignore_finding(&open_stores(cx), library, book, check, ignored);
         self.store_before_quit(
             step,
@@ -374,7 +381,8 @@ impl LibraryWindow {
         let (library, count) = (request.library.clone(), request.changes.len());
         let step = Step::of(
             ryn_text::text!("health-screen-saving"),
-            (&library, &request.target),
+            self.state.place_of(&library),
+            &request.target,
         );
         let store = actions::begin_fix(&open_stores(cx), request);
         self.store_result_before_quit(step, cx, store, move |view, fixed, cx| match fixed {
@@ -427,7 +435,8 @@ impl LibraryWindow {
         self.call_in(
             Some(Step::of(
                 ryn_text::text!("health-screen-fetching-a-cover"),
-                (&library, book),
+                self.state.place_of(&library),
+                book,
             )),
             |reason| ryn_text::text!("health-cover-not-fetched", reason = reason),
             window,
@@ -512,104 +521,6 @@ impl LibraryWindow {
                 },
             );
         });
-    }
-
-    pub fn open_add_review(&mut self, report: &ryn_api::AddReport, cx: &mut Context<Self>) {
-        let Some(library) = self.state.library.current.clone() else {
-            return;
-        };
-        if self.state.health.open_add_review(report, library, false) {
-            cx.notify();
-        }
-    }
-
-    pub fn choose_add_action(&mut self, index: usize, action: AddAction, cx: &mut Context<Self>) {
-        if self.state.health.choose_add_action(index, action) {
-            cx.notify();
-        }
-    }
-
-    pub fn skip_all(&mut self, cx: &mut Context<Self>) {
-        if let Some(library) = self.state.skip_add_review()
-            && let Some(file) = self.shown_file(cx)
-        {
-            self.reader_review_done(file, library, None, cx);
-        }
-        cx.notify();
-    }
-
-    fn apply_file_review(
-        &mut self,
-        library: LibraryId,
-        choices: Vec<AddChoice>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(RunningAdd { file, place, .. }) = self.begin_file_add(cx) else {
-            return;
-        };
-        let (file, target) = (file.id, library.clone());
-        let stores = open_stores(cx);
-        self.call(
-            None,
-            |reason| ryn_text::text!("opened-add-failed", reason = reason),
-            cx,
-            move |backend| {
-                ryn_view::health::actions::apply_file_review(
-                    backend, &target, &choices, &stores, &place,
-                )
-            },
-            move |view, added, cx| match added {
-                Ok(AddedFile { report, place }) => {
-                    view.reader_review_done(file, library, Some(&report), cx);
-                    view.say_place_not_stored(place, cx);
-                }
-                Err(message) => view.add_failed(file, &message, cx),
-            },
-        );
-    }
-
-    pub fn apply_add_review(&mut self, cx: &mut Context<Self>) {
-        let (library, choices) = match self.state.add_review_step() {
-            AddReviewStep::Nothing => return,
-            AddReviewStep::Skipped { file } => {
-                if let Some(library) = file
-                    && let Some(file) = self.shown_file(cx)
-                {
-                    self.reader_review_done(file, library, None, cx);
-                }
-                cx.notify();
-                return;
-            }
-            AddReviewStep::File { library, choices } => {
-                self.apply_file_review(library, choices, cx);
-                return;
-            }
-            AddReviewStep::Books { library, choices } => (library, choices),
-        };
-        let target = library.clone();
-        let asked = library.clone();
-        let files: Vec<_> = choices.iter().map(|choice| &choice.path).collect();
-        let step = Step::of(
-            ryn_text::text!("health-screen-adding-books"),
-            (&library, files),
-        );
-        self.add_call(
-            &target,
-            step,
-            cx,
-            move |backend| ryn_view::health::actions::apply_add_review(backend, &library, &choices),
-            move |view, report, cx| {
-                let applied = view.state.apply_add_review(&report, &asked);
-                if applied.clear_search {
-                    view.inputs
-                        .search
-                        .update(cx, |input, cx| input.set_text("", cx));
-                }
-                if applied.refresh {
-                    view.refresh(cx);
-                }
-            },
-        );
     }
 
     pub(crate) fn render_health(

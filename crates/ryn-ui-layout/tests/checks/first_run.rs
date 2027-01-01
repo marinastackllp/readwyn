@@ -253,13 +253,13 @@ fn add_books_lets_go_of_the_focus_while_the_add_runs() {
     assert!(on_add_books(vcx), "{:?}", focused(vcx));
     update(&view, vcx, |v, _, cx| {
         v.state
-            .begin_call(Some(ryn_text::text!("import-adding-books")));
+            .begin_call(Some(app_step(ryn_text::text!("import-adding-books"))));
         cx.notify();
     });
     assert!(!on_add_books(vcx), "{:?}", focused(vcx));
     update(&view, vcx, |v, _, cx| {
         let _ = v.state.finish_call::<()>(
-            Some(ryn_text::text!("import-adding-books")),
+            Some(app_step(ryn_text::text!("import-adding-books"))),
             already_said,
             Err(ApiError::other("The file is no book.")),
         );
