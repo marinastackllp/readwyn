@@ -14,6 +14,7 @@ use ryn_formats::{BookText, FormatError};
 use ryn_store::{DeviceTime, Event, ReadingState, StatsSession, Store, StoredFormat};
 
 use ryn_host::Host;
+use ryn_host::reading::ordered_progress_events;
 use ryn_host::store::reading_state;
 use ryn_text::text;
 
@@ -781,15 +782,15 @@ pub(crate) fn events(
     // comes after the place of the kept book.
     if let Some(p) = first_with(&kept, &others, |s| s.percent_read.is_some()) {
         let at = p.state.progress_at.unwrap_or(now);
-        events.push(Event::ProgressRecorded {
-            book: keep,
-            percent: p.state.percent_read.unwrap_or_default(),
-            at: own_place
-                .filter(|_| taken.is_none())
-                .map_or(at, |place| at.max(just_after(place))),
-            source: p.state.progress_source.clone(),
-            undated: p.state.last_read.is_none(),
-        });
+        let at = own_place
+            .filter(|_| taken.is_none())
+            .map_or(at, |place| at.max(just_after(place)));
+        events.extend(ordered_progress_events(
+            (keep, p.state.percent_read.unwrap_or_default()),
+            p.state.progress_source.as_deref(),
+            p.state.last_read,
+            at,
+        ));
     }
     if let Some(percent) = replaced
         && let Some(place) = taken.or(own_place)

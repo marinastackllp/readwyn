@@ -2187,6 +2187,37 @@ fn a_page_turn_in_a_reader_that_was_open_during_a_sync_decides_again() {
 }
 
 #[test]
+fn a_merge_after_a_sync_keeps_the_last_read_date_and_the_progress() {
+    let text = crate::support::copies::paragraphs("lighthouse", 12);
+    for read_at in KOBO_DATES {
+        for kept_has_a_place in [false, true] {
+            let book = PlacedBook::at(0.0);
+            let (env, lib) = (&book.env, &book.lib);
+            book.read_on_kobo(40, read_at);
+            env.sync(lib, SyncDirection::FromDevice);
+            let synced = book.row();
+            let kept = env.added_text(lib, "Dune copy", &text, 3);
+            if kept_has_a_place {
+                env.read_to(lib, kept, 0, 0);
+            }
+            env.merge(lib, kept, PlacedBook::DUNE, None);
+            let row = env.core.book(lib, kept).unwrap().row;
+            assert_eq!(
+                (row.percent_read, row.last_read),
+                (Some(40.0), synced.last_read),
+                "{read_at:?}, {kept_has_a_place}"
+            );
+            let reader = env.core.open_reader(lib, kept).unwrap();
+            let place = reader.position.as_ref().unwrap();
+            let chapter = reader.chapter_index(&place.chapter).unwrap() as u32;
+            let lengths = &reader.chapter_lengths;
+            let opened = ryn_api::reading_place::share_at(lengths, chapter, place.offset) * 100.0;
+            assert!((opened - 40.0).abs() < 1.0, "{read_at:?}: {opened}");
+        }
+    }
+}
+
+#[test]
 fn an_older_progress_of_a_kobo_starts_unticked_and_then_changes_nothing() {
     let book = PlacedBook::at(0.5);
     let before = book.row();
