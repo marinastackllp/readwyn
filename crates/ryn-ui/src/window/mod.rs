@@ -516,7 +516,7 @@ impl LibraryWindow {
 
     /// As [`Self::store_result`], and a quit waits for the reply: if the library refuses the store,
     /// only an open app can tell the user.
-    pub(crate) fn store_before_quit<T: Send + 'static>(
+    pub(crate) fn store_result_before_quit<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
         cx: &mut Context<Self>,
@@ -531,6 +531,36 @@ impl LibraryWindow {
             move |backend| run.run_with_older(backend),
             move |view, (), cx| view.awaited_store_ended(&store, cx),
         );
+    }
+
+    /// As [`Self::store`], and a quit waits for the reply.
+    pub(crate) fn store_before_quit<T: Send + 'static>(
+        &mut self,
+        busy: Option<&str>,
+        failed: impl FnOnce(&str) -> String + 'static,
+        cx: &mut Context<Self>,
+        store: OpenStore<ApiResult<T>>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.store_result_before_quit(busy, cx, store, move |view, reply, cx| match reply {
+            Ok(value) => done(view, value, cx),
+            Err(error) => view.state.notices.failure(error, failed),
+        });
+    }
+
+    /// For the reply of a store that a quit waits for: the check of the quit already updates the
+    /// window.
+    pub(crate) fn after_update_in(
+        window: gpui::AnyWindowHandle,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let view = cx.entity();
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                view.update(cx, |view, cx| then(view, window, cx))
+            });
+        });
     }
 
     pub(crate) fn store_in<T: Send + 'static>(

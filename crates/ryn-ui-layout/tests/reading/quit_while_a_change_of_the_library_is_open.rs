@@ -138,19 +138,20 @@ fn the_end_of_the_app_stores_a_change_of_the_words() {
     ]);
 }
 
+pub fn library_with_shelves() -> Fake {
+    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    fake.facets.shelves = vec![value("Victorian", 18)];
+    fake.facets.smart_shelves = vec![short_reads()];
+    fake
+}
+
 #[test]
 fn the_end_of_the_app_stores_a_change_of_a_shelf() {
-    fn library() -> Fake {
-        let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-        fake.facets.shelves = vec![value("Victorian", 18)];
-        fake.facets.smart_shelves = vec![short_reads()];
-        fake
-    }
     each_ends_with_its_store_one_time(&[
         (
             "a new smart shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.smart_saved, |saved| saved.1.clone());
                 let form: Act = |v, cx| {
                     v.open_smart_form(SmartForm::with("Soon", short_reads().rules), cx);
@@ -162,7 +163,7 @@ fn the_end_of_the_app_stores_a_change_of_a_shelf() {
         (
             "a deleted smart shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.smart_removed, String::clone);
                 let form: Act = |v, cx| v.edit_smart_shelf(&short_reads(), cx);
                 opened(cx, fake, stored, form, |v, cx| v.delete_smart_shelf(cx))
@@ -172,7 +173,7 @@ fn the_end_of_the_app_stores_a_change_of_a_shelf() {
         (
             "a renamed shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.shelves_renamed, |(_, name)| name.clone());
                 let form: Act = |v, cx| {
                     let mut form = SmartForm::of_hand_shelf("Victorian");
@@ -186,7 +187,7 @@ fn the_end_of_the_app_stores_a_change_of_a_shelf() {
         (
             "a deleted shelf",
             |cx| {
-                let fake = library();
+                let fake = library_with_shelves();
                 let stored = list_of(&fake.shelves_removed, String::clone);
                 let form: Act = |v, cx| v.edit_hand_shelf("Victorian", cx);
                 opened(cx, fake, stored, form, |v, cx| v.delete_smart_shelf(cx))

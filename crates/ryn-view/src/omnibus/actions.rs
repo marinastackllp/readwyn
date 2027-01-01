@@ -38,10 +38,13 @@ pub fn open_split(backend: &dyn Backend, request: &OpenSplitRequest) -> ApiResul
     backend.split_outline(&request.library, request.book)
 }
 
-pub fn split_now(
-    backend: &dyn Backend,
-    library: &LibraryId,
-    request: &SplitRequest,
-) -> ApiResult<SplitReport> {
-    backend.split_book(library, request)
+pub fn begin_split(
+    stores: &OpenStores,
+    library: LibraryId,
+    request: SplitRequest,
+) -> OpenStore<ApiResult<SplitReport>> {
+    let touched = Touched::whole_books(&library, [request.book]);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.split_book(&library, &request)
+    })
 }

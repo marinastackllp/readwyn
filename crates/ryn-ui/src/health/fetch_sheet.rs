@@ -225,7 +225,7 @@ impl LibraryWindow {
         window.focus(&self.focus.main);
         let stores = open_stores(cx);
         let store = ryn_view::health::actions::begin_save_details(&stores, &library, request);
-        self.store_before_quit(
+        self.store_result_before_quit(
             Some(ryn_text::text!("health-fetch-saving-the-details")),
             cx,
             store,

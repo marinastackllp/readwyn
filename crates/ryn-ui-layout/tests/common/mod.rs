@@ -764,6 +764,7 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("no {}", report.path.display()))
     }
     fn remove_audiobook(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no audiobook {}", book.0))
     }
     fn download_library_3d_materials(&self, tier: &str) -> ApiResult<()> {
@@ -791,6 +792,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn remove_smart_shelf(&self, _: &LibraryId, id: &str) -> ApiResult<()> {
+        self.saves()?;
         self.smart_removed.lock().unwrap().push(id.to_owned());
         Ok(())
     }
@@ -801,6 +803,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn remove_shelf(&self, _: &LibraryId, shelf: &str) -> ApiResult<()> {
+        self.saves()?;
         self.shelves_removed.lock().unwrap().push(shelf.to_owned());
         Ok(())
     }
@@ -1831,6 +1834,7 @@ impl ryn_api::PartialBackend for Fake {
             return unsupported();
         }
         wait_for_others(&self.slow_highlight);
+        self.saves()?;
         let on_edit = self.on_highlight_edit.lock().unwrap().clone();
         if let Some(on_edit) = on_edit {
             on_edit(id);
@@ -1929,6 +1933,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         wait_for_others(&self.slow_delete);
+        self.saves()?;
         if *self.delete_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -1948,6 +1953,7 @@ impl ryn_api::PartialBackend for Fake {
         annotation: &Annotation,
     ) -> ApiResult<()> {
         wait_for_others(&self.slow_restore);
+        self.saves()?;
         if *self.restore_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -2007,6 +2013,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn remove_words(&self, terms: &[String]) -> ApiResult<()> {
+        self.saves()?;
         self.stores_bookmark_or_word()?;
         self.removed_words
             .lock()
@@ -2177,6 +2184,7 @@ impl ryn_api::PartialBackend for Fake {
         check: ryn_api::health::Check,
         ignored: bool,
     ) -> ApiResult<()> {
+        self.saves()?;
         let list = if ignored {
             &self.ignored
         } else {
@@ -2198,6 +2206,7 @@ impl ryn_api::PartialBackend for Fake {
         self.saves()
     }
     fn set_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("not duplicates: {}", books.len()))
     }
     fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<AppliedFound> {

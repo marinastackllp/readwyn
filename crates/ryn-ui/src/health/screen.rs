@@ -158,7 +158,7 @@ impl LibraryWindow {
         };
         let undo = request.clone();
         let store = actions::begin_not_duplicates(&open_stores(cx), request);
-        self.store(
+        self.store_before_quit(
             Some(ryn_text::text!("health-screen-saving")),
             |reason| ryn_text::text!("health-mark-not-changed", reason = reason),
             cx,
@@ -178,7 +178,7 @@ impl LibraryWindow {
         };
         self.drop_message(cx);
         let store = actions::begin_undo_not_duplicates(&open_stores(cx), request.clone());
-        self.store_result(
+        self.store_result_before_quit(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
             store,
@@ -263,7 +263,7 @@ impl LibraryWindow {
         };
         let (library, title) = (request.library.clone(), request.title.clone());
         let store = actions::begin_merge(&open_stores(cx), request);
-        self.store_result(
+        self.store_result_before_quit(
             Some(ryn_text::text!("health-screen-merging")),
             cx,
             store,
@@ -297,7 +297,7 @@ impl LibraryWindow {
             return;
         };
         let store = actions::begin_ignore_finding(&open_stores(cx), library, book, check, ignored);
-        self.store(
+        self.store_before_quit(
             None,
             |reason| ryn_text::text!("health-finding-not-changed", reason = reason),
             cx,
@@ -369,7 +369,7 @@ impl LibraryWindow {
         };
         let (library, count) = (request.library.clone(), request.changes.len());
         let store = actions::begin_fix(&open_stores(cx), request);
-        self.store_result(
+        self.store_result_before_quit(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
             store,

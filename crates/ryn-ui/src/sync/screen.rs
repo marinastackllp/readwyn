@@ -304,7 +304,7 @@ impl LibraryWindow {
         };
         let asked = request.clone();
         let store = ryn_view::sync::actions::begin_rename_device(&open_stores(cx), request);
-        self.store_result(None, cx, store, move |view, result, cx| match result {
+        self.store_result_before_quit(None, cx, store, move |view, result, cx| match result {
             Ok(()) => crate::shared::publish(crate::shared::Change::Ereaders, cx),
             Err(error) => view.state.apply_rename_failed(&asked, error),
         });

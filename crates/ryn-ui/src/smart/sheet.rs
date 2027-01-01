@@ -333,7 +333,7 @@ impl LibraryWindow {
         let made = request.makes_shelf();
         let asked = request.sheet;
         let store = actions::begin_save_smart_shelf(&open_stores(cx), request);
-        self.store_result(None, cx, store, move |view, saved, cx| {
+        self.store_result_before_quit(None, cx, store, move |view, saved, cx| {
             if let Some(saved) = view.end_smart_save(asked, saved) {
                 view.state.library.apply_save_smart_shelf(&saved, made);
                 view.refresh(cx);
@@ -376,7 +376,7 @@ impl LibraryWindow {
         let asked = request.sheet;
         let (shelf, name) = (request.shelf.clone(), request.name.clone());
         let store = actions::begin_rename_shelf(&open_stores(cx), request);
-        self.store_result(None, cx, store, move |view, renamed, cx| {
+        self.store_result_before_quit(None, cx, store, move |view, renamed, cx| {
             if view.end_smart_save(asked, renamed).is_some() {
                 view.state.library.apply_rename_shelf(&shelf, &name);
                 view.refresh(cx);
@@ -398,7 +398,7 @@ impl LibraryWindow {
         let removed = request.shelf.clone();
         let asked = request.sheet;
         let store = actions::begin_delete_shelf(&open_stores(cx), request);
-        self.store(None, already_said, cx, store, move |view, (), cx| {
+        self.store_before_quit(None, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
                 view.smart = None;
                 view.focus.smart_focus_back = true;
@@ -426,7 +426,7 @@ impl LibraryWindow {
         let removed = request.id.clone();
         let asked = request.sheet;
         let store = actions::begin_delete_smart_shelf(&open_stores(cx), request);
-        self.store(None, already_said, cx, store, move |view, (), cx| {
+        self.store_before_quit(None, already_said, cx, store, move |view, (), cx| {
             if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
                 view.smart = None;
                 view.focus.smart_focus_back = true;

@@ -7,6 +7,7 @@ pub struct Devices {
     pub connected: Arc<Mutex<Vec<DeviceInfo>>>,
     pub known: Mutex<Vec<KnownDevice>>,
     pub renamed: Renames,
+    pub rename_fails: Arc<Mutex<bool>>,
     pub ejected: Arc<Mutex<usize>>,
 }
 
@@ -16,6 +17,7 @@ impl Devices {
             connected: Arc::new(Mutex::new(connected)),
             known: Mutex::new(vec![record()]),
             renamed: Arc::default(),
+            rename_fails: Arc::default(),
             ejected: Arc::default(),
         }
     }
@@ -64,6 +66,9 @@ impl ryn_api::PartialBackend for Devices {
         Ok(self.known.lock().unwrap().clone())
     }
     fn rename_device(&self, key: &str, name: Option<&str>) -> ApiResult<()> {
+        if *self.rename_fails.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
         self.renamed
             .lock()
             .unwrap()

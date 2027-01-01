@@ -217,7 +217,7 @@ impl LibraryWindow {
         let asked = library.clone();
         let stores = open_stores(cx);
         let store = ryn_view::omnibus::actions::begin_merge(&stores, library, request);
-        self.store_before_quit(
+        self.store_result_before_quit(
             Some(text!("omnibus-merging")),
             cx,
             store,
@@ -372,10 +372,11 @@ impl LibraryWindow {
             self.focus_book_of_menu(!removed, cx);
         }
         let asked = library.clone();
-        self.call_result(
+        let store = ryn_view::omnibus::actions::begin_split(&open_stores(cx), library, request);
+        self.store_result_before_quit(
             Some(text!("omnibus-splitting")),
             cx,
-            move |backend| ryn_view::omnibus::actions::split_now(backend, &library, &request),
+            store,
             move |view, result, cx| match result {
                 Ok(report) => {
                     if view.state.apply_split_now(report, &title, removed) {

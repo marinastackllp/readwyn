@@ -125,7 +125,7 @@ impl LibraryWindow {
         };
         let store = open_stores(cx).begin_change_without_limit(entry.touched, entry.run);
         let done = entry.done;
-        self.store_before_quit(None, cx, store, move |view, result, cx| {
+        self.store_result_before_quit(None, cx, store, move |view, result, cx| {
             view.held_ended(done, result, cx);
             view.refresh(cx);
         });
