@@ -535,7 +535,7 @@ impl LibraryWindow {
         );
     }
 
-    fn take_reply(
+    pub(super) fn take_reply(
         &mut self,
         cx: &mut Context<Self>,
         take: impl FnOnce(&mut Self, &mut Context<Self>),
@@ -867,7 +867,7 @@ impl LibraryWindow {
         };
         let intro = self.render_intro_over(t, window, cx).map(part_of_book);
         let quit_alert = self.render_quit_alert(t, cx).map(part_of_book);
-        let toast = (self.state.quit.stopping)
+        let toast = (self.state.quit.stopping || self.shows_refusal_of_quit())
             .then(|| self.render_toast(t, window, cx))
             .flatten();
         let edges = top.edges(t);

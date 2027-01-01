@@ -55,6 +55,17 @@ pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) ->
     request.store.store(backend)
 }
 
+pub fn send_field_changes(
+    backend: &dyn Backend,
+    requests: Vec<FieldChangeRequest>,
+) -> Vec<(FieldChangeRequest, ApiResult<()>)> {
+    let send = |request| {
+        let result = send_field_change(backend, &request);
+        (request, result)
+    };
+    requests.into_iter().map(send).collect()
+}
+
 pub(super) fn store_field_change(
     backend: &dyn Backend,
     target: &BookTarget,

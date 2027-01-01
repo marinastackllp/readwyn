@@ -901,7 +901,9 @@ impl<T> fmt::Debug for OpenStore<T> {
 
 impl OpenStore<ApiResult<()>> {
     pub fn store(&self, backend: &dyn Backend) -> ApiResult<()> {
-        self.run(backend).unwrap_or(Ok(()))
+        self.stores.run(self.id, RunBy::Call, backend);
+        // The reply stays: the check of a quit asks for it beside the call of the window.
+        self.reply.lock().clone().unwrap_or(Ok(()))
     }
 }
 

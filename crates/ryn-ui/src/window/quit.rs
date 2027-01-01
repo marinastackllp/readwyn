@@ -1,5 +1,7 @@
-use ryn_api::WaitingNote;
+use ryn_api::{ApiResult, WaitingNote};
 use ryn_text::text;
+use ryn_view::book::FieldChangeRequest;
+use ryn_view::book::actions::send_field_changes;
 use ryn_view::import::{QuitStep, quit};
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::place::LastPlace;
@@ -25,7 +27,11 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
 pub(crate) struct QuitCheck {
     /// The check of the typed texts that did not end in time. The quit waits for it.
     late: Option<Task<()>>,
-    /// The user still wants the quit that waits for the late check.
+    /// The same for the changes of the fields of a book.
+    late_fields: Option<Task<()>>,
+    /// The message of a change that the library refused at a quit: a book shows it too.
+    refusal: Option<u64>,
+    /// The user still wants the quit that waits for a late check.
     is_wanted: bool,
     answer: Option<Checked>,
     /// The texts that the disk was asked to take. If it refuses, a change of a text asks again.
@@ -160,6 +166,9 @@ impl LibraryWindow {
 
     /// The last question of a quit: after it, nothing can keep a typed text that no place takes.
     fn lost_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
+        if !self.fields_are_stored(window, cx) {
+            return QuitStep::Wait;
+        }
         if self.quit_check.late.is_some() {
             self.quit_check.is_wanted = true;
             return QuitStep::Wait;
@@ -198,14 +207,85 @@ impl LibraryWindow {
         }
     }
 
-    /// The user could act while the check ran, so the quit asks each question again.
+    /// The library can refuse a change, and only an open app can tell the user.
+    fn fields_are_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.quit_check.late_fields.is_some() {
+            self.quit_check.is_wanted = true;
+            return false;
+        }
+        let open = self.state.open_field_changes();
+        if open.is_empty() {
+            return true;
+        }
+        let refused = self.state.refused_field_changes();
+        let check =
+            background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
+                send_field_changes(backend, open)
+            });
+        match check {
+            Ok(ended) => self.fields_ended(ended, refused, cx),
+            Err(late) => {
+                self.write_before_question(cx);
+                self.quit_check.is_wanted = true;
+                self.quit_check.late_fields = Some(cx.spawn_in(window, async move |this, cx| {
+                    let ended = late.await;
+                    let _ = this.update_in(cx, |view, window, cx| {
+                        view.quit_check.late_fields = None;
+                        if view.fields_ended(ended, refused, cx) {
+                            view.quit_after_late_check(None, window, cx);
+                        } else {
+                            window.activate_window();
+                            cx.activate(true);
+                        }
+                    });
+                }));
+                false
+            }
+        }
+    }
+
+    /// False: the library refused a change, and the app stays open with the message.
+    fn fields_ended(
+        &mut self,
+        ended: Vec<(FieldChangeRequest, ApiResult<()>)>,
+        refused: usize,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.take_reply(cx, |view, cx| {
+            for (asked, result) in ended {
+                view.field_change_ended(asked, result, cx);
+            }
+        });
+        if self.state.refused_field_changes() == refused {
+            return true;
+        }
+        self.quit_check.refusal = Some(self.desk.message_seq);
+        self.state.quit.stopping = false;
+        self.leave_quit();
+        false
+    }
+
+    pub(super) fn shows_refusal_of_quit(&self) -> bool {
+        self.quit_check.refusal == Some(self.desk.message_seq)
+    }
+
     fn late_check_ended(&mut self, checked: Checked, window: &mut Window, cx: &mut Context<Self>) {
         self.quit_check.late = None;
         self.end_check(&checked, window, cx);
+        self.quit_after_late_check(Some(checked), window, cx);
+    }
+
+    /// The user could act while the check ran, so the quit asks each question again.
+    fn quit_after_late_check(
+        &mut self,
+        answer: Option<Checked>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !std::mem::take(&mut self.quit_check.is_wanted) {
             return;
         }
-        self.quit_check.answer = Some(checked);
+        self.quit_check.answer = answer;
         self.state.quit.stopping = false;
         let step = self.quit_step(self.state.quit.restart, window, cx);
         self.quit_check.answer = None;
@@ -239,7 +319,7 @@ impl LibraryWindow {
     /// The app can go on after a write, and the user can type while the imports stop. Each frame calls
     /// it, because any change of a field draws one.
     pub(super) fn keep_disk_as_typed(&mut self, cx: &mut Context<Self>) {
-        let is_late = self.quit_check.late.is_some();
+        let is_late = self.quit_check.late.is_some() || self.quit_check.late_fields.is_some();
         if is_late || self.state.quit.stopping || self.disk_can_have_texts(cx) {
             self.write_typed_texts(cx);
         }
@@ -286,6 +366,10 @@ impl LibraryWindow {
     /// The user could type while the imports stopped. No question about an import: the app also
     /// quits if a stop fails.
     fn may_end_after_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // A change that the library refused meanwhile ended the quit.
+        if !self.state.quit.stopping {
+            return false;
+        }
         if self.unsaved_details(cx) {
             // The user can go on, and a later quit must not wait for a stop that has ended.
             self.state.quit.stopping = false;

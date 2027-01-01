@@ -1,7 +1,7 @@
 use crate::common;
 use crate::reader_note_end_of_app::end;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::*;
 use common::{Shared, SlowCall};
@@ -13,6 +13,7 @@ use ryn_ui::LibraryWindow;
 struct OtherMac {
     slow: SlowCall,
     stored: Shared<String>,
+    refuses: Arc<Mutex<bool>>,
 }
 
 impl OtherMac {
@@ -20,6 +21,9 @@ impl OtherMac {
         let slow = self.slow.lock().unwrap().take();
         if let Some(others) = slow {
             others.run_until_parked();
+        }
+        if *self.refuses.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
         }
         self.stored.lock().unwrap().push(change);
         Ok(())
@@ -242,4 +246,96 @@ fn the_end_stores_the_changes_of_one_book_and_of_many_books_in_the_order_of_the_
     }
     let none: [&str; 0] = [];
     assert_eq!(wrong, none);
+}
+
+fn refuse(mac: &OtherMac, refuses: bool) {
+    *mac.refuses.lock().unwrap() = refuses;
+}
+
+/// A check in no tick is late: the quit goes on or stops after it.
+fn quit_with_check_in(ticks: usize, vcx: &mut VisualTestContext) {
+    vcx.executor().set_block_on_ticks(ticks..=ticks);
+    vcx.dispatch_action(ryn_ui::Quit);
+    settle(vcx);
+}
+
+fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(vcx, |v, _| v.state.notices.message.clone())
+}
+
+#[test]
+fn a_quit_stops_with_the_message_of_a_change_that_the_library_refuses() {
+    let cases: [(&[Change], &str, &str); 4] = [
+        (
+            &[|v, cx| v.set_rating(Some(4), cx)],
+            "The rating of Middlemarch was not saved. The disk is full.",
+            "Some(4)",
+        ),
+        (
+            &[
+                |v, cx| v.set_rating(Some(3), cx),
+                |v, cx| v.set_rating(Some(4), cx),
+            ],
+            "The rating of Middlemarch was not saved. The disk is full.",
+            "Some(4)",
+        ),
+        (
+            &[|v, cx| v.set_status(Some(ReadingStatus::Read), cx)],
+            "The status of Middlemarch was not saved. The disk is full.",
+            "Some(Read)",
+        ),
+        (
+            &[|v, cx| v.set_shelf("Victorian".into(), true, cx)],
+            "Middlemarch was not added to Victorian. The disk is full.",
+            "Victorian true",
+        ),
+    ];
+    for (changes, words, value) in cases {
+        for ticks in [1000, 0] {
+            let mut cx = TestAppContext::single();
+            let mac = OtherMac::default();
+            let (view, vcx) = open_book(&mut cx, &mac);
+            let shown = |vcx: &mut VisualTestContext| {
+                view.read_with(vcx, |v, _| {
+                    v.state.book.detail.as_ref().unwrap().row.clone()
+                })
+            };
+            let before = shown(vcx);
+            let change = |vcx: &mut VisualTestContext| {
+                // Not `update`: it lets the call run.
+                view.update_in(vcx, |v, _, cx| {
+                    for change in changes {
+                        change(v, cx);
+                    }
+                });
+            };
+
+            refuse(&mac, true);
+            change(vcx);
+            quit_with_check_in(ticks, vcx);
+            assert_eq!(vcx.cx.quits(), 0, "{words} {ticks}");
+            assert_eq!(message(&view, vcx).as_deref(), Some(words));
+            assert_eq!(shown(vcx), before, "{words} {ticks}");
+
+            refuse(&mac, false);
+            change(vcx);
+            quit_with_check_in(ticks, vcx);
+            assert_eq!(vcx.cx.quits(), 1, "the change is stored: {value} {ticks}");
+            assert_eq!(mac.last().as_deref(), Some(value));
+        }
+    }
+}
+
+#[test]
+fn a_second_quit_goes_on_without_the_change_that_the_library_refused() {
+    let mut cx = TestAppContext::single();
+    let mac = OtherMac::default();
+    let (view, vcx) = open_book(&mut cx, &mac);
+    refuse(&mac, true);
+    view.update_in(vcx, |v, _, cx| v.set_rating(Some(4), cx));
+    quit_with_check_in(1000, vcx);
+    assert_eq!(vcx.cx.quits(), 0);
+    quit_with_check_in(1000, vcx);
+    assert_eq!(vcx.cx.quits(), 1);
+    assert_eq!(mac.last(), None);
 }

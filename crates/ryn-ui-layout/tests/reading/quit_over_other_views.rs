@@ -108,3 +108,28 @@ fn the_wait_of_stop_and_quit_shows_over_a_book() {
         "the busy line"
     );
 }
+
+#[test]
+fn a_book_shows_the_change_that_the_library_refused_at_a_quit() {
+    let mut cx = TestAppContext::single();
+    let fake = shelf_with_a_book_to_read();
+    let saves_fail = fake.saves_fail.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    open_first_book(&view, vcx);
+    *saves_fail.lock().unwrap() = true;
+    // Not `update`: it lets the call run.
+    view.update_in(vcx, |v, _, cx| v.set_rating(Some(4), cx));
+    vcx.executor().set_block_on_ticks(1000..=1000);
+    vcx.dispatch_action(ryn_ui::Quit);
+    settle(vcx);
+    assert_eq!(vcx.cx.quits(), 0);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()), "the book");
+    let nodes = tree(vcx);
+    let shown = with_role(&nodes, Role::Alert);
+    assert!(
+        shown
+            .iter()
+            .any(|(_, name)| name.contains("was not saved. The disk is full.")),
+        "{shown:?}"
+    );
+}
