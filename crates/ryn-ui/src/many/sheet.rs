@@ -1,4 +1,3 @@
-use ryn_view::failure::already_said;
 use std::rc::Rc;
 
 use gpui::Modifiers;
@@ -6,6 +5,7 @@ use ryn_api::ReadingStatus;
 use ryn_text::text;
 use ryn_view::edit::writes::Written;
 use ryn_view::edit::{AuthorChoice, AuthorField, AuthorPicked, SectionItem};
+use ryn_view::many::open_changes::SelectionChange;
 use ryn_view::many::state::{ManyDraft, SelectionTarget};
 use ryn_view::many::{
     ManyField, ManyForm, ManyText, Mode, Selection, SelectionShelf, ShelfCheck, Was,
@@ -70,6 +70,14 @@ impl ManySheet {
             .find(|(f, _)| *f == field)
             .expect("the sheet makes a field for each list of names")
             .1
+    }
+
+    pub(crate) fn typed(&self, cx: &App) -> Option<ryn_api::TypedDetails> {
+        let mut form = self.form.clone();
+        for (field, input) in self.names.iter().filter(|_| !self.saving) {
+            form.add_name(*field, &input.read(cx).text());
+        }
+        form.typed()
     }
 
     fn first_focus(&self, cx: &App) -> FocusHandle {
@@ -633,28 +641,53 @@ impl LibraryWindow {
     }
 
     pub fn set_selection_status(&mut self, status: Option<ReadingStatus>, cx: &mut Context<Self>) {
-        let Some(target) = self.state.selection_target() else {
+        let stores = crate::shared::open_stores(cx);
+        let Some(change) = self.state.change_selection_status(&stores, status) else {
             return;
         };
-        let count = target.books.len();
+        let count = change.count();
         self.desk.menu = None;
-        let stores = crate::shared::open_stores(cx);
-        let store = ryn_view::many::actions::begin_selection_status(&stores, target, status);
-        self.call(
+        self.send_selection_change(change, cx, move |view, cx| {
+            view.say_selection(ryn_view::many::status_set(count, status), cx);
+            view.refresh_then(cx, move |view, cx| {
+                if view.state.selection_left_the_list(count) {
+                    view.book.focus_books = true;
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    fn send_selection_change(
+        &mut self,
+        change: SelectionChange,
+        cx: &mut Context<Self>,
+        stored: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let sent = change.clone();
+        self.call_result(
             None,
-            already_said,
             cx,
-            move |backend| store.store(backend),
-            move |view, (), cx| {
-                view.say_selection(ryn_view::many::status_set(count, status), cx);
-                view.refresh_then(cx, move |view, cx| {
-                    if view.state.selection_left_the_list(count) {
-                        view.book.focus_books = true;
-                        cx.notify();
-                    }
-                });
+            move |backend| sent.send(backend),
+            move |view, result, cx| {
+                view.selection_change_ended(&change, &result, cx);
+                if result.is_ok() {
+                    stored(view, cx);
+                }
             },
         );
+    }
+
+    pub(crate) fn selection_change_ended(
+        &mut self,
+        change: &SelectionChange,
+        result: &ApiResult<()>,
+        cx: &mut Context<Self>,
+    ) {
+        let shows_refusal = self.shows_refusal_of_quit();
+        if self.state.end_selection_change(change, result) {
+            self.field_change_refused(shows_refusal, cx);
+        }
     }
 
     fn say_selection(&mut self, words: String, cx: &mut Context<Self>) {
@@ -686,23 +719,16 @@ impl LibraryWindow {
         said: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let Some(target) = self.state.selection_target() else {
+        let stores = crate::shared::open_stores(cx);
+        let Some(change) = self.state.change_selection_shelf(&stores, shelf, on) else {
             return;
         };
-        let stores = crate::shared::open_stores(cx);
-        let store = ryn_view::many::actions::begin_selection_shelf(&stores, target, shelf, on);
-        self.call(
-            None,
-            already_said,
-            cx,
-            move |backend| store.store(backend),
-            move |view, (), cx| {
-                if let Some(said) = said {
-                    view.say_selection(said, cx);
-                }
-                view.refresh(cx);
-            },
-        );
+        self.send_selection_change(change, cx, move |view, cx| {
+            if let Some(said) = said {
+                view.say_selection(said, cx);
+            }
+            view.refresh(cx);
+        });
     }
 
     pub fn ask_remove_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1709,7 +1735,10 @@ fn titles_spoken(form: &ManyForm) -> String {
     }
 }
 
-fn view_open_sheet(view: &mut LibraryWindow, form: ManyForm, cx: &mut Context<LibraryWindow>) {
+fn view_open_sheet(view: &mut LibraryWindow, mut form: ManyForm, cx: &mut Context<LibraryWindow>) {
+    view.quit_check
+        .details
+        .show_in_many(&form.sheet(), &mut form);
     let sheet = view.build_many_sheet(form, cx);
     view.many.sheet = Some(sheet);
     view.many.focus_sheet = true;

@@ -44,7 +44,7 @@ const NO_DETAILS: &str = "
     default_calibre_library scan_calibre this_mac_libraries convert_library remove_book
     remove_books list_books series_page preview_smart_shelf book add_progress check_files
     book_file set_status record_progress set_books_status lookup_metadata start_find_covers
-    fetch_taller_cover cover_image spine_image found_covers begin_connect finish_connect
+    fetch_taller_cover cover_image spine_image found_covers keep_typed_details typed_details begin_connect finish_connect
     disconnect_service set_service_key remove_service_key preview_service_sync
     preview_goodreads_import send_service_progress device_book_matches detect_device
     send_to_device send_to_mounted_device detect_devices preview_device_sync device_books

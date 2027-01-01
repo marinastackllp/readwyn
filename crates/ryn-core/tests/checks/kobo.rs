@@ -2037,6 +2037,211 @@ fn a_kobo_book_without_a_last_read_date_does_not_move_the_last_read_date_of_the_
     }
 }
 
+struct PlacedBook {
+    env: Env,
+    lib: ryn_api::LibraryId,
+    reader: ryn_api::ReaderBook,
+}
+
+impl PlacedBook {
+    const DUNE: BookId = BookId(1);
+
+    fn at(share: f32) -> PlacedBook {
+        let env = Env::new();
+        let lib = env.imported_books(&[Self::DUNE]);
+        let dune = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+        write_device(&env.kobo(), &[dune]);
+        let reader = env.core.open_reader(&lib, Self::DUNE).unwrap();
+        let book = PlacedBook { env, lib, reader };
+        book.turn_to(share);
+        book
+    }
+
+    fn turn_to(&self, share: f32) {
+        let lengths = &self.reader.chapter_lengths;
+        let (chapter, offset) = ryn_api::reading_place::place_at_share(share, lengths);
+        let chapter = self.reader.chapters[chapter as usize].clone();
+        let place = ryn_api::ReadingPosition::new(chapter, offset);
+        let core = &self.env.core;
+        core.set_reading_position(&self.lib, Self::DUNE, &place)
+            .unwrap();
+    }
+
+    fn row(&self) -> ryn_api::BookRow {
+        self.env.core.book(&self.lib, Self::DUNE).unwrap().row
+    }
+
+    fn opens_at(&self) -> Option<f32> {
+        let place = self
+            .env
+            .core
+            .open_position(&self.lib, Self::DUNE)
+            .unwrap()?;
+        let chapters = &self.reader.chapters;
+        let chapter = chapters.iter().position(|c| *c == place.chapter).unwrap();
+        let lengths = &self.reader.chapter_lengths;
+        let at = ryn_api::reading_place::share_at(lengths, chapter as u32, place.offset);
+        Some(at * 100.0)
+    }
+
+    fn read_on_kobo(&self, percent: i64, read_at: Option<&str>) {
+        let status = if percent == 100 { 2 } else { 1 };
+        let changed = kobo_db(&self.env).execute(
+            "UPDATE content SET ReadStatus = ?1, ___PercentRead = ?2, DateLastRead = ?3
+             WHERE ContentType = 6",
+            rusqlite::params![status, percent, read_at],
+        );
+        assert_eq!(changed.unwrap(), 1);
+    }
+
+    fn progress_rows(&self, preview: &SyncPreview) -> Vec<ryn_api::SyncRow> {
+        let progress = ryn_api::SyncField::Progress;
+        let is_progress =
+            |item: &SyncItem| matches!(item, SyncItem::Field { field, .. } if *field == progress);
+        let rows = preview.rows.iter().filter(|r| is_progress(&r.item));
+        rows.cloned().collect()
+    }
+}
+
+/// The clock of the tests is in 2027.
+const KOBO_DATES: [Option<&str>; 3] = [
+    None,
+    Some("2024-07-01T09:30:00Z"),
+    Some("2030-07-01T09:30:00Z"),
+];
+
+#[test]
+fn the_reader_opens_at_the_progress_that_a_sync_from_a_kobo_applied() {
+    let near = |percent: f32, wanted: f32| (percent - wanted).abs() < 1.0;
+    let mut wrong = Vec::new();
+    for read_at in KOBO_DATES {
+        for (from, to) in [(0.3, 80), (0.8, 30), (1.0, 40)] {
+            let book = PlacedBook::at(from);
+            let before = book.row();
+            let to_percent = to as f32;
+            let last_read = read_at.map(ts).or(before.last_read);
+            book.read_on_kobo(to, read_at);
+            book.env.sync(&book.lib, SyncDirection::FromDevice);
+            let preview = book.env.preview(&book.lib, SyncDirection::FromDevice);
+            assert_eq!(book.progress_rows(&preview), [], "{read_at:?}");
+            book.env.sync(&book.lib, SyncDirection::FromDevice);
+
+            let shown = book.row();
+            let opened = book.opens_at().unwrap_or_default();
+            book.turn_to(opened / 100.0 + 0.015);
+            let turned = book.row().percent_read.unwrap();
+            let opened_again = book.opens_at().unwrap_or_default();
+            let right = (shown.percent_read, shown.last_read) == (Some(to_percent), last_read)
+                && near(opened, to_percent)
+                && near(turned, to_percent + 1.0)
+                && near(opened_again, to_percent + 1.5);
+            if !right {
+                wrong.push(format!(
+                    "{} % -> {to} %, Kobo date {read_at:?}: the library has {:?} % and the date \
+                     {:?}, the book opens at {opened} %, and a page later the library has {turned} %",
+                    from * 100.0,
+                    shown.percent_read,
+                    shown.last_read
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn two_syncs_without_a_page_turn_between_them_each_move_the_place() {
+    for read_at in KOBO_DATES {
+        let book = PlacedBook::at(0.3);
+        let reading = Some(ReadingStatus::CurrentlyReading);
+        let core = &book.env.core;
+        core.set_status(&book.lib, PlacedBook::DUNE, reading)
+            .unwrap();
+        for to in [80, 60] {
+            book.read_on_kobo(to, read_at);
+            book.env.sync(&book.lib, SyncDirection::FromDevice);
+            let opened = book.opens_at().unwrap();
+            assert!((opened - to as f32).abs() < 1.0, "{read_at:?}: {opened}");
+        }
+        let last_read = book.row().last_read;
+        book.read_on_kobo(100, None);
+        book.env.sync(&book.lib, SyncDirection::FromDevice);
+        let row = book.row();
+        assert_eq!((row.percent_read, row.last_read), (Some(100.0), last_read));
+        assert_eq!(book.opens_at(), None, "a finished book opens at its start");
+    }
+}
+
+#[test]
+fn a_page_turn_in_a_reader_that_was_open_during_a_sync_decides_again() {
+    for read_at in KOBO_DATES {
+        let book = PlacedBook::at(0.3);
+        book.read_on_kobo(80, read_at);
+        book.env.sync(&book.lib, SyncDirection::FromDevice);
+        book.turn_to(0.32);
+        let (shown, opened) = (book.row().percent_read.unwrap(), book.opens_at().unwrap());
+        let agree = (shown - 32.0).abs() < 1.5 && (opened - 32.0).abs() < 1.5;
+        assert!(agree, "{read_at:?}: {shown} {opened}");
+    }
+}
+
+#[test]
+fn a_merge_after_a_sync_keeps_the_last_read_date_and_the_progress() {
+    let text = crate::support::copies::paragraphs("lighthouse", 12);
+    for read_at in KOBO_DATES {
+        for kept_has_a_place in [false, true] {
+            let book = PlacedBook::at(0.0);
+            let (env, lib) = (&book.env, &book.lib);
+            book.read_on_kobo(40, read_at);
+            env.sync(lib, SyncDirection::FromDevice);
+            let synced = book.row();
+            let kept = env.added_text(lib, "Dune copy", &text, 3);
+            if kept_has_a_place {
+                env.read_to(lib, kept, 0, 0);
+            }
+            env.merge(lib, kept, PlacedBook::DUNE, None);
+            let row = env.core.book(lib, kept).unwrap().row;
+            assert_eq!(
+                (row.percent_read, row.last_read),
+                (Some(40.0), synced.last_read),
+                "{read_at:?}, {kept_has_a_place}"
+            );
+            let reader = env.core.open_reader(lib, kept).unwrap();
+            let place = reader.position.as_ref().unwrap();
+            let chapter = reader.chapter_index(&place.chapter).unwrap() as u32;
+            let lengths = &reader.chapter_lengths;
+            let opened = ryn_api::reading_place::share_at(lengths, chapter, place.offset) * 100.0;
+            assert!((opened - 40.0).abs() < 1.0, "{read_at:?}: {opened}");
+        }
+    }
+}
+
+#[test]
+fn an_older_progress_of_a_kobo_starts_unticked_and_then_changes_nothing() {
+    let book = PlacedBook::at(0.5);
+    let before = book.row();
+    for to in [80, 20] {
+        book.read_on_kobo(to, KOBO_DATES[1]);
+        let preview = book.env.preview(&book.lib, SyncDirection::FromDevice);
+        let rows = book.progress_rows(&preview);
+        assert_eq!(rows.len(), 1, "{to}");
+        assert!(!rows[0].ticked_by_default(), "{to}: {:?}", rows[0]);
+        let choices = ryn_api::SyncChoices {
+            merge: true,
+            unchecked: vec![rows[0].id],
+        };
+        let core = &book.env.core;
+        core.apply_device_sync(&book.lib, preview.id, &choices)
+            .unwrap();
+        let after = book.row();
+        assert_eq!(
+            (after.percent_read, after.last_read),
+            (before.percent_read, before.last_read)
+        );
+        assert!((book.opens_at().unwrap() - 50.0).abs() < 1.0);
+    }
+}
+
 #[test]
 fn a_kobo_book_without_a_last_read_date_gets_no_date_from_the_sync() {
     const EMMA: BookId = BookId(3);

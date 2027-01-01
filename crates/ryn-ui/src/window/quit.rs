@@ -2,7 +2,9 @@ use ryn_api::{ApiResult, WaitingNote};
 use ryn_text::text;
 use ryn_view::book::FieldChangeRequest;
 use ryn_view::book::actions::send_field_changes;
+use ryn_view::edit::typed::KeptDetails;
 use ryn_view::import::{QuitStep, quit};
+use ryn_view::many::open_changes::{SelectionChange, send_selection_changes};
 use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::place::LastPlace;
 use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes};
@@ -23,11 +25,13 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
     }
 }
 
+type Ended<T> = Vec<(T, ApiResult<()>)>;
+
 #[derive(Default)]
 pub(crate) struct QuitCheck {
     /// The check of the typed texts that did not end in time. The quit waits for it.
     late: Option<Task<()>>,
-    /// The same for the changes of the fields of a book.
+    /// The same for the changes of the fields of a book and of the selected books.
     late_fields: Option<Task<()>>,
     /// The message of a change that the library refused at a quit: a book shows it too.
     refusal: Option<String>,
@@ -40,6 +44,7 @@ pub(crate) struct QuitCheck {
     /// meanwhile.
     writes: usize,
     clears_disk: bool,
+    pub(crate) details: KeptDetails,
 }
 
 impl LibraryWindow {
@@ -71,6 +76,7 @@ impl LibraryWindow {
         if let Some(place) = self.place_at_end(cx) {
             place.begin(&stores);
         }
+        self.store_typed_details_at_end(&stores, cx);
         self.begin_held_at_end(&stores);
         background::end_stores(&stores, &self.backend);
     }
@@ -213,14 +219,18 @@ impl LibraryWindow {
             self.quit_check.is_wanted = true;
             return false;
         }
-        let open = self.state.open_field_changes();
-        if open.is_empty() {
+        let fields = self.state.open_field_changes();
+        let of_many = self.state.open_selection_changes();
+        if fields.is_empty() && of_many.is_empty() {
             return true;
         }
         self.quit_check.is_wanted = true;
         let check =
             background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
-                send_field_changes(backend, open)
+                (
+                    send_field_changes(backend, fields),
+                    send_selection_changes(backend, of_many),
+                )
             });
         match check {
             Ok(ended) => {
@@ -249,12 +259,15 @@ impl LibraryWindow {
 
     fn fields_ended(
         &mut self,
-        ended: Vec<(FieldChangeRequest, ApiResult<()>)>,
+        (fields, of_many): (Ended<FieldChangeRequest>, Ended<SelectionChange>),
         cx: &mut Context<Self>,
     ) {
         self.take_reply(cx, |view, cx| {
-            for (asked, result) in ended {
+            for (asked, result) in fields {
                 view.field_change_ended(asked, result, cx);
+            }
+            for (change, result) in of_many {
+                view.selection_change_ended(&change, &result, cx);
             }
         });
     }
@@ -326,6 +339,7 @@ impl LibraryWindow {
     fn write_before_question(&mut self, cx: &mut Context<Self>) {
         self.quit_check.tried = None;
         self.write_typed_texts(cx);
+        self.write_typed_details(cx);
     }
 
     /// The app can go on after a write, and the user can type while the imports stop. Each frame calls
@@ -385,6 +399,7 @@ impl LibraryWindow {
         if self.unsaved_details(cx) {
             // The user can go on, and a later quit must not wait for a stop that has ended.
             self.state.quit.stopping = false;
+            self.write_typed_details(cx);
             self.ask_discard(window, cx);
             return false;
         }

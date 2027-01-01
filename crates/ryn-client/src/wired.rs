@@ -762,6 +762,18 @@ impl DetailCalls for Wired {
         }
         Ok(found)
     }
+
+    fn keep_typed_details(
+        &self,
+        _sheet: &ryn_api::SheetOf,
+        _typed: Option<&ryn_api::TypedDetails>,
+    ) -> ApiResult<()> {
+        not_here()
+    }
+
+    fn typed_details(&self) -> ApiResult<Vec<ryn_api::TypedDetails>> {
+        Ok(Vec::new())
+    }
 }
 
 impl SyncCalls for Wired {
