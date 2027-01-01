@@ -94,6 +94,11 @@ server-offline-refused = { $more ->
 server-offline-refused-untitled = { $count ->
    *[other] { $name } 沒有接受你對 { $count } 本書的離線變更。書籍會改為顯示 { $name } 上的內容。
 }
+server-note-refused = { $name } 沒有接受你離線時在《{ $title }》中寫的筆記。在你拷貝或關閉之前，筆記會一直留在這裡。
+server-notes-refused = { $count ->
+   *[other] { $name } 沒有接受你離線時寫的 { $count } 則筆記。在你拷貝或關閉之前，這些筆記會一直留在這裡。
+}
+server-note-refused-copy = 拷貝
 
 server-this-mac = { $system ->
     [mac] 這台 Mac

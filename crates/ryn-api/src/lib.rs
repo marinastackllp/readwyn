@@ -55,6 +55,7 @@ mod reader;
 mod reader_settings;
 pub mod reading_place;
 pub mod reading_time;
+mod refused_note;
 mod render;
 pub mod series;
 pub mod server;
@@ -186,6 +187,7 @@ pub use reader_settings::{
     TextLook, TextSpacing,
 };
 pub use reading_time::TimeLeft;
+pub use refused_note::{RefusedNote, refused_notes_copy_text};
 pub use render::{
     BlockBorder, BlockPlace, BlockRole, CellPlace, Formula, ImageBlock, Inline, InlinePicture,
     Length, LinkTarget, ListPlace, MAX_FONT_SCALE, MAX_LETTER_SPACE, MAX_RUBY_CHARS,

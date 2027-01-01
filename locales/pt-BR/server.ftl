@@ -124,6 +124,13 @@ server-offline-refused-untitled = { $count ->
     [many] { $name } não aceitou suas alterações offline em { $count } de livros. Os livros mostram o que { $name } tem.
    *[other] { $name } não aceitou suas alterações offline em { $count } livros. Os livros mostram o que { $name } tem.
 }
+server-note-refused = { $name } não aceitou a nota que você escreveu offline em { $title }. Ela fica aqui até você copiar ou dispensar.
+server-notes-refused = { $count ->
+    [one] { $name } não aceitou { $count } nota que você escreveu offline. Ela fica aqui até você copiar ou dispensar.
+    [many] { $name } não aceitou { $count } de notas que você escreveu offline. Elas ficam aqui até você copiar ou dispensar.
+   *[other] { $name } não aceitou { $count } notas que você escreveu offline. Elas ficam aqui até você copiar ou dispensar.
+}
+server-note-refused-copy = Copiar
 
 server-this-mac = { $system ->
     [mac] Este Mac
