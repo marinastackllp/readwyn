@@ -161,20 +161,24 @@ impl ReaderModel {
 
     fn end_after_each_line(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
         let last = self.place.held.last_read()?;
-        let spread = self.place.spread;
-        if self.scrolls() || self.place.target().is_some() || spread.chapter != chapter {
+        if self.place.target().is_some() || last < ReadPoint::picture(chapter, 0, 0) {
             return None;
         }
         let end = self.end_place().filter(|end| end.at.chapter == chapter)?;
         let layout = self.pages.layouts.get(&chapter).filter(|l| l.complete)?;
-        let start = self.pages.spread_start(layout.page_for_offset(offset));
-        let after = start + self.pages.pages_per_spread().max(1);
+        let shows_end = if self.scrolls() {
+            let (column, height) = (self.column(), self.pages.geometry?.view_height);
+            column.at_end(column.place_of(chapter, offset)?, height)
+        } else {
+            let start = self.pages.spread_start(layout.page_for_offset(offset));
+            start + self.pages.pages_per_spread().max(1) >= layout.pages.len()
+        };
         let was_read = |line: u32| last >= ReadPoint::picture(chapter, line, 0);
         let skips_line = || {
             spoken_lines(&layout.pages)
                 .any(|line| !was_read(line.start) && line.start < offset && line.end <= offset)
         };
-        (start > spread.page && after >= layout.pages.len() && !skips_line()).then_some(end)
+        (shows_end && !skips_line()).then_some(end)
     }
 
     fn reads_on_from_page(&self, chapter: u32, offset: u32) -> bool {

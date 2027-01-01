@@ -351,10 +351,8 @@ impl ReaderModel {
 
     fn is_at_top(&self, at: Spot) -> bool {
         let (column, top) = (column(self), place(self));
-        !self.at_last_spread()
-            || column
-                .place_of_spot(at)
-                .is_some_and(|place| column.spot(place) == column.spot(top))
+        let place = column.place_of_spot(at);
+        place.is_some_and(|place| column.spot(place) == column.spot(top))
     }
 
     pub fn begin_toggle_bookmark(&mut self) -> Option<BookmarkToggle> {
