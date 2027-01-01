@@ -123,6 +123,7 @@ fn a_merge_keeps_one_identifier_of_two_cases() {
         keep,
         others: vec![other],
         files: Vec::new(),
+        progress: None,
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
     assert_eq!(identifiers(&env, &lib, keep), one("КНИГА", "11"));
@@ -138,6 +139,7 @@ fn a_merge_takes_one_identifier_of_two_other_books() {
         keep,
         others: vec![old, new],
         files: Vec::new(),
+        progress: None,
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
     assert_eq!(identifiers(&env, &lib, keep).len(), 1);
@@ -156,6 +158,7 @@ fn a_merge_keeps_both_values_of_one_book_with_two_cases() {
         keep,
         others: vec![other],
         files: Vec::new(),
+        progress: None,
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
     assert_eq!(identifiers(&env, &lib, keep), all(&two));
@@ -172,6 +175,7 @@ fn a_merge_keeps_the_value_of_the_kept_book_before_two_cases() {
         keep,
         others: vec![other],
         files: Vec::new(),
+        progress: None,
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
     assert_eq!(identifiers(&env, &lib, keep), one("книга", "11"));

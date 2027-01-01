@@ -22,6 +22,7 @@ mod files_book_file_drops_terminal_extensions;
 mod files_thumbnail_body_limit;
 mod highlight_quick_changes;
 mod import_of_a_paired_mac_through_the_release;
+mod merge_progress_on_a_server;
 mod offline_change_sent_again;
 mod offline_copy_follows_another_mac;
 mod offline_copy_keeps_sent_changes;

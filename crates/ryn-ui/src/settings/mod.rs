@@ -1634,7 +1634,7 @@ pub(super) fn radio_item(item: Stateful<Div>, on: bool, focus: &FocusHandle) -> 
 }
 
 /// Orca says the place of a radio button only for Where Am I, so the description says it.
-pub(super) fn radio_place(index: usize, count: usize, more: Option<&str>) -> String {
+pub(crate) fn radio_place(index: usize, count: usize, more: Option<&str>) -> String {
     match more {
         Some(more) => ryn_text::text!(
             "settings-choice-place-more-spoken",

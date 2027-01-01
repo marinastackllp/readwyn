@@ -300,7 +300,20 @@ pub fn plan(keep: BookId) -> MergePlan {
         highlights: 3,
         identifiers: vec!["goodreads".into()],
         reading: Vec::new(),
+        progress: None,
     }
+}
+
+pub fn ask_for_the_progress(plan: &mut MergePlan) {
+    let of = |book, percent| BookProgress {
+        book: BookId(book),
+        percent,
+    };
+    plan.reading = vec![ReadingData::Progress];
+    plan.progress = Some(ProgressChoice {
+        books: vec![of(1, 0.), of(21, 59.)],
+        likely: BookId(21),
+    });
 }
 
 fn change(book: u64, title: &str, field: FixField, before: &str, after: &str) -> FixChange {

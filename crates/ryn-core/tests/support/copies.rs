@@ -41,8 +41,20 @@ impl Env {
             keep,
             others: vec![other],
             files: file_of.into_iter().collect(),
+            progress: self.likely_progress(lib, keep, &[other]),
         };
         self.core.merge_duplicates(lib, &merge).unwrap();
+    }
+
+    /// What the sheet sends if the user does not touch the choice.
+    pub fn likely_progress(
+        &self,
+        lib: &LibraryId,
+        keep: BookId,
+        others: &[BookId],
+    ) -> Option<BookId> {
+        let plan = self.core.merge_plan(lib, keep, others).unwrap();
+        plan.progress.map(|choice| choice.likely)
     }
 
     pub fn read_to(
