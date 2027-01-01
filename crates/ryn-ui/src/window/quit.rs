@@ -388,10 +388,14 @@ impl LibraryWindow {
             .collect()
     }
 
+    pub(crate) fn quits(&self) -> bool {
+        self.state.quit_alert().is_some() || self.state.quit.stopping || self.quit_check.is_wanted
+    }
+
     /// A refusal ends the quit in each of its steps, also while the imports stop.
     pub(crate) fn change_refused(&mut self, shows_refusal: bool, cx: &mut Context<Self>) {
         let asks = self.state.quit_alert().is_some();
-        let quits = asks || self.state.quit.stopping || self.quit_check.is_wanted;
+        let quits = self.quits();
         if quits || shows_refusal {
             self.quit_check.refusal = self.state.notices.failures_shown_since();
             self.quit_check.beside_refusal = self.open_changes();
