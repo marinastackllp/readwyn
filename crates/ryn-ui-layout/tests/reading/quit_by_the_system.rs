@@ -7,6 +7,7 @@ use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::{Job, JobState};
 use ryn_ui::LibraryWindow;
 
+use crate::book_page_end_of_app::{Computer, type_review};
 use crate::common::quit_while_importing::{import, importing};
 use crate::quit_while_importing::{alert_open, open_shelf};
 
@@ -98,4 +99,25 @@ fn a_quit_by_the_system_asks_for_an_import_that_started_while_hidden() {
     );
     settle(vcx);
     assert!(alert_open(&view, vcx), "the quit did not ask");
+}
+
+#[test]
+fn a_quit_by_the_system_that_a_refused_change_stops_keeps_a_typed_text_on_the_disk() {
+    for ticks in [1000, 0] {
+        let computer = Computer::new();
+        *computer.review_fails.lock().unwrap() = true;
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        type_review(&view, vcx, "Calm");
+        assert_eq!(computer.waiting(), []);
+        *computer.saves_fail.lock().unwrap() = true;
+        vcx.executor().set_block_on_ticks(ticks..=ticks);
+        // Not `update`: it lets the call run.
+        view.update_in(vcx, |v, _, cx| v.set_rating(Some(4), cx));
+        assert!(!vcx.simulate_system_quit(), "the change is lost");
+        settle(vcx);
+        // The system ends the app now, without the end of the app.
+        let on_disk = computer.waiting();
+        assert_eq!(on_disk, [Some("Calm".to_owned())], "ticks: {ticks}");
+    }
 }

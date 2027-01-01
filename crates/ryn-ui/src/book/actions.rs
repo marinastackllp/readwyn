@@ -778,18 +778,33 @@ impl LibraryWindow {
             None,
             cx,
             move |backend| ryn_view::book::actions::send_field_change(backend, &request),
-            move |view, result, cx| match view.state.apply_field_change(&asked, result) {
-                FieldChangeApplied::Confirmed => {
-                    view.book_changed(String::new(), asked.change.said(), asked.reread, cx)
-                }
-                FieldChangeApplied::RolledBack => {
-                    view.progress_rolled_back(&asked, cx);
-                    cx.notify();
-                }
-                FieldChangeApplied::Next(next) => view.send_field_change(next, cx),
-                FieldChangeApplied::Stale => {}
-            },
+            move |view, result, cx| view.field_change_ended(asked, result, cx),
         );
+    }
+
+    pub(crate) fn field_change_ended(
+        &mut self,
+        asked: FieldChangeRequest,
+        result: ApiResult<()>,
+        cx: &mut Context<Self>,
+    ) {
+        let shows_refusal = self.shows_refusal_of_quit();
+        let refused = self.state.refused_field_changes();
+        let applied = self.state.apply_field_change(&asked, result);
+        if self.state.refused_field_changes() != refused {
+            self.field_change_refused(shows_refusal, cx);
+        }
+        match applied {
+            FieldChangeApplied::Confirmed => {
+                self.book_changed(String::new(), asked.change.said(), asked.reread, cx)
+            }
+            FieldChangeApplied::RolledBack => {
+                self.progress_rolled_back(&asked, cx);
+                cx.notify();
+            }
+            FieldChangeApplied::Next(next) => self.send_field_change(next, cx),
+            FieldChangeApplied::Stale => {}
+        }
     }
 
     fn progress_rolled_back(&mut self, asked: &FieldChangeRequest, cx: &mut Context<Self>) {
