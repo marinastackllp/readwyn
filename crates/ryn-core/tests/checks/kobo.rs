@@ -107,6 +107,9 @@ fn device_values_reach_the_library_even_if_older() {
     books.sort();
     books.dedup();
     assert_eq!(books, [BookId(2), BookId(4), BookId(7)]);
+    let statuses = field_rows(ryn_api::SyncField::Status, &preview);
+    let imported = statuses.iter().find(|r| r.book == BookId(7)).unwrap();
+    assert!(imported.ticked_by_default(), "{imported:?}");
     env.sync(&lib, SyncDirection::FromDevice);
 
     let children = env.core.book(&lib, BookId(2)).unwrap();
@@ -2037,6 +2040,13 @@ fn a_kobo_book_without_a_last_read_date_does_not_move_the_last_read_date_of_the_
     }
 }
 
+fn field_rows(wanted: ryn_api::SyncField, preview: &SyncPreview) -> Vec<ryn_api::SyncRow> {
+    let is_wanted =
+        |item: &SyncItem| matches!(item, SyncItem::Field { field, .. } if *field == wanted);
+    let rows = preview.rows.iter().filter(|r| is_wanted(&r.item));
+    rows.cloned().collect()
+}
+
 struct PlacedBook {
     env: Env,
     lib: ryn_api::LibraryId,
@@ -2095,19 +2105,12 @@ impl PlacedBook {
     }
 
     fn progress_rows(&self, preview: &SyncPreview) -> Vec<ryn_api::SyncRow> {
-        self.rows_of(ryn_api::SyncField::Progress, preview)
-    }
-
-    fn rows_of(&self, wanted: ryn_api::SyncField, preview: &SyncPreview) -> Vec<ryn_api::SyncRow> {
-        let is_wanted =
-            |item: &SyncItem| matches!(item, SyncItem::Field { field, .. } if *field == wanted);
-        let rows = preview.rows.iter().filter(|r| is_wanted(&r.item));
-        rows.cloned().collect()
+        field_rows(ryn_api::SyncField::Progress, preview)
     }
 
     fn status_row(&self, direction: SyncDirection) -> ryn_api::SyncRow {
         let preview = self.env.preview(&self.lib, direction);
-        let rows = self.rows_of(ryn_api::SyncField::Status, &preview);
+        let rows = field_rows(ryn_api::SyncField::Status, &preview);
         assert_eq!(rows.len(), 1, "{:?}", preview.rows);
         rows[0].clone()
     }
@@ -2338,8 +2341,8 @@ fn a_merge_keeps_the_date_of_the_status() {
     dune.date_last_read = KOBO_DATES[1].map(str::to_owned);
     write_device(&env.kobo(), &[dune]);
     let preview = env.preview(&lib, SyncDirection::FromDevice);
-    let is_status = |item: &SyncItem| matches!(item, SyncItem::Field { field, .. } if *field == ryn_api::SyncField::Status);
-    let row = preview.rows.iter().find(|r| is_status(&r.item)).unwrap();
+    let rows = field_rows(ryn_api::SyncField::Status, &preview);
+    let row = rows.first().unwrap();
     assert!(row.target_modified > merged.last_read, "{row:?}");
 }
 

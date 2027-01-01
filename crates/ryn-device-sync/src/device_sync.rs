@@ -2482,10 +2482,7 @@ fn changes_reading(event: &Event) -> bool {
 fn fold_reading(state: &mut ryn_store::ReadingState, events: &[Event]) {
     for event in events {
         match event {
-            Event::StatusSet { status, at, .. } => {
-                state.status = *status;
-                state.status_at = *at;
-            }
+            Event::StatusSet { status, .. } => state.status = *status,
             Event::ReadSet {
                 read,
                 started,
