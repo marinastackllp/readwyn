@@ -121,7 +121,6 @@ fn a_merge_without_the_choice_is_refused_and_keeps_each_book() {
 #[test]
 fn a_choice_that_the_sheet_offers_no_more_is_refused_and_keeps_each_book() {
     let (first, at_59, at_75, at_83) = ((0, 5), (2, 100), (3, 9), (3, 100));
-    // The book that moved after the sheet opened, where it is now, and the book that the user chose.
     for (moved, now, chosen, works) in [
         (0, Some(at_83), 1, false),
         (0, None, 1, false),
