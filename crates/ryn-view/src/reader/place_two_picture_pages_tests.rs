@@ -212,7 +212,6 @@ fn a_jump_to_a_picture_inside_a_spread_stores_that_picture() {
         pages: 2,
         ..geometry()
     };
-    // Without the first text, the two pictures are one spread.
     for blocks_before in [0, 1] {
         for block in [1, 2] {
             let mut model = opened(None);

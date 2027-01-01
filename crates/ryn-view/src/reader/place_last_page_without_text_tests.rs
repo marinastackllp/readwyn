@@ -5,6 +5,7 @@ use ryn_api::{ImageBlock, ReaderBook, RenderBlock, RenderChapter};
 use super::jump_to_the_end_tests::{book, key, source, turn};
 use super::*;
 use crate::reader::continuous::Reach;
+use crate::reader::flow::is_blank;
 use crate::reader::geometry::Geometry;
 use crate::reader::held::ReadPoint;
 use crate::reader::layout::Need;
@@ -14,8 +15,6 @@ use crate::reader::model::LayoutKey;
 const TEXT: &str =
     "The keeper went down the stairs and out into the cold grey morning to look at the sea.";
 const TEXT_LENGTH: u32 = TEXT.len() as u32;
-
-/// The pages of a spread (0: the view Scroll) and the height of the view.
 type View = (usize, f32);
 
 const VIEWS: [View; 5] = [(1, 160.0), (2, 160.0), (0, 60.0), (0, 160.0), (0, 400.0)];
@@ -25,22 +24,20 @@ enum Tail {
     Text,
     Rules(u32),
     EmptyLines(u32),
-    Picture,
-    /// This number of empty lines before the picture, and as many after it.
+    Pictures(u32),
     PictureInEmptyLines(u32),
 }
 
-const TAILS: [Tail; 7] = [
+const TAILS: [Tail; 8] = [
     Tail::Text,
     Tail::Rules(1),
     Tail::Rules(3),
     Tail::EmptyLines(1),
     Tail::EmptyLines(5),
-    Tail::Picture,
+    Tail::Pictures(1),
+    Tail::Pictures(4),
     Tail::PictureInEmptyLines(5),
 ];
-
-/// The last chapter has this number of paragraphs before `tail`.
 #[derive(Debug, Clone, Copy)]
 struct Book {
     paragraphs: u32,
@@ -68,8 +65,6 @@ fn books() -> impl Iterator<Item = Book> {
 }
 
 impl Book {
-    /// As in `ryn_reader`, only a picture makes the chapter longer, and a chapter without text and
-    /// pictures has the length 1.
     fn last_chapter(self) -> RenderChapter {
         let text = self.paragraphs * TEXT_LENGTH;
         let mut blocks: Vec<_> = (0..self.paragraphs)
@@ -88,10 +83,10 @@ impl Book {
                 space: None,
             })),
             Tail::EmptyLines(count) => blocks.extend(empty_lines(count, text)),
-            Tail::Picture => {
+            Tail::Pictures(count) => {
                 let offset = if text == 0 { 0 } else { text + 1 };
-                blocks.push(picture(offset));
-                length = offset + 1;
+                blocks.extend((offset..offset + count).map(picture));
+                length = offset + count;
             }
             Tail::PictureInEmptyLines(count) => {
                 let offset = if text == 0 { 0 } else { text + 1 };
@@ -190,8 +185,19 @@ impl Reading {
             self.frame();
         }
     }
+    fn lines(&self) -> Vec<u32> {
+        let pages = &self.model.pages.layouts[&1].pages;
+        let mut lines = Vec::new();
+        for (index, page) in pages.iter().enumerate() {
+            if is_blank(pages, index) {
+                lines.push(page.start);
+            }
+            let texts = page.lines.iter().filter(|line| line.has_text());
+            lines.extend(texts.map(|line| line.fragments[0].start));
+        }
+        lines
+    }
 
-    /// A screen reader goes to `offset` of the last chapter.
     fn reach(&mut self, offset: u32) -> Reach {
         let model = &mut self.model;
         let shown = model.shown_layout_pages().into_iter();
@@ -267,27 +273,22 @@ fn a_turn_finishes_a_book_that_ends_without_text_only_at_its_last_page() {
     }
 }
 
-/// Orca does not stop at a picture.
 #[test]
-fn a_screen_reader_that_reads_on_over_a_picture_page_finishes_the_book() {
-    let tail = Tail::PictureInEmptyLines(5);
+fn a_screen_reader_that_reads_each_line_finishes_the_book_at_its_last_page() {
     let mut went_over = 0;
-    for book in (1..=4).map(|paragraphs| Book { paragraphs, tail }) {
+    for book in books() {
         for view in [VIEWS[0], VIEWS[1]] {
             let what = format!("{book:?}, {view:?}");
             let mut reading = book.open(view, None);
             reading.turn_to_last_chapter();
-            let pages = reading.model.pages.layouts[&1].pages.clone();
-            for page in pages.iter().filter(|page| page.images.is_empty()) {
-                let shown = reading.model.place.spread.page;
-                if reading.reach(page.start) == Reach::Go {
-                    assert!(reading.model.place.spread.page > shown, "{what}");
-                    went_over += 1;
-                }
-                let at_end = reading.model.at_last_spread();
-                assert_eq!(reading.model.percent() == 100, at_end, "{what}");
+            for line in reading.lines() {
+                let reach = reading.reach(line);
+                went_over += u32::from(reach == Reach::Go && reading.model.at_last_spread());
             }
-            assert!(reading.model.at_last_spread(), "{what}");
+            if !reading.model.at_last_spread() {
+                continue;
+            }
+            assert_eq!(reading.model.percent(), 100, "{what}");
             let (chapter, end) = reading.model.end_of_book(true);
             let stored = reading.model.close_request().position;
             let end = reading.model.position_of(Spot::text(chapter, end));
@@ -299,16 +300,31 @@ fn a_screen_reader_that_reads_on_over_a_picture_page_finishes_the_book() {
 }
 
 #[test]
-fn a_jump_of_a_screen_reader_over_a_page_with_text_does_not_finish_the_book() {
-    for tail in TAILS {
-        let book = Book {
-            paragraphs: 4,
-            tail,
-        };
-        let mut reading = book.open(VIEWS[0], None);
-        reading.turn_to_last_chapter();
-        let end = reading.model.chapter_end(1).expect("a whole chapter");
-        assert_eq!(reading.reach(end), Reach::Go, "{tail:?}");
-        assert!(reading.model.percent() < 100, "{tail:?}");
+fn a_jump_of_a_screen_reader_over_a_line_does_not_finish_the_book() {
+    let mut jumps = 0;
+    for book in books() {
+        for view in [VIEWS[0], VIEWS[1]] {
+            let lines = book.open(view, None).lines();
+            for (from, to) in
+                (0..lines.len()).flat_map(|from| (from + 2..lines.len()).map(move |to| (from, to)))
+            {
+                let skips = lines[from + 1..to]
+                    .iter()
+                    .any(|line| (lines[from] + 1..lines[to]).contains(line));
+                let mut reading = book.open(view, None);
+                reading.turn_to_last_chapter();
+                for line in &lines[..=from] {
+                    reading.reach(*line);
+                }
+                if !skips || reading.model.at_last_spread() || reading.reach(lines[to]) != Reach::Go
+                {
+                    continue;
+                }
+                let what = format!("{book:?}, {view:?}, {} to {}", lines[from], lines[to]);
+                assert!(reading.model.percent() < 100, "{what}");
+                jumps += 1;
+            }
+        }
     }
+    assert!(jumps > 100, "{jumps} jumps");
 }

@@ -311,7 +311,6 @@ impl HeldPlace {
         }
     }
 
-    /// No move of the view: the voice read on to `line` in it.
     pub fn read_line(&mut self, line: Spot) {
         self.read = Some(ReadPlace {
             at: line,

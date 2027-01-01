@@ -114,7 +114,6 @@ pub struct ReaderPlace {
     pub back_to: Option<Spot>,
     pub kept_for: KeptFor,
     pub kept_jump: Option<Spot>,
-    /// `kept_jump` is of a look at a line of the page that shows: no look began.
     pub looks_at_shown: bool,
     pub kept_heard: bool,
     pub kept_for_add: Option<ReadingPosition>,

@@ -711,7 +711,6 @@ impl ReaderModel {
         }
         self.place.kept_heard = self.shows_voice();
         let read = self.reading_position().or_else(|| {
-            // While its chapter loads, a look keeps the place of the move before it.
             let at = here?;
             let last = self.doc.chapter_length(at.chapter).saturating_sub(1);
             let offset = at.offset.min(last);

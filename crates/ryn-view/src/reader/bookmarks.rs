@@ -349,7 +349,6 @@ impl ReaderModel {
         self.position_of(at)
     }
 
-    /// The end of the column can show the anchor below the top of the view.
     fn is_at_top(&self, at: Spot) -> bool {
         let (column, top) = (column(self), place(self));
         !self.at_last_spread()

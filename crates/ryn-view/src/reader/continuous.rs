@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::flow::{Place, SCROLL_PAGE_HEIGHT, has_text, is_blank};
+use super::flow::{Place, SCROLL_PAGE_HEIGHT, has_text, is_blank, spoken_lines};
 pub use super::held::ReadPoint;
 use super::held::{CaretKeep, ReadPlace};
 use super::layout::PlacedImage;
@@ -152,28 +152,29 @@ impl ReaderModel {
         }
     }
 
-    /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
     /// Call it before the move.
     pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
         let from_page = self.reads_on_from_page(chapter, offset);
         self.end_ahead_if(from_page || self.is_from_last_read(ReadPoint::text(chapter, offset)))
-            .or_else(|| self.end_over_pages_without_text(chapter, offset))
+            .or_else(|| self.end_after_each_line(chapter, offset))
     }
 
-    /// The end of the book, if `offset` is on the last spread and only pages without text are before
-    /// it. Orca does not stop at a picture, so this step reads on, as a turn does.
-    fn end_over_pages_without_text(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+    fn end_after_each_line(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        let last = self.place.held.last_read()?;
         let spread = self.place.spread;
         if self.scrolls() || self.place.target().is_some() || spread.chapter != chapter {
             return None;
         }
         let end = self.end_place().filter(|end| end.at.chapter == chapter)?;
         let layout = self.pages.layouts.get(&chapter).filter(|l| l.complete)?;
-        let per = self.pages.pages_per_spread().max(1);
         let start = self.pages.spread_start(layout.page_for_offset(offset));
-        let skipped = layout.pages.get(spread.page.saturating_add(per)..start)?;
-        let at_last_spread = start + per >= layout.pages.len();
-        (at_last_spread && !skipped.iter().any(|page| has_text(page))).then_some(end)
+        let after = start + self.pages.pages_per_spread().max(1);
+        let was_read = |line: u32| last >= ReadPoint::picture(chapter, line, 0);
+        let skips_line = || {
+            spoken_lines(&layout.pages)
+                .any(|line| !was_read(line.start) && line.start < offset && line.end <= offset)
+        };
+        (start > spread.page && after >= layout.pages.len() && !skips_line()).then_some(end)
     }
 
     fn reads_on_from_page(&self, chapter: u32, offset: u32) -> bool {

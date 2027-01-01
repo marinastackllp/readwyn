@@ -565,14 +565,11 @@ impl ReaderModel {
         }
     }
 
-    /// `start`: of the word that the page follows.
     pub fn hear(&mut self, chapter: u32, start: u32, read_to: Option<u32>) {
         self.place.held.hear(chapter, read_to);
         self.keep_line_of_voice(Spot::text(chapter, start));
     }
 
-    /// At the end of the column, no later line comes to the top of the view, so the view does not
-    /// move with the voice.
     fn keep_line_of_voice(&mut self, line: Spot) {
         if !self.scrolls() || self.place.target().is_some() || !self.at_last_spread() {
             return;
@@ -612,8 +609,6 @@ impl ReaderModel {
         })
     }
 
-    /// A rule or an empty line after the last text is at the end or after it, which is 100 %. Only the
-    /// last spread reads the book, and not each move to such a block.
     fn before_end_of_book(&self, at: Spot) -> Spot {
         if self.percent_at(at.chapter, at.offset) < 100 {
             return at;
@@ -629,10 +624,8 @@ impl ReaderModel {
         }
     }
 
-    /// The line of a jump, which can be far below the start of the view that shows it.
     fn spot_of_move(&self) -> Option<Spot> {
         let shown = self.current_spot()?;
-        // Without a block in the jump, `shown` also tells a picture from the text after it.
         let is_shown = |to: &Spot| to.block == 0 && to.text_place() == shown.text_place();
         let jump = self.place.held.anchor();
         let Some(to) = jump.filter(|to| !is_shown(to)) else {
@@ -1067,7 +1060,6 @@ impl ReaderModel {
         if self.place.kept_jump != Some(to) {
             self.leave_kept_jump();
         }
-        // A search moves the place only with "Stay here".
         let is_look = self.place.kept_jump == Some(to) && self.place.looks_at_shown;
         self.reach_target();
         let shown = self.reading_position();

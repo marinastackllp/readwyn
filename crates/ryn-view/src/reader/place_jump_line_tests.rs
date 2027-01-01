@@ -24,7 +24,6 @@ fn shows_line(model: &ReaderModel, (chapter, offset): (u32, u32)) -> bool {
 fn a_jump_stores_its_line_and_the_book_opens_there_in_each_layout() {
     for shape in SHAPES {
         for (way, jump) in JUMPS {
-            // The chapter 1 is lower than the view of `LOW_COLUMN`.
             for to in [(0, 47), (0, 125), (1, 0), (1, 5), (1, 27), (1, 39)] {
                 let what = format!("{shape:?}, {way}, {to:?}");
                 let mut reading = Reading::open(&BOOK, None, shape);
@@ -104,7 +103,6 @@ fn the_voice_at_the_end_of_the_column_moves_the_place_on_and_never_back() {
     reading.turn(Direction::Backward);
     reading.go((0, 185));
     assert!(reading.model.at_last_spread());
-    // A frame stores only the first word of a chapter, and the quit stores the last word.
     let steps = [
         ((0, 170), (0, 185), (0, 185)),
         ((0, 190), (0, 190), (0, 185)),
