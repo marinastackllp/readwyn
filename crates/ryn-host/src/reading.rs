@@ -137,7 +137,7 @@ fn status_events_on(
                     percent: 100.0,
                     at,
                     source: None,
-                    undated: finished.is_none() && state.last_read.is_none(),
+                    undated: finished.is_none(),
                 });
             }
         }
@@ -411,6 +411,31 @@ pub fn progress_events(
         source: None,
         undated: false,
     }])
+}
+
+/// The reader opens at the later of the place and the progress. The progress of an applied sync
+/// decides, so its last record comes after the place, and only its last-read date keeps its time.
+pub fn device_progress_events(
+    store: &Store,
+    (book, state): (BookId, &ReadingState),
+    device: &str,
+    percent: f32,
+    read_at: Option<Timestamp>,
+) -> ApiResult<Vec<Event>> {
+    let record = |at, undated| Event::ProgressRecorded {
+        book,
+        percent,
+        at,
+        source: Some(device.to_owned()),
+        undated,
+    };
+    let after_place = place_time(store, book)?.map(|at| Timestamp(at.0.saturating_add(1)));
+    let at = read_at.or(state.last_read).max(after_place);
+    let mut events: Vec<Event> = read_at.map(|at| record(at, false)).into_iter().collect();
+    if read_at.is_none() || at > read_at {
+        events.push(record(at.unwrap_or_else(|| store.now()), true));
+    }
+    Ok(events)
 }
 
 pub fn set_progress(
