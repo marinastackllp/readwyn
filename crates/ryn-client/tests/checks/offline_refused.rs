@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, ErrorKind, Level, LibraryId, PendingChanges, ReadingPosition, ReadingStatus,
-    RefusedBook,
+    Annotation, AnnotationKind, BookId, ErrorKind, HighlightChange, HighlightColor, Level,
+    LibraryId, PendingChanges, ReadingPosition, ReadingStatus, RefusedBook,
 };
 use ryn_client::offline::{Offline, Queued};
 use ryn_core::Core;
@@ -226,4 +226,130 @@ fn the_app_names_the_books_whose_changes_a_command_sent_and_the_other_mac_refuse
         [refused(&library, gone, "The Long Road")]
     );
     assert_eq!(b.another_client().take_refused_books().unwrap(), []);
+}
+
+const SEEN: &str = "Seen on both.";
+const TYPED: &str = "Typed on the train.";
+
+fn typed() -> HighlightChange {
+    HighlightChange::note(Some(TYPED.into())).over(Some(SEEN))
+}
+
+#[test]
+fn a_note_typed_offline_brings_back_the_highlight_that_the_other_mac_deleted() {
+    let (a, b) = (Computer::new(), Computer::new());
+    let (library, book) = a.library_with(&small_book("The Long Road"));
+    b.pair_with(&a, Level::Reading);
+    let new = highlight_with(Some(SEEN));
+    let id = a.client.create_highlight(&library, book, &new).unwrap().id;
+    let seen = b.client.book(&library, book).unwrap();
+    let seen = seen.into_highlight(&id).unwrap();
+    let away = a.go_away();
+    b.client
+        .update_highlight(&library, book, &id, &typed())
+        .unwrap();
+
+    let again = away.come_back();
+    let core = again.core();
+    core.delete_highlight(&library, book, &id).unwrap();
+    assert!(is_connected(&b.client));
+    let waiting = b.client.pending_changes().unwrap();
+    assert_eq!(waiting, PendingChanges::default());
+    let stored = core.book(&library, book).unwrap().into_highlight(&id);
+    let stored = stored.expect("the highlight is back with the note");
+    let with_the_note = [Annotation {
+        kind: AnnotationKind::Note,
+        note: Some(TYPED.into()),
+        modified: stored.modified,
+        ..seen
+    }];
+    assert_eq!([stored], with_the_note);
+    assert_eq!(b.client.take_refused_books().unwrap(), []);
+    let shown = |computer: &Computer| computer.client.book(&library, book).unwrap().annotations;
+    assert_eq!(shown(&b), with_the_note);
+    again.release();
+    assert_eq!(shown(&b), with_the_note, "in the copy");
+}
+
+/// The other computer changes the note to `last` and deletes the highlight. Gives the highlight
+/// after the flush, and the number of the refused changes.
+fn after_a_delete(last: &str, changes: &[HighlightChange]) -> (Option<Annotation>, usize) {
+    let (other, book) = OtherComputer::with_a_book();
+    let (library, core) = (&other.library, &other.core);
+    let new = highlight_with(Some(SEEN));
+    let id = core.create_highlight(library, book, &new).unwrap().id;
+    let offline = other.offline();
+    other.keep(&offline, book);
+    for change in changes {
+        offline.queue_update(library, book, &id, change).unwrap();
+    }
+    let last = HighlightChange::note(Some(last.into())).over(Some(SEEN));
+    core.update_highlight(library, book, &id, &last).unwrap();
+    core.delete_highlight(library, book, &id).unwrap();
+    offline.flush(&Calls::to(core)).unwrap();
+    assert!(offline.queued().is_empty());
+    let stored = core.book(library, book).unwrap().into_highlight(&id);
+    (stored, offline.take_refused().unwrap().len())
+}
+
+#[test]
+fn a_highlight_that_comes_back_keeps_the_last_note_of_the_other_mac_above_the_typed_one() {
+    let pink = HighlightChange {
+        color: Some(HighlightColor::Pink),
+        ..typed()
+    };
+    let longer = HighlightChange::note(Some(format!("{TYPED} Longer."))).over(Some(TYPED));
+    let (stored, refused) = after_a_delete("Written at home.", &[pink, longer]);
+    let stored = stored.expect("the highlight is back");
+    let both = format!("Written at home.\n\n{TYPED} Longer.");
+    assert_eq!(stored.note, Some(both));
+    assert_eq!(stored.color, HighlightColor::Pink);
+    assert_eq!(refused, 0);
+}
+
+#[test]
+fn a_change_without_a_typed_text_does_not_bring_back_a_deleted_highlight() {
+    for change in [
+        HighlightChange::color(HighlightColor::Pink),
+        HighlightChange::note(None).over(Some(SEEN)),
+        HighlightChange::note(Some(" \n".into())).over(Some(SEEN)),
+    ] {
+        let after = after_a_delete(SEEN, std::slice::from_ref(&change));
+        assert_eq!(after, (None, 1), "{change:?}");
+    }
+}
+
+#[test]
+fn a_typed_note_that_goes_again_does_not_undo_a_later_delete() {
+    let (other, book) = OtherComputer::with_a_book();
+    let (library, core) = (&other.library, &other.core);
+    let new = highlight_with(Some(SEEN));
+    let id = core.create_highlight(library, book, &new).unwrap().id;
+    let offline = other.offline();
+    offline.queue_update(library, book, &id, &typed()).unwrap();
+    core.delete_highlight(library, book, &id).unwrap();
+    let highlight = || core.book(library, book).unwrap().into_highlight(&id);
+
+    let first = Calls::with(core, 0, Fault::AnswerLost);
+    assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
+    let note = highlight().expect("the highlight is back").note;
+    assert_eq!(note.as_deref(), Some(TYPED));
+    core.delete_highlight(library, book, &id).unwrap();
+    offline.flush(&Calls::to(core)).unwrap();
+    assert!(offline.queued().is_empty());
+    assert_eq!(highlight(), None);
+}
+
+#[test]
+fn a_note_saved_while_the_other_mac_is_there_does_not_bring_back_a_deleted_highlight() {
+    let (a, b) = (Computer::new(), Computer::new());
+    let (library, book) = a.library_with(&small_book("The Long Road"));
+    b.pair_with(&a, Level::Reading);
+    let new = highlight_with(Some(SEEN));
+    let id = a.client.create_highlight(&library, book, &new).unwrap().id;
+    a.client.delete_highlight(&library, book, &id).unwrap();
+    let saved = b.client.update_highlight(&library, book, &id, &typed());
+    assert_eq!(saved.unwrap_err().kind, ErrorKind::NotFound);
+    let highlights = a.client.book(&library, book).unwrap().annotations;
+    assert_eq!(highlights, []);
 }
