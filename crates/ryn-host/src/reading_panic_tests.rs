@@ -26,6 +26,7 @@ fn a_book_whose_read_has_the_largest_number_gets_its_status_without_a_new_read()
             [Event::StatusSet {
                 book: BOOK,
                 status: Some(status),
+                at: Some(Timestamp(9)),
             }]
         );
     }

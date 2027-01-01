@@ -164,6 +164,7 @@ fn a_picture_that_the_screen_reader_goes_to_is_the_reading_position() {
     };
     blocks.insert(20, RenderBlock::Image(picture));
     let mut model = column_of(blocks);
+    model.doc.book.chapter_lengths[1] = 400;
     model.place.scroll_y = 0.0;
     let place = |model: &ReaderModel| model.spread_position().map(|p| p.offset);
     model.keep_reading_position();

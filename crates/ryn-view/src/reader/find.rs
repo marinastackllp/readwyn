@@ -8,7 +8,7 @@ use ryn_text::text;
 
 use super::blocks::{Spot, is_without_text_at, opening};
 use super::footer::BackItem;
-use super::held::Arrival;
+use super::held::{Arrival, ReadPlace};
 use super::layout::Measure;
 use super::model::{KeptFor, ReaderModel, ReaderPlace, SpreadRef};
 use super::pages::spread_need;
@@ -689,6 +689,7 @@ impl ReaderModel {
             self.finish_turn();
         }
         self.place.kept_jump = Some(to);
+        self.place.looks_at_shown = false;
         if keeps_first {
             return Kept::default();
         }
@@ -705,16 +706,17 @@ impl ReaderModel {
         };
         self.reach_target();
         if self.shows_place(to) {
+            self.place.looks_at_shown = why == KeptFor::Look;
             return Kept { back: None, save };
         }
         self.place.kept_heard = self.shows_voice();
         let read = self.reading_position().or_else(|| {
-            // While its chapter loads, a look stores the place of the jump before it.
             let at = here?;
             let last = self.doc.chapter_length(at.chapter).saturating_sub(1);
-            self.stored_place(Spot {
-                offset: at.offset.min(last),
-                ..at
+            let offset = at.offset.min(last);
+            Some(ReadPlace {
+                at: Spot { offset, ..at },
+                end: false,
             })
         });
         self.place.held.keep_for_back(read);

@@ -245,6 +245,7 @@ fn the_3d_library_reads_every_book_with_its_lists_and_cover_colour() {
             Event::StatusSet {
                 book: BookId(1),
                 status: Some(ReadingStatus::CurrentlyReading),
+                at: None,
             },
             Event::ProgressRecorded {
                 book: BookId(1),
@@ -572,6 +573,7 @@ fn missing_cache_is_rebuilt_from_the_log() {
             Event::StatusSet {
                 book: BookId(1),
                 status: Some(ReadingStatus::Read),
+                at: None,
             },
         ])
         .unwrap();
@@ -1788,10 +1790,12 @@ fn library(store: &mut Store) {
         Event::StatusSet {
             book: BookId(1),
             status: Some(ReadingStatus::Read),
+            at: None,
         },
         Event::StatusSet {
             book: BookId(3),
             status: Some(ReadingStatus::CurrentlyReading),
+            at: None,
         },
         Event::ShelfAdded {
             book: BookId(1),

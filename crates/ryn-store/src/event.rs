@@ -152,6 +152,9 @@ pub enum Event {
     StatusSet {
         book: BookId,
         status: Option<ReadingStatus>,
+        /// `None` if the source of the status gives no date.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<Timestamp>,
     },
     ShelfAdded {
         book: BookId,

@@ -535,7 +535,7 @@ fn a_jump_from_the_old_place_of_a_highlight_stores_its_place_in_the_chapter_that
         model.pages.layouts.insert(1, layout.clone());
         model
     };
-    assert_eq!(stored(laid_out(2)), Some(5), "the page of the highlight");
+    assert_eq!(stored(laid_out(2)), Some(7), "the line of the highlight");
     assert_eq!(
         stored(laid_out(7)),
         None,

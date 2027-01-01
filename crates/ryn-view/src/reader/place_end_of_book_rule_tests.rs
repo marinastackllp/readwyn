@@ -600,7 +600,7 @@ fn a_new_text_size_window_size_or_view_neither_reads_nor_unreads_a_book() {
 }
 
 #[test]
-fn a_jump_on_the_page_that_shows_changes_nothing() {
+fn on_the_page_that_shows_a_jump_moves_only_the_place_and_a_look_changes_nothing() {
     for shape in [TWO, ONE, COLUMN, LOW_COLUMN] {
         for (start, open, was_read) in STARTS {
             for why in [KeptFor::Look, KeptFor::Jump] {
@@ -614,10 +614,16 @@ fn a_jump_on_the_page_that_shows_changes_nothing() {
                     let offset = reading.model.current_offset().expect("a page");
                     let top = (reading.model.place.spread.chapter, offset);
                     let (page, library) = (reading.shown(), reading.library.clone());
-                    reading.jump(why, if in_the_last_page { (1, 35) } else { top });
+                    let to = if in_the_last_page { (1, 35) } else { top };
+                    reading.jump(why, to);
                     assert_eq!(reading.model.place.back_to, None, "{what}");
                     assert_eq!(reading.shown(), page, "{what}");
-                    assert_eq!(reading.library, library, "{what}");
+                    let place = if was_read || why == KeptFor::Look {
+                        library
+                    } else {
+                        at(&format!("c{}.xhtml", to.0), to.1)
+                    };
+                    assert_eq!(reading.library, place, "{what}");
                     reading.assert_read(was_read, &what);
                 }
             }

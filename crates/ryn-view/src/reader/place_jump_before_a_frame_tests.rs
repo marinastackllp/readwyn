@@ -76,14 +76,14 @@ fn assert_stores(view: ReadingView, to: (u32, u32), expected: Stored) {
 fn a_jump_stores_its_place_also_before_a_frame() {
     for to in [(0, 45), (1, 5)] {
         let chapter = ["c0.xhtml", "c1.xhtml"][to.0 as usize];
-        assert_stores(ReadingView::Pages, to, at(chapter, to.1 / 20 * 20));
+        assert_stores(ReadingView::Pages, to, at(chapter, to.1));
     }
     assert_stores(ReadingView::Scroll, (0, 45), at("c0.xhtml", 45));
 }
 
 #[test]
 fn a_jump_to_the_end_of_the_book_before_a_frame_does_not_read_the_book() {
-    assert_stores(ReadingView::Pages, (1, 40), at("c1.xhtml", 20));
+    assert_stores(ReadingView::Pages, (1, 40), at("c1.xhtml", 39));
     for end in ENDS {
         let mut model = reading(ReadingView::Scroll);
         let (chapter, offset) = model.end_of_book(true);
@@ -138,7 +138,7 @@ fn a_jump_while_a_page_turns_stores_the_place_of_the_jump() {
         model.doc.settings.page_turn = PageTurn::Slide;
         assert!(!model.begin_turn(to, Direction::Forward, Instant::now()));
         model.go_to(0, 65);
-        assert_eq!(end(&mut model), at("c0.xhtml", 60));
+        assert_eq!(end(&mut model), at("c0.xhtml", 65));
     }
 }
 

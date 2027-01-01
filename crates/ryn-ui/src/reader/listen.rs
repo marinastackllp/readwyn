@@ -456,7 +456,7 @@ impl ReaderView {
             .and_then(|last| self.model.scroll_to_end(chapter, last, ReadBy::Voice));
         self.go_with_voice(chapter, &range, to_end, cx);
         self.model.keep_end(end);
-        self.model.hear(chapter, read_to);
+        self.model.hear(chapter, range.start, read_to);
         self.model.listen.page_follows();
         self.model.listen.answer();
     }
@@ -1479,6 +1479,10 @@ mod narration_tests;
 #[cfg(test)]
 #[path = "listen_finished_book_tests.rs"]
 mod finished_book_tests;
+
+#[cfg(test)]
+#[path = "listen_short_last_chapter_tests.rs"]
+mod short_last_chapter_tests;
 
 #[cfg(test)]
 #[path = "listen_from_last_page_tests.rs"]

@@ -1833,6 +1833,7 @@ impl CalibreLibrary {
                         events.push(Event::StatusSet {
                             book,
                             status: Some(status),
+                            at: None,
                         });
                     }
                     let mut others: Vec<String> = clean_names(&shelves)

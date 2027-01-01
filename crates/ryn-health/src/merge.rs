@@ -776,6 +776,7 @@ pub(crate) fn events(
         events.push(Event::StatusSet {
             book: keep,
             status: p.state.status,
+            at: p.state.status_at,
         });
     }
     // A place belongs to the reading file of its book, so it comes only with the original of that
