@@ -627,7 +627,9 @@ fn the_undo_of_a_delete_shows_while_add_books_runs() {
         v.state.begin_add(&home);
     });
     redraw(vcx);
-    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
     assert_eq!(toast(vcx), "Highlight deleted.");
     update(&view, vcx, |v, _, cx| {
         v.add_files(home.clone(), vec!["/books/walden.epub".into()], cx)
@@ -714,7 +716,9 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
     let (view, vcx) = open_a11y(&mut cx, backend, Appearance::default(), 1280., 800.);
     for screen in [Screen::Notebook, Screen::Book] {
         go_to_highlights(&view, vcx, screen);
-        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        update(&view, vcx, |v, window, cx| {
+            v.delete_annotation_in(0, window, cx)
+        });
         assert!(stored().is_empty(), "{screen:?}: the delete");
 
         *fails.lock().unwrap() = true;
@@ -789,7 +793,9 @@ fn a_failed_undo_keeps_the_newer_undo(screen: Screen) {
     let before = stored();
     for failed_last in [false, true] {
         let at = format!("the failure came last: {failed_last}");
-        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        update(&view, vcx, |v, window, cx| {
+            v.delete_annotation_in(0, window, cx)
+        });
         *fails.lock().unwrap() = true;
         let slow = if failed_last {
             &slow_restore
@@ -797,9 +803,9 @@ fn a_failed_undo_keeps_the_newer_undo(screen: Screen) {
             &slow_delete
         };
         *slow.lock().unwrap() = Some(vcx.executor());
-        view.update_in(vcx, |v, _, cx| {
+        view.update_in(vcx, |v, window, cx| {
             v.undo_delete(cx);
-            v.delete_annotation(0, cx);
+            v.delete_annotation_in(0, window, cx);
         });
         settle(vcx);
         assert!(stored().is_empty(), "{at}");
@@ -843,11 +849,15 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
     );
 
     *fails.lock().unwrap() = true;
-    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
     // No click: the pointer or the focus on the toast would keep the next toast too.
     update(&view, vcx, |v, _, cx| v.undo_delete(cx));
     assert_eq!(toast(vcx), failed);
-    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
     assert_eq!(toast(vcx), (Some("Highlight deleted.".to_owned()), true));
     vcx.executor().advance_clock(Duration::from_secs(6));
     settle(vcx);
@@ -867,7 +877,9 @@ fn the_undo_of_a_delete_ends_after_its_time_under_a_reader() {
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     for screen in [Screen::Notebook, Screen::Book] {
         go_to_highlights(&view, vcx, screen);
-        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        update(&view, vcx, |v, window, cx| {
+            v.delete_annotation_in(0, window, cx)
+        });
         let toast = |vcx: &mut VisualTestContext| {
             view.read_with(vcx, |v, _| v.state.notices.message.clone())
         };

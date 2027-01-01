@@ -5,7 +5,7 @@ use ryn_view::book::actions::send_field_changes;
 use ryn_view::edit::typed::KeptDetails;
 use ryn_view::import::{QuitStep, quit};
 use ryn_view::many::open_changes::{SelectionChange, send_selection_changes};
-use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, StoreReply, Touched};
+use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::LastPlace;
 use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes};
 
@@ -31,7 +31,6 @@ type TakeReply = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>)
 
 struct AwaitedStore {
     store: StoreAtEnd,
-    is_refused: Box<dyn Fn() -> bool>,
     take_reply: TakeReply,
 }
 
@@ -44,6 +43,8 @@ pub(crate) struct QuitCheck {
     awaited: Vec<AwaitedStore>,
     /// The failures with a change that the library refused at a quit: a book shows them too.
     refusal: Option<u64>,
+    /// The changes that were open at the refusal: their messages must not hide it.
+    beside_refusal: Vec<StoreAtEnd>,
     /// The user still wants the quit that waits for a late check.
     is_wanted: bool,
     answer: Option<Checked>,
@@ -308,38 +309,28 @@ impl LibraryWindow {
         ),
         cx: &mut Context<Self>,
     ) {
-        self.take_reply(cx, |view, cx| {
-            let (refused, stored): (Vec<_>, Vec<_>) =
-                awaited.iter().partition(|store| view.is_refused(store));
-            for store in stored {
-                view.awaited_store_ended(store, cx);
-            }
-            for (asked, result) in fields {
-                view.field_change_ended(asked, result, cx);
-            }
-            for (change, result) in of_many {
-                view.selection_change_ended(&change, &result, cx);
-            }
-            // Last: the message of a stored change would cover a refusal for its time.
-            for store in refused {
-                view.awaited_store_ended(store, cx);
-            }
-        });
+        for store in &awaited {
+            self.awaited_store_ended(store, cx);
+        }
+        for (asked, result) in fields {
+            self.field_change_ended(asked, result, cx);
+        }
+        for (change, result) in of_many {
+            self.selection_change_ended(&change, &result, cx);
+        }
     }
 
     /// An error that `done` gives is a refusal. The refusal of a choice that a newer one replaced
     /// gives none.
-    pub(crate) fn quit_waits_for<T: StoreReply + Send + 'static>(
+    pub(crate) fn quit_waits_for<T: Send + 'static>(
         &mut self,
         store: OpenStore<T>,
         step: Option<Step>,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) -> StoreAtEnd {
         let awaited = store.without_reply();
-        let reply = store.clone();
         self.quit_check.awaited.push(AwaitedStore {
             store: awaited.clone(),
-            is_refused: Box::new(move || reply.is_refused()),
             take_reply: Box::new(move |view, cx| {
                 let Some(reply) = store.take_reply() else {
                     return;
@@ -357,18 +348,44 @@ impl LibraryWindow {
         awaited
     }
 
-    fn is_refused(&self, store: &StoreAtEnd) -> bool {
-        let mut awaited = self.quit_check.awaited.iter();
-        awaited.any(|one| one.store == *store && (one.is_refused)())
-    }
-
     /// The call of the window and the check of a quit both come here: the first one takes the reply.
     pub(crate) fn awaited_store_ended(&mut self, store: &StoreAtEnd, cx: &mut Context<Self>) {
         let awaited = &mut self.quit_check.awaited;
         if let Some(at) = awaited.iter().position(|one| one.store == *store) {
             let ended = awaited.remove(at);
-            (ended.take_reply)(self, cx);
+            self.end_change(store, cx, ended.take_reply);
         }
+    }
+
+    /// Each change that a quit waits for ends here, from its call and from the check of the quit.
+    pub(crate) fn end_change(
+        &mut self,
+        store: &StoreAtEnd,
+        cx: &mut Context<Self>,
+        end: impl FnOnce(&mut Self, &mut Context<Self>),
+    ) {
+        let beside = &mut self.quit_check.beside_refusal;
+        let at = beside.iter().position(|one| one == store);
+        let is_beside = at.map(|at| beside.remove(at)).is_some();
+        let keeps_refusal = is_beside && self.shows_refusal_of_quit();
+        self.take_reply(cx, |view, cx| {
+            end(view, cx);
+            if keeps_refusal && !view.shows_refusal_of_quit() && view.state.notices.show_failures()
+            {
+                view.message_shown(cx);
+            }
+        });
+    }
+
+    fn open_changes(&self) -> Vec<StoreAtEnd> {
+        let awaited = self.quit_check.awaited.iter();
+        let fields = self.state.open_field_changes().into_iter();
+        let of_many = self.state.open_selection_changes().into_iter();
+        awaited
+            .map(|one| one.store.clone())
+            .chain(fields.map(|one| one.store_at_end()))
+            .chain(of_many.map(|one| one.store_at_end()))
+            .collect()
     }
 
     /// A refusal ends the quit in each of its steps, also while the imports stop.
@@ -377,6 +394,7 @@ impl LibraryWindow {
         let quits = asks || self.state.quit.stopping || self.quit_check.is_wanted;
         if quits || shows_refusal {
             self.quit_check.refusal = self.state.notices.failures_shown_since();
+            self.quit_check.beside_refusal = self.open_changes();
         }
         if quits {
             self.focus.focus_window |= asks;

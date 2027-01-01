@@ -5,7 +5,7 @@ use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
 use ryn_text::text;
 
 use super::state::BookTarget;
-use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -163,6 +163,12 @@ pub struct FieldChangeRequest {
     pub change: BookChange,
     pub reread: Option<String>,
     pub(super) store: OpenStore<ApiResult<()>>,
+}
+
+impl FieldChangeRequest {
+    pub fn store_at_end(&self) -> StoreAtEnd {
+        self.store.without_reply()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

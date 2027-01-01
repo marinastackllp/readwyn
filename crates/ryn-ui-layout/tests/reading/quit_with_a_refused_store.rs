@@ -6,15 +6,15 @@ use crate::common::quit_while_a_change_of_the_library_is_open::click;
 use crate::common::quit_while_importing::importing;
 use crate::quit_while_importing::alert_open;
 
+use std::time::Duration;
+
 use common::*;
 use gpui::accesskit::Role;
 use gpui::{Context, Entity, TestAppContext, VisualTestContext};
 use ryn_api::health::Check;
-use ryn_api::{
-    AddReport, ApiError, ApiResult, BookId, LibraryId, ReadOutcome, ReadRecord, ReadingStatus,
-    Timestamp,
-};
+use ryn_api::{AddReport, ApiError, ApiResult, BookId, HighlightColor, LibraryId, ReadingStatus};
 use ryn_ui::LibraryWindow;
+use ryn_view::state::Screen;
 
 type View = Entity<LibraryWindow>;
 type Act = fn(&View, &mut VisualTestContext);
@@ -246,19 +246,32 @@ fn a_stored_change_does_not_hide_the_change_that_the_library_refuses_at_the_same
 }
 
 #[test]
+fn the_time_of_an_older_message_does_not_end_the_message_of_a_refused_change() {
+    let mut cx = TestAppContext::single();
+    let noted = anchored("tea", 5, 19, HighlightColor::Pink);
+    let (view, vcx) = open_with(&mut cx, annotated_middlemarch(vec![noted]));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    vcx.executor().set_block_on_ticks(1000..=1000);
+    view.update_in(vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx);
+        hold(v, Err(ApiError::other("The disk is full.")), cx);
+        // The fourth one sends the first one.
+        for _ in 0..3 {
+            hold(v, Ok(()), cx);
+        }
+        v.request_quit(window, cx);
+    });
+    vcx.executor().advance_clock(Duration::from_secs(20));
+    settle(vcx);
+    assert_eq!(message(&view, vcx).as_deref(), Some("The disk is full."));
+    assert_eq!(vcx.cx.quits(), 0);
+}
+
+#[test]
 fn the_message_of_a_second_read_does_not_hide_a_removal_refused_at_the_same_quit() {
     let mut cx = TestAppContext::single();
-    let mut read = detail(row(1, "Middlemarch", &["George Eliot"]));
-    read.row.status = Some(ReadingStatus::Read);
-    read.reads = vec![ReadRecord {
-        number: 1,
-        started: None,
-        finished: Timestamp::parse_rfc3339("2026-10-12T12:00:00Z"),
-        outcome: ReadOutcome::Finished,
-        rating: None,
-    }];
     let fake = Fake::new(vec![
-        read,
+        finished_middlemarch(),
         detail(row(2, "Walden", &["Henry David Thoreau"])),
     ]);
     *fake.saves_fail.lock().unwrap() = true;

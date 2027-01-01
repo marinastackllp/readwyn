@@ -1052,7 +1052,9 @@ fn a_failed_undo_of_a_highlight_and_the_undo_of_not_duplicates_both_work() {
     let undone = fake.undone_not_duplicates.clone();
     let (view, vcx) = open_with(&mut cx, fake);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
     *fails.lock().unwrap() = true;
     click_on(vcx, "undo-delete");
     *fails.lock().unwrap() = false;

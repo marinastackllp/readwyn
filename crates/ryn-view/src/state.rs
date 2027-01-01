@@ -156,7 +156,8 @@ impl Notices {
         self.show_failures();
     }
 
-    fn show_failures(&mut self) -> bool {
+    /// Over an information. False: there is no failure.
+    pub fn show_failures(&mut self) -> bool {
         let text = self.failures.text();
         let shows = text.is_some();
         if let Some(text) = text {

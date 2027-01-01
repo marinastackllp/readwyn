@@ -994,7 +994,9 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             })
             .await;
             window
-                .update(cx, |view, _, cx| view.delete_annotation(5, cx))
+                .update(cx, |view, window, cx| {
+                    view.delete_annotation_in(5, window, cx)
+                })
                 .unwrap();
             wait_for(cx, window, "the delete", |v, _| {
                 v.state

@@ -93,7 +93,9 @@ fn two_failures_show_again_after_an_information_until_one_dismiss_ends_both() {
         let spoken = Some((both.to_owned(), Live::Assertive));
         assert_eq!(alert(vcx), spoken);
 
-        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        update(&view, vcx, |v, window, cx| {
+            v.delete_annotation_in(0, window, cx)
+        });
         assert_eq!(alert(vcx), None, "the information shows for its time");
         if takes_undo {
             click_on(vcx, "undo-delete");

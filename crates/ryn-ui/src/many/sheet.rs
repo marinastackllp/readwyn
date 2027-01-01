@@ -687,10 +687,12 @@ impl LibraryWindow {
         result: &ApiResult<()>,
         cx: &mut Context<Self>,
     ) {
-        let shows_refusal = self.shows_refusal_of_quit();
-        if self.state.end_selection_change(change, result) {
-            self.change_refused(shows_refusal, cx);
-        }
+        self.end_change(&change.store_at_end(), cx, |view, cx| {
+            let shows_refusal = view.shows_refusal_of_quit();
+            if view.state.end_selection_change(change, result) {
+                view.change_refused(shows_refusal, cx);
+            }
+        });
     }
 
     fn say_selection(&mut self, words: String, cx: &mut Context<Self>) {

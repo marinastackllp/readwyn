@@ -13,7 +13,7 @@ pub(crate) use ryn_api::{
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
 pub(crate) use ryn_view::failure::Step;
-pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, StoreReply, Touched};
+pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::setting_not_saved;
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
 use ryn_view::store_order::StoreTurn;
@@ -460,28 +460,6 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// As [`Self::call`], and the end of the app waits for the store.
-    pub(crate) fn store<T: Send + 'static>(
-        &mut self,
-        busy: Option<Step>,
-        failed: impl FnOnce(&str) -> String + 'static,
-        cx: &mut Context<Self>,
-        store: OpenStore<ApiResult<T>>,
-        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-    ) {
-        self.call(
-            busy,
-            failed,
-            cx,
-            move |backend| store.run(backend).transpose(),
-            move |view, reply, cx| {
-                if let Some(value) = reply {
-                    done(view, value, cx);
-                }
-            },
-        );
-    }
-
     pub(crate) fn store_change<T: Send + 'static>(
         &mut self,
         failed: impl FnOnce(&str) -> String + 'static,
@@ -531,7 +509,7 @@ impl LibraryWindow {
 
     /// As [`Self::store_result`], and a quit waits for the reply: if the library refuses the store,
     /// only an open app can tell the user.
-    pub(crate) fn store_result_before_quit<T: StoreReply + Send + 'static>(
+    pub(crate) fn store_result_before_quit<T: Send + 'static>(
         &mut self,
         busy: Option<Step>,
         cx: &mut Context<Self>,
@@ -548,7 +526,7 @@ impl LibraryWindow {
         );
     }
 
-    /// As [`Self::store`], and a quit waits for the reply.
+    /// As [`Self::call`], and a quit waits for the reply.
     pub(crate) fn store_before_quit<T: Send + 'static>(
         &mut self,
         busy: Option<Step>,
