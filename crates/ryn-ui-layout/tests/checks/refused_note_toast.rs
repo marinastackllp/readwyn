@@ -182,6 +182,39 @@ fn a_long_note_and_many_notes_fit_a_small_window_in_tamil() {
     long_notes_fit_a_small_window("ta");
 }
 
+#[test]
+fn a_note_of_any_shape_stays_in_the_message_and_keeps_its_whole_text() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx, kept) = open_refused(&mut cx, "Short.", (640., 400.), false);
+    let line = the_toast_and_its_parts_are_in_the_window(vcx);
+    for text in [
+        "First line.\n\nSecond line.\r\nThird line.\n".repeat(20),
+        "averyverylongwordwithoutaspace".repeat(40),
+        "היא רואה את העיר לפני שהעיר רואה אותה.\n".repeat(20),
+    ] {
+        *kept.lock().unwrap() = vec![refused(&text)];
+        poll(vcx);
+        let height = the_toast_and_its_parts_are_in_the_window(vcx);
+        assert!((height - 3. * line).abs() < 0.5, "{height} of {text:?}");
+        let spoken = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let alerts = names_of_role(vcx, Role::Alert);
+        assert!(
+            alerts.iter().any(|name| name.contains(&spoken)),
+            "{alerts:?}"
+        );
+        click_on(vcx, "refused-note-copy");
+        settle(vcx);
+        let copied = vcx.read_from_clipboard().and_then(|item| item.text());
+        assert!(
+            copied
+                .as_deref()
+                .is_some_and(|all| all.contains(text.trim_end())),
+            "{copied:?}"
+        );
+        assert!(!shows(vcx));
+    }
+}
+
 fn long_notes_fit_a_small_window(language: &str) {
     in_language(language);
     let long = "A word and averyveryverylongwordwithoutaspace.\n".repeat(60);

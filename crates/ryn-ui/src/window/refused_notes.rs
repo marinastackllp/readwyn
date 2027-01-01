@@ -97,9 +97,13 @@ impl LibraryWindow {
                         .child(
                             div()
                                 .debug_selector(|| "refused-note-text".into())
-                                .children(texts.into_iter().take(TEXT_LINES).map(|text| {
-                                    div().text_ellipsis().line_clamp(lines_of_each).child(text)
-                                })),
+                                .min_w_0()
+                                .children(
+                                    texts
+                                        .into_iter()
+                                        .take(TEXT_LINES)
+                                        .map(|text| crate::fit::fit_text(text, lines_of_each)),
+                                ),
                         ),
                 )
                 .child(toast_button(&self.focus.refused_note_copy, copy_button))
