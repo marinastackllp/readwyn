@@ -732,7 +732,7 @@ impl SettingsWindow {
                 cx.notify();
             }
             Change::VoiceOfSettingsNotStored(why) => {
-                self.state.message = Some(why.clone());
+                self.state.say(why.clone());
                 cx.notify();
             }
             Change::HighlightDeleted(_)
@@ -997,7 +997,7 @@ impl SettingsWindow {
             move |view, saved: ApiResult<NameSaved>, cx| match saved {
                 Ok(saved) => view.run_reload(saved.reload(), cx),
                 Err(error) => {
-                    view.state.message = Some(error.message);
+                    view.state.say(error.message);
                     view.run_reload(
                         Reload {
                             list,

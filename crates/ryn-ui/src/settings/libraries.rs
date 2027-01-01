@@ -614,7 +614,7 @@ impl SettingsWindow {
             let folder = match folders {
                 Ok(mut folders) => folders.pop(),
                 Err(message) => {
-                    view.state.message = Some(message.to_owned());
+                    view.state.say(message);
                     cx.notify();
                     return;
                 }
@@ -638,7 +638,7 @@ impl SettingsWindow {
             work,
             |view, reply, cx| {
                 if let Some(message) = view.state.command_line.apply_folders_reply(reply) {
-                    view.state.message = Some(message);
+                    view.state.say(message);
                 }
                 cx.notify();
             },
@@ -700,7 +700,7 @@ impl SettingsWindow {
                             |view, reply, _| {
                                 if let Some(message) = view.state.command_line.apply_install(reply)
                                 {
-                                    view.state.message = Some(message);
+                                    view.state.say(message);
                                 }
                             },
                             |reply| after_close(already_said, reply, |_| None),

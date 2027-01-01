@@ -1074,6 +1074,7 @@ pub struct SettingsState {
     pub request_levels: Vec<(String, Level)>,
     pub answered: Option<super::devices::Answered>,
     pub message: Option<String>,
+    pub(crate) failures: crate::failure::Failures,
     pub(super) load_errors: BTreeMap<&'static str, String>,
     pub choosing_another: bool,
     pub running_connects: u32,
@@ -1130,6 +1131,7 @@ impl Default for SettingsState {
             request_levels: Vec::new(),
             answered: None,
             message: None,
+            failures: crate::failure::Failures::default(),
             load_errors: BTreeMap::new(),
             choosing_another: false,
             running_connects: 0,
@@ -1182,6 +1184,15 @@ impl SettingsState {
 
     pub fn clear_load_errors(&mut self) {
         self.load_errors.clear();
+    }
+
+    /// The message that shows stays, with this one after it.
+    pub fn say(&mut self, message: impl Into<String>) {
+        if self.message.is_none() {
+            self.failures.clear();
+        }
+        self.failures.add(message.into());
+        self.message = self.failures.text();
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -1512,7 +1523,7 @@ impl SettingsState {
 
     pub fn apply_finish_connect_failed(&mut self, service: &str, error: ryn_api::ApiError) {
         crate::sync::state::end_refused_start(&mut self.connecting, service, &error);
-        self.message = Some(error.message);
+        self.say(error.message);
     }
 
     pub fn look_speed_settings(&self, speed: f64, again: bool) -> Option<Library3dSettings> {

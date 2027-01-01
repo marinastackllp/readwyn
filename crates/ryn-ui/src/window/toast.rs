@@ -399,7 +399,7 @@ impl LibraryWindow {
         }
     }
 
-    pub(crate) fn drop_message(&mut self, cx: &mut Context<Self>) {
+    fn drop_message(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         self.state.notices.message = None;
         self.state.undos.toast_ended();
@@ -407,6 +407,11 @@ impl LibraryWindow {
             self.refresh(cx);
         }
         cx.notify();
+    }
+
+    pub(crate) fn drop_message_for_undo(&mut self, cx: &mut Context<Self>) {
+        self.state.notices.end_for_undo();
+        self.drop_message(cx);
     }
 
     pub(crate) fn show_waiting_undo(&mut self, cx: &mut Context<Self>) {
@@ -424,7 +429,7 @@ impl LibraryWindow {
             && self.state.undo_offered(self.desk.message_seq)
             && self.state.undos.hold()
         {
-            self.drop_message(cx);
+            self.drop_message_for_undo(cx);
         }
     }
 

@@ -249,7 +249,7 @@ impl SettingsWindow {
         match result.map_err(not_done(failed)) {
             Ok(value) => Some(value),
             Err(error) => {
-                self.state.message = Some(error.message);
+                self.state.say(error.message);
                 None
             }
         }

@@ -3,7 +3,7 @@ use ryn_api::{ApiResult, Bookmark};
 use super::layout::Spread;
 use super::state::ComicState;
 use crate::reader::bookmarks::{AddBookmark, BookmarkButton, RemoveBookmarks, RemovedBookmarks};
-use crate::reader::source::OutsideFile;
+use crate::reader::source::{Notice, OutsideFile};
 
 pub use crate::reader::bookmarks::BookmarkToggle;
 
@@ -69,7 +69,7 @@ impl ComicState {
         self.marks.busy = false;
         match made {
             Ok(bookmark) => self.comic.add_bookmark(bookmark),
-            Err(error) => self.notice = Some(crate::reader::source::Notice::failure(error.message)),
+            Err(error) => self.notices.show(Notice::failure(error.message)),
         }
     }
 
@@ -79,7 +79,7 @@ impl ComicState {
             .bookmarks
             .retain(|b| !removed.ids.contains(&b.id));
         if let Err(error) = removed.gone {
-            self.notice = Some(crate::reader::source::Notice::failure(error.message));
+            self.notices.show(Notice::failure(error.message));
         }
     }
 

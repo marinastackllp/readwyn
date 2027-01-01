@@ -844,3 +844,15 @@ fn a_connection_that_another_window_finished_does_not_come_back_after_a_disconne
     let step = service_step(&state.services[0], state.connecting.as_deref());
     assert_eq!(step, ServiceStep::NotConnected);
 }
+
+#[test]
+fn a_second_failure_in_settings_comes_after_the_first() {
+    let mut state = SettingsState::default();
+    state.say("The theme was not saved.");
+    state.say("The voice was not saved.");
+    let both = "The theme was not saved. The voice was not saved.";
+    assert_eq!(state.error(), Some(both));
+    state.message = None;
+    state.say("The voice was not saved.");
+    assert_eq!(state.error(), Some("The voice was not saved."));
+}

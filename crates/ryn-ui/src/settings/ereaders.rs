@@ -572,7 +572,7 @@ impl SettingsWindow {
                     ryn_api::Timestamp::now(),
                     ryn_api::local_offset,
                 ) {
-                    view.state.message = Some(message);
+                    view.state.say(message);
                 }
                 shared::publish(Change::Ereaders, cx);
             },

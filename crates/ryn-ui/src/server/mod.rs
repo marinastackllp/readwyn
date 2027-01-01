@@ -294,7 +294,7 @@ impl LibraryWindow {
             let _ = handle.update(cx, |view, _, cx| match link {
                 ryn_api::server::ServerLink::Pair => view.open_pairing(ryn_api::Level::Reading, cx),
                 ryn_api::server::ServerLink::MenuBar => {
-                    view.state.message = Some(tray_hidden(ryn_api::system::NAME));
+                    view.state.say(tray_hidden(ryn_api::system::NAME));
                     cx.notify();
                 }
                 ryn_api::server::ServerLink::Server => {}

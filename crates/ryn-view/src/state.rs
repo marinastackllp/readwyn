@@ -116,6 +116,10 @@ pub struct Notices {
     waits: Option<Wait>,
     next_waits: Option<Wait>,
     covered: Vec<String>,
+    /// An information covers them only for its time.
+    failures: crate::failure::Failures,
+    failures_since: u64,
+    ended_step: Option<String>,
     pub pending: usize,
     pub given: u64,
     pub held: crate::toasts::HeldToasts,
@@ -123,6 +127,8 @@ pub struct Notices {
 
 impl Notices {
     pub fn info(&mut self, message: impl Into<String>) {
+        self.end_dismissed();
+        self.failures.next_comes();
         self.give(message.into(), false);
     }
 
@@ -137,35 +143,70 @@ impl Notices {
         false
     }
 
+    /// The failures that the user did not dismiss stay, with this one after them.
     pub fn error(&mut self, message: impl Into<String>) {
-        self.give(message.into(), true);
+        self.end_dismissed();
+        self.failures.next_comes();
+        if self.failures.is_empty() {
+            self.failures_since = self.given + 1;
+        }
+        self.failures
+            .add_of(message.into(), self.ended_step.clone());
+        self.show_failures();
+    }
+
+    fn show_failures(&mut self) -> bool {
+        let text = self.failures.text();
+        let shows = text.is_some();
+        if let Some(text) = text {
+            self.give(text, true);
+        }
+        shows
+    }
+
+    fn end_dismissed(&mut self) {
+        if self.is_error && self.message.is_none() {
+            self.failures.clear();
+        }
+    }
+
+    /// The same value means that the user dismissed nothing between the two calls.
+    pub fn failures_shown_since(&self) -> Option<u64> {
+        (self.is_error && self.message.is_some()).then_some(self.failures_since)
     }
 
     pub fn failure(&mut self, error: ApiError, failed: impl FnOnce(&str) -> String) {
         self.error(crate::failure::not_done(failed)(error).message);
     }
 
-    /// For a load that no person asked for: an error that shows stays, with this one after it.
-    pub fn error_too(&mut self, message: &str) {
-        let shown = self.message.as_deref().filter(|_| self.is_error);
-        match shown {
-            Some(shown) if shown.contains(message) => {}
-            Some(shown) => self.error(ryn_text::join_sentences([shown, message])),
-            None => self.error(message),
-        }
+    /// The Undo of the message runs. The failures of other steps show again after it.
+    pub fn end_for_undo(&mut self) {
+        self.failures.next_comes();
+        self.message = None;
+        self.is_error = false;
+    }
+
+    /// For a failure that waits with its Undo while another message shows.
+    pub(crate) fn error_of_undo(&mut self, error: &str) {
+        self.error(error);
+        self.failures.end_with_next(error);
     }
 
     pub fn end_error(&mut self, error: &str) {
-        if self.is_error && self.message.as_deref() == Some(error) {
-            self.message = None;
+        self.end_failures(|failure| failure == error);
+    }
+
+    fn end_failures(&mut self, ends: impl Fn(&str) -> bool) {
+        self.end_dismissed();
+        self.failures.end(ends);
+        if self.is_error {
+            self.message = self.failures.text();
         }
     }
 
     /// For the end of the `reason`: more than one step can have failed for it.
     pub fn end_error_with(&mut self, reason: &str) {
-        if self.is_error && self.message.as_deref().is_some_and(|m| m.contains(reason)) {
-            self.message = None;
-        }
+        self.end_failures(|failure| failure.contains(reason));
     }
 
     fn give(&mut self, message: String, is_error: bool) {
@@ -191,6 +232,7 @@ impl Notices {
     }
 
     pub fn begin_busy(&mut self, line: &str) {
+        self.failures.try_again(line);
         if !self.runs(line) {
             self.busy_over.push(line.to_owned());
         } else if self.is_error {
@@ -203,6 +245,7 @@ impl Notices {
     }
 
     pub fn end_busy(&mut self, line: &str) {
+        self.ended_step = Some(line.to_owned());
         if self.busy.as_deref() == Some(line) {
             self.busy = self.busy_under.pop();
         } else if let Some(at) = self.busy_under.iter().rposition(|under| under == line) {
@@ -241,6 +284,7 @@ impl Notices {
 
     pub fn uncover(&mut self) -> bool {
         self.next_waits = None;
+        self.ended_step = None;
         if self.busy.is_some() {
             return false;
         }
@@ -251,7 +295,14 @@ impl Notices {
     }
 
     pub fn show_covered(&mut self) -> bool {
-        if self.busy.is_some() || self.message.is_some() || self.covered.is_empty() {
+        if self.busy.is_some() || self.message.is_some() {
+            return false;
+        }
+        self.end_dismissed();
+        if self.show_failures() {
+            return true;
+        }
+        if self.covered.is_empty() {
             return false;
         }
         let message = self.covered.remove(0);

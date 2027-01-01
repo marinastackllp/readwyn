@@ -234,6 +234,7 @@ fn a_failed_run_waits_for_what_it_found_and_the_toast_holds_its_error() {
     assert!(notices.is_error);
 
     let mut run = reviewing_run();
+    let mut notices = Notices::default();
     run.apply_finished_job(job(1, JobState::Failed, None), &mut notices);
     assert_eq!(
         notices.message.as_deref(),

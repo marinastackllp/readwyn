@@ -33,8 +33,8 @@ pub(crate) struct QuitCheck {
     late: Option<Task<()>>,
     /// The same for the changes of the fields of a book and of the selected books.
     late_fields: Option<Task<()>>,
-    /// The message of a change that the library refused at a quit: a book shows it too.
-    refusal: Option<String>,
+    /// The failures with a change that the library refused at a quit: a book shows them too.
+    refusal: Option<u64>,
     /// The user still wants the quit that waits for a late check.
     is_wanted: bool,
     answer: Option<Checked>,
@@ -277,9 +277,7 @@ impl LibraryWindow {
         let asks = self.state.quit_alert().is_some();
         let quits = asks || self.state.quit.stopping || self.quit_check.is_wanted;
         if quits || shows_refusal {
-            self.quit_check
-                .refusal
-                .clone_from(&self.state.notices.message);
+            self.quit_check.refusal = self.state.notices.failures_shown_since();
         }
         if quits {
             self.focus.focus_window |= asks;
@@ -290,8 +288,8 @@ impl LibraryWindow {
     }
 
     pub(crate) fn shows_refusal_of_quit(&self) -> bool {
-        let refusal = &self.quit_check.refusal;
-        refusal.is_some() && *refusal == self.state.notices.message
+        let refusal = self.quit_check.refusal;
+        refusal.is_some() && refusal == self.state.notices.failures_shown_since()
     }
 
     fn late_check_ended(&mut self, checked: Checked, window: &mut Window, cx: &mut Context<Self>) {

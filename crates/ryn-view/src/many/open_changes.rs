@@ -100,7 +100,9 @@ impl ViewState {
         let Err(error) = result else {
             return false;
         };
-        self.notices.error(error.message.as_str());
+        if !is_replaced {
+            self.notices.error(error.message.as_str());
+        }
         !is_replaced
     }
 }

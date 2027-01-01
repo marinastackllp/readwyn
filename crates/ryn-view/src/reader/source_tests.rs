@@ -240,3 +240,22 @@ fn the_close_takes_each_undo_oldest_first() {
     notices.show(Notice::failure("No voice."));
     assert_eq!(notices.take_undos(), [covered(deleted("a"))]);
 }
+
+#[test]
+fn a_second_failure_of_a_reader_comes_after_the_first_and_an_information_covers_both() {
+    let mut notices = Notices::default();
+    notices.show(Notice::failure("The word was not saved."));
+    notices.show(Notice::failure("The bookmark was not added."));
+    let both = Notice::failure("The word was not saved. The bookmark was not added.");
+    assert_eq!(notices.shown(), Some(&both));
+    notices.show(Notice::info("Exported."));
+    assert_eq!(notices.shown(), Some(&Notice::info("Exported.")));
+    notices.end();
+    assert_eq!(notices.shown(), Some(&both));
+    notices.end();
+    assert_eq!(notices.shown(), None);
+    notices.show(deleted("a"));
+    notices.show(Notice::failure("The word was not saved."));
+    notices.end();
+    assert_eq!(notices.shown(), Some(&covered(deleted("a"))));
+}

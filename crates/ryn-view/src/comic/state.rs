@@ -14,7 +14,7 @@ use crate::opened::place::{PlaceInAddedBook, comic_takes_place_of};
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
 use crate::reader::place::{CloseRequest, LastPlace};
-use crate::reader::source::{Notice, OutsideFile, Source};
+use crate::reader::source::{Notices, OutsideFile, Source};
 use crate::store_order::StoreOrder;
 
 pub const AHEAD: usize = 2;
@@ -73,7 +73,7 @@ pub struct TurnButton {
 pub struct ComicState {
     pub source: Source,
     pub file: Option<OutsideFile>,
-    pub notice: Option<Notice>,
+    pub notices: Notices,
     /// The copy goes only when the reader closes: a page that the reader asked for before the add
     /// still comes from it.
     pub spent_file: Option<FileId>,
@@ -105,7 +105,7 @@ impl ComicState {
         ComicState {
             source,
             file: None,
-            notice: None,
+            notices: Notices::default(),
             spent_file: None,
             saved: comic.position.clone(),
             unstored: None,

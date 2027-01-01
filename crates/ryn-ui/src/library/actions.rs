@@ -130,7 +130,7 @@ impl LibraryWindow {
                 let all = ryn_text::join_sentences([why].into_iter().chain(list));
                 self.say(all, true, cx);
             }
-            (None, Some(list)) => self.state.notices.error_too(&list),
+            (None, Some(list)) => self.state.notices.error(list),
             (None, None) => {}
         }
         if let Some(note) = note.filter(|note| note.failure().is_none()) {

@@ -155,7 +155,7 @@ impl SettingsWindow {
                 }
                 Err(error) => {
                     if let Some(message) = view.opds.state.apply_add_error(error.message) {
-                        view.state.message = Some(message);
+                        view.state.say(message);
                     }
                 }
             },

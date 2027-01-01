@@ -76,6 +76,9 @@ struct BusyKobo {
 }
 
 impl ryn_api::PartialBackend for BusyKobo {
+    fn services(&self) -> ryn_api::ApiResult<Vec<ryn_api::ServiceInfo>> {
+        Ok(Vec::new())
+    }
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         Ok(vec![library("home", "Home library")])
     }

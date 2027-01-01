@@ -150,7 +150,7 @@ impl ViewState {
 
     pub fn say_undo(&mut self, undo: &Undo, error: Option<&str>) {
         match error {
-            Some(error) => self.notices.error(error),
+            Some(error) => self.notices.error_of_undo(error),
             None => self.notices.info(undo.text()),
         }
     }

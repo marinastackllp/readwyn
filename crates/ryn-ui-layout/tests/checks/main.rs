@@ -120,6 +120,7 @@ mod text_fields;
 mod text_selection;
 mod timers;
 mod toast;
+mod toast_many_failures;
 mod toast_over_alert;
 mod toast_stack;
 mod updates;

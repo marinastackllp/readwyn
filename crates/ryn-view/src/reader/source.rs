@@ -9,6 +9,7 @@ use ryn_text::text;
 
 use super::model::{ReaderDoc, ReaderModel};
 use crate::book::{BookTarget, UndoDelete, deleted_highlight_text};
+use crate::failure::Failures;
 use crate::opened::RunningAdd;
 use crate::opened::place::{PlaceOfAdd, book_takes_place_of};
 
@@ -218,11 +219,17 @@ impl Notice {
             after_error: false,
         }
     }
+
+    fn is_plain_failure(&self) -> bool {
+        self.error && self.undo.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Notices {
     shown: Option<Notice>,
+    /// Without those of an Undo: each one waits with its button.
+    failures: Failures,
     waiting: Vec<Notice>,
 }
 
@@ -231,8 +238,12 @@ impl Notices {
         self.shown.as_ref()
     }
 
-    pub fn show(&mut self, notice: Notice) {
+    pub fn show(&mut self, mut notice: Notice) {
         let by_error = notice.error;
+        if notice.is_plain_failure() {
+            self.failures.add(std::mem::take(&mut notice.text));
+            notice.text = self.failures.text().unwrap_or_default();
+        }
         if let Some(mut covered) = self.shown.replace(notice)
             && covered.undo.is_some()
             && (by_error || covered.error)
@@ -243,7 +254,10 @@ impl Notices {
     }
 
     pub fn end(&mut self) {
-        self.shown = None;
+        let ended = self.shown.take();
+        if ended.is_some_and(|notice| notice.is_plain_failure()) {
+            self.failures.clear();
+        }
         self.show_waiting();
     }
 
@@ -251,7 +265,8 @@ impl Notices {
         if self.shown.is_some() {
             return false;
         }
-        self.shown = self.waiting.pop();
+        let failures = self.failures.text().map(Notice::failure);
+        self.shown = failures.or_else(|| self.waiting.pop());
         self.shown.is_some()
     }
 
@@ -271,10 +286,11 @@ impl Notices {
 
 impl From<Option<Notice>> for Notices {
     fn from(shown: Option<Notice>) -> Self {
-        Notices {
-            shown,
-            waiting: Vec::new(),
+        let mut notices = Notices::default();
+        if let Some(notice) = shown {
+            notices.show(notice);
         }
+        notices
     }
 }
 

@@ -75,15 +75,83 @@ fn an_error_toast_says_the_message_as_an_error() {
 fn the_error_of_a_load_that_no_person_asked_for_keeps_the_error_that_shows() {
     let mut notices = Notices::default();
     notices.info("Saved.");
-    notices.error_too("The list failed.");
-    assert_eq!(notices.message.as_deref(), Some("The list failed."));
     notices.error("Your place was not saved.");
+    assert_eq!(
+        notices.message.as_deref(),
+        Some("Your place was not saved.")
+    );
     let both = "Your place was not saved. The list failed.";
     for time in ["first", "again"] {
-        notices.error_too("The list failed.");
+        notices.error("The list failed.");
         assert_eq!(notices.message.as_deref(), Some(both), "{time}");
         assert!(notices.is_error, "{time}");
     }
+}
+
+fn shown(notices: &Notices) -> (Option<&str>, bool) {
+    (notices.message.as_deref(), notices.is_error)
+}
+
+const RATING: &str = "The rating was not saved.";
+const SHELF: &str = "The shelf was not saved.";
+
+#[test]
+fn an_information_covers_a_failure_only_for_its_time() {
+    let mut notices = Notices::default();
+    notices.error(RATING);
+    notices.info("Copied.");
+    assert_eq!(shown(&notices), (Some("Copied."), false));
+    notices.message = None;
+    assert!(notices.show_covered());
+    assert_eq!(shown(&notices), (Some(RATING), true));
+
+    notices.info("Copied.");
+    notices.error(SHELF);
+    let both = format!("{RATING} {SHELF}");
+    assert_eq!(shown(&notices), (Some(both.as_str()), true));
+    notices.message = None;
+    assert!(!notices.show_covered(), "the user dismissed both");
+    notices.error(SHELF);
+    assert_eq!(shown(&notices), (Some(SHELF), true));
+}
+
+#[test]
+fn a_new_try_of_a_step_ends_only_the_failure_of_that_step() {
+    for worked in [true, false] {
+        let mut notices = Notices::default();
+        notices.error(RATING);
+        notices.begin_busy("Copying");
+        notices.end_busy("Copying");
+        notices.error("The book was not copied. The device is full.");
+        notices.uncover();
+        notices.begin_busy("Copying");
+        notices.end_busy("Copying");
+        if worked {
+            notices.info("Copied.");
+            notices.uncover();
+            notices.message = None;
+            assert!(notices.show_covered());
+            assert_eq!(shown(&notices), (Some(RATING), true));
+        } else {
+            notices.error("The book was not copied. The device is gone.");
+            let both = format!("{RATING} The book was not copied. The device is gone.");
+            assert_eq!(shown(&notices), (Some(both.as_str()), true));
+        }
+    }
+}
+
+#[test]
+fn a_failure_that_ends_by_itself_leaves_the_others() {
+    let mut notices = Notices::default();
+    notices.error(RATING);
+    notices.error("The list failed.");
+    notices.end_error("The list failed.");
+    assert_eq!(shown(&notices), (Some(RATING), true));
+    notices.error("The services did not load. No network.");
+    notices.end_error_with("No network.");
+    assert_eq!(shown(&notices), (Some(RATING), true));
+    notices.end_error(RATING);
+    assert_eq!(notices.message, None);
 }
 
 #[test]

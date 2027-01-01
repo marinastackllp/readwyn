@@ -48,6 +48,7 @@ fn a_refused_change_that_a_newer_one_replaces_is_not_lost() {
         let mut state = library();
         let (older, newer) = (change(&mut state), change(&mut state));
         assert!(!state.end_selection_change(&older, &refusal()));
+        assert_eq!(state.notices.message, None, "the newer one tells its end");
         assert_eq!(state.open_selection_changes(), std::slice::from_ref(&newer));
         assert!(state.end_selection_change(&newer, &refusal()));
 

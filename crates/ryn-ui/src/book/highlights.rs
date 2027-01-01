@@ -905,7 +905,7 @@ impl LibraryWindow {
         let Some(undo) = self.state.undos.take_delete() else {
             return;
         };
-        self.drop_message(cx);
+        self.drop_message_for_undo(cx);
         let store = ryn_view::book::actions::begin_undo_delete(&open_stores(cx), undo.clone());
         self.store_result(
             Some(ryn_text::text!("book-restoring-highlight")),

@@ -2,6 +2,7 @@ use ryn_api::health::{BookMerge, FieldPick, FixChange};
 use ryn_api::*;
 
 use crate::book::state::{BookTarget, UndoDelete};
+use crate::failure::Failures;
 use crate::many::SelectionTarget;
 use crate::open_stores::{OpenStore, OpenStores};
 
@@ -558,4 +559,33 @@ fn a_stored_access_or_a_changed_download_does_not_say_that_it_was_not_done() {
     };
     assert_says(&queue("read"), "Readwyn could not check the downloads.");
     assert_says(&queue("queue"), "The downloads were not changed.");
+}
+
+fn failures(texts: &[&str]) -> Option<String> {
+    let mut failures = Failures::default();
+    for text in texts {
+        failures.add((*text).to_owned());
+    }
+    failures.text()
+}
+
+#[test]
+fn each_failure_shows_one_time_and_many_show_as_a_number() {
+    let cases: [(&[&str], Option<&str>); 6] = [
+        (&[], None),
+        (&["A.", "B."], Some("A. B.")),
+        (&["A.", "B.", "A."], Some("A. B.")),
+        (&["Full.", "Not saved. Full."], Some("Not saved. Full.")),
+        (
+            &["A.", "B.", "C.", "D."],
+            Some("A. B. C. And 1 more problem."),
+        ),
+        (
+            &["A.", "B.", "C.", "D.", "E.", "D."],
+            Some("A. B. C. And 2 more problems."),
+        ),
+    ];
+    for (texts, shown) in cases {
+        assert_eq!(failures(texts).as_deref(), shown, "{texts:?}");
+    }
 }

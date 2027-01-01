@@ -486,7 +486,7 @@ impl SettingsState {
                     answered.done = true;
                 }
             }
-            Err(error) => self.message = Some(error.message),
+            Err(error) => self.say(error.message),
         }
     }
 
@@ -523,8 +523,7 @@ impl SettingsState {
         match text.trim().parse::<u16>() {
             Ok(port) => Some(port),
             Err(_) => {
-                self.message =
-                    Some(ryn_text::text!("settings-devices-port-number-from-1-65535").to_owned());
+                self.say(ryn_text::text!("settings-devices-port-number-from-1-65535"));
                 None
             }
         }
@@ -586,7 +585,7 @@ impl SettingsState {
     pub fn apply_server_switch(&mut self, result: ApiResult<()>) {
         if let Err(error) = result {
             self.server_switch = None;
-            self.message = Some(error.message);
+            self.say(error.message);
         }
     }
 

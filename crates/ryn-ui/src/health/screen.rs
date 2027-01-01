@@ -176,7 +176,7 @@ impl LibraryWindow {
         let Some(request) = self.state.undos.take_not_duplicates() else {
             return;
         };
-        self.drop_message(cx);
+        self.drop_message_for_undo(cx);
         let store = actions::begin_undo_not_duplicates(&open_stores(cx), request.clone());
         self.store_result(
             Some(ryn_text::text!("health-screen-saving")),
