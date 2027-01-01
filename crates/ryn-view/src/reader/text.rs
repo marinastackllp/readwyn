@@ -99,7 +99,6 @@ fn font_not_removed(error: ApiError) -> ApiError {
 }
 
 impl ReaderDoc {
-    /// Another number means that the reader shows a new failure.
     pub fn failures_given(&self) -> u64 {
         self.notices.failures_given() + self.font_errors_given
     }

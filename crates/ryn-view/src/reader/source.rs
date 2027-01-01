@@ -225,13 +225,21 @@ impl Notice {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct Notices {
     shown: Option<Notice>,
     /// Without those of an Undo: each one waits with its button.
     failures: Failures,
     waiting: Vec<Notice>,
     failures_given: u64,
+}
+
+/// Without the count: it tells what came before, not what shows.
+impl PartialEq for Notices {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.shown, &self.failures, &self.waiting)
+            == (&other.shown, &other.failures, &other.waiting)
+    }
 }
 
 impl Notices {

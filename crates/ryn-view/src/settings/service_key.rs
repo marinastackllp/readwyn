@@ -120,7 +120,6 @@ fn key_saved(changed: ApiResult<()>) -> KeySaved {
 }
 
 impl ServiceKeyState {
-    /// Another number means that the sheet shows a new refusal.
     pub fn refusals_shown(&self) -> u64 {
         self.refusals_shown
     }

@@ -39,7 +39,6 @@ struct AwaitedStore {
     of_view: bool,
 }
 
-/// `None`: the limit came first.
 async fn end_before<T>(limit: Option<Task<()>>, work: impl Future<Output = T>) -> Option<T> {
     let Some(limit) = limit else {
         return Some(work.await);

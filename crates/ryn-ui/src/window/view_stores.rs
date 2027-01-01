@@ -8,7 +8,6 @@ use ryn_view::open_stores::{OpenStore, StoreAtEnd};
 use crate::shared::{Change, publish};
 use crate::window::prelude::*;
 
-/// A view that stores changes of the user and shows their failures itself.
 pub(crate) trait ShowsFailures: Sized + 'static {
     /// Another number after a reply means that the view shows a new failure.
     fn failures_given(&self) -> u64;
@@ -19,6 +18,8 @@ pub(crate) trait ShowsFailures: Sized + 'static {
     }
 }
 
+type Work<T> = Box<dyn FnOnce(&dyn Backend) -> Option<T> + Send>;
+
 /// A store of a view, and the work that follows it. A quit waits only for the store.
 pub(crate) struct ViewStore<T> {
     store: StoreAtEnd,
@@ -26,7 +27,7 @@ pub(crate) struct ViewStore<T> {
     reply: Box<dyn Fn() -> Option<T>>,
     /// The failure of the work that follows the store stops no quit.
     may_refuse: Box<dyn Fn() -> bool>,
-    work: Box<dyn FnOnce(&dyn Backend) -> Option<T> + Send>,
+    work: Work<T>,
 }
 
 impl<T: Send + 'static> From<OpenStore<T>> for ViewStore<T> {

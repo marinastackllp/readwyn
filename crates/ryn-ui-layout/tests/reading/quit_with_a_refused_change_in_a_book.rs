@@ -17,7 +17,6 @@ use crate::book_quick_changes::{message, quit_with_check_in};
 
 type Fails = Arc<Mutex<bool>>;
 type Opened<'a> = (View, &'a mut VisualTestContext, Fails);
-/// The book open before the change, the change, and the message of its refusal.
 type Case = (fn(&mut TestAppContext) -> Opened<'_>, Act, &'static str);
 
 fn in_the_book(view: &View, vcx: &VisualTestContext) -> Option<String> {

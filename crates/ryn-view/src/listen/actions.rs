@@ -225,7 +225,6 @@ pub struct ListenAfter {
 }
 
 impl ListenAfter {
-    /// The voice of the book was not stored.
     pub fn refused(error: ApiError) -> Self {
         let error = setting_not_saved(error);
         ListenAfter {

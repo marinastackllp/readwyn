@@ -950,7 +950,6 @@ impl StoreAtEnd {
             .is_some_and(|at| what(&list.open[at]))
     }
 
-    /// The end of the app waits for it only for a time.
     pub fn has_limit(&self) -> bool {
         self.is(Open::has_limit)
     }
