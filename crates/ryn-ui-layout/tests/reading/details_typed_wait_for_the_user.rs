@@ -182,48 +182,70 @@ const EMPTIES_THE_SEARCH: [(&str, Step); 4] = [
 ];
 
 /// The app itself gave the focus to the search.
-#[test]
-fn the_sheet_does_not_take_the_text_after_the_user_emptied_the_search() {
+fn empty_the_search_at_a_start(milliseconds: u64) {
     for (way, empty) in EMPTIES_THE_SEARCH {
-        for milliseconds in [1300, 500] {
-            let mut cx = TestAppContext::single();
-            let (edits, view, vcx) = start(&mut cx);
-            empty(&view, vcx);
-            settle(vcx);
-            assert_eq!(searched(&view, vcx), "", "{way}");
-            pause(vcx, milliseconds);
-            type_text(vcx, "Emma");
-            press(vcx, "enter");
-            let case = format!("{way}, {milliseconds} ms");
-            assert!(edits.lock().unwrap().is_empty(), "{case}");
-            assert!(!sheet_is_open(&view, vcx), "{case}");
-            assert_eq!(searched(&view, vcx), "Emma", "{case}");
-        }
+        let mut cx = TestAppContext::single();
+        let (edits, view, vcx) = start(&mut cx);
+        empty(&view, vcx);
+        settle(vcx);
+        assert_eq!(searched(&view, vcx), "", "{way}");
+        pause(vcx, milliseconds);
+        type_text(vcx, "Emma");
+        press(vcx, "enter");
+        assert!(edits.lock().unwrap().is_empty(), "{way}");
+        assert!(!sheet_is_open(&view, vcx), "{way}");
+        assert_eq!(searched(&view, vcx), "Emma", "{way}");
     }
 }
 
 #[test]
-fn a_library_that_comes_back_does_not_take_the_text_after_the_user_emptied_the_search() {
-    for (way, empty) in EMPTIES_THE_SEARCH {
-        for milliseconds in [1300, 500] {
-            let mut cx = TestAppContext::single();
-            let (computer, view, vcx) = AwayLibrary::open(&mut cx);
-            empty(&view, vcx);
-            computer.comes_back(vcx);
-            pause(vcx, milliseconds);
-            let case = format!("{way}, {milliseconds} ms");
-            assert_eq!(library_shown(&view, vcx), "home", "{case}");
-            type_text(vcx, "Emma");
-            press(vcx, "enter");
-            computer.has_no_save();
-            assert_eq!(searched(&view, vcx), "Emma", "{case}");
+fn the_sheet_does_not_take_the_text_after_an_emptied_search_and_a_long_pause() {
+    empty_the_search_at_a_start(1300);
+}
 
-            // Return opened the book that the search found.
-            update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-            rest(vcx);
-            shows_the_typed_sheet(&view, vcx);
-        }
+#[test]
+fn the_sheet_does_not_take_the_text_after_an_emptied_search_and_a_short_pause() {
+    empty_the_search_at_a_start(500);
+}
+
+fn empty_the_search_while_the_library_comes_back(ways: &[(&str, Step)], milliseconds: u64) {
+    for (way, empty) in ways {
+        let mut cx = TestAppContext::single();
+        let (computer, view, vcx) = AwayLibrary::open(&mut cx);
+        empty(&view, vcx);
+        computer.comes_back(vcx);
+        pause(vcx, milliseconds);
+        assert_eq!(library_shown(&view, vcx), "home", "{way}");
+        type_text(vcx, "Emma");
+        press(vcx, "enter");
+        computer.has_no_save();
+        assert_eq!(searched(&view, vcx), "Emma", "{way}");
+
+        // Return opened the book that the search found.
+        update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+        pause(vcx, 1300);
+        shows_the_typed_sheet(&view, vcx);
     }
+}
+
+#[test]
+fn a_library_that_comes_back_does_not_take_the_text_after_backspace_and_a_long_pause() {
+    empty_the_search_while_the_library_comes_back(&EMPTIES_THE_SEARCH[..2], 1300);
+}
+
+#[test]
+fn a_library_that_comes_back_does_not_take_the_text_after_backspace_and_a_short_pause() {
+    empty_the_search_while_the_library_comes_back(&EMPTIES_THE_SEARCH[..2], 500);
+}
+
+#[test]
+fn a_library_that_comes_back_does_not_take_the_text_after_undo_or_an_ime_and_a_long_pause() {
+    empty_the_search_while_the_library_comes_back(&EMPTIES_THE_SEARCH[2..], 1300);
+}
+
+#[test]
+fn a_library_that_comes_back_does_not_take_the_text_after_undo_or_an_ime_and_a_short_pause() {
+    empty_the_search_while_the_library_comes_back(&EMPTIES_THE_SEARCH[2..], 500);
 }
 
 #[test]
@@ -273,84 +295,84 @@ fn the_sheet_does_not_take_the_return_key_after_the_key_that_left_the_search() {
     computer.has_no_save();
 }
 
-#[test]
-fn the_sheet_waits_for_the_end_of_each_act_of_the_user() {
-    let acts: [(&str, Step, Step); 7] = [
-        (
-            "an empty field",
-            |_, vcx| {
-                press(vcx, &shortcut("cmd-f"));
-                assert!(on_a_field(vcx), "{:?}", focused(vcx));
-            },
-            |_, vcx| leave_the_search(vcx),
-        ),
-        (
-            "a menu",
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.desk.menu = Some(Menu::Libraries);
-                    cx.notify();
-                })
-            },
-            |_, vcx| press(vcx, "escape"),
-        ),
-        (
-            "a selection of books",
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.state.selection.toggle(BookId(2));
-                    cx.notify();
-                })
-            },
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.state.selection.toggle(BookId(2));
-                    cx.notify();
-                })
-            },
-        ),
-        (
-            "a drag of a file",
-            |_, vcx| {
-                vcx.simulate_event(FileDropEvent::Entered {
-                    position: point(px(640.), px(400.)),
-                    paths: ExternalPaths::for_test(vec![PathBuf::from("/books/Emma.epub")]),
-                })
-            },
-            |_, vcx| vcx.simulate_event(FileDropEvent::Exited),
-        ),
-        (
-            "a mouse button that is down",
-            |_, vcx| {
-                let at = point(px(1270.), px(1090.));
-                vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-            },
-            |_, vcx| {
-                let at = point(px(1270.), px(1090.));
-                vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-            },
-        ),
-        (
-            "the question before an eject",
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.state.sync.eject_alert = true;
-                    cx.notify();
-                })
-            },
-            |view, vcx| {
-                update(view, vcx, |v, _, cx| {
-                    v.state.sync.eject_alert = false;
-                    cx.notify();
-                })
-            },
-        ),
-        (
-            "another screen",
-            |view, vcx| update(view, vcx, |v, _, cx| v.go(Screen::Stats, cx)),
-            |view, vcx| update(view, vcx, |v, _, cx| v.go(Screen::Library, cx)),
-        ),
-    ];
+const ACTS: [(&str, Step, Step); 7] = [
+    (
+        "an empty field",
+        |_, vcx| {
+            press(vcx, &shortcut("cmd-f"));
+            assert!(on_a_field(vcx), "{:?}", focused(vcx));
+        },
+        |_, vcx| leave_the_search(vcx),
+    ),
+    (
+        "a menu",
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.desk.menu = Some(Menu::Libraries);
+                cx.notify();
+            })
+        },
+        |_, vcx| press(vcx, "escape"),
+    ),
+    (
+        "a selection of books",
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.state.selection.toggle(BookId(2));
+                cx.notify();
+            })
+        },
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.state.selection.toggle(BookId(2));
+                cx.notify();
+            })
+        },
+    ),
+    (
+        "a drag of a file",
+        |_, vcx| {
+            vcx.simulate_event(FileDropEvent::Entered {
+                position: point(px(640.), px(400.)),
+                paths: ExternalPaths::for_test(vec![PathBuf::from("/books/Emma.epub")]),
+            })
+        },
+        |_, vcx| vcx.simulate_event(FileDropEvent::Exited),
+    ),
+    (
+        "a mouse button that is down",
+        |_, vcx| {
+            let at = point(px(1270.), px(1090.));
+            vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        },
+        |_, vcx| {
+            let at = point(px(1270.), px(1090.));
+            vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        },
+    ),
+    (
+        "the question before an eject",
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.state.sync.eject_alert = true;
+                cx.notify();
+            })
+        },
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.state.sync.eject_alert = false;
+                cx.notify();
+            })
+        },
+    ),
+    (
+        "another screen",
+        |view, vcx| update(view, vcx, |v, _, cx| v.go(Screen::Stats, cx)),
+        |view, vcx| update(view, vcx, |v, _, cx| v.go(Screen::Library, cx)),
+    ),
+];
+
+fn waits_for_the_end_of(acts: &[(&str, Step, Step)]) {
     for (act, begin, end) in acts {
         let mut cx = TestAppContext::single();
         let (computer, view, vcx) = AwayLibrary::open(&mut cx);
@@ -361,10 +383,20 @@ fn the_sheet_waits_for_the_end_of_each_act_of_the_user() {
         assert_eq!(library_shown(&view, vcx), "home", "{act}");
         assert!(!sheet_is_open(&view, vcx), "{act}");
         end(&view, vcx);
-        rest(vcx);
+        pause(vcx, 1300);
         assert_eq!(library_shown(&view, vcx), "work", "{act}");
         assert!(sheet_is_open(&view, vcx), "{act}");
     }
+}
+
+#[test]
+fn the_sheet_waits_for_the_end_of_a_field_a_menu_and_a_selection() {
+    waits_for_the_end_of(&ACTS[..3]);
+}
+
+#[test]
+fn the_sheet_waits_for_the_end_of_a_drag_a_press_a_question_and_another_screen() {
+    waits_for_the_end_of(&ACTS[3..]);
 }
 
 #[test]
@@ -384,7 +416,7 @@ fn the_sheet_waits_until_the_user_in_the_list_is_quiet() {
         step(&view, vcx);
         computer.comes_back(vcx);
         assert_eq!(library_shown(&view, vcx), "home", "{act}");
-        rest(vcx);
+        pause(vcx, 1300);
         assert_eq!(library_shown(&view, vcx), "work", "{act}");
         shows_the_typed_sheet(&view, vcx);
     }
