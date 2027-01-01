@@ -21,8 +21,17 @@ fn shows_line(model: &ReaderModel, (chapter, offset): (u32, u32)) -> bool {
 }
 
 #[test]
-fn a_jump_stores_its_line_and_the_book_opens_there_in_each_layout() {
-    for shape in SHAPES {
+fn a_jump_in_the_pages_stores_its_line_and_the_book_opens_there_in_each_layout() {
+    jump_and_open_in_each_layout(|shape| shape.0 > 0);
+}
+
+#[test]
+fn a_jump_in_the_column_stores_its_line_and_the_book_opens_there_in_each_layout() {
+    jump_and_open_in_each_layout(|shape| shape.0 == 0);
+}
+
+fn jump_and_open_in_each_layout(jumps_in: fn(&Shape) -> bool) {
+    for shape in SHAPES.into_iter().filter(jumps_in) {
         for (way, jump) in JUMPS {
             for to in [(0, 47), (0, 125), (1, 0), (1, 5), (1, 27), (1, 39)] {
                 let what = format!("{shape:?}, {way}, {to:?}");

@@ -5,6 +5,7 @@ use super::*;
 use ryn_api::ReadingPosition;
 
 const LAST_WORD: u32 = 2 * WORDS - 1;
+const JUMPS: [u32; 3] = [0, 40, LAST_WORD];
 
 fn book() -> Reads {
     Reads {
@@ -45,28 +46,56 @@ fn the_voice_in_a_short_last_chapter_stores_its_place_in_the_view_scroll(
     }
 }
 
-#[gpui::test]
-fn a_jump_into_a_short_last_chapter_stores_its_line_and_opens_there(cx: &mut gpui::TestAppContext) {
-    for start in [(1, 100), (LAST_CHAPTER - 1, LAST - 60)] {
-        for word in [0, 40, LAST_WORD] {
-            let settings = in_view(ReadingView::Scroll);
-            listening_to(cx, book(), settings, start, |listening| {
-                listening.act(ReaderView::stop_listening);
-                listening.act(|reader, cx| reader.go_to(LAST_CHAPTER, word * 5, cx));
-                assert!(top_chapter(listening) < LAST_CHAPTER, "a short chapter");
-                let line = Some((path_of(LAST_CHAPTER), word * 5));
-                assert_eq!(listening.stored(), line, "{start:?}");
-                assert_eq!(place_stored_at_quit(listening), line, "{start:?}");
-            });
-            for view in [ReadingView::Scroll, ReadingView::Pages] {
-                let place = ReadingPosition::new(path_of(LAST_CHAPTER), word * 5);
-                let (screen, cx) = opened_at(cx, Arc::new(book()), in_view(view), Some(place));
-                let reader = screen.read_with(cx, |screen, _| screen.reader.clone());
-                reader.read_with(cx, |reader, _| {
-                    let sentence = word * 5..word * 5 + 4;
-                    assert!(reader.shows_sentence(LAST_CHAPTER, &sentence), "{view:?}");
-                });
-            }
-        }
+fn jump_from(start: (u32, u32), cx: &mut gpui::TestAppContext) {
+    for word in JUMPS {
+        let settings = in_view(ReadingView::Scroll);
+        listening_to(cx, book(), settings, start, |listening| {
+            listening.act(ReaderView::stop_listening);
+            listening.act(|reader, cx| reader.go_to(LAST_CHAPTER, word * 5, cx));
+            assert!(top_chapter(listening) < LAST_CHAPTER, "a short chapter");
+            let line = Some((path_of(LAST_CHAPTER), word * 5));
+            assert_eq!(listening.stored(), line, "{start:?}");
+            assert_eq!(place_stored_at_quit(listening), line, "{start:?}");
+        });
     }
+}
+
+#[gpui::test]
+fn a_jump_from_an_early_chapter_into_a_short_last_chapter_stores_its_line(
+    cx: &mut gpui::TestAppContext,
+) {
+    jump_from((1, 100), cx);
+}
+
+#[gpui::test]
+fn a_jump_from_the_chapter_before_into_a_short_last_chapter_stores_its_line(
+    cx: &mut gpui::TestAppContext,
+) {
+    jump_from((LAST_CHAPTER - 1, LAST - 60), cx);
+}
+
+fn open_at_a_jump(view: ReadingView, cx: &mut gpui::TestAppContext) {
+    for word in JUMPS {
+        let place = ReadingPosition::new(path_of(LAST_CHAPTER), word * 5);
+        let (screen, cx) = opened_at(cx, Arc::new(book()), in_view(view), Some(place));
+        let reader = screen.read_with(cx, |screen, _| screen.reader.clone());
+        reader.read_with(cx, |reader, _| {
+            let sentence = word * 5..word * 5 + 4;
+            assert!(reader.shows_sentence(LAST_CHAPTER, &sentence), "{view:?}");
+        });
+    }
+}
+
+#[gpui::test]
+fn a_book_opens_in_the_view_scroll_at_a_jump_into_its_short_last_chapter(
+    cx: &mut gpui::TestAppContext,
+) {
+    open_at_a_jump(ReadingView::Scroll, cx);
+}
+
+#[gpui::test]
+fn a_book_opens_in_the_view_pages_at_a_jump_into_its_short_last_chapter(
+    cx: &mut gpui::TestAppContext,
+) {
+    open_at_a_jump(ReadingView::Pages, cx);
 }
