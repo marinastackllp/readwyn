@@ -70,18 +70,20 @@ fn words(vcx: &mut VisualTestContext) -> Vec<String> {
 fn a_failure_stays_at_another_setting_and_another_tab_until_the_same_setting_is_saved() {
     let mut cx = TestAppContext::single();
     let (fake, fails) = refusing();
-    let (view, vcx) = open_settings(&mut cx, fake, Tab::Appearance);
-    choose_larger_covers(&view, vcx);
+    let stored = fake.stored_changes.clone();
+    let (view, vcx) = open_settings(&mut cx, fake, Tab::Reading);
+    choose_wide_margins(&view, vcx);
     assert_eq!(words(vcx), [NOT_SAVED]);
 
     *fails.lock().unwrap() = false;
-    choose_wide_margins(&view, vcx);
+    choose_larger_covers(&view, vcx);
+    assert_eq!(stored.lock().unwrap().len(), 1, "the other setting is saved");
     assert_eq!(words(vcx), [NOT_SAVED], "another setting");
-    view.update_in(vcx, |v, window, cx| v.show_tab(Tab::Reading, window, cx));
+    view.update_in(vcx, |v, window, cx| v.show_tab(Tab::Language, window, cx));
     settle(vcx);
     assert_eq!(words(vcx), [NOT_SAVED], "another tab");
 
-    choose_larger_covers(&view, vcx);
+    choose_wide_margins(&view, vcx);
     assert_eq!(words(vcx), [""; 0], "the same setting");
 }
 
