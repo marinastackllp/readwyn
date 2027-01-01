@@ -116,6 +116,19 @@ impl DetailCalls for Core {
         self.as_details().found(job)
     }
 
+    fn keep_typed_details(
+        &self,
+        _: &ryn_api::SheetOf,
+        _: Option<&ryn_api::TypedDetails>,
+    ) -> ApiResult<()> {
+        // Not UI text: an error for developers: the app does not make this call on the core.
+        Err(ApiError::other("typed details are not supported"))
+    }
+
+    fn typed_details(&self) -> ApiResult<Vec<ryn_api::TypedDetails>> {
+        Ok(Vec::new())
+    }
+
     fn apply_found_covers(
         &self,
         job: ryn_api::JobId,

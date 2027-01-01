@@ -8,6 +8,7 @@ pub mod client;
 pub mod conn;
 pub mod device;
 pub mod files;
+mod list_file;
 pub mod offline;
 mod saved_fields;
 mod sent_notes;
