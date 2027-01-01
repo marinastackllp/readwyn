@@ -608,7 +608,7 @@ pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Ta
     })
 }
 
-fn settings_failures(screen: &str) -> Vec<String> {
+pub(crate) fn shown_failures(screen: &str) -> Vec<String> {
     let reason = ryn_text::text!("fault-disk-full");
     let setting = ryn_view::reader::place::setting_not_saved_text(reason);
     let name = ryn_text::text!("settings-libraries-name-not-saved", reason = reason);
@@ -620,7 +620,9 @@ fn settings_failures(screen: &str) -> Vec<String> {
     ];
     match screen {
         "settings-not-saved-two" => vec![setting, name],
-        "settings-not-saved-four" => [setting].into_iter().chain(long).collect(),
+        "settings-not-saved-four" | "library-offline-note-and-failures" => {
+            [setting].into_iter().chain(long).collect()
+        }
         "settings-not-saved-long" => vec![ryn_text::join_sentences(long)],
         _ => vec![setting],
     }
@@ -691,7 +693,7 @@ pub(crate) async fn open_settings(
                     let service = view.state.services[0].clone();
                     view.open_service_key(&service, window, cx);
                 }
-                for failure in settings_failures(screen) {
+                for failure in shown_failures(screen) {
                     let tried = view.state.notices.begin(Setting::Voice(&failure));
                     tried.refused(&failure);
                 }

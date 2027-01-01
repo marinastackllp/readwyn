@@ -838,6 +838,9 @@ ServerCalls {
         ) -> ApiResult<()>;
         fn pending_changes(&self) -> ApiResult<PendingChanges> = Ok(PendingChanges::default());
         fn take_refused_books(&self) -> ApiResult<Vec<RefusedBook>> = Ok(Vec::new());
+        /// The notes stay after the call.
+        fn refused_notes(&self) -> ApiResult<Vec<RefusedNote>> = Ok(Vec::new());
+        fn end_refused_notes(&self, ids: &[String]) -> ApiResult<()> = Ok(());
     }
 }
 

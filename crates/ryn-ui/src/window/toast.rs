@@ -522,7 +522,7 @@ impl LibraryWindow {
 
     pub(crate) fn toast_has_focus(&self, window: &Window, cx: &App) -> bool {
         let held = self.desk.held.iter().map(|entry| &entry.focus);
-        held.chain([&self.focus.toast])
+        held.chain([&self.focus.toast, &self.focus.refused_note])
             .any(|focus| focus.contains_focused(window, cx))
     }
 
@@ -806,8 +806,9 @@ impl LibraryWindow {
     ) -> Option<AnyElement> {
         self.follow_hidden_toast(window, cx);
         let held = self.render_held_toasts(t, window, cx);
+        let refused = self.render_refused_notes(t, window, cx);
         let message = self.render_message_toast(t, window, cx);
-        if held.is_empty() && message.is_none() {
+        if held.is_empty() && refused.is_none() && message.is_none() {
             return None;
         }
         let selecting = self.state.selection_bar_count().is_some()
@@ -817,6 +818,7 @@ impl LibraryWindow {
         let left = crate::window::sidebar_width(f32::from(window.viewport_size().width));
         Some(
             toast_place(toast_spot(over_sheet, bar), left)
+                .children(refused.map(toast_row))
                 .children(held.into_iter().map(toast_row))
                 .children(message.map(toast_row))
                 .into_any_element(),
@@ -1104,7 +1106,7 @@ pub(crate) fn toast_row(toast: impl IntoElement) -> Div {
     div().flex().justify_center().child(toast)
 }
 
-fn toast_button(focus: &FocusHandle, button: Stateful<Div>) -> Div {
+pub(super) fn toast_button(focus: &FocusHandle, button: Stateful<Div>) -> Div {
     div().flex_none().a11y(not_live()).child(
         button
             .track_focus(focus)

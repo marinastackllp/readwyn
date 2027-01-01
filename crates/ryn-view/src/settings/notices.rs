@@ -59,6 +59,7 @@ pub enum Setting<'a> {
     ReaderAppNames,
     ReaderAppReading(&'a str),
     NewReaderApp(&'a str),
+    ServiceKey(&'a str),
 }
 
 impl From<Setting<'_>> for Try {

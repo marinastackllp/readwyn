@@ -21,7 +21,6 @@ ryn-http.workspace = true
 ryn-health.workspace = true
 ryn-host.workspace = true
 ryn-importer.workspace = true
-ryn-device.workspace = true
 ryn-device-sync.workspace = true
 ryn-mtp.workspace = true
 ryn-library3d.workspace = true

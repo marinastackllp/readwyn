@@ -49,10 +49,13 @@ impl ServiceKeyFields {
     }
 }
 
-fn closed_key(reply: actions::KeyReply, service: String) -> Option<Change> {
+fn closed_key(reply: actions::KeyReply, service: String, tried: &OpenTry) -> Option<Change> {
     match reply.saved.refusal() {
         Some(message) => Some(Change::SettingNotStored(message)),
-        None => Some(Change::ServiceKey(service)),
+        None => {
+            tried.saved();
+            Some(Change::ServiceKey(service))
+        }
     }
 }
 
@@ -84,11 +87,16 @@ impl SettingsWindow {
 
     pub fn show_service_key_refused(&mut self, message: &str, cx: &mut Context<Self>) {
         let keys = &mut self.state.service_key;
-        if let Some(sheet) = keys.sheet.as_ref().map(|sheet| sheet.number) {
-            keys.apply_key_saved(actions::KeyReply {
-                sheet,
+        if let Some(sheet) = &keys.sheet {
+            let tried = self
+                .state
+                .notices
+                .begin(Setting::ServiceKey(&sheet.service));
+            let reply = actions::KeyReply {
+                sheet: sheet.number,
                 saved: actions::KeySaved::Refused(message.to_owned()),
-            });
+            };
+            keys.apply_key_saved(reply, &tried);
         }
         cx.notify();
     }
@@ -110,12 +118,14 @@ impl SettingsWindow {
         cx.notify();
         let service = request.service.clone();
         let told = service.clone();
+        let tried = self.begin_try(Setting::ServiceKey(&service));
+        let of_closed = tried.clone();
         self.change_with_reply(
             Touched::service(&service),
             cx,
             move |backend| actions::save_service_key(backend, &request),
-            move |view, reply, cx| view.apply_service_key(service, reply, cx),
-            move |reply| closed_key(reply, told),
+            move |view, reply, cx| view.apply_service_key(service, reply, &tried, cx),
+            move |reply| closed_key(reply, told, &of_closed),
         );
     }
 
@@ -126,12 +136,14 @@ impl SettingsWindow {
         cx.notify();
         let service = request.service.clone();
         let told = service.clone();
+        let tried = self.begin_try(Setting::ServiceKey(&service));
+        let of_closed = tried.clone();
         self.change_with_reply(
             Touched::service(&service),
             cx,
             move |backend| actions::remove_service_key(backend, &request),
-            move |view, reply, cx| view.apply_service_key(service, reply, cx),
-            move |reply| closed_key(reply, told),
+            move |view, reply, cx| view.apply_service_key(service, reply, &tried, cx),
+            move |reply| closed_key(reply, told, &of_closed),
         );
     }
 
@@ -139,9 +151,10 @@ impl SettingsWindow {
         &mut self,
         service: String,
         reply: actions::KeyReply,
+        tried: &OpenTry,
         cx: &mut Context<Self>,
     ) {
-        if self.state.service_key.apply_key_saved(reply) {
+        if self.state.service_key.apply_key_saved(reply, tried) {
             if self.state.service_key.sheet.is_none() {
                 self.close_service_key(cx);
             }

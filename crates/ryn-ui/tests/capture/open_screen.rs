@@ -522,6 +522,23 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
             })
             .await;
         }
+        "library-offline-note-refused" | "library-offline-note-and-failures" => {
+            wait_for(cx, window, "the books", |v, _| v.state.library.loaded).await;
+            wait_for(cx, window, "the refused note", |v, _| {
+                v.state.server.refused_notes.shown().is_some()
+            })
+            .await;
+            if screen == "library-offline-note-and-failures" {
+                window
+                    .update(cx, |view, _, cx| {
+                        for failure in crate::settings_screens::shown_failures(screen) {
+                            view.state.notices.error(failure);
+                        }
+                        cx.notify();
+                    })
+                    .unwrap();
+            }
+        }
         "book-status-reread" | "book-reread" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             let reread = screen == "book-reread";

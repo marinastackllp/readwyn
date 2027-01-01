@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use ryn_api::{ApiError, DeveloperKeyState, PartialBackend, ServiceInfo};
 
 use super::*;
+use crate::settings::notices::{Setting, SettingsNotices};
 
 fn goodreads(developer_key: DeveloperKeyState, connected: bool) -> ServiceInfo {
     ServiceInfo {
@@ -13,6 +14,10 @@ fn goodreads(developer_key: DeveloperKeyState, connected: bool) -> ServiceInfo {
         last_synced: None,
         developer_key,
     }
+}
+
+fn tried() -> OpenTry {
+    SettingsNotices::default().begin(Setting::ServiceKey("goodreads"))
 }
 
 #[derive(Default)]
@@ -90,7 +95,7 @@ fn a_refused_key_keeps_the_sheet_with_the_message_and_a_kept_key_closes_it() {
     state.open(&goodreads(DeveloperKeyState::Missing, false));
 
     let request = state.save_request("wrong", "s").unwrap();
-    assert!(!state.apply_key_saved(save_service_key(&backend, &request)));
+    assert!(!state.apply_key_saved(save_service_key(&backend, &request), &tried()));
     let sheet = state.sheet.clone().unwrap();
     assert!(!sheet.busy);
     assert_eq!(
@@ -101,7 +106,7 @@ fn a_refused_key_keeps_the_sheet_with_the_message_and_a_kept_key_closes_it() {
     );
 
     let request = state.save_request("right", "s").unwrap();
-    assert!(state.apply_key_saved(save_service_key(&backend, &request)));
+    assert!(state.apply_key_saved(save_service_key(&backend, &request), &tried()));
     assert_eq!(state.sheet, None);
     assert_eq!(
         *backend.calls.lock().unwrap(),
@@ -120,7 +125,7 @@ fn remove_key_needs_a_saved_key_and_closes_the_sheet() {
     let request = state.remove_request().unwrap();
     assert_eq!(request.service, "goodreads");
     assert_eq!(state.remove_request(), None, "a removal runs");
-    assert!(state.apply_key_saved(remove_service_key(&backend, &request)));
+    assert!(state.apply_key_saved(remove_service_key(&backend, &request), &tried()));
     assert_eq!(state.sheet, None);
     assert_eq!(*backend.calls.lock().unwrap(), ["remove goodreads"]);
 }
@@ -144,9 +149,34 @@ fn the_reply_of_a_cancelled_sheet_leaves_the_sheet_after_it() {
         state.open(&service);
         state.save_request("another", "s").unwrap();
         let shown = state.sheet.clone();
-        assert_eq!(state.apply_key_saved(reply), key != "wrong");
+        assert_eq!(state.apply_key_saved(reply, &tried()), key != "wrong");
         assert_eq!(state.sheet, shown, "{key:?}");
     }
+}
+
+#[test]
+fn settings_shows_a_refusal_only_if_its_sheet_closed_and_a_kept_key_ends_it() {
+    const REFUSED: &str = "The key was not saved. Goodreads did not accept this key and secret. \
+                           Check both, then save again.";
+    let backend = Keys::default();
+    let service = goodreads(DeveloperKeyState::Missing, false);
+    let notices = SettingsNotices::default();
+    let try_again = || notices.begin(Setting::ServiceKey("goodreads"));
+    let mut state = ServiceKeyState::default();
+    state.open(&service);
+    let request = state.save_request("wrong", "s").unwrap();
+    state.apply_key_saved(save_service_key(&backend, &request), &try_again());
+    assert_eq!(notices.message(), None, "the sheet shows it");
+
+    let request = state.save_request("wrong", "s").unwrap();
+    state.close();
+    state.open(&service);
+    state.apply_key_saved(save_service_key(&backend, &request), &try_again());
+    assert_eq!(notices.message().as_deref(), Some(REFUSED));
+
+    let request = state.save_request("right", "s").unwrap();
+    state.apply_key_saved(save_service_key(&backend, &request), &try_again());
+    assert_eq!(notices.message(), None);
 }
 
 #[test]
