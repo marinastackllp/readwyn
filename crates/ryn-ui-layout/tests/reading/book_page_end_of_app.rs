@@ -329,34 +329,40 @@ fn save_note_at_once(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, 
 }
 
 #[test]
-fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
-    for (text, stored, quits) in [
-        (TYPED, Some(TYPED), [true, false]),
-        ("", None, [false, true]),
-    ] {
-        for (leaves, quit) in [false, true].into_iter().zip(quits) {
-            let computer = Computer::new();
-            if text.is_empty() {
-                computer.set_note("Old");
-            }
-            let before = computer.note();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            show_highlights_tab(&view, vcx);
-            update(&view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
-            if text.is_empty() {
-                press(vcx, "secondary-a");
-                press(vcx, "backspace");
-            } else {
-                type_text(vcx, text);
-            }
-            save_note_at_once(&view, vcx, leaves);
-            assert_eq!(computer.note(), before, "the store must not have run yet");
-            end(quit, view, vcx);
-            let way = format!("{text:?}, leaves: {leaves}, quit: {quit}");
-            assert_eq!(computer.note().as_deref(), stored, "{way}");
-            assert_eq!(computer.waiting(), [], "{way}");
+fn a_typed_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
+    a_note_whose_store_did_not_end_is_stored(TYPED, [true, false]);
+}
+
+#[test]
+fn an_emptied_note_whose_store_did_not_end_is_removed_before_the_app_ends() {
+    a_note_whose_store_did_not_end_is_stored("", [false, true]);
+}
+
+/// `quits`: the end is a quit or a closed window, first with the highlights open, then closed.
+fn a_note_whose_store_did_not_end_is_stored(text: &str, quits: [bool; 2]) {
+    let stored = (!text.is_empty()).then_some(text);
+    for (leaves, quit) in [false, true].into_iter().zip(quits) {
+        let computer = Computer::new();
+        if text.is_empty() {
+            computer.set_note("Old");
         }
+        let before = computer.note();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_highlights_tab(&view, vcx);
+        update(&view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
+        if text.is_empty() {
+            press(vcx, "secondary-a");
+            press(vcx, "backspace");
+        } else {
+            type_text(vcx, text);
+        }
+        save_note_at_once(&view, vcx, leaves);
+        assert_eq!(computer.note(), before, "the store must not have run yet");
+        end(quit, view, vcx);
+        let way = format!("{text:?}, leaves: {leaves}, quit: {quit}");
+        assert_eq!(computer.note().as_deref(), stored, "{way}");
+        assert_eq!(computer.waiting(), [], "{way}");
     }
 }
 
