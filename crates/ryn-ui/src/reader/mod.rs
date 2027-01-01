@@ -292,7 +292,6 @@ pub struct ReaderView {
     backend: Arc<dyn Backend>,
     pub model: ReaderModel,
     focus: FocusHandle,
-    /// The book leaves the focus in a toast of the window.
     pub(crate) toast_has_focus: bool,
     theme: &'static Theme,
     pub pointer: ReaderPointer,

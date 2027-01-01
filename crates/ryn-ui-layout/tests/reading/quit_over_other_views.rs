@@ -159,6 +159,28 @@ fn the_keyboard_dismisses_a_change_refused_at_a_quit_over_a_book_and_a_comic() {
 }
 
 #[test]
+fn the_book_has_the_keys_after_another_message_replaces_a_change_refused_at_a_quit() {
+    for fake in [shelf_with_a_book_to_read(), shelf_with_a_comic()] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = quit_with_a_refused_rating(&mut cx, fake);
+        assert!(press_until(vcx, "tab", 40, |_, name| name == "Dismiss"));
+        settle(vcx);
+        view.update_in(vcx, |v, _, cx| {
+            v.state.notices.error("The services did not load.");
+            cx.notify();
+        });
+        // Not `settle`: a second frame can hide the fault.
+        vcx.run_until_parked();
+        vcx.simulate_keystrokes("escape");
+        vcx.run_until_parked();
+        assert!(
+            view.read_with(vcx, |v, _| v.reader.is_none() && v.comic.is_none()),
+            "Escape closes the book"
+        );
+    }
+}
+
+#[test]
 fn a_change_refused_at_a_quit_leaves_the_keys_to_the_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = quit_with_a_refused_rating(&mut cx, shelf_with_a_book_to_read());

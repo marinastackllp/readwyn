@@ -86,7 +86,6 @@ pub struct ComicView {
     backend: Arc<dyn Backend>,
     pub state: ComicState,
     focus: FocusHandle,
-    /// The comic leaves the focus in a toast of the window.
     pub(crate) toast_has_focus: bool,
     theme: &'static Theme,
     images: Entity<RecentImages>,

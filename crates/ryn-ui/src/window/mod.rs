@@ -700,7 +700,7 @@ impl LibraryWindow {
                 self.focus_book(&comic.focus_handle(cx), window);
             }
             let focus = comic.read(cx).root_focus();
-            let has_focus = self.toast_has_focus(window, cx);
+            let has_focus = self.toast_over_book_has_focus(window, cx);
             comic.update(cx, |comic, _| comic.toast_has_focus = has_focus);
             let root = div().relative().size_full().child(comic);
             return self.over_book(root, &focus, t, window, top, cx);
@@ -710,7 +710,7 @@ impl LibraryWindow {
                 self.focus_book(&reader.focus_handle(cx), window);
             }
             let focus = reader.focus_handle(cx);
-            let has_focus = self.toast_has_focus(window, cx);
+            let has_focus = self.toast_over_book_has_focus(window, cx);
             reader.update(cx, |reader, _| reader.toast_has_focus = has_focus);
             let root = div()
                 .relative()
@@ -848,8 +848,21 @@ impl LibraryWindow {
         self.step_prepared(window, cx);
     }
 
-    /// In each frame the book takes the focus back from an element outside `focus`, so the slides
-    /// and the alert count as a part of it.
+    fn shows_toast_over_book(&self) -> bool {
+        self.state.quit.stopping || self.shows_refusal_of_quit()
+    }
+
+    fn toast_over_book_has_focus(&self, window: &mut Window, cx: &App) -> bool {
+        let has_focus = self.toast_has_focus(window, cx);
+        let stays = self.shows_toast_over_book();
+        if has_focus && !stays {
+            self.focus_under_toast(None, window, cx);
+        }
+        has_focus && stays
+    }
+
+    /// In each frame the book takes the focus back from an element outside `focus`, except from a
+    /// toast (`toast_has_focus`), so the slides and the alert count as a part of it.
     fn over_book(
         &mut self,
         root: Div,
@@ -871,7 +884,7 @@ impl LibraryWindow {
         };
         let intro = self.render_intro_over(t, window, cx).map(part_of_book);
         let quit_alert = self.render_quit_alert(t, cx).map(part_of_book);
-        let toast = (self.state.quit.stopping || self.shows_refusal_of_quit())
+        let toast = (self.shows_toast_over_book())
             .then(|| self.render_toast(t, window, cx))
             .flatten();
         let edges = top.edges(t);
