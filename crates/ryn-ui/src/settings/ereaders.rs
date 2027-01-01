@@ -336,7 +336,7 @@ impl SettingsWindow {
         let turn = shared::store_orders(cx).device_options.defaults.next();
         self.save(
             Try::of_fields(
-                "device options",
+                "device-options",
                 &stored_fields(&before),
                 stored_fields(&options),
             ),

@@ -611,7 +611,7 @@ pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Ta
 fn settings_failures(screen: &str) -> Vec<String> {
     let reason = ryn_text::text!("fault-disk-full");
     let setting = ryn_view::reader::place::setting_not_saved_text(reason);
-    let name = ryn_text::text!("settings-library-name-not-saved", reason = reason);
+    let name = ryn_text::text!("settings-libraries-name-not-saved", reason = reason);
     let title = "Middlemarch: A Study of Provincial Life";
     let long = [
         ryn_text::text!("book-rating-not-saved", title = title, reason = reason),
@@ -638,6 +638,14 @@ pub(crate) async fn open_settings(
         .update(|cx| ryn_ui::settings::open(Some(tab), cx))
         .unwrap()
         .expect("the Settings window opens");
+    // The failures of the last screen stay after its Settings window closed.
+    settings
+        .update(cx, |view, _, _| {
+            while view.state.notices.message().is_some() {
+                view.state.notices.dismiss();
+            }
+        })
+        .unwrap();
     let started = Instant::now();
     loop {
         let ready = settings

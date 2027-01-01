@@ -201,7 +201,7 @@ impl SettingsWindow {
             return;
         }
         let tried = Try::of_fields(
-            "3D library",
+            "library-3d",
             &stored_fields(&self.state.library3d),
             stored_fields(&settings),
         );
