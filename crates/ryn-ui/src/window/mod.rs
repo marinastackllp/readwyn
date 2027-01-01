@@ -36,6 +36,7 @@ mod desk;
 pub(crate) mod late;
 pub(crate) mod prelude;
 pub(crate) mod quit;
+mod refused_notes;
 pub(crate) mod sidebar;
 mod switcher;
 pub(crate) mod toast;
@@ -285,6 +286,9 @@ impl LibraryWindow {
                 toast_undo: cx.focus_handle().tab_stop(true),
                 toast_reveal: cx.focus_handle().tab_stop(true),
                 toast_dismiss: cx.focus_handle().tab_stop(true),
+                refused_note: cx.focus_handle(),
+                refused_note_copy: cx.focus_handle().tab_stop(true),
+                refused_note_dismiss: cx.focus_handle().tab_stop(true),
                 sync_directions: [
                     cx.focus_handle().tab_stop(true),
                     cx.focus_handle().tab_stop(true),
@@ -729,7 +733,7 @@ impl Render for LibraryWindow {
 
 impl LibraryWindow {
     fn render_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        crate::a11y::apply_zoom_to(window, cx, None, gpui::size(px(960.), px(640.)));
+        crate::a11y::apply_zoom_to(window, cx, None, crate::LEAST_WINDOW);
         let t = theme::active(cx);
         self.chrome = crate::chrome::Chrome::of(window, cx);
         self.tick_pulse(window);

@@ -85,6 +85,7 @@ mod many_number_in_order;
 mod menus;
 mod omnibus;
 mod pairing;
+mod refused_note_toast;
 mod remove_double_click;
 mod review;
 mod save_that_fails;

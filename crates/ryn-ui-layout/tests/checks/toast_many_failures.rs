@@ -18,15 +18,11 @@ fn opened(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestCon
     open(cx, fake, Appearance::default(), 640., 400.)
 }
 
-/// 640 × 400 is a window of 1280 × 800 with Larger text at 200 %.
-fn four_failures_fit_in_the_small_window(language: &str) {
-    in_language(language);
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = opened(&mut cx);
+pub(crate) fn four_failures() -> [String; 4] {
     let title = "Middlemarch: A Study of Provincial Life";
     let reason = ryn_text::text!("fault-disk-full");
     let shelf = "Victorian novels";
-    let failures = [
+    [
         ryn_text::text!("book-rating-not-saved", title = title, reason = reason),
         ryn_text::text!("book-status-not-saved", title = title, reason = reason),
         ryn_text::text!("book-progress-not-saved", title = title, reason = reason),
@@ -36,7 +32,15 @@ fn four_failures_fit_in_the_small_window(language: &str) {
             shelf = shelf,
             reason = reason
         ),
-    ];
+    ]
+}
+
+/// 640 × 400 is a window of 1280 × 800 with Larger text at 200 %.
+fn four_failures_fit_in_the_small_window(language: &str) {
+    in_language(language);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = opened(&mut cx);
+    let failures = four_failures();
     update(&view, vcx, |v, _, cx| {
         for failure in &failures {
             v.state.notices.error(failure.as_str());

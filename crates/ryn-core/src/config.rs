@@ -234,22 +234,6 @@ impl Registry {
     }
 }
 
-pub(crate) fn folder_name(name: &str) -> String {
-    let trimmed = name.trim().trim_start_matches('.').trim();
-    if trimmed.is_empty() {
-        // Not UI text: the name of a folder.
-        return "Library".to_owned();
-    }
-    let mut out = String::new();
-    for c in ryn_device::files::sanitize_component(trimmed).chars() {
-        if out.len() + c.len_utf8() > 240 {
-            break;
-        }
-        out.push(c);
-    }
-    out.trim_end_matches(['.', ' ']).to_owned()
-}
-
 #[cfg(test)]
 #[path = "config_tests.rs"]
 mod tests;

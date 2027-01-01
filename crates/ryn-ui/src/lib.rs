@@ -243,6 +243,12 @@ pub fn titlebar() -> TitlebarOptions {
     }
 }
 
+/// At a scale of 100 %. Larger text divides it.
+pub(crate) const LEAST_WINDOW: gpui::Size<gpui::Pixels> = gpui::Size {
+    width: px(960.),
+    height: px(640.),
+};
+
 pub fn window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -251,7 +257,7 @@ pub fn window_options(cx: &App) -> WindowOptions {
             cx,
         ))),
         titlebar: Some(titlebar()),
-        window_min_size: Some(size(px(960.), px(640.))),
+        window_min_size: Some(LEAST_WINDOW),
         window_decorations: chrome::decorations(),
         app_id: chrome::app_id(),
         ..Default::default()
