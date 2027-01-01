@@ -367,7 +367,7 @@ impl BackgroundExecutor {
     }
 
     /// Runs `work` on a thread of its own after `delay`, also while each thread of the pool is busy.
-    /// In tests, it is a task of the pool.
+    /// With the test dispatcher, it is a task of the pool.
     pub fn run_on_own_thread<R: Send + 'static>(
         &self,
         delay: Duration,

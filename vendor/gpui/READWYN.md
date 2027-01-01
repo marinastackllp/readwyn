@@ -777,6 +777,6 @@ The changed files: `src/window.rs`, `src/app/test_context.rs`, and `src/platform
 
 ## The change: work on a thread of its own
 
-The pool of GPUI can have no free thread, for example while each thread waits for another computer. `BackgroundExecutor::run_on_own_thread` starts a thread for one piece of work, after a delay if the caller gives one. A quit of Readwyn stores each change with it and measures its limits with it (`crates/ryn-ui/src/window/quit.rs`), as the end of the app does. In a test, the work is a task of the pool, so the order and the clock of the test stay under its control. `BackgroundExecutor::with_a_busy_pool` gives a test an executor whose pool runs nothing. To run the unit test: `cargo nextest run -p gpui --lib own_thread`.
+The pool of GPUI can have no free thread, for example while each thread waits for another computer. `BackgroundExecutor::run_on_own_thread` starts a thread for one piece of work, after a delay if the caller gives one. A quit of Readwyn runs the changes that still wait with it, and the timers of their limits (`crates/ryn-ui/src/window/quit.rs`). With the test dispatcher, the work is a task of the pool, so the order and the clock of the test stay under its control. `BackgroundExecutor::with_a_busy_pool` gives a test an executor whose pool runs nothing: there, the work gets its own thread. To run the unit test: `cargo nextest run -p gpui --lib own_thread`.
 
 The changed file: `src/executor.rs`.

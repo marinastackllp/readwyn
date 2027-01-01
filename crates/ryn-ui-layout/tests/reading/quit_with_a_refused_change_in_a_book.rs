@@ -310,7 +310,7 @@ fn a_player_that_does_not_answer_after_a_stored_speed_stops_no_quit() {
     }
 }
 
-/// The sheet over the book shows the message until it closes.
+/// The sheet over the book shows the message, or the library window if the sheet closed before it.
 #[test]
 fn a_quit_stops_with_the_message_of_a_voice_that_this_computer_refuses() {
     for (ticks, closes_sheet) in [(1000, false), (0, true)] {

@@ -40,7 +40,6 @@ struct AwaitedStore {
     take_reply: TakeReply,
 }
 
-/// Until each store ended or had its time.
 async fn end_or_pass(
     backend: Arc<dyn Backend>,
     stores: OpenStores,
@@ -91,7 +90,7 @@ pub(crate) struct QuitCheck {
     beside_refusal: Vec<StoreAtEnd>,
     /// The library window has the message that stopped the last quit.
     is_refused_here: bool,
-    /// A refusal of a closed view stopped the quit, and its message comes with the next change.
+    /// A closed view had a refusal, and its message comes with the next change.
     refusal_comes: bool,
     /// The user still wants the quit that waits for a late check.
     is_wanted: bool,

@@ -288,7 +288,7 @@ impl LibraryWindow {
             let send = move |backend: &dyn Backend| actions::send_queue(backend, &request);
             return self.take_queue(send, then, cx);
         };
-        // An answer that was asked before the start has the queue without it.
+        // An answer that was asked before the start can have the queue without it.
         self.state.book_sources.ask_queue();
         let start = move |backend: &dyn Backend| actions::change_queue(backend, &request);
         let store = open_stores(cx).begin_change(Touched::default(), start);

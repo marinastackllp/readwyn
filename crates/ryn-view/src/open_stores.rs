@@ -540,7 +540,7 @@ impl List {
         Some(from + self.limit)
     }
 
-    /// A quit goes on without a store at the time when the end of the app does.
+    /// A quit goes on without an awaited store with a limit when the end of the app does.
     fn quit_looks(&mut self, awaited: &[Awaited], now: Instant) -> Look {
         let mut look = Look::default();
         let (mut waits, mut over) = (false, Vec::new());
@@ -562,7 +562,7 @@ impl List {
             let again = look.again.into_iter();
             look.again = again.chain((ends > now).then_some(ends)).min();
         }
-        // The end of a store gives the others their time again, so none is over before the last one.
+        // The end of a store can give the others their time again: none is over before the last one.
         look.goes_on = !waits;
         if look.goes_on {
             for at in over {
@@ -1060,7 +1060,7 @@ impl StoreAtEnd {
 
 #[derive(Default)]
 pub struct Look {
-    /// Each store ended or had its time.
+    /// Each awaited store ended or had its time.
     pub goes_on: bool,
     /// Each of them can begin now, and its own call can be in a pool whose threads all hang.
     pub begin: Vec<u64>,

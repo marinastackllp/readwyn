@@ -130,7 +130,7 @@ fn an_older_message_of_the_library_does_not_bring_it_before_the_refusal_in_setti
         view.error("An older failure.", cx);
     };
     library.update(&mut cx, older).unwrap();
-    // Each late check has another order of its tasks.
+    // Each late check can have another order of its tasks.
     for turn in 0..12 {
         let activate = |view: &mut LibraryWindow, window: &mut Window, cx: &mut Context<_>| {
             window.activate_window();
