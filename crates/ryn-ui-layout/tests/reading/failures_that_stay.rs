@@ -295,7 +295,7 @@ fn undo_of_a_deleted_highlight() -> Box<ryn_view::reader::source::UndoHighlight>
     undo.expect("the Undo")
 }
 
-/// Each failure of the book and its refused Undo show together, after the failure of the window.
+/// The refused Undo takes the third place, and the failures after the first two are only a number.
 #[test]
 fn a_book_gives_its_failures_and_its_refused_undo_to_a_window_that_shows_a_failure() {
     let mut cx = TestAppContext::single();

@@ -962,7 +962,7 @@ impl LibraryWindow {
     }
 }
 
-/// The message of a window, with "Dismiss".
+/// The message of a window, or its busy line.
 #[derive(Default)]
 pub(crate) struct ToastBox {
     pub text: SharedString,

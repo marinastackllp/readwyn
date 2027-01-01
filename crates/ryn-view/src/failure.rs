@@ -71,9 +71,8 @@ impl Place {
     }
 }
 
-/// The thing that the user changes. The order of its parts must not count: the user can sort the
-/// list on the screen between two tries. Thus a `Vec` is no target. Do not add a type that holds
-/// one: give its parts.
+/// The order of its parts must not count: the user can sort the list on the screen between two
+/// tries. Thus do not add a `Vec`, or a type that holds one: give its parts.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is no target of a `Step`",
     note = "give a list as a `BTreeSet`, and use `Step::only` if there is nothing to name"
@@ -111,8 +110,8 @@ targets![
     Tier,
 ];
 
-/// Two steps are equal if they change the same thing at the same place. The target is that thing,
-/// without the value that the user gives it: a second try can have another value.
+/// The target is the thing that the user changes, without the value that the user gives it: a
+/// second try can have another value.
 #[derive(Debug, Clone)]
 pub struct Step {
     name: String,
@@ -295,7 +294,6 @@ struct Failure {
     has_undo: bool,
 }
 
-/// The failures that the user did not dismiss, oldest first.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Failures(Vec<Failure>);
 
@@ -393,7 +391,7 @@ impl Failures {
             .retain(|failure| !failure.step.as_ref().is_some_and(&ends));
     }
 
-    /// The next message tells how the new try of `step` ended.
+    /// Its earlier failures end when the next message shows, or after the reply of the new try.
     pub(crate) fn try_again(&mut self, step: &Step) {
         for failure in &mut self.0 {
             failure.is_tried_again |= failure.step.as_ref() == Some(step);
@@ -415,7 +413,7 @@ impl Failures {
             .retain(|failure| !(failure.is_tried_again && failure.step.as_ref() == Some(step)));
     }
 
-    /// The Undo of a failure shows it again.
+    /// An Undo that waits shows its failure again.
     pub(crate) fn next_comes(&mut self) {
         self.0
             .retain(|failure| !failure.is_tried_again && !failure.has_undo);

@@ -145,7 +145,7 @@ impl Notices {
         false
     }
 
-    /// The failures that the user did not dismiss stay, with this one after them.
+    /// The failures that did not end come before this one.
     pub fn error(&mut self, message: impl Into<String>) {
         let step = self.ended_step.clone();
         self.begin_failure();
@@ -189,8 +189,8 @@ impl Notices {
         }
     }
 
-    /// A try of this step ended: the next failure is of it, until [`Self::uncover`]. There, the
-    /// failures of its earlier tries end.
+    /// A try of this step ended: the next failure is of it, until [`Self::uncover`]. The failures
+    /// of its earlier tries end there at the latest.
     pub fn reply_of(&mut self, step: Step) {
         self.failures.try_again(&step);
         self.ended_step = Some(step);
@@ -200,7 +200,7 @@ impl Notices {
         !self.failures.is_empty()
     }
 
-    /// The same value means that the failures never all ended between the two calls.
+    /// The same value means that there was a failure all the time between the two calls.
     pub fn failures_shown_since(&self) -> Option<u64> {
         (self.is_error && self.message.is_some()).then_some(self.failures_since)
     }
@@ -209,7 +209,7 @@ impl Notices {
         self.error(crate::failure::not_done(failed)(error).message);
     }
 
-    /// The Undo of the message runs. The failures of other steps show again after it.
+    /// The Undo of the message runs or waits. The failures that stay show again after it.
     pub fn end_for_undo(&mut self) {
         self.failures.next_comes();
         self.message = None;
@@ -255,7 +255,7 @@ impl Notices {
         tried
     }
 
-    /// A newer try holds the choice of this one, and its end shows how both ended.
+    /// A newer try holds the choice of this one, or another window shows its refusal.
     pub fn replaced(&mut self, tried: &Try) {
         let at = self.open_tries.iter().position(|open| open == tried);
         at.map(|at| self.open_tries.remove(at));

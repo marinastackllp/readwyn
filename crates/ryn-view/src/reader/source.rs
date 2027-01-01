@@ -228,7 +228,7 @@ impl Notice {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Notices {
     shown: Option<Notice>,
-    /// Without those of an Undo: each one waits with its button.
+    /// Without those whose Undo is in this book: each one waits with its button.
     failures: Failures,
     waiting: Vec<Notice>,
 }

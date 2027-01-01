@@ -200,7 +200,7 @@ impl SettingsNotices {
         self.0.lock().message.clone()
     }
 
-    /// Another number means that the message came again, also with the same words.
+    /// A new number means a new message, also if its words are those of the last one.
     pub fn given(&self) -> u64 {
         self.0.lock().given
     }

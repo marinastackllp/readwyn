@@ -123,7 +123,8 @@ fn a_click_survives_a_switch_of_the_library_but_goes_to_no_other_server() {
     );
 }
 
-/// The library refuses both clicks, and then the load shows the stored fields.
+/// The library refuses the second click, and in the first run also the first one. Then the load
+/// shows the stored fields.
 #[test]
 fn a_click_during_a_refused_save_keeps_the_failure_of_the_earlier_click() {
     let refused = || Err(ApiError::other("The disk is full."));
