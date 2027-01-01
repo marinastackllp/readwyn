@@ -108,3 +108,92 @@ fn the_wait_of_stop_and_quit_shows_over_a_book() {
         "the busy line"
     );
 }
+
+fn quit_with_a_refused_rating(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
+    let saves_fail = fake.saves_fail.clone();
+    let (view, vcx) = open_with(cx, fake);
+    open_first_book(&view, vcx);
+    *saves_fail.lock().unwrap() = true;
+    // Not `update`: it lets the call run.
+    view.update_in(vcx, |v, _, cx| v.set_rating(Some(4), cx));
+    vcx.executor().set_block_on_ticks(1000..=1000);
+    vcx.dispatch_action(ryn_ui::Quit);
+    settle(vcx);
+    assert_eq!(vcx.cx.quits(), 0);
+    let nodes = tree(vcx);
+    let shown = with_role(&nodes, Role::Alert);
+    assert!(
+        shown
+            .iter()
+            .any(|(_, name)| name.contains("was not saved. The disk is full.")),
+        "{shown:?}"
+    );
+    (view, vcx)
+}
+
+#[test]
+fn the_keyboard_dismisses_a_change_refused_at_a_quit_over_a_book_and_a_comic() {
+    for fake in [shelf_with_a_book_to_read(), shelf_with_a_comic()] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = quit_with_a_refused_rating(&mut cx, fake);
+        let is_open = |v: &LibraryWindow| v.reader.is_some() || v.comic.is_some();
+        assert!(view.read_with(vcx, |v, _| is_open(v)));
+        let before = focused(vcx);
+        for key in ["shift-tab", "tab"] {
+            assert!(
+                press_until(vcx, key, 40, |_, name| name == "Dismiss"),
+                "{key} does not reach the button"
+            );
+            settle(vcx);
+            let now = focused(vcx).expect("a focus");
+            assert_eq!(now, (Role::Button, "Dismiss".to_owned()));
+        }
+        press(vcx, "enter");
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.notices.message.clone()),
+            None
+        );
+        assert!(view.read_with(vcx, |v, _| is_open(v)), "the book stays");
+        assert_eq!(focused(vcx), before, "the book has the keys again");
+    }
+}
+
+#[test]
+fn the_book_has_the_keys_after_another_message_replaces_a_change_refused_at_a_quit() {
+    for fake in [shelf_with_a_book_to_read(), shelf_with_a_comic()] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = quit_with_a_refused_rating(&mut cx, fake);
+        assert!(press_until(vcx, "tab", 40, |_, name| name == "Dismiss"));
+        settle(vcx);
+        view.update_in(vcx, |v, _, cx| {
+            v.state.notices.error("The services did not load.");
+            cx.notify();
+        });
+        // Not `settle`: a second frame can hide the fault.
+        vcx.run_until_parked();
+        vcx.simulate_keystrokes("escape");
+        vcx.run_until_parked();
+        assert!(
+            view.read_with(vcx, |v, _| v.reader.is_none() && v.comic.is_none()),
+            "Escape closes the book"
+        );
+    }
+}
+
+#[test]
+fn a_change_refused_at_a_quit_leaves_the_keys_to_the_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = quit_with_a_refused_rating(&mut cx, shelf_with_a_book_to_read());
+    press(vcx, &shortcut("cmd-f"));
+    settle(vcx);
+    vcx.simulate_input("a");
+    settle(vcx);
+    let (role, _) = focused(vcx).expect("a focus");
+    assert_eq!(role, Role::TextInput, "the field to find a text");
+    press(vcx, "escape");
+    press(vcx, "escape");
+    assert!(
+        view.read_with(vcx, |v, _| v.reader.is_none()),
+        "Escape closes the book"
+    );
+}

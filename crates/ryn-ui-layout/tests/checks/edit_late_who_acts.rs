@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::edit_after_a_write::begin_write;
@@ -83,12 +84,16 @@ fn a_late_sheet_opens_after_the_app_went_to_the_search_of_an_empty_list() {
 
 fn found_book_after_a_save(
     cx: &mut TestAppContext,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (_library, view, vcx) = open_page_of(cx);
+) -> (
+    Arc<TheLibrary>,
+    Entity<LibraryWindow>,
+    &mut VisualTestContext,
+) {
+    let (library, view, vcx) = open_page_of(cx);
     find_the_book(&view, vcx);
     press(vcx, &shortcut("cmd-e"));
     change_and_save(&view, vcx, |form| form.values.title = "Other".into());
-    (view, vcx)
+    (library, view, vcx)
 }
 
 fn the_edit_key_opens_the_saved_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -103,25 +108,17 @@ fn the_edit_key_opens_the_saved_book(view: &Entity<LibraryWindow>, vcx: &mut Vis
 #[test]
 fn the_edit_key_directly_after_a_save_opens_the_sheet() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = found_book_after_a_save(&mut cx);
+    let (_library, view, vcx) = found_book_after_a_save(&mut cx);
     the_edit_key_opens_the_saved_book(&view, vcx);
 }
 
 #[test]
 fn the_edit_key_opens_the_sheet_just_before_the_search_loses_the_saved_book() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = found_book_after_a_save(&mut cx);
-    let mut steps = 0;
-    while view.read_with(vcx, |v, _| !v.state.library.rows.is_empty()) {
+    let (library, view, vcx) = found_book_after_a_save(&mut cx);
+    // The library answered the search, and the window did not take the answer yet.
+    while *library.lists_without_a_book.lock().unwrap() == 0 {
         assert!(vcx.executor().tick(), "the search keeps the book");
-        steps += 1;
-    }
-    assert!(steps > 1);
-
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = found_book_after_a_save(&mut cx);
-    for _ in 1..steps {
-        vcx.executor().tick();
     }
     the_edit_key_opens_the_saved_book(&view, vcx);
 }
