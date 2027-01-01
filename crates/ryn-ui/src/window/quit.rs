@@ -88,9 +88,9 @@ pub(crate) struct QuitCheck {
     refusal: Option<u64>,
     /// The changes that were open at the refusal: their messages must not hide it.
     beside_refusal: Vec<StoreAtEnd>,
-    /// The library window has the message that stopped the last quit.
+    /// The last refusal that stopped a quit was of a change of the library window itself.
     is_refused_here: bool,
-    /// A closed view had a refusal, and its message comes with the next change.
+    /// A closed view had a refusal, and the `Change` with its message did not come yet.
     refusal_comes: bool,
     /// The user still wants the quit that waits for a late check.
     is_wanted: bool,

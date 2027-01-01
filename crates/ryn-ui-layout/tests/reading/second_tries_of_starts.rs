@@ -9,7 +9,6 @@ use gpui::TestAppContext;
 use gpui::accesskit::Role;
 use ryn_api::{Appearance, AudiobookState, BookId, Scheme};
 
-/// The library refuses the first try, and then stores another change and the second try.
 fn only_a_second_try_ends_the_failure(
     fake: Fake,
     before: Act,

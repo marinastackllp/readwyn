@@ -888,14 +888,13 @@ fn a_store_of_the_details_of_a_book_is_a_write_of_them_from_its_click_until_its_
     }
 }
 
-/// A quit that waits stores what the end of the app alone stores, and ends if it ends.
 fn check_quit(stores: &[Store], quit: u64) {
     let end = kept(stores, quit, false);
     for has_limit in [true, false] {
         let after = kept_by(Some(has_limit), stores, quit, false);
         let text = || format!("{stores:?}, quit at {quit}: end {end:?}, {has_limit} {after:?}");
         let hangs = |store: &Store| store.takes.is_none();
-        // Without a limit, a quit waits for a store that hangs (#12).
+        // Without a limit, a quit can wait without an end for a store that hangs (#12).
         if has_limit || !stores.iter().any(hangs) {
             assert!(after.ended.is_some() || end.ended.is_none(), "{}", text());
         }

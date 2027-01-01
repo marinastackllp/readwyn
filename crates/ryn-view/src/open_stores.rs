@@ -1050,7 +1050,7 @@ impl StoreAtEnd {
         self.stores.0.list.lock().position(self.id).is_some()
     }
 
-    /// Neither a quit nor the end of the app waits for it.
+    /// The quit of now does not wait for it.
     pub fn is_passed(&self) -> bool {
         let list = self.stores.0.list.lock();
         let open = list.position(self.id).map(|at| &list.open[at]);
@@ -1070,7 +1070,7 @@ pub struct Look {
 #[derive(Clone)]
 pub struct Awaited {
     pub store: StoreAtEnd,
-    /// Else the quit waits for it without end.
+    /// Else the quit waits until it ends, or until a newer change that holds it too ends.
     pub has_limit: bool,
 }
 

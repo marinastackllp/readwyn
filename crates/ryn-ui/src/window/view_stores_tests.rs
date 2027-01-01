@@ -81,7 +81,6 @@ fn offline() -> ApiResult<()> {
     Err(ApiError::other("The other computer is offline."))
 }
 
-/// The other tasks run after each half of a limit.
 fn takes(
     (limits, limit): (u32, Duration),
     reply: ApiResult<()>,
