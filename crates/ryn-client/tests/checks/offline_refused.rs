@@ -271,8 +271,6 @@ fn a_note_typed_offline_brings_back_the_highlight_that_the_other_mac_deleted() {
     assert_eq!(shown(&b), with_the_note, "in the copy");
 }
 
-/// The other computer changes the note to `last` and deletes the highlight. Gives the highlight
-/// after the flush, and the number of the refused changes.
 fn after_a_delete(last: &str, changes: &[HighlightChange]) -> (Option<Annotation>, usize) {
     let (other, book) = OtherComputer::with_a_book();
     let (library, core) = (&other.library, &other.core);

@@ -270,7 +270,6 @@ impl dyn ReadingHost + '_ {
     }
 }
 
-/// Without the versions of a book that did not merge into the book `live`.
 fn versions_in(store: &Store, live: BookId, versions: Vec<Event>) -> ApiResult<Vec<Event>> {
     let mut of_book = Vec::new();
     for version in versions {
@@ -394,7 +393,6 @@ fn deleted_version(
     }))
 }
 
-/// The `version` of a highlight in the book `live`, with the note and the colour that `change` gives.
 fn put_in(
     mut version: Event,
     live: BookId,
