@@ -2357,7 +2357,12 @@ fn send(
     let mut change = change.clone();
     let made = match &mut change {
         Queued::Highlight { annotation, .. } => Some(annotation.id.clone()),
-        Queued::Update { id, .. } | Queued::Delete { id, .. } => {
+        Queued::Update { id, change, .. } => {
+            *id = id_of(id);
+            change.brings_back = true;
+            None
+        }
+        Queued::Delete { id, .. } => {
             *id = id_of(id);
             None
         }

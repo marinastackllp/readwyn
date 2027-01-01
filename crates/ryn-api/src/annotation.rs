@@ -143,6 +143,10 @@ pub struct HighlightChange {
     /// As in [`WaitingNote`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joined: Vec<(String, Option<String>)>,
+    /// The change waited in the offline queue. If another Mac deleted the highlight meanwhile, a
+    /// typed note brings it back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub brings_back: bool,
 }
 
 impl HighlightChange {
@@ -400,6 +404,7 @@ impl WaitingNote {
             color: None,
             replaces: self.replaces.clone(),
             joined: self.joined.clone(),
+            brings_back: false,
         }
     }
 
