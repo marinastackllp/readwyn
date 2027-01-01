@@ -176,6 +176,7 @@ fn changes_of_one_highlight(stores: &OpenStores) -> OpenStore<ApiResult<()>> {
         keep: BookId(1),
         others: vec![BookId(2)],
         files: Vec::new(),
+        progress: None,
     };
     let request = DuplicateMergeRequest {
         library: target.library.clone(),

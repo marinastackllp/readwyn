@@ -98,6 +98,7 @@ mod merge_comic_page;
 mod merge_custom_columns;
 mod merge_details;
 mod merge_open_read;
+mod merge_progress_choice;
 mod merge_reading_file;
 mod merge_reading_place;
 mod merge_time_read;

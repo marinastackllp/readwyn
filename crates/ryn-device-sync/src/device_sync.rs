@@ -1438,6 +1438,16 @@ impl BookPlanner<'_> {
                         }),
                     };
                     self.push(book, &title, item, false, action);
+                    // A reading keeps the status that the book has at that time.
+                    let library_at = state.status_at.max(state.last_read);
+                    match direction {
+                        SyncDirection::FromDevice => {
+                            self.mark_newer(library_at, device_book.last_read)
+                        }
+                        SyncDirection::ToDevice => {
+                            self.mark_newer(device_book.last_read, library_at)
+                        }
+                    }
                 }
                 (direction, Change::Progress { from, to }) => {
                     let device_ahead = match direction {

@@ -418,6 +418,11 @@ const FILE_OF: Opt = Opt::many(
     "FORMAT=ID",
     "For a format that more than one book has: the book whose file the kept book keeps, for example epub=42.",
 );
+const PROGRESS_OF: Opt = Opt::value(
+    "--progress",
+    "ID",
+    "If the kept book is at 0 % and another book is further: the book whose progress and place the kept book has after the merge.",
+);
 const DEVICE: Opt = Opt::value(
     "--device",
     "FOLDER",
@@ -712,7 +717,7 @@ pub static COMMANDS: &[Command] = &[
         path: &["book", "merge"],
         args: "KEEP ID...",
         summary: "Merges books into the book KEEP: it gets their files, shelves, reads, and highlights, and they are removed. Shows the merge without --apply.",
-        options: &[APPLY, FILE_OF],
+        options: &[APPLY, FILE_OF, PROGRESS_OF],
         run: health::book_merge,
     },
     Command {
@@ -1422,6 +1427,7 @@ pub static COMMANDS: &[Command] = &[
             APPLY,
             Opt::value("--keep", "ID", "Keeps this book of the group instead."),
             FILE_OF,
+            PROGRESS_OF,
         ],
         run: health::duplicates_merge,
     },

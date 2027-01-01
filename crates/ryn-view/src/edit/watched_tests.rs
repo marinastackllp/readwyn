@@ -138,6 +138,7 @@ const OF_ONE_BOOK: [(&str, Call); 8] = [
             keep: BOOK,
             others: vec![OTHER],
             files: Vec::new(),
+            progress: None,
         };
         let _ = b.merge_duplicates(library, &merge);
     }),

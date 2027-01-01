@@ -141,6 +141,7 @@ fn an_import_through_the_switch_does_not_bring_back_a_removed_or_merged_book() {
                 keep: kept,
                 others: vec![merged],
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();

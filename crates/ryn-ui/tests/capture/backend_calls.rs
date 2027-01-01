@@ -1798,7 +1798,11 @@ impl ryn_api::PartialBackend for DesignBackend {
         keep: BookId,
         _: &[BookId],
     ) -> ApiResult<health::MergePlan> {
-        Ok(health_samples::plan(keep))
+        let mut plan = health_samples::plan(keep);
+        if self.screen == "health-merge-progress" {
+            health_samples::ask_for_the_progress(&mut plan);
+        }
+        Ok(plan)
     }
     fn preview_fix(
         &self,

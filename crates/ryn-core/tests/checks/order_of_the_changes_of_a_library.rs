@@ -208,6 +208,7 @@ impl Setup {
                 keep: self.books[keep],
                 others: vec![self.books[other]],
                 files: vec![(Format::Epub, self.books[keep])],
+                progress: None,
             },
             title: String::new(),
         };

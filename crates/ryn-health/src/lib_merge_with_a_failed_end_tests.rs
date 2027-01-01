@@ -46,6 +46,7 @@ fn a_merge_that_is_stored_gives_no_error_if_a_later_step_fails() {
         keep: KEPT,
         others: vec![OTHER],
         files: Vec::new(),
+        progress: None,
     };
 
     (&host as &dyn HealthHost)

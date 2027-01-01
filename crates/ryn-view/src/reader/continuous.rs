@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::flow::{Place, SCROLL_PAGE_HEIGHT, has_text, is_blank};
+use super::flow::{Place, SCROLL_PAGE_HEIGHT, has_text, is_blank, spoken_lines};
 pub use super::held::ReadPoint;
 use super::held::{CaretKeep, ReadPlace};
 use super::layout::PlacedImage;
@@ -152,11 +152,33 @@ impl ReaderModel {
         }
     }
 
-    /// The end of a finished book, which a reading on to a later place keeps, as a turn forward does.
     /// Call it before the move.
     pub fn end_ahead_of(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
         let from_page = self.reads_on_from_page(chapter, offset);
         self.end_ahead_if(from_page || self.is_from_last_read(ReadPoint::text(chapter, offset)))
+            .or_else(|| self.end_after_each_line(chapter, offset))
+    }
+
+    fn end_after_each_line(&self, chapter: u32, offset: u32) -> Option<ReadPlace> {
+        let last = self.place.held.last_read()?;
+        if self.place.target().is_some() || last < ReadPoint::picture(chapter, 0, 0) {
+            return None;
+        }
+        let end = self.end_place().filter(|end| end.at.chapter == chapter)?;
+        let layout = self.pages.layouts.get(&chapter).filter(|l| l.complete)?;
+        let shows_end = if self.scrolls() {
+            let (column, height) = (self.column(), self.pages.geometry?.view_height);
+            column.at_end(column.place_of(chapter, offset)?, height)
+        } else {
+            let start = self.pages.spread_start(layout.page_for_offset(offset));
+            start + self.pages.pages_per_spread().max(1) >= layout.pages.len()
+        };
+        let was_read = |line: u32| last >= ReadPoint::picture(chapter, line, 0);
+        let skips_line = || {
+            spoken_lines(&layout.pages)
+                .any(|line| !was_read(line.start) && line.start < offset && line.end <= offset)
+        };
+        (shows_end && !skips_line()).then_some(end)
     }
 
     fn reads_on_from_page(&self, chapter: u32, offset: u32) -> bool {
@@ -241,8 +263,8 @@ impl ReaderModel {
     /// starts far before it reads the book again.
     fn stored_end(&self) -> Option<ReadPlace> {
         let read = self.place.held.read()?;
-        let is_end = read.at.text_place() >= self.end_of_book(true);
-        is_end.then_some(ReadPlace { end: true, ..read })
+        self.is_end(read.at)
+            .then_some(ReadPlace { end: true, ..read })
     }
 
     pub fn show_picture(&mut self, chapter: u32, picture: PicturePlace) {

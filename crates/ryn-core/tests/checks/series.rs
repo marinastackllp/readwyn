@@ -48,11 +48,13 @@ fn library() -> (Env, LibraryId) {
         events.push(Event::StatusSet {
             book: BookId(id),
             status: Some(ReadingStatus::Read),
+            at: None,
         });
     }
     events.push(Event::StatusSet {
         book: BookId(3),
         status: Some(ReadingStatus::CurrentlyReading),
+        at: None,
     });
     events.push(Event::ProgressRecorded {
         book: BookId(3),

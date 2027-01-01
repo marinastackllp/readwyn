@@ -142,6 +142,7 @@ fn a_merge_moves_the_bookmarks_to_the_kept_comic() {
                 keep: kept,
                 others: vec![book],
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();

@@ -466,7 +466,9 @@ pub(crate) fn set_up_screen(
             view.state.show_added(vec![ADDED_COMIC], message);
             view.refresh(cx);
         }
-        "health-duplicates" | "health-merge" => view.go(Screen::Health, cx),
+        "health-duplicates" | "health-merge" | "health-merge-progress" => {
+            view.go(Screen::Health, cx)
+        }
         "health-checks"
         | "health-checks-ignored"
         | "health-checks-not-read"
