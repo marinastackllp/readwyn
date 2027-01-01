@@ -27,7 +27,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The system can end the app while "Discard changes?" shows.
     pub(crate) fn write_typed_details(&mut self, cx: &mut Context<Self>) {
         self.quit_check.details.keep(self.typed_details(cx));
         let writes = self.quit_check.details.open_writes();
@@ -72,20 +71,23 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// Each frame calls it, because any change of a field draws one.
     pub(crate) fn follow_typed_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.quit_check.details.follows() {
             self.quit_check.details.keep(self.typed_details(cx));
         }
         let writes = self.quit_check.details.take_new_writes();
         self.run_typed_writes(writes, cx);
-        if self.next_typed_sheet().is_some() {
+        if self.next_typed_sheet(window, cx).is_some() {
             cx.defer_in(window, |this, window, cx| this.open_typed_sheet(window, cx));
         }
     }
 
     /// The sheet must not open over another act of the user.
-    fn next_typed_sheet(&self) -> Option<&TypedDetails> {
+    fn next_typed_sheet(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<TypedDetails> {
         let current = self.state.library.current.as_ref()?;
         let libraries = &self.state.library.libraries;
         let is_listed = |library: &LibraryId| libraries.iter().any(|one| one.id == *library);
@@ -94,14 +96,19 @@ impl LibraryWindow {
             && self.state.library.loaded
             && self.state.is_admin()
             && self.desk.menu.is_none()
-            && self.desk.mouse_down.is_empty()
             && !self.desk.sidebar_open
+            && self.desk.drag.is_none()
+            && self.state.selection.is_empty()
+            && !self.state.sync.eject_alert
+            && !self.state.quit.stopping
+            && self.state.quit_alert().is_none()
             && self.has_room_for_sheet(current);
-        is_free.then_some(typed)
+        let typed = is_free.then(|| typed.clone())?;
+        self.user_is_quiet(window, cx).then_some(typed)
     }
 
     fn open_typed_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(typed) = self.next_typed_sheet().cloned() else {
+        let Some(typed) = self.next_typed_sheet(window, cx) else {
             return;
         };
         let is_here = self.library().as_ref() == Some(&typed.sheet.library);
@@ -129,7 +136,7 @@ impl LibraryWindow {
                     if !is_here {
                         details.set_opens(&typed.sheet, Opens::FromAnyLibrary);
                         // Else a later frame loads them again.
-                        if view.next_typed_sheet() == Some(&typed) {
+                        if view.next_typed_sheet(window, cx).as_ref() == Some(&typed) {
                             let details = &mut view.quit_check.details;
                             details.set_opens(&typed.sheet, Opens::InItsLibrary);
                             view.select_library(typed.sheet.library, cx);
@@ -141,9 +148,8 @@ impl LibraryWindow {
                     let is_old = books.any(|book| writes.is_old(*book, began, began));
                     let details = &mut view.quit_check.details;
                     details.set_opens(&typed.sheet, Opens::InItsLibrary);
-                    let is_next = view.next_typed_sheet() == Some(&typed)
+                    let is_next = view.next_typed_sheet(window, cx).as_ref() == Some(&typed)
                         && view.library().as_ref() == Some(&typed.sheet.library);
-                    // Else a later frame loads them again.
                     if is_next && !is_old {
                         view.open_loaded_typed_sheet(&typed, loaded, window, cx);
                     }

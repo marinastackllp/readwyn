@@ -274,12 +274,20 @@ struct DrawnFocus(Option<WeakEntity<TextInput>>);
 
 impl Global for DrawnFocus {}
 
-pub(crate) fn is_in_a_field(window: &Window, cx: &App) -> bool {
+fn field_in_use<'a>(window: &Window, cx: &'a App) -> Option<&'a TextInput> {
     let drawn = cx.try_global::<DrawnFocus>().and_then(|d| d.0.as_ref());
-    drawn.and_then(WeakEntity::upgrade).is_some_and(|input| {
-        let input = input.read(cx);
-        input.focus_handle.is_focused(window) && !input.read_only
-    })
+    let input = drawn.and_then(WeakEntity::upgrade)?.read(cx);
+    (input.focus_handle.is_focused(window) && !input.read_only).then_some(input)
+}
+
+pub(crate) fn is_in_a_field(window: &Window, cx: &App) -> bool {
+    field_in_use(window, cx).is_some()
+}
+
+/// The app itself puts the focus into the empty search of the library.
+pub(crate) fn user_is_in_a_field(window: &Window, cx: &App) -> bool {
+    field_in_use(window, cx)
+        .is_some_and(|field| window.focus_by_user().is_some() || !field.content.is_empty())
 }
 
 #[derive(Default)]

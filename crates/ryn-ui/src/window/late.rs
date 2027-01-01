@@ -1,12 +1,16 @@
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use gpui::{DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, canvas};
+use gpui::{
+    DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Subscription, Task,
+    canvas,
+};
 
 use super::desk::Menu;
 use super::prelude::*;
 use crate::book::submenus::MoreSub;
 use crate::edit::sheet::EditWait;
-use crate::input::{field_acts, is_in_a_field};
+use crate::input::{field_acts, is_in_a_field, user_is_in_a_field};
 
 /// If the sheet opened at the moment when the user leaves a field or closes a layer, it would take
 /// the click or the key of that act. So neither act opens it.
@@ -36,6 +40,17 @@ pub(crate) enum Late {
     /// For the details, or for the release of the mouse button, whose click can end the request.
     Waits,
     Ends,
+}
+
+/// Longer than the time between two keys of one act, for example ↓ and Return in the list.
+const QUIET_AFTER: Duration = Duration::from_secs(1);
+
+#[derive(Default)]
+pub(crate) struct LastAct {
+    at: Option<Instant>,
+    /// A screen reader moves the focus without a key.
+    focus_by_user: Option<u64>,
+    wait: Option<Task<()>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -103,6 +118,42 @@ impl LibraryWindow {
             });
             cx.notify();
         }
+    }
+
+    pub(crate) fn watch_the_keys(window: &Window, cx: &mut Context<Self>) -> Subscription {
+        let view = cx.entity().downgrade();
+        let handle = window.window_handle();
+        cx.intercept_keystrokes(move |_, window, cx| {
+            if window.window_handle() == handle {
+                let now = cx.background_executor().now();
+                let _ = view.update(cx, |view, _| view.desk.last_act.at = Some(now));
+            }
+        })
+    }
+
+    /// For a sheet that the user did not ask for just now: it would take the next key or click of
+    /// an act. If it returns false, a frame comes after the pause.
+    pub(crate) fn user_is_quiet(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if user_is_in_a_field(window, cx) || !self.desk.mouse_down.is_empty() {
+            return false;
+        }
+        let now = cx.background_executor().now();
+        let act = &mut self.desk.last_act;
+        let focus = window.focus_by_user();
+        if is_new(&focus, &act.focus_by_user) {
+            act.focus_by_user = focus;
+            act.at = Some(now);
+        }
+        let quiet_at = act.at.map_or(now, |at| at + QUIET_AFTER);
+        if quiet_at <= now {
+            act.wait = None;
+            return true;
+        }
+        act.wait = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(quiet_at - now).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        }));
+        false
     }
 
     /// `then` runs at once if no write of this app to one of the books runs.
@@ -188,9 +239,13 @@ impl LibraryWindow {
             if phase != DispatchPhase::Capture {
                 return;
             }
+            let now = cx.background_executor().now();
             let _ = view.update(cx, |view, cx| {
                 let down = &mut view.desk.mouse_down;
                 let was_down = !down.is_empty();
+                if was_down || matches!(change, ButtonChange::Down(_)) {
+                    view.desk.last_act.at = Some(now);
+                }
                 match change {
                     ButtonChange::Down(button) if !down.contains(&button) => down.push(button),
                     ButtonChange::Down(_) => {}

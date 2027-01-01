@@ -1,0 +1,321 @@
+//! The sheet "Edit details" that the app opens by itself: Return in its fields saves the book.
+
+use crate::common;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use common::*;
+use gpui::{
+    AppContext as _, Bounds, Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton,
+    TestAppContext, VisualTestContext, WindowBounds, WindowOptions, point, px, size,
+};
+use ryn_api::edit_form::EditValues;
+use ryn_api::*;
+use ryn_ui::LibraryWindow;
+use ryn_ui::window::Menu;
+use ryn_view::state::Screen;
+
+use crate::common::import_over_a_sheet::two_libraries;
+use crate::quit_with_unsaved_details::{TYPED, click};
+
+type View = Entity<LibraryWindow>;
+type Step = fn(&View, &mut VisualTestContext);
+
+fn typed_in(library: &str) -> TypedDetails {
+    TypedDetails {
+        sheet: SheetOf {
+            library: LibraryId(library.into()),
+            books: vec![BookId(1)],
+        },
+        changes: TypedChanges::One(Box::new(TypedOfOne {
+            values: EditValues {
+                description: TYPED.into(),
+                ..EditValues::default()
+            },
+            ..TypedOfOne::default()
+        })),
+    }
+}
+
+/// The app runs, and the library "work" with the typed changes is not in the list yet.
+struct AwayLibrary {
+    away: common::Shared<LibraryId>,
+    edits: common::Shared<(BookId, BookEdit)>,
+}
+
+impl AwayLibrary {
+    fn open(cx: &mut TestAppContext) -> (AwayLibrary, View, &mut VisualTestContext) {
+        let mut fake = two_libraries();
+        fake.devices = vec![DeviceInfo {
+            writing: true,
+            ..kobo()
+        }];
+        fake.typed_details.lock().unwrap().push(typed_in("work"));
+        let computer = AwayLibrary {
+            away: fake.deleted_libraries.clone(),
+            edits: fake.edits.clone(),
+        };
+        computer.away.lock().unwrap().push(LibraryId("work".into()));
+        let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 1100.);
+        (computer, view, vcx)
+    }
+
+    fn comes_back(&self, vcx: &mut VisualTestContext) {
+        self.away.lock().unwrap().clear();
+        vcx.update(|_, cx| ryn_ui::shared::publish(ryn_ui::shared::Change::Libraries, cx));
+        for _ in 0..4 {
+            settle(vcx);
+        }
+    }
+
+    fn has_no_save(&self) {
+        assert!(self.edits.lock().unwrap().is_empty(), "the book changed");
+    }
+}
+
+fn library_shown(view: &View, vcx: &mut VisualTestContext) -> String {
+    view.read_with(vcx, |v, _| v.state.library.current.clone().unwrap().0)
+}
+
+fn sheet_is_open(view: &View, vcx: &mut VisualTestContext) -> bool {
+    view.read_with(vcx, |v, _| v.edit_open())
+}
+
+fn searched(view: &View, vcx: &mut VisualTestContext) -> String {
+    view.read_with(vcx, |v, cx| v.search_text(cx))
+}
+
+fn leave_the_search(vcx: &mut VisualTestContext) {
+    press(vcx, "tab");
+    assert!(!on_a_field(vcx), "{:?}", focused(vcx));
+}
+
+fn shows_the_typed_sheet(view: &View, vcx: &mut VisualTestContext) {
+    view.read_with(vcx, |v, _| {
+        let form = v.edit_form().expect("the sheet");
+        assert_eq!(form.values.description, TYPED);
+    });
+}
+
+#[test]
+fn a_start_does_not_take_the_text_of_the_search() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(3));
+    fake.typed_details.lock().unwrap().push(typed_in("home"));
+    let edits = fake.edits.clone();
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let backend: Arc<dyn Backend> = Arc::new(fake);
+    let bounds = Bounds::new(Default::default(), size(px(1280.), px(1100.)));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let window = cx
+        .update(|cx| {
+            cx.open_window(options, |window, cx| {
+                cx.new(|cx| LibraryWindow::new(backend, window, cx))
+            })
+        })
+        .unwrap();
+    let view = window.root(&mut cx).unwrap();
+    let vcx = VisualTestContext::from_window(*window, &cx).into_mut();
+    while !view.read_with(vcx, |v, _| v.state.library.loaded) {
+        assert!(vcx.executor().tick(), "the books did not come");
+    }
+    assert!(!sheet_is_open(&view, vcx));
+    // Not `update`, which waits for the details.
+    vcx.update(|window, cx| view.update(cx, |v, cx| v.focus_search(window, cx)));
+    type_text(vcx, "mid");
+    settle(vcx);
+    type_text(vcx, "dle");
+    rest(vcx);
+    assert_eq!(searched(&view, vcx), "middle");
+    assert!(!sheet_is_open(&view, vcx));
+
+    press(vcx, "tab");
+    rest(vcx);
+    shows_the_typed_sheet(&view, vcx);
+    assert!(edits.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_library_that_comes_back_does_not_take_the_text_of_the_search() {
+    let mut cx = TestAppContext::single();
+    let (computer, view, vcx) = AwayLibrary::open(&mut cx);
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    type_text(vcx, "mid");
+    computer.comes_back(vcx);
+    type_text(vcx, "dle");
+    rest(vcx);
+    assert_eq!(searched(&view, vcx), "middle");
+    assert_eq!(library_shown(&view, vcx), "home");
+
+    leave_the_search(vcx);
+    rest(vcx);
+    assert_eq!(library_shown(&view, vcx), "work");
+    shows_the_typed_sheet(&view, vcx);
+    computer.has_no_save();
+}
+
+#[test]
+fn the_sheet_does_not_take_the_return_key_after_the_key_that_left_the_search() {
+    let mut cx = TestAppContext::single();
+    let (computer, view, vcx) = AwayLibrary::open(&mut cx);
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    type_text(vcx, "Book");
+    computer.comes_back(vcx);
+    leave_the_search(vcx);
+    assert_eq!(library_shown(&view, vcx), "home");
+    press(vcx, "enter");
+    assert!(!sheet_is_open(&view, vcx));
+    computer.has_no_save();
+}
+
+#[test]
+fn the_sheet_waits_for_the_end_of_each_act_of_the_user() {
+    let acts: [(&str, Step, Step); 7] = [
+        (
+            "an empty field",
+            |_, vcx| {
+                press(vcx, &shortcut("cmd-f"));
+                assert!(on_a_field(vcx), "{:?}", focused(vcx));
+            },
+            |_, vcx| leave_the_search(vcx),
+        ),
+        (
+            "a menu",
+            |view, vcx| {
+                update(view, vcx, |v, _, cx| {
+                    v.desk.menu = Some(Menu::Libraries);
+                    cx.notify();
+                })
+            },
+            |_, vcx| press(vcx, "escape"),
+        ),
+        (
+            "a selection of books",
+            |view, vcx| {
+                update(view, vcx, |v, _, cx| {
+                    v.state.selection.toggle(BookId(2));
+                    cx.notify();
+                })
+            },
+            |view, vcx| {
+                update(view, vcx, |v, _, cx| {
+                    v.state.selection.toggle(BookId(2));
+                    cx.notify();
+                })
+            },
+        ),
+        (
+            "a drag of a file",
+            |_, vcx| {
+                vcx.simulate_event(FileDropEvent::Entered {
+                    position: point(px(640.), px(400.)),
+                    paths: ExternalPaths::for_test(vec![PathBuf::from("/books/Emma.epub")]),
+                })
+            },
+            |_, vcx| vcx.simulate_event(FileDropEvent::Exited),
+        ),
+        (
+            "a mouse button that is down",
+            |_, vcx| {
+                let at = point(px(1270.), px(1090.));
+                vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+            },
+            |_, vcx| {
+                let at = point(px(1270.), px(1090.));
+                vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+            },
+        ),
+        (
+            "the question before an eject",
+            |view, vcx| {
+                update(view, vcx, |v, _, cx| {
+                    v.state.sync.eject_alert = true;
+                    cx.notify();
+                })
+            },
+            |view, vcx| {
+                update(view, vcx, |v, _, cx| {
+                    v.state.sync.eject_alert = false;
+                    cx.notify();
+                })
+            },
+        ),
+        (
+            "another screen",
+            |view, vcx| update(view, vcx, |v, _, cx| v.go(Screen::Stats, cx)),
+            |view, vcx| update(view, vcx, |v, _, cx| v.go(Screen::Library, cx)),
+        ),
+    ];
+    for (act, begin, end) in acts {
+        let mut cx = TestAppContext::single();
+        let (computer, view, vcx) = AwayLibrary::open(&mut cx);
+        begin(&view, vcx);
+        settle(vcx);
+        computer.comes_back(vcx);
+        rest(vcx);
+        assert_eq!(library_shown(&view, vcx), "home", "{act}");
+        assert!(!sheet_is_open(&view, vcx), "{act}");
+        end(&view, vcx);
+        rest(vcx);
+        assert_eq!(library_shown(&view, vcx), "work", "{act}");
+        assert!(sheet_is_open(&view, vcx), "{act}");
+    }
+}
+
+#[test]
+fn the_sheet_waits_until_the_user_in_the_list_is_quiet() {
+    let steps: [(&str, Step); 2] = [
+        ("an arrow key", |_, vcx| {
+            a11y_focus_on(vcx, "Book 1");
+            rest(vcx);
+            press(vcx, "down");
+        }),
+        ("a screen reader", |_, vcx| a11y_focus_on(vcx, "Book 1")),
+    ];
+    for (act, step) in steps {
+        let mut cx = TestAppContext::single();
+        let (computer, view, vcx) = AwayLibrary::open(&mut cx);
+        step(&view, vcx);
+        computer.comes_back(vcx);
+        assert_eq!(library_shown(&view, vcx), "home", "{act}");
+        rest(vcx);
+        assert_eq!(library_shown(&view, vcx), "work", "{act}");
+        shows_the_typed_sheet(&view, vcx);
+    }
+}
+
+#[test]
+fn the_second_sheet_comes_after_the_end_of_the_first() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(3));
+    let of_book = |book: u64| {
+        let mut typed = typed_in("home");
+        typed.sheet.books = vec![BookId(book)];
+        typed
+    };
+    let kept = fake.typed_details.clone();
+    kept.lock().unwrap().extend([of_book(1), of_book(2)]);
+    let (view, vcx) = common::open(&mut cx, fake, Appearance::default(), 1280., 1100.);
+    let mut books = Vec::new();
+    for _ in 0..2 {
+        rest(vcx);
+        shows_the_typed_sheet(&view, vcx);
+        books.push(view.read_with(vcx, |v, _| v.edit_form().unwrap().book));
+        press(vcx, "escape");
+        click(vcx, "discard-changes");
+        assert!(!sheet_is_open(&view, vcx));
+    }
+    rest(vcx);
+    assert!(!sheet_is_open(&view, vcx));
+    assert!(kept.lock().unwrap().is_empty());
+    // Both books load at the same time.
+    books.sort_unstable();
+    assert_eq!(books, [BookId(1), BookId(2)]);
+}

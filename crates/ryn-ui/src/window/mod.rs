@@ -189,6 +189,7 @@ impl LibraryWindow {
                     this.on_shared_change(change, cx)
                 },
             ),
+            Self::watch_the_keys(window, cx),
             Self::drop_escape(window, cx),
             cx.subscribe(
                 &inputs.search,

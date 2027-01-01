@@ -16,6 +16,7 @@ mod bookmark_and_word_not_stored;
 mod close_over_other_views;
 mod comic;
 mod details_typed_before_the_end_of_the_app;
+mod details_typed_wait_for_the_user;
 mod highlight_quick_changes;
 mod listen;
 mod note_typed_while_a_store_runs;
