@@ -410,6 +410,20 @@ pub struct MergeFormat {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookProgress {
+    pub book: BookId,
+    pub percent: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProgressChoice {
+    /// The kept book comes first.
+    pub books: Vec<BookProgress>,
+    /// The book that the user most likely wants. Nothing but the choice of the user uses it.
+    pub likely: BookId,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MergePlan {
     pub keep: BookId,
     pub formats: Vec<MergeFormat>,
@@ -419,6 +433,9 @@ pub struct MergePlan {
     pub identifiers: Vec<String>,
     #[serde(default)]
     pub reading: Vec<ReadingData>,
+    /// If it is there, `BookMerge::progress` must name a book.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ProgressChoice>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -438,6 +455,9 @@ pub struct BookMerge {
     pub others: Vec<BookId>,
     #[serde(default)]
     pub files: Vec<(Format, BookId)>,
+    /// The book whose progress and place the kept book has after the merge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<BookId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

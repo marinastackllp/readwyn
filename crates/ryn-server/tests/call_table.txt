@@ -151,7 +151,7 @@ Admin false {"call":"set_not_duplicates","library":"l","books":[1]}
 Admin false {"call":"undo_not_duplicates","library":"l","books":[1]}
 Reading false {"call":"duplicate_groups","library":"l","book":1}
 Reading false {"call":"merge_plan","library":"l","keep":1,"others":[1]}
-Admin false {"call":"merge_duplicates","library":"l","merge":{"keep":1,"others":[2],"files":[]}}
+Admin false {"call":"merge_duplicates","library":"l","merge":{"keep":1,"others":[2],"files":[],"progress":2}}
 Admin false {"call":"ignore_finding","library":"l","book":1,"check":"small-cover","ignored":true}
 Admin false {"call":"fetch_taller_cover","library":"l","book":1}
 Reading false {"call":"preview_fix","library":"l","request":{"fix":"case","book":1}}

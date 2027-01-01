@@ -54,6 +54,7 @@ fn merge_the_duplicates(v: &mut LibraryWindow, _: &mut Window, cx: &mut Context<
         keep: BookId(1),
         plan: None,
         files: Vec::new(),
+        progress: None,
     }));
     v.apply_merge(cx);
 }

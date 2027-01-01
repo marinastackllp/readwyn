@@ -5,7 +5,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use ryn_api::details::{identifier_key, stored_scheme};
-use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan, ReadingData};
+use ryn_api::health::{
+    BookMerge, BookProgress, MergeFile, MergeFormat, MergePlan, ProgressChoice, ReadingData,
+};
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, BookKind, Bookmark, FileInfo, Format, ReadOutcome,
     ReadRecord, ReadingStatus, Timestamp,
@@ -24,7 +26,6 @@ struct Part {
     state: ReadingState,
     formats: Vec<StoredFormat>,
     place_at: Option<Timestamp>,
-    opened: Option<Timestamp>,
 }
 
 fn part(host: &dyn Host, store: &Store, book: BookId) -> ApiResult<Part> {
@@ -33,15 +34,11 @@ fn part(host: &dyn Host, store: &Store, book: BookId) -> ApiResult<Part> {
     let formats = store.cache().formats_of(book).map_err(store_error)?;
     let place = store.cache().reading_position_at(book);
     let place_at = place.map_err(store_error)?.map(|(_, at)| at);
-    let sessions = store.cache().reading_time_of(book).map_err(store_error)?;
-    // The time of a session is stored only when the book closes.
-    let opened = sessions.iter().map(|s| s.started).max().max(place_at);
     Ok(Part {
         detail,
         state,
         formats,
         place_at,
-        opened,
     })
 }
 
@@ -396,36 +393,70 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
-/// To open a closed book in the reader changes no status and starts no read.
-fn started_again(p: &Part) -> bool {
-    let progress_at = p.state.progress_at;
-    let reads = &p.state.reads;
-    let last_end = reads.iter().filter_map(|read| read.finished).max();
-    let mut closed = reads.iter().filter(|read| !in_progress(read));
-    closed.any(|read| {
-        let end = read.finished;
-        let after_it = match (read.outcome, end, read.started) {
-            // A finish stores 100 %. Only an import has a finished read at 0 %.
-            (ReadOutcome::Finished, ..) => {
-                p.opened.is_some() || (end.is_some() && progress_at != end)
-            }
-            (_, Some(_), _) => p.opened.max(progress_at) > end,
-            (_, None, Some(_)) => false,
-            (_, None, None) => p.opened > last_end,
-        };
-        let mut later = reads.iter().filter(|r| r.number > read.number);
-        after_it || later.any(|r| in_progress(r) || r.started.is_some())
+/// It selects the first choice of the sheet, and the merge never uses it.
+fn seems_started_again(p: &Part) -> bool {
+    let (open, closed): (Vec<_>, Vec<_>) = p.state.reads.iter().partition(|r| in_progress(r));
+    let last_end = closed.iter().map(|read| read.finished).max();
+    last_end.is_some_and(|end| !open.is_empty() || p.state.progress_at > end)
+}
+
+fn is_further(p: &&Part) -> bool {
+    p.state.percent_read >= Some(1.0)
+}
+
+/// A look into the first 1 % of a book stores 0 %, but so does a book that starts again. Only the
+/// user knows which of the two it is.
+fn progress_choice(kept: &Part, others: &[Part]) -> Option<ProgressChoice> {
+    if is_further(&kept) {
+        return None;
+    }
+    let further: Vec<&Part> = others.iter().filter(is_further).collect();
+    let first = further.first()?;
+    let likely = if seems_started_again(kept) {
+        kept
+    } else {
+        first
+    };
+    let progress = |p: &Part| {
+        Some(BookProgress {
+            book: p.detail.row.id,
+            percent: p.state.percent_read?,
+        })
+    };
+    let own = progress(kept)?;
+    let others = further.iter().filter_map(|p| progress(p));
+    Some(ProgressChoice {
+        books: std::iter::once(own).chain(others).collect(),
+        likely: likely.detail.row.id,
     })
 }
 
-/// A look into the first 1 % of a book stores 0 %, so a book at 0 % gives way.
-fn first_further<'a>(kept: &Part, others: &'a [Part]) -> Option<&'a Part> {
-    let percent = kept.state.percent_read;
-    if percent.is_some_and(|own| own >= 1.0 || started_again(kept)) {
-        return None;
+fn first_progress<'a>(kept: &Part, others: &'a [Part]) -> Option<&'a Part> {
+    let first = first_with(kept, others, |s| s.percent_read.is_some())?;
+    Some(others.iter().find(is_further).unwrap_or(first))
+}
+
+/// The other book that gives its progress, or None if the progress of the kept book stays.
+fn chosen_progress<'a>(
+    kept: &Part,
+    others: &'a [Part],
+    chosen: Option<BookId>,
+) -> ApiResult<Option<&'a Part>> {
+    match chosen {
+        Some(book) if book == kept.detail.row.id => Ok(None),
+        Some(book) => {
+            let mut with_progress = others.iter().filter(|p| p.state.percent_read.is_some());
+            let source = with_progress.find(|p| p.detail.row.id == book);
+            // Not UI text: an error for developers: the sheet offers only the books of the plan.
+            let error = || ApiError::invalid(format!("book {book} has no progress in the merge"));
+            source.map(Some).ok_or_else(error)
+        }
+        // The progress of a copy can change after the sheet asked for the plan.
+        None if progress_choice(kept, others).is_some() => Err(ApiError::invalid(text!(
+            "core-health-merge-progress-changed"
+        ))),
+        None => Ok(first_progress(kept, others)),
     }
-    let further = others.iter().find(|p| p.state.percent_read >= Some(1.0));
-    further.or_else(|| first_with(kept, others, |s| s.percent_read.is_some()))
 }
 
 /// A merge never lowers the time read of the kept book. Without this rule, a short time of an
@@ -459,7 +490,10 @@ fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<Rea
     let gets = |has: fn(&ReadingState) -> bool| first_with(kept, others, has).is_some();
     let kinds = [
         (ReadingData::Status, gets(|s| s.status.is_some())),
-        (ReadingData::Progress, first_further(kept, others).is_some()),
+        (
+            ReadingData::Progress,
+            first_progress(kept, others).is_some() || progress_choice(kept, others).is_some(),
+        ),
         (ReadingData::Rating, gets(|s| s.rating.is_some())),
         (ReadingData::Review, gets(|s| s.review.is_some())),
         (
@@ -596,6 +630,7 @@ pub(crate) fn plan(
             .map(|(s, _)| s)
             .collect(),
         reading: new_reading(store, &kept, &others)?,
+        progress: progress_choice(&kept, &others),
     })
 }
 
@@ -752,11 +787,11 @@ pub(crate) fn events(
     let own_place = kept.place_at;
     let mut after = after_the_merge(&kept, &others, &moved);
     let own_file_goes = reading_hash(&after) != reading_hash(&kept.detail);
-    let further = first_further(&kept, &others);
-    let source = further.unwrap_or(&kept);
+    let from_other = chosen_progress(&kept, &others, merge.progress)?;
+    let source = from_other.unwrap_or(&kept);
     let percent = source.state.percent_read;
     let mut taken = None;
-    if own_place.is_none() || further.is_some() || (own_file_goes && percent.is_some()) {
+    if own_place.is_none() || from_other.is_some() || (own_file_goes && percent.is_some()) {
         let epub_from = merge
             .files
             .iter()
@@ -810,7 +845,7 @@ pub(crate) fn events(
             {
                 at = just_after(place);
             }
-            if further.is_some() || Some(at) != recorded {
+            if from_other.is_some() || Some(at) != recorded {
                 events.push(Event::ProgressRecorded {
                     book: keep,
                     percent,

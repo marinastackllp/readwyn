@@ -157,6 +157,7 @@ fn a_copy_at_0_percent_does_not_hide_a_copy_that_was_read_further() {
         keep: kept,
         others: vec![started, other],
         files: vec![(Format::Epub, started)],
+        progress: None,
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
 
@@ -190,6 +191,7 @@ fn another_copy_that_was_started_again_gives_way_to_a_copy_that_is_further() {
         keep: kept,
         others: vec![again, other],
         files: Vec::new(),
+        progress: env.likely_progress(&lib, kept, &[again, other]),
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
 
@@ -211,6 +213,7 @@ fn a_merge_of_three_copies_takes_the_progress_and_the_place_of_one_copy() {
         keep: kept,
         others: vec![first, second],
         files: vec![(Format::Epub, second)],
+        progress: None,
     };
     env.core.merge_duplicates(&lib, &merge).unwrap();
 

@@ -296,6 +296,9 @@ core-health-same-volume = Same series, number, and volume
 core-health-same-work = Open Library work { $id }
 core-health-same-title = Same title and author
 core-health-same-file = Same file
+# The reason after health-not-merged: the choice of the progress came while the sheet
+# "Combine copies" showed.
+core-health-merge-progress-changed = The progress of a copy changed since the preview. Open “Combine copies…” again.
 # The refusal of a merge, in the sheet "Combine copies" and in the command line. A book with text
 # is an EPUB, a MOBI, or a PDF: its pages are no pictures.
 core-health-merge-comic-and-text = A comic and a book with text can’t be combined: each one stays a book of its own. Combine only comics, or only books with text.

@@ -2,7 +2,7 @@ use crate::common;
 use crate::common::health::*;
 
 use common::*;
-use gpui::accesskit::Role;
+use gpui::accesskit::{Role, Toggled};
 use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
 use ryn_api::health::*;
 use ryn_api::*;
@@ -471,6 +471,7 @@ fn merge_plan(files: &[(Format, u64)]) -> MergePlan {
         highlights: 3,
         identifiers: vec!["goodreads".into()],
         reading: Vec::new(),
+        progress: None,
     }
 }
 
@@ -536,6 +537,143 @@ fn a_click_chooses_each_file_of_the_merge_sheet_with_many_copies() {
             assert_eq!(sheet.chosen(Format::Mobi), Some(BookId(mobi)), "{row}");
         });
     }
+}
+
+fn asks_for_the_progress(percents: &[f32]) -> MergePlan {
+    let books = (1..).zip(percents).map(|(id, percent)| BookProgress {
+        book: BookId(id),
+        percent: *percent,
+    });
+    MergePlan {
+        reading: vec![ReadingData::Progress],
+        progress: Some(ProgressChoice {
+            books: books.collect(),
+            likely: BookId(2),
+        }),
+        ..merge_plan(&[(Format::Epub, 2)])
+    }
+}
+
+/// Each choice that starts with the words, and if it is on.
+fn choices(vcx: &mut VisualTestContext, start: &str) -> Vec<(String, bool)> {
+    let nodes = tree(vcx);
+    let radios = with_role(&nodes, Role::RadioButton).into_iter();
+    let radios = radios.map(|(node, name)| (name, node.toggled() == Some(Toggled::True)));
+    let mut choices: Vec<_> = radios.filter(|(name, _)| name.starts_with(start)).collect();
+    choices.sort();
+    choices
+}
+
+fn own_and_other(own_is_on: bool) -> [(String, bool); 2] {
+    [
+        ("Progress: 0% From the kept book".into(), own_is_on),
+        ("Progress: 59% From the other book".into(), !own_is_on),
+    ]
+}
+
+#[test]
+fn the_merge_sheet_shows_the_choice_of_the_progress_only_if_the_plan_has_it() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_merge(&mut cx, &[(Format::Epub, 2)]);
+    assert_eq!(choices(vcx, "Progress:"), []);
+    assert_eq!(choices(vcx, "From the").len(), 2, "the file");
+    assert!(vcx.debug_bounds("merge-progress 1").is_none());
+    drop(cx);
+
+    let mut cx = TestAppContext::single();
+    let mut fake = panel();
+    fake.merge_plan = Some(asks_for_the_progress(&[0.0, 59.0]));
+    let (_view, vcx) = open_health(&mut cx, fake);
+    press_button(vcx, "Combine copies");
+    assert_eq!(choices(vcx, "Progress:"), own_and_other(false));
+    let (own, other) = (
+        bounds(vcx, "merge-progress 1"),
+        bounds(vcx, "merge-progress 2"),
+    );
+    let (first, second) = (
+        bounds(vcx, "merge-file EPUB 1"),
+        bounds(vcx, "merge-file EPUB 2"),
+    );
+    assert_eq!(own.size, first.size, "the look of the choice of the file");
+    assert_eq!(other.top() - own.top(), second.top() - first.top());
+    assert_eq!(own.left(), first.left());
+    assert!(other.bottom() < first.top(), "{other:?} above {first:?}");
+}
+
+#[test]
+fn a_click_and_the_keys_choose_the_progress_that_the_merge_sends() {
+    for keys in [false, true] {
+        let mut cx = TestAppContext::single();
+        let mut fake = panel();
+        fake.merge_plan = Some(asks_for_the_progress(&[0.0, 59.0]));
+        let merges = fake.health_merges.clone();
+        let (view, vcx) = open_health(&mut cx, fake);
+        press_button(vcx, "Combine copies");
+        let chosen = |vcx: &mut VisualTestContext| {
+            view.read_with(vcx, |v, _| match &v.state.health.sheet {
+                Some(HealthSheet::Merge(sheet)) => sheet.chosen_progress(),
+                _ => panic!("the sheet is open"),
+            })
+        };
+        assert_eq!(chosen(vcx), Some(BookId(2)), "the likely one");
+        assert_eq!(choices(vcx, "Progress:"), own_and_other(false));
+        assert_eq!(times_said(&tree(vcx), "the progress, the rating"), 0);
+        if keys {
+            assert!(tab_to(vcx, "Progress: 0%", 40), "{:?}", focused(vcx));
+            press(vcx, "enter");
+        } else {
+            click_on(vcx, "merge-progress 1");
+        }
+        assert_eq!(chosen(vcx), Some(BookId(1)), "keys: {keys}");
+        assert_eq!(choices(vcx, "Progress:"), own_and_other(true));
+        assert!(times_said(&tree(vcx), "the progress, the rating") > 0);
+        click_on(vcx, "merge-apply");
+        let sent: Vec<_> = merges.lock().unwrap().iter().map(|m| m.progress).collect();
+        assert_eq!(sent, [Some(BookId(1))], "keys: {keys}");
+    }
+}
+
+fn the_choice_of_the_progress_wraps_inside_the_sheet(code: &str) {
+    in_language(code);
+    let mut cx = TestAppContext::single();
+    let mut fake = panel();
+    fake.merge_plan = Some(asks_for_the_progress(&[0.0, 59.0, 75.0]));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 960., 640.);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Health, cx);
+    });
+    update(&view, vcx, |v, _, cx| {
+        set_copies(v, 3);
+        v.open_duplicate_merge(0, cx);
+    });
+    settle(vcx);
+    let sheet = bounds(vcx, "health-sheet-sheet");
+    let line = bounds(vcx, "merge-progress-line");
+    let options = ["merge-progress 1", "merge-progress 2", "merge-progress 3"];
+    for name in options {
+        let option = bounds(vcx, name);
+        assert!(
+            option.left() > sheet.left() && option.right() < sheet.right(),
+            "{code}: {name} {option:?} in {sheet:?}"
+        );
+        assert!(line.bottom() <= option.top(), "{code}: {line:?} {option:?}");
+    }
+    assert!(
+        line.right() < sheet.right(),
+        "{code}: {line:?} in {sheet:?}"
+    );
+}
+
+#[test]
+fn the_choice_of_the_progress_wraps_inside_the_sheet_in_tamil() {
+    ryn_test_rules::own_process!();
+    the_choice_of_the_progress_wraps_inside_the_sheet("ta");
+}
+
+#[test]
+fn the_choice_of_the_progress_wraps_inside_the_sheet_in_german() {
+    ryn_test_rules::own_process!();
+    the_choice_of_the_progress_wraps_inside_the_sheet("de");
 }
 
 fn show_fix(

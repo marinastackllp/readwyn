@@ -22,6 +22,7 @@ fn a_word_saved_offline_stays_when_its_book_was_deleted_or_merged() {
         keep: kept,
         others: vec![merged],
         files: Vec::new(),
+        progress: None,
     };
     core.merge_duplicates(library, &merge).unwrap();
     offline.flush(&**core).unwrap();

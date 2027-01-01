@@ -2237,6 +2237,14 @@
    "title": "Clean up · combine copies · many copies",
    "page": "librarytools"
   },
+  "HealthMergeProgress.dc.html": {
+   "x": 17680,
+   "y": 0,
+   "w": 1280,
+   "h": 1020,
+   "title": "Clean up · combine copies · choose the progress",
+   "page": "librarytools"
+  },
   "HealthEditDetails.dc.html": {
    "x": 0,
    "y": 6140,
@@ -5618,6 +5626,7 @@
   "HealthNotDuplicatesUndo.dc.html",
   "HealthDuplicatesMany.dc.html",
   "HealthMergeMany.dc.html",
+  "HealthMergeProgress.dc.html",
   "HealthEditDetails.dc.html",
   "HealthMissingFetch.dc.html",
   "HealthMissingRunning.dc.html",

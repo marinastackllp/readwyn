@@ -302,6 +302,7 @@ fn a_merge_keeps_the_spine_of_a_merged_book() {
                 keep: kept,
                 others: vec![other],
                 files: Vec::new(),
+                progress: None,
             },
         )
         .unwrap();
