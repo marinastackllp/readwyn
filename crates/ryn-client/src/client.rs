@@ -260,7 +260,7 @@ fn keep_shown_fields(stored: &mut Annotation, shown: &Annotation, waiting: &Queu
             note: change.note.as_ref().map(|_| shown.note.clone()),
             color: change.color.map(|_| shown.color),
             replaces: vec![stored.note.clone()],
-            joined: Vec::new(),
+            ..HighlightChange::default()
         };
         ryn_api::queue::apply_change(stored, &fields);
     }
