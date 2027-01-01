@@ -347,7 +347,7 @@ fn health_field(stores: &OpenStores, field: DetailField) -> Run {
     state.health.health = Some(health::LibraryHealth::default());
     let request = state.toggle_health_field(stores, field).unwrap();
     Box::new(move |backend| {
-        let _ = ryn_view::health::actions::save_health_fields(backend, &request);
+        let _ = request.store.store(backend);
     })
 }
 

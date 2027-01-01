@@ -742,6 +742,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn set_available_offline(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("offline {}: {on}", book.0))
     }
     fn answer_access_request(
@@ -751,9 +752,11 @@ impl ryn_api::PartialBackend for Fake {
         level: Level,
         _: Timestamp,
     ) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("access {id}: {allow} {level:?}"))
     }
     fn remember_folder(&self, folder: &std::path::Path, with: FolderUse) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("folder {}: {with:?}", folder.display()))
     }
     fn close_language_offer(&self, language: &str) -> ApiResult<()> {
@@ -761,6 +764,7 @@ impl ryn_api::PartialBackend for Fake {
         self.stores(format!("no offer of {language}"))
     }
     fn dismiss_crash_report(&self, report: &CrashReport) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no {}", report.path.display()))
     }
     fn remove_audiobook(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
@@ -827,6 +831,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.card.lock().unwrap().clone())
     }
     fn close_year_review_card(&self, library: &LibraryId, year: i32) -> ApiResult<()> {
+        self.saves()?;
         self.closed_cards
             .lock()
             .unwrap()
@@ -843,6 +848,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(now)
     }
     fn dismiss_update(&self, kind: UpdateKind, version: &str) -> ApiResult<()> {
+        self.saves()?;
         self.dismissed
             .lock()
             .unwrap()
@@ -869,6 +875,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn answer_request(&self, id: &str, _: Timestamp, allow: bool, level: Level) -> ApiResult<()> {
+        self.saves()?;
         self.requests_answered
             .lock()
             .unwrap()
@@ -882,6 +889,7 @@ impl ryn_api::PartialBackend for Fake {
         self.connection()
     }
     fn use_this_mac(&self) -> ApiResult<Connection> {
+        self.saves()?;
         self.connection()
     }
     fn forget_server(&self, server_id: &str) -> ApiResult<Connection> {
@@ -1502,6 +1510,7 @@ impl ryn_api::PartialBackend for Fake {
         ))
     }
     fn disconnect_service(&self, service: &str) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("no {service}"))
     }
     fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
@@ -1514,6 +1523,7 @@ impl ryn_api::PartialBackend for Fake {
         unsupported()
     }
     fn finish_connect(&self, service: &str) -> ApiResult<()> {
+        self.saves()?;
         self.stores(format!("connected {service}"))
     }
     fn sync_service(

@@ -5,7 +5,7 @@ use ryn_view::book::actions::send_field_changes;
 use ryn_view::edit::typed::KeptDetails;
 use ryn_view::import::{QuitStep, quit};
 use ryn_view::many::open_changes::{SelectionChange, send_selection_changes};
-use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
+use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, StoreReply, Touched};
 use ryn_view::reader::place::LastPlace;
 use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes};
 
@@ -274,7 +274,10 @@ impl LibraryWindow {
         match check {
             Ok(ended) => {
                 self.changes_ended(ended, cx);
-                std::mem::take(&mut self.quit_check.is_wanted)
+                let goes_on = std::mem::take(&mut self.quit_check.is_wanted);
+                // A choice that waited for an older one begins when the older one ends.
+                let has_next = !self.quit_check.awaited.is_empty();
+                goes_on && (!has_next || self.changes_are_stored(window, cx))
             }
             Err(late) => {
                 self.write_before_question(cx);
@@ -324,10 +327,12 @@ impl LibraryWindow {
         });
     }
 
-    pub(crate) fn quit_waits_for<T: Send + 'static>(
+    /// An error that `done` gives is a refusal. The refusal of a choice that a newer one replaced
+    /// gives none.
+    pub(crate) fn quit_waits_for<T: StoreReply + Send + 'static>(
         &mut self,
-        store: OpenStore<ApiResult<T>>,
-        done: impl FnOnce(&mut Self, ApiResult<T>, &mut Context<Self>) + 'static,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) -> StoreAtEnd {
         let awaited = store.without_reply();
         let reply = store.clone();
@@ -339,9 +344,10 @@ impl LibraryWindow {
                     return;
                 };
                 let shows_refusal = view.shows_refusal_of_quit();
-                let is_refused = reply.is_err();
+                let given = view.state.notices.given;
                 done(view, reply, cx);
-                if is_refused {
+                let notices = &view.state.notices;
+                if notices.is_error && notices.given != given {
                     view.change_refused(shows_refusal, cx);
                 }
             }),

@@ -6,11 +6,11 @@ use gpui::{
     KeyDownEvent, Live, ParentElement, Role, ScrollHandle, StatefulInteractiveElement, Styled,
     Window, canvas, div, linear_color_stop, linear_gradient, px,
 };
-use ryn_api::{Backend, ReaderSettings};
+use ryn_api::ReaderSettings;
 use ryn_text::text;
 use ryn_view::intro::{Intro, IntroStep, SLIDES, actions};
 use ryn_view::open_stores::Touched;
-use ryn_view::reader::place::setting_not_saved_text;
+use ryn_view::reader::place::setting_not_saved;
 
 use crate::shared::open_stores;
 use crate::sheet;
@@ -195,10 +195,13 @@ impl LibraryWindow {
             }
             crate::shared::publish(crate::shared::Change::Reader(next), cx);
             let turn = crate::shared::store_orders(cx).reader.next();
-            let work =
-                move |backend: &dyn Backend| turn.store(|| actions::set_reader(backend, next));
-            let store = open_stores(cx).begin_change(Touched::default(), work);
-            self.store(None, setting_not_saved_text, cx, store, |_, (), _| {});
+            let order = turn.clone();
+            let store = open_stores(cx).begin_change(Touched::default(), move |backend| {
+                order
+                    .store(|| actions::set_reader(backend, next))
+                    .map_err(setting_not_saved)
+            });
+            self.store_setting(turn, cx, store);
         }
         cx.notify();
     }

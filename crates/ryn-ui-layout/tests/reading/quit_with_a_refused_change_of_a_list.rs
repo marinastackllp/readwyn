@@ -19,9 +19,9 @@ use ryn_view::health::HealthSheet;
 use ryn_view::smart::SmartForm;
 use ryn_view::state::{BookTab, NotebookView, Screen};
 
-type View = Entity<LibraryWindow>;
-type Act = fn(&View, &mut VisualTestContext);
-type Case = (fn() -> Fake, Act, Act, &'static str);
+pub(crate) type View = Entity<LibraryWindow>;
+pub(crate) type Act = fn(&View, &mut VisualTestContext);
+pub(crate) type Case = (fn() -> Fake, Act, Act, &'static str);
 
 fn quit_two_times(
     (view, vcx): (View, &mut VisualTestContext),
@@ -40,7 +40,7 @@ fn quit_two_times(
 }
 
 /// The cases take turns with a check in time and a late check.
-fn a_quit_stops_with_the_message_of_each(cases: &[Case]) {
+pub(crate) fn a_quit_stops_with_the_message_of_each(cases: &[Case]) {
     let mut wrong = Vec::new();
     for (turn, (fake, before, act, words)) in cases.iter().enumerate() {
         let mut cx = TestAppContext::single();
@@ -217,7 +217,7 @@ fn a_quit_stops_with_the_message_of_a_change_of_a_shelf_that_the_library_refuses
     ]);
 }
 
-fn open_health(view: &View, vcx: &mut VisualTestContext) {
+pub(crate) fn open_health(view: &View, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.go(Screen::Health, cx));
 }
 

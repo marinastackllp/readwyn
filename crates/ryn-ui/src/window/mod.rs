@@ -12,9 +12,10 @@ pub(crate) use ryn_api::{
     Annotation, ApiResult, Appearance, Backend, BookDetail, BookId, LibraryId, ReadingStatus,
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
-pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
-use ryn_view::reader::place::setting_not_saved_text;
+pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, StoreReply, Touched};
+use ryn_view::reader::place::setting_not_saved;
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
+use ryn_view::store_order::StoreTurn;
 
 pub(crate) use crate::app_icon;
 pub(crate) use crate::assets::{Icon, icon};
@@ -492,7 +493,23 @@ impl LibraryWindow {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let store = open_stores(cx).begin_change(touched, work);
-        self.store(None, failed, cx, store, done);
+        self.store_before_quit(None, failed, cx, store, done);
+    }
+
+    /// A newer choice holds the older one too, and its store shows how it ended.
+    pub(crate) fn store_setting(
+        &mut self,
+        turn: StoreTurn,
+        cx: &mut Context<Self>,
+        store: OpenStore<ApiResult<()>>,
+    ) {
+        self.store_result_before_quit(None, cx, store, move |view, stored, _| {
+            if let Err(error) = stored
+                && turn.is_newest()
+            {
+                view.state.notices.error(error.message);
+            }
+        });
     }
 
     pub(crate) fn store_result<T: Send + 'static>(
@@ -516,12 +533,12 @@ impl LibraryWindow {
 
     /// As [`Self::store_result`], and a quit waits for the reply: if the library refuses the store,
     /// only an open app can tell the user.
-    pub(crate) fn store_result_before_quit<T: Send + 'static>(
+    pub(crate) fn store_result_before_quit<T: StoreReply + Send + 'static>(
         &mut self,
         busy: Option<&str>,
         cx: &mut Context<Self>,
-        store: OpenStore<ApiResult<T>>,
-        done: impl FnOnce(&mut Self, ApiResult<T>, &mut Context<Self>) + 'static,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let store = self.quit_waits_for(store, done);
         let run = store.clone();
@@ -707,14 +724,13 @@ impl LibraryWindow {
         crate::shared::publish(crate::shared::Change::Appearance(appearance), cx);
         let turn = crate::shared::store_orders(cx).appearance.next();
         let appearances = crate::shared::appearance_store(cx);
-        let work = move |backend: &dyn Backend| turn.store(|| appearances.set(backend, appearance));
-        self.store_change(
-            setting_not_saved_text,
-            cx,
-            Touched::default(),
-            work,
-            |_, (), _| {},
-        );
+        let order = turn.clone();
+        let store = open_stores(cx).begin_change(Touched::default(), move |backend| {
+            order
+                .store(|| appearances.set(backend, appearance))
+                .map_err(setting_not_saved)
+        });
+        self.store_setting(turn, cx, store);
     }
 }
 

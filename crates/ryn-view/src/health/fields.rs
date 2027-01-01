@@ -10,7 +10,7 @@ use crate::state::ViewState;
 pub struct SaveFieldsRequest {
     pub fields: Vec<DetailField>,
     server: Connection,
-    pub(super) store: OpenStore<ApiResult<()>>,
+    pub store: OpenStore<ApiResult<()>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

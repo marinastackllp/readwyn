@@ -911,9 +911,25 @@ impl<T> fmt::Debug for OpenStore<T> {
     }
 }
 
-impl<T> OpenStore<ApiResult<T>> {
+pub trait StoreReply {
+    fn is_refused(&self) -> bool;
+}
+
+impl<T> StoreReply for ApiResult<T> {
+    fn is_refused(&self) -> bool {
+        self.is_err()
+    }
+}
+
+impl<T: StoreReply> StoreReply for Switched<T> {
+    fn is_refused(&self) -> bool {
+        self.reply.is_refused()
+    }
+}
+
+impl<T: StoreReply> OpenStore<T> {
     pub fn is_refused(&self) -> bool {
-        matches!(*self.reply.lock(), Some(Err(_)))
+        self.reply.lock().as_ref().is_some_and(T::is_refused)
     }
 }
 

@@ -321,17 +321,14 @@ impl LibraryWindow {
     }
 
     fn save_health_fields(&mut self, request: SaveFieldsRequest, cx: &mut Context<Self>) {
-        let asked = request.clone();
-        self.call_result(
-            None,
-            cx,
-            move |backend| ryn_view::health::actions::save_health_fields(backend, &request),
-            move |view, reply, cx| match view.state.apply_health_fields_saved(&asked, reply) {
+        let store = request.store.clone();
+        self.store_result_before_quit(None, cx, store, move |view, reply, cx| {
+            match view.state.apply_health_fields_saved(&request, reply) {
                 FieldsSaved::Save(next) => view.save_health_fields(next, cx),
                 FieldsSaved::LoadHealth => view.load_health(cx),
                 FieldsSaved::Stale => {}
-            },
-        );
+            }
+        });
     }
 
     pub fn open_fix(&mut self, request: FixRequest, cx: &mut Context<Self>) {
