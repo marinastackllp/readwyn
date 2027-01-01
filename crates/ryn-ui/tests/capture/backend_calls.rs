@@ -39,7 +39,9 @@ impl ryn_api::PartialBackend for DesignBackend {
             "status-stack" => self.remote(LinkState::Connected, Some(Level::Admin)),
             "health-checks-not-read" => self.remote(LinkState::Connected, Some(Level::Reading)),
             "remote-no-space" => self.remote(LinkState::Connected, Some(Level::Admin)),
-            "library-offline-refused" => self.remote(LinkState::Connected, Some(Level::Admin)),
+            "library-offline-refused" | "library-offline-note-refused" => {
+                self.remote(LinkState::Connected, Some(Level::Admin))
+            }
             "settings-remote-read" => self.remote(LinkState::Connected, Some(Level::Reading)),
             "settings-remote-guest" => self.remote(LinkState::Connected, Some(Level::Guest)),
             "settings-remote-admin" => self.remote(LinkState::Connected, Some(Level::Admin)),
@@ -427,6 +429,21 @@ impl ryn_api::PartialBackend for DesignBackend {
             }),
         }])
     }
+    fn refused_notes(&self) -> ApiResult<Vec<RefusedNote>> {
+        if self.screen != "library-offline-note-refused" {
+            return Ok(Vec::new());
+        }
+        Ok(vec![RefusedNote {
+            id: "refused".into(),
+            server_id: SAMPLE_SERVER_ID.into(),
+            server_name: "Sid’s iMac".into(),
+            library: LibraryId("home".into()),
+            book: BookId(1),
+            title: Some("Middlemarch".into()),
+            text: "Dorothea sees the whole town before the town sees her.".into(),
+            highlight: None,
+        }])
+    }
     fn take_refused_books(&self) -> ApiResult<Vec<RefusedBook>> {
         use std::sync::atomic::Ordering;
         if self.screen.as_str() != "library-offline-refused"
@@ -440,11 +457,13 @@ impl ryn_api::PartialBackend for DesignBackend {
                 library: library.clone(),
                 book: BookId(1),
                 title: Some("Middlemarch".into()),
+                only_notes: false,
             },
             RefusedBook {
                 library,
                 book: BookId(4),
                 title: Some("Persuasion".into()),
+                only_notes: false,
             },
         ])
     }

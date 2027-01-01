@@ -88,6 +88,8 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
     } else {
         Vec::new()
     };
+    // After the take, which can put a refused note into the list.
+    let refused_notes = backend.refused_notes().ok();
     let status = backend.server_status().ok();
     let wanted = !remote && (asks || status.as_ref().is_some_and(|s| s.waiting_requests() > 0));
     let macs = wanted.then(|| backend.connected_macs().unwrap_or_default());
@@ -113,6 +115,7 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
             .map(|version| (library.clone(), version)),
         gone: library.filter(|_| library_gone),
         refused,
+        refused_notes,
         dictionaries,
     }
 }

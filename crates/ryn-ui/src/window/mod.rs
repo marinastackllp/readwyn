@@ -34,6 +34,7 @@ mod desk;
 pub(crate) mod late;
 pub(crate) mod prelude;
 pub(crate) mod quit;
+mod refused_notes;
 pub(crate) mod sidebar;
 mod switcher;
 pub(crate) mod toast;
@@ -283,6 +284,9 @@ impl LibraryWindow {
                 toast_undo: cx.focus_handle().tab_stop(true),
                 toast_reveal: cx.focus_handle().tab_stop(true),
                 toast_dismiss: cx.focus_handle().tab_stop(true),
+                refused_note: cx.focus_handle(),
+                refused_note_copy: cx.focus_handle().tab_stop(true),
+                refused_note_dismiss: cx.focus_handle().tab_stop(true),
                 sync_directions: [
                     cx.focus_handle().tab_stop(true),
                     cx.focus_handle().tab_stop(true),

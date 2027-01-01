@@ -109,6 +109,12 @@ server-offline-refused-untitled = { $count ->
     [one] { $name } did not take your offline changes to 1 book. It shows what { $name } has.
    *[other] { $name } did not take your offline changes to { $count } books. They show what { $name } has.
 }
+server-note-refused = { $name } did not take the note that you wrote offline in { $title }. It stays here until you copy or dismiss it.
+server-notes-refused = { $count ->
+    [one] { $name } did not take 1 note that you wrote offline. It stays here until you copy or dismiss it.
+   *[other] { $name } did not take { $count } notes that you wrote offline. They stay here until you copy or dismiss them.
+}
+server-note-refused-copy = Copy
 
 server-this-mac = { $system ->
     [mac] This Mac

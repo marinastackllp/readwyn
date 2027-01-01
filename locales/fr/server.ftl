@@ -124,6 +124,13 @@ server-offline-refused-untitled = { $count ->
     [many] { $name } n’a pas accepté vos modifications hors ligne de { $count } livres. Ces livres affichent maintenant la version de { $name }.
    *[other] { $name } n’a pas accepté vos modifications hors ligne de { $count } livres. Ces livres affichent maintenant la version de { $name }.
 }
+server-note-refused = { $name } n’a pas accepté la note que vous avez écrite hors ligne dans « { $title } ». Elle reste ici jusqu’à ce que vous la copiiez ou la fermiez.
+server-notes-refused = { $count ->
+    [one] { $name } n’a pas accepté { $count } note que vous avez écrite hors ligne. Elle reste ici jusqu’à ce que vous la copiiez ou la fermiez.
+    [many] { $name } n’a pas accepté { $count } de notes que vous avez écrites hors ligne. Elles restent ici jusqu’à ce que vous les copiiez ou les fermiez.
+   *[other] { $name } n’a pas accepté { $count } notes que vous avez écrites hors ligne. Elles restent ici jusqu’à ce que vous les copiiez ou les fermiez.
+}
+server-note-refused-copy = Copier
 
 server-this-mac = { $system ->
     [mac] Ce Mac

@@ -169,6 +169,18 @@ server-offline-refused-untitled = { $count ->
    *[other] { $name } did not take your offline changes to { $count } books. They show what { $name } has.
 }
 
+# The toast of a note that the user wrote offline and that the other computer refused, because the
+# book is gone there or because this device is a guest now. The note itself is below this text, and
+# the buttons "Copy" and "Dismiss" are beside it. `$name` is the other computer, `$title` the book.
+server-note-refused = { $name } did not take the note that you wrote offline in { $title }. It stays here until you copy or dismiss it.
+# The same toast for more than one note, or for one note of a book without a known title.
+server-notes-refused = { $count ->
+    [one] { $name } did not take 1 note that you wrote offline. It stays here until you copy or dismiss it.
+   *[other] { $name } did not take { $count } notes that you wrote offline. They stay here until you copy or dismiss them.
+}
+# The button of this toast. It copies the notes with the words of their highlights.
+server-note-refused-copy = Copy
+
 ### The state of the connection: crates/ryn-view/src/server/ and crates/ryn-ui/src/server/.
 
 # The name of the library of this computer in the switcher.
