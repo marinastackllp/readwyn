@@ -100,6 +100,7 @@ mod merge_details;
 mod merge_open_read;
 mod merge_reading_file;
 mod merge_reading_place;
+mod merge_started_again;
 mod merge_time_read;
 mod merge_twice_then_compact;
 mod metadata;

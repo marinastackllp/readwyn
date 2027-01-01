@@ -23,16 +23,20 @@ struct Part {
     detail: BookDetail,
     state: ReadingState,
     formats: Vec<StoredFormat>,
+    place_at: Option<Timestamp>,
 }
 
 fn part(host: &dyn Host, store: &Store, book: BookId) -> ApiResult<Part> {
     let detail = host.detail(store, book)?;
     let state = reading_state(store, book)?;
     let formats = store.cache().formats_of(book).map_err(store_error)?;
+    let place = store.cache().reading_position_at(book);
+    let place_at = place.map_err(store_error)?.map(|(_, at)| at);
     Ok(Part {
         detail,
         state,
         formats,
+        place_at,
     })
 }
 
@@ -387,14 +391,31 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
+/// If the user opens a closed book, only the time of its progress changes, not its status.
+fn started_again(p: &Part) -> bool {
+    let state = &p.state;
+    let in_reader = p.place_at.is_some_and(|at| state.progress_at >= Some(at));
+    let after = |end| {
+        let mut starts = state.reads.iter().map(|read| read.started);
+        state.progress_at > end || starts.any(|start| start > end)
+    };
+    let started_later = |closed: &ReadRecord| {
+        let mut later = state.reads.iter().filter(|r| r.number > closed.number);
+        later.any(|read| read.started.is_some())
+    };
+    let open = state.reads.iter().any(in_progress);
+    let mut closed = state.reads.iter().filter(|read| !in_progress(read));
+    closed.any(|read| match read.finished {
+        Some(_) => open || after(read.finished),
+        // An import can give no end, and it gives no start and no place.
+        None => open || started_later(read) || (in_reader && read.started.is_none()),
+    })
+}
+
 /// A look into the first 1 % of a book stores 0 %, so a book at 0 % gives way.
-/// A finish stores 100 %, so a finished book at 0 % was started again. A stop keeps the 0 %.
 fn first_further<'a>(kept: &Part, others: &'a [Part]) -> Option<&'a Part> {
     let percent = kept.state.percent_read;
-    let has = |outcome| kept.state.reads.iter().any(|read| read.outcome == outcome);
-    let started_again =
-        has(ReadOutcome::Finished) || (has(ReadOutcome::Abandoned) && has(ReadOutcome::InProgress));
-    if percent.is_some_and(|own| own >= 1.0 || started_again) {
+    if percent.is_some_and(|own| own >= 1.0 || started_again(kept)) {
         return None;
     }
     let further = others.iter().find(|p| p.state.percent_read >= Some(1.0));
@@ -722,11 +743,7 @@ pub(crate) fn events(
     // The reader opens at the later of the place and the progress, so the progress comes after a
     // place that it was not stored with.
     let mut reads = None;
-    let own_place = store
-        .cache()
-        .reading_position_at(keep)
-        .map_err(store_error)?
-        .map(|(_, at)| at);
+    let own_place = kept.place_at;
     let mut after = after_the_merge(&kept, &others, &moved);
     let own_file_goes = reading_hash(&after) != reading_hash(&kept.detail);
     let further = first_further(&kept, &others);

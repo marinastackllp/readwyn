@@ -241,31 +241,6 @@ fn a_kept_book_with_a_progress_and_no_place_opens_at_its_own_progress() {
 }
 
 #[test]
-fn a_kept_book_that_the_user_started_again_stays_at_0_percent() {
-    use ReadingStatus::{CurrentlyReading, DidNotFinish, Read};
-    let cases: [&[ReadingStatus]; 3] = [
-        &[Read, CurrentlyReading],
-        &[DidNotFinish, CurrentlyReading],
-        // The page that opens after the finish starts the book again. The status stays "Read".
-        &[Read],
-    ];
-    for statuses in cases {
-        let env = Env::new();
-        let (lib, kept, other) = two_books(&env);
-        env.read_to(&lib, other, 2, 100);
-        for status in statuses {
-            env.core.set_status(&lib, kept, Some(*status)).unwrap();
-        }
-        env.read_to(&lib, kept, 0, 5);
-
-        env.merge(&lib, kept, other, None);
-
-        let row = env.core.book(&lib, kept).unwrap().row;
-        assert_eq!(row.percent_read, Some(0.0), "{statuses:?}");
-    }
-}
-
-#[test]
 fn a_kept_book_that_the_user_stopped_at_0_percent_gives_way() {
     use ReadingStatus::{DidNotFinish, ToRead};
     let cases: [&[ReadingStatus]; 3] = [
