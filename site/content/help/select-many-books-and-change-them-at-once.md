@@ -41,6 +41,10 @@ The books stay selected after a status, a shelf, or a save of their details. A b
 
 With "Group series" on, a ⌘-click, Ctrl+click, or Shift+click on a stack selects the books of the series.
 
+## If a status or a shelf does not save
+
+If the library cannot keep a status or a shelf of the selected books, no book changes, and a message says why: "The status of the books was not saved." or "The books were not added to Victorian." with the reason. If you quit Readwyn before the library answers, Readwyn waits for the answer. If the library cannot keep the change, Readwyn stays open with the message: make the change again, or quit again without it.
+
 ## If an action is missing
 
 On the libraries of another computer, the bar shows only what your access level allows. "Add to shelf" and "Status" need the level Read. "Edit details…", "Find better covers…", "…", and "Remove…" need the level Admin.
