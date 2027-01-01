@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use ryn_api::health::{Check, DetailField, FieldPick, FixChange, FixField};
 use ryn_api::server::ChosenServer;
-use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
+use ryn_api::{ApiError, ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
@@ -356,6 +356,9 @@ struct Open {
     asked_at: Option<Instant>,
     /// The end of the app does not wait for it.
     is_let_go: bool,
+    /// Its time in the quit of now is over. A store that begins after that gets its own time.
+    is_passed: bool,
+    is_begun_by_quit: bool,
     /// Where its calls go. `None`: no run asked for it yet, and no switch passed it.
     server: Option<Arc<dyn ChosenServer>>,
     /// The store can wait for an older one before its call marks the write.
@@ -365,6 +368,10 @@ struct Open {
 impl Open {
     fn waits(&self) -> bool {
         matches!(self.state, State::Waits(_))
+    }
+
+    fn is_out(&self) -> bool {
+        self.is_let_go || (self.is_passed && !self.waits())
     }
 
     fn has_limit(&self) -> bool {
@@ -397,8 +404,10 @@ struct List {
     open: Vec<Open>,
     last_id: u64,
     limit: Duration,
-    /// `None`: the app does not end.
+    /// `None`: the app does not end, and no quit waits.
     last_end: Option<Instant>,
+    /// A quit that waits looks again after each start, end, and drop of a store.
+    on_change: Option<Box<dyn Fn() + Send>>,
     /// The switches that began and that no window shows yet.
     switches: usize,
     /// The server that the windows still show during a switch: a new change is for it.
@@ -438,6 +447,8 @@ impl List {
             state: State::Waits(work),
             asked_at: None,
             is_let_go: false,
+            is_passed: false,
+            is_begun_by_quit: false,
             server: self.left.clone(),
             _writing: writing,
         });
@@ -505,22 +516,72 @@ impl List {
     ) -> Option<Instant> {
         let mut quiet = now;
         for (at, open) in self.open.iter().enumerate() {
-            if open.is_let_go || !counts(open) {
+            if open.is_out() || !counts(open) {
                 continue;
             }
             if holds(open) {
                 return None;
             }
-            let from = match open.state {
-                State::Runs { since, late, .. } => {
-                    self.last_end.map_or(since, |end| since.max(end + late))
-                }
-                State::Waits(_) if self.starts_at(at, RunBy::End, now).is_some() => return None,
-                State::Waits(_) => self.last_end?,
-            };
-            quiet = quiet.max(from + self.limit);
+            quiet = quiet.max(match self.run_ends_at(open) {
+                Some(ends) => ends,
+                None if self.starts_at(at, RunBy::End, now).is_some() => return None,
+                None => self.last_end? + self.limit,
+            });
         }
         Some(quiet)
+    }
+
+    /// `None`: it did not begin.
+    fn run_ends_at(&self, open: &Open) -> Option<Instant> {
+        let State::Runs { since, late, .. } = open.state else {
+            return None;
+        };
+        let from = self.last_end.map_or(since, |end| since.max(end + late));
+        Some(from + self.limit)
+    }
+
+    /// A quit goes on without an awaited store with a limit when the end of the app does.
+    fn quit_looks(&mut self, awaited: &[Awaited], now: Instant) -> Look {
+        let mut look = Look::default();
+        let (mut waits, mut over) = (false, Vec::new());
+        for one in awaited {
+            let Some(at) = self.position(one.store.id) else {
+                continue;
+            };
+            let open = &self.open[at];
+            let ends = self.run_ends_at(open).unwrap_or_else(|| {
+                let from = self.last_end.unwrap_or(now);
+                self.starts_at(at, RunBy::End, from).unwrap_or(from) + self.limit
+            });
+            let is_over = one.has_limit && open.has_limit() && ends <= now;
+            if open.is_let_go || open.is_passed || is_over {
+                over.push(at);
+                continue;
+            }
+            waits = true;
+            let again = look.again.into_iter();
+            look.again = again.chain((ends > now).then_some(ends)).min();
+        }
+        // The end of a store can give the others their time again: none is over before the last one.
+        look.goes_on = !waits;
+        if look.goes_on {
+            for at in over {
+                self.open[at].is_passed = true;
+            }
+            return look;
+        }
+        for at in 0..self.open.len() {
+            self.open[at].asked_at.get_or_insert(now);
+            let waits = self.open[at].waits() && !self.open[at].is_begun_by_quit;
+            match self.starts_at(at, RunBy::End, now).filter(|_| waits) {
+                Some(starts) if starts <= now => {
+                    self.open[at].is_begun_by_quit = true;
+                    look.begin.push(self.open[at].id);
+                }
+                starts => look.again = look.again.into_iter().chain(starts).min(),
+            }
+        }
+        look
     }
 
     fn app_ends_at(&self, now: Instant) -> Option<Instant> {
@@ -591,6 +652,7 @@ impl List {
         let State::Waits(work) = std::mem::replace(&mut newer.state, runs) else {
             return None;
         };
+        newer.is_passed = false;
         let (id, mut server) = (newer.id, newer.server.take());
         if newer.at_end == AtEnd::Switch {
             self.switches += 1;
@@ -600,6 +662,12 @@ impl List {
             }
         }
         Some(Begun { id, work, server })
+    }
+
+    fn tell_quit(&self) {
+        if let Some(on_change) = &self.on_change {
+            on_change();
+        }
     }
 
     fn show_switch(&mut self, after: Option<Arc<dyn ChosenServer>>) {
@@ -652,6 +720,7 @@ impl OpenStores {
             last_id: 0,
             limit,
             last_end: None,
+            on_change: None,
             switches: 0,
             left: None,
             detail_writes: DetailWrites::default(),
@@ -759,15 +828,43 @@ impl OpenStores {
         }
     }
 
+    /// The limits count from now, as at the end of the app.
+    pub fn begin_quit(&self, on_change: impl Fn() + Send + 'static) {
+        let mut list = self.0.list.lock();
+        list.last_end = Some(Instant::now());
+        list.on_change = Some(Box::new(on_change));
+    }
+
+    pub fn at_end(&self, id: u64) -> StoreAtEnd {
+        StoreAtEnd {
+            id,
+            stores: self.clone(),
+        }
+    }
+
+    pub fn quit_looks(&self, awaited: &[Awaited], now: Instant) -> Look {
+        self.0.list.lock().quit_looks(awaited, now)
+    }
+
+    pub fn end_quit(&self) {
+        let mut list = self.0.list.lock();
+        list.last_end = None;
+        list.on_change = None;
+    }
+
+    /// A new quit gives each store its time again, unless the check of an earlier one still waits for
+    /// it.
+    pub fn wait_again(&self) {
+        for open in &mut self.0.list.lock().open {
+            open.is_passed = false;
+        }
+    }
+
     pub fn begin_end(&self) -> Vec<StoreAtEnd> {
         let mut list = self.0.list.lock();
         list.last_end = Some(Instant::now());
         let waits = list.open.iter().filter(|open| open.waits());
-        let at_end = |open: &Open| StoreAtEnd {
-            id: open.id,
-            stores: self.clone(),
-        };
-        waits.map(at_end).collect()
+        waits.map(|open| self.at_end(open.id)).collect()
     }
 
     pub fn wait_until_each_ended(&self) -> bool {
@@ -798,11 +895,15 @@ impl OpenStores {
     fn run(&self, id: u64, by: RunBy, backend: &dyn Backend) {
         let mut list = self.0.list.lock();
         while let Some(at) = list.position(id) {
+            if by == RunBy::End && !list.open[at].waits() {
+                return;
+            }
             let now = Instant::now();
             match list.next(at, by, now, backend.chosen_server().as_ref()) {
                 Err(wakes) => self.wait(&mut list, wakes),
                 Ok(next) => {
                     if let Some(Begun { id, work, server }) = list.begin(next, by, now) {
+                        list.tell_quit();
                         self.0.changed.notify_all();
                         MutexGuard::unlocked(&mut list, || {
                             let _ends = Ends {
@@ -853,7 +954,10 @@ struct Ends<'a> {
 
 impl Drop for Ends<'_> {
     fn drop(&mut self) {
-        self.shared.list.lock().end(self.id, Instant::now());
+        let mut list = self.shared.list.lock();
+        list.end(self.id, Instant::now());
+        list.tell_quit();
+        drop(list);
         self.shared.changed.notify_all();
     }
 }
@@ -870,10 +974,7 @@ impl<T: Send + 'static> OpenStore<T> {
     }
 
     pub fn without_reply(&self) -> StoreAtEnd {
-        StoreAtEnd {
-            id: self.id,
-            stores: self.stores.clone(),
-        }
+        self.stores.at_end(self.id)
     }
 
     pub fn drop_if_not_begun(&self) {
@@ -883,6 +984,7 @@ impl<T: Send + 'static> OpenStore<T> {
             Some(at) => drop(list.open.remove(at)),
             None => {}
         }
+        list.tell_quit();
         drop(list);
         self.reply.lock().take();
         self.stores.0.changed.notify_all();
@@ -917,6 +1019,10 @@ impl OpenStore<ApiResult<()>> {
         // The reply stays: the check of a quit asks for it beside the call of the window.
         self.reply.lock().clone().unwrap_or(Ok(()))
     }
+
+    pub fn refusal(&self) -> Option<ApiError> {
+        self.reply.lock().clone()?.err()
+    }
 }
 
 #[derive(Clone)]
@@ -939,6 +1045,33 @@ impl StoreAtEnd {
     pub fn run_with_older(&self, backend: &dyn Backend) {
         self.stores.run(self.id, RunBy::Call, backend);
     }
+
+    pub fn is_open(&self) -> bool {
+        self.stores.0.list.lock().position(self.id).is_some()
+    }
+
+    /// The quit of now does not wait for it.
+    pub fn is_passed(&self) -> bool {
+        let list = self.stores.0.list.lock();
+        let open = list.position(self.id).map(|at| &list.open[at]);
+        open.is_some_and(|open| open.is_let_go || open.is_passed)
+    }
+}
+
+#[derive(Default)]
+pub struct Look {
+    /// Each awaited store ended or had its time.
+    pub goes_on: bool,
+    /// Each of them can begin now, and its own call can be in a pool whose threads all hang.
+    pub begin: Vec<u64>,
+    pub again: Option<Instant>,
+}
+
+#[derive(Clone)]
+pub struct Awaited {
+    pub store: StoreAtEnd,
+    /// Else the quit waits until it ends, or until a newer change that holds it too ends.
+    pub has_limit: bool,
 }
 
 #[cfg(test)]

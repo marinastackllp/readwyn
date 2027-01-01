@@ -1313,6 +1313,60 @@ impl PartialBackend for RefusingVoices {
     }
 }
 
+#[derive(Default)]
+struct VoicesOfAFullDisk {
+    has_space: Mutex<bool>,
+}
+
+impl VoicesOfAFullDisk {
+    fn saves(&self) -> ApiResult<()> {
+        match *self.has_space.lock().unwrap() {
+            true => Ok(()),
+            false => Err(ApiError::other(REFUSED)),
+        }
+    }
+}
+
+impl PartialBackend for VoicesOfAFullDisk {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        Ok(english_voices())
+    }
+    fn set_language_voice(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        self.saves()
+    }
+    fn download_voice_pack(&self, _: &str) -> ApiResult<()> {
+        self.saves()
+    }
+    fn play_voice_sample(&self, _: &str) -> ApiResult<()> {
+        self.saves()
+    }
+}
+
+#[test]
+fn only_a_second_try_of_a_download_in_the_voice_picker_ends_its_failure() {
+    let mut cx = TestAppContext::single();
+    let backend = Arc::new(VoicesOfAFullDisk::default());
+    let (_sheet, vcx) = open_picker_on(&mut cx, backend.clone());
+    let not_started = "The download did not start. The disk is full.";
+    for (role, start, said) in [
+        (Role::Button, "Download Joe", Some(not_started)),
+        (Role::RadioButton, "Emma, British", Some(not_started)),
+        (Role::Button, "Play a sample of Heart", Some(not_started)),
+        (Role::Button, "Download Joe", None),
+    ] {
+        let nodes = tree(vcx);
+        let (id, _) = find_with_id(&nodes, role, start).expect(start);
+        a11y_press(vcx, id);
+        settle(vcx);
+        let said: Vec<&str> = said.into_iter().collect();
+        assert_eq!(names_of_role(vcx, Role::Alert), said, "{start}");
+        *backend.has_space.lock().unwrap() = true;
+    }
+}
+
 #[test]
 fn a_step_of_the_voice_picker_that_fails_says_why_over_the_sheet() {
     let steps: [(&[(Role, &str)], &str); 4] = [

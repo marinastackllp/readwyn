@@ -13,6 +13,7 @@ use crate::reader::bookmarks::{date_text, mark_button, no_bookmarks, not_stored,
 use crate::reader::contents::side_panel;
 use crate::shared::{Change, open_stores};
 use crate::ui::{Kind, Size};
+use crate::window::view_stores::{ShowsFailures, store_before_quit};
 
 pub const PANEL_WIDTH: f32 = 320.0;
 const THUMB_WIDTH: f32 = 44.0;
@@ -35,6 +36,12 @@ impl BookmarkList {
             scroll: UniformListScrollHandle::new(),
             thumbs: RecentImages::with_keep(cx, KEEP_THUMBS),
         }
+    }
+}
+
+impl ShowsFailures for ComicView {
+    fn failures_given(&self) -> u64 {
+        self.state.notices.failures_given()
     }
 }
 
@@ -83,10 +90,10 @@ impl ComicView {
         let library = self.state.source.library();
         let touched = library.map(|of| Touched::mark(of, self.state.comic.book));
         let store = open_stores(cx).begin_in_turn(touched.unwrap_or_default(), work);
-        background::run_past_close(
+        store_before_quit(
             &self.backend,
             cx,
-            move |backend| store.run(backend),
+            store,
             |_| true,
             |view, reply, cx| {
                 done(view, reply);

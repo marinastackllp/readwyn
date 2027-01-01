@@ -1,3 +1,8 @@
+use std::time::{Duration, Instant};
+
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedReceiver, unbounded};
+use futures::future::{Either, select};
 use ryn_api::{ApiResult, WaitingNote};
 use ryn_text::text;
 use ryn_view::book::FieldChangeRequest;
@@ -5,10 +10,11 @@ use ryn_view::book::actions::send_field_changes;
 use ryn_view::edit::typed::KeptDetails;
 use ryn_view::import::{QuitStep, quit};
 use ryn_view::many::open_changes::{SelectionChange, send_selection_changes};
-use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
+use ryn_view::open_stores::{Awaited, OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::LastPlace;
 use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes};
 
+use crate::shared::Change;
 use crate::window::prelude::*;
 
 pub(crate) fn close_window(window: &mut Window, cx: &mut App) {
@@ -30,8 +36,45 @@ type Ended<T> = Vec<(T, ApiResult<()>)>;
 type TakeReply = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>)>;
 
 struct AwaitedStore {
-    store: StoreAtEnd,
+    of: Awaited,
     take_reply: TakeReply,
+}
+
+async fn end_or_pass(
+    backend: Arc<dyn Backend>,
+    stores: OpenStores,
+    awaited: Vec<Awaited>,
+    mut changes: UnboundedReceiver<()>,
+    executor: gpui::BackgroundExecutor,
+) {
+    let mut now = Instant::now();
+    let mut timer: Option<(Instant, Task<()>)> = None;
+    loop {
+        now = now.max(Instant::now());
+        let look = stores.quit_looks(&awaited, now);
+        if look.goes_on {
+            return;
+        }
+        for store in look.begin {
+            let (store, backend) = (stores.at_end(store), backend.clone());
+            let run = move || store.run(backend.as_ref());
+            executor.run_on_own_thread(Duration::ZERO, run).detach();
+        }
+        if let Some(again) = look.again
+            && timer.as_ref().is_none_or(|(at, _)| again < *at)
+        {
+            timer = Some((again, executor.run_on_own_thread(again - now, || ())));
+        }
+        let Some((at, wakes)) = &mut timer else {
+            changes.next().await;
+            continue;
+        };
+        if let Either::Left(_) = select(wakes, changes.next()).await {
+            // The clock of a timer can be before the one of the system.
+            now = *at;
+            timer = None;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -45,6 +88,10 @@ pub(crate) struct QuitCheck {
     refusal: Option<u64>,
     /// The changes that were open at the refusal: their messages must not hide it.
     beside_refusal: Vec<StoreAtEnd>,
+    /// The last refusal that stopped a quit was of a change of the library window itself.
+    is_refused_here: bool,
+    /// A closed view had a refusal, and the `Change` with its message did not come yet.
+    refusal_comes: bool,
     /// The user still wants the quit that waits for a late check.
     is_wanted: bool,
     answer: Option<Checked>,
@@ -141,6 +188,16 @@ impl LibraryWindow {
     /// The jobs of now decide: a logout can come while the app is hidden, and then the jobs of the
     /// window are old.
     fn quit_step(
+        &mut self,
+        restart: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> QuitStep {
+        crate::shared::open_stores(cx).wait_again();
+        self.next_quit_step(restart, window, cx)
+    }
+
+    fn next_quit_step(
         &mut self,
         restart: bool,
         window: &mut Window,
@@ -253,31 +310,45 @@ impl LibraryWindow {
             self.quit_check.is_wanted = true;
             return false;
         }
-        let awaited = self.quit_check.awaited.iter();
-        let awaited: Vec<StoreAtEnd> = awaited.map(|one| one.store.clone()).collect();
+        let awaited = self.awaited_stores();
         let fields = self.state.open_field_changes();
         let of_many = self.state.open_selection_changes();
         if fields.is_empty() && of_many.is_empty() && awaited.is_empty() {
             return true;
         }
         self.quit_check.is_wanted = true;
-        let check =
-            background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
-                for store in &awaited {
-                    store.run_with_older(backend);
-                }
+        let stores = crate::shared::open_stores(cx);
+        let (changed, changes) = unbounded();
+        stores.begin_quit(move || {
+            let _ = changed.unbounded_send(());
+        });
+        let executor = cx.background_executor().clone();
+        let backend = self.backend.clone();
+        let of_stores = end_or_pass(
+            backend.clone(),
+            stores.clone(),
+            awaited.clone(),
+            changes,
+            executor.clone(),
+        );
+        let of_library = executor.clone();
+        let check = async move {
+            of_stores.await;
+            let send = move || {
                 (
-                    awaited,
-                    send_field_changes(backend, fields),
-                    send_selection_changes(backend, of_many),
+                    send_field_changes(backend.as_ref(), fields),
+                    send_selection_changes(backend.as_ref(), of_many),
                 )
-            });
-        match check {
+            };
+            of_library.run_on_own_thread(Duration::ZERO, send).await
+        };
+        match executor.block_with_timeout(quit::TEXTS_WAIT, check) {
             Ok(ended) => {
-                self.changes_ended(ended, cx);
+                stores.end_quit();
+                self.changes_ended(awaited, ended, cx);
                 let goes_on = std::mem::take(&mut self.quit_check.is_wanted);
                 // A choice that waited for an older one begins when the older one ends.
-                let has_next = !self.quit_check.awaited.is_empty();
+                let has_next = !self.awaited_stores().is_empty();
                 goes_on && (!has_next || self.changes_are_stored(window, cx))
             }
             Err(late) => {
@@ -286,10 +357,11 @@ impl LibraryWindow {
                     let ended = late.await;
                     let _ = this.update_in(cx, |view, window, cx| {
                         view.quit_check.late_changes = None;
-                        view.changes_ended(ended, cx);
+                        stores.end_quit();
+                        view.changes_ended(awaited, ended, cx);
                         if view.quit_check.is_wanted {
                             view.quit_after_late_check(None, window, cx);
-                        } else if view.shows_refusal_of_quit() {
+                        } else if view.quit_check.is_refused_here && view.shows_refusal_of_quit() {
                             window.activate_window();
                             cx.activate(true);
                         }
@@ -300,17 +372,20 @@ impl LibraryWindow {
         }
     }
 
+    fn awaited_stores(&self) -> Vec<Awaited> {
+        let awaited = self.quit_check.awaited.iter().map(|one| &one.of);
+        let awaited = awaited.filter(|one| !one.store.is_passed());
+        awaited.cloned().collect()
+    }
+
     fn changes_ended(
         &mut self,
-        (awaited, fields, of_many): (
-            Vec<StoreAtEnd>,
-            Ended<FieldChangeRequest>,
-            Ended<SelectionChange>,
-        ),
+        awaited: Vec<Awaited>,
+        (fields, of_many): (Ended<FieldChangeRequest>, Ended<SelectionChange>),
         cx: &mut Context<Self>,
     ) {
-        for store in &awaited {
-            self.awaited_store_ended(store, cx);
+        for one in awaited.iter().filter(|one| !one.store.is_open()) {
+            self.awaited_store_ended(&one.store, cx);
         }
         for (asked, result) in fields {
             self.field_change_ended(asked, result, cx);
@@ -329,8 +404,12 @@ impl LibraryWindow {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) -> StoreAtEnd {
         let awaited = store.without_reply();
-        self.quit_check.awaited.push(AwaitedStore {
+        let of = Awaited {
             store: awaited.clone(),
+            has_limit: false,
+        };
+        self.quit_check.awaited.push(AwaitedStore {
+            of,
             take_reply: Box::new(move |view, cx| {
                 let Some(reply) = store.take_reply() else {
                     return;
@@ -350,10 +429,31 @@ impl LibraryWindow {
         awaited
     }
 
+    /// For the start of a job: a computer that does not answer must not keep the app open.
+    pub(crate) fn limit_last_awaited(&mut self) {
+        if let Some(last) = self.quit_check.awaited.last_mut() {
+            last.of.has_limit = true;
+        }
+    }
+
+    pub(super) fn quit_waits_for_view(
+        &mut self,
+        store: StoreAtEnd,
+        take_reply: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        self.quit_check.awaited.push(AwaitedStore {
+            of: Awaited {
+                store,
+                has_limit: true,
+            },
+            take_reply: Box::new(take_reply),
+        });
+    }
+
     /// The call of the window and the check of a quit both come here: the first one takes the reply.
     pub(crate) fn awaited_store_ended(&mut self, store: &StoreAtEnd, cx: &mut Context<Self>) {
         let awaited = &mut self.quit_check.awaited;
-        if let Some(at) = awaited.iter().position(|one| one.store == *store) {
+        if let Some(at) = awaited.iter().position(|one| one.of.store == *store) {
             let ended = awaited.remove(at);
             self.end_change(store, cx, ended.take_reply);
         }
@@ -384,10 +484,25 @@ impl LibraryWindow {
         let fields = self.state.open_field_changes().into_iter();
         let of_many = self.state.open_selection_changes().into_iter();
         awaited
-            .map(|one| one.store.clone())
+            .map(|one| one.of.store.clone())
             .chain(fields.map(|one| one.store_at_end()))
             .chain(of_many.map(|one| one.store_at_end()))
             .collect()
+    }
+
+    pub(super) fn refusal_comes(&mut self) {
+        self.quit_check.refusal_comes = true;
+    }
+
+    pub(super) fn change_came(&mut self, change: &Change) {
+        if change.is_refusal() && std::mem::take(&mut self.quit_check.refusal_comes) {
+            self.keep_refusal();
+        }
+    }
+
+    fn keep_refusal(&mut self) {
+        self.quit_check.refusal = self.state.notices.failures_shown_since();
+        self.quit_check.beside_refusal = self.open_changes();
     }
 
     pub(crate) fn quits(&self) -> bool {
@@ -396,18 +511,25 @@ impl LibraryWindow {
 
     /// A refusal ends the quit in each of its steps, also while the imports stop.
     pub(crate) fn change_refused(&mut self, shows_refusal: bool, cx: &mut Context<Self>) {
+        let stops_quit = self.stop_quit(cx);
+        self.quit_check.is_refused_here |= stops_quit;
+        if stops_quit || shows_refusal {
+            self.keep_refusal();
+        }
+    }
+
+    /// True: a quit ran.
+    pub(super) fn stop_quit(&mut self, cx: &mut Context<Self>) -> bool {
         let asks = self.state.quit_alert().is_some();
         let quits = self.quits();
-        if quits || shows_refusal {
-            self.quit_check.refusal = self.state.notices.failures_shown_since();
-            self.quit_check.beside_refusal = self.open_changes();
-        }
         if quits {
+            self.quit_check.is_refused_here = false;
             self.focus.focus_window |= asks;
             self.state.quit.stopping = false;
             self.leave_quit();
             self.write_before_question(cx);
         }
+        quits
     }
 
     pub(crate) fn shows_refusal_of_quit(&self) -> bool {
@@ -433,7 +555,7 @@ impl LibraryWindow {
         }
         self.quit_check.answer = answer;
         self.state.quit.stopping = false;
-        let step = self.quit_step(self.state.quit.restart, window, cx);
+        let step = self.next_quit_step(self.state.quit.restart, window, cx);
         self.quit_check.answer = None;
         cx.notify();
         match step {
@@ -684,3 +806,7 @@ impl LibraryWindow {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "quit_with_a_busy_pool_tests.rs"]
+mod busy_pool_tests;

@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, Bounds, Context, Div, Font, FontStyle, FontWeight, Hsla, MouseButton, Pixels,
     ScrollHandle, SharedString, Stateful, StyledText, TextRun, Window, div, font, prelude::*, px,
 };
-use ryn_api::{Entry, PartOfSpeech, Phrase, Reading, Sense, Timestamp};
+use ryn_api::{Backend, Entry, PartOfSpeech, Phrase, Reading, Sense, Timestamp};
 use ryn_text::text;
 use ryn_view::download_line::DownloadLine;
 use ryn_view::failure::already_said;
@@ -20,7 +20,7 @@ use ryn_view::reader::lookup::{
 use ryn_view::reader::selection::{MenuItem, MenuTarget};
 
 use super::lookup_ops::word_not_looked_up;
-use super::{ReaderView, color};
+use super::{ReaderView, Touched, color};
 use crate::assets::{Icon, icon};
 use crate::job_notice;
 use crate::theme::{TextStyle, Theme, UI_FACE};
@@ -695,16 +695,18 @@ impl ReaderView {
 
     pub fn act_on_offer(&mut self, offer: Offer, name: String, cx: &mut Context<Self>) {
         let acted = name.clone();
-        self.call(
-            already_said,
-            cx,
-            move |backend| actions::act_on_offer(backend, offer, &name),
-            move |view, (), cx| {
-                view.model.offer_acted(offer, &acted);
-                view.load_dictionaries(cx);
-                cx.notify();
-            },
-        );
+        let act = move |backend: &dyn Backend| actions::act_on_offer(backend, offer, &name);
+        let done = move |view: &mut Self, (), cx: &mut Context<Self>| {
+            view.model.offer_acted(offer, &acted);
+            view.load_dictionaries(cx);
+            cx.notify();
+        };
+        match offer {
+            Offer::Stop => self.call(already_said, cx, act, done),
+            Offer::Download | Offer::TryAgain => {
+                self.store(already_said, cx, Touched::default(), act, done)
+            }
+        }
     }
 
     pub(super) fn follow_offer(&mut self, cx: &mut Context<Self>) {

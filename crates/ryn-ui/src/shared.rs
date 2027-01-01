@@ -54,6 +54,24 @@ pub enum Change {
     Languages,
 }
 
+impl Change {
+    /// The library did not take a change of the user, and the view of that change is closed.
+    pub(crate) fn is_refusal(&self) -> bool {
+        match self {
+            Change::HighlightDeleted(deleted) => deleted.is_err(),
+            Change::HighlightUndone { error, .. } => error.is_some(),
+            Change::NoteNotStored(_)
+            | Change::HighlightNotStored(_)
+            | Change::BookmarkNotStored(_)
+            | Change::WordNotStored(_)
+            | Change::SettingNotStored(_)
+            | Change::VoiceOfSettingsNotStored(..)
+            | Change::PlaceNotStored(_) => true,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Hub {
     pub current_library: Option<LibraryId>,

@@ -6,13 +6,13 @@ use super::quit_stores_a_choice_tests::{
     CONNECTIONS, Choice, NAMES, REMOVALS, SERVER, SERVICES, SETTINGS, ThisMac, opened,
 };
 use super::*;
-use ryn_api::{ApiError, DeviceBackup, DeviceInfo, DeviceKind, LanguageSetting};
+use ryn_api::{ApiError, DeviceBackup, DeviceInfo, DeviceKind, LanguageSetting, Script};
 use ryn_text::text;
 
 const NOT_SAVED: &str = "The setting was not saved. The disk is full.";
-const FULL: &str = "The disk is full.";
+pub(super) const FULL: &str = "The disk is full.";
 
-fn not_done(what: &str) -> String {
+pub(super) fn not_done(what: &str) -> String {
     let what = match what {
         "voices of de" => "The language was not added.",
         "no font Tamil" => "The font was not removed.",
@@ -68,7 +68,7 @@ fn opened_with(
     (backend, settings, in_library)
 }
 
-fn close(settings: &WindowHandle<SettingsWindow>, cx: &mut gpui::TestAppContext) {
+pub(super) fn close(settings: &WindowHandle<SettingsWindow>, cx: &mut gpui::TestAppContext) {
     settings
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();
@@ -83,7 +83,7 @@ fn said_after_the_close(choice: Choice, refusal: ApiError) -> Vec<String> {
     in_library.take()
 }
 
-fn in_settings(view: &SettingsWindow) -> Vec<String> {
+pub(super) fn in_settings(view: &SettingsWindow) -> Vec<String> {
     let sheet = view.state.service_key.sheet.as_ref();
     let of_a_key = sheet.and_then(|sheet| sheet.error.clone());
     view.state
@@ -208,8 +208,7 @@ fn a_key_that_is_refused_after_its_sheet_closed_says_so_in_settings_until_the_ke
     }
 }
 
-/// The end of the app does not wait for these.
-const STEPS: &[(Choice, &str)] = &[
+pub(super) const STEPS: &[(Choice, &str)] = &[
     (restore_a_backup, "backup"),
     (
         |v, _, cx| v.compact(LibraryId("home".into()), cx),
@@ -217,6 +216,14 @@ const STEPS: &[(Choice, &str)] = &[
     ),
     (
         |v, _, cx| v.download_dictionary("a".into(), false, cx),
+        "download",
+    ),
+    (
+        |v, _, cx| v.download_voices("natural".into(), cx),
+        "download",
+    ),
+    (
+        |v, _, cx| v.download_script_font(Script::Tamil, cx),
         "download",
     ),
 ];

@@ -49,6 +49,7 @@ impl ServiceKeySheet {
 pub struct ServiceKeyState {
     pub sheet: Option<ServiceKeySheet>,
     opened: u64,
+    refusals_shown: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +120,10 @@ fn key_saved(changed: ApiResult<()>) -> KeySaved {
 }
 
 impl ServiceKeyState {
+    pub fn refusals_shown(&self) -> u64 {
+        self.refusals_shown
+    }
+
     pub fn open(&mut self, service: &ServiceInfo) {
         self.opened += 1;
         self.sheet = Some(ServiceKeySheet {
@@ -183,6 +188,7 @@ impl ServiceKeyState {
                     Some(sheet) => {
                         sheet.busy = false;
                         sheet.error = Some(message);
+                        self.refusals_shown += 1;
                     }
                     None => tried.refused(&message),
                 }

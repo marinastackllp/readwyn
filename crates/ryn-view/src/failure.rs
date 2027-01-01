@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::health::{Check, FixRequest};
 use ryn_api::{
-    ApiError, BookId, Connection, CrashReport, ErrorMark, JobId, Level, LibraryId, SyncDirection,
-    UpdateNotice,
+    ApiError, BookId, Connection, CrashReport, ErrorMark, JobId, Level, LibraryId, QueuedBookKey,
+    Script, SyncDirection, UpdateNotice,
 };
 use ryn_library3d::Tier;
 
@@ -103,6 +103,8 @@ targets![
     FixRequest,
     BookField,
     DeviceIdentity,
+    QueuedBookKey,
+    Script,
     SyncDirection,
     Setting<'_>,
     CrashReport,

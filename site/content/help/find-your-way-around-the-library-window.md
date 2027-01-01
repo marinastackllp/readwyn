@@ -32,7 +32,9 @@ Above "Settings", the device card shows your e-reader. Without one, it says "No 
 
 ## If Readwyn cannot save a change
 
-If Readwyn cannot save a new name of a shelf, a new colour of a highlight on the page of its book, or a word that you removed in the Notebook, a message says why. If that happens when you quit, Readwyn stays open with the message: make the change again, or quit again without it. The same applies to the choices on "Clean up" and "Sync", for example "Keep finished books", and to "Got it" and "Download" in the 3D library.
+If Readwyn cannot save a new name of a shelf, a highlight, a bookmark, or a word that you saved or removed, a message says why. If that happens when you quit, Readwyn stays open with the message: make the change again, or quit again without it. The same applies to the choices on "Clean up" and "Sync", for example "Keep finished books", to "Got it" and "Download" in the 3D library, and to the choices in Settings. Readwyn also stays open with the message if a download, an audiobook, or "Free space" cannot start.
+
+The message shows where you made the change: in the open book, in Settings, or in the library window. If you closed the book or Settings before that, the message shows in the library window.
 
 A note and a review are different: Readwyn keeps the text on this computer and tries again after each start. If this computer cannot keep the text, Readwyn asks before it quits. See [Change or delete a highlight or a note](@/help/change-or-delete-a-highlight.md) and [Rate and review a book](@/help/rate-and-review-a-book.md).
 

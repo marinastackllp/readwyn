@@ -888,7 +888,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         let tried = name.clone();
-        self.call(
+        self.start_job(
             Setting::DictionaryDownload(&name.clone()),
             |reason| ryn_text::text!("shared-download-not-started", reason = reason),
             cx,
@@ -902,6 +902,7 @@ impl SettingsWindow {
                 view.load_dictionaries(cx);
                 cx.notify();
             },
+            |()| None,
         );
     }
 
