@@ -311,6 +311,14 @@ impl HeldPlace {
         }
     }
 
+    pub fn read_line(&mut self, line: Spot) {
+        self.read = Some(ReadPlace {
+            at: line,
+            end: false,
+        });
+        self.anchor = None;
+    }
+
     pub fn await_highlight(&mut self, chapter: u32, id: String) {
         self.awaited_highlight = Some((chapter, id));
     }

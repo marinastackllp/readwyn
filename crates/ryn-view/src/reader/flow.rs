@@ -566,6 +566,18 @@ pub fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
         })
 }
 
+pub(super) fn spoken_lines(pages: &[Arc<Page>]) -> impl Iterator<Item = Range<u32>> + '_ {
+    pages.iter().enumerate().flat_map(|(index, page)| {
+        let blank = is_blank(pages, index).then_some(page.start..page.start);
+        let texts = page.lines.iter().filter(|line| line.has_text());
+        let texts = texts.filter_map(|line| {
+            let (first, last) = (line.fragments.first()?, line.fragments.last()?);
+            Some(first.start..last.end())
+        });
+        blank.into_iter().chain(texts)
+    })
+}
+
 fn line_starts(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
     let lines = page.lines.iter();
     lines.filter_map(|l| Some((l.fragments.first()?.start, l.top)))

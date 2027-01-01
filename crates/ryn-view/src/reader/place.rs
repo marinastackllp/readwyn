@@ -565,8 +565,25 @@ impl ReaderModel {
         }
     }
 
-    pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
+    pub fn hear(&mut self, chapter: u32, start: u32, read_to: Option<u32>) {
         self.place.held.hear(chapter, read_to);
+        self.keep_line_of_voice(Spot::text(chapter, start));
+    }
+
+    fn keep_line_of_voice(&mut self, line: Spot) {
+        if !self.scrolls() || self.place.target().is_some() || !self.at_last_spread() {
+            return;
+        }
+        let Some(read) = self.reading_position().filter(|read| !read.end) else {
+            return;
+        };
+        if line.text_place() <= read.at.text_place() {
+            return;
+        }
+        self.place.held.read_line(line);
+        if line.chapter != read.at.chapter {
+            self.place.settled_page = None;
+        }
     }
 
     pub fn end_ahead(&self) -> Option<ReadPlace> {
@@ -580,18 +597,47 @@ impl ReaderModel {
     /// `None`: no layout shows the place of the last move yet.
     pub(super) fn reading_position(&self) -> Option<ReadPlace> {
         if self.arrives_at_end()
-            && let Some((chapter, _, offset)) = self.book_end()
+            && let Some(end) = self.end_place()
         {
-            return Some(ReadPlace {
-                at: Spot::text(chapter, offset),
-                end: true,
-            });
+            return Some(end);
         }
         self.place.held.read().or_else(|| {
             let shows = self.place.target().is_none();
-            let at = self.current_spot().filter(|_| shows)?;
+            let at = self.spot_of_move().filter(|_| shows)?;
+            let at = self.before_end_of_book(at);
             Some(ReadPlace { at, end: false })
         })
+    }
+
+    fn before_end_of_book(&self, at: Spot) -> Spot {
+        if self.percent_at(at.chapter, at.offset) < 100 {
+            return at;
+        }
+        let last = self.doc.chapter_length(at.chapter).saturating_sub(1);
+        let before = Spot { offset: last, ..at };
+        let layout = self.pages.layouts.get(&at.chapter);
+        let has_block = layout.is_some_and(|layout| layout.block_place(before).is_some());
+        if has_block {
+            before
+        } else {
+            Spot::text(at.chapter, last)
+        }
+    }
+
+    fn spot_of_move(&self) -> Option<Spot> {
+        let shown = self.current_spot()?;
+        let is_shown = |to: &Spot| to.block == 0 && to.text_place() == shown.text_place();
+        let jump = self.place.held.anchor();
+        let Some(to) = jump.filter(|to| !is_shown(to)) else {
+            return Some(shown);
+        };
+        let last = self.doc.chapter_length(to.chapter).saturating_sub(1);
+        let offset = if to.block == 0 {
+            to.offset.min(last)
+        } else {
+            to.offset
+        };
+        Some(Spot { offset, ..to })
     }
 
     pub(super) fn keep_reading_position(&mut self) {
@@ -930,6 +976,14 @@ impl ReaderModel {
         Some((chapter, layout.pages.len() - 1, end))
     }
 
+    pub(super) fn end_place(&self) -> Option<ReadPlace> {
+        let (chapter, _, offset) = self.book_end()?;
+        Some(ReadPlace {
+            at: Spot::text(chapter, offset),
+            end: true,
+        })
+    }
+
     fn place_to_store(&mut self) -> Option<ReadingPosition> {
         if self.shows_look() {
             return self.place.kept_for_add.take();
@@ -1006,14 +1060,18 @@ impl ReaderModel {
         if self.place.kept_jump != Some(to) {
             self.leave_kept_jump();
         }
+        let is_look = self.place.kept_jump == Some(to) && self.place.looks_at_shown;
         self.reach_target();
         let shown = self.reading_position();
         let shown = shown.filter(|_| self.shows_place(to));
         let read = shown
-            .filter(|read| read.end)
-            .or_else(|| self.stored_place(to))
-            .or(shown);
+            .filter(|read| is_look || read.end || self.is_end(read.at))
+            .or_else(|| self.stored_place(to));
         self.jump(to, read);
+    }
+
+    pub(super) fn is_end(&self, at: Spot) -> bool {
+        at.text_place() >= self.end_of_book(true)
     }
 
     pub(super) fn jump(&mut self, to: Spot, read: Option<ReadPlace>) {
@@ -1223,6 +1281,14 @@ mod note_wash_tests;
 #[cfg(test)]
 #[path = "place_jump_to_the_end_tests.rs"]
 mod jump_to_the_end_tests;
+
+#[cfg(test)]
+#[path = "place_last_page_without_text_tests.rs"]
+mod last_page_without_text_tests;
+
+#[cfg(test)]
+#[path = "place_jump_line_tests.rs"]
+mod jump_line_tests;
 
 #[cfg(test)]
 #[path = "place_jump_before_a_frame_tests.rs"]
