@@ -483,3 +483,35 @@ fn the_end_sends_the_second_change_whose_call_began_after_the_reply_of_the_first
     let calls = records.0.lock().unwrap();
     assert_eq!(*calls, ["a: rating 1 Some(3)", "a: rating 1 Some(4)"]);
 }
+
+#[test]
+fn a_change_that_two_calls_ask_for_gives_its_refusal_to_both_and_goes_back_one_time() {
+    for case in cases() {
+        let mut state = shows(case.before.clone());
+        let request = state
+            .begin_field_change(&OpenStores::default(), case.change.clone())
+            .expect("a book is selected");
+        let open = state.open_field_changes();
+        assert_eq!(open, std::slice::from_ref(&request));
+        let at_quit = super::super::actions::send_field_changes(&Refuses, open);
+        assert_eq!(at_quit, [(request.clone(), Err(refusal()))]);
+
+        assert_eq!(
+            reply(&mut state, &Refuses, &request),
+            FieldChangeApplied::RolledBack
+        );
+        assert_eq!(state.refused_field_changes(), 1);
+        assert_eq!(state.open_field_changes(), []);
+
+        let newer = state
+            .begin_field_change(&OpenStores::default(), case.change)
+            .expect("no change waits");
+        let (older, result) = at_quit.into_iter().next().expect("one change");
+        assert_eq!(
+            state.apply_field_change(&older, result),
+            FieldChangeApplied::Stale
+        );
+        assert_eq!(state.open_field_changes(), [newer]);
+        assert_eq!(state.refused_field_changes(), 1);
+    }
+}

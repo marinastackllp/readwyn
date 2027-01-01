@@ -292,6 +292,7 @@ pub struct ReaderView {
     backend: Arc<dyn Backend>,
     pub model: ReaderModel,
     focus: FocusHandle,
+    pub(crate) toast_has_focus: bool,
     theme: &'static Theme,
     pub pointer: ReaderPointer,
     pub note: ReaderNote,
@@ -442,6 +443,7 @@ impl ReaderView {
             backend,
             model,
             focus,
+            toast_has_focus: false,
             theme: theme::Theme::default_theme(),
             paint: ReaderPaint {
                 images: crate::images::RecentImages::with_keep(cx, KEPT_IMAGES),
@@ -963,7 +965,8 @@ impl ReaderView {
         } else if self.model.marks.popover.is_none()
             && (std::mem::take(&mut self.note.focus_pages)
                 || !(self.focus.contains_focused(window, cx)
-                    || self.find_field_focused(window, cx)))
+                    || self.find_field_focused(window, cx)
+                    || self.toast_has_focus))
         {
             window.focus(&self.focus);
         }

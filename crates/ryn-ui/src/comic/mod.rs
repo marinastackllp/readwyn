@@ -86,6 +86,7 @@ pub struct ComicView {
     backend: Arc<dyn Backend>,
     pub state: ComicState,
     focus: FocusHandle,
+    pub(crate) toast_has_focus: bool,
     theme: &'static Theme,
     images: Entity<RecentImages>,
     track_bounds: bar::TrackBounds,
@@ -162,6 +163,7 @@ impl ComicView {
             backend,
             state,
             focus: cx.focus_handle(),
+            toast_has_focus: false,
             theme: theme::Theme::default_theme(),
             images: RecentImages::with_keep(cx, KEEP_IMAGES),
             track_bounds: Rc::default(),
@@ -1195,7 +1197,8 @@ impl ComicView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Option<Spread>, Option<layout::Frame>) {
-        if !self.focus.contains_focused(window, cx) || self.focus.is_focused(window) {
+        let keeps = self.focus.contains_focused(window, cx) || self.toast_has_focus;
+        if !keeps || self.focus.is_focused(window) {
             window.focus(&self.page_focus);
         }
         self.theme = reader_theme(

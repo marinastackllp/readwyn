@@ -514,6 +514,12 @@ impl LibraryWindow {
         }
     }
 
+    pub(crate) fn toast_has_focus(&self, window: &Window, cx: &App) -> bool {
+        let held = self.desk.held.iter().map(|entry| &entry.focus);
+        held.chain([&self.focus.toast])
+            .any(|focus| focus.contains_focused(window, cx))
+    }
+
     fn toast_is_busy(&self) -> bool {
         self.state.toast().is_some_and(|toast| toast.busy)
     }
