@@ -53,6 +53,7 @@ fn large_store(dir: &std::path::Path) -> Store {
             events.push(Event::StatusSet {
                 book: BookId(book),
                 status: Some(ReadingStatus::CurrentlyReading),
+                at: None,
             });
         }
         if book % 13 == 0 {

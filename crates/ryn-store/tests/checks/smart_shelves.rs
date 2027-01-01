@@ -34,6 +34,7 @@ fn library(d: &Dirs) -> Store {
     let status = |id, status| Event::StatusSet {
         book: BookId(id),
         status: Some(status),
+        at: None,
     };
     let rating = |id, rating| Event::RatingSet {
         book: BookId(id),
@@ -368,10 +369,12 @@ fn a_book_joins_and_leaves_by_itself() {
             Event::StatusSet {
                 book: BookId(5),
                 status: Some(ReadingStatus::ToRead),
+                at: None,
             },
             Event::StatusSet {
                 book: BookId(1),
                 status: Some(ReadingStatus::Read),
+                at: None,
             },
         ])
         .unwrap();

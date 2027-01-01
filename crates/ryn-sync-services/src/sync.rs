@@ -1371,13 +1371,12 @@ pub(crate) fn pull_events(
             Some(ReadingStatus::CurrentlyReading) => pulled.started_at,
             _ => finished,
         }
-        .or(remote_updated)
-        .unwrap_or(now);
+        .or(remote_updated);
         events.extend(reading::status_and_rating_events(
             book,
             state,
-            pulled.status,
-            status_at,
+            (pulled.status, status_at),
+            status_at.unwrap_or(now),
             finished,
             pulled.rating,
             at,

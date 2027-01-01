@@ -41,6 +41,7 @@ fn events() -> Vec<Event> {
     let status = |id, status| Event::StatusSet {
         book: BookId(id),
         status: Some(status),
+        at: None,
     };
     events.push(status(1, ReadingStatus::ToRead));
     events.push(status(2, ReadingStatus::ToRead));

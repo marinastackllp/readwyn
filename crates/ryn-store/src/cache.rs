@@ -31,7 +31,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes: the app then rebuilds the cache
 /// from the log.
-pub const SCHEMA_VERSION: i64 = 55;
+pub const SCHEMA_VERSION: i64 = 56;
 
 /// A larger ID in a hostile record would leave no IDs for the new books of the library.
 pub const MAX_BOOK_ID: u64 = 1 << 40;
@@ -288,6 +288,7 @@ CREATE TABLE books (
     spine_width INTEGER,
     spine_height INTEGER,
     status TEXT,
+    status_at INTEGER,
     rating INTEGER,
     rating_at INTEGER,
     review TEXT,
@@ -511,6 +512,7 @@ pub struct Cache {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ReadingState {
     pub status: Option<ReadingStatus>,
+    pub status_at: Option<Timestamp>,
     pub rating: Option<u8>,
     pub rating_at: Option<Timestamp>,
     pub review: Option<String>,
@@ -2235,12 +2237,13 @@ impl Cache {
             .query_row(
                 "SELECT status, rating, rating_at, review, review_at, percent_read, progress_at,
                         last_read, time_spent, time_in_reader, rest_estimate, reading_changed_at,
-                        review_spoilers, progress_source
+                        review_spoilers, progress_source, status_at
                  FROM books WHERE id = ?1 AND removed = 0",
                 [book_key(book)],
                 |r| {
                     Ok(ReadingState {
                         status: r.get::<_, Option<String>>(0)?.and_then(|s| s.parse().ok()),
+                        status_at: r.get::<_, Option<i64>>(14)?.map(Timestamp),
                         rating: r.get::<_, Option<u8>>(1)?,
                         rating_at: r.get::<_, Option<i64>>(2)?.map(Timestamp),
                         review: r.get(3)?,
@@ -3285,8 +3288,11 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
         } => {
             put_conversion(tx, book, source, None, None, *converter, None, None, None)?;
         }
-        Event::StatusSet { status, .. } => {
-            set_column(tx, "status", book, status.map(ReadingStatus::as_str))?
+        Event::StatusSet { status, at, .. } => {
+            tx.execute(
+                "UPDATE books SET status = ?2, status_at = ?3 WHERE id = ?1",
+                params![book, status.map(ReadingStatus::as_str), at.map(|t| t.0)],
+            )?;
         }
         Event::ShelfAdded { shelf, .. } => {
             tx.execute(

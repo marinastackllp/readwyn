@@ -47,7 +47,8 @@ fn starting_opens_a_read_and_finishing_closes_it() {
         [
             Event::StatusSet {
                 book: BOOK,
-                status: Some(ReadingStatus::Read)
+                status: Some(ReadingStatus::Read),
+                at: Some(at(9)),
             },
             Event::ReadSet {
                 book: BOOK,

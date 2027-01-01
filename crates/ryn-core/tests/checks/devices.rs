@@ -493,10 +493,11 @@ fn a_read_book_without_progress_that_is_opened_again_on_the_device_stays_finishe
                         }
                     )
             })
-            .count()
+            .map(ryn_api::SyncRow::ticked_by_default)
+            .collect::<Vec<_>>()
     };
-    assert_eq!(reading_rows(false), 2);
-    assert_eq!(reading_rows(true), 0);
+    assert_eq!(reading_rows(false), [true, true]);
+    assert_eq!(reading_rows(true), Vec::<bool>::new());
 }
 
 #[test]
