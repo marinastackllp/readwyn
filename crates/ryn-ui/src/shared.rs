@@ -99,7 +99,6 @@ pub fn publish(change: Change, cx: &mut App) {
         match &change {
             Change::CurrentLibrary(library) => hub.current_library = library.clone(),
             Change::Reader(settings) => hub.reader = Some(*settings),
-            Change::Connection(connection) => open_stores(cx).show_computer(connection),
             _ => {}
         }
         cx.emit(change);

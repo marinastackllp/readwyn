@@ -37,7 +37,7 @@ pub fn already_said(message: &str) -> String {
 const MAX_SHOWN: usize = 3;
 
 /// The computer that the calls for a library go to.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Computer(Option<String>);
 
 impl From<&Connection> for Computer {

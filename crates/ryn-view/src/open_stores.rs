@@ -6,14 +6,11 @@ use std::time::{Duration, Instant};
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use ryn_api::health::{Check, DetailField, FieldPick, FixChange, FixField};
 use ryn_api::server::ChosenServer;
-use ryn_api::{
-    ApiError, ApiResult, Backend, BookId, Connection, HighlightChange, LibraryId, Script,
-};
+use ryn_api::{ApiError, ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
 use crate::edit::writes::{DetailWrites, Writing, Written};
-use crate::failure::Computer;
 use crate::import::quit::STORES_WAIT;
 
 type Work = Box<dyn FnOnce(&dyn Backend) + Send>;
@@ -95,7 +92,7 @@ impl Thing {
         }
     }
 
-    /// It stays on this computer, whatever computer the app shows.
+    /// It stays on this computer, whatever server has the libraries.
     fn is_of_this_computer(&self) -> bool {
         match self {
             Thing::DeviceOptions(_)
@@ -150,8 +147,6 @@ impl Thing {
 
 #[derive(Debug, Clone, Default)]
 pub struct Touched {
-    /// The one that the app shows when the change begins.
-    computer: Computer,
     library: Option<LibraryId>,
     of_books: HashMap<BookId, Vec<Thing>>,
     of_all: Vec<Thing>,
@@ -166,7 +161,7 @@ impl Touched {
         Touched {
             library: Some(library.clone()),
             of_books,
-            ..Touched::default()
+            of_all: Vec::new(),
         }
     }
 
@@ -338,27 +333,24 @@ impl Touched {
         of_books || self.of_all.iter().any(is_it)
     }
 
-    fn touches(&self, other: &Self) -> bool {
+    /// Only for the things that `counts` names.
+    fn touches(&self, other: &Self, counts: impl Fn(&Thing) -> bool) -> bool {
         let (few, many) = if self.of_books.len() < other.of_books.len() {
             (self, other)
         } else {
             (other, self)
         };
-        // Two computers can have a copy of one library.
-        let is_same_computer = self.computer == other.computer;
         let is_in_many = |(book, thing): (_, &Thing)| {
-            let is_here = is_same_computer || thing.is_of_this_computer();
             many.has(book, |one| {
-                one.touches(thing) && (is_here || one.is_of_this_computer())
+                one.touches(thing) && (counts(one) || counts(thing))
             })
         };
         self.library == other.library && few.things().any(is_in_many)
     }
 
-    fn writes_all_of(&self, older: &Self) -> bool {
+    fn writes_all_of(&self, older: &Self, counts: impl Fn(&Thing) -> bool) -> bool {
         let is_written = |(book, thing): (_, &Thing)| {
-            (self.computer == older.computer || thing.is_of_this_computer())
-                && self.has(book, |newer| thing.is_written_by(newer))
+            counts(thing) && self.has(book, |newer| thing.is_written_by(newer))
         };
         self.library == older.library && older.things().all(is_written)
     }
@@ -422,6 +414,16 @@ impl Open {
         self.is_let_go || (self.is_passed && !self.waits())
     }
 
+    /// `None`: not known yet.
+    fn has_server_of(&self, other: &Open) -> Option<bool> {
+        match (&self.server, &other.server) {
+            // The backend has only one server.
+            (None, None) => Some(true),
+            (Some(one), Some(other)) => Some(one.computer()? == other.computer()?),
+            _ => None,
+        }
+    }
+
     fn has_limit(&self) -> bool {
         matches!(
             self.at_end,
@@ -446,6 +448,10 @@ struct Older {
     id: u64,
     hold: Hold,
     is_written_again: bool,
+    /// Two computers can have a copy of one library. If the two changes go to different computers,
+    /// only the things that stay on this one count.
+    holds_here: bool,
+    is_written_here: bool,
 }
 
 struct List {
@@ -460,7 +466,6 @@ struct List {
     switches: usize,
     /// The server that the windows still show during a switch: a new change is for it.
     left: Option<Arc<dyn ChosenServer>>,
-    computer: Computer,
     detail_writes: DetailWrites,
 }
 
@@ -472,16 +477,12 @@ struct Begun {
 
 impl List {
     fn push(&mut self, touched: Touched, at_end: AtEnd, work: Work) -> u64 {
-        let touched = Touched {
-            computer: self.computer.clone(),
-            ..touched
-        };
         let is_of_fields = touched.is_of_fields();
         let writing = self.detail_writes.begin(touched.writes_details());
         let older = self
             .open
             .iter()
-            .filter(|older| touched.touches(&older.touched));
+            .filter(|older| touched.touches(&older.touched, |_| true));
         let older = older.map(|older| Older {
             id: older.id,
             hold: if is_of_fields && older.touched.is_of_fields() {
@@ -489,7 +490,9 @@ impl List {
             } else {
                 Hold::UntilItHangs
             },
-            is_written_again: touched.writes_all_of(&older.touched),
+            is_written_again: touched.writes_all_of(&older.touched, |_| true),
+            holds_here: touched.touches(&older.touched, Thing::is_of_this_computer),
+            is_written_here: touched.writes_all_of(&older.touched, Thing::is_of_this_computer),
         });
         let waits_for = older.collect();
         self.open.push(Open {
@@ -517,6 +520,7 @@ impl List {
         let in_turn = matches!(newer.at_end, AtEnd::InTurn | AtEnd::Switch);
         let in_turn = in_turn && older.at_end == newer.at_end;
         let hold = newer.waits_for.iter().find(|one| one.id == older.id);
+        let hold = hold.filter(|one| one.holds_here || newer.has_server_of(older) != Some(false));
         let in_turn = (by == RunBy::End && in_turn).then_some(Hold::UntilItHangs);
         hold.map(|older| older.hold).or(in_turn)
     }
@@ -706,7 +710,7 @@ impl List {
             return None;
         };
         newer.is_passed = false;
-        let (id, mut server) = (newer.id, newer.server.take());
+        let (id, mut server) = (newer.id, newer.server.clone());
         if newer.at_end == AtEnd::Switch {
             self.switches += 1;
             self.left = self.left.take().or(server.take());
@@ -737,8 +741,13 @@ impl List {
             return;
         };
         for older in &mut self.open {
-            let mut written = ended.waits_for.iter().filter(|one| one.is_written_again);
-            older.is_let_go |= written.any(|one| one.id == older.id);
+            let is_same = ended.has_server_of(older) == Some(true);
+            let is_written = |one: &Older| match is_same {
+                true => one.is_written_again,
+                false => one.is_written_here,
+            };
+            let mut waited = ended.waits_for.iter();
+            older.is_let_go |= waited.any(|one| one.id == older.id && is_written(one));
         }
         if patience == self.limit && ended.at_end != AtEnd::Last {
             self.last_end = self.last_end.map(|_| now);
@@ -776,18 +785,12 @@ impl OpenStores {
             on_change: None,
             switches: 0,
             left: None,
-            computer: Computer::default(),
             detail_writes: DetailWrites::default(),
         };
         OpenStores(Arc::new(Shared {
             list: Mutex::new(list),
             changed: Condvar::new(),
         }))
-    }
-
-    /// Call it when the windows show another connection: a later change is for its computer.
-    pub fn show_computer(&self, connection: &Connection) {
-        self.0.list.lock().computer = connection.into();
     }
 
     pub fn detail_writes(&self) -> DetailWrites {

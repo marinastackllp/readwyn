@@ -20,8 +20,10 @@ use ryn_protocol::wire::Call;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 use ryn_test_rules::ports::port_to_use_again;
+use ryn_test_rules::waits::until_the_other_threads_wait;
+use ryn_view::book::BookField;
 use ryn_view::book::state::BookTarget;
-use ryn_view::open_stores::{OpenStores, Touched};
+use ryn_view::open_stores::{OpenStore, OpenStores, Touched};
 use ryn_view::opened::place::PlaceOfAdd;
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
@@ -7825,4 +7827,88 @@ fn the_end_of_the_process_during_a_slow_save_loses_no_later_text_of_the_quit() {
     b.client.store_notes_of_last_run().unwrap();
     assert_eq!(page_of(&b, &library, book, &id).note.as_deref(), Some("A"));
     assert!(!file.exists());
+}
+
+fn begin_status(
+    stores: &OpenStores,
+    (library, book): (&LibraryId, BookId),
+    status: ReadingStatus,
+) -> OpenStore<ryn_api::ApiResult<()>> {
+    let library = library.clone();
+    let touched = Touched::fields(&library, [book], vec![BookField::Status]);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.set_status(&library, book, Some(status))
+    })
+}
+
+/// The older status hangs at the first address of Mac A, and the user gives the newer one after a
+/// connect to the second address.
+fn status_after_a_change_at_each_address(arrives_late: bool) -> Option<ReadingStatus> {
+    let clock = StepClock::at(1_700_000_000_000, 1000);
+    let (a, b, relay, library, book, _) =
+        behind_a_relay_of(Mac::with_core("Mac A", None, |paths, http| {
+            core_with_clock(paths, http, clock)
+        }));
+    let (stores, client) = (OpenStores::default(), &b.client);
+    relay.cut_open_connections();
+    let comes = relay.hold();
+    let older = begin_status(&stores, (&library, book), ReadingStatus::CurrentlyReading);
+    std::thread::scope(|scope| {
+        scope.spawn(|| older.run(client));
+        comes.recv_timeout(WAIT).unwrap();
+        let address = a.address();
+        let switch = stores.begin_switch(move |backend| backend.connect_to(&address));
+        let connected = |connection: ryn_api::ApiResult<Connection>| connection.unwrap().state;
+        let state = switch.run(client).unwrap().show(connected);
+        assert_eq!(state, LinkState::Connected);
+        let newer = begin_status(&stores, (&library, book), ReadingStatus::Read);
+        let newer = scope.spawn(move || newer.run(client));
+        until_the_other_threads_wait();
+        match arrives_late {
+            true => relay.open(),
+            false => relay.cut(),
+        }
+        newer.join().unwrap().unwrap().unwrap();
+    });
+    client.check_connection().unwrap();
+    status_of(&a, &library, book)
+}
+
+#[test]
+fn a_request_that_arrives_late_at_one_address_does_not_replace_a_newer_change_at_the_other() {
+    ryn_test_rules::own_process!();
+    let status = status_after_a_change_at_each_address(true);
+    assert_eq!(status, Some(ReadingStatus::Read));
+}
+
+#[test]
+fn a_change_in_the_queue_of_one_address_does_not_replace_a_newer_change_at_the_other() {
+    ryn_test_rules::own_process!();
+    let status = status_after_a_change_at_each_address(false);
+    assert_eq!(status, Some(ReadingStatus::Read));
+}
+
+#[test]
+fn a_change_for_this_computer_does_not_wait_for_another_computer_that_hangs() {
+    let (_a, b, relay, library, book, _) = behind_a_relay();
+    let (stores, client) = (OpenStores::default(), &b.client);
+    relay.cut_open_connections();
+    let comes = relay.hold();
+    let older = begin_status(&stores, (&library, book), ReadingStatus::CurrentlyReading);
+    std::thread::scope(|scope| {
+        scope.spawn(|| older.run(client));
+        comes.recv_timeout(WAIT).unwrap();
+        let switch = stores.begin_switch(|backend| backend.use_this_mac());
+        let shown = switch.run(client).unwrap();
+        shown.show(|connection| connection.unwrap());
+        let touched = Touched::fields(&library, [book], vec![BookField::Status]);
+        let newer = stores.begin_change_without_limit(touched, |_| ());
+        let (ends, ended) = std::sync::mpsc::channel();
+        scope.spawn(move || ends.send(newer.run(client)));
+        let stored = ended.recv_timeout(WAIT);
+        let is_open = older.without_reply().is_open() && !older.without_reply().is_passed();
+        relay.cut();
+        assert_eq!(stored, Ok(Some(())), "it waits for the other computer");
+        assert!(is_open, "the quit goes on without the change of Mac A");
+    });
 }

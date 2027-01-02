@@ -29,6 +29,10 @@ impl ChosenServer for Kept {
         work();
         KEPT.set(before);
     }
+
+    fn computer(&self) -> Option<String> {
+        Some(self.0.into())
+    }
 }
 
 #[derive(Default)]
@@ -257,7 +261,7 @@ fn rename_and_create(app: &mut App) {
     });
 }
 
-fn save_the_key_and_disconnect(app: &mut App) {
+fn save_the_key(app: &mut App) {
     app.in_settings(|v, window, cx| {
         let service = ServiceInfo {
             id: "goodreads".into(),
@@ -272,11 +276,19 @@ fn save_the_key_and_disconnect(app: &mut App) {
         v.save_service_key(cx);
     });
     app.run();
+}
+
+fn disconnect(app: &mut App) {
     app.in_settings(|v, _, cx| {
         let (id, name) = ("goodreads".into(), "Goodreads".into());
         v.ask(Confirm::DisconnectService { id, name }, cx);
         v.confirmed(cx);
     });
+}
+
+fn save_the_key_and_disconnect(app: &mut App) {
+    save_the_key(app);
+    disconnect(app);
 }
 
 fn rate(app: &mut App, rating: u8) {
@@ -421,6 +433,29 @@ fn a_change_for_the_new_server_does_not_wait_for_one_of_the_server_that_the_user
         );
         app.end();
     }
+}
+
+/// Another computer can end the access of this one: no choice of the user tells the windows.
+#[test]
+fn a_change_for_a_server_that_only_settings_read_does_not_wait_for_one_of_the_server_before_it() {
+    ryn_test_rules::own_process!();
+    let mut app = App::new();
+    save_the_key(&mut app);
+    PartialBackend::use_this_mac(&*app.backend).unwrap();
+    app.in_settings(|v, _, cx| v.load_connection(cx));
+    app.run();
+    app.in_settings(|v, _, _| assert_eq!(v.state.connection, Connection::this_mac("Here")));
+    disconnect(&mut app);
+    app.run();
+    assert_eq!(
+        app.backend.calls(),
+        [
+            "key of goodreads on study",
+            "this computer",
+            "no goodreads on here"
+        ]
+    );
+    app.end();
 }
 
 #[test]

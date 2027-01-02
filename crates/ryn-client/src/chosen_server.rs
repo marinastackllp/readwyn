@@ -12,6 +12,7 @@ use crate::wired::Wired;
 pub(crate) struct Place {
     pub(crate) wired: Option<Arc<Wired>>,
     pub(crate) offline: Option<PathBuf>,
+    pub(crate) computer: Option<String>,
 }
 
 /// The saved connection while it does not read. `place` stays empty if the user replaces it.
@@ -73,5 +74,12 @@ impl ChosenServer for Kept {
     fn run(&self, work: Box<dyn FnOnce() + '_>) {
         let _restores = Restores(KEPT.replace(Some(self.clone())));
         work();
+    }
+
+    fn computer(&self) -> Option<String> {
+        match self {
+            Kept::Known(place) => place.computer.clone(),
+            Kept::Unread(unread) => unread.place.get()?.computer.clone(),
+        }
     }
 }
