@@ -36,8 +36,10 @@ fn running(tasks: &LongTasks) -> Vec<LongTask> {
 fn a_task_runs_until_its_work_ends_or_is_dropped() {
     let tasks = LongTasks::default();
     let of_work = tasks.clone();
-    let counts = tasks.during(LongTask::CountWords, move |_| running(&of_work));
-    let dropped = tasks.during(LongTask::SyncDevice, |_| ());
+    let counts = tasks.during(LongTask::CountWords, Computer::default(), move |_| {
+        running(&of_work)
+    });
+    let dropped = tasks.during(LongTask::SyncDevice, Computer::default(), |_| ());
     assert_eq!(
         running(&tasks),
         [LongTask::CountWords, LongTask::SyncDevice],
@@ -53,7 +55,7 @@ fn a_merge_runs_until_its_store_ends_and_no_quit_waits_for_it_after_the_stop() {
     let (tasks, stores) = (LongTasks::default(), OpenStores::default());
     let touched = Touched::whole_books(&LibraryId("home".into()), [BookId(1)]);
     let merge = stores.begin_change_without_limit(touched, |_| ());
-    tasks.of_store(LongTask::Merge, merge.without_reply());
+    tasks.of_store(LongTask::Merge, Computer::default(), merge.without_reply());
     let asked: Vec<TaskId> = tasks.stopped_by_quit(true).iter().map(|t| t.id).collect();
     assert_eq!(asked.len(), 1);
     assert!(!tasks.must_end(&asked), "a merge changes all or nothing");
@@ -72,7 +74,9 @@ fn a_merge_runs_until_its_store_ends_and_no_quit_waits_for_it_after_the_stop() {
 #[test]
 fn a_quit_beside_a_server_stops_only_the_tasks_that_need_the_app() {
     let tasks = LongTasks::default();
-    let _works: Vec<_> = ALL.map(|task| tasks.during(task, |_| ())).into();
+    let _works: Vec<_> = ALL
+        .map(|task| tasks.during(task, Computer::default(), |_| ()))
+        .into();
     let stopped = tasks.stopped_by_quit(false);
     let stopped: Vec<LongTask> = stopped.iter().map(|one| one.task).collect();
     let needs_app = [
@@ -92,7 +96,7 @@ fn a_quit_beside_a_server_stops_only_the_tasks_that_need_the_app() {
 fn a_quit_waits_for_the_end_of_a_task_with_a_device_or_a_service() {
     for task in ALL {
         let tasks = LongTasks::default();
-        let _work = tasks.during(task, |_| ());
+        let _work = tasks.during(task, Computer::default(), |_| ());
         let asked: Vec<TaskId> = tasks.stopped_by_quit(true).iter().map(|t| t.id).collect();
         let is_outside = matches!(
             task,

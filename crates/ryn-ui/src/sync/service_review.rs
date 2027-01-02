@@ -491,9 +491,11 @@ impl LibraryWindow {
         };
         let seq = request.seq;
         cx.notify();
-        let work = long_tasks(cx).during(LongTask::SyncService, move |backend| {
-            ryn_view::sync::actions::sync_service(backend, &request)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::SyncService,
+            self.state.server.computer(),
+            move |backend| ryn_view::sync::actions::sync_service(backend, &request),
+        );
         self.call(
             None,
             |reason| ryn_text::text!("sync-not-complete", reason = reason),

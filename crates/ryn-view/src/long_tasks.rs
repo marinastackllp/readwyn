@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::Backend;
+use ryn_api::{Backend, Computer};
 use ryn_text::text;
 
 use crate::open_stores::StoreAtEnd;
@@ -125,24 +125,26 @@ struct Running {
     of: RunningTask,
     /// The task is a store that a quit waits for. `None`: the end of its work takes it off the list.
     store: Option<StoreAtEnd>,
-    /// It began in the libraries of this computer, and goes on there after a switch to another one.
-    is_here: bool,
+    /// A switch to another computer does not move the task.
+    computer: Computer,
 }
 
 #[derive(Default)]
 struct List {
-    shows_another_computer: bool,
     running: Vec<Running>,
     last_id: u64,
 }
 
 impl List {
-    fn add(&mut self, task: LongTask, store: Option<StoreAtEnd>) -> TaskId {
+    fn add(&mut self, task: LongTask, computer: Computer, store: Option<StoreAtEnd>) -> TaskId {
         self.last_id += 1;
         let id = TaskId(self.last_id);
         let of = RunningTask { id, task };
-        let is_here = !self.shows_another_computer;
-        self.running.push(Running { of, store, is_here });
+        self.running.push(Running {
+            of,
+            store,
+            computer,
+        });
         id
     }
 }
@@ -167,10 +169,11 @@ impl LongTasks {
     pub fn during<T>(
         &self,
         task: LongTask,
+        computer: Computer,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> impl FnOnce(&dyn Backend) -> T + Send + 'static {
         let ends = Ends {
-            id: self.0.lock().add(task, None),
+            id: self.0.lock().add(task, computer, None),
             tasks: self.clone(),
         };
         move |backend: &dyn Backend| {
@@ -179,13 +182,8 @@ impl LongTasks {
         }
     }
 
-    pub fn of_store(&self, task: LongTask, store: StoreAtEnd) {
-        self.0.lock().add(task, Some(store));
-    }
-
-    /// For the tasks that begin from now on.
-    pub fn show_another_computer(&self, shows: bool) {
-        self.0.lock().shows_another_computer = shows;
+    pub fn of_store(&self, task: LongTask, computer: Computer, store: StoreAtEnd) {
+        self.0.lock().add(task, computer, Some(store));
     }
 
     /// `with_library`: the libraries of this computer are in this process, so its end stops their
@@ -194,7 +192,10 @@ impl LongTasks {
         let mut list = self.0.lock();
         let is_open = |one: &Running| one.store.as_ref().is_none_or(StoreAtEnd::is_open);
         list.running.retain(is_open);
-        let stops = |one: &&Running| (with_library && one.is_here) || one.of.task.needs_app();
+        let stops = |one: &&Running| {
+            let is_here = one.computer == Computer::default();
+            (with_library && is_here) || one.of.task.needs_app()
+        };
         let running = list.running.iter().filter(stops);
         running.map(|one| one.of).collect()
     }

@@ -227,7 +227,11 @@ impl LibraryWindow {
             books,
         );
         let store = ryn_view::omnibus::actions::begin_merge(&stores, library, request);
-        long_tasks(cx).of_store(LongTask::Merge, store.without_reply());
+        long_tasks(cx).of_store(
+            LongTask::Merge,
+            self.state.server.computer(),
+            store.without_reply(),
+        );
         self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
             Ok(_) => {
                 view.state.apply_merge_now(count, &title);
@@ -388,7 +392,11 @@ impl LibraryWindow {
             request.book,
         );
         let store = ryn_view::omnibus::actions::begin_split(&open_stores(cx), library, request);
-        long_tasks(cx).of_store(LongTask::Split, store.without_reply());
+        long_tasks(cx).of_store(
+            LongTask::Split,
+            self.state.server.computer(),
+            store.without_reply(),
+        );
         self.store_result_before_quit(step, cx, store, move |view, result, cx| match result {
             Ok(report) => {
                 if view.state.apply_split_now(report, &title, removed) {

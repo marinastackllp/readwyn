@@ -104,9 +104,11 @@ impl LibraryWindow {
             (request.copy.target.book, request.copy.identity()),
         )
         .with_line(busy);
-        let work = long_tasks(cx).during(LongTask::RemoveFromDevice, move |backend| {
-            ryn_view::book::sync_first::remove_copy(backend, &request)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::RemoveFromDevice,
+            self.state.server.computer(),
+            move |backend| ryn_view::book::sync_first::remove_copy(backend, &request),
+        );
         self.call(
             Some(step),
             |reason| ryn_text::text!("book-not-removed-from-device", reason = reason),

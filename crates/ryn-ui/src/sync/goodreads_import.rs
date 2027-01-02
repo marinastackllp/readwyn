@@ -68,9 +68,11 @@ impl LibraryWindow {
         };
         let seq = request.seq;
         cx.notify();
-        let work = long_tasks(cx).during(LongTask::ImportGoodreads, move |backend| {
-            ryn_view::sync::actions::import_goodreads(backend, &request)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::ImportGoodreads,
+            self.state.server.computer(),
+            move |backend| ryn_view::sync::actions::import_goodreads(backend, &request),
+        );
         self.call(
             None,
             |reason| ryn_text::text!("import-goodreads-not-complete", reason = reason),

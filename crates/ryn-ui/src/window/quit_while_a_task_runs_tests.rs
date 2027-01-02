@@ -3,7 +3,7 @@ use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use ryn_api::{BookId, LibraryId};
+use ryn_api::{BookId, Computer, LibraryId};
 
 use super::save_hangs_tests::{Library, after, click, hang, opened};
 use super::*;
@@ -19,7 +19,7 @@ type Work = Box<dyn FnOnce(&dyn Backend) + Send>;
 /// The task runs until the returned work is dropped.
 fn runs(task: LongTask, cx: &mut VisualTestContext) -> Work {
     let tasks = cx.update(|_, cx| long_tasks(cx));
-    Box::new(tasks.during(task, |_| ()))
+    Box::new(tasks.during(task, Computer::default(), |_| ()))
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn stores(
     });
     let store = begun.recv().unwrap();
     if let Some(task) = task {
-        cx.update(|_, cx| long_tasks(cx).of_store(task, store.clone()));
+        cx.update(|_, cx| long_tasks(cx).of_store(task, Computer::default(), store.clone()));
     }
     view.update(cx, |view, _| {
         let of = Awaited {
@@ -207,7 +207,7 @@ fn a_quit_asks_about_a_task_that_begins_during_the_stop() {
         cx.dispatch_action(crate::Quit);
         let device = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(300));
-            let later: Work = Box::new(tasks.during(second, |_| ()));
+            let later: Work = Box::new(tasks.during(second, Computer::default(), |_| ()));
             drop(sends);
             later
         });
@@ -253,7 +253,9 @@ fn a_quit_asks_about_a_task_of_this_computer_while_another_one_shows() {
     };
     view.update(cx, |view, cx| view.set_connection(connection, cx));
     cx.run_until_parked();
-    let _there = runs(LongTask::CountWords, cx);
+    let tasks = cx.update(|_, cx| long_tasks(cx));
+    let computer = view.read_with(cx, |view, _| view.state.server.computer());
+    let _there = tasks.during(LongTask::CountWords, computer, |_| ());
     cx.dispatch_action(crate::Quit);
     let asks = title(&view, cx);
     assert_eq!(asks.as_deref(), Some(text!("window-quit-convert-title")));

@@ -197,9 +197,11 @@ impl LibraryWindow {
         let library = request.library.clone();
         let device = summary.device.as_deref();
         let device = device.map(|mount| self.state.sync.identity_at(mount));
-        let work = long_tasks(cx).during(LongTask::SyncDevice, move |backend| {
-            ryn_view::sync::actions::apply_sync(backend, &request)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::SyncDevice,
+            self.state.server.computer(),
+            move |backend| ryn_view::sync::actions::apply_sync(backend, &request),
+        );
         self.call_in(
             Some(Step::of(
                 ryn_text::text!("sync-ui-actions-syncing"),

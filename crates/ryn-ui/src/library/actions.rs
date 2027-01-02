@@ -291,9 +291,11 @@ impl LibraryWindow {
         let Some(library) = self.state.convert_request() else {
             return;
         };
-        let work = long_tasks(cx).during(LongTask::ConvertBooks, move |backend| {
-            ryn_view::library::actions::convert_library(backend, &library)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::ConvertBooks,
+            self.state.server.computer(),
+            move |backend| ryn_view::library::actions::convert_library(backend, &library),
+        );
         self.call_result(None, cx, work, |view, result, cx| {
             if view.state.apply_convert(result) {
                 view.refresh(cx);

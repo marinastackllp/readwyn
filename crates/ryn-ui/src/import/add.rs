@@ -106,9 +106,11 @@ impl LibraryWindow {
             self.follow_add(cx);
         }
         let held = self.held_before_add(library, cx);
-        let work = long_tasks(cx).during(LongTask::AddBooks, move |backend| {
-            Ok(held.run_then(backend, work))
-        });
+        let work = long_tasks(cx).during(
+            LongTask::AddBooks,
+            self.state.server.computer(),
+            move |backend| Ok(held.run_then(backend, work)),
+        );
         self.call(
             Some(step),
             |reason| ryn_text::text!("library-books-not-added", reason = reason),

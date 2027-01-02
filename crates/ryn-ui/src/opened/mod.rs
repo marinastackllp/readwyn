@@ -279,11 +279,17 @@ impl LibraryWindow {
         let held = self.held_before_add(&library, cx);
         let stores = open_stores(cx);
         let (file, copy) = (file.id, file.copy);
-        let work = long_tasks(cx).during(LongTask::AddBooks, move |backend| {
-            held.run_then(backend, |backend| {
-                ryn_view::opened::actions::add_reader_file(backend, &target, copy, &stores, &place)
-            })
-        });
+        let work = long_tasks(cx).during(
+            LongTask::AddBooks,
+            self.state.server.computer(),
+            move |backend| {
+                held.run_then(backend, |backend| {
+                    ryn_view::opened::actions::add_reader_file(
+                        backend, &target, copy, &stores, &place,
+                    )
+                })
+            },
+        );
         self.call(
             None,
             |reason| ryn_text::text!("opened-add-failed", reason = reason),

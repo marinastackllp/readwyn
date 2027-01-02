@@ -294,7 +294,6 @@ impl LibraryWindow {
         }
     }
 
-    /// True if a task began since the question of the quit, and the quit asks about it now.
     fn asks_about_new_tasks(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let tasks = self.tasks_to_ask(cx);
         let asks = self.state.ask_about_new_tasks(tasks) == QuitStep::Ask;

@@ -323,7 +323,7 @@ fn quit_anyway_asks_about_a_task_that_began_while_the_question_showed() {
     quit(vcx);
     asks_about_the_note(&view, vcx, "Quit");
     let tasks = vcx.update(|_, cx| ryn_ui::shared::long_tasks(cx));
-    let _work = tasks.during(LongTask::CountWords, |_| ());
+    let _work = tasks.during(LongTask::CountWords, ryn_api::Computer::default(), |_| ());
     click_on(vcx, "quit-alert-lose");
     let (title, _) = alert(&view, vcx).expect("the count ends without a word");
     assert_eq!(title, "Stop counting words and quit?");

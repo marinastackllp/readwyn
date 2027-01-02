@@ -106,9 +106,11 @@ impl LibraryWindow {
         };
         self.state.health.begin_check_files();
         let asked = library.clone();
-        let work = long_tasks(cx).during(LongTask::CheckFiles, move |backend| {
-            ryn_view::health::actions::check_files(backend, &library)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::CheckFiles,
+            self.state.server.computer(),
+            move |backend| ryn_view::health::actions::check_files(backend, &library),
+        );
         self.call_result(None, cx, work, move |view, reply, cx| match reply {
             Ok(read) => {
                 if view.state.apply_check_files(&asked, read) {

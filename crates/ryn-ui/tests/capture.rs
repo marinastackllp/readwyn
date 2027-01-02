@@ -1088,7 +1088,9 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
     if quit {
         let list = cx.update(ryn_ui::shared::long_tasks).unwrap();
         // The tasks run until the next capture of a quit in this process.
-        let works = tasks.iter().map(|task| list.during(*task, |_| ()));
+        let works = tasks
+            .iter()
+            .map(|task| list.during(*task, Computer::default(), |_| ()));
         let works = works.map(|work| Box::new(work) as Work).collect();
         *RUNNING.lock().unwrap() = works;
         window

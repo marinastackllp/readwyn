@@ -585,9 +585,11 @@ impl SettingsWindow {
         let device = DeviceIdentity::of(target.key.as_deref(), &target.mount);
         let tried = self.begin_try(Setting::Restore(&request.backup, device));
         let closed = tried.clone();
-        let work = shared::long_tasks(cx).during(LongTask::RestoreBackup, move |backend| {
-            Some(backups::restore(backend, &asked))
-        });
+        let work = shared::long_tasks(cx).during(
+            LongTask::RestoreBackup,
+            ryn_api::Computer::default(),
+            move |backend| Some(backups::restore(backend, &asked)),
+        );
         self.run_past_close(
             cx,
             work,

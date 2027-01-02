@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use ryn_api::{ApiError, BookId, Connection, JobState, PartialBackend, Target};
+use ryn_api::{ApiError, BookId, Computer, Connection, JobState, PartialBackend, Target};
 
 use super::*;
 
@@ -310,7 +310,7 @@ fn stop_and_quit_waits_a_minute_at_most_for_an_import_that_does_not_end() {
 fn a_quit_asks_while_a_long_task_runs_and_only_once() {
     let mut state = state_with(Vec::new());
     let tasks = LongTasks::default();
-    let merge = tasks.during(LongTask::Merge, |_| ());
+    let merge = tasks.during(LongTask::Merge, Computer::default(), |_| ());
     assert_eq!(state.ask_quit(state.tasks_to_ask(&tasks)), QuitStep::Ask);
     assert!(!state.quit.asks_only_about_imports());
     let (title, text) = state.quit_alert().expect("the alert shows");
@@ -320,7 +320,7 @@ fn a_quit_asks_while_a_long_task_runs_and_only_once() {
     assert!(state.confirm_quit());
     assert_eq!(state.quit_alert(), None);
     assert_eq!(state.tasks_to_ask(&tasks), [], "the quit asks twice");
-    let count = tasks.during(LongTask::CountWords, |_| ());
+    let count = tasks.during(LongTask::CountWords, Computer::default(), |_| ());
     let asked: Vec<LongTask> = state.tasks_to_ask(&tasks).iter().map(|t| t.task).collect();
     assert_eq!(asked, [LongTask::CountWords], "a new task has its question");
 
@@ -338,7 +338,7 @@ fn a_quit_asks_while_a_long_task_runs_and_only_once() {
 fn one_question_is_about_an_import_and_the_tasks_beside_it() {
     let mut state = state_with(vec![import(1, JobState::Running)]);
     let tasks = LongTasks::default();
-    let _sync = tasks.during(LongTask::SyncDevice, |_| ());
+    let _sync = tasks.during(LongTask::SyncDevice, Computer::default(), |_| ());
     assert_eq!(state.ask_quit(state.tasks_to_ask(&tasks)), QuitStep::Ask);
     let (title, text) = state.quit_alert().expect("the alert shows");
     assert_eq!(title, "Stop these tasks and quit?");
@@ -372,7 +372,7 @@ fn a_quit_stops_a_search_for_details_that_runs_in_the_app() {
 fn a_quit_beside_a_background_server_leaves_a_task_of_the_library_to_it() {
     let mut state = state_with(Vec::new());
     let tasks = LongTasks::default();
-    let _convert = tasks.during(LongTask::ConvertBooks, |_| ());
+    let _convert = tasks.during(LongTask::ConvertBooks, Computer::default(), |_| ());
     assert_eq!(state.tasks_to_ask(&tasks).len(), 1);
     state.server.status = Some(ryn_api::ServerStatus {
         background: true,
@@ -385,8 +385,8 @@ fn a_quit_beside_a_background_server_leaves_a_task_of_the_library_to_it() {
 #[test]
 fn stop_and_quit_lets_a_sync_with_a_device_end_for_a_minute_at_most() {
     let tasks = LongTasks::default();
-    let count = tasks.during(LongTask::CountWords, |_| ());
-    let sync = tasks.during(LongTask::SyncDevice, |_| ());
+    let count = tasks.during(LongTask::CountWords, Computer::default(), |_| ());
+    let sync = tasks.during(LongTask::SyncDevice, Computer::default(), |_| ());
     let ids: Vec<TaskId> = tasks.stopped_by_quit(true).iter().map(|t| t.id).collect();
     let stop = |stopped: &[TaskId], ends: Option<Box<dyn FnOnce()>>| {
         let (ends, waited) = (

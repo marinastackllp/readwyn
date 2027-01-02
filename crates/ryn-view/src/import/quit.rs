@@ -108,8 +108,7 @@ impl ViewState {
         }
     }
 
-    /// For the tasks that began since the question. The jobs are not in it: the quit goes on if a stop
-    /// of a job fails.
+    /// The jobs are not in it: the quit goes on if a stop of a job fails.
     pub fn ask_about_new_tasks(&mut self, tasks: Vec<RunningTask>) -> QuitStep {
         if tasks.is_empty() {
             return QuitStep::Now;

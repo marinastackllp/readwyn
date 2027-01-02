@@ -12,8 +12,8 @@ use common::*;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::health::{AddAction, AddMatch, MatchStrength};
 use ryn_api::{
-    AddReport, BookId, GoodreadsImportPreview, LibraryId, ServiceBookState, ServiceChange,
-    ServiceStateChange, ServiceSyncPreview, SyncDirection,
+    AddReport, BookId, Connection, GoodreadsImportPreview, LibraryId, ServiceBookState,
+    ServiceChange, ServiceStateChange, ServiceSyncPreview, SyncDirection, Target,
 };
 use ryn_ui::LibraryWindow;
 use ryn_view::long_tasks::LongTask;
@@ -291,5 +291,80 @@ fn a_quit_knows_the_add_of_an_opened_file() {
             });
         },
         |view, vcx| update(view, vcx, |v, _, cx| v.apply_add_review(cx)),
+    );
+}
+
+fn another_computer() -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        ..Connection::this_mac("iMac")
+    }
+}
+
+type Find = fn(&View, &mut VisualTestContext);
+
+const RELOAD: Find = |view, vcx| update(view, vcx, |v, _, cx| v.reload_libraries(cx));
+const SWITCH: Find = |_, vcx| {
+    vcx.update(|_, cx| {
+        let change = ryn_ui::shared::Change::Connection(another_computer());
+        ryn_ui::shared::publish(change, cx);
+    })
+};
+
+fn assert_the_quit_knows_only_the_tasks_here(start: Connection, steps: &[(Connection, Find)]) {
+    let mut cx = TestAppContext::single();
+    let mut fake = middlemarch_on_shelves();
+    fake.connection = start;
+    let (tasks, seen) = (fake.long_tasks.clone(), fake.tasks_seen.clone());
+    let next = fake.next_connection.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    let list = vcx.update(|_, cx| ryn_ui::shared::long_tasks(cx));
+    *tasks.lock().unwrap() = Some(list);
+    for (connection, find) in steps {
+        *next.lock().unwrap() = Some(connection.clone());
+        find(&view, vcx);
+        settle(vcx);
+        OPEN_BOOK(&view, vcx);
+        settle(vcx);
+        let given = view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.server.connection, *connection);
+            v.state.notices.given
+        });
+        update(&view, vcx, |v, _, cx| v.count_words(cx));
+        settle(vcx);
+        let ended = view.read_with(vcx, |v, _| v.state.notices.given);
+        assert_ne!(ended, given, "the count ran");
+        let here: &[LongTask] = match connection.is_remote() {
+            true => &[],
+            false => &[LongTask::CountWords],
+        };
+        let seen = std::mem::take(&mut *seen.lock().unwrap());
+        assert_eq!(seen, here, "{}", connection.name);
+    }
+}
+
+#[test]
+fn a_quit_after_a_start_with_another_computer_leaves_its_tasks_to_it() {
+    assert_the_quit_knows_only_the_tasks_here(another_computer(), &[(another_computer(), RELOAD)]);
+}
+
+#[test]
+fn a_quit_knows_a_task_here_after_a_reload_found_this_computer_again() {
+    assert_the_quit_knows_only_the_tasks_here(
+        Connection::this_mac("Study"),
+        &[
+            (another_computer(), SWITCH),
+            (Connection::this_mac("Study"), RELOAD),
+        ],
+    );
+}
+
+#[test]
+fn a_quit_leaves_a_task_to_another_computer_that_a_reload_found() {
+    assert_the_quit_knows_only_the_tasks_here(
+        Connection::this_mac("Study"),
+        &[(another_computer(), RELOAD)],
     );
 }

@@ -740,7 +740,9 @@ impl LibraryWindow {
             return;
         };
         let step = Step::of(busy, self.state.place_of(&target.library), target.book);
-        let work = long_tasks(cx).during(task, move |backend| work(backend, &target));
+        let work = long_tasks(cx).during(task, self.state.server.computer(), move |backend| {
+            work(backend, &target)
+        });
         self.call(Some(step), failed, cx, work, move |view, message, cx| {
             view.book_changed(message, None, None, cx)
         });
@@ -969,9 +971,11 @@ impl LibraryWindow {
             return;
         };
         let step = self.copy_step_here(&target);
-        let work = long_tasks(cx).during(LongTask::SendToDevice, move |backend| {
-            ryn_view::book::actions::send_to_device(backend, &target)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::SendToDevice,
+            self.state.server.computer(),
+            move |backend| ryn_view::book::actions::send_to_device(backend, &target),
+        );
         self.call(
             Some(step),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
@@ -1061,7 +1065,8 @@ impl LibraryWindow {
         };
         let failed = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
         if on {
-            let work = long_tasks(cx).during(LongTask::KeepOffline, work);
+            let work =
+                long_tasks(cx).during(LongTask::KeepOffline, self.state.server.computer(), work);
             self.call(Some(step), failed, cx, work, done);
         } else {
             self.store_change(step, failed, cx, Touched::default(), work, done);

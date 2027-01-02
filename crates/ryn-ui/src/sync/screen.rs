@@ -1308,10 +1308,14 @@ impl LibraryWindow {
             Place::App,
             self.state.sync.identity_at(&mount),
         );
-        let work = long_tasks(cx).during(LongTask::EjectDevice, move |backend| {
-            let devices = ryn_view::sync::actions::eject_now(backend, &mount);
-            Ok((mount, devices))
-        });
+        let work = long_tasks(cx).during(
+            LongTask::EjectDevice,
+            self.state.server.computer(),
+            move |backend| {
+                let devices = ryn_view::sync::actions::eject_now(backend, &mount);
+                Ok((mount, devices))
+            },
+        );
         self.call_in(
             Some(step),
             |reason| ryn_text::text!("sync-not-ejected", reason = reason),

@@ -91,9 +91,11 @@ impl LibraryWindow {
             request.copy.target.book,
             Some(request.copy.identity()),
         );
-        let work = long_tasks(cx).during(LongTask::SendToDevice, move |backend| {
-            ryn_view::book::sync_first::send_again(backend, &request)
-        });
+        let work = long_tasks(cx).during(
+            LongTask::SendToDevice,
+            self.state.server.computer(),
+            move |backend| ryn_view::book::sync_first::send_again(backend, &request),
+        );
         self.call(
             Some(step),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
