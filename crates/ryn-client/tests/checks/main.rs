@@ -54,6 +54,7 @@ mod take_back_after_the_year_review_card;
 mod two_computers;
 mod two_macs;
 mod typed_details;
+mod typed_for_another_computer;
 mod waiting_notes;
 mod web_service_error;
 mod wired_add_review_keeps_only_this_add;

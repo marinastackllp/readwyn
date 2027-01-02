@@ -15,6 +15,15 @@ fn target() -> BookTarget {
     }
 }
 
+fn key() -> ReviewKey {
+    (place(), target())
+}
+
+fn place() -> crate::failure::Place {
+    let this = ryn_api::Computer::default();
+    crate::failure::Place::Library(this, target().library)
+}
+
 trait Gives {
     fn gives(&self, stored: Option<&str>) -> Option<HighlightChange>;
 }
@@ -125,7 +134,7 @@ fn a_text_after_a_save_whose_reply_did_not_come_yet_replaces_that_save() {
 
     for leaves in [false, true] {
         let mut draft = ReviewDraft::default();
-        draft.load(Some(target().library), target().book, "old");
+        draft.load(Some(place()), target().book, "old");
         draft.edited("one");
         let one = draft.save_request("one").expect("a changed review");
         assert!(draft.begin_save(&one));
@@ -133,7 +142,7 @@ fn a_text_after_a_save_whose_reply_did_not_come_yet_replaces_that_save() {
         draft.edited("one and two");
         if leaves {
             draft.leave("one and two");
-            draft.load(Some(target().library), BookId(8), "");
+            draft.load(Some(place()), BookId(8), "");
         }
         let field = if leaves { "" } else { "one and two" };
         for save in draft.take_unsaved(field) {
@@ -158,7 +167,7 @@ impl PartialBackend for Nowhere {
 #[test]
 fn a_review_typed_after_a_quit_that_stored_nothing_replaces_the_one_before() {
     let unsaved = UnsavedNotes::default();
-    let review = |text: &str| ReviewSave::new(target(), 1, Some("Old".into()), text.into());
+    let review = |text: &str| ReviewSave::new(&key(), 1, Some("Old".into()), text.into());
     unsaved.review(review("older"));
     let waiting = unsaved.stop_at_end(&Takes);
     unsaved.store_at_end(&Nowhere, &waiting);
@@ -175,7 +184,7 @@ fn a_review_typed_after_a_quit_that_stored_nothing_replaces_the_one_before() {
 fn a_review_of_a_new_field_replaces_none_that_a_quit_stored_nowhere() {
     let unsaved = UnsavedNotes::default();
     let review =
-        |draft, text: &str| ReviewSave::new(target(), draft, Some("Old".into()), text.into());
+        |draft, text: &str| ReviewSave::new(&key(), draft, Some("Old".into()), text.into());
     unsaved.review(review(1, "older"));
     let waiting = unsaved.stop_at_end(&Takes);
     unsaved.store_at_end(&Nowhere, &waiting);
@@ -275,7 +284,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
     }
 
     let unsaved = UnsavedNotes::default();
-    let review = |text: &str| ReviewSave::new(target(), 1, Some("old".into()), text.into());
+    let review = |text: &str| ReviewSave::new(&key(), 1, Some("old".into()), text.into());
     let typed = unsaved.typed_texts(|texts| {
         texts.review(review("one"));
         vec![review("one")]
@@ -294,7 +303,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
 #[test]
 fn a_text_that_the_user_discards_during_the_check_does_not_go_to_the_library() {
     let unsaved = UnsavedNotes::default();
-    let review = ReviewSave::new(target(), 1, None, "review".into());
+    let review = ReviewSave::new(&key(), 1, None, "review".into());
     let typed = unsaved.typed_texts(|texts| {
         let _ = begin(texts, "h", None, "discarded");
         texts.review(review.clone());
@@ -317,7 +326,7 @@ fn a_discarded_review_stays_discarded_if_another_book_has_a_review_of_the_same_w
             book: BookId(book),
             ..target()
         };
-        ReviewSave::new(target, 1, None, "Good.".into())
+        ReviewSave::new(&(place(), target), 1, None, "Good.".into())
     };
     let unsaved = UnsavedNotes::default();
     let look = |books: &[u64]| {
@@ -386,7 +395,7 @@ fn a_check_with_a_full_disk_gives_the_typed_review_to_the_library_or_says_that_i
             ..FullDisk::default()
         };
         let unsaved = UnsavedNotes::default();
-        let review = ReviewSave::new(target(), 1, Some("old".into()), "typed".into());
+        let review = ReviewSave::new(&key(), 1, Some("old".into()), "typed".into());
         let look = unsaved.typed_texts(|texts| {
             texts.review(review.clone());
             vec![review]
@@ -900,7 +909,7 @@ fn a_check_knows_that_the_user_saw_the_joined_note() {
 #[test]
 fn a_waiting_review_names_no_joined_note() {
     let unsaved = UnsavedNotes::default();
-    let review = |text: &str| ReviewSave::new(target(), 1, None, text.into());
+    let review = |text: &str| ReviewSave::new(&key(), 1, None, text.into());
     let typed = unsaved.typed_texts(|texts| {
         texts.review(review("one"));
         vec![review("one")]
@@ -1108,5 +1117,22 @@ fn a_check_gives_the_note_that_the_library_has_after_the_store() {
         let shown = unsaved.in_library(&checked.asked[0]).text;
         assert_eq!(shown.as_deref(), Some("other\n\ntyped"), "{page:?}");
         assert_eq!(shown, library.0.note(), "{page:?}");
+    }
+}
+
+#[test]
+fn the_reviews_of_one_book_on_two_computers_both_wait_at_the_end() {
+    let unsaved = UnsavedNotes::default();
+    let this = ryn_api::Computer::default();
+    let computers = [this, ryn_api::Computer::with_server("laptop")];
+    for (computer, text) in computers.iter().zip(["study", "laptop"]) {
+        let place = crate::failure::Place::Library(computer.clone(), target().library);
+        let old = Some("old".into());
+        unsaved.review(ReviewSave::new(&(place, target()), 1, old, text.into()));
+    }
+    let waiting = unsaved.stop_at_end(&Takes);
+    assert_eq!(texts(&waiting), [Some("study"), Some("laptop")]);
+    for (note, computer) in waiting.iter().zip(&computers) {
+        assert_eq!(note.computer, *computer);
     }
 }

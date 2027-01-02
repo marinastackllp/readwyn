@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use ryn_api::server::ChosenServer;
-use ryn_api::{ApiError, ApiResult};
+use ryn_api::{ApiError, ApiResult, Computer};
 
 use crate::wired::Wired;
 
@@ -12,7 +12,7 @@ use crate::wired::Wired;
 pub(crate) struct Place {
     pub(crate) wired: Option<Arc<Wired>>,
     pub(crate) offline: Option<PathBuf>,
-    pub(crate) computer: Option<String>,
+    pub(crate) computer: Computer,
 }
 
 /// The saved connection while it does not read. `place` stays empty if the user replaces it.
@@ -76,10 +76,11 @@ impl ChosenServer for Kept {
         work();
     }
 
-    fn computer(&self) -> Option<String> {
-        match self {
-            Kept::Known(place) => place.computer.clone(),
-            Kept::Unread(unread) => unread.place.get()?.computer.clone(),
-        }
+    fn computer(&self) -> Option<Computer> {
+        let place = match self {
+            Kept::Known(place) => place,
+            Kept::Unread(unread) => unread.place.get()?,
+        };
+        Some(place.computer.clone())
     }
 }

@@ -331,7 +331,7 @@ impl LibraryWindow {
         let store = request.store.clone();
         self.store_try_before_quit(cx, store, move |view, reply, cx| {
             match view.state.apply_health_fields_saved(&request, reply) {
-                FieldsSaved::Save(next) => view.save_health_fields(next, cx),
+                FieldsSaved::Save(next) => view.save_health_fields(*next, cx),
                 FieldsSaved::LoadHealth => view.load_health(cx),
                 FieldsSaved::Stale => {}
             }

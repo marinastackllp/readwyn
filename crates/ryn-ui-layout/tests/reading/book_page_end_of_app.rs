@@ -11,6 +11,7 @@ use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::book::{ReviewDraft, ReviewLine};
+use ryn_view::failure::Place;
 use ryn_view::reader::unsaved::UnsavedNotes;
 use ryn_view::state::{BookTab, Screen};
 
@@ -751,7 +752,9 @@ fn the_end_waits_for_the_store_of_a_review_that_runs() {
         disk: Mutex::default(),
     };
     let mut draft = ReviewDraft::default();
-    draft.load(Some(LibraryId("home".into())), BOOK, "");
+    let home = LibraryId("home".into());
+    let place = Place::Library(ryn_api::Computer::default(), home);
+    draft.load(Some(place), BOOK, "");
     let unsaved = UnsavedNotes::default();
     let one = unsaved.review(draft.save_request("one").expect("a changed review"));
     std::thread::scope(|scope| {

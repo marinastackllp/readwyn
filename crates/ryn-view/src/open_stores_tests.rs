@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use ryn_api::{BookId, HighlightColor, LibraryId};
+use ryn_api::{BookId, Computer, HighlightColor, LibraryId};
 
 use super::*;
 
@@ -148,8 +148,8 @@ impl ChosenServer for AfterSwitches {
         CALLED.set(None);
     }
 
-    fn computer(&self) -> Option<String> {
-        Some(self.0.to_string())
+    fn computer(&self) -> Option<Computer> {
+        Some(Computer::with_server(self.0.to_string()))
     }
 }
 
@@ -1008,8 +1008,8 @@ impl ChosenServer for OfComputer {
         work();
     }
 
-    fn computer(&self) -> Option<String> {
-        self.0.map(str::to_owned)
+    fn computer(&self) -> Option<Computer> {
+        self.0.map(Computer::with_server)
     }
 }
 

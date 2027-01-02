@@ -1,4 +1,5 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::mpsc::channel;
 use std::sync::{Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -7,8 +8,8 @@ use std::time::Duration;
 use gpui::{TestAppContext, WindowHandle};
 use ryn_api::server::ChosenServer;
 use ryn_api::{
-    BookId, ConnectedMacs, DeveloperKeyState, LibraryInfo, PartialBackend, ServiceInfo, ServiceKey,
-    Target,
+    BookId, ChangedNote, Computer, ConnectedMacs, DeveloperKeyState, HighlightChange, LibraryInfo,
+    PartialBackend, ServiceInfo, ServiceKey, Target,
 };
 use ryn_test_rules::waits::until_the_other_threads_wait;
 
@@ -30,14 +31,15 @@ impl ChosenServer for Kept {
         KEPT.set(before);
     }
 
-    fn computer(&self) -> Option<String> {
-        Some(self.0.into())
+    fn computer(&self) -> Option<Computer> {
+        Some((&TwoServers::connection_to(self.0)).into())
     }
 }
 
 #[derive(Default)]
 struct State {
     is_here: bool,
+    next_read_waits: bool,
     first_may_end: bool,
     calls: Vec<String>,
 }
@@ -67,12 +69,16 @@ impl TwoServers {
 
     fn first_change(&self, change: impl std::fmt::Display) -> ApiResult<()> {
         self.call(change)?;
+        self.wait_for_go_on();
+        Ok(())
+    }
+
+    fn wait_for_go_on(&self) {
         let state = self.state.lock().unwrap();
         let wait = self
             .changed
             .wait_timeout_while(state, LONG, |state| !state.first_may_end);
         drop(wait.unwrap());
-        Ok(())
     }
 
     fn go_on(&self) {
@@ -85,7 +91,11 @@ impl TwoServers {
     }
 
     fn shown(&self) -> Connection {
-        if self.state.lock().unwrap().is_here {
+        Self::connection_to(self.now())
+    }
+
+    fn connection_to(server: &str) -> Connection {
+        if server == "here" {
             return Connection::this_mac("Here");
         }
         Connection {
@@ -112,7 +122,11 @@ impl PartialBackend for TwoServers {
     }
 
     fn connection(&self) -> ApiResult<Connection> {
-        Ok(self.shown())
+        let shown = self.shown();
+        if std::mem::take(&mut self.state.lock().unwrap().next_read_waits) {
+            self.wait_for_go_on();
+        }
+        Ok(shown)
     }
 
     fn use_this_mac(&self) -> ApiResult<Connection> {
@@ -156,6 +170,22 @@ impl PartialBackend for TwoServers {
 
     fn set_on_device_connect(&self, action: OnDeviceConnect) -> ApiResult<()> {
         self.call(format!("{action:?}"))
+    }
+
+    fn computer_of_calls(&self) -> Option<Computer> {
+        let server = KEPT.get().unwrap_or_else(|| self.now());
+        Some((&Self::connection_to(server)).into())
+    }
+
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<ChangedNote> {
+        self.call("a note")?;
+        Ok(change.changed(None))
     }
 
     fn set_rating(&self, _: &LibraryId, _: BookId, rating: Option<u8>) -> ApiResult<()> {
@@ -237,6 +267,21 @@ impl App {
                 return;
             }
         }
+    }
+
+    fn connections_from_now(&mut self) -> Rc<RefCell<Vec<Connection>>> {
+        let told = Rc::<RefCell<Vec<_>>>::default();
+        let to_windows = told.clone();
+        self.cx.update(|cx| {
+            let hub = shared::hub(cx);
+            let keep = move |_, change: &shared::Change, _: &mut gpui::App| {
+                if let shared::Change::Connection(connection) = change {
+                    to_windows.borrow_mut().push(connection.clone());
+                }
+            };
+            cx.subscribe(&hub, keep).detach();
+        });
+        told
     }
 
     fn end(&mut self) -> Vec<String> {
@@ -509,4 +554,81 @@ fn the_end_of_the_app_does_a_call_of_the_library_window_that_did_not_run() {
             assert_eq!(app.backend.calls(), [stored], "quit: {quit}");
         }
     }
+}
+
+type Read = fn(&mut SettingsWindow, &mut Context<SettingsWindow>);
+
+const READS: [Read; 2] = [
+    SettingsWindow::load_connection,
+    SettingsWindow::load_devices,
+];
+
+#[test]
+fn a_text_typed_after_only_the_settings_read_the_connection_is_for_its_computer() {
+    ryn_test_rules::own_process!();
+    for read in READS {
+        let mut app = App::new();
+        app.backend.state.lock().unwrap().is_here = true;
+        app.in_settings(|v, _, cx| read(v, cx));
+        app.run();
+        let backend = app.backend.clone();
+        app.in_main(|v, cx| {
+            assert_eq!(v.state.server.computer(), Computer::default());
+            let target = ryn_view::book::BookTarget {
+                library: LibraryId("home".into()),
+                book: BookId(1),
+            };
+            let change = HighlightChange::note(Some("typed".into()));
+            let id = "highlight".into();
+            let edit = ryn_view::book::NoteEdit { id, change };
+            let note = shared::unsaved_notes(cx).book_page_note(target, edit, Some(None));
+            assert!(note.run(backend.as_ref()).unwrap().is_some());
+        });
+        assert_eq!(app.end(), ["a note on here"]);
+    }
+}
+
+fn a_connection_read_before_a_switch_does_not_show_after_it(read: impl Fn(&mut App)) {
+    for switch in SWITCHES {
+        let mut app = App::new();
+        app.backend.state.lock().unwrap().next_read_waits = true;
+        read(&mut app);
+        switch(&mut app);
+        app.run();
+        let told = app.connections_from_now();
+        app.end();
+        let here = Connection::this_mac("Here");
+        assert!(told.borrow().iter().all(|one| *one == here), "{told:?}");
+        app.in_settings(|v, _, _| assert_eq!(v.state.connection, here));
+        app.in_main(|v, _| assert_eq!(v.state.server.connection, here));
+    }
+}
+
+#[test]
+fn a_connection_that_settings_read_before_a_switch_does_not_show_after_it() {
+    ryn_test_rules::own_process!();
+    a_connection_read_before_a_switch_does_not_show_after_it(|app| {
+        app.in_settings(|v, _, cx| v.load_connection(cx));
+        app.run();
+    });
+}
+
+#[test]
+fn a_connection_that_the_devices_tab_read_before_a_switch_does_not_show_after_it() {
+    ryn_test_rules::own_process!();
+    a_connection_read_before_a_switch_does_not_show_after_it(|app| {
+        app.in_settings(|v, _, cx| v.load_devices(cx));
+        app.run();
+    });
+}
+
+#[test]
+fn a_connection_that_the_library_window_read_before_a_switch_does_not_show_after_it() {
+    ryn_test_rules::own_process!();
+    a_connection_read_before_a_switch_does_not_show_after_it(|app| {
+        while app.backend.state.lock().unwrap().next_read_waits {
+            app.cx.dispatcher.advance_clock_to_next_delayed();
+            app.run();
+        }
+    });
 }

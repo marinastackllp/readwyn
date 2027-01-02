@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::health::{Check, FixRequest};
 use ryn_api::{
-    ApiError, BookId, Connection, CrashReport, ErrorMark, JobId, Level, LibraryId, QueuedBookKey,
-    Script, SyncDirection, UpdateNotice,
+    ApiError, BookId, Computer, Connection, CrashReport, ErrorMark, JobId, Level, LibraryId,
+    QueuedBookKey, Script, SyncDirection, UpdateNotice,
 };
 use ryn_library3d::Tier;
 
@@ -36,21 +36,6 @@ pub fn already_said(message: &str) -> String {
 /// Three long failures already fill more than half of a window that is 400 px high.
 const MAX_SHOWN: usize = 3;
 
-/// The computer that the calls for a library go to.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Computer(Option<String>);
-
-impl From<&Connection> for Computer {
-    fn from(connection: &Connection) -> Self {
-        Self(match &connection.target {
-            ryn_api::Target::AnotherMac { address } if connection.shows_another_mac() => {
-                Some(address.clone())
-            }
-            _ => None,
-        })
-    }
-}
-
 /// Where a change goes. Two computers can have equal ids of libraries, books, and e-readers: a copy
 /// of the data of one computer can be on the other one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -68,6 +53,13 @@ impl Place {
 
     pub fn library(connection: &Connection, library: &LibraryId) -> Self {
         Self::Library(connection.into(), library.clone())
+    }
+
+    pub fn of_library(&self) -> Option<(&Computer, &LibraryId)> {
+        match self {
+            Self::Library(computer, library) => Some((computer, library)),
+            Self::App | Self::Computer(_) => None,
+        }
     }
 }
 

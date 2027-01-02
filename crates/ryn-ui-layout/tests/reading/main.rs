@@ -89,3 +89,4 @@ mod second_tries_of_starts;
 mod speech_of_a_word;
 mod stats;
 mod switch_with_unsaved_details;
+mod typed_for_another_computer;

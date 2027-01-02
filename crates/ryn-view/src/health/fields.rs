@@ -24,7 +24,7 @@ pub(super) struct FieldsSave {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum FieldsSaved {
-    Save(SaveFieldsRequest),
+    Save(Box<SaveFieldsRequest>),
     LoadHealth,
     Stale,
 }
@@ -70,7 +70,7 @@ impl ViewState {
                     &asked.before
                 };
                 next.before = held.clone();
-                return FieldsSaved::Save(self.begin_save_fields(next));
+                return FieldsSaved::Save(Box::new(self.begin_save_fields(next)));
             }
             next.store.drop_if_not_begun();
         }

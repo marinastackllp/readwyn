@@ -1,4 +1,4 @@
-use ryn_api::WaitingNote;
+use ryn_api::{Computer, WaitingNote};
 use ryn_view::book::{BookTarget, TypedNote};
 use ryn_view::reader::unsaved::{Checked, NoteStore, Page, UnsavedNotes};
 
@@ -6,6 +6,7 @@ use super::actions::{DialogItem, NoteEditor};
 use crate::window::prelude::*;
 
 pub(crate) struct LeftEditor {
+    computer: Computer,
     target: BookTarget,
     id: String,
     /// `None`: the user emptied the field, or did not change the stored note.
@@ -32,6 +33,7 @@ impl LibraryWindow {
                 let opened = editor.opened.as_ref();
                 let annotation = self.state.book.dialog_annotation(index)?;
                 Some(LeftEditor {
+                    computer: editor.computer.clone(),
                     target: target.clone(),
                     id: annotation.id.clone(),
                     shown: annotation.note.clone(),
@@ -53,6 +55,7 @@ impl LibraryWindow {
         editors
             .into_iter()
             .filter_map(|editor| {
+                let unsaved = unsaved.of_computer(editor.computer);
                 if let Some(note) = editor.typed {
                     let edit = note.edit();
                     let store = unsaved.book_page_note(note.target, edit, editor.opened);
@@ -152,8 +155,8 @@ impl LibraryWindow {
     ) {
         let field = self.inputs.review.read(cx).text();
         let (ended, had_review) = self.state.book.apply_check_of_quit(checked, &field);
-        for (target, ended) in ended {
-            self.review_ended(&target, ended, cx);
+        for (saved, ended) in ended {
+            self.review_ended(&saved, ended, cx);
         }
         if had_review {
             self.review_changed(cx);
@@ -166,7 +169,9 @@ impl LibraryWindow {
                 library: note.library.clone(),
                 book: note.book,
             };
-            if page == Page::Book && self.state.highlight_target().as_ref() == Some(&target) {
+            let is_shown = self.state.highlight_target().as_ref() == Some(&target)
+                && self.state.server.computer() == note.computer;
+            if page == Page::Book && is_shown {
                 if let Some((editor, row)) = self.close_stored_editor(id, text, cx) {
                     if editor.input.focus_handle(cx).is_focused(window) {
                         window.focus(&row);
@@ -195,6 +200,15 @@ impl LibraryWindow {
     pub(crate) fn leave_highlights(&mut self, cx: &mut Context<Self>) {
         let notes = self.typed_notes(cx);
         self.annotations = None;
+        self.store_typed_notes(notes, cx);
+    }
+
+    /// The page of the next computer must not show a text that the user typed for this one.
+    pub(crate) fn leave_note_fields(&mut self, cx: &mut Context<Self>) {
+        let notes = self.typed_notes(cx);
+        for item in self.annotations.iter_mut().flat_map(|d| &mut d.items) {
+            item.editing = None;
+        }
         self.store_typed_notes(notes, cx);
     }
 
