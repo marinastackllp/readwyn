@@ -218,6 +218,7 @@ core-health-title-needed = un libro necesita un título
 core-first-library = Mi biblioteca
 core-library-exists = Ya existe una biblioteca llamada “{ $name }”.
 core-library-newer = Una versión más reciente de { -brand-name } creó esta biblioteca. Actualiza { -brand-name } para abrirla.
+core-library-damaged = Esta biblioteca está dañada y { -brand-name } no puede leerla. Restaura su carpeta desde una copia de seguridad o abre otra biblioteca.
 core-library-unread = { -brand-name } no puede leer la biblioteca “{ $name }” de su lista de bibliotecas. Puede que una versión más reciente de { -brand-name } haya escrito la entrada, o que la lista esté dañada. { -brand-name } deja la entrada como está y abre las demás bibliotecas.
 core-library-unread-nameless = { -brand-name } no puede leer una biblioteca de su lista de bibliotecas. Puede que una versión más reciente de { -brand-name } haya escrito la entrada, o que la lista esté dañada. { -brand-name } deja la entrada como está y abre las demás bibliotecas.
 core-file-unreadable = { -brand-name } no puede leer { $what ->

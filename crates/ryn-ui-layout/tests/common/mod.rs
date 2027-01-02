@@ -723,7 +723,7 @@ impl Fake {
     fn can_read(&self, library: &LibraryId) -> ApiResult<()> {
         match &self.unreadable_library {
             Some(unreadable) if unreadable == library => {
-                Err(ApiError::other("The disk is not connected."))
+                Err(ApiError::other(ryn_text::text!("core-library-damaged")))
             }
             _ => Ok(()),
         }

@@ -29,7 +29,7 @@ fn a_damaged_mark_of_a_compaction_shows_no_path_and_no_words_of_the_parser() {
     std::fs::write(log.join("compaction.commit"), b"{\"seq\": bad").unwrap();
     env.restart();
     let error = env.core.list_books(&library, &BookQuery::default());
-    assert_eq!(error.unwrap_err().message, text!("fault-file-failed"));
+    assert_eq!(error.unwrap_err().message, text!("core-library-damaged"));
 }
 
 #[test]

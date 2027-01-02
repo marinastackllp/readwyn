@@ -162,11 +162,7 @@ impl Store {
         person: &str,
     ) -> Result<Store, StoreError> {
         crate::log::make_folder(data_dir)?;
-        // Before the sweep: it would remove the new segments of a compaction that stopped after its
-        // commit point.
         let finished = finish_compaction(&data_dir.join("log"))?;
-        ryn_api::fs_temp::sweep(data_dir);
-        ryn_api::fs_temp::sweep(&data_dir.join("log"));
         let log_root = data_dir.join("log");
         let (cache, fresh) = Cache::open(cache_path)?;
         #[cfg(test)]
@@ -233,6 +229,9 @@ impl Store {
                 std::io::Error::from(std::io::ErrorKind::NotFound),
             ));
         }
+        // At the end: an open that fails leaves each file of a damaged library as it is.
+        ryn_api::fs_temp::sweep(data_dir);
+        ryn_api::fs_temp::sweep(&log_root);
         Ok(store)
     }
 
@@ -843,10 +842,14 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
                 file.display()
             ))
         })?;
+    let renames: Vec<_> = renames.into_iter().filter(|(t, _)| t.exists()).collect();
+    // The log as it is after the renames: a damaged library keeps each of its files.
+    let mut after = plain_segments(log_root)?;
+    after.retain(|path| renames.iter().all(|(_, segment)| segment != path));
+    after.extend(renames.iter().map(|(temp, _)| temp.clone()));
+    log::check_reads(&after)?;
     for (temp, segment) in renames {
-        if temp.exists() {
-            ryn_api::fs_retry::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
-        }
+        ryn_api::fs_retry::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
     }
     sync_dir(log_root)?;
     Ok(Some(commit))
@@ -1007,6 +1010,10 @@ mod failed_rebuild_tests;
 #[cfg(test)]
 #[path = "store_damaged_cache_tests.rs"]
 mod damaged_cache_tests;
+
+#[cfg(test)]
+#[path = "store_damaged_log_tests.rs"]
+mod damaged_log_tests;
 
 #[cfg(test)]
 pub(crate) mod during_open {

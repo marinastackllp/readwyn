@@ -26,6 +26,7 @@ A library is a data folder. Its append-only log is the source of truth, its blob
 
 - Each change of user data must survive a full disk, a power loss, a lost network, a pulled cable, or a clock jump. After the fault, the data (books, highlights, progress, ratings, settings, shared libraries) is entirely in the old state or entirely in the new state. A partial or empty state is a fault of Readwyn.
 - If a fault interrupts a step, Readwyn must complete or roll back that step at the next start or when the fault ends, and must not ask the user. An interrupted download must continue from the bytes that it has. An interrupted sync must run again.
+- A library is damaged if its log does not read: a record that is not the last one of its file, or the commit file of a compaction. The app shows `core-library-damaged` (the owner, 2026-12-31), and an open must change no file of that library. The app repairs a broken last record and the cache by itself, and shows no message for them.
 - Code that handles a fault must not make it worse. Never retry without a wait, never let retries use up the disk, and never delete data to get free space on a full disk.
 - If new code writes data of the user, create missing folders with `ryn_api::fs_temp::make_folders` or `ryn_host::config::make_folders`, never with `create_dir_all`. The `levels` value covers only the folders that belong to that data, not the app folder or a library folder above them. Otherwise a disk that left or a folder that the user moved gets an empty double, and the data splits. No check finds a wrong call.
 

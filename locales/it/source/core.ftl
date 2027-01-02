@@ -213,6 +213,7 @@ core-health-title-needed = a book needs a title
 core-first-library = My library
 core-library-exists = A library named “{ $name }” exists already.
 core-library-newer = A newer version of { -brand-name } made this library. Update { -brand-name } to open it.
+core-library-damaged = This library is damaged, and { -brand-name } can’t read it. Restore its folder from a backup, or open another library.
 core-library-unread = { -brand-name } can’t read the library “{ $name }” in its list of libraries. A newer version of { -brand-name } may have written it, or the list is damaged. { -brand-name } keeps it as it is, and opens the other libraries.
 core-library-unread-nameless = { -brand-name } can’t read a library in its list of libraries. A newer version of { -brand-name } may have written it, or the list is damaged. { -brand-name } keeps it as it is, and opens the other libraries.
 core-file-unreadable = { -brand-name } can’t read { $what ->

@@ -315,6 +315,11 @@ core-library-exists = A library named “{ $name }” exists already.
 # A library whose library.json has a higher format than this version knows: a newer
 # version of the app made it. The library does not open.
 core-library-newer = A newer version of { -brand-name } made this library. Update { -brand-name } to open it.
+# A library whose records are damaged: it does not open, and the app changes nothing in it. The
+# library window shows it after library-list-not-updated, and Settings › Libraries shows it in the
+# row of the library. The folder is the one that settings-libraries-show-in-finder shows. The
+# library can be on another device.
+core-library-damaged = This library is damaged, and { -brand-name } can’t read it. Restore its folder from a backup, or open another library.
 # An entry of the list of the libraries that does not read: a newer version of the app wrote
 # it, or the list is damaged. The library does not open, the other libraries open, and the
 # list keeps the entry. Settings › Libraries shows it under the list

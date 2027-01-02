@@ -213,6 +213,7 @@ core-health-title-needed = een boek heeft een titel nodig
 core-first-library = Mijn bibliotheek
 core-library-exists = Er bestaat al een bibliotheek met de naam ‘{ $name }’.
 core-library-newer = Een nieuwere versie van { -brand-name } heeft deze bibliotheek gemaakt. Werk { -brand-name } bij om de bibliotheek te openen.
+core-library-damaged = Deze bibliotheek is beschadigd en { -brand-name } kan deze niet lezen. Zet de map van de bibliotheek terug vanuit een reservekopie, of open een andere bibliotheek.
 core-library-unread = { -brand-name } kan de bibliotheek ‘{ $name }’ in zijn lijst met bibliotheken niet lezen. Misschien heeft een nieuwere versie van { -brand-name } het item geschreven, of de lijst is beschadigd. { -brand-name } laat het item zoals het is en opent de andere bibliotheken.
 core-library-unread-nameless = { -brand-name } kan een bibliotheek in zijn lijst met bibliotheken niet lezen. Misschien heeft een nieuwere versie van { -brand-name } het item geschreven, of de lijst is beschadigd. { -brand-name } laat het item zoals het is en opent de andere bibliotheken.
 core-file-unreadable = { -brand-name } kan { $what ->

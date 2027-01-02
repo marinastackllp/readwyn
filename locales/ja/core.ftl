@@ -208,6 +208,7 @@ core-health-title-needed = 本にはタイトルが必要です
 core-first-library = マイライブラリ
 core-library-exists = 「{ $name }」という名前のライブラリがすでにあります。
 core-library-newer = このライブラリは新しいバージョンの{ -brand-name }で作成されました。開くには{ -brand-name }をアップデートしてください。
+core-library-damaged = このライブラリは破損しているため、{ -brand-name }で読み込めません。バックアップからライブラリのフォルダーを復元するか、別のライブラリを開いてください。
 core-library-unread = { -brand-name }は、ライブラリのリストにある「{ $name }」を読み取れません。新しいバージョンの{ -brand-name }が書き込んだか、リストが壊れている可能性があります。{ -brand-name }はこの項目をそのまま残し、ほかのライブラリを開きます。
 core-library-unread-nameless = { -brand-name }は、ライブラリのリストにあるライブラリの1つを読み取れません。新しいバージョンの{ -brand-name }が書き込んだか、リストが壊れている可能性があります。{ -brand-name }はこの項目をそのまま残し、ほかのライブラリを開きます。
 core-file-unreadable = { -brand-name }は{ $what ->

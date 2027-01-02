@@ -568,7 +568,7 @@ pub(crate) fn open_log_file(path: &Path) -> Result<(File, u64), StoreError> {
 }
 
 pub fn list_segments(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {
-    Ok(segment_files(log_root)?.0)
+    Ok(list(log_root)?.paths)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -688,6 +688,10 @@ where
     each(paths, |index| {
         read_segment(paths[index].as_ref()).map(|s| keep(index, s))
     })
+}
+
+pub(crate) fn check_reads(paths: &[PathBuf]) -> Result<(), StoreError> {
+    read_each(paths, |_, _| ()).map(drop)
 }
 
 /// Without the damaged lines, and without a segment that does not read.

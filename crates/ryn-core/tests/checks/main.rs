@@ -25,6 +25,7 @@ mod conversion;
 mod covers;
 mod covers_regular_files_only;
 mod damaged_files_show_plain_words;
+mod damaged_library;
 mod details;
 mod device_import;
 mod device_of_the_alert;
