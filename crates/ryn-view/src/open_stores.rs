@@ -92,6 +92,40 @@ impl Thing {
         }
     }
 
+    /// It stays on this computer, whatever server has the libraries.
+    fn is_of_this_computer(&self) -> bool {
+        match self {
+            Thing::DeviceOptions(_)
+            | Thing::Fonts
+            | Thing::ListenSpeed
+            | Thing::Audiobook
+            | Thing::Language
+            | Thing::ScriptFont(_)
+            | Thing::Speech
+            | Thing::Materials
+            | Thing::FolderAccess
+            | Thing::Server => true,
+            Thing::Field(_)
+            | Thing::Highlight(_)
+            | Thing::HighlightColour(_)
+            | Thing::HighlightNote(_)
+            | Thing::Mark
+            | Thing::Cover
+            | Thing::Found(_)
+            | Thing::Fix(_)
+            | Thing::Voice
+            | Thing::NotDuplicates
+            | Thing::Finding(_)
+            | Thing::WholeBook
+            | Thing::EachShelf
+            | Thing::Word(_)
+            | Thing::HealthFields
+            | Thing::DeviceName(_)
+            | Thing::Service(_)
+            | Thing::LibraryNames => false,
+        }
+    }
+
     fn touches(&self, other: &Thing) -> bool {
         self.is_part_of(other) || other.is_part_of(self)
     }
@@ -299,19 +333,24 @@ impl Touched {
         of_books || self.of_all.iter().any(is_it)
     }
 
-    fn touches(&self, other: &Self) -> bool {
+    fn touches(&self, other: &Self, counts: impl Fn(&Thing) -> bool) -> bool {
         let (few, many) = if self.of_books.len() < other.of_books.len() {
             (self, other)
         } else {
             (other, self)
         };
-        let is_in_many = |(book, thing): (_, &Thing)| many.has(book, |one| one.touches(thing));
+        let is_in_many = |(book, thing): (_, &Thing)| {
+            many.has(book, |one| {
+                one.touches(thing) && (counts(one) || counts(thing))
+            })
+        };
         self.library == other.library && few.things().any(is_in_many)
     }
 
-    fn writes_all_of(&self, older: &Self) -> bool {
-        let is_written =
-            |(book, thing): (_, &Thing)| self.has(book, |newer| thing.is_written_by(newer));
+    fn writes_all_of(&self, older: &Self, counts: impl Fn(&Thing) -> bool) -> bool {
+        let is_written = |(book, thing): (_, &Thing)| {
+            counts(thing) && self.has(book, |newer| thing.is_written_by(newer))
+        };
         self.library == older.library && older.things().all(is_written)
     }
 
@@ -374,6 +413,16 @@ impl Open {
         self.is_let_go || (self.is_passed && !self.waits())
     }
 
+    /// `None`: not known yet.
+    fn has_server_of(&self, other: &Open) -> Option<bool> {
+        match (&self.server, &other.server) {
+            // The backend has only one server.
+            (None, None) => Some(true),
+            (Some(one), Some(other)) => Some(one.computer()? == other.computer()?),
+            _ => None,
+        }
+    }
+
     fn has_limit(&self) -> bool {
         matches!(
             self.at_end,
@@ -398,6 +447,10 @@ struct Older {
     id: u64,
     hold: Hold,
     is_written_again: bool,
+    /// Two computers can have a copy of one library. If the two changes go to different computers,
+    /// only the things that stay on this one count.
+    holds_here: bool,
+    is_written_here: bool,
 }
 
 struct List {
@@ -432,7 +485,7 @@ impl List {
         let older = self
             .open
             .iter()
-            .filter(|older| touched.touches(&older.touched));
+            .filter(|older| touched.touches(&older.touched, |_| true));
         let older = older.map(|older| Older {
             id: older.id,
             hold: if is_of_fields && older.touched.is_of_fields() {
@@ -440,7 +493,9 @@ impl List {
             } else {
                 Hold::UntilItHangs
             },
-            is_written_again: touched.writes_all_of(&older.touched),
+            is_written_again: touched.writes_all_of(&older.touched, |_| true),
+            holds_here: touched.touches(&older.touched, Thing::is_of_this_computer),
+            is_written_here: touched.writes_all_of(&older.touched, Thing::is_of_this_computer),
         });
         let waits_for = older.collect();
         self.open.push(Open {
@@ -468,6 +523,7 @@ impl List {
         let in_turn = matches!(newer.at_end, AtEnd::InTurn | AtEnd::Switch);
         let in_turn = in_turn && older.at_end == newer.at_end;
         let hold = newer.waits_for.iter().find(|one| one.id == older.id);
+        let hold = hold.filter(|one| one.holds_here || newer.has_server_of(older) != Some(false));
         let in_turn = (by == RunBy::End && in_turn).then_some(Hold::UntilItHangs);
         hold.map(|older| older.hold).or(in_turn)
     }
@@ -660,7 +716,7 @@ impl List {
             return None;
         };
         newer.is_passed = false;
-        let (id, mut server) = (newer.id, newer.server.take());
+        let (id, mut server) = (newer.id, newer.server.clone());
         if newer.at_end == AtEnd::Switch {
             self.switches += 1;
             self.left = self.left.take().or(server.take());
@@ -691,8 +747,13 @@ impl List {
             return;
         };
         for older in &mut self.open {
-            let mut written = ended.waits_for.iter().filter(|one| one.is_written_again);
-            older.is_let_go |= written.any(|one| one.id == older.id);
+            let is_same = ended.has_server_of(older) == Some(true);
+            let is_written = |one: &Older| match is_same {
+                true => one.is_written_again,
+                false => one.is_written_here,
+            };
+            let mut waited = ended.waits_for.iter();
+            older.is_let_go |= waited.any(|one| one.id == older.id && is_written(one));
         }
         if patience == self.limit && ended.at_end != AtEnd::Last {
             self.last_end = self.last_end.map(|_| now);
