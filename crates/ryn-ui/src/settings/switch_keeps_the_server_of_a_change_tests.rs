@@ -607,12 +607,19 @@ fn a_connection_read_before_a_switch_does_not_show_after_it(read: impl Fn(&mut A
 #[test]
 fn a_connection_that_settings_read_before_a_switch_does_not_show_after_it() {
     ryn_test_rules::own_process!();
-    for read in READS {
-        a_connection_read_before_a_switch_does_not_show_after_it(|app| {
-            app.in_settings(|v, _, cx| read(v, cx));
-            app.run();
-        });
-    }
+    a_connection_read_before_a_switch_does_not_show_after_it(|app| {
+        app.in_settings(|v, _, cx| v.load_connection(cx));
+        app.run();
+    });
+}
+
+#[test]
+fn a_connection_that_the_devices_tab_read_before_a_switch_does_not_show_after_it() {
+    ryn_test_rules::own_process!();
+    a_connection_read_before_a_switch_does_not_show_after_it(|app| {
+        app.in_settings(|v, _, cx| v.load_devices(cx));
+        app.run();
+    });
 }
 
 #[test]

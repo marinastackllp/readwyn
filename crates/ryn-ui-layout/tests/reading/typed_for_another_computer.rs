@@ -112,7 +112,7 @@ impl Both {
     /// Only the regular check of the library window finds the new connection.
     fn is_connected(&self, which: Which, vcx: &mut VisualTestContext) {
         *self.shown.lock().unwrap() = which;
-        wait(vcx);
+        run_for(3, vcx);
     }
 
     fn open<'a>(
@@ -214,7 +214,11 @@ fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: 
 
 /// Longer than the wait before a save, and than the wait before the next try.
 fn wait(vcx: &mut VisualTestContext) {
-    for _ in 0..40 {
+    run_for(40, vcx);
+}
+
+fn run_for(seconds: u32, vcx: &mut VisualTestContext) {
+    for _ in 0..seconds {
         vcx.executor().advance_clock(Duration::from_secs(1));
         vcx.run_until_parked();
     }
@@ -228,68 +232,82 @@ fn field(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> (String, 
     })
 }
 
+fn a_review_waits_for_its_computer(leaves_the_book: bool) {
+    let both = Both::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = both.open(&mut cx);
+    both.goes_away(Study, true);
+    show(&view, vcx, BOOK);
+    type_review(&view, vcx, TYPED);
+    wait(vcx);
+    let not_saved = (TYPED.to_owned(), ReviewLine::NotSaved);
+    assert_eq!(field(&view, vcx), not_saved);
+    if leaves_the_book {
+        show(&view, vcx, OTHER_BOOK);
+    }
+
+    both.connect(Laptop, vcx);
+    wait(vcx);
+    let of_the_laptop = both.review_on(Laptop);
+    assert_eq!(
+        of_the_laptop.as_deref(),
+        Some(OF_THE_LAPTOP),
+        "{leaves_the_book}"
+    );
+    show(&view, vcx, BOOK);
+    wait(vcx);
+    let saved = (OF_THE_LAPTOP.to_owned(), ReviewLine::Saved);
+    assert_eq!(field(&view, vcx), saved, "{leaves_the_book}");
+    type_review(&view, vcx, "New on the laptop.");
+    wait(vcx);
+    let of_the_laptop = both.review_on(Laptop);
+    assert_eq!(of_the_laptop.as_deref(), Some("New on the laptop."));
+    assert_eq!(both.review_on(Study), None);
+
+    both.goes_away(Study, false);
+    both.connect(Study, vcx);
+    show(&view, vcx, BOOK);
+    assert_eq!(field(&view, vcx).0, TYPED, "{leaves_the_book}");
+    wait(vcx);
+    assert_eq!(field(&view, vcx), (TYPED.to_owned(), ReviewLine::Saved));
+    assert_eq!(both.review_on(Study).as_deref(), Some(TYPED));
+    let of_the_laptop = both.review_on(Laptop);
+    assert_eq!(of_the_laptop.as_deref(), Some("New on the laptop."));
+}
+
 #[test]
 fn a_review_that_one_computer_did_not_take_waits_for_that_computer() {
-    for leaves_the_book in [false, true] {
-        let both = Both::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = both.open(&mut cx);
-        both.goes_away(Study, true);
-        show(&view, vcx, BOOK);
-        type_review(&view, vcx, TYPED);
-        wait(vcx);
-        let not_saved = (TYPED.to_owned(), ReviewLine::NotSaved);
-        assert_eq!(field(&view, vcx), not_saved);
-        if leaves_the_book {
-            show(&view, vcx, OTHER_BOOK);
-        }
+    a_review_waits_for_its_computer(false);
+}
 
-        both.connect(Laptop, vcx);
-        wait(vcx);
-        let of_the_laptop = both.review_on(Laptop);
-        assert_eq!(
-            of_the_laptop.as_deref(),
-            Some(OF_THE_LAPTOP),
-            "{leaves_the_book}"
-        );
-        show(&view, vcx, BOOK);
-        wait(vcx);
-        let saved = (OF_THE_LAPTOP.to_owned(), ReviewLine::Saved);
-        assert_eq!(field(&view, vcx), saved, "{leaves_the_book}");
-        type_review(&view, vcx, "New on the laptop.");
-        wait(vcx);
-        let of_the_laptop = both.review_on(Laptop);
-        assert_eq!(of_the_laptop.as_deref(), Some("New on the laptop."));
-        assert_eq!(both.review_on(Study), None);
+#[test]
+fn a_review_of_a_book_that_the_user_left_waits_for_its_computer() {
+    a_review_waits_for_its_computer(true);
+}
 
-        both.goes_away(Study, false);
-        both.connect(Study, vcx);
-        show(&view, vcx, BOOK);
-        assert_eq!(field(&view, vcx).0, TYPED, "{leaves_the_book}");
-        wait(vcx);
-        assert_eq!(field(&view, vcx), (TYPED.to_owned(), ReviewLine::Saved));
-        assert_eq!(both.review_on(Study).as_deref(), Some(TYPED));
-        let of_the_laptop = both.review_on(Laptop);
-        assert_eq!(of_the_laptop.as_deref(), Some("New on the laptop."));
-    }
+fn a_review_typed_just_before_a_switch_stays_with_its_computer(switch: Switch) {
+    let both = Both::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = both.open(&mut cx);
+    show(&view, vcx, BOOK);
+    type_review(&view, vcx, TYPED);
+    switch(&both, Laptop, vcx);
+    wait(vcx);
+    assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
+    switch(&both, Study, vcx);
+    wait(vcx);
+    assert_eq!(both.review_on(Study).as_deref(), Some(TYPED));
+    assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
 }
 
 #[test]
 fn a_review_typed_just_before_the_switch_does_not_go_to_the_other_computer() {
-    for switch in [Both::connect as Switch, Both::is_connected] {
-        let both = Both::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = both.open(&mut cx);
-        show(&view, vcx, BOOK);
-        type_review(&view, vcx, TYPED);
-        switch(&both, Laptop, vcx);
-        wait(vcx);
-        assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
-        switch(&both, Study, vcx);
-        wait(vcx);
-        assert_eq!(both.review_on(Study).as_deref(), Some(TYPED));
-        assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
-    }
+    a_review_typed_just_before_a_switch_stays_with_its_computer(Both::connect);
+}
+
+#[test]
+fn a_review_typed_just_before_a_check_finds_another_computer_does_not_go_to_it() {
+    a_review_typed_just_before_a_switch_stays_with_its_computer(Both::is_connected);
 }
 
 #[test]
@@ -335,11 +353,9 @@ fn note_field(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Opti
 
 type Switch = fn(&Both, Which, &mut VisualTestContext);
 
-const SWITCHES: [(Switch, Which, Which); 3] = [
-    (Both::connect, Study, Laptop),
-    (Both::is_connected, Study, Laptop),
-    (Both::is_connected, Laptop, Study),
-];
+const USUAL: (Switch, Which, Which) = (Both::connect, Study, Laptop);
+const FINDS_LAPTOP: (Switch, Which, Which) = (Both::is_connected, Study, Laptop);
+const FINDS_STUDY: (Switch, Which, Which) = (Both::is_connected, Laptop, Study);
 
 /// `saves`: `from` refused the note. Else the field is still open at the switch.
 fn type_a_note_and_switch(
@@ -375,44 +391,113 @@ fn take_a_new_note(
     assert_eq!(both.note_on(which).as_deref(), Some("The other note."));
 }
 
+fn a_note_waits_for_its_computer((switch, from, to): (Switch, Which, Which), saves: bool) {
+    let both = Both::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = both.open(&mut cx);
+    type_a_note_and_switch(&both, &view, vcx, (switch, from, to), saves);
+    take_a_new_note(&both, &view, vcx, to);
+
+    both.goes_away(from, false);
+    switch(&both, from, vcx);
+    show_highlights(&view, vcx);
+    assert_eq!(note_field(&view, vcx).as_deref(), Some(TYPED), "{saves}");
+    save_note(&view, vcx);
+    assert_eq!(both.note_on(from).as_deref(), Some(TYPED), "{saves}");
+    assert_eq!(both.note_on(to).as_deref(), Some("The other note."));
+}
+
 #[test]
 fn a_note_that_one_computer_did_not_take_waits_for_that_computer() {
-    for (switch, from, to) in SWITCHES {
-        for saves in [true, false] {
-            let both = Both::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = both.open(&mut cx);
-            type_a_note_and_switch(&both, &view, vcx, (switch, from, to), saves);
-            take_a_new_note(&both, &view, vcx, to);
+    a_note_waits_for_its_computer(USUAL, true);
+}
 
-            both.goes_away(from, false);
-            switch(&both, from, vcx);
-            show_highlights(&view, vcx);
-            assert_eq!(note_field(&view, vcx).as_deref(), Some(TYPED), "{saves}");
-            save_note(&view, vcx);
-            assert_eq!(both.note_on(from).as_deref(), Some(TYPED), "{saves}");
-            assert_eq!(both.note_on(to).as_deref(), Some("The other note."));
-        }
+#[test]
+fn an_open_note_waits_for_its_computer_after_a_switch() {
+    a_note_waits_for_its_computer(USUAL, false);
+}
+
+#[test]
+fn a_note_waits_for_its_computer_if_a_check_finds_another_one() {
+    a_note_waits_for_its_computer(FINDS_LAPTOP, true);
+}
+
+#[test]
+fn an_open_note_waits_for_its_computer_if_a_check_finds_another_one() {
+    a_note_waits_for_its_computer(FINDS_LAPTOP, false);
+}
+
+#[test]
+fn a_note_waits_for_its_computer_if_a_check_finds_this_one() {
+    a_note_waits_for_its_computer(FINDS_STUDY, true);
+}
+
+#[test]
+fn an_open_note_waits_for_its_computer_if_a_check_finds_this_one() {
+    a_note_waits_for_its_computer(FINDS_STUDY, false);
+}
+
+fn a_quit_keeps_the_note_with_its_computer(
+    (switch, from, to): (Switch, Which, Which),
+    saves: bool,
+    has_new_note: bool,
+) {
+    let both = Both::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = both.open(&mut cx);
+    type_a_note_and_switch(&both, &view, vcx, (switch, from, to), saves);
+    if has_new_note {
+        take_a_new_note(&both, &view, vcx, to);
     }
+    end(true, view, vcx);
+    let of_the_other = has_new_note.then(|| "The other note.".to_owned());
+    assert_eq!(both.note_on(to), of_the_other);
+    both.only_one_has_the_text_on_the_disk(from);
 }
 
 #[test]
 fn a_quit_on_another_computer_keeps_the_note_on_the_disk_with_its_computer() {
-    for (switch, from, to) in SWITCHES {
-        for (saves, has_new_note) in [(true, true), (false, true), (false, false)] {
-            let both = Both::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = both.open(&mut cx);
-            type_a_note_and_switch(&both, &view, vcx, (switch, from, to), saves);
-            if has_new_note {
-                take_a_new_note(&both, &view, vcx, to);
-            }
-            end(true, view, vcx);
-            let of_the_other = has_new_note.then(|| "The other note.".to_owned());
-            assert_eq!(both.note_on(to), of_the_other);
-            both.only_one_has_the_text_on_the_disk(from);
-        }
-    }
+    a_quit_keeps_the_note_with_its_computer(USUAL, true, true);
+}
+
+#[test]
+fn a_quit_on_another_computer_keeps_an_open_note_beside_a_new_one() {
+    a_quit_keeps_the_note_with_its_computer(USUAL, false, true);
+}
+
+#[test]
+fn a_quit_on_another_computer_keeps_an_open_note() {
+    a_quit_keeps_the_note_with_its_computer(USUAL, false, false);
+}
+
+#[test]
+fn a_quit_keeps_the_note_with_its_computer_if_a_check_found_another_one() {
+    a_quit_keeps_the_note_with_its_computer(FINDS_LAPTOP, true, true);
+}
+
+#[test]
+fn a_quit_keeps_an_open_note_beside_a_new_one_if_a_check_found_another_one() {
+    a_quit_keeps_the_note_with_its_computer(FINDS_LAPTOP, false, true);
+}
+
+#[test]
+fn a_quit_keeps_an_open_note_with_its_computer_if_a_check_found_another_one() {
+    a_quit_keeps_the_note_with_its_computer(FINDS_LAPTOP, false, false);
+}
+
+#[test]
+fn a_quit_keeps_the_note_with_its_computer_if_a_check_found_this_one() {
+    a_quit_keeps_the_note_with_its_computer(FINDS_STUDY, true, true);
+}
+
+#[test]
+fn a_quit_keeps_an_open_note_beside_a_new_one_if_a_check_found_this_one() {
+    a_quit_keeps_the_note_with_its_computer(FINDS_STUDY, false, true);
+}
+
+#[test]
+fn a_quit_keeps_an_open_note_with_its_computer_if_a_check_found_this_one() {
+    a_quit_keeps_the_note_with_its_computer(FINDS_STUDY, false, false);
 }
 
 #[test]
