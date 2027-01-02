@@ -984,3 +984,9 @@ main:has(#windows:checked) .by-system .build-tag:not(.windows) { display: none; 
   .er-c { font-size: 13px; gap: 6px; }
   .er-c.yes .er-w { font-size: 12.5px; }
 }
+
+@media (max-width: 359px) {
+  .sheet { overflow-wrap: break-word; }
+  .dl-title h1, .post-title h1 { font-size: 31px; }
+  .er-page .er-t thead th { white-space: normal; }
+}

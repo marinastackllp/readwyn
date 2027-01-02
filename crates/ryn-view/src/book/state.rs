@@ -696,7 +696,7 @@ impl ViewState {
         if let Some((_, reason)) = report.skipped.first() {
             let reason = reason.trim_end();
             self.notices
-                .info(if crate::reader::find::ends_sentence(reason) {
+                .error(if crate::reader::find::ends_sentence(reason) {
                     ryn_text::text!("book-send-not-copied-ended", reason = reason)
                 } else {
                     ryn_text::text!("book-send-not-copied", reason = reason)

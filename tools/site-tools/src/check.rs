@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub const WIDTHS: [i64; 2] = [375, 1440];
+pub const WIDTHS: [i64; 3] = [320, 375, 1440];
 pub const SCHEMES: [&str; 2] = ["light", "dark"];
 /// Chrome repeats a screenshot from the top after 16,384 px.
 const PART: i64 = 8000;
