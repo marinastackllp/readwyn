@@ -1,6 +1,8 @@
 use super::super::tests::middlemarch;
 use super::*;
-use ryn_api::{ApiError, Backend, BookDetail, ErrorKind, Facets, PartialBackend, SeriesGroup};
+use ryn_api::{
+    ApiError, Backend, BookDetail, ErrorKind, Facets, LibraryId, PartialBackend, SeriesGroup,
+};
 
 struct Stores;
 

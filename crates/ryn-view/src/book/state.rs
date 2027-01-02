@@ -645,9 +645,8 @@ impl ViewState {
             return DetailLoaded::Ignored;
         }
         let mut detail = detail;
-        self.book
-            .unconfirmed
-            .show_in_detail(&asked.target.library, &mut detail);
+        let place = self.place_of(&asked.target.library);
+        self.book.unconfirmed.show_in_detail(&place, &mut detail);
         let current = self.book.highlights_current(asked);
         if !current && let Some(stored) = self.book.detail.as_ref().filter(|d| d.row.id == book) {
             detail.annotations.clone_from(&stored.annotations);

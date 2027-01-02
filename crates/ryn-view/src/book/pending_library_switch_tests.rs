@@ -1,6 +1,6 @@
 use super::super::tests::middlemarch;
 use super::*;
-use ryn_api::{ApiError, ErrorKind};
+use ryn_api::{ApiError, Connection, ErrorKind, LibraryId, Target};
 
 const REASON: &str = "The other Mac does not answer.";
 
@@ -127,5 +127,99 @@ fn a_change_is_pending_still_after_a_switch_to_another_library_and_back() {
     );
     assert_eq!(shown(&state).0.rating, Some(8));
     assert_eq!(shown(&state).1.rating, Some(8));
+    assert!(state.notices.is_error);
+}
+
+/// Each computer has a copy of the same library. Only its rating of the book is different.
+fn show_copy(state: &mut ViewState, address: &str, rating: u8) {
+    state.server.connection = Connection {
+        target: Target::AnotherMac {
+            address: address.into(),
+        },
+        ..Connection::this_mac(address)
+    };
+    state.select_library(LibraryId("a".into()));
+    let mut detail = middlemarch();
+    detail.row.rating = Some(rating);
+    state.set_rows(vec![detail.row.clone()], Default::default());
+    state.book.selected = Some(BookId(1));
+    let asked = state.detail_request(BookId(1)).expect("a library is open");
+    state.apply_book_detail(&asked, Some(detail));
+}
+
+fn ratings(state: &ViewState) -> (Option<u8>, Option<u8>) {
+    let (detail, row) = shown(state);
+    (detail.rating, row.rating)
+}
+
+#[test]
+fn a_refusal_of_one_computer_shows_while_a_copy_of_the_book_changes_on_another_computer() {
+    let mut state = ViewState::default();
+    show_copy(&mut state, "study:7313", 8);
+    let of_study = begin(&mut state, BookChange::Rating(Some(3)));
+    show_copy(&mut state, "office:7313", 6);
+    let of_office = begin(&mut state, BookChange::Rating(Some(12)));
+
+    assert_eq!(
+        state.apply_field_change(&of_study, refused()),
+        FieldChangeApplied::Stale
+    );
+    let message = state.notices.message.clone().unwrap_or_default();
+    assert!(
+        message.starts_with("The rating of Middlemarch was not saved.") && message.contains(REASON),
+        "{message:?}"
+    );
+    assert!(state.notices.is_error);
+    assert_eq!(state.refused_field_changes(), 1);
+
+    assert!(state.is_pending(BookId(1), &BookField::Rating));
+    assert_eq!(ratings(&state), (Some(12), Some(12)));
+    assert_eq!(
+        state.apply_field_change(&of_office, Ok(())),
+        FieldChangeApplied::Confirmed
+    );
+    assert!(
+        state.notices.is_error,
+        "the other computer did not store it"
+    );
+}
+
+#[test]
+fn a_change_that_waits_for_one_computer_is_sent_after_a_change_on_another_computer() {
+    let mut state = ViewState::default();
+    show_copy(&mut state, "study:7313", 8);
+    let first = begin(&mut state, BookChange::Rating(Some(3)));
+    state.begin_field_change(&OpenStores::default(), BookChange::Rating(Some(4)));
+    show_copy(&mut state, "office:7313", 6);
+    begin(&mut state, BookChange::Rating(Some(12)));
+    assert_eq!(state.open_field_changes().len(), 3);
+
+    let FieldChangeApplied::Next(second) = state.apply_field_change(&first, Ok(())) else {
+        panic!("the change that waits is lost");
+    };
+    assert_eq!(second.change, BookChange::Rating(Some(4)));
+    assert_eq!(second.place, first.place);
+    assert_eq!(ratings(&state), (Some(12), Some(12)));
+}
+
+#[test]
+fn a_change_for_one_computer_does_not_show_in_the_copy_of_another_computer() {
+    let mut state = ViewState::default();
+    show_copy(&mut state, "study:7313", 8);
+    let request = begin(&mut state, BookChange::Rating(Some(3)));
+    show_copy(&mut state, "office:7313", 6);
+    assert!(!state.is_pending(BookId(1), &BookField::Rating));
+    assert_eq!(ratings(&state), (Some(6), Some(6)));
+
+    show_copy(&mut state, "study:7313", 8);
+    assert!(state.is_pending(BookId(1), &BookField::Rating));
+    assert_eq!(ratings(&state), (Some(3), Some(3)));
+
+    show_copy(&mut state, "office:7313", 6);
+    assert_eq!(
+        state.apply_field_change(&request, refused()),
+        FieldChangeApplied::Stale
+    );
+    assert_eq!(ratings(&state), (Some(6), Some(6)));
     assert!(state.notices.is_error);
 }

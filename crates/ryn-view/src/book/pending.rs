@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
+use ryn_api::{ApiResult, BookDetail, BookId, BookRow, ReadingStatus};
 use ryn_text::text;
 
 use super::state::BookTarget;
@@ -191,47 +191,42 @@ struct Unconfirmed {
     title: String,
 }
 
-/// A switch of the library keeps the fields: only the toast of a late refusal tells the user that
-/// the change is lost.
+/// A switch of the library or of the computer keeps the fields: only the toast of a late refusal
+/// tells the user that the change is lost.
 #[derive(Debug, Clone, Default)]
 pub struct UnconfirmedFields {
-    fields: HashMap<(LibraryId, BookId, BookField), Unconfirmed>,
+    fields: HashMap<(Place, BookId, BookField), Unconfirmed>,
     refused: usize,
 }
 
 impl UnconfirmedFields {
-    pub fn is_pending(&self, target: &BookTarget, field: &BookField) -> bool {
-        self.fields
-            .contains_key(&(target.library.clone(), target.book, field.clone()))
-    }
-
     /// A load that the library answered before it stored a change holds the old value.
-    pub(crate) fn show_in_detail(&self, library: &LibraryId, detail: &mut BookDetail) {
-        for (field, shown) in self.shown_of(library, detail.row.id) {
+    pub(crate) fn show_in_detail(&self, place: &Place, detail: &mut BookDetail) {
+        for (field, shown) in self.shown_of(place, detail.row.id) {
             shown.put_in_detail(detail, field);
         }
     }
 
     fn shown_of(
         &self,
-        library: &LibraryId,
+        place: &Place,
         book: BookId,
     ) -> impl Iterator<Item = (&BookField, &FieldValue)> {
         self.fields
             .iter()
-            .filter(move |((of, id, _), _)| of == library && *id == book)
+            .filter(move |((of, id, _), _)| of == place && *id == book)
             .map(|((_, _, field), unconfirmed)| (field, &unconfirmed.shown))
     }
 
-    pub(crate) fn show_in_rows(&self, library: Option<&LibraryId>, rows: &mut [BookRow]) {
-        let Some(library) = library else {
+    pub(crate) fn show_in_rows(&self, place: Option<&Place>, rows: &mut [BookRow]) {
+        let Some(place) = place else {
             return;
         };
         if self.fields.is_empty() {
             return;
         }
         for row in ryn_api::book_rows_mut(rows) {
-            for (field, shown) in self.shown_of(library, row.id) {
+            for (field, shown) in self.shown_of(place, row.id) {
                 shown.put(row, field);
             }
         }
@@ -259,13 +254,14 @@ impl ViewState {
             .map(|row| (FieldValue::of(row, detail, &field), row.title.clone()));
         self.show_field(target.book, &field, &shown);
         let changes = Touched::fields(&target.library, [target.book], change.changed_fields());
-        let key = (target.library.clone(), target.book, field);
+        let place = self.place_of(&target.library);
+        let key = (place.clone(), target.book, field);
         let (book, value) = (target.clone(), change.clone());
         let store = stores.begin_change_without_limit(changes, move |backend| {
             super::actions::store_field_change(backend, &book, &value)
         });
         let request = FieldChangeRequest {
-            place: self.place_of(&target.library),
+            place,
             target,
             change,
             reread,
@@ -305,8 +301,8 @@ impl ViewState {
         request: &FieldChangeRequest,
         result: ApiResult<()>,
     ) -> FieldChangeApplied {
-        let target = &request.target;
-        let key = (target.library.clone(), target.book, request.change.field());
+        let book = request.target.book;
+        let key = (request.place.clone(), book, request.change.field());
         let Entry::Occupied(mut entry) = self.book.unconfirmed.fields.entry(key) else {
             return FieldChangeApplied::Stale;
         };
@@ -320,9 +316,9 @@ impl ViewState {
             entry.get_mut().sent = next.clone();
             return FieldChangeApplied::Next(next);
         }
-        let ((library, book, field), unconfirmed) = entry.remove_entry();
-        let on_screen = self.library.current.as_ref() == Some(&library);
-        let tried = Step::quiet("book-field", request.place.clone(), (book, &field)).into();
+        let ((place, book, field), unconfirmed) = entry.remove_entry();
+        let on_screen = self.shown_place().as_ref() == Some(&place);
+        let tried = Step::quiet("book-field", place, (book, &field)).into();
         match &result {
             Ok(()) => self.notices.saved(&tried),
             Err(error) => {
@@ -359,10 +355,9 @@ impl ViewState {
     }
 
     pub fn is_pending(&self, book: BookId, field: &BookField) -> bool {
-        self.library.current.clone().is_some_and(|library| {
-            self.book
-                .unconfirmed
-                .is_pending(&BookTarget { library, book }, field)
+        self.shown_place().is_some_and(|place| {
+            let fields = &self.book.unconfirmed.fields;
+            fields.contains_key(&(place, book, field.clone()))
         })
     }
 
