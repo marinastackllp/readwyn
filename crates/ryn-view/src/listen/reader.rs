@@ -537,8 +537,10 @@ impl ReaderListen {
         ready
     }
 
-    /// The one end of a listening. It keeps only what is of the book. Gives the turn of the "Stop".
-    pub fn close(&mut self) -> ListenTurn {
+    /// The one end of a listening. It keeps only what is of the book. Gives the turn of the "Stop":
+    /// `None` if this window has no voice, because another window can have one.
+    pub fn close(&mut self) -> Option<ListenTurn> {
+        let stop = (self.state.status != ListenStatus::Off).then(|| self.turn.next());
         let ended = std::mem::take(self);
         *self = ReaderListen {
             voices: ended.voices,
@@ -549,7 +551,8 @@ impl ReaderListen {
             ..ReaderListen::default()
         };
         self.forget_stored_voice();
-        self.begin_listening()
+        self.begin_listening();
+        stop
     }
 
     /// The voice chip gets the focus back before the backend replies, so the state takes the voice
