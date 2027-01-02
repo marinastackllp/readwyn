@@ -693,6 +693,27 @@ impl ReaderView {
     ) {
         let store = open_stores(cx)
             .begin_change(touched, |backend| work(backend).map_err(not_done(failed)));
+        self.store_and_show_failure(cx, store, done);
+    }
+
+    fn start_job<T: Send + 'static>(
+        &mut self,
+        failed: impl FnOnce(&str) -> String + Send + 'static,
+        cx: &mut Context<Self>,
+        start: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let start = |backend: &dyn Backend| start(backend).map_err(not_done(failed));
+        let store = open_stores(cx).begin_change(Touched::default(), start);
+        self.store_and_show_failure(cx, ViewStore::from(store).of_job(), done);
+    }
+
+    fn store_and_show_failure<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        store: impl Into<ViewStore<ApiResult<T>>>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
         self.store_past_close(
             cx,
             store,

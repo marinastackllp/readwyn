@@ -36,6 +36,8 @@ If Readwyn cannot save a new name of a shelf, a highlight, a bookmark, or a word
 
 The message shows where you made the change: in the open book, in Settings, or in the library window. If you closed the book or Settings before that, the message shows in the library window.
 
+If a change is still being saved 30 seconds after you quit, a message says "Still saving your changes". "Keep waiting" gives the change more time: Readwyn quits when it is saved, and asks again after 30 seconds. "Quit anyway" quits now, and changes that are not saved are lost.
+
 A note and a review are different: Readwyn keeps the text on this computer and tries again after each start. If this computer cannot keep the text, Readwyn asks before it quits. See [Change or delete a highlight or a note](@/help/change-or-delete-a-highlight.md) and [Rate and review a book](@/help/rate-and-review-a-book.md).
 
 ## The menu bar on a Mac, and Windows and Linux

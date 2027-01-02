@@ -406,6 +406,10 @@ struct List {
     limit: Duration,
     /// `None`: the app does not end, and no quit waits.
     last_end: Option<Instant>,
+    /// The user does not want to wait: the end of the app then has this limit for all stores.
+    ends_within: Option<Duration>,
+    /// The start of the end of the app. An end of a store does not move it.
+    end_began: Option<Instant>,
     /// A quit that waits looks again after each start, end, and drop of a store.
     on_change: Option<Box<dyn Fn() + Send>>,
     /// The switches that began and that no window shows yet.
@@ -553,7 +557,7 @@ impl List {
                 let from = self.last_end.unwrap_or(now);
                 self.starts_at(at, RunBy::End, from).unwrap_or(from) + self.limit
             });
-            let is_over = one.has_limit && open.has_limit() && ends <= now;
+            let is_over = one.may_pass(open) && ends <= now;
             if open.is_let_go || open.is_passed || is_over {
                 over.push(at);
                 continue;
@@ -585,7 +589,10 @@ impl List {
     }
 
     fn app_ends_at(&self, now: Instant) -> Option<Instant> {
-        self.quiet_at(|_| true, |open| !open.has_limit(), now)
+        let ends = self.quiet_at(|_| true, |open| !open.has_limit(), now);
+        let at_most = self.ends_within.zip(self.end_began);
+        let at_most = at_most.map(|(limit, began)| began + limit);
+        ends.into_iter().chain(at_most).min()
     }
 
     fn keep_server(&mut self, at: usize, server: Option<&Arc<dyn ChosenServer>>) {
@@ -720,6 +727,8 @@ impl OpenStores {
             last_id: 0,
             limit,
             last_end: None,
+            ends_within: None,
+            end_began: None,
             on_change: None,
             switches: 0,
             left: None,
@@ -846,6 +855,19 @@ impl OpenStores {
         self.0.list.lock().quit_looks(awaited, now)
     }
 
+    /// True if a quit goes on only at the end of one of them: none of these has a limit.
+    pub fn quit_waits_for_end(&self, awaited: &[Awaited]) -> bool {
+        let list = self.0.list.lock();
+        awaited.iter().any(|one| {
+            let open = list.position(one.store.id).map(|at| &list.open[at]);
+            open.is_some_and(|open| !open.is_let_go && !open.is_passed && !one.may_pass(open))
+        })
+    }
+
+    pub fn limit(&self) -> Duration {
+        self.0.list.lock().limit
+    }
+
     pub fn end_quit(&self) {
         let mut list = self.0.list.lock();
         list.last_end = None;
@@ -860,9 +882,15 @@ impl OpenStores {
         }
     }
 
+    /// `None`: each store has its own time.
+    pub fn end_within(&self, limit: Option<Duration>) {
+        self.0.list.lock().ends_within = limit;
+    }
+
     pub fn begin_end(&self) -> Vec<StoreAtEnd> {
         let mut list = self.0.list.lock();
         list.last_end = Some(Instant::now());
+        list.end_began = list.last_end;
         let waits = list.open.iter().filter(|open| open.waits());
         waits.map(|open| self.at_end(open.id)).collect()
     }
@@ -1072,6 +1100,12 @@ pub struct Awaited {
     pub store: StoreAtEnd,
     /// Else the quit waits until it ends, or until a newer change that holds it too ends.
     pub has_limit: bool,
+}
+
+impl Awaited {
+    fn may_pass(&self, open: &Open) -> bool {
+        self.has_limit && open.has_limit()
+    }
 }
 
 #[cfg(test)]

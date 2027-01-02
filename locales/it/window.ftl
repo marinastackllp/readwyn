@@ -113,6 +113,10 @@ window-quit-lost-both-title = Le tue note e recensioni non sono salvate.
 window-quit-lost-both-text = { -brand-name } non può salvarle né nella biblioteca né su questo computer. Se esci adesso, le note e le recensioni andranno perse.
 window-quit-lost-quit = Esci comunque
 window-quit-lost-cancel = Annulla
+window-quit-saving-title = Salvataggio delle modifiche ancora in corso
+window-quit-saving-text = Se esci adesso, le modifiche non salvate andranno perse.
+window-quit-saving-keep = Continua ad aspettare
+window-quit-saving-quit = Esci comunque
 window-waiting-to-send = In attesa di invio
 
 window-guest-private = Lettura privata

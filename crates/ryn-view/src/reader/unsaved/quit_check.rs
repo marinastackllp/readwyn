@@ -327,6 +327,11 @@ impl UnsavedNotes {
         }
     }
 
+    /// True while the store of a text runs: [`Self::stop_at_end`] would wait for its end.
+    pub fn is_storing(&self) -> bool {
+        self.turn.try_lock().is_none()
+    }
+
     /// All texts go to the disk before the wait for a store: the system can end the app during a
     /// slow one. No store of the session runs after this.
     pub fn stop_at_end(&self, backend: &dyn Backend) -> Vec<WaitingNote> {
@@ -354,6 +359,18 @@ impl UnsavedNotes {
         notes.kept_at_end = std::mem::take(&mut notes.kept);
         notes.stored.clear();
         waiting
+    }
+
+    /// The user does not want to wait for a library that hangs. A store that hangs holds `turn`, so
+    /// this takes only the disk. The texts then belong to the next start.
+    pub fn leave_to_next_start(&self, backend: &dyn Backend) {
+        {
+            let mut notes = self.notes.lock();
+            notes.typed = notes.waiting();
+        }
+        if self.disk_can_have_old_texts() || !self.typed().is_empty() {
+            self.write_typed(backend, WaitingNote::clone);
+        }
     }
 
     /// A write that still runs can bring a text that the user cancelled. This call does not wait for it.

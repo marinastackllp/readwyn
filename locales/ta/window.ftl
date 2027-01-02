@@ -102,6 +102,10 @@ window-quit-lost-both-title = உங்கள் குறிப்புகள�
 window-quit-lost-both-text = நூலகத்திலோ இந்தக் கணினியிலோ அவற்றைச் சேமிக்க { -brand-name }-ஆல் முடியவில்லை. இப்போது வெளியேறினால், குறிப்புகளும் மதிப்புரைகளும் இழக்கப்படும்.
 window-quit-lost-quit = இருப்பினும் வெளியேறு
 window-quit-lost-cancel = ரத்துசெய்
+window-quit-saving-title = உங்கள் மாற்றங்கள் இன்னும் சேமிக்கப்படுகின்றன
+window-quit-saving-text = இப்போது வெளியேறினால், சேமிக்கப்படாத மாற்றங்கள் இழக்கப்படும்.
+window-quit-saving-keep = தொடர்ந்து காத்திரு
+window-quit-saving-quit = இருப்பினும் வெளியேறு
 window-waiting-to-send = அனுப்பக் காத்திருக்கிறது
 
 window-guest-private = தனிப்பட்ட வாசிப்பு
