@@ -1,4 +1,5 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::mpsc::channel;
 use std::sync::{Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -266,6 +267,21 @@ impl App {
                 return;
             }
         }
+    }
+
+    fn connections_from_now(&mut self) -> Rc<RefCell<Vec<Connection>>> {
+        let told = Rc::<RefCell<Vec<_>>>::default();
+        let to_windows = told.clone();
+        self.cx.update(|cx| {
+            let hub = shared::hub(cx);
+            let keep = move |_, change: &shared::Change, _: &mut gpui::App| {
+                if let shared::Change::Connection(connection) = change {
+                    to_windows.borrow_mut().push(connection.clone());
+                }
+            };
+            cx.subscribe(&hub, keep).detach();
+        });
+        told
     }
 
     fn end(&mut self) -> Vec<String> {
@@ -583,8 +599,10 @@ fn a_connection_that_settings_read_before_a_switch_does_not_show_after_it() {
             app.run();
             switch(&mut app);
             app.run();
+            let told = app.connections_from_now();
             app.end();
             let here = Connection::this_mac("Here");
+            assert!(told.borrow().iter().all(|one| *one == here), "{told:?}");
             app.in_settings(|v, _, _| assert_eq!(v.state.connection, here));
             app.in_main(|v, _| assert_eq!(v.state.server.connection, here));
         }
