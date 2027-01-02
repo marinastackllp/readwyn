@@ -323,6 +323,7 @@ pub struct Fake {
     pub voice_packs: Shared<VoicePack>,
     pub voice_reads: Arc<Mutex<bool>>,
     pub newest_listening: Arc<Mutex<u64>>,
+    pub stopped_listening: Arc<Mutex<u64>>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub stored_device_options: Arc<Mutex<Option<DeviceOptions>>>,
@@ -434,6 +435,11 @@ impl Fake {
     fn begin_listening(&self, listening: u64) {
         let mut newest = self.newest_listening.lock().unwrap();
         *newest = listening.max(*newest);
+    }
+
+    fn listening_goes_on(&self, listening: u64) -> bool {
+        *self.newest_listening.lock().unwrap() == listening
+            && *self.stopped_listening.lock().unwrap() != listening
     }
 
     fn chapter_fails_now(&self, index: u32) -> bool {
@@ -551,6 +557,7 @@ impl Fake {
             voice_packs: Arc::default(),
             voice_reads: Arc::default(),
             newest_listening: Arc::default(),
+            stopped_listening: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
             stored_device_options: Arc::default(),
@@ -1717,7 +1724,7 @@ impl ryn_api::PartialBackend for Fake {
         self.listens.lock().unwrap().push(request.clone());
         self.begin_listening(request.listening);
         wait_for_others(&self.slow_listen);
-        if *self.newest_listening.lock().unwrap() != request.listening {
+        if !self.listening_goes_on(request.listening) {
             return Ok(ListenStart::Stopped);
         }
         let packs = self.voice_packs.lock().unwrap();
@@ -1742,7 +1749,10 @@ impl ryn_api::PartialBackend for Fake {
         self.listen_controls.lock().unwrap().push(control.clone());
         if *control == ListenControl::Stop {
             self.begin_listening(turn.listening);
-            *self.voice_reads.lock().unwrap() = false;
+            if self.listening_goes_on(turn.listening) {
+                *self.stopped_listening.lock().unwrap() = turn.listening;
+                *self.voice_reads.lock().unwrap() = false;
+            }
         }
         if let ListenControl::Seek(place) = control {
             let executor = self.slow_listen.lock().unwrap().take();

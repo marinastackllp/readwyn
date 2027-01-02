@@ -714,6 +714,46 @@ fn a_state_of_another_listening_never_changes_the_player() {
 }
 
 #[test]
+fn a_close_stops_only_the_voice_of_its_own_window() {
+    type Show = fn(&mut ReaderListen) -> Option<ListenTurn>;
+    let cases: [(&str, Show); 5] = [
+        ("the offer of a voice", |listen| {
+            let start = listen.begin_start();
+            listen.end_start(start);
+            listen.apply_start(ListenStart::NoVoice {
+                language: "en".into(),
+                offer: None,
+            });
+            None
+        }),
+        ("a refused start", |listen| {
+            let start = listen.begin_start();
+            listen.end_start(start);
+            listen.start_failed();
+            None
+        }),
+        ("the wait for a page", |listen| Some(listen.await_page())),
+        ("a start without a reply", |listen| {
+            Some(listen.begin_start())
+        }),
+        ("a voice", |listen| {
+            let start = listen.begin_start();
+            listen.end_start(start);
+            listen.apply_start(ListenStart::Started(heart()));
+            Some(start)
+        }),
+    ];
+    for (what, show) in cases {
+        let mut listen = ReaderListen::default();
+        listen.begin_open();
+        let own = show(&mut listen).map(|turn| turn.listening);
+        let stopped = listen.close().map(|stop| stop.listening);
+        assert_eq!(stopped, own, "{what}: the listening that the close stops");
+        assert!(!listen.open, "{what}");
+    }
+}
+
+#[test]
 fn the_player_keeps_each_choice_when_the_start_replies() {
     let mut listen = ReaderListen {
         voices: vec![heart(), emma()],

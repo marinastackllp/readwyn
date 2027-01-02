@@ -2658,6 +2658,7 @@ fn an_older_listening_changes_nothing_and_a_refused_start_ends_it() {
         (stop, ListenControl::Stop),
         (old.next(), ListenControl::Pause),
         (old.next(), at(&request, 2)),
+        (old.next(), ListenControl::Stop),
     ] {
         env.core.listen_control(turn, &call).unwrap();
         assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Stopped);
