@@ -198,9 +198,9 @@ pub use render::{
 pub use ryn_math as math;
 pub use series::{STACK, SeriesGroup, SeriesNext, SeriesPage, SeriesPlace, SeriesRef, SeriesStep};
 pub use server::{
-    AccessRequest, ConnectedMacs, Connection, DamagedFile, Level, LinkState, ListenAddress,
-    Network, OfflineBooks, PairRequest, PairedMac, PairingCode, PendingChanges, RefusedBook,
-    ServerStatus, ShowRequest, Target,
+    AccessRequest, Computer, ConnectedMacs, Connection, DamagedFile, Level, LinkState,
+    ListenAddress, Network, OfflineBooks, PairRequest, PairedMac, PairingCode, PendingChanges,
+    RefusedBook, ServerStatus, ShowRequest, Target,
 };
 pub use services::{
     AuthStart, DeveloperKeyState, GoodreadsImportPreview, ImportFoundBy, ImportLeftReason,

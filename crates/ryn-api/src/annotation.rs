@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{BookId, LibraryId, Timestamp};
+use crate::{BookId, Computer, LibraryId, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -248,6 +248,8 @@ where
 /// A typed note of a highlight, or a typed review of a book, that its library does not have yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingNote {
+    /// Another computer can have a copy of the library.
+    pub computer: Computer,
     pub library: LibraryId,
     pub book: BookId,
     /// `None`: the text is the review of the book.
@@ -326,10 +328,14 @@ impl WaitingNote {
         self.library == *library && self.book == book && self.highlight.as_deref() == highlight
     }
 
+    pub fn is_of_field_of(&self, other: &WaitingNote) -> bool {
+        self.computer == other.computer
+            && self.is_of(&other.library, other.book, other.highlight.as_deref())
+    }
+
     /// Not `==`: `keep_later_save` can change one of the two.
     pub fn has_text_of(&self, other: &WaitingNote) -> bool {
-        self.is_of(&other.library, other.book, other.highlight.as_deref())
-            && self.text == other.text
+        self.is_of_field_of(other) && self.text == other.text
     }
 
     pub fn is_same_entry(&self, written: &WaitingNote) -> bool {
@@ -393,7 +399,7 @@ impl WaitingNote {
     pub fn is_over(&self, older: &WaitingNote) -> bool {
         self.highlight.is_none()
             && older.text.is_some()
-            && older.is_of(&self.library, self.book, None)
+            && older.is_of_field_of(self)
             && (self.replaces.iter())
                 .any(|text| self.is_same(text.as_deref(), older.text.as_deref()))
     }

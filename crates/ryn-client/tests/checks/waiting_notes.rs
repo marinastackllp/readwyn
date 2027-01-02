@@ -58,6 +58,7 @@ impl App {
 
     fn typed(&self) -> WaitingNote {
         WaitingNote {
+            computer: ryn_api::Computer::default(),
             library: self.library.clone(),
             book: self.book,
             highlight: Some(self.highlight.clone()),

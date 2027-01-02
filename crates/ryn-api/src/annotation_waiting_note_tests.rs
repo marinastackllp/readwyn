@@ -2,6 +2,7 @@ use super::*;
 
 fn note(text: Option<&str>, replaces: &[Option<&str>]) -> WaitingNote {
     WaitingNote {
+        computer: Computer::default(),
         library: LibraryId("lib".into()),
         book: BookId(7),
         highlight: Some("h".into()),
@@ -226,4 +227,35 @@ fn a_review_names_its_first_one_and_the_newest_ones_that_a_call_has_room_for() {
     review.replaces.clear();
     review.limit_replaces();
     assert_eq!(review.replaces, []);
+}
+
+fn review_for(computer: &Computer, text: &str, replaces: &[Option<&str>]) -> WaitingNote {
+    WaitingNote {
+        computer: computer.clone(),
+        highlight: None,
+        ..note(Some(text), replaces)
+    }
+}
+
+#[test]
+fn a_review_for_one_computer_replaces_none_for_another_one() {
+    let (this, laptop) = (Computer::default(), Computer::with_server("laptop"));
+    let newer = review_for(&laptop, "two", &[Some("one")]);
+    assert!(newer.is_over(&review_for(&laptop, "one", &[])));
+    assert!(!newer.is_over(&review_for(&this, "one", &[])));
+    assert!(!newer.has_text_of(&review_for(&this, "two", &[])));
+}
+
+#[test]
+fn a_note_in_the_file_names_its_computer() {
+    let another = Computer::with_server("laptop");
+    for (computer, written) in [
+        (Computer::default(), serde_json::Value::Null),
+        (another, "laptop".into()),
+    ] {
+        let note = review_for(&computer, "typed", &[]);
+        let json = serde_json::to_value(&note).unwrap();
+        assert_eq!(json["computer"], written);
+        assert_eq!(serde_json::from_value::<WaitingNote>(json).unwrap(), note);
+    }
 }

@@ -18,6 +18,7 @@ fn another(address: &str) -> Connection {
         sent_nothing: false,
         refused_pin: None,
         guest_sees: Default::default(),
+        computer: None,
     }
 }
 

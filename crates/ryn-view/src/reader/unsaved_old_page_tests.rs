@@ -320,6 +320,7 @@ fn a_note_that_is_only_older_than_the_page_is_not_stored() {
 
 fn note_of_the_check(text: &str) -> WaitingNote {
     WaitingNote {
+        computer: ryn_api::Computer::default(),
         library: LibraryId("lib".into()),
         book: BookId(7),
         highlight: Some("h".into()),

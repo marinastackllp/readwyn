@@ -5,7 +5,9 @@ use ryn_api::{
 
 use std::collections::HashMap;
 
+use super::ReviewKey;
 use crate::asks::Asks;
+use crate::failure::Place;
 use crate::reader::unsaved::Checked;
 use crate::state::{BookTab, NotebookView, Screen, ViewState, device_label};
 
@@ -91,7 +93,7 @@ pub struct RemovedFromDevice {
     pub device_files: Option<BookId>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BookTarget {
     pub library: LibraryId,
     pub book: BookId,
@@ -99,6 +101,7 @@ pub struct BookTarget {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetailRequest {
+    pub place: Place,
     pub target: BookTarget,
     pub seq: u64,
     /// In the time of `BookState::detail_writes`.
@@ -119,6 +122,7 @@ pub struct DeviceFilesRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewSave {
+    pub place: Place,
     pub target: BookTarget,
     pub draft: u64,
     /// The text that the library had. `None`: only an earlier save of the book knows it.
@@ -130,10 +134,16 @@ pub struct ReviewSave {
 }
 
 impl ReviewSave {
-    pub(crate) fn new(target: BookTarget, draft: u64, saved: Option<String>, text: String) -> Self {
+    pub(crate) fn new(
+        (place, target): &ReviewKey,
+        draft: u64,
+        saved: Option<String>,
+        text: String,
+    ) -> Self {
         let review = (!text.trim().is_empty()).then(|| text.clone());
         Self {
-            target,
+            place: place.clone(),
+            target: target.clone(),
             draft,
             saved,
             text,
@@ -141,6 +151,10 @@ impl ReviewSave {
             over: Vec::new(),
             beside: Vec::new(),
         }
+    }
+
+    pub(crate) fn key(&self) -> ReviewKey {
+        (self.place.clone(), self.target.clone())
     }
 }
 
@@ -270,24 +284,19 @@ impl BookState {
         self.detail = Some(detail);
     }
 
-    pub fn apply_review_saved(
-        &mut self,
-        target: &BookTarget,
-        text: &str,
-        current: &str,
-    ) -> super::ReviewSaved {
-        self.library_has_review(target, text);
-        self.review.saved(target, text, current)
+    pub fn apply_review_saved(&mut self, save: &ReviewSave, current: &str) -> super::ReviewSaved {
+        self.library_has_review(save, &save.text);
+        self.review.saved(save, current)
     }
 
     pub fn apply_check_of_quit(
         &mut self,
         checked: &Checked,
         current: &str,
-    ) -> (Vec<(BookTarget, super::ReviewSaved)>, bool) {
+    ) -> (Vec<(ReviewSave, super::ReviewSaved)>, bool) {
         for save in &checked.reviews_in_library {
-            if self.review.takes_check_of(&save.target) {
-                self.library_has_review(&save.target, &save.text);
+            if self.review.takes_check_of(save) {
+                self.library_has_review(save, &save.text);
             }
         }
         let (in_library, without_reply) =
@@ -297,29 +306,29 @@ impl BookState {
 
     pub fn apply_other_review(
         &mut self,
-        target: &BookTarget,
-        sent: &str,
+        save: &ReviewSave,
         review: Option<String>,
         waiting: Vec<WaitingNote>,
         current: &str,
     ) -> super::OtherReview {
-        self.library_has_review(target, review.as_deref().unwrap_or_default());
-        (self.review).other_review(target, sent, review, waiting, current)
+        self.library_has_review(save, review.as_deref().unwrap_or_default());
+        (self.review).other_review(save, review, waiting, current)
     }
 
-    fn library_has_review(&mut self, target: &BookTarget, review: &str) {
-        if !self.review.is_for(Some(&target.library), target.book) {
+    fn library_has_review(&mut self, save: &ReviewSave, review: &str) {
+        let book = save.target.book;
+        if !self.review.is_for(Some(&save.place), book) {
             return;
         }
         self.review_fresh_from = self.details_asked + 1;
-        if let Some(detail) = (self.detail.as_mut()).filter(|d| d.row.id == target.book) {
+        if let Some(detail) = (self.detail.as_mut()).filter(|d| d.row.id == book) {
             detail.review = Some(review.to_owned());
         }
     }
 
     pub fn apply_waiting_reviews(&mut self, asked: &DetailRequest, waiting: Vec<WaitingNote>) {
         let is_old = asked.seq < self.review_fresh_from
-            && (self.review).is_for(Some(&asked.target.library), asked.target.book);
+            && (self.review).is_for(Some(&asked.place), asked.target.book);
         self.review.waiting = if is_old {
             self.review.waiting_in_field()
         } else {
@@ -329,20 +338,20 @@ impl BookState {
 
     pub fn apply_detail_fields(
         &mut self,
-        library: Option<LibraryId>,
+        place: Option<Place>,
         detail: &BookDetail,
         field: &str,
     ) -> DetailFields {
         let book = detail.row.id;
-        let flush = self.review.flushes_before(library.as_ref(), book);
+        let flush = self.review.flushes_before(place.as_ref(), book);
         let save = if flush {
             self.review.leave(field)
         } else {
             None
         };
         let stored = detail.review.clone().unwrap_or_default();
-        let same_book = self.review.is_for(library.as_ref(), book);
-        let review = self.review.load(library, book, &stored).map(|text| {
+        let same_book = self.review.is_for(place.as_ref(), book);
+        let review = self.review.load(place, book, &stored).map(|text| {
             if same_book {
                 ReviewField::Sync(text)
             } else {
@@ -477,6 +486,7 @@ impl ViewState {
     pub fn detail_request(&mut self, book: BookId) -> Option<DetailRequest> {
         let library = self.library.current.clone()?;
         Some(DetailRequest {
+            place: self.place_of(&library),
             target: BookTarget { library, book },
             seq: self.book.ask_detail(book),
             began: self.book.detail_writes.now(),
@@ -645,8 +655,8 @@ impl ViewState {
             return DetailLoaded::Ignored;
         }
         let mut detail = detail;
-        let place = self.place_of(&asked.target.library);
-        self.book.unconfirmed.show_in_detail(&place, &mut detail);
+        let unconfirmed = &self.book.unconfirmed;
+        unconfirmed.show_in_detail(&asked.place, &mut detail);
         let current = self.book.highlights_current(asked);
         if !current && let Some(stored) = self.book.detail.as_ref().filter(|d| d.row.id == book) {
             detail.annotations.clone_from(&stored.annotations);
@@ -663,7 +673,7 @@ impl ViewState {
         }
         self.book.apply_detail(detail);
         if asked.seq < self.book.review_fresh_from
-            && self.book.review.is_for(Some(&asked.target.library), book)
+            && self.book.review.is_for(Some(&asked.place), book)
             && let Some(detail) = self.book.detail.as_mut()
         {
             detail.review = Some(self.book.review.of_library().to_owned());

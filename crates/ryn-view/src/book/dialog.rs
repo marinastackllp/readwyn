@@ -162,7 +162,9 @@ impl ViewState {
 
     /// A shown note that the user did not replace stays: it can be newer than the stored one.
     pub fn show_stored_note(&mut self, stored: &WaitingNote) {
-        if self.library.current.as_ref() != Some(&stored.library) {
+        let is_shown = self.library.current.as_ref() == Some(&stored.library)
+            && self.server.computer() == stored.computer;
+        if !is_shown {
             return;
         }
         let shown = self.book.highlights.iter_mut();

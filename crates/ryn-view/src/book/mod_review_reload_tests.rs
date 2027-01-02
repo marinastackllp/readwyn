@@ -35,8 +35,8 @@ fn take_detail(
         "the reply is for the shown book: {loaded:?}"
     );
     let detail = state.book.detail.clone().expect("the detail is stored");
-    let library = state.library.current.clone();
-    let fields = state.book.apply_detail_fields(library, &detail, field);
+    let place = Some(asked.place.clone());
+    let fields = state.book.apply_detail_fields(place, &detail, field);
     match fields.review {
         Some(ReviewField::Sync(text) | ReviewField::Set(text)) => text,
         None => field.to_owned(),
@@ -52,9 +52,7 @@ fn save_review(state: &mut ViewState, backend: &OneBook, field: &str) {
     backend
         .set_review(&save.target.library, save.target.book, save.review.clone())
         .expect("the fake saves");
-    state
-        .book
-        .apply_review_saved(&save.target, &save.text, field);
+    state.book.apply_review_saved(&save, field);
 }
 
 #[test]

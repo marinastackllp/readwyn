@@ -99,6 +99,7 @@ fn the_libraries_menu_holds_its_action_at_its_drawn_size() {
             sent_nothing: false,
             refused_pin: None,
             guest_sees: Default::default(),
+            computer: None,
         };
         v.toggle_menu(Menu::Libraries, cx);
     });

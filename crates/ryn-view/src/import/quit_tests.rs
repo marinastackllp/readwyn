@@ -144,6 +144,7 @@ fn a_quit_asks_about_the_import_of_this_mac_while_another_mac_shows() {
 
 fn lost(notes: u64, reviews: u64) -> Vec<WaitingNote> {
     let text = |book: u64, highlight: Option<String>| WaitingNote {
+        computer: ryn_api::Computer::default(),
         library: LibraryId("home".into()),
         book: BookId(book),
         highlight,
