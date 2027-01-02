@@ -299,7 +299,6 @@ impl LibraryWindow {
                 view.failure(error, already_said, cx);
             }
         });
-        self.limit_last_awaited();
     }
 
     fn take_queue(

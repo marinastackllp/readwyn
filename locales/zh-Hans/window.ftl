@@ -91,6 +91,10 @@ window-quit-lost-both-title = 你的笔记和书评尚未保存。
 window-quit-lost-both-text = { -brand-name } 无法将笔记和书评保存到书库或这台电脑上。如果现在退出，笔记和书评将会丢失。
 window-quit-lost-quit = 仍要退出
 window-quit-lost-cancel = 取消
+window-quit-saving-title = 仍在保存你的更改
+window-quit-saving-text = 如果现在退出，未保存的更改将会丢失。
+window-quit-saving-keep = 继续等待
+window-quit-saving-quit = 仍要退出
 window-waiting-to-send = 正在等待发送
 
 window-guest-private = 私密阅读

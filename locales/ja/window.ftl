@@ -91,6 +91,10 @@ window-quit-lost-both-title = メモとレビューは保存されていませ�
 window-quit-lost-both-text = { -brand-name }は、ライブラリにもこのコンピューターにも保存できません。今終了すると、メモとレビューは失われます。
 window-quit-lost-quit = それでも終了
 window-quit-lost-cancel = キャンセル
+window-quit-saving-title = 変更をまだ保存しています
+window-quit-saving-text = 今終了すると、保存されていない変更は失われます。
+window-quit-saving-keep = 待ち続ける
+window-quit-saving-quit = それでも終了
 window-waiting-to-send = 送信待ち
 
 window-guest-private = プライベート読⁠書

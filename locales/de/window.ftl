@@ -102,6 +102,10 @@ window-quit-lost-both-title = Deine Notizen und Rezensionen sind nicht gespeiche
 window-quit-lost-both-text = { -brand-name } kann sie weder in der Bibliothek noch auf diesem Computer speichern. Wenn du die App jetzt beendest, gehen die Notizen und Rezensionen verloren.
 window-quit-lost-quit = Trotzdem beenden
 window-quit-lost-cancel = Abbrechen
+window-quit-saving-title = Deine Änderungen werden noch gespeichert
+window-quit-saving-text = Wenn du die App jetzt beendest, gehen nicht gespeicherte Änderungen verloren.
+window-quit-saving-keep = Weiter warten
+window-quit-saving-quit = Trotzdem beenden
 window-waiting-to-send = Senden ausstehend
 
 window-guest-private = Privates Lesen

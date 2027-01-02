@@ -102,6 +102,10 @@ window-quit-lost-both-title = Je notities en recensies zijn niet bewaard.
 window-quit-lost-both-text = { -brand-name } kan ze niet in de bibliotheek en ook niet op deze computer bewaren. Als je nu afsluit, gaan de notities en recensies verloren.
 window-quit-lost-quit = Sluit toch af
 window-quit-lost-cancel = Annuleer
+window-quit-saving-title = Je wijzigingen worden nog bewaard
+window-quit-saving-text = Als je nu afsluit, gaan wijzigingen die niet zijn bewaard verloren.
+window-quit-saving-keep = Blijf wachten
+window-quit-saving-quit = Sluit toch af
 window-waiting-to-send = Wachten om te sturen
 
 window-guest-private = Privé lezen

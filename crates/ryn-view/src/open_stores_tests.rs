@@ -187,6 +187,8 @@ fn kept_by(waits: Option<bool>, stores: &[Store], quit: u64, ends_first: bool) -
         last_id: 0,
         limit: Duration::from_millis(LIMIT),
         last_end: None,
+        ends_within: None,
+        end_began: None,
         on_change: None,
         switches: 0,
         left: None,
