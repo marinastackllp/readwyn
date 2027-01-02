@@ -346,15 +346,21 @@ fn one_question_is_about_an_import_and_the_tasks_beside_it() {
 
 #[test]
 fn a_quit_stops_a_search_for_details_that_runs_in_the_app() {
-    for kind in [JobKind::FetchDetails, JobKind::FindCovers] {
+    let details = "Stop fetching book details and quit?";
+    let covers = "Stop searching for covers and quit?";
+    for (kind, asks) in [
+        (JobKind::FetchDetails, details),
+        (JobKind::FindCovers, covers),
+    ] {
         let fetch = Job {
             kind,
             ..import(1, JobState::Running)
         };
         let mut state = state_with(vec![fetch.clone()]);
         assert_eq!(state.ask_quit(Vec::new()), QuitStep::Ask);
-        let (title, _) = state.quit_alert().expect("the alert shows");
-        assert_eq!(title, "Stop fetching book details and quit?");
+        let (title, text) = state.quit_alert().expect("the alert shows");
+        assert_eq!(title, asks);
+        assert_eq!(text, text!("window-quit-search-text"));
         let backend = AppJobs::new(vec![fetch]);
         stop_and_quit(&backend).0.unwrap();
         assert_eq!(*backend.stops.lock().unwrap(), [JobId(1)]);

@@ -50,6 +50,8 @@ impl LibraryWindow {
         if follow_up.other_server {
             self.clear_many_books();
         }
+        let shows_another = self.state.server.connection.shows_another_mac();
+        shared::long_tasks(cx).show_another_computer(shows_another);
         if follow_up.load_libraries {
             self.reload_libraries(cx);
         } else if follow_up.load_list {

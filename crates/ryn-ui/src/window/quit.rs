@@ -265,7 +265,11 @@ impl LibraryWindow {
         {
             self.jobs_found(found, false, cx);
         }
-        let tasks = self.tasks_to_ask(cx);
+        let tasks = if self.state.quit.stopping {
+            Vec::new()
+        } else {
+            self.tasks_to_ask(cx)
+        };
         let step = if restart {
             self.state.ask_restart(tasks)
         } else {
@@ -290,11 +294,22 @@ impl LibraryWindow {
         }
     }
 
+    /// True if a task began since the question of the quit, and the quit asks about it now.
+    fn asks_about_new_tasks(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let tasks = self.tasks_to_ask(cx);
+        let asks = self.state.ask_about_new_tasks(tasks) == QuitStep::Ask;
+        if asks {
+            self.write_before_question(cx);
+            self.show_quit_alert(window, cx);
+        }
+        asks
+    }
+
     /// A task that is about to end needs no question.
     fn tasks_to_ask(&self, cx: &mut App) -> Vec<RunningTask> {
         let tasks = crate::shared::long_tasks(cx);
         let running = || self.state.tasks_to_ask(&tasks);
-        if self.state.quit.stopping || running().is_empty() {
+        if running().is_empty() {
             return Vec::new();
         }
         let (stores, awaited) = (crate::shared::open_stores(cx), self.awaited_stores());
@@ -821,7 +836,7 @@ impl LibraryWindow {
             self.ask_discard(window, cx);
             return false;
         }
-        self.lost_step(window, cx) == QuitStep::Now
+        !self.asks_about_new_tasks(window, cx) && self.lost_step(window, cx) == QuitStep::Now
     }
 
     /// A sheet whose save runs counts too: the save can fail, and then only the sheet has the
@@ -993,9 +1008,8 @@ impl LibraryWindow {
     fn end_app(&mut self, cx: &mut Context<Self>) {
         self.quit_check.given_up.clear();
         if self.state.quit.restart {
-            // The system can refuse the restart, and then the app goes on: a later quit must not
-            // wait for the stop of the imports.
-            self.state.quit.stopping = false;
+            self.state.restart_asked();
+            self.quit_check.stopped.clear();
             crate::start_again(cx);
         } else {
             cx.quit();
@@ -1007,7 +1021,7 @@ impl LibraryWindow {
         self.cancel_alert(window, cx);
         self.quit_check.is_anyway = is_anyway;
         self.quit_check.given_up = crate::shared::unsaved_notes(cx).typed();
-        if self.lost_step(window, cx) == QuitStep::Now {
+        if !self.asks_about_new_tasks(window, cx) && self.lost_step(window, cx) == QuitStep::Now {
             self.end_app(cx);
         }
     }

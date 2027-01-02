@@ -34,7 +34,6 @@ pub struct QuitQuestion {
     pub jobs: Vec<Job>,
     pub libraries: Vec<LibraryInfo>,
     pub asked: Vec<JobId>,
-    /// The long tasks of the question.
     pub tasks: Vec<RunningTask>,
     /// The long tasks that the user stops with this quit: it does not ask about them again.
     pub stopped: Vec<TaskId>,
@@ -46,13 +45,15 @@ pub struct QuitQuestion {
 }
 
 impl QuitQuestion {
-    /// The imports of the question, and the other tasks.
     fn asked_work(&self) -> (Vec<&Job>, Vec<LongTask>) {
         let asked = self.jobs.iter().filter(|job| self.asked.contains(&job.id));
         let (imports, fetches): (Vec<&Job>, Vec<&Job>) =
             asked.partition(|job| job.kind == JobKind::Import);
         let tasks = self.tasks.iter().map(|one| one.task);
-        let fetches = fetches.iter().map(|_| LongTask::FetchDetails);
+        let fetches = fetches.iter().map(|job| match job.kind {
+            JobKind::FindCovers => LongTask::FindCovers,
+            _ => LongTask::FindDetails,
+        });
         (imports, tasks.chain(fetches).collect())
     }
 
@@ -75,10 +76,9 @@ impl ViewState {
         !self.quit.stopping
     }
 
-    /// The long tasks that a quit must ask about.
     pub fn tasks_to_ask(&self, tasks: &LongTasks) -> Vec<RunningTask> {
         let status = self.server.status.as_ref();
-        let in_app = !self.server.connection.is_remote() && !status.is_some_and(|s| s.background);
+        let in_app = !status.is_some_and(|s| s.background);
         let mut running = tasks.stopped_by_quit(in_app);
         running.retain(|one| !self.quit.stopped.contains(&one.id));
         running
@@ -106,6 +106,26 @@ impl ViewState {
             self.quit.saving = false;
             QuitStep::Ask
         }
+    }
+
+    /// For the tasks that began since the question. The jobs are not in it: the quit goes on if a stop
+    /// of a job fails.
+    pub fn ask_about_new_tasks(&mut self, tasks: Vec<RunningTask>) -> QuitStep {
+        if tasks.is_empty() {
+            return QuitStep::Now;
+        }
+        self.quit.asked.clear();
+        self.quit.lost.clear();
+        self.quit.tasks = tasks;
+        self.quit.stopping = false;
+        self.quit.saving = false;
+        QuitStep::Ask
+    }
+
+    /// The system can refuse a restart, and then the app goes on: a later quit asks again.
+    pub fn restart_asked(&mut self) {
+        self.quit.stopping = false;
+        self.quit.stopped.clear();
     }
 
     /// Call it as the last question of a quit.

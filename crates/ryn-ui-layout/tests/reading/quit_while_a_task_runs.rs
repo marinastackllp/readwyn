@@ -1,12 +1,16 @@
+use crate::book_send_again::{a_kobo_that_holds, choose_send};
 use crate::common;
 use crate::common::book_remove_device::on_the_kobo;
 use crate::common::health::panel;
 use crate::common::import_over_a_sheet::two_libraries;
 use crate::quit_with_a_refused_change_of_a_list::{open_health, two_parts};
 use crate::quit_with_a_refused_setting::with_goodreads;
+use crate::reader_opened_file::{FRANKENSTEIN, answer_add, open_path, with_dracula};
+use crate::reader_place_of_an_add::add_to_home;
 
 use common::*;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+use ryn_api::health::{AddAction, AddMatch, MatchStrength};
 use ryn_api::{
     AddReport, BookId, GoodreadsImportPreview, LibraryId, ServiceBookState, ServiceChange,
     ServiceStateChange, ServiceSyncPreview, SyncDirection,
@@ -225,5 +229,67 @@ fn a_quit_knows_a_sync_of_a_service_and_an_import_from_goodreads() {
             })
         },
         |view, vcx| update(view, vcx, |v, _, cx| v.import_goodreads_review(cx)),
+    );
+}
+
+#[test]
+fn a_quit_knows_each_way_to_send_a_book() {
+    a_quit_knows(
+        LongTask::SendToDevice,
+        a_kobo_that_holds(&[BookId(1)], None),
+        |view, vcx| {
+            OPEN_BOOK(view, vcx);
+            settle(vcx);
+            choose_send(view, vcx);
+        },
+        |_, vcx| press_button(vcx, "Send without syncing"),
+    );
+    let mut fake = a_kobo_that_holds(&[], None);
+    fake.libraries = vec![library("home", "Home library")];
+    a_quit_knows(LongTask::SendToDevice, fake, NOTHING, |_, vcx| {
+        let tile = bounds(vcx, "tile 1").center();
+        vcx.simulate_mouse_move(tile, None, Modifiers::none());
+        settle(vcx);
+        click_on(vcx, "tile-send 1");
+    });
+}
+
+fn with_an_open_file(answer: AddReport) -> Fake {
+    let fake = with_dracula();
+    answer_add(&fake, answer);
+    fake
+}
+
+const OPEN_FILE: Act = |view, vcx| update(view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+const ADD_FILE: Act = |view, vcx| update(view, vcx, |v, _, cx| add_to_home(v, cx));
+
+#[test]
+fn a_quit_knows_the_add_of_an_opened_file() {
+    let fake = with_an_open_file(AddReport::default());
+    a_quit_knows(LongTask::AddBooks, fake, OPEN_FILE, ADD_FILE);
+    let fake = with_an_open_file(AddReport {
+        review: vec![AddMatch {
+            path: FRANKENSTEIN.into(),
+            title: "Frankenstein".into(),
+            authors: Vec::new(),
+            format: ryn_api::Format::Epub,
+            book: row(1, "Middlemarch", &["George Eliot"]),
+            strength: MatchStrength::OtherEdition,
+            can_add_to: false,
+        }],
+        ..AddReport::default()
+    });
+    a_quit_knows(
+        LongTask::AddBooks,
+        fake,
+        |view, vcx| {
+            OPEN_FILE(view, vcx);
+            ADD_FILE(view, vcx);
+            settle(vcx);
+            update(view, vcx, |v, _, cx| {
+                v.choose_add_action(0, AddAction::NewBook, cx)
+            });
+        },
+        |view, vcx| update(view, vcx, |v, _, cx| v.apply_add_review(cx)),
     );
 }

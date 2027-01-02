@@ -1,17 +1,19 @@
 use ryn_api::{BookId, LibraryId, PartialBackend};
 
 use super::*;
-use crate::open_stores::{OpenStores, Touched};
+use crate::open_stores::{Awaited, OpenStores, Touched};
 
 struct Nothing;
 
 impl PartialBackend for Nothing {}
 
-const ALL: [LongTask; 15] = [
+const ALL: [LongTask; 17] = [
     LongTask::Merge,
     LongTask::Split,
     LongTask::AddBooks,
     LongTask::FetchDetails,
+    LongTask::FindDetails,
+    LongTask::FindCovers,
     LongTask::CountWords,
     LongTask::ConvertBooks,
     LongTask::CheckFiles,
@@ -47,7 +49,7 @@ fn a_task_runs_until_its_work_ends_or_is_dropped() {
 }
 
 #[test]
-fn a_merge_runs_until_its_store_ends_and_a_quit_can_let_it_go() {
+fn a_merge_runs_until_its_store_ends_and_no_quit_waits_for_it_after_the_stop() {
     let (tasks, stores) = (LongTasks::default(), OpenStores::default());
     let touched = Touched::whole_books(&LibraryId("home".into()), [BookId(1)]);
     let merge = stores.begin_change_without_limit(touched, |_| ());
@@ -55,7 +57,13 @@ fn a_merge_runs_until_its_store_ends_and_a_quit_can_let_it_go() {
     let asked: Vec<TaskId> = tasks.stopped_by_quit(true).iter().map(|t| t.id).collect();
     assert_eq!(asked.len(), 1);
     assert!(!tasks.must_end(&asked), "a merge changes all or nothing");
+    let awaited = [Awaited {
+        store: merge.without_reply(),
+        has_limit: false,
+    }];
+    assert!(stores.quit_waits_for_end(&awaited));
     assert!(tasks.let_go(&asked) == [merge.without_reply()]);
+    assert!(!stores.quit_waits_for_end(&awaited));
     merge.run(&Nothing);
     assert_eq!(running(&tasks), []);
 }
@@ -114,6 +122,16 @@ fn the_question_names_one_task_and_keeps_a_device_connected() {
     let (title, text) = of(&[LongTask::Merge, LongTask::CountWords]);
     assert_eq!(title, "Stop these tasks and quit?");
     assert_eq!(text, "What is done so far stays.");
+    let found =
+        "What a search found so far does not go into your books. You can search again later.";
+    for search in [LongTask::FindDetails, LongTask::FindCovers] {
+        assert_eq!(of(&[search]).1, found, "{search:?}");
+        assert_eq!(of(&[search, search]).1, found, "{search:?}");
+    }
+    let (_, text) = of(&[LongTask::FindCovers, LongTask::CountWords]);
+    assert_eq!(text, format!("What is done so far stays. {found}"));
+    let (_, text) = of(&[LongTask::FindDetails, LongTask::SyncDevice]);
+    assert!(text.contains("keep it connected") && text.ends_with(found));
     let (title, text) = of(&[LongTask::CountWords, LongTask::SendToDevice]);
     assert_eq!(title, "Stop these tasks and quit?");
     assert!(text.contains("keep it connected"));

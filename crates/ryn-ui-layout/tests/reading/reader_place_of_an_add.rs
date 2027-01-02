@@ -76,7 +76,7 @@ fn read_on(cx: &mut TestAppContext, fake: Fake) -> (View, &mut VisualTestContext
 }
 
 /// A click on "Add to" lets the add run: here it only starts.
-fn add_to_home(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
+pub(crate) fn add_to_home(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
     if let Some(comic) = view.comic.clone() {
         comic.update(cx, |comic, cx| {
             assert!(comic.state.start_add());

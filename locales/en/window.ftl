@@ -153,6 +153,7 @@ window-quit-merge-title = Stop the merge and quit?
 window-quit-split-title = Stop the split and quit?
 window-quit-add-title = Stop adding books and quit?
 window-quit-fetch-title = Stop fetching book details and quit?
+window-quit-covers-title = Stop searching for covers and quit?
 window-quit-count-title = Stop counting words and quit?
 window-quit-convert-title = Stop converting books and quit?
 window-quit-check-title = Stop checking the book files and quit?
@@ -170,8 +171,11 @@ window-quit-tasks-title = Stop these tasks and quit?
 window-quit-whole-text = If it is not complete, your books stay as they are.
 # The text below the title of a task that keeps each finished part.
 window-quit-parts-text = What is done so far stays.
+# The text below the title of a search for the details or the covers of many books: the user did
+# not review what it found.
+window-quit-search-text = What a search found so far does not go into your books. You can search again later.
 # The text below the title of a task that writes to a connected e-reader.
-window-quit-device-text = { -brand-name } first finishes what it writes to the device. Keep the device connected until then.
+window-quit-device-text = { -brand-name } first finishes what it writes to the device, for one minute at most. Keep the device connected until { -brand-name } quits.
 # The text below the title of several tasks if one of them writes to an e-reader.
 window-quit-tasks-device-text = What is done so far stays. If a device is connected, keep it connected until { -brand-name } quits.
 # The buttons of these questions. The first one goes back to the app, and the tasks go on.

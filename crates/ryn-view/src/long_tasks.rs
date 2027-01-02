@@ -14,6 +14,8 @@ pub enum LongTask {
     Split,
     AddBooks,
     FetchDetails,
+    FindDetails,
+    FindCovers,
     CountWords,
     ConvertBooks,
     CheckFiles,
@@ -50,12 +52,19 @@ impl LongTask {
         self.uses_device() || matches!(self, LongTask::SyncService | LongTask::ImportGoodreads)
     }
 
+    /// What it finds goes into the books only when the user applies it, and the next start of the app
+    /// does not show it.
+    fn only_finds(self) -> bool {
+        matches!(self, LongTask::FindDetails | LongTask::FindCovers)
+    }
+
     fn title(self) -> &'static str {
         match self {
             LongTask::Merge => text!("window-quit-merge-title"),
             LongTask::Split => text!("window-quit-split-title"),
             LongTask::AddBooks => text!("window-quit-add-title"),
-            LongTask::FetchDetails => text!("window-quit-fetch-title"),
+            LongTask::FetchDetails | LongTask::FindDetails => text!("window-quit-fetch-title"),
+            LongTask::FindCovers => text!("window-quit-covers-title"),
             LongTask::CountWords => text!("window-quit-count-title"),
             LongTask::ConvertBooks => text!("window-quit-convert-title"),
             LongTask::CheckFiles => text!("window-quit-check-title"),
@@ -72,26 +81,34 @@ impl LongTask {
     fn text(self) -> &'static str {
         match self {
             LongTask::Merge | LongTask::Split => text!("window-quit-whole-text"),
+            LongTask::FindDetails | LongTask::FindCovers => text!("window-quit-search-text"),
             _ if self.uses_device() => text!("window-quit-device-text"),
             _ => text!("window-quit-parts-text"),
         }
     }
 
-    /// The title and the text of the question about these tasks. `None`: there is none.
     pub(crate) fn question(tasks: &[LongTask]) -> Option<(String, String)> {
-        let (title, text) = match tasks {
-            [] => return None,
-            [one] => (one.title(), one.text()),
-            _ if tasks.iter().any(|task| task.uses_device()) => (
-                text!("window-quit-tasks-title"),
-                text!("window-quit-tasks-device-text"),
-            ),
-            _ => (
-                text!("window-quit-tasks-title"),
-                text!("window-quit-parts-text"),
-            ),
+        match tasks {
+            [] => None,
+            [one] => Some((one.title().to_owned(), one.text().to_owned())),
+            _ => Some((
+                text!("window-quit-tasks-title").to_owned(),
+                LongTask::text_of_several(tasks),
+            )),
+        }
+    }
+
+    fn text_of_several(tasks: &[LongTask]) -> String {
+        let of_parts = if tasks.iter().any(|task| task.uses_device()) {
+            Some(text!("window-quit-tasks-device-text"))
+        } else if tasks.iter().all(|task| task.only_finds()) {
+            None
+        } else {
+            Some(text!("window-quit-parts-text"))
         };
-        Some((title.to_owned(), text.to_owned()))
+        let searches = tasks.iter().any(|task| task.only_finds());
+        let of_search = searches.then(|| text!("window-quit-search-text"));
+        ryn_text::join_sentences(of_parts.into_iter().chain(of_search))
     }
 }
 
@@ -108,10 +125,13 @@ struct Running {
     of: RunningTask,
     /// The task is a store that a quit waits for. `None`: the end of its work takes it off the list.
     store: Option<StoreAtEnd>,
+    /// It began in the libraries of this computer, and goes on there after a switch to another one.
+    is_here: bool,
 }
 
 #[derive(Default)]
 struct List {
+    shows_another_computer: bool,
     running: Vec<Running>,
     last_id: u64,
 }
@@ -121,7 +141,8 @@ impl List {
         self.last_id += 1;
         let id = TaskId(self.last_id);
         let of = RunningTask { id, task };
-        self.running.push(Running { of, store });
+        let is_here = !self.shows_another_computer;
+        self.running.push(Running { of, store, is_here });
         id
     }
 }
@@ -158,19 +179,24 @@ impl LongTasks {
         }
     }
 
-    /// The task runs until the store ends.
     pub fn of_store(&self, task: LongTask, store: StoreAtEnd) {
         self.0.lock().add(task, Some(store));
     }
 
-    /// `with_library`: the libraries are in this process, so its end stops their tasks too.
+    /// For the tasks that begin from now on.
+    pub fn show_another_computer(&self, shows: bool) {
+        self.0.lock().shows_another_computer = shows;
+    }
+
+    /// `with_library`: the libraries of this computer are in this process, so its end stops their
+    /// tasks too.
     pub fn stopped_by_quit(&self, with_library: bool) -> Vec<RunningTask> {
         let mut list = self.0.lock();
         let is_open = |one: &Running| one.store.as_ref().is_none_or(StoreAtEnd::is_open);
         list.running.retain(is_open);
-        let running = list.running.iter().map(|one| one.of);
-        let running = running.filter(|one| with_library || one.task.needs_app());
-        running.collect()
+        let stops = |one: &&Running| (with_library && one.is_here) || one.of.task.needs_app();
+        let running = list.running.iter().filter(stops);
+        running.map(|one| one.of).collect()
     }
 
     /// The user stops them: no quit waits for their stores now. Gives these stores.

@@ -158,3 +158,108 @@ fn stop_and_quit_still_waits_for_another_change() {
     assert_eq!(cx.cx.quits(), 1);
     assert_eq!(title(&view, cx), None);
 }
+
+/// Each pair: the task of the question, and the one that begins after it.
+const PAIRS: [(LongTask, LongTask); 3] = [
+    (LongTask::CountWords, LongTask::RestoreBackup),
+    (LongTask::CountWords, LongTask::ConvertBooks),
+    (LongTask::SendToDevice, LongTask::SendToDevice),
+];
+
+fn title_of(task: LongTask) -> &'static str {
+    match task {
+        LongTask::RestoreBackup => text!("window-quit-restore-title"),
+        LongTask::ConvertBooks => text!("window-quit-convert-title"),
+        LongTask::SendToDevice => text!("window-quit-send-title"),
+        _ => unreachable!("{task:?} is in no pair"),
+    }
+}
+
+#[test]
+fn a_quit_asks_about_a_task_that_begins_while_the_question_shows() {
+    for (first, second) in PAIRS {
+        let mut cx = TestAppContext::single();
+        let (view, cx) = opened(&Arc::new(Library::default()), &mut cx);
+        let asked = runs(first, cx);
+        cx.dispatch_action(crate::Quit);
+        assert!(title(&view, cx).is_some());
+        let later = runs(second, cx);
+        drop(asked);
+        click("quit-alert-quit", cx);
+        let asks = title(&view, cx);
+        assert_eq!(asks.as_deref(), Some(title_of(second)));
+        assert_eq!(cx.cx.quits(), 0, "{second:?} ends without a word");
+        click("quit-alert-keep", cx);
+        assert_eq!(title(&view, cx), None);
+        drop(later);
+        cx.dispatch_action(crate::Quit);
+        assert_eq!(cx.cx.quits(), 1);
+    }
+}
+
+#[test]
+fn a_quit_asks_about_a_task_that_begins_during_the_stop() {
+    for (_, second) in PAIRS {
+        let mut cx = TestAppContext::single();
+        let (view, cx) = opened(&Arc::new(Library::default()), &mut cx);
+        let tasks = cx.update(|_, cx| long_tasks(cx));
+        let sends = runs(LongTask::SendToDevice, cx);
+        cx.dispatch_action(crate::Quit);
+        let device = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            let later: Work = Box::new(tasks.during(second, |_| ()));
+            drop(sends);
+            later
+        });
+        click("quit-alert-quit", cx);
+        let later = device.join().unwrap();
+        let asks = title(&view, cx);
+        assert_eq!(asks.as_deref(), Some(title_of(second)));
+        assert_eq!(cx.cx.quits(), 0, "{second:?} ends without a word");
+        drop(later);
+        click("quit-alert-quit", cx);
+        assert_eq!(title(&view, cx), None);
+        assert_eq!(cx.cx.quits(), 1);
+    }
+}
+
+#[test]
+fn a_quit_after_a_restart_that_the_system_refused_asks_again() {
+    let mut cx = TestAppContext::single();
+    let (view, cx) = opened(&Arc::new(Library::default()), &mut cx);
+    let _work = runs(LongTask::CountWords, cx);
+    cx.update(|_, cx| crate::restart(cx));
+    cx.run_until_parked();
+    assert!(title(&view, cx).is_some());
+    click("quit-alert-quit", cx);
+    assert!(cx.cx.restarted_program().is_some());
+    assert_eq!(title(&view, cx), None);
+    cx.dispatch_action(crate::Quit);
+    let asks = title(&view, cx);
+    assert_eq!(asks.as_deref(), Some(text!("window-quit-count-title")));
+    assert_eq!(cx.cx.quits(), 0);
+}
+
+#[test]
+fn a_quit_asks_about_a_task_of_this_computer_while_another_one_shows() {
+    let mut cx = TestAppContext::single();
+    let (view, cx) = opened(&Arc::new(Library::default()), &mut cx);
+    let here = runs(LongTask::ConvertBooks, cx);
+    let connection = ryn_api::Connection {
+        target: ryn_api::Target::AnotherMac {
+            address: "imac.local:4242".into(),
+        },
+        ..ryn_api::Connection::this_mac("iMac")
+    };
+    view.update(cx, |view, cx| view.set_connection(connection, cx));
+    cx.run_until_parked();
+    let _there = runs(LongTask::CountWords, cx);
+    cx.dispatch_action(crate::Quit);
+    let asks = title(&view, cx);
+    assert_eq!(asks.as_deref(), Some(text!("window-quit-convert-title")));
+    click("quit-alert-keep", cx);
+    drop(here);
+    cx.dispatch_action(crate::Quit);
+    assert_eq!(title(&view, cx), None, "the other computer goes on");
+    assert_eq!(cx.cx.quits(), 1);
+}

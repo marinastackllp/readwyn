@@ -1318,6 +1318,7 @@ impl ryn_api::PartialBackend for Fake {
         _: &LibraryId,
         _: &[ryn_api::health::AddChoice],
     ) -> ApiResult<AddReport> {
+        self.sees_tasks();
         self.add_answer
             .lock()
             .unwrap()
