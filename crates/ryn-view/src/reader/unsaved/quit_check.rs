@@ -358,6 +358,18 @@ impl UnsavedNotes {
         waiting
     }
 
+    /// The user does not want to wait for a library that hangs. A store that hangs holds `turn`, so
+    /// this takes only the disk. The texts then belong to the next start.
+    pub fn leave_to_next_start(&self, backend: &dyn Backend) {
+        {
+            let mut notes = self.notes.lock();
+            notes.typed = notes.waiting();
+        }
+        if self.disk_can_have_old_texts() || !self.typed().is_empty() {
+            self.write_typed(backend, WaitingNote::clone);
+        }
+    }
+
     /// A write that still runs can bring a text that the user cancelled. This call does not wait for it.
     pub fn disk_can_have_old_texts(&self) -> bool {
         self.disk.try_lock().is_none() || self.has_texts_on_disk()

@@ -113,6 +113,10 @@ window-quit-lost-both-title = Vos notes et vos avis ne sont pas enregistrés.
 window-quit-lost-both-text = { -brand-name } ne peut les enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, les notes et les avis seront perdus.
 window-quit-lost-quit = Quitter quand même
 window-quit-lost-cancel = Annuler
+window-quit-saving-title = Enregistrement de vos modifications toujours en cours
+window-quit-saving-text = Si vous quittez maintenant, les modifications non enregistrées seront perdues.
+window-quit-saving-keep = Continuer d’attendre
+window-quit-saving-quit = Quitter quand même
 window-waiting-to-send = En attente d’envoi
 
 window-guest-private = Lecture privée

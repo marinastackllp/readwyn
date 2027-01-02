@@ -124,6 +124,10 @@ window-quit-lost-both-title = Twoje notatki i recenzje nie są zapisane.
 window-quit-lost-both-text = { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, notatki i recenzje zostaną utracone.
 window-quit-lost-quit = Zakończ mimo to
 window-quit-lost-cancel = Anuluj
+window-quit-saving-title = Twoje zmiany są nadal zapisywane
+window-quit-saving-text = Jeśli teraz zakończysz, niezapisane zmiany zostaną utracone.
+window-quit-saving-keep = Czekaj dalej
+window-quit-saving-quit = Zakończ mimo to
 window-waiting-to-send = Oczekiwanie na wysłanie
 
 window-guest-private = Prywatne czytanie
