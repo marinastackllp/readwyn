@@ -666,5 +666,8 @@ pub fn help(repo: &Path, folder: &Path) -> Result<bool, String> {
 }
 
 #[cfg(test)]
+#[path = "assets_narrow_titles_tests.rs"]
+mod narrow_titles_tests;
+#[cfg(test)]
 #[path = "assets_tests.rs"]
 mod tests;
