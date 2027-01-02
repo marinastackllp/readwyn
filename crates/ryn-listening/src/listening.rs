@@ -70,7 +70,7 @@ struct Now {
 }
 
 impl Now {
-    /// False: a newer listening began.
+    /// False: a newer listening began, or a "Stop" ended this one.
     fn begin(&mut self, listening: u64) -> bool {
         if listening > self.wants.listening {
             self.wants = Wants {
@@ -78,12 +78,16 @@ impl Now {
                 ..Wants::default()
             };
         }
-        listening == self.wants.listening
+        self.goes_on(listening)
+    }
+
+    fn goes_on(&self, listening: u64) -> bool {
+        listening == self.wants.listening && !self.wants.stopped
     }
 
     fn active_of(&self, listening: u64) -> Option<&Active> {
         let active = self.active.as_ref();
-        active.filter(|a| a.asked.listening == listening && listening == self.wants.listening)
+        active.filter(|a| a.asked.listening == listening && self.goes_on(listening))
     }
 }
 
@@ -91,6 +95,7 @@ impl Now {
 #[derive(Default)]
 struct Wants {
     listening: u64,
+    stopped: bool,
     paused: Newest<bool>,
     voice: Newest<ListenVoice>,
     /// Until a narrator takes it.
@@ -863,7 +868,7 @@ impl Listening {
     ) -> ApiResult<ListenStart> {
         let (voice_order, wanted) = {
             let now = self.now.lock();
-            if now.wants.listening != asked.listening {
+            if !now.goes_on(asked.listening) {
                 return Ok(ListenStart::Stopped);
             }
             (now.wants.voice.order, now.wants.voice.value.clone())
@@ -983,15 +988,15 @@ impl Listening {
 
     fn set_active(&self, host: &dyn Host, active: Active, start: ListenStart) -> ListenStart {
         let running = active.running.clone();
-        let is_newest = {
+        let goes_on = {
             let mut now = self.now.lock();
-            let is_newest = now.wants.listening == active.asked.listening;
-            if is_newest {
+            let goes_on = now.goes_on(active.asked.listening);
+            if goes_on {
                 now.active = Some(active);
             }
-            is_newest
+            goes_on
         };
-        if !is_newest {
+        if !goes_on {
             running.stop();
             return ListenStart::Stopped;
         }
@@ -1131,7 +1136,8 @@ impl Listening {
                 ListenControl::Forward | ListenControl::Back => {
                     step = (turn.order > wants.place.order).then_some(control);
                 }
-                ListenControl::Stop | ListenControl::Speed(_) => {}
+                ListenControl::Stop => wants.stopped = true,
+                ListenControl::Speed(_) => {}
             }
         }
         if *control == ListenControl::Stop {

@@ -176,6 +176,12 @@ fn a_step_of_listen_that_fails_says_what_was_not_done() {
             },
             "The page did not follow the voice.",
         ),
-        (|v, cx| v.stop_listening(cx), "Listening did not stop."),
+        (
+            |v, cx| {
+                listens(v);
+                v.stop_listening(cx);
+            },
+            "Listening did not stop.",
+        ),
     ]);
 }

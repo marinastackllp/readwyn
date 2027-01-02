@@ -478,10 +478,10 @@ pub fn listen(core: &Core, request: &ListenRequest) -> ApiResult<ListenStart> {
 
 /// A control of the listening that the core has now.
 pub fn control(core: &Core, control: &ListenControl) -> ApiResult<()> {
-    let turn = ListenTurn::begin();
-    let listening = match control {
-        ListenControl::Stop => turn.listening,
-        _ => core.listen_state()?.listening,
+    let listening = core.listen_state()?.listening;
+    let turn = ListenTurn {
+        listening,
+        ..ListenTurn::begin()
     };
-    core.listen_control(ListenTurn { listening, ..turn }, control)
+    core.listen_control(turn, control)
 }

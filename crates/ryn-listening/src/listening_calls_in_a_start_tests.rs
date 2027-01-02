@@ -146,7 +146,7 @@ fn a_close_that_comes_while_the_voice_starts_leaves_no_voice() {
     for room in rooms() {
         let narrated = room.file.is_some();
         let turn = ListenTurn::begin();
-        room.in_the_start(ListenTurn::begin(), ListenControl::Stop);
+        room.in_the_start(turn.next(), ListenControl::Stop);
         let start = room.listen(turn, false);
         assert_eq!(start, ListenStart::Stopped, "narrated: {narrated}");
         assert!(room.listening.now.lock().active.is_none());
