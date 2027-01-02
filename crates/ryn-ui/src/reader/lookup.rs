@@ -20,7 +20,7 @@ use ryn_view::reader::lookup::{
 use ryn_view::reader::selection::{MenuItem, MenuTarget};
 
 use super::lookup_ops::word_not_looked_up;
-use super::{ReaderView, Touched, color};
+use super::{ReaderView, color};
 use crate::assets::{Icon, icon};
 use crate::job_notice;
 use crate::theme::{TextStyle, Theme, UI_FACE};
@@ -703,9 +703,7 @@ impl ReaderView {
         };
         match offer {
             Offer::Stop => self.call(already_said, cx, act, done),
-            Offer::Download | Offer::TryAgain => {
-                self.store(already_said, cx, Touched::default(), act, done)
-            }
+            Offer::Download | Offer::TryAgain => self.start_job(already_said, cx, act, done),
         }
     }
 

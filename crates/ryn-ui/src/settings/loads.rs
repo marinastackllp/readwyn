@@ -149,7 +149,7 @@ impl SettingsWindow {
     ) {
         let start = |backend: &dyn Backend| start(backend).map_err(not_done(failed));
         let store = open_stores(cx).begin_change(Touched::default(), start);
-        self.run_store(tried, store, cx, done, told);
+        self.run_store(tried, ViewStore::from(store).of_job(), cx, done, told);
     }
 
     pub(super) fn begin_try(&self, tried: impl Tried) -> OpenTry {

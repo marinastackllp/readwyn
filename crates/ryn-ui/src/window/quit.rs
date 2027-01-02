@@ -31,6 +31,12 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// How often a quit that waits only for the start of a job looks for a change.
+const JOB_POLL: Duration = Duration::from_secs(1);
+
+/// How often a quit looks if the store of a typed text ended.
+const TEXT_POLL: Duration = Duration::from_millis(50);
+
 type Ended<T> = Vec<(T, ApiResult<()>)>;
 
 type TakeReply = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>)>;
@@ -83,6 +89,10 @@ pub(crate) struct QuitCheck {
     late: Option<Task<()>>,
     /// The same for the changes that the library can refuse.
     late_changes: Option<Task<()>>,
+    /// The same for the stores of typed texts that run.
+    late_texts: Option<Task<()>>,
+    /// The library hung at the end of the app, and the texts wait for the next start.
+    leaves_texts: bool,
     awaited: Vec<AwaitedStore>,
     /// The failures with a change that the library refused at a quit: a book shows them too.
     refusal: Option<u64>,
@@ -94,6 +104,10 @@ pub(crate) struct QuitCheck {
     refusal_comes: bool,
     /// The user still wants the quit that waits for a late check.
     is_wanted: bool,
+    /// Asks the user if the wait for the late checks is long.
+    asks_later: Option<Task<()>>,
+    /// The user chose "Quit anyway": the quit waits for no change.
+    is_anyway: bool,
     answer: Option<Checked>,
     /// The texts that the disk was asked to take. If it refuses, a change of a text asks again.
     tried: Option<Vec<WaitingNote>>,
@@ -125,12 +139,15 @@ impl LibraryWindow {
         self.end_typed_notes_at_end(cx);
         self.end_reviews_at_end(cx);
         let unsaved = crate::shared::unsaved_notes(cx);
-        let waiting = unsaved.stop_at_end(self.backend.as_ref());
-        unsaved.store_at_end(self.backend.as_ref(), &waiting);
         let stores = crate::shared::open_stores(cx);
-        // Else the texts on the disk belong to the next start.
-        if waiting.is_empty() {
-            self.clear_disk_at_end(unsaved, &stores);
+        let is_anyway = self.quit_check.is_anyway;
+        stores.end_within(is_anyway.then_some(quit::ANYWAY_WAIT));
+        if is_anyway {
+            stores.begin_change(Touched::default(), move |backend| {
+                unsaved.leave_to_next_start(backend)
+            });
+        } else {
+            self.store_texts_at_end(unsaved, &stores);
         }
         if let Some(place) = self.place_at_end(cx) {
             place.begin(&stores);
@@ -138,6 +155,25 @@ impl LibraryWindow {
         self.store_typed_details_at_end(&stores, cx);
         self.begin_held_at_end(&stores);
         background::end_stores(&stores, &self.backend);
+    }
+
+    fn store_texts_at_end(&mut self, unsaved: UnsavedNotes, stores: &OpenStores) {
+        // A quit ends the window two times.
+        if self.quit_check.leaves_texts {
+            return;
+        }
+        let of_store = unsaved.clone();
+        // The texts go to the disk first, so the next start has them if the library hangs.
+        let has_texts = background::wait_at_end(&self.backend, stores.limit(), move |backend| {
+            let waiting = of_store.stop_at_end(backend);
+            of_store.store_at_end(backend, &waiting);
+            !waiting.is_empty()
+        });
+        match has_texts {
+            Some(true) => {}
+            Some(false) => self.clear_disk_at_end(unsaved, stores),
+            None => self.quit_check.leaves_texts = true,
+        }
     }
 
     /// A cancelled text that stays on the disk replaces the stored note at the next start.
@@ -194,6 +230,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> QuitStep {
         crate::shared::open_stores(cx).wait_again();
+        self.quit_check.is_anyway = false;
         self.next_quit_step(restart, window, cx)
     }
 
@@ -221,7 +258,15 @@ impl LibraryWindow {
             self.state.ask_quit()
         };
         match step {
-            QuitStep::Now => self.lost_step(window, cx),
+            QuitStep::Now => {
+                let step = self.lost_step(window, cx);
+                if step == QuitStep::Now {
+                    // The system can refuse a restart, and then the app goes on without a question.
+                    self.quit_check.asks_later = None;
+                    self.state.quit.saving = false;
+                }
+                step
+            }
             QuitStep::Ask => {
                 self.write_before_question(cx);
                 self.show_quit_alert(window, cx);
@@ -232,6 +277,7 @@ impl LibraryWindow {
     }
 
     fn show_quit_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quit_check.asks_later = None;
         window.focus(&self.focus.quit_alert);
         if let Some(view) = &self.library3d {
             view.update(cx, |view, cx| view.release_input(cx));
@@ -241,18 +287,108 @@ impl LibraryWindow {
 
     /// The last question of a quit: after it, nothing can keep a typed text that no place takes.
     fn lost_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
+        if self.quit_check.is_anyway {
+            // The end of the app begins the held changes.
+            return self.ask_about_lost_texts(window, cx);
+        }
         if !self.changes_are_stored(window, cx) {
             return QuitStep::Wait;
         }
         match self.ask_about_lost_texts(window, cx) {
-            QuitStep::Now if !self.held_changes_are_stored(window, cx) => QuitStep::Wait,
+            QuitStep::Now
+                if !self.held_changes_are_stored(window, cx)
+                    || !self.stores_of_texts_ended(window, cx) =>
+            {
+                QuitStep::Wait
+            }
             step => step,
         }
     }
 
+    /// The end of the app waits for these stores, and then no window can ask the user.
+    fn stores_of_texts_ended(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.quit_check.late_texts.is_some() {
+            self.wait_for_late_check(window, cx);
+            return false;
+        }
+        let unsaved = crate::shared::unsaved_notes(cx);
+        if !unsaved.is_storing() {
+            return true;
+        }
+        let executor = cx.background_executor().clone();
+        let of_wait = executor.clone();
+        let ends = async move {
+            while unsaved.is_storing() {
+                of_wait.run_on_own_thread(TEXT_POLL, || ()).await;
+            }
+        };
+        let Err(late) = executor.block_with_timeout(quit::TEXTS_WAIT, ends) else {
+            return true;
+        };
+        self.wait_for_late_check(window, cx);
+        self.quit_check.late_texts = Some(cx.spawn_in(window, async move |this, cx| {
+            late.await;
+            let _ = this.update_in(cx, |view, window, cx| {
+                view.quit_check.late_texts = None;
+                view.quit_after_late_check(None, window, cx);
+            });
+        }));
+        false
+    }
+
+    /// The quit goes on at the end of the late check.
+    fn wait_for_late_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quit_check.is_wanted = true;
+        if self.quit_check.asks_later.is_none() && !self.state.quit.saving {
+            self.ask_later(window, cx);
+        }
+    }
+
+    fn ask_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quit_check.asks_later = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(quit::SAVING_WAIT).await;
+            // The quit goes on without the start of a job: it is no change to ask about.
+            while let Ok(false) = this.update(cx, |view, cx| view.quit_waits_for_change(cx)) {
+                cx.background_executor().timer(JOB_POLL).await;
+            }
+            let _ = this.update_in(cx, |view, window, cx| {
+                // Each other end of the wait drops this task.
+                view.state.quit.saving = true;
+                view.show_quit_alert(window, cx);
+                window.activate_window();
+                cx.activate(true);
+            });
+        }));
+    }
+
+    fn quit_waits_for_change(&self, cx: &mut App) -> bool {
+        self.quit_check.late.is_some()
+            || self.quit_check.late_texts.is_some()
+            || !self.state.open_field_changes().is_empty()
+            || !self.state.open_selection_changes().is_empty()
+            || crate::shared::open_stores(cx).quit_waits_for_end(&self.awaited_stores())
+    }
+
+    fn keep_waiting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.quit.saving = false;
+        window.focus(&self.focus.main);
+        self.ask_later(window, cx);
+        cx.notify();
+    }
+
+    fn quit_without_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_quit(window, cx);
+        self.quit_check.is_anyway = true;
+        self.quit_check.is_wanted = true;
+        self.quit_after_late_check(None, window, cx);
+    }
+
     fn ask_about_lost_texts(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
         if self.quit_check.late.is_some() {
-            self.quit_check.is_wanted = true;
+            if self.quit_check.is_anyway {
+                return QuitStep::Now;
+            }
+            self.wait_for_late_check(window, cx);
             return QuitStep::Wait;
         }
         self.quit_check.tried = None;
@@ -280,9 +416,10 @@ impl LibraryWindow {
                 let lost = checked.lost(&checked.asked).unwrap_or_default();
                 self.lost_found(lost, window, cx)
             }
+            Err(_) if self.quit_check.is_anyway => QuitStep::Now,
             Err(late) => {
                 self.begin_check(cx);
-                self.quit_check.is_wanted = true;
+                self.wait_for_late_check(window, cx);
                 self.quit_check.late = Some(cx.spawn_in(window, async move |this, cx| {
                     let checked = late.await;
                     let _ = this.update_in(cx, |view, window, cx| {
@@ -307,7 +444,7 @@ impl LibraryWindow {
     /// The library can refuse a change, and only an open app can tell the user.
     fn changes_are_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.quit_check.late_changes.is_some() {
-            self.quit_check.is_wanted = true;
+            self.wait_for_late_check(window, cx);
             return false;
         }
         let awaited = self.awaited_stores();
@@ -352,6 +489,7 @@ impl LibraryWindow {
                 goes_on && (!has_next || self.changes_are_stored(window, cx))
             }
             Err(late) => {
+                self.wait_for_late_check(window, cx);
                 self.write_before_question(cx);
                 self.quit_check.late_changes = Some(cx.spawn_in(window, async move |this, cx| {
                     let ended = late.await;
@@ -439,13 +577,11 @@ impl LibraryWindow {
     pub(super) fn quit_waits_for_view(
         &mut self,
         store: StoreAtEnd,
+        has_limit: bool,
         take_reply: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         self.quit_check.awaited.push(AwaitedStore {
-            of: Awaited {
-                store,
-                has_limit: true,
-            },
+            of: Awaited { store, has_limit },
             take_reply: Box::new(take_reply),
         });
     }
@@ -588,7 +724,9 @@ impl LibraryWindow {
     /// The app can go on after a write, and the user can type while the imports stop. Each frame calls
     /// it, because any change of a field draws one.
     pub(super) fn keep_disk_as_typed(&mut self, cx: &mut Context<Self>) {
-        let is_late = self.quit_check.late.is_some() || self.quit_check.late_changes.is_some();
+        let check = &self.quit_check;
+        let is_late =
+            check.late.is_some() || check.late_changes.is_some() || check.late_texts.is_some();
         if is_late || self.state.quit.stopping || self.disk_can_have_texts(cx) {
             self.write_typed_texts(cx);
         }
@@ -708,7 +846,21 @@ impl LibraryWindow {
     ) -> Option<AnyElement> {
         let (title, text) = self.state.quit_alert()?;
         let cancel = cx.listener(|this, _: &ClickEvent, window, cx| this.cancel_quit(window, cx));
-        let buttons = if self.state.quit.lost.is_empty() {
+        let is_saving = self.state.quit.saving;
+        let buttons = if is_saving {
+            let keep = text!("window-quit-saving-keep");
+            let quit = text!("window-quit-saving-quit");
+            [
+                sheet::alert_button(t, "quit-alert-wait", Kind::Primary, keep).on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.keep_waiting(window, cx)),
+                ),
+                sheet::alert_button(t, "quit-alert-anyway", Kind::Danger, quit).on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.quit_without_changes(window, cx)
+                    }),
+                ),
+            ]
+        } else if self.state.quit.lost.is_empty() {
             let keep = text!("window-quit-importing-keep");
             let quit = text!("window-quit-importing-quit");
             [
@@ -739,9 +891,13 @@ impl LibraryWindow {
                 },
                 &self.focus.quit_alert,
             )
-            .on_action(
-                cx.listener(|this, _: &CloseDialog, window, cx| this.cancel_quit(window, cx)),
-            )
+            .on_action(cx.listener(move |this, _: &CloseDialog, window, cx| {
+                if is_saving {
+                    this.keep_waiting(window, cx)
+                } else {
+                    this.cancel_quit(window, cx)
+                }
+            }))
             // A book and a comic give the alert no text style.
             .type_style(&t.text.body)
             .into_any_element(),
@@ -786,7 +942,9 @@ impl LibraryWindow {
     }
 
     fn quit_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_anyway = self.quit_check.is_anyway;
         self.cancel_quit(window, cx);
+        self.quit_check.is_anyway = is_anyway;
         self.quit_check.given_up = crate::shared::unsaved_notes(cx).typed();
         if self.lost_step(window, cx) == QuitStep::Now {
             self.end_app(cx);
@@ -797,6 +955,8 @@ impl LibraryWindow {
     fn leave_quit(&mut self) {
         self.state.cancel_quit();
         self.quit_check.is_wanted = false;
+        self.quit_check.asks_later = None;
+        self.quit_check.is_anyway = false;
         self.quit_check.given_up.clear();
     }
 
@@ -810,3 +970,7 @@ impl LibraryWindow {
 #[cfg(test)]
 #[path = "quit_with_a_busy_pool_tests.rs"]
 mod busy_pool_tests;
+
+#[cfg(test)]
+#[path = "quit_while_a_save_hangs_tests.rs"]
+mod save_hangs_tests;

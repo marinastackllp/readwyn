@@ -171,6 +171,12 @@ window-quit-lost-both-title = Your notes and reviews are not saved.
 window-quit-lost-both-text = { -brand-name } can’t save them in the library or on this computer. If you quit now, the notes and reviews are lost.
 window-quit-lost-quit = Quit Anyway
 window-quit-lost-cancel = Cancel
+# The alert of a quit that waits 30 seconds for a change whose save does not end
+# (QuitStillSaving.dc.html).
+window-quit-saving-title = Still saving your changes
+window-quit-saving-text = If you quit now, changes that are not saved are lost.
+window-quit-saving-keep = Keep waiting
+window-quit-saving-quit = Quit anyway
 window-waiting-to-send = Waiting to send
 
 ### The card of a guest (crates/ryn-ui/src/window/sidebar.rs, the board

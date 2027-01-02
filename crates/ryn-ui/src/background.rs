@@ -99,6 +99,29 @@ where
     executor.block_with_timeout(limit, result)
 }
 
+/// `None`: the work did not end before the limit. The pool can hang at the end of the app, so the
+/// work has a thread of its own.
+pub fn wait_at_end<T: Send + 'static>(
+    backend: &Arc<dyn Backend>,
+    limit: Duration,
+    work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+) -> Option<T> {
+    let (tell, ended) = std::sync::mpsc::channel();
+    let work = Arc::new(parking_lot::Mutex::new(Some(work)));
+    let (library, of_thread) = (backend.clone(), work.clone());
+    let started = std::thread::Builder::new()
+        .name("work-at-end".into())
+        .spawn(move || {
+            let work = of_thread.lock().take();
+            let _ = tell.send(work.map(|work| work(library.as_ref())));
+        });
+    if started.is_err() {
+        let work = work.lock().take();
+        return work.map(|work| work(backend.as_ref()));
+    }
+    ended.recv_timeout(limit).ok().flatten()
+}
+
 pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>) {
     for store in stores.begin_end() {
         let (one, library) = (store.clone(), backend.clone());

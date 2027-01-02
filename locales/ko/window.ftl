@@ -91,6 +91,10 @@ window-quit-lost-both-title = 메모와 리뷰가 저장되지 않았습니다.
 window-quit-lost-both-text = { -brand-name }이 메모와 리뷰를 서재에도 이 컴퓨터에도 저장할 수 없습니다. 지금 종료하면 메모와 리뷰가 사라집니다.
 window-quit-lost-quit = 그래도 종료
 window-quit-lost-cancel = 취소
+window-quit-saving-title = 변경 사항을 아직 저장하는 중
+window-quit-saving-text = 지금 종료하면 저장되지 않은 변경 사항이 사라집니다.
+window-quit-saving-keep = 계속 기다리기
+window-quit-saving-quit = 그래도 종료
 window-waiting-to-send = 보내기 대기 중
 
 window-guest-private = 비공개 읽기

@@ -27,6 +27,8 @@ pub(crate) struct ViewStore<T> {
     reply: Box<dyn Fn() -> Option<T>>,
     /// The failure of the work that follows the store stops no quit.
     may_refuse: Box<dyn Fn() -> bool>,
+    /// A quit goes on without the start of a job, but never without a change of the user.
+    starts_job: bool,
     work: Work<T>,
 }
 
@@ -37,6 +39,7 @@ impl<T: Send + 'static> From<OpenStore<T>> for ViewStore<T> {
             store: at_end,
             reply: Box::new(move || store.take_reply()),
             may_refuse: Box::new(|| true),
+            starts_job: false,
             work: Box::new(move |backend| {
                 run.run_with_older(backend);
                 None
@@ -57,7 +60,16 @@ impl<T: 'static> ViewStore<T> {
             store: store.without_reply(),
             reply: Box::new(move || of_reply.refusal().map(&refused)),
             may_refuse: Box::new(move || of_refusal.refusal().is_some()),
+            starts_job: false,
             work: Box::new(move |backend| Some(work(backend))),
+        }
+    }
+
+    /// A job that did not start loses nothing of the user.
+    pub(crate) fn of_job(self) -> Self {
+        ViewStore {
+            starts_job: true,
+            ..self
         }
     }
 }
@@ -101,6 +113,7 @@ pub(crate) fn store_before_quit<
         store,
         reply,
         may_refuse,
+        starts_job,
         work,
     } = store.into();
     let view = cx.weak_entity();
@@ -131,7 +144,7 @@ pub(crate) fn store_before_quit<
     cx.defer(move |cx| {
         if let Some(library) = crate::library_window(cx) {
             let _ = library.update(cx, |library, _, _| {
-                library.quit_waits_for_view(awaited, move |library, cx| {
+                library.quit_waits_for_view(awaited, starts_job, move |library, cx| {
                     if let Some(ended) = of_quit.end(cx) {
                         library.view_store_ended(ended, cx);
                     }
