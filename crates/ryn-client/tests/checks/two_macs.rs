@@ -5447,6 +5447,13 @@ fn a_page_shows_two_waiting_texts_below_the_note_of_the_other_mac_one_time() {
 }
 
 /// The reader. A chapter loads again only in a test that asks for it.
+/// As the app does for a page that opens now.
+fn unsaved_notes_on(mac: &Mac) -> UnsavedNotes {
+    let unsaved = UnsavedNotes::default();
+    unsaved.show_computer(&mac.client.connection().unwrap());
+    unsaved.of_shown_computer()
+}
+
 struct NotePage<'a> {
     mac: &'a Mac,
     page: ReaderModel,
@@ -5458,6 +5465,7 @@ impl<'a> NotePage<'a> {
         let opened = mac.client.open_reader(library, book).unwrap();
         let mut page = ReaderModel::new(source, opened, ReaderSettings::default());
         page.keep_chapter(0, 1, mac.client.reader_chapter(library, book, 0).unwrap());
+        page.marks.unsaved = unsaved_notes_on(mac);
         Self { mac, page }
     }
 
@@ -7056,10 +7064,11 @@ impl<'a> ReviewPage<'a> {
     fn open(mac: &'a Mac, library: &LibraryId, book: BookId) -> Self {
         let mut state = ryn_view::state::ViewState::default();
         state.library.current = Some(library.clone());
+        state.server.connection = mac.client.connection().unwrap();
         let mut page = Self {
             mac,
             state,
-            unsaved: UnsavedNotes::default(),
+            unsaved: unsaved_notes_on(mac),
             field: String::new(),
         };
         page.show(book);
@@ -7072,16 +7081,16 @@ impl<'a> ReviewPage<'a> {
         self.state.open_book(book);
         let asked = self.state.detail_request(book).unwrap();
         let detail = actions::load_detail(client, &asked).unwrap().unwrap();
-        let waiting = actions::load_waiting_reviews(client, &self.unsaved, &asked.target, &detail);
+        let waiting = actions::load_waiting_reviews(client, &self.unsaved, &asked, &detail);
         self.state.apply_book_detail(&asked, Some(detail.clone()));
         let state = &mut self.state.book;
         state.apply_waiting_reviews(&asked, waiting);
-        let library = Some(asked.target.library.clone());
-        let fields = state.apply_detail_fields(library, &detail, &self.field);
+        let place = Some(asked.place.clone());
+        let fields = state.apply_detail_fields(place, &detail, &self.field);
         if let Some(ReviewField::Sync(text) | ReviewField::Set(text)) = fields.review {
             self.field = text;
         }
-        (self.unsaved).open_review(&asked.target, &self.state.book.review);
+        (self.unsaved).open_review(&self.state.book.review);
     }
 
     fn type_only(&mut self, text: &str) {
@@ -7109,24 +7118,23 @@ impl<'a> ReviewPage<'a> {
         result: ryn_api::ApiResult<ReviewOutcome>,
     ) {
         use ryn_view::book::OtherReview;
-        let (book, target) = (&mut self.state.book, &save.target);
+        let book = &mut self.state.book;
         match result {
             Ok(ReviewOutcome::Stored) => {
-                book.apply_review_saved(target, &save.text, &self.field);
+                book.apply_review_saved(save, &self.field);
             }
             Ok(ReviewOutcome::NotSent) => {
-                book.review.save_not_sent(target, &self.field);
+                book.review.save_not_sent(save, &self.field);
             }
             Ok(ReviewOutcome::Other { review, waiting }) => {
-                let next =
-                    book.apply_other_review(target, &save.text, review, waiting, &self.field);
+                let next = book.apply_other_review(save, review, waiting, &self.field);
                 if let OtherReview::Waits { field, waiting } = next {
                     self.field = field.unwrap_or_else(|| self.field.clone());
-                    let undecided = self.unsaved.take_back(target, save.draft, &waiting);
+                    let undecided = self.unsaved.take_back(save, &waiting);
                     (self.unsaved).keep_undecided(&self.mac.client, &undecided);
                 }
             }
-            Err(_) => book.review.save_failed(target),
+            Err(_) => book.review.save_failed(save),
         }
     }
 
@@ -7791,7 +7799,7 @@ fn a_refused_save_gives_the_review_of_the_library_to_the_offline_copy() {
 fn the_end_of_the_process_during_a_slow_save_loses_no_later_text_of_the_quit() {
     use ryn_view::book::{BookTarget, NoteEdit};
     let (a, mut b, relay, library, book, id) = behind_a_relay();
-    let unsaved = UnsavedNotes::default();
+    let unsaved = unsaved_notes_on(&b);
     let target = BookTarget {
         library: library.clone(),
         book,
@@ -7825,4 +7833,50 @@ fn the_end_of_the_process_during_a_slow_save_loses_no_later_text_of_the_quit() {
     b.client.store_notes_of_last_run().unwrap();
     assert_eq!(page_of(&b, &library, book, &id).note.as_deref(), Some("A"));
     assert!(!file.exists());
+}
+
+#[test]
+fn a_text_for_a_computer_goes_to_it_also_at_another_address() {
+    let (a, mut b, relay, library, book, id) = behind_a_relay();
+    a.client.set_review(&library, book, None).unwrap();
+    let of_relay = ryn_api::Computer::from(&b.client.connection().unwrap());
+    let note = ryn_api::WaitingNote {
+        computer: of_relay.clone(),
+        library: library.clone(),
+        book,
+        highlight: Some(id.clone()),
+        text: Some("Typed.".into()),
+        replaces: vec![None],
+        joined: Vec::new(),
+    };
+    let review = ryn_api::WaitingNote {
+        highlight: None,
+        ..note.clone()
+    };
+    let typed = [note, review];
+    relay.cut_open_connections();
+    b.client.keep_waiting_notes(&typed, &[]).unwrap();
+
+    b.reopen_app();
+    b.client.waiting_notes_come_first().unwrap();
+    let _ = b.client.check_connection();
+    let away = b.client.connection().unwrap();
+    assert!(away.is_unreachable(), "{away:?}");
+    assert_eq!(
+        ryn_api::Computer::from(&away),
+        of_relay,
+        "away at the start"
+    );
+    assert_eq!(b.client.computer_of_calls(), Some(of_relay.clone()));
+    let connection = b.client.connect_to(&a.address()).unwrap();
+    assert_ne!(a.address(), relay.address);
+    assert_eq!(ryn_api::Computer::from(&connection), of_relay);
+    b.client.book(&library, book).unwrap();
+    b.client.store_notes_of_last_run().unwrap();
+    assert_eq!(
+        page_of(&a, &library, book, &id).note.as_deref(),
+        Some("Typed.")
+    );
+    let review = a.client.book(&library, book).unwrap().review;
+    assert_eq!(review.as_deref(), Some("Typed."));
 }

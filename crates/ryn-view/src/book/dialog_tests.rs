@@ -390,6 +390,7 @@ fn a_stored_note_shows_in_each_place_of_its_book_and_its_library() {
         state.book.detail = Some(detail());
         state.notebook.detail = Some(detail());
         state.show_stored_note(&WaitingNote {
+            computer: ryn_api::Computer::default(),
             library: LibraryId("a".into()),
             book: BookId(book),
             highlight: Some("h2".into()),

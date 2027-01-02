@@ -662,10 +662,7 @@ impl LibraryWindow {
                 let detail = ryn_view::book::actions::load_detail(backend, &request);
                 let waiting = match &detail {
                     Ok(Some(detail)) => ryn_view::book::actions::load_waiting_reviews(
-                        backend,
-                        &unsaved,
-                        &request.target,
-                        detail,
+                        backend, &unsaved, &request, detail,
                     ),
                     _ => Vec::new(),
                 };
@@ -706,7 +703,7 @@ impl LibraryWindow {
                             return;
                         };
                         view.state.book.apply_waiting_reviews(&asked, waiting);
-                        view.detail_loaded(&detail, cx);
+                        view.detail_loaded(&asked, &detail, cx);
                         if highlights {
                             view.build_highlights(&detail, cx);
                         }

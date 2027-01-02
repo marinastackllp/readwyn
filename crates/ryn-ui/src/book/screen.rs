@@ -1,7 +1,7 @@
 use ryn_api::{BookRow, DeviceFile, ReadOutcome};
 use ryn_text::text;
 use ryn_view::book as view;
-use ryn_view::book::{BookTarget, ReviewField};
+use ryn_view::book::{DetailRequest, ReviewField};
 use ryn_view::state::{PrimaryAction, Star};
 
 use super::loading;
@@ -1527,14 +1527,19 @@ impl LibraryWindow {
         );
     }
 
-    pub(crate) fn detail_loaded(&mut self, detail: &BookDetail, cx: &mut Context<Self>) {
+    pub(crate) fn detail_loaded(
+        &mut self,
+        asked: &DetailRequest,
+        detail: &BookDetail,
+        cx: &mut Context<Self>,
+    ) {
         let book = detail.row.id;
         let field = self.inputs.review.read(cx).text();
         let library = self.library();
         let fields = self
             .state
             .book
-            .apply_detail_fields(library.clone(), detail, &field);
+            .apply_detail_fields(Some(asked.place.clone()), detail, &field);
         if fields.flush {
             self.book.review_timer = Task::ready(());
         }
@@ -1547,10 +1552,7 @@ impl LibraryWindow {
                 ReviewField::Set(text) => input.set_text(&text, cx),
             });
         }
-        if let Some(library) = library.clone() {
-            let target = BookTarget { library, book };
-            crate::shared::unsaved_notes(cx).open_review(&target, &self.state.book.review);
-        }
+        crate::shared::unsaved_notes(cx).open_review(&self.state.book.review);
         if !self.state.book.review.unstored().is_empty() {
             self.retry_reviews_later(cx);
         }

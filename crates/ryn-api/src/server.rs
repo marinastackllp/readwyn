@@ -507,6 +507,32 @@ pub struct Connection {
     pub refused_pin: Option<String>,
     #[serde(default)]
     pub guest_sees: GuestSees,
+    /// The server of the other computer that `target` names, while the app shows its libraries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+}
+
+/// The computer that the calls for a library go to. `None` is this computer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Computer(Option<String>);
+
+impl Computer {
+    /// The ID stays when the address of the other computer changes.
+    pub fn with_server(server_id: Option<String>) -> Self {
+        Self(server_id)
+    }
+}
+
+impl From<&Connection> for Computer {
+    fn from(connection: &Connection) -> Self {
+        Self(match &connection.target {
+            Target::AnotherMac { address } if connection.shows_another_mac() => {
+                let server_id = connection.server_id.as_ref();
+                Some(server_id.unwrap_or(address).clone())
+            }
+            _ => None,
+        })
+    }
 }
 
 impl Connection {
@@ -523,6 +549,7 @@ impl Connection {
             sent_nothing: false,
             refused_pin: None,
             guest_sees: GuestSees::default(),
+            server_id: None,
         }
     }
 

@@ -382,3 +382,96 @@ fn an_editor_that_opens_after_a_late_check_began_starts_without_a_change() {
     assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
     assert!(model.take_typed_note("stored").is_none());
 }
+
+fn laptop() -> ryn_api::Connection {
+    let address = "laptop:7313".into();
+    ryn_api::Connection {
+        target: ryn_api::Target::AnotherMac { address },
+        ..ryn_api::Connection::this_mac("Laptop")
+    }
+}
+
+/// It takes each text. The app is connected to it.
+struct Takes(ryn_api::Connection);
+
+impl PartialBackend for Takes {
+    fn computer_of_calls(&self) -> Option<Computer> {
+        Some((&self.0).into())
+    }
+
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<ryn_api::ChangedNote> {
+        Ok(change.changed(None))
+    }
+}
+
+#[test]
+fn a_reader_that_stays_open_sends_no_note_to_the_next_computer() {
+    let unsaved = UnsavedNotes::default();
+    let mut of_study = reader(&unsaved.of_shown_computer());
+    let typed = save(&mut of_study, "typed");
+    assert!(typed.run(&library(true)).is_err());
+
+    unsaved.show_computer(&laptop());
+    let mut of_laptop = reader(&unsaved.of_shown_computer());
+    assert_eq!(next_editor(&mut of_laptop).as_deref(), Some("stored"));
+    let other = save(&mut of_laptop, "of the laptop");
+    let takes_all = Takes(laptop());
+    assert!(other.run(&takes_all).unwrap().is_some());
+
+    let typed = save(&mut of_study, "typed more");
+    assert!(typed.run(&takes_all).is_err(), "the laptop does not get it");
+    assert_eq!(
+        typed.failure().as_deref(),
+        Some("The note was not saved. Connect to the other device first.")
+    );
+    let study = Computer::default();
+    let waiting = unsaved.stop_at_end(&takes_all);
+    let waiting = waiting
+        .iter()
+        .map(|note| (&note.computer, note.text.as_deref()));
+    assert_eq!(waiting.collect::<Vec<_>>(), [(&study, Some("typed more"))]);
+}
+
+#[test]
+fn a_reader_sends_its_note_after_its_computer_shows_again() {
+    let unsaved = UnsavedNotes::default();
+    let mut of_study = reader(&unsaved.of_shown_computer());
+    unsaved.show_computer(&laptop());
+    assert!(save(&mut of_study, "typed").run(&Takes(laptop())).is_err());
+    let study = ryn_api::Connection::this_mac("Study");
+    unsaved.show_computer(&study);
+    assert_eq!(next_editor(&mut of_study).as_deref(), Some("typed"));
+    let typed = of_study.save_note("typed".into()).expect("a store");
+    assert!(typed.run(&Takes(study)).unwrap().is_some());
+    assert!(!of_study.marks.unsaved.has_failed());
+}
+
+#[test]
+fn an_answer_of_one_computer_changes_no_page_of_another_one() {
+    let unsaved = UnsavedNotes::default();
+    let mut model = reader(&unsaved);
+    let mut note = WaitingNote {
+        computer: (&laptop()).into(),
+        library: LibraryId("lib".into()),
+        book: BookId(7),
+        highlight: Some("h".into()),
+        text: Some("typed".into()),
+        replaces: vec![Some("stored".into())],
+        joined: Vec::new(),
+    };
+    let shown = |model: &ReaderModel| {
+        let highlight = model.pages.placed_highlight(0, "h").expect("the highlight");
+        highlight.note.clone()
+    };
+    assert!(!model.note_in_library(Page::Reader, &note, ""));
+    assert_eq!(shown(&model).as_deref(), Some("stored"));
+    note.computer = Computer::default();
+    assert!(model.note_in_library(Page::Reader, &note, ""));
+    assert_eq!(shown(&model).as_deref(), Some("typed"));
+}

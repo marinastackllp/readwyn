@@ -1,7 +1,6 @@
 use ryn_text::text;
-use ryn_view::book::{
-    self as view, BookChange, BookTarget, OtherReview, ReviewLine, ReviewSave, ReviewSaved,
-};
+use ryn_view::book::{self as view, BookChange, OtherReview, ReviewLine, ReviewSave, ReviewSaved};
+use ryn_view::open_stores::Touched;
 use ryn_view::reader::unsaved::{ReviewOutcome, UnsavedNotes};
 
 use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
@@ -321,45 +320,43 @@ impl LibraryWindow {
     }
 
     pub(crate) fn send_review(&mut self, save: ReviewSave, again: bool, cx: &mut Context<Self>) {
+        if self.state.place_of(&save.target.library) != save.place {
+            // The user can connect to its computer again. Until then, the text waits.
+            self.state.book.review.save_waits(&save);
+            self.retry_reviews_later(cx);
+            return;
+        }
         if !self.state.book.review.begin_save(&save) {
             return;
         }
         let store = crate::shared::unsaved_notes(cx).review(save.clone());
-        let ReviewSave {
-            target: saved,
-            draft,
-            text: save,
-            ..
-        } = save;
-        self.call_result(
-            None,
-            cx,
-            move |backend| store.run(backend),
-            move |view, result, cx| match result {
-                Ok(ReviewOutcome::Stored) => view.review_stored(&saved, &save, cx),
-                Ok(ReviewOutcome::NotSent) => view.review_not_sent(&saved, cx),
-                Ok(ReviewOutcome::Other { review, waiting }) => {
-                    let current = view.inputs.review.read(cx).text();
-                    let book = &mut view.state.book;
-                    let next = book.apply_other_review(&saved, &save, review, waiting, &current);
-                    view.review_refused(saved, draft, next, cx);
+        // Not a plain call: the user can connect to another computer before the store runs.
+        let store = crate::shared::open_stores(cx)
+            .begin_change(Touched::default(), move |backend| store.run(backend));
+        self.store_result(None, cx, store, move |view, result, cx| match result {
+            Ok(ReviewOutcome::Stored) => view.review_stored(&save, cx),
+            Ok(ReviewOutcome::NotSent) => view.review_not_sent(&save, cx),
+            Ok(ReviewOutcome::Other { review, waiting }) => {
+                let current = view.inputs.review.read(cx).text();
+                let book = &mut view.state.book;
+                let next = book.apply_other_review(&save, review, waiting, &current);
+                view.review_refused(&save, next, cx);
+            }
+            Err(error) => {
+                view.state.book.review.save_failed(&save);
+                if !again {
+                    view.state.notices.failure(error, |reason| {
+                        ryn_text::text!("book-review-not-stored", reason = reason)
+                    });
                 }
-                Err(error) => {
-                    view.state.book.review.save_failed(&saved);
-                    if !again {
-                        view.state.notices.failure(error, |reason| {
-                            ryn_text::text!("book-review-not-stored", reason = reason)
-                        });
-                    }
-                    view.retry_reviews_later(cx);
-                }
-            },
-        );
+                view.retry_reviews_later(cx);
+            }
+        });
     }
 
-    fn review_not_sent(&mut self, target: &BookTarget, cx: &mut Context<Self>) {
+    fn review_not_sent(&mut self, save: &ReviewSave, cx: &mut Context<Self>) {
         let current = self.inputs.review.read(cx).text();
-        if self.state.book.review.save_not_sent(target, &current) {
+        if self.state.book.review.save_not_sent(save, &current) {
             self.review_changed(cx);
         } else {
             self.retry_reviews_later(cx);
@@ -367,13 +364,7 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    fn review_refused(
-        &mut self,
-        target: BookTarget,
-        draft: u64,
-        next: OtherReview,
-        cx: &mut Context<Self>,
-    ) {
+    fn review_refused(&mut self, save: &ReviewSave, next: OtherReview, cx: &mut Context<Self>) {
         match next {
             OtherReview::Edited => self.review_changed(cx),
             OtherReview::Next(next) => self.send_review(next, false, cx),
@@ -383,7 +374,7 @@ impl LibraryWindow {
                     input.update(cx, |input, cx| input.sync_text(&text, cx));
                 }
                 let unsaved = crate::shared::unsaved_notes(cx);
-                let undecided = unsaved.take_back(&target, draft, &waiting);
+                let undecided = unsaved.take_back(save, &waiting);
                 self.call_result(
                     None,
                     cx,
@@ -395,23 +386,26 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    fn review_stored(&mut self, saved: &BookTarget, text: &str, cx: &mut Context<Self>) {
+    fn review_stored(&mut self, saved: &ReviewSave, cx: &mut Context<Self>) {
         let current = self.inputs.review.read(cx).text();
-        let ended = (self.state.book).apply_review_saved(saved, text, &current);
+        let ended = (self.state.book).apply_review_saved(saved, &current);
         self.review_ended(saved, ended, cx);
     }
 
     pub(crate) fn review_ended(
         &mut self,
-        saved: &BookTarget,
+        saved: &ReviewSave,
         ended: ReviewSaved,
         cx: &mut Context<Self>,
     ) {
         match ended {
             ReviewSaved::Edited => self.review_changed(cx),
-            ReviewSaved::Next(next) => self.send_review(next, false, cx),
+            ReviewSaved::Next(next) => self.send_review(*next, false, cx),
             ReviewSaved::Done if self.state.book.review.waits_for_decision() => {}
-            ReviewSaved::Done if self.state.book.selected == Some(saved.book) => {
+            ReviewSaved::Done
+                if self.state.book.selected == Some(saved.target.book)
+                    && self.state.place_of(&saved.target.library) == saved.place =>
+            {
                 self.say_on_page(text!("book-review-saved").to_owned());
             }
             ReviewSaved::Done => {}

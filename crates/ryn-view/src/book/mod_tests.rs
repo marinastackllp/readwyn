@@ -795,43 +795,46 @@ fn the_progress_field_shows_the_whole_percent() {
     assert_eq!(progress_text(None), "");
 }
 
-fn library() -> LibraryId {
-    LibraryId("main".into())
+fn place(library: &str) -> Place {
+    let library = ryn_api::LibraryId(library.into());
+    Place::Library(ryn_api::Computer::with_server(None), library)
 }
 
 #[test]
 fn the_review_draft_saves_only_a_changed_text_and_keeps_a_waiting_edit() {
     let mut draft = ReviewDraft::default();
     assert_eq!(
-        draft.load(Some(library()), BookId(1), "Old.").as_deref(),
+        draft
+            .load(Some(place("main")), BookId(1), "Old.")
+            .as_deref(),
         Some("Old.")
     );
     assert!(!draft.edited("Old."));
     assert_eq!(draft.to_save("Old."), None);
     assert!(draft.edited("New."));
-    assert_eq!(draft.load(Some(library()), BookId(1), "Old."), None);
+    assert_eq!(draft.load(Some(place("main")), BookId(1), "Old."), None);
     assert_eq!(draft.to_save("New.").as_deref(), Some("New."));
-    draft.saved(
-        &BookTarget {
-            library: library(),
-            book: BookId(1),
-        },
-        "New.",
-        "New.",
-    );
+    let save = draft.save_request("New.").expect("a changed review");
+    draft.saved(&save, "New.");
     assert!(!draft.dirty);
     assert_eq!(draft.to_save("New."), None);
-    assert_eq!(draft.load(Some(library()), BookId(1), "New."), None);
+    assert_eq!(draft.load(Some(place("main")), BookId(1), "New."), None);
     assert_eq!(
-        draft.load(Some(library()), BookId(1), "Newer.").as_deref(),
+        draft
+            .load(Some(place("main")), BookId(1), "Newer.")
+            .as_deref(),
         Some("Newer.")
     );
     assert_eq!(
-        draft.load(Some(library()), BookId(2), "Other.").as_deref(),
+        draft
+            .load(Some(place("main")), BookId(2), "Other.")
+            .as_deref(),
         Some("Other.")
     );
     assert_eq!(
-        draft.load(Some(library()), BookId(1), "Newer.").as_deref(),
+        draft
+            .load(Some(place("main")), BookId(1), "Newer.")
+            .as_deref(),
         Some("Newer.")
     );
 }
@@ -1045,20 +1048,20 @@ fn the_series_line_names_the_series_and_the_number() {
 #[test]
 fn a_load_of_another_book_first_saves_a_waiting_review() {
     let mut draft = ReviewDraft::default();
-    assert!(!draft.flushes_before(Some(&library()), BookId(1)));
-    draft.load(Some(library()), BookId(1), "Old.");
+    assert!(!draft.flushes_before(Some(&place("main")), BookId(1)));
+    draft.load(Some(place("main")), BookId(1), "Old.");
     assert!(
-        !draft.flushes_before(Some(&library()), BookId(2)),
+        !draft.flushes_before(Some(&place("main")), BookId(2)),
         "nothing waits"
     );
     draft.edited("New.");
-    assert!(draft.flushes_before(Some(&library()), BookId(2)));
+    assert!(draft.flushes_before(Some(&place("main")), BookId(2)));
     assert!(
-        !draft.flushes_before(Some(&library()), BookId(1)),
+        !draft.flushes_before(Some(&place("main")), BookId(1)),
         "the same book keeps its edit"
     );
     assert!(
-        draft.flushes_before(Some(&LibraryId("other".into())), BookId(1)),
+        draft.flushes_before(Some(&place("other")), BookId(1)),
         "the book with the same ID in another library is another book"
     );
 }

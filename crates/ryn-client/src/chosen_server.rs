@@ -12,6 +12,7 @@ use crate::wired::Wired;
 pub(crate) struct Place {
     pub(crate) wired: Option<Arc<Wired>>,
     pub(crate) offline: Option<PathBuf>,
+    pub(crate) server_id: Option<String>,
 }
 
 /// The saved connection while it does not read. `place` stays empty if the user replaces it.

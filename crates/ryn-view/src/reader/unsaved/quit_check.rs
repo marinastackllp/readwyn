@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use ryn_api::{Backend, ErrorKind, NoteEnd, WaitingNote};
 
 use super::{Field, Kept, NO_REVIEW_FIELD, Notes, Page, UnsavedNotes, drop_decided};
-use crate::book::ReviewSave;
+use crate::book::{ReviewSave, is_review_of};
 
 #[derive(Debug, Clone)]
 pub struct TypedTexts {
@@ -25,6 +25,10 @@ pub struct Checked {
     pub reviews_without_reply: Vec<ReviewSave>,
     left: Vec<WaitingNote>,
     behind_newer: Vec<WaitingNote>,
+}
+
+fn is_text_of(note: &WaitingNote, save: &ReviewSave) -> bool {
+    is_review_of(note, &save.place, save.target.book) && note.text == save.review
 }
 
 fn has_text(notes: &[WaitingNote], text: &WaitingNote) -> bool {
@@ -67,9 +71,8 @@ impl TypedTexts {
         });
         let kept = &self.notes.kept;
         self.reviews.retain(|save| {
-            let (library, book) = (&save.target.library, save.target.book);
-            kept.iter()
-                .any(|kept| kept.note.is_of(library, book, None) && kept.note.text == save.review)
+            let mut notes = kept.iter().map(|kept| &kept.note);
+            notes.any(|note| is_text_of(note, save))
         });
     }
 }
@@ -77,7 +80,8 @@ impl TypedTexts {
 impl Notes {
     /// The notes of the highlights that have a text here.
     fn in_libraries(&self, backend: &dyn Backend) -> HashMap<Field, Option<String>> {
-        let notes = self.kept.iter().filter(|kept| !kept.is_review());
+        let is_asked = |kept: &&Kept| !kept.is_review() && kept.note.computer == self.shown;
+        let notes = self.kept.iter().filter(is_asked);
         let books: HashSet<_> = notes
             .map(|kept| (&kept.note.library, kept.note.book))
             .collect();
@@ -89,8 +93,8 @@ impl Notes {
             }
             match backend.book(library, book) {
                 Ok(detail) => found.extend(detail.annotations.into_iter().map(|shown| {
-                    let field = (library.clone(), book, Some(shown.id));
-                    (field, shown.note)
+                    let of = (self.shown.clone(), library.clone());
+                    ((of.0, of.1, book, Some(shown.id)), shown.note)
                 })),
                 Err(error) if error.kind == ErrorKind::Network => {
                     away.insert(library);
@@ -113,10 +117,7 @@ impl Notes {
         let typed = self.typed.iter().filter(|note| !is_taken(note));
         let nowhere: Vec<_> = left.iter().chain(typed).collect();
         let mut old = self.on_disk.clone();
-        old.retain(|old| {
-            let highlight = old.highlight.as_deref();
-            !(nowhere.iter()).any(|note| note.is_of(&old.library, old.book, highlight))
-        });
+        old.retain(|old| !(nowhere.iter()).any(|note| note.is_of_field_of(old)));
         old
     }
 
@@ -289,6 +290,7 @@ impl UnsavedNotes {
         let taken = kept.filter(|kept| !waits(&kept.note));
         let in_library: Vec<Kept> = taken.cloned().collect();
         let stored = Notes {
+            shown: texts.notes.shown.clone(),
             kept: in_library.clone(),
             ..Notes::default()
         };
@@ -304,11 +306,7 @@ impl UnsavedNotes {
         self.drop_replaced_on_disk(backend, &in_library, &left);
         let reviews_of = |notes: &[&WaitingNote]| {
             let mut saves = texts.reviews.clone();
-            saves.retain(|save| {
-                let (library, book) = (&save.target.library, save.target.book);
-                let mut notes = notes.iter();
-                notes.any(|note| note.is_of(library, book, None) && note.text == save.review)
-            });
+            saves.retain(|save| notes.iter().any(|note| is_text_of(note, save)));
             saves
         };
         let taken: Vec<_> = in_library.iter().map(|kept| &kept.note).collect();

@@ -27,10 +27,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ryn_api::{
     BookDetail, BookId, BookOrigin, DeviceFile, DeviceInfo, DeviceKind, DeviceOptions, FileInfo,
-    Format, GuestSees, LibraryId, PageNumber, ReadOutcome, ReadRecord, ReadingStatus, ReviewStep,
-    ServiceInfo, Timestamp, WaitingNote, join_notes, review_text,
+    Format, GuestSees, PageNumber, ReadOutcome, ReadRecord, ReadingStatus, ReviewStep, ServiceInfo,
+    Timestamp, WaitingNote, join_notes, review_text,
 };
 
+use crate::failure::Place;
 use crate::state::{
     BookTab, day_month_year, device_label, duration, grouped, language_name, whole_percent,
 };
@@ -1147,23 +1148,26 @@ pub fn fetch_label(detail: &BookDetail) -> &'static str {
     }
 }
 
-/// Book IDs repeat across libraries, so a save that waits needs the library too.
+/// Book IDs repeat across libraries, and library IDs across computers.
+pub(crate) type ReviewKey = (Place, BookTarget);
+
+/// A save that waits goes only to the library and the computer of its text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewDraft {
     number: u64,
-    pub library: Option<LibraryId>,
+    pub place: Option<Place>,
     pub book: Option<BookId>,
     pub saved: String,
     pub dirty: bool,
     /// The texts of books that the draft left before their save succeeded. The book of the draft is
     /// never one of them.
-    unsaved: HashMap<(LibraryId, BookId), Left>,
+    unsaved: HashMap<ReviewKey, Left>,
     /// The books with a save that did not succeed yet. The library can hold its text also after a
     /// failure, which can be a lost reply.
-    sent: HashMap<(LibraryId, BookId), SentSave>,
+    sent: HashMap<ReviewKey, SentSave>,
     /// The books whose text the late check of a quit has. Not in `sent`: a save can run beside it.
     /// `true`: a save of the book began since.
-    in_check: Option<HashMap<(LibraryId, BookId), bool>>,
+    in_check: Option<HashMap<ReviewKey, bool>>,
     pub(crate) waiting: Vec<WaitingNote>,
     undecided: Option<Undecided>,
     /// The review of the last load that its library did not take yet, below the ones that it replaces.
@@ -1178,12 +1182,12 @@ struct Left {
 }
 
 impl Left {
-    fn save(&self, target: BookTarget, draft: u64) -> ReviewSave {
+    fn save(&self, key: &ReviewKey, draft: u64) -> ReviewSave {
         let Some(undecided) = &self.undecided else {
-            return ReviewSave::new(target, draft, Some(self.saved.clone()), self.text.clone());
+            return ReviewSave::new(key, draft, Some(self.saved.clone()), self.text.clone());
         };
         let stored = Some(undecided.stored.clone());
-        let mut save = ReviewSave::new(target, draft, stored, self.text.clone());
+        let mut save = ReviewSave::new(key, draft, stored, self.text.clone());
         if self.is_taken_back() {
             save.review = review_text(Some(&undecided.stored)).map(str::to_owned);
             save.beside.clone_from(&undecided.waiting);
@@ -1237,7 +1241,7 @@ pub enum ReviewLine {
 pub enum ReviewSaved {
     Done,
     Edited,
-    Next(ReviewSave),
+    Next(Box<ReviewSave>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1250,33 +1254,45 @@ pub enum OtherReview {
     Next(ReviewSave),
 }
 
+fn review_key(place: Option<&Place>, book: BookId) -> Option<ReviewKey> {
+    let (_, library) = place?.of_library()?;
+    let library = library.clone();
+    Some((place?.clone(), BookTarget { library, book }))
+}
+
+/// Another computer can have the same library and book.
+pub(crate) fn is_review_of(note: &WaitingNote, place: &Place, book: BookId) -> bool {
+    place.of_library().is_some_and(|(computer, library)| {
+        note.is_of(library, book, None) && note.computer == *computer
+    })
+}
+
 impl ReviewDraft {
-    pub fn is_for(&self, library: Option<&LibraryId>, book: BookId) -> bool {
-        self.book == Some(book) && self.library.as_ref() == library
+    pub fn is_for(&self, place: Option<&Place>, book: BookId) -> bool {
+        self.book == Some(book) && self.place.as_ref() == place
+    }
+
+    fn is_open(&self, key: &ReviewKey) -> bool {
+        self.is_for(Some(&key.0), key.1.book)
+    }
+
+    pub(crate) fn key(&self) -> Option<ReviewKey> {
+        review_key(self.place.as_ref(), self.book?)
     }
 
     pub(crate) fn number(&self) -> u64 {
         self.number
     }
 
-    pub(crate) fn shows_loaded_text(&self, target: &BookTarget) -> bool {
-        self.is_for(Some(&target.library), target.book) && !self.dirty
-    }
-
-    pub fn load(
-        &mut self,
-        library: Option<LibraryId>,
-        book: BookId,
-        stored: &str,
-    ) -> Option<String> {
+    pub fn load(&mut self, place: Option<Place>, book: BookId, stored: &str) -> Option<String> {
         static LAST: AtomicU64 = AtomicU64::new(0);
         if self.number == 0 {
             self.number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
         }
         let mut waiting = std::mem::take(&mut self.waiting);
         waiting.retain(|note| {
-            let library = library.as_ref();
-            library.is_some_and(|library| note.is_of(library, book, None))
+            let place = place.as_ref();
+            place.is_some_and(|place| is_review_of(note, place, book))
         });
         let newest =
             waiting.pop_if(|newest| newest.review_step(Some(stored)) != ReviewStep::KeepBoth);
@@ -1296,13 +1312,13 @@ impl ReviewDraft {
         });
         let stored = (undecided.as_ref()).map_or_else(|| stored.to_owned(), Undecided::shown);
         let shown = self.saved.trim() == stored.trim() && unstored.is_empty();
-        if self.is_for(library.as_ref(), book) && (self.dirty || shown) {
+        if self.is_for(place.as_ref(), book) && (self.dirty || shown) {
             if !self.dirty {
                 self.undecided = undecided;
             }
             return None;
         }
-        let key = library.clone().map(|library| (library, book));
+        let key = review_key(place.as_ref(), book);
         let unsaved = key.as_ref().and_then(|key| self.unsaved.remove(key));
         if let (Some(key), None, Some(in_check)) = (&key, &unsaved, &mut self.in_check) {
             in_check.remove(key);
@@ -1316,7 +1332,7 @@ impl ReviewDraft {
             saved: stored,
             undecided,
         });
-        self.library = library;
+        self.place = place;
         self.book = Some(book);
         self.saved = shown.saved;
         self.undecided = shown.undecided;
@@ -1330,8 +1346,7 @@ impl ReviewDraft {
 
     pub fn leave(&mut self, text: &str) -> Option<ReviewSave> {
         let save = self.save_request(text)?;
-        let key = (save.target.library.clone(), save.target.book);
-        self.unsaved.insert(key, self.left(text));
+        self.unsaved.insert(save.key(), self.left(text));
         Some(save)
     }
 
@@ -1344,13 +1359,8 @@ impl ReviewDraft {
     }
 
     pub fn unsaved_saves(&self, field: &str) -> Vec<ReviewSave> {
-        let left = self.unsaved.iter().map(|((library, book), left)| {
-            let target = BookTarget {
-                library: library.clone(),
-                book: *book,
-            };
-            left.save(target, self.number)
-        });
+        let left = self.unsaved.iter();
+        let left = left.map(|(key, left)| left.save(key, self.number));
         left.chain(self.save_request(field)).collect()
     }
 
@@ -1366,8 +1376,8 @@ impl ReviewDraft {
         saves
     }
 
-    pub fn flushes_before(&self, library: Option<&LibraryId>, book: BookId) -> bool {
-        self.book.is_some() && !self.is_for(library, book) && self.dirty
+    pub fn flushes_before(&self, place: Option<&Place>, book: BookId) -> bool {
+        self.book.is_some() && !self.is_for(place, book) && self.dirty
     }
 
     pub fn edited(&mut self, text: &str) -> bool {
@@ -1380,7 +1390,7 @@ impl ReviewDraft {
     }
 
     fn differs(&self, text: &str) -> bool {
-        let key = self.library.clone().zip(self.book);
+        let key = self.key();
         let is_sent = |key| self.sent.contains_key(&key) || self.check_has(&key);
         text != self.saved || key.is_some_and(is_sent)
     }
@@ -1392,7 +1402,7 @@ impl ReviewDraft {
 
     pub fn begin_check(&mut self, field: &str) {
         let saves = self.unsaved_saves(field).into_iter();
-        let books = saves.map(|save| ((save.target.library, save.target.book), false));
+        let books = saves.map(|save| (save.key(), false));
         self.in_check = Some(books.collect());
     }
 
@@ -1401,14 +1411,14 @@ impl ReviewDraft {
         self.in_check.take().is_some_and(|books| !books.is_empty())
     }
 
-    fn check_has(&self, key: &(LibraryId, BookId)) -> bool {
+    fn check_has(&self, key: &ReviewKey) -> bool {
         let books = self.in_check.as_ref();
         books.is_some_and(|books| books.contains_key(key))
     }
 
     /// Also `true` if the check was not late: no field changed since.
-    pub(crate) fn takes_check_of(&self, target: &BookTarget) -> bool {
-        self.in_check.is_none() || self.check_has(&(target.library.clone(), target.book))
+    pub(crate) fn takes_check_of(&self, save: &ReviewSave) -> bool {
+        self.in_check.is_none() || self.check_has(&save.key())
     }
 
     /// The replies of a save and of a check do not tell which text the library took last. If both ran,
@@ -1418,16 +1428,15 @@ impl ReviewDraft {
         in_library: &[ReviewSave],
         without_reply: &[ReviewSave],
         current: &str,
-    ) -> (Vec<(BookTarget, ReviewSaved)>, bool) {
+    ) -> (Vec<(ReviewSave, ReviewSaved)>, bool) {
         let mut ended = Vec::new();
         let in_library = in_library.iter().map(|save| (save, true));
         let without_reply = without_reply.iter().map(|save| (save, false));
         for (save, has_reply) in in_library.chain(without_reply) {
-            let target = &save.target;
-            if !self.takes_check_of(target) {
+            if !self.takes_check_of(save) {
                 continue;
             }
-            let key = (target.library.clone(), target.book);
+            let key = save.key();
             let in_check = self.in_check.as_ref();
             let began = in_check.is_some_and(|books| books.get(&key) == Some(&true));
             let runs = (self.sent.get(&key)).is_some_and(|sent| *sent != SentSave::Failed);
@@ -1435,7 +1444,7 @@ impl ReviewDraft {
                 self.sent.insert(key.clone(), SentSave::RunsBesideCheck);
             }
             if has_reply && !runs {
-                ended.push((target.clone(), self.saved(target, &save.text, current)));
+                ended.push((save.clone(), self.saved(save, current)));
                 continue;
             }
             if has_reply {
@@ -1448,8 +1457,8 @@ impl ReviewDraft {
         (ended, self.end_check())
     }
 
-    fn library_took(&mut self, key: &(LibraryId, BookId), text: &str) {
-        let (saved, undecided) = if self.is_for(Some(&key.0), key.1) {
+    fn library_took(&mut self, key: &ReviewKey, text: &str) {
+        let (saved, undecided) = if self.is_open(key) {
             (&mut self.saved, &mut self.undecided)
         } else if let Some(left) = self.unsaved.get_mut(key) {
             (&mut left.saved, &mut left.undecided)
@@ -1464,9 +1473,9 @@ impl ReviewDraft {
     }
 
     /// `true`: the library can have another text than the one of this save.
-    fn end_sent(&mut self, key: &(LibraryId, BookId)) -> bool {
+    fn end_sent(&mut self, key: &ReviewKey) -> bool {
         let is_beside_check = self.sent.remove(key) == Some(SentSave::RunsBesideCheck);
-        let has_text = self.is_for(Some(&key.0), key.1) || self.unsaved.contains_key(key);
+        let has_text = self.is_open(key) || self.unsaved.contains_key(key);
         if is_beside_check && has_text {
             self.sent.insert(key.clone(), SentSave::Failed);
         }
@@ -1475,7 +1484,7 @@ impl ReviewDraft {
 
     /// `false` while a save of the book runs.
     pub fn begin_save(&mut self, save: &ReviewSave) -> bool {
-        let key = (save.target.library.clone(), save.target.book);
+        let key = save.key();
         let next = match self.sent.get(&key) {
             None => SentSave::Runs,
             Some(SentSave::Failed) => SentSave::RunsAgain,
@@ -1488,13 +1497,17 @@ impl ReviewDraft {
         true
     }
 
-    pub fn save_failed(&mut self, target: &BookTarget) {
-        let key = (target.library.clone(), target.book);
-        self.sent.insert(key, SentSave::Failed);
+    pub fn save_failed(&mut self, save: &ReviewSave) {
+        self.sent.insert(save.key(), SentSave::Failed);
+    }
+
+    /// The app shows another computer than the one of `save`. An earlier save can still run.
+    pub fn save_waits(&mut self, save: &ReviewSave) {
+        self.sent.entry(save.key()).or_insert(SentSave::Failed);
     }
 
     pub fn line(&self) -> ReviewLine {
-        let key = self.library.clone().zip(self.book);
+        let key = self.key();
         match key.and_then(|key| self.sent.get(&key)) {
             Some(SentSave::Failed | SentSave::RunsAgain) => ReviewLine::NotSaved,
             _ if self.dirty => ReviewLine::Saving,
@@ -1504,23 +1517,21 @@ impl ReviewDraft {
     }
 
     pub fn save_request(&self, text: &str) -> Option<ReviewSave> {
-        let target = BookTarget {
-            library: self.library.clone()?,
-            book: self.book?,
-        };
-        Some(self.left(&self.to_save(text)?).save(target, self.number))
+        let key = self.key()?;
+        Some(self.left(&self.to_save(text)?).save(&key, self.number))
     }
 
-    pub fn save_not_sent(&mut self, target: &BookTarget, current: &str) -> bool {
-        self.sent.remove(&(target.library.clone(), target.book));
-        self.is_for(Some(&target.library), target.book) && self.edited(current)
+    pub fn save_not_sent(&mut self, save: &ReviewSave, current: &str) -> bool {
+        let key = save.key();
+        self.sent.remove(&key);
+        self.is_open(&key) && self.edited(current)
     }
 
-    pub fn saved(&mut self, target: &BookTarget, text: &str, current: &str) -> ReviewSaved {
-        let key = (target.library.clone(), target.book);
+    pub fn saved(&mut self, save: &ReviewSave, current: &str) -> ReviewSaved {
+        let (key, text) = (save.key(), save.text.as_str());
         let is_unsure = self.end_sent(&key);
         self.library_took(&key, text);
-        if self.is_for(Some(&target.library), target.book) {
+        if self.is_open(&key) {
             self.dirty = is_unsure || current != text;
             return if self.dirty {
                 ReviewSaved::Edited
@@ -1530,7 +1541,7 @@ impl ReviewDraft {
         }
         match self.unsaved.get(&key) {
             Some(newer) if is_unsure || newer.text != text => {
-                ReviewSaved::Next(newer.save(target.clone(), self.number))
+                ReviewSaved::Next(Box::new(newer.save(&key, self.number)))
             }
             _ => {
                 self.unsaved.remove(&key);
@@ -1541,18 +1552,17 @@ impl ReviewDraft {
 
     pub(crate) fn other_review(
         &mut self,
-        target: &BookTarget,
-        sent: &str,
+        save: &ReviewSave,
         review: Option<String>,
         waiting: Vec<WaitingNote>,
         current: &str,
     ) -> OtherReview {
-        let key = (target.library.clone(), target.book);
+        let (key, sent) = (save.key(), save.text.as_str());
         let has_failed = matches!(
             self.sent.remove(&key),
             Some(SentSave::RunsAgain | SentSave::RunsBesideCheck)
         ) || self.check_has(&key);
-        let is_open = self.is_for(Some(&target.library), target.book);
+        let is_open = self.is_open(&key);
         let mut left = if is_open {
             self.left(current)
         } else if let Some(left) = self.unsaved.get(&key) {
@@ -1574,7 +1584,7 @@ impl ReviewDraft {
                 left.saved = sent.to_owned();
                 left.undecided = None;
             }
-            return self.after_other_review(target, left, is_open);
+            return self.after_other_review(key, left, is_open);
         };
         if !is_open {
             self.unsaved.remove(&key);
@@ -1599,13 +1609,7 @@ impl ReviewDraft {
         }
     }
 
-    fn after_other_review(
-        &mut self,
-        target: &BookTarget,
-        left: Left,
-        is_open: bool,
-    ) -> OtherReview {
-        let key = (target.library.clone(), target.book);
+    fn after_other_review(&mut self, key: ReviewKey, left: Left, is_open: bool) -> OtherReview {
         self.sent.insert(key.clone(), SentSave::Failed);
         if is_open {
             self.saved = left.saved;
@@ -1613,7 +1617,7 @@ impl ReviewDraft {
             self.dirty = true;
             return OtherReview::Edited;
         }
-        let save = left.save(target.clone(), self.number);
+        let save = left.save(&key, self.number);
         self.unsaved.insert(key, left);
         OtherReview::Next(save)
     }

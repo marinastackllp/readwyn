@@ -446,6 +446,7 @@ impl Client {
             sent_nothing: false,
             refused_pin: None,
             guest_sees: Default::default(),
+            server_id: Some(server_id.clone()),
         };
         Ok(())
     }
@@ -662,9 +663,14 @@ impl Client {
         chosen_server::kept().unwrap_or_else(|| self.place_now())
     }
 
+    /// The computer that gets the calls of this thread.
+    pub(crate) fn computer(&self) -> Computer {
+        Computer::with_server(self.place().server_id)
+    }
+
     /// For a call that uses an offline folder after an answer: a switch between the two would give the
     /// folder of another server.
-    fn in_one_place<T>(&self, work: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
+    pub(crate) fn in_one_place<T>(&self, work: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
         self.restored()?;
         chosen_server::with_place(self.place(), work)
     }
@@ -674,6 +680,7 @@ impl Client {
         remote.as_ref().map_or_else(Place::default, |remote| Place {
             wired: Some(remote.wired.clone()),
             offline: Some(self.offline.folder_of(&remote.server_id)),
+            server_id: Some(remote.server_id.clone()),
         })
     }
 
@@ -916,6 +923,7 @@ impl Client {
             sent_nothing: false,
             refused_pin: None,
             guest_sees: Default::default(),
+            server_id: None,
         }
     }
 
@@ -948,13 +956,16 @@ impl Client {
             return self.connection();
         };
         let welcome = link.welcome.clone();
-        let connection = self.remote_connection(
-            address,
-            LinkState::Connected,
-            &welcome.server_name,
-            Some(welcome.level),
-            None,
-        );
+        let connection = Connection {
+            server_id: Some(welcome.server_id.clone()),
+            ..self.remote_connection(
+                address,
+                LinkState::Connected,
+                &welcome.server_name,
+                Some(welcome.level),
+                None,
+            )
+        };
         self.write_connection(&ConnectionFile {
             target: connection.target.clone(),
             server_id: Some(welcome.server_id.clone()),
@@ -1091,6 +1102,7 @@ impl Client {
             Failure::Refused {
                 status,
                 message,
+                server_id,
                 server_name,
                 headless,
                 sent_nothing,
@@ -1111,6 +1123,7 @@ impl Client {
                     headless,
                     sent_nothing,
                     refused_pin,
+                    server_id: Some(server_id),
                     ..self.remote_connection(address, state, &server_name, None, Some(message))
                 })
             }
@@ -1207,7 +1220,8 @@ impl Client {
             match self.lib(|b| b.book(library, book)) {
                 Ok(detail) => {
                     let review = detail.review.as_deref();
-                    self.waiting_notes.end_without_reply(library, book, review);
+                    let of = (&self.computer(), library);
+                    self.waiting_notes.end_without_reply(of, book, review);
                     if let Some(wired) = self.remote_wired() {
                         take_detail(&self.offline, &wired, library, (&detail, seen));
                     }
@@ -1665,7 +1679,7 @@ macro_rules! client_path {
     (saves_review $client:ident $method:ident ($library:expr, $book:expr, $review:expr)) => {{
         $client
             .waiting_notes
-            .keep_later_save($library, $book, None, $review.as_deref())?;
+            .keep_later_save((&$client.computer(), $library), $book, None, $review.as_deref())?;
         $client.change_after_queue(|b| b.$method($library, $book, $review))?;
         let saved = saved_fields::$method($review.as_deref());
         $client.offline.keep_saved($library, $book, saved);
@@ -1674,7 +1688,7 @@ macro_rules! client_path {
     (changes_review $client:ident $method:ident ($library:expr, $book:expr, $change:expr)) => {{
         $client
             .waiting_notes
-            .keep_later_save($library, $book, None, $change.review.as_deref())?;
+            .keep_later_save((&$client.computer(), $library), $book, None, $change.review.as_deref())?;
         let answer = $client.change_after_queue(|b| b.$method($library, $book, $change))?;
         let saved = saved_fields::$method($change, &answer);
         $client.offline.keep_saved($library, $book, saved);
@@ -2766,8 +2780,12 @@ impl NotebookCalls for Client {
         change: &HighlightChange,
     ) -> ApiResult<ryn_api::ChangedNote> {
         if let Some(text) = &change.note {
-            self.waiting_notes
-                .keep_later_save(library, book, Some(id), text.as_deref())?;
+            self.waiting_notes.keep_later_save(
+                (&self.computer(), library),
+                book,
+                Some(id),
+                text.as_deref(),
+            )?;
         }
         if self.offline.is_open(library, book) {
             return self.offline.queue_update(library, book, id, change);
@@ -2924,7 +2942,7 @@ impl NotebookCalls for Client {
     ) -> Vec<WaitingNote> {
         let is_away = self.remote_wired().is_some() && self.state.lock().is_unreachable();
         self.waiting_notes
-            .reviews_of_page(library, book, stored, is_away)
+            .reviews_of_page((&self.computer(), library), book, stored, is_away)
     }
 
     fn store_notes_of_last_run(&self) -> ApiResult<()> {
@@ -3520,6 +3538,11 @@ impl ServerCalls for Client {
         let unread = self.unread.read().clone();
         let kept = unread.map_or_else(|| Kept::Known(self.place_now()), Kept::Unread);
         Some(Arc::new(kept))
+    }
+
+    fn computer_of_calls(&self) -> Option<Computer> {
+        self.restored().ok()?;
+        Some(self.computer())
     }
 
     fn ask_for_level(&self, level: Level) -> ApiResult<Connection> {

@@ -7,8 +7,8 @@ use std::time::Duration;
 use gpui::{TestAppContext, WindowHandle};
 use ryn_api::server::ChosenServer;
 use ryn_api::{
-    BookId, ConnectedMacs, DeveloperKeyState, LibraryInfo, PartialBackend, ServiceInfo, ServiceKey,
-    Target,
+    BookId, ChangedNote, Computer, ConnectedMacs, DeveloperKeyState, HighlightChange, LibraryInfo,
+    PartialBackend, ServiceInfo, ServiceKey, Target,
 };
 use ryn_test_rules::waits::until_the_other_threads_wait;
 
@@ -81,7 +81,11 @@ impl TwoServers {
     }
 
     fn shown(&self) -> Connection {
-        if self.state.lock().unwrap().is_here {
+        Self::connection_to(self.now())
+    }
+
+    fn connection_to(server: &str) -> Connection {
+        if server == "here" {
             return Connection::this_mac("Here");
         }
         Connection {
@@ -152,6 +156,22 @@ impl PartialBackend for TwoServers {
 
     fn set_on_device_connect(&self, action: OnDeviceConnect) -> ApiResult<()> {
         self.call(format!("{action:?}"))
+    }
+
+    fn computer_of_calls(&self) -> Option<Computer> {
+        let server = KEPT.get().unwrap_or_else(|| self.now());
+        Some((&Self::connection_to(server)).into())
+    }
+
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<ChangedNote> {
+        self.call("a note")?;
+        Ok(change.changed(None))
     }
 
     fn set_rating(&self, _: &LibraryId, _: BookId, rating: Option<u8>) -> ApiResult<()> {
@@ -452,5 +472,33 @@ fn the_end_of_the_app_does_a_call_of_the_library_window_that_did_not_run() {
             }
             assert_eq!(app.backend.calls(), [stored], "quit: {quit}");
         }
+    }
+}
+
+#[test]
+fn a_text_typed_after_only_the_settings_read_the_connection_is_for_its_computer() {
+    ryn_test_rules::own_process!();
+    for read in [
+        SettingsWindow::load_connection as fn(&mut SettingsWindow, &mut Context<SettingsWindow>),
+        SettingsWindow::load_devices,
+    ] {
+        let mut app = App::new();
+        app.backend.state.lock().unwrap().is_here = true;
+        app.in_settings(|v, _, cx| read(v, cx));
+        app.run();
+        let backend = app.backend.clone();
+        app.in_main(|v, cx| {
+            assert_eq!(v.state.server.computer(), Computer::default());
+            let target = ryn_view::book::BookTarget {
+                library: LibraryId("home".into()),
+                book: BookId(1),
+            };
+            let change = HighlightChange::note(Some("typed".into()));
+            let id = "highlight".into();
+            let edit = ryn_view::book::NoteEdit { id, change };
+            let note = shared::unsaved_notes(cx).book_page_note(target, edit, Some(None));
+            assert!(note.run(backend.as_ref()).unwrap().is_some());
+        });
+        assert_eq!(app.end(), ["a note on here"]);
     }
 }

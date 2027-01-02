@@ -78,7 +78,13 @@ impl Computer {
     }
 
     pub fn start_again(&mut self) {
+        self.start_with(|| ());
+    }
+
+    /// `change` runs while the app is closed.
+    pub fn start_with(&mut self, change: impl FnOnce()) {
         self.server.release();
+        change();
         self.server = self.home.server_of(self.another_core());
         self.client = Arc::new(self.another_client());
     }

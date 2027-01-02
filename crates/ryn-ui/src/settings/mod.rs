@@ -487,14 +487,22 @@ impl SettingsWindow {
             (state::CONNECTION_LOAD, Self::load_connection),
             cx,
             settings_actions::load_connection,
-            |view, connection, cx| view.set_connection(connection, cx),
+            |view, connection, cx| view.connection_read(connection, cx),
         );
     }
 
-    fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) {
+    /// The other windows did not read it. A text that the user types there is for its computer.
+    fn connection_read(&mut self, connection: Connection, cx: &mut Context<Self>) {
+        if self.set_connection(connection.clone(), cx) {
+            shared::publish(Change::Connection(connection), cx);
+        }
+    }
+
+    /// `false`: this window shows it already.
+    fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) -> bool {
         self.state.set_load_error(state::CONNECTION_LOAD, None);
         let Some(applied) = self.state.apply_connection(connection) else {
-            return;
+            return false;
         };
         if let Some(address) = applied.address
             && self.address_input.read(cx).text().trim().is_empty()
@@ -508,6 +516,7 @@ impl SettingsWindow {
             self.load_tab(cx);
         }
         cx.notify();
+        true
     }
 
     fn load_tab(&mut self, cx: &mut Context<Self>) {
@@ -657,7 +666,7 @@ impl SettingsWindow {
                         .update(cx, |input, cx| input.set_text(&port, cx));
                 }
                 if let Some(connection) = applied.connection {
-                    view.set_connection(connection, cx);
+                    view.connection_read(connection, cx);
                 }
             },
         );
@@ -728,7 +737,9 @@ impl SettingsWindow {
                 self.state.apply_service_key_changed(service);
                 self.reload_list(TabLoad::Services, cx);
             }
-            Change::Connection(connection) => self.set_connection(connection.clone(), cx),
+            Change::Connection(connection) => {
+                self.set_connection(connection.clone(), cx);
+            }
             Change::Reader(settings) => {
                 self.state.apply_reading(*settings);
                 cx.notify();

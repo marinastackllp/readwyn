@@ -57,7 +57,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::server::ChosenServer;
+use crate::server::{ChosenServer, Computer};
 use crate::*;
 
 #[macro_export]
@@ -828,6 +828,8 @@ ServerCalls {
         fn check_connection(&self) -> ApiResult<Connection> = self.connection();
         /// `None`: the libraries never move to another server.
         fn chosen_server(&self) -> Option<Arc<dyn ChosenServer>> = None;
+        /// The computer that gets the calls of this thread. `None`: it is not known.
+        fn computer_of_calls(&self) -> Option<Computer> = None;
         fn ask_for_level(&self, level: Level) -> ApiResult<Connection>;
         fn answer_access_request(
             &self,

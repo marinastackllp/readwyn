@@ -16,6 +16,19 @@ fn library() -> LibraryId {
     LibraryId("a".into())
 }
 
+fn place() -> Place {
+    Place::Library(ryn_api::Computer::with_server(None), library())
+}
+
+fn save_of(place: &Place, book: u64, text: &str) -> ReviewSave {
+    let (_, library) = place.of_library().expect("a library");
+    let target = BookTarget {
+        library: library.clone(),
+        book: BookId(book),
+    };
+    ReviewSave::new(&(place.clone(), target), 1, None, text.into())
+}
+
 fn shows_book(book: BookId) -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(library());
@@ -627,7 +640,7 @@ fn a_loaded_book_fills_the_review_field() {
         let mut detail = middlemarch();
         detail.review = Some(stored.into());
         assert_eq!(
-            book.apply_detail_fields(Some(library()), &detail, field),
+            book.apply_detail_fields(Some(place()), &detail, field),
             DetailFields {
                 flush: false,
                 save: None,
@@ -669,18 +682,19 @@ fn a_loaded_book_first_saves_the_waiting_review_of_another_book() {
     let mut book = BookState::default();
     let mut first = middlemarch();
     first.review = Some("Old.".into());
-    book.apply_detail_fields(Some(library()), &first, "");
+    book.apply_detail_fields(Some(place()), &first, "");
     assert!(book.review.edited("New."));
     let mut second = middlemarch();
     second.row.id = BookId(2);
     second.review = None;
-    let fields = book.apply_detail_fields(Some(library()), &second, "New.");
+    let fields = book.apply_detail_fields(Some(place()), &second, "New.");
     assert!(fields.flush);
     let draft = fields.save.as_ref().expect("a changed review").draft;
     assert_ne!(draft, 0, "0 is no field");
     assert_eq!(
         fields.save,
         Some(ReviewSave {
+            place: place(),
             target: BookTarget {
                 library: library(),
                 book: BookId(1),
@@ -709,40 +723,20 @@ fn the_saved_review_updates_the_draft_and_the_detail_of_its_book() {
         ..BookState::default()
     };
     let detail = middlemarch();
-    book.apply_detail_fields(Some(library()), &detail, "");
+    book.apply_detail_fields(Some(place()), &detail, "");
     book.review.edited("Saved.");
-    book.apply_review_saved(
-        &BookTarget {
-            library: library(),
-            book: BookId(1),
-        },
-        "Saved.",
-        "Saved. More",
-    );
+    book.apply_review_saved(&save_of(&place(), 1, "Saved."), "Saved. More");
     assert_eq!(book.review.saved, "Saved.");
     assert!(book.review.dirty, "the field changed after the save");
     assert_eq!(
         book.detail.as_ref().and_then(|d| d.review.as_deref()),
         Some("Saved.")
     );
-    book.apply_review_saved(
-        &BookTarget {
-            library: library(),
-            book: BookId(2),
-        },
-        "Other.",
-        "Other.",
-    );
+    book.apply_review_saved(&save_of(&place(), 2, "Other."), "Other.");
     assert_eq!(book.review.saved, "Saved.");
-    let other = LibraryId("other".into());
-    book.apply_review_saved(
-        &BookTarget {
-            library: other,
-            book: BookId(1),
-        },
-        "Elsewhere.",
-        "Elsewhere.",
-    );
+    let this = ryn_api::Computer::with_server(None);
+    let other = Place::Library(this, LibraryId("other".into()));
+    book.apply_review_saved(&save_of(&other, 1, "Elsewhere."), "Elsewhere.");
     assert_eq!(book.review.saved, "Saved.");
     assert_eq!(
         book.detail.as_ref().and_then(|d| d.review.as_deref()),
@@ -1157,7 +1151,7 @@ fn a_waiting_review_is_not_saved_into_the_next_library() {
     state.book.apply_detail(detail.clone());
     state
         .book
-        .apply_detail_fields(state.library.current.clone(), &detail, "");
+        .apply_detail_fields(Some(state.place_of(&first)), &detail, "");
 
     let typed = "A review of the book of the first library.";
     assert!(

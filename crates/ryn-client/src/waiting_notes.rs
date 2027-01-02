@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::{
-    ApiError, ApiResult, BookId, ErrorKind, LibraryId, NoteEnd, ReviewAnswer, ReviewStep,
+    ApiError, ApiResult, BookId, Computer, ErrorKind, LibraryId, NoteEnd, ReviewAnswer, ReviewStep,
     WaitingNote, review_text,
 };
 use serde::{Deserialize, Serialize};
@@ -32,8 +32,9 @@ pub(crate) struct StoredNotes {
 
 pub(crate) struct WaitingNotes {
     file: ListFile,
-    /// The libraries of which the UI has a page. Held while notes go to a library.
-    pub(crate) shown: Mutex<HashSet<LibraryId>>,
+    /// The libraries of which the UI has a page, each with its computer. Held while notes go to a
+    /// library.
+    pub(crate) shown: Mutex<HashSet<(Computer, LibraryId)>>,
     pub(crate) come_first: AtomicBool,
     typed_now: Mutex<Vec<WaitingNote>>,
     /// The IDs of the entries that the start ended. The file can still have them.
@@ -147,7 +148,7 @@ impl WaitingNotes {
     /// one, below the ones that it replaces and the ones that wait for a decision.
     pub(crate) fn reviews_of_page(
         &self,
-        library: &LibraryId,
+        (computer, library): (&Computer, &LibraryId),
         book: BookId,
         stored: Option<&str>,
         is_away: bool,
@@ -155,7 +156,7 @@ impl WaitingNotes {
         let typed = self.typed_now.lock();
         let mut notes = self.read();
         remove_each(&mut notes, &typed);
-        notes.retain(|note| note.is_of(library, book, None));
+        notes.retain(|note| note.is_of(library, book, None) && note.computer == *computer);
         let is_not_stored = |note: &mut WaitingNote| match note.review_step(stored) {
             ReviewStep::Store => true,
             // The offline copy can have a text that the library does not have.
@@ -190,7 +191,7 @@ impl WaitingNotes {
     /// `review` is an answer of the library, not of the offline copy.
     pub(crate) fn end_without_reply(
         &self,
-        library: &LibraryId,
+        (computer, library): (&Computer, &LibraryId),
         book: BookId,
         review: Option<&str>,
     ) {
@@ -201,6 +202,7 @@ impl WaitingNotes {
         let mut in_library = self.entries();
         in_library.retain(|Entry { id, note }| {
             note.is_of(library, book, None)
+                && note.computer == *computer
                 && note.review_step(review) == ReviewStep::Done
                 && reviews_without_reply.remove(id)
         });
@@ -222,13 +224,14 @@ impl WaitingNotes {
     /// Call it before the save: the process can end between the two.
     pub(crate) fn keep_later_save(
         &self,
-        library: &LibraryId,
+        (computer, library): (&Computer, &LibraryId),
         book: BookId,
         highlight: Option<&str>,
         text: Option<&str>,
     ) -> ApiResult<()> {
         self.drop_ended();
-        let is_of = |note: &WaitingNote| note.is_of(library, book, highlight);
+        let is_of =
+            |note: &WaitingNote| note.is_of(library, book, highlight) && note.computer == *computer;
         // Not `read`: an ended entry that the file still has comes back at the next start.
         if !self.entries().iter().any(|entry| is_of(&entry.note)) {
             return Ok(());
@@ -247,34 +250,48 @@ impl Client {
         library: &LibraryId,
         page: impl FnOnce() -> ApiResult<T>,
     ) -> ApiResult<T> {
-        let mut shown = self.waiting_notes.shown.lock();
-        let first =
-            self.waiting_notes.come_first.load(Ordering::SeqCst) && !shown.contains(library);
-        if !first || !self.store_notes_of(library) {
-            shown.insert(library.clone());
-            drop(shown);
-            return page();
-        }
-        let page = page();
-        if page.is_ok() {
-            shown.insert(library.clone());
-        }
-        page
+        // The notes and the page of one computer, also if the user connects to another one meanwhile.
+        self.in_one_place(|| {
+            let of = (self.computer(), library.clone());
+            let mut shown = self.waiting_notes.shown.lock();
+            let first =
+                self.waiting_notes.come_first.load(Ordering::SeqCst) && !shown.contains(&of);
+            if !first || !self.store_notes_of(&of) {
+                shown.insert(of);
+                drop(shown);
+                return page();
+            }
+            let page = page();
+            if page.is_ok() {
+                shown.insert(of);
+            }
+            page
+        })
     }
 
     pub(crate) fn store_all_waiting_notes(&self) {
         let shown = self.waiting_notes.shown.lock();
-        let notes = self.waiting_notes.read().into_iter();
-        let libraries: HashSet<LibraryId> = notes.map(|note| note.library).collect();
-        for library in libraries.difference(&shown) {
-            self.store_notes_of(library);
+        let notes = self.waiting_notes.read();
+        if notes.is_empty() {
+            return;
+        }
+        let stored = self.in_one_place(|| {
+            let of = |note: WaitingNote| (self.computer(), note.library);
+            let libraries: HashSet<_> = notes.into_iter().map(of).collect();
+            for of in libraries.difference(&shown) {
+                self.store_notes_of(of);
+            }
+            Ok(())
+        });
+        if let Err(error) = stored {
+            log::warn!("the typed notes wait: {}", error.message);
         }
     }
 
     /// Call it with the lock of `shown`. `false`: no note of the library waited.
-    fn store_notes_of(&self, library: &LibraryId) -> bool {
+    fn store_notes_of(&self, (computer, library): &(Computer, LibraryId)) -> bool {
         let mut entries = self.waiting_notes.entries();
-        entries.retain(|entry| entry.note.library == *library);
+        entries.retain(|Entry { note, .. }| note.library == *library && note.computer == *computer);
         if entries.is_empty() {
             return false;
         }
@@ -308,14 +325,29 @@ impl Client {
     }
 
     pub(crate) fn store_in_libraries(&self, notes: &[WaitingNote]) -> StoredNotes {
+        let stored = self.in_one_place(|| Ok(self.store_at_this_place(notes)));
+        stored.unwrap_or_else(|error| {
+            log::warn!("the typed notes wait: {}", error.message);
+            StoredNotes {
+                ends: vec![NoteEnd::Left; notes.len()],
+                left: notes.to_vec(),
+                without_text: Vec::new(),
+            }
+        })
+    }
+
+    /// A note of another computer stays [`NoteEnd::Left`]: a copy of its library can be here.
+    fn store_at_this_place(&self, notes: &[WaitingNote]) -> StoredNotes {
+        let computer = self.computer();
         let mut notes = notes.to_vec();
         let mut ends = vec![NoteEnd::Left; notes.len()];
         let mut without_text = Vec::new();
         let mut away = HashSet::new();
         // The newest review of a book first: an older one must not replace it, and must not go
         // into the library while the newest one waits.
-        let (highlights, mut order): (Vec<_>, Vec<_>) =
-            (0..notes.len()).partition(|at| notes[*at].highlight.is_some());
+        let (highlights, mut order): (Vec<_>, Vec<_>) = (0..notes.len())
+            .filter(|at| notes[*at].computer == computer)
+            .partition(|at| notes[*at].highlight.is_some());
         order.reverse();
         order.splice(0..0, highlights);
         let mut newer_waits = HashSet::new();
@@ -357,7 +389,7 @@ impl Client {
                         continue;
                     }
                     for older in &mut notes[..at] {
-                        if older.is_of(&note.library, note.book, None) {
+                        if older.is_of_field_of(&note) {
                             older.keep_later_save(note.text.as_deref());
                         }
                     }
@@ -393,8 +425,12 @@ impl Client {
             return Err(ApiError::not_found("the highlight is gone"));
         };
         // Also if the library has the text: an older waiting note can replace it later.
-        self.waiting_notes
-            .keep_later_save(library, book, Some(id), note.text.as_deref())?;
+        self.waiting_notes.keep_later_save(
+            (&self.computer(), library),
+            book,
+            Some(id),
+            note.text.as_deref(),
+        )?;
         let mut note = note.clone();
         self.offline.follow(&mut note);
         match note.change_of(highlight.note.as_deref()) {

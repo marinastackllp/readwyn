@@ -205,7 +205,7 @@ fn a_book_read_to_the_end_has_no_time_left() {
 #[test]
 fn the_menu_of_a_book_in_place_keeps_the_screen() {
     let mut state = ViewState::default();
-    state.library.current = Some(LibraryId("a".into()));
+    state.library.current = Some(ryn_api::LibraryId("a".into()));
     let screen = state.screen;
     state.book.detail = Some({
         let mut other = middlemarch();

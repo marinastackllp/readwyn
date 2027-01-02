@@ -156,6 +156,7 @@ pub fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTest
         sent_nothing: false,
         refused_pin: None,
         guest_sees: Default::default(),
+        server_id: None,
     };
     let (view, vcx) = open_a11y(cx, fake, Appearance::default(), 1280., 1400.);
     (view, vcx)

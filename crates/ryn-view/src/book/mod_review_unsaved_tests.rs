@@ -4,10 +4,16 @@ use parking_lot::Mutex;
 use ryn_api::{ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId, PartialBackend};
 
 use super::{ReviewDraft, ReviewField, ReviewLine, ReviewSave, ReviewSaved, actions};
+use crate::failure::Place;
 use crate::state::ViewState;
 
 const A: BookId = BookId(1);
 const B: BookId = BookId(2);
+
+fn place() -> Place {
+    let library = LibraryId("lib".into());
+    Place::Library(ryn_api::Computer::with_server(None), library)
+}
 
 #[derive(Default)]
 struct OtherMac {
@@ -62,11 +68,11 @@ impl Window {
         let reply = actions::load_detail(&self.mac, &asked).expect("the book loads");
         self.state.apply_book_detail(&asked, reply);
         let detail = self.state.book.detail.clone().expect("the detail came");
-        let library = self.state.library.current.clone();
+        let place = Some(asked.place.clone());
         let fields = self
             .state
             .book
-            .apply_detail_fields(library, &detail, &self.field);
+            .apply_detail_fields(place, &detail, &self.field);
         if let Some(ReviewField::Sync(text) | ReviewField::Set(text)) = fields.review {
             self.field = text;
         }
@@ -95,9 +101,9 @@ impl Window {
             .set_review(&save.target.library, save.target.book, save.review.clone()))
         .is_ok()
         {
-            book.apply_review_saved(&save.target, &save.text, &self.field);
+            book.apply_review_saved(save, &self.field);
         } else {
-            book.review.save_failed(&save.target);
+            book.review.save_failed(save);
         }
     }
 
@@ -194,7 +200,7 @@ fn a_text_taken_back_during_its_save_is_saved_again() {
 
     let saved = |window: &mut Window| {
         let book = &mut window.state.book;
-        book.apply_review_saved(&save.target, "Bad", &window.field)
+        book.apply_review_saved(&save, &window.field)
     };
     let mut left = Window::new();
     left.state = window.state.clone();
@@ -207,7 +213,7 @@ fn a_text_taken_back_during_its_save_is_saved_again() {
         saved: Some("Bad".into()),
         ..next
     };
-    assert_eq!(saved(&mut left), ReviewSaved::Next(next));
+    assert_eq!(saved(&mut left), ReviewSaved::Next(Box::new(next)));
 }
 
 #[test]
@@ -219,7 +225,7 @@ fn a_text_taken_back_goes_again_until_a_save_succeeds() {
     let bad = bad.expect("the review changed");
     assert!(window.state.book.review.begin_save(&bad));
     window.mac.reviews.lock().insert(A, "Bad".into());
-    window.state.book.review.save_failed(&bad.target);
+    window.state.book.review.save_failed(&bad);
 
     window.types("Old.");
     *window.mac.away.lock() = true;
@@ -249,7 +255,7 @@ fn a_review_stays_not_saved_from_a_failure_to_the_next_save_that_succeeds() {
     let save = save.expect("the review changed");
     assert!(window.state.book.review.begin_save(&save));
     assert_eq!(line(&window), ReviewLine::NotSaved, "the next try runs");
-    window.state.book.review.save_failed(&save.target);
+    window.state.book.review.save_failed(&save);
 
     window.open(B);
     assert_eq!(line(&window), ReviewLine::Saved, "the review of book B");
@@ -264,8 +270,8 @@ fn a_review_stays_not_saved_from_a_failure_to_the_next_save_that_succeeds() {
 #[test]
 fn an_earlier_review_put_back_during_the_check_of_a_quit_is_a_change_also_after_the_page_is_left() {
     let mut draft = ReviewDraft::default();
-    let library = Some(LibraryId("lib".into()));
-    draft.load(library.clone(), BookId(1), "Old");
+    let place = Some(place());
+    draft.load(place.clone(), BookId(1), "Old");
     assert!(draft.edited("Typed"));
     draft.begin_check("Typed");
     assert!(draft.edited("Old"));
@@ -273,37 +279,110 @@ fn an_earlier_review_put_back_during_the_check_of_a_quit_is_a_change_also_after_
         .leave("Old")
         .expect("the library can have the typed text");
     assert_eq!(left.text, "Old");
-    draft.load(library, BookId(2), "");
+    draft.load(place, BookId(2), "");
     assert!(draft.end_check());
-    let next = draft.saved(&left.target, "Typed", "");
+    let typed = ReviewSave {
+        text: "Typed".into(),
+        ..left
+    };
+    let next = draft.saved(&typed, "");
     assert!(matches!(next, ReviewSaved::Next(save) if save.text == "Old"));
 }
 
 #[test]
 fn a_late_check_of_a_quit_sets_no_text_below_a_field_that_shows_an_older_one() {
-    let library = Some(LibraryId("lib".into()));
+    let place = Some(place());
     for save_runs in [false, true] {
         let mut draft = ReviewDraft::default();
-        draft.load(library.clone(), BookId(1), "Old");
+        draft.load(place.clone(), BookId(1), "Old");
         assert!(draft.edited("Old and long"));
         draft.begin_check("Old and long");
         let save = draft.leave("Old and long").unwrap();
         assert!(draft.begin_save(&save));
-        draft.load(library.clone(), BookId(2), "");
+        draft.load(place.clone(), BookId(2), "");
         let in_library = [save.clone()];
         if save_runs {
             let ended = draft.end_check_of(&in_library, &[], "");
             assert_eq!(ended, (Vec::new(), true));
-            let shown = draft.load(library.clone(), BookId(1), "Old");
+            let shown = draft.load(place.clone(), BookId(1), "Old");
             assert_eq!(shown.as_deref(), Some("Old and long"));
         } else {
-            let done = draft.saved(&save.target, &save.text, "");
+            let done = draft.saved(&save, "");
             assert_eq!(done, ReviewSaved::Done);
-            let shown = draft.load(library.clone(), BookId(1), "Old");
+            let shown = draft.load(place.clone(), BookId(1), "Old");
             assert_eq!(shown.as_deref(), Some("Old"));
             assert_eq!(draft.to_save("Old"), None);
             assert_eq!(draft.end_check_of(&in_library, &[], "Old").0, []);
             assert_eq!(draft.saved, "Old");
         }
     }
+}
+
+fn on_computer(server: Option<&str>) -> Place {
+    let computer = ryn_api::Computer::with_server(server.map(str::to_owned));
+    Place::Library(computer, LibraryId("lib".into()))
+}
+
+#[test]
+fn a_review_for_one_computer_stays_out_of_the_same_book_on_another_one() {
+    let (study, laptop) = (on_computer(None), on_computer(Some("laptop")));
+    let mut draft = ReviewDraft::default();
+    draft.load(Some(study.clone()), A, "Old");
+    assert!(draft.edited("Typed"));
+    let save = draft.save_request("Typed").expect("a changed review");
+    assert_eq!(save.place, study);
+    assert!(draft.begin_save(&save));
+    draft.save_failed(&save);
+
+    assert!(draft.flushes_before(Some(&laptop), A));
+    draft.leave("Typed");
+    let shown = draft.load(Some(laptop), A, "Old");
+    assert_eq!(shown.as_deref(), Some("Old"), "the field has the old text");
+    assert_eq!(draft.line(), ReviewLine::Saved);
+    assert_eq!(draft.save_request("Old"), None);
+    let waits = draft.unsaved_saves("Old");
+    assert_eq!(waits.len(), 1);
+    assert_eq!((&waits[0].place, &*waits[0].text), (&study, "Typed"));
+
+    let shown = draft.load(Some(study), A, "Old");
+    assert_eq!(shown.as_deref(), Some("Typed"));
+    assert_eq!(draft.line(), ReviewLine::NotSaved);
+}
+
+#[test]
+fn a_late_answer_of_one_computer_says_nothing_about_the_field_of_another_one() {
+    let (study, laptop) = (on_computer(None), on_computer(Some("laptop")));
+    for at_a_quit in [false, true] {
+        let mut draft = ReviewDraft::default();
+        draft.load(Some(study.clone()), A, "Old");
+        assert!(draft.edited("Typed"));
+        draft.begin_check("Typed");
+        let save = draft.leave("Typed").expect("a changed review");
+        assert!(draft.begin_save(&save));
+        draft.load(Some(laptop.clone()), A, "Old");
+        assert!(draft.edited("Typed"));
+        if at_a_quit {
+            draft.end_check_of(&[save], &[], "Typed");
+        } else {
+            assert_eq!(draft.saved(&save, "Typed"), ReviewSaved::Done);
+        }
+        assert!(draft.dirty, "the laptop did not take it: {at_a_quit}");
+        let next = draft.save_request("Typed").expect("it still waits");
+        assert_eq!(next.place, laptop);
+    }
+}
+
+#[test]
+fn a_review_that_waits_for_its_computer_does_not_end_a_save_that_runs() {
+    let mut draft = ReviewDraft::default();
+    draft.load(Some(on_computer(None)), A, "Old");
+    assert!(draft.edited("Typed"));
+    let save = draft.save_request("Typed").expect("a changed review");
+    assert!(draft.begin_save(&save));
+    draft.save_waits(&save);
+    assert!(!draft.begin_save(&save), "one save runs already");
+    draft.save_failed(&save);
+    draft.save_waits(&save);
+    assert_eq!(draft.line(), ReviewLine::NotSaved);
+    assert!(draft.begin_save(&save));
 }
