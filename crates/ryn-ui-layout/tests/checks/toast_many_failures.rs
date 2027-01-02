@@ -127,8 +127,7 @@ fn books() -> Vec<BookRow> {
 #[derive(Default)]
 struct TwoBooks {
     refuses: Arc<Mutex<Vec<BookId>>>,
-    /// The reply of a refused copy is a report that skips the book, and not an error.
-    skips: bool,
+    refusal_is_a_skip: bool,
 }
 
 impl TwoBooks {
@@ -168,7 +167,7 @@ impl PartialBackend for TwoBooks {
     }
     fn send_to_device(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
         if let Err(error) = self.change(books[0]) {
-            if !self.skips {
+            if !self.refusal_is_a_skip {
                 return Err(error);
             }
             return Ok(SendReport {
@@ -225,10 +224,10 @@ fn a_title_in_the_title_of_another_book_hides_no_failure() {
     }
 }
 
-fn a_copy_of_another_book_ends_no_failure(skips: bool, failed: &str) {
+fn a_copy_of_another_book_ends_no_failure(refusal_is_a_skip: bool, failed: &str) {
     let mut cx = TestAppContext::single();
     let backend = TwoBooks {
-        skips,
+        refusal_is_a_skip,
         ..TwoBooks::default()
     };
     let refuses = backend.refuses.clone();
