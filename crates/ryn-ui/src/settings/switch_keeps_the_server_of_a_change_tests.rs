@@ -34,6 +34,7 @@ impl ChosenServer for Kept {
 #[derive(Default)]
 struct State {
     is_here: bool,
+    next_read_waits: bool,
     first_may_end: bool,
     calls: Vec<String>,
 }
@@ -63,12 +64,16 @@ impl TwoServers {
 
     fn first_change(&self, change: impl std::fmt::Display) -> ApiResult<()> {
         self.call(change)?;
+        self.wait_for_go_on();
+        Ok(())
+    }
+
+    fn wait_for_go_on(&self) {
         let state = self.state.lock().unwrap();
         let wait = self
             .changed
             .wait_timeout_while(state, LONG, |state| !state.first_may_end);
         drop(wait.unwrap());
-        Ok(())
     }
 
     fn go_on(&self) {
@@ -112,7 +117,11 @@ impl PartialBackend for TwoServers {
     }
 
     fn connection(&self) -> ApiResult<Connection> {
-        Ok(self.shown())
+        let shown = self.shown();
+        if std::mem::take(&mut self.state.lock().unwrap().next_read_waits) {
+            self.wait_for_go_on();
+        }
+        Ok(shown)
     }
 
     fn use_this_mac(&self) -> ApiResult<Connection> {
@@ -475,13 +484,17 @@ fn the_end_of_the_app_does_a_call_of_the_library_window_that_did_not_run() {
     }
 }
 
+type Read = fn(&mut SettingsWindow, &mut Context<SettingsWindow>);
+
+const READS: [Read; 2] = [
+    SettingsWindow::load_connection,
+    SettingsWindow::load_devices,
+];
+
 #[test]
 fn a_text_typed_after_only_the_settings_read_the_connection_is_for_its_computer() {
     ryn_test_rules::own_process!();
-    for read in [
-        SettingsWindow::load_connection as fn(&mut SettingsWindow, &mut Context<SettingsWindow>),
-        SettingsWindow::load_devices,
-    ] {
+    for read in READS {
         let mut app = App::new();
         app.backend.state.lock().unwrap().is_here = true;
         app.in_settings(|v, _, cx| read(v, cx));
@@ -500,5 +513,24 @@ fn a_text_typed_after_only_the_settings_read_the_connection_is_for_its_computer(
             assert!(note.run(backend.as_ref()).unwrap().is_some());
         });
         assert_eq!(app.end(), ["a note on here"]);
+    }
+}
+
+#[test]
+fn a_connection_that_settings_read_before_a_switch_does_not_show_after_it() {
+    ryn_test_rules::own_process!();
+    for read in READS {
+        for switch in SWITCHES {
+            let mut app = App::new();
+            app.backend.state.lock().unwrap().next_read_waits = true;
+            app.in_settings(|v, _, cx| read(v, cx));
+            app.run();
+            switch(&mut app);
+            app.run();
+            app.end();
+            let here = Connection::this_mac("Here");
+            app.in_settings(|v, _, _| assert_eq!(v.state.connection, here));
+            app.in_main(|v, _| assert_eq!(v.state.server.connection, here));
+        }
     }
 }

@@ -5446,7 +5446,6 @@ fn a_page_shows_two_waiting_texts_below_the_note_of_the_other_mac_one_time() {
     assert_eq!(page_of(&a, &library, book, &id).note, both);
 }
 
-/// The reader. A chapter loads again only in a test that asks for it.
 /// As the app does for a page that opens now.
 fn unsaved_notes_on(mac: &Mac) -> UnsavedNotes {
     let unsaved = UnsavedNotes::default();
@@ -5454,6 +5453,7 @@ fn unsaved_notes_on(mac: &Mac) -> UnsavedNotes {
     unsaved.of_shown_computer()
 }
 
+/// The reader. A chapter loads again only in a test that asks for it.
 struct NotePage<'a> {
     mac: &'a Mac,
     page: ReaderModel,

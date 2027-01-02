@@ -327,7 +327,6 @@ impl UnsavedNotes {
         self.notes.lock().shown = connection.into();
     }
 
-    /// The same list, for a page that opens now.
     pub fn of_shown_computer(&self) -> Self {
         let shown = self.notes.lock().shown.clone();
         self.of_computer(shown)

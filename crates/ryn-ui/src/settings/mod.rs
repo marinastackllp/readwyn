@@ -654,7 +654,7 @@ impl SettingsWindow {
     fn load_devices(&mut self, cx: &mut Context<Self>) {
         self.load_reader_apps(cx);
         self.load(
-            ("devices", Self::load_devices),
+            (state::DEVICES_LOAD, Self::load_devices),
             cx,
             |backend| Ok(settings_actions::load_devices(backend)),
             |view, reply, cx| {

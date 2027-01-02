@@ -391,7 +391,6 @@ fn laptop() -> ryn_api::Connection {
     }
 }
 
-/// It takes each text. The app is connected to it.
 struct Takes(ryn_api::Connection);
 
 impl PartialBackend for Takes {

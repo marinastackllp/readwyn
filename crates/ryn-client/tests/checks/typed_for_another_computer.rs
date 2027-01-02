@@ -93,7 +93,6 @@ impl Copies {
         self.here.client.waiting_notes_come_first().unwrap();
     }
 
-    /// As the page of the book does.
     fn open_the_page(&self) -> Vec<WaitingNote> {
         let client = &self.here.client;
         let page = client.book(&self.library, self.book).unwrap();

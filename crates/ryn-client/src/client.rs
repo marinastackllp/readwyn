@@ -663,7 +663,6 @@ impl Client {
         chosen_server::kept().unwrap_or_else(|| self.place_now())
     }
 
-    /// The computer that gets the calls of this thread.
     pub(crate) fn computer(&self) -> Computer {
         Computer::with_server(self.place().server_id)
     }
