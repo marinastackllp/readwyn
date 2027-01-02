@@ -671,10 +671,18 @@ impl Client {
 
     fn place_now(&self) -> Place {
         let remote = self.remote.read();
-        remote.as_ref().map_or_else(Place::default, |remote| Place {
-            wired: Some(remote.wired.clone()),
-            offline: Some(self.offline.folder_of(&remote.server_id)),
-        })
+        match remote.as_ref() {
+            Some(remote) => Place {
+                wired: Some(remote.wired.clone()),
+                offline: Some(self.offline.folder_of(&remote.server_id)),
+                computer: Some(remote.server_id.clone()),
+            },
+            // The server of a computer has the id of the computer.
+            None => Place {
+                computer: Some(self.identity.mac_id.clone()),
+                ..Place::default()
+            },
+        }
     }
 
     fn local_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
