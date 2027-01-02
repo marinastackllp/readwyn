@@ -788,9 +788,8 @@ impl Store {
     }
 }
 
-/// Call it before the open of the cache: on a full disk, the cache can need the space of these
-/// files. A damaged library keeps each of its files. The log is read only if there is a file to
-/// remove.
+/// Before the open of the cache: on a full disk, it can need the space of these files. The log is
+/// read only if there is such a file, and a damaged library keeps each of its files.
 fn sweep_if_whole(data_dir: &Path, log_root: &Path) {
     let folders = [data_dir, log_root];
     let left = |folder: &&Path| !ryn_api::fs_temp::stopped_files(folder).is_empty();

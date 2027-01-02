@@ -71,7 +71,6 @@ pub fn process_runs(pid: u32) -> bool {
     }
 }
 
-/// The files that [`sweep`] removes.
 pub fn stopped_files(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();

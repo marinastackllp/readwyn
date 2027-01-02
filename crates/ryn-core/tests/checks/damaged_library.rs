@@ -56,7 +56,6 @@ fn books(env: &Env, library: &LibraryId) -> Result<usize, ApiError> {
 
 type Damage = (&'static str, fn(&Path));
 
-/// The ways in which the log of a library does not read at all.
 const DAMAGES: [Damage; 5] = [
     ("a record in the middle", |data| damage_a_record(data, 1)),
     ("the first record", |data| damage_a_record(data, 0)),

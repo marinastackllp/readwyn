@@ -11,7 +11,6 @@ fn library_of_two_segments() -> Dirs {
     d
 }
 
-/// A compaction that stopped after its commit point: it gives the first segment new bytes.
 fn compaction_that_stopped(d: &Dirs, rewritten: &[u8]) {
     let log = d.data.join("log");
     fs::write(log.join(STOPPED), rewritten).unwrap();
