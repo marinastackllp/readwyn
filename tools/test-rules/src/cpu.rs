@@ -164,8 +164,10 @@ fn assert_linear_on<I, T>(
     work: impl Fn(I) -> T,
 ) {
     const MOST: f64 = 8.0;
-    // The load of the machine can slow one measure, but not each of them.
-    const TRIES: usize = 3;
+    /// A linear work has a ratio of about 4, a square of about 16. Between this value and `MOST`,
+    /// one slow measure of the small input can hide a square, so each round counts.
+    const CLEARLY_LINEAR: f64 = 6.0;
+    const ROUNDS: usize = 10;
     let time_of = |size: usize| {
         let mut runs = 0u32;
         let mut spent = Duration::ZERO;
@@ -181,16 +183,24 @@ fn assert_linear_on<I, T>(
     };
     // The first run also fills the caches of the program.
     let _ = work(input(size));
-    let mut measures = Vec::new();
-    for _ in 0..TRIES {
-        let (small, large) = (time_of(size), time_of(4 * size));
-        if large.as_secs_f64() < MOST * small.as_secs_f64() {
+    // The load of the machine only adds to a measure, so the least one is the nearest to the work.
+    // The small input is measured before and after the large one: a short load slows one of them.
+    let mut small = time_of(size);
+    let mut large = Duration::MAX;
+    let ratio_is_below = |most: f64, small: Duration, large: Duration| {
+        large.as_secs_f64() < most * small.as_secs_f64()
+    };
+    for _ in 0..ROUNDS {
+        large = large.min(time_of(4 * size));
+        small = small.min(time_of(size));
+        if ratio_is_below(CLEARLY_LINEAR, small, large) {
             return;
         }
-        measures.push((small, large));
     }
-    panic!(
-        "{what} grows with the square of its input: the CPU times of {size} and {} are {measures:?}",
+    assert!(
+        ratio_is_below(MOST, small, large),
+        "{what} grows with the square of its input: the least CPU times of {size} and {} in \
+         {ROUNDS} rounds are {small:?} and {large:?}",
         4 * size
     );
 }
