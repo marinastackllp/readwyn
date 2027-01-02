@@ -121,11 +121,15 @@ pub fn added_files(library: &Path) -> Result<Vec<PathBuf>> {
 }
 
 pub fn queues(offline: &Path) -> Result<Vec<(PathBuf, usize)>> {
-    let Ok(list) = std::fs::read_dir(offline) else {
-        return Ok(Vec::new());
+    let fault = |e: std::io::Error| format!("{}: {e}", offline.display());
+    let list = match std::fs::read_dir(offline) {
+        Ok(list) => list,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(fault(e)),
     };
     let mut queues = Vec::new();
-    for entry in list.flatten() {
+    for entry in list {
+        let entry = entry.map_err(fault)?;
         // The app puts this lock file beside the folders of the other computers.
         if entry.file_name() == "copies.lock" {
             continue;
