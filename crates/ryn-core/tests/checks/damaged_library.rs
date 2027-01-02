@@ -158,3 +158,73 @@ fn a_damaged_list_of_my_words_is_no_damaged_library() {
     let error = env.core.my_words(None).unwrap_err();
     assert_eq!(error.message, Fault::FileFailed.message());
 }
+
+#[cfg(unix)]
+fn stop_a_compaction(data: &Path, renames: &[(&str, &str)], blobs: &[ryn_store::BlobRef]) {
+    let commit = serde_json::json!({ "at": 42_000, "renames": renames, "blobs": blobs });
+    fs::write(
+        data.join("log").join("compaction.commit"),
+        commit.to_string(),
+    )
+    .unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_whole_library_with_a_linked_blob_folder_is_no_damaged_library() {
+    let mut env = Env::new();
+    let library = library_with_three_books(&mut env);
+    let data = &library.data_folder;
+    let blobs = data.join("blobs");
+    let away = env.dir.path().join("blobs-away");
+    fs::create_dir_all(&blobs).unwrap();
+    let blob = ryn_store::BlobRef {
+        hash: "a".repeat(64),
+        extension: "epub".into(),
+    };
+    fs::write(blobs.join(blob.file_name()), "a removed book").unwrap();
+    fs::rename(&blobs, &away).unwrap();
+    std::os::unix::fs::symlink(&away, &blobs).unwrap();
+    stop_a_compaction(data, &[], std::slice::from_ref(&blob));
+
+    let error = books(&env, &library.id).unwrap_err();
+    assert_eq!(error.message, Fault::FileFailed.message());
+    assert_ne!(error.kind, ryn_api::ErrorKind::Invalid);
+    assert!(away.join(blob.file_name()).exists());
+
+    fs::remove_file(&blobs).unwrap();
+    fs::rename(&away, &blobs).unwrap();
+    assert_eq!(books(&env, &library.id), Ok(3), "without the link");
+    assert!(!blobs.join(blob.file_name()).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_new_segment_of_a_compaction_is_no_damaged_library() {
+    let mut env = Env::new();
+    let library = library_with_three_books(&mut env);
+    let data = &library.data_folder;
+    let segment = only_segment(data);
+    let name = segment.file_name().unwrap().to_str().unwrap();
+    let away = env.dir.path().join("segment-away");
+    let link = data.join("log").join(STOPPED);
+    let whole = fs::read(&segment).unwrap();
+    fs::write(&away, &whole).unwrap();
+    std::os::unix::fs::symlink(&away, &link).unwrap();
+    stop_a_compaction(data, &[(STOPPED, name)], &[]);
+
+    for what in ["a link to a whole segment", "a link to a missing file"] {
+        let error = books(&env, &library.id).unwrap_err();
+        assert_eq!(error.message, Fault::FileFailed.message(), "{what}");
+        assert_ne!(error.kind, ryn_api::ErrorKind::Invalid, "{what}");
+        assert_eq!(fs::read(&segment).unwrap(), whole, "{what}");
+        assert!(link.is_symlink(), "{what}");
+        if away.exists() {
+            fs::rename(&away, env.dir.path().join("whole")).unwrap();
+        }
+    }
+
+    fs::remove_file(&link).unwrap();
+    fs::rename(env.dir.path().join("whole"), &link).unwrap();
+    assert_eq!(books(&env, &library.id), Ok(3), "without the link");
+}

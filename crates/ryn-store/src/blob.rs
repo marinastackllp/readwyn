@@ -236,11 +236,14 @@ impl BlobStore {
 
     pub fn check_not_linked(&self) -> Result<(), StoreError> {
         match fs::symlink_metadata(&self.root) {
-            Ok(metadata) if metadata.file_type().is_symlink() => Err(StoreError::Invalid(format!(
-                // Not UI text: an error of the storage, for developers.
-                "{}: the blob folder is a symbolic link, and the library deletes no file through it",
-                self.root.display()
-            ))),
+            Ok(metadata) if metadata.file_type().is_symlink() => Err(StoreError::io(
+                &self.root,
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    // Not UI text: an error of the storage, for developers.
+                    "the blob folder is a symbolic link, and the library deletes no file through it",
+                ),
+            )),
             Ok(_) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(StoreError::io(&self.root, e)),

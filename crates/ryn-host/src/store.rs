@@ -131,9 +131,8 @@ pub fn store_error(error: StoreError) -> ApiError {
     }
 }
 
-/// At an open, the store refuses only what the log holds, so the library is damaged.
-/// Never `ErrorKind::Invalid`: another computer takes that kind as the refusal of its queued
-/// change, and drops the change.
+/// At an open, the store refuses only what the log holds: the library is damaged. Never
+/// `ErrorKind::Invalid`: another computer would drop its queued change.
 pub fn open_error(error: StoreError) -> ApiError {
     let error = store_error(error);
     if error.kind == ErrorKind::Invalid {

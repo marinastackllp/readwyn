@@ -862,7 +862,11 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
                 file.display()
             ))
         })?;
-    let renames: Vec<_> = renames.into_iter().filter(|(t, _)| t.exists()).collect();
+    // A new segment that is a link stays in the list: `check_reads` refuses it.
+    let renames: Vec<_> = renames
+        .into_iter()
+        .filter(|(temp, _)| temp.exists() || temp.is_symlink())
+        .collect();
     // The log as it is after the renames: a damaged library keeps each of its files.
     let mut after = plain_segments(log_root)?;
     after.retain(|path| renames.iter().all(|(_, segment)| segment != path));
@@ -884,7 +888,9 @@ fn paths_of_rename(log_root: &Path, temp: &str, segment: &str) -> Option<(PathBu
         is_one_name.then_some(path)
     };
     let temp = in_log(temp).filter(|path| {
-        file_name(path).starts_with(".tmp-") && !crate::blob::is_not_regular(path)
+        // The segment behind a link can be whole, so a link is no damage.
+        file_name(path).starts_with(".tmp-")
+            && (path.is_symlink() || !crate::blob::is_not_regular(path))
     })?;
     let segment = in_log(segment).filter(|path| path.extension().is_some_and(|e| e == "jsonl"))?;
     Some((temp, segment))
