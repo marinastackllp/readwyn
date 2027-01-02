@@ -1,4 +1,5 @@
 use super::blocks::Spot;
+use super::continuous::ReadBy;
 
 /// The way to the place that shows. Until a layout knows if this is the last spread, a turn, a
 /// scroll, or the open can still read the book to its end.
@@ -24,25 +25,70 @@ pub struct ReadPlace {
     pub end: bool,
 }
 
-/// In the order of the book: at one offset, the pictures come before the text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointKind {
+    Text,
+    /// `BlankLine::number`.
+    Blank(usize),
+    /// Its number among all pictures of the chapter.
+    Picture(usize),
+}
+
+/// A node of a screen reader, or a place of a voice. A new layout keeps the point, and only the layout
+/// gives the order of two points (`spoken::node_place`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadPoint {
     chapter: u32,
     offset: u32,
-    picture: usize,
+    kind: PointKind,
 }
 
 impl ReadPoint {
     pub fn text(chapter: u32, offset: u32) -> ReadPoint {
-        ReadPoint::picture(chapter, offset, usize::MAX)
+        ReadPoint::new(chapter, offset, PointKind::Text)
     }
 
-    /// `number`: of all pictures of the chapter. A new layout keeps it.
-    pub fn picture(chapter: u32, offset: u32, number: usize) -> ReadPoint {
+    pub fn new(chapter: u32, offset: u32, kind: PointKind) -> ReadPoint {
         ReadPoint {
             chapter,
             offset,
-            picture: number,
+            kind,
+        }
+    }
+
+    pub fn chapter(&self) -> u32 {
+        self.chapter
+    }
+
+    pub fn offset(&self) -> u32 {
+        self.offset
+    }
+
+    pub fn kind(&self) -> PointKind {
+        self.kind
+    }
+
+    pub fn is_picture(&self) -> bool {
+        matches!(self.kind, PointKind::Picture(_))
+    }
+}
+
+/// A reading went from `from` to `to`, and no other move came between them. It can go on before the
+/// end of a paragraph, and pass pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadLines {
+    pub from: ReadPoint,
+    pub to: ReadPoint,
+    /// Before `to` after a reading back.
+    pub last: ReadPoint,
+}
+
+impl ReadLines {
+    pub fn begin(at: ReadPoint) -> ReadLines {
+        ReadLines {
+            from: at,
+            to: at,
+            last: at,
         }
     }
 }
@@ -94,7 +140,10 @@ pub struct HeldPlace {
     placed_caret: Option<PlacedCaret>,
     /// Where a screen reader read last or a key put the caret, if no other move came after it. A new
     /// layout can show a page after it, and leave no caret there.
-    last_read: Option<ReadPoint>,
+    read_lines: Option<ReadLines>,
+    /// The end of the last `read_lines` or of what a voice read. A turn or a scroll keeps it, a jump
+    /// does not.
+    read_to: Option<(ReadPoint, ReadBy)>,
     /// The end that the turn of a reading on keeps, also a turn back.
     end_after_turn: Option<ReadPlace>,
     /// `read` at `ReaderPlace::back_to`.
@@ -117,7 +166,8 @@ impl HeldPlace {
             relaid: false,
             caret: CaretKeep::CanBeOld,
             placed_caret: None,
-            last_read: None,
+            read_lines: None,
+            read_to: None,
             end_after_turn: None,
             kept: None,
         }
@@ -198,6 +248,7 @@ impl HeldPlace {
     pub fn jump(&mut self, to: Spot, read: Option<ReadPlace>) {
         self.move_on(None, read);
         self.wait_again(to);
+        self.read_to = None;
         self.arrival = Arrival::Shown;
     }
 
@@ -207,20 +258,29 @@ impl HeldPlace {
         self.arrival = Arrival::Moved;
     }
 
-    /// `last_read` and `end_after_turn` are of the reading that began the turn, or of one after it.
+    /// `read_lines` and `end_after_turn` are of the reading that began the turn, or of one after it.
     pub fn finish_turn(&mut self, forward: bool) {
-        let (last_read, end) = (self.last_read, self.end_after_turn);
+        let (read_lines, end) = (self.read_lines, self.end_after_turn);
         self.turn(forward);
-        self.last_read = last_read;
+        self.read_lines = read_lines;
         self.keep_end(end);
     }
 
-    pub fn last_read(&self) -> Option<ReadPoint> {
-        self.last_read
+    pub fn read_lines(&self) -> Option<ReadLines> {
+        self.read_lines
     }
 
-    pub fn read_to(&mut self, at: ReadPoint) {
-        self.last_read = Some(at);
+    pub fn read_to(&self) -> Option<(ReadPoint, ReadBy)> {
+        self.read_to
+    }
+
+    pub fn last_read(&self) -> Option<ReadPoint> {
+        self.read_lines.map(|lines| lines.last)
+    }
+
+    pub fn keep_read_lines(&mut self, lines: ReadLines) {
+        self.read_lines = Some(lines);
+        self.read_to = Some((lines.to, ReadBy::ScreenReader));
     }
 
     pub fn end_after_turn(&self) -> Option<ReadPlace> {
@@ -251,7 +311,7 @@ impl HeldPlace {
         self.relaid = false;
         self.caret = CaretKeep::CanBeOld;
         self.placed_caret = None;
-        self.last_read = None;
+        self.read_lines = None;
         self.end_after_turn = None;
     }
 
@@ -259,7 +319,7 @@ impl HeldPlace {
     pub fn begin_turn(&mut self) {
         self.relaid = false;
         self.caret = CaretKeep::CanBeOld;
-        self.last_read = None;
+        self.read_lines = None;
         self.end_after_turn = None;
     }
 
@@ -304,7 +364,12 @@ impl HeldPlace {
     }
 
     /// No move: the voice read to a place that the page shows or goes to.
-    pub fn hear(&mut self, chapter: u32, read_to: Option<u32>) {
+    pub fn hear(&mut self, chapter: u32, start: u32, read_to: Option<u32>) {
+        let to = ReadPoint::text(chapter, read_to.unwrap_or(start));
+        let is_behind = |last: ReadPoint| (last.chapter, last.offset) < (chapter, to.offset);
+        if self.last_read().is_none_or(is_behind) {
+            self.read_to = Some((to, ReadBy::Voice));
+        }
         if matches!(self.arrival, Arrival::Shown | Arrival::Heard { .. }) {
             self.arrival =
                 read_to.map_or(Arrival::Shown, |offset| Arrival::Heard { chapter, offset });

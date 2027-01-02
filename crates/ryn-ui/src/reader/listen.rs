@@ -481,7 +481,8 @@ impl ReaderView {
             self.model.move_before_layout(offset);
             return;
         }
-        let reach = || self.model.reach(chapter, offset, &self.shown_ranges());
+        let shown = self.shown_ranges();
+        let reach = || self.model.reach(chapter, offset, &shown, ReadBy::Voice);
         if let Reach::Scroll(dy) = to_end.map_or_else(reach, Reach::Scroll) {
             self.model.read_over_kept_place(chapter, range.start);
             self.scroll_by(dy, cx);
@@ -1506,6 +1507,10 @@ mod short_last_chapter_tests;
 #[cfg(test)]
 #[path = "listen_from_last_page_tests.rs"]
 mod from_last_page_tests;
+
+#[cfg(test)]
+#[path = "listen_last_screen_tests.rs"]
+mod last_screen_tests;
 
 #[cfg(test)]
 #[path = "listen_start_controls_tests.rs"]

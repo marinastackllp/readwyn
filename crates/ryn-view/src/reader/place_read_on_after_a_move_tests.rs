@@ -94,7 +94,8 @@ fn goes_away(model: &ReaderModel, from: Caret) -> Caret {
     let here = model.place.spread.chapter;
     let (chapter, offset) = from.filter(|(of, _)| *of == here)?;
     let shown = shown_ranges(model);
-    (model.reach(chapter, offset, &shown) != Reach::Shown).then_some((chapter, offset))
+    let reach = model.reach(chapter, offset, &shown, ReadBy::ScreenReader);
+    (reach != Reach::Shown).then_some((chapter, offset))
 }
 
 fn shown_ranges(model: &ReaderModel) -> Vec<(u32, std::ops::Range<u32>)> {
@@ -223,7 +224,7 @@ fn goes_to(model: &ReaderModel) -> Option<(u32, CursorAt)> {
 fn line_of(to: Option<(u32, CursorAt)>) -> Caret {
     to.and_then(|(chapter, at)| match at {
         CursorAt::Line(offset) => Some((chapter, offset)),
-        CursorAt::Picture(_) => None,
+        CursorAt::Blank(_) | CursorAt::Picture(_) => None,
     })
 }
 

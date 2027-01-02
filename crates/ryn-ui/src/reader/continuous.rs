@@ -2,13 +2,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Context, Window};
-use ryn_view::reader::continuous::{CursorAt, PicturePlace, Reach, ReadPoint};
+use ryn_view::reader::continuous::{CursorAt, Reach};
 use ryn_view::reader::flow::{COLUMN_MARGIN, Place, Strip};
 use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::Page;
 
 use super::ReaderView;
-use super::canvas_a11y::{ChapterText, PageA11y, Reached};
+use super::canvas_a11y::{ChapterText, OwnPage, PageA11y, Reached};
 
 /// The chapter, the page of the canvas that gives it, and for each page: its index, the place of
 /// its text column from that canvas, and whether it shows.
@@ -55,10 +55,9 @@ impl ReaderView {
                 Rc::new(
                     move |chapter, reached, _window: &mut Window, cx: &mut gpui::App| {
                         view.update(cx, |view, cx| match reached {
-                            Reached::Text { offset, puts_caret } => {
-                                view.reach(chapter, offset, puts_caret, cx)
+                            Reached::Node { at, puts_caret } => {
+                                view.reach_at(chapter, at, puts_caret, cx)
                             }
-                            Reached::Picture(picture) => view.reach_picture(chapter, picture, cx),
                             Reached::Asked(at) => view.reach_asked(chapter, at, cx),
                         })
                         .ok();
@@ -108,6 +107,7 @@ impl ReaderView {
                 .filter(|(c, _)| *c == chapter)
                 .map(|(_, offset)| offset)
                 .or_else(|| self.first_line_in_view(geometry, chapter)),
+            blank_caret: self.model.blank_caret(chapter),
             reads_on_from: self
                 .model
                 .reads_on_from()
@@ -196,10 +196,19 @@ impl ReaderView {
 
     pub(super) fn page_a11y(&self, chapter: u32, page: &Arc<Page>, focused: bool) -> PageA11y {
         let Some(text) = &self.paint.chapter_text else {
-            return PageA11y::Own;
+            return PageA11y::Own(None);
         };
         if text.chapter != chapter {
-            return PageA11y::Own;
+            let own = self.model.pages.layouts.get(&chapter).and_then(|layout| {
+                let index = layout.pages.iter().position(|p| Arc::ptr_eq(p, page))?;
+                Some(OwnPage {
+                    chapter,
+                    index,
+                    layout: layout.clone(),
+                    on_reach: text.on_reach.clone(),
+                })
+            });
+            return PageA11y::Own(own);
         }
         let own = text
             .layout
@@ -213,25 +222,44 @@ impl ReaderView {
         }
     }
 
+    pub fn reach(&mut self, chapter: u32, offset: u32, caret: bool, cx: &mut Context<Self>) {
+        self.reach_at(chapter, CursorAt::Line(offset), caret, cx);
+    }
+
     /// Say All of Orca ends with its caret after the last character of the chapter. The caret stays
     /// there, and the quiet place ends: otherwise Where Am I says the place where Say All began.
-    pub fn reach(&mut self, chapter: u32, offset: u32, caret: bool, cx: &mut Context<Self>) {
-        let end = self.model.chapter_end(chapter).filter(|end| offset >= *end);
-        let offset = end.unwrap_or(offset);
-        let end_ahead = self.model.end_ahead_of(chapter, offset);
+    pub fn reach_at(&mut self, chapter: u32, at: CursorAt, caret: bool, cx: &mut Context<Self>) {
+        let (at, offset, at_end) = match at {
+            CursorAt::Line(offset) => {
+                let end = self.model.chapter_end(chapter).filter(|end| offset >= *end);
+                let offset = end.unwrap_or(offset);
+                (CursorAt::Line(offset), offset, end.is_some())
+            }
+            _ => {
+                let Some(start) = self.model.page_start_of(chapter, at) else {
+                    return;
+                };
+                (at, start, false)
+            }
+        };
+        let Some(point) = self.model.point_of(chapter, at) else {
+            return;
+        };
+        let lines = self.model.lines_to(point);
+        let mut read_end = self.model.end_ahead_of(chapter, at);
         if !caret {
             self.model.pin_caret();
-            self.model.reach_cursor(chapter, CursorAt::Line(offset));
+            self.model.reach_cursor(chapter, at);
         }
         let after = self.model.caret_after_reach(chapter, offset, caret);
-        if caret && end.is_none() {
+        if caret && !at_end {
             self.model.say_caret_reach(chapter, offset);
         }
         let quiet = self.words_of_quiet_place();
         let shown = self.shown_ranges();
-        let reach = self.model.reach(chapter, offset, &shown);
+        let reach = self.model.reach_at(chapter, at, &shown);
         match reach {
-            Reach::Shown => {}
+            Reach::Shown => read_end = self.model.read_shown(chapter, at),
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
             Reach::Scroll(dy) => {
@@ -240,65 +268,30 @@ impl ReaderView {
             }
             Reach::Go => {
                 self.model.read_over_kept_place(chapter, offset);
-                self.go_to(chapter, offset, cx);
+                if let CursorAt::Line(_) = at {
+                    self.go_to_spot(self.model.spot_of_line(chapter, offset), cx);
+                } else {
+                    self.go_to(chapter, offset, cx);
+                    self.model.show_node(chapter, at);
+                }
             }
         }
-        let kept_end = end_ahead.filter(|_| reach != Reach::Shown);
-        let at = ReadPoint::text(chapter, offset);
-        self.model.finish_reading(at, kept_end);
+        self.model.finish_reading(lines, read_end);
         if caret {
             self.model.place.a11y_caret = after;
         } else {
             self.model.put_back_caret(after);
         }
-        self.model.place.quiet_place = (end.is_none() || !caret).then_some(quiet);
+        self.model.place.quiet_place = (!at_end || !caret).then_some(quiet);
         cx.notify();
     }
 
     /// The start of what shows can be a line above the view, so the view and the place stay.
     fn reach_asked(&mut self, chapter: u32, at: CursorAt, cx: &mut Context<Self>) {
+        self.model.read_asked(chapter, at);
         self.model.pin_caret();
         self.model.reach_cursor(chapter, at);
         self.model.place.quiet_place = Some(self.words_of_quiet_place());
-        cx.notify();
-    }
-
-    pub(super) fn reach_picture(
-        &mut self,
-        chapter: u32,
-        picture: PicturePlace,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(start) = self.model.pages.page_start(chapter, picture.page) else {
-            return;
-        };
-        let end_ahead = self.model.end_ahead_of_picture(chapter, picture);
-        self.model.pin_caret();
-        self.model.reach_cursor(chapter, CursorAt::Picture(picture));
-        let after = self.model.caret_after_reach(chapter, start, false);
-        let quiet = self.words_of_quiet_place();
-        let at = self.model.picture_point(chapter, picture);
-        let reach = self.model.reach_picture(chapter, picture);
-        match reach {
-            Reach::Shown => {}
-            Reach::Next => self.next_page(cx),
-            Reach::Previous => self.previous_page(cx),
-            Reach::Scroll(dy) => {
-                self.model.read_over_kept_place(chapter, start);
-                self.scroll_by(dy, cx);
-            }
-            Reach::Go => {
-                self.model.read_over_kept_place(chapter, start);
-                self.go_to(chapter, start, cx);
-                self.model.show_picture(chapter, picture);
-            }
-        }
-        if let Some(at) = at {
-            let kept_end = end_ahead.filter(|_| reach != Reach::Shown);
-            self.model.finish_reading(at, kept_end);
-        }
-        self.model.put_back_caret(after);
-        self.model.place.quiet_place = Some(quiet);
         cx.notify();
     }
 

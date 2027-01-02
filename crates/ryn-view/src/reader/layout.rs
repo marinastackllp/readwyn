@@ -471,6 +471,10 @@ impl Line {
             && !next.adds_text(f32::NEG_INFINITY..first.x)
     }
 
+    pub fn holds_picture(&self, image: &PlacedImage) -> bool {
+        image.in_line && (self.top..self.top + self.height).contains(&image.rect.y)
+    }
+
     pub fn breaks_word_into(&self, next: &Line) -> bool {
         let (Some(last), Some(first)) = (self.fragments.last(), next.fragments.first()) else {
             return false;

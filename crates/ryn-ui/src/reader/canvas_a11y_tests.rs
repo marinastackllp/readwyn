@@ -1,4 +1,5 @@
 use super::*;
+use ryn_view::reader::flow::is_blank;
 use ryn_view::reader::layout::FragmentFont;
 
 fn fragment(text: &str, start: u32, x: f32) -> Fragment {
@@ -371,14 +372,17 @@ fn a_page_without_text_gives_one_line_that_says_so() {
         height: 600.0,
     };
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(600.)));
-    let piece = no_text_piece(&cover, Some(3), bounds).expect("the line of the cover");
+    let piece = no_text_piece(&cover, Some(3), 0, bounds).expect("the line of the cover");
     assert_eq!(piece.run.text, "No text on this page");
     assert_eq!(piece.run.key, Some(run_key(3, 0)));
     assert_eq!(piece.run.positions.len(), piece.run.text.chars().count());
     assert_eq!(piece.run.widths.len(), piece.run.text.chars().count());
-    assert_eq!(no_text_caret(&cover, 3, None), Some((run_key(3, 0), 0)));
-    assert_eq!(no_text_caret(&cover, 3, Some(0)), Some((run_key(3, 0), 0)));
-    assert_eq!(no_text_caret(&cover, 3, Some(40)), None);
+    assert_eq!(no_text_caret(&cover, 3, 0, None), Some((run_key(3, 0), 0)));
+    assert_eq!(
+        no_text_caret(&cover, 3, 0, Some(0)),
+        Some((run_key(3, 0), 0))
+    );
+    assert_eq!(no_text_caret(&cover, 3, 0, Some(40)), None);
     let pages = vec![Arc::new(cover)];
     assert!(is_blank(&pages, 0));
     let text = Page {
@@ -390,8 +394,8 @@ fn a_page_without_text_gives_one_line_that_says_so() {
         end: 39,
         height: 40.0,
     };
-    assert!(no_text_piece(&text, Some(3), bounds).is_none());
-    assert_eq!(no_text_caret(&text, 3, None), None);
+    assert!(no_text_piece(&text, Some(3), 0, bounds).is_none());
+    assert_eq!(no_text_caret(&text, 3, 0, None), None);
     let shared = vec![
         Arc::new(Page {
             start: 0,
@@ -429,7 +433,7 @@ fn a_page_of_pictures_says_them_in_its_line() {
         height: 600.0,
     };
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(600.)));
-    let piece = no_text_piece(&cover, Some(3), bounds).expect("the line of the cover");
+    let piece = no_text_piece(&cover, Some(3), 0, bounds).expect("the line of the cover");
     assert_eq!(piece.run.text, "An image, and no text on this page");
     assert_eq!(piece.run.positions.len(), piece.run.text.chars().count());
     assert_eq!(piece.offsets.len(), piece.run.text.chars().count());

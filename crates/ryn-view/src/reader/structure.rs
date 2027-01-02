@@ -5,6 +5,7 @@ use std::sync::{Arc, Weak};
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 
 use super::layout::{Line, Page, cell_columns};
+use super::spoken::{PageNode, page_order};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellHeader {
@@ -338,6 +339,18 @@ fn find_block(chapter: &RenderChapter, from: usize, offset: u32) -> Option<Found
     None
 }
 
+/// Only white space of the block is before `offset`.
+pub fn starts_block(chapter: &RenderChapter, offset: u32) -> bool {
+    let inlines = find_block(chapter, 0, offset).map(|(_, _, block)| &block.inlines);
+    !inlines.into_iter().flatten().any(|inline| {
+        let Inline::Text(run) = inline else {
+            return false;
+        };
+        let before = offset.saturating_sub(run.start) as usize;
+        run.text.chars().take(before).any(|c| !c.is_whitespace())
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellPlace {
     pub table: usize,
@@ -592,31 +605,29 @@ pub fn page_parts(
     let mut from = chapter
         .blocks
         .partition_point(|b| render_range(b).is_some_and(|r| r.end <= page.start));
-    let mut images = page
-        .images
-        .iter()
-        .enumerate()
-        .filter(|(_, image)| !image.is_decoration())
-        .peekable();
     let mut parts = Vec::new();
     let mut open: Vec<(Holder, usize)> = Vec::new();
-    let mut next_goes_on = false;
     let mut shape = None;
-    for (index, line) in page.lines.iter().enumerate() {
-        let goes_on = std::mem::replace(&mut next_goes_on, line.goes_on);
-        while let Some((i, image)) = images.peek()
-            && image.rect.y <= line.top
-        {
-            close_to(&mut parts, &mut open, 0);
-            parts.push(PagePart::Image {
-                index: *i,
-                label: image.alt.clone(),
-            });
-            images.next();
-        }
-        if !visible(index) {
-            continue;
-        }
+    let mut line_before: Option<&Line> = None;
+    for node in page_order(page, visible) {
+        let index = match node {
+            PageNode::Blank => continue,
+            PageNode::Picture(index) => {
+                let image = &page.images[index];
+                if !line_before.is_some_and(|line| line.holds_picture(image)) {
+                    close_to(&mut parts, &mut open, 0);
+                }
+                parts.push(PagePart::Image {
+                    index,
+                    label: image.alt.clone(),
+                });
+                continue;
+            }
+            PageNode::Line(index) => index,
+        };
+        let line = &page.lines[index];
+        line_before = Some(line);
+        let goes_on = index > 0 && page.lines[index - 1].goes_on;
         let holders = match line_range(line) {
             Some(range) => match find_block(chapter, from, range.start) {
                 Some((at, cell, block)) => {
@@ -659,22 +670,8 @@ pub fn page_parts(
             }
         }
         parts.push(PagePart::Line(index));
-        while let Some((i, image)) = images.next_if(|(_, image)| {
-            image.in_line && (line.top..line.top + line.height).contains(&image.rect.y)
-        }) {
-            parts.push(PagePart::Image {
-                index: i,
-                label: image.alt.clone(),
-            });
-        }
     }
     close_to(&mut parts, &mut open, 0);
-    for (i, image) in images {
-        parts.push(PagePart::Image {
-            index: i,
-            label: image.alt.clone(),
-        });
-    }
     for part in &mut parts {
         if let PagePart::Open(PartRole::Heading { label, .. }) = part {
             *label = label.trim().to_owned();

@@ -8,11 +8,13 @@ use gpui::{App, Bounds, Pixels, Point, ShapedLine, SharedString, Window, point, 
 use ryn_api::RenderChapter;
 use ryn_api::math::Part as MathPart;
 use ryn_view::reader::continuous::{
-    CursorAt, PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
+    CursorAt, PicturePlace, blank_key, blank_place, document_key, page_key, picture_key,
+    picture_place, run_key, run_place,
 };
-use ryn_view::reader::flow::{has_text, is_blank};
+use ryn_view::reader::flow::has_text;
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
 use ryn_view::reader::links::{PageLink, page_links};
+use ryn_view::reader::spoken::{BlankLine, blank_line, blank_page};
 use ryn_view::reader::structure::{
     CellHeader, PagePart, PartRole, SpokenFormula, page_language, page_parts, spoken_formulas,
 };
@@ -21,19 +23,27 @@ use ryn_text::text;
 
 use super::canvas::{CanvasLink, PageCanvas, PageStructure};
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub enum PageA11y {
-    #[default]
-    Own,
+    /// `None`: no chapter has a document, so nothing answers a reach.
+    Own(Option<OwnPage>),
     Elsewhere,
     Chapter(ChapterText),
 }
 
 #[derive(Clone, Copy)]
 pub enum Reached {
-    Text { offset: u32, puts_caret: bool },
-    Picture(PicturePlace),
+    Node { at: CursorAt, puts_caret: bool },
     Asked(CursorAt),
+}
+
+/// A page of another chapter than the document has, in the view Scroll.
+#[derive(Clone)]
+pub struct OwnPage {
+    pub chapter: u32,
+    pub index: usize,
+    pub layout: Arc<ChapterLayout>,
+    pub on_reach: OnReach,
 }
 
 pub type OnReach = Rc<dyn Fn(u32, Reached, &mut Window, &mut App)>;
@@ -48,6 +58,8 @@ pub struct ChapterText {
     pub shown: Vec<(usize, Vec<CanvasLink>)>,
     /// `None`: the start of the first line of this page.
     pub caret: Option<u32>,
+    /// The page of `caret`, if it is in the line of a page without text.
+    pub blank_caret: Option<usize>,
     /// See `ReaderModel::reads_on_from`.
     pub reads_on_from: Option<u32>,
     /// See `ReaderModel::cursor_goes_to`.
@@ -539,7 +551,12 @@ fn join_word(
 
 /// Without this line, Say All reads nothing on such a page, and Orca says only "Page document
 /// frame".
-fn no_text_piece(page: &Page, chapter: Option<u32>, bounds: Bounds<Pixels>) -> Option<Piece> {
+fn no_text_piece(
+    page: &Page,
+    chapter: Option<u32>,
+    number: usize,
+    bounds: Bounds<Pixels>,
+) -> Option<Piece> {
     if has_text(page) {
         return None;
     }
@@ -556,7 +573,7 @@ fn no_text_piece(page: &Page, chapter: Option<u32>, bounds: Bounds<Pixels>) -> O
         widths: vec![step; count],
         selected: None,
         next_on_line: false,
-        key: chapter.map(|chapter| run_key(chapter, page.start)),
+        key: chapter.map(|chapter| no_text_key(page, chapter, number)),
     };
     Some(Piece {
         link: None,
@@ -568,9 +585,19 @@ fn no_text_piece(page: &Page, chapter: Option<u32>, bounds: Bounds<Pixels>) -> O
     })
 }
 
-fn no_text_caret(page: &Page, chapter: u32, caret: Option<u32>) -> Option<(u64, usize)> {
+fn no_text_key(page: &Page, chapter: u32, number: usize) -> u64 {
+    let start = page.start;
+    blank_key(chapter, BlankLine { start, number })
+}
+
+fn no_text_caret(
+    page: &Page,
+    chapter: u32,
+    number: usize,
+    caret: Option<u32>,
+) -> Option<(u64, usize)> {
     let on_page = caret.is_none_or(|c| c == page.start || (page.start <= c && c < page.end));
-    (!has_text(page) && on_page).then(|| (run_key(chapter, page.start), 0))
+    (!has_text(page) && on_page).then(|| (no_text_key(page, chapter, number), 0))
 }
 
 /// The spoken words of a formula and of a note reference are no text of the book: each character of
@@ -703,7 +730,8 @@ struct PageGift<'a> {
     bounds: Bounds<Pixels>,
     chapter: Option<u32>,
     index: usize,
-    blank: bool,
+    /// `BlankLine::number`.
+    blank: Option<usize>,
 }
 
 impl PageGift<'_> {
@@ -772,8 +800,8 @@ impl PageGift<'_> {
     }
 
     fn give(&self, structure: Option<&PageStructure>, window: &mut Window) {
-        if self.blank
-            && let Some(piece) = no_text_piece(self.page, self.chapter, self.bounds)
+        if let Some(number) = self.blank
+            && let Some(piece) = no_text_piece(self.page, self.chapter, number, self.bounds)
         {
             window.a11y_text_run(&piece.run, piece.bounds);
         }
@@ -1017,6 +1045,7 @@ impl PageCanvas {
     pub(super) fn give_structure(
         &self,
         page: &Page,
+        own: Option<&OwnPage>,
         runs: PageRuns,
         formulas: &[SpokenFormula],
         bounds: Bounds<Pixels>,
@@ -1040,11 +1069,26 @@ impl PageCanvas {
             formulas,
             origin: bounds.origin,
             bounds,
-            chapter: None,
-            index: 0,
-            blank: !has_text(page),
+            chapter: own.map(|own| own.chapter),
+            index: own.map_or(0, |own| own.index),
+            blank: match own {
+                Some(own) => blank_number(&own.layout.pages, own.index),
+                None => Some(0),
+            },
         }
         .give(self.structure.as_ref(), window);
+        if let Some(own) = own {
+            let render = structure.map(|s| s.chapter.clone());
+            let on_reach = own.on_reach.clone();
+            give_reach(
+                own.chapter,
+                own.layout.clone(),
+                render,
+                None,
+                on_reach,
+                window,
+            );
+        }
         window.a11y_end();
     }
 
@@ -1203,13 +1247,6 @@ impl PageCanvas {
             None => window.a11y_begin(&document, bounds),
         }
         let on_reach = text.on_reach.clone();
-        // The line of a page without text is no text of the book: a reach of it is the start of its
-        // page, not a later offset.
-        let blank_keys: Vec<u64> = (0..text.layout.pages.len())
-            .filter(|index| is_blank(&text.layout.pages, *index))
-            .filter_map(|index| text.layout.pages.get(index))
-            .map(|page| run_key(text.chapter, page.start))
-            .collect();
         let layout = text.layout.clone();
         let render = structure.map(|s| s.chapter.clone());
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
@@ -1257,7 +1294,7 @@ impl PageCanvas {
                             bounds: local,
                             chapter: Some(text.chapter),
                             index,
-                            blank: is_blank(&text.layout.pages, index),
+                            blank: blank_number(&text.layout.pages, index),
                         }
                         .give(structure, window);
                     },
@@ -1270,14 +1307,12 @@ impl PageCanvas {
             if line_caret.is_none() {
                 line_caret = caret_at_line_start(page_runs, text.caret);
             }
+            let number = blank_number(&text.layout.pages, index);
             let caret_on_page = |caret: Option<u32>| {
-                caret_in(page_runs, caret).or_else(|| {
-                    is_blank(&text.layout.pages, index)
-                        .then(|| no_text_caret(page, text.chapter, caret))
-                        .flatten()
-                })
+                let blank = || no_text_caret(page, text.chapter, number?, caret);
+                caret_in(page_runs, caret).or_else(blank)
             };
-            if caret.is_none() {
+            if caret.is_none() && text.blank_caret.is_none_or(|page| page == index) {
                 caret = caret_on_page(text.caret);
             }
             if reads_on.is_none() && text.reads_on_from.is_some() {
@@ -1300,7 +1335,7 @@ impl PageCanvas {
                 bounds: local,
                 chapter: Some(text.chapter),
                 index,
-                blank: is_blank(&text.layout.pages, index),
+                blank: number,
             }
             .give(structure, window);
             window.a11y_end();
@@ -1313,17 +1348,17 @@ impl PageCanvas {
             let offset = offset?;
             let index = text.layout.page_for_offset(offset);
             let page = text.layout.pages.get(index)?;
+            let blank = || {
+                let number = blank_number(&text.layout.pages, index)?;
+                no_text_caret(page, text.chapter, number, Some(offset))
+            };
             let before = index
                 .checked_sub(1)
                 .and_then(|at| text.layout.pages.get(at));
             let formulas = self.page_formulas(page);
             let before = before.map(|b| (&**b, self.page_formulas(b)));
             let before = before.as_ref().map(|(b, formulas)| (*b, &formulas[..]));
-            caret_in_layout(before, (page, &formulas), offset, text.chapter).or_else(|| {
-                is_blank(&text.layout.pages, index)
-                    .then(|| no_text_caret(page, text.chapter, Some(offset)))
-                    .flatten()
-            })
+            caret_in_layout(before, (page, &formulas), offset, text.chapter).or_else(blank)
         };
         if let Some((key, character)) = caret.or_else(|| caret_beyond(text.caret)) {
             window.a11y_caret_at(key, character);
@@ -1333,6 +1368,7 @@ impl PageCanvas {
         }
         let asked = match text.cursor {
             Some(CursorAt::Picture(picture)) => Some(picture_key(text.chapter, picture)),
+            Some(CursorAt::Blank(line)) => Some(blank_key(text.chapter, line)),
             _ => cursor
                 .or_else(|| caret_beyond(cursor_line))
                 .map(|(key, _)| key),
@@ -1340,39 +1376,45 @@ impl PageCanvas {
         if let Some(key) = asked {
             window.a11y_cursor_goes_to(key);
         }
-        let chapter = text.chapter;
-        window.a11y_on_reach(move |reach, window, cx| {
-            if !reach.caret && Some(reach.key) == asked {
-                let at = match picture_place(reach.key) {
-                    Some((_, picture)) => CursorAt::Picture(picture),
-                    None => CursorAt::Line(run_place(reach.key).1),
-                };
-                on_reach(chapter, Reached::Asked(at), window, cx);
-                return;
-            }
-            if let Some((chapter, picture)) = picture_place(reach.key) {
-                on_reach(chapter, Reached::Picture(picture), window, cx);
-                return;
-            }
-            let (chapter, offset) = run_place(reach.key);
-            let offset = if blank_keys.contains(&reach.key) {
-                offset
-            } else {
-                let render = render.as_deref();
-                reached_offset(&layout.pages, render, offset, reach.character)
-            };
-            on_reach(
-                chapter,
-                Reached::Text {
-                    offset,
-                    puts_caret: reach.caret,
-                },
-                window,
-                cx,
-            );
-        });
+        give_reach(text.chapter, layout, render, asked, on_reach, window);
         window.a11y_end();
     }
+}
+
+fn give_reach(
+    chapter: u32,
+    layout: Arc<ChapterLayout>,
+    render: Option<Arc<RenderChapter>>,
+    asked: Option<u64>,
+    on_reach: OnReach,
+    window: &mut Window,
+) {
+    window.a11y_on_reach(move |reach, window, cx| {
+        let blank = blank_place(reach.key);
+        let at = match picture_place(reach.key) {
+            Some((_, picture)) => CursorAt::Picture(picture),
+            None if blank_page(&layout.pages, blank).is_some() => CursorAt::Blank(blank),
+            None => CursorAt::Line(run_place(reach.key).1),
+        };
+        if !reach.caret && Some(reach.key) == asked {
+            on_reach(chapter, Reached::Asked(at), window, cx);
+            return;
+        }
+        let at = match at {
+            CursorAt::Line(start) => {
+                let render = render.as_deref();
+                let offset = reached_offset(&layout.pages, render, start, reach.character);
+                CursorAt::Line(offset)
+            }
+            at => at,
+        };
+        let puts_caret = reach.caret;
+        on_reach(chapter, Reached::Node { at, puts_caret }, window, cx);
+    });
+}
+
+fn blank_number(pages: &[Arc<Page>], index: usize) -> Option<usize> {
+    blank_line(pages, index).map(|line| line.number)
 }
 
 fn caret_in(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usize)> {
