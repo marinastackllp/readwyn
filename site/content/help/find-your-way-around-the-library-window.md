@@ -36,6 +36,8 @@ If Readwyn cannot save a new name of a shelf, a highlight, a bookmark, or a word
 
 The message shows where you made the change: in the open book, in Settings, or in the library window. If you closed the book or Settings before that, the message shows in the library window.
 
+If a long task runs in the app, Readwyn asks before it quits or closes its window, for example "Stop the merge and quit?". The long tasks are a merge or a split, new books, a search for book details or covers, a count of words, a conversion, a check of the book files, a download for "Available offline", an import from Goodreads, and each task with an e-reader or a reading service. "Keep working" goes back to the app, and the task goes on. "Stop and quit" stops the task and keeps what is done so far. A merge or a split that is not complete changes nothing. What a search for the details or covers of many books found so far does not go into your books: you can search again later. If Readwyn writes to an e-reader, it finishes that first, for one minute at most: keep the e-reader connected until Readwyn quits.
+
 If a change is still being saved 30 seconds after you quit, a message says "Still saving your changes". "Keep waiting" gives the change more time: Readwyn quits when it is saved, and asks again after 30 seconds. "Quit anyway" quits now, and changes that are not saved are lost.
 
 A note and a review are different: Readwyn keeps the text on this computer and tries again after each start. If this computer cannot keep the text, Readwyn asks before it quits. See [Change or delete a highlight or a note](@/help/change-or-delete-a-highlight.md) and [Rate and review a book](@/help/rate-and-review-a-book.md).

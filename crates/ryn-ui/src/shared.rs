@@ -9,6 +9,7 @@ use ryn_view::book::BookTarget;
 use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::edit::watched::WatchedBackend;
 use ryn_view::failure::Try;
+use ryn_view::long_tasks::LongTasks;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
@@ -99,6 +100,7 @@ pub fn publish(change: Change, cx: &mut App) {
         match &change {
             Change::CurrentLibrary(library) => hub.current_library = library.clone(),
             Change::Reader(settings) => hub.reader = Some(*settings),
+            Change::Connection(connection) => unsaved_notes(cx).show_computer(connection),
             _ => {}
         }
         cx.emit(change);
@@ -122,9 +124,10 @@ struct TypedNotes(UnsavedNotes);
 
 impl Global for TypedNotes {}
 
+/// For a page that opens now: it keeps the computer that the windows show.
 pub fn unsaved_notes(cx: &mut App) -> UnsavedNotes {
     if let Some(notes) = cx.try_global::<TypedNotes>() {
-        return notes.0.clone();
+        return notes.0.of_shown_computer();
     }
     let notes = UnsavedNotes::default();
     cx.set_global(TypedNotes(notes.clone()));
@@ -142,6 +145,15 @@ pub fn open_stores(cx: &mut App) -> OpenStores {
 
 pub fn set_open_stores(stores: OpenStores, cx: &mut App) {
     cx.set_global(AppStores(stores));
+}
+
+#[derive(Default)]
+struct AppTasks(LongTasks);
+
+impl Global for AppTasks {}
+
+pub fn long_tasks(cx: &mut App) -> LongTasks {
+    cx.default_global::<AppTasks>().0.clone()
 }
 
 #[derive(Default)]

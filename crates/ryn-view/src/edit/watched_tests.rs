@@ -67,7 +67,7 @@ const NO_DETAILS: &str = "
     remove_mac set_reader_app_sharing set_reader_app_port set_reader_app_names add_reader_app
     set_reader_app_currently_reading remove_reader_app connection server_status
     set_server_enabled reset_damaged_file connected_macs answer_request reader_apps connect_to
-    pair_with_code ask_to_pair use_this_mac forget_server check_connection chosen_server
+    pair_with_code ask_to_pair use_this_mac forget_server check_connection chosen_server computer_of_calls
     ask_for_level answer_access_request pending_changes take_refused_books refused_notes
     end_refused_notes set_available_offline
     offline_books offline_storage remove_offline_books send_queued reading_stats year_review

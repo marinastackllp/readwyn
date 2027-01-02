@@ -33,10 +33,10 @@ pub fn load_detail(
 pub fn load_waiting_reviews(
     backend: &dyn Backend,
     unsaved: &UnsavedNotes,
-    target: &BookTarget,
+    asked: &DetailRequest,
     detail: &BookDetail,
 ) -> Vec<WaitingNote> {
-    unsaved.waiting_reviews(backend, target, detail.review.as_deref())
+    unsaved.waiting_reviews(backend, asked, detail.review.as_deref())
 }
 
 pub fn load_voice_name(

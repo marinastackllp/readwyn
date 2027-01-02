@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiResult, BookId, ConnectedMacs, Connection, DeviceOptions, Level, LibraryId, LinkState,
-    RefusedBook, RefusedNote, ServerStatus, ShowRequest, Timestamp,
+    ApiResult, BookId, Computer, ConnectedMacs, Connection, DeviceOptions, Level, LibraryId,
+    LinkState, RefusedBook, RefusedNote, ServerStatus, ShowRequest, Timestamp,
 };
 
 use crate::library::QueueFound;
@@ -210,6 +210,10 @@ impl ServerState {
         self.status = load.status;
         self.macs = load.macs;
         load.connection
+    }
+
+    pub fn computer(&self) -> Computer {
+        Computer::from(&self.connection)
     }
 
     pub fn apply_connection_change(&mut self, connection: Connection) -> Option<ConnectionChange> {

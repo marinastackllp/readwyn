@@ -27,7 +27,9 @@ impl LibraryWindow {
                         return;
                     }
                 };
-                let connection = view.state.apply_connection(reply.connection);
+                let next = reply.connection.clone();
+                let connection = view
+                    .take_connection(&next, cx, |state| state.apply_connection(reply.connection));
                 if connection.changed {
                     crate::shared::publish(
                         crate::shared::Change::Connection(view.state.server.connection.clone()),
@@ -289,16 +291,16 @@ impl LibraryWindow {
         let Some(library) = self.state.convert_request() else {
             return;
         };
-        self.call_result(
-            None,
-            cx,
+        let work = long_tasks(cx).during(
+            LongTask::ConvertBooks,
+            self.state.server.computer(),
             move |backend| ryn_view::library::actions::convert_library(backend, &library),
-            |view, result, cx| {
-                if view.state.apply_convert(result) {
-                    view.refresh(cx);
-                }
-            },
         );
+        self.call_result(None, cx, work, |view, result, cx| {
+            if view.state.apply_convert(result) {
+                view.refresh(cx);
+            }
+        });
     }
 
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {

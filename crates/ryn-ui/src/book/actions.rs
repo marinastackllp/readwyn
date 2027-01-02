@@ -24,6 +24,7 @@ pub(crate) struct DialogItem {
 }
 
 pub(crate) struct NoteEditor {
+    pub(crate) computer: ryn_api::Computer,
     pub(crate) input: Entity<TextInput>,
     /// The stored note can change below an open editor, so this text says if the user changed
     /// something. `None`: the editor opened with a typed text that was not stored.
@@ -365,6 +366,7 @@ impl LibraryWindow {
         )
         .detach();
         Some(item.editing.insert(NoteEditor {
+            computer: self.state.server.computer(),
             input,
             opened: None,
             saved: false,
@@ -386,10 +388,10 @@ impl LibraryWindow {
             .as_mut()
             .and_then(|d| d.items.get_mut(index))
         {
-            let editor = item.editing.take();
-            if let Some((target, id)) = edited.filter(|_| editor.is_some_and(|e| e.has_unsaved())) {
-                let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
-                unsaved.forget(&target, &id);
+            let editor = item.editing.take().filter(NoteEditor::has_unsaved);
+            if let Some(((target, id), editor)) = edited.zip(editor) {
+                let unsaved = crate::shared::unsaved_notes(cx).of_computer(editor.computer);
+                unsaved.of_book_page().forget(&target, &id);
             }
             window.focus(&item.row);
             cx.notify();
@@ -418,6 +420,7 @@ impl LibraryWindow {
         };
         editor.saved = true;
         let opened = editor.opened.as_ref().map(|opened| opened.note.clone());
+        let computer = editor.computer.clone();
         let id = edit.id.clone();
         let said = if matches!(edit.change.note, Some(Some(_))) {
             ryn_text::text!("book-note-saved")
@@ -432,6 +435,7 @@ impl LibraryWindow {
             (target.book, &id),
         );
         let store = crate::shared::unsaved_notes(cx)
+            .of_computer(computer)
             .book_page_note(target, edit, opened)
             .over_page(shown)
             .begin(&open_stores(cx));
@@ -662,10 +666,7 @@ impl LibraryWindow {
                 let detail = ryn_view::book::actions::load_detail(backend, &request);
                 let waiting = match &detail {
                     Ok(Some(detail)) => ryn_view::book::actions::load_waiting_reviews(
-                        backend,
-                        &unsaved,
-                        &request.target,
-                        detail,
+                        backend, &unsaved, &request, detail,
                     ),
                     _ => Vec::new(),
                 };
@@ -706,7 +707,7 @@ impl LibraryWindow {
                             return;
                         };
                         view.state.book.apply_waiting_reviews(&asked, waiting);
-                        view.detail_loaded(&detail, cx);
+                        view.detail_loaded(&asked, &detail, cx);
                         if highlights {
                             view.build_highlights(&detail, cx);
                         }
@@ -729,6 +730,7 @@ impl LibraryWindow {
 
     fn change_book(
         &mut self,
+        task: LongTask,
         busy: &str,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
@@ -737,17 +739,13 @@ impl LibraryWindow {
         let Some(target) = self.state.book_target() else {
             return;
         };
-        self.call(
-            Some(Step::of(
-                busy,
-                self.state.place_of(&target.library),
-                target.book,
-            )),
-            failed,
-            cx,
-            move |backend| work(backend, &target),
-            move |view, message, cx| view.book_changed(message, None, None, cx),
-        );
+        let step = Step::of(busy, self.state.place_of(&target.library), target.book);
+        let work = long_tasks(cx).during(task, self.state.server.computer(), move |backend| {
+            work(backend, &target)
+        });
+        self.call(Some(step), failed, cx, work, move |view, message, cx| {
+            view.book_changed(message, None, None, cx)
+        });
     }
 
     /// A book menu over the library or Stats keeps its book: the new list can leave the book out.
@@ -919,6 +917,7 @@ impl LibraryWindow {
 
     pub fn fetch_metadata(&mut self, cx: &mut Context<Self>) {
         self.change_book(
+            LongTask::FetchDetails,
             ryn_text::text!("book-fetching-metadata"),
             |reason| ryn_text::text!("book-metadata-not-fetched", reason = reason),
             cx,
@@ -928,6 +927,7 @@ impl LibraryWindow {
 
     pub fn count_words(&mut self, cx: &mut Context<Self>) {
         self.change_book(
+            LongTask::CountWords,
             ryn_text::text!("book-counting-words"),
             |reason| ryn_text::text!("book-words-not-counted", reason = reason),
             cx,
@@ -970,11 +970,17 @@ impl LibraryWindow {
         let Some(target) = self.state.book_target() else {
             return;
         };
+        let step = self.copy_step_here(&target);
+        let work = long_tasks(cx).during(
+            LongTask::SendToDevice,
+            self.state.server.computer(),
+            move |backend| ryn_view::book::actions::send_to_device(backend, &target),
+        );
         self.call(
-            Some(self.copy_step_here(&target)),
+            Some(step),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
-            move |backend| ryn_view::book::actions::send_to_device(backend, &target),
+            work,
             |view, report, cx| {
                 view.sent_to_device(report);
                 view.refresh(cx);
@@ -1059,6 +1065,8 @@ impl LibraryWindow {
         };
         let failed = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
         if on {
+            let work =
+                long_tasks(cx).during(LongTask::KeepOffline, self.state.server.computer(), work);
             self.call(Some(step), failed, cx, work, done);
         } else {
             self.store_change(step, failed, cx, Touched::default(), work, done);

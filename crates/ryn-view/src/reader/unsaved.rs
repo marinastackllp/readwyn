@@ -3,13 +3,15 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, ApiResult, Backend, BookId, ChangedNote, LibraryId, ReviewAnswer, ReviewStep,
-    WaitingNote, join_notes, review_text,
+    ApiError, ApiResult, Backend, BookId, ChangedNote, Computer, Connection, LibraryId,
+    ReviewAnswer, ReviewStep, WaitingNote, join_notes, review_text,
 };
 
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
-use crate::book::{BookTarget, NoteEdit, ReviewDraft, ReviewSave};
+use crate::book::{
+    BookTarget, DetailRequest, NoteEdit, ReviewDraft, ReviewKey, ReviewSave, is_review_of,
+};
 use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 mod quit_check;
@@ -30,7 +32,7 @@ pub enum Page {
 const NO_REVIEW_FIELD: Page = Page::Review(0);
 
 /// The highlight, or `None` for the review of the book.
-type Field = (LibraryId, BookId, Option<String>);
+type Field = (Computer, LibraryId, BookId, Option<String>);
 type Place = (Page, Field);
 
 #[derive(Debug, Clone)]
@@ -64,8 +66,8 @@ pub enum ReviewOutcome {
 }
 
 impl Kept {
-    fn is_of(&self, page: Page, target: &BookTarget, id: &str) -> bool {
-        self.page == page && self.note.is_of(&target.library, target.book, Some(id))
+    fn is_of(&self, page: Page, field: &Field) -> bool {
+        self.page == page && self::field(&self.note) == *field
     }
 
     fn is_review(&self) -> bool {
@@ -92,7 +94,18 @@ impl Kept {
 }
 
 fn field(note: &WaitingNote) -> Field {
-    (note.library.clone(), note.book, note.highlight.clone())
+    let of = (note.computer.clone(), note.library.clone());
+    (of.0, of.1, note.book, note.highlight.clone())
+}
+
+fn review_field((place, target): &ReviewKey) -> Field {
+    let computer = place.of_library().map(|(computer, _)| computer.clone());
+    (
+        computer.unwrap_or_default(),
+        target.library.clone(),
+        target.book,
+        None,
+    )
 }
 
 /// What the app left in the note of a highlight: its texts, each with the pages that can replace it.
@@ -164,6 +177,8 @@ impl Joined {
 
 #[derive(Debug, Clone, Default)]
 struct Notes {
+    /// The computer whose libraries the windows show.
+    shown: Computer,
     serial: u64,
     kept: Vec<Kept>,
     /// The last text of each place that the library took: a page can still show the one before. Below
@@ -232,9 +247,8 @@ impl Notes {
         kept.map_or(NO_REVIEW_FIELD, |kept| kept.page)
     }
 
-    fn forget_stored(&mut self, target: &BookTarget, draft: u64) {
-        let field = (target.library.clone(), target.book, None);
-        let place = (Page::Review(draft), field);
+    fn forget_stored(&mut self, of: &ReviewKey, draft: u64) {
+        let place = (Page::Review(draft), review_field(of));
         self.stored.remove(&place);
         self.serial += 1;
         self.opened.insert(place, self.serial);
@@ -271,6 +285,9 @@ impl Notes {
 #[derive(Debug, Clone, Default)]
 pub struct UnsavedNotes {
     page: Page,
+    /// The one of the page: a reader that stays open can show a book of another computer than the
+    /// windows.
+    computer: Computer,
     /// Held while a store runs: the end of the app waits for it, and no older text comes after a
     /// newer one. Take it before `notes`.
     turn: Arc<Mutex<()>>,
@@ -304,6 +321,28 @@ impl UnsavedNotes {
         }
     }
 
+    /// Call it when the windows show another connection.
+    pub fn show_computer(&self, connection: &Connection) {
+        self.notes.lock().shown = connection.into();
+    }
+
+    pub fn of_shown_computer(&self) -> Self {
+        let shown = self.notes.lock().shown.clone();
+        self.of_computer(shown)
+    }
+
+    pub fn of_computer(&self, computer: Computer) -> Self {
+        Self {
+            computer,
+            ..self.clone()
+        }
+    }
+
+    fn highlight_field(&self, target: &BookTarget, id: &str) -> Field {
+        let of = (self.computer.clone(), target.library.clone());
+        (of.0, of.1, target.book, Some(id.to_owned()))
+    }
+
     /// The same list. The reader shows no text of the book page, and the book page none of the
     /// reader.
     pub fn of_book_page(&self) -> Self {
@@ -331,10 +370,12 @@ impl UnsavedNotes {
         };
         let seen = save.over.iter().chain(&save.beside);
         let seen = seen.map(|note| note.text.clone());
+        let (computer, library, book, highlight) = review_field(&save.key());
         let note = WaitingNote {
-            library: save.target.library,
-            book: save.target.book,
-            highlight: None,
+            computer,
+            library,
+            book,
+            highlight,
             text: save.review,
             replaces: save.saved.map(Some).into_iter().chain(seen).collect(),
             joined: Vec::new(),
@@ -345,20 +386,22 @@ impl UnsavedNotes {
         }
     }
 
-    fn undecided(&self, target: &BookTarget) -> Vec<Kept> {
+    fn undecided(&self, asked: &DetailRequest) -> Vec<Kept> {
         let notes = self.notes.lock();
-        let is_of =
-            |kept: &&Kept| kept.is_undecided && kept.note.is_of(&target.library, target.book, None);
+        let is_of = |kept: &&Kept| {
+            kept.is_undecided && is_review_of(&kept.note, &asked.place, asked.target.book)
+        };
         notes.kept.iter().filter(is_of).cloned().collect()
     }
 
     pub fn waiting_reviews(
         &self,
         backend: &dyn Backend,
-        target: &BookTarget,
+        asked: &DetailRequest,
         stored: Option<&str>,
     ) -> Vec<WaitingNote> {
-        let mut newer: Vec<_> = (self.undecided(target).into_iter())
+        let target = &asked.target;
+        let mut newer: Vec<_> = (self.undecided(asked).into_iter())
             .map(|kept| kept.note)
             .collect();
         newer.retain(|note| note.review_step(stored) == ReviewStep::KeepBoth);
@@ -370,11 +413,14 @@ impl UnsavedNotes {
         waiting
     }
 
-    pub fn take_back(&self, target: &BookTarget, draft: u64, shown: &[WaitingNote]) -> Vec<u64> {
+    /// `shown`: the reviews that the field of `save` shows after the answer of the library.
+    pub fn take_back(&self, save: &ReviewSave, shown: &[WaitingNote]) -> Vec<u64> {
+        let draft = save.draft;
         let mut notes = self.notes.lock();
-        notes.forget_stored(target, draft);
-        let is_of =
-            |kept: &Kept| kept.is_undecided && kept.note.is_of(&target.library, target.book, None);
+        notes.forget_stored(&save.key(), draft);
+        let is_of = |kept: &Kept| {
+            kept.is_undecided && is_review_of(&kept.note, &save.place, save.target.book)
+        };
         let is_taken_back = |kept: &Kept| {
             is_of(kept) && kept.page == Page::Review(draft) && !kept.is_shown_in(shown)
         };
@@ -413,10 +459,8 @@ impl UnsavedNotes {
         beside: Vec<WaitingNote>,
     ) -> u64 {
         let mut notes = self.notes.lock();
-        let is_of_note = |kept: &Kept| {
-            let highlight = note.highlight.as_deref();
-            kept.note.is_of(&note.library, note.book, highlight)
-        };
+        let of = note.clone();
+        let is_of_note = |kept: &Kept| kept.note.is_of_field_of(&of);
         let mut replaced = Vec::new();
         let shown = [&over[..], &beside].concat();
         let is_shown = |kept: &Kept| kept.is_undecided && kept.is_shown_in(&shown);
@@ -484,6 +528,7 @@ impl UnsavedNotes {
         first: bool,
     ) -> NoteStore {
         let note = WaitingNote {
+            computer: self.computer.clone(),
             library: target.library.clone(),
             book: target.book,
             highlight: Some(edit.id.clone()),
@@ -503,9 +548,10 @@ impl UnsavedNotes {
     }
 
     fn kept(&self, target: &BookTarget, id: &str) -> Option<Kept> {
+        let field = self.highlight_field(target, id);
         let notes = self.notes.lock();
         let mut kept = notes.kept.iter();
-        let kept = kept.find(|kept| kept.is_of(self.page, target, id))?;
+        let kept = kept.find(|kept| kept.is_of(self.page, &field))?;
         kept.note.text.is_some().then(|| kept.clone())
     }
 
@@ -518,7 +564,7 @@ impl UnsavedNotes {
     /// Call it if the field opens with the note of the page, and not with a text of this list.
     pub fn open_field(&self, target: &BookTarget, id: &str, shown: &Option<String>) {
         let mut notes = self.notes.lock();
-        let field = (target.library.clone(), target.book, Some(id.to_owned()));
+        let field = self.highlight_field(target, id);
         if let Some(joined) = notes.joined.get_mut(&field) {
             joined.open(self.page, shown);
         }
@@ -529,18 +575,21 @@ impl UnsavedNotes {
         }
     }
 
-    pub fn open_review(&self, target: &BookTarget, draft: &ReviewDraft) {
+    pub fn open_review(&self, draft: &ReviewDraft) {
+        let Some(shown) = draft.key() else {
+            return;
+        };
         let mut notes = self.notes.lock();
         if let Some(waiting) = draft.unstored().last() {
-            notes.forget_stored(target, draft.number());
+            notes.forget_stored(&shown, draft.number());
             let failure = Some(String::new());
             let page = Page::Review(draft.number());
             notes.keep(page, waiting.clone(), Vec::new(), failure);
             if let Some(kept) = notes.kept.last_mut() {
                 kept.over = draft.unstored().to_vec();
             }
-        } else if draft.shows_loaded_text(target) {
-            notes.forget_stored(target, draft.number());
+        } else if !draft.dirty {
+            notes.forget_stored(&shown, draft.number());
         }
     }
 
@@ -551,7 +600,9 @@ impl UnsavedNotes {
 
     pub fn has_failed(&self) -> bool {
         let notes = self.notes.lock();
-        let mut of_page = notes.kept.iter().filter(|kept| kept.page == self.page);
+        let is_of_page =
+            |kept: &&Kept| kept.page == self.page && kept.note.computer == self.computer;
+        let mut of_page = notes.kept.iter().filter(is_of_page);
         of_page.any(|kept| kept.failure.is_some())
     }
 
@@ -568,10 +619,11 @@ impl UnsavedNotes {
 
     /// A text whose store still runs stays: the user saved it.
     pub fn forget(&self, target: &BookTarget, id: &str) {
+        let field = self.highlight_field(target, id);
         self.notes
             .lock()
             .kept
-            .retain(|kept| kept.failure.is_none() || !kept.is_of(self.page, target, id));
+            .retain(|kept| kept.failure.is_none() || !kept.is_of(self.page, &field));
     }
 
     /// `waiting` can have a note that the library got meanwhile: this call takes it off the disk.
@@ -626,6 +678,16 @@ impl UnsavedNotes {
     }
 }
 
+/// The app can connect to another computer before a window shows it. A copy of the library there must
+/// not get the text.
+fn is_connected_for(backend: &dyn Backend, note: &WaitingNote) -> ApiResult<()> {
+    let computer = backend.computer_of_calls();
+    if computer.is_none_or(|computer| computer == note.computer) {
+        return Ok(());
+    }
+    Err(ApiError::invalid(ryn_text::text!("client-connect-first")))
+}
+
 fn drop_decided(backend: &dyn Backend, over: &[WaitingNote]) {
     if !over.is_empty()
         && let Err(error) = backend.keep_waiting_notes(&[], over)
@@ -642,6 +704,7 @@ impl ReviewStore {
             let Some(kept) = kept.into_iter().find(|kept| kept.number == self.number) else {
                 return Ok(Took::Nothing);
             };
+            is_connected_for(backend, &kept.note)?;
             let (library, book) = (kept.note.library.clone(), kept.note.book);
             let change = kept.note.review_change();
             let answer = backend.change_review(&library, book, &change)?;
@@ -706,6 +769,7 @@ impl NoteStore {
             let Some(note) = self.notes.waiting(self.number) else {
                 return Ok(Took::Nothing);
             };
+            is_connected_for(backend, &note)?;
             let edit = NoteEdit {
                 id: self.edit.id.clone(),
                 change: note.change(),
@@ -784,6 +848,7 @@ impl ReaderModel {
     /// Does to `texts` what [`Self::leave_popover`] does to the list of the app, and the popover
     /// stays open.
     pub fn add_typed_note(&self, typed: &str, texts: &UnsavedNotes) {
+        let texts = &texts.of_computer(self.marks.unsaved.computer.clone());
         if let Some(edit) = self.marks.typed_note(typed) {
             let popover = self.marks.popover.as_ref();
             let base = popover.and_then(|popover| popover.note.clone());
@@ -807,6 +872,9 @@ impl ReaderModel {
 
     /// The check of a quit gave the note to its library. `false`: the reader has another book.
     pub fn note_in_library(&mut self, page: Page, note: &WaitingNote, typed: &str) -> bool {
+        if note.computer != self.marks.unsaved.computer {
+            return false;
+        }
         let is_shown = self
             .highlight_target()
             .is_some_and(|shown| shown.library == note.library && shown.book == note.book);

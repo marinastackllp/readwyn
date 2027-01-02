@@ -1479,6 +1479,10 @@ impl ServerCalls for Wired {
         None
     }
 
+    fn computer_of_calls(&self) -> Option<ryn_api::Computer> {
+        None
+    }
+
     fn ask_for_level(&self, _level: Level) -> ApiResult<ryn_api::Connection> {
         no_server()
     }

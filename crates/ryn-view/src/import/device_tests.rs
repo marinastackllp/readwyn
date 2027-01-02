@@ -388,7 +388,7 @@ fn a_quit_asks_while_the_books_of_an_e_reader_come_in() {
         address: "other:1".into(),
     };
     state.quit.jobs = vec![job(JobState::Running, true)];
-    assert_eq!(state.ask_quit(), crate::import::QuitStep::Ask);
+    assert_eq!(state.ask_quit(Vec::new()), crate::import::QuitStep::Ask);
     assert_eq!(
         state.quit_alert().unwrap().0,
         "Stop the import from Kobo Clara 2E and quit?"
@@ -396,7 +396,7 @@ fn a_quit_asks_while_the_books_of_an_e_reader_come_in() {
     state.cancel_quit();
     state.quit.jobs = Vec::new();
     state.library.extras.jobs = vec![job(JobState::Running, false)];
-    assert_eq!(state.ask_quit(), crate::import::QuitStep::Now);
+    assert_eq!(state.ask_quit(Vec::new()), crate::import::QuitStep::Now);
 }
 
 #[test]

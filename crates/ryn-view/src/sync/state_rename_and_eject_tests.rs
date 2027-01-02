@@ -173,7 +173,10 @@ fn the_toast_of_an_eject_says_that_it_waits_while_a_write_goes_on() {
         toast.text,
         "Waiting for Readwyn to finish writing, then ejecting the device…"
     );
-    assert_eq!(state.ask_quit(), crate::import::quit::QuitStep::Now);
+    assert_eq!(
+        state.ask_quit(Vec::new()),
+        crate::import::quit::QuitStep::Now
+    );
 
     state.sync.devices[0].writing = false;
     assert_eq!(shown(&state).text, "Ejecting the device…");

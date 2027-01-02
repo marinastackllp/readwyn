@@ -106,19 +106,19 @@ impl LibraryWindow {
         };
         self.state.health.begin_check_files();
         let asked = library.clone();
-        self.call_result(
-            None,
-            cx,
+        let work = long_tasks(cx).during(
+            LongTask::CheckFiles,
+            self.state.server.computer(),
             move |backend| ryn_view::health::actions::check_files(backend, &library),
-            move |view, reply, cx| match reply {
-                Ok(read) => {
-                    if view.state.apply_check_files(&asked, read) {
-                        view.load_health(cx);
-                    }
-                }
-                Err(error) => view.state.apply_check_files_failed(&asked, error),
-            },
         );
+        self.call_result(None, cx, work, move |view, reply, cx| match reply {
+            Ok(read) => {
+                if view.state.apply_check_files(&asked, read) {
+                    view.load_health(cx);
+                }
+            }
+            Err(error) => view.state.apply_check_files_failed(&asked, error),
+        });
     }
 
     fn load_findings(&mut self, cx: &mut Context<Self>) {
@@ -331,7 +331,7 @@ impl LibraryWindow {
         let store = request.store.clone();
         self.store_try_before_quit(cx, store, move |view, reply, cx| {
             match view.state.apply_health_fields_saved(&request, reply) {
-                FieldsSaved::Save(next) => view.save_health_fields(next, cx),
+                FieldsSaved::Save(next) => view.save_health_fields(*next, cx),
                 FieldsSaved::LoadHealth => view.load_health(cx),
                 FieldsSaved::Stale => {}
             }

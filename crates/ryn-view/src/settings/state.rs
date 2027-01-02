@@ -1027,6 +1027,12 @@ pub(crate) struct RunningLoad {
     stale: bool,
 }
 
+impl RunningLoad {
+    fn read_again(&mut self) {
+        self.stale |= self.reads.load(Ordering::SeqCst);
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SettingsState {
     pub connection: Connection,
@@ -1146,6 +1152,7 @@ impl Default for SettingsState {
 }
 
 pub const CONNECTION_LOAD: &str = "connection";
+pub const DEVICES_LOAD: &str = "devices";
 
 impl SettingsState {
     /// The work sets the mark before it reads: a change after that can be missing in its reply.
@@ -1159,8 +1166,9 @@ impl SettingsState {
         match self.loads.entry(name) {
             Entry::Vacant(load) => Some(load.insert(RunningLoad::default()).reads.clone()),
             Entry::Occupied(mut load) => {
-                let load = load.get_mut();
-                load.stale |= after_change && load.reads.load(Ordering::SeqCst);
+                if after_change {
+                    load.get_mut().read_again();
+                }
                 None
             }
         }
@@ -1300,6 +1308,12 @@ impl SettingsState {
             None
         };
         self.connection = connection;
+        // They can have read the connection of before. Settings tells each one to all windows.
+        for name in [CONNECTION_LOAD, DEVICES_LOAD] {
+            if let Some(load) = self.loads.get_mut(name) {
+                load.read_again();
+            }
+        }
         if self.connection.is_remote() {
             self.choosing_another = false;
         }

@@ -87,6 +87,7 @@ fn a_command_stores_no_waiting_note_below_a_page_of_the_app() {
     for command in commands {
         let mac = Mac::new();
         let waiting = [WaitingNote {
+            computer: ryn_api::Computer::default(),
             library: mac.library.clone(),
             book: mac.book,
             highlight: Some(mac.highlight.clone()),

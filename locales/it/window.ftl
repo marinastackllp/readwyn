@@ -85,10 +85,34 @@ window-quit-importing-text = { $count ->
    *[other] L’importazione si interrompe dopo il libro attuale. I { $count } libri arrivati restano in “{ $library }”.
 }
 window-quit-imports-title = Vuoi interrompere le importazioni e uscire?
-window-quit-imports-text = Ogni importazione si interrompe dopo il suo libro attuale. I libri arrivati restano nelle loro librerie.
+window-quit-imports-text = Ogni importazione si interrompe dopo il suo libro attuale. I libri arrivati restano nelle loro biblioteche.
 window-quit-importing-keep = Continua a importare
 window-quit-importing-quit = Interrompi ed esci
 window-quit-stopping-import = Interruzione dell’importazione…
+window-quit-merge-title = Vuoi interrompere l’unione e uscire?
+window-quit-split-title = Vuoi interrompere la divisione e uscire?
+window-quit-add-title = Vuoi interrompere l’aggiunta dei libri e uscire?
+window-quit-fetch-title = Vuoi interrompere il recupero dei dettagli dei libri e uscire?
+window-quit-covers-title = Vuoi interrompere la ricerca delle copertine e uscire?
+window-quit-count-title = Vuoi interrompere il conteggio delle parole e uscire?
+window-quit-convert-title = Vuoi interrompere la conversione dei libri e uscire?
+window-quit-check-title = Vuoi interrompere il controllo dei file dei libri e uscire?
+window-quit-sync-title = Vuoi interrompere la sincronizzazione e uscire?
+window-quit-send-title = Vuoi interrompere l’invio al dispositivo e uscire?
+window-quit-remove-title = Vuoi interrompere la rimozione del libro dal dispositivo e uscire?
+window-quit-eject-title = Vuoi interrompere l’espulsione del dispositivo e uscire?
+window-quit-restore-title = Vuoi interrompere il ripristino del backup e uscire?
+window-quit-goodreads-title = Vuoi interrompere l’importazione da Goodreads e uscire?
+window-quit-offline-title = Vuoi interrompere il download del libro e uscire?
+window-quit-tasks-title = Vuoi interrompere queste attività e uscire?
+window-quit-whole-text = Se l’operazione non è completa, i tuoi libri restano come sono.
+window-quit-parts-text = Ciò che è già stato fatto resta.
+window-quit-search-text = Ciò che una ricerca ha trovato finora non viene aggiunto ai tuoi libri. Puoi ripetere la ricerca più tardi.
+window-quit-device-text = Prima di chiudersi, { -brand-name } finisce di scrivere sul dispositivo, per un minuto al massimo. Tieni il dispositivo collegato fino alla chiusura di { -brand-name }.
+window-quit-tasks-device-text = Ciò che è già stato fatto resta. Se un dispositivo è collegato, tienilo collegato fino alla chiusura di { -brand-name }.
+window-quit-tasks-keep = Continua a lavorare
+window-quit-tasks-quit = Interrompi ed esci
+window-quit-stopping-tasks = Interruzione delle attività…
 window-quit-lost-notes-title = { $count ->
     [one] La tua nota non è salvata.
     [many] Le tue note non sono salvate.

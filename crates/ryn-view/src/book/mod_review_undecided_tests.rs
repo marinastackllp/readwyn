@@ -5,6 +5,7 @@ use ryn_api::{
 };
 
 use super::{OtherReview, ReviewField, ReviewLine, ReviewSave, actions};
+use crate::failure::Place;
 use crate::reader::unsaved::{Checked, ReviewOutcome, TypedTexts, UnsavedNotes};
 use crate::state::ViewState;
 
@@ -14,8 +15,13 @@ fn library() -> LibraryId {
     LibraryId("home".into())
 }
 
+fn place() -> Place {
+    Place::Library(ryn_api::Computer::default(), library())
+}
+
 fn typed(text: &str) -> WaitingNote {
     WaitingNote {
+        computer: ryn_api::Computer::default(),
         library: library(),
         book: BOOK,
         highlight: None,
@@ -140,16 +146,15 @@ impl Page {
         let asked = self.state.detail_request(book).expect("a library is open");
         let detail = actions::load_detail(&self.computer, &asked).expect("the book loads");
         let detail = detail.expect("the library has the book");
-        let waiting =
-            actions::load_waiting_reviews(&self.computer, &self.unsaved, &asked.target, &detail);
+        let waiting = actions::load_waiting_reviews(&self.computer, &self.unsaved, &asked, &detail);
         self.state.apply_book_detail(&asked, Some(detail.clone()));
         self.state.book.apply_waiting_reviews(&asked, waiting);
-        let fields = (self.state.book).apply_detail_fields(Some(library()), &detail, &self.field);
+        let fields = (self.state.book).apply_detail_fields(Some(place()), &detail, &self.field);
         assert_eq!(fields.save, None, "a load saves no text");
         if let Some(ReviewField::Sync(text) | ReviewField::Set(text)) = fields.review {
             self.field = text;
         }
-        (self.unsaved).open_review(&asked.target, &self.state.book.review);
+        (self.unsaved).open_review(&self.state.book.review);
     }
 
     fn change(&mut self, text: &str) {
@@ -174,22 +179,21 @@ impl Page {
         let book = &mut self.state.book;
         match result {
             Ok(ReviewOutcome::Stored) => {
-                book.apply_review_saved(&save.target, &save.text, &self.field);
+                book.apply_review_saved(save, &self.field);
             }
             Ok(ReviewOutcome::NotSent) => {
-                book.review.save_not_sent(&save.target, &self.field);
+                book.review.save_not_sent(save, &self.field);
             }
             Ok(ReviewOutcome::Other { review, waiting }) => {
-                let next =
-                    book.apply_other_review(&save.target, &save.text, review, waiting, &self.field);
+                let next = book.apply_other_review(save, review, waiting, &self.field);
                 if let OtherReview::Waits { field, waiting } = next {
                     self.field = field.unwrap_or_else(|| self.field.clone());
                     let unsaved = &self.unsaved;
-                    let undecided = unsaved.take_back(&save.target, save.draft, &waiting);
+                    let undecided = unsaved.take_back(save, &waiting);
                     unsaved.keep_undecided(&self.computer, &undecided);
                 }
             }
-            Err(_) => book.review.save_failed(&save.target),
+            Err(_) => book.review.save_failed(save),
         }
     }
 
@@ -209,7 +213,7 @@ impl Page {
     fn open_another_book(&mut self) {
         let review = &mut self.state.book.review;
         review.leave(&self.field);
-        self.field = review.load(Some(library()), BookId(2), "").unwrap();
+        self.field = review.load(Some(place()), BookId(2), "").unwrap();
     }
 
     fn texts_at_the_end(&mut self) -> Vec<Option<String>> {
@@ -411,7 +415,7 @@ fn a_decision_that_waits_at_the_end_names_all_texts_that_the_user_saw() {
         page.save();
         if leaves {
             page.state.book.review.leave("Mine.");
-            let field = page.state.book.review.load(Some(library()), BookId(2), "");
+            let field = page.state.book.review.load(Some(place()), BookId(2), "");
             page.field = field.expect("another book");
         }
         for save in page.state.book.review.take_unsaved(&page.field) {
@@ -548,7 +552,7 @@ fn a_text_that_the_user_puts_back_after_a_failed_save_waits() {
         page.change("Old.");
         if leaves {
             page.state.book.review.leave("Old.");
-            let field = page.state.book.review.load(Some(library()), BookId(2), "");
+            let field = page.state.book.review.load(Some(place()), BookId(2), "");
             page.field = field.expect("another book");
         }
         page.answer(&save, result);
@@ -590,7 +594,7 @@ fn a_text_that_the_user_takes_back_after_the_library_has_it_loses_no_typed_revie
         page.change("New.\n\nTyped.");
         if leaves {
             page.state.book.review.leave("New.\n\nTyped.");
-            let field = page.state.book.review.load(Some(library()), BookId(2), "");
+            let field = page.state.book.review.load(Some(place()), BookId(2), "");
             page.field = field.expect("another book");
         }
         page.answer(&save, result);
@@ -612,7 +616,7 @@ fn a_refused_text_of_another_book_waits_on_the_disk() {
     let save = page.begin_save();
     page.state.book.review.leave("Typed.");
     page.field = (page.state.book.review)
-        .load(Some(library()), BookId(2), "")
+        .load(Some(place()), BookId(2), "")
         .expect("another book");
     *page.computer.review.lock() = Some("New.".into());
     let result = page.unsaved.review(save.clone()).run(&page.computer);
@@ -637,7 +641,7 @@ fn an_old_load_hides_no_text_that_waits() {
     page.state.book.apply_waiting_reviews(&asked, Vec::new());
     let detail = page.state.book.detail.clone().expect("the page has a book");
     assert_eq!(detail.review.as_deref(), Some("New."));
-    let fields = (page.state.book).apply_detail_fields(Some(library()), &detail, &page.field);
+    let fields = (page.state.book).apply_detail_fields(Some(place()), &detail, &page.field);
     assert_eq!((fields.save, fields.review), (None, None));
     assert_eq!(page.line(), ReviewLine::NotSaved);
 }
@@ -679,12 +683,11 @@ fn a_quit_beside_a_refused_save_keeps_each_text_that_the_user_put_back() {
                     panic!("{result:?}");
                 };
                 let book = &mut page.state.book;
-                let next =
-                    book.apply_other_review(&save.target, text, review, waiting, &page.field);
+                let next = book.apply_other_review(&save, review, waiting, &page.field);
                 let OtherReview::Waits { waiting, .. } = next else {
                     panic!("{next:?}");
                 };
-                (page.unsaved).take_back(&save.target, save.draft, &waiting);
+                (page.unsaved).take_back(&save, &waiting);
             }
             for save in page.state.book.review.take_unsaved(&page.field) {
                 page.unsaved.review(save);
@@ -704,7 +707,7 @@ fn a_quit_beside_a_refused_save_keeps_each_text_that_the_user_put_back() {
 fn a_field_replaces_no_text_of_another_field() {
     let mut page = Page::open(Some("New."), &["Typed."]);
     let mut second = super::ReviewDraft::default();
-    second.load(Some(library()), BOOK, "New.");
+    second.load(Some(place()), BOOK, "New.");
     page.change("Mine of field one.");
     page.save();
     let save = second.save_request("Mine of field two.").unwrap();
@@ -718,7 +721,7 @@ fn a_field_replaces_no_text_of_another_field() {
     assert_eq!(waiting[0].text.as_deref(), Some("Mine of field two."));
     assert_eq!(page.review(), one);
     let draft = page.state.book.review.number;
-    let undecided = page.unsaved.take_back(&save.target, draft, &[]);
+    let undecided = page.unsaved.take_back(&ReviewSave { draft, ..save }, &[]);
     page.unsaved.keep_undecided(&page.computer, &undecided);
     assert_eq!(page.unsaved.stop_at_end(&page.computer), waiting);
 }
@@ -781,13 +784,13 @@ fn check_a_quit(page: &Page) {
 
 fn refuse_a_text_of_a_second_field(page: &Page, text: &str) {
     let mut second = super::ReviewDraft::default();
-    second.load(Some(library()), BOOK, "Old.");
+    second.load(Some(place()), BOOK, "Old.");
     let save = second.save_request(text).unwrap();
     let result = page.unsaved.review(save.clone()).run(&page.computer);
     let Ok(ReviewOutcome::Other { waiting, .. }) = result else {
         panic!("{result:?}");
     };
-    let undecided = (page.unsaved).take_back(&save.target, save.draft, &waiting);
+    let undecided = (page.unsaved).take_back(&save, &waiting);
     page.unsaved.keep_undecided(&page.computer, &undecided);
 }
 
@@ -938,13 +941,13 @@ fn a_text_whose_save_did_not_run_can_go_again() {
         if !is_open {
             let review = &mut page.state.book.review;
             review.leave("One.");
-            page.field = review.load(Some(library()), BookId(2), "").unwrap();
+            page.field = review.load(Some(place()), BookId(2), "").unwrap();
         }
         let review = &mut page.state.book.review;
         let left = review.unsaved_saves(&page.field);
         assert_eq!(left.len(), 1, "open: {is_open}");
         assert!(!review.begin_save(&left[0]), "a save runs");
-        let is_changed = review.save_not_sent(&save.target, &page.field);
+        let is_changed = review.save_not_sent(&save, &page.field);
         assert_eq!(is_changed, is_open);
         assert_eq!(review.unsaved_saves(&page.field), left, "open: {is_open}");
         assert!(review.begin_save(&left[0]), "open: {is_open}");
@@ -1125,13 +1128,9 @@ fn a_field_that_opens_again_during_a_late_check_of_a_quit_names_no_text_of_the_c
             page.answer(&save, result);
             let review = &mut page.state.book.review;
             // The copy of a computer without a connection is older.
-            page.field = review.load(Some(library()), BOOK, "Old.").unwrap();
+            page.field = review.load(Some(place()), BOOK, "Old.").unwrap();
             assert_eq!(page.field, "Old.");
-            let target = crate::book::BookTarget {
-                library: library(),
-                book: BOOK,
-            };
-            page.unsaved.open_review(&target, &page.state.book.review);
+            page.unsaved.open_review(&page.state.book.review);
             page.change("Old. More.");
             let begun = saves_first.then(|| {
                 let save = page.begin_save();
