@@ -164,8 +164,9 @@ fn assert_linear_on<I, T>(
     work: impl Fn(I) -> T,
 ) {
     const MOST: f64 = 8.0;
-    /// A linear work has a ratio of about 4, a square of about 16. Between this value and `MOST`,
-    /// one slow measure of the small input can hide a square, so each round counts.
+    /// A linear work has a ratio of about 4, a square of about 16. If the load slows both small
+    /// measures of the first round 2 times, a square has a ratio of 8, so a ratio from this value
+    /// to `MOST` needs each round.
     const CLEARLY_LINEAR: f64 = 6.0;
     const ROUNDS: usize = 10;
     let time_of = |size: usize| {

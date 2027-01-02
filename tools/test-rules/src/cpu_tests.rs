@@ -221,10 +221,10 @@ fn assert_linear_under_load(what: &str, growth: fn(u32) -> u32, slowed: fn(usize
         |size| {
             let mut runs = runs.borrow_mut();
             let run = runs.entry(size).or_insert(0);
-            let load = if slowed(size, *run) { 3 } else { 1 };
+            let load = if slowed(size, *run) { 2.5 } else { 1.0 };
             *run += 1;
             let times = growth((size / SMALL) as u32);
-            now.set(now.get() + LEAST_MEASURE * times * load);
+            now.set(now.get() + (LEAST_MEASURE * times).mul_f64(load));
         },
     );
 }
@@ -247,6 +247,16 @@ fn a_square_work_is_not_linear_if_the_load_slows_one_measure_of_the_small_input(
         "each pair of the numbers",
         |n| n * n,
         |size, run| size == SMALL && run == 1,
+    );
+}
+
+#[test]
+#[should_panic(expected = "each pair of the numbers grows with the square of its input")]
+fn a_square_work_is_not_linear_if_the_load_slows_both_small_measures_of_the_first_round() {
+    assert_linear_under_load(
+        "each pair of the numbers",
+        |n| n * n,
+        |size, run| size == SMALL && (1..=2).contains(&run),
     );
 }
 
