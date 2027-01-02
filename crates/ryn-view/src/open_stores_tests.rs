@@ -1013,7 +1013,6 @@ impl ChosenServer for OfComputer {
 
 const NO_LIMIT: AtEnd = AtEnd::Beside { has_limit: false };
 
-/// The store of each change gets its server. Only the first one runs.
 fn begin_at(changes: [(Option<&'static str>, Touched); 2], now: Instant) -> OpenStores {
     let stores = OpenStores::default();
     let mut list = stores.0.list.lock();
@@ -1055,7 +1054,6 @@ fn changes_of_a_copy() -> Vec<(&'static str, Touched)> {
     ]
 }
 
-/// The quit does not go on, and the app does not end, before the first change is stored.
 fn is_awaited_after_the_newer_one(stores: &OpenStores, now: Instant) -> bool {
     let first = Awaited {
         store: stores.at_end(0),

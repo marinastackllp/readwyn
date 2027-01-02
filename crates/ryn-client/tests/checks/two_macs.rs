@@ -7841,8 +7841,6 @@ fn begin_status(
     })
 }
 
-/// The older status hangs at the first address of Mac A, and the user gives the newer one after a
-/// connect to the second address.
 fn status_after_a_change_at_each_address(arrives_late: bool) -> Option<ReadingStatus> {
     let clock = StepClock::at(1_700_000_000_000, 1000);
     let (a, b, relay, library, book, _) =

@@ -333,7 +333,6 @@ impl Touched {
         of_books || self.of_all.iter().any(is_it)
     }
 
-    /// Only for the things that `counts` names.
     fn touches(&self, other: &Self, counts: impl Fn(&Thing) -> bool) -> bool {
         let (few, many) = if self.of_books.len() < other.of_books.len() {
             (self, other)
