@@ -1215,29 +1215,30 @@ fn show_in_library_shows_also_the_books_that_are_not_on_the_e_reader() {
     assert_eq!(state.visible_rows().len(), 2);
 }
 
+fn after_a_send_that_skipped(reason: &str) -> ViewState {
+    let mut state = ViewState::default();
+    state.apply_send_to_device(skipped(reason));
+    state
+}
+
+fn skipped(reason: &str) -> ryn_api::SendReport {
+    ryn_api::SendReport {
+        skipped: vec![(BookId(1), reason.to_owned())],
+        ..ryn_api::SendReport::default()
+    }
+}
+
 #[test]
 fn a_send_that_failed_has_one_full_stop_after_its_reason() {
-    let mut state = ViewState::default();
-    let mut gone = ryn_api::SendReport::default();
-    gone.skipped
-        .push((BookId(1), ryn_text::text!("fault-device-gone").to_owned()));
-    state.apply_send_to_device(gone);
-    let message = state.notices.message.clone().unwrap_or_default();
-    assert!(!message.contains(".."), "{message}");
-    assert_eq!(
-        message,
-        "Not copied: The e-reader was disconnected. Connect it again, then try again. The device did not change."
-    );
-    let mut clause = ryn_api::SendReport::default();
-    clause
-        .skipped
-        .push((BookId(1), "a Kindle does not read comics".to_owned()));
-    state.apply_send_to_device(clause);
-    assert_eq!(
-        state.notices.message.as_deref(),
-        Some("Not copied: a Kindle does not read comics. The device did not change.")
-    );
     for (reason, shown) in [
+        (
+            ryn_text::text!("fault-device-gone"),
+            "Not copied: The e-reader was disconnected. Connect it again, then try again. The device did not change.",
+        ),
+        (
+            "a Kindle does not read comics",
+            "Not copied: a Kindle does not read comics. The device did not change.",
+        ),
         (
             "Is it full?",
             "Not copied: Is it full? The device did not change.",
@@ -1255,9 +1256,21 @@ fn a_send_that_failed_has_one_full_stop_after_its_reason() {
             "Not copied: 満杯です． The device did not change.",
         ),
     ] {
-        let mut report = ryn_api::SendReport::default();
-        report.skipped.push((BookId(1), reason.to_owned()));
-        state.apply_send_to_device(report);
+        let state = after_a_send_that_skipped(reason);
         assert_eq!(state.notices.message.as_deref(), Some(shown), "{reason}");
     }
+}
+
+#[test]
+fn a_book_that_a_send_skipped_is_a_failure_that_the_next_one_does_not_hide() {
+    let mut state = after_a_send_that_skipped("a Kindle does not read comics");
+    assert!(state.notices.is_error);
+    state.apply_send_to_device(skipped("It is full."));
+    assert!(state.notices.is_error);
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some(
+            "Not copied: a Kindle does not read comics. The device did not change. Not copied: It is full. The device did not change."
+        )
+    );
 }

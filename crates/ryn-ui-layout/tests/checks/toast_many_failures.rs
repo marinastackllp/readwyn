@@ -127,6 +127,8 @@ fn books() -> Vec<BookRow> {
 #[derive(Default)]
 struct TwoBooks {
     refuses: Arc<Mutex<Vec<BookId>>>,
+    /// The reply of a refused copy is a report that skips the book, and not an error.
+    skips: bool,
 }
 
 impl TwoBooks {
@@ -165,7 +167,15 @@ impl PartialBackend for TwoBooks {
         self.change(book)
     }
     fn send_to_device(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
-        self.change(books[0])?;
+        if let Err(error) = self.change(books[0]) {
+            if !self.skips {
+                return Err(error);
+            }
+            return Ok(SendReport {
+                skipped: vec![(books[0], error.message)],
+                ..SendReport::default()
+            });
+        }
         Ok(SendReport {
             copied: books.to_vec(),
             ..SendReport::default()
@@ -215,10 +225,12 @@ fn a_title_in_the_title_of_another_book_hides_no_failure() {
     }
 }
 
-#[test]
-fn a_copy_of_another_book_does_not_end_the_failure_of_a_copy() {
+fn a_copy_of_another_book_ends_no_failure(skips: bool, failed: &str) {
     let mut cx = TestAppContext::single();
-    let backend = TwoBooks::default();
+    let backend = TwoBooks {
+        skips,
+        ..TwoBooks::default()
+    };
     let refuses = backend.refuses.clone();
     *refuses.lock().unwrap() = vec![DUNE];
     let (view, vcx) = open_two_books(&mut cx, backend);
@@ -230,11 +242,23 @@ fn a_copy_of_another_book_does_not_end_the_failure_of_a_copy() {
         settle(vcx);
         (covered, error(&view, vcx))
     };
-    let failed = Some("The book was not copied to the device. The disk is full.".to_owned());
+    let failed = Some(failed.to_owned());
     assert_eq!(copy(vcx, DUNE), (failed.clone(), failed.clone()));
     assert_eq!(copy(vcx, CHILDREN), (None, failed));
     refuses.lock().unwrap().clear();
     assert_eq!(copy(vcx, DUNE), (None, None), "the new try worked");
+}
+
+#[test]
+fn a_copy_of_another_book_does_not_end_the_failure_of_a_copy() {
+    let failed = "The book was not copied to the device. The disk is full.";
+    a_copy_of_another_book_ends_no_failure(false, failed);
+}
+
+#[test]
+fn a_copy_of_another_book_does_not_end_the_failure_of_a_skipped_book() {
+    let failed = "Not copied: The disk is full. The device did not change.";
+    a_copy_of_another_book_ends_no_failure(true, failed);
 }
 
 #[test]
