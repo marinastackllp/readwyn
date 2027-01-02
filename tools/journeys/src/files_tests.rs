@@ -213,6 +213,16 @@ fn a_queue_that_cannot_be_read_is_an_error() {
 }
 
 #[test]
+fn a_folder_of_queues_that_cannot_be_read_is_an_error() {
+    let app = tempfile::tempdir().unwrap();
+    // Root can read a folder of mode 000, so a file stands in its place.
+    let offline = app.path().join("Offline");
+    std::fs::write(&offline, "").unwrap();
+    let error = queues(&offline).unwrap_err();
+    assert!(error.contains(&offline.display().to_string()), "{error}");
+}
+
+#[test]
 fn a_watch_of_one_folder_sees_a_new_file_in_it() {
     let folder = tempfile::tempdir().unwrap();
     let queue = folder.path().join("server");

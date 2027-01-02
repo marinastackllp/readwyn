@@ -206,24 +206,65 @@ fn a_work_over_its_budget_fails_before_it_ends() {
     );
 }
 
-fn assert_linear_in_steps(what: &str, steps: fn(u64) -> u64) {
+const SMALL: usize = 1_000;
+
+/// Each run takes at least `LEAST_MEASURE`, so each measure is one run. `slowed` gets the size and
+/// the number of the earlier runs of that size. The first run of `SMALL` is not measured.
+fn assert_linear_under_load(what: &str, growth: fn(u32) -> u32, slowed: fn(usize, u32) -> bool) {
     let now = std::cell::Cell::new(Duration::ZERO);
+    let runs = std::cell::RefCell::new(std::collections::HashMap::new());
     assert_linear_on(
         || now.get(),
         what,
-        1_000,
-        |size| size as u64,
-        |size| now.set(now.get() + Duration::from_nanos(steps(size))),
+        SMALL,
+        |size| size,
+        |size| {
+            let mut runs = runs.borrow_mut();
+            let run = runs.entry(size).or_insert(0);
+            let load = if slowed(size, *run) { 2.5 } else { 1.0 };
+            *run += 1;
+            let times = growth((size / SMALL) as u32);
+            now.set(now.get() + (LEAST_MEASURE * times).mul_f64(load));
+        },
     );
 }
 
 #[test]
 fn a_work_that_grows_with_its_input_is_linear() {
-    assert_linear_in_steps("one step of each number", |size| size);
+    assert_linear_under_load("one step of each number", |n| n, |_, _| false);
 }
 
 #[test]
 #[should_panic(expected = "each pair of the numbers grows with the square of its input")]
 fn a_work_that_grows_with_the_square_of_its_input_is_not_linear() {
-    assert_linear_in_steps("each pair of the numbers", |size| size * size);
+    assert_linear_under_load("each pair of the numbers", |n| n * n, |_, _| false);
+}
+
+#[test]
+#[should_panic(expected = "each pair of the numbers grows with the square of its input")]
+fn a_square_work_is_not_linear_if_the_load_slows_one_measure_of_the_small_input() {
+    assert_linear_under_load(
+        "each pair of the numbers",
+        |n| n * n,
+        |size, run| size == SMALL && run == 1,
+    );
+}
+
+#[test]
+#[should_panic(expected = "each pair of the numbers grows with the square of its input")]
+fn a_square_work_is_not_linear_if_the_load_slows_both_small_measures_of_the_first_round() {
+    assert_linear_under_load(
+        "each pair of the numbers",
+        |n| n * n,
+        |size, run| size == SMALL && (1..=2).contains(&run),
+    );
+}
+
+#[test]
+fn a_linear_work_is_linear_if_the_load_slows_the_first_measures_of_the_large_input() {
+    assert_linear_under_load(
+        "one step of each number",
+        |n| n,
+        |size, run| size > SMALL && run < 5,
+    );
 }
