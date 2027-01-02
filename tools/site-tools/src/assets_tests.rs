@@ -1,7 +1,7 @@
 use super::*;
 use std::collections::BTreeSet;
 
-fn repo() -> std::path::PathBuf {
+pub(super) fn repo() -> std::path::PathBuf {
     crate::repo()
 }
 
@@ -154,7 +154,7 @@ fn the_woff2_file_of_a_font_keeps_its_characters_and_its_tables() {
     assert_eq!(table_tags(&decoded), table_tags(&font));
 }
 
-fn positions(ttf: &[u8], text: &str, features: &str) -> Vec<(i32, i32, i32)> {
+pub(super) fn positions(ttf: &[u8], text: &str, features: &str) -> Vec<(i32, i32, i32)> {
     let font = harfrust::Font::new(ttf.to_vec(), 0).expect("a font");
     let shaper = harfrust::ShaperFont::new(&font);
     let features: Vec<harfrust::Feature> = features

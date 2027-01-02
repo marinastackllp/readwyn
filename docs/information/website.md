@@ -33,7 +33,7 @@ Cloudflare Pages builds and hosts the site. `infrastructure/landing-page/index.t
 
 ## Layout, speed, and the checks to run
 
-- Each page must work at a width of 375 px, and the page itself must not scroll sideways. A wide table or code block of a post can scroll inside its own box. `tools/site check` opens only five pages, so look at the other pages (for example `/features/`, `/help/`, `/e-readers/`) at 375 px yourself.
+- Each page must work at each width from 320 px, and the page itself must not scroll sideways. A wide table or code block of a post can scroll inside its own box. `tools/site check` opens only six pages, so look at the other pages (for example `/features/`, `/help/`, a post with a long address) at 320 px and 375 px yourself.
 - If you change a template, the CSS, the fonts, or an image above the fold, run `tools/site vitals` before you finish. No gate runs it. The run fails if a page misses the limits in `tools/site-tools/src/vitals.rs`.
 - Put a script of a page into a file of `site/static/js/` and load it with `defer`. A large inline script makes the HTML larger and delays the first paint in the Lighthouse simulation. Only a very small script, such as the blog filter, stays inline.
 - If you change a template or a post, run `tools/site seo` yourself. No gate starts it: neither `tools/land` nor the Cloudflare build does. After a deployment, run `tools/site seo --live https://readwyn.com`.
