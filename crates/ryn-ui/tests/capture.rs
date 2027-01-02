@@ -207,6 +207,10 @@ async fn wait_for(
     }
 }
 
+type Work = Box<dyn FnOnce(&dyn Backend) + Send>;
+
+static RUNNING: std::sync::Mutex<Vec<Work>> = std::sync::Mutex::new(Vec::new());
+
 struct Request {
     dark: bool,
     accent: Accent,
@@ -1083,13 +1087,10 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
     }
     if quit {
         let list = cx.update(ryn_ui::shared::long_tasks).unwrap();
-        // The tasks run until the capture ends.
-        std::mem::forget(
-            tasks
-                .iter()
-                .map(|task| list.during(*task, |_| ()))
-                .collect::<Vec<_>>(),
-        );
+        // The tasks run until the next capture of a quit in this process.
+        let works = tasks.iter().map(|task| list.during(*task, |_| ()));
+        let works = works.map(|work| Box::new(work) as Work).collect();
+        *RUNNING.lock().unwrap() = works;
         window
             .update(cx, |view, window, cx| {
                 if let Some(status) = view.state.server.status.as_mut() {

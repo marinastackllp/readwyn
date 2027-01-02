@@ -356,7 +356,8 @@ fn a_quit_stops_for_a_refused_removal_that_an_add_of_books_began() {
     assert_eq!(asks.as_deref(), Some("Stop adding books and quit?"));
     settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| alert(v)), None);
-    let words = "The book was not removed. The disk is full.";
+    let words = "The book was not removed. The disk is full. \
+                 The books were not added. The disk is full.";
     assert_eq!(message(&view, vcx).as_deref(), Some(words));
     settle(vcx);
     assert_eq!(vcx.cx.quits(), 0);
