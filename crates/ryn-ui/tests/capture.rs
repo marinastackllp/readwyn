@@ -218,7 +218,6 @@ struct Request {
     book_end: bool,
     quit: bool,
     saving: bool,
-    /// The long tasks that run at the quit.
     tasks: &'static [LongTask],
     larger: ryn_api::LargerText,
     window_size: gpui::Size<gpui::Pixels>,

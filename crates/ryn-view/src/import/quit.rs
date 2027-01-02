@@ -259,7 +259,6 @@ pub fn jobs_for_quit(backend: &dyn Backend) -> JobsFound {
     }
 }
 
-/// Stops the jobs, and waits for them and for the `stopped` tasks that must end before the app.
 pub fn stop_for_quit(
     backend: &dyn Backend,
     tasks: &LongTasks,

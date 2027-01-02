@@ -209,7 +209,6 @@ impl LongTasks {
         stores
     }
 
-    /// True if a quit that stops them must still wait for one.
     pub fn must_end(&self, asked: &[TaskId]) -> bool {
         let list = self.0.lock();
         let mut asked = list.running.iter().filter(|one| asked.contains(&one.of.id));

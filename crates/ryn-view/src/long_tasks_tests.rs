@@ -70,7 +70,6 @@ fn a_merge_runs_until_its_store_ends_and_no_quit_waits_for_it_after_the_stop() {
     assert_eq!(running(&tasks), []);
 }
 
-/// The other tasks go on in the server of the library.
 #[test]
 fn a_quit_beside_a_server_stops_only_the_tasks_that_need_the_app() {
     let tasks = LongTasks::default();
@@ -91,7 +90,6 @@ fn a_quit_beside_a_server_stops_only_the_tasks_that_need_the_app() {
     assert_eq!(stopped, needs_app);
 }
 
-/// A half of these tasks stays on a device, or on the other side of a sync, until the next run.
 #[test]
 fn a_quit_waits_for_the_end_of_a_task_with_a_device_or_a_service() {
     for task in ALL {

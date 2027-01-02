@@ -381,7 +381,6 @@ fn a_quit_beside_a_background_server_leaves_a_task_of_the_library_to_it() {
     assert_eq!(state.tasks_to_ask(&tasks), []);
 }
 
-/// A half-written device waits for its next connection.
 #[test]
 fn stop_and_quit_lets_a_sync_with_a_device_end_for_a_minute_at_most() {
     let tasks = LongTasks::default();
