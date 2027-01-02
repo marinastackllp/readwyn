@@ -37,7 +37,7 @@ pub fn already_said(message: &str) -> String {
 const MAX_SHOWN: usize = 3;
 
 /// The computer that the calls for a library go to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Computer(Option<String>);
 
 impl From<&Connection> for Computer {
@@ -53,7 +53,7 @@ impl From<&Connection> for Computer {
 
 /// Where a change goes. Two computers can have equal ids of libraries, books, and e-readers: a copy
 /// of the data of one computer can be on the other one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Place {
     /// This computer, whatever library the app shows.
     App,
