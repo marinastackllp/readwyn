@@ -76,3 +76,33 @@ fn a_damaged_log_keeps_the_temporary_files_of_a_process_that_stopped() {
     assert!(!d.data.join(STOPPED).exists());
     assert!(!log.join(STOPPED).exists());
 }
+
+/// As on a full disk: the cache does not open.
+#[cfg(unix)]
+#[test]
+fn a_cache_that_does_not_open_leaves_no_temporary_file_of_a_whole_library() {
+    let d = library_of_two_segments();
+    let stopped = [d.data.join(STOPPED), d.data.join("log").join(STOPPED)];
+    for file in &stopped {
+        fs::write(file, "part").unwrap();
+    }
+    let cache_folder = d.cache.parent().unwrap();
+    fs::remove_dir_all(cache_folder).unwrap();
+    fs::write(cache_folder, "a file in the place of the folder").unwrap();
+    assert!(try_open(&d).is_err());
+    assert!(stopped.iter().all(|file| !file.exists()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_library_that_opens_from_its_cache_keeps_the_files_of_its_damaged_log() {
+    let d = library_of_two_segments();
+    let segment = d.data.join("log").join("000001.jsonl");
+    let length = fs::metadata(&segment).unwrap().len() as usize;
+    let damaged = "damaged\ndamaged\n".repeat(length)[..length].to_owned();
+    fs::write(&segment, damaged).unwrap();
+    fs::write(d.data.join("log").join(STOPPED), "part").unwrap();
+    let before = files_made_old(&d.data);
+    assert_eq!(titles(&open(&d)), ["Dune", "Emma"]);
+    assert_eq!(files(&d.data), before);
+}

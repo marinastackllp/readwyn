@@ -383,7 +383,7 @@ fn sec_an_open_changes_no_log_through_a_link() {
         StepClock::at(1_000_000, 1000),
         "owner-1",
     );
-    assert!(matches!(opened, Err(StoreError::Invalid(_))));
+    assert!(matches!(opened, Err(StoreError::Io { .. })));
     assert_eq!(fs::read(other.join("000001.jsonl")).unwrap(), b"");
     assert_eq!(
         fs::read(other.join(".tmp-99999999-0")).unwrap(),

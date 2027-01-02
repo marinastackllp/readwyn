@@ -580,6 +580,12 @@ pub struct Listing {
 
 pub(crate) fn folder_exists(log_root: &Path) -> Result<bool, StoreError> {
     match fs::symlink_metadata(log_root) {
+        // The log behind the link can be whole, so this is no damage.
+        Ok(metadata) if metadata.file_type().is_symlink() => Err(StoreError::io(
+            log_root,
+            // Not UI text: an error of the storage, for developers.
+            io::Error::new(io::ErrorKind::InvalidInput, "the log is a link"),
+        )),
         Ok(metadata) if !metadata.file_type().is_dir() => Err(StoreError::Invalid(format!(
             // Not UI text: an error of the storage, for developers.
             "{}: the log is not a folder",

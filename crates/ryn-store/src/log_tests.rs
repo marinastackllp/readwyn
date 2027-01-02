@@ -352,6 +352,6 @@ fn the_log_leaves_out_links_and_entries_that_are_not_regular_files() {
     std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
     assert!(matches!(
         SegmentWriter::open(&link, "owner-1"),
-        Err(StoreError::Invalid(_))
+        Err(StoreError::Io { .. })
     ));
 }

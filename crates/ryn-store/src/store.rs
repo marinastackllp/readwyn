@@ -162,8 +162,11 @@ impl Store {
         person: &str,
     ) -> Result<Store, StoreError> {
         crate::log::make_folder(data_dir)?;
-        let finished = finish_compaction(&data_dir.join("log"))?;
         let log_root = data_dir.join("log");
+        // Before the sweep: it would remove the new segments of a compaction that stopped after its
+        // commit point.
+        let finished = finish_compaction(&log_root)?;
+        sweep_if_whole(data_dir, &log_root);
         let (cache, fresh) = Cache::open(cache_path)?;
         #[cfg(test)]
         during_open::run();
@@ -229,9 +232,6 @@ impl Store {
                 std::io::Error::from(std::io::ErrorKind::NotFound),
             ));
         }
-        // At the end: an open that fails leaves each file of a damaged library as it is.
-        ryn_api::fs_temp::sweep(data_dir);
-        ryn_api::fs_temp::sweep(&log_root);
         Ok(store)
     }
 
@@ -788,6 +788,20 @@ impl Store {
     }
 }
 
+/// Call it before the open of the cache: on a full disk, the cache can need the space of these
+/// files. A damaged library keeps each of its files. The log is read only if there is a file to
+/// remove.
+fn sweep_if_whole(data_dir: &Path, log_root: &Path) {
+    let folders = [data_dir, log_root];
+    let left = |folder: &&Path| !ryn_api::fs_temp::stopped_files(folder).is_empty();
+    let reads = || plain_segments(log_root).and_then(|paths| log::check_reads(&paths));
+    if folders.iter().any(left) && reads().is_ok() {
+        for folder in folders {
+            ryn_api::fs_temp::sweep(folder);
+        }
+    }
+}
+
 /// The write of this file is the commit point: it comes before the first rename.
 const COMMIT_FILE: &str = "compaction.commit";
 
@@ -811,6 +825,13 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
         Ok(opened) => opened,
         Err(StoreError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
             return Ok(None);
+        }
+        Err(_) if file.is_dir() => {
+            return Err(StoreError::Invalid(format!(
+                // Not UI text: an error of the storage, for developers.
+                "{}: the file is a folder",
+                file.display()
+            )));
         }
         Err(e) => return Err(e),
     };
@@ -849,7 +870,9 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
     after.extend(renames.iter().map(|(temp, _)| temp.clone()));
     log::check_reads(&after)?;
     for (temp, segment) in renames {
-        ryn_api::fs_retry::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
+        if temp.exists() {
+            ryn_api::fs_retry::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
+        }
     }
     sync_dir(log_root)?;
     Ok(Some(commit))

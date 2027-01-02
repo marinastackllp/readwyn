@@ -57,11 +57,14 @@ fn books(env: &Env, library: &LibraryId) -> Result<usize, ApiError> {
 type Damage = (&'static str, fn(&Path));
 
 /// The ways in which the log of a library does not read at all.
-const DAMAGES: [Damage; 4] = [
+const DAMAGES: [Damage; 5] = [
     ("a record in the middle", |data| damage_a_record(data, 1)),
     ("the first record", |data| damage_a_record(data, 0)),
     ("the commit file of a compaction", |data| {
         fs::write(data.join("log").join("compaction.commit"), "\0\0\0").unwrap();
+    }),
+    ("a folder in the place of the commit file", |data| {
+        fs::create_dir(data.join("log").join("compaction.commit")).unwrap();
     }),
     ("a file in the place of the log", |data| {
         fs::remove_dir_all(data.join("log")).unwrap();
@@ -135,6 +138,16 @@ fn what_the_app_mends_or_another_fault_is_no_damaged_library() {
     fs::rename(&library.data_folder, &away).unwrap();
     let error = books(&env, &library.id).unwrap_err();
     assert_eq!(error.message, Fault::FolderGone.message());
+    fs::rename(&away, &library.data_folder).unwrap();
+
+    #[cfg(unix)]
+    {
+        let log = library.data_folder.join("log");
+        fs::rename(&log, &away).unwrap();
+        std::os::unix::fs::symlink(&away, &log).unwrap();
+        let error = books(&env, &library.id).unwrap_err();
+        assert_eq!(error.message, Fault::FileFailed.message(), "a linked log");
+    }
 }
 
 #[test]
