@@ -98,7 +98,6 @@ fn field(note: &WaitingNote) -> Field {
     (of.0, of.1, note.book, note.highlight.clone())
 }
 
-/// The library that `place` names has the book.
 fn review_field((place, target): &ReviewKey) -> Field {
     let computer = place.of_library().map(|(computer, _)| computer.clone());
     (

@@ -24,6 +24,7 @@ pub(crate) struct DialogItem {
 }
 
 pub(crate) struct NoteEditor {
+    pub(crate) computer: ryn_api::Computer,
     pub(crate) input: Entity<TextInput>,
     /// The stored note can change below an open editor, so this text says if the user changed
     /// something. `None`: the editor opened with a typed text that was not stored.
@@ -365,6 +366,7 @@ impl LibraryWindow {
         )
         .detach();
         Some(item.editing.insert(NoteEditor {
+            computer: self.state.server.computer(),
             input,
             opened: None,
             saved: false,
@@ -386,10 +388,10 @@ impl LibraryWindow {
             .as_mut()
             .and_then(|d| d.items.get_mut(index))
         {
-            let editor = item.editing.take();
-            if let Some((target, id)) = edited.filter(|_| editor.is_some_and(|e| e.has_unsaved())) {
-                let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
-                unsaved.forget(&target, &id);
+            let editor = item.editing.take().filter(NoteEditor::has_unsaved);
+            if let Some(((target, id), editor)) = edited.zip(editor) {
+                let unsaved = crate::shared::unsaved_notes(cx).of_computer(editor.computer);
+                unsaved.of_book_page().forget(&target, &id);
             }
             window.focus(&item.row);
             cx.notify();
@@ -418,6 +420,7 @@ impl LibraryWindow {
         };
         editor.saved = true;
         let opened = editor.opened.as_ref().map(|opened| opened.note.clone());
+        let computer = editor.computer.clone();
         let id = edit.id.clone();
         let said = if matches!(edit.change.note, Some(Some(_))) {
             ryn_text::text!("book-note-saved")
@@ -432,6 +435,7 @@ impl LibraryWindow {
             (target.book, &id),
         );
         let store = crate::shared::unsaved_notes(cx)
+            .of_computer(computer)
             .book_page_note(target, edit, opened)
             .over_page(shown)
             .begin(&open_stores(cx));

@@ -1,4 +1,4 @@
-use ryn_api::{Computer, Connection, WaitingNote};
+use ryn_api::{Computer, WaitingNote};
 use ryn_view::book::{BookTarget, TypedNote};
 use ryn_view::reader::unsaved::{Checked, NoteStore, Page, UnsavedNotes};
 
@@ -33,7 +33,7 @@ impl LibraryWindow {
                 let opened = editor.opened.as_ref();
                 let annotation = self.state.book.dialog_annotation(index)?;
                 Some(LeftEditor {
-                    computer: self.state.server.computer(),
+                    computer: editor.computer.clone(),
                     target: target.clone(),
                     id: annotation.id.clone(),
                     shown: annotation.note.clone(),
@@ -203,12 +203,8 @@ impl LibraryWindow {
         self.store_typed_notes(notes, cx);
     }
 
-    /// Call it before the state takes the connection. The page of the next computer gets no text that
-    /// the user typed for this one.
-    pub(crate) fn leave_computer(&mut self, next: &Connection, cx: &mut Context<Self>) {
-        if Computer::from(next) == self.state.server.computer() {
-            return;
-        }
+    /// The page of the next computer must not show a text that the user typed for this one.
+    pub(crate) fn leave_note_fields(&mut self, cx: &mut Context<Self>) {
         let notes = self.typed_notes(cx);
         for item in self.annotations.iter_mut().flat_map(|d| &mut d.items) {
             item.editing = None;

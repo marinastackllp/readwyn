@@ -27,8 +27,9 @@ impl LibraryWindow {
                         return;
                     }
                 };
-                view.leave_computer(&reply.connection, cx);
-                let connection = view.state.apply_connection(reply.connection);
+                let next = reply.connection.clone();
+                let connection = view
+                    .take_connection(&next, cx, |state| state.apply_connection(reply.connection));
                 if connection.changed {
                     crate::shared::publish(
                         crate::shared::Change::Connection(view.state.server.connection.clone()),

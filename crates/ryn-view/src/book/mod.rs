@@ -1148,10 +1148,10 @@ pub fn fetch_label(detail: &BookDetail) -> &'static str {
     }
 }
 
-/// Book IDs repeat across libraries, and library IDs across computers.
 pub(crate) type ReviewKey = (Place, BookTarget);
 
-/// A save that waits goes only to the library and the computer of its text.
+/// Book IDs repeat across libraries, and library IDs across computers, so a save that waits needs
+/// both.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewDraft {
     number: u64,

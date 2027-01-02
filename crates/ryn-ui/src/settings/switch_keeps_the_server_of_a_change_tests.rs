@@ -588,23 +588,40 @@ fn a_text_typed_after_only_the_settings_read_the_connection_is_for_its_computer(
     }
 }
 
+fn a_connection_read_before_a_switch_does_not_show_after_it(read: impl Fn(&mut App)) {
+    for switch in SWITCHES {
+        let mut app = App::new();
+        app.backend.state.lock().unwrap().next_read_waits = true;
+        read(&mut app);
+        switch(&mut app);
+        app.run();
+        let told = app.connections_from_now();
+        app.end();
+        let here = Connection::this_mac("Here");
+        assert!(told.borrow().iter().all(|one| *one == here), "{told:?}");
+        app.in_settings(|v, _, _| assert_eq!(v.state.connection, here));
+        app.in_main(|v, _| assert_eq!(v.state.server.connection, here));
+    }
+}
+
 #[test]
 fn a_connection_that_settings_read_before_a_switch_does_not_show_after_it() {
     ryn_test_rules::own_process!();
     for read in READS {
-        for switch in SWITCHES {
-            let mut app = App::new();
-            app.backend.state.lock().unwrap().next_read_waits = true;
+        a_connection_read_before_a_switch_does_not_show_after_it(|app| {
             app.in_settings(|v, _, cx| read(v, cx));
             app.run();
-            switch(&mut app);
-            app.run();
-            let told = app.connections_from_now();
-            app.end();
-            let here = Connection::this_mac("Here");
-            assert!(told.borrow().iter().all(|one| *one == here), "{told:?}");
-            app.in_settings(|v, _, _| assert_eq!(v.state.connection, here));
-            app.in_main(|v, _| assert_eq!(v.state.server.connection, here));
-        }
+        });
     }
+}
+
+#[test]
+fn a_connection_that_the_library_window_read_before_a_switch_does_not_show_after_it() {
+    ryn_test_rules::own_process!();
+    a_connection_read_before_a_switch_does_not_show_after_it(|app| {
+        while app.backend.state.lock().unwrap().next_read_waits {
+            app.cx.dispatcher.advance_clock_to_next_delayed();
+            app.run();
+        }
+    });
 }

@@ -21,7 +21,7 @@ const TYPED: &str = "Typed for the Study.";
 const OF_THE_LAPTOP: &str = "Written on the laptop.";
 
 /// Each has a copy of one library: the same ID, and the same IDs of the books.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Which {
     Study,
     Laptop,
@@ -41,7 +41,6 @@ struct Both {
     is_away: Arc<Mutex<[bool; 2]>>,
     /// Of `BOOK`: on the Study, and on the laptop.
     reviews: Arc<Mutex<[Option<String>; 2]>>,
-    /// Of the one highlight of `BOOK`.
     notes: Arc<Mutex<[Option<String>; 2]>>,
     disk: Shared<WaitingNote>,
 }
@@ -94,20 +93,26 @@ impl Both {
         Ok(shown)
     }
 
-    fn only_the_study_has_the_text_on_the_disk(&self) {
+    fn only_one_has_the_text_on_the_disk(&self, which: Which) {
         let disk = self.disk.lock().unwrap();
         let disk: Vec<_> = disk
             .iter()
             .map(|note| (&note.computer, note.text.as_deref()))
             .collect();
-        let study = Computer::from(&Self::connection_to(Study));
-        assert_eq!(disk, [(&study, Some(TYPED))]);
+        let computer = Computer::from(&Self::connection_to(which));
+        assert_eq!(disk, [(&computer, Some(TYPED))]);
     }
 
     fn connect(&self, which: Which, vcx: &mut VisualTestContext) {
         *self.shown.lock().unwrap() = which;
         vcx.update(|_, cx| publish(Change::Connection(Self::connection_to(which)), cx));
         settle(vcx);
+    }
+
+    /// Only the regular check of the library window finds the new connection.
+    fn is_connected(&self, which: Which, vcx: &mut VisualTestContext) {
+        *self.shown.lock().unwrap() = which;
+        wait(vcx);
     }
 
     fn open<'a>(
@@ -271,18 +276,20 @@ fn a_review_that_one_computer_did_not_take_waits_for_that_computer() {
 
 #[test]
 fn a_review_typed_just_before_the_switch_does_not_go_to_the_other_computer() {
-    let both = Both::new();
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = both.open(&mut cx);
-    show(&view, vcx, BOOK);
-    type_review(&view, vcx, TYPED);
-    both.connect(Laptop, vcx);
-    wait(vcx);
-    assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
-    both.connect(Study, vcx);
-    wait(vcx);
-    assert_eq!(both.review_on(Study).as_deref(), Some(TYPED));
-    assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
+    for switch in [Both::connect as Switch, Both::is_connected] {
+        let both = Both::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = both.open(&mut cx);
+        show(&view, vcx, BOOK);
+        type_review(&view, vcx, TYPED);
+        switch(&both, Laptop, vcx);
+        wait(vcx);
+        assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
+        switch(&both, Study, vcx);
+        wait(vcx);
+        assert_eq!(both.review_on(Study).as_deref(), Some(TYPED));
+        assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
+    }
 }
 
 #[test]
@@ -298,7 +305,7 @@ fn a_quit_on_another_computer_keeps_the_review_on_the_disk_with_its_computer() {
     show(&view, vcx, BOOK);
     end(true, view, vcx);
     assert_eq!(both.review_on(Laptop).as_deref(), Some(OF_THE_LAPTOP));
-    both.only_the_study_has_the_text_on_the_disk();
+    both.only_one_has_the_text_on_the_disk(Study);
 }
 
 fn show_highlights(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
@@ -326,55 +333,110 @@ fn note_field(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Opti
     })
 }
 
-/// `saves`: the Study refused the note. Else the field is still open at the switch.
+type Switch = fn(&Both, Which, &mut VisualTestContext);
+
+const SWITCHES: [(Switch, Which, Which); 3] = [
+    (Both::connect, Study, Laptop),
+    (Both::is_connected, Study, Laptop),
+    (Both::is_connected, Laptop, Study),
+];
+
+/// `saves`: `from` refused the note. Else the field is still open at the switch.
 fn type_a_note_and_switch(
     both: &Both,
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
+    (switch, from, to): (Switch, Which, Which),
     saves: bool,
 ) {
-    both.goes_away(Study, true);
+    both.connect(from, vcx);
+    both.goes_away(from, true);
     show_highlights(view, vcx);
     type_note(view, vcx, TYPED);
     if saves {
         save_note(view, vcx);
     }
-    both.connect(Laptop, vcx);
+    switch(both, to, vcx);
+    let shown = update(view, vcx, |v, _, _| v.state.server.connection.clone());
+    assert_eq!(shown, Both::connection_to(to));
+    assert_eq!(note_field(view, vcx), None, "the page of {to:?}");
+}
+
+fn take_a_new_note(
+    both: &Both,
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    which: Which,
+) {
     show_highlights(view, vcx);
-    assert_eq!(note_field(view, vcx), None, "the page of the laptop");
-    type_note(view, vcx, "New on the laptop.");
+    assert_eq!(note_field(view, vcx), None, "the page of {which:?}");
+    type_note(view, vcx, "The other note.");
     save_note(view, vcx);
-    assert_eq!(both.note_on(Laptop).as_deref(), Some("New on the laptop."));
+    assert_eq!(both.note_on(which).as_deref(), Some("The other note."));
 }
 
 #[test]
 fn a_note_that_one_computer_did_not_take_waits_for_that_computer() {
-    for saves in [true, false] {
-        let both = Both::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = both.open(&mut cx);
-        type_a_note_and_switch(&both, &view, vcx, saves);
+    for (switch, from, to) in SWITCHES {
+        for saves in [true, false] {
+            let both = Both::new();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = both.open(&mut cx);
+            type_a_note_and_switch(&both, &view, vcx, (switch, from, to), saves);
+            take_a_new_note(&both, &view, vcx, to);
 
-        both.goes_away(Study, false);
-        both.connect(Study, vcx);
-        show_highlights(&view, vcx);
-        assert_eq!(note_field(&view, vcx).as_deref(), Some(TYPED), "{saves}");
-        save_note(&view, vcx);
-        assert_eq!(both.note_on(Study).as_deref(), Some(TYPED), "{saves}");
-        assert_eq!(both.note_on(Laptop).as_deref(), Some("New on the laptop."));
+            both.goes_away(from, false);
+            switch(&both, from, vcx);
+            show_highlights(&view, vcx);
+            assert_eq!(note_field(&view, vcx).as_deref(), Some(TYPED), "{saves}");
+            save_note(&view, vcx);
+            assert_eq!(both.note_on(from).as_deref(), Some(TYPED), "{saves}");
+            assert_eq!(both.note_on(to).as_deref(), Some("The other note."));
+        }
     }
 }
 
 #[test]
 fn a_quit_on_another_computer_keeps_the_note_on_the_disk_with_its_computer() {
-    for saves in [true, false] {
-        let both = Both::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = both.open(&mut cx);
-        type_a_note_and_switch(&both, &view, vcx, saves);
-        end(true, view, vcx);
-        assert_eq!(both.note_on(Laptop).as_deref(), Some("New on the laptop."));
-        both.only_the_study_has_the_text_on_the_disk();
+    for (switch, from, to) in SWITCHES {
+        for (saves, has_new_note) in [(true, true), (false, true), (false, false)] {
+            let both = Both::new();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = both.open(&mut cx);
+            type_a_note_and_switch(&both, &view, vcx, (switch, from, to), saves);
+            if has_new_note {
+                take_a_new_note(&both, &view, vcx, to);
+            }
+            end(true, view, vcx);
+            let of_the_other = has_new_note.then(|| "The other note.".to_owned());
+            assert_eq!(both.note_on(to), of_the_other);
+            both.only_one_has_the_text_on_the_disk(from);
+        }
+    }
+}
+
+#[test]
+fn an_open_note_field_keeps_its_computer_if_the_page_shows_another_one() {
+    for (from, to) in [(Study, Laptop), (Laptop, Study)] {
+        for saves in [true, false] {
+            let both = Both::new();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = both.open(&mut cx);
+            both.connect(from, vcx);
+            show_highlights(&view, vcx);
+            type_note(&view, vcx, TYPED);
+            update(&view, vcx, |v, _, _| {
+                v.state.apply_new_connection(Both::connection_to(to))
+            });
+            both.connect(to, vcx);
+            assert_eq!(note_field(&view, vcx).as_deref(), Some(TYPED));
+            if saves {
+                save_note(&view, vcx);
+            }
+            end(true, view, vcx);
+            assert_eq!(both.note_on(to), None, "{saves}");
+            both.only_one_has_the_text_on_the_disk(from);
+        }
     }
 }
 

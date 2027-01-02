@@ -81,7 +81,6 @@ impl Computer {
         self.start_with(|| ());
     }
 
-    /// `change` runs while the app is closed.
     pub fn start_with(&mut self, change: impl FnOnce()) {
         self.server.release();
         change();

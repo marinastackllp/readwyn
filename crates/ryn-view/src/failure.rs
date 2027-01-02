@@ -55,7 +55,6 @@ impl Place {
         Self::Library(connection.into(), library.clone())
     }
 
-    /// `None`: no computer is the only one that can take the change.
     pub fn of_library(&self) -> Option<(&Computer, &LibraryId)> {
         match self {
             Self::Library(computer, library) => Some((computer, library)),

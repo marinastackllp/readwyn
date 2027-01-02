@@ -5448,7 +5448,6 @@ fn a_page_shows_two_waiting_texts_below_the_note_of_the_other_mac_one_time() {
     assert_eq!(page_of(&a, &library, book, &id).note, both);
 }
 
-/// As the app does for a page that opens now.
 fn unsaved_notes_on(mac: &Mac) -> UnsavedNotes {
     let unsaved = UnsavedNotes::default();
     unsaved.show_computer(&mac.client.connection().unwrap());

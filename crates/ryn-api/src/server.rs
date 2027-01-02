@@ -510,7 +510,7 @@ pub struct Connection {
     pub refused_pin: Option<String>,
     #[serde(default)]
     pub guest_sees: GuestSees,
-    /// The other computer that `target` names, while the app shows its libraries.
+    /// The computer that `target` names. `None`: its ID is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer: Option<Computer>,
 }

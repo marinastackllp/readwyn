@@ -1,4 +1,4 @@
-use ryn_api::Connection;
+use ryn_api::{Computer, Connection};
 pub use ryn_view::server::ServerState;
 use ryn_view::server::{ConnectionFollowUp, QueuedFiles, VersionStep};
 use ryn_view::settings::state::{Tab, tray_hidden};
@@ -43,10 +43,25 @@ impl LibraryWindow {
             self.reload_libraries(cx);
             return;
         }
-        self.leave_computer(&connection, cx);
-        if let Some(follow_up) = self.state.apply_new_connection(connection) {
+        let next = connection.clone();
+        let follow_up =
+            self.take_connection(&next, cx, |state| state.apply_new_connection(connection));
+        if let Some(follow_up) = follow_up {
             self.after_connection(follow_up, cx);
         }
+    }
+
+    /// The only place where the state takes another connection: an open note field must close before.
+    pub(crate) fn take_connection<T>(
+        &mut self,
+        next: &Connection,
+        cx: &mut Context<Self>,
+        take: impl FnOnce(&mut ViewState) -> T,
+    ) -> T {
+        if Computer::from(next) != self.state.server.computer() {
+            self.leave_note_fields(cx);
+        }
+        take(&mut self.state)
     }
 
     fn after_connection(&mut self, follow_up: ConnectionFollowUp, cx: &mut Context<Self>) {
@@ -192,13 +207,14 @@ impl LibraryWindow {
                     .await;
                 crate::presence::shown(cx).await;
                 ticks += 1;
-                let Ok(request) = this.update(cx, |view, _| {
-                    view.state.poll_request(u64::from(ticks), TICK_SECONDS)
+                let Ok((request, shown)) = this.update(cx, |view, _| {
+                    let request = view.state.poll_request(u64::from(ticks), TICK_SECONDS);
+                    (request, view.state.server.connection.clone())
                 }) else {
                     break;
                 };
                 let backend = backend.clone();
-                let found = cx
+                let mut found = cx
                     .background_executor()
                     .spawn(async move {
                         ryn_view::server::actions::poll_server(backend.as_ref(), request)
@@ -217,7 +233,14 @@ impl LibraryWindow {
                             comic.update(cx, |comic, cx| comic.follow(version, cx));
                         }
                     }
-                    let follow_up = view.state.apply_poll(found, open, started);
+                    let now = view.state.server.connection.clone();
+                    if now != shown {
+                        // The poll can have read it before a switch. The next one reads again.
+                        found.connection = None;
+                    }
+                    let next = found.connection.clone().unwrap_or(now);
+                    let follow_up = view
+                        .take_connection(&next, cx, |state| state.apply_poll(found, open, started));
                     if view.state.notices.given != given {
                         view.message_shown(cx);
                         cx.notify();
