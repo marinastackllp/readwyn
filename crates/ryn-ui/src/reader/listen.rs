@@ -143,15 +143,17 @@ impl ReaderView {
     }
 
     pub fn stop_listening(&mut self, cx: &mut Context<Self>) {
-        let turn = self.model.listen.close();
+        let stop = self.model.listen.close();
         self.popovers.listen_menu = None;
         self.tasks.listen_poll = None;
-        self.call(
-            |reason| text!("reader-listen-not-stopped", reason = reason),
-            cx,
-            move |backend| listen::control(backend, turn, &ListenControl::Stop),
-            |_, _, _| {},
-        );
+        if let Some(turn) = stop {
+            self.call(
+                |reason| text!("reader-listen-not-stopped", reason = reason),
+                cx,
+                move |backend| listen::control(backend, turn, &ListenControl::Stop),
+                |_, _, _| {},
+            );
+        }
         cx.notify();
     }
 

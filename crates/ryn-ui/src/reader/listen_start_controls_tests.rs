@@ -183,6 +183,7 @@ fn at_the_end(backend: &Reads) -> Option<((String, u32), Wanted)> {
             ListenControl::Narration if is_newest => wanted.voice = Some(NARRATION_ONLY),
             ListenControl::Seek(to) if is_newest => place = (to.chapter, to.offset),
             ListenControl::Back | ListenControl::Forward if is_newest => panic!("a lost step"),
+            ListenControl::Stop if is_newest => return None,
             _ => {}
         }
     }

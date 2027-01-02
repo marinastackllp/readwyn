@@ -107,7 +107,7 @@ pub enum ListenSource {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListenTurn {
     /// The backend ignores each call of a listening that is not the newest one, except a speed.
-    /// "Stop" also begins a new one.
+    /// "Stop" ends its listening: a start of it that comes later gets no voice.
     pub listening: u64,
     pub order: u64,
 }
