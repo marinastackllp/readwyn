@@ -239,7 +239,7 @@ fn review_for(computer: &Computer, text: &str, replaces: &[Option<&str>]) -> Wai
 
 #[test]
 fn a_review_for_one_computer_replaces_none_for_another_one() {
-    let [this, laptop] = [None, Some("laptop".to_owned())].map(Computer::with_server);
+    let (this, laptop) = (Computer::default(), Computer::with_server("laptop"));
     let newer = review_for(&laptop, "two", &[Some("one")]);
     assert!(newer.is_over(&review_for(&laptop, "one", &[])));
     assert!(!newer.is_over(&review_for(&this, "one", &[])));
