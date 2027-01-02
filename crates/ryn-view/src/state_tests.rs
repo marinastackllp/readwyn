@@ -211,7 +211,7 @@ fn a_guest_mac_has_no_sync_and_shows_its_access() {
         sent_nothing: false,
         refused_pin: None,
         guest_sees: Default::default(),
-        server_id: None,
+        computer: None,
     };
     assert_eq!(sync_place(&state), SyncPlace::Hidden);
     assert!(!state.shows_reading_history());
@@ -1939,7 +1939,7 @@ fn remote(state: ryn_api::LinkState, level: Level) -> ryn_api::Connection {
         sent_nothing: false,
         refused_pin: None,
         guest_sees: Default::default(),
-        server_id: None,
+        computer: None,
     }
 }
 

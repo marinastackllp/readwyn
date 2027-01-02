@@ -17,7 +17,7 @@ fn library() -> LibraryId {
 }
 
 fn place() -> Place {
-    Place::Library(ryn_api::Computer::with_server(None), library())
+    Place::Library(ryn_api::Computer::default(), library())
 }
 
 fn save_of(place: &Place, book: u64, text: &str) -> ReviewSave {
@@ -734,7 +734,7 @@ fn the_saved_review_updates_the_draft_and_the_detail_of_its_book() {
     );
     book.apply_review_saved(&save_of(&place(), 2, "Other."), "Other.");
     assert_eq!(book.review.saved, "Saved.");
-    let this = ryn_api::Computer::with_server(None);
+    let this = ryn_api::Computer::default();
     let other = Place::Library(this, LibraryId("other".into()));
     book.apply_review_saved(&save_of(&other, 1, "Elsewhere."), "Elsewhere.");
     assert_eq!(book.review.saved, "Saved.");

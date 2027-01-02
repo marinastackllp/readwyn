@@ -69,7 +69,7 @@ impl Both {
                 address: address.into(),
             },
             level: Some(Level::Admin),
-            server_id: Some("laptop".into()),
+            computer: Some(Computer::with_server("laptop")),
             ..this
         }
     }

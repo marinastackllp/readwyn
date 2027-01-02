@@ -16,7 +16,7 @@ fn library() -> LibraryId {
 }
 
 fn place() -> Place {
-    Place::Library(ryn_api::Computer::with_server(None), library())
+    Place::Library(ryn_api::Computer::default(), library())
 }
 
 fn typed(text: &str) -> WaitingNote {

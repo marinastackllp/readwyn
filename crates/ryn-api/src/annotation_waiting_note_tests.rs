@@ -248,7 +248,7 @@ fn a_review_for_one_computer_replaces_none_for_another_one() {
 
 #[test]
 fn a_note_in_the_file_names_its_computer() {
-    let another = Computer::with_server(Some("laptop".into()));
+    let another = Computer::with_server("laptop");
     for (computer, written) in [
         (Computer::default(), serde_json::Value::Null),
         (another, "laptop".into()),

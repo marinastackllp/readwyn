@@ -20,7 +20,7 @@ fn key() -> ReviewKey {
 }
 
 fn place() -> crate::failure::Place {
-    let this = ryn_api::Computer::with_server(None);
+    let this = ryn_api::Computer::default();
     crate::failure::Place::Library(this, target().library)
 }
 
@@ -1123,7 +1123,8 @@ fn a_check_gives_the_note_that_the_library_has_after_the_store() {
 #[test]
 fn the_reviews_of_one_book_on_two_computers_both_wait_at_the_end() {
     let unsaved = UnsavedNotes::default();
-    let computers = [None, Some("laptop".to_owned())].map(ryn_api::Computer::with_server);
+    let this = ryn_api::Computer::default();
+    let computers = [this, ryn_api::Computer::with_server("laptop")];
     for (computer, text) in computers.iter().zip(["study", "laptop"]) {
         let place = crate::failure::Place::Library(computer.clone(), target().library);
         let old = Some("old".into());

@@ -446,7 +446,7 @@ impl Client {
             sent_nothing: false,
             refused_pin: None,
             guest_sees: Default::default(),
-            server_id: Some(server_id.clone()),
+            computer: Some(self.computer_with(server_id)),
         };
         Ok(())
     }
@@ -664,7 +664,16 @@ impl Client {
     }
 
     pub(crate) fn computer(&self) -> Computer {
-        Computer::with_server(self.place().server_id)
+        self.place().computer
+    }
+
+    /// This computer can connect to its own server, which has the ID of this computer.
+    fn computer_with(&self, server_id: &str) -> Computer {
+        if server_id == self.identity.mac_id {
+            Computer::default()
+        } else {
+            Computer::with_server(server_id)
+        }
     }
 
     /// For a call that uses an offline folder after an answer: a switch between the two would give the
@@ -679,7 +688,7 @@ impl Client {
         remote.as_ref().map_or_else(Place::default, |remote| Place {
             wired: Some(remote.wired.clone()),
             offline: Some(self.offline.folder_of(&remote.server_id)),
-            server_id: Some(remote.server_id.clone()),
+            computer: self.computer_with(&remote.server_id),
         })
     }
 
@@ -922,7 +931,7 @@ impl Client {
             sent_nothing: false,
             refused_pin: None,
             guest_sees: Default::default(),
-            server_id: None,
+            computer: None,
         }
     }
 
@@ -956,7 +965,7 @@ impl Client {
         };
         let welcome = link.welcome.clone();
         let connection = Connection {
-            server_id: Some(welcome.server_id.clone()),
+            computer: Some(self.computer_with(&welcome.server_id)),
             ..self.remote_connection(
                 address,
                 LinkState::Connected,
@@ -1122,7 +1131,7 @@ impl Client {
                     headless,
                     sent_nothing,
                     refused_pin,
-                    server_id: Some(server_id),
+                    computer: Some(self.computer_with(&server_id)),
                     ..self.remote_connection(address, state, &server_name, None, Some(message))
                 })
             }

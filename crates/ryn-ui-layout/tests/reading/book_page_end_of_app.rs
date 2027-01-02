@@ -753,7 +753,7 @@ fn the_end_waits_for_the_store_of_a_review_that_runs() {
     };
     let mut draft = ReviewDraft::default();
     let home = LibraryId("home".into());
-    let place = Place::Library(ryn_api::Computer::with_server(None), home);
+    let place = Place::Library(ryn_api::Computer::default(), home);
     draft.load(Some(place), BOOK, "");
     let unsaved = UnsavedNotes::default();
     let one = unsaved.review(draft.save_request("one").expect("a changed review"));

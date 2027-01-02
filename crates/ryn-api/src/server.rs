@@ -15,6 +15,9 @@ pub const RETRY_SECONDS: u64 = 30;
 pub trait ChosenServer: Send + Sync {
     /// Each call that `work` makes on this thread goes to this server, also after a switch.
     fn run(&self, work: Box<dyn FnOnce() + '_>);
+
+    /// `None`: not known yet.
+    fn computer(&self) -> Option<Computer>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -507,9 +510,9 @@ pub struct Connection {
     pub refused_pin: Option<String>,
     #[serde(default)]
     pub guest_sees: GuestSees,
-    /// The server of the other computer that `target` names, while the app shows its libraries.
+    /// The other computer that `target` names, while the app shows its libraries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_id: Option<String>,
+    pub computer: Option<Computer>,
 }
 
 /// The computer that the calls for a library go to. `None` is this computer.
@@ -518,20 +521,20 @@ pub struct Computer(Option<String>);
 
 impl Computer {
     /// The ID stays when the address of the other computer changes.
-    pub fn with_server(server_id: Option<String>) -> Self {
-        Self(server_id)
+    pub fn with_server(server_id: impl Into<String>) -> Self {
+        Self(Some(server_id.into()))
     }
 }
 
 impl From<&Connection> for Computer {
     fn from(connection: &Connection) -> Self {
-        Self(match &connection.target {
+        match &connection.target {
             Target::AnotherMac { address } if connection.shows_another_mac() => {
-                let server_id = connection.server_id.as_ref();
-                Some(server_id.unwrap_or(address).clone())
+                let known = connection.computer.clone();
+                known.unwrap_or_else(|| Self::with_server(address))
             }
-            _ => None,
-        })
+            _ => Self::default(),
+        }
     }
 }
 
@@ -549,7 +552,7 @@ impl Connection {
             sent_nothing: false,
             refused_pin: None,
             guest_sees: GuestSees::default(),
-            server_id: None,
+            computer: None,
         }
     }
 

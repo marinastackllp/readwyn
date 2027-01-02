@@ -12,7 +12,7 @@ const B: BookId = BookId(2);
 
 fn place() -> Place {
     let library = LibraryId("lib".into());
-    Place::Library(ryn_api::Computer::with_server(None), library)
+    Place::Library(ryn_api::Computer::default(), library)
 }
 
 #[derive(Default)]
@@ -319,7 +319,7 @@ fn a_late_check_of_a_quit_sets_no_text_below_a_field_that_shows_an_older_one() {
 }
 
 fn on_computer(server: Option<&str>) -> Place {
-    let computer = ryn_api::Computer::with_server(server.map(str::to_owned));
+    let computer = server.map_or_else(ryn_api::Computer::default, ryn_api::Computer::with_server);
     Place::Library(computer, LibraryId("lib".into()))
 }
 

@@ -797,7 +797,7 @@ fn the_progress_field_shows_the_whole_percent() {
 
 fn place(library: &str) -> Place {
     let library = ryn_api::LibraryId(library.into());
-    Place::Library(ryn_api::Computer::with_server(None), library)
+    Place::Library(ryn_api::Computer::default(), library)
 }
 
 #[test]
