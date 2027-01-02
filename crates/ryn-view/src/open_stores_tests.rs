@@ -147,6 +147,10 @@ impl ChosenServer for AfterSwitches {
         work();
         CALLED.set(None);
     }
+
+    fn computer(&self) -> Option<String> {
+        Some(self.0.to_string())
+    }
 }
 
 fn called(begun: Begun) -> Option<usize> {
@@ -183,6 +187,8 @@ fn kept_by(waits: Option<bool>, stores: &[Store], quit: u64, ends_first: bool) -
         last_id: 0,
         limit: Duration::from_millis(LIMIT),
         last_end: None,
+        ends_within: None,
+        end_began: None,
         on_change: None,
         switches: 0,
         left: None,
@@ -580,8 +586,8 @@ fn relation(older: Kind, newer: Kind) -> Relation {
     Relation {
         at_ends: [older.at_end(), newer.at_end()],
         are_of_fields: [before.is_of_fields(), after.is_of_fields()],
-        touches: after.touches(&before),
-        writes_all: after.writes_all_of(&before),
+        touches: after.touches(&before, |_| true),
+        writes_all: after.writes_all_of(&before, |_| true),
         may_write_a_value: newer.may_write_a_value_of(&older),
         writes_each_value: newer.writes_each_value_of(&older),
     }
@@ -986,4 +992,144 @@ fn a_quit_that_waits_hears_of_each_start_end_and_drop_of_a_store() {
     assert_eq!(told.try_iter().count(), 2);
     dropped.drop_if_not_begun();
     assert_eq!(told.try_iter().count(), 1);
+}
+
+const STUDY: Option<&str> = Some("study");
+const OFFICE: Option<&str> = Some("office");
+
+fn server(computer: Option<&'static str>) -> Arc<dyn ChosenServer> {
+    Arc::new(OfComputer(computer))
+}
+
+struct OfComputer(Option<&'static str>);
+
+impl ChosenServer for OfComputer {
+    fn run(&self, work: Box<dyn FnOnce() + '_>) {
+        work();
+    }
+
+    fn computer(&self) -> Option<String> {
+        self.0.map(str::to_owned)
+    }
+}
+
+const NO_LIMIT: AtEnd = AtEnd::Beside { has_limit: false };
+
+fn begin_at(changes: [(Option<&'static str>, Touched); 2], now: Instant) -> OpenStores {
+    let stores = OpenStores::default();
+    let mut list = stores.0.list.lock();
+    for (at, (computer, touched)) in changes.into_iter().enumerate() {
+        list.push(touched, NO_LIMIT, Box::new(|_| {}));
+        let _ = list.next(at, RunBy::Call, now, Some(&server(computer)));
+        if at == 0 {
+            list.begin(0, RunBy::Call, now).unwrap();
+        }
+    }
+    drop(list);
+    stores
+}
+
+fn waits(stores: &OpenStores, now: Instant) -> bool {
+    let list = stores.0.list.lock();
+    list.starts_at(1, RunBy::Call, now) != Some(now)
+}
+
+/// Changes that the computer with the library stores.
+fn changes_of_a_copy() -> Vec<(&'static str, Touched)> {
+    let library = LibraryId("home".into());
+    let book = BookId(1);
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    let note = HighlightChange::note(Some("a note".into()));
+    let rating = vec![BookField::Rating];
+    vec![
+        ("a cover", Touched::covers(&library, &[book])),
+        ("a voice", Touched::voice(&library, book)),
+        ("a rating", Touched::fields(&library, [book], rating)),
+        ("a note", Touched::highlight_edit(&target, "one", &note)),
+        ("a word", Touched::words(&["quay".into()])),
+        ("the name of an e-reader", Touched::device_name("kobo")),
+        ("a service", Touched::service("goodreads")),
+        ("the fields of the check", Touched::health_fields()),
+    ]
+}
+
+fn is_awaited_after_the_newer_one(stores: &OpenStores, now: Instant) -> bool {
+    let first = Awaited {
+        store: stores.at_end(0),
+        has_limit: false,
+    };
+    let mut list = stores.0.list.lock();
+    list.begin(1, RunBy::Call, now).unwrap();
+    list.end(1, now);
+    !list.quit_looks(&[first], now).goes_on && list.app_ends_at(now).is_none()
+}
+
+#[test]
+fn a_quit_waits_for_a_change_of_one_computer_after_another_computer_stored_the_same_kind() {
+    let now = Instant::now();
+    // The computer with the library has the name of the e-reader, and this one has its options.
+    let forgets = ("an e-reader to forget", Touched::forgotten_device("kobo"));
+    for (what, touched) in changes_of_a_copy().into_iter().chain([forgets]) {
+        for second in [OFFICE, None] {
+            let stores = begin_at([(STUDY, touched.clone()), (second, touched.clone())], now);
+            assert!(
+                is_awaited_after_the_newer_one(&stores, now),
+                "the quit goes on before the first computer stored {what}, second: {second:?}"
+            );
+        }
+        let stores = begin_at([(STUDY, touched.clone()), (STUDY, touched)], now);
+        assert!(
+            !is_awaited_after_the_newer_one(&stores, now),
+            "the quit waits for {what}, and a newer one is stored in its place"
+        );
+    }
+}
+
+#[test]
+fn a_change_waits_for_an_older_one_unless_it_goes_to_another_computer() {
+    let now = Instant::now();
+    for (what, touched) in changes_of_a_copy() {
+        for (first, second, is_held) in [
+            (STUDY, OFFICE, false),
+            (STUDY, STUDY, true),
+            (STUDY, None, true),
+            (None, STUDY, true),
+            (None, None, true),
+        ] {
+            let stores = begin_at([(first, touched.clone()), (second, touched.clone())], now);
+            assert_eq!(
+                waits(&stores, now),
+                is_held,
+                "{what} of {second:?} after one of {first:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_change_waits_for_an_older_one_that_this_computer_keeps_for_each_computer() {
+    let library = LibraryId("home".into());
+    let kobo = || Touched::device_options(Some("kobo"));
+    let now = Instant::now();
+    for (what, older, newer) in [
+        ("a font", Touched::fonts(), Touched::fonts()),
+        ("the language", Touched::language(), Touched::language()),
+        ("the options of an e-reader", kobo(), kobo()),
+        (
+            "an e-reader that the user forgets",
+            kobo(),
+            Touched::forgotten_device("kobo"),
+        ),
+        (
+            "a removal of a book with an audiobook",
+            Touched::audiobook(&library, BookId(1)),
+            Touched::whole_books(&library, [BookId(1)]),
+        ),
+    ] {
+        let stores = begin_at([(STUDY, older), (OFFICE, newer)], now);
+        assert!(waits(&stores, now), "{what} does not wait");
+    }
 }

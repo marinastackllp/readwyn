@@ -289,7 +289,7 @@ impl SettingsWindow {
         });
         self.run_store(
             Setting::VoicesDownload(&pack),
-            store,
+            store.of_job(),
             cx,
             |view, speak, _| view.state.apply_speak(speak),
             |_| None,

@@ -122,12 +122,11 @@ impl ReaderView {
                         })
                         .build(t)
                         .on_click(cx.listener(move |view, _, _, cx| {
-                            view.store(
+                            view.start_job(
                                 |reason| {
                                     ryn_text::text!("shared-download-not-started", reason = reason)
                                 },
                                 cx,
-                                Touched::default(),
                                 move |backend| actions::download(backend, script),
                                 |_, (), cx| publish(Change::Languages, cx),
                             );

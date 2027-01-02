@@ -15,6 +15,9 @@ pub const RETRY_SECONDS: u64 = 30;
 pub trait ChosenServer: Send + Sync {
     /// Each call that `work` makes on this thread goes to this server, also after a switch.
     fn run(&self, work: Box<dyn FnOnce() + '_>);
+
+    /// The id of its computer: one computer can have two addresses. `None`: not known yet.
+    fn computer(&self) -> Option<String>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

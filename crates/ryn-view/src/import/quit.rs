@@ -17,12 +17,20 @@ pub const TEXTS_WAIT: Duration = Duration::from_secs(1);
 
 pub const STORES_WAIT: Duration = Duration::from_secs(30);
 
+/// A quit that waits this long for a change asks the user.
+pub const SAVING_WAIT: Duration = Duration::from_secs(30);
+
+/// The wait of the end of the app after "Quit anyway": a change that does not hang still ends.
+pub const ANYWAY_WAIT: Duration = Duration::from_secs(1);
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QuitQuestion {
     pub jobs: Vec<Job>,
     pub libraries: Vec<LibraryInfo>,
     pub asked: Vec<JobId>,
     pub lost: Vec<WaitingNote>,
+    /// The alert about a change whose store does not end shows.
+    pub saving: bool,
     pub stopping: bool,
     pub restart: bool,
 }
@@ -59,6 +67,7 @@ impl ViewState {
         if self.quit.asked.is_empty() {
             QuitStep::Now
         } else {
+            self.quit.saving = false;
             QuitStep::Ask
         }
     }
@@ -71,12 +80,19 @@ impl ViewState {
         }
         // The user can cancel, and a later quit must not wait for a stop that has ended.
         self.quit.stopping = false;
+        self.quit.saving = false;
         QuitStep::Ask
     }
 
     pub fn quit_alert(&self) -> Option<(String, String)> {
         if !self.quit.lost.is_empty() {
             return Some(lost_alert(&self.quit.lost));
+        }
+        if self.quit.saving {
+            return Some((
+                text!("window-quit-saving-title").to_owned(),
+                text!("window-quit-saving-text").to_owned(),
+            ));
         }
         let mut asked = (self.quit.jobs.iter()).filter(|job| self.quit.asked.contains(&job.id));
         let job = asked.next()?;
@@ -114,6 +130,7 @@ impl ViewState {
     pub fn cancel_quit(&mut self) {
         self.quit.asked.clear();
         self.quit.lost.clear();
+        self.quit.saving = false;
     }
 
     pub fn confirm_quit(&mut self) -> bool {

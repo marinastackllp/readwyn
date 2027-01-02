@@ -186,12 +186,23 @@ impl VoicePickerSheet {
         if let Some(pack) = self.picker.confirm_removal() {
             let call = ConfirmCall::RemoveVoicePack(pack.clone());
             let store = listen::begin_remove_pack(&open_stores(cx), pack);
-            self.speak_store(Setting::Confirmed(&call).of_this_computer(), store, cx);
+            self.speak_store(
+                Setting::Confirmed(&call).of_this_computer(),
+                store,
+                false,
+                cx,
+            );
         }
         cx.notify();
     }
 
-    fn speak_store(&mut self, tried: Try, store: OpenStore<ApiResult<()>>, cx: &mut Context<Self>) {
+    fn speak_store(
+        &mut self,
+        tried: Try,
+        store: OpenStore<ApiResult<()>>,
+        starts_job: bool,
+        cx: &mut Context<Self>,
+    ) {
         let of_settings = settings_notices(cx).begin(tried.clone());
         let closed = of_settings.clone();
         let of_sheet = self.notices.begin(tried.clone());
@@ -200,6 +211,7 @@ impl VoicePickerSheet {
         let store = ViewStore::with_work(&store.clone(), Err, move |backend| {
             listen::speak_after_store(backend, &store, Some(&language))
         });
+        let store = if starts_job { store.of_job() } else { store };
         store_before_quit(
             &self.backend,
             cx,
@@ -336,7 +348,7 @@ impl VoicePickerSheet {
                             let pack = pack.clone();
                             let store = listen::begin_download_pack(&open_stores(cx), pack.clone());
                             let tried = Setting::VoicesDownload(&pack).of_this_computer();
-                            sheet.speak_store(tried, store, cx);
+                            sheet.speak_store(tried, store, true, cx);
                         })),
                 )
             }
@@ -504,7 +516,7 @@ impl VoicePickerSheet {
         let language = self.picker.language.clone();
         let tried = Setting::Voice(&language).of_this_computer();
         let store = listen::begin_choose_voice(&open_stores(cx), language, voice);
-        self.speak_store(tried, store, cx);
+        self.speak_store(tried, store, false, cx);
         cx.notify();
     }
 

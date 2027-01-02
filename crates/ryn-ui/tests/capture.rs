@@ -212,6 +212,7 @@ struct Request {
     screen: String,
     book_end: bool,
     quit: bool,
+    saving: bool,
     larger: ryn_api::LargerText,
     window_size: gpui::Size<gpui::Pixels>,
 }
@@ -251,6 +252,10 @@ impl Request {
         };
         let (screen, quit) = match screen.strip_suffix("-quit") {
             Some(base @ ("import-progress" | "book-highlights")) => (base.to_owned(), true),
+            _ => (screen, false),
+        };
+        let (screen, saving) = match screen.strip_suffix("-saving") {
+            Some(base @ "book-highlights") => (base.to_owned(), true),
             _ => (screen, false),
         };
         let mut larger = ryn_api::LargerText::Off;
@@ -320,6 +325,7 @@ impl Request {
             screen,
             book_end,
             quit,
+            saving,
             larger,
             window_size,
         }
@@ -395,6 +401,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
         accent,
         book_end,
         quit,
+        saving,
         larger,
         window_size,
         ..
@@ -1075,6 +1082,14 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
                     editor.update(cx, |input, cx| input.set_text("Start here.", cx));
                 }
                 assert!(!view.close_may_go_on(window, cx), "the quit did not ask");
+            })
+            .unwrap();
+    }
+    if saving {
+        window
+            .update(cx, |view, _, cx| {
+                view.state.quit.saving = true;
+                cx.notify();
             })
             .unwrap();
     }
