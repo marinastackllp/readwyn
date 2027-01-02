@@ -125,6 +125,20 @@ fn a_quit_asks_after_30_seconds_and_goes_on_when_the_change_is_stored() {
     hanging.thread.join().unwrap();
     cx.run_until_parked();
     assert_eq!(cx.cx.quits(), 1, "the quit waits for no answer");
+    assert!(!asks(view, cx), "the system can refuse a restart");
+}
+
+#[test]
+fn a_quit_that_went_on_leaves_no_question_to_the_next_one() {
+    let mut cx = TestAppContext::single();
+    let (hanging, cx) = quit_while_a_voice_is_stored(&mut cx);
+    after(20, cx);
+    hanging.go.send(()).unwrap();
+    hanging.thread.join().unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.cx.quits(), 1);
+    let waits = |view: &LibraryWindow, _: &App| view.quit_check.asks_later.is_some();
+    assert!(!hanging.view.read_with(cx, waits));
 }
 
 #[test]

@@ -1081,12 +1081,11 @@ impl ReaderView {
                                 .build(t)
                                 .on_click(cx.listener(move |view, _, _, cx| {
                                     let id = id.clone();
-                                    view.store(
+                                    view.start_job(
                                         |reason| {
                                             text!("shared-download-not-started", reason = reason)
                                         },
                                         cx,
-                                        Touched::default(),
                                         move |backend| backend.download_voice_pack(&id),
                                         |view, (), cx| {
                                             if let Some(ListenOffer::Download(pack)) =

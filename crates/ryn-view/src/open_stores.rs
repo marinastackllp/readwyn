@@ -557,7 +557,7 @@ impl List {
                 let from = self.last_end.unwrap_or(now);
                 self.starts_at(at, RunBy::End, from).unwrap_or(from) + self.limit
             });
-            let is_over = one.has_limit && open.has_limit() && ends <= now;
+            let is_over = one.may_pass(open) && ends <= now;
             if open.is_let_go || open.is_passed || is_over {
                 over.push(at);
                 continue;
@@ -855,6 +855,15 @@ impl OpenStores {
         self.0.list.lock().quit_looks(awaited, now)
     }
 
+    /// True if a quit goes on only at the end of one of them: none of these has a limit.
+    pub fn quit_waits_for_end(&self, awaited: &[Awaited]) -> bool {
+        let list = self.0.list.lock();
+        awaited.iter().any(|one| {
+            let open = list.position(one.store.id).map(|at| &list.open[at]);
+            open.is_some_and(|open| !open.is_let_go && !open.is_passed && !one.may_pass(open))
+        })
+    }
+
     pub fn end_quit(&self) {
         let mut list = self.0.list.lock();
         list.last_end = None;
@@ -1087,6 +1096,12 @@ pub struct Awaited {
     pub store: StoreAtEnd,
     /// Else the quit waits until it ends, or until a newer change that holds it too ends.
     pub has_limit: bool,
+}
+
+impl Awaited {
+    fn may_pass(&self, open: &Open) -> bool {
+        self.has_limit && open.has_limit()
+    }
 }
 
 #[cfg(test)]

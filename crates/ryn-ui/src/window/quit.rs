@@ -31,6 +31,9 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// How often a quit that waits only for the start of a job looks for a change.
+const JOB_POLL: Duration = Duration::from_secs(1);
+
 type Ended<T> = Vec<(T, ApiResult<()>)>;
 
 type TakeReply = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>)>;
@@ -234,7 +237,15 @@ impl LibraryWindow {
             self.state.ask_quit()
         };
         match step {
-            QuitStep::Now => self.lost_step(window, cx),
+            QuitStep::Now => {
+                let step = self.lost_step(window, cx);
+                if step == QuitStep::Now {
+                    // The system can refuse a restart, and then the app goes on without a question.
+                    self.quit_check.asks_later = None;
+                    self.state.quit.saving = false;
+                }
+                step
+            }
             QuitStep::Ask => {
                 self.write_before_question(cx);
                 self.show_quit_alert(window, cx);
@@ -279,6 +290,10 @@ impl LibraryWindow {
     fn ask_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.quit_check.asks_later = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(quit::SAVING_WAIT).await;
+            // The quit goes on without the start of a job: it is no change to ask about.
+            while let Ok(false) = this.update(cx, |view, cx| view.quit_waits_for_change(cx)) {
+                cx.background_executor().timer(JOB_POLL).await;
+            }
             let _ = this.update_in(cx, |view, window, cx| {
                 // Each other end of the wait drops this task.
                 view.state.quit.saving = true;
@@ -287,6 +302,13 @@ impl LibraryWindow {
                 cx.activate(true);
             });
         }));
+    }
+
+    fn quit_waits_for_change(&self, cx: &mut App) -> bool {
+        self.quit_check.late.is_some()
+            || !self.state.open_field_changes().is_empty()
+            || !self.state.open_selection_changes().is_empty()
+            || crate::shared::open_stores(cx).quit_waits_for_end(&self.awaited_stores())
     }
 
     fn keep_waiting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -497,13 +519,11 @@ impl LibraryWindow {
     pub(super) fn quit_waits_for_view(
         &mut self,
         store: StoreAtEnd,
+        has_limit: bool,
         take_reply: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         self.quit_check.awaited.push(AwaitedStore {
-            of: Awaited {
-                store,
-                has_limit: true,
-            },
+            of: Awaited { store, has_limit },
             take_reply: Box::new(take_reply),
         });
     }
