@@ -88,3 +88,10 @@ body:not(.story-page) .topbar-in {
   .foot-in { flex-direction: column; }
   .sheet { margin-top: 76px; }
 }
+
+@media (max-width: 359px) {
+  .topbar-in { padding: 0 6px 0 8px; }
+  .topbar ul { gap: 2px; }
+  .topbar a { padding: 8px 4px; }
+  .topbar .pill { padding: 10px; margin-left: 2px; }
+}
