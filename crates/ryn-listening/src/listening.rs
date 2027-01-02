@@ -100,6 +100,18 @@ struct Wants {
     voice: Newest<ListenVoice>,
     /// Until a narrator takes it.
     place: Newest<Option<ReadingPosition>>,
+    /// Each "Forward" and "Back" with its order, until a narrator takes it.
+    steps: Vec<(u64, ListenControl)>,
+}
+
+impl Wants {
+    /// The place, and the steps from there: a newer place wins over a step.
+    fn take_moves(&mut self) -> (Option<ReadingPosition>, Vec<ListenControl>) {
+        let steps = std::mem::take(&mut self.steps).into_iter();
+        let newer = steps.filter(|(order, _)| *order > self.place.order);
+        let newer = newer.map(|(_, step)| step).collect();
+        (self.place.value.take(), newer)
+    }
 }
 
 /// The calls can come in any order: the one with the highest number wins.
@@ -852,7 +864,7 @@ impl Listening {
             let _starting = self.starting.lock();
             self.start_voice(host, asked, Some(at))?
         };
-        if let Err(e) = self.catch_up(host, listening, None) {
+        if let Err(e) = self.catch_up(host, listening) {
             self.stop_voice_if(|now| now.active_of(listening).is_some());
             return Err(e);
         }
@@ -1118,7 +1130,6 @@ impl Listening {
         if let ListenControl::Voice(id) = control {
             catalog::voice(id).ok_or_else(|| not_found(id))?;
         }
-        let mut step = None;
         {
             let mut now = self.now.lock();
             if !now.begin(turn.listening) {
@@ -1134,7 +1145,7 @@ impl Listening {
                 ListenControl::Narration => wants.voice.set(turn.order, ListenVoice::Narration),
                 ListenControl::Seek(place) => wants.place.set(turn.order, Some(place.clone())),
                 ListenControl::Forward | ListenControl::Back => {
-                    step = (turn.order > wants.place.order).then_some(control);
+                    wants.steps.push((turn.order, control.clone()));
                 }
                 ListenControl::Stop => wants.stopped = true,
                 ListenControl::Speed(_) => {}
@@ -1144,16 +1155,11 @@ impl Listening {
             self.stop_older();
             return Ok(());
         }
-        self.catch_up(host, turn.listening, step)
+        self.catch_up(host, turn.listening)
     }
 
     /// Gives the voice what the person wants and what it does not have yet.
-    fn catch_up(
-        &self,
-        host: &dyn Host,
-        listening: u64,
-        step: Option<&ListenControl>,
-    ) -> ApiResult<()> {
+    fn catch_up(&self, host: &dyn Host, listening: u64) -> ApiResult<()> {
         self.change_voice(host, listening)?;
         let running = {
             let now = self.now.lock();
@@ -1165,12 +1171,12 @@ impl Listening {
         };
         let mut seek = Ok(());
         running.control(|narrator| {
-            let (paused, place) = {
+            let (paused, (place, steps)) = {
                 let mut now = self.now.lock();
                 if now.active_of(listening).is_none() {
                     return;
                 }
-                (now.wants.paused.value, now.wants.place.value.take())
+                (now.wants.paused.value, now.wants.take_moves())
             };
             if paused {
                 narrator.pause();
@@ -1184,10 +1190,12 @@ impl Listening {
                     .unwrap_or(0);
                 seek = narrator.seek(chapter, place.offset);
             }
-            match step {
-                Some(ListenControl::Forward) => narrator.forward(),
-                Some(ListenControl::Back) => narrator.back(),
-                _ => {}
+            for step in steps {
+                match step {
+                    ListenControl::Forward => narrator.forward(),
+                    ListenControl::Back => narrator.back(),
+                    _ => {}
+                }
             }
             if !paused {
                 narrator.resume();
