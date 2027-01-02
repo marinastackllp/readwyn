@@ -289,16 +289,14 @@ impl LibraryWindow {
         let Some(library) = self.state.convert_request() else {
             return;
         };
-        self.call_result(
-            None,
-            cx,
-            move |backend| ryn_view::library::actions::convert_library(backend, &library),
-            |view, result, cx| {
-                if view.state.apply_convert(result) {
-                    view.refresh(cx);
-                }
-            },
-        );
+        let work = long_tasks(cx).during(LongTask::ConvertBooks, move |backend| {
+            ryn_view::library::actions::convert_library(backend, &library)
+        });
+        self.call_result(None, cx, work, |view, result, cx| {
+            if view.state.apply_convert(result) {
+                view.refresh(cx);
+            }
+        });
     }
 
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {

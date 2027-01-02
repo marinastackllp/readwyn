@@ -216,6 +216,26 @@
    "is_interactive": true,
    "page": "library"
   },
+  "QuitWhileTaskRuns.dc.html": {
+   "x": 9520,
+   "y": 10620,
+   "w": 1280,
+   "h": 800,
+   "title": "Quit while a long task runs: the app names it and asks first",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "QuitWhileTasksRun.dc.html": {
+   "x": 10880,
+   "y": 10620,
+   "w": 1280,
+   "h": 800,
+   "title": "Quit while several long tasks run: one question for all",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
   "ImportIntoLibrary.dc.html": {
    "x": 5440,
    "y": 3280,
@@ -5374,6 +5394,8 @@
   "ImportProgress.dc.html",
   "QuitWhileImporting.dc.html",
   "QuitWhileImportsRun.dc.html",
+  "QuitWhileTaskRuns.dc.html",
+  "QuitWhileTasksRun.dc.html",
   "ImportDone.dc.html",
   "ImportIntoLibrary.dc.html",
   "LibraryDrop.dc.html",

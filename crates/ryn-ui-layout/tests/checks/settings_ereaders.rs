@@ -5,6 +5,7 @@ use gpui::accesskit::{Role, Toggled};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
+use ryn_view::long_tasks::LongTask;
 use ryn_view::settings::state::Tab;
 
 fn known_kobo() -> ryn_api::devices::KnownDevice {
@@ -252,7 +253,14 @@ fn the_dot_before_connected_is_drawn_and_not_spoken() {
 }
 
 fn with_backups(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open_settings(cx, middlemarch(), Tab::Ereaders);
+    with_backups_of(cx, middlemarch())
+}
+
+fn with_backups_of(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open_settings(cx, fake, Tab::Ereaders);
     vcx.simulate_resize(size(px(880.), px(1600.)));
     vcx.update(|_, cx| {
         ryn_ui::shared::publish(
@@ -390,6 +398,34 @@ fn restore_asks_first_with_the_sync_first() {
     assert!(restore_open(&view, vcx));
     click_on(vcx, "restore-cancel");
     assert!(!restore_open(&view, vcx), "Cancel closes the alert");
+}
+
+#[test]
+fn a_quit_knows_that_a_restore_runs() {
+    let mut cx = TestAppContext::single();
+    let mut fake = middlemarch();
+    fake.devices = vec![DeviceInfo {
+        name: "KOBOeReader".into(),
+        mount_point: MOUNT.into(),
+        model: Some("Kobo Clara 2E".into()),
+        id: Some(CLARA_ID.into()),
+        key: Some(format!("kobo:{CLARA_ID}")),
+        ..Default::default()
+    }];
+    let (tasks, seen) = (fake.long_tasks.clone(), fake.tasks_seen.clone());
+    let (_view, vcx) = with_backups_of(&mut cx, fake);
+    *tasks.lock().unwrap() = Some(vcx.update(|_, cx| ryn_ui::shared::long_tasks(cx)));
+    click_on(vcx, "backup-restore-0-0");
+    assert!(press_to(
+        vcx,
+        "tab",
+        2,
+        Role::Button,
+        "Restore without syncing"
+    ));
+    press(vcx, "enter");
+    settle(vcx);
+    assert_eq!(*seen.lock().unwrap(), [LongTask::RestoreBackup]);
 }
 
 #[test]

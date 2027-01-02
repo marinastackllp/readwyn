@@ -109,6 +109,16 @@ fn a_quit_stops_with_the_message(
             act(&view, vcx);
         }
         quit_with_check_in(ticks, vcx);
+        // A quit asks about a merge that does not end in its check, and about no other change here.
+        let alert = view.read_with(vcx, |v, _| v.state.quit_alert());
+        let is_slow_merge = tries_again && words.starts_with("The books were not merged.");
+        let title = is_slow_merge.then_some("Stop the merge and quit?");
+        assert_eq!(alert.as_ref().map(|(title, _)| title.as_str()), title);
+        if is_slow_merge {
+            assert_eq!(vcx.cx.quits(), 0);
+            press_button(vcx, "Stop and quit");
+            settle(vcx);
+        }
         assert_eq!(vcx.cx.quits(), 1, "{words} {ticks}");
         assert_eq!(stored(), usize::from(tries_again), "{words}");
     }
@@ -340,6 +350,12 @@ fn a_quit_stops_for_a_refused_removal_that_an_add_of_books_began() {
         v.add_files(LibraryId("home".into()), vec!["/books/a.epub".into()], cx);
         v.request_quit(window, cx);
     });
+    // The add did not end, so the quit asks. The refusal then takes the place of the question.
+    let alert = |v: &LibraryWindow| v.state.quit_alert().map(|(title, _)| title);
+    let asks = view.read_with(vcx, |v, _| alert(v));
+    assert_eq!(asks.as_deref(), Some("Stop adding books and quit?"));
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| alert(v)), None);
     let words = "The book was not removed. The disk is full.";
     assert_eq!(message(&view, vcx).as_deref(), Some(words));
     settle(vcx);

@@ -1317,11 +1317,15 @@ impl LibraryWindow {
         let Some(target) = self.state.send_target(book) else {
             return;
         };
+        let step = self.copy_step_here(&target);
+        let work = long_tasks(cx).during(LongTask::SendToDevice, move |backend| {
+            ryn_view::book::actions::send_to_device(backend, &target)
+        });
         self.call(
-            Some(self.copy_step_here(&target)),
+            Some(step),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
-            move |backend| ryn_view::book::actions::send_to_device(backend, &target),
+            work,
             |view, report, cx| {
                 view.sent_to_device(report);
                 view.load_device_contents(cx);

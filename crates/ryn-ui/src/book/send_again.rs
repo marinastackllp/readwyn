@@ -85,16 +85,20 @@ impl LibraryWindow {
         } else {
             text!("book-copying-to-device")
         };
+        let step = copy_step(
+            busy,
+            self.state.place_of(&request.copy.target.library),
+            request.copy.target.book,
+            Some(request.copy.identity()),
+        );
+        let work = long_tasks(cx).during(LongTask::SendToDevice, move |backend| {
+            ryn_view::book::sync_first::send_again(backend, &request)
+        });
         self.call(
-            Some(copy_step(
-                busy,
-                self.state.place_of(&request.copy.target.library),
-                request.copy.target.book,
-                Some(request.copy.identity()),
-            )),
+            Some(step),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
-            move |backend| ryn_view::book::sync_first::send_again(backend, &request),
+            work,
             |view, report, cx| {
                 view.sent_to_device(report);
                 view.refresh(cx);

@@ -44,7 +44,7 @@ fn a_quit_asks_while_an_import_runs_in_the_app() {
         import(1, JobState::Done),
         import(2, JobState::Running),
     ]);
-    assert_eq!(state.ask_quit(), QuitStep::Ask);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Ask);
     assert_eq!(state.quit.asked, [JobId(2)]);
     let (title, text) = state.quit_alert().expect("the alert shows");
     assert_eq!(title, "Stop the import from calibre and quit?");
@@ -58,10 +58,10 @@ fn a_quit_asks_while_an_import_runs_in_the_app() {
     assert_eq!(state.quit_alert(), None);
     assert!(!state.confirm_quit());
 
-    assert_eq!(state.ask_quit(), QuitStep::Ask);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Ask);
     assert!(state.confirm_quit());
     assert_eq!(state.quit_alert(), None);
-    assert_eq!(state.ask_quit(), QuitStep::Wait);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Wait);
     assert!(!state.quit_needs_jobs());
 }
 
@@ -71,7 +71,7 @@ fn a_quit_asks_about_each_import_that_runs_in_the_app() {
         import(1, JobState::Running),
         import(2, JobState::Running),
     ]);
-    assert_eq!(state.ask_quit(), QuitStep::Ask);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Ask);
     assert_eq!(state.quit.asked, [JobId(1), JobId(2)]);
     let (title, text) = state.quit_alert().expect("the alert shows");
     assert_eq!(title, "Stop the imports and quit?");
@@ -85,32 +85,32 @@ fn a_quit_asks_about_each_import_that_runs_in_the_app() {
 #[test]
 fn a_restart_asks_while_an_import_runs_in_the_app() {
     let mut state = state_with(vec![import(2, JobState::Running)]);
-    assert_eq!(state.ask_restart(), QuitStep::Ask);
+    assert_eq!(state.ask_restart(Vec::new()), QuitStep::Ask);
     assert!(state.confirm_quit());
     assert!(state.quit.restart);
 
-    assert_eq!(state.ask_quit(), QuitStep::Wait);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Wait);
     assert!(!state.quit.restart);
 
     let mut state = state_with(vec![import(1, JobState::Stopped)]);
-    assert_eq!(state.ask_restart(), QuitStep::Now);
+    assert_eq!(state.ask_restart(Vec::new()), QuitStep::Now);
 }
 
 #[test]
 fn a_quit_without_an_import_of_the_app_quits_at_once() {
     let mut state = state_with(vec![import(1, JobState::Stopped)]);
-    assert_eq!(state.ask_quit(), QuitStep::Now);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Now);
 
     let mut state = state_with(Vec::new());
     state.library.extras.jobs = vec![import(2, JobState::Running)];
-    assert_eq!(state.ask_quit(), QuitStep::Now);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Now);
 }
 
 #[test]
 fn a_quit_reads_the_jobs_again() {
     let mut state = state_with(vec![import(2, JobState::Running)]);
     assert!(state.quit_needs_jobs());
-    assert_eq!(state.ask_quit(), QuitStep::Ask);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Ask);
     let same = AppJobs::new(vec![import(2, JobState::Running)]);
     let applied = state.apply_jobs_found(jobs_for_quit(&same), false);
     assert!(!applied.changed);
@@ -118,7 +118,7 @@ fn a_quit_reads_the_jobs_again() {
     let ended = AppJobs::new(vec![import(2, JobState::Stopped)]);
     let applied = state.apply_jobs_found(jobs_for_quit(&ended), false);
     assert!(applied.changed, "the open alert draws again");
-    assert_eq!(state.ask_quit(), QuitStep::Now);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Now);
     assert_eq!(state.quit_alert(), None);
 
     let applied = state.apply_jobs_found(jobs_for_quit(&same), false);
@@ -137,7 +137,7 @@ fn a_quit_asks_about_the_import_of_this_mac_while_another_mac_shows() {
     state.library.libraries = vec![library("other", "Library of the iMac")];
     let backend = AppJobs::new(vec![import(2, JobState::Running)]);
     state.apply_jobs_found(jobs_for_quit(&backend), false);
-    assert_eq!(state.ask_quit(), QuitStep::Ask);
+    assert_eq!(state.ask_quit(Vec::new()), QuitStep::Ask);
     let (_, text) = state.quit_alert().expect("the alert shows");
     assert!(text.ends_with("stay in “Calibre Library”."), "{text}");
 }
@@ -255,7 +255,7 @@ fn stop_and_quit(backend: &AppJobs) -> (ApiResult<()>, u32) {
         *waits.lock().unwrap() += 1;
         backend.end_one();
     };
-    let result = stop_imports_for_quit(backend, &pause);
+    let result = stop_for_quit(backend, &LongTasks::default(), &[], &pause);
     (result, waits.into_inner().unwrap())
 }
 
@@ -300,7 +300,103 @@ fn stop_and_quit_waits_a_minute_at_most_for_an_import_that_does_not_end() {
     let backend = AppJobs::new(vec![import(1, JobState::Running)]);
     let waited = Mutex::new(Duration::ZERO);
     let pause = |wait: Duration| *waited.lock().unwrap() += wait;
-    stop_imports_for_quit(&backend, &pause).unwrap();
+    stop_for_quit(&backend, &LongTasks::default(), &[], &pause).unwrap();
     assert_eq!(*waited.lock().unwrap(), Duration::from_secs(60));
     assert_eq!(backend.running(), 1);
+}
+
+#[test]
+fn a_quit_asks_while_a_long_task_runs_and_only_once() {
+    let mut state = state_with(Vec::new());
+    let tasks = LongTasks::default();
+    let merge = tasks.during(LongTask::Merge, |_| ());
+    assert_eq!(state.ask_quit(state.tasks_to_ask(&tasks)), QuitStep::Ask);
+    assert!(!state.quit.asks_only_about_imports());
+    let (title, text) = state.quit_alert().expect("the alert shows");
+    assert_eq!(title, "Stop the merge and quit?");
+    assert_eq!(text, "If it is not complete, your books stay as they are.");
+
+    assert!(state.confirm_quit());
+    assert_eq!(state.quit_alert(), None);
+    assert_eq!(state.tasks_to_ask(&tasks), [], "the quit asks twice");
+    let count = tasks.during(LongTask::CountWords, |_| ());
+    let asked: Vec<LongTask> = state.tasks_to_ask(&tasks).iter().map(|t| t.task).collect();
+    assert_eq!(asked, [LongTask::CountWords], "a new task has its question");
+
+    state.cancel_quit();
+    assert_eq!(
+        state.tasks_to_ask(&tasks).len(),
+        2,
+        "a later quit asks again"
+    );
+    drop((merge, count));
+    assert_eq!(state.tasks_to_ask(&tasks), []);
+}
+
+#[test]
+fn one_question_is_about_an_import_and_the_tasks_beside_it() {
+    let mut state = state_with(vec![import(1, JobState::Running)]);
+    let tasks = LongTasks::default();
+    let _sync = tasks.during(LongTask::SyncDevice, |_| ());
+    assert_eq!(state.ask_quit(state.tasks_to_ask(&tasks)), QuitStep::Ask);
+    let (title, text) = state.quit_alert().expect("the alert shows");
+    assert_eq!(title, "Stop these tasks and quit?");
+    assert!(text.contains("keep it connected"), "{text}");
+}
+
+#[test]
+fn a_quit_stops_a_search_for_details_that_runs_in_the_app() {
+    for kind in [JobKind::FetchDetails, JobKind::FindCovers] {
+        let fetch = Job {
+            kind,
+            ..import(1, JobState::Running)
+        };
+        let mut state = state_with(vec![fetch.clone()]);
+        assert_eq!(state.ask_quit(Vec::new()), QuitStep::Ask);
+        let (title, _) = state.quit_alert().expect("the alert shows");
+        assert_eq!(title, "Stop fetching book details and quit?");
+        let backend = AppJobs::new(vec![fetch]);
+        stop_and_quit(&backend).0.unwrap();
+        assert_eq!(*backend.stops.lock().unwrap(), [JobId(1)]);
+    }
+}
+
+#[test]
+fn a_quit_beside_a_background_server_leaves_a_task_of_the_library_to_it() {
+    let mut state = state_with(Vec::new());
+    let tasks = LongTasks::default();
+    let _convert = tasks.during(LongTask::ConvertBooks, |_| ());
+    assert_eq!(state.tasks_to_ask(&tasks).len(), 1);
+    state.server.status = Some(ryn_api::ServerStatus {
+        background: true,
+        ..Default::default()
+    });
+    assert_eq!(state.tasks_to_ask(&tasks), []);
+}
+
+/// A half-written device waits for its next connection.
+#[test]
+fn stop_and_quit_lets_a_sync_with_a_device_end_for_a_minute_at_most() {
+    let tasks = LongTasks::default();
+    let count = tasks.during(LongTask::CountWords, |_| ());
+    let sync = tasks.during(LongTask::SyncDevice, |_| ());
+    let ids: Vec<TaskId> = tasks.stopped_by_quit(true).iter().map(|t| t.id).collect();
+    let stop = |stopped: &[TaskId], ends: Option<Box<dyn FnOnce()>>| {
+        let (ends, waited) = (
+            std::cell::RefCell::new(ends),
+            std::cell::Cell::new(Duration::ZERO),
+        );
+        let pause = |wait: Duration| {
+            waited.set(waited.get() + wait);
+            if let Some(ends) = ends.take() {
+                ends();
+            }
+        };
+        stop_for_quit(&AppJobs::new(Vec::new()), &tasks, stopped, &pause).unwrap();
+        waited.get()
+    };
+    assert_eq!(stop(&ids[..1], None), Duration::ZERO, "a count just ends");
+    assert_eq!(stop(&ids, None), Duration::from_secs(60));
+    assert_eq!(stop(&ids, Some(Box::new(move || drop(sync)))), STOP_POLL);
+    drop(count);
 }

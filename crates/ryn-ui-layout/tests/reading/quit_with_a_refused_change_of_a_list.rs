@@ -58,7 +58,7 @@ pub(crate) fn a_quit_stops_with_the_message_of_each(cases: &[Case]) {
     assert_eq!(wrong, []);
 }
 
-fn two_parts() -> Fake {
+pub(crate) fn two_parts() -> Fake {
     let mut fake = Fake::new(numbered_books(2));
     let entry = |label: &str, words_before| SplitEntry {
         label: label.into(),

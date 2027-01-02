@@ -98,18 +98,20 @@ impl LibraryWindow {
         } else {
             text!("book-removing-from-device")
         };
+        let step = Step::quiet(
+            "remove-from-device",
+            self.state.place_of(&request.copy.target.library),
+            (request.copy.target.book, request.copy.identity()),
+        )
+        .with_line(busy);
+        let work = long_tasks(cx).during(LongTask::RemoveFromDevice, move |backend| {
+            ryn_view::book::sync_first::remove_copy(backend, &request)
+        });
         self.call(
-            Some(
-                Step::quiet(
-                    "remove-from-device",
-                    self.state.place_of(&request.copy.target.library),
-                    (request.copy.target.book, request.copy.identity()),
-                )
-                .with_line(busy),
-            ),
+            Some(step),
             |reason| ryn_text::text!("book-not-removed-from-device", reason = reason),
             cx,
-            move |backend| ryn_view::book::sync_first::remove_copy(backend, &request),
+            work,
             move |view, (), cx| {
                 let loads = view.state.apply_removed_from_device(&device, book);
                 if view.state.screen == Screen::Book && view.state.book.selected == Some(book) {

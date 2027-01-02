@@ -9,6 +9,7 @@ use ryn_view::book::FieldChangeRequest;
 use ryn_view::book::actions::send_field_changes;
 use ryn_view::edit::typed::KeptDetails;
 use ryn_view::import::{QuitStep, quit};
+use ryn_view::long_tasks::RunningTask;
 use ryn_view::many::open_changes::{SelectionChange, send_selection_changes};
 use ryn_view::open_stores::{Awaited, OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::LastPlace;
@@ -34,7 +35,7 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
 /// How often a quit that waits only for the start of a job looks for a change.
 const JOB_POLL: Duration = Duration::from_secs(1);
 
-/// How often a quit looks if the store of a typed text ended.
+/// How often a quit looks if the store of a typed text, or a long task, ended.
 const TEXT_POLL: Duration = Duration::from_millis(50);
 
 type Ended<T> = Vec<(T, ApiResult<()>)>;
@@ -44,6 +45,20 @@ type TakeReply = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>)
 struct AwaitedStore {
     of: Awaited,
     take_reply: TakeReply,
+}
+
+/// Its own call can be in a pool whose threads all hang, so each store gets a thread.
+fn begin_stores(
+    begin: Vec<u64>,
+    stores: &OpenStores,
+    backend: &Arc<dyn Backend>,
+    executor: &gpui::BackgroundExecutor,
+) {
+    for store in begin {
+        let (store, backend) = (stores.at_end(store), backend.clone());
+        let run = move || store.run(backend.as_ref());
+        executor.run_on_own_thread(Duration::ZERO, run).detach();
+    }
 }
 
 async fn end_or_pass(
@@ -61,11 +76,7 @@ async fn end_or_pass(
         if look.goes_on {
             return;
         }
-        for store in look.begin {
-            let (store, backend) = (stores.at_end(store), backend.clone());
-            let run = move || store.run(backend.as_ref());
-            executor.run_on_own_thread(Duration::ZERO, run).detach();
-        }
+        begin_stores(look.begin, &stores, &backend, &executor);
         if let Some(again) = look.again
             && timer.as_ref().is_none_or(|(at, _)| again < *at)
         {
@@ -94,6 +105,8 @@ pub(crate) struct QuitCheck {
     /// The library hung at the end of the app, and the texts wait for the next start.
     leaves_texts: bool,
     awaited: Vec<AwaitedStore>,
+    /// The stores of the long tasks that the user stops: their failure stops no quit.
+    stopped: Vec<StoreAtEnd>,
     /// The failures with a change that the library refused at a quit: a book shows them too.
     refusal: Option<u64>,
     /// The changes that were open at the refusal: their messages must not hide it.
@@ -252,10 +265,11 @@ impl LibraryWindow {
         {
             self.jobs_found(found, false, cx);
         }
+        let tasks = self.tasks_to_ask(cx);
         let step = if restart {
-            self.state.ask_restart()
+            self.state.ask_restart(tasks)
         } else {
-            self.state.ask_quit()
+            self.state.ask_quit(tasks)
         };
         match step {
             QuitStep::Now => {
@@ -274,6 +288,27 @@ impl LibraryWindow {
             }
             QuitStep::Wait => step,
         }
+    }
+
+    /// A task that is about to end needs no question.
+    fn tasks_to_ask(&self, cx: &mut App) -> Vec<RunningTask> {
+        let tasks = crate::shared::long_tasks(cx);
+        let running = || self.state.tasks_to_ask(&tasks);
+        if self.state.quit.stopping || running().is_empty() {
+            return Vec::new();
+        }
+        let (stores, awaited) = (crate::shared::open_stores(cx), self.awaited_stores());
+        let executor = cx.background_executor();
+        let ends = async {
+            while !running().is_empty() {
+                // A merge can wait for its thread, or for an older change.
+                let look = stores.quit_looks(&awaited, Instant::now());
+                begin_stores(look.begin, &stores, &self.backend, executor);
+                executor.run_on_own_thread(TEXT_POLL, || ()).await;
+            }
+        };
+        let _ = executor.block_with_timeout(quit::TASKS_WAIT, ends);
+        running()
     }
 
     fn show_quit_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -377,7 +412,7 @@ impl LibraryWindow {
     }
 
     fn quit_without_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.cancel_quit(window, cx);
+        self.cancel_alert(window, cx);
         self.quit_check.is_anyway = true;
         self.quit_check.is_wanted = true;
         self.quit_after_late_check(None, window, cx);
@@ -546,6 +581,7 @@ impl LibraryWindow {
             store: awaited.clone(),
             has_limit: false,
         };
+        let asked = awaited.clone();
         self.quit_check.awaited.push(AwaitedStore {
             of,
             take_reply: Box::new(move |view, cx| {
@@ -559,7 +595,8 @@ impl LibraryWindow {
                 let given = view.state.notices.given;
                 done(view, reply, cx);
                 let notices = &view.state.notices;
-                if notices.is_error && notices.given != given {
+                let is_stopped = view.quit_check.stopped.contains(&asked);
+                if notices.is_error && notices.given != given && !is_stopped {
                     view.change_refused(shows_refusal, cx);
                 }
             }),
@@ -861,8 +898,17 @@ impl LibraryWindow {
                 ),
             ]
         } else if self.state.quit.lost.is_empty() {
-            let keep = text!("window-quit-importing-keep");
-            let quit = text!("window-quit-importing-quit");
+            let (keep, quit) = if self.state.quit.asks_only_about_imports() {
+                (
+                    text!("window-quit-importing-keep"),
+                    text!("window-quit-importing-quit"),
+                )
+            } else {
+                (
+                    text!("window-quit-tasks-keep"),
+                    text!("window-quit-tasks-quit"),
+                )
+            };
             [
                 sheet::alert_button(t, "quit-alert-keep", Kind::Primary, keep).on_click(cancel),
                 sheet::alert_button(t, "quit-alert-quit", Kind::Normal, quit).on_click(
@@ -905,28 +951,43 @@ impl LibraryWindow {
     }
 
     fn confirm_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let only_imports = self.state.quit.asks_only_about_imports();
         if !self.state.confirm_quit() {
             return;
         }
+        let tasks = crate::shared::long_tasks(cx);
+        let stopped = self.state.quit.stopped.clone();
+        self.quit_check.stopped = tasks.let_go(&stopped);
         // The end of the stop asks again about each text that the user typed.
         self.quit_check.is_wanted = false;
         window.focus(&self.focus.main);
-        let busy = text!("window-quit-stopping-import");
-        self.call_result(
-            Some(Step::only(busy, Place::App).with_line(busy)),
-            cx,
-            move |backend| quit::stop_imports_for_quit(backend, &std::thread::sleep),
-            // Not in this update: `may_go_on` updates the window.
-            |_, _, cx| {
-                cx.defer(|cx| {
-                    if crate::may_go_on(LibraryWindow::may_end_after_stop, cx)
-                        && let Some(window) = crate::library_window(cx)
-                    {
-                        let _ = window.update(cx, |view, _, cx| view.end_app(cx));
-                    }
-                });
-            },
-        );
+        let busy = if only_imports {
+            text!("window-quit-stopping-import")
+        } else {
+            text!("window-quit-stopping-tasks")
+        };
+        let busy = Some(Step::only(busy, Place::App).with_line(busy));
+        self.state.begin_call(busy.clone());
+        cx.notify();
+        let (backend, executor) = (self.backend.clone(), cx.background_executor().clone());
+        let stop =
+            move || quit::stop_for_quit(backend.as_ref(), &tasks, &stopped, &std::thread::sleep);
+        // The tasks that stop can hold each thread of the pool.
+        let stop = executor.run_on_own_thread(Duration::ZERO, stop);
+        cx.spawn(async move |this, cx| {
+            let _ = stop.await;
+            let _ = this.update(cx, |view, cx| {
+                view.take_reply(cx, |view, _| view.state.end_call(busy));
+            });
+            let _ = cx.update(|cx| {
+                if crate::may_go_on(LibraryWindow::may_end_after_stop, cx)
+                    && let Some(window) = crate::library_window(cx)
+                {
+                    let _ = window.update(cx, |view, _, cx| view.end_app(cx));
+                }
+            });
+        })
+        .detach();
     }
 
     fn end_app(&mut self, cx: &mut Context<Self>) {
@@ -943,7 +1004,7 @@ impl LibraryWindow {
 
     fn quit_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_anyway = self.quit_check.is_anyway;
-        self.cancel_quit(window, cx);
+        self.cancel_alert(window, cx);
         self.quit_check.is_anyway = is_anyway;
         self.quit_check.given_up = crate::shared::unsaved_notes(cx).typed();
         if self.lost_step(window, cx) == QuitStep::Now {
@@ -951,9 +1012,19 @@ impl LibraryWindow {
         }
     }
 
+    /// The quit goes on after its alert: it still stops the tasks that the user chose to stop.
+    fn cancel_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tasks = std::mem::take(&mut self.state.quit.stopped);
+        let stores = std::mem::take(&mut self.quit_check.stopped);
+        self.cancel_quit(window, cx);
+        self.state.quit.stopped = tasks;
+        self.quit_check.stopped = stores;
+    }
+
     /// The late check goes on, because the library can have a text of it already.
     fn leave_quit(&mut self) {
         self.state.cancel_quit();
+        self.quit_check.stopped.clear();
         self.quit_check.is_wanted = false;
         self.quit_check.asks_later = None;
         self.quit_check.is_anyway = false;
@@ -974,3 +1045,7 @@ mod busy_pool_tests;
 #[cfg(test)]
 #[path = "quit_while_a_save_hangs_tests.rs"]
 mod save_hangs_tests;
+
+#[cfg(test)]
+#[path = "quit_while_a_task_runs_tests.rs"]
+mod task_runs_tests;

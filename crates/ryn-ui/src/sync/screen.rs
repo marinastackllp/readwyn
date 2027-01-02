@@ -1303,19 +1303,21 @@ impl LibraryWindow {
         let Some(EjectRequest { mount, name }) = self.state.sync.begin_eject() else {
             return;
         };
+        let step = Step::of(
+            ryn_text::text!("sync-screen-ejecting-the-device"),
+            Place::App,
+            self.state.sync.identity_at(&mount),
+        );
+        let work = long_tasks(cx).during(LongTask::EjectDevice, move |backend| {
+            let devices = ryn_view::sync::actions::eject_now(backend, &mount);
+            Ok((mount, devices))
+        });
         self.call_in(
-            Some(Step::of(
-                ryn_text::text!("sync-screen-ejecting-the-device"),
-                Place::App,
-                self.state.sync.identity_at(&mount),
-            )),
+            Some(step),
             |reason| ryn_text::text!("sync-not-ejected", reason = reason),
             window,
             cx,
-            move |backend| {
-                let devices = ryn_view::sync::actions::eject_now(backend, &mount);
-                Ok((mount, devices))
-            },
+            work,
             move |view, (mount, devices), window, cx| {
                 view.state.sync.end_eject(&mount);
                 match devices {

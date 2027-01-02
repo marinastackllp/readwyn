@@ -15,6 +15,7 @@ use ryn_api::health::DetailField;
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::failure::{Place, Step};
+use ryn_view::long_tasks::{LongTask, LongTasks};
 
 mod a11y;
 mod book_sources;
@@ -347,6 +348,9 @@ pub struct Fake {
     pub slow_highlight: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
     pub saves_asked: Arc<AtomicUsize>,
+    /// The list of the app. Each call of a long task adds what runs then to `tasks_seen`.
+    pub long_tasks: Arc<Mutex<Option<LongTasks>>>,
+    pub tasks_seen: Shared<LongTask>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub typed_details_fail: Arc<Mutex<bool>>,
     pub unreadable_library: Option<LibraryId>,
@@ -580,6 +584,8 @@ impl Fake {
             slow_highlight: Arc::default(),
             saves_fail: Arc::default(),
             saves_asked: Arc::default(),
+            long_tasks: Arc::default(),
+            tasks_seen: Arc::default(),
             lists_fail: Arc::default(),
             typed_details_fail: Arc::default(),
             unreadable_library: None,
@@ -669,7 +675,15 @@ impl Fake {
         self.stored_changes.lock().unwrap().push(change.into());
         Ok(())
     }
+    fn sees_tasks(&self) {
+        if let Some(tasks) = self.long_tasks.lock().unwrap().as_ref() {
+            let running = tasks.stopped_by_quit(true);
+            let mut seen = self.tasks_seen.lock().unwrap();
+            seen.extend(running.iter().map(|one| one.task));
+        }
+    }
     fn saves(&self) -> ApiResult<()> {
+        self.sees_tasks();
         self.saves_asked.fetch_add(1, Ordering::Relaxed);
         if *self.saves_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
@@ -1233,6 +1247,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn convert_library(&self, _: &LibraryId) -> ApiResult<ConversionReport> {
+        self.sees_tasks();
         self.call_order.lock().unwrap().push("convert_library");
         Ok(ConversionReport::default())
     }
@@ -1429,9 +1444,11 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn fetch_metadata(&self, _: &LibraryId, _: BookId) -> ApiResult<FetchReport> {
+        self.sees_tasks();
         unsupported()
     }
     fn count_words(&self, _: &LibraryId, _: BookId) -> ApiResult<WordCountReport> {
+        self.sees_tasks();
         unsupported()
     }
     fn detect_device(&self) -> ApiResult<Option<DeviceInfo>> {
@@ -1577,12 +1594,30 @@ impl ryn_api::PartialBackend for Fake {
         self.saves()?;
         self.stores(format!("connected {service}"))
     }
+    fn import_goodreads(
+        &self,
+        _: &LibraryId,
+        _: &str,
+        _: &[ServiceChange],
+    ) -> ApiResult<ServiceSyncReport> {
+        self.sees_tasks();
+        unsupported()
+    }
+    fn restore_device_backup(
+        &self,
+        _: &std::path::Path,
+        _: &str,
+    ) -> ApiResult<ryn_api::RestoreReport> {
+        self.sees_tasks();
+        unsupported()
+    }
     fn sync_service(
         &self,
         _: &LibraryId,
         _: &str,
         _: &[ServiceChange],
     ) -> ApiResult<ServiceSyncReport> {
+        self.sees_tasks();
         unsupported()
     }
     fn send_service_progress(

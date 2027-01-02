@@ -19,6 +19,7 @@ pub mod languages;
 pub mod library;
 pub mod library3d;
 pub mod listen;
+pub mod long_tasks;
 pub mod many;
 pub mod notebook;
 pub mod omnibus;

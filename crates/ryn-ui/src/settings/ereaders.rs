@@ -1,6 +1,7 @@
 use crate::sheet::SyncFirstAnswer;
 use ryn_api::devices::KnownDevice;
 use ryn_view::failure::Place;
+use ryn_view::long_tasks::LongTask;
 use ryn_view::settings::backups::{self, BackupRow};
 use ryn_view::sync::DeviceIdentity;
 
@@ -584,9 +585,12 @@ impl SettingsWindow {
         let device = DeviceIdentity::of(target.key.as_deref(), &target.mount);
         let tried = self.begin_try(Setting::Restore(&request.backup, device));
         let closed = tried.clone();
+        let work = shared::long_tasks(cx).during(LongTask::RestoreBackup, move |backend| {
+            Some(backups::restore(backend, &asked))
+        });
         self.run_past_close(
             cx,
-            move |backend| Some(backups::restore(backend, &asked)),
+            work,
             move |view, reply, cx| {
                 match view.state.backups.apply_restore(
                     &request,

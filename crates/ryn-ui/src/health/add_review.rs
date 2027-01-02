@@ -43,15 +43,16 @@ impl LibraryWindow {
         };
         let (file, target) = (file.id, library.clone());
         let stores = open_stores(cx);
+        let work = long_tasks(cx).during(LongTask::AddBooks, move |backend| {
+            ryn_view::health::actions::apply_file_review(
+                backend, &target, &choices, &stores, &place,
+            )
+        });
         self.call(
             None,
             |reason| ryn_text::text!("opened-add-failed", reason = reason),
             cx,
-            move |backend| {
-                ryn_view::health::actions::apply_file_review(
-                    backend, &target, &choices, &stores, &place,
-                )
-            },
+            work,
             move |view, added, cx| match added {
                 Ok(AddedFile { report, place }) => {
                     view.reader_review_done(file, library, Some(&report), cx);
