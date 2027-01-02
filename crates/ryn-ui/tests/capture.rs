@@ -21,6 +21,7 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderView;
 use ryn_ui::reader::bookmarks::ContentsTab;
 use ryn_ui::window::{Menu, MenuSpot};
+use ryn_view::long_tasks::LongTask;
 use ryn_view::reader::model::HighlightPopover;
 use ryn_view::state::{BookTab, FacetKind, Layout, NotebookView, Screen};
 
@@ -206,6 +207,10 @@ async fn wait_for(
     }
 }
 
+type Work = Box<dyn FnOnce(&dyn Backend) + Send>;
+
+static RUNNING: std::sync::Mutex<Vec<Work>> = std::sync::Mutex::new(Vec::new());
+
 struct Request {
     dark: bool,
     accent: Accent,
@@ -213,6 +218,7 @@ struct Request {
     book_end: bool,
     quit: bool,
     saving: bool,
+    tasks: &'static [LongTask],
     larger: ryn_api::LargerText,
     window_size: gpui::Size<gpui::Pixels>,
 }
@@ -250,7 +256,13 @@ impl Request {
             }
             _ => (screen, false),
         };
+        let tasks: &'static [LongTask] = match screen.as_str() {
+            "library-task-quit" => &[LongTask::Merge],
+            "library-tasks-quit" => &[LongTask::CountWords, LongTask::SyncDevice],
+            _ => &[],
+        };
         let (screen, quit) = match screen.strip_suffix("-quit") {
+            Some("library-task" | "library-tasks") => ("library".to_owned(), true),
             Some(base @ ("import-progress" | "book-highlights")) => (base.to_owned(), true),
             _ => (screen, false),
         };
@@ -326,6 +338,7 @@ impl Request {
             book_end,
             quit,
             saving,
+            tasks,
             larger,
             window_size,
         }
@@ -402,6 +415,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
         book_end,
         quit,
         saving,
+        tasks,
         larger,
         window_size,
         ..
@@ -1071,6 +1085,13 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
         _ => open_book_screen(cx, window, &screen, book_end, &mut overlay).await,
     }
     if quit {
+        let list = cx.update(ryn_ui::shared::long_tasks).unwrap();
+        // The tasks run until the next capture of a quit in this process.
+        let works = tasks
+            .iter()
+            .map(|task| list.during(*task, Computer::default(), |_| ()));
+        let works = works.map(|work| Box::new(work) as Work).collect();
+        *RUNNING.lock().unwrap() = works;
         window
             .update(cx, |view, window, cx| {
                 if let Some(status) = view.state.server.status.as_mut() {

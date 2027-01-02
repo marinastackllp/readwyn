@@ -35,6 +35,7 @@ mod quit_over_other_views;
 mod quit_question_and_a_typed_text;
 mod quit_while_a_change_of_the_library_is_open;
 mod quit_while_a_store_is_open;
+mod quit_while_a_task_runs;
 mod quit_while_importing;
 mod quit_with_a_refused_change_in_a_book;
 mod quit_with_a_refused_change_of_a_list;

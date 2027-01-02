@@ -10,7 +10,7 @@ use super::*;
 const AT_MOST: Duration = Duration::from_secs(20);
 
 #[derive(Default)]
-struct Library {
+pub(super) struct Library {
     disk: parking_lot::Mutex<Vec<WaitingNote>>,
     stored: parking_lot::Mutex<Vec<WaitingNote>>,
     hangs: parking_lot::Mutex<Option<Waits>>,
@@ -42,7 +42,7 @@ struct Hanging {
 }
 
 /// Starts `work` on a thread of its own, and returns after the start.
-fn hang(
+pub(super) fn hang(
     work: impl FnOnce(Box<dyn FnOnce() + Send>) + Send + 'static,
 ) -> (Sender<()>, JoinHandle<()>) {
     let ((go, hangs), (begins, has_begun)) = (channel(), channel());
@@ -55,7 +55,7 @@ fn hang(
     (go, thread)
 }
 
-fn opened<'a>(
+pub(super) fn opened<'a>(
     library: &Arc<Library>,
     cx: &'a mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
@@ -101,7 +101,7 @@ fn quit_while_a_voice_is_stored(cx: &mut TestAppContext) -> (Hanging, &mut Visua
     (hanging, cx)
 }
 
-fn after(seconds: u64, cx: &mut VisualTestContext) {
+pub(super) fn after(seconds: u64, cx: &mut VisualTestContext) {
     cx.executor().advance_clock(Duration::from_secs(seconds));
     cx.run_until_parked();
 }
@@ -114,7 +114,7 @@ fn asks(view: &Entity<LibraryWindow>, cx: &mut VisualTestContext) -> bool {
     title.is_some()
 }
 
-fn click(button: &'static str, cx: &mut VisualTestContext) {
+pub(super) fn click(button: &'static str, cx: &mut VisualTestContext) {
     let button = cx.debug_bounds(button).expect("the button shows");
     cx.simulate_click(button.center(), Modifiers::none());
     cx.run_until_parked();

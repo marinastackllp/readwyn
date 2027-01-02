@@ -71,10 +71,34 @@ window-quit-importing-text = { $count ->
    *[other] 현재 책을 마친 후 가져오기가 중단됩니다. 도착한 책 { $count }권은 “{ $library }”에 그대로 남습니다.
 }
 window-quit-imports-title = 모든 가져오기를 중단하고 종료하겠습니까?
-window-quit-imports-text = 각 가져오기는 현재 책을 마친 후 중단됩니다. 도착한 책은 각 라이브러리에 그대로 남습니다.
+window-quit-imports-text = 각 가져오기는 현재 책을 마친 후 중단됩니다. 도착한 책은 각 서재에 그대로 남습니다.
 window-quit-importing-keep = 계속 가져오기
 window-quit-importing-quit = 중단 후 종료
 window-quit-stopping-import = 가져오기를 중단하는 중…
+window-quit-merge-title = 병합을 중단하고 종료하겠습니까?
+window-quit-split-title = 분할을 중단하고 종료하겠습니까?
+window-quit-add-title = 책 추가를 중단하고 종료하겠습니까?
+window-quit-fetch-title = 책 세부 정보 받아오기를 중단하고 종료하겠습니까?
+window-quit-covers-title = 표지 검색을 중단하고 종료하겠습니까?
+window-quit-count-title = 단어 수 세기를 중단하고 종료하겠습니까?
+window-quit-convert-title = 책 변환을 중단하고 종료하겠습니까?
+window-quit-check-title = 책 파일 확인을 중단하고 종료하겠습니까?
+window-quit-sync-title = 동기화를 중단하고 종료하겠습니까?
+window-quit-send-title = 기기로 보내기를 중단하고 종료하겠습니까?
+window-quit-remove-title = 기기에서 책 제거를 중단하고 종료하겠습니까?
+window-quit-eject-title = 기기 추출을 중단하고 종료하겠습니까?
+window-quit-restore-title = 백업 복원을 중단하고 종료하겠습니까?
+window-quit-goodreads-title = Goodreads에서 가져오기를 중단하고 종료하겠습니까?
+window-quit-offline-title = 책 다운로드를 중단하고 종료하겠습니까?
+window-quit-tasks-title = 이 작업들을 중단하고 종료하겠습니까?
+window-quit-whole-text = 완료되지 않으면 책은 그대로 유지됩니다.
+window-quit-parts-text = 지금까지 완료된 내용은 그대로 남습니다.
+window-quit-search-text = 검색에서 지금까지 찾은 내용은 책에 적용되지 않습니다. 나중에 다시 검색할 수 있습니다.
+window-quit-device-text = { -brand-name }이 기기에 쓰는 작업을 먼저 마칩니다. 이 작업은 최대 1분이 걸립니다. { -brand-name }이 종료될 때까지 기기를 연결해 두십시오.
+window-quit-tasks-device-text = 지금까지 완료된 내용은 그대로 남습니다. 기기가 연결되어 있으면 { -brand-name }이 종료될 때까지 연결해 두십시오.
+window-quit-tasks-keep = 작업 계속하기
+window-quit-tasks-quit = 중단 후 종료
+window-quit-stopping-tasks = 작업을 중단하는 중…
 window-quit-lost-notes-title = { $count ->
    *[other] 메모가 저장되지 않았습니다.
 }

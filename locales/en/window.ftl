@@ -147,6 +147,42 @@ window-quit-importing-keep = Keep importing
 window-quit-importing-quit = Stop and Quit
 # The busy line while the app waits for the import to stop before it quits.
 window-quit-stopping-import = Stopping the import…
+# The alert of a quit, or of the close of the last window, while a long task of the user runs in the
+# app (QuitWhileTaskRuns.dc.html). Each title names the one task that runs.
+window-quit-merge-title = Stop the merge and quit?
+window-quit-split-title = Stop the split and quit?
+window-quit-add-title = Stop adding books and quit?
+window-quit-fetch-title = Stop fetching book details and quit?
+window-quit-covers-title = Stop searching for covers and quit?
+window-quit-count-title = Stop counting words and quit?
+window-quit-convert-title = Stop converting books and quit?
+window-quit-check-title = Stop checking the book files and quit?
+window-quit-sync-title = Stop the sync and quit?
+window-quit-send-title = Stop sending to the device and quit?
+window-quit-remove-title = Stop removing the book from the device and quit?
+window-quit-eject-title = Stop ejecting the device and quit?
+window-quit-restore-title = Stop restoring the backup and quit?
+window-quit-goodreads-title = Stop the import from Goodreads and quit?
+window-quit-offline-title = Stop downloading the book and quit?
+# The same question while several tasks run, or a task beside an import
+# (QuitWhileTasksRun.dc.html).
+window-quit-tasks-title = Stop these tasks and quit?
+# The text below the title of a merge or a split: it changes all of its books, or none.
+window-quit-whole-text = If it is not complete, your books stay as they are.
+# The text below the title of a task that keeps each finished part.
+window-quit-parts-text = What is done so far stays.
+# The text below the title of a search for the details or the covers of many books: the user did
+# not review what it found.
+window-quit-search-text = What a search found so far does not go into your books. You can search again later.
+# The text below the title of a task that writes to a connected e-reader.
+window-quit-device-text = { -brand-name } first finishes what it writes to the device, for one minute at most. Keep the device connected until { -brand-name } quits.
+# The text below the title of several tasks if one of them writes to an e-reader.
+window-quit-tasks-device-text = What is done so far stays. If a device is connected, keep it connected until { -brand-name } quits.
+# The buttons of these questions. The first one goes back to the app, and the tasks go on.
+window-quit-tasks-keep = Keep working
+window-quit-tasks-quit = Stop and quit
+# The busy line while the app waits for the tasks to stop before it quits.
+window-quit-stopping-tasks = Stopping the tasks…
 # The alert of a quit, or of the close of the last window, if neither the library nor the disk of
 # this computer takes a text that the user typed (QuitNoteNotSaved.dc.html). `$count` counts the
 # notes or the reviews.

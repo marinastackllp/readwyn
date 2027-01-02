@@ -14,6 +14,7 @@ pub(crate) use ryn_api::{
 };
 use ryn_view::failure::Try;
 pub(crate) use ryn_view::failure::{Place, Step};
+pub(crate) use ryn_view::long_tasks::LongTask;
 pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Touched};
 use ryn_view::reader::place::setting_not_saved;
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
@@ -28,7 +29,7 @@ pub(crate) use crate::input::{InputEvent, TextInput};
 pub(crate) use crate::job_notice;
 pub(crate) use crate::reader::{ReaderEvent, ReaderView};
 use crate::settings::appearance_try;
-pub(crate) use crate::shared::open_stores;
+pub(crate) use crate::shared::{long_tasks, open_stores};
 pub(crate) use crate::sheet;
 pub(crate) use crate::theme::{self, Theme};
 pub(crate) use crate::ui::{self, Kind, Size, TextStyled, c};

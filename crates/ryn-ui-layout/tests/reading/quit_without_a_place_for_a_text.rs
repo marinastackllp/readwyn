@@ -5,6 +5,7 @@ use gpui::accesskit::Role;
 use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::{BookId, JobState};
 use ryn_ui::LibraryWindow;
+use ryn_view::long_tasks::LongTask;
 
 use crate::book_page_end_of_app::{
     Computer, end, show_highlights_tab, show_notebook, type_note, type_review,
@@ -308,5 +309,31 @@ fn the_field_of_the_note_takes_text_after_cancel() {
     assert_eq!(computer.note(), Some(typed));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
     quit(vcx);
+    assert_eq!(vcx.cx.quits(), 1);
+}
+
+#[test]
+fn quit_anyway_asks_about_a_task_that_began_while_the_question_showed() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    no_place(&computer, true);
+    quit(vcx);
+    asks_about_the_note(&view, vcx, "Quit");
+    let tasks = vcx.update(|_, cx| ryn_ui::shared::long_tasks(cx));
+    let _work = tasks.during(LongTask::CountWords, ryn_api::Computer::default(), |_| ());
+    click_on(vcx, "quit-alert-lose");
+    let (title, _) = alert(&view, vcx).expect("the count ends without a word");
+    assert_eq!(title, "Stop counting words and quit?");
+    assert_eq!(vcx.cx.quits(), 0);
+    click_on(vcx, "quit-alert-quit");
+    settle(vcx);
+    assert_eq!(
+        alert(&view, vcx),
+        None,
+        "the quit asks about the note again"
+    );
     assert_eq!(vcx.cx.quits(), 1);
 }

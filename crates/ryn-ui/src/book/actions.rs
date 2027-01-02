@@ -730,6 +730,7 @@ impl LibraryWindow {
 
     fn change_book(
         &mut self,
+        task: LongTask,
         busy: &str,
         failed: impl FnOnce(&str) -> String + 'static,
         cx: &mut Context<Self>,
@@ -738,17 +739,13 @@ impl LibraryWindow {
         let Some(target) = self.state.book_target() else {
             return;
         };
-        self.call(
-            Some(Step::of(
-                busy,
-                self.state.place_of(&target.library),
-                target.book,
-            )),
-            failed,
-            cx,
-            move |backend| work(backend, &target),
-            move |view, message, cx| view.book_changed(message, None, None, cx),
-        );
+        let step = Step::of(busy, self.state.place_of(&target.library), target.book);
+        let work = long_tasks(cx).during(task, self.state.server.computer(), move |backend| {
+            work(backend, &target)
+        });
+        self.call(Some(step), failed, cx, work, move |view, message, cx| {
+            view.book_changed(message, None, None, cx)
+        });
     }
 
     /// A book menu over the library or Stats keeps its book: the new list can leave the book out.
@@ -920,6 +917,7 @@ impl LibraryWindow {
 
     pub fn fetch_metadata(&mut self, cx: &mut Context<Self>) {
         self.change_book(
+            LongTask::FetchDetails,
             ryn_text::text!("book-fetching-metadata"),
             |reason| ryn_text::text!("book-metadata-not-fetched", reason = reason),
             cx,
@@ -929,6 +927,7 @@ impl LibraryWindow {
 
     pub fn count_words(&mut self, cx: &mut Context<Self>) {
         self.change_book(
+            LongTask::CountWords,
             ryn_text::text!("book-counting-words"),
             |reason| ryn_text::text!("book-words-not-counted", reason = reason),
             cx,
@@ -971,11 +970,17 @@ impl LibraryWindow {
         let Some(target) = self.state.book_target() else {
             return;
         };
+        let step = self.copy_step_here(&target);
+        let work = long_tasks(cx).during(
+            LongTask::SendToDevice,
+            self.state.server.computer(),
+            move |backend| ryn_view::book::actions::send_to_device(backend, &target),
+        );
         self.call(
-            Some(self.copy_step_here(&target)),
+            Some(step),
             |reason| ryn_text::text!("book-not-copied-to-device", reason = reason),
             cx,
-            move |backend| ryn_view::book::actions::send_to_device(backend, &target),
+            work,
             |view, report, cx| {
                 view.sent_to_device(report);
                 view.refresh(cx);
@@ -1060,6 +1065,8 @@ impl LibraryWindow {
         };
         let failed = |reason: &str| ryn_text::text!("library-list-not-updated", reason = reason);
         if on {
+            let work =
+                long_tasks(cx).during(LongTask::KeepOffline, self.state.server.computer(), work);
             self.call(Some(step), failed, cx, work, done);
         } else {
             self.store_change(step, failed, cx, Touched::default(), work, done);

@@ -1139,6 +1139,17 @@ impl StoreAtEnd {
         self.stores.0.list.lock().position(self.id).is_some()
     }
 
+    /// From now on, no quit and no end of the app waits for it.
+    pub fn let_go(&self) {
+        let mut list = self.stores.0.list.lock();
+        if let Some(at) = list.position(self.id) {
+            list.open[at].is_let_go = true;
+        }
+        list.tell_quit();
+        drop(list);
+        self.stores.0.changed.notify_all();
+    }
+
     /// The quit of now does not wait for it.
     pub fn is_passed(&self) -> bool {
         let list = self.stores.0.list.lock();

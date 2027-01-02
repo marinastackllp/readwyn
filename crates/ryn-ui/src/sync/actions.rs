@@ -197,6 +197,11 @@ impl LibraryWindow {
         let library = request.library.clone();
         let device = summary.device.as_deref();
         let device = device.map(|mount| self.state.sync.identity_at(mount));
+        let work = long_tasks(cx).during(
+            LongTask::SyncDevice,
+            self.state.server.computer(),
+            move |backend| ryn_view::sync::actions::apply_sync(backend, &request),
+        );
         self.call_in(
             Some(Step::of(
                 ryn_text::text!("sync-ui-actions-syncing"),
@@ -206,7 +211,7 @@ impl LibraryWindow {
             |reason| ryn_text::text!("sync-not-complete", reason = reason),
             window,
             cx,
-            move |backend| ryn_view::sync::actions::apply_sync(backend, &request),
+            work,
             move |view, report, window, cx| {
                 let follow = view.state.apply_sync(&library, report, summary);
                 if view.focus.sync_card(direction).is_focused(window) {
