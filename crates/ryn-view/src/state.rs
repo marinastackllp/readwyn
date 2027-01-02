@@ -433,6 +433,12 @@ impl ViewState {
         Place::library(&self.server.connection, library)
     }
 
+    /// `None`: no library is open.
+    pub(crate) fn shown_place(&self) -> Option<Place> {
+        let library = self.library.current.as_ref()?;
+        Some(self.place_of(library))
+    }
+
     /// For a change of the computer that belongs to no library.
     pub fn place_of_computer(&self) -> Place {
         Place::computer(&self.server.connection)
@@ -937,9 +943,10 @@ impl ViewState {
         self.selection.retain(|book| listed.contains(book));
         self.library.rows = rows;
         // A list that the library answered before it stored a change holds the old value.
+        let place = self.shown_place();
         self.book
             .unconfirmed
-            .show_in_rows(self.library.current.as_ref(), &mut self.library.rows);
+            .show_in_rows(place.as_ref(), &mut self.library.rows);
         self.library.rows_version += 1;
         self.library.facets = facets;
         self.library.loaded = true;
