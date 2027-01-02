@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use ryn_api::{BookId, HighlightColor, LibraryId};
+use ryn_api::{BookId, HighlightColor, LibraryId, Target};
 
 use super::*;
 
@@ -186,6 +186,7 @@ fn kept_by(waits: Option<bool>, stores: &[Store], quit: u64, ends_first: bool) -
         on_change: None,
         switches: 0,
         left: None,
+        computer: Computer::default(),
         detail_writes: DetailWrites::default(),
     };
     let after =
@@ -986,4 +987,122 @@ fn a_quit_that_waits_hears_of_each_start_end_and_drop_of_a_store() {
     assert_eq!(told.try_iter().count(), 2);
     dropped.drop_if_not_begun();
     assert_eq!(told.try_iter().count(), 1);
+}
+
+fn show(stores: &OpenStores, address: &str) {
+    stores.show_computer(&Connection {
+        target: Target::AnotherMac {
+            address: address.into(),
+        },
+        ..Connection::this_mac(address)
+    });
+}
+
+/// The store of the first change runs, and the second one can only wait for it.
+fn begin_on_two_computers(first: Touched, second: Touched, now: Instant) -> OpenStores {
+    let stores = OpenStores::default();
+    let at_end = AtEnd::Beside { has_limit: false };
+    for (address, touched) in [("study:7313", first), ("office:7313", second)] {
+        show(&stores, address);
+        stores.0.list.lock().push(touched, at_end, Box::new(|_| {}));
+    }
+    stores.0.list.lock().begin(0, RunBy::Call, now).unwrap();
+    stores
+}
+
+/// Changes that the computer with the library stores.
+fn changes_of_a_copy() -> Vec<(&'static str, Touched)> {
+    let library = LibraryId("home".into());
+    let book = BookId(1);
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    let note = HighlightChange::note(Some("a note".into()));
+    let rating = vec![BookField::Rating];
+    vec![
+        ("a cover", Touched::covers(&library, &[book])),
+        ("a voice", Touched::voice(&library, book)),
+        ("a rating", Touched::fields(&library, [book], rating)),
+        ("a note", Touched::highlight_edit(&target, "one", &note)),
+        ("a word", Touched::words(&["quay".into()])),
+        ("the name of an e-reader", Touched::device_name("kobo")),
+        ("a service", Touched::service("goodreads")),
+        ("the fields of the check", Touched::health_fields()),
+    ]
+}
+
+#[test]
+fn a_quit_waits_for_a_change_of_one_computer_after_another_computer_stored_the_same_kind() {
+    let now = Instant::now();
+    // The computer with the library has the name of the e-reader, and this one has its options.
+    let forgets = ("an e-reader to forget", Touched::forgotten_device("kobo"));
+    for (what, touched) in changes_of_a_copy().into_iter().chain([forgets]) {
+        let stores = begin_on_two_computers(touched.clone(), touched, now);
+        let first = Awaited {
+            store: stores.at_end(0),
+            has_limit: false,
+        };
+        let mut list = stores.0.list.lock();
+        list.begin(1, RunBy::Call, now).unwrap();
+        list.end(1, now);
+        assert!(
+            !list.quit_looks(&[first], now).goes_on,
+            "the quit goes on before the first computer stored {what}"
+        );
+        assert_eq!(list.app_ends_at(now), None, "the app ends before {what}");
+    }
+}
+
+#[test]
+fn a_change_does_not_wait_for_one_of_another_computer_with_a_copy_of_the_library() {
+    let now = Instant::now();
+    for (what, touched) in changes_of_a_copy() {
+        let stores = begin_on_two_computers(touched.clone(), touched, now);
+        let next = stores.0.list.lock().next(1, RunBy::Call, now, None);
+        assert_eq!(next, Ok(1), "{what} waits for the other computer");
+    }
+}
+
+#[test]
+fn a_change_waits_for_an_older_one_that_this_computer_keeps_for_each_computer() {
+    let library = LibraryId("home".into());
+    let kobo = || Touched::device_options(Some("kobo"));
+    let now = Instant::now();
+    for (what, older, newer) in [
+        ("a font", Touched::fonts(), Touched::fonts()),
+        ("the language", Touched::language(), Touched::language()),
+        ("the options of an e-reader", kobo(), kobo()),
+        (
+            "an e-reader that the user forgets",
+            kobo(),
+            Touched::forgotten_device("kobo"),
+        ),
+        (
+            "a removal of a book with an audiobook",
+            Touched::audiobook(&library, BookId(1)),
+            Touched::whole_books(&library, [BookId(1)]),
+        ),
+    ] {
+        let stores = begin_on_two_computers(older, newer, now);
+        let mut list = stores.0.list.lock();
+        let next = list.next(1, RunBy::Call, now, None);
+        assert!(next.is_err(), "{what} does not wait");
+    }
+}
+
+#[test]
+fn a_change_waits_for_an_older_one_of_its_computer_after_a_look_at_another_computer() {
+    let cover = || Touched::covers(&LibraryId("home".into()), &[BookId(1)]);
+    let now = Instant::now();
+    let stores = begin_on_two_computers(cover(), cover(), now);
+    show(&stores, "study:7313");
+    let mut list = stores.0.list.lock();
+    let at_end = AtEnd::Beside { has_limit: false };
+    list.push(cover(), at_end, Box::new(|_| {}));
+    list.begin(1, RunBy::Call, now).unwrap();
+    list.end(1, now);
+    assert!(list.next(1, RunBy::Call, now, None).is_err());
+    list.end(0, now);
+    assert_eq!(list.next(0, RunBy::Call, now, None), Ok(0));
 }

@@ -6,11 +6,14 @@ use std::time::{Duration, Instant};
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use ryn_api::health::{Check, DetailField, FieldPick, FixChange, FixField};
 use ryn_api::server::ChosenServer;
-use ryn_api::{ApiError, ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
+use ryn_api::{
+    ApiError, ApiResult, Backend, BookId, Connection, HighlightChange, LibraryId, Script,
+};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
 use crate::edit::writes::{DetailWrites, Writing, Written};
+use crate::failure::Computer;
 use crate::import::quit::STORES_WAIT;
 
 type Work = Box<dyn FnOnce(&dyn Backend) + Send>;
@@ -92,6 +95,40 @@ impl Thing {
         }
     }
 
+    /// It stays on this computer, whatever computer the app shows.
+    fn is_of_this_computer(&self) -> bool {
+        match self {
+            Thing::DeviceOptions(_)
+            | Thing::Fonts
+            | Thing::ListenSpeed
+            | Thing::Audiobook
+            | Thing::Language
+            | Thing::ScriptFont(_)
+            | Thing::Speech
+            | Thing::Materials
+            | Thing::FolderAccess
+            | Thing::Server => true,
+            Thing::Field(_)
+            | Thing::Highlight(_)
+            | Thing::HighlightColour(_)
+            | Thing::HighlightNote(_)
+            | Thing::Mark
+            | Thing::Cover
+            | Thing::Found(_)
+            | Thing::Fix(_)
+            | Thing::Voice
+            | Thing::NotDuplicates
+            | Thing::Finding(_)
+            | Thing::WholeBook
+            | Thing::EachShelf
+            | Thing::Word(_)
+            | Thing::HealthFields
+            | Thing::DeviceName(_)
+            | Thing::Service(_)
+            | Thing::LibraryNames => false,
+        }
+    }
+
     fn touches(&self, other: &Thing) -> bool {
         self.is_part_of(other) || other.is_part_of(self)
     }
@@ -113,6 +150,8 @@ impl Thing {
 
 #[derive(Debug, Clone, Default)]
 pub struct Touched {
+    /// The one that the app shows when the change begins.
+    computer: Computer,
     library: Option<LibraryId>,
     of_books: HashMap<BookId, Vec<Thing>>,
     of_all: Vec<Thing>,
@@ -127,7 +166,7 @@ impl Touched {
         Touched {
             library: Some(library.clone()),
             of_books,
-            of_all: Vec::new(),
+            ..Touched::default()
         }
     }
 
@@ -305,13 +344,22 @@ impl Touched {
         } else {
             (other, self)
         };
-        let is_in_many = |(book, thing): (_, &Thing)| many.has(book, |one| one.touches(thing));
+        // Two computers can have a copy of one library.
+        let is_same_computer = self.computer == other.computer;
+        let is_in_many = |(book, thing): (_, &Thing)| {
+            let is_here = is_same_computer || thing.is_of_this_computer();
+            many.has(book, |one| {
+                one.touches(thing) && (is_here || one.is_of_this_computer())
+            })
+        };
         self.library == other.library && few.things().any(is_in_many)
     }
 
     fn writes_all_of(&self, older: &Self) -> bool {
-        let is_written =
-            |(book, thing): (_, &Thing)| self.has(book, |newer| thing.is_written_by(newer));
+        let is_written = |(book, thing): (_, &Thing)| {
+            (self.computer == older.computer || thing.is_of_this_computer())
+                && self.has(book, |newer| thing.is_written_by(newer))
+        };
         self.library == older.library && older.things().all(is_written)
     }
 
@@ -412,6 +460,7 @@ struct List {
     switches: usize,
     /// The server that the windows still show during a switch: a new change is for it.
     left: Option<Arc<dyn ChosenServer>>,
+    computer: Computer,
     detail_writes: DetailWrites,
 }
 
@@ -423,6 +472,10 @@ struct Begun {
 
 impl List {
     fn push(&mut self, touched: Touched, at_end: AtEnd, work: Work) -> u64 {
+        let touched = Touched {
+            computer: self.computer.clone(),
+            ..touched
+        };
         let is_of_fields = touched.is_of_fields();
         let writing = self.detail_writes.begin(touched.writes_details());
         let older = self
@@ -723,12 +776,18 @@ impl OpenStores {
             on_change: None,
             switches: 0,
             left: None,
+            computer: Computer::default(),
             detail_writes: DetailWrites::default(),
         };
         OpenStores(Arc::new(Shared {
             list: Mutex::new(list),
             changed: Condvar::new(),
         }))
+    }
+
+    /// Call it when the windows show another connection: a later change is for its computer.
+    pub fn show_computer(&self, connection: &Connection) {
+        self.0.list.lock().computer = connection.into();
     }
 
     pub fn detail_writes(&self) -> DetailWrites {

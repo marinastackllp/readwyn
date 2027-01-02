@@ -279,14 +279,18 @@ fn save_the_key_and_disconnect(app: &mut App) {
     });
 }
 
+fn rate(app: &mut App, rating: u8) {
+    app.in_main(|v, cx| {
+        v.state.library.current = Some(LibraryId("home".into()));
+        v.state.book.selected = Some(BookId(1));
+        v.set_rating(Some(rating), cx);
+    });
+    app.run();
+}
+
 fn rate_twice(app: &mut App) {
     for rating in [1, 2] {
-        app.in_main(|v, cx| {
-            v.state.library.current = Some(LibraryId("home".into()));
-            v.state.book.selected = Some(BookId(1));
-            v.set_rating(Some(rating), cx);
-        });
-        app.run();
+        rate(app, rating);
     }
 }
 
@@ -400,6 +404,23 @@ fn a_rating_that_waits_at_a_quit_after_a_switch_goes_to_the_server_that_the_user
         RATING,
         switch_in_main,
     );
+}
+
+#[test]
+fn a_change_for_the_new_server_does_not_wait_for_one_of_the_server_that_the_user_left() {
+    ryn_test_rules::own_process!();
+    for switch in SWITCHES {
+        let mut app = App::new();
+        rate(&mut app, 1);
+        switch(&mut app);
+        app.run();
+        rate(&mut app, 2);
+        assert_eq!(
+            app.backend.calls(),
+            ["rating 1 on study", "this computer", "rating 2 on here"]
+        );
+        app.end();
+    }
 }
 
 #[test]
