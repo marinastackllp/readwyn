@@ -122,21 +122,27 @@ pub fn store_error(error: StoreError) -> ApiError {
     if let Some(fault) = error.fault() {
         return fault.error();
     }
-    let kind = match error {
-        StoreError::Invalid(_) => ErrorKind::Invalid,
-        _ => ErrorKind::Other,
-    };
-    ApiError::new(kind, error.message())
+    // It also writes the cause to the log of the app.
+    let message = error.message();
+    match error {
+        StoreError::Invalid(_) => ApiError::new(ErrorKind::Invalid, message),
+        StoreError::Corrupt { .. } => damaged_library(),
+        _ => ApiError::other(message),
+    }
 }
 
-/// Never `ErrorKind::Invalid`: another computer takes that kind as the refusal of its queued
-/// change, and drops the change.
+/// At an open, the store refuses only what the log holds: the library is damaged. Never
+/// `ErrorKind::Invalid`: another computer would drop its queued change.
 pub fn open_error(error: StoreError) -> ApiError {
-    let mut error = store_error(error);
+    let error = store_error(error);
     if error.kind == ErrorKind::Invalid {
-        error.kind = ErrorKind::Other;
+        return damaged_library();
     }
     error
+}
+
+pub fn damaged_library() -> ApiError {
+    ApiError::other(text!("core-library-damaged"))
 }
 
 pub fn append(store: &mut Store, events: Vec<Event>) -> ApiResult<()> {

@@ -7,7 +7,7 @@ use crate::support::{Env, data_folder, write_calibre_books};
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, ErrorKind, LibraryId};
 
-fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
+pub fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
     let mut map = BTreeMap::new();
     let mut stack = vec![dir.to_owned()];
     while let Some(d) = stack.pop() {

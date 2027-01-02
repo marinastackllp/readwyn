@@ -49,6 +49,8 @@ pub fn upgrade(
         }
         // Before the backup: the new segments of a compaction that stopped take their names first.
         crate::store::finish_compaction(&data_dir.join("log"))?;
+        // A damaged library keeps each of its files.
+        log::check_reads(&log::list_segments(&data_dir.join("log"))?)?;
         back_up(data_dir, &backup)?;
     }
     let log_root = data_dir.join("log");

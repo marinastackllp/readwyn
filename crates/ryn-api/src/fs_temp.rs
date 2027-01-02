@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::{self, Read as _, Seek as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// It holds the whole name, because `ryn_mtp` reads the name of an old file back from it.
@@ -71,26 +71,28 @@ pub fn process_runs(pid: u32) -> bool {
     }
 }
 
+pub fn stopped_files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| {
+            temporary_process(&entry.file_name().to_string_lossy())
+                .is_some_and(|pid| !process_runs(pid))
+                && entry.file_type().is_ok_and(|t| t.is_file())
+        })
+        .map(|entry| entry.path())
+        .collect()
+}
+
 /// It never removes a file of a process that runs: the app and its background server write at the
 /// same time.
 pub fn sweep(dir: &Path) -> usize {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return 0;
-    };
-    let mut removed = 0;
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(pid) = temporary_process(&name) else {
-            continue;
-        };
-        if process_runs(pid) || !entry.file_type().is_ok_and(|t| t.is_file()) {
-            continue;
-        }
-        if crate::fs_retry::remove_file(&entry.path()).is_ok() {
-            removed += 1;
-        }
-    }
-    removed
+    stopped_files(dir)
+        .iter()
+        .filter(|path| crate::fs_retry::remove_file(path).is_ok())
+        .count()
 }
 
 pub fn holds(path: &Path, contents: &[u8]) -> bool {

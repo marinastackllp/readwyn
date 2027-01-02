@@ -162,12 +162,11 @@ impl Store {
         person: &str,
     ) -> Result<Store, StoreError> {
         crate::log::make_folder(data_dir)?;
+        let log_root = data_dir.join("log");
         // Before the sweep: it would remove the new segments of a compaction that stopped after its
         // commit point.
-        let finished = finish_compaction(&data_dir.join("log"))?;
-        ryn_api::fs_temp::sweep(data_dir);
-        ryn_api::fs_temp::sweep(&data_dir.join("log"));
-        let log_root = data_dir.join("log");
+        let finished = finish_compaction(&log_root)?;
+        sweep_if_whole(data_dir, &log_root);
         let (cache, fresh) = Cache::open(cache_path)?;
         #[cfg(test)]
         during_open::run();
@@ -789,6 +788,19 @@ impl Store {
     }
 }
 
+/// Before the open of the cache: on a full disk, it can need the space of these files. The log is
+/// read only if there is such a file, and a damaged library keeps each of its files.
+fn sweep_if_whole(data_dir: &Path, log_root: &Path) {
+    let folders = [data_dir, log_root];
+    let left = |folder: &&Path| !ryn_api::fs_temp::stopped_files(folder).is_empty();
+    let reads = || plain_segments(log_root).and_then(|paths| log::check_reads(&paths));
+    if folders.iter().any(left) && reads().is_ok() {
+        for folder in folders {
+            ryn_api::fs_temp::sweep(folder);
+        }
+    }
+}
+
 /// The write of this file is the commit point: it comes before the first rename.
 const COMMIT_FILE: &str = "compaction.commit";
 
@@ -812,6 +824,13 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
         Ok(opened) => opened,
         Err(StoreError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
             return Ok(None);
+        }
+        Err(_) if file.is_dir() => {
+            return Err(StoreError::Invalid(format!(
+                // Not UI text: an error of the storage, for developers.
+                "{}: the file is a folder",
+                file.display()
+            )));
         }
         Err(e) => return Err(e),
     };
@@ -843,6 +862,16 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
                 file.display()
             ))
         })?;
+    // A new segment that is a link stays in the list: `check_reads` refuses it.
+    let renames: Vec<_> = renames
+        .into_iter()
+        .filter(|(temp, _)| temp.exists() || temp.is_symlink())
+        .collect();
+    // The log as it is after the renames: a damaged library keeps each of its files.
+    let mut after = plain_segments(log_root)?;
+    after.retain(|path| renames.iter().all(|(_, segment)| segment != path));
+    after.extend(renames.iter().map(|(temp, _)| temp.clone()));
+    log::check_reads(&after)?;
     for (temp, segment) in renames {
         if temp.exists() {
             ryn_api::fs_retry::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
@@ -859,7 +888,9 @@ fn paths_of_rename(log_root: &Path, temp: &str, segment: &str) -> Option<(PathBu
         is_one_name.then_some(path)
     };
     let temp = in_log(temp).filter(|path| {
-        file_name(path).starts_with(".tmp-") && !crate::blob::is_not_regular(path)
+        // The segment behind a link can be whole, so a link is no damage.
+        file_name(path).starts_with(".tmp-")
+            && (path.is_symlink() || !crate::blob::is_not_regular(path))
     })?;
     let segment = in_log(segment).filter(|path| path.extension().is_some_and(|e| e == "jsonl"))?;
     Some((temp, segment))
@@ -1007,6 +1038,10 @@ mod failed_rebuild_tests;
 #[cfg(test)]
 #[path = "store_damaged_cache_tests.rs"]
 mod damaged_cache_tests;
+
+#[cfg(test)]
+#[path = "store_damaged_log_tests.rs"]
+mod damaged_log_tests;
 
 #[cfg(test)]
 pub(crate) mod during_open {

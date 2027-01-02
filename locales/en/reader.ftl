@@ -655,7 +655,7 @@ reader-highlight-not-saved = The highlight was not saved. { $reason }
 # sentences: a message of fault.ftl. For a font, it can also be core-font-unreadable;
 # core-font-not-removed shows alone. For a highlight, a note, a bookmark, a word, the place and the
 # voice, it can also be core-book-gone, core-highlight-gone, core-library-newer,
-# core-library-unread, core-library-unread-nameless, core-libraries-moving, core-call-not-run,
+# core-library-damaged, core-library-unread, core-library-unread-nameless, core-libraries-moving, core-call-not-run,
 # core-secret-store-failed, client-other-mac-unreachable, client-bad-answer,
 # client-cant-reach-address, client-not-readwyn, client-did-not-allow-this-mac,
 # client-removed-this-mac, client-not-the-paired, client-waiting-to-allow, client-needs-to-know,

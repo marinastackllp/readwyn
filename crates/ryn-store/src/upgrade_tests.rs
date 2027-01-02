@@ -298,3 +298,20 @@ fn an_upgrade_waits_for_another_program_that_holds_the_backup() {
     assert_eq!(library.upgrade().as_deref(), Some(backup.as_path()));
     assert!(hold.has_ended());
 }
+
+#[test]
+fn an_early_library_that_is_damaged_stays_as_it_is() {
+    let library = Library::new(EARLY, &[book(1), rated(1, "8")]);
+    let segment = library.data.join("log").join("000002.jsonl");
+    fs::write(&segment, "damaged\ndamaged\n").unwrap();
+    let before = crate::test_library::files_made_old(&library.data);
+    let upgraded = upgrade(&library.data, &library.cache, &library.backups, &|_| {
+        Ok(None)
+    });
+    assert!(
+        matches!(upgraded, Err(StoreError::Corrupt { .. })),
+        "{upgraded:?}"
+    );
+    assert_eq!(crate::test_library::files(&library.data), before);
+    assert!(!library.backups.exists());
+}

@@ -9,7 +9,7 @@ use ryn_api::{
 };
 use ryn_store::{Event, Store, StoredWord};
 
-use ryn_host::store::{lock_slot, open_error, store_error};
+use ryn_host::store::{damaged_library, lock_slot, open_error, store_error};
 
 use crate::{WordsHost, config};
 
@@ -60,6 +60,12 @@ impl dyn WordsHost + '_ {
     }
 
     fn words_error(&self, error: ApiError) -> ApiError {
+        // My Words is no library: the user has no other one to open.
+        let error = if error == damaged_library() {
+            ApiError::other(Fault::FileFailed.message())
+        } else {
+            error
+        };
         let folder = self.paths().words_folder();
         let cache = self.paths().words_cache();
         let cache_folder = cache.parent().unwrap_or(folder.as_path());

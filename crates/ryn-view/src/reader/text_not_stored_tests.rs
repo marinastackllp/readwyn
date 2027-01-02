@@ -37,6 +37,7 @@ fn reasons_of_a_library() -> Vec<String> {
     vec![
         text!("core-book-gone").to_owned(),
         text!("core-library-newer").to_owned(),
+        text!("core-library-damaged").to_owned(),
         text!("core-library-unread", name = name),
         text!("core-library-unread-nameless").to_owned(),
         text!("core-libraries-moving").to_owned(),

@@ -43,9 +43,9 @@ fn no_blob_is_deleted_through_a_linked_blob_folder() {
     let linked = BlobStore::new(dir.path().join("blobs"));
     assert!(matches!(
         linked.check_not_linked(),
-        Err(StoreError::Invalid(_))
+        Err(StoreError::Io { .. })
     ));
-    assert!(matches!(linked.delete(&blob), Err(StoreError::Invalid(_))));
+    assert!(matches!(linked.delete(&blob), Err(StoreError::Io { .. })));
     assert!(other.contains(&blob));
     assert!(other.check_not_linked().is_ok());
     assert!(

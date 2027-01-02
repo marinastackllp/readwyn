@@ -9,6 +9,7 @@ mod changes_between_windows;
 mod chooser_that_fails;
 mod chrome;
 mod cover_rings;
+mod damaged_library;
 mod device_comes_and_goes;
 mod device_import;
 mod drawn_bounds;

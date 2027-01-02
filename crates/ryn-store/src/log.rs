@@ -568,7 +568,7 @@ pub(crate) fn open_log_file(path: &Path) -> Result<(File, u64), StoreError> {
 }
 
 pub fn list_segments(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {
-    Ok(segment_files(log_root)?.0)
+    Ok(list(log_root)?.paths)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -580,6 +580,12 @@ pub struct Listing {
 
 pub(crate) fn folder_exists(log_root: &Path) -> Result<bool, StoreError> {
     match fs::symlink_metadata(log_root) {
+        // The log behind the link can be whole, so this is no damage.
+        Ok(metadata) if metadata.file_type().is_symlink() => Err(StoreError::io(
+            log_root,
+            // Not UI text: an error of the storage, for developers.
+            io::Error::new(io::ErrorKind::InvalidInput, "the log is a link"),
+        )),
         Ok(metadata) if !metadata.file_type().is_dir() => Err(StoreError::Invalid(format!(
             // Not UI text: an error of the storage, for developers.
             "{}: the log is not a folder",
@@ -688,6 +694,10 @@ where
     each(paths, |index| {
         read_segment(paths[index].as_ref()).map(|s| keep(index, s))
     })
+}
+
+pub(crate) fn check_reads(paths: &[PathBuf]) -> Result<(), StoreError> {
+    read_each(paths, |_, _| ()).map(drop)
 }
 
 /// Without the damaged lines, and without a segment that does not read.

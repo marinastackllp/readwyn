@@ -208,6 +208,7 @@ core-health-title-needed = 책에는 제목이 필요합니다
 core-first-library = 내 서재
 core-library-exists = 이름이 “{ $name }”인 서재가 이미 있습니다.
 core-library-newer = 더 새로운 버전의 { -brand-name }이 이 서재를 만들었습니다. 열려면 { -brand-name }을 업데이트하십시오.
+core-library-damaged = 이 서재가 손상되어 { -brand-name }에서 읽을 수 없습니다. 백업에서 서재 폴더를 복원하거나 다른 서재를 여십시오.
 core-library-unread = { -brand-name }이 서재 목록에 있는 “{ $name }” 서재를 읽을 수 없습니다. 더 새로운 버전의 { -brand-name }이 이 항목을 기록했거나 목록이 손상되었을 수 있습니다. { -brand-name }은 이 항목을 그대로 두고 다른 서재를 엽니다.
 core-library-unread-nameless = { -brand-name }이 서재 목록에 있는 서재 하나를 읽을 수 없습니다. 더 새로운 버전의 { -brand-name }이 이 항목을 기록했거나 목록이 손상되었을 수 있습니다. { -brand-name }은 이 항목을 그대로 두고 다른 서재를 엽니다.
 core-file-unreadable = { -brand-name }이 { $what ->

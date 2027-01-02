@@ -47,7 +47,7 @@ fn a_log_folder_that_is_a_link_does_not_list() {
     let elsewhere = tempfile::tempdir().unwrap();
     let link = dir.path().join("log");
     std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
-    assert!(matches!(list(&link), Err(StoreError::Invalid(_))));
+    assert!(matches!(list(&link), Err(StoreError::Io { .. })));
 }
 
 #[cfg(unix)]

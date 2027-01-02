@@ -279,6 +279,15 @@ fn compaction_keeps_a_blob_that_a_record_of_a_newer_build_names() {
 
 #[track_caller]
 fn assert_open_refuses(dir: &Path, renames: &[(&str, &str)]) {
+    let error = error_of_open(dir, renames);
+    assert!(
+        matches!(error, StoreError::Invalid(_)),
+        "{renames:?}: {error}"
+    );
+}
+
+#[track_caller]
+fn error_of_open(dir: &Path, renames: &[(&str, &str)]) -> StoreError {
     let data = dir.join("data");
     let log = data.join("log");
     fs::create_dir_all(&log).unwrap();
@@ -298,10 +307,7 @@ fn assert_open_refuses(dir: &Path, renames: &[(&str, &str)]) {
         ("mine".into(), "other".into()),
         "{renames:?} changed a file outside the library"
     );
-    assert!(
-        matches!(opened, Err(StoreError::Invalid(_))),
-        "{renames:?} opened"
-    );
+    opened.err().expect("the open refuses the renames")
 }
 
 #[test]
@@ -357,7 +363,8 @@ fn sec_an_open_puts_no_link_in_the_place_of_a_segment() {
     fs::create_dir_all(&log).unwrap();
     fs::write(log.join("000001.jsonl"), b"").unwrap();
     std::os::unix::fs::symlink(dir.path().join("mine.txt"), log.join(".tmp-99999999-0")).unwrap();
-    assert_open_refuses(dir.path(), &[(".tmp-99999999-0", "000001.jsonl")]);
+    let error = error_of_open(dir.path(), &[(".tmp-99999999-0", "000001.jsonl")]);
+    assert!(matches!(error, StoreError::Io { .. }), "{error}");
     assert!(!crate::blob::is_not_regular(&log.join("000001.jsonl")));
 }
 
@@ -383,7 +390,7 @@ fn sec_an_open_changes_no_log_through_a_link() {
         StepClock::at(1_000_000, 1000),
         "owner-1",
     );
-    assert!(matches!(opened, Err(StoreError::Invalid(_))));
+    assert!(matches!(opened, Err(StoreError::Io { .. })));
     assert_eq!(fs::read(other.join("000001.jsonl")).unwrap(), b"");
     assert_eq!(
         fs::read(other.join(".tmp-99999999-0")).unwrap(),
