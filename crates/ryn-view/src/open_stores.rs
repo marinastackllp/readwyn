@@ -864,6 +864,10 @@ impl OpenStores {
         })
     }
 
+    pub fn limit(&self) -> Duration {
+        self.0.list.lock().limit
+    }
+
     pub fn end_quit(&self) {
         let mut list = self.0.list.lock();
         list.last_end = None;

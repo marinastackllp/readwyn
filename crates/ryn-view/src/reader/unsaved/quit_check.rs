@@ -329,6 +329,11 @@ impl UnsavedNotes {
         }
     }
 
+    /// True while the store of a text runs: [`Self::stop_at_end`] would wait for its end.
+    pub fn is_storing(&self) -> bool {
+        self.turn.try_lock().is_none()
+    }
+
     /// All texts go to the disk before the wait for a store: the system can end the app during a
     /// slow one. No store of the session runs after this.
     pub fn stop_at_end(&self, backend: &dyn Backend) -> Vec<WaitingNote> {

@@ -100,7 +100,6 @@ fn takes(
     })
 }
 
-/// If the quit shows its message before the end of `time`.
 fn asks_within(
     time: Duration,
     library: gpui::WindowHandle<LibraryWindow>,

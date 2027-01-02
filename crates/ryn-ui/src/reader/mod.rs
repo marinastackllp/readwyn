@@ -696,7 +696,6 @@ impl ReaderView {
         self.store_and_show_failure(cx, store, done);
     }
 
-    /// As [`Self::store`] for the start of a job.
     fn start_job<T: Send + 'static>(
         &mut self,
         failed: impl FnOnce(&str) -> String + Send + 'static,

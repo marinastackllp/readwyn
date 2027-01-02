@@ -17,7 +17,7 @@ pub const TEXTS_WAIT: Duration = Duration::from_secs(1);
 
 pub const STORES_WAIT: Duration = Duration::from_secs(30);
 
-/// A quit that waits this long for a change asks the user (the owner, 2026-12-31).
+/// A quit that waits this long for a change asks the user.
 pub const SAVING_WAIT: Duration = Duration::from_secs(30);
 
 /// The wait of the end of the app after "Quit anyway": a change that does not hang still ends.

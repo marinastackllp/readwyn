@@ -12,6 +12,8 @@ const AT_MOST: Duration = Duration::from_secs(20);
 #[derive(Default)]
 struct Library {
     disk: parking_lot::Mutex<Vec<WaitingNote>>,
+    stored: parking_lot::Mutex<Vec<WaitingNote>>,
+    hangs: parking_lot::Mutex<Option<Waits>>,
 }
 
 impl PartialBackend for Library {
@@ -20,6 +22,15 @@ impl PartialBackend for Library {
         disk.retain(|note| !old.contains(note));
         disk.extend_from_slice(notes);
         Ok(())
+    }
+
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        if let Some(waits) = self.hangs.lock().take() {
+            waits();
+        }
+        self.stored.lock().extend_from_slice(notes);
+        self.disk.lock().retain(|note| !notes.contains(note));
+        Vec::new()
     }
 }
 
@@ -44,18 +55,26 @@ fn hang(
     (go, thread)
 }
 
-fn quit_while_a_voice_is_stored(cx: &mut TestAppContext) -> (Hanging, &mut VisualTestContext) {
-    let library = Arc::new(Library::default());
+fn opened<'a>(
+    library: &Arc<Library>,
+    cx: &'a mut TestAppContext,
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
     let backend: Arc<dyn Backend> = library.clone();
     cx.update(|cx| {
         crate::install(cx);
         crate::theme::apply(Appearance::default(), cx);
         crate::shared::set_backend(backend.clone(), cx);
     });
-    let of_window = backend.clone();
-    let (view, cx) = cx.add_window_view(|window, cx| LibraryWindow::new(of_window, window, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| LibraryWindow::new(backend, window, cx));
     cx.run_until_parked();
     cx.executor().set_block_on_ticks(0..=0);
+    (view, cx)
+}
+
+fn quit_while_a_voice_is_stored(cx: &mut TestAppContext) -> (Hanging, &mut VisualTestContext) {
+    let library = Arc::new(Library::default());
+    let backend: Arc<dyn Backend> = library.clone();
+    let (view, cx) = opened(&library, cx);
     let stores = cx.update(|_, cx| crate::shared::open_stores(cx));
     let (go, thread) = hang(move |waits| {
         let voice = Touched::voice(&LibraryId("home".into()), BookId(1));
@@ -151,13 +170,7 @@ fn quit_anyway_ends_the_app_while_the_change_hangs_and_keeps_a_typed_note() {
     assert_eq!(cx.cx.quits(), 1);
 
     // The store of a note hangs too: the end of the app must not wait for its turn.
-    let unsaved = cx.update(|_, cx| crate::shared::unsaved_notes(cx));
-    let target = ryn_view::book::BookTarget {
-        library: LibraryId("home".into()),
-        book: BookId(1),
-    };
-    let edit = ryn_view::book::NoteEdit::note("h".into(), "typed".into());
-    let note = unsaved.book_page_note(target, edit, Some(None));
+    let note = typed_note(cx);
     let (go, of_note) = hang(move |waits| {
         let _ = note.run(&HangingNote(parking_lot::Mutex::new(Some(waits))));
     });
@@ -211,5 +224,89 @@ impl PartialBackend for HangingNote {
             waits();
         }
         Ok(change.changed(None))
+    }
+}
+
+fn typed_note(cx: &mut VisualTestContext) -> ryn_view::reader::unsaved::NoteStore {
+    let unsaved = cx.update(|_, cx| crate::shared::unsaved_notes(cx));
+    let target = ryn_view::book::BookTarget {
+        library: LibraryId("home".into()),
+        book: BookId(1),
+    };
+    let edit = ryn_view::book::NoteEdit::note("h".into(), "typed".into());
+    unsaved.book_page_note(target, edit, Some(None))
+}
+
+fn texts(notes: &parking_lot::Mutex<Vec<WaitingNote>>) -> Vec<Option<String>> {
+    notes.lock().iter().map(|note| note.text.clone()).collect()
+}
+
+/// The store holds the turn of the typed texts, and the end of the app would wait for it.
+#[test]
+fn a_quit_asks_while_only_the_store_of_a_typed_note_hangs() {
+    for is_anyway in [true, false] {
+        let mut cx = TestAppContext::single();
+        let library = Arc::new(Library::default());
+        let (view, cx) = opened(&library, &mut cx);
+        let note = typed_note(cx);
+        let (go, of_note) = hang(move |waits| {
+            let _ = note.run(&HangingNote(parking_lot::Mutex::new(Some(waits))));
+        });
+        cx.dispatch_action(crate::Quit);
+        after(29, cx);
+        assert!(!asks(&view, cx), "the quit asks too early");
+        after(2, cx);
+        assert!(asks(&view, cx));
+        assert_eq!(cx.cx.quits(), 0);
+        if is_anyway {
+            click("quit-alert-anyway", cx);
+            assert_eq!(cx.cx.quits(), 1);
+            drop(view);
+            let app = cx.cx.clone();
+            app.quit();
+            assert!(!of_note.is_finished(), "the end waits for the note");
+            assert_eq!(texts(&library.disk), [Some("typed".to_owned())]);
+            drop(go);
+        } else {
+            go.send(()).unwrap();
+            of_note.join().unwrap();
+            after(1, cx);
+            assert_eq!(cx.cx.quits(), 1, "the quit waits for no answer");
+            assert_eq!(texts(&library.stored), [], "the library has the note");
+        }
+    }
+}
+
+/// The note has no store of its own yet, and no window can ask about the store of the end.
+#[test]
+fn the_end_of_the_app_leaves_a_typed_note_to_the_next_start_if_the_library_hangs() {
+    for hangs in [true, false] {
+        let mut cx = TestAppContext::single();
+        let library = Arc::new(Library::default());
+        let (view, cx) = opened(&library, &mut cx);
+        let limit = Duration::from_millis(if hangs { 20 } else { 20_000 });
+        cx.update(|_, cx| crate::shared::set_open_stores(OpenStores::with_limit(limit), cx));
+        let _note = typed_note(cx);
+        let (go, waits) = channel::<()>();
+        if hangs {
+            *library.hangs.lock() = Some(Box::new(move || {
+                let _ = waits.recv_timeout(AT_MOST);
+            }));
+        }
+        cx.dispatch_action(crate::Quit);
+        assert_eq!(cx.cx.quits(), 1);
+        drop(view);
+        let app = cx.cx.clone();
+        let began = std::time::Instant::now();
+        app.quit();
+        assert!(
+            began.elapsed() < AT_MOST / 2,
+            "the end waits for the library"
+        );
+        let typed = [Some("typed".to_owned())];
+        let (disk, stored) = (texts(&library.disk), texts(&library.stored));
+        let (on_disk, in_library): (&[_], &[_]) = if hangs { (&typed, &[]) } else { (&[], &typed) };
+        assert_eq!((&disk[..], &stored[..]), (on_disk, in_library));
+        drop(go);
     }
 }
